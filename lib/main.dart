@@ -9586,11 +9586,36 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     return false;
   }
 
-  // REAL speed test right after connecting (this replaces the old "minimum
-  // valid ping" filter). A server with a fake / empty ping that moves no data
-  // is detected here and replaced; the real speed is also saved for ranking.
+  /// Measures bytes actually returned through the active tunnel. Global mode
+  /// uses the fixed Cloudflare test object; Net Melli mode uses independent
+  /// domestic endpoints and treats the result as a payload-throughput estimate.
+  Future<double?> _measureModeThroughput({
+    required Duration win,
+    required Duration total,
+    bool direct = true,
+  }) async {
+    final targets = nationalMode
+        ? _tunnelTestUrlsNational
+        : <String>[speedUrl, smallSpeedUrl];
+    final values = <double>[];
+    for (final url in targets) {
+      final value = await measure(
+        url: url,
+        win: win,
+        total: total,
+        direct: direct,
+      );
+      if (value != null && value.isFinite && value > 0) values.add(value);
+      if (values.length >= (nationalMode ? 2 : 1)) break;
+    }
+    if (values.isEmpty) return null;
+    values.sort();
+    return values[values.length ~/ 2];
+  }
+
+  // REAL speed test right after connecting. Net Melli uses domestic targets;
+  // their variable page payload is an estimate, never a fixed-file benchmark.
   Future<void> _measureCurrent(Server s) async {
-    if (nationalMode) return; // NONATSPEED
     speedTestBusy = true;
     try {
       await _measureCurrentInner(s);
@@ -9601,36 +9626,45 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
   Future<void> _measureCurrentInner(Server s) async {
     double? sp;
-    // MULTICONN: two downloads at the same time. One TCP stream often stays
-    // below the real capacity of the server, so the sum shows it better.
-    final parts = await Future.wait([
-      for (var k = 0; k < 2; k++)
-        measure(
-            url: speedUrl,
-            win: const Duration(seconds: 3),
-            total: const Duration(seconds: 10),
-            direct: true),
-    ]);
-    if (!connected || !identical(s, current)) return;
-    var okN = 0;
-    double sum = 0;
-    for (final v in parts) {
-      if (v != null && v > 0) {
-        sum += v;
-        okN++;
-      }
-    }
-    if (okN > 0) sp = sum;
-    // MEASURECAP: ۲ تلاش ۷ ثانیه‌ای (قبلاً ۳ تلاش ۱۰ ثانیه‌ای)
-    for (var i = 0; i < 2 && sp == null; i++) {
-      // FIXSPEED: one failed download must not kill a working server;
-      // the 2nd try uses the small file
-      sp = await measure(
-          url: i == 0 ? speedUrl : smallSpeedUrl,
-          win: const Duration(seconds: 3),
-          total: const Duration(seconds: 7),
-          direct: true);
+    if (nationalMode) {
+      sp = await _measureModeThroughput(
+        win: const Duration(seconds: 2),
+        total: const Duration(seconds: 7),
+        direct: true,
+      );
       if (!connected || !identical(s, current)) return;
+    } else {
+      // MULTICONN: two downloads at the same time. One TCP stream often stays
+      // below the real capacity of the server, so the sum shows it better.
+      final parts = await Future.wait([
+        for (var k = 0; k < 2; k++)
+          measure(
+              url: speedUrl,
+              win: const Duration(seconds: 3),
+              total: const Duration(seconds: 10),
+              direct: true),
+      ]);
+      if (!connected || !identical(s, current)) return;
+      var okN = 0;
+      double sum = 0;
+      for (final v in parts) {
+        if (v != null && v > 0) {
+          sum += v;
+          okN++;
+        }
+      }
+      if (okN > 0) sp = sum;
+      // MEASURECAP: ۲ تلاش ۷ ثانیه‌ای (قبلاً ۳ تلاش ۱۰ ثانیه‌ای)
+      for (var i = 0; i < 2 && sp == null; i++) {
+        // FIXSPEED: one failed download must not kill a working server;
+        // the 2nd try uses the small file
+        sp = await measure(
+            url: i == 0 ? speedUrl : smallSpeedUrl,
+            win: const Duration(seconds: 3),
+            total: const Duration(seconds: 7),
+            direct: true);
+        if (!connected || !identical(s, current)) return;
+      }
     }
     dbg('سرعت واقعی ${s.name}: '
         '${sp == null ? 'داده‌ای نیامد' : '${sp.toStringAsFixed(2)} MB/s'}');
@@ -13090,7 +13124,6 @@ ListTile( // KINGEXTRAS row
   // _measureCurrent). If it is clearly lower than the old server's speed,
   // the old server comes back and the new one is not tried again for a while.
   Future<void> _spCheckSpeed(Server t, Server old) async {
-    if (nationalMode) return; // NONATSPEED
     try {
       final oldSp = old.speed ?? 0;
       if (oldSp < 0.3) return;
@@ -14400,7 +14433,22 @@ ListTile( // KINGEXTRAS row
                 if (okKey != null) slowStrikes.remove(okKey);
               }
             }
-            } // end global-only throughput measurement
+            } else {
+              // Net Melli throughput is measured only against domestic endpoints.
+              // A missing payload is unknown evidence, never a fabricated zero-speed failure.
+              final sp = await _measureModeThroughput(
+                win: const Duration(seconds: 2),
+                total: const Duration(seconds: 7),
+                direct: true,
+              );
+              if (!connected || busy || switching) return;
+              if (sp != null && current != null) {
+                current!
+                  ..speed = sp
+                  ..remember(sp)
+                  ..speedAt = DateTime.now();
+              }
+            } // end mode-specific throughput measurement
             // CRITICAL FIX: global-only download failures are not national outages.
             if (!nationalMode && noData >= 3) {
               noData = 0;
@@ -15244,11 +15292,6 @@ ListTile( // KINGEXTRAS row
   // candidates in the wanted order (the saved-speed order of _pickList);
   // servers measured in the last 2 minutes are not measured again.
   Future<void> _speedTest(int n, {List<Server>? from}) async {
-    // NONATSPEED: نت ملی تست سرعت نمی‌زند؛ سایر مسیرها می‌زنند
-    if (nationalMode) {
-      _set('تست سرعت در نت ملی خاموش است');
-      return;
-    }
     final base = from ??
         _usable().where((s) => !identical(s, current) ).toList();
     final list = base.take(n).toList();
@@ -15274,10 +15317,11 @@ ListTile( // KINGEXTRAS row
         }
       }
       if (ok) {
-        sp = await measure(
-                win: const Duration(milliseconds: 1500),
-                total: const Duration(seconds: 7),
-                direct: tunnel) ??
+        sp = await _measureModeThroughput(
+              win: const Duration(milliseconds: 1500),
+              total: const Duration(seconds: 7),
+              direct: tunnel,
+            ) ??
             0;
       }
       s.speed = sp;
