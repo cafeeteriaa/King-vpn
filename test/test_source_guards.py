@@ -1543,11 +1543,15 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         end = service.index('/** جدید: wires libv2ray exactly once', start)
         establish = service[start:end]
         self.assertIn('b.addAddress("fd00:1:fd00:1:fd00:1:fd00:1", 126);', establish)
-        self.assertIn('b.addRoute("::", 0);', establish)
-        self.assertIn('b.addRoute("0.0.0.0", 0);', establish)
+        self.assertIn('KingZeroLeakSecurityEngine.configureFullTunnel(b);', establish)
+        guard_start = service.index('private static final class KingZeroLeakSecurityEngine')
+        guard_end = service.index('private ParcelFileDescriptor establish(V2rayConfig cfg)', guard_start)
+        route_guard = service[guard_start:guard_end]
+        self.assertIn('builder.addRoute("::", 0);', route_guard)
+        self.assertIn('builder.addRoute("0.0.0.0", 0);', route_guard)
         self.assertNotIn('ipv6 sinkhole not supported', establish)
-        self.assertLess(establish.index('b.addRoute("::", 0);'),
-                        establish.index('b.addRoute("0.0.0.0", 0);'))
+        self.assertLess(route_guard.index('builder.addRoute("::", 0);'),
+                        route_guard.index('builder.addRoute("0.0.0.0", 0);'))
 
     def test_android_backup_excludes_vpn_credentials_and_local_ai_secrets(self):
         prepare = (ROOT / 'prepare_android.py').read_text(encoding='utf-8')
@@ -3143,8 +3147,8 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         udp_phase = source[udp_start:udp_end + len("await completePhase('dns');")]
         self.assertIn('final udpCancelled = stopped();', udp_phase)
         self.assertIn('final udpYielded = !udpCancelled && shouldYield();', udp_phase)
-        self.assertIn("await persistPhase('dns', completed: false);", udp_phase)
-        self.assertIn('if (udpCancelled || udpYielded)', udp_phase)
+        self.assertIn("await persistPhase(\n                    'dns',\n                    completed: false,\n                    cursor:", udp_phase)
+        self.assertIn('if (udpCancelled || udpYielded || !udpInventoryComplete)', udp_phase)
 
     def test_national_scanner_background_schedule_reuses_the_single_workmanager_dispatcher(self):
         main = (ROOT / 'lib' / 'main.dart').read_text(encoding='utf-8')
@@ -3377,7 +3381,7 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertIn("'udpGlobalResponses'", source)
         self.assertIn('NatDnsWireProbe.probe(', inventory)
         self.assertIn('cancelled: cancelled,', inventory)
-        self.assertIn('startIndex: int = 0', inventory)
+        self.assertIn('int startIndex = 0', inventory)
         self.assertIn('finished.remove(contiguous)', inventory)
         self.assertIn("'nextIndex': contiguous", inventory)
         self.assertIn('_udpDnsInventoryFingerprint', inventory)
