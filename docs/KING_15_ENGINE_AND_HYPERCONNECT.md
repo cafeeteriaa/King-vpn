@@ -48,8 +48,10 @@ Physical leak testing remains required.
 HyperConnect is a cross-cutting capability, not engine 16.
 
 - Connect to the first usable server without waiting for a full speed ranking.
-- Put up to two servers with fresh, measured speed and ping evidence at the
-  front of the native failover list.
+- Put up to two servers with fresh ping/preflight evidence at the front of
+  the live stability pool and native failover list.
+- Rank those two by fresh measured throughput whenever available; otherwise
+  use ping as a lower-confidence fallback rather than pretending speed is known.
 - Retain the existing cold failover reserve after those two preferred entries.
 - Periodically refresh standby ping evidence through the existing scanner/watch
   lifecycle.
