@@ -13175,6 +13175,7 @@ ListTile( // KINGEXTRAS row
       final cur = current;
       if (cur == null || !connected) return;
       // Fresh live-ping evidence keeps the active route comparable to standbys.
+      KingAdaptivePerformanceEngine.recordLatencySample(cur, p);
       cur
         ..ping = p
         ..checkedAt = DateTime.now();
@@ -13266,13 +13267,13 @@ ListTile( // KINGEXTRAS row
       // be observed forever and automatic speed failover could never trigger.
       await _refreshActiveThroughput(cur);
       if (!_spOk(cur)) return;
-      final activeSpeedDropped =
-          KingAdaptivePerformanceEngine.observeActiveSpeed(cur);
+      final activeQualityDropped =
+          KingAdaptivePerformanceEngine.observeActiveDegradation(cur);
       final rankedStandbys = _spPool();
       final speedCands = rankedStandbys
           .where((c) => KingAdaptivePerformanceEngine.throughputImprovement(c, cur))
           .toList();
-      if (activeSpeedDropped && rankedStandbys.isNotEmpty) {
+      if (activeQualityDropped && rankedStandbys.isNotEmpty) {
         // Prefer a throughput-proven standby. If none has fresh throughput evidence,
         // try the best ping-preflighted standby and measure it after handover.
         final t = speedCands.isNotEmpty ? speedCands.first : rankedStandbys.first;
@@ -14350,6 +14351,9 @@ ListTile( // KINGEXTRAS row
           direct: true,
           networkAware: true,
         );
+        if (p == null && current != null) {
+          KingAdaptivePerformanceEngine.recordLatencySample(current!, null);
+        }
         if (!connected || busy || switching) return;
         if (p != null) {
           fails = 0;
