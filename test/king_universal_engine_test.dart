@@ -13,6 +13,7 @@ class _FakeConnectionAdapter implements KingConnectionAdapter {
     this.trafficVerified = false,
     this.verifyResult = false,
     this.connectError,
+    this.disconnectError,
   });
   @override
   final String id;
@@ -22,6 +23,7 @@ class _FakeConnectionAdapter implements KingConnectionAdapter {
   final bool trafficVerified;
   final bool verifyResult;
   final Object? connectError;
+  Object? disconnectError;
   int connectCalls = 0;
   int verifyCalls = 0;
   int disconnectCalls = 0;
@@ -45,7 +47,10 @@ class _FakeConnectionAdapter implements KingConnectionAdapter {
     return verifyResult;
   }
   @override
-  Future<void> disconnect() async { disconnectCalls++; }
+  Future<void> disconnect() async {
+    disconnectCalls++;
+    if (disconnectError != null) throw disconnectError!;
+  }
 }
 
 void main() {
@@ -163,6 +168,59 @@ void main() {
       );
       expect(first.connectCalls, 0);
       expect(second.connectCalls, 0);
+    });
+
+    test('failed stale-start teardown blocks failover and remains observable', () async {
+      await KingUniversalEngine.disconnectProtocolAdapter();
+      final pending = Completer<KingEngineConnectResult>();
+      final adapter = _FakeConnectionAdapter(
+        id: KingProtocolAdapterId.xray,
+        disconnectError: StateError('native stop failed'),
+      )..pendingConnect = pending;
+      final connect = KingUniversalEngine.connectProtocolAdapters(adapters: [adapter]);
+      while (adapter.connectCalls == 0) {
+        await Future<void>.delayed(Duration.zero);
+      }
+      KingUniversalEngine.cancelRun();
+      pending.complete(const KingEngineConnectResult(
+        started: true, trafficVerified: true,
+      ));
+      final result = await connect;
+      expect(result.connected, isFalse);
+      expect(result.detail, contains('teardown failed'));
+      final state = KingUniversalEngine.snapshot()['protocolConnection'] as Map;
+      expect(state['teardownFailed'], isTrue);
+      expect(state['teardownFailedAdapterIds'], [KingProtocolAdapterId.xray]);
+      final blocked = await KingUniversalEngine.connectProtocolAdapters(
+        adapters: [_FakeConnectionAdapter(id: KingProtocolAdapterId.xray)],
+      );
+      expect(blocked.connected, isFalse);
+      expect(blocked.detail, contains('teardown failed'));
+    });
+
+    test('explicit disconnect retries the exact failed adapter teardown', () async {
+      await KingUniversalEngine.disconnectProtocolAdapter();
+      final pending = Completer<KingEngineConnectResult>();
+      final adapter = _FakeConnectionAdapter(
+        id: KingProtocolAdapterId.xray,
+        disconnectError: StateError('first stop failed'),
+      )..pendingConnect = pending;
+      final connect = KingUniversalEngine.connectProtocolAdapters(adapters: [adapter]);
+      while (adapter.connectCalls == 0) {
+        await Future<void>.delayed(Duration.zero);
+      }
+      KingUniversalEngine.cancelRun();
+      pending.complete(const KingEngineConnectResult(
+        started: true, trafficVerified: true,
+      ));
+      await connect;
+      expect((KingUniversalEngine.snapshot()['protocolConnection'] as Map)['teardownFailed'], isTrue);
+      adapter.disconnectError = null;
+      await KingUniversalEngine.disconnectProtocolAdapter();
+      final state = KingUniversalEngine.snapshot()['protocolConnection'] as Map;
+      expect(state['teardownFailed'], isFalse);
+      expect(state['teardownFailedAdapterIds'], isEmpty);
+      expect(adapter.disconnectCalls, 2);
     });
 
     test('shared capability scheduler coalesces work and serializes stale replacement', () async {
