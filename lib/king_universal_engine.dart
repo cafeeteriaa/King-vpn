@@ -477,7 +477,9 @@ class KingUniversalEngine {
       if (_adapterFlightGeneration == _adapterGeneration) return existing;
       // A cancelled/stale flight must fully unwind (including native TUN
       // teardown) before a replacement flight is allowed to start.
-      return _waitForProtocolFlightAndReconnect(existing, ordered);
+      return _waitForProtocolFlightAndReconnect(
+        existing, ordered, _adapterGeneration,
+      );
     }
     final token = ++_adapterGeneration;
     late final Future<KingAutoSwitchResult> future;
@@ -495,12 +497,25 @@ class KingUniversalEngine {
   static Future<KingAutoSwitchResult> _waitForProtocolFlightAndReconnect(
     Future<KingAutoSwitchResult> previous,
     List<KingConnectionAdapter> adapters,
+    int requestedGeneration,
   ) async {
     try {
       await previous;
     } catch (_) {
       // The prior flight's teardown outcome is retained in the engine's
       // failure ledger and checked by the next internal connect attempt.
+    }
+
+    // An explicit disconnect or newer lifecycle transition while waiting must
+    // cancel this queued reconnect. If another waiter already started the
+    // current generation, join it rather than creating a second flight.
+    if (_adapterGeneration != requestedGeneration) {
+      final current = _adapterConnectFlight;
+      if (current != null && _adapterFlightGeneration == _adapterGeneration) {
+        return current;
+      }
+      return const KingAutoSwitchResult(
+        connected: false, engine: null, detail: 'cancelled');
     }
     return connectProtocolAdapters(adapters: adapters);
   }
