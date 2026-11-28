@@ -1064,13 +1064,14 @@ class KingNationalScannerEngine {
     try {
       final report = await future;
       if (ownsGeneration()) _lastScanReport = report;
-      var cancellationRequested = !ownsGeneration();
+      var cancellationRequested = false;
       try {
-        cancellationRequested = cancellationRequested || cancelled();
+        cancellationRequested = cancelled();
       } catch (_) {
         cancellationRequested = true;
       }
-      if (scheduleContinuation && ownsGeneration() && !cancellationRequested &&
+      if (!ownsGeneration()) cancellationRequested = true;
+      if (scheduleContinuation && !cancellationRequested &&
           (report.sliceYielded ||
            report.warnings.contains('ip_inventory_cursor_preserved_for_next_slice'))) {
         try {
