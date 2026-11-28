@@ -5195,9 +5195,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     final ready = KingHyperConnect.standbyPool(_usable(), cur);
     final ordered = <Server>[
       ...ready,
-      ..._usable().where((s) => !identical(s, cur) && !ready.contains(s)),
+      ..._usable().where((s) =>
+          s.key != cur.key && !identical(s, cur) && !ready.contains(s)),
     ];
     for (final x in ordered) {
+      if (x.key == cur.key || identical(x, cur)) continue;
       if (out.length >= 8) break;
       try {
         out.add({
