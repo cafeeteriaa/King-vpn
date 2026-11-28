@@ -1,0 +1,95 @@
+# KING VPN — Universal Engine Capability Master Register
+
+Status: **architecture backlog and acceptance contract**  
+Owner: `KingUniversalEngine` (`king_universal`)  
+Canonical implementation branch: `feat/king-universal-engine-runtime-v3-20261128`
+
+This document is the durable reference for capabilities discovered during the architecture, threat-boundary, human-safety, Android-lifecycle, operational and quality reviews. It is not a claim that every item is implemented. The Dart registry is the machine-readable index; this document records the design constraints, exclusions and verification expectations.
+
+## Non-negotiable architecture
+
+- Exactly one top-level connection lifecycle owner: `KingUniversalEngine`.
+- Protocol cores and transport implementations are adapters behind that owner; they must not create competing VPN services, TUN owners, schedulers or failover state machines.
+- Separate control plane (policy, selection, configuration, trust and orchestration) from data plane (packet forwarding, TUN and native core).
+- All asynchronous work is generation-fenced, cancellable, bounded and coordinated by the shared scheduler.
+- A registry entry is not an implementation. Readiness values mean:
+  - `foundation`: a foundational contract or partial code exists; production behavior still needs evidence.
+  - `adapter_required`: native/platform adapter and integration tests remain necessary.
+  - `research_only`: design/research backlog; do not expose as an operational feature.
+- No capability may weaken fail-closed routing, privacy, user consent or compatibility guarantees.
+
+## Capability families
+
+### 1. Connection and network intelligence
+Connection orchestration, network identity, independent domestic/global route classification, carrier-aware routing, multi-target quorum probes, IPv4/IPv6 path selection, NAT classification, captive portal detection, PMTU, route recovery, network-change epochs, blocking-pattern correlation, confidence-aware protocol detection and environment simulation.
+
+### 2. Protocol and transport intelligence
+Xray remains the integrated core. sing-box, WireGuard, AmneziaWG, Shadowsocks, Hysteria 2 and OpenConnect remain adapter-gated until real runtime integration and validation. Transport contracts cover TCP, UDP, QUIC, MASQUE, TLS fingerprint selection, ECH, SNI/ALPN, CDN endpoint evidence, supported DPI strategies, congestion and fallback behavior. Unsupported packet injection or transformations must remain disabled rather than simulated.
+
+### 3. DNS, routing and traffic quality
+DoH/DoT/DoQ adapters, resolver health and failover, DNS leak policy, split routing, per-app routing, authenticated LAN proxy sharing, HTTP proxy bridging, QoS, tunnel byte accounting, measured throughput, RTT, jitter, loss and anti-flap ranking. DNS success, ping, handshake or config parsing alone never prove a working tunnel.
+
+### 4. Continuity and recovery
+Evidence-qualified standby configuration pool, safe handover where the core supports it, restart fallback otherwise, post-switch traffic validation, rollback, session-intent preservation, bounded crash recovery, self-healing, safe disconnect and emergency connectivity policy. A standby configuration is not a second warm tunnel.
+
+### 5. Trust boundaries and adversarial security
+Threat modeling; exit-server trust assessment; malicious server detection; trust revocation; untrusted-config sandboxing; parser hardening/fuzzing; import permission firewall; secret redaction; authenticated local IPC; source-poisoning detection; server quarantine; open-proxy abuse prevention; LAN access control; profile isolation; owner/admin/user authorization; signed remote revocation policy; update integrity and Android lockdown coordination.
+
+### 6. Privacy and user safety
+Active-probe risk assessment, traffic-fingerprint compatibility assessment, privacy control center, explicit consent telemetry, data minimization, retention controls, safe diagnostics export, connection explanations, expert override audit and user-controlled failure policy. VPN use does not guarantee anonymity and does not hide all metadata from the exit operator.
+
+### 7. Android and device compatibility
+Capability negotiation, VpnService lifecycle, permission revocation, onRevoke, reboot, foreground-service constraints, Doze, OEM background restrictions, Always-on/Lockdown coordination, work-profile and multi-user boundaries, profile migration and backward compatibility.
+
+### 8. Resource and operational intelligence
+Shared worker/memory budgets, battery and thermal awareness, metered-data and roaming-cost guards, bounded background cadence, offline resource freshness, crash-safe state recovery, configuration transactions and policy decision audit.
+
+### 9. Supply chain and release integrity
+SBOM/dependency and license inventory, vulnerability review, source provenance, signed artifacts, reproducible-build checks, canary rollout, release-health gates and rollback criteria.
+
+### 10. Verification and quality engineering
+Property-based lifecycle invariants, parser fuzzing, differential core tests, network fault injection, repeatable environment simulation, leak tests, device/OEM matrix, regression gates and failure-mode risk matrix (severity × likelihood × detectability).
+
+## Explicit non-goals / anti-features
+
+Do not add these merely to make the feature count larger:
+- Multiple independent VPN engines or competing TUN/lifecycle owners.
+- Parallel warm tunnels presented as seamless handover when unsupported by the active core.
+- Unbounded scanning, duplicate probes or background activity that ignores battery, thermal and metered-network budgets.
+- Executing imported configuration content or granting permissions implicitly.
+- Public unauthenticated proxy sharing.
+- Hidden/invasive telemetry or collection of credentials and browsing contents.
+- Automatic multi-hop as a blanket security improvement.
+- Unsupported raw packet injection, fake MASQUE/ECH/QUIC support, or UI-only protocol adapters.
+- Claims of guaranteed anonymity, zero crashes, no leaks, seamless switching or sub-10-second connection without matching evidence.
+
+## Minimum acceptance evidence
+
+A capability cannot be marked operational until it has:
+1. A concrete owner and lifecycle/scheduler contract under the universal engine.
+2. Defined preconditions, failure behavior, cancellation and rollback semantics.
+3. Unit tests for deterministic policy and edge cases.
+4. Integration tests for the actual adapter/platform path.
+5. Security and regression review, including abuse and privacy implications.
+6. Runtime evidence appropriate to the claim; tunnel features require real traffic through the active TUN/core, and leak claims require independent IPv4, IPv6 and DNS checks.
+7. Device/network coverage where Android, OEM, carrier or radio behavior matters.
+
+## Initial FMEA priorities
+
+| Failure mode | Impact | Required mitigation and proof |
+|---|---|---|
+| VPN service revoked or killed | Traffic may escape or connectivity may be lost | Android lifecycle handling, lockdown coordination, revoke/crash tests |
+| IPv6 route omitted | IPv6 leak outside tunnel | Atomic dual-stack policy, external IPv6 leak test |
+| Malicious imported profile | Secret theft, unsafe routing or parser crash | Sandboxed strict parser, permission firewall, fuzzing |
+| Compromised feed/server | Traffic interception or metadata exposure | Provenance, trust scoring, quarantine and revocation |
+| Stale async callback | Wrong server/state replaces current connection | Generation and network-epoch fencing, race tests |
+| Scanner overload | Battery drain, thermal throttling or OOM | Shared budgets, cancellation, soak and fault tests |
+| False-positive speed switch | Connection instability | Fresh multi-sample evidence, anti-flap and rollback |
+| Update/supply-chain compromise | Persistent code compromise | Signed provenance, SBOM, reproducible-build and rollback gates |
+| Unauthenticated LAN proxy | Unauthorized relay/abuse | Explicit opt-in, client authentication, scope and rate limits |
+| Diagnostics leak secrets | Credential disclosure | Redaction tests and user-controlled export |
+
+## Current implementation truth
+
+The current branch already contains a capability registry and single-engine lifecycle foundation. This change adds the newly discovered capability identifiers to that registry and expands its registry test. The additional identifiers are **catalogued requirements**, not proof of implementation. Native integrations, Android behavior, production leak protection and real-device validation must be tracked separately.
+
