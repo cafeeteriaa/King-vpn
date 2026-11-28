@@ -33,11 +33,11 @@ void main() {
 
   test('secret redactor scrubs URI credentials, key-value secrets and PEM blocks', () {
     final safe = KingSecretRedactor.redact(
-      'vless://user:pass@example.com token=abc123 private_key=xyz',
+      'vless://user:pass@example.com token=abc123 private_key=xyz\\n-----BEGIN PRIVATE KEY-----\\nsecret-material\\n-----END PRIVATE KEY-----',
     );
     expect(safe, isNot(contains('user:pass')));
     expect(safe, isNot(contains('abc123')));
-    expect(safe, isNot(contains('xyz')));
+    expect(safe, isNot(contains('xyz')));\n    expect(safe, isNot(contains('secret-material')));\n    expect(safe, contains('[REDACTED_PRIVATE_KEY]'));
     expect(safe, contains('[REDACTED]'));
   });
 
