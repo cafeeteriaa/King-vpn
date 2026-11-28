@@ -87,6 +87,12 @@ useful connection behavior now lives in `KingUniversalEngine.connectProtocolAdap
   is attempted; a teardown failure halts fallback rather than risking two cores.
 - New connection/cancellation generations fence stale connect and verification
   completions. A late successful start is torn down instead of being promoted.
+- The active adapter is re-probed for real tunnel traffic on duplicate connect
+  requests; a failed or throwing health probe cannot be reported as connected.
+- A failed active health probe tears down that exact adapter before fallback;
+  teardown failure remains recorded and blocks a replacement core.
+- Queued reconnects wait for a stale/cancelled flight to unwind and release TUN.
+  An explicit disconnect or newer generation fences queued work from restarting.
 - The active adapter is retained by the single engine and explicit disconnect
   or traffic-failure recovery is serialized through its teardown barrier.
 
