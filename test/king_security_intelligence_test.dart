@@ -177,7 +177,7 @@ secret-material
   });
 
   test('nested trust-ledger corruption rejects the entire snapshot without partial restore', () {
-    final ledger = KingServerTrustLedger();
+    final ledger = KingServerTrustLedger(quarantineThreshold: 1);
     ledger.recordFailure('preexisting');
     expect(
       ledger.restorePersistedMap(<String, Object?>{
