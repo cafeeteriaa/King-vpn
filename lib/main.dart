@@ -9614,7 +9614,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     }
     if (values.isEmpty) return null;
     values.sort();
-    return values[values.length ~/ 2];
+    final middle = values.length ~/ 2;
+    return values.length.isOdd
+        ? values[middle]
+        : (values[middle - 1] + values[middle]) / 2.0;
   }
 
   // REAL speed test right after connecting. Net Melli uses domestic targets;
