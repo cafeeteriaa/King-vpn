@@ -68,6 +68,22 @@ void main() {
       );
     });
 
+    test('keeps ping-preflighted standbys when throughput is not yet known', () {
+      final now = DateTime.now();
+      final active = measured('active-ping', 1.0, 60, now);
+      final pingOnly = Server('vless://ping-only', 'ping-only', 'ping-only.example', 443)
+        ..ping = 75
+        ..checkedAt = now;
+      final pool = KingHyperConnect.standbyPool(
+        [active, pingOnly],
+        active,
+        now: now,
+      );
+      expect(pool, hasLength(1));
+      expect(pool.single, same(pingOnly));
+      expect(KingAdaptivePerformanceEngine.hasFreshEvidence(pingOnly, now: now), isFalse);
+    });
+
     test('rejects stale or unmeasured standbys', () {
       final now = DateTime.now();
       final unknown = Server('vless://unknown', 'unknown', 'unknown.example', 443)
