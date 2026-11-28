@@ -11,6 +11,8 @@ class KingAdaptivePerformanceCapability {
 
   static const Duration speedEvidenceMaxAge = Duration(minutes: 10);
   static const Duration pingEvidenceMaxAge = Duration(minutes: 5);
+  static const Duration evidenceRetention = Duration(minutes: 15);
+  static const int maxTrackedServers = 4096;
   static const double replacementGain = 1.20;
   static const double severeDropRatio = 0.65;
 
@@ -18,6 +20,36 @@ class KingAdaptivePerformanceCapability {
   static final Map<String, int> _slowSamples = <String, int>{};
   static final Map<String, int> _lastObservedSpeedAt = <String, int>{};
   static final Map<String, List<int?>> _latencyHistory = <String, List<int?>>{};
+  // Dart's default Map preserves insertion order: oldest activity is evicted first.
+  static final Map<String, DateTime> _lastTouchedAt = <String, DateTime>{};
+
+  static int get trackedServerCount => _lastTouchedAt.length;
+
+  static void _removeEvidence(String key) {
+    _lastTouchedAt.remove(key);
+    _peakSpeed.remove(key);
+    _slowSamples.remove(key);
+    _lastObservedSpeedAt.remove(key);
+    _latencyHistory.remove(key);
+  }
+
+  /// Refresh LRU activity, expire evidence that is no longer actionable, and
+  /// keep memory use proportional to a bounded active working set.
+  static void _touchEvidence(String key, DateTime at) {
+    final expired = _lastTouchedAt.entries
+        .where((entry) => at.isAfter(entry.value) &&
+            at.difference(entry.value) > evidenceRetention)
+        .map((entry) => entry.key)
+        .toList(growable: false);
+    for (final expiredKey in expired) {
+      _removeEvidence(expiredKey);
+    }
+    _lastTouchedAt.remove(key);
+    _lastTouchedAt[key] = at;
+    while (_lastTouchedAt.length > maxTrackedServers) {
+      _removeEvidence(_lastTouchedAt.keys.first);
+    }
+  }
 
   /// Drop measurements when the physical network/carrier identity changes.
   static void clearNetworkEvidence() {
@@ -25,16 +57,19 @@ class KingAdaptivePerformanceCapability {
     _slowSamples.clear();
     _lastObservedSpeedAt.clear();
     _latencyHistory.clear();
+    _lastTouchedAt.clear();
   }
 
   /// Keep a bounded rolling history of real tunnel RTT outcomes.
   static void recordLatencySample(Server server, int? pingMs) {
+    _touchEvidence(server.key, DateTime.now());
     final history = _latencyHistory.putIfAbsent(server.key, () => <int?>[]);
     history.add(pingMs != null && pingMs > 0 ? pingMs : null);
     if (history.length > 20) history.removeRange(0, history.length - 20);
   }
 
   static double packetLossRatio(Server server) {
+    _touchEvidence(server.key, DateTime.now());
     final history = _latencyHistory[server.key];
     if (history == null || history.isEmpty) return 0;
     return history.where((sample) => sample == null).length / history.length;
@@ -42,6 +77,7 @@ class KingAdaptivePerformanceCapability {
 
   /// Median absolute difference between consecutive successful RTT samples.
   static double jitterMs(Server server) {
+    _touchEvidence(server.key, DateTime.now());
     final values = (_latencyHistory[server.key] ?? const <int?>[])
         .whereType<int>().toList(growable: false);
     if (values.length < 3) return 0;
@@ -52,6 +88,7 @@ class KingAdaptivePerformanceCapability {
   }
 
   static bool observeActiveDegradation(Server active, {DateTime? now}) {
+    _touchEvidence(active.key, now ?? DateTime.now());
     final speedDropped = observeActiveSpeed(active, now: now);
     final history = _latencyHistory[active.key];
     if (history == null || history.length < 6) return speedDropped;
@@ -78,6 +115,7 @@ class KingAdaptivePerformanceCapability {
         at.difference(measuredAt) > speedEvidenceMaxAge) {
       return false;
     }
+    _touchEvidence(active.key, at);
     final stamp = measuredAt.millisecondsSinceEpoch;
     if (_lastObservedSpeedAt[active.key] == stamp) return false;
     _lastObservedSpeedAt[active.key] = stamp;
