@@ -12713,6 +12713,7 @@ ListTile( // KINGEXTRAS row
   }
 
   Future<void> _doConnect({Server? only, String? row}) async {
+    final universalRun = KingUniversalEngine.beginRun();
     _resetTapCounters();
     _ipNatOnly(); // IPNATONLY: IP تمیز و جایگزینی IP فقط برای نت ملی است؛ در اتصال عادی و خلبان خاموش می‌ماند
     if (!nationalMode) {
@@ -12736,6 +12737,7 @@ ListTile( // KINGEXTRAS row
       if (_automationRunning) wantVpn = false;
       return;
     }
+    if (!KingUniversalEngine.isCurrent(universalRun)) return;
     // NATVERIFY-AD: بودجه‌ی تأیید تونل از پایان تبلیغ شروع می‌شود، نه از لحظه‌ی تپ
     natVerifyClock
       ..reset()
@@ -12756,6 +12758,7 @@ ListTile( // KINGEXTRAS row
         dbg('DNS خودکار انتخاب شد: $p');
       } catch (e, stk) { logError(e, stk); }
     }
+    if (!KingUniversalEngine.isCurrent(universalRun)) return;
     // Ask VPN permission once while Activity is alive (right after ad),
     // so later _start calls do not hit NO_ACTIVITY during the server loop.
     if (!proxyMode && inForeground && !vpnPermOk) {
@@ -12766,6 +12769,7 @@ ListTile( // KINGEXTRAS row
           dbg('مجوز VPN: ۶۰ ثانیه جواب نیامد؛ شکست در نظر گرفته شد');
           return false;
         });
+        if (!KingUniversalEngine.isCurrent(universalRun)) return;
         if (ok) {
           vpnPermOk = true;
           unawaited(_saveVpnPerm()); // FIX-PERSIST
@@ -12789,10 +12793,10 @@ ListTile( // KINGEXTRAS row
       _set('جستجوی قبلی هنوز تمام نشده؛ چند لحظه صبر کن و دوباره اتصال را بزن');
       return;
     }
+    if (!KingUniversalEngine.isCurrent(universalRun)) return;
     // set AFTER _haltAll: stopping the search sets abort, and the background
     // watcher then resets wantVpn when abort is set in manual mode
     wantVpn = true;
-    KingUniversalEngine.beginRun(); // invalidate stale async work across every connection path
     // Per-server NNIE timers start inside _connectLoop, immediately before each core start.
     // NNIE-DIAG: کوتاه منتظر تشخیص شبکه می‌مانیم تا اولین دسته‌ی نت ملی آگاه باشد.
     // پروب‌ها موازی‌اند و بیشترشان حداکثر ۳ ثانیه؛ مهلت ۵ ثانیه تا تشخیص وسط کار قطع نشود.
