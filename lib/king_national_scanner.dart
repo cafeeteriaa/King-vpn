@@ -2591,6 +2591,7 @@ class KingNatSubsystemEngine {
   static Map<String, Object?> diagnostics() => <String, Object?>{
     'version': 1,
     'run': _run,
+    'runToken': _run,
     'nationalMode': _nationalMode,
     'sliceBudgetMs': _sliceBudgetMs,
     'workers': _workers,
