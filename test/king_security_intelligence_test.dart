@@ -244,6 +244,42 @@ secret-material
     expect(store.current, 'v2');
   });
 
+  test('resource policy adapts to live system memory and process heap headroom', () {
+    final systemPressure = KingResourceBudget.calculate(
+      processors: 8,
+      memoryClassMb: 512,
+      availableMemoryMb: 96,
+      heapHeadroomMb: 300,
+      batteryPercent: 90,
+      thermalRestricted: false,
+      metered: false,
+    );
+    expect(systemPressure.maxWorkers, 1);
+    expect(systemPressure.allowBackgroundScan, isFalse);
+    final heapPressure = KingResourceBudget.calculate(
+      processors: 8,
+      memoryClassMb: 512,
+      availableMemoryMb: 1024,
+      heapHeadroomMb: 48,
+      batteryPercent: 90,
+      thermalRestricted: false,
+      metered: false,
+    );
+    expect(heapPressure.maxWorkers, 1);
+    expect(heapPressure.allowBackgroundScan, isFalse);
+    final recovered = KingResourceBudget.calculate(
+      processors: 8,
+      memoryClassMb: 512,
+      availableMemoryMb: 1024,
+      heapHeadroomMb: 512,
+      batteryPercent: 90,
+      thermalRestricted: false,
+      metered: false,
+    );
+    expect(recovered.maxWorkers, 3);
+    expect(recovered.allowBackgroundScan, isTrue);
+  });
+
   test('resource policy respects thermal, battery and metered constraints', () {
     final restricted = KingResourceBudget.calculate(
       processors: 8,

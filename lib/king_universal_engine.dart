@@ -408,7 +408,9 @@ class KingUniversalEngine {
   /// pressure, but no feature is allowed to create its own unbounded pool.
   static KingResourceBudget resourceBudget({
     int processors = 2,
-    int memoryClassMb = 192,
+    int memoryClassMb = 128,
+    int availableMemoryMb = 0,
+    int heapHeadroomMb = 0,
     int batteryPercent = 100,
     bool thermalRestricted = false,
     bool metered = false,
@@ -416,6 +418,8 @@ class KingUniversalEngine {
   }) => KingResourceBudget.calculate(
     processors: processors,
     memoryClassMb: memoryClassMb,
+    availableMemoryMb: availableMemoryMb,
+    heapHeadroomMb: heapHeadroomMb,
     batteryPercent: batteryPercent,
     thermalRestricted: thermalRestricted,
     metered: metered,
@@ -424,7 +428,9 @@ class KingUniversalEngine {
 
   static int workerBudget({
     int processors = 2,
-    int memoryClassMb = 192,
+    int memoryClassMb = 128,
+    int availableMemoryMb = 0,
+    int heapHeadroomMb = 0,
     int batteryPercent = 100,
     bool thermalRestricted = false,
     bool metered = false,
@@ -432,6 +438,8 @@ class KingUniversalEngine {
   }) => resourceBudget(
     processors: processors,
     memoryClassMb: memoryClassMb,
+    availableMemoryMb: availableMemoryMb,
+    heapHeadroomMb: heapHeadroomMb,
     batteryPercent: batteryPercent,
     thermalRestricted: thermalRestricted,
     metered: metered,

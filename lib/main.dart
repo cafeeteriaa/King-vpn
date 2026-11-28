@@ -108,6 +108,33 @@ const ownPkg = 'com.kingvpn.king_vpn';
 // (so the standby search keeps running). Needs the MainActivity patch from
 // the workflow file.
 const bgChannel = MethodChannel('vpn/bg');
+// Native Android memory telemetry; conservative fallback is used until the first
+// successful snapshot. Values are refreshed at startup and when the app resumes.
+int _kingMemoryClassMb = 128;
+int _kingAvailableMemoryMb = 0;
+int _kingHeapHeadroomMb = 0;
+bool _kingResourceSnapshotReady = false;
+
+Future<void> refreshKingResourceSnapshot() async {
+  try {
+    final snapshot = await bgChannel.invokeMapMethod<String, dynamic>('resourceSnapshot');
+    if (snapshot == null) return;
+    final memoryClass = (snapshot['memoryClassMb'] as num?)?.toInt();
+    final available = (snapshot['availableMemoryMb'] as num?)?.toInt();
+    final heapHeadroom = (snapshot['heapHeadroomMb'] as num?)?.toInt();
+    if (memoryClass == null || memoryClass < 32 || memoryClass > 8192) return;
+    _kingMemoryClassMb = memoryClass;
+    _kingAvailableMemoryMb = available != null && available >= 0 ? available : 0;
+    _kingHeapHeadroomMb = heapHeadroom != null && heapHeadroom >= 0 ? heapHeadroom : 0;
+    _kingResourceSnapshotReady = true;
+    dbg('KING-RESOURCE: memoryClass=${_kingMemoryClassMb}MB '
+        'available=${_kingAvailableMemoryMb}MB heapHeadroom=${_kingHeapHeadroomMb}MB');
+  } catch (error, stack) {
+    // Older Android hosts keep the conservative fallback; resource telemetry
+    // must never prevent VPN startup or background recovery.
+    logError(error, stack);
+  }
+}
 bool _bgAliveUnsupported = false;
 bool poolStop = false; // ABORTPOOL: stop taking new items in parallel tests // ALIVEONCE: native side has no 'alive' handler
 // parallel ping tests while connected (settings 1..6).
@@ -2947,6 +2974,7 @@ Completer<bool>? downSig;
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await refreshKingResourceSnapshot();
   try {
     await local_inference.LocalInferenceFlutter.installDownloaderStorage();
   } catch (e, st) {
@@ -3935,10 +3963,17 @@ int natAdaptiveWorkers() {
   try {
     return KingUniversalEngine.workerBudget(
       processors: Platform.numberOfProcessors,
-      memoryClassMb: 192, // conservative fallback until Android reports a real memory class
+      memoryClassMb: _kingMemoryClassMb,
+      availableMemoryMb: _kingAvailableMemoryMb,
+      heapHeadroomMb: _kingHeapHeadroomMb,
     );
   } catch (_) {
-    return KingUniversalEngine.workerBudget(processors: 1, memoryClassMb: 96);
+    return KingUniversalEngine.workerBudget(
+      processors: 1,
+      memoryClassMb: _kingMemoryClassMb,
+      availableMemoryMb: _kingAvailableMemoryMb,
+      heapHeadroomMb: _kingHeapHeadroomMb,
+    );
   }
 }
 const int kNatDelayConcurrency = 3;
@@ -5665,6 +5700,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState s) {
     if (s != AppLifecycleState.resumed) KingAiOwnerAuth.instance.lock();
+    if (s == AppLifecycleState.resumed) {
+      unawaited(refreshKingResourceSnapshot());
+    }
     if (s != AppLifecycleState.resumed && _smartSpeech.isListening) {
       unawaited(_smartSpeech.cancel());
       unawaited(KingVoiceOutput.instance.stop());

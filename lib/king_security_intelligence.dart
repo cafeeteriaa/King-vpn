@@ -469,21 +469,36 @@ class KingResourceBudget {
     required int batteryPercent,
     required bool thermalRestricted,
     required bool metered,
+    int availableMemoryMb = 0,
+    int heapHeadroomMb = 0,
     bool userAllowedMeteredScan = false,
   }) {
-    final lowMemory = memoryClassMb < 128;
+    // Android memoryClass is the app heap ceiling. System available memory and
+    // remaining process heap further reduce concurrency when the device is under
+    // pressure; missing telemetry is not misinterpreted as zero available RAM.
+    final effectiveMemory = memoryClassMb < 128 ? 1 : (memoryClassMb < 256 ? 2 : 3);
+    final availableBudget = availableMemoryMb <= 0
+        ? 3
+        : (availableMemoryMb < 160 ? 1 : (availableMemoryMb < 384 ? 2 : 3));
+    final heapBudget = heapHeadroomMb <= 0
+        ? 3
+        : (heapHeadroomMb < 64 ? 1 : (heapHeadroomMb < 160 ? 2 : 3));
+    final lowMemory = memoryClassMb < 128 ||
+        (availableMemoryMb > 0 && availableMemoryMb < 160) ||
+        (heapHeadroomMb > 0 && heapHeadroomMb < 64);
     final lowBattery = batteryPercent < 20;
     final blocked = thermalRestricted || lowBattery ||
         (metered && !userAllowedMeteredScan);
     final cpuBudget = processors.clamp(1, 4).toInt();
-    final memoryBudget = memoryClassMb < 128 ? 1 : (memoryClassMb < 256 ? 2 : 3);
+    final memoryBudget = [effectiveMemory, availableBudget, heapBudget]
+        .reduce((a, b) => a < b ? a : b);
     final workers = blocked
         ? 1
         : (cpuBudget < memoryBudget ? cpuBudget : memoryBudget);
     return KingResourceBudget(
       maxWorkers: workers,
-      allowBackgroundScan: !blocked,
-      maxBatchSize: blocked ? 8 : (lowMemory ? 16 : 64),
+      allowBackgroundScan: !blocked && !lowMemory,
+      maxBatchSize: blocked ? 8 : (lowMemory ? 8 : 64),
     );
   }
 }

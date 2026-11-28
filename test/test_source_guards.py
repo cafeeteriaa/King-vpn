@@ -22,6 +22,22 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertIn('ipv4OkCount: ipv4Hits', dns)
         self.assertIn('ipv6OkCount: ipv6Hits', dns)
 
+    def test_android_resource_budget_uses_live_memory_telemetry(self):
+        kotlin = (ROOT / 'android_src' / 'MainActivity.kt').read_text(encoding='utf-8')
+        main = (ROOT / 'lib' / 'main.dart').read_text(encoding='utf-8')
+        engine = (ROOT / 'lib' / 'king_universal_engine.dart').read_text(encoding='utf-8')
+        security = (ROOT / 'lib' / 'king_security_intelligence.dart').read_text(encoding='utf-8')
+        self.assertIn('"resourceSnapshot"', kotlin)
+        self.assertIn('manager.memoryClass', kotlin)
+        self.assertIn('memory.availMem', kotlin)
+        self.assertIn('runtime.maxMemory()', kotlin)
+        self.assertIn("invokeMapMethod<String, dynamic>('resourceSnapshot')", main)
+        self.assertIn('memoryClassMb: _kingMemoryClassMb', main)
+        self.assertIn('availableMemoryMb: _kingAvailableMemoryMb', main)
+        self.assertIn('heapHeadroomMb: _kingHeapHeadroomMb', main)
+        self.assertIn('availableMemoryMb: availableMemoryMb', engine)
+        self.assertIn('heapHeadroomMb: heapHeadroomMb', security)
+
     def test_trust_ledger_restore_is_strict_and_atomic(self):
         source = (ROOT / 'lib' / 'king_security_intelligence.dart').read_text(encoding='utf-8')
         start = source.index('bool restorePersistedMap(')

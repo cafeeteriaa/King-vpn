@@ -1,6 +1,7 @@
 package com.kingvpn.king_vpn
 
 import android.content.Intent
+import android.app.ActivityManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -124,6 +125,23 @@ class MainActivity : FlutterActivity() {
                         "alive" -> result.success(
                             engineAttached && !isFinishing && !isDestroyed
                         )
+                        "resourceSnapshot" -> {
+                            val manager = getSystemService(ACTIVITY_SERVICE) as ActivityManager
+                            val memory = ActivityManager.MemoryInfo()
+                            manager.getMemoryInfo(memory)
+                            val runtime = Runtime.getRuntime()
+                            val usedHeap = runtime.totalMemory() - runtime.freeMemory()
+                            val heapHeadroom = (runtime.maxMemory() - usedHeap).coerceAtLeast(0L)
+                            result.success(mapOf(
+                                "memoryClassMb" to manager.memoryClass,
+                                "largeMemoryClassMb" to manager.largeMemoryClass,
+                                "availableMemoryMb" to (memory.availMem / (1024L * 1024L)),
+                                "totalMemoryMb" to (memory.totalMem / (1024L * 1024L)),
+                                "lowMemory" to memory.lowMemory,
+                                "heapHeadroomMb" to (heapHeadroom / (1024L * 1024L)),
+                                "maxHeapMb" to (runtime.maxMemory() / (1024L * 1024L))
+                            ))
+                        }
                         "back" -> {
                             moveTaskToBack(true)
                             result.success(true)
