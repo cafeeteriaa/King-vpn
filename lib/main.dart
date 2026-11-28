@@ -13117,6 +13117,10 @@ ListTile( // KINGEXTRAS row
     try {
       final cur = current;
       if (cur == null || !connected) return;
+      // Fresh live-ping evidence keeps the active route comparable to standbys.
+      cur
+        ..ping = p
+        ..checkedAt = DateTime.now();
       // STABLE2: وقتی CPU داغ است پینگ از خود برنامه بالا می‌رود؛ تعویض نکن
       if (cpuHot >= 1) return;
       if (!identical(cur, _spFor)) {
