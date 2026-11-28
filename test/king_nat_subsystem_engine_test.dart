@@ -642,6 +642,10 @@ void main() {
       final staleToken = KingNatSubsystemEngine.runToken;
       KingNatSubsystemEngine.beginRun(nationalMode: false, sliceBudgetMs: 30000);
 
+      KingNatSubsystemEngine.restoreCompletedPhases(
+        const <String>['dns', 'ip'],
+        runToken: staleToken,
+      );
       KingNatSubsystemEngine.phaseStarted('dns', runToken: staleToken);
       KingNatSubsystemEngine.phaseCompleted('dns', evidence: 5, runToken: staleToken);
       KingNatSubsystemEngine.recordConfigPlan(12, runToken: staleToken);
@@ -679,6 +683,7 @@ void main() {
           (row as Map)['id'] as String: row,
       };
       expect(engines['scanner']!['state'], 'idle');
+      expect(diagnostics['completedPhases'], isEmpty);
       expect(engines['connection_orchestrator']!['state'], 'running');
       expect(engines['compatibility']!['state'], 'idle');
       expect(engines['multi_engine_connector']!['state'], 'running');

@@ -1316,6 +1316,7 @@ class KingNationalScannerEngine {
               ? phaseOrder[nextRank] : '';
           KingNatSubsystemEngine.restoreCompletedPhases(
             phaseOrder.take(nextRank.clamp(0, phaseOrder.length).toInt()),
+            runToken: scanRunToken,
           );
           if (!wasCompleted && previous['cursor'] is Map) {
             resumeCursor = Map<String, Object?>.from(previous['cursor'] as Map);
@@ -2108,7 +2109,11 @@ class KingNatSubsystemEngine {
   /// Restores phases already completed in the durable journal before this
   /// invocation's resume point. Without this, a multi-slice scan could never
   /// complete its aggregate Scanner state after process restart.
-  static void restoreCompletedPhases(Iterable<String> phases) {
+  static void restoreCompletedPhases(
+    Iterable<String> phases, {
+    int? runToken,
+  }) {
+    if (runToken != null && runToken != _run) return;
     const known = <String>{'dns', 'domain', 'ip', 'sni', 'config', 'complete'};
     for (final phase in phases) {
       if (!known.contains(phase)) continue;

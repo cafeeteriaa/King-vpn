@@ -186,3 +186,6 @@ states partial/deferred until the implementation and tests exist.
 - Network fingerprint/operator identity, domestic/global IPv4/IPv6 route evidence, prefix inventory counts, and adaptive resource-budget snapshots are accepted only from the active scan generation.
 - The scanner passes its captured run token to each asynchronous evidence recorder. A late diagnosis or inventory callback from a superseded run is ignored rather than overwriting the new run's current evidence.
 - Regression coverage exercises all four recorders after a newer generation has started.
+
+
+- Journal phase restoration is generation-fenced as well. A delayed journal open/read from an older preflight cannot repopulate the new run's completed-phase set.
