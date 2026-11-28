@@ -25,6 +25,7 @@ class _FakeConnectionAdapter implements KingConnectionAdapter {
   final Object? connectError;
   Object? disconnectError;
   Completer<void>? pendingDisconnect;
+  Completer<bool>? pendingVerify;
   int connectCalls = 0;
   int verifyCalls = 0;
   int disconnectCalls = 0;
@@ -45,6 +46,8 @@ class _FakeConnectionAdapter implements KingConnectionAdapter {
   @override
   Future<bool> verifyTraffic() async {
     verifyCalls++;
+    final pending = pendingVerify;
+    if (pending != null) return pending.future;
     return verifyResult;
   }
   @override
@@ -119,6 +122,28 @@ void main() {
       final state = KingUniversalEngine.snapshot()['protocolConnection'] as Map;
       expect(state['activeAdapterId'], isNull);
       await KingUniversalEngine.disconnectProtocolAdapter();
+    });
+
+    test('disconnect waits for an in-flight active tunnel health probe before teardown', () async {
+      await KingUniversalEngine.disconnectProtocolAdapter();
+      final adapter = _FakeConnectionAdapter(
+        id: KingProtocolAdapterId.xray, trafficVerified: true, verifyResult: true,
+      );
+      expect((await KingUniversalEngine.connectProtocolAdapters(adapters: [adapter])).connected, isTrue);
+      final releaseProbe = Completer<bool>();
+      adapter.pendingVerify = releaseProbe;
+      final healthCheck = KingUniversalEngine.connectProtocolAdapters(adapters: [adapter]);
+      while (adapter.verifyCalls < 2) { await Future<void>.delayed(Duration.zero); }
+      final disconnect = KingUniversalEngine.disconnectProtocolAdapter();
+      await Future<void>.delayed(Duration.zero);
+      expect(adapter.disconnectCalls, 0,
+          reason: 'native teardown must wait until the active tunnel health probe unwinds');
+      releaseProbe.complete(true);
+      final healthResult = await healthCheck;
+      await disconnect;
+      expect(healthResult.connected, isFalse);
+      expect(healthResult.detail, 'cancelled');
+      expect(adapter.disconnectCalls, 1);
     });
 
     test('protocol adapter without verified traffic is torn down and rejected', () async {

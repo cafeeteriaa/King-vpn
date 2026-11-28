@@ -669,14 +669,16 @@ class KingUniversalEngine {
 
   static Future<void> _disconnectProtocolAdapterInternal() async {
     ++_adapterGeneration;
+    // Invalidate and join any active startup/health flight before touching its
+    // adapter. This prevents verifyTraffic() racing a native TUN teardown.
+    final pending = _adapterConnectFlight;
+    if (pending != null) {
+      try { await pending; } catch (_) {}
+    }
     final active = _activeConnectionAdapter;
     _activeConnectionAdapter = null;
     if (active != null && !await _teardownProtocolAdapter(active)) {
       throw StateError('Protocol adapter teardown failed for ${active.id}');
-    }
-    final pending = _adapterConnectFlight;
-    if (pending != null) {
-      try { await pending; } catch (_) {}
     }
     // Another concurrent disconnect may already have cleared the active
     // pointer while its native teardown is still running. Never report the

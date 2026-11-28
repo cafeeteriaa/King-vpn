@@ -95,8 +95,11 @@ useful connection behavior now lives in `KingUniversalEngine.connectProtocolAdap
   An explicit disconnect or newer generation fences queued work from restarting.
 - The active adapter is retained by the single engine and explicit disconnect
   or traffic-failure recovery is serialized through its teardown barrier.
-- Disconnect is single-flight: concurrent shutdown requests join one native
-  teardown operation. A connect requested during shutdown waits for completion
+- Disconnect first invalidates and joins any in-flight startup or active-tunnel
+  health probe, then tears down the retained adapter; native shutdown never races
+  a still-running traffic verification. Disconnect is single-flight: concurrent
+  shutdown requests join one native teardown operation. A connect requested
+  during shutdown waits for completion
   before starting; a newer explicit disconnect fences that queued reconnect.
   This prevents a just-released TUN from being reacquired while an earlier
   disconnect caller still reports shutdown in progress.
