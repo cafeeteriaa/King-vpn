@@ -214,6 +214,13 @@ class KingUniversalEngine {
         'capabilityRunScopes': Map<String, int>.unmodifiable(_capabilityGenerations),
         'activeCapabilityFlights': Map<String, int>.unmodifiable(_capabilityFlightTokens),
         'activeCapabilityFlightScopes': Map<String, String>.unmodifiable(_capabilityFlightScopes),
+        'protocolConnection': <String, Object?>{
+          'generation': _adapterGeneration,
+          'activeAdapterId': _activeConnectionAdapter?.id,
+          'connectingAdapterId': _connectingConnectionAdapter?.id,
+          'connectInFlight': _adapterConnectFlight != null,
+          'teardownFailed': _adapterTeardownFailed,
+        },
         'hyperConnect': <String, Object?>{
           'kind': hyperConnectKind,
           'standbyTarget': KingHyperConnect.standbyTarget,
