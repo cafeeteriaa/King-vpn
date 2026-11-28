@@ -3804,14 +3804,58 @@ class Server {
   }
 }
 
-bool _privateIp(InternetAddress a) {
-  if (a.isLoopback || a.isLinkLocal || a.isMulticast) return true;
-  final b = a.rawAddress;
-  if (b.length == 4) {
-    if (b[0] == 10 || b[0] == 0) return true;
-    if (b[0] == 172 && b[1] >= 16 && b[1] <= 31) return true;
-    if (b[0] == 192 && b[1] == 168) return true;
-    if (b[0] == 100 && b[1] >= 64 && b[1] <= 127) return true;
+/// Returns true for addresses that must never be treated as public VPN
+/// endpoints. This intentionally rejects special-purpose and documentation
+/// ranges as well as RFC1918/local addresses; an import is not a route policy.
+bool _privateIp(InternetAddress address) {
+  if (address.isLoopback || address.isLinkLocal || address.isMulticast ||
+      address.isUnspecified) return true;
+  final bytes = address.rawAddress;
+  if (bytes.length == 4) {
+    final a = bytes[0], b = bytes[1], c = bytes[2];
+    // Unspecified/current-network, private, shared, loopback and link-local.
+    if (a == 0 || a == 10 || a == 127 || (a == 100 && b >= 64 && b <= 127) ||
+        (a == 169 && b == 254) ||
+        (a == 172 && b >= 16 && b <= 31) ||
+        (a == 192 && b == 168)) return true;
+    // IETF protocol assignments, documentation, benchmarking and deprecated
+    // relay blocks are not ordinary globally reachable server addresses.
+    if (a == 192 && b == 0 && c == 0) return true;
+    if (a == 192 && b == 0 && c == 2) return true;
+    if (a == 192 && b == 88 && c == 99) return true;
+    if (a == 198 && (b == 18 || b == 19)) return true;
+    if (a == 198 && b == 51 && c == 100) return true;
+    if (a == 203 && b == 0 && c == 113) return true;
+    // Multicast, limited broadcast and reserved/future-use space.
+    if (a >= 224) return true;
+    return false;
+  }
+  if (bytes.length != 16) return true;
+
+  // IPv4-mapped IPv6: apply the exact IPv4 policy to the embedded address.
+  final mapped = bytes.take(10).every((value) => value == 0) &&
+      bytes[10] == 0xff && bytes[11] == 0xff;
+  if (mapped) {
+    return _privateIp(InternetAddress.fromRawAddress(bytes.sublist(12)));
+  }
+
+  // Only global-unicast 2000::/3 is eligible. This rejects ::/128, ::1,
+  // IPv4-compatible forms, ULA (fc00::/7), link/site-local and multicast.
+  if ((bytes[0] & 0xe0) != 0x20) return true;
+
+  // Documentation (2001:db8::/32 and 3fff::/20), benchmarking (2001:2::/48),
+  // IETF special-purpose assignments (2001::/23), 6to4, and NAT64 well-known
+  // translation space are deliberately excluded from server imports.
+  if (bytes[0] == 0x20 && bytes[1] == 0x01) {
+    if (bytes[2] == 0x0d && bytes[3] == 0xb8) return true;
+    if (bytes[2] == 0x00 && (bytes[3] & 0xe0) == 0x00) return true;
+  }
+  if (bytes[0] == 0x3f && (bytes[1] & 0xf0) == 0xf0) return true;
+  if (bytes[0] == 0x20 && bytes[1] == 0x02) return true;
+  if (bytes[0] == 0x00 && bytes[1] == 0x64 && bytes[2] == 0xff &&
+      bytes[3] == 0x9b) return true;
+  if (bytes[0] == 0x01 && bytes.sublist(1, 8).every((value) => value == 0)) {
+    return true; // discard-only 100::/64
   }
   return false;
 }
