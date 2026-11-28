@@ -1,5 +1,124 @@
 part of 'main.dart';
 
+/// Capability registration is not a claim that every adapter is operational.
+class KingCapabilitySpec {
+  const KingCapabilitySpec({required this.id, required this.family,
+    required this.readiness, required this.description});
+  final String id, family, readiness, description;
+  Map<String,Object?> toMap()=> <String,Object?>{
+    'id':id,'family':family,'readiness':readiness,
+    'description':description,'lifecycleOwner':KingUniversalEngine.id,
+  };
+}
+
+/// Canonical feature registry: one engine, no independent lifecycle owners.
+class KingCapabilityRegistry {
+  KingCapabilityRegistry._();
+  static const List<KingCapabilitySpec> specs=<KingCapabilitySpec>[
+    KingCapabilitySpec(id:'connection_orchestrator',family:'lifecycle',readiness:'foundation',description:'Single connection state machine.'),
+    KingCapabilitySpec(id:'network_intelligence',family:'network',readiness:'foundation',description:'Independent route probes and confidence classification.'),
+    KingCapabilitySpec(id:'discovery',family:'discovery',readiness:'foundation',description:'Source-attributed resumable discovery.'),
+    KingCapabilitySpec(id:'scanner',family:'discovery',readiness:'foundation',description:'Serial cancellable scan phases and durable cursors.'),
+    KingCapabilitySpec(id:'compatibility',family:'protocol',readiness:'foundation',description:'Core/device compatibility.'),
+    KingCapabilitySpec(id:'real_traffic_validator',family:'evidence',readiness:'foundation',description:'Actual traffic proof through active core and TUN.'),
+    KingCapabilitySpec(id:'config_intelligence',family:'protocol',readiness:'foundation',description:'Configuration planning and selection.'),
+    KingCapabilitySpec(id:'network_identity',family:'network',readiness:'foundation',description:'Network identity and carrier-change invalidation.'),
+    KingCapabilitySpec(id:'dpi_traffic_transformation',family:'transport',readiness:'adapter_required',description:'Only runtime-supported transformations.'),
+    KingCapabilitySpec(id:'capability_orchestrator',family:'control',readiness:'foundation',description:'Dependency and fallback resolution.'),
+    KingCapabilitySpec(id:'multi_engine_connector',family:'control',readiness:'foundation',description:'Legacy connector name; connects capabilities, not engines.'),
+    KingCapabilitySpec(id:'ai_repair_optimization',family:'recovery',readiness:'adapter_required',description:'Evidence-driven repair with guarded execution.'),
+    KingCapabilitySpec(id:'resource_health_manager',family:'resource',readiness:'foundation',description:'Shared worker and memory budgets.'),
+    KingCapabilitySpec(id:'adaptive_performance',family:'performance',readiness:'foundation',description:'Throughput/latency/jitter/loss-aware ranking.'),
+    KingCapabilitySpec(id:'zero_leak_security',family:'security',readiness:'foundation',description:'Fail-closed dual-stack routing.'),
+    KingCapabilitySpec(id:'network_transport_abstraction',family:'transport',readiness:'foundation',description:'Unified transport contract.'),
+    KingCapabilitySpec(id:'protocol_adapter_registry',family:'protocol',readiness:'foundation',description:'Negotiated protocol-core adapters.'),
+    KingCapabilitySpec(id:'xray_core_adapter',family:'protocol',readiness:'foundation',description:'Xray adapter under universal lifecycle.'),
+    KingCapabilitySpec(id:'sing_box_core_adapter',family:'protocol',readiness:'adapter_required',description:'sing-box runtime adapter.'),
+    KingCapabilitySpec(id:'wireguard_core_adapter',family:'protocol',readiness:'adapter_required',description:'WireGuard adapter under shared TUN.'),
+    KingCapabilitySpec(id:'amneziawg_adapter',family:'protocol',readiness:'adapter_required',description:'AmneziaWG compatibility adapter.'),
+    KingCapabilitySpec(id:'shadowsocks_adapter',family:'protocol',readiness:'adapter_required',description:'Shadowsocks transport adapter.'),
+    KingCapabilitySpec(id:'hysteria2_adapter',family:'protocol',readiness:'adapter_required',description:'Hysteria 2 QUIC adapter.'),
+    KingCapabilitySpec(id:'openconnect_adapter',family:'protocol',readiness:'adapter_required',description:'OpenConnect adapter subject to dependency review.'),
+    KingCapabilitySpec(id:'tls_fingerprint_intelligence',family:'transport',readiness:'adapter_required',description:'Supported TLS fingerprint selection.'),
+    KingCapabilitySpec(id:'ech_capability',family:'transport',readiness:'adapter_required',description:'Encrypted ClientHello negotiation.'),
+    KingCapabilitySpec(id:'masque_transport',family:'transport',readiness:'adapter_required',description:'MASQUE transport.'),
+    KingCapabilitySpec(id:'quic_transport',family:'transport',readiness:'adapter_required',description:'QUIC selection and fallback.'),
+    KingCapabilitySpec(id:'udp_transport',family:'transport',readiness:'foundation',description:'UDP policy and fallback.'),
+    KingCapabilitySpec(id:'tcp_tuning',family:'transport',readiness:'adapter_required',description:'TCP Fast Open and socket tuning.'),
+    KingCapabilitySpec(id:'mtu_path_discovery',family:'network',readiness:'adapter_required',description:'Path MTU discovery.'),
+    KingCapabilitySpec(id:'dns_over_https',family:'dns',readiness:'adapter_required',description:'DoH resolver adapter.'),
+    KingCapabilitySpec(id:'dns_over_tls',family:'dns',readiness:'adapter_required',description:'DoT resolver adapter.'),
+    KingCapabilitySpec(id:'dns_over_quic',family:'dns',readiness:'adapter_required',description:'DoQ resolver adapter.'),
+    KingCapabilitySpec(id:'dns_failover',family:'dns',readiness:'foundation',description:'Resolver health and failover.'),
+    KingCapabilitySpec(id:'ipv6_path_selection',family:'network',readiness:'foundation',description:'Independent IPv6 path selection.'),
+    KingCapabilitySpec(id:'dual_stack_route_policy',family:'security',readiness:'foundation',description:'Atomic IPv4/IPv6 route requirements.'),
+    KingCapabilitySpec(id:'nat_traversal',family:'network',readiness:'adapter_required',description:'NAT classification and supported traversal.'),
+    KingCapabilitySpec(id:'network_change_recovery',family:'recovery',readiness:'foundation',description:'Generation-fenced network recovery.'),
+    KingCapabilitySpec(id:'captive_portal_detection',family:'network',readiness:'adapter_required',description:'Portal detection separated from tunnel proof.'),
+    KingCapabilitySpec(id:'carrier_aware_routing',family:'network',readiness:'foundation',description:'Carrier-aware routing policy.'),
+    KingCapabilitySpec(id:'domestic_route_classifier',family:'net_melli',readiness:'foundation',description:'Domestic reachability quorum.'),
+    KingCapabilitySpec(id:'global_route_classifier',family:'net_melli',readiness:'foundation',description:'Global reachability quorum.'),
+    KingCapabilitySpec(id:'multi_target_health_probe',family:'evidence',readiness:'foundation',description:'Independent endpoint quorum.'),
+    KingCapabilitySpec(id:'tunnel_traffic_accounting',family:'evidence',readiness:'adapter_required',description:'Trusted tunnel byte counters.'),
+    KingCapabilitySpec(id:'packet_loss_jitter_monitor',family:'performance',readiness:'adapter_required',description:'Fresh rolling loss and jitter.'),
+    KingCapabilitySpec(id:'latency_prediction',family:'performance',readiness:'adapter_required',description:'Trend estimate; never replaces measured evidence.'),
+    KingCapabilitySpec(id:'bandwidth_estimator',family:'performance',readiness:'foundation',description:'Payload-aware throughput estimates.'),
+    KingCapabilitySpec(id:'active_path_degradation',family:'performance',readiness:'foundation',description:'Sustained degradation and anti-flap.'),
+    KingCapabilitySpec(id:'standby_pool',family:'continuity',readiness:'foundation',description:'Preflighted configs, not parallel tunnels.'),
+    KingCapabilitySpec(id:'safe_handover',family:'continuity',readiness:'adapter_required',description:'Core-supported handover with restart fallback.'),
+    KingCapabilitySpec(id:'rollback_controller',family:'continuity',readiness:'foundation',description:'Post-switch validation and rollback.'),
+    KingCapabilitySpec(id:'session_continuity',family:'continuity',readiness:'adapter_required',description:'Session intent across core changes.'),
+    KingCapabilitySpec(id:'scan_scheduler',family:'discovery',readiness:'foundation',description:'One serial scheduler and shared leases.'),
+    KingCapabilitySpec(id:'durable_scan_journal',family:'discovery',readiness:'foundation',description:'Crash-safe checkpoints and cursor fencing.'),
+    KingCapabilitySpec(id:'source_provenance',family:'discovery',readiness:'foundation',description:'Source, timestamp, confidence and deduplication.'),
+    KingCapabilitySpec(id:'endpoint_discovery',family:'discovery',readiness:'foundation',description:'Resumable IP/domain/port discovery.'),
+    KingCapabilitySpec(id:'config_parser_validator',family:'protocol',readiness:'foundation',description:'Strict config parsing, not tunnel proof.'),
+    KingCapabilitySpec(id:'config_variant_compiler',family:'protocol',readiness:'foundation',description:'Compatible config variants.'),
+    KingCapabilitySpec(id:'cdn_endpoint_intelligence',family:'transport',readiness:'adapter_required',description:'CDN endpoint evidence.'),
+    KingCapabilitySpec(id:'sni_alpn_intelligence',family:'transport',readiness:'foundation',description:'SNI/ALPN handshake evidence.'),
+    KingCapabilitySpec(id:'dpi_strategy_selector',family:'transport',readiness:'adapter_required',description:'Supported DPI strategies only.'),
+    KingCapabilitySpec(id:'traffic_fragmentation_adapter',family:'transport',readiness:'research_only',description:'Reserved for safe OS/core support; no raw injection claim.'),
+    KingCapabilitySpec(id:'privacy_dns_policy',family:'security',readiness:'foundation',description:'DNS leak prevention and resolver policy.'),
+    KingCapabilitySpec(id:'leak_guard',family:'security',readiness:'foundation',description:'DNS/IPv4/IPv6 leak verification.'),
+    KingCapabilitySpec(id:'kill_switch_policy',family:'security',readiness:'adapter_required',description:'Android lockdown coordination.'),
+    KingCapabilitySpec(id:'app_split_tunneling',family:'routing',readiness:'adapter_required',description:'Per-app routing via Android VPN APIs.'),
+    KingCapabilitySpec(id:'lan_proxy_sharing',family:'routing',readiness:'adapter_required',description:'Consented authenticated LAN sharing.'),
+    KingCapabilitySpec(id:'http_proxy_bridge',family:'routing',readiness:'adapter_required',description:'HTTP bridge with loop/leak protection.'),
+    KingCapabilitySpec(id:'telegram_proxy_provider',family:'integrations',readiness:'adapter_required',description:'Refreshable Telegram proxy sources.'),
+    KingCapabilitySpec(id:'resource_pressure_controller',family:'resource',readiness:'foundation',description:'Adaptive concurrency and batches.'),
+    KingCapabilitySpec(id:'thermal_aware_scheduler',family:'resource',readiness:'adapter_required',description:'Thermal-aware background yielding.'),
+    KingCapabilitySpec(id:'battery_aware_scheduler',family:'resource',readiness:'adapter_required',description:'Battery-aware scan cadence.'),
+    KingCapabilitySpec(id:'memory_pressure_recovery',family:'resource',readiness:'foundation',description:'Safe yielding under memory pressure.'),
+    KingCapabilitySpec(id:'crash_watchdog',family:'recovery',readiness:'adapter_required',description:'Core/service exit detection and bounded restart.'),
+    KingCapabilitySpec(id:'self_healing',family:'recovery',readiness:'adapter_required',description:'Evidence-gated recovery and rollback.'),
+    KingCapabilitySpec(id:'diagnostic_telemetry',family:'observability',readiness:'foundation',description:'Privacy-filtered diagnostics.'),
+    KingCapabilitySpec(id:'offline_resource_store',family:'discovery',readiness:'foundation',description:'Offline resource pool and freshness rules.'),
+    KingCapabilitySpec(id:'update_integrity',family:'security',readiness:'foundation',description:'Update authenticity and rollback protection.'),
+    KingCapabilitySpec(id:'policy_guard',family:'security',readiness:'foundation',description:'Central policy gate.'),
+    KingCapabilitySpec(id:'secure_secret_store',family:'security',readiness:'foundation',description:'Android-backed secrets and redaction.'),
+    KingCapabilitySpec(id:'ai_assisted_repair',family:'intelligence',readiness:'adapter_required',description:'AI proposals with policy-gated execution.'),
+    KingCapabilitySpec(id:'operator_network_profile',family:'net_melli',readiness:'foundation',description:'Privacy-safe operator profiles.'),
+    KingCapabilitySpec(id:'mode_profiles',family:'control',readiness:'foundation',description:'Online/Offline/Personal/Scanner policies.'),
+    KingCapabilitySpec(id:'network_probe_quorum',family:'evidence',readiness:'foundation',description:'Independent quorum and partial evidence.'),
+    KingCapabilitySpec(id:'connection_deadline_budget',family:'performance',readiness:'foundation',description:'First-connect and background deadlines.'),
+    KingCapabilitySpec(id:'quality_of_service',family:'routing',readiness:'adapter_required',description:'Traffic prioritization when supported.'),
+  ];
+  static List<String> get ids=>List<String>.unmodifiable(specs.map((s)=>s.id));
+  static KingCapabilitySpec? find(String id){for(final s in specs){if(s.id==id)return s;}return null;}
+  static List<String> validate(){
+    final errors=<String>[],seen=<String>{};
+    for(final s in specs){if(!seen.add(s.id))errors.add('duplicate:'+s.id);}
+    return List<String>.unmodifiable(errors);
+  }
+  static Map<String,Object?> snapshot(){
+    final counts=<String,int>{'foundation':0,'adapter_required':0,'research_only':0};
+    for(final s in specs){counts[s.readiness]=(counts[s.readiness]??0)+1;}
+    return <String,Object?>{'count':specs.length,'lifecycleOwner':KingUniversalEngine.id,
+      'independentEngineCount':0,'readinessCounts':counts,'catalogValid':validate().isEmpty,
+      'items':specs.map((s)=>s.toMap()).toList(growable:false)};
+  }
+}
+
 /// The single lifecycle authority for every KING VPN connection path.
 ///
 /// Protocol cores and feature capabilities remain adapters behind this facade; they do
@@ -12,19 +131,14 @@ class KingUniversalEngine {
   static const String id = 'king_universal';
   static const int engineCount = 1;
   static const List<String> engineIds = <String>[id];
-  static const List<String> capabilityIds = <String>[
-    'connection_orchestrator', 'network_intelligence', 'discovery', 'scanner',
-    'compatibility', 'real_traffic_validator', 'config_intelligence',
-    'network_identity', 'dpi_traffic_transformation', 'capability_orchestrator',
-    'multi_engine_connector', 'ai_repair_optimization', 'resource_health_manager',
-    'adaptive_performance', 'zero_leak_security',
-  ];
+  static final List<String> capabilityIds = KingCapabilityRegistry.ids;
   static const String hyperConnectKind = 'shared_capability';
 
   static Map<String, Object?> snapshot() => <String, Object?>{
         'engineCount': engineCount,
         'engineIds': engineIds,
         'capabilities': capabilityIds,
+        'capabilityRegistry': KingCapabilityRegistry.snapshot(),
         'hyperConnect': <String, Object?>{
           'kind': hyperConnectKind,
           'standbyTarget': KingHyperConnect.standbyTarget,
