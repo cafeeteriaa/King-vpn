@@ -155,8 +155,6 @@ class KingNationalScannerCapability {
   static int _recordCount = 0;
   static KingNatScanPhase _scanPhase = KingNatScanPhase.idle;
   static KingNatScanReport? _lastScanReport;
-  static Future<KingNatScanReport>? _scanFlight;
-  static int? _scanFlightRunToken;
   static String _lastPlanKey = '';
   static bool _loaded = false;
   static bool _persistDirty = false;
@@ -913,7 +911,7 @@ class KingNationalScannerCapability {
 
   static KingNatScanPhase get scanPhase => _scanPhase;
   static KingNatScanReport? get lastScanReport => _lastScanReport;
-  static bool get isScanning => _scanFlight != null;
+  static bool get isScanning => KingUniversalEngine.hasCapabilityFlight(KingUniversalEngine.netMelliScanScope);
 
   static void recordSniProbe(String profile, int index) {
     if (profile.isEmpty || index < 0 || index >= natFrontSnis.length ||
@@ -1154,72 +1152,43 @@ class KingNationalScannerCapability {
     required Future<void> Function(List<String>) addDiscovered,
     Duration sliceBudget = const Duration(seconds: 60),
     bool scheduleContinuation = true,
-  }) async {
-    final active = _scanFlight;
-    if (active != null) {
-      // Coalesce callers only while the active flight still owns the current
-      // generation. If a newer run superseded it, let that cancelled flight
-      // unwind before admitting the replacement scan.
-      if (_scanFlightRunToken == KingNetMelliCapabilityRuntime.runToken) {
-        return active;
-      }
-      try {
-        await active;
-      } catch (_) {
-        // The replacement scan gets its own fresh result and diagnostics.
-      }
-      // _scanFlight points at the inner preflight future. Its awaiters can
-      // resume before this wrapper's finally block, so retire the stale slot
-      // here when it is still the exact future we awaited.
-      if (identical(_scanFlight, active)) {
-        _scanFlight = null;
-        _scanFlightRunToken = null;
-      }
-      final replacement = _scanFlight;
-      if (replacement != null) return replacement;
-    }
-    final future = _runPreflight(
-      knownServers: knownServers, onStatus: onStatus,
-      cancelled: cancelled, addDiscovered: addDiscovered,
-      sliceBudget: sliceBudget,
-    );
-    // _runPreflight enters synchronously until its first await, so beginRun
-    // has already advanced the generation when this token is captured.
-    final flightRunToken = KingNetMelliCapabilityRuntime.runToken;
-    bool ownsGeneration() => flightRunToken == KingNetMelliCapabilityRuntime.runToken;
-    _scanFlight = future;
-    _scanFlightRunToken = flightRunToken;
-    try {
-      final report = await future;
-      if (ownsGeneration()) _lastScanReport = report;
-      var cancellationRequested = false;
-      try {
-        cancellationRequested = cancelled();
-      } catch (_) {
-        cancellationRequested = true;
-      }
-      if (!ownsGeneration()) cancellationRequested = true;
-      if (scheduleContinuation && !cancellationRequested &&
-          (report.sliceYielded ||
-           report.warnings.contains('ip_inventory_cursor_preserved_for_next_slice'))) {
-        try {
-          await KingAiBackgroundSupervisor.scheduleNationalScannerContinuation(
-            cancelled: () => !ownsGeneration() || cancelled(),
-          );
-        } catch (e, st) {
-          logError(e, st);
+  }) {
+    return KingUniversalEngine.runCapabilityFlight<KingNatScanReport>(
+      key: KingUniversalEngine.netMelliScanScope,
+      scope: KingUniversalEngine.netMelliScanScope,
+      run: (generation) async {
+        final report = await _runPreflight(
+          knownServers: knownServers,
+          onStatus: onStatus,
+          cancelled: cancelled,
+          addDiscovered: addDiscovered,
+          sliceBudget: sliceBudget,
+          runToken: generation,
+        );
+        bool ownsGeneration() => KingUniversalEngine.isCapabilityRunCurrent(
+          KingUniversalEngine.netMelliScanScope, generation,
+        );
+        if (ownsGeneration()) _lastScanReport = report;
+        var cancellationRequested = false;
+        try { cancellationRequested = cancelled(); } catch (_) { cancellationRequested = true; }
+        if (!ownsGeneration()) cancellationRequested = true;
+        if (scheduleContinuation && !cancellationRequested &&
+            (report.sliceYielded ||
+             report.warnings.contains('ip_inventory_cursor_preserved_for_next_slice'))) {
+          try {
+            await KingAiBackgroundSupervisor.scheduleNationalScannerContinuation(
+              cancelled: () => !ownsGeneration() || cancelled(),
+            );
+          } catch (e, st) {
+            logError(e, st);
+          }
         }
-      }
-      return report;
-    } finally {
-      if (identical(_scanFlight, future)) {
-        _scanFlight = null;
-        _scanFlightRunToken = null;
-      }
-      if (ownsGeneration() && _scanPhase != KingNatScanPhase.cancelled) {
-        _scanPhase = KingNatScanPhase.complete;
-      }
-    }
+        if (ownsGeneration() && _scanPhase != KingNatScanPhase.cancelled) {
+          _scanPhase = KingNatScanPhase.complete;
+        }
+        return report;
+      },
+    );
   }
 
   static Future<KingNatScanReport> _runPreflight({
@@ -1228,10 +1197,11 @@ class KingNationalScannerCapability {
     required bool Function() cancelled,
     required Future<void> Function(List<String>) addDiscovered,
     required Duration sliceBudget,
+    required int runToken,
   }) async {
     final clock = Stopwatch()..start();
     final modeSnapshot = nationalMode;
-    int? scanRunToken;
+    int? scanRunToken = runToken;
     // Each call is a resumable slice; the total inventory has no pass ceiling.
     bool expired() => clock.elapsed >= sliceBudget;
     bool stopped() => cancelled() || nationalMode != modeSnapshot ||
@@ -1336,8 +1306,8 @@ class KingNationalScannerCapability {
       KingNetMelliCapabilityRuntime.beginRun(
         nationalMode: modeSnapshot,
         sliceBudgetMs: sliceBudget.inMilliseconds,
+        runToken: runToken,
       );
-      scanRunToken = KingNetMelliCapabilityRuntime.runToken;
       await load();
       await NationalNetworkIntelligence.load();
       try {
@@ -2210,8 +2180,15 @@ class KingNetMelliCapabilityRuntime {
     return false;
   }
 
-  static void beginRun({required bool nationalMode, required int sliceBudgetMs}) {
-    KingUniversalEngine.beginCapabilityRun(KingUniversalEngine.netMelliScanScope);
+  static void beginRun({required bool nationalMode, required int sliceBudgetMs, int? runToken}) {
+    if (runToken == null) {
+      KingUniversalEngine.beginCapabilityRun(KingUniversalEngine.netMelliScanScope);
+    } else if (!KingUniversalEngine.isCapabilityRunCurrent(
+      KingUniversalEngine.netMelliScanScope, runToken,
+    )) {
+      _staleEvidenceRejected++;
+      return;
+    }
     _staleEvidenceRejected = 0;
     _nationalMode = nationalMode;
     _sliceBudgetMs = sliceBudgetMs;

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:king_vpn/main.dart';
 import 'package:king_vpn/king_protocol_adapters.dart';
@@ -20,6 +22,36 @@ void main() {
       expect(adapters['adapterCount'], 12);
       expect(adapters['catalogValid'], isTrue);
     });
+    test('shared capability scheduler coalesces work and serializes stale replacement', () async {
+      final firstStarted = Completer<void>();
+      final releaseFirst = Completer<void>();
+      var calls = 0;
+      Future<int> work(int generation) async {
+        calls++;
+        if (calls == 1) { firstStarted.complete(); await releaseFirst.future; }
+        return generation;
+      }
+      final first = KingUniversalEngine.runCapabilityFlight<int>(
+        key: 'test_serial_flight', scope: 'test_serial_flight', run: work,
+      );
+      await firstStarted.future;
+      final joined = KingUniversalEngine.runCapabilityFlight<int>(
+        key: 'test_serial_flight', scope: 'test_serial_flight', run: work,
+      );
+      expect(identical(first, joined), isTrue);
+      KingUniversalEngine.cancelCapabilityRun('test_serial_flight');
+      final replacement = KingUniversalEngine.runCapabilityFlight<int>(
+        key: 'test_serial_flight', scope: 'test_serial_flight', run: work,
+      );
+      expect(calls, 1);
+      releaseFirst.complete();
+      final firstGeneration = await first;
+      final replacementGeneration = await replacement;
+      expect(replacementGeneration, greaterThan(firstGeneration));
+      expect(calls, 2);
+      expect(KingUniversalEngine.hasCapabilityFlight('test_serial_flight'), isFalse);
+    });
+
     test('capability task generations are owned by the universal lifecycle', () {
       final first = KingUniversalEngine.beginCapabilityRun(KingUniversalEngine.netMelliScanScope);
       expect(KingUniversalEngine.isCapabilityRunCurrent(KingUniversalEngine.netMelliScanScope, first), isTrue);
