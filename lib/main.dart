@@ -3847,8 +3847,12 @@ bool _privateIp(InternetAddress address) {
   // IETF special-purpose assignments (2001::/23), 6to4, and NAT64 well-known
   // translation space are deliberately excluded from server imports.
   if (bytes[0] == 0x20 && bytes[1] == 0x01) {
-    if (bytes[2] == 0x0d && bytes[3] == 0xb8) return true;
-    if (bytes[2] == 0x00 && bytes[3] <= 0x01) return true;
+    if (bytes[2] == 0x0d && bytes[3] == 0xb8) return true; // 2001:db8::/32
+    if (bytes[2] == 0x00 && bytes[3] <= 0x01) return true; // 2001::/23
+    if (bytes[2] == 0x00 && bytes[3] == 0x02 &&
+        bytes[4] == 0x00 && bytes[5] == 0x00) return true; // 2001:2::/48 benchmarking
+    if (bytes[2] == 0x00 && (bytes[3] == 0x10 || bytes[3] == 0x20) &&
+        (bytes[4] & 0xf0) == 0x00) return true; // ORCHIDv1/v2
   }
   if (bytes[0] == 0x3f && bytes[1] == 0xff &&
       (bytes[2] & 0xf0) == 0x00) return true;
