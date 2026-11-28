@@ -159,13 +159,19 @@ class KingAdaptivePerformanceEngine {
         currentSpeed <= previousStableSpeed * severeDropRatio;
   }
 
-  static bool shouldKeepAfterSwitch(Server candidate, Server previous) {
+  static bool shouldKeepAfterSwitch(
+    Server candidate,
+    Server previous, {
+    double minimumRatio = 0.90,
+  }) {
     final candidateSpeed = _speed(candidate);
     final previousSpeed = _speed(previous);
     if (candidateSpeed == null || candidateSpeed <= 0) return false;
     if (previousSpeed == null || previousSpeed <= 0) return true;
-    // Allow small measurement noise, but reject a materially slower replacement.
-    return candidateSpeed >= previousSpeed * 0.90;
+    // Domestic payload targets vary more than the fixed Global test object.
+    // Callers may use a slightly wider tolerance for that lower-confidence sample.
+    final ratio = minimumRatio.clamp(0.50, 1.0).toDouble();
+    return candidateSpeed >= previousSpeed * ratio;
   }
 }
 
