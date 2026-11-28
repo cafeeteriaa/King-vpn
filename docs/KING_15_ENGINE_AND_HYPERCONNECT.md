@@ -13,9 +13,13 @@ Responsibilities:
 - Reject stale or unmeasured speed observations as proof of a ready standby.
 - Re-measure active-tunnel throughput through the local core proxy every two minutes.
 - Detect sustained active-throughput degradation from new timestamped samples.
-- Require repeated degradation observations before suggesting a throughput failover.
+- Track rolling RTT jitter and packet loss from live Global or domestic tunnel
+  probes; use these as congestion penalties and additional degradation signals.
+- Require repeated degradation observations before suggesting a performance failover.
 - Apply a 20% measured-throughput advantage for speed-led replacement; the
   existing ping-based stable-switch policy remains available.
+- MTU/MSS variants remain owned by the existing Net Melli configuration
+  optimizer; this engine does not rewrite a live TUN MTU without path evidence.
 - Recheck the new server after connection and roll back when its measured speed
   is materially worse than the previous server.
 
