@@ -14616,7 +14616,7 @@ ListTile( // KINGEXTRAS row
             await _failover();
             return;
           }
-          if (!nationalMode) _stableTick(p); // STABLEPINGPATCH (global RTT only)
+          _stableTick(p); // STABLEPINGPATCH: global or domestic RTT from pingAny()
           _standbyRun(); // keep searching / replacements topped up
           _refillRun(); // SPEEDSWITCHPATCH
           // no automatic speed trials: they would cut the VPN. Use the
