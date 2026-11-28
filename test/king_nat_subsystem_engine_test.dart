@@ -637,11 +637,18 @@ void main() {
       );
     });
 
-    test('rejects stale asynchronous adapter evidence after a newer run starts', () {
+    test('rejects stale asynchronous lifecycle and adapter evidence after a newer run starts', () {
       KingNatSubsystemEngine.beginRun(nationalMode: true, sliceBudgetMs: 30000);
       final staleToken = KingNatSubsystemEngine.runToken;
       KingNatSubsystemEngine.beginRun(nationalMode: false, sliceBudgetMs: 30000);
 
+      KingNatSubsystemEngine.phaseStarted('dns', runToken: staleToken);
+      KingNatSubsystemEngine.phaseCompleted('dns', evidence: 5, runToken: staleToken);
+      KingNatSubsystemEngine.recordConfigPlan(12, runToken: staleToken);
+      KingNatSubsystemEngine.finishRun(
+        cancelled: false, yielded: false, deferred: false,
+        inventoryComplete: true, runToken: staleToken,
+      );
       KingNatSubsystemEngine.recordUdpDiscovery(
         probes: 20, responses: 8, rangeComplete: true,
         fullInventoryComplete: true, runToken: staleToken,
@@ -660,6 +667,7 @@ void main() {
 
       final evidence = KingNatSubsystemEngine.adapterEvidence();
       expect(evidence['udpProbes'], 0);
+      expect((KingNatSubsystemEngine.diagnostics()['plannedVariants']), 0);
       expect(evidence['udpResponses'], 0);
       expect(evidence['cdnCandidates'], 0);
       expect(evidence['cdnHandshakes'], 0);
@@ -671,6 +679,7 @@ void main() {
           (row as Map)['id'] as String: row,
       };
       expect(engines['scanner']!['state'], 'idle');
+      expect(engines['connection_orchestrator']!['state'], 'running');
       expect(engines['compatibility']!['state'], 'idle');
       expect(engines['multi_engine_connector']!['state'], 'running');
     });
