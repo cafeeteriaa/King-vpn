@@ -9020,6 +9020,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   // FIX #12: national mode tests domestic destinations (international traffic is cut there);
   // global mode tests only international ones, so a domestic site cannot pass a dead tunnel.
   Future<bool> _tunnelTrafficOk() async {
+    final validationRunToken = KingNatSubsystemEngine.runToken;
     // Proxy mode has no Android TUN, but its local Xray inbound is still a
     // real data path. _siteOpens(viaCore: true) routes through that inbound;
     // never report success merely because proxy mode is selected.
@@ -9032,18 +9033,20 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       final ok = await _siteOpens(u, viaCore: true)
           .timeout(const Duration(seconds: 8), onTimeout: () => false);
       if (ok) {
-        KingNatSubsystemEngine.recordTrafficValidation(
+        final accepted = KingNatSubsystemEngine.recordTrafficValidation(
           true,
           mode: nationalMode ? 'national' : 'global',
           destinations: 1,
+          runToken: validationRunToken,
         );
-        return true;
+        return accepted;
       }
     }
     KingNatSubsystemEngine.recordTrafficValidation(
       false,
       mode: nationalMode ? 'national' : 'global',
       destinations: urls.length,
+      runToken: validationRunToken,
     );
     return false;
   }
@@ -9051,6 +9054,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   // Stable history requires a fresh multi-destination check through the active core.
   // This also covers proxy mode: the core's local proxy is the measured data path.
   Future<bool> _stableTunnelTrafficOk(Server server) async {
+    final validationRunToken = KingNatSubsystemEngine.runToken;
     if (!connected || !identical(current, server)) return false;
     final urls = nationalMode ? _tunnelTestUrlsNational : _tunnelTestUrlsGlobal;
     if (urls.length < 2) return false;
@@ -9069,15 +9073,17 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         changed: true,
         tunnelImproved: true,
         coverageComplete: false,
+        runToken: validationRunToken,
       );
     }
-    KingNatSubsystemEngine.recordTrafficValidation(
+    final validationAccepted = KingNatSubsystemEngine.recordTrafficValidation(
       stable,
       mode: nationalMode ? 'national' : 'global',
       destinations: passed,
       stable: true,
+      runToken: validationRunToken,
     );
-    if (stable) {
+    if (stable && validationAccepted) {
       // The exact variant is credited only after two real destinations passed
       // through the active core/TUN, not after parsing or a handshake alone.
       KingNationalScannerEngine.recordVariantOutcome(
@@ -9095,7 +9101,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         );
       }
     }
-    return stable;
+    return stable && validationAccepted;
   }
 
   // FIX #107: completes the connect waiter only when real traffic passes through the tunnel now.
