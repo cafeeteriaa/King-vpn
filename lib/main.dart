@@ -8864,6 +8864,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   // server that almost works is not discarded after one failed traffic check.
   Future<bool> _natLadder(Server s,
       {Future<bool> Function()? socialGate, int? maxTries}) async {
+    final repairRunToken = KingNatSubsystemEngine.runToken;
     // NATONLYLADDER: نردبان حالت‌ها فقط در نت ملی اجرا می‌شود
     if (!nationalMode) return false;
     if (abort || !wantVpn) return false; // FIXLADDERABORT: قبل از هر کار سنگین
@@ -8923,6 +8924,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             changed: true,
             tunnelImproved: false,
             coverageComplete: false,
+            runToken: repairRunToken,
           );
           final failedElapsedMs = _nnieFinishAttempt(s) ?? 0;
           dbg('نردبان: ${s.name} با حالت «${_natSpecs[v].name}» ترافیک تونل نداد؛ حالت بعدی');
@@ -8957,6 +8959,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           changed: true,
           tunnelImproved: false,
           coverageComplete: false,
+          runToken: repairRunToken,
         );
         dbg('نردبان: ${s.name} با حالت «${_natSpecs[v].name}» از تونل واقعی جواب داد');
         return true;
