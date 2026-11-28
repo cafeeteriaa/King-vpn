@@ -3368,10 +3368,13 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         global_targets = inventory[inventory.index('const globalDomains'):inventory.index('const queryTypes')]
         self.assertEqual(domestic.count("'www."), 5)
         self.assertEqual(global_targets.count("'www."), 5)
-        self.assertIn("type: 1, 28", inventory) if False else None
         self.assertIn('const queryTypes = <int>[1, 28];', inventory)
-        self.assertIn("route: 'domestic'", inventory)
-        self.assertIn("route: 'global'", inventory)
+        self.assertIn("targetGroup: 'domestic'", inventory)
+        self.assertIn("targetGroup: 'global'", inventory)
+        self.assertIn("'domesticResponses': domesticResponses", inventory)
+        self.assertIn("'globalResponses': globalResponses", inventory)
+        self.assertIn("'udpDomesticResponses'", source)
+        self.assertIn("'udpGlobalResponses'", source)
         self.assertIn('NatDnsWireProbe.probe(', inventory)
         self.assertIn('cancelled: cancelled,', inventory)
 
