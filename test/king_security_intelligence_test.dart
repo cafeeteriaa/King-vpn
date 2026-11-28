@@ -71,7 +71,8 @@ secret-material
     SharedPreferences.setMockInitialValues(<String, dynamic>{});
     final prefs = await SharedPreferences.getInstance();
     final repository = await KingServerTrustRepository.load(preferences: prefs);
-    final now = DateTime.utc(2026, 11, 28);
+    // Keep the quarantine window relative to the real clock used by load().
+    final now = DateTime.now().toUtc();
     expect(await repository.recordFailure('server-digest', now: now), isTrue);
     expect(await repository.recordFailure('server-digest', now: now), isTrue);
     expect(await repository.recordFailure('server-digest', now: now), isTrue);
