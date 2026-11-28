@@ -5074,7 +5074,6 @@ class _XrayLifecycleAdapter implements KingConnectionAdapter {
   })  : _connect = connect,
         _verifyTraffic = verifyTraffic,
         _disconnect = disconnect;
-  });
 
   final Future<KingEngineConnectResult> Function() _connect;
   final Future<bool> Function() _verifyTraffic;
