@@ -2,7 +2,7 @@ part of 'main.dart';
 
 /// The single lifecycle authority for every KING VPN connection path.
 ///
-/// Feature engines remain adapters/capabilities behind this facade; they do
+/// Protocol cores and feature capabilities remain adapters behind this facade; they do
 /// not own independent connection lifecycles or launch competing schedulers.
 class KingUniversalEngine {
   KingUniversalEngine._();

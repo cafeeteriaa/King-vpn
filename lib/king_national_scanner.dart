@@ -2086,7 +2086,7 @@ class KingNationalScannerCapability {
       }
     }
     return <String, Object?>{
-      'engine': 'KING National Scanner Engine',
+      'capability': 'KING National Scanner',
       'universalEngine': KingUniversalEngine.snapshot(),
       'version': 2,
       'networkClass': natNetworkClassLabel(NatNetworkDiagnosis.current),
