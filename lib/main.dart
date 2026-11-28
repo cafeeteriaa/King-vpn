@@ -4245,7 +4245,6 @@ Future<int?> pingProxy(
 // first). One blocked / slow URL must not make a working server look dead.
 Future<int?> pingAny(
     {Duration total = const Duration(seconds: 6),
-    bool direct = true,
     int tries = 5,
     bool viaCore = true,
     bool networkAware = false,
@@ -9607,7 +9606,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         url: url,
         win: win,
         total: total,
-        direct: direct,
+        viaCore: true,
       );
       if (value != null && value.isFinite && value > 0) values.add(value);
       if (values.length >= (nationalMode ? 2 : 1)) break;
@@ -9637,7 +9636,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       sp = await _measureModeThroughput(
         win: const Duration(seconds: 2),
         total: const Duration(seconds: 7),
-        direct: true,
       );
       if (!connected || !identical(s, current)) return;
     } else {
@@ -9649,7 +9647,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
               url: speedUrl,
               win: const Duration(seconds: 3),
               total: const Duration(seconds: 10),
-              direct: true),
+              viaCore: true),
       ]);
       if (!connected || !identical(s, current)) return;
       var okN = 0;
@@ -9669,7 +9667,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             url: i == 0 ? speedUrl : smallSpeedUrl,
             win: const Duration(seconds: 3),
             total: const Duration(seconds: 7),
-            direct: true);
+            viaCore: true);
         if (!connected || !identical(s, current)) return;
       }
     }
@@ -13203,7 +13201,6 @@ ListTile( // KINGEXTRAS row
       final measured = await _measureModeThroughput(
         win: const Duration(seconds: 2),
         total: const Duration(seconds: 7),
-        direct: true,
       );
       if (measured == null || !measured.isFinite || measured <= 0 || !_spOk(cur)) return;
       cur
