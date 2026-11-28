@@ -134,8 +134,8 @@ void main() {
       await KingUniversalEngine.disconnectProtocolAdapter();
       final first = _FakeConnectionAdapter(id: KingProtocolAdapterId.xray);
       final second = _FakeConnectionAdapter(id: KingProtocolAdapterId.xray);
-      expect(
-        () => KingUniversalEngine.connectProtocolAdapters(adapters: [first, second]),
+      await expectLater(
+        KingUniversalEngine.connectProtocolAdapters(adapters: [first, second]),
         throwsArgumentError,
       );
       expect(first.connectCalls, 0);
