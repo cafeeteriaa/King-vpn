@@ -61,8 +61,8 @@ class KingAdaptivePerformanceCapability {
   }
 
   /// Keep a bounded rolling history of real tunnel RTT outcomes.
-  static void recordLatencySample(Server server, int? pingMs) {
-    _touchEvidence(server.key, DateTime.now());
+  static void recordLatencySample(Server server, int? pingMs, {DateTime? now}) {
+    _touchEvidence(server.key, now ?? DateTime.now());
     final history = _latencyHistory.putIfAbsent(server.key, () => <int?>[]);
     history.add(pingMs != null && pingMs > 0 ? pingMs : null);
     if (history.length > 20) history.removeRange(0, history.length - 20);
