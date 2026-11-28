@@ -29,11 +29,13 @@ the result is lower-confidence than the Global fixed-object measurement.
 ## Engine 15 — KING Zero-Leak Security Engine
 
 Files: `lib/king_adaptive_engines.dart`,
-`android_src/KingVpnService.java`
+`android_src/KingVpnService.java`, `patch_plugin.py`
 
 Responsibilities:
 - Require IPv4 and IPv6 default routes when establishing the full-tunnel VPN.
 - Fail closed if either default-route configuration step throws.
+- Apply the same IPv6 fail-closed guard to the default
+  `flutter_v2ray_client 3.5.0` service through the build-time plugin patch.
 - Keep the application itself inside the VPN; only protected core sockets bypass
   the TUN to prevent routing loops.
 - Expose an explicit route-policy predicate for regression tests.
