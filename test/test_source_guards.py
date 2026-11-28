@@ -1537,17 +1537,29 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertLess(stop.index('core.stopCore();'), stop.index('if (!stillRunning && closeTunAfterCoreStop)'))
         self.assertLess(stop.index('if (coreStopping)'), stop.index('final boolean running;'))
 
+    def test_default_v2ray_plugin_patch_fails_closed_on_ipv6_route_failure(self):
+        patch = (ROOT / 'patch_plugin.py').read_text(encoding='utf-8')
+        self.assertIn('KING Zero-Leak plugin dual-stack fail-closed route policy', patch)
+        self.assertIn('builder.addRoute("::", 0);', patch)
+        self.assertIn('KING Zero-Leak: IPv6 default route unavailable; refusing TUN', patch)
+        self.assertIn('return false;', patch)
+        self.assertIn('Log.e("V2rayVPNService", "KING Zero-Leak: IPv6 default route unavailable; refusing TUN", e);', patch)
+
     def test_vpn_service_fails_closed_when_ipv6_tun_route_cannot_be_installed(self):
         service = (ROOT / 'android_src' / 'KingVpnService.java').read_text(encoding='utf-8')
         start = service.index('private ParcelFileDescriptor establish(V2rayConfig cfg)')
         end = service.index('/** جدید: wires libv2ray exactly once', start)
         establish = service[start:end]
         self.assertIn('b.addAddress("fd00:1:fd00:1:fd00:1:fd00:1", 126);', establish)
-        self.assertIn('b.addRoute("::", 0);', establish)
-        self.assertIn('b.addRoute("0.0.0.0", 0);', establish)
+        self.assertIn('KingZeroLeakSecurityEngine.configureFullTunnel(b);', establish)
+        guard_start = service.index('private static final class KingZeroLeakSecurityEngine')
+        guard_end = service.index('private ParcelFileDescriptor establish(V2rayConfig cfg)', guard_start)
+        route_guard = service[guard_start:guard_end]
+        self.assertIn('builder.addRoute("::", 0);', route_guard)
+        self.assertIn('builder.addRoute("0.0.0.0", 0);', route_guard)
         self.assertNotIn('ipv6 sinkhole not supported', establish)
-        self.assertLess(establish.index('b.addRoute("::", 0);'),
-                        establish.index('b.addRoute("0.0.0.0", 0);'))
+        self.assertLess(route_guard.index('builder.addRoute("::", 0);'),
+                        route_guard.index('builder.addRoute("0.0.0.0", 0);'))
 
     def test_android_backup_excludes_vpn_credentials_and_local_ai_secrets(self):
         prepare = (ROOT / 'prepare_android.py').read_text(encoding='utf-8')
@@ -3143,10 +3155,7 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         udp_phase = source[udp_start:udp_end + len("await completePhase('dns');")]
         self.assertIn('final udpCancelled = stopped();', udp_phase)
         self.assertIn('final udpYielded = !udpCancelled && shouldYield();', udp_phase)
-        self.assertIn(
-            "await persistPhase(\n                    'dns',\n                    completed: false,\n                    cursor: <String, Object?>{",
-            udp_phase,
-        )
+        self.assertIn("await persistPhase(\n                    'dns',\n                    completed: false,\n                    cursor:", udp_phase)
         self.assertIn('if (udpCancelled || udpYielded || !udpInventoryComplete)', udp_phase)
 
     def test_national_scanner_background_schedule_reuses_the_single_workmanager_dispatcher(self):
@@ -3364,7 +3373,7 @@ class KingVpnSourceGuardTests(unittest.TestCase):
 
     def test_udp_dns_inventory_uses_independent_domestic_and_global_dual_stack_targets(self):
         source = (ROOT / 'lib' / 'king_national_scanner.dart').read_text(encoding='utf-8')
-        start = source.index('static Future<Map<String, int>> probeUdpDnsInventory(')
+        start = source.index('static Future<_UdpDnsInventoryEvidence> probeUdpDnsInventory(')
         end = source.index('/// SNI/ALPN preflight', start)
         inventory = source[start:end]
         domestic = inventory[inventory.index('const domesticDomains'):inventory.index('const globalDomains')]
@@ -3374,18 +3383,18 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertIn('const queryTypes = <int>[1, 28];', inventory)
         self.assertIn("targetGroup: 'domestic'", inventory)
         self.assertIn("targetGroup: 'global'", inventory)
-        self.assertIn("'domesticResponses': domesticResponses", inventory)
-        self.assertIn("'globalResponses': globalResponses", inventory)
+        self.assertIn('domesticResponses: domesticResponses', inventory)
+        self.assertIn('globalResponses: globalResponses', inventory)
         self.assertIn("'udpDomesticResponses'", source)
         self.assertIn("'udpGlobalResponses'", source)
         self.assertIn('NatDnsWireProbe.probe(', inventory)
         self.assertIn('cancelled: cancelled,', inventory)
-        self.assertIn('int startIndex = 0,', inventory)
+        self.assertIn('int startIndex = 0', inventory)
         self.assertIn('finished.remove(contiguous)', inventory)
-        self.assertIn("'nextIndex': contiguous", inventory)
+        self.assertIn('nextIndex: contiguous', inventory)
         self.assertIn('_udpDnsInventoryFingerprint', inventory)
-        self.assertIn("'udpIndex': udpEvidence['nextIndex'] ?? 0", source)
-        self.assertIn("'udpFingerprint': udpEvidence['fingerprint'] ?? ''", source)
+        self.assertIn("'udpIndex': udpEvidence.nextIndex", source)
+        self.assertIn("'udpFingerprint': udpEvidence.fingerprint", source)
         self.assertIn("udpDomesticResponses = restored('udpDomesticResponses')", source)
         self.assertIn("udpGlobalResponses = restored('udpGlobalResponses')", source)
 
