@@ -941,13 +941,33 @@ class KingNationalScannerEngine {
           (address.type == InternetAddressType.IPv4 ||
               address.type == InternetAddressType.IPv6);
     }).map((value) => value.trim()).toList(growable: false);
-    const domains = <String>['example.com', 'digikala.com'];
+    // Keep domestic and global DNS evidence independent. These are real,
+    // independently administered destinations; a resolver response is still
+    // corroboration only and never proves that a VPN tunnel carries traffic.
+    const domesticDomains = <String>[
+      'www.irancell.ir',
+      'www.mci.ir',
+      'www.digikala.com',
+      'www.snapp.ir',
+      'www.aparat.com',
+    ];
+    const globalDomains = <String>[
+      'www.microsoft.com',
+      'www.wikipedia.org',
+      'www.google.com',
+      'www.cloudflare.com',
+      'www.github.com',
+    ];
     const queryTypes = <int>[1, 28];
-    final jobs = <({String resolver, String domain, int type})>[
+    final jobs = <({String resolver, String domain, int type, String route})>[
       for (final resolver in resolvers)
-        for (final domain in domains)
+        for (final domain in domesticDomains)
           for (final type in queryTypes)
-            (resolver: resolver, domain: domain, type: type),
+            (resolver: resolver, domain: domain, type: type, route: 'domestic'),
+      for (final resolver in resolvers)
+        for (final domain in globalDomains)
+          for (final type in queryTypes)
+            (resolver: resolver, domain: domain, type: type, route: 'global'),
     ];
     var next = 0;
     var probes = 0;
