@@ -161,6 +161,124 @@ class KingServerTrustLedger {
     _quarantinedUntil.remove(key);
     _failures.remove(key);
   }
+
+  /// Bounded persistence representation. Keys are opaque identifiers; callers
+  /// should pass a stable digest rather than a raw server URI or credential.
+  Map<String, Object?> toPersistedMap() => <String, Object?>{
+    'version': 1,
+    'failures': Map<String, int>.from(_failures),
+    'quarantinedUntil': <String, String>{
+      for (final entry in _quarantinedUntil.entries)
+        entry.key: entry.value.toUtc().toIso8601String(),
+    },
+    'revoked': _revoked.toList(growable: false),
+  };
+
+  void restorePersistedMap(Map<dynamic, dynamic> raw, {DateTime? now}) {
+    if (raw['version'] != 1) return;
+    final at = now ?? DateTime.now().toUtc();
+    final failures = raw['failures'];
+    if (failures is Map) {
+      for (final entry in failures.entries.take(4096)) {
+        final key = entry.key;
+        final count = entry.value;
+        if (key is String && key.isNotEmpty && key.length <= 512 &&
+            count is int && count > 0 && count <= 100000) {
+          _failures[key] = count;
+        }
+      }
+    }
+    final quarantine = raw['quarantinedUntil'];
+    if (quarantine is Map) {
+      for (final entry in quarantine.entries.take(4096)) {
+        final key = entry.key;
+        final value = entry.value;
+        if (key is! String || key.isEmpty || key.length > 512 || value is! String) continue;
+        final until = DateTime.tryParse(value)?.toUtc();
+        if (until != null && until.isAfter(at)) _quarantinedUntil[key] = until;
+      }
+    }
+    final revoked = raw['revoked'];
+    if (revoked is List) {
+      for (final key in revoked.take(4096)) {
+        if (key is String && key.isNotEmpty && key.length <= 512) _revoked.add(key);
+      }
+    }
+  }
+}
+
+/// Durable facade for the trust ledger. Every mutation is serialized and
+/// flushed before success is reported; a failed write is never reported as saved.
+class KingServerTrustRepository {
+  KingServerTrustRepository._(this.ledger, this._preferences);
+
+  static const String storageKey = 'king_server_trust_ledger_v1';
+  static const int maxSerializedBytes = 1024 * 1024;
+
+  final KingServerTrustLedger ledger;
+  final SharedPreferences _preferences;
+  Future<void> _writeTail = Future<void>.value();
+
+  static Future<KingServerTrustRepository> load({
+    SharedPreferences? preferences,
+  }) async {
+    final prefs = preferences ?? await SharedPreferences.getInstance();
+    final ledger = KingServerTrustLedger();
+    final encoded = prefs.getString(storageKey);
+    if (encoded != null && encoded.length <= maxSerializedBytes) {
+      try {
+        final decoded = jsonDecode(encoded);
+        if (decoded is Map) ledger.restorePersistedMap(decoded);
+      } catch (error, stack) {
+        errJournalAdd(error, kind: 'TRUST-LEDGER-LOAD', st: stack);
+      }
+    }
+    return KingServerTrustRepository._(ledger, prefs);
+  }
+
+  Future<bool> _persist() async {
+    final result = Completer<bool>();
+    _writeTail = _writeTail.then((_) async {
+      try {
+        final encoded = jsonEncode(ledger.toPersistedMap());
+        if (encoded.length > maxSerializedBytes) {
+          throw StateError('Trust ledger exceeds the bounded persistence size.');
+        }
+        await _preferences.setString(storageKey, encoded);
+        await _preferences.flush();
+        if (!result.isCompleted) result.complete(true);
+      } catch (error, stack) {
+        errJournalAdd(error, kind: 'TRUST-LEDGER-SAVE', st: stack);
+        if (!result.isCompleted) result.complete(false);
+      }
+    });
+    await _writeTail;
+    return result.future;
+  }
+
+  Future<bool> recordFailure(String key, {DateTime? now}) async {
+    if (key.isEmpty || key.length > 512) return false;
+    ledger.recordFailure(key, now: now);
+    return _persist();
+  }
+
+  Future<bool> recordSuccess(String key) async {
+    if (key.isEmpty || key.length > 512) return false;
+    ledger.recordSuccess(key);
+    return _persist();
+  }
+
+  Future<bool> revoke(String key) async {
+    if (key.isEmpty || key.length > 512) return false;
+    ledger.revoke(key);
+    return _persist();
+  }
+
+  Future<bool> restoreTrust(String key) async {
+    if (key.isEmpty || key.length > 512) return false;
+    ledger.restoreTrust(key);
+    return _persist();
+  }
 }
 
 class KingFailureModeRisk {
