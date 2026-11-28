@@ -48,7 +48,9 @@ void main() {
       expect(KingAdaptivePerformanceEngine.observeActiveSpeed(active, now: now), isFalse);
       active
         ..speed = 2.0
-        ..speedAt = now.add(const Duration(seconds: 1));
+        ..speedAt = now.add(const Duration(seconds: 1))
+        ..remember(2.0)
+        ..remember(2.0);
       expect(
         KingAdaptivePerformanceEngine.observeActiveSpeed(
           active,
