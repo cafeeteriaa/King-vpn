@@ -939,8 +939,8 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
      * setup is rejected instead of bringing up an IPv4-only tunnel that can leak
      * IPv6 traffic. Android Always-on VPN / lockdown remains an OS-owned setting.
      */
-    private static final class KingZeroLeakSecurityEngine {
-        private KingZeroLeakSecurityEngine() {}
+    private static final class KingZeroLeakSecurityCapability {
+        private KingZeroLeakSecurityCapability() {}
 
         static void configureFullTunnel(VpnService.Builder builder) {
             boolean ipv4DefaultRoute = false;
@@ -963,7 +963,7 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
             b.addAddress("26.26.26.1", 30);
             // Fail closed: an IPv6 address or default-route failure rejects the TUN.
             b.addAddress("fd00:1:fd00:1:fd00:1:fd00:1", 126);
-            KingZeroLeakSecurityEngine.configureFullTunnel(b);
+            KingZeroLeakSecurityCapability.configureFullTunnel(b);
             // FIX #49: the app is NOT excluded from the tunnel. Its own requests must
             // go through the VPN; only core outbound sockets are exempt via protect().
             return b.establish();
