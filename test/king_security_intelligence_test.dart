@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import 'package:king_vpn/prefs_store.dart';
 import 'package:king_vpn/main.dart';
 
 void main() {
