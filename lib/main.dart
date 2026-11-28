@@ -14505,7 +14505,6 @@ ListTile( // KINGEXTRAS row
               final sp = await _measureModeThroughput(
                 win: const Duration(seconds: 2),
                 total: const Duration(seconds: 7),
-                direct: true,
               );
               if (!connected || busy || switching) return;
               if (sp != null && current != null) {
@@ -15386,7 +15385,6 @@ ListTile( // KINGEXTRAS row
         sp = await _measureModeThroughput(
               win: const Duration(milliseconds: 1500),
               total: const Duration(seconds: 7),
-              direct: tunnel,
             ) ??
             0;
       }
