@@ -130,6 +130,26 @@ void main() {
       expect(adapter.disconnectCalls, 1);
     });
 
+    test('explicit disconnect waits for pending startup and avoids duplicate teardown', () async {
+      await KingUniversalEngine.disconnectProtocolAdapter();
+      final adapter = _FakeConnectionAdapter(id: KingProtocolAdapterId.xray);
+      final pending = Completer<KingEngineConnectResult>();
+      adapter.pendingConnect = pending;
+      final connect = KingUniversalEngine.connectProtocolAdapters(adapters: [adapter]);
+      while (adapter.connectCalls == 0) {
+        await Future<void>.delayed(Duration.zero);
+      }
+      final disconnect = KingUniversalEngine.disconnectProtocolAdapter();
+      pending.complete(const KingEngineConnectResult(
+        started: true, trafficVerified: true,
+      ));
+      final result = await connect;
+      await disconnect;
+      expect(result.connected, isFalse);
+      expect(result.detail, 'cancelled');
+      expect(adapter.disconnectCalls, 1);
+    });
+
     test('duplicate protocol adapter identifiers are rejected before connection', () async {
       await KingUniversalEngine.disconnectProtocolAdapter();
       final first = _FakeConnectionAdapter(id: KingProtocolAdapterId.xray);
