@@ -3365,7 +3365,7 @@ class KingVpnSourceGuardTests(unittest.TestCase):
 
     def test_udp_dns_inventory_uses_independent_domestic_and_global_dual_stack_targets(self):
         source = (ROOT / 'lib' / 'king_national_scanner.dart').read_text(encoding='utf-8')
-        start = source.index('static Future<Map<String, int>> probeUdpDnsInventory(')
+        start = source.index('static Future<_UdpDnsInventoryEvidence> probeUdpDnsInventory(')
         end = source.index('/// SNI/ALPN preflight', start)
         inventory = source[start:end]
         domestic = inventory[inventory.index('const domesticDomains'):inventory.index('const globalDomains')]
