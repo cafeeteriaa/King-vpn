@@ -66,6 +66,20 @@ class KingNatCapability {
       };
 }
 
+typedef _UdpDnsInventoryEvidence = ({
+  int probes,
+  int responses,
+  int expected,
+  int nextIndex,
+  String fingerprint,
+  bool complete,
+  int resolvers,
+  int domesticProbes,
+  int domesticResponses,
+  int globalProbes,
+  int globalResponses,
+});
+
 class _KingNatVariantStats {
   int attempts = 0;
   int successes = 0;
@@ -928,7 +942,7 @@ class KingNationalScannerEngine {
 
   /// Validates configured DNS resolvers over real UDP datagrams. This is
   /// resolver evidence only; it is never promoted to VPN tunnel evidence.
-  static Future<Map<String, int>> probeUdpDnsInventory({
+  static Future<_UdpDnsInventoryEvidence> probeUdpDnsInventory({
     required bool Function() cancelled,
     int? concurrency,
     int startIndex = 0,
@@ -1017,19 +1031,19 @@ class KingNationalScannerEngine {
       }
     }
     await Future.wait(List<Future<void>>.generate(workerCount, (_) => worker()));
-    return <String, int>{
-      'probes': probes,
-      'responses': responses,
-      'expected': jobs.length,
-      'nextIndex': contiguous,
-      'fingerprint': inventoryFingerprint,
-      'complete': contiguous >= jobs.length ? 1 : 0,
-      'resolvers': resolvers.length,
-      'domesticProbes': domesticProbes,
-      'domesticResponses': domesticResponses,
-      'globalProbes': globalProbes,
-      'globalResponses': globalResponses,
-    };
+    return (
+      probes: probes,
+      responses: responses,
+      expected: jobs.length,
+      nextIndex: contiguous,
+      fingerprint: inventoryFingerprint,
+      complete: contiguous >= jobs.length,
+      resolvers: resolvers.length,
+      domesticProbes: domesticProbes,
+      domesticResponses: domesticResponses,
+      globalProbes: globalProbes,
+      globalResponses: globalResponses,
+    );
   }
 
   static String _udpDnsInventoryFingerprint(Iterable<String> values) {
@@ -1542,11 +1556,11 @@ class KingNationalScannerEngine {
                   cancelled: () => stopped() || shouldYield(),
                   startIndex: udpResumeIndex,
                 );
-                udpProbes += udpEvidence['probes'] ?? 0;
-                udpResponses += udpEvidence['responses'] ?? 0;
-                udpExpected = udpEvidence['expected'] ?? 0;
-                udpDomesticResponses += udpEvidence['domesticResponses'] ?? 0;
-                udpGlobalResponses += udpEvidence['globalResponses'] ?? 0;
+                udpProbes += udpEvidence.probes;
+                udpResponses += udpEvidence.responses;
+                udpExpected = udpEvidence.expected;
+                udpDomesticResponses += udpEvidence.domesticResponses;
+                udpGlobalResponses += udpEvidence.globalResponses;
                 final preferences = await SharedPreferences.getInstance();
                 await preferences.flush();
                 if (dnsClock.elapsed >= const Duration(seconds: 60)) {
@@ -1558,7 +1572,7 @@ class KingNationalScannerEngine {
                 // retries the remaining resolver inventory.
                 final udpCancelled = stopped();
                 final udpYielded = !udpCancelled && shouldYield();
-                final udpInventoryComplete = udpEvidence['complete'] == 1;
+                final udpInventoryComplete = udpEvidence.complete;
                 if (udpCancelled || udpYielded || !udpInventoryComplete) {
                   phaseDeferred = true;
                   warnings.add(
@@ -1570,8 +1584,8 @@ class KingNationalScannerEngine {
                     'dns',
                     completed: false,
                     cursor: <String, Object?>{
-                      'udpIndex': udpEvidence['nextIndex'] ?? 0,
-                      'udpFingerprint': udpEvidence['fingerprint'] ?? '',
+                      'udpIndex': udpEvidence.nextIndex,
+                      'udpFingerprint': udpEvidence.fingerprint,
                     },
                   );
                 } else {
@@ -2073,6 +2087,7 @@ class KingNationalScannerEngine {
     }
     return <String, Object?>{
       'engine': 'KING National Scanner Engine',
+      'vpnEngineCatalog': KingVpnEngineCatalog.snapshot(),
       'version': 2,
       'networkClass': natNetworkClassLabel(NatNetworkDiagnosis.current),
       'routeEvidence': <String, Object?>{
