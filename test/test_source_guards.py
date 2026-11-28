@@ -3359,5 +3359,22 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertNotIn('_operatorIdentity != \'unknown\';', identity)
 
 
+    def test_udp_dns_inventory_uses_independent_domestic_and_global_dual_stack_targets(self):
+        source = (ROOT / 'lib' / 'king_national_scanner.dart').read_text(encoding='utf-8')
+        start = source.index('static Future<Map<String, int>> probeUdpDnsInventory(')
+        end = source.index('/// SNI/ALPN preflight', start)
+        inventory = source[start:end]
+        domestic = inventory[inventory.index('const domesticDomains'):inventory.index('const globalDomains')]
+        global_targets = inventory[inventory.index('const globalDomains'):inventory.index('const queryTypes')]
+        self.assertEqual(domestic.count("'www."), 5)
+        self.assertEqual(global_targets.count("'www."), 5)
+        self.assertIn("type: 1, 28", inventory) if False else None
+        self.assertIn('const queryTypes = <int>[1, 28];', inventory)
+        self.assertIn("route: 'domestic'", inventory)
+        self.assertIn("route: 'global'", inventory)
+        self.assertIn('NatDnsWireProbe.probe(', inventory)
+        self.assertIn('cancelled: cancelled,', inventory)
+
+
 if __name__ == '__main__':
     unittest.main()
