@@ -9185,7 +9185,14 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     }
     var siteSkips = 0; // SITEPRECHECK: servers skipped because no site opened
     var coreDownCount = 0, coreUpCount = 0; // CORE-SYSTEMIC: core up/down per run
-    final orderedServers = KingUniversalEngine.rankServers(list);
+    final orderedServers = await KingUniversalEngine.rankTrustedServers(
+      list,
+      // Preserve explicit personal/favourite choices; automatic online candidates
+      // must pass the durable trust/quarantine gate before adaptive ranking.
+      alwaysAllowServerKeys: list
+          .where((server) => server.personal || favs.containsKey(server.key))
+          .map((server) => server.key),
+    );
     for (final s in orderedServers) {
       if (abort || !KingUniversalEngine.isCurrent(universalRun)) return false;
       final pin = favs.containsKey(s.key);
