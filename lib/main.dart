@@ -13171,8 +13171,8 @@ ListTile( // KINGEXTRAS row
   // the old server comes back and the new one is not tried again for a while.
   Future<void> _spCheckSpeed(Server t, Server old) async {
     try {
-      final oldSp = old.speed ?? 0;
-      if (oldSp < 0.3) return;
+      final oldSp = old.medianSpeed ?? old.speed ?? 0;
+      if (!oldSp.isFinite || oldSp <= 0) return;
       final t0 = DateTime.now();
       for (var i = 0; i < 30; i++) {
         await Future.delayed(const Duration(seconds: 1));
@@ -13182,9 +13182,9 @@ ListTile( // KINGEXTRAS row
       }
       final at = t.speedAt;
       if (at == null || !at.isAfter(t0)) return;
-      final sp = t.speed ?? 0;
-      if (sp <= 0) return; // no data: _measureCurrent handles it
-      if (KingAdaptivePerformanceCapability.shouldKeepAfterSwitch(t, old)) return;
+      final sp = t.medianSpeed ?? t.speed ?? 0;
+      if (sp <= 0 || !sp.isFinite) return; // no data: _measureCurrent handles it
+      if (KingAdaptivePerformanceCapability.shouldKeepAfterSwitch(t, old, minimumRatio: nationalMode ? 0.85 : 0.90)) return;
       dbg('سرعت سرور جدید ${sp.toStringAsFixed(2)} MB/s کمتر از سرور قبلی '
           '(${oldSp.toStringAsFixed(2)} MB/s) بود؛ برگشت به سرور قبلی');
       _spSkip[t.key] = DateTime.now().add(const Duration(minutes: 20));
@@ -13203,6 +13203,7 @@ ListTile( // KINGEXTRAS row
       final cur = current;
       if (cur == null || !connected) return;
       // Fresh live-ping evidence keeps the active route comparable to standbys.
+      KingAdaptivePerformanceCapability.recordLatencySample(cur, p);
       cur
         ..ping = p
         ..checkedAt = DateTime.now();
@@ -13295,7 +13296,7 @@ ListTile( // KINGEXTRAS row
       await _refreshActiveThroughput(cur);
       if (!_spOk(cur)) return;
       final activeSpeedDropped =
-          KingAdaptivePerformanceCapability.observeActiveSpeed(cur);
+          KingAdaptivePerformanceCapability.observeActiveDegradation(cur);
       final rankedStandbys = _spPool();
       final speedCands = rankedStandbys
           .where((c) => KingAdaptivePerformanceCapability.throughputImprovement(c, cur))
@@ -14277,7 +14278,10 @@ ListTile( // KINGEXTRAS row
       }
       parts.sort();
       final sig = parts.join('|');
-      if (_netSig.isNotEmpty && sig != _netSig) natDohCacheClear();
+      if (_netSig.isNotEmpty && sig != _netSig) {
+        natDohCacheClear();
+        KingAdaptivePerformanceCapability.clearNetworkEvidence();
+      }
       if (_netSig.isNotEmpty && sig != _netSig && connected && wantVpn) {
         dbg('تغییر شبکه (وای‌فای/دیتا)؛ بررسی فوری اتصال');
         fails = max(fails, watchFailLimit - 1);
@@ -14378,6 +14382,9 @@ ListTile( // KINGEXTRAS row
           direct: true,
           networkAware: true,
         );
+        if (p == null && current != null) {
+          KingAdaptivePerformanceCapability.recordLatencySample(current!, null);
+        }
         if (!connected || busy || switching) return;
         if (p != null) {
           fails = 0;
@@ -14644,7 +14651,7 @@ ListTile( // KINGEXTRAS row
             await _failover();
             return;
           }
-          if (!nationalMode) _stableTick(p); // STABLEPINGPATCH (global RTT only)
+          _stableTick(p); // STABLEPINGPATCH: global or domestic tunnel RTT
           _standbyRun(); // keep searching / replacements topped up
           _refillRun(); // SPEEDSWITCHPATCH
           // no automatic speed trials: they would cut the VPN. Use the

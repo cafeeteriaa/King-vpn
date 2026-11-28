@@ -933,7 +933,7 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
     }
 
     /**
-     * KING Zero-Leak Security Engine (#15).
+     * KING Zero-Leak Security capability.
      *
      * Both address families must be captured by default routes. A partial route
      * setup is rejected instead of bringing up an IPv4-only tunnel that can leak

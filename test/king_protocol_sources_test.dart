@@ -36,7 +36,7 @@ void main() {
       ]));
     });
 
-    test('identifies provider-managed and local-only engines', () {
+    test('identifies provider-managed and local-only adapters', () {
       expect(KingProtocolServerSourceCatalog.needsUserOrProviderServer(KingProtocolAdapterId.nthLink), isTrue);
       expect(KingProtocolServerSourceCatalog.isLocalOnly(KingProtocolAdapterId.shroudly), isTrue);
       expect(KingProtocolServerSourceCatalog.isLocalOnly(KingProtocolAdapterId.byeDpi), isTrue);

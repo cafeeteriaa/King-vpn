@@ -1,6 +1,4 @@
-# KING Universal Engine — single lifecycle architecture
-
-# KING VPN — single-engine architecture and HyperConnect
+# KING VPN — Universal Engine and HyperConnect
 
 This document defines one top-level KING VPN engine. All connection, network, protocol, security, performance and recovery functions are capabilities under one lifecycle owner. Net Melli discovery
 capabilities remain implemented by `KingNationalScannerCapability` and its adapters.
@@ -117,7 +115,7 @@ The Dart regression tests in `test/king_universal_capabilities_test.dart` cover 
 one-engine/expanded capability-registry contract, performance ranking, stale evidence rejection, two-entry standby selection,
 sustained speed-degradation detection, and dual-stack route-policy logic.
 
-These tests are added but have not been executed in this editing session.
+CI on the engine-only head passed focused scanner, Net Melli IPv4/IPv6, full unit tests, and Dart analysis. The current performance-evidence changes require a fresh CI run.
 The Android route policy has not been built or tested on a device here.
 No claim of CI success, zero packet leaks, multi-tunnel warm standby, or
 production verification is made.

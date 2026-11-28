@@ -85,6 +85,28 @@ void main() {
       );
     });
 
+    test('uses rolling packet loss and jitter in active-path degradation', () {
+      final now = DateTime.now();
+      final active = measured('quality-history', 4.0, 40, now);
+      for (final sample in <int?>[40, 200, 40, 200, null, 40]) {
+        KingAdaptivePerformanceCapability.recordLatencySample(active, sample);
+      }
+      expect(KingAdaptivePerformanceCapability.packetLossRatio(active), closeTo(1 / 6, 0.001));
+      expect(KingAdaptivePerformanceCapability.jitterMs(active), greaterThan(40));
+      expect(KingAdaptivePerformanceCapability.observeActiveDegradation(active, now: now), isTrue);
+      KingAdaptivePerformanceCapability.clearNetworkEvidence();
+      expect(KingAdaptivePerformanceCapability.packetLossRatio(active), 0);
+      expect(KingAdaptivePerformanceCapability.jitterMs(active), 0);
+    });
+
+    test('supports a measured tolerance for variable domestic payload samples', () {
+      final now = DateTime.now();
+      final previous = measured('domestic-previous', 2.0, 55, now);
+      final candidate = measured('domestic-candidate', 1.75, 50, now);
+      expect(KingAdaptivePerformanceCapability.shouldKeepAfterSwitch(candidate, previous), isFalse);
+      expect(KingAdaptivePerformanceCapability.shouldKeepAfterSwitch(candidate, previous, minimumRatio: 0.85), isTrue);
+    });
+
     test('excludes duplicate instances of the active key from standby slots', () {
       final now = DateTime.now();
       final active = measured('same-key', 2.0, 40, now);
