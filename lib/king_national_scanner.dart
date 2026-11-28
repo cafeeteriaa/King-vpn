@@ -960,6 +960,9 @@ class KingNationalScannerEngine {
       'www.github.com',
     ];
     const queryTypes = <int>[1, 28];
+    final inventoryFingerprint = sha256.convert(utf8.encode(
+      '${resolvers.join('|')}|${domesticDomains.join('|')}|${globalDomains.join('|')}|${queryTypes.join(',')}',
+    )).toString();
     final jobs = <({String resolver, String domain, int type, String targetGroup})>[
       for (final resolver in resolvers)
         for (final domain in domesticDomains)
@@ -1021,6 +1024,7 @@ class KingNationalScannerEngine {
       'responses': responses,
       'expected': jobs.length,
       'nextIndex': contiguous,
+      'fingerprint': inventoryFingerprint,
       'complete': contiguous >= jobs.length ? 1 : 0,
       'resolvers': resolvers.length,
       'domesticProbes': domesticProbes,
@@ -1029,6 +1033,11 @@ class KingNationalScannerEngine {
       'globalResponses': globalResponses,
     };
   }
+
+  static String _udpDnsInventoryFingerprint(Iterable<String> resolvers) =>
+      sha256.convert(utf8.encode(
+        '${resolvers.toSet().toList()..sort()}|www.irancell.ir,www.mci.ir,www.digikala.com,www.snapp.ir,www.aparat.com|www.microsoft.com,www.wikipedia.org,www.google.com,www.cloudflare.com,www.github.com|1,28',
+      )).toString();
 
   /// SNI/ALPN preflight is cancellable at both TCP connect and TLS
   /// negotiation. Socket.startConnect exposes a cancellable connection task;
@@ -1519,11 +1528,14 @@ class KingNationalScannerEngine {
                 phaseDeferred = true;
                 await persistPhase('dns', completed: false);
               } else {
+                final udpResumeIndex = resumePhase == 'dns' &&
+                        resumeCursor['udpFingerprint'] == _udpDnsInventoryFingerprint(dnsxBestCache) &&
+                        resumeCursor['udpIndex'] is int
+                    ? resumeCursor['udpIndex'] as int
+                    : 0;
                 final udpEvidence = await probeUdpDnsInventory(
                   cancelled: () => stopped() || shouldYield(),
-                  startIndex: resumePhase == 'dns' && resumeCursor['udpIndex'] is int
-                      ? resumeCursor['udpIndex'] as int
-                      : 0,
+                  startIndex: udpResumeIndex,
                 );
                 udpProbes += udpEvidence['probes'] ?? 0;
                 udpResponses += udpEvidence['responses'] ?? 0;
@@ -1554,6 +1566,7 @@ class KingNationalScannerEngine {
                     completed: false,
                     cursor: <String, Object?>{
                       'udpIndex': udpEvidence['nextIndex'] ?? 0,
+                      'udpFingerprint': udpEvidence['fingerprint'] ?? '',
                     },
                   );
                 } else {
