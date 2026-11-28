@@ -3399,5 +3399,15 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertIn("udpGlobalResponses = restored('udpGlobalResponses')", source)
 
 
+    def test_adaptive_performance_watchdog_uses_mode_correct_tunnel_rtt_and_loss(self):
+        source = (ROOT / 'lib' / 'main.dart').read_text(encoding='utf-8')
+        self.assertIn('_stableTick(p); // STABLEPINGPATCH: global or domestic RTT from pingAny()', source)
+        self.assertNotIn('if (!nationalMode) _stableTick(p)', source)
+        self.assertIn('KingAdaptivePerformanceEngine.recordLatencySample(cur, p)', source)
+        self.assertIn('KingAdaptivePerformanceEngine.recordLatencySample(current!, null)', source)
+        self.assertIn('nationalMode ? _tunnelTestUrlsNational', source)
+        self.assertIn('KingAdaptivePerformanceEngine.observeActiveDegradation(cur)', source)
+
+
 if __name__ == '__main__':
     unittest.main()
