@@ -189,3 +189,10 @@ states partial/deferred until the implementation and tests exist.
 
 
 - Journal phase restoration is generation-fenced as well. A delayed journal open/read from an older preflight cannot repopulate the new run's completed-phase set.
+
+
+## UDP DNS slice completion fence (2026-11-28)
+
+- DNS resolver inventory probes use real UDP A/AAAA datagrams, but their phase must not be checkpointed complete when cancellation or the slice deadline interrupts the inventory.
+- The scanner now records a deferred DNS checkpoint on interruption and advances to domain discovery only after the UDP inventory has completed within the active generation and slice.
+- The source-guard suite asserts the completion fence and the durable incomplete checkpoint.

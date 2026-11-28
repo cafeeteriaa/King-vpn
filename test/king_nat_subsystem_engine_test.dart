@@ -683,7 +683,7 @@ void main() {
           (row as Map)['id'] as String: row,
       };
       expect(engines['scanner']!['state'], 'idle');
-      expect(diagnostics['completedPhases'], isEmpty);
+      expect(KingNatSubsystemEngine.diagnostics()['completedPhases'], isEmpty);
       expect(engines['connection_orchestrator']!['state'], 'running');
       expect(engines['compatibility']!['state'], 'idle');
       expect(engines['multi_engine_connector']!['state'], 'running');

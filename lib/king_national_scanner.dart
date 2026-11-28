@@ -1448,7 +1448,23 @@ class KingNationalScannerEngine {
                 if (dnsClock.elapsed >= const Duration(seconds: 60)) {
                   warnings.add('dns_phase_extended_over_60s');
                 }
-                await completePhase('dns');
+                // A UDP inventory that reaches the slice deadline or loses
+                // its network generation is partial work, not a completed DNS
+                // phase. Keep the durable cursor on DNS so the next slice
+                // retries the remaining resolver inventory.
+                final udpCancelled = stopped();
+                final udpYielded = !udpCancelled && shouldYield();
+                if (udpCancelled || udpYielded) {
+                  phaseDeferred = true;
+                  warnings.add(
+                    udpCancelled
+                        ? 'udp_dns_inventory_cancelled_deferred'
+                        : 'udp_dns_inventory_slice_yielded',
+                  );
+                  await persistPhase('dns', completed: false);
+                } else {
+                  await completePhase('dns');
+                }
               }
             }
           }

@@ -3127,6 +3127,13 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertIn('king_national_scanner.lock', source)
         self.assertIn('Duration sliceBudget = const Duration(seconds: 60)', source)
         self.assertIn('if (!didCancel && !didYield && !phaseDeferred)', source)
+        udp_start = source.index('final udpEvidence = await probeUdpDnsInventory')
+        udp_end = source.index("await completePhase('dns');", udp_start)
+        udp_phase = source[udp_start:udp_end + len("await completePhase('dns');")]
+        self.assertIn('final udpCancelled = stopped();', udp_phase)
+        self.assertIn('final udpYielded = !udpCancelled && shouldYield();', udp_phase)
+        self.assertIn("await persistPhase('dns', completed: false);", udp_phase)
+        self.assertIn('if (udpCancelled || udpYielded)', udp_phase)
 
     def test_national_scanner_background_schedule_reuses_the_single_workmanager_dispatcher(self):
         main = (ROOT / 'lib' / 'main.dart').read_text(encoding='utf-8')
