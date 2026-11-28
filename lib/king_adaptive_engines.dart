@@ -56,38 +56,47 @@ class KingAdaptivePerformanceEngine {
     return false;
   }
 
-  static bool hasFreshEvidence(Server server, {DateTime? now}) {
+  static bool hasFreshPingEvidence(Server server, {DateTime? now}) {
     final at = now ?? DateTime.now();
-    final speedAt = server.speedAt;
     final pingAt = server.checkedAt;
-    final speed = _speed(server);
     return !server.personal &&
         server.miss == 0 &&
         server.ping != null &&
         server.ping! > 0 &&
+        pingAt != null &&
+        !at.isBefore(pingAt) &&
+        at.difference(pingAt) <= pingEvidenceMaxAge;
+  }
+
+  static bool hasFreshEvidence(Server server, {DateTime? now}) {
+    final at = now ?? DateTime.now();
+    final speedAt = server.speedAt;
+    final speed = _speed(server);
+    return hasFreshPingEvidence(server, now: at) &&
         speed != null &&
         speed.isFinite &&
         speed > 0 &&
         server.speedHist.length >= 2 &&
         speedAt != null &&
         !at.isBefore(speedAt) &&
-        at.difference(speedAt) <= speedEvidenceMaxAge &&
-        pingAt != null &&
-        !at.isBefore(pingAt) &&
-        at.difference(pingAt) <= pingEvidenceMaxAge;
+        at.difference(speedAt) <= speedEvidenceMaxAge;
   }
 
-  /// Higher is better. Throughput dominates; latency and recency break ties.
+  /// Higher is better. Fresh measured throughput dominates; a ping-only
+  /// standby remains eligible but receives a lower-confidence fallback score.
   static double score(Server server, {DateTime? now}) {
-    if (!hasFreshEvidence(server, now: now)) {
+    if (!hasFreshPingEvidence(server, now: now)) {
       return double.negativeInfinity;
     }
-    final speed = _speed(server)!;
     final ping = server.ping!.toDouble();
+    final latency = 28.0 / (1.0 + ping / 100.0);
+    if (!hasFreshEvidence(server, now: now)) {
+      return latency + server.score.clamp(-10, 10) * 0.2;
+    }
+    final speed = _speed(server)!;
     final age = (now ?? DateTime.now()).difference(server.speedAt!).inSeconds;
     final freshness = 1.0 - (age / speedEvidenceMaxAge.inSeconds).clamp(0.0, 1.0);
     final throughput = log(1.0 + speed) * 24.0;
-    final latency = 28.0 / (1.0 + ping / 100.0);
     return (throughput + latency + freshness * 5.0 +
         server.score.clamp(-10, 10) * 0.2).toDouble();
   }
@@ -138,7 +147,7 @@ class KingHyperConnect {
   }) {
     final seen = <String>{};
     final eligible = servers.where((server) {
-      if (identical(server, active) || !KingAdaptivePerformanceEngine.hasFreshEvidence(server, now: now)) {
+      if (identical(server, active) || !KingAdaptivePerformanceEngine.hasFreshPingEvidence(server, now: now)) {
         return false;
       }
       return seen.add(server.key);
@@ -159,6 +168,7 @@ class KingHyperConnect {
       'standby': standby.map((s) => <String, Object?>{
         'key': s.key,
         'speedMBps': s.medianSpeed ?? s.speed,
+        'speedVerified': KingAdaptivePerformanceEngine.hasFreshEvidence(s),
         'pingMs': s.ping,
         'speedAt': s.speedAt?.toIso8601String(),
         'checkedAt': s.checkedAt?.toIso8601String(),
