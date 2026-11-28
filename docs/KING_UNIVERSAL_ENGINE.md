@@ -47,6 +47,19 @@ capability does not claim it can silently enable OS lockdown, nor does route
 configuration alone prove that no packet can leak on every device/network.
 Physical leak testing remains required.
 
+## Untrusted endpoint boundary
+
+All server-link imports pass the bounded parser/trust boundary before protocol
+decoding. VMess validates its decoded endpoint; URI-based protocols validate
+the parsed host with the same shared address classifier. The classifier rejects
+private, loopback, link-local, shared, documentation, benchmarking, multicast,
+reserved/future-use and other special-purpose IPv4/IPv6 ranges, including
+IPv4-mapped IPv6 after applying the embedded IPv4 policy. DNS names are checked
+again against the resolved socket peer before a TCP probe is accepted, reducing
+the risk of a hostname resolving to a local or special-use address. This is an
+endpoint-import/probe guard, not a guarantee that a remote server is trustworthy
+or that all later core traffic is leak-free; those require independent evidence.
+
 ## Protocol fallback — one owner, evidence-gated
 
 The former standalone `KingAutoSwitchCoordinator` lifecycle is retired. Its
