@@ -3409,7 +3409,7 @@ class KingVpnSourceGuardTests(unittest.TestCase):
 
         source = (ROOT / 'lib' / 'main.dart').read_text(encoding='utf-8')
         start = source.index('String _backupsJson(Server cur)')
-        end = source.index('\\n  }', start)
+        end = source.index('\n  }', start)
         body = source[start:end]
         self.assertIn('for (final x in ordered)', body)
         self.assertNotIn('out.length >=', body)
