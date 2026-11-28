@@ -243,6 +243,7 @@ class KingUniversalEngine {
   static KingConnectionAdapter? _activeConnectionAdapter;
   static KingConnectionAdapter? _connectingConnectionAdapter;
   static Future<void> _adapterTeardownBarrier = Future<void>.value();
+  static Future<void>? _adapterDisconnectFlight;
   static Future<KingAutoSwitchResult>? _adapterConnectFlight;
   static int _adapterFlightGeneration = -1;
   static final Map<String, KingConnectionAdapter> _failedTeardownAdapters = {};
@@ -472,6 +473,12 @@ class KingUniversalEngine {
     // already-active tunnel. Otherwise duplicate UI/lifecycle calls could
     // independently probe, tear down, or replace the same core.
     final ordered = _orderedConnectionAdapters(adapters);
+    final disconnecting = _adapterDisconnectFlight;
+    if (disconnecting != null) {
+      return _waitForDisconnectAndConnect(
+        disconnecting, ordered, _adapterGeneration,
+      );
+    }
     final existing = _adapterConnectFlight;
     if (existing != null) {
       if (_adapterFlightGeneration == _adapterGeneration) return existing;
@@ -492,6 +499,28 @@ class KingUniversalEngine {
     _adapterConnectFlight = future;
     _adapterFlightGeneration = token;
     return future;
+  }
+
+  static Future<KingAutoSwitchResult> _waitForDisconnectAndConnect(
+    Future<void> previous,
+    List<KingConnectionAdapter> adapters,
+    int requestedGeneration,
+  ) async {
+    try {
+      await previous;
+    } catch (error) {
+      return KingAutoSwitchResult(
+        connected: false, engine: null,
+        detail: 'disconnect failed: ${error.runtimeType}',
+      );
+    }
+    if (requestedGeneration != _adapterGeneration) {
+      return const KingAutoSwitchResult(connected: false, engine: null, detail: 'cancelled');
+    }
+    if (_adapterTeardownFailed) {
+      return const KingAutoSwitchResult(connected: false, engine: null, detail: 'teardown failed; reconnect halted');
+    }
+    return connectProtocolAdapters(adapters: adapters);
   }
 
   static Future<KingAutoSwitchResult> _waitForProtocolFlightAndReconnect(
@@ -624,7 +653,21 @@ class KingUniversalEngine {
       detail: 'no engine produced verified tunnel traffic');
   }
 
-  static Future<void> disconnectProtocolAdapter() async {
+  static Future<void> disconnectProtocolAdapter() {
+    final existing = _adapterDisconnectFlight;
+    if (existing != null) {
+      ++_adapterGeneration;
+      return existing;
+    }
+    late final Future<void> flight;
+    flight = _disconnectProtocolAdapterInternal().whenComplete(() {
+      if (identical(_adapterDisconnectFlight, flight)) _adapterDisconnectFlight = null;
+    });
+    _adapterDisconnectFlight = flight;
+    return flight;
+  }
+
+  static Future<void> _disconnectProtocolAdapterInternal() async {
     ++_adapterGeneration;
     final active = _activeConnectionAdapter;
     _activeConnectionAdapter = null;

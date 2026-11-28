@@ -275,6 +275,31 @@ void main() {
       expect(adapter.disconnectCalls, 1);
     });
 
+    test('connect requested during shutdown waits for teardown before restarting', () async {
+      await KingUniversalEngine.disconnectProtocolAdapter();
+      final active = _FakeConnectionAdapter(
+        id: KingProtocolAdapterId.xray, trafficVerified: true, verifyResult: true,
+      );
+      expect((await KingUniversalEngine.connectProtocolAdapters(adapters: [active])).connected, isTrue);
+      final releaseTeardown = Completer<void>();
+      active.pendingDisconnect = releaseTeardown;
+      final disconnect = KingUniversalEngine.disconnectProtocolAdapter();
+      while (active.disconnectCalls == 0) { await Future<void>.delayed(Duration.zero); }
+      final replacement = _FakeConnectionAdapter(
+        id: KingProtocolAdapterId.xray, trafficVerified: true, verifyResult: true,
+      );
+      final reconnect = KingUniversalEngine.connectProtocolAdapters(adapters: [replacement]);
+      await Future<void>.delayed(Duration.zero);
+      expect(replacement.connectCalls, 0,
+          reason: 'a new core must not start while the previous TUN teardown is pending');
+      releaseTeardown.complete();
+      await disconnect;
+      final result = await reconnect;
+      expect(result.connected, isTrue);
+      expect(replacement.connectCalls, 1);
+      await KingUniversalEngine.disconnectProtocolAdapter();
+    });
+
     test('duplicate protocol adapter identifiers are rejected before connection', () async {
       await KingUniversalEngine.disconnectProtocolAdapter();
       final first = _FakeConnectionAdapter(id: KingProtocolAdapterId.xray);
