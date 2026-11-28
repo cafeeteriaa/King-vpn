@@ -5,6 +5,49 @@ import 'package:king_vpn/prefs_store.dart';
 import 'package:king_vpn/main.dart';
 import 'package:king_vpn/king_protocol_adapters.dart';
 
+class _FakeConnectionAdapter implements KingConnectionAdapter {
+  _FakeConnectionAdapter({
+    required this.id,
+    this.available = true,
+    this.started = true,
+    this.trafficVerified = false,
+    this.verifyResult = false,
+    this.connectError,
+  });
+  @override
+  final String id;
+  @override
+  final bool available;
+  final bool started;
+  final bool trafficVerified;
+  final bool verifyResult;
+  final Object? connectError;
+  int connectCalls = 0;
+  int verifyCalls = 0;
+  int disconnectCalls = 0;
+  Completer<KingEngineConnectResult>? pendingConnect;
+
+  @override
+  Future<KingEngineConnectResult> connect() async {
+    connectCalls++;
+    if (connectError != null) throw connectError!;
+    final pending = pendingConnect;
+    if (pending != null) return pending.future;
+    return KingEngineConnectResult(
+      started: started,
+      trafficVerified: trafficVerified,
+      detail: 'fake-adapter',
+    );
+  }
+  @override
+  Future<bool> verifyTraffic() async {
+    verifyCalls++;
+    return verifyResult;
+  }
+  @override
+  Future<void> disconnect() async { disconnectCalls++; }
+}
+
 void main() {
   group('KING Universal Engine lifecycle', () {
     test('universal engine alone selects currently integrated protocol adapters', () {
@@ -23,6 +66,82 @@ void main() {
       expect(adapters['adapterCount'], 12);
       expect(adapters['catalogValid'], isTrue);
     });
+    test('protocol connection becomes active only after verified tunnel traffic', () async {
+      await KingUniversalEngine.disconnectProtocolAdapter();
+      final adapter = _FakeConnectionAdapter(
+        id: KingProtocolAdapterId.xray,
+        started: true,
+        trafficVerified: false,
+        verifyResult: true,
+      );
+      final result = await KingUniversalEngine.connectProtocolAdapters(adapters: [adapter]);
+      expect(result.connected, isTrue);
+      expect(result.engine, KingProtocolAdapterId.xray);
+      expect(adapter.verifyCalls, 1);
+      expect(adapter.disconnectCalls, 0);
+      final alreadyActive = await KingUniversalEngine.connectProtocolAdapters(adapters: [adapter]);
+      expect(alreadyActive.detail, 'already active');
+      expect(adapter.connectCalls, 1);
+      await KingUniversalEngine.disconnectProtocolAdapter();
+      expect(adapter.disconnectCalls, 1);
+    });
+
+    test('protocol adapter without verified traffic is torn down and rejected', () async {
+      await KingUniversalEngine.disconnectProtocolAdapter();
+      final adapter = _FakeConnectionAdapter(
+        id: KingProtocolAdapterId.xray,
+        started: true,
+        trafficVerified: false,
+        verifyResult: false,
+      );
+      final result = await KingUniversalEngine.connectProtocolAdapters(adapters: [adapter]);
+      expect(result.connected, isFalse);
+      expect(result.detail, contains('no engine produced verified tunnel traffic'));
+      expect(adapter.verifyCalls, 1);
+      expect(adapter.disconnectCalls, 1);
+    });
+
+    test('unavailable and unintegrated adapters are never invoked', () async {
+      await KingUniversalEngine.disconnectProtocolAdapter();
+      final xray = _FakeConnectionAdapter(id: KingProtocolAdapterId.xray, available: false);
+      final singBox = _FakeConnectionAdapter(id: KingProtocolAdapterId.singBox);
+      final result = await KingUniversalEngine.connectProtocolAdapters(adapters: [xray, singBox]);
+      expect(result.connected, isFalse);
+      expect(xray.connectCalls, 0);
+      expect(singBox.connectCalls, 0);
+    });
+
+    test('cancellation fences a pending protocol connect and tears it down', () async {
+      await KingUniversalEngine.disconnectProtocolAdapter();
+      final adapter = _FakeConnectionAdapter(id: KingProtocolAdapterId.xray);
+      final pending = Completer<KingEngineConnectResult>();
+      adapter.pendingConnect = pending;
+      final connect = KingUniversalEngine.connectProtocolAdapters(adapters: [adapter]);
+      while (adapter.connectCalls == 0) {
+        await Future<void>.delayed(Duration.zero);
+      }
+      KingUniversalEngine.cancelRun();
+      pending.complete(const KingEngineConnectResult(
+        started: true, trafficVerified: true,
+      ));
+      final result = await connect;
+      expect(result.connected, isFalse);
+      expect(result.detail, 'cancelled');
+      expect(adapter.disconnectCalls, 1);
+    });
+
+    test('duplicate protocol adapter identifiers are rejected before connection', () async {
+      await KingUniversalEngine.disconnectProtocolAdapter();
+      final first = _FakeConnectionAdapter(id: KingProtocolAdapterId.xray);
+      final second = _FakeConnectionAdapter(id: KingProtocolAdapterId.xray);
+      expect(
+        () => KingUniversalEngine.connectProtocolAdapters(adapters: [first, second]),
+        throwsArgumentError,
+      );
+      expect(first.connectCalls, 0);
+      expect(second.connectCalls, 0);
+    });
+
     test('shared capability scheduler coalesces work and serializes stale replacement', () async {
       final firstStarted = Completer<void>();
       final releaseFirst = Completer<void>();
