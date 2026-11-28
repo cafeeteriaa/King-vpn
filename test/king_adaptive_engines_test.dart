@@ -5,7 +5,8 @@ void main() {
   test('KING VPN exposes one engine with the former 15 entries as capabilities', () {
     expect(KingUniversalEngine.engineCount, 1);
     expect(KingUniversalEngine.engineIds, ['king_universal']);
-    expect(KingUniversalEngine.capabilityIds, hasLength(15));
+    expect(KingUniversalEngine.capabilityIds.length, greaterThanOrEqualTo(80));
+    expect(KingCapabilityRegistry.validate(), isEmpty);
     expect(KingUniversalEngine.capabilityIds, containsAll([
       'connection_orchestrator', 'network_intelligence', 'discovery',
       'scanner', 'compatibility', 'real_traffic_validator',
