@@ -49,6 +49,7 @@ part 'npv_am_extras.dart';
 part 'nat_ultra.dart';
 part 'king_national_scanner.dart'; // KNS: unified national scanner/strategy registry
 part 'king_adaptive_engines.dart'; // KING #14/#15 + HyperConnect performance/security policy
+part 'king_universal_engine.dart'; // one lifecycle/policy facade for all connection capabilities
 part 'king_scan_memory.dart'; // KSM: durable append-only scanner checkpoints and recovery
 part 'net_diag.dart';
 part 'extras_plus.dart';
@@ -9159,11 +9160,12 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   // they are connected as they are, and the watchdog replaces them only if
   // they really stay dead. The real reason of a failure is shown at the bottom.
   Future<bool> _connectLoop(List<Server> list, {bool trust = false}) async {
+    final universalRun = KingUniversalEngine.ensureRun();
     if (nationalMode || scannerMode) await KingNationalScannerEngine.load(); // KNS: load bounded per-destination strategy memory once
     var siteSkips = 0; // SITEPRECHECK: servers skipped because no site opened
     var coreDownCount = 0, coreUpCount = 0; // CORE-SYSTEMIC: core up/down per run
     for (final s in list) {
-      if (abort) return false;
+      if (abort || !KingUniversalEngine.isCurrent(universalRun)) return false;
       final pin = favs.containsKey(s.key);
       final badCfg = coreUnsupportedReason(s.link);
       if (badCfg != null) {
@@ -12765,6 +12767,7 @@ ListTile( // KINGEXTRAS row
     // set AFTER _haltAll: stopping the search sets abort, and the background
     // watcher then resets wantVpn when abort is set in manual mode
     wantVpn = true;
+    KingUniversalEngine.beginRun(); // all connection paths share one cancellable lifecycle
     // Per-server NNIE timers start inside _connectLoop, immediately before each core start.
     // NNIE-DIAG: کوتاه منتظر تشخیص شبکه می‌مانیم تا اولین دسته‌ی نت ملی آگاه باشد.
     // پروب‌ها موازی‌اند و بیشترشان حداکثر ۳ ثانیه؛ مهلت ۵ ثانیه تا تشخیص وسط کار قطع نشود.
@@ -12989,6 +12992,7 @@ ListTile( // KINGEXTRAS row
   // PILOTKEEP: خلبان فقط با دکمه‌ی قطع/خلبان خودش خاموش می‌شود.
   // قطع خودکار (مثل پایان ۴ ساعت) نباید خلبان را خاموش کند.
   Future<void> disconnect({bool keepPilot = false}) async {
+    KingUniversalEngine.cancelRun(); // invalidate stale scanners/connect continuations
     scannerMode = false;
     _scannerTargetNationalMode = null;
     aiSession = false;
