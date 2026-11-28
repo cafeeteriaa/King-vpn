@@ -17,15 +17,21 @@ void main() {
       expect(KingUntrustedConfigGuard.inspectUri('vless://').allowed, isFalse);
     });
 
-    test('bounds untrusted text size and line length', () {
+    test('bounds untrusted text size, line length and NUL bytes', () {
       expect(
-        KingUntrustedConfigGuard.inspectText('x' * (KingUntrustedConfigGuard.maxConfigBytes + 1))
-            .single.code,
+        KingUntrustedConfigGuard.inspectText(
+          'x' * (KingUntrustedConfigGuard.maxConfigBytes + 1),
+        ).single.code,
         'config_document_too_large',
       );
       expect(
-        KingUntrustedConfigGuard.inspectText('x' * (KingUntrustedConfigGuard.maxLineLength + 1))
-            .single.code,
+        KingUntrustedConfigGuard.inspectText('bad\u0000config').single.code,
+        'config_nul_byte',
+      );
+      expect(
+        KingUntrustedConfigGuard.inspectText(
+          'x' * (KingUntrustedConfigGuard.maxLineLength + 1),
+        ).single.code,
         'config_lines_too_long',
       );
     });
@@ -33,11 +39,16 @@ void main() {
 
   test('secret redactor scrubs URI credentials, key-value secrets and PEM blocks', () {
     final safe = KingSecretRedactor.redact(
-      'vless://user:pass@example.com token=abc123 private_key=xyz\\n-----BEGIN PRIVATE KEY-----\\nsecret-material\\n-----END PRIVATE KEY-----',
+      '''vless://user:pass@example.com token=abc123 private_key=xyz
+-----BEGIN PRIVATE KEY-----
+secret-material
+-----END PRIVATE KEY-----''',
     );
     expect(safe, isNot(contains('user:pass')));
     expect(safe, isNot(contains('abc123')));
-    expect(safe, isNot(contains('xyz')));\n    expect(safe, isNot(contains('secret-material')));\n    expect(safe, contains('[REDACTED_PRIVATE_KEY]'));
+    expect(safe, isNot(contains('xyz')));
+    expect(safe, isNot(contains('secret-material')));
+    expect(safe, contains('[REDACTED_PRIVATE_KEY]'));
     expect(safe, contains('[REDACTED]'));
   });
 
