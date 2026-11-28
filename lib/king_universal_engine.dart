@@ -173,6 +173,15 @@ class KingUniversalEngine {
     if (key.isNotEmpty) _capabilityGenerations[key] = capabilityRunToken(key) + 1;
   }
 
+  /// Invalidates every scoped capability continuation at a connection boundary.
+  /// Existing flights are not force-killed: their owners must unwind, and the
+  /// shared scheduler prevents a replacement from overlapping stale work.
+  static void _invalidateAllCapabilityRuns() {
+    for (final scope in _capabilityGenerations.keys.toList(growable: false)) {
+      _capabilityGenerations[scope] = (_capabilityGenerations[scope] ?? 0) + 1;
+    }
+  }
+
   static bool hasCapabilityFlight(String key) => _capabilityFlights.containsKey(key.trim());
 
   /// The single shared flight scheduler for capability work. Same-generation
@@ -246,7 +255,7 @@ class KingUniversalEngine {
 
   /// Starts a new user-requested connection generation and invalidates stale work.
   static int beginRun() {
-    cancelCapabilityRun(netMelliScanScope);
+    _invalidateAllCapabilityRuns();
     _generation++;
     _activeGeneration = _generation;
     return _generation;
@@ -258,10 +267,10 @@ class KingUniversalEngine {
   static bool isCurrent(int generation) =>
       generation == _generation && generation == _activeGeneration;
 
-  /// Invalidates all outstanding async continuations without touching the core.
+  /// Invalidates every scoped async continuation without touching the core.
   /// The caller remains responsible for stopping the native tunnel.
   static void cancelRun() {
-    cancelCapabilityRun(netMelliScanScope);
+    _invalidateAllCapabilityRuns();
     _generation++;
     _activeGeneration = null;
   }
