@@ -129,7 +129,20 @@ void main() {
       final active = Server('vless://active@example.com:443', 'active', 'active.example', 443);
       final blocked = Server('vless://blocked@example.com:443', 'blocked', 'blocked.example', 443);
       final repository = await KingUniversalEngine.trustRepository;
-      await repository.revoke(KingUniversalEngine.serverTrustKey(blocked));
+      final blockedKey = KingUniversalEngine.serverTrustKey(blocked);
+      expect(await KingUniversalEngine.recordServerOutcome(
+        blocked, realTunnelTrafficVerified: false, success: false,
+      ), isFalse);
+      expect((repository.ledger.toPersistedMap()['failures'] as Map).containsKey(blockedKey), isFalse);
+      expect(await KingUniversalEngine.recordServerOutcome(
+        blocked, realTunnelTrafficVerified: true, success: false,
+      ), isTrue);
+      expect((repository.ledger.toPersistedMap()['failures'] as Map)[blockedKey], 1);
+      expect(await KingUniversalEngine.recordServerOutcome(
+        blocked, realTunnelTrafficVerified: true, success: true,
+      ), isTrue);
+      expect((repository.ledger.toPersistedMap()['failures'] as Map).containsKey(blockedKey), isFalse);
+      await repository.revoke(blockedKey);
       final ranked = await KingUniversalEngine.rankTrustedServers(
         [blocked, active],
         active: blocked,
