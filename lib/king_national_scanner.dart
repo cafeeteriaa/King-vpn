@@ -142,6 +142,7 @@ class KingNationalScannerEngine {
   static KingNatScanPhase _scanPhase = KingNatScanPhase.idle;
   static KingNatScanReport? _lastScanReport;
   static Future<KingNatScanReport>? _scanFlight;
+  static int? _scanFlightRunToken;
   static String _lastPlanKey = '';
   static bool _loaded = false;
   static bool _persistDirty = false;
@@ -1050,7 +1051,21 @@ class KingNationalScannerEngine {
     bool scheduleContinuation = true,
   }) async {
     final active = _scanFlight;
-    if (active != null) return active;
+    if (active != null) {
+      // Coalesce callers only while the active flight still owns the current
+      // generation. If a newer run superseded it, let that cancelled flight
+      // unwind before admitting the replacement scan.
+      if (_scanFlightRunToken == KingNatSubsystemEngine.runToken) {
+        return active;
+      }
+      try {
+        await active;
+      } catch (_) {
+        // The replacement scan gets its own fresh result and diagnostics.
+      }
+      final replacement = _scanFlight;
+      if (replacement != null) return replacement;
+    }
     final future = _runPreflight(
       knownServers: knownServers, onStatus: onStatus,
       cancelled: cancelled, addDiscovered: addDiscovered,
@@ -1061,6 +1076,7 @@ class KingNationalScannerEngine {
     final flightRunToken = KingNatSubsystemEngine.runToken;
     bool ownsGeneration() => flightRunToken == KingNatSubsystemEngine.runToken;
     _scanFlight = future;
+    _scanFlightRunToken = flightRunToken;
     try {
       final report = await future;
       if (ownsGeneration()) _lastScanReport = report;
@@ -1084,7 +1100,10 @@ class KingNationalScannerEngine {
       }
       return report;
     } finally {
-      if (identical(_scanFlight, future)) _scanFlight = null;
+      if (identical(_scanFlight, future)) {
+        _scanFlight = null;
+        _scanFlightRunToken = null;
+      }
       if (ownsGeneration() && _scanPhase != KingNatScanPhase.cancelled) {
         _scanPhase = KingNatScanPhase.complete;
       }
