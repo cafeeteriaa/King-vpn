@@ -3302,7 +3302,7 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertIn('evidence.domesticSamples >= 3', health)
         self.assertIn('evidence.globalSamples >= 2', health)
         self.assertIn('routeClassificationVerified: networkEvidence.classificationVerified', scanner)
-        self.assertIn('complete: routeClassificationVerified ||', scanner)
+        self.assertIn('complete: routeClassificationVerified,', scanner)
         self.assertIn('bool get classificationVerified', health)
         nnie = (ROOT / 'lib' / 'nnie_core.dart').read_text(encoding='utf-8')
         self.assertIn('domesticTlsSuccesses', nnie)
