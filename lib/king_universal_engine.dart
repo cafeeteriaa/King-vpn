@@ -467,29 +467,26 @@ class KingUniversalEngine {
   /// Only adapters marked selectable by the canonical registry are attempted.
   static Future<KingAutoSwitchResult> connectProtocolAdapters({
     required Iterable<KingConnectionAdapter> adapters,
-  }) async {
-    final active = _activeConnectionAdapter;
-    if (active != null) {
-      return KingAutoSwitchResult(connected: true, engine: active.id, detail: 'already active');
-    }
+  }) {
+    // Coalesce every connect request, including health verification of an
+    // already-active tunnel. Otherwise duplicate UI/lifecycle calls could
+    // independently probe, tear down, or replace the same core.
     final existing = _adapterConnectFlight;
-    if (existing != null && _adapterFlightGeneration == _adapterGeneration) return existing;
-    if (existing != null) {
-      try { await existing; } catch (_) {}
+    if (existing != null && _adapterFlightGeneration == _adapterGeneration) {
+      return existing;
     }
     final ordered = _orderedConnectionAdapters(adapters);
     final token = ++_adapterGeneration;
-    final future = _connectProtocolAdaptersInternal(token, ordered);
-    _adapterConnectFlight = future;
-    _adapterFlightGeneration = token;
-    try {
-      return await future;
-    } finally {
+    late final Future<KingAutoSwitchResult> future;
+    future = _connectProtocolAdaptersInternal(token, ordered).whenComplete(() {
       if (identical(_adapterConnectFlight, future)) {
         _adapterConnectFlight = null;
         _adapterFlightGeneration = -1;
       }
-    }
+    });
+    _adapterConnectFlight = future;
+    _adapterFlightGeneration = token;
+    return future;
   }
 
   static Future<KingAutoSwitchResult> _connectProtocolAdaptersInternal(
@@ -504,6 +501,40 @@ class KingUniversalEngine {
     if (token != _adapterGeneration) {
       return const KingAutoSwitchResult(connected: false, engine: null, detail: 'cancelled');
     }
+
+    // An active core is not healthy merely because it was healthy when first
+    // promoted. Revalidate real tunnel traffic on every duplicate connect
+    // request. A failed/throwing probe triggers serialized teardown before
+    // any replacement is considered.
+    final active = _activeConnectionAdapter;
+    if (active != null) {
+      var healthy = false;
+      try {
+        healthy = await active.verifyTraffic();
+      } catch (_) {
+        healthy = false;
+      }
+      if (token != _adapterGeneration ||
+          !identical(_activeConnectionAdapter, active)) {
+        return const KingAutoSwitchResult(
+          connected: false, engine: null, detail: 'cancelled');
+      }
+      if (healthy) {
+        return KingAutoSwitchResult(
+          connected: true, engine: active.id, detail: 'already active; tunnel health reverified');
+      }
+      _activeConnectionAdapter = null;
+      if (!await _teardownProtocolAdapter(active)) {
+        return KingAutoSwitchResult(
+          connected: false, engine: null,
+          detail: 'active tunnel failed verification and teardown failed for ${active.id}');
+      }
+      if (token != _adapterGeneration) {
+        return const KingAutoSwitchResult(
+          connected: false, engine: null, detail: 'cancelled');
+      }
+    }
+
     for (final adapter in adapters) {
       if (token != _adapterGeneration) break;
       if (!adapter.available) continue;
