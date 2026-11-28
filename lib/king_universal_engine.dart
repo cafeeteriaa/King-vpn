@@ -382,8 +382,21 @@ class KingUniversalEngine {
   static Future<KingServerTrustRepository>? _trustRepositoryFuture;
 
   /// The trust repository is lazy-loaded once and remains owned by the one engine.
-  static Future<KingServerTrustRepository> get trustRepository =>
-      _trustRepositoryFuture ??= KingServerTrustRepository.load();
+  /// A transient storage/plugin initialization error is not cached forever.
+  static Future<KingServerTrustRepository> get trustRepository async {
+    final active = _trustRepositoryFuture;
+    if (active != null) return active;
+    final pending = KingServerTrustRepository.load();
+    _trustRepositoryFuture = pending;
+    try {
+      return await pending;
+    } catch (_) {
+      if (identical(_trustRepositoryFuture, pending)) {
+        _trustRepositoryFuture = null;
+      }
+      rethrow;
+    }
+  }
 
   /// Hashes server identity before persistence; raw links and credentials never
   /// become trust-ledger keys.
