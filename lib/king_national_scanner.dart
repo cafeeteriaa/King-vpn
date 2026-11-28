@@ -1032,8 +1032,13 @@ class KingNationalScannerEngine {
     };
   }
 
-  static String _udpDnsInventoryFingerprint(Iterable<String> resolvers) {
-    final normalizedResolvers = resolvers.toSet().toList()..sort();
+  static String _udpDnsInventoryFingerprint(Iterable<String> values) {
+    final normalizedResolvers = values.map((value) => value.trim()).where((value) {
+      final address = InternetAddress.tryParse(value);
+      return address != null &&
+          (address.type == InternetAddressType.IPv4 ||
+              address.type == InternetAddressType.IPv6);
+    }).toSet().toList()..sort();
     return sha256.convert(utf8.encode(
       '${normalizedResolvers.join('|')}|www.irancell.ir,www.mci.ir,www.digikala.com,www.snapp.ir,www.aparat.com|www.microsoft.com,www.wikipedia.org,www.google.com,www.cloudflare.com,www.github.com|1,28',
     )).toString();
@@ -1529,7 +1534,7 @@ class KingNationalScannerEngine {
                 await persistPhase('dns', completed: false);
               } else {
                 final udpResumeIndex = resumePhase == 'dns' &&
-                        resumeCursor['udpFingerprint'] == _udpDnsInventoryFingerprint(dnsxBestCache) &&
+                        resumeCursor['udpFingerprint'] == _udpDnsInventoryFingerprint(<String>{..._natDnsList, ...dnsxBestCache}) &&
                         resumeCursor['udpIndex'] is int
                     ? resumeCursor['udpIndex'] as int
                     : 0;
