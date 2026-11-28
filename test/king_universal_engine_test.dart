@@ -79,6 +79,9 @@ void main() {
       expect(result.engine, KingProtocolAdapterId.xray);
       expect(adapter.verifyCalls, 1);
       expect(adapter.disconnectCalls, 0);
+      final protocolState = KingUniversalEngine.snapshot()['protocolConnection'] as Map;
+      expect(protocolState['activeAdapterId'], KingProtocolAdapterId.xray);
+      expect(protocolState['connectInFlight'], isFalse);
       final alreadyActive = await KingUniversalEngine.connectProtocolAdapters(adapters: [adapter]);
       expect(alreadyActive.detail, 'already active');
       expect(adapter.connectCalls, 1);
