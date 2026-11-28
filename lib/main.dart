@@ -3808,9 +3808,9 @@ class Server {
 /// endpoints. This intentionally rejects special-purpose and documentation
 /// ranges as well as RFC1918/local addresses; an import is not a route policy.
 bool _privateIp(InternetAddress address) {
-  if (address.isLoopback || address.isLinkLocal || address.isMulticast ||
-      address.isUnspecified) return true;
+  if (address.isLoopback || address.isLinkLocal || address.isMulticast) return true;
   final bytes = address.rawAddress;
+  if (bytes.every((value) => value == 0)) return true;
   if (bytes.length == 4) {
     final a = bytes[0], b = bytes[1], c = bytes[2];
     // Unspecified/current-network, private, shared, loopback and link-local.
@@ -3848,7 +3848,7 @@ bool _privateIp(InternetAddress address) {
   // translation space are deliberately excluded from server imports.
   if (bytes[0] == 0x20 && bytes[1] == 0x01) {
     if (bytes[2] == 0x0d && bytes[3] == 0xb8) return true;
-    if (bytes[2] == 0x00 && (bytes[3] & 0xe0) == 0x00) return true;
+    if (bytes[2] == 0x00 && bytes[3] <= 0x01) return true;
   }
   if (bytes[0] == 0x3f && (bytes[1] & 0xf0) == 0xf0) return true;
   if (bytes[0] == 0x20 && bytes[1] == 0x02) return true;
