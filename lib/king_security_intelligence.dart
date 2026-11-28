@@ -390,11 +390,15 @@ class KingResourceBudget {
     required bool metered,
     bool userAllowedMeteredScan = false,
   }) {
-    final lowMemory = memoryClassMb < 192;
+    final lowMemory = memoryClassMb < 128;
     final lowBattery = batteryPercent < 20;
     final blocked = thermalRestricted || lowBattery ||
         (metered && !userAllowedMeteredScan);
-    final workers = blocked ? 1 : (lowMemory ? 1 : (processors >= 6 ? 3 : 2));
+    final cpuBudget = processors.clamp(1, 4).toInt();
+    final memoryBudget = memoryClassMb < 128 ? 1 : (memoryClassMb < 256 ? 2 : 3);
+    final workers = blocked
+        ? 1
+        : (cpuBudget < memoryBudget ? cpuBudget : memoryBudget);
     return KingResourceBudget(
       maxWorkers: workers,
       allowBackgroundScan: !blocked,
