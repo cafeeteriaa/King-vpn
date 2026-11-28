@@ -12,7 +12,7 @@ void main() {
       expect(KingProxySourceCatalog.online.map((s) => s.url).toSet(), hasLength(50));
     });
 
-    test('uses only sources that declare compatible formats for each engine', () {
+    test('uses only sources that declare compatible formats for each adapter', () {
       expect(KingProtocolServerSourceCatalog.forAdapter(KingProtocolAdapterId.hysteria2), hasLength(4));
       expect(KingProtocolServerSourceCatalog.forAdapter(KingProtocolAdapterId.singBox), hasLength(10));
       expect(KingProtocolServerSourceCatalog.forAdapter(KingProtocolAdapterId.shadowsocks), hasLength(4));
@@ -170,7 +170,7 @@ void main() {
       fetcher.close(force: true);
     });
 
-    test('coalesces concurrent refreshes for the same engine', () async {
+    test('coalesces concurrent refreshes for the same adapter', () async {
       final gate = Completer<String>();
       var calls = 0;
       final sync = KingServerSourceSync(fetchText: (url) {

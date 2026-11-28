@@ -71,28 +71,28 @@ void main() {
       expect((diagnostics['trafficValidation'] as Map)['passed'], 1);
       expect((diagnostics['inventory'] as Map)['ipv4Resources'], 2400);
 
-      final engines = {
+      final capabilityRows = {
         for (final row in diagnostics['capabilities'] as List)
           (row as Map)['id'] as String: row,
       };
       // Successful probes and a high ratio are not enough to classify the
       // domestic/global split without the independent route-classification gate.
-      expect(engines['network_intelligence']!['state'], 'partial');
+      expect(capabilityRows['network_intelligence']!['state'], 'partial');
       // A yielded slice is resumable work, not a failed/partial inventory.
-      expect(engines['discovery']!['state'], 'deferred');
-      expect(engines['scanner']!['state'], 'deferred');
-      expect(engines['real_traffic_validator']!['state'], 'partial');
+      expect(capabilityRows['discovery']!['state'], 'deferred');
+      expect(capabilityRows['scanner']!['state'], 'deferred');
+      expect(capabilityRows['real_traffic_validator']!['state'], 'partial');
       expect(
-        engines['real_traffic_validator']!['detail'],
+        capabilityRows['real_traffic_validator']!['detail'],
         'mode_national_passed_destinations_2_probe_only',
       );
-      expect(engines['resource_health_manager']!['state'], 'deferred');
-      expect(engines['config_intelligence']!['state'], 'completed');
-      expect(engines['dpi_traffic_transformation']!['state'], 'partial');
-      expect(engines['ai_repair_optimization']!['state'], 'partial');
-      expect(engines['compatibility']!['state'], 'partial');
+      expect(capabilityRows['resource_health_manager']!['state'], 'deferred');
+      expect(capabilityRows['config_intelligence']!['state'], 'completed');
+      expect(capabilityRows['dpi_traffic_transformation']!['state'], 'partial');
+      expect(capabilityRows['ai_repair_optimization']!['state'], 'partial');
+      expect(capabilityRows['compatibility']!['state'], 'partial');
       expect(
-        engines.values.every((row) => row['state'] != 'running'),
+        capabilityRows.values.every((row) => row['state'] != 'running'),
         isTrue,
       );
     });
@@ -124,14 +124,14 @@ void main() {
         deferred: false,
         inventoryComplete: false,
       );
-      final engines = {
+      final capabilityRows = {
         for (final row in KingNetMelliCapabilityRuntime.diagnostics()['capabilities'] as List)
           (row as Map)['id'] as String: row,
       };
-      expect(engines['discovery']!['state'], 'partial');
-      expect(engines['scanner']!['state'], 'partial');
+      expect(capabilityRows['discovery']!['state'], 'partial');
+      expect(capabilityRows['scanner']!['state'], 'partial');
       expect(
-        engines['discovery']!['detail'],
+        capabilityRows['discovery']!['detail'],
         'inventory_continues_from_durable_cursor',
       );
     });
@@ -213,12 +213,12 @@ void main() {
       diagnostics = KingNetMelliCapabilityRuntime.diagnostics();
       expect(diagnostics['networkFingerprintHash'], '');
       expect(diagnostics['operatorIdentity'], 'wifi|AS12880script');
-      final engines = {
+      final capabilityRows = {
         for (final row in diagnostics['capabilities'] as List)
           (row as Map)['id'] as String: row,
       };
       // A known operator cannot substitute for a stable network fingerprint.
-      expect(engines['network_identity']!['state'], 'partial');
+      expect(capabilityRows['network_identity']!['state'], 'partial');
 
       // An unavailable route/interface snapshot must not become SHA-256(empty).
       KingNetMelliCapabilityRuntime.beginRun(nationalMode: true, sliceBudgetMs: 30000);
@@ -227,12 +227,12 @@ void main() {
         operatorIdentity: 'unknown',
       );
       diagnostics = KingNetMelliCapabilityRuntime.diagnostics();
-      final emptyIdentityEngines = {
+      final emptyIdentityCapabilities = {
         for (final row in diagnostics['capabilities'] as List)
           (row as Map)['id'] as String: row,
       };
       expect(diagnostics['networkFingerprintHash'], '');
-      expect(emptyIdentityEngines['network_identity']!['state'], 'partial');
+      expect(emptyIdentityCapabilities['network_identity']!['state'], 'partial');
     });
 
     test('scanner completes only after all phases and durable inventory finish', () {
@@ -256,13 +256,13 @@ void main() {
         deferred: false,
         inventoryComplete: true,
       );
-      final engines = {
+      final capabilityRows = {
         for (final row in KingNetMelliCapabilityRuntime.diagnostics()['capabilities'] as List)
           (row as Map)['id'] as String: row,
       };
-      expect(engines['discovery']!['state'], 'completed');
-      expect(engines['scanner']!['state'], 'completed');
-      expect(engines['resource_health_manager']!['state'], 'completed');
+      expect(capabilityRows['discovery']!['state'], 'completed');
+      expect(capabilityRows['scanner']!['state'], 'completed');
+      expect(capabilityRows['resource_health_manager']!['state'], 'completed');
     });
 
     test('resumed scan restores earlier completed phases from its durable journal', () {
@@ -287,11 +287,11 @@ void main() {
         deferred: false,
         inventoryComplete: true,
       );
-      final engines = {
+      final capabilityRows = {
         for (final row in KingNetMelliCapabilityRuntime.diagnostics()['capabilities'] as List)
           (row as Map)['id'] as String: row,
       };
-      expect(engines['scanner']!['state'], 'completed');
+      expect(capabilityRows['scanner']!['state'], 'completed');
       expect(
         KingNetMelliCapabilityRuntime.diagnostics()['completedPhases'],
         containsAll(const ['dns', 'domain', 'ip', 'sni']),
@@ -310,12 +310,12 @@ void main() {
         deferred: false,
         inventoryComplete: false,
       );
-      final engines = {
+      final capabilityRows = {
         for (final row in KingNetMelliCapabilityRuntime.diagnostics()['capabilities'] as List)
           (row as Map)['id'] as String: row,
       };
-      expect(engines['scanner']!['state'], 'partial');
-      expect(engines['discovery']!['state'], 'partial');
+      expect(capabilityRows['scanner']!['state'], 'partial');
+      expect(capabilityRows['discovery']!['state'], 'partial');
     });
 
     test('single-destination traffic success is probe evidence, not stable validation', () {
@@ -367,13 +367,13 @@ void main() {
       KingNetMelliCapabilityRuntime.recordRepairEvaluation(
         strategyId: 'repair-a', evaluated: true, changed: true, tunnelImproved: false, coverageComplete: false,
       );
-      var engines = {
+      var capabilityRows = {
         for (final row in KingNetMelliCapabilityRuntime.diagnostics()['capabilities'] as List)
           (row as Map)['id'] as String: row,
       };
-      expect(engines['dpi_traffic_transformation']!['state'], 'partial');
-      expect(engines['ai_repair_optimization']!['state'], 'partial');
-      expect(engines['compatibility']!['state'], 'partial');
+      expect(capabilityRows['dpi_traffic_transformation']!['state'], 'partial');
+      expect(capabilityRows['ai_repair_optimization']!['state'], 'partial');
+      expect(capabilityRows['compatibility']!['state'], 'partial');
 
       KingNetMelliCapabilityRuntime.recordUdpDiscovery(probes: 10, responses: 2, rangeComplete: true, fullInventoryComplete: true);
       KingNetMelliCapabilityRuntime.recordCdnValidation(
@@ -401,13 +401,13 @@ void main() {
         true, mode: 'national', destinations: 2, stable: true,
       );
       KingNetMelliCapabilityRuntime.recordCompatibilityEvaluation(evaluated: 5, accepted: 4, allResolved: true);
-      engines = {
+      capabilityRows = {
         for (final row in KingNetMelliCapabilityRuntime.diagnostics()['capabilities'] as List)
           (row as Map)['id'] as String: row,
       };
-      expect(engines['dpi_traffic_transformation']!['state'], 'completed');
-      expect(engines['ai_repair_optimization']!['state'], 'completed');
-      expect(engines['compatibility']!['state'], 'completed');
+      expect(capabilityRows['dpi_traffic_transformation']!['state'], 'completed');
+      expect(capabilityRows['ai_repair_optimization']!['state'], 'completed');
+      expect(capabilityRows['compatibility']!['state'], 'completed');
       final evidence = KingNetMelliCapabilityRuntime.adapterEvidence();
       expect(evidence['udpResponses'], 2);
       expect(evidence['cdnTunnelPasses'], 2);
@@ -435,12 +435,12 @@ void main() {
       KingNetMelliCapabilityRuntime.recordConfigPlan(8);
       expect(KingNetMelliCapabilityRuntime.adapterEvidence()['capabilityResolutions'], initialResolutions);
       final diagnostics = KingNetMelliCapabilityRuntime.diagnostics();
-      final engines = {
+      final capabilityRows = {
         for (final row in diagnostics['capabilities'] as List)
           (row as Map)['id'] as String: row,
       };
-      expect(engines['capability_orchestrator']!['state'], 'completed');
-      expect(engines['multi_capability_connector']!['state'], 'running');
+      expect(capabilityRows['capability_orchestrator']!['state'], 'completed');
+      expect(capabilityRows['multi_capability_connector']!['state'], 'running');
       expect((diagnostics['adapterEvidence'] as Map)['adapterInvocations'], 0);
     });
 
@@ -448,22 +448,22 @@ void main() {
       KingNetMelliCapabilityRuntime.beginRun(nationalMode: false, sliceBudgetMs: 30000);
       KingNetMelliCapabilityRuntime.recordCapabilityResolution(resolved: 3, unresolved: 1);
       KingNetMelliCapabilityRuntime.recordAdapterInvocation(adapterId: 'dns-adapter', succeeded: false, allRequiredAdaptersConnected: false);
-      var engines = {
+      var capabilityRows = {
         for (final row in KingNetMelliCapabilityRuntime.diagnostics()['capabilities'] as List)
           (row as Map)['id'] as String: row,
       };
-      expect(engines['capability_orchestrator']!['state'], 'partial');
-      expect(engines['multi_capability_connector']!['state'], 'partial');
+      expect(capabilityRows['capability_orchestrator']!['state'], 'partial');
+      expect(capabilityRows['multi_capability_connector']!['state'], 'partial');
       KingNetMelliCapabilityRuntime.recordCapabilityResolution(resolved: 4, unresolved: 0);
       KingNetMelliCapabilityRuntime.recordAdapterInvocation(adapterId: 'dns-adapter', succeeded: true, allRequiredAdaptersConnected: true);
-      engines = {
+      capabilityRows = {
         for (final row in KingNetMelliCapabilityRuntime.diagnostics()['capabilities'] as List)
           (row as Map)['id'] as String: row,
       };
-      expect(engines['capability_orchestrator']!['state'], 'completed');
+      expect(capabilityRows['capability_orchestrator']!['state'], 'completed');
       // One successful adapter and a caller assertion cannot complete the
       // aggregate connector without all durable phases and stable TUN proof.
-      expect(engines['multi_capability_connector']!['state'], 'partial');
+      expect(capabilityRows['multi_capability_connector']!['state'], 'partial');
     });
 
     test('capability connector requires every scan adapter and stable tunnel evidence', () {
@@ -565,7 +565,7 @@ void main() {
       );
       final evidence = KingNetMelliCapabilityRuntime.adapterEvidence();
       final diagnostics = KingNetMelliCapabilityRuntime.diagnostics();
-      final engines = {
+      final capabilityRows = {
         for (final row in diagnostics['capabilities'] as List)
           (row as Map)['id'] as String: row,
       };
@@ -577,8 +577,8 @@ void main() {
       expect(evidence['compatibilityEvaluations'], 3);
       expect(evidence['compatibilityAccepted'], 3);
       expect(evidence['capabilityResolutions'], KingNationalScannerCapability.registry.length);
-      expect(engines['capability_orchestrator']!['state'], 'completed');
-      expect(engines['scanner']!['state'], 'partial');
+      expect(capabilityRows['capability_orchestrator']!['state'], 'completed');
+      expect(capabilityRows['scanner']!['state'], 'partial');
     });
 
     test('resumed UDP and CDN journal totals do not multiply across slices', () {
@@ -610,11 +610,11 @@ void main() {
         confidence: 0.2325,
         routeClassificationVerified: true,
       );
-      final engines = {
+      final capabilityRows = {
         for (final row in KingNetMelliCapabilityRuntime.diagnostics()['capabilities'] as List)
           (row as Map)['id'] as String: row,
       };
-      expect(engines['network_intelligence']!['state'], 'completed');
+      expect(capabilityRows['network_intelligence']!['state'], 'completed');
       expect(
         (KingNetMelliCapabilityRuntime.diagnostics()['routeEvidence'] as Map)['classificationVerified'],
         isTrue,
@@ -629,13 +629,13 @@ void main() {
         deferred: false,
         inventoryComplete: true,
       );
-      final engines = {
+      final capabilityRows = {
         for (final row in KingNetMelliCapabilityRuntime.diagnostics()['capabilities'] as List)
           (row as Map)['id'] as String: row,
       };
-      expect(engines['real_traffic_validator']!['state'], 'deferred');
+      expect(capabilityRows['real_traffic_validator']!['state'], 'deferred');
       expect(
-        engines['real_traffic_validator']!['detail'],
+        capabilityRows['real_traffic_validator']!['detail'],
         'requires_connected_tunnel_probe',
       );
     });
@@ -681,15 +681,15 @@ void main() {
       expect(evidence['compatibilityEvaluations'], 0);
       expect(evidence['adapterInvocations'], 0);
       expect(evidence['activeAdapters'], isEmpty);
-      final engines = {
+      final capabilityRows = {
         for (final row in KingNetMelliCapabilityRuntime.diagnostics()['capabilities'] as List)
           (row as Map)['id'] as String: row,
       };
-      expect(engines['scanner']!['state'], 'idle');
+      expect(capabilityRows['scanner']!['state'], 'idle');
       expect(KingNetMelliCapabilityRuntime.diagnostics()['completedPhases'], isEmpty);
-      expect(engines['connection_orchestrator']!['state'], 'running');
-      expect(engines['compatibility']!['state'], 'idle');
-      expect(engines['multi_capability_connector']!['state'], 'running');
+      expect(capabilityRows['connection_orchestrator']!['state'], 'running');
+      expect(capabilityRows['compatibility']!['state'], 'idle');
+      expect(capabilityRows['multi_capability_connector']!['state'], 'running');
     });
 
     test('rejects stale network, inventory and resource snapshots after a newer run starts', () {
@@ -768,12 +768,12 @@ void main() {
       );
 
       final diagnostics = KingNetMelliCapabilityRuntime.diagnostics();
-      final engines = {
+      final capabilityRows = {
         for (final row in diagnostics['capabilities'] as List)
           (row as Map)['id'] as String: row,
       };
-      expect(engines['real_traffic_validator']!['state'], 'idle');
-      expect(engines['connection_orchestrator']!['state'], 'running');
+      expect(capabilityRows['real_traffic_validator']!['state'], 'idle');
+      expect(capabilityRows['connection_orchestrator']!['state'], 'running');
       expect(
         KingNetMelliCapabilityRuntime.adapterEvidence()['validatedRepairs'],
         isEmpty,
@@ -837,13 +837,13 @@ void main() {
       );
 
       final diagnostics = KingNetMelliCapabilityRuntime.diagnostics();
-      final engines = {
+      final capabilityRows = {
         for (final row in diagnostics['capabilities'] as List)
           (row as Map)['id'] as String: row,
       };
       expect(diagnostics['staleEvidenceRejected'], 3);
-      expect(engines['dpi_traffic_transformation']!['state'], 'idle');
-      expect(engines['compatibility']!['state'], 'idle');
+      expect(capabilityRows['dpi_traffic_transformation']!['state'], 'idle');
+      expect(capabilityRows['compatibility']!['state'], 'idle');
       expect(diagnostics['lastFailure'], '');
       expect(KingNetMelliCapabilityRuntime.adapterEvidence()['transformAttempts'], 0);
       expect(KingNationalScannerCapability.diagnostics()['recordCount'], 0);

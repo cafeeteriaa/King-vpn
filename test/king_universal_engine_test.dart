@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:king_vpn/main.dart';
+import 'package:king_vpn/king_protocol_adapters.dart';
 
 void main() {
   group('KING Universal Engine lifecycle', () {
