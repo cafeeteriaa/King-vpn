@@ -1,9 +1,13 @@
 package com.kingvpn.king_vpn
 
 import android.content.Intent
+import android.content.IntentFilter
 import android.app.ActivityManager
+import android.net.ConnectivityManager
 import android.net.Uri
 import android.os.Build
+import android.os.BatteryManager
+import android.os.PowerManager
 import android.os.Bundle
 import android.provider.Settings
 import androidx.core.content.ContextCompat
@@ -132,6 +136,26 @@ class MainActivity : FlutterActivity() {
                             val runtime = Runtime.getRuntime()
                             val usedHeap = runtime.totalMemory() - runtime.freeMemory()
                             val heapHeadroom = (runtime.maxMemory() - usedHeap).coerceAtLeast(0L)
+                            val batteryManager = getSystemService(BATTERY_SERVICE) as BatteryManager
+                            var batteryPercent = batteryManager.getIntProperty(
+                                BatteryManager.BATTERY_PROPERTY_CAPACITY
+                            )
+                            if (batteryPercent !in 0..100) {
+                                val batteryIntent = registerReceiver(
+                                    null, IntentFilter(Intent.ACTION_BATTERY_CHANGED)
+                                )
+                                val level = batteryIntent?.getIntExtra("level", -1) ?: -1
+                                val scale = batteryIntent?.getIntExtra("scale", -1) ?: -1
+                                batteryPercent = if (level >= 0 && scale > 0) {
+                                    (level * 100 / scale).coerceIn(0, 100)
+                                } else 100
+                            }
+                            val powerManager = getSystemService(POWER_SERVICE) as PowerManager
+                            val thermalRestricted = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+                                powerManager.currentThermalStatus >= PowerManager.THERMAL_STATUS_MODERATE
+                            val connectivityManager =
+                                getSystemService(CONNECTIVITY_SERVICE) as ConnectivityManager
+                            val metered = connectivityManager.isActiveNetworkMetered
                             result.success(mapOf(
                                 "memoryClassMb" to manager.memoryClass,
                                 "largeMemoryClassMb" to manager.largeMemoryClass,
@@ -139,7 +163,10 @@ class MainActivity : FlutterActivity() {
                                 "totalMemoryMb" to (memory.totalMem / (1024L * 1024L)),
                                 "lowMemory" to memory.lowMemory,
                                 "heapHeadroomMb" to (heapHeadroom / (1024L * 1024L)),
-                                "maxHeapMb" to (runtime.maxMemory() / (1024L * 1024L))
+                                "maxHeapMb" to (runtime.maxMemory() / (1024L * 1024L)),
+                                "batteryPercent" to batteryPercent,
+                                "thermalRestricted" to thermalRestricted,
+                                "metered" to metered
                             ))
                         }
                         "back" -> {
