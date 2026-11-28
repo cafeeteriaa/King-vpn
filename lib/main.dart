@@ -8326,6 +8326,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       lastFail = 'اتصال توسط کاربر خواسته نشده بود';
       return false;
     }
+    // Any later scanner generation invalidates this connection attempt's
+    // strategy evidence; do not let a delayed ping teach the next network run.
+    final connectionEvidenceRunToken = KingNatSubsystemEngine.runToken;
     final po = proxyOnly || proxyMode;
     // FIX: بعد از توقف هسته قبلی، کمی صبر کن تا پورت آزاد شود (رفع XRAY-ERR)
     // PERSQUICK: سرور شخصی منتظر طولانی نمی‌ماند
@@ -8599,7 +8602,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           await _stopCore();
           return false;
         }
-        if ((nationalMode || scannerMode) && nv >= 0) natVariantResult(nv, pp != null, profile: KingNationalScannerEngine.profileKey(s), latencyMs: pp);
+        if ((nationalMode || scannerMode) && nv >= 0) natVariantResult(nv, pp != null, profile: KingNationalScannerEngine.profileKey(s), latencyMs: pp, runToken: connectionEvidenceRunToken);
         if (pp != null) {
           trafficFailure = false;
           break;
@@ -8630,7 +8633,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           await _stopCore();
           return false;
         }
-        if ((nationalMode || scannerMode) && nv >= 0) natVariantResult(nv, earlyPing != null, profile: KingNationalScannerEngine.profileKey(s), latencyMs: earlyPing);
+        if ((nationalMode || scannerMode) && nv >= 0) natVariantResult(nv, earlyPing != null, profile: KingNationalScannerEngine.profileKey(s), latencyMs: earlyPing, runToken: connectionEvidenceRunToken);
         if (earlyPing != null) {
           trafficFailure = false;
           break; // this config variant has real outbound traffic

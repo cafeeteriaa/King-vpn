@@ -779,6 +779,45 @@ void main() {
         (diagnostics['trafficValidation'] as Map)['stablePassed'],
         0,
       );
+      expect(diagnostics['staleEvidenceRejected'], 2);
+    });
+
+    test('generation-fences transformation and strategy-learning callbacks', () async {
+      await KingNationalScannerEngine.resetForTesting();
+      KingNatSubsystemEngine.beginRun(nationalMode: true, sliceBudgetMs: 30000);
+      final oldRun = KingNatSubsystemEngine.runToken;
+      KingNatSubsystemEngine.beginRun(nationalMode: false, sliceBudgetMs: 45000);
+
+      KingNatSubsystemEngine.recordTransformationExecution(
+        adapterId: 'stale-fragment-adapter',
+        applied: true,
+        tunnelTrafficPassed: true,
+        coverageComplete: true,
+        runToken: oldRun,
+      );
+      KingNationalScannerEngine.recordVariantOutcome(
+        1,
+        true,
+        profile: 'stale-profile',
+        latencyMs: 120,
+        runToken: oldRun,
+      );
+      KingNatSubsystemEngine.recordFailure(
+        'stale-run-failure',
+        runToken: oldRun,
+      );
+
+      final diagnostics = KingNatSubsystemEngine.diagnostics();
+      final engines = {
+        for (final row in diagnostics['engines'] as List)
+          (row as Map)['id'] as String: row,
+      };
+      expect(diagnostics['staleEvidenceRejected'], 3);
+      expect(engines['dpi_traffic_transformation']!['state'], 'idle');
+      expect(engines['compatibility']!['state'], 'idle');
+      expect(diagnostics['lastFailure'], '');
+      expect(KingNatSubsystemEngine.adapterEvidence()['transformAttempts'], 0);
+      expect(KingNationalScannerEngine.diagnostics()['recordCount'], 0);
     });
   });
 }

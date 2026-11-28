@@ -515,7 +515,9 @@ class KingNationalScannerEngine {
     bool success, {
     String? profile,
     int? latencyMs,
+    int? runToken,
   }) {
+    if (!KingNatSubsystemEngine._acceptRunToken(runToken)) return;
     if (variant < 0 || variant >= _natSpecs.length) return;
     final key = (profile == null || profile.isEmpty) ? 'default' : profile;
     final profiles =
@@ -538,6 +540,7 @@ class KingNationalScannerEngine {
             applied: true,
             tunnelTrafficPassed: true,
             coverageComplete: false,
+            runToken: runToken,
           );
         }
       }
@@ -1908,7 +1911,7 @@ class KingNationalScannerEngine {
       logError(e, st);
       warnings.add('scanner_exception');
       if (!stopped()) {
-        KingNatSubsystemEngine.recordFailure('scanner_exception');
+        KingNatSubsystemEngine.recordFailure('scanner_exception', runToken: scanRunToken);
       }
       setPhaseIfCurrent(KingNatScanPhase.complete);
       return KingNatScanReport(
@@ -2044,6 +2047,7 @@ class KingNatSubsystemEngine {
   ];
 
   static int _run = 0;
+  static int _staleEvidenceRejected = 0;
   /// Monotonic generation used to reject tunnel evidence returned by stale async work.
   static int get runToken => _run;
   static bool _nationalMode = false;
@@ -2073,8 +2077,17 @@ class KingNatSubsystemEngine {
   static _KingNatSubsystemRuntime _get(String id) =>
       _engines.firstWhere((engine) => engine.id == id);
 
+  /// One generation gate for every asynchronous subsystem callback. A stale
+  /// callback is observable in diagnostics but can never mutate the new run.
+  static bool _acceptRunToken(int? token) {
+    if (token == null || token == _run) return true;
+    _staleEvidenceRejected++;
+    return false;
+  }
+
   static void beginRun({required bool nationalMode, required int sliceBudgetMs}) {
     _run++;
+    _staleEvidenceRejected = 0;
     _nationalMode = nationalMode;
     _sliceBudgetMs = sliceBudgetMs;
     _workers = 0;
@@ -2129,7 +2142,7 @@ class KingNatSubsystemEngine {
     Iterable<String> phases, {
     int? runToken,
   }) {
-    if (runToken != null && runToken != _run) return;
+    if (!_acceptRunToken(runToken)) return;
     const known = <String>{'dns', 'domain', 'ip', 'sni', 'config', 'complete'};
     for (final phase in phases) {
       if (!known.contains(phase)) continue;
@@ -2143,7 +2156,7 @@ class KingNatSubsystemEngine {
   }
 
   static void phaseStarted(String phase, {int? runToken}) {
-    if (runToken != null && runToken != _run) return;
+    if (!_acceptRunToken(runToken)) return;
     final ids = switch (phase) {
       'dns' => const ['discovery', 'scanner'],
       'domain' => const ['discovery', 'scanner', 'multi_engine_connector'],
@@ -2160,7 +2173,7 @@ class KingNatSubsystemEngine {
   }
 
   static void phaseCompleted(String phase, {required int evidence, int? runToken}) {
-    if (runToken != null && runToken != _run) return;
+    if (!_acceptRunToken(runToken)) return;
     _completedPhases.add(phase);
     // A phase finishing means this slice finished that phase; it does not
     // prove the complete discovery inventory or the whole scanner pipeline.
@@ -2206,7 +2219,7 @@ class KingNatSubsystemEngine {
     required double confidence,
     bool routeClassificationVerified = false,
   }) {
-    if (runToken != null && runToken != _run) return;
+    if (!_acceptRunToken(runToken)) return;
     _domesticTls = _nonNegative(domesticTls);
     _globalTls = _nonNegative(globalTls);
     _domesticIpv6 = _nonNegative(domesticIpv6);
@@ -2226,7 +2239,7 @@ class KingNatSubsystemEngine {
   }
 
   static void recordDiscoveryInventory({required int ipv4Resources, required int ipv6Resources, int? runToken}) {
-    if (runToken != null && runToken != _run) return;
+    if (!_acceptRunToken(runToken)) return;
     _ipv4Resources = ipv4Resources < 0 ? 0 : ipv4Resources;
     _ipv6Resources = ipv6Resources < 0 ? 0 : ipv6Resources;
     // A non-empty prefix list is an inventory hint, not proof that every
@@ -2244,7 +2257,7 @@ class KingNatSubsystemEngine {
     required String fingerprintHash,
     required String operatorIdentity,
   }) {
-    if (runToken != null && runToken != _run) return;
+    if (!_acceptRunToken(runToken)) return;
     final fingerprint = fingerprintHash.trim().toLowerCase();
     final validFingerprint = fingerprint.length == 64 &&
         RegExp(r'^[a-f0-9]{64}$').hasMatch(fingerprint);
@@ -2265,7 +2278,7 @@ class KingNatSubsystemEngine {
   }
 
   static void recordResourceBudget({required int workers, required int sliceBudgetMs, required int batchPorts, int? runToken}) {
-    if (runToken != null && runToken != _run) return;
+    if (!_acceptRunToken(runToken)) return;
     // The scheduler computes these values from live device capacity. Preserve
     // them exactly here; policy caps belong in the adaptive scheduler, not in
     // this diagnostics/coordinator layer.
@@ -2280,7 +2293,7 @@ class KingNatSubsystemEngine {
   }
 
   static void recordConfigPlan(int variants, {int? runToken}) {
-    if (runToken != null && runToken != _run) return;
+    if (!_acceptRunToken(runToken)) return;
     final safe = variants < 0 ? 0 : variants;
     _plannedVariants += safe;
     _get('config_intelligence').record(
@@ -2318,7 +2331,7 @@ class KingNatSubsystemEngine {
     // Network scans and tunnel probes are asynchronous. A result captured on
     // an earlier run must never validate the current route after a handover,
     // reconnect, or a newer scanner generation.
-    if (runToken != null && runToken != _run) return false;
+    if (!_acceptRunToken(runToken)) return false;
     final safeDestinations = _nonNegative(destinations);
     // An empty/invalid destination set cannot become a successful traffic sample.
     final validSuccess = success && safeDestinations > 0;
@@ -2419,7 +2432,7 @@ class KingNatSubsystemEngine {
     required bool fullInventoryComplete,
     int? runToken,
   }) {
-    if (runToken != null && runToken != _run) return;
+    if (!_acceptRunToken(runToken)) return;
     final safeProbes = _nonNegative(probes);
     final safeResponses = responses.clamp(0, safeProbes).toInt();
     // The scanner restores cumulative counters from its durable journal on
@@ -2446,7 +2459,7 @@ class KingNatSubsystemEngine {
     required int tunnelPasses, required bool inventoryComplete,
     int? runToken,
   }) {
-    if (runToken != null && runToken != _run) return;
+    if (!_acceptRunToken(runToken)) return;
     final safeCandidates = _nonNegative(candidates);
     final safeHandshakes =
         successfulHandshakes.clamp(0, safeCandidates).toInt();
@@ -2470,7 +2483,9 @@ class KingNatSubsystemEngine {
   static void recordTransformationExecution({
     required String adapterId, required bool applied,
     required bool tunnelTrafficPassed, required bool coverageComplete,
+    int? runToken,
   }) {
+    if (!_acceptRunToken(runToken)) return;
     final id = adapterId.trim();
     if (id.isEmpty) return;
     _incrementEvidence('transformAttempts', 1);
@@ -2493,7 +2508,7 @@ class KingNatSubsystemEngine {
     required bool coverageComplete,
     int? runToken,
   }) {
-    if (runToken != null && runToken != _run) return;
+    if (!_acceptRunToken(runToken)) return;
     final id = strategyId.trim();
     if (!evaluated || id.isEmpty) return;
     _incrementEvidence('repairEvaluations', 1);
@@ -2516,7 +2531,7 @@ class KingNatSubsystemEngine {
     required int evaluated, required int accepted, required bool allResolved,
     int? runToken,
   }) {
-    if (runToken != null && runToken != _run) return;
+    if (!_acceptRunToken(runToken)) return;
     final safeEvaluated = _nonNegative(evaluated);
     final safeAccepted = accepted.clamp(0, safeEvaluated).toInt();
     _incrementEvidence('compatibilityEvaluations', safeEvaluated);
@@ -2548,7 +2563,7 @@ class KingNatSubsystemEngine {
 
   static void recordAdapterInvocation({required String adapterId, required bool succeeded,
     required bool allRequiredAdaptersConnected, int? runToken}) {
-    if (runToken != null && runToken != _run) return;
+    if (!_acceptRunToken(runToken)) return;
     final id = adapterId.trim();
     if (id.isEmpty) return;
     _incrementEvidence('adapterInvocations', 1);
@@ -2578,7 +2593,7 @@ class KingNatSubsystemEngine {
     required bool deferred, required bool inventoryComplete,
     int? runToken,
   }) {
-    if (runToken != null && runToken != _run) return;
+    if (!_acceptRunToken(runToken)) return;
     final partial = cancelled || yielded || deferred;
     final resource = _get('resource_health_manager');
     if (yielded || deferred || cancelled) {
@@ -2675,7 +2690,8 @@ class KingNatSubsystemEngine {
     }
   }
 
-  static void recordFailure(String reason) {
+  static void recordFailure(String reason, {int? runToken}) {
+    if (!_acceptRunToken(runToken)) return;
     _lastFailure = reason;
     for (final engine in _engines.where((item) => item.state == KingNatSubsystemState.running)) {
       engine.state = KingNatSubsystemState.failed;
@@ -2687,6 +2703,7 @@ class KingNatSubsystemEngine {
     'version': 1,
     'run': _run,
     'runToken': _run,
+    'staleEvidenceRejected': _staleEvidenceRejected,
     'nationalMode': _nationalMode,
     'sliceBudgetMs': _sliceBudgetMs,
     'workers': _workers,
