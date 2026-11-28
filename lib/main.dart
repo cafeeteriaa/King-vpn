@@ -48,6 +48,7 @@ part 'iran_ai_extras.dart';
 part 'npv_am_extras.dart';
 part 'nat_ultra.dart';
 part 'king_national_scanner.dart'; // KNS: unified national scanner/strategy registry
+part 'king_adaptive_engines.dart'; // KING #14/#15 + HyperConnect performance/security policy
 part 'king_scan_memory.dart'; // KSM: durable append-only scanner checkpoints and recovery
 part 'net_diag.dart';
 part 'extras_plus.dart';
@@ -5184,8 +5185,15 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   // native VPN service so it can switch servers while this app is closed.
   String _backupsJson(Server cur) {
     final out = <Map<String, String>>[];
-    for (final x in _usable()) {
-      if (identical(x, cur) || out.length >= 8) continue;
+    // HyperConnect: place the two freshest real-speed-qualified standbys first.
+    // Keep the existing cold failover reserve after them for resilience.
+    final ready = KingHyperConnect.standbyPool(_usable(), cur);
+    final ordered = <Server>[
+      ...ready,
+      ..._usable().where((s) => !identical(s, cur) && !ready.contains(s)),
+    ];
+    for (final x in ordered) {
+      if (out.length >= 8) break;
       try {
         out.add({
           'config': buildCoreConfig(x.useLink),
@@ -13056,7 +13064,7 @@ ListTile( // KINGEXTRAS row
             _spSpeedOk(c) &&
             (row == null || inRowGid(c, row)))
         .toList()
-      ..sort(byPing);
+      ..sort((a, b) => KingAdaptivePerformanceEngine.compare(a, b));
     return l;
   }
 
@@ -13091,7 +13099,7 @@ ListTile( // KINGEXTRAS row
       if (at == null || !at.isAfter(t0)) return;
       final sp = t.speed ?? 0;
       if (sp <= 0) return; // no data: _measureCurrent handles it
-      if (sp >= oldSp * 0.6) return;
+      if (KingAdaptivePerformanceEngine.shouldKeepAfterSwitch(t, old)) return;
       dbg('سرعت سرور جدید ${sp.toStringAsFixed(2)} MB/s کمتر از سرور قبلی '
           '(${oldSp.toStringAsFixed(2)} MB/s) بود؛ برگشت به سرور قبلی');
       _spSkip[t.key] = DateTime.now().add(const Duration(minutes: 20));
@@ -13163,7 +13171,9 @@ ListTile( // KINGEXTRAS row
       if (_spSwaps.length >= _spMaxPerHour) return;
       final cands = _spPool()
           .where((c) =>
-              c.ping! < curMed * _spRatio && curMed - c.ping! >= _spMinGain)
+              (c.ping! < curMed * _spRatio &&
+                  curMed - c.ping! >= _spMinGain) ||
+              KingAdaptivePerformanceEngine.throughputImprovement(c, cur))
           .toList();
       if (cands.isEmpty) return;
       final t = cands.first;
