@@ -13169,7 +13169,24 @@ ListTile( // KINGEXTRAS row
       }
 
       if (_spSwaps.length >= _spMaxPerHour) return;
-      final cands = _spPool()
+      final activeSpeedDropped =
+          KingAdaptivePerformanceEngine.observeActiveSpeed(cur);
+      final rankedStandbys = _spPool();
+      final speedCands = rankedStandbys
+          .where((c) => KingAdaptivePerformanceEngine.throughputImprovement(c, cur))
+          .toList();
+      if (activeSpeedDropped && speedCands.isNotEmpty) {
+        final t = speedCands.first;
+        if (!_spOk(cur)) return;
+        now = DateTime.now();
+        if (now.difference(lastSwitch) < _spHold ||
+            _spSwaps.length >= _spMaxPerHour) return;
+        _spSwaps.add(now);
+        dbg('HyperConnect: افت پایدار سرعت سرور فعال؛ انتقال به جایگزین سریع‌تر');
+        await _stableSwap(t, cur, curMed, t.ping!);
+        return;
+      }
+      final cands = rankedStandbys
           .where((c) =>
               (c.ping! < curMed * _spRatio &&
                   curMed - c.ping! >= _spMinGain) ||
