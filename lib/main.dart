@@ -9168,6 +9168,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   // they are connected as they are, and the watchdog replaces them only if
   // they really stay dead. The real reason of a failure is shown at the bottom.
   Future<bool> _connectLoop(List<Server> list, {bool trust = false}) async {
+    final universalRun = KingUniversalEngine.ensureRun();
     // Strategy persistence must never hold the first connection attempt hostage.
     // Hydrate it opportunistically; the current run can proceed from in-memory
     // defaults and later runs benefit from the restored learning data.
@@ -9184,7 +9185,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     var coreDownCount = 0, coreUpCount = 0; // CORE-SYSTEMIC: core up/down per run
     final orderedServers = KingUniversalEngine.rankServers(list);
     for (final s in orderedServers) {
-      if (abort) return false;
+      if (abort || !KingUniversalEngine.isCurrent(universalRun)) return false;
       final pin = favs.containsKey(s.key);
       final badCfg = coreUnsupportedReason(s.link);
       if (badCfg != null) {
@@ -12786,6 +12787,7 @@ ListTile( // KINGEXTRAS row
     // set AFTER _haltAll: stopping the search sets abort, and the background
     // watcher then resets wantVpn when abort is set in manual mode
     wantVpn = true;
+    KingUniversalEngine.beginRun(); // invalidate stale async work across every connection path
     // Per-server NNIE timers start inside _connectLoop, immediately before each core start.
     // NNIE-DIAG: کوتاه منتظر تشخیص شبکه می‌مانیم تا اولین دسته‌ی نت ملی آگاه باشد.
     // پروب‌ها موازی‌اند و بیشترشان حداکثر ۳ ثانیه؛ مهلت ۵ ثانیه تا تشخیص وسط کار قطع نشود.
@@ -12994,6 +12996,7 @@ ListTile( // KINGEXTRAS row
 
   // لغو فوری: جستجو یا اتصال در جریان همین لحظه متوقف می‌شود
   void _cancelNow() {
+    KingUniversalEngine.cancelRun();
     abort = true;
     wantVpn = false;
     pendingFailover = false;
@@ -13010,6 +13013,7 @@ ListTile( // KINGEXTRAS row
   // PILOTKEEP: خلبان فقط با دکمه‌ی قطع/خلبان خودش خاموش می‌شود.
   // قطع خودکار (مثل پایان ۴ ساعت) نباید خلبان را خاموش کند.
   Future<void> disconnect({bool keepPilot = false}) async {
+    KingUniversalEngine.cancelRun();
     scannerMode = false;
     _scannerTargetNationalMode = null;
     aiSession = false;
