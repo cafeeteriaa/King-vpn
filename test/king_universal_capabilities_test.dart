@@ -148,6 +148,47 @@ void main() {
       expect(KingAdaptivePerformanceCapability.jitterMs(active), 0);
     });
 
+    test('bounds adaptive evidence cache and evicts least-recently-used servers', () {
+      KingAdaptivePerformanceCapability.clearNetworkEvidence();
+      final servers = List<Server>.generate(
+        KingAdaptivePerformanceCapability.maxTrackedServers + 1,
+        (index) => Server('vless://cache-$index', 'cache-$index', 'cache-$index.example', 443),
+      );
+      for (final server in servers) {
+        KingAdaptivePerformanceCapability.recordLatencySample(server, 40);
+      }
+      expect(
+        KingAdaptivePerformanceCapability.trackedServerCount,
+        KingAdaptivePerformanceCapability.maxTrackedServers,
+      );
+      expect(KingAdaptivePerformanceCapability.packetLossRatio(servers.first), 0);
+      expect(
+        KingAdaptivePerformanceCapability.trackedServerCount,
+        KingAdaptivePerformanceCapability.maxTrackedServers,
+      );
+      KingAdaptivePerformanceCapability.clearNetworkEvidence();
+    });
+
+    test('expires inactive adaptive evidence after its actionable retention window', () {
+      KingAdaptivePerformanceCapability.clearNetworkEvidence();
+      final firstAt = DateTime.utc(2026, 11, 29, 0);
+      final first = Server('vless://cache-old', 'cache-old', 'cache-old.example', 443);
+      final fresh = Server('vless://cache-fresh', 'cache-fresh', 'cache-fresh.example', 443);
+      KingAdaptivePerformanceCapability.recordLatencySample(first, 40);
+      // The public sampler uses wall-clock time; the retention contract is
+      // covered by a deterministic timestamp through the performance observer.
+      final measured = Server('vless://cache-measured', 'cache-measured', 'cache-measured.example', 443)
+        ..speed = 2
+        ..speedAt = firstAt;
+      KingAdaptivePerformanceCapability.observeActiveSpeed(measured, now: firstAt);
+      KingAdaptivePerformanceCapability.observeActiveSpeed(
+        fresh..speed = 2..speedAt = firstAt.add(const Duration(minutes: 16)),
+        now: firstAt.add(const Duration(minutes: 16)),
+      );
+      expect(KingAdaptivePerformanceCapability.trackedServerCount, lessThanOrEqualTo(2));
+      KingAdaptivePerformanceCapability.clearNetworkEvidence();
+    });
+
     test('requires stable fresh throughput history before post-handover verdicts', () {
       final now = DateTime.now();
       final candidate = measured('handover-evidence', 2.0, 45, now);
