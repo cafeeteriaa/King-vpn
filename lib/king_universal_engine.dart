@@ -221,6 +221,7 @@ class KingUniversalEngine {
           'connectInFlight': _adapterConnectFlight != null,
           'teardownFailed': _adapterTeardownFailed,
           'teardownFailedAdapterIds': _failedTeardownAdapters.keys.toList(growable: false),
+          'teardownFailureKinds': Map<String, String>.unmodifiable(_adapterTeardownFailureKinds),
         },
         'hyperConnect': <String, Object?>{
           'kind': hyperConnectKind,
@@ -245,6 +246,7 @@ class KingUniversalEngine {
   static Future<KingAutoSwitchResult>? _adapterConnectFlight;
   static int _adapterFlightGeneration = -1;
   static final Map<String, KingConnectionAdapter> _failedTeardownAdapters = {};
+  static final Map<String, String> _adapterTeardownFailureKinds = {};
   static bool get _adapterTeardownFailed => _failedTeardownAdapters.isNotEmpty;
 
   static Future<bool> _teardownProtocolAdapter(KingConnectionAdapter adapter) async {
@@ -257,9 +259,11 @@ class KingUniversalEngine {
     try {
       await teardown;
       _failedTeardownAdapters.remove(adapter.id);
+      _adapterTeardownFailureKinds.remove(adapter.id);
       return true;
-    } catch (_) {
+    } catch (error) {
       _failedTeardownAdapters[adapter.id] = adapter;
+      _adapterTeardownFailureKinds[adapter.id] = error.runtimeType.toString();
       return false;
     }
   }
