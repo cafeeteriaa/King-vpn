@@ -3344,5 +3344,20 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertIn('if (identical(_scanFlight, future)) {', wrapper)
 
 
+    def test_net_melli_completion_requires_verified_route_and_fingerprint_identity(self):
+        source = (ROOT / 'lib' / 'king_national_scanner.dart').read_text(encoding='utf-8')
+        evidence_start = source.index('static void recordNetworkEvidence(')
+        evidence_end = source.index('static void recordDiscoveryInventory(', evidence_start)
+        evidence = source[evidence_start:evidence_end]
+        self.assertIn('complete: routeClassificationVerified,', evidence)
+        self.assertNotIn('totalEvidence >= 2 &&', evidence)
+
+        identity_start = source.index('static void recordNetworkIdentity(')
+        identity_end = source.index('static void recordResourceBudget(', identity_start)
+        identity = source[identity_start:identity_end]
+        self.assertIn('final available = _networkFingerprintHash.isNotEmpty;', identity)
+        self.assertNotIn('_operatorIdentity != \'unknown\';', identity)
+
+
 if __name__ == '__main__':
     unittest.main()
