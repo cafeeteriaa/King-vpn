@@ -2167,7 +2167,7 @@ class KingNatCapabilityOrchestrator {
     _KingNatCapabilityRuntime('network_identity', 'Network Identity', 'network_type_and_operator_asn'),
     _KingNatCapabilityRuntime('dpi_traffic_transformation', 'DPI & Traffic Transformation', 'supported_transformations_and_evidence'),
     _KingNatCapabilityRuntime('capability_orchestrator', 'Capability Orchestrator', 'capability_registry_and_dependency_selection'),
-    _KingNatCapabilityRuntime('multi_engine_connector', 'Multi-Engine Connector', 'internal_scanner_and_probe_adapters'),
+    _KingNatCapabilityRuntime('multi_capability_connector', 'Multi-Capability Connector', 'internal_scanner_and_probe_adapters'),
     _KingNatCapabilityRuntime('ai_repair_optimization', 'AI Repair & Optimization', 'evidence_ranked_strategy_learning'),
     _KingNatCapabilityRuntime('resource_health_manager', 'Resource & Health Manager', 'adaptive_workers_slices_and_cancellation'),
   ];
@@ -2251,7 +2251,7 @@ class KingNatCapabilityOrchestrator {
     }
     _get('connection_orchestrator').start('preflight_started');
     _get('resource_health_manager').start('slice_budget_initialized');
-    _get('multi_engine_connector').start('shared_scanner_lease_initialized');
+    _get('multi_capability_connector').start('shared_scanner_lease_initialized');
     // Resolve the static capability catalog once per run. A catalog entry is
     // resolved when its support state is explicitly classified (including
     // research-only/infrastructure-dependent states), not when it is active.
@@ -2285,7 +2285,7 @@ class KingNatCapabilityOrchestrator {
     if (!_acceptRunToken(runToken)) return;
     final ids = switch (phase) {
       'dns' => const ['discovery', 'scanner'],
-      'domain' => const ['discovery', 'scanner', 'multi_engine_connector'],
+      'domain' => const ['discovery', 'scanner', 'multi_capability_connector'],
       'ip' => const ['discovery', 'scanner', 'resource_health_manager'],
       'sni' => const ['scanner', 'compatibility', 'dpi_traffic_transformation'],
       'config' => const ['config_intelligence', 'compatibility', 'capability_orchestrator', 'dpi_traffic_transformation', 'ai_repair_optimization'],
@@ -2305,7 +2305,7 @@ class KingNatCapabilityOrchestrator {
     // prove the complete discovery inventory or the whole scanner pipeline.
     final ids = switch (phase) {
       'dns' => const ['discovery', 'scanner'],
-      'domain' => const ['discovery', 'scanner', 'multi_engine_connector'],
+      'domain' => const ['discovery', 'scanner', 'multi_capability_connector'],
       'ip' => const ['discovery', 'scanner', 'resource_health_manager'],
       'sni' => const ['scanner'],
       'config' => const ['config_intelligence', 'capability_orchestrator'],
@@ -2528,7 +2528,7 @@ class KingNatCapabilityOrchestrator {
         _lastScanPipelineComplete &&
         _completedPhases.containsAll(requiredPhases) &&
         _activeAdapters.containsAll(requiredAdapters)) {
-      _get('multi_engine_connector').record(
+      _get('multi_capability_connector').record(
         _adapterEvidence['adapterInvocations'] ?? 0,
         'all_scan_adapters_and_stable_tunnel_validation_completed',
         complete: true,
@@ -2705,7 +2705,7 @@ class KingNatCapabilityOrchestrator {
     if (id.isEmpty) return;
     _incrementEvidence('adapterInvocations', 1);
     if (succeeded) _activeAdapters.add(id);
-    _get('multi_engine_connector').record(
+    _get('multi_capability_connector').record(
       _adapterEvidence['adapterInvocations'] ?? 0,
       'adapter_${id}_${succeeded ? 'invoked' : 'failed'}_aggregate_proof_pending_${allRequiredAdaptersConnected}',
       complete: false,
@@ -2778,7 +2778,7 @@ class KingNatCapabilityOrchestrator {
       validator.state = KingNatSubsystemState.deferred;
       validator.detail = 'requires_connected_tunnel_probe';
     }
-    final connector = _get('multi_engine_connector');
+    final connector = _get('multi_capability_connector');
     const requiredScanAdapters = <String>{
       'net_melli_scan_phase_dns',
       'net_melli_scan_phase_domain',

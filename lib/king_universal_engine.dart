@@ -25,7 +25,7 @@ class KingCapabilityRegistry {
     KingCapabilitySpec(id:'network_identity',family:'network',readiness:'foundation',description:'Network identity and carrier-change invalidation.'),
     KingCapabilitySpec(id:'dpi_traffic_transformation',family:'transport',readiness:'adapter_required',description:'Only runtime-supported transformations.'),
     KingCapabilitySpec(id:'capability_orchestrator',family:'control',readiness:'foundation',description:'Dependency and fallback resolution.'),
-    KingCapabilitySpec(id:'multi_engine_connector',family:'control',readiness:'foundation',description:'Legacy connector name; connects capabilities, not engines.'),
+    KingCapabilitySpec(id:'multi_capability_connector',family:'control',readiness:'foundation',description:'Connects internal capabilities under the universal lifecycle.'),
     KingCapabilitySpec(id:'ai_repair_optimization',family:'recovery',readiness:'adapter_required',description:'Evidence-driven repair with guarded execution.'),
     KingCapabilitySpec(id:'resource_health_manager',family:'resource',readiness:'foundation',description:'Shared worker and memory budgets.'),
     KingCapabilitySpec(id:'adaptive_performance',family:'performance',readiness:'foundation',description:'Throughput/latency/jitter/loss-aware ranking.'),

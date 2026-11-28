@@ -11,7 +11,7 @@ void main() {
       'connection_orchestrator', 'network_intelligence', 'discovery',
       'scanner', 'compatibility', 'real_traffic_validator',
       'config_intelligence', 'network_identity', 'dpi_traffic_transformation',
-      'capability_orchestrator', 'multi_engine_connector',
+      'capability_orchestrator', 'multi_capability_connector',
       'ai_repair_optimization', 'resource_health_manager',
       'adaptive_performance', 'zero_leak_security',
     ]));
