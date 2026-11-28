@@ -20,7 +20,11 @@ Responsibilities:
 
 The engine uses existing measured `Server.speed`, `speedHist`, `speedAt`,
 `ping` and `checkedAt` evidence. It does not infer throughput from ping,
-DNS, TCP reachability or a TLS handshake.
+DNS, TCP reachability or a TLS handshake. In Global mode it uses the fixed
+Cloudflare test object. In Net Melli mode it samples two independently
+reachable domestic tunnel-test destinations and records their returned-payload
+throughput as an estimate; those pages are not fixed-size benchmark files, so
+the result is lower-confidence than the Global fixed-object measurement.
 
 ## Engine 15 — KING Zero-Leak Security Engine
 
