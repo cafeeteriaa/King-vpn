@@ -401,8 +401,17 @@ class KingUniversalEngine {
     Iterable<String> alwaysAllowServerKeys = const <String>[],
     DateTime? now,
   }) async {
-    final repository = await trustRepository;
     final overrides = alwaysAllowServerKeys.toSet();
+    late final KingServerTrustRepository repository;
+    try {
+      repository = await trustRepository;
+    } catch (error, stack) {
+      errJournalAdd(error, kind: 'TRUST-LEDGER-UNAVAILABLE', st: stack);
+      final explicit = servers.where((server) => overrides.contains(server.key));
+      final explicitActive = active != null && overrides.contains(active.key)
+          ? active : null;
+      return rankServers(explicit, active: explicitActive, now: now);
+    }
     bool allowed(Server server) => overrides.contains(server.key) ||
       (repository.persistenceHealthy &&
        repository.ledger.isTrusted(serverTrustKey(server), now: now));
