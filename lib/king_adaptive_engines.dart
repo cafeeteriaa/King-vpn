@@ -47,7 +47,8 @@ class KingAdaptivePerformanceEngine {
     final freshness = 1.0 - (age / speedEvidenceMaxAge.inSeconds).clamp(0.0, 1.0);
     final throughput = log(1.0 + speed) * 24.0;
     final latency = 28.0 / (1.0 + ping / 100.0);
-    return throughput + latency + freshness * 5.0 + server.score.clamp(-10, 10) * 0.2;
+    return (throughput + latency + freshness * 5.0 +
+        server.score.clamp(-10, 10) * 0.2).toDouble();
   }
 
   static int compare(Server a, Server b, {DateTime? now}) =>
