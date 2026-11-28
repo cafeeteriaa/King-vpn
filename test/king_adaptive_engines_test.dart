@@ -68,6 +68,20 @@ void main() {
       );
     });
 
+    test('excludes duplicate instances of the active key from standby slots', () {
+      final now = DateTime.now();
+      final active = measured('same-key', 2.0, 40, now);
+      final duplicateActive = measured('same-key', 5.0, 10, now);
+      final standby = measured('standby-key', 3.0, 50, now);
+      final pool = KingHyperConnect.standbyPool(
+        [active, duplicateActive, standby],
+        active,
+        now: now,
+      );
+      expect(pool, hasLength(1));
+      expect(pool.single.key, 'standby-key');
+    });
+
     test('keeps ping-preflighted standbys when throughput is not yet known', () {
       final now = DateTime.now();
       final active = measured('active-ping', 1.0, 60, now);
