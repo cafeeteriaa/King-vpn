@@ -4,15 +4,13 @@
 
 This document is the canonical, version-controlled reference for the 13 internal
 Net Melli subsystem capabilities discovered during the 11 architecture review rounds.
-These are **not separate engines or external VPN protocol cores**. They coordinate and implement the
-Net Melli diagnosis, discovery, scanning, compatibility, configuration, DPI,
-validation, recovery, learning, and resource lifecycle.
+These are **not separate engines or external VPN protocol cores**. They describe the Net Melli diagnosis, discovery, scanning, compatibility, configuration, DPI, validation, recovery, learning, and resource capabilities; the Universal Engine owns their lifecycle generations and shared scheduling policy.
 
 ## Canonical capability list
 
 | # | Capability ID | Capability name | Responsibility |
 |---:|---|---|---|
-| 1 | `connection_orchestrator` | Connection Orchestrator | Owns the ordered Net Melli pipeline, cancellation, continuation, and recovery decisions. |
+| 1 | `connection_orchestrator` | Connection Orchestrator | Describes the ordered Net Melli pipeline; cancellation, continuation, and recovery generations are owned by `KingUniversalEngine`. |
 | 2 | `network_intelligence` | Network Intelligence | Classifies domestic/global/unknown reachability from independent TLS, DNS, IPv4, and IPv6 evidence with confidence. |
 | 3 | `discovery` | Discovery | Maintains source-attributed Iranian IP/ASN/BGP inventory and discovers DNS, domains, and endpoints. |
 | 4 | `scanner` | Scanner | Coordinates DNS, domain, IPv4/IPv6 endpoint, TCP-port, SNI, ALPN, and future UDP/CDN scan adapters. |
@@ -22,13 +20,13 @@ validation, recovery, learning, and resource lifecycle.
 | 8 | `network_identity` | Network Identity | Tracks physical network type, carrier/ISP and ASN identity without treating VPN interfaces as the physical network. |
 | 9 | `dpi_traffic_transformation` | DPI & Traffic Transformation | Selects only transformations supported by the active runtime and records evidence; research-only packet forgery is never reported as implemented. |
 | 10 | `capability_orchestrator` | Capability Orchestrator | Resolves capability availability, dependencies, compatibility, and fallback choices. |
-| 11 | `multi_capability_connector` | Multi-Capability Connector | Connects internal diagnosis, discovery, DNS, IP, SNI/ALPN and validation adapters under one scheduler/lease. It does not imply additional VPN cores are installed. |
+| 11 | `multi_capability_connector` | Multi-Capability Connector | Connects internal diagnosis, discovery, DNS, IP, SNI/ALPN and validation adapters under the scanner's single-flight lease. It does not imply additional VPN cores are installed. |
 | 12 | `ai_repair_optimization` | AI Repair & Optimization | Uses failure/success evidence to rank repairs and strategy variants; model-driven autonomous repair remains a separate capability until wired and tested. |
-| 13 | `resource_health_manager` | Resource & Health Manager | Adapts workers and batch sizes, enforces slice budgets, controls RAM/CPU pressure, persists cursors, and yields safely. |
+| 13 | `resource_health_manager` | Resource & Health Manager | Reports resource pressure and adapts batch sizes; the Universal Engine supplies the shared worker budget and owns cancellation/yield generations. |
 
 ## Execution order
 
-1. Connection Orchestrator starts one scan flight and acquires the shared scanner lease.
+1. The Universal Engine allocates a scoped scan generation; the Scanner capability obtains its single-flight lease through the Universal Engine scheduler.
 2. Network Intelligence and Network Identity collect independent route and operator evidence.
 3. Discovery refreshes source-attributed Iranian IPv4 and IPv6 prefix inventory, preserving last-known-good data on failure.
 4. Scanner runs DNS, domain, IP/port, and SNI/ALPN phases serially with durable cursors.
@@ -36,7 +34,7 @@ validation, recovery, learning, and resource lifecycle.
 6. Config Intelligence compiles/ranks variants. DPI & Traffic Transformation may only claim runtime support when an actual adapter exists.
 7. Multi-Capability Connector shares the lease and evidence between internal scanners and probes.
 8. Real Traffic Validator confirms the selected route only after a real request through the active core/TUN.
-9. AI Repair & Optimization uses verified outcomes; Resource & Health Manager controls continuation and recovery.
+9. AI Repair & Optimization uses verified outcomes; the Universal Engine enforces shared resource budgets, cancellation, continuation, and recovery.
 
 ## Evidence and status rules
 
@@ -55,8 +53,8 @@ validation, recovery, learning, and resource lifecycle.
 
 ## Current implementation boundary
 
-The runtime coordinator is in `lib/king_national_scanner.dart` as
-`KingNetMelliCapabilityRuntime`. It exposes all 13 capability states and connects them to
+The capability-state aggregator is in `lib/king_national_scanner.dart` as
+`KingNetMelliCapabilityRuntime`. It exposes all 13 capability states; generation and single-flight scheduling are owned by `KingUniversalEngine`. The runtime connects these states to
 the current scanner phases, route evidence, operator identity, configuration
 planning, resource budgets, and actual tunnel-traffic checks in `lib/main.dart`.
 

@@ -142,6 +142,7 @@ class KingUniversalEngine {
         'protocolAdapters': KingProtocolAdapterCatalog.snapshot(),
         'capabilityRunScopes': Map<String, int>.unmodifiable(_capabilityGenerations),
         'activeCapabilityFlights': Map<String, int>.unmodifiable(_capabilityFlightTokens),
+        'activeCapabilityFlightScopes': Map<String, String>.unmodifiable(_capabilityFlightScopes),
         'hyperConnect': <String, Object?>{
           'kind': hyperConnectKind,
           'standbyTarget': KingHyperConnect.standbyTarget,
@@ -155,6 +156,7 @@ class KingUniversalEngine {
   static final Map<String, int> _capabilityGenerations = <String, int>{};
   static final Map<String, Future<Object?>> _capabilityFlights = <String, Future<Object?>>{};
   static final Map<String, int> _capabilityFlightTokens = <String, int>{};
+  static final Map<String, String> _capabilityFlightScopes = <String, String>{};
 
   /// Scoped capability generations remain owned by this single lifecycle.
   static int beginCapabilityRun(String scope) {
@@ -164,14 +166,14 @@ class KingUniversalEngine {
     _capabilityGenerations[key] = next;
     return next;
   }
-  static int capabilityRunToken(String scope) => _capabilityGenerations[scope] ?? 0;
+  static int capabilityRunToken(String scope) => _capabilityGenerations[scope.trim()] ?? 0;
   static bool isCapabilityRunCurrent(String scope, int token) => capabilityRunToken(scope) == token;
   static void cancelCapabilityRun(String scope) {
     final key = scope.trim();
     if (key.isNotEmpty) _capabilityGenerations[key] = capabilityRunToken(key) + 1;
   }
 
-  static bool hasCapabilityFlight(String key) => _capabilityFlights.containsKey(key);
+  static bool hasCapabilityFlight(String key) => _capabilityFlights.containsKey(key.trim());
 
   /// The single shared flight scheduler for capability work. Same-generation
   /// callers join one future; stale work must unwind before a replacement starts.
@@ -181,17 +183,19 @@ class KingUniversalEngine {
     required Future<T> Function(int generation) run,
   }) {
     final flightKey = key.trim();
+    final flightScope = scope.trim();
     if (flightKey.isEmpty) throw ArgumentError.value(key, 'key', 'Flight key must not be empty.');
+    if (flightScope.isEmpty) throw ArgumentError.value(scope, 'scope', 'Scope must not be empty.');
     final active = _capabilityFlights[flightKey];
     final activeToken = _capabilityFlightTokens[flightKey];
     if (active != null) {
-      if (activeToken != null && isCapabilityRunCurrent(scope, activeToken)) {
+      if (_capabilityFlightScopes[flightKey] == flightScope && activeToken != null && isCapabilityRunCurrent(flightScope, activeToken)) {
         return active as Future<T>;
       }
-      return _awaitCapabilityFlightAndRestart<T>(flightKey, scope, active, run);
+      return _awaitCapabilityFlightAndRestart<T>(flightKey, flightScope, active, run);
     }
 
-    final generation = beginCapabilityRun(scope);
+    final generation = beginCapabilityRun(flightScope);
     final raw = run(generation);
     late final Future<T> tracked;
     tracked = _trackCapabilityFlight<T>(
@@ -199,6 +203,7 @@ class KingUniversalEngine {
     );
     _capabilityFlights[flightKey] = tracked;
     _capabilityFlightTokens[flightKey] = generation;
+    _capabilityFlightScopes[flightKey] = flightScope;
     return tracked;
   }
 
@@ -215,6 +220,7 @@ class KingUniversalEngine {
           identical(_capabilityFlights[key], trackedRef())) {
         _capabilityFlights.remove(key);
         _capabilityFlightTokens.remove(key);
+        _capabilityFlightScopes.remove(key);
       }
     }
   }
@@ -233,6 +239,7 @@ class KingUniversalEngine {
     if (identical(_capabilityFlights[key], active)) {
       _capabilityFlights.remove(key);
       _capabilityFlightTokens.remove(key);
+      _capabilityFlightScopes.remove(key);
     }
     return runCapabilityFlight<T>(key: key, scope: scope, run: run);
   }

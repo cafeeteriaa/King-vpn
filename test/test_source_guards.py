@@ -3349,11 +3349,13 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         start = source.index('static Future<KingNatScanReport> runPreflight(')
         end = source.index('static Future<KingNatScanReport> _runPreflight(', start)
         wrapper = source[start:end]
-        self.assertIn('_scanFlightRunToken == KingNetMelliCapabilityRuntime.runToken', wrapper)
-        self.assertIn('await active;', wrapper)
-        self.assertIn('if (identical(_scanFlight, active)) {', wrapper)
-        self.assertIn('_scanFlightRunToken = null;', wrapper)
-        self.assertIn('if (identical(_scanFlight, future)) {', wrapper)
+        self.assertIn('KingUniversalEngine.runCapabilityFlight<KingNatScanReport>', wrapper)
+        self.assertIn('key: KingUniversalEngine.netMelliScanScope', wrapper)
+        self.assertIn('scope: KingUniversalEngine.netMelliScanScope', wrapper)
+        self.assertIn('run: (generation) async', wrapper)
+        self.assertIn('KingUniversalEngine.isCapabilityRunCurrent(', wrapper)
+        self.assertNotIn('_scanFlight', wrapper)
+        self.assertNotIn('_scanFlightRunToken', source)
 
 
     def test_net_melli_completion_requires_verified_route_and_fingerprint_identity(self):
