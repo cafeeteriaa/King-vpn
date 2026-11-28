@@ -187,12 +187,17 @@ class KingHyperConnect {
     final eligible = servers.where((server) {
       // Exclude the active configuration by stable key as well as object identity;
       // duplicate Server instances must never be advertised as standby tunnels.
-      if ((active != null && server.key == active.key) ||
+      final identity =
+          server.link.trim().isNotEmpty ? server.link.trim() : server.key;
+      final activeIdentity = active == null
+          ? null
+          : (active.link.trim().isNotEmpty ? active.link.trim() : active.key);
+      if ((activeIdentity != null && identity == activeIdentity) ||
           identical(server, active) ||
           !KingAdaptivePerformanceEngine.hasFreshPingEvidence(server, now: now)) {
         return false;
       }
-      return seen.add(server.key);
+      return seen.add(identity);
     }).toList()
       ..sort((a, b) => KingAdaptivePerformanceEngine.compare(a, b, now: now));
     return eligible.take(standbyTarget).toList(growable: false);
