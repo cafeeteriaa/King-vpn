@@ -37,7 +37,7 @@ void main() {
     });
 
     test('production parser still validates VMess decoded endpoint and accepts valid VLESS', () {
-      final vmessPayload = base64Url.encode(utf8.encode(jsonEncode(<String, dynamic>{
+      final vmessPayload = base64.encode(utf8.encode(jsonEncode(<String, dynamic>{
         'add': 'vmess.example.com',
         'port': 443,
         'id': '00000000-0000-4000-8000-000000000001',
@@ -47,6 +47,12 @@ void main() {
       }))).replaceAll('=', '');
       expect(Server.parse('vmess://$vmessPayload'), isNotNull);
       expect(Server.parse('vmess://not-valid-base64-!'), isNull);
+      final unsafeEndpoint = base64.encode(utf8.encode(jsonEncode(<String, dynamic>{
+        'add': '127.0.0.1',
+        'port': 443,
+        'id': '00000000-0000-4000-8000-000000000001',
+      })));
+      expect(Server.parse('vmess://$unsafeEndpoint'), isNull);
       expect(Server.parse('vless://00000000-0000-4000-8000-000000000001@example.com:443?security=tls'), isNotNull);
       expect(Server.parse('file:///etc/passwd'), isNull);
     });
