@@ -37,7 +37,7 @@ class KingUniversalEngine {
   /// A conservative shared worker budget; callers may lower it under memory
   /// pressure, but no feature is allowed to create its own unbounded pool.
   static int workerBudget({int processors = 2, int memoryClassMb = 192}) {
-    final cpuBudget = processors.clamp(1, 4);
+    final cpuBudget = processors.clamp(1, 4).toInt();
     final memoryBudget = memoryClassMb < 128 ? 1 : (memoryClassMb < 256 ? 2 : 3);
     return cpuBudget < memoryBudget ? cpuBudget : memoryBudget;
   }
