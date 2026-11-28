@@ -9404,6 +9404,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             _nnieClearAttempt(s);
             return false;
           }
+          unawaited(KingUniversalEngine.recordServerOutcome(
+            s, realTunnelTrafficVerified: true, success: false,
+          ));
           final ip1 = await resolveHostIp(s.host);
           if (abort || !wantVpn) {
             _nnieClearAttempt(s);
@@ -9482,6 +9485,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             tunChecked = true;
             dbg('اتصال: ${s.name} با جایگزین ترافیک تونل OK (google + youtube)');
           } else {
+            unawaited(KingUniversalEngine.recordServerOutcome(
+              s, realTunnelTrafficVerified: true, success: false,
+            ));
             siteSkips++;
             s.svc = 0;
             s.badAt = DateTime.now();
@@ -9518,6 +9524,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             }
           }
         }
+      }
+      if (tunChecked) {
+        unawaited(KingUniversalEngine.recordServerOutcome(
+          s, realTunnelTrafficVerified: true, success: true,
+        ));
       }
       // STRICT: Telegram / YouTube / Instagram must open through the tunnel.
       // Also runs under national mode (softer retries + ladder before reject).
