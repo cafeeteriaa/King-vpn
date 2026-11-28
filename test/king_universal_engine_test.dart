@@ -61,6 +61,25 @@ void main() {
       KingUniversalEngine.beginRun();
       expect(KingUniversalEngine.isCapabilityRunCurrent(KingUniversalEngine.netMelliScanScope, second), isFalse);
     });
+    test('connection boundaries invalidate every registered capability scope', () {
+      final scanner = KingUniversalEngine.beginCapabilityRun('net_melli_scan');
+      final dns = KingUniversalEngine.beginCapabilityRun('dns_recovery');
+      final route = KingUniversalEngine.beginCapabilityRun('route_recovery');
+      final connection = KingUniversalEngine.beginRun();
+      expect(KingUniversalEngine.isCurrent(connection), isTrue);
+      expect(KingUniversalEngine.isCapabilityRunCurrent('net_melli_scan', scanner), isFalse);
+      expect(KingUniversalEngine.isCapabilityRunCurrent('dns_recovery', dns), isFalse);
+      expect(KingUniversalEngine.isCapabilityRunCurrent('route_recovery', route), isFalse);
+    });
+
+    test('explicit cancellation invalidates every registered capability scope', () {
+      final dns = KingUniversalEngine.beginCapabilityRun('dns_recovery');
+      final route = KingUniversalEngine.beginCapabilityRun('route_recovery');
+      KingUniversalEngine.cancelRun();
+      expect(KingUniversalEngine.isCapabilityRunCurrent('dns_recovery', dns), isFalse);
+      expect(KingUniversalEngine.isCapabilityRunCurrent('route_recovery', route), isFalse);
+    });
+
     test('a new connection invalidates stale async generations', () {
       final first = KingUniversalEngine.beginRun();
       expect(KingUniversalEngine.isCurrent(first), isTrue);
