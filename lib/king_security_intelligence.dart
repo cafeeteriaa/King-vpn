@@ -497,7 +497,7 @@ class KingResourceBudget {
         : (cpuBudget < memoryBudget ? cpuBudget : memoryBudget);
     return KingResourceBudget(
       maxWorkers: workers,
-      allowBackgroundScan: !blocked && !lowMemory,
+      allowBackgroundScan: !blocked,
       maxBatchSize: blocked ? 8 : (lowMemory ? 8 : 64),
     );
   }

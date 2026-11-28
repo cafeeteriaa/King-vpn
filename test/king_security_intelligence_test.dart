@@ -255,7 +255,8 @@ secret-material
       metered: false,
     );
     expect(systemPressure.maxWorkers, 1);
-    expect(systemPressure.allowBackgroundScan, isFalse);
+    expect(systemPressure.allowBackgroundScan, isTrue);
+    expect(systemPressure.maxBatchSize, 8);
     final heapPressure = KingResourceBudget.calculate(
       processors: 8,
       memoryClassMb: 512,
