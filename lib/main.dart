@@ -9595,7 +9595,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   Future<double?> _measureModeThroughput({
     required Duration win,
     required Duration total,
-    bool direct = true,
   }) async {
     final targets = nationalMode
         ? _tunnelTestUrlsNational
@@ -13173,6 +13172,8 @@ ListTile( // KINGEXTRAS row
       if (!identical(cur, _spFor)) {
         _spFor = cur;
         _spWin.clear();
+        // Each newly active server needs its own immediate tunnel-speed baseline.
+        _spSpeedProbeAt = DateTime.fromMillisecondsSinceEpoch(0);
       }
       _spWin.add(p);
       if (_spWin.length > 12) _spWin.removeAt(0);
