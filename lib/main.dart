@@ -9064,24 +9064,52 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     if (!connected || !identical(current, server)) return false;
     final urls = nationalMode ? _tunnelTestUrlsNational : _tunnelTestUrlsGlobal;
     if (urls.length < 2) return false;
-    final results = await Future.wait(urls.map((url) =>
-        _siteOpens(url, viaCore: true).timeout(
-            const Duration(seconds: 8), onTimeout: () => false)));
+
+    // Measure the actual request path through the active core. Server-list ping
+    // values are not tunnel latency and must not be used as repair evidence.
+    final latencySamples = <int>[];
+    final results = await Future.wait(urls.map((url) async {
+      final clock = Stopwatch()..start();
+      final ok = await _siteOpens(url, viaCore: true).timeout(
+        const Duration(seconds: 8),
+        onTimeout: () => false,
+      );
+      if (ok) latencySamples.add(clock.elapsedMilliseconds);
+      return ok;
+    }));
     final passed = results.where((ok) => ok).length;
-    final stable = connected && identical(current, server) && passed >= 2;
+    final stable = connected &&
+        identical(current, server) &&
+        validationRunToken == KingNatSubsystemEngine.runToken &&
+        passed >= 2;
     final validatedVariant = natVarFor(server);
-    if (stable && validatedVariant != 0) {
-      // Register this exact variant immediately before the stable proof is
-      // recorded, so another connection's proof cannot validate it later.
-      KingNatSubsystemEngine.recordRepairEvaluation(
-        strategyId: 'stable_tunnel_variant_$validatedVariant',
-        evaluated: true,
-        changed: true,
-        tunnelImproved: true,
-        coverageComplete: false,
+
+    var measuredLatencyMs = 0;
+    if (latencySamples.isNotEmpty) {
+      final ordered = List<int>.of(latencySamples)..sort();
+      measuredLatencyMs = ordered[ordered.length ~/ 2];
+    }
+
+    if (stable) {
+      final improved = KingNationalScannerEngine.recordVariantOutcome(
+        validatedVariant,
+        true,
+        profile: NationalNetworkIntelligence.keyOfServer(server),
+        latencyMs: measuredLatencyMs > 0 ? measuredLatencyMs : null,
         runToken: validationRunToken,
       );
+      if (validatedVariant != 0) {
+        KingNatSubsystemEngine.recordRepairEvaluation(
+          strategyId: 'stable_tunnel_variant_$validatedVariant',
+          evaluated: true,
+          changed: true,
+          tunnelImproved: improved,
+          coverageComplete: false,
+          runToken: validationRunToken,
+        );
+      }
     }
+
     final validationAccepted = KingNatSubsystemEngine.recordTrafficValidation(
       stable,
       mode: nationalMode ? 'national' : 'global',
@@ -9089,24 +9117,14 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       stable: true,
       runToken: validationRunToken,
     );
-    if (stable && validationAccepted) {
-      // The exact variant is credited only after two real destinations passed
-      // through the active core/TUN, not after parsing or a handshake alone.
-      KingNationalScannerEngine.recordVariantOutcome(
-        validatedVariant,
-        true,
-        profile: NationalNetworkIntelligence.keyOfServer(server),
-        latencyMs: server.ping,
+    if (stable && validationAccepted && server.cdn && !server.reality) {
+      KingNatSubsystemEngine.recordCdnValidation(
+        candidates: 1,
+        successfulHandshakes: 1,
+        tunnelPasses: 1,
+        inventoryComplete: false,
         runToken: validationRunToken,
       );
-      if (server.cdn && !server.reality) {
-        KingNatSubsystemEngine.recordCdnValidation(
-          candidates: 1,
-          successfulHandshakes: 1,
-          tunnelPasses: 1,
-          inventoryComplete: false,
-        );
-      }
     }
     return stable && validationAccepted;
   }
