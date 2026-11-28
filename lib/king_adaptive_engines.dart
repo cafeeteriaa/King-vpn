@@ -55,6 +55,15 @@ class KingAdaptivePerformanceEngine {
   static final Map<String, int> _lastObservedSpeedAt = <String, int>{};
   static final Map<String, List<int?>> _latencyHistory = <String, List<int?>>{};
 
+  /// Network identity changed (Wi-Fi/mobile/carrier): old path measurements
+  /// must not bias the new route's performance ranking.
+  static void clearNetworkEvidence() {
+    _peakSpeed.clear();
+    _slowSamples.clear();
+    _lastObservedSpeedAt.clear();
+    _latencyHistory.clear();
+  }
+
   /// Rolling RTT/loss evidence from the active tunnel's real endpoint probes.
   static void recordLatencySample(Server server, int? pingMs) {
     final history = _latencyHistory.putIfAbsent(server.key, () => <int?>[]);
