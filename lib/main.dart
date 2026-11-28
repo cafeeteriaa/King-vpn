@@ -4045,6 +4045,10 @@ Future<double?> measure(
     return await () async {
       final req = await c.getUrl(Uri.parse(url));
       final res = await req.close();
+      if (res.statusCode < 200 || res.statusCode >= 400) {
+        await res.drain<void>();
+        return null;
+      }
       var bytes = 0;
       final sw = Stopwatch()..start();
       await for (final chunk in res) {
