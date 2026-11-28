@@ -48,15 +48,20 @@ class KingUniversalEngine {
     Server? active,
     DateTime? now,
   }) {
+    String identity(Server server) =>
+        server.link.trim().isNotEmpty ? server.link.trim() : server.key;
     final unique = <String, Server>{};
     for (final server in servers) {
-      if (server.key.isNotEmpty) unique.putIfAbsent(server.key, () => server);
+      final configIdentity = identity(server);
+      if (configIdentity.isNotEmpty) {
+        unique.putIfAbsent(configIdentity, () => server);
+      }
     }
     final result = unique.values.toList(growable: true);
     result.sort((a, b) =>
         KingAdaptivePerformanceEngine.compare(a, b, now: now));
     if (active != null) {
-      result.removeWhere((server) => server.key == active.key);
+      result.removeWhere((server) => identity(server) == identity(active));
       result.insert(0, active);
     }
     return result;
