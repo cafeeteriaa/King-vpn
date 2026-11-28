@@ -92,7 +92,7 @@ class KingUntrustedConfigGuard {
 class KingSecretRedactor {
   KingSecretRedactor._();
   static final RegExp _keyValue = RegExp(
-    r'((?:password|passwd|token|secret|uuid|private[_-]?key|authorization|access[_-]?key)\s*["\']?\s*[:=]\s*["\']?)([^"\'\s,;}]+)',
+    r"""((?:password|passwd|token|secret|uuid|private[_-]?key|authorization|access[_-]?key)\s*["']?\s*[:=]\s*["']?)([^"'\s,;}]+)""",
     caseSensitive: false,
   );
   static final RegExp _uriCredentials = RegExp(r'([a-zA-Z][a-zA-Z0-9+.-]*://)[^/@\s]+@');
