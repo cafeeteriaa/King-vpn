@@ -48,6 +48,7 @@ part 'iran_ai_extras.dart';
 part 'npv_am_extras.dart';
 part 'nat_ultra.dart';
 part 'king_national_scanner.dart'; // KNS: unified national scanner/strategy registry
+part 'king_adaptive_engines.dart'; // KING #14/#15 + HyperConnect performance/security policy
 part 'king_scan_memory.dart'; // KSM: durable append-only scanner checkpoints and recovery
 part 'net_diag.dart';
 part 'extras_plus.dart';
@@ -4044,6 +4045,10 @@ Future<double?> measure(
     return await () async {
       final req = await c.getUrl(Uri.parse(url));
       final res = await req.close();
+      if (res.statusCode < 200 || res.statusCode >= 400) {
+        await res.drain<void>();
+        return null;
+      }
       var bytes = 0;
       final sw = Stopwatch()..start();
       await for (final chunk in res) {
@@ -4240,8 +4245,8 @@ Future<int?> pingProxy(
 // first). One blocked / slow URL must not make a working server look dead.
 Future<int?> pingAny(
     {Duration total = const Duration(seconds: 6),
-    bool direct = true,
     int tries = 5,
+    bool direct = true,
     bool viaCore = true,
     bool networkAware = false,
     bool Function()? cancelled}) async {
@@ -5017,6 +5022,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   // on, but the background server search / speed trials stop
   bool appGone = false;
   DateTime lastSwitch = DateTime.fromMillisecondsSinceEpoch(0);
+  DateTime lastPerformanceSwitch = DateTime.fromMillisecondsSinceEpoch(0);
   DateTime lastStandby = DateTime.fromMillisecondsSinceEpoch(0);
   int _ladderUsedThisConnect = 0; // سقف نردبان در هر اتصال
   DateTime lastUpgrade = DateTime.fromMillisecondsSinceEpoch(0);
@@ -5184,8 +5190,17 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   // native VPN service so it can switch servers while this app is closed.
   String _backupsJson(Server cur) {
     final out = <Map<String, String>>[];
-    for (final x in _usable()) {
-      if (identical(x, cur) || out.length >= 8) continue;
+    // HyperConnect: place the two freshest ping-preflighted standbys first; measured speed ranks them when available.
+    // Keep the existing cold failover reserve after them for resilience.
+    final ready = KingHyperConnect.standbyPool(_usable(), cur);
+    final ordered = <Server>[
+      ...ready,
+      ..._usable().where((s) =>
+          s.key != cur.key && !identical(s, cur) && !ready.contains(s)),
+    ];
+    for (final x in ordered) {
+      if (x.key == cur.key || identical(x, cur)) continue;
+      if (out.length >= 8) break;
       try {
         out.add({
           'config': buildCoreConfig(x.useLink),
@@ -5203,6 +5218,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   // healthy servers, best first
   List<Server> _usable() => good
       .where((s) =>
+          (identical(s, current) || s.key != current?.key) && // exclude duplicate active config from failover reserve
           (identical(s, current) || !_inPF(s)) && // ONLYFOLDER
           (s.checkedAt != null || s.restored || identical(s, current)) && // SRCSPLIT + RESTORE: سرورهای ذخیره‌شده هم شمرده می‌شوند
           !_bad(s) &&
@@ -9578,11 +9594,38 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     return false;
   }
 
-  // REAL speed test right after connecting (this replaces the old "minimum
-  // valid ping" filter). A server with a fake / empty ping that moves no data
-  // is detected here and replaced; the real speed is also saved for ranking.
+  /// Measures bytes actually returned through the active tunnel. Global mode
+  /// uses the fixed Cloudflare test object; Net Melli mode uses independent
+  /// domestic endpoints and treats the result as a payload-throughput estimate.
+  Future<double?> _measureModeThroughput({
+    required Duration win,
+    required Duration total,
+  }) async {
+    final targets = nationalMode
+        ? _tunnelTestUrlsNational
+        : <String>[speedUrl, smallSpeedUrl];
+    final values = <double>[];
+    for (final url in targets) {
+      final value = await measure(
+        url: url,
+        win: win,
+        total: total,
+        viaCore: true,
+      );
+      if (value != null && value.isFinite && value > 0) values.add(value);
+      if (values.length >= (nationalMode ? 2 : 1)) break;
+    }
+    if (values.isEmpty) return null;
+    values.sort();
+    final middle = values.length ~/ 2;
+    return values.length.isOdd
+        ? values[middle]
+        : (values[middle - 1] + values[middle]) / 2.0;
+  }
+
+  // REAL speed test right after connecting. Net Melli uses domestic targets;
+  // their variable page payload is an estimate, never a fixed-file benchmark.
   Future<void> _measureCurrent(Server s) async {
-    if (nationalMode) return; // NONATSPEED
     speedTestBusy = true;
     try {
       await _measureCurrentInner(s);
@@ -9593,36 +9636,44 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
   Future<void> _measureCurrentInner(Server s) async {
     double? sp;
-    // MULTICONN: two downloads at the same time. One TCP stream often stays
-    // below the real capacity of the server, so the sum shows it better.
-    final parts = await Future.wait([
-      for (var k = 0; k < 2; k++)
-        measure(
-            url: speedUrl,
-            win: const Duration(seconds: 3),
-            total: const Duration(seconds: 10),
-            direct: true),
-    ]);
-    if (!connected || !identical(s, current)) return;
-    var okN = 0;
-    double sum = 0;
-    for (final v in parts) {
-      if (v != null && v > 0) {
-        sum += v;
-        okN++;
-      }
-    }
-    if (okN > 0) sp = sum;
-    // MEASURECAP: ۲ تلاش ۷ ثانیه‌ای (قبلاً ۳ تلاش ۱۰ ثانیه‌ای)
-    for (var i = 0; i < 2 && sp == null; i++) {
-      // FIXSPEED: one failed download must not kill a working server;
-      // the 2nd try uses the small file
-      sp = await measure(
-          url: i == 0 ? speedUrl : smallSpeedUrl,
-          win: const Duration(seconds: 3),
-          total: const Duration(seconds: 7),
-          direct: true);
+    if (nationalMode) {
+      sp = await _measureModeThroughput(
+        win: const Duration(seconds: 2),
+        total: const Duration(seconds: 7),
+      );
       if (!connected || !identical(s, current)) return;
+    } else {
+      // MULTICONN: two downloads at the same time. One TCP stream often stays
+      // below the real capacity of the server, so the sum shows it better.
+      final parts = await Future.wait([
+        for (var k = 0; k < 2; k++)
+          measure(
+              url: speedUrl,
+              win: const Duration(seconds: 3),
+              total: const Duration(seconds: 10),
+              viaCore: true),
+      ]);
+      if (!connected || !identical(s, current)) return;
+      var okN = 0;
+      double sum = 0;
+      for (final v in parts) {
+        if (v != null && v > 0) {
+          sum += v;
+          okN++;
+        }
+      }
+      if (okN > 0) sp = sum;
+      // MEASURECAP: ۲ تلاش ۷ ثانیه‌ای (قبلاً ۳ تلاش ۱۰ ثانیه‌ای)
+      for (var i = 0; i < 2 && sp == null; i++) {
+        // FIXSPEED: one failed download must not kill a working server;
+        // the 2nd try uses the small file
+        sp = await measure(
+            url: i == 0 ? speedUrl : smallSpeedUrl,
+            win: const Duration(seconds: 3),
+            total: const Duration(seconds: 7),
+            viaCore: true);
+        if (!connected || !identical(s, current)) return;
+      }
     }
     dbg('سرعت واقعی ${s.name}: '
         '${sp == null ? 'داده‌ای نیامد' : '${sp.toStringAsFixed(2)} MB/s'}');
@@ -13013,16 +13064,20 @@ ListTile( // KINGEXTRAS row
   // STABLEPINGPATCH: always the lowest ping, without frequent cuts
   static const double _spRatio = 0.50; // باید حداقل ۵۰٪ بهتر باشد
   static const int _spMinGain = 80; // حداقل ۸۰ms اختلاف
-  static const Duration _spHold = Duration(minutes: 10); // فاصله بیشتر
+  static const Duration _spHold = Duration(minutes: 10); // latency-only switch cooldown
+  static const Duration _spPerformanceHold = Duration(minutes: 2);
   static const Duration _spEvery = Duration(seconds: 75);
   static const Duration _spRefreshEvery = Duration(minutes: 5);
   static const Duration _spSkipFor = Duration(minutes: 20);
-  static const int _spMaxPerHour = 2; // حداکثر ۲ بار در ساعت
+  static const int _spMaxPerHour = 4; // shared safety ceiling for automatic swaps
   final List<int> _spWin = []; // live pings of the connected server
   Server? _spFor; // the server the window belongs to
   bool _spBusy = false;
   DateTime _spAt = DateTime.fromMillisecondsSinceEpoch(0);
   DateTime _spRefreshAt = DateTime.fromMillisecondsSinceEpoch(0);
+  DateTime _spSpeedProbeAt = DateTime.fromMillisecondsSinceEpoch(0);
+  bool _spSpeedProbeBusy = false;
+  static const Duration _spSpeedProbeEvery = Duration(minutes: 2);
   final List<DateTime> _spSwaps = [];
   final Map<String, DateTime> _spSkip = {};
 
@@ -13046,9 +13101,10 @@ ListTile( // KINGEXTRAS row
   // standby servers that could replace the connected one (best ping first)
   List<Server> _spPool() {
     final row = connRow;
-    final l = _usable()
+    final eligible = _usable()
         .where((c) =>
             !identical(c, current) &&
+            c.key != current?.key &&
             !c.personal &&
             c.miss == 0 &&
             c.ping != null &&
@@ -13056,8 +13112,14 @@ ListTile( // KINGEXTRAS row
             _spSpeedOk(c) &&
             (row == null || inRowGid(c, row)))
         .toList()
-      ..sort(byPing);
-    return l;
+      ..sort((a, b) => KingAdaptivePerformanceEngine.compare(a, b));
+    // The two fresh ping-qualified entries are the configuration reserve; speed evidence ranks them when available.
+    // all remaining eligible servers stay behind them as cold fallbacks.
+    final ready = KingHyperConnect.standbyPool(eligible, current);
+    return <Server>[
+      ...ready,
+      ...eligible.where((server) => !ready.contains(server)),
+    ];
   }
 
   // SPEEDKEEP: a lower ping must not bring a slower server. A candidate whose
@@ -13076,10 +13138,9 @@ ListTile( // KINGEXTRAS row
   // _measureCurrent). If it is clearly lower than the old server's speed,
   // the old server comes back and the new one is not tried again for a while.
   Future<void> _spCheckSpeed(Server t, Server old) async {
-    if (nationalMode) return; // NONATSPEED
     try {
-      final oldSp = old.speed ?? 0;
-      if (oldSp < 0.3) return;
+      final oldSp = old.medianSpeed ?? old.speed ?? 0;
+      if (!oldSp.isFinite || oldSp <= 0) return;
       final t0 = DateTime.now();
       for (var i = 0; i < 30; i++) {
         await Future.delayed(const Duration(seconds: 1));
@@ -13089,9 +13150,13 @@ ListTile( // KINGEXTRAS row
       }
       final at = t.speedAt;
       if (at == null || !at.isAfter(t0)) return;
-      final sp = t.speed ?? 0;
-      if (sp <= 0) return; // no data: _measureCurrent handles it
-      if (sp >= oldSp * 0.6) return;
+      final sp = t.medianSpeed ?? t.speed ?? 0;
+      if (sp <= 0 || !sp.isFinite) return; // no data: _measureCurrent handles it
+      if (KingAdaptivePerformanceEngine.shouldKeepAfterSwitch(
+        t,
+        old,
+        minimumRatio: nationalMode ? 0.85 : 0.90,
+      )) return;
       dbg('سرعت سرور جدید ${sp.toStringAsFixed(2)} MB/s کمتر از سرور قبلی '
           '(${oldSp.toStringAsFixed(2)} MB/s) بود؛ برگشت به سرور قبلی');
       _spSkip[t.key] = DateTime.now().add(const Duration(minutes: 20));
@@ -13109,23 +13174,58 @@ ListTile( // KINGEXTRAS row
     try {
       final cur = current;
       if (cur == null || !connected) return;
+      // Fresh live-ping evidence keeps the active route comparable to standbys.
+      cur
+        ..ping = p
+        ..checkedAt = DateTime.now();
       // STABLE2: وقتی CPU داغ است پینگ از خود برنامه بالا می‌رود؛ تعویض نکن
       if (cpuHot >= 1) return;
       if (!identical(cur, _spFor)) {
         _spFor = cur;
         _spWin.clear();
+        // Each newly active server needs its own immediate tunnel-speed baseline.
+        _spSpeedProbeAt = DateTime.fromMillisecondsSinceEpoch(0);
       }
       _spWin.add(p);
       if (_spWin.length > 12) _spWin.removeAt(0);
       if (_spBusy || !_spOk(cur)) return;
       if (_spWin.length < 8) return; // ~40 s of live pings first
       final now = DateTime.now();
-      if (now.difference(lastSwitch) < _spHold) return;
+      // Throughput degradation has its own cooldown in _stableCheck; do not
+      // block it behind the longer latency-only server-switch cooldown.
       if (now.difference(_spAt) < _spEvery) return;
       _spAt = now;
       _stableCheck();
     } catch (e, stk) {
       logError(e, stk);
+    }
+  }
+
+  /// Re-measures the active tunnel's real payload throughput on a bounded cadence.
+  /// This is deliberately separate from standby ping checks: ping never becomes
+  /// throughput evidence, and a failed speed endpoint does not tear down a working VPN.
+  Future<void> _refreshActiveThroughput(Server cur) async {
+    if (_spSpeedProbeBusy || !_spOk(cur)) return;
+    final now = DateTime.now();
+    if (now.difference(_spSpeedProbeAt) < _spSpeedProbeEvery) return;
+    _spSpeedProbeAt = now;
+    _spSpeedProbeBusy = true;
+    try {
+      final measured = await _measureModeThroughput(
+        win: const Duration(seconds: 2),
+        total: const Duration(seconds: 7),
+      );
+      if (measured == null || !measured.isFinite || measured <= 0 || !_spOk(cur)) return;
+      cur
+        ..speed = measured
+        ..remember(measured)
+        ..speedAt = DateTime.now();
+      if (mounted) setState(() {});
+      unawaited(_saveCache().catchError((e) => logError(e)));
+    } catch (e, stk) {
+      logError(e, stk);
+    } finally {
+      _spSpeedProbeBusy = false;
     }
   }
 
@@ -13161,9 +13261,35 @@ ListTile( // KINGEXTRAS row
       }
 
       if (_spSwaps.length >= _spMaxPerHour) return;
-      final cands = _spPool()
+      // Refresh active speed with a real tunnel payload measurement before
+      // evaluating degradation; otherwise the same old speedAt sample would
+      // be observed forever and automatic speed failover could never trigger.
+      await _refreshActiveThroughput(cur);
+      if (!_spOk(cur)) return;
+      final activeSpeedDropped =
+          KingAdaptivePerformanceEngine.observeActiveSpeed(cur);
+      final rankedStandbys = _spPool();
+      final speedCands = rankedStandbys
+          .where((c) => KingAdaptivePerformanceEngine.throughputImprovement(c, cur))
+          .toList();
+      if (activeSpeedDropped && rankedStandbys.isNotEmpty) {
+        // Prefer a throughput-proven standby. If none has fresh throughput evidence,
+        // try the best ping-preflighted standby and measure it after handover.
+        final t = speedCands.isNotEmpty ? speedCands.first : rankedStandbys.first;
+        if (!_spOk(cur)) return;
+        now = DateTime.now();
+        if (now.difference(lastPerformanceSwitch) < _spPerformanceHold ||
+            _spSwaps.length >= _spMaxPerHour) return;
+        _spSwaps.add(now);
+        dbg('HyperConnect: افت پایدار سرعت سرور فعال؛ انتقال به بهترین جایگزین');
+        await _stableSwap(t, cur, curMed, t.ping!, performance: true);
+        return;
+      }
+      final cands = rankedStandbys
           .where((c) =>
-              c.ping! < curMed * _spRatio && curMed - c.ping! >= _spMinGain)
+              (c.ping! < curMed * _spRatio &&
+                  curMed - c.ping! >= _spMinGain) ||
+              KingAdaptivePerformanceEngine.throughputImprovement(c, cur))
           .toList();
       if (cands.isEmpty) return;
       final t = cands.first;
@@ -13210,7 +13336,13 @@ ListTile( // KINGEXTRAS row
 
   // switch to the lower-ping server; if it does not come up, go back to the
   // old one (the old one is NOT marked bad: it was working)
-  Future<void> _stableSwap(Server t, Server old, int curMed, int newMed) async {
+  Future<void> _stableSwap(
+    Server t,
+    Server old,
+    int curMed,
+    int newMed, {
+    bool performance = false,
+  }) async {
     if (busy) {
       dbg('تعویض پایدار به ${t.name} رد شد چون کار دیگری در جریان است');
       return;
@@ -13221,8 +13353,12 @@ ListTile( // KINGEXTRAS row
     await _runBusy(() async {
       switching = true;
       try {
-        lastWhy = 'پینگ کمتر (${newMed}ms به‌جای ${curMed}ms)';
-        _set('تعویض به سرور با پینگ کمتر (${newMed}ms)...');
+        lastWhy = performance
+            ? 'افت سرعت پایدار؛ انتخاب جایگزین سریع‌تر'
+            : 'پینگ کمتر (${newMed}ms به‌جای ${curMed}ms)';
+        _set(performance
+            ? 'افت سرعت تأیید شد؛ تعویض به بهترین جایگزین...'
+            : 'تعویض به سرور با پینگ کمتر (${newMed}ms)...');
         await _stopCore();
         connected = false;
         if (mounted) setState(() {});
@@ -13239,7 +13375,11 @@ ListTile( // KINGEXTRAS row
           }
         }
       } finally {
-        lastSwitch = DateTime.now();
+        if (performance) {
+          lastPerformanceSwitch = DateTime.now();
+        } else {
+          lastSwitch = DateTime.now();
+        }
         _unlockLater();
       }
     });
@@ -14363,7 +14503,21 @@ ListTile( // KINGEXTRAS row
                 if (okKey != null) slowStrikes.remove(okKey);
               }
             }
-            } // end global-only throughput measurement
+            } else {
+              // Net Melli throughput is measured only against domestic endpoints.
+              // A missing payload is unknown evidence, never a fabricated zero-speed failure.
+              final sp = await _measureModeThroughput(
+                win: const Duration(seconds: 2),
+                total: const Duration(seconds: 7),
+              );
+              if (!connected || busy || switching) return;
+              if (sp != null && current != null) {
+                current!
+                  ..speed = sp
+                  ..remember(sp)
+                  ..speedAt = DateTime.now();
+              }
+            } // end mode-specific throughput measurement
             // CRITICAL FIX: global-only download failures are not national outages.
             if (!nationalMode && noData >= 3) {
               noData = 0;
@@ -15207,11 +15361,6 @@ ListTile( // KINGEXTRAS row
   // candidates in the wanted order (the saved-speed order of _pickList);
   // servers measured in the last 2 minutes are not measured again.
   Future<void> _speedTest(int n, {List<Server>? from}) async {
-    // NONATSPEED: نت ملی تست سرعت نمی‌زند؛ سایر مسیرها می‌زنند
-    if (nationalMode) {
-      _set('تست سرعت در نت ملی خاموش است');
-      return;
-    }
     final base = from ??
         _usable().where((s) => !identical(s, current) ).toList();
     final list = base.take(n).toList();
@@ -15237,10 +15386,10 @@ ListTile( // KINGEXTRAS row
         }
       }
       if (ok) {
-        sp = await measure(
-                win: const Duration(milliseconds: 1500),
-                total: const Duration(seconds: 7),
-                direct: tunnel) ??
+        sp = await _measureModeThroughput(
+              win: const Duration(milliseconds: 1500),
+              total: const Duration(seconds: 7),
+            ) ??
             0;
       }
       s.speed = sp;
