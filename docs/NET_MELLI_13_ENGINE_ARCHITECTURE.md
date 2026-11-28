@@ -204,3 +204,6 @@ states partial/deferred until the implementation and tests exist.
 - Domestic and global target groups remain separately tagged in the job plan so future route-corroboration work cannot accidentally collapse them into one undifferentiated list.
 - Every query remains cancellable and uses the existing strict DNS wire-response validation. UDP DNS answers are resolver evidence only; they do not establish route classification or working VPN tunnel traffic.
 - The inventory remains bounded by the active adaptive worker count and scanner slice. A deadline or network-generation change retains the incomplete DNS checkpoint for a later slice.
+
+- UDP DNS inventory now persists a contiguous completed-job cursor and a SHA-256 fingerprint of the normalized resolver/domain/query-type inventory. Parallel workers may finish out of order, but the cursor advances only across a contiguous prefix of completed (non-cancelled) probes; a changed resolver inventory resets the cursor instead of skipping or replaying mismatched jobs.
+- Per-slice UDP counters are restored and accumulated across resumptions, with domestic/global target responses retained separately for diagnostics. These counts remain DNS resolver evidence only.
