@@ -9097,6 +9097,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         true,
         profile: NationalNetworkIntelligence.keyOfServer(server),
         latencyMs: server.ping,
+        runToken: validationRunToken,
       );
       if (server.cdn && !server.reality) {
         KingNatSubsystemEngine.recordCdnValidation(
