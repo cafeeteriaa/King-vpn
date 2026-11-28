@@ -2,6 +2,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:king_vpn/main.dart';
 
 void main() {
+  test('canonical KING VPN catalog contains 15 engines and HyperConnect is not #16', () {
+    expect(KingVpnEngineCatalog.engineCount, 15);
+    expect(KingVpnEngineCatalog.engineIds, hasLength(15));
+    expect(KingVpnEngineCatalog.engineIds[13], 'adaptive_performance');
+    expect(KingVpnEngineCatalog.engineIds[14], 'zero_leak_security');
+    expect(KingVpnEngineCatalog.hyperConnectKind, 'cross_cutting_capability');
+  });
+
   group('KING Adaptive Performance Engine (#14)', () {
     Server measured(String key, double speed, int ping, DateTime now) {
       final server = Server('vless://$key', key, '$key.example', 443)
