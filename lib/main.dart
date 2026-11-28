@@ -13101,6 +13101,7 @@ ListTile( // KINGEXTRAS row
     final eligible = _usable()
         .where((c) =>
             !identical(c, current) &&
+            c.key != current?.key &&
             !c.personal &&
             c.miss == 0 &&
             c.ping != null &&
