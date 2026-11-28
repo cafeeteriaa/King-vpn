@@ -3850,10 +3850,15 @@ bool _privateIp(InternetAddress address) {
     if (bytes[2] == 0x0d && bytes[3] == 0xb8) return true;
     if (bytes[2] == 0x00 && bytes[3] <= 0x01) return true;
   }
-  if (bytes[0] == 0x3f && (bytes[1] & 0xf0) == 0xf0) return true;
+  if (bytes[0] == 0x3f && bytes[1] == 0xff &&
+      (bytes[2] & 0xf0) == 0x00) return true;
   if (bytes[0] == 0x20 && bytes[1] == 0x02) return true;
   if (bytes[0] == 0x00 && bytes[1] == 0x64 && bytes[2] == 0xff &&
-      bytes[3] == 0x9b) return true;
+      bytes[3] == 0x9b) return true; // 64:ff9b::/96
+  if (bytes[0] == 0x00 && bytes[1] == 0x64 && bytes[2] == 0xff &&
+      bytes[3] == 0x9b && bytes[4] == 0x00 && bytes[5] == 0x01) {
+    return true; // 64:ff9b:1::/48 local-use NAT64
+  }
   if (bytes[0] == 0x01 && bytes.sublist(1, 8).every((value) => value == 0)) {
     return true; // discard-only 100::/64
   }
