@@ -942,7 +942,7 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
     private static final class KingZeroLeakSecurityEngine {
         private KingZeroLeakSecurityEngine() {}
 
-        static void configureFullTunnel(Builder builder) {
+        static void configureFullTunnel(VpnService.Builder builder) {
             boolean ipv4DefaultRoute = false;
             boolean ipv6DefaultRoute = false;
             builder.addRoute("0.0.0.0", 0);
