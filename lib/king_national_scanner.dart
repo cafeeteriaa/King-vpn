@@ -959,19 +959,21 @@ class KingNationalScannerEngine {
       'www.github.com',
     ];
     const queryTypes = <int>[1, 28];
-    final jobs = <({String resolver, String domain, int type, String route})>[
+    final jobs = <({String resolver, String domain, int type, String targetGroup})>[
       for (final resolver in resolvers)
         for (final domain in domesticDomains)
           for (final type in queryTypes)
-            (resolver: resolver, domain: domain, type: type, route: 'domestic'),
+            (resolver: resolver, domain: domain, type: type, targetGroup: 'domestic'),
       for (final resolver in resolvers)
         for (final domain in globalDomains)
           for (final type in queryTypes)
-            (resolver: resolver, domain: domain, type: type, route: 'global'),
+            (resolver: resolver, domain: domain, type: type, targetGroup: 'global'),
     ];
     var next = 0;
     var probes = 0;
     var responses = 0;
+    var domesticProbes = 0, domesticResponses = 0;
+    var globalProbes = 0, globalResponses = 0;
     final workerCount = min(
       jobs.length,
       max(1, concurrency ?? natAdaptiveWorkers()),
@@ -981,6 +983,11 @@ class KingNationalScannerEngine {
         if (next >= jobs.length) return;
         final job = jobs[next++];
         probes++;
+        if (job.targetGroup == 'domestic') {
+          domesticProbes++;
+        } else {
+          globalProbes++;
+        }
         final result = await NatDnsWireProbe.probe(
           job.resolver,
           job.domain,
@@ -988,7 +995,14 @@ class KingNationalScannerEngine {
           timeout: const Duration(milliseconds: 1800),
           cancelled: cancelled,
         );
-        if (result.ok) responses++;
+        if (result.ok) {
+          responses++;
+          if (job.targetGroup == 'domestic') {
+            domesticResponses++;
+          } else {
+            globalResponses++;
+          }
+        }
       }
     }
     await Future.wait(List<Future<void>>.generate(workerCount, (_) => worker()));
@@ -997,6 +1011,10 @@ class KingNationalScannerEngine {
       'responses': responses,
       'expected': jobs.length,
       'resolvers': resolvers.length,
+      'domesticProbes': domesticProbes,
+      'domesticResponses': domesticResponses,
+      'globalProbes': globalProbes,
+      'globalResponses': globalResponses,
     };
   }
 
@@ -1190,6 +1208,7 @@ class KingNationalScannerEngine {
     var domainHits = 0, ipHits = 0, sniHits = 0, alpnHits = 0;
     var configsValidated = 0, dnsCount = 0;
     var udpProbes = 0, udpResponses = 0, udpExpected = 0;
+    var udpDomesticResponses = 0, udpGlobalResponses = 0;
     var cdnCandidateAttempts = 0;
     var networkEvidence = PilotNetworkProbe.current;
     var ipv6Evidence = PilotIpv6Probe.current;
@@ -1227,6 +1246,8 @@ class KingNationalScannerEngine {
             'udpProbes': udpProbes,
             'udpResponses': udpResponses,
             'udpExpected': udpExpected,
+            'udpDomesticResponses': udpDomesticResponses,
+            'udpGlobalResponses': udpGlobalResponses,
             'cdnCandidates': cdnCandidateAttempts,
           },
         );
@@ -1490,6 +1511,8 @@ class KingNationalScannerEngine {
                 udpProbes = udpEvidence['probes'] ?? 0;
                 udpResponses = udpEvidence['responses'] ?? 0;
                 udpExpected = udpEvidence['expected'] ?? 0;
+                udpDomesticResponses = udpEvidence['domesticResponses'] ?? 0;
+                udpGlobalResponses = udpEvidence['globalResponses'] ?? 0;
                 final preferences = await SharedPreferences.getInstance();
                 await preferences.flush();
                 if (dnsClock.elapsed >= const Duration(seconds: 60)) {
@@ -2456,7 +2479,9 @@ class KingNatSubsystemEngine {
 
   // Adapter-level evidence counters. Planning/config parsing never increments these.
   static final Map<String, int> _adapterEvidence = <String, int>{
-    'udpProbes': 0, 'udpResponses': 0, 'cdnCandidates': 0,
+    'udpProbes': 0, 'udpResponses': 0,
+    'udpDomesticResponses': 0, 'udpGlobalResponses': 0,
+    'cdnCandidates': 0,
     'cdnHandshakes': 0, 'cdnTunnelPasses': 0, 'transformAttempts': 0,
     'transformTunnelPasses': 0, 'compatibilityEvaluations': 0,
     'compatibilityAccepted': 0, 'repairEvaluations': 0,
@@ -2479,6 +2504,8 @@ class KingNatSubsystemEngine {
   static void recordUdpDiscovery({
     required int probes, required int responses, required bool rangeComplete,
     required bool fullInventoryComplete,
+    int domesticResponses = 0,
+    int globalResponses = 0,
     int? runToken,
   }) {
     if (!_acceptRunToken(runToken)) return;
@@ -2488,6 +2515,8 @@ class KingNatSubsystemEngine {
     // every slice; replace the run snapshot instead of adding it repeatedly.
     _adapterEvidence['udpProbes'] = safeProbes;
     _adapterEvidence['udpResponses'] = safeResponses;
+    _adapterEvidence['udpDomesticResponses'] = _nonNegative(domesticResponses);
+    _adapterEvidence['udpGlobalResponses'] = _nonNegative(globalResponses);
     final valid = safeProbes > 0 && safeResponses > 0;
     final engine = _get('scanner');
     engine.record(
