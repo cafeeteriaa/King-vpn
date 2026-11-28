@@ -48,8 +48,8 @@ part 'iran_ai_extras.dart';
 part 'npv_am_extras.dart';
 part 'nat_ultra.dart';
 part 'king_national_scanner.dart'; // KNS: unified national scanner/strategy registry
-part 'king_adaptive_engines.dart';
-part 'king_universal_engine.dart'; // single lifecycle and policy facade for all connection capabilities // KING #14/#15 + HyperConnect performance/security policy
+part 'king_capabilities.dart';
+part 'king_universal_engine.dart'; // single lifecycle and policy facade for all connection capabilities // KING Universal Engine capabilities + HyperConnect policy
 part 'king_scan_memory.dart'; // KSM: durable append-only scanner checkpoints and recovery
 part 'net_diag.dart';
 part 'extras_plus.dart';
@@ -7880,11 +7880,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     final useMatrix = nationalMode || scannerMode;
     final fullMatrix = _resFull || scannerMode;
     final multi = useMatrix;
-    if (useMatrix) await KingNationalScannerEngine.load();
+    if (useMatrix) await KingNationalScannerCapability.load();
     final order = useMatrix
-        ? <int>[0, ...KingNationalScannerEngine.planVariants(s, full: fullMatrix).where((v) => v != 0)]
+        ? <int>[0, ...KingNationalScannerCapability.planVariants(s, full: fullMatrix).where((v) => v != 0)]
         : const [0]; // KNS: shared registry + learned compatibility; original config first
-    KingNatSubsystemEngine.recordConfigPlan(order.length);
+    KingNatCapabilityOrchestrator.recordConfigPlan(order.length);
     // NATBUDGET: one server may only use a limited time per pass; the rest of
     // its variants continue in the next pass (natCursorAdvance)
     final budget = multi ? natBudget(full: fullMatrix) : null;
@@ -8350,7 +8350,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     }
     // Any later scanner generation invalidates this connection attempt's
     // strategy evidence; do not let a delayed ping teach the next network run.
-    final connectionEvidenceRunToken = KingNatSubsystemEngine.runToken;
+    final connectionEvidenceRunToken = KingNatCapabilityOrchestrator.runToken;
     final po = proxyOnly || proxyMode;
     // FIX: بعد از توقف هسته قبلی، کمی صبر کن تا پورت آزاد شود (رفع XRAY-ERR)
     // PERSQUICK: سرور شخصی منتظر طولانی نمی‌ماند
@@ -8624,7 +8624,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           await _stopCore();
           return false;
         }
-        if ((nationalMode || scannerMode) && nv >= 0) natVariantResult(nv, pp != null, profile: KingNationalScannerEngine.profileKey(s), latencyMs: pp, runToken: connectionEvidenceRunToken);
+        if ((nationalMode || scannerMode) && nv >= 0) natVariantResult(nv, pp != null, profile: KingNationalScannerCapability.profileKey(s), latencyMs: pp, runToken: connectionEvidenceRunToken);
         if (pp != null) {
           trafficFailure = false;
           break;
@@ -8655,7 +8655,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           await _stopCore();
           return false;
         }
-        if ((nationalMode || scannerMode) && nv >= 0) natVariantResult(nv, earlyPing != null, profile: KingNationalScannerEngine.profileKey(s), latencyMs: earlyPing, runToken: connectionEvidenceRunToken);
+        if ((nationalMode || scannerMode) && nv >= 0) natVariantResult(nv, earlyPing != null, profile: KingNationalScannerCapability.profileKey(s), latencyMs: earlyPing, runToken: connectionEvidenceRunToken);
         if (earlyPing != null) {
           trafficFailure = false;
           break; // this config variant has real outbound traffic
@@ -8889,7 +8889,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   // server that almost works is not discarded after one failed traffic check.
   Future<bool> _natLadder(Server s,
       {Future<bool> Function()? socialGate, int? maxTries}) async {
-    final repairRunToken = KingNatSubsystemEngine.runToken;
+    final repairRunToken = KingNatCapabilityOrchestrator.runToken;
     // NATONLYLADDER: نردبان حالت‌ها فقط در نت ملی اجرا می‌شود
     if (!nationalMode) return false;
     if (abort || !wantVpn) return false; // FIXLADDERABORT: قبل از هر کار سنگین
@@ -8943,7 +8943,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                     total: Duration(seconds: nationalMode ? 12 : 9),
                     direct: true, networkAware: true) != null;
         if (!accepted) {
-          KingNatSubsystemEngine.recordRepairEvaluation(
+          KingNatCapabilityOrchestrator.recordRepairEvaluation(
             strategyId: 'nat_ladder_variant_$v',
             evaluated: true,
             changed: true,
@@ -8978,7 +8978,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         natWinCount[v] = (natWinCount[v] ?? 0) + 1;
         // This is only the ladder's preliminary acceptance gate; it is
         // not stable repair proof and must not register a validated attempt.
-        KingNatSubsystemEngine.recordRepairEvaluation(
+        KingNatCapabilityOrchestrator.recordRepairEvaluation(
           strategyId: 'nat_ladder_variant_$v',
           evaluated: true,
           changed: true,
@@ -9048,7 +9048,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   // FIX #12: national mode tests domestic destinations (international traffic is cut there);
   // global mode tests only international ones, so a domestic site cannot pass a dead tunnel.
   Future<bool> _tunnelTrafficOk() async {
-    final validationRunToken = KingNatSubsystemEngine.runToken;
+    final validationRunToken = KingNatCapabilityOrchestrator.runToken;
     // Proxy mode has no Android TUN, but its local Xray inbound is still a
     // real data path. _siteOpens(viaCore: true) routes through that inbound;
     // never report success merely because proxy mode is selected.
@@ -9061,7 +9061,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       final ok = await _siteOpens(u, viaCore: true)
           .timeout(const Duration(seconds: 8), onTimeout: () => false);
       if (ok) {
-        final accepted = KingNatSubsystemEngine.recordTrafficValidation(
+        final accepted = KingNatCapabilityOrchestrator.recordTrafficValidation(
           true,
           mode: nationalMode ? 'national' : 'global',
           destinations: 1,
@@ -9070,7 +9070,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         return accepted;
       }
     }
-    KingNatSubsystemEngine.recordTrafficValidation(
+    KingNatCapabilityOrchestrator.recordTrafficValidation(
       false,
       mode: nationalMode ? 'national' : 'global',
       destinations: urls.length,
@@ -9082,7 +9082,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   // Stable history requires a fresh multi-destination check through the active core.
   // This also covers proxy mode: the core's local proxy is the measured data path.
   Future<bool> _stableTunnelTrafficOk(Server server) async {
-    final validationRunToken = KingNatSubsystemEngine.runToken;
+    final validationRunToken = KingNatCapabilityOrchestrator.runToken;
     if (!connected || !identical(current, server)) return false;
     final urls = nationalMode ? _tunnelTestUrlsNational : _tunnelTestUrlsGlobal;
     if (urls.length < 2) return false;
@@ -9102,7 +9102,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     final passed = results.where((ok) => ok).length;
     final stable = connected &&
         identical(current, server) &&
-        validationRunToken == KingNatSubsystemEngine.runToken &&
+        validationRunToken == KingNatCapabilityOrchestrator.runToken &&
         passed >= 2;
     final validatedVariant = natVarFor(server);
 
@@ -9113,7 +9113,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     }
 
     if (stable) {
-      final improved = KingNationalScannerEngine.recordVariantOutcome(
+      final improved = KingNationalScannerCapability.recordVariantOutcome(
         validatedVariant,
         true,
         profile: NationalNetworkIntelligence.keyOfServer(server),
@@ -9121,7 +9121,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         runToken: validationRunToken,
       );
       if (validatedVariant != 0) {
-        KingNatSubsystemEngine.recordRepairEvaluation(
+        KingNatCapabilityOrchestrator.recordRepairEvaluation(
           strategyId: 'stable_tunnel_variant_$validatedVariant',
           evaluated: true,
           changed: true,
@@ -9132,7 +9132,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       }
     }
 
-    final validationAccepted = KingNatSubsystemEngine.recordTrafficValidation(
+    final validationAccepted = KingNatCapabilityOrchestrator.recordTrafficValidation(
       stable,
       mode: nationalMode ? 'national' : 'global',
       destinations: passed,
@@ -9140,7 +9140,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       runToken: validationRunToken,
     );
     if (stable && validationAccepted && server.cdn && !server.reality) {
-      KingNatSubsystemEngine.recordCdnValidation(
+      KingNatCapabilityOrchestrator.recordCdnValidation(
         candidates: 1,
         successfulHandshakes: 1,
         tunnelPasses: 1,
@@ -9175,7 +9175,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     if (nationalMode || scannerMode) {
       unawaited(Future<void>(() async {
         try {
-          await KingNationalScannerEngine.load();
+          await KingNationalScannerCapability.load();
         } catch (e, st) {
           logError(e, st);
         }
@@ -9931,7 +9931,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   Future<void> _refreshFreshResourceSnapshotIfDue() async {
     // Do not race live connection/scanner work or probe through a VPN tunnel.
     if (!mounted || offlineOnly || connected || busy || searching || switching ||
-        upBusy || localPilotOn || warm != null || KingNationalScannerEngine.isScanning ||
+        upBusy || localPilotOn || warm != null || KingNationalScannerCapability.isScanning ||
         _freshResourceRefreshBusy) return;
     final retryAfter = _freshResourceRefreshRetryAfter;
     if (retryAfter != null && DateTime.now().isBefore(retryAfter)) return;
@@ -10584,7 +10584,7 @@ ListTile( // KINGEXTRAS row
     await natDetectOperator(); // NATULTRA: per-operator learning
     final networkFingerprint = await NatNetworkDiagnosis.identityFingerprint()
         .timeout(const Duration(seconds: 2), onTimeout: () => '');
-    KingNatSubsystemEngine.recordNetworkIdentity(
+    KingNatCapabilityOrchestrator.recordNetworkIdentity(
       fingerprintHash: networkFingerprint,
       operatorIdentity: natOpKey,
     );

@@ -136,7 +136,7 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertIn('latencyMs: measuredLatencyMs > 0 ? measuredLatencyMs : null', stable)
         self.assertIn('tunnelImproved: improved', stable)
         self.assertIn('if (validatedVariant != 0)', stable)
-        self.assertIn('validationRunToken == KingNatSubsystemEngine.runToken', stable)
+        self.assertIn('validationRunToken == KingNatCapabilityOrchestrator.runToken', stable)
         self.assertIn('runToken: validationRunToken', stable)
         outcome_start = scanner.index('static bool recordVariantOutcome(')
         outcome_end = scanner.index('static void _rebuildLearningTotals(', outcome_start)
@@ -1551,8 +1551,8 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         end = service.index('/** جدید: wires libv2ray exactly once', start)
         establish = service[start:end]
         self.assertIn('b.addAddress("fd00:1:fd00:1:fd00:1:fd00:1", 126);', establish)
-        self.assertIn('KingZeroLeakSecurityEngine.configureFullTunnel(b);', establish)
-        guard_start = service.index('private static final class KingZeroLeakSecurityEngine')
+        self.assertIn('KingZeroLeakSecurityCapability.configureFullTunnel(b);', establish)
+        guard_start = service.index('private static final class KingZeroLeakSecurityCapability')
         guard_end = service.index('private ParcelFileDescriptor establish(V2rayConfig cfg)', guard_start)
         route_guard = service[guard_start:guard_end]
         self.assertIn('builder.addRoute("::", 0);', route_guard)
@@ -2052,7 +2052,7 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         method = source[start:end]
         self.assertIn('offlineOnly || connected || busy || searching || switching', method)
         self.assertIn('localPilotOn', method)
-        self.assertIn('KingNationalScannerEngine.isScanning', method)
+        self.assertIn('KingNationalScannerCapability.isScanning', method)
         self.assertIn('king_national_scanner.lock', method)
         self.assertIn('scannerLease.create(exclusive: true)', method)
         self.assertIn('ownsScannerLease', method)
@@ -3092,7 +3092,7 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         nat = (ROOT / 'lib' / 'nat_ultra.dart').read_text(encoding='utf-8')
         self.assertNotIn('natMaxVariants', main)
         self.assertNotIn('natMaxVariants', nat)
-        self.assertIn('KingNationalScannerEngine.planVariants(s, full: fullMatrix).where((v) => v != 0)', main)
+        self.assertIn('KingNationalScannerCapability.planVariants(s, full: fullMatrix).where((v) => v != 0)', main)
 
     def test_nat_learning_maps_and_variant_cursors_are_not_retention_capped(self):
         source = (ROOT / 'lib' / 'nat_ultra.dart').read_text(encoding='utf-8')
@@ -3292,14 +3292,14 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertIn('final unsupportedReason = coreUnsupportedReason(server.link);', config)
         self.assertIn('variants = planVariants(server, full: true);', config)
         self.assertIn('if (variants.isNotEmpty) compatibilityAccepted++;', config)
-        self.assertIn('KingNatSubsystemEngine.recordCompatibilityEvaluation(', config)
+        self.assertIn('KingNatCapabilityOrchestrator.recordCompatibilityEvaluation(', config)
         self.assertIn('evaluated: compatibilityEvaluated,', config)
         self.assertIn('accepted: compatibilityAccepted,', config)
         self.assertIn('compatibilityEvaluated == seeds.length', config)
         self.assertLess(config.index('recordCompatibilityEvaluation('),
                         config.index("await completePhase('config')"))
 
-        self.assertEqual(config.count('KingNatSubsystemEngine.recordConfigPlan(variants.length, runToken: scanRunToken);'), 1)
+        self.assertEqual(config.count('KingNatCapabilityOrchestrator.recordConfigPlan(variants.length, runToken: scanRunToken);'), 1)
 
     def test_smart_pilot_uses_expanded_independent_route_probe_quorum(self):
         national = (ROOT / 'lib' / 'national_engine.dart').read_text(encoding='utf-8')
@@ -3349,7 +3349,7 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         start = source.index('static Future<KingNatScanReport> runPreflight(')
         end = source.index('static Future<KingNatScanReport> _runPreflight(', start)
         wrapper = source[start:end]
-        self.assertIn('_scanFlightRunToken == KingNatSubsystemEngine.runToken', wrapper)
+        self.assertIn('_scanFlightRunToken == KingNatCapabilityOrchestrator.runToken', wrapper)
         self.assertIn('await active;', wrapper)
         self.assertIn('if (identical(_scanFlight, active)) {', wrapper)
         self.assertIn('_scanFlightRunToken = null;', wrapper)

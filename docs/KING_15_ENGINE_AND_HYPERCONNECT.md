@@ -3,11 +3,11 @@
 This document defines one top-level KING VPN engine. The previous 15 numbered
 entries are retained as internal capabilities; they do not own independent
 connection lifecycles, schedulers, or Android TUN sessions. Net Melli discovery
-capabilities remain implemented by `KingNationalScannerEngine` and its adapters.
+capabilities remain implemented by `KingNationalScannerCapability` and its adapters.
 
 ## Capability — KING Adaptive Performance
 
-File: `lib/king_adaptive_engines.dart`
+File: `lib/king_capabilities.dart`
 
 Responsibilities:
 - Rank servers using recent measured throughput, median speed, ping and evidence age.
@@ -32,7 +32,7 @@ the result is lower-confidence than the Global fixed-object measurement.
 
 ## Capability — KING Zero-Leak Security
 
-Files: `lib/king_adaptive_engines.dart`,
+Files: `lib/king_capabilities.dart`,
 `android_src/KingVpnService.java`, `patch_plugin.py`
 
 Responsibilities:
