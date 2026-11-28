@@ -423,38 +423,71 @@ class KingHttpSourceFetcher {
   final HttpClient _client;
   final Duration timeout;
 
+  static const int _maxRedirects = 5;
+
+  /// Resolves and validates a redirect before any request is sent to its target.
+  /// Relative HTTPS redirects are supported; downgrade, credentials and
+  /// fragments are rejected.
+  static Uri resolveHttpsRedirect(Uri current, String location) {
+    final reference = Uri.tryParse(location.trim());
+    if (reference == null || location.trim().isEmpty) {
+      throw const FormatException('Source redirect has an invalid Location');
+    }
+    final target = current.resolveUri(reference);
+    if (target.scheme.toLowerCase() != 'https' ||
+        target.host.isEmpty ||
+        target.userInfo.isNotEmpty ||
+        target.hasFragment) {
+      throw const FormatException(
+        'Source redirect must remain HTTPS without credentials or fragments',
+      );
+    }
+    return target;
+  }
+
   Future<String> fetch(String sourceUrl) async {
-    final uri = Uri.parse(sourceUrl);
-    if (uri.scheme.toLowerCase() != 'https' || uri.host.isEmpty ||
-        uri.userInfo.isNotEmpty || uri.hasFragment) {
+    final initial = Uri.tryParse(sourceUrl);
+    if (initial == null || initial.scheme.toLowerCase() != 'https' ||
+        initial.host.isEmpty || initial.userInfo.isNotEmpty ||
+        initial.hasFragment) {
       throw const FormatException(
         'Only absolute HTTPS source URLs without credentials or fragments are accepted',
       );
     }
-    final request = await _client.getUrl(uri).timeout(timeout);
-    request.headers.set(HttpHeaders.acceptHeader, 'text/plain, application/json, */*');
-    request.headers.set(HttpHeaders.userAgentHeader, 'KING-VPN-SourceSync/1.0');
-    final response = await request.close().timeout(timeout);
-    // HttpClient follows redirects by default. A trusted HTTPS feed must never
-    // be silently downgraded to cleartext during that redirect chain.
-    for (final redirect in response.redirects) {
-      final target = redirect.location.hasScheme
-          ? redirect.location
-          : uri.resolveUri(redirect.location);
-      if (target.scheme.toLowerCase() != 'https' ||
-          target.host.isEmpty ||
-          target.userInfo.isNotEmpty) {
+
+    var current = initial;
+    for (var hop = 0; hop <= _maxRedirects; hop++) {
+      // Redirects are disabled at the request layer. Checking response.redirects
+      // after automatic following is too late to prevent an HTTPS downgrade.
+      final request = await _client.getUrl(current).timeout(timeout);
+      request.followRedirects = false;
+      request.headers.set(
+        HttpHeaders.acceptHeader, 'text/plain, application/json, */*',
+      );
+      request.headers.set(
+        HttpHeaders.userAgentHeader, 'KING-VPN-SourceSync/1.0',
+      );
+      final response = await request.close().timeout(timeout);
+      final status = response.statusCode;
+      if (status >= 300 && status < 400) {
+        final location = response.headers.value(HttpHeaders.locationHeader);
         await response.drain<void>();
-        throw const FormatException(
-          'Source redirect must remain an absolute HTTPS URL without credentials',
-        );
+        if (location == null || location.trim().isEmpty) {
+          throw HttpException('Source redirect omitted Location', uri: current);
+        }
+        if (hop == _maxRedirects) {
+          throw HttpException('Source exceeded the redirect limit', uri: current);
+        }
+        current = resolveHttpsRedirect(current, location);
+        continue;
       }
+      if (status < 200 || status >= 300) {
+        await response.drain<void>();
+        throw HttpException('Source returned HTTP $status', uri: current);
+      }
+      return response.transform(utf8.decoder).join().timeout(timeout);
     }
-    if (response.statusCode < 200 || response.statusCode >= 300) {
-      await response.drain<void>();
-      throw HttpException('Source returned HTTP ${response.statusCode}', uri: uri);
-    }
-    return response.transform(utf8.decoder).join().timeout(timeout);
+    throw StateError('Unreachable source redirect state');
   }
 
   void close({bool force = false}) => _client.close(force: force);
