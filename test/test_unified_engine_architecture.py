@@ -57,6 +57,11 @@ class KingUnifiedEngineArchitectureTests(unittest.TestCase):
         self.assertIn("KingUniversalEngine.isCurrent(universalRun)", main)
 
     def test_protocol_adapters_do_not_create_independent_lifecycle_owners(self):
+        engine = (ROOT / "lib" / "king_universal_engine.dart").read_text(encoding="utf-8")
+        self.assertIn("connectProtocolAdapters", engine)
+        self.assertIn("verifyTraffic", engine)
+        self.assertIn("disconnectProtocolAdapter", engine)
+        self.assertIn("recoverProtocolAdapterFromTrafficFailure", engine)
         adapters = (ROOT / "lib" / "king_protocol_adapters.dart").read_text(encoding="utf-8")
         self.assertIn("'lifecycleOwner':'king_universal'", adapters)
         self.assertIn("'independentEngineCount':0", adapters)
