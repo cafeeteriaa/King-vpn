@@ -3831,11 +3831,16 @@ const int kDelayConcurrency = 1; // کف تست همزمان
 // NATCONC: نت ملی با سقف امن DELAY_THREADS (Java = 3) تست می‌شود.
 // اگر در نت ملی خطاهای زیاد -1 یا WATCHDOG آمد، این عدد را به 8 یا 4 برگردان.
 int natAdaptiveWorkers() {
+  // All discovery paths share the Universal Engine budget. The old 4..32
+  // worker fan-out exceeded the native core's safe delay capacity on many
+  // phones, causing memory pressure, queued probes and avoidable core drops.
   try {
-    final cores = Platform.numberOfProcessors;
-    return (cores * 2).clamp(4, 32).toInt();
+    return KingUniversalEngine.workerBudget(
+      processors: Platform.numberOfProcessors,
+      memoryClassMb: 192, // conservative fallback until Android reports a real memory class
+    );
   } catch (_) {
-    return 8;
+    return KingUniversalEngine.workerBudget(processors: 1, memoryClassMb: 96);
   }
 }
 const int kNatDelayConcurrency = 3;
@@ -9162,10 +9167,22 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   // they are connected as they are, and the watchdog replaces them only if
   // they really stay dead. The real reason of a failure is shown at the bottom.
   Future<bool> _connectLoop(List<Server> list, {bool trust = false}) async {
-    if (nationalMode || scannerMode) await KingNationalScannerEngine.load(); // KNS: load bounded per-destination strategy memory once
+    // Strategy persistence must never hold the first connection attempt hostage.
+    // Hydrate it opportunistically; the current run can proceed from in-memory
+    // defaults and later runs benefit from the restored learning data.
+    if (nationalMode || scannerMode) {
+      unawaited(Future<void>(() async {
+        try {
+          await KingNationalScannerEngine.load();
+        } catch (e, st) {
+          logError(e, st);
+        }
+      }));
+    }
     var siteSkips = 0; // SITEPRECHECK: servers skipped because no site opened
     var coreDownCount = 0, coreUpCount = 0; // CORE-SYSTEMIC: core up/down per run
-    for (final s in list) {
+    final orderedServers = KingUniversalEngine.rankServers(list);
+    for (final s in orderedServers) {
       if (abort) return false;
       final pin = favs.containsKey(s.key);
       final badCfg = coreUnsupportedReason(s.link);
