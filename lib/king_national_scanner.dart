@@ -928,7 +928,7 @@ class KingNationalScannerEngine {
 
   /// Validates configured DNS resolvers over real UDP datagrams. This is
   /// resolver evidence only; it is never promoted to VPN tunnel evidence.
-  static Future<Map<String, int>> probeUdpDnsInventory({
+  static Future<Map<String, Object?>> probeUdpDnsInventory({
     required bool Function() cancelled,
     int? concurrency,
     int startIndex = 0,
