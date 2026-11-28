@@ -2,15 +2,23 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:king_vpn/main.dart';
 
 void main() {
-  test('canonical KING VPN catalog contains 15 engines and HyperConnect is not #16', () {
-    expect(KingVpnEngineCatalog.engineCount, 15);
-    expect(KingVpnEngineCatalog.engineIds, hasLength(15));
-    expect(KingVpnEngineCatalog.engineIds[13], 'adaptive_performance');
-    expect(KingVpnEngineCatalog.engineIds[14], 'zero_leak_security');
-    expect(KingVpnEngineCatalog.hyperConnectKind, 'cross_cutting_capability');
+  test('KING VPN exposes one engine with the former 15 entries as capabilities', () {
+    expect(KingUniversalEngine.engineCount, 1);
+    expect(KingUniversalEngine.engineIds, ['king_universal']);
+    expect(KingUniversalEngine.capabilityIds, hasLength(15));
+    expect(KingUniversalEngine.capabilityIds, containsAll([
+      'connection_orchestrator', 'network_intelligence', 'discovery',
+      'scanner', 'compatibility', 'real_traffic_validator',
+      'config_intelligence', 'network_identity', 'dpi_traffic_transformation',
+      'capability_orchestrator', 'multi_engine_connector',
+      'ai_repair_optimization', 'resource_health_manager',
+      'adaptive_performance', 'zero_leak_security',
+    ]));
+    expect(KingUniversalEngine.hyperConnectKind, 'shared_capability');
+    expect(KingUniversalEngine.snapshot()['engineCount'], 1);
   });
 
-  group('KING Adaptive Performance Engine (#14)', () {
+  group('KING Adaptive Performance capability', () {
     Server measured(String key, double speed, int ping, DateTime now) {
       final server = Server('vless://$key', key, '$key.example', 443)
         ..speed = speed
@@ -27,8 +35,8 @@ void main() {
       final slow = measured('slow', 1.0, 40, now);
       final fast = measured('fast', 4.0, 90, now);
       expect(
-        KingAdaptivePerformanceEngine.score(fast, now: now),
-        greaterThan(KingAdaptivePerformanceEngine.score(slow, now: now)),
+        KingAdaptivePerformanceCapability.score(fast, now: now),
+        greaterThan(KingAdaptivePerformanceCapability.score(slow, now: now)),
       );
     });
 
@@ -53,14 +61,14 @@ void main() {
     test('requires sustained new samples before calling active speed degraded', () {
       final now = DateTime.now();
       final active = measured('degrade', 5.0, 40, now);
-      expect(KingAdaptivePerformanceEngine.observeActiveSpeed(active, now: now), isFalse);
+      expect(KingAdaptivePerformanceCapability.observeActiveSpeed(active, now: now), isFalse);
       active
         ..speed = 2.0
         ..speedAt = now.add(const Duration(seconds: 1))
         ..remember(2.0)
         ..remember(2.0);
       expect(
-        KingAdaptivePerformanceEngine.observeActiveSpeed(
+        KingAdaptivePerformanceCapability.observeActiveSpeed(
           active,
           now: now.add(const Duration(seconds: 1)),
         ),
@@ -68,7 +76,7 @@ void main() {
       );
       active.speedAt = now.add(const Duration(seconds: 2));
       expect(
-        KingAdaptivePerformanceEngine.observeActiveSpeed(
+        KingAdaptivePerformanceCapability.observeActiveSpeed(
           active,
           now: now.add(const Duration(seconds: 2)),
         ),
@@ -129,7 +137,7 @@ void main() {
       );
       expect(pool, hasLength(1));
       expect(pool.single, same(pingOnly));
-      expect(KingAdaptivePerformanceEngine.hasFreshEvidence(pingOnly, now: now), isFalse);
+      expect(KingAdaptivePerformanceCapability.hasFreshEvidence(pingOnly, now: now), isFalse);
     });
 
     test('excludes the active config by stable key, not object identity', () {
@@ -151,8 +159,8 @@ void main() {
       final previous = measured('previous', 2.0, 60, now);
       final close = measured('close', 1.85, 65, now);
       final slow = measured('slow-replacement', 1.5, 50, now);
-      expect(KingAdaptivePerformanceEngine.shouldKeepAfterSwitch(close, previous), isTrue);
-      expect(KingAdaptivePerformanceEngine.shouldKeepAfterSwitch(slow, previous), isFalse);
+      expect(KingAdaptivePerformanceCapability.shouldKeepAfterSwitch(close, previous), isTrue);
+      expect(KingAdaptivePerformanceCapability.shouldKeepAfterSwitch(slow, previous), isFalse);
     });
 
     test('rejects stale or unmeasured standbys', () {
@@ -160,28 +168,28 @@ void main() {
       final unknown = Server('vless://unknown', 'unknown', 'unknown.example', 443)
         ..ping = 20
         ..checkedAt = now;
-      expect(KingAdaptivePerformanceEngine.hasFreshEvidence(unknown, now: now), isFalse);
+      expect(KingAdaptivePerformanceCapability.hasFreshEvidence(unknown, now: now), isFalse);
     });
   });
 
-  group('KING Zero-Leak Security Engine (#15)', () {
+  group('KING Zero-Leak Security capability', () {
     test('requires both IPv4 and IPv6 default routes', () {
       expect(
-        KingZeroLeakSecurityEngine.routePolicySatisfied(
+        KingZeroLeakSecurityCapability.routePolicySatisfied(
           ipv4DefaultRouteInstalled: true,
           ipv6DefaultRouteInstalled: true,
         ),
         isTrue,
       );
       expect(
-        KingZeroLeakSecurityEngine.routePolicySatisfied(
+        KingZeroLeakSecurityCapability.routePolicySatisfied(
           ipv4DefaultRouteInstalled: true,
           ipv6DefaultRouteInstalled: false,
         ),
         isFalse,
       );
       expect(
-        KingZeroLeakSecurityEngine.routePolicySatisfied(
+        KingZeroLeakSecurityCapability.routePolicySatisfied(
           ipv4DefaultRouteInstalled: false,
           ipv6DefaultRouteInstalled: true,
         ),

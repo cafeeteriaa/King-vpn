@@ -7,6 +7,31 @@ part of 'main.dart';
 class KingUniversalEngine {
   KingUniversalEngine._();
 
+  /// KING VPN exposes one top-level engine. Former numbered engines are
+  /// capabilities scheduled and governed by this single lifecycle.
+  static const String id = 'king_universal';
+  static const int engineCount = 1;
+  static const List<String> engineIds = <String>[id];
+  static const List<String> capabilityIds = <String>[
+    'connection_orchestrator', 'network_intelligence', 'discovery', 'scanner',
+    'compatibility', 'real_traffic_validator', 'config_intelligence',
+    'network_identity', 'dpi_traffic_transformation', 'capability_orchestrator',
+    'multi_engine_connector', 'ai_repair_optimization', 'resource_health_manager',
+    'adaptive_performance', 'zero_leak_security',
+  ];
+  static const String hyperConnectKind = 'shared_capability';
+
+  static Map<String, Object?> snapshot() => <String, Object?>{
+        'engineCount': engineCount,
+        'engineIds': engineIds,
+        'capabilities': capabilityIds,
+        'hyperConnect': <String, Object?>{
+          'kind': hyperConnectKind,
+          'standbyTarget': KingHyperConnect.standbyTarget,
+          'handoverMode': 'single_core_restart_fallback',
+        },
+      };
+
   static int _generation = 0;
   static int? _activeGeneration;
 
@@ -59,7 +84,7 @@ class KingUniversalEngine {
     }
     final result = unique.values.toList(growable: true);
     result.sort((a, b) =>
-        KingAdaptivePerformanceEngine.compare(a, b, now: now));
+        KingAdaptivePerformanceCapability.compare(a, b, now: now));
     if (active != null) {
       result.removeWhere((server) => identity(server) == identity(active));
       result.insert(0, active);
@@ -78,7 +103,7 @@ class KingUniversalEngine {
     required bool ipv4DefaultRouteInstalled,
     required bool ipv6DefaultRouteInstalled,
   }) =>
-      KingZeroLeakSecurityEngine.routePolicySatisfied(
+      KingZeroLeakSecurityCapability.routePolicySatisfied(
         ipv4DefaultRouteInstalled: ipv4DefaultRouteInstalled,
         ipv6DefaultRouteInstalled: ipv6DefaultRouteInstalled,
       );

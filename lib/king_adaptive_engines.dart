@@ -1,49 +1,13 @@
 part of 'main.dart';
 
-/// Canonical numbered KING VPN engine catalog. The original 13 Net Melli
-/// engines remain unchanged; #14 and #15 are cross-cutting VPN engines.
-class KingVpnEngineCatalog {
-  KingVpnEngineCatalog._();
-
-  static const List<String> engineIds = <String>[
-    'connection_orchestrator',
-    'network_intelligence',
-    'discovery',
-    'scanner',
-    'compatibility',
-    'real_traffic_validator',
-    'config_intelligence',
-    'network_identity',
-    'dpi_traffic_transformation',
-    'capability_orchestrator',
-    'multi_engine_connector',
-    'ai_repair_optimization',
-    'resource_health_manager',
-    'adaptive_performance',
-    'zero_leak_security',
-  ];
-
-  static const int engineCount = 15;
-  static const String hyperConnectKind = 'cross_cutting_capability';
-
-  static Map<String, Object?> snapshot() => <String, Object?>{
-        'engineCount': engineCount,
-        'engineIds': engineIds,
-        'hyperConnect': <String, Object?>{
-          'kind': hyperConnectKind,
-          'standbyTarget': KingHyperConnect.standbyTarget,
-          'handoverMode': 'single_core_restart_fallback',
-        },
-      };
-}
-
-/// KING Adaptive Performance Engine (#14).
+/// Adaptive performance is a capability owned by KingUniversalEngine.
+/// KING Adaptive Performance capability.
 ///
 /// Scores only measured server evidence. A server with unknown/stale throughput
 /// is never described as a speed-verified standby. The score is a ranking aid,
 /// not a promise of future bandwidth.
-class KingAdaptivePerformanceEngine {
-  KingAdaptivePerformanceEngine._();
+class KingAdaptivePerformanceCapability {
+  KingAdaptivePerformanceCapability._();
 
   static const Duration speedEvidenceMaxAge = Duration(minutes: 10);
   static const Duration pingEvidenceMaxAge = Duration(minutes: 5);
@@ -194,12 +158,12 @@ class KingHyperConnect {
           : (active.link.trim().isNotEmpty ? active.link.trim() : active.key);
       if ((activeIdentity != null && identity == activeIdentity) ||
           identical(server, active) ||
-          !KingAdaptivePerformanceEngine.hasFreshPingEvidence(server, now: now)) {
+          !KingAdaptivePerformanceCapability.hasFreshPingEvidence(server, now: now)) {
         return false;
       }
       return seen.add(identity);
     }).toList()
-      ..sort((a, b) => KingAdaptivePerformanceEngine.compare(a, b, now: now));
+      ..sort((a, b) => KingAdaptivePerformanceCapability.compare(a, b, now: now));
     return eligible.take(standbyTarget).toList(growable: false);
   }
 
@@ -217,7 +181,7 @@ class KingHyperConnect {
       'standby': standby.map((s) => <String, Object?>{
         'key': s.key,
         'speedMBps': s.medianSpeed ?? s.speed,
-        'speedVerified': KingAdaptivePerformanceEngine.hasFreshEvidence(s),
+        'speedVerified': KingAdaptivePerformanceCapability.hasFreshEvidence(s),
         'pingMs': s.ping,
         'speedAt': s.speedAt?.toIso8601String(),
         'checkedAt': s.checkedAt?.toIso8601String(),
@@ -228,12 +192,12 @@ class KingHyperConnect {
   }
 }
 
-/// KING Zero-Leak Security Engine (#15). The Android implementation applies
+/// KING Zero-Leak Security capability. The Android implementation applies
 /// both default routes atomically during TUN establishment and fails closed if
 /// either route cannot be installed. Android's user-controlled Always-on VPN /
 /// lockdown remains the OS-level kill switch.
-class KingZeroLeakSecurityEngine {
-  KingZeroLeakSecurityEngine._();
+class KingZeroLeakSecurityCapability {
+  KingZeroLeakSecurityCapability._();
 
   static const String id = 'king_zero_leak_security';
   static const bool requiresIpv4DefaultRoute = true;

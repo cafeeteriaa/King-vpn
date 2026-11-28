@@ -13143,7 +13143,7 @@ ListTile( // KINGEXTRAS row
             _spSpeedOk(c) &&
             (row == null || inRowGid(c, row)))
         .toList()
-      ..sort((a, b) => KingAdaptivePerformanceEngine.compare(a, b));
+      ..sort((a, b) => KingAdaptivePerformanceCapability.compare(a, b));
     // The two fresh ping-qualified entries are the configuration reserve; speed evidence ranks them when available.
     // all remaining eligible servers stay behind them as cold fallbacks.
     final ready = KingHyperConnect.standbyPool(eligible, current);
@@ -13183,7 +13183,7 @@ ListTile( // KINGEXTRAS row
       if (at == null || !at.isAfter(t0)) return;
       final sp = t.speed ?? 0;
       if (sp <= 0) return; // no data: _measureCurrent handles it
-      if (KingAdaptivePerformanceEngine.shouldKeepAfterSwitch(t, old)) return;
+      if (KingAdaptivePerformanceCapability.shouldKeepAfterSwitch(t, old)) return;
       dbg('سرعت سرور جدید ${sp.toStringAsFixed(2)} MB/s کمتر از سرور قبلی '
           '(${oldSp.toStringAsFixed(2)} MB/s) بود؛ برگشت به سرور قبلی');
       _spSkip[t.key] = DateTime.now().add(const Duration(minutes: 20));
@@ -13294,10 +13294,10 @@ ListTile( // KINGEXTRAS row
       await _refreshActiveThroughput(cur);
       if (!_spOk(cur)) return;
       final activeSpeedDropped =
-          KingAdaptivePerformanceEngine.observeActiveSpeed(cur);
+          KingAdaptivePerformanceCapability.observeActiveSpeed(cur);
       final rankedStandbys = _spPool();
       final speedCands = rankedStandbys
-          .where((c) => KingAdaptivePerformanceEngine.throughputImprovement(c, cur))
+          .where((c) => KingAdaptivePerformanceCapability.throughputImprovement(c, cur))
           .toList();
       if (activeSpeedDropped && rankedStandbys.isNotEmpty) {
         // Prefer a throughput-proven standby. If none has fresh throughput evidence,
@@ -13316,7 +13316,7 @@ ListTile( // KINGEXTRAS row
           .where((c) =>
               (c.ping! < curMed * _spRatio &&
                   curMed - c.ping! >= _spMinGain) ||
-              KingAdaptivePerformanceEngine.throughputImprovement(c, cur))
+              KingAdaptivePerformanceCapability.throughputImprovement(c, cur))
           .toList();
       if (cands.isEmpty) return;
       final t = cands.first;

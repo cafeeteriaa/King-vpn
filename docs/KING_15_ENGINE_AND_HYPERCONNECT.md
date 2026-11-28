@@ -1,10 +1,11 @@
-# KING VPN — 15-engine architecture and HyperConnect
+# KING VPN — single-engine architecture and HyperConnect
 
-This document extends the existing 13-engine Net Melli subsystem registry. The
-original 13 remain owned by `KingNatSubsystemEngine`; engines 14 and 15 are
-cross-cutting VPN services and are not duplicate Net Melli scanners.
+This document defines one top-level KING VPN engine. The previous 15 numbered
+entries are retained as internal capabilities; they do not own independent
+connection lifecycles, schedulers, or Android TUN sessions. Net Melli discovery
+capabilities remain implemented by `KingNationalScannerEngine` and its adapters.
 
-## Engine 14 — KING Adaptive Performance Engine
+## Capability — KING Adaptive Performance
 
 File: `lib/king_adaptive_engines.dart`
 
@@ -19,7 +20,7 @@ Responsibilities:
 - Recheck the new server after connection and roll back when its measured speed
   is materially worse than the previous server.
 
-The engine uses existing measured `Server.speed`, `speedHist`, `speedAt`,
+This capability uses existing measured `Server.speed`, `speedHist`, `speedAt`,
 `ping` and `checkedAt` evidence. It does not infer throughput from ping,
 DNS, TCP reachability or a TLS handshake. Throughput measurements are sent
 through the active core's local HTTP proxy (`viaCore: true`), not DIRECT, so
@@ -29,7 +30,7 @@ reachable domestic tunnel-test destinations and records their returned-payload
 throughput as an estimate; those pages are not fixed-size benchmark files, so
 the result is lower-confidence than the Global fixed-object measurement.
 
-## Engine 15 — KING Zero-Leak Security Engine
+## Capability — KING Zero-Leak Security
 
 Files: `lib/king_adaptive_engines.dart`,
 `android_src/KingVpnService.java`, `patch_plugin.py`
@@ -43,14 +44,14 @@ Responsibilities:
   the TUN to prevent routing loops.
 - Expose an explicit route-policy predicate for regression tests.
 
-Android Always-on VPN / lockdown is controlled by Android and the user. This
-engine does not claim it can silently enable OS lockdown, nor does route
+Android Always-on VPN / lockdown is controlled by Android and the user. The
+capability does not claim it can silently enable OS lockdown, nor does route
 configuration alone prove that no packet can leak on every device/network.
 Physical leak testing remains required.
 
 ## HyperConnect — continuous fast-server reserve
 
-HyperConnect is a cross-cutting capability, not engine 16.
+HyperConnect is a capability governed by the single KING Universal Engine.
 
 - Connect to the first usable server without waiting for a full speed ranking.
 - Put up to two servers with fresh ping and core-delay preflight evidence
@@ -97,25 +98,23 @@ Until that exists, the implementation explicitly reports
 `single_core_restart_fallback`; it does not disguise a break-before-make
 restart as seamless switching.
 
-## Engine count
+## Engine count and capability ownership
 
-The runtime `KingVpnEngineCatalog` is the canonical numbered catalog:
+`KingUniversalEngine` is the only top-level connection engine (`engineCount = 1`,
+ID `king_universal`). The former 15 numbered entries are capability IDs exposed
+by its snapshot and scheduled through its shared lifecycle. Their useful logic
+remains in capability implementations; none may start a competing connection
+loop, worker pool, or Android TUN owner. Protocol cores such as Xray remain
+pluggable transport adapters, not additional KING orchestration engines.
 
-1–13. Existing Net Melli subsystem engines in
-`docs/NET_MELLI_13_ENGINE_ARCHITECTURE.md`.
-
-14. KING Adaptive Performance Engine.
-
-15. KING Zero-Leak Security Engine.
-
-HyperConnect remains a capability shared across the engines, not an additional
-numbered engine. The Net Melli subsystem registry remains 13 engines; the
-cross-cutting catalog exposes all 15 without duplicating Net Melli states.
+HyperConnect is also a shared capability, not a second engine. The Android
+service continues to own one active core/TUN and currently uses
+break-before-make replacement.
 
 ## Validation status
 
-The Dart regression tests in `test/king_adaptive_engines_test.dart` cover
-performance ranking, stale evidence rejection, two-entry standby selection,
+The Dart regression tests in `test/king_adaptive_engines_test.dart` cover the
+one-engine/fifteen-capability contract, performance ranking, stale evidence rejection, two-entry standby selection,
 sustained speed-degradation detection, and dual-stack route-policy logic.
 
 These tests are added but have not been executed in this editing session.
