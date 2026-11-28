@@ -13345,8 +13345,12 @@ ListTile( // KINGEXTRAS row
     await _runBusy(() async {
       switching = true;
       try {
-        lastWhy = 'پینگ کمتر (${newMed}ms به‌جای ${curMed}ms)';
-        _set('تعویض به سرور با پینگ کمتر (${newMed}ms)...');
+        lastWhy = performance
+            ? 'افت سرعت پایدار؛ انتخاب جایگزین سریع‌تر'
+            : 'پینگ کمتر (${newMed}ms به‌جای ${curMed}ms)';
+        _set(performance
+            ? 'افت سرعت تأیید شد؛ تعویض به بهترین جایگزین...'
+            : 'تعویض به سرور با پینگ کمتر (${newMed}ms)...');
         await _stopCore();
         connected = false;
         if (mounted) setState(() {});
