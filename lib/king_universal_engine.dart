@@ -220,6 +220,7 @@ class KingUniversalEngine {
           'connectingAdapterId': _connectingConnectionAdapter?.id,
           'connectInFlight': _adapterConnectFlight != null,
           'teardownFailed': _adapterTeardownFailed,
+          'teardownFailedAdapterIds': _failedTeardownAdapters.keys.toList(growable: false),
         },
         'hyperConnect': <String, Object?>{
           'kind': hyperConnectKind,
@@ -243,7 +244,25 @@ class KingUniversalEngine {
   static Future<void> _adapterTeardownBarrier = Future<void>.value();
   static Future<KingAutoSwitchResult>? _adapterConnectFlight;
   static int _adapterFlightGeneration = -1;
-  static bool _adapterTeardownFailed = false;
+  static final Map<String, KingConnectionAdapter> _failedTeardownAdapters = {};
+  static bool get _adapterTeardownFailed => _failedTeardownAdapters.isNotEmpty;
+
+  static Future<bool> _teardownProtocolAdapter(KingConnectionAdapter adapter) async {
+    final previous = _adapterTeardownBarrier;
+    final teardown = previous.then<void>(
+      (_) async { await adapter.disconnect(); },
+      onError: (Object _, StackTrace __) async { await adapter.disconnect(); },
+    );
+    _adapterTeardownBarrier = teardown;
+    try {
+      await teardown;
+      _failedTeardownAdapters.remove(adapter.id);
+      return true;
+    } catch (_) {
+      _failedTeardownAdapters[adapter.id] = adapter;
+      return false;
+    }
+  }
 
   /// Scoped capability generations remain owned by this single lifecycle.
   static int beginCapabilityRun(String scope) {
@@ -473,13 +492,7 @@ class KingUniversalEngine {
     int token,
     List<KingConnectionAdapter> adapters,
   ) async {
-    try {
-      await _adapterTeardownBarrier;
-    } catch (error) {
-      _adapterTeardownFailed = true;
-      return KingAutoSwitchResult(connected: false, engine: null,
-        detail: 'teardown failed; failover halted: $error');
-    }
+    try { await _adapterTeardownBarrier; } catch (_) {}
     if (_adapterTeardownFailed) {
       return const KingAutoSwitchResult(connected: false, engine: null,
         detail: 'teardown failed; failover halted');
@@ -494,46 +507,51 @@ class KingUniversalEngine {
       KingEngineConnectResult start;
       try {
         start = await adapter.connect();
-      } catch (error) {
+      } catch (_) {
         _connectingConnectionAdapter = null;
-        try { await adapter.disconnect(); } catch (teardownError) {
-          _adapterTeardownFailed = true;
+        if (!await _teardownProtocolAdapter(adapter)) {
           return KingAutoSwitchResult(connected: false, engine: null,
-            detail: 'teardown failed after connect error: $teardownError');
+            detail: 'teardown failed after connect error for ${adapter.id}');
         }
         continue;
       }
       if (token != _adapterGeneration) {
         _connectingConnectionAdapter = null;
-        if (start.started) { try { await adapter.disconnect(); } catch (_) {} }
+        if (!await _teardownProtocolAdapter(adapter)) {
+          return KingAutoSwitchResult(connected: false, engine: null,
+            detail: 'cancelled; teardown failed for ${adapter.id}');
+        }
         return const KingAutoSwitchResult(connected: false, engine: null, detail: 'cancelled');
       }
       if (!start.started) {
         _connectingConnectionAdapter = null;
-        try { await adapter.disconnect(); } catch (error) {
-          _adapterTeardownFailed = true;
-          return KingAutoSwitchResult(connected: false, engine: null, detail: 'teardown failed: $error');
+        if (!await _teardownProtocolAdapter(adapter)) {
+          return KingAutoSwitchResult(connected: false, engine: null,
+            detail: 'teardown failed for ${adapter.id}');
         }
         continue;
       }
-      var trafficVerified = start.trafficVerified;
-      if (!trafficVerified) {
-        try { trafficVerified = await adapter.verifyTraffic(); } catch (_) { trafficVerified = false; }
+      var verified = start.trafficVerified;
+      if (!verified) {
+        try { verified = await adapter.verifyTraffic(); } catch (_) { verified = false; }
       }
       if (token != _adapterGeneration) {
         _connectingConnectionAdapter = null;
-        try { await adapter.disconnect(); } catch (_) {}
+        if (!await _teardownProtocolAdapter(adapter)) {
+          return KingAutoSwitchResult(connected: false, engine: null,
+            detail: 'cancelled; teardown failed for ${adapter.id}');
+        }
         return const KingAutoSwitchResult(connected: false, engine: null, detail: 'cancelled');
       }
-      if (trafficVerified) {
+      if (verified) {
         _connectingConnectionAdapter = null;
         _activeConnectionAdapter = adapter;
         return KingAutoSwitchResult(connected: true, engine: adapter.id, detail: start.detail);
       }
       _connectingConnectionAdapter = null;
-      try { await adapter.disconnect(); } catch (error) {
-        _adapterTeardownFailed = true;
-        return KingAutoSwitchResult(connected: false, engine: null, detail: 'teardown failed: $error');
+      if (!await _teardownProtocolAdapter(adapter)) {
+        return KingAutoSwitchResult(connected: false, engine: null,
+          detail: 'teardown failed for ${adapter.id}');
       }
     }
     return const KingAutoSwitchResult(connected: false, engine: null,
@@ -544,19 +562,17 @@ class KingUniversalEngine {
     ++_adapterGeneration;
     final active = _activeConnectionAdapter;
     _activeConnectionAdapter = null;
-    if (active != null) {
-      final teardown = active.disconnect();
-      _adapterTeardownBarrier = teardown;
-      try { await teardown; _adapterTeardownFailed = false; }
-      catch (_) { _adapterTeardownFailed = true; rethrow; }
-      return;
+    if (active != null && !await _teardownProtocolAdapter(active)) {
+      throw StateError('Protocol adapter teardown failed for ${active.id}');
     }
-
-    // A pending connect observes the generation change and owns its own
-    // teardown. Await it instead of racing a second disconnect against connect().
     final pending = _adapterConnectFlight;
     if (pending != null) {
       try { await pending; } catch (_) {}
+    }
+    for (final adapter in _failedTeardownAdapters.values.toList(growable: false)) {
+      if (!await _teardownProtocolAdapter(adapter)) {
+        throw StateError('Protocol adapter teardown retry failed for ${adapter.id}');
+      }
     }
   }
 
