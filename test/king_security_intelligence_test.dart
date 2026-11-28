@@ -53,6 +53,16 @@ void main() {
         'id': '00000000-0000-4000-8000-000000000001',
       })));
       expect(Server.parse('vmess://$unsafeEndpoint'), isNull);
+      for (final unsafeHost in <String>['10.0.0.8', '192.168.1.1', '::1', 'fe80::1', 'fd00::1']) {
+        final payload = base64.encode(utf8.encode(jsonEncode(<String, dynamic>{
+          'add': unsafeHost,
+          'port': 443,
+          'id': '00000000-0000-4000-8000-000000000001',
+        })));
+        expect(Server.parse('vmess://$payload'), isNull, reason: 'VMess must reject $unsafeHost');
+      }
+      expect(Server.parse('vless://00000000-0000-4000-8000-000000000001@10.0.0.8:443?security=tls'), isNull);
+      expect(Server.parse('vless://00000000-0000-4000-8000-000000000001@192.0.2.10:443?security=tls'), isNull);
       expect(Server.parse('vless://00000000-0000-4000-8000-000000000001@example.com:443?security=tls'), isNotNull);
       expect(Server.parse('file:///etc/passwd'), isNull);
     });
