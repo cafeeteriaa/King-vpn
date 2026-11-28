@@ -3708,6 +3708,11 @@ class Server {
           l.startsWith('ss://'))) {
         return null;
       }
+      // All server imports cross the bounded trust boundary before protocol decoding.
+      // VMess is base64-encoded JSON rather than a conventional host-bearing URI;
+      // its decoded endpoint is validated by the protocol parser below.
+      final importInspection = KingUntrustedConfigGuard.inspectServerLink(link);
+      if (!importInspection.allowed) return null;
       if (l.startsWith('vmess://')) {
         var b = natB64Normalize(link.substring(8));
         dynamic j; // CLEANERR

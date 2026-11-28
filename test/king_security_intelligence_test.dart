@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:king_vpn/prefs_store.dart';
 import 'package:king_vpn/main.dart';
@@ -16,6 +18,37 @@ void main() {
     test('blocks unsupported schemes and malformed endpoints', () {
       expect(KingUntrustedConfigGuard.inspectUri('file:///etc/passwd').allowed, isFalse);
       expect(KingUntrustedConfigGuard.inspectUri('vless://').allowed, isFalse);
+    });
+
+    test('server-link preflight is parser-scoped and preserves VMess envelope semantics', () {
+      expect(KingUntrustedConfigGuard.inspectServerLink('file:///etc/passwd').allowed, isFalse);
+      expect(KingUntrustedConfigGuard.inspectServerLink('hysteria2://node.example:443').allowed, isFalse);
+      expect(KingUntrustedConfigGuard.inspectServerLink('vmess://').allowed, isFalse);
+      expect(KingUntrustedConfigGuard.inspectServerLink('vmess://YWJjZA').allowed, isTrue);
+      expect(KingUntrustedConfigGuard.inspectServerLink('vless://id@example.com:443').allowed, isTrue);
+      expect(
+        KingUntrustedConfigGuard.inspectServerLink('vless://id@example.com:443\u0001').allowed,
+        isFalse,
+      );
+      expect(
+        KingUntrustedConfigGuard.inspectServerLink('vless://' + ('x' * KingUntrustedConfigGuard.maxLineLength) + '@example.com:443').allowed,
+        isFalse,
+      );
+    });
+
+    test('production parser still validates VMess decoded endpoint and accepts valid VLESS', () {
+      final vmessPayload = base64Url.encode(utf8.encode(jsonEncode(<String, dynamic>{
+        'add': 'vmess.example.com',
+        'port': 443,
+        'id': '00000000-0000-4000-8000-000000000001',
+        'ps': 'vmess-regression',
+        'tls': 'tls',
+        'net': 'tcp',
+      }))).replaceAll('=', '');
+      expect(Server.parse('vmess://$vmessPayload'), isNotNull);
+      expect(Server.parse('vmess://not-valid-base64-!'), isNull);
+      expect(Server.parse('vless://00000000-0000-4000-8000-000000000001@example.com:443?security=tls'), isNotNull);
+      expect(Server.parse('file:///etc/passwd'), isNull);
     });
 
     test('bounds untrusted text size, line length and NUL bytes', () {

@@ -33,6 +33,8 @@ DoH/DoT/DoQ adapters, resolver health and failover, DNS leak policy, split routi
 Evidence-qualified standby configuration pool, safe handover where the core supports it, restart fallback otherwise, post-switch traffic validation, rollback, session-intent preservation, bounded crash recovery, self-healing, safe disconnect and emergency connectivity policy. A standby configuration is not a second warm tunnel.
 
 ### 5. Trust boundaries and adversarial security
+
+The production server-link parser now applies a parser-scoped bounded preflight before protocol decoding. Only VMess, VLESS, Trojan and Shadowsocks links pass this import boundary because those are the four formats currently accepted by the parser. VMess receives bounded envelope/control-character checks before base64/JSON decoding; its decoded endpoint still has to pass the existing host and port validation. Other URI formats remain adapter-gated and are not accidentally advertised as importable. Rejected links are dropped without logging their raw content or credentials.
 Threat modeling; exit-server trust assessment; malicious server detection; trust revocation; untrusted-config sandboxing; parser hardening/fuzzing; import permission firewall; secret redaction; authenticated local IPC; source-poisoning detection; server quarantine; open-proxy abuse prevention; LAN access control; profile isolation; owner/admin/user authorization; signed remote revocation policy; update integrity and Android lockdown coordination.
 
 ### 6. Privacy and user safety

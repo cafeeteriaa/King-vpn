@@ -67,6 +67,51 @@ class KingUntrustedConfigGuard {
     return KingConfigInspection(List.unmodifiable(findings), scheme: scheme, host: uri.host);
   }
 
+  /// Strict preflight for the four server-link formats currently accepted by
+  /// the production parser. VMess carries base64 JSON, so only its bounded
+  /// envelope is checked here; the VMess parser must validate decoded add/port.
+  static KingConfigInspection inspectServerLink(String raw) {
+    if (raw.length > maxLineLength) {
+      return const KingConfigInspection(<KingPolicyFinding>[
+        KingPolicyFinding('config_uri_too_long', KingPolicySeverity.block,
+            'Imported server link exceeds the bounded parser input length.'),
+      ]);
+    }
+    if (raw.contains(RegExp(r'[\x00-\x08\x0B\x0C\x0E-\x1F]'))) {
+      return const KingConfigInspection(<KingPolicyFinding>[
+        KingPolicyFinding('config_control_characters', KingPolicySeverity.block,
+            'Control characters are not permitted in a server link.'),
+      ]);
+    }
+    final value = raw.trim();
+    final separator = value.indexOf('://');
+    if (separator <= 0) {
+      return const KingConfigInspection(<KingPolicyFinding>[
+        KingPolicyFinding('config_uri_invalid', KingPolicySeverity.block,
+            'Server link must include an explicit scheme.'),
+      ]);
+    }
+    final scheme = value.substring(0, separator).toLowerCase();
+    const parserSchemes = <String>{'vmess', 'vless', 'trojan', 'ss'};
+    if (!parserSchemes.contains(scheme)) {
+      return KingConfigInspection(<KingPolicyFinding>[
+        KingPolicyFinding('config_scheme_unsupported', KingPolicySeverity.block,
+            'Scheme "$scheme" is not accepted by the active server parser.'),
+      ], scheme: scheme);
+    }
+    if (scheme == 'vmess') {
+      final payload = value.substring(separator + 3);
+      if (payload.isEmpty || payload.contains(RegExp(r'\s'))) {
+        return const KingConfigInspection(<KingPolicyFinding>[
+          KingPolicyFinding('config_vmess_payload_invalid', KingPolicySeverity.block,
+              'VMess payload must be a non-empty bounded base64 envelope.'),
+        ], scheme: 'vmess');
+      }
+      return const KingConfigInspection(<KingPolicyFinding>[], scheme: 'vmess');
+    }
+    return inspectUri(value);
+  }
+
   /// Bounded text preflight for non-URI formats; protocol-specific parsing is separate.
   static List<KingPolicyFinding> inspectText(String raw) {
     final findings = <KingPolicyFinding>[];
