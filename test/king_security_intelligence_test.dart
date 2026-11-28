@@ -87,6 +87,16 @@ secret-material
     expect(restored.ledger.isTrusted('server-digest', now: now), isTrue);
   });
 
+  test('corrupt persisted trust state is marked unhealthy instead of trusted', () async {
+    SharedPreferences.setMockInitialValues(<String, dynamic>{
+      KingServerTrustRepository.storageKey: '{"version":1,"revoked":"not-a-list"}',
+    });
+    final prefs = await SharedPreferences.getInstance();
+    final repository = await KingServerTrustRepository.load(preferences: prefs);
+    expect(repository.persistenceHealthy, isFalse);
+    expect(repository.ledger.isTrusted('unknown-server'), isTrue);
+  });
+
   test('failure mode risk ranks severity, likelihood and detectability', () {
     const risk = KingFailureModeRisk(
       id: 'ipv6_leak', severity: 5, likelihood: 3, detectability: 4,
