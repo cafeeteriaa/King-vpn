@@ -206,6 +206,7 @@ class KingUniversalEngine {
   static final Map<String, Future<Object?>> _capabilityFlights = <String, Future<Object?>>{};
   static final Map<String, int> _capabilityFlightTokens = <String, int>{};
   static final Map<String, String> _capabilityFlightScopes = <String, String>{};
+  static final Map<String, Type> _capabilityFlightTypes = <String, Type>{};
 
   /// Scoped capability generations remain owned by this single lifecycle.
   static int beginCapabilityRun(String scope) {
@@ -247,14 +248,23 @@ class KingUniversalEngine {
     final active = _capabilityFlights[flightKey];
     final activeToken = _capabilityFlightTokens[flightKey];
     if (active != null) {
-      if (_capabilityFlightScopes[flightKey] == flightScope && activeToken != null && isCapabilityRunCurrent(flightScope, activeToken)) {
+      if (_capabilityFlightScopes[flightKey] == flightScope &&
+          activeToken != null &&
+          isCapabilityRunCurrent(flightScope, activeToken)) {
+        if (_capabilityFlightTypes[flightKey] != T) {
+          throw StateError(
+            'Capability flight "$flightKey" is already active with a different result type.',
+          );
+        }
         return active as Future<T>;
       }
       return _awaitCapabilityFlightAndRestart<T>(flightKey, flightScope, active, run);
     }
 
     final generation = beginCapabilityRun(flightScope);
-    final raw = run(generation);
+    // Future.sync converts a synchronous adapter exception into the same
+    // tracked asynchronous failure path used for ordinary Future errors.
+    final raw = Future<T>.sync(() => run(generation));
     late final Future<T> tracked;
     tracked = _trackCapabilityFlight<T>(
       flightKey, generation, raw, () => tracked,
@@ -262,6 +272,7 @@ class KingUniversalEngine {
     _capabilityFlights[flightKey] = tracked;
     _capabilityFlightTokens[flightKey] = generation;
     _capabilityFlightScopes[flightKey] = flightScope;
+    _capabilityFlightTypes[flightKey] = T;
     return tracked;
   }
 
@@ -279,6 +290,7 @@ class KingUniversalEngine {
         _capabilityFlights.remove(key);
         _capabilityFlightTokens.remove(key);
         _capabilityFlightScopes.remove(key);
+        _capabilityFlightTypes.remove(key);
       }
     }
   }
@@ -298,6 +310,7 @@ class KingUniversalEngine {
       _capabilityFlights.remove(key);
       _capabilityFlightTokens.remove(key);
       _capabilityFlightScopes.remove(key);
+      _capabilityFlightTypes.remove(key);
     }
     return runCapabilityFlight<T>(key: key, scope: scope, run: run);
   }
