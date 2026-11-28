@@ -13170,6 +13170,16 @@ ListTile( // KINGEXTRAS row
   // _measureCurrent). If it is clearly lower than the old server's speed,
   // the old server comes back and the new one is not tried again for a while.
   Future<void> _spCheckSpeed(Server t, Server old) async {
+    // A user disconnect or a newer connection invalidates this rollback attempt.
+    // _spCheckSpeed runs inside _runBusy, so the busy lock protects core ports;
+    // this generation guard protects intent across every awaited stop/probe.
+    final connectionGeneration = _connGen;
+    bool isCurrentAttempt() =>
+        mounted &&
+        wantVpn &&
+        !abort &&
+        _connGen == connectionGeneration &&
+        identical(t, current);
     try {
       final oldSp = old.medianSpeed ?? old.speed ?? 0;
       if (!oldSp.isFinite || oldSp <= 0) return;
@@ -13184,6 +13194,9 @@ ListTile( // KINGEXTRAS row
           break;
         }
       }
+      // Revalidate after the final asynchronous wait; a disconnect may have
+      // happened after the last loop iteration.
+      if (!connected || !isCurrentAttempt()) return;
       final at = t.speedAt;
       if (at == null ||
           !at.isAfter(t0) ||
@@ -13197,8 +13210,16 @@ ListTile( // KINGEXTRAS row
       if (KingAdaptivePerformanceCapability.shouldKeepAfterSwitch(t, old, minimumRatio: nationalMode ? 0.85 : 0.90)) return;
       dbg('سرعت سرور جدید ${sp.toStringAsFixed(2)} MB/s کمتر از سرور قبلی '
           '(${oldSp.toStringAsFixed(2)} MB/s) بود؛ برگشت به سرور قبلی');
+      // Do not turn a user-requested disconnect into an automatic reconnect.
+      if (!isCurrentAttempt() || !connected) return;
       _spSkip[t.key] = DateTime.now().add(const Duration(minutes: 20));
       await _stopCore();
+      // disconnect() can run while _stopCore awaits Android's DISCONNECTED event.
+      // Recheck intent/generation before touching UI state or starting the old core.
+      if (!isCurrentAttempt()) {
+        dbg('SPEEDKEEP-ROLLBACK-CANCELLED: اتصال جدید/درخواست قطع، بازگشت خودکار لغو شد');
+        return;
+      }
       connected = false;
       if (mounted) setState(() {});
       if (await _connectLoop([old])) unawaited(_saveCache().catchError((e) => logError(e)));
