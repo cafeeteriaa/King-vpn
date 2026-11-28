@@ -103,13 +103,25 @@ class KingUnifiedEngine {
     // data-plane evidence, not for ordinary reconnect requests.
     final active = _active;
     if (active != null && !_stoppedByUser) {
+      final generationBeforeProbe = _generation;
       var healthy = false;
       try {
         healthy = await active.verifyTraffic();
       } catch (_) {
         healthy = false;
       }
-      if (healthy && identical(_active, active) && !_stoppedByUser) {
+      // A user disconnect or another lifecycle transition may happen while
+      // the asynchronous probe is pending. Never clear that cancellation
+      // and accidentally start a new VPN session after the user stopped it.
+      if (_stoppedByUser || generationBeforeProbe != _generation) {
+        return const KingAutoSwitchResult(
+          engine: null,
+          connected: false,
+          attempts: [],
+          detail: 'Connection attempt cancelled',
+        );
+      }
+      if (healthy && identical(_active, active)) {
         return KingAutoSwitchResult(
           engine: active.id,
           connected: true,
@@ -117,7 +129,7 @@ class KingUnifiedEngine {
           detail: 'Existing tunnel is healthy; duplicate connect was coalesced',
         );
       }
-      if (identical(_active, active) && !_stoppedByUser) {
+      if (identical(_active, active)) {
         return recoverFromTrafficFailure();
       }
     }
