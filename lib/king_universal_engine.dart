@@ -404,7 +404,8 @@ class KingUniversalEngine {
     final repository = await trustRepository;
     final overrides = alwaysAllowServerKeys.toSet();
     bool allowed(Server server) => overrides.contains(server.key) ||
-      repository.ledger.isTrusted(serverTrustKey(server), now: now);
+      (repository.persistenceHealthy &&
+       repository.ledger.isTrusted(serverTrustKey(server), now: now));
     final eligible = servers.where(allowed).toList();
     final trustedActive = active != null && allowed(active) ? active : null;
     return rankServers(eligible, active: trustedActive, now: now);
