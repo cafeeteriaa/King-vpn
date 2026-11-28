@@ -47,6 +47,31 @@ capability does not claim it can silently enable OS lockdown, nor does route
 configuration alone prove that no packet can leak on every device/network.
 Physical leak testing remains required.
 
+## Protocol fallback — one owner, evidence-gated
+
+The former standalone `KingAutoSwitchCoordinator` lifecycle is retired. Its
+useful connection behavior now lives in `KingUniversalEngine.connectProtocolAdapters`,
+`disconnectProtocolAdapter`, and
+`recoverProtocolAdapterFromTrafficFailure`.
+
+- Adapter order comes only from the canonical protocol-adapter registry.
+- Duplicate adapter IDs are rejected before any core is started.
+- An adapter that is unavailable or not marked selectable is never invoked.
+- A successful core start is not enough: either the adapter must provide
+  verified tunnel-traffic evidence or its `verifyTraffic` operation must pass.
+- A failed or unverified adapter is torn down before the next selectable adapter
+  is attempted; a teardown failure halts fallback rather than risking two cores.
+- New connection/cancellation generations fence stale connect and verification
+  completions. A late successful start is torn down instead of being promoted.
+- The active adapter is retained by the single engine and explicit disconnect
+  or traffic-failure recovery is serialized through its teardown barrier.
+
+Current integration boundary: Xray is the only selectable core. WireGuard has
+an integration path recorded, while the other protocol adapters remain
+non-selectable until their native runtime, shared-TUN behavior, and real traffic
+verification are implemented and tested. This preserves the fallback contract
+without pretending unintegrated cores are operational.
+
 ## HyperConnect — continuous fast-server reserve
 
 HyperConnect is a capability governed by the single KING Universal Engine.
