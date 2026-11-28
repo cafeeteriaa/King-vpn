@@ -97,6 +97,31 @@ class KingUnifiedEngine {
       await pending;
       return connect();
     }
+    // Idempotent connect: never tear down a healthy active tunnel just
+    // because a duplicate connect request arrived (UI double-tap, lifecycle
+    // resume, or concurrent command). Recovery is reserved for failed
+    // data-plane evidence, not for ordinary reconnect requests.
+    final active = _active;
+    if (active != null && !_stoppedByUser) {
+      var healthy = false;
+      try {
+        healthy = await active.verifyTraffic();
+      } catch (_) {
+        healthy = false;
+      }
+      if (healthy && identical(_active, active) && !_stoppedByUser) {
+        return KingAutoSwitchResult(
+          engine: active.id,
+          connected: true,
+          attempts: const [],
+          detail: 'Existing tunnel is healthy; duplicate connect was coalesced',
+        );
+      }
+      if (identical(_active, active) && !_stoppedByUser) {
+        return recoverFromTrafficFailure();
+      }
+    }
+
     _stoppedByUser = false;
     final generation = ++_generation;
     late final Future<KingAutoSwitchResult> tracked;
