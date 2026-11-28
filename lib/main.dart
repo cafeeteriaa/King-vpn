@@ -14250,7 +14250,10 @@ ListTile( // KINGEXTRAS row
       }
       parts.sort();
       final sig = parts.join('|');
-      if (_netSig.isNotEmpty && sig != _netSig) natDohCacheClear();
+      if (_netSig.isNotEmpty && sig != _netSig) {
+        natDohCacheClear();
+        KingAdaptivePerformanceEngine.clearNetworkEvidence();
+      }
       if (_netSig.isNotEmpty && sig != _netSig && connected && wantVpn) {
         dbg('تغییر شبکه (وای‌فای/دیتا)؛ بررسی فوری اتصال');
         fails = max(fails, watchFailLimit - 1);
