@@ -170,13 +170,13 @@ void main() {
     });
 
     test('network identity accepts only an exact SHA-256 fingerprint', () {
-      const valid = 'a' * 64;
+      const valid = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
       const invalid = <String>[
-        'a' * 63,
-        'a' * 65,
-        'NaNx',
-        'xNaN',
-        'NaNg',
+        'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+        'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+        'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaax',
+        'xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+        'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaag',
       ];
 
       KingNatSubsystemEngine.beginRun(nationalMode: true, sliceBudgetMs: 1000);
