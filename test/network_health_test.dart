@@ -47,6 +47,36 @@ void main() {
       expect(PilotNetworkProbe.classifySamples(const <int?>[]), LinkHealth.unknown);
     });
 
+    test('decisive domestic-only and offline classes are verified with complete samples', () {
+      const domesticOnly = NetworkEvidence(
+        domestic: LinkHealth.healthy,
+        global: LinkHealth.unreachable,
+        domesticSamples: 5,
+        globalSamples: 5,
+        domesticSuccesses: 3,
+        globalSuccesses: 0,
+        domesticTlsReachabilityVerified: true,
+      );
+      const offline = NetworkEvidence(
+        domestic: LinkHealth.unreachable,
+        global: LinkHealth.unreachable,
+        domesticSamples: 5,
+        globalSamples: 5,
+      );
+      const partial = NetworkEvidence(
+        domestic: LinkHealth.degraded,
+        global: LinkHealth.unreachable,
+        domesticSamples: 5,
+        globalSamples: 5,
+        domesticSuccesses: 2,
+      );
+      expect(domesticOnly.classificationVerified, isTrue);
+      expect(offline.mode, DetectedNetworkMode.offline);
+      expect(offline.classificationVerified, isTrue);
+      expect(partial.classificationVerified, isFalse);
+      expect(domesticOnly.toMap()['classificationVerified'], isTrue);
+    });
+
     test('expanded route confidence scales to the actual ten-probe sample set', () {
       const evidence = NetworkEvidence(
         domestic: LinkHealth.healthy,

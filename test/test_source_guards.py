@@ -3274,6 +3274,7 @@ class KingVpnSourceGuardTests(unittest.TestCase):
     def test_smart_pilot_uses_expanded_independent_route_probe_quorum(self):
         national = (ROOT / 'lib' / 'national_engine.dart').read_text(encoding='utf-8')
         health = (ROOT / 'lib' / 'network_health.dart').read_text(encoding='utf-8')
+        scanner = (ROOT / 'lib' / 'king_national_scanner.dart').read_text(encoding='utf-8')
         self.assertIn("'www.irancell.ir'", national)
         self.assertIn("'www.mci.ir'", national)
         self.assertIn("'www.microsoft.com'", national)
@@ -3282,6 +3283,9 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertIn('(successfulSamples / attemptedSamples)', health)
         self.assertIn('evidence.domesticSamples >= 3', health)
         self.assertIn('evidence.globalSamples >= 2', health)
+        self.assertIn('routeClassificationVerified: networkEvidence.classificationVerified', scanner)
+        self.assertIn('complete: routeClassificationVerified ||', scanner)
+        self.assertIn('bool get classificationVerified', health)
         nnie = (ROOT / 'lib' / 'nnie_core.dart').read_text(encoding='utf-8')
         self.assertIn('domesticTlsSuccesses', nnie)
         self.assertIn('_NatTcpRouteEvidence.partial', nnie)

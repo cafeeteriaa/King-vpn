@@ -53,3 +53,10 @@ Workflow عادی، APK آزمایشی Release-mode با debug key تولید م
 - The scanner journal validates/deduplicates SHA-256 retry identities and does not persist raw hostnames in the cursor.
 - Capability catalog resolution occurs once per run. Restored UDP/CDN cumulative counters replace the current snapshot instead of multiplying across slices.
 - Local Python source guards: 244 tests pass. Flutter, Dart analysis, four-million disk soak, and APK build are required CI gates for this commit.
+
+
+## Network Intelligence classification evidence — 2026-11-28
+- A decisive route classification is now tracked separately from the successful-TLS ratio.
+- Fully sampled domestic-only, global-only, dual-stack, and offline classes can complete Network Intelligence classification; degraded or incomplete evidence remains partial.
+- This state does not imply VPN tunnel traffic validation; only stable multi-destination requests through the active core/TUN can complete the real-traffic validator.
+- Local Python source guards: 244 tests pass. CI must validate this commit before release packaging.

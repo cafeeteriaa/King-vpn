@@ -56,6 +56,7 @@ class NetworkEvidence {
     'globalIpv6LatencyMs': globalIpv6LatencyMs,
     'confidence': confidence,
     'mode': mode.name,
+    'classificationVerified': classificationVerified,
   };
 
   NetworkEvidence withIpv6Evidence({
@@ -121,6 +122,14 @@ class NetworkEvidence {
   /// This helper reports only the matching endpoint group's TLS evidence.
   bool acceptsTlsReachability({required bool nationalOnly}) =>
       nationalOnly ? domesticTlsReachabilityVerified : globalTlsReachabilityVerified;
+
+  /// A route class is verified only when both endpoint groups were sampled
+  /// sufficiently and the resulting mode is decisive. This is distinct from
+  /// the successful-handshake ratio: a confirmed domestic-only or offline
+  /// network can be correctly classified even though few/no routes succeed.
+  bool get classificationVerified =>
+      domesticSamples >= 3 && globalSamples >= 3 &&
+      mode != DetectedNetworkMode.unknown;
 
   double get confidence {
     // Count actual successful TLS handshakes, not attempts. Confidence scales

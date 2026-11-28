@@ -132,3 +132,9 @@ states partial/deferred until the implementation and tests exist.
 - The capability catalog is classified once per scanner run; per-server configuration planning no longer inflates the resolved-capability counter.
 - UDP and CDN adapter counters are restored cumulative journal snapshots. They replace the current run's snapshot instead of being added again on every resumed slice.
 - Transformation, repair, and compatibility counters remain event-based because each records a distinct execution/evaluation rather than a restored aggregate snapshot.
+
+
+## Decisive route classification versus reachability ratio (2026-11-28)
+
+- Network Intelligence now tracks a verified route class separately from the successful-TLS ratio. A fully sampled domestic-only, global-only, dual-stack, or offline classification can complete its classification engine even when the unavailable route contributes zero successful handshakes.
+- Partial/degraded groups and incomplete sample sets remain unverified. This does not upgrade DNS, IPv6 hints, TLS probes, or config checks into proof of VPN tunnel traffic.

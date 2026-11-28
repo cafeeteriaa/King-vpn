@@ -1212,6 +1212,7 @@ class KingNationalScannerEngine {
           domesticIpv6: ipv6Evidence.domesticIpv6Successes,
           globalIpv6: ipv6Evidence.globalIpv6Successes,
           confidence: networkEvidence.confidence,
+          routeClassificationVerified: networkEvidence.classificationVerified,
         );
       } catch (e, st) {
         logError(e, st);
@@ -1986,6 +1987,7 @@ class KingNatSubsystemEngine {
   static int _domesticTls = 0, _globalTls = 0;
   static int _domesticIpv6 = 0, _globalIpv6 = 0;
   static double _confidence = 0;
+  static bool _routeClassificationVerified = false;
   static String _operatorIdentity = 'unknown';
   static String _networkFingerprintHash = '';
   static String _lastFailure = '';
@@ -2016,6 +2018,7 @@ class KingNatSubsystemEngine {
     _domesticIpv6 = 0;
     _globalIpv6 = 0;
     _confidence = 0;
+    _routeClassificationVerified = false;
     _operatorIdentity = 'unknown';
     _networkFingerprintHash = '';
     _lastFailure = '';
@@ -2119,6 +2122,7 @@ class KingNatSubsystemEngine {
     required int domesticTls, required int globalTls,
     required int domesticIpv6, required int globalIpv6,
     required double confidence,
+    bool routeClassificationVerified = false,
   }) {
     _domesticTls = _nonNegative(domesticTls);
     _globalTls = _nonNegative(globalTls);
@@ -2127,12 +2131,14 @@ class KingNatSubsystemEngine {
     _confidence = confidence.isFinite
         ? confidence.clamp(0.0, 1.0).toDouble()
         : 0.0;
+    _routeClassificationVerified = routeClassificationVerified;
     final totalEvidence =
         _domesticTls + _globalTls + _domesticIpv6 + _globalIpv6;
     _get('network_intelligence').record(
       totalEvidence,
       'route_evidence_confidence_${_confidence.toStringAsFixed(2)}',
-      complete: totalEvidence >= 2 && _confidence >= 0.60,
+      complete: routeClassificationVerified ||
+          (totalEvidence >= 2 && _confidence >= 0.60),
     );
   }
 
@@ -2584,6 +2590,7 @@ class KingNatSubsystemEngine {
       'domesticTls': _domesticTls, 'globalTls': _globalTls,
       'domesticIpv6': _domesticIpv6, 'globalIpv6': _globalIpv6,
       'confidence': _confidence,
+      'classificationVerified': _routeClassificationVerified,
     },
     'operatorIdentity': _operatorIdentity,
     'networkFingerprintHash': _networkFingerprintHash,

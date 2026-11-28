@@ -596,6 +596,27 @@ void main() {
       expect(evidence['cdnHandshakes'], 3);
     });
 
+    test('network intelligence completes on a fully verified route class, not success ratio alone', () {
+      KingNatSubsystemEngine.beginRun(nationalMode: true, sliceBudgetMs: 30000);
+      KingNatSubsystemEngine.recordNetworkEvidence(
+        domesticTls: 3,
+        globalTls: 0,
+        domesticIpv6: 0,
+        globalIpv6: 0,
+        confidence: 0.2325,
+        routeClassificationVerified: true,
+      );
+      final engines = {
+        for (final row in KingNatSubsystemEngine.diagnostics()['engines'] as List)
+          (row as Map)['id'] as String: row,
+      };
+      expect(engines['network_intelligence']!['state'], 'completed');
+      expect(
+        (KingNatSubsystemEngine.diagnostics()['routeEvidence'] as Map)['classificationVerified'],
+        isTrue,
+      );
+    });
+
     test('does not mark preflight-only work as real tunnel validation', () {
       KingNatSubsystemEngine.beginRun(nationalMode: true, sliceBudgetMs: 30000);
       KingNatSubsystemEngine.finishRun(
