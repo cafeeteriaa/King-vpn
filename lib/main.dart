@@ -8450,7 +8450,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         adapters: <KingConnectionAdapter>[adapter],
         replaceActive: true,
       );
-      if (!result.connected && result.detail.isNotEmpty) {
+      if (!result.connected && lastFail.trim().isEmpty && result.detail.isNotEmpty) {
         lastFail = result.detail;
       }
       return result.connected;
@@ -13235,7 +13235,15 @@ ListTile( // KINGEXTRAS row
       if (lifecycleOwnsXray) {
         // The adapter routes this through _stopCore -> _stopV2 and waits for
         // the native service to release TUN before a future connect is allowed.
-        await KingUniversalEngine.disconnectProtocolAdapter();
+        try {
+          await KingUniversalEngine.disconnectProtocolAdapter();
+        } catch (error, stack) {
+          // Keep the historical emergency stop/retry path if the adapter
+          // reports a native teardown failure. The engine retains its failure
+          // barrier, so this fallback cannot silently authorize a new core.
+          logError(error, stack);
+          await _stopV2();
+        }
       } else {
         await _stopV2();
       }
