@@ -67,6 +67,7 @@ class KingAdaptivePerformanceEngine {
         speed != null &&
         speed.isFinite &&
         speed > 0 &&
+        server.speedHist.length >= 2 &&
         speedAt != null &&
         !at.isBefore(speedAt) &&
         at.difference(speedAt) <= speedEvidenceMaxAge &&
