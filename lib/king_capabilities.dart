@@ -1,5 +1,12 @@
 part of 'main.dart';
 
+/// One timestamped result from a real active-tunnel RTT probe.
+class _KingLatencySample {
+  const _KingLatencySample(this.at, this.pingMs);
+  final DateTime at;
+  final int? pingMs;
+}
+
 /// Adaptive performance is a capability owned by KingUniversalEngine.
 /// KING Adaptive Performance capability.
 ///
@@ -19,7 +26,7 @@ class KingAdaptivePerformanceCapability {
   static final Map<String, double> _peakSpeed = <String, double>{};
   static final Map<String, int> _slowSamples = <String, int>{};
   static final Map<String, int> _lastObservedSpeedAt = <String, int>{};
-  static final Map<String, List<int?>> _latencyHistory = <String, List<int?>>{};
+  static final Map<String, List<_KingLatencySample>> _latencyHistory = <String, List<_KingLatencySample>>{};
   // Dart's default Map preserves insertion order: oldest activity is evicted first.
   static final Map<String, DateTime> _lastTouchedAt = <String, DateTime>{};
   static int _evidenceTouchCount = 0;
@@ -78,40 +85,74 @@ class KingAdaptivePerformanceCapability {
     _evidenceTouchCount = 0;
   }
 
-  /// Keep a bounded rolling history of real tunnel RTT outcomes.
+  /// Remove RTT outcomes that are no longer actionable. Reads never refresh
+  /// sample age: retention is measured from the probe timestamp, not LRU access.
+  static List<_KingLatencySample> _freshLatencyHistory(String key, DateTime at) {
+    final history = _latencyHistory[key];
+    if (history == null) return const <_KingLatencySample>[];
+    history.removeWhere((sample) =>
+        sample.at.isAfter(at) || at.difference(sample.at) > evidenceRetention);
+    if (history.isEmpty) {
+      _latencyHistory.remove(key);
+      return const <_KingLatencySample>[];
+    }
+    return history;
+  }
+
+  /// Keep a bounded rolling history of real, timestamped tunnel RTT outcomes.
   static void recordLatencySample(Server server, int? pingMs, {DateTime? now}) {
-    _touchEvidence(server.key, now ?? DateTime.now());
-    final history = _latencyHistory.putIfAbsent(server.key, () => <int?>[]);
-    history.add(pingMs != null && pingMs > 0 ? pingMs : null);
-    if (history.length > 20) history.removeRange(0, history.length - 20);
+    final at = now ?? DateTime.now();
+    _touchEvidence(server.key, at);
+    final history = _freshLatencyHistory(server.key, at);
+    final writable = history.isEmpty
+        ? _latencyHistory.putIfAbsent(server.key, () => <_KingLatencySample>[])
+        : history;
+    writable.add(_KingLatencySample(at, pingMs != null && pingMs > 0 ? pingMs : null));
+    if (writable.length > 20) writable.removeRange(0, writable.length - 20);
   }
 
   static double packetLossRatio(Server server, {DateTime? now}) {
-    _touchEvidence(server.key, now ?? DateTime.now());
-    final history = _latencyHistory[server.key];
-    if (history == null || history.isEmpty) return 0;
-    return history.where((sample) => sample == null).length / history.length;
+    final history = _freshLatencyHistory(server.key, now ?? DateTime.now());
+    if (history.isEmpty) return 0;
+    return history.where((sample) => sample.pingMs == null).length / history.length;
   }
 
   /// Median absolute difference between consecutive successful RTT samples.
   static double jitterMs(Server server, {DateTime? now}) {
-    _touchEvidence(server.key, now ?? DateTime.now());
-    final values = (_latencyHistory[server.key] ?? const <int?>[])
-        .whereType<int>().toList(growable: false);
+    final history = _freshLatencyHistory(server.key, now ?? DateTime.now());
+    final values = history
+        .map((sample) => sample.pingMs)
+        .whereType<int>()
+        .toList(growable: false);
     if (values.length < 3) return 0;
     final deltas = <int>[];
-    for (var i = 1; i < values.length; i++) deltas.add((values[i] - values[i - 1]).abs());
+    for (var i = 1; i < values.length; i++) {
+      deltas.add((values[i] - values[i - 1]).abs());
+    }
     deltas.sort();
     return deltas[deltas.length ~/ 2].toDouble();
   }
 
   static bool observeActiveDegradation(Server active, {DateTime? now}) {
-    _touchEvidence(active.key, now ?? DateTime.now());
-    final speedDropped = observeActiveSpeed(active, now: now);
-    final history = _latencyHistory[active.key];
-    if (history == null || history.length < 6) return speedDropped;
-    final loss = packetLossRatio(active, now: now);
-    final jitter = jitterMs(active, now: now);
+    final at = now ?? DateTime.now();
+    _touchEvidence(active.key, at);
+    final speedDropped = observeActiveSpeed(active, now: at);
+    final history = _freshLatencyHistory(active.key, at);
+    if (history.length < 6) return speedDropped;
+    final loss = history.where((sample) => sample.pingMs == null).length / history.length;
+    final values = history
+        .map((sample) => sample.pingMs)
+        .whereType<int>()
+        .toList(growable: false);
+    var jitter = 0.0;
+    if (values.length >= 3) {
+      final deltas = <int>[];
+      for (var i = 1; i < values.length; i++) {
+        deltas.add((values[i] - values[i - 1]).abs());
+      }
+      deltas.sort();
+      jitter = deltas[deltas.length ~/ 2].toDouble();
+    }
     final jitterLimit = max(40.0, (active.ping ?? 0).toDouble() * 0.50);
     return speedDropped || loss >= 0.20 || jitter >= jitterLimit;
   }

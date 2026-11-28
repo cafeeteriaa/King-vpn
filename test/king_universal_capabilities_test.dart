@@ -184,6 +184,42 @@ void main() {
       KingAdaptivePerformanceCapability.clearNetworkEvidence();
     });
 
+    test('repeated metric reads cannot extend the lifetime of stale RTT samples', () {
+      KingAdaptivePerformanceCapability.clearNetworkEvidence();
+      final firstAt = DateTime.utc(2026, 11, 29, 0);
+      final server = Server('vless://read-does-not-refresh', 'read-does-not-refresh',
+          'read-does-not-refresh.example', 443);
+      KingAdaptivePerformanceCapability.recordLatencySample(server, null, now: firstAt);
+      for (var minute = 1; minute <= 16; minute++) {
+        final at = firstAt.add(Duration(minutes: minute));
+        expect(
+          KingAdaptivePerformanceCapability.packetLossRatio(server, now: at),
+          minute <= 15 ? 1 : 0,
+        );
+      }
+      expect(KingAdaptivePerformanceCapability.jitterMs(
+        server, now: firstAt.add(const Duration(minutes: 16)),
+      ), 0);
+      KingAdaptivePerformanceCapability.clearNetworkEvidence();
+    });
+
+    test('active degradation ignores an old loss burst after its evidence expires', () {
+      KingAdaptivePerformanceCapability.clearNetworkEvidence();
+      final firstAt = DateTime.utc(2026, 11, 29, 0);
+      final active = measured('expired-loss-burst', 4.0, 40, firstAt);
+      for (final sample in <int?>[null, 40, 200, 40, 200, null]) {
+        KingAdaptivePerformanceCapability.recordLatencySample(active, sample, now: firstAt);
+      }
+      final later = firstAt.add(const Duration(minutes: 16));
+      for (var minute = 1; minute <= 16; minute++) {
+        KingAdaptivePerformanceCapability.packetLossRatio(
+          active, now: firstAt.add(Duration(minutes: minute)),
+        );
+      }
+      expect(KingAdaptivePerformanceCapability.observeActiveDegradation(active, now: later), isFalse);
+      KingAdaptivePerformanceCapability.clearNetworkEvidence();
+    });
+
     test('expires inactive adaptive evidence after its actionable retention window', () {
       KingAdaptivePerformanceCapability.clearNetworkEvidence();
       final firstAt = DateTime.utc(2026, 11, 29, 0);
