@@ -931,6 +931,7 @@ class KingNationalScannerEngine {
   static Future<Map<String, int>> probeUdpDnsInventory({
     required bool Function() cancelled,
     int? concurrency,
+    int startIndex = 0,
   }) async {
     final resolvers = <String>{
       ..._natDnsList,
@@ -969,7 +970,9 @@ class KingNationalScannerEngine {
           for (final type in queryTypes)
             (resolver: resolver, domain: domain, type: type, targetGroup: 'global'),
     ];
-    var next = 0;
+    var next = startIndex.clamp(0, jobs.length).toInt();
+    var contiguous = next;
+    final finished = <int>{};
     var probes = 0;
     var responses = 0;
     var domesticProbes = 0, domesticResponses = 0;
@@ -981,7 +984,8 @@ class KingNationalScannerEngine {
     Future<void> worker() async {
       while (!cancelled()) {
         if (next >= jobs.length) return;
-        final job = jobs[next++];
+        final jobIndex = next++;
+        final job = jobs[jobIndex];
         probes++;
         if (job.targetGroup == 'domestic') {
           domesticProbes++;
@@ -995,6 +999,12 @@ class KingNationalScannerEngine {
           timeout: const Duration(milliseconds: 1800),
           cancelled: cancelled,
         );
+        if (result.error != 'cancelled') {
+          finished.add(jobIndex);
+          while (finished.remove(contiguous)) {
+            contiguous++;
+          }
+        }
         if (result.ok) {
           responses++;
           if (job.targetGroup == 'domestic') {
@@ -1010,6 +1020,8 @@ class KingNationalScannerEngine {
       'probes': probes,
       'responses': responses,
       'expected': jobs.length,
+      'nextIndex': contiguous,
+      'complete': contiguous >= jobs.length ? 1 : 0,
       'resolvers': resolvers.length,
       'domesticProbes': domesticProbes,
       'domesticResponses': domesticResponses,
@@ -1404,6 +1416,8 @@ class KingNationalScannerEngine {
             udpProbes = restored('udpProbes');
             udpResponses = restored('udpResponses');
             udpExpected = restored('udpExpected');
+            udpDomesticResponses = restored('udpDomesticResponses');
+            udpGlobalResponses = restored('udpGlobalResponses');
             cdnCandidateAttempts = restored('cdnCandidates');
           }
           if (resumePhase.isNotEmpty) warnings.add('resuming_from_$resumePhase');
@@ -1507,12 +1521,15 @@ class KingNationalScannerEngine {
               } else {
                 final udpEvidence = await probeUdpDnsInventory(
                   cancelled: () => stopped() || shouldYield(),
+                  startIndex: resumePhase == 'dns' && resumeCursor['udpIndex'] is int
+                      ? resumeCursor['udpIndex'] as int
+                      : 0,
                 );
-                udpProbes = udpEvidence['probes'] ?? 0;
-                udpResponses = udpEvidence['responses'] ?? 0;
+                udpProbes += udpEvidence['probes'] ?? 0;
+                udpResponses += udpEvidence['responses'] ?? 0;
                 udpExpected = udpEvidence['expected'] ?? 0;
-                udpDomesticResponses = udpEvidence['domesticResponses'] ?? 0;
-                udpGlobalResponses = udpEvidence['globalResponses'] ?? 0;
+                udpDomesticResponses += udpEvidence['domesticResponses'] ?? 0;
+                udpGlobalResponses += udpEvidence['globalResponses'] ?? 0;
                 final preferences = await SharedPreferences.getInstance();
                 await preferences.flush();
                 if (dnsClock.elapsed >= const Duration(seconds: 60)) {
@@ -1524,14 +1541,21 @@ class KingNationalScannerEngine {
                 // retries the remaining resolver inventory.
                 final udpCancelled = stopped();
                 final udpYielded = !udpCancelled && shouldYield();
-                if (udpCancelled || udpYielded) {
+                final udpInventoryComplete = udpEvidence['complete'] == 1;
+                if (udpCancelled || udpYielded || !udpInventoryComplete) {
                   phaseDeferred = true;
                   warnings.add(
                     udpCancelled
                         ? 'udp_dns_inventory_cancelled_deferred'
                         : 'udp_dns_inventory_slice_yielded',
                   );
-                  await persistPhase('dns', completed: false);
+                  await persistPhase(
+                    'dns',
+                    completed: false,
+                    cursor: <String, Object?>{
+                      'udpIndex': udpEvidence['nextIndex'] ?? 0,
+                    },
+                  );
                 } else {
                   await completePhase('dns');
                 }
