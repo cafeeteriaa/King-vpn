@@ -26,6 +26,7 @@ class _FakeConnectionAdapter implements KingConnectionAdapter {
   Object? disconnectError;
   Completer<void>? pendingDisconnect;
   Completer<bool>? pendingVerify;
+  Completer<void>? verifyStarted;
   int connectCalls = 0;
   int verifyCalls = 0;
   int disconnectCalls = 0;
@@ -46,6 +47,8 @@ class _FakeConnectionAdapter implements KingConnectionAdapter {
   @override
   Future<bool> verifyTraffic() async {
     verifyCalls++;
+    final startedSignal = verifyStarted;
+    if (startedSignal != null && !startedSignal.isCompleted) startedSignal.complete();
     final pending = pendingVerify;
     if (pending != null) return pending.future;
     return verifyResult;
@@ -132,8 +135,10 @@ void main() {
       expect((await KingUniversalEngine.connectProtocolAdapters(adapters: [adapter])).connected, isTrue);
       final releaseProbe = Completer<bool>();
       adapter.pendingVerify = releaseProbe;
+      final probeStarted = Completer<void>();
+      adapter.verifyStarted = probeStarted;
       final healthCheck = KingUniversalEngine.connectProtocolAdapters(adapters: [adapter]);
-      while (adapter.verifyCalls < 2) { await Future<void>.delayed(Duration.zero); }
+      await probeStarted.future;
       final disconnect = KingUniversalEngine.disconnectProtocolAdapter();
       await Future<void>.delayed(Duration.zero);
       expect(adapter.disconnectCalls, 0,
