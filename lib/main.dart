@@ -9299,6 +9299,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           continue;
         }
       }
+      if (abort || !KingUniversalEngine.isCurrent(universalRun)) {
+        _nnieClearAttempt(s);
+        return false;
+      }
       coreUpCount++; // CORE-SYSTEMIC: the core started for this config
       // PERSPING: سرور شخصی: اگر پینگ از داخل تونل جواب داد، ترافیک هم OK حساب می‌شود (تست google/youtube جدا رد می‌کرد)
       var personalPingPassed = false;
@@ -9333,7 +9337,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             total: perEndpointBudget,
             direct: true,
             tries: 3, networkAware: true,
-            cancelled: () => abort || !wantVpn,
+            cancelled: () =>
+                abort || !wantVpn || !KingUniversalEngine.isCurrent(universalRun),
           );
           if (p == null && !abort && wantVpn) {
             final pauseBudget = verifyRemaining();
