@@ -110,7 +110,7 @@ The current branch already contains a capability registry and single-engine life
 
 ## Durable trust policy integration pass
 
-The trust repository is now owned lazily by `KingUniversalEngine`. The live `_connectLoop` server ordering path calls `rankTrustedServers` before attempting automatic candidates. Revoked or quarantined candidates are excluded; personal Cloudflare servers and explicitly pinned/favourite servers retain their existing user-choice override. Trust identity is hashed before persistence. Repository writes are serialized and flushed through the existing preferences store. A corrupt or structurally invalid ledger disables automatic candidates rather than silently trusting them, and the corrupt bytes are not overwritten by subsequent mutation attempts.
+The trust repository is now owned lazily by `KingUniversalEngine`. The live `_connectLoop` server ordering path calls `rankTrustedServers` before attempting automatic candidates. Revoked or quarantined candidates are excluded; personal Cloudflare servers and explicitly pinned/favourite servers retain their existing user-choice override. Trust identity is hashed before persistence. Repository writes are serialized, flushed and read back from the atomically replaced XOR-obfuscated preferences file before success is reported. A corrupt or structurally invalid ledger disables automatic candidates rather than silently trusting them, and the corrupt bytes are not overwritten by subsequent mutation attempts. The live connection loop now records a server failure only after the active tunnel's real-traffic probe and same-server variant ladder fail; it records success only after tunnel traffic is confirmed. Permission, core-start and platform/TUN failures do not count as server failures.
 
 Coverage added:
 - Repository reload preserves quarantine, revocation and explicit restoration.
@@ -120,5 +120,10 @@ Coverage added:
 Remaining limitations:
 - The preferences implementation's XOR transform is obfuscation, not cryptographic at-rest protection.
 - No external reputation feed or server behavior classifier currently supplies trust decisions.
-- Trust updates must be recorded by the runtime when real connection evidence identifies a server-specific failure; this pass provides the durable policy path and live ranking gate, not a claim that every failure source is already wired to it.
+- Only the connection loop's verified tunnel success/failure paths currently feed the ledger; additional adapter-specific telemetry sources still need explicit evidence contracts.
 - Android secure storage migration, corruption recovery UX and on-device lifecycle testing remain open.
+
+
+## Unified resource policy integration
+
+The Universal Engine now exposes the single resource-policy entry point, and its worker ceiling delegates to `KingResourceBudget`. CPU and memory ceilings are consistent across callers; low battery, thermal restriction and metered-network policy can reduce workers to one, with an explicit user override for metered scans. Current scanner calls still use conservative default battery/thermal/metered inputs because live Android battery/thermal telemetry has not yet been wired into the engine. These controls are policy inputs, not a claim that device telemetry is already active.
