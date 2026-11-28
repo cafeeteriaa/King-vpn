@@ -11,6 +11,7 @@ File: `lib/king_adaptive_engines.dart`
 Responsibilities:
 - Rank servers using recent measured throughput, median speed, ping and evidence age.
 - Reject stale or unmeasured speed observations as proof of a ready standby.
+- Re-measure active-tunnel throughput through the local core proxy every two minutes.
 - Detect sustained active-throughput degradation from new timestamped samples.
 - Require repeated degradation observations before suggesting a throughput failover.
 - Apply a 20% measured-throughput advantage for speed-led replacement; the
@@ -20,7 +21,9 @@ Responsibilities:
 
 The engine uses existing measured `Server.speed`, `speedHist`, `speedAt`,
 `ping` and `checkedAt` evidence. It does not infer throughput from ping,
-DNS, TCP reachability or a TLS handshake. In Global mode it uses the fixed
+DNS, TCP reachability or a TLS handshake. Throughput measurements are sent
+through the active core's local HTTP proxy (`viaCore: true`), not DIRECT, so
+the measured bytes belong to the VPN route. In Global mode it uses the fixed
 Cloudflare test object. In Net Melli mode it samples two independently
 reachable domestic tunnel-test destinations and records their returned-payload
 throughput as an estimate; those pages are not fixed-size benchmark files, so
@@ -52,8 +55,13 @@ HyperConnect is a cross-cutting capability, not engine 16.
 - Connect to the first usable server without waiting for a full speed ranking.
 - Put up to two servers with fresh ping/preflight evidence at the front of
   the live stability pool and native failover list.
+- Exclude the active configuration by stable key, including duplicate object
+  instances, so a duplicate cannot occupy a standby slot.
 - Rank those two by fresh measured throughput whenever available; otherwise
   use ping as a lower-confidence fallback rather than pretending speed is known.
+- Re-measure the active route on a two-minute cadence to make sustained speed
+  degradation observable; a failed speed endpoint alone does not tear down a
+  working tunnel.
 - Retain the existing cold failover reserve after those two preferred entries.
 - Periodically refresh standby ping evidence through the existing scanner/watch
   lifecycle.
@@ -69,13 +77,15 @@ HyperConnect is a cross-cutting capability, not engine 16.
 
 The current Android service owns one `V2rayCoreManager` instance and one TUN
 file descriptor. Its `bringUp` path stops the current core before starting the
-replacement. The default Flutter plugin path is also still selected
-(`kOwnVpnService = false`), so the new Java route guard protects the optional
-owned-service path and is not yet a device-wide proof for the default plugin
-path. Therefore this pass can rank up to two configurations with fresh measured
-speed/ping evidence and use them for automatic replacement, but it cannot
-truthfully claim two pre-running VPN tunnels, complete zero-leak enforcement
-across every runtime path, or make-before-break / imperceptible handover.
+replacement. The default Flutter plugin path remains selected
+(`kOwnVpnService = false`); its build-time `patch_plugin.py` applies the same
+IPv6 fail-closed route policy to `flutter_v2ray_client 3.5.0`, while the optional
+owned-service path applies it directly in `KingVpnService.java`. These route
+guards reduce a known bypass class but are not a device-wide proof against
+every packet leak. The current pass can retain up to two ping-preflighted
+standby configurations and use them for automatic replacement, but it cannot
+truthfully claim two pre-running VPN tunnels or make-before-break /
+imperceptible handover.
 
 True zero-gap handover requires a supported multi-core or multi-session native
 transport architecture, coordinated TUN routing, and device-level validation.
