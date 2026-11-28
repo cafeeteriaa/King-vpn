@@ -87,7 +87,7 @@ void main() {
         now: now,
       );
       expect(pool, hasLength(1));
-      expect(pool.single.key, 'standby-key');
+      expect(pool.single.key, standby.key);
     });
 
     test('keeps ping-preflighted standbys when throughput is not yet known', () {
@@ -117,7 +117,7 @@ void main() {
         now: now,
       );
       expect(pool, hasLength(1));
-      expect(pool.single.key, 'other-config');
+      expect(pool.single.key, standby.key);
     });
 
     test('rolls back a materially slower replacement but tolerates small noise', () {
