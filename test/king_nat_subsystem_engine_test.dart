@@ -637,6 +637,44 @@ void main() {
       );
     });
 
+    test('rejects stale asynchronous adapter evidence after a newer run starts', () {
+      KingNatSubsystemEngine.beginRun(nationalMode: true, sliceBudgetMs: 30000);
+      final staleToken = KingNatSubsystemEngine.runToken;
+      KingNatSubsystemEngine.beginRun(nationalMode: false, sliceBudgetMs: 30000);
+
+      KingNatSubsystemEngine.recordUdpDiscovery(
+        probes: 20, responses: 8, rangeComplete: true,
+        fullInventoryComplete: true, runToken: staleToken,
+      );
+      KingNatSubsystemEngine.recordCdnValidation(
+        candidates: 10, successfulHandshakes: 4, tunnelPasses: 0,
+        inventoryComplete: true, runToken: staleToken,
+      );
+      KingNatSubsystemEngine.recordCompatibilityEvaluation(
+        evaluated: 10, accepted: 8, allResolved: true, runToken: staleToken,
+      );
+      KingNatSubsystemEngine.recordAdapterInvocation(
+        adapterId: 'stale_adapter', succeeded: true,
+        allRequiredAdaptersConnected: true, runToken: staleToken,
+      );
+
+      final evidence = KingNatSubsystemEngine.adapterEvidence();
+      expect(evidence['udpProbes'], 0);
+      expect(evidence['udpResponses'], 0);
+      expect(evidence['cdnCandidates'], 0);
+      expect(evidence['cdnHandshakes'], 0);
+      expect(evidence['compatibilityEvaluations'], 0);
+      expect(evidence['adapterInvocations'], 0);
+      expect(evidence['activeAdapters'], isEmpty);
+      final engines = {
+        for (final row in KingNatSubsystemEngine.diagnostics()['engines'] as List)
+          (row as Map)['id'] as String: row,
+      };
+      expect(engines['scanner']!['state'], 'idle');
+      expect(engines['compatibility']!['state'], 'idle');
+      expect(engines['multi_engine_connector']!['state'], 'running');
+    });
+
     test('rejects stale asynchronous tunnel and repair evidence after a newer run starts', () {
       KingNatSubsystemEngine.beginRun(nationalMode: true, sliceBudgetMs: 30000);
       final staleToken = KingNatSubsystemEngine.runToken;
