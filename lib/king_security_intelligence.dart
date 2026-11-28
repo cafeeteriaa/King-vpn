@@ -210,13 +210,17 @@ class KingServerTrustLedger {
 /// Durable facade for the trust ledger. Every mutation is serialized and
 /// flushed before success is reported; a failed write is never reported as saved.
 class KingServerTrustRepository {
-  KingServerTrustRepository._(this.ledger, this._preferences);
+  KingServerTrustRepository._(
+    this.ledger, this._preferences, this._persistenceHealthy,
+  );
 
   static const String storageKey = 'king_server_trust_ledger_v1';
   static const int maxSerializedBytes = 1024 * 1024;
 
   final KingServerTrustLedger ledger;
   final SharedPreferences _preferences;
+  bool _persistenceHealthy;
+  bool get persistenceHealthy => _persistenceHealthy;
   Future<void> _writeTail = Future<void>.value();
 
   static Future<KingServerTrustRepository> load({
@@ -224,16 +228,26 @@ class KingServerTrustRepository {
   }) async {
     final prefs = preferences ?? await SharedPreferences.getInstance();
     final ledger = KingServerTrustLedger();
+    var healthy = true;
     final encoded = prefs.getString(storageKey);
-    if (encoded != null && encoded.length <= maxSerializedBytes) {
-      try {
-        final decoded = jsonDecode(encoded);
-        if (decoded is Map) ledger.restorePersistedMap(decoded);
-      } catch (error, stack) {
-        errJournalAdd(error, kind: 'TRUST-LEDGER-LOAD', st: stack);
+    if (encoded != null) {
+      if (encoded.length > maxSerializedBytes) {
+        healthy = false;
+      } else {
+        try {
+          final decoded = jsonDecode(encoded);
+          if (decoded is Map && decoded['version'] == 1) {
+            ledger.restorePersistedMap(decoded);
+          } else {
+            healthy = false;
+          }
+        } catch (error, stack) {
+          healthy = false;
+          errJournalAdd(error, kind: 'TRUST-LEDGER-LOAD', st: stack);
+        }
       }
     }
-    return KingServerTrustRepository._(ledger, prefs);
+    return KingServerTrustRepository._(ledger, prefs, healthy);
   }
 
   Future<bool> _persist() async {
@@ -246,8 +260,10 @@ class KingServerTrustRepository {
         }
         await _preferences.setString(storageKey, encoded);
         await _preferences.flush();
+        _persistenceHealthy = true;
         if (!result.isCompleted) result.complete(true);
       } catch (error, stack) {
+        _persistenceHealthy = false;
         errJournalAdd(error, kind: 'TRUST-LEDGER-SAVE', st: stack);
         if (!result.isCompleted) result.complete(false);
       }
