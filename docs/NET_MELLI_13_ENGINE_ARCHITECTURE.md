@@ -174,3 +174,6 @@ states partial/deferred until the implementation and tests exist.
 - Status callbacks and journal checkpoints are rejected once the scan generation is superseded.
 - Journal commits re-check the generation inside the serialized append queue immediately before writing, preventing a queued old cursor from being appended after a newer run starts.
 - Regression coverage verifies a checkpoint invalidated while queued is not appended and does not advance the durable sequence.
+
+
+- Every direct phase transition in the asynchronous preflight body, including early cancellation and exception exits, uses the same generation ownership check. A stale completion path cannot overwrite the visible phase even when it exits before the normal finalizer.

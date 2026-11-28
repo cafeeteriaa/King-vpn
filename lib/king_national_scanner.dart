@@ -1104,6 +1104,12 @@ class KingNationalScannerEngine {
     bool expired() => clock.elapsed >= sliceBudget;
     bool stopped() => cancelled() || nationalMode != modeSnapshot ||
         (scanRunToken != null && scanRunToken != KingNatSubsystemEngine.runToken);
+    void setPhaseIfCurrent(KingNatScanPhase phase) {
+      if (scanRunToken == null ||
+          scanRunToken == KingNatSubsystemEngine.runToken) {
+        _scanPhase = phase;
+      }
+    }
     bool shouldYield() => expired() && !stopped();
     final warnings = <String>[];
     var ownsScannerLease = false;
@@ -1187,7 +1193,7 @@ class KingNationalScannerEngine {
     }
     void status(KingNatScanPhase phase, String message) {
       if (stopped()) return;
-      _scanPhase = phase;
+      setPhaseIfCurrent(phase);
       onStatus(message);
     }
 
@@ -1320,7 +1326,7 @@ class KingNationalScannerEngine {
         await Future.delayed(const Duration(milliseconds: 200));
       }
       if (stopped()) {
-        _scanPhase = KingNatScanPhase.cancelled;
+        setPhaseIfCurrent(KingNatScanPhase.cancelled);
         return KingNatScanReport(
           completed: false, timedOut: expired(),
           networkClass: NatNetworkDiagnosis.current, nationalMode: modeSnapshot,
@@ -1331,7 +1337,7 @@ class KingNationalScannerEngine {
       }
       if (externalScannerBusy()) {
         warnings.add('another_scanner_is_still_running');
-        _scanPhase = KingNatScanPhase.cancelled;
+        setPhaseIfCurrent(KingNatScanPhase.cancelled);
         return KingNatScanReport(
           completed: false, timedOut: false,
           networkClass: NatNetworkDiagnosis.current, nationalMode: modeSnapshot,
@@ -1343,7 +1349,7 @@ class KingNationalScannerEngine {
       dnsxManualBusy = true;
       ownsScannerLease = true;
       if (stopped()) {
-        _scanPhase = KingNatScanPhase.cancelled;
+        setPhaseIfCurrent(KingNatScanPhase.cancelled);
         return KingNatScanReport(
           completed: false, timedOut: expired(),
           networkClass: NatNetworkDiagnosis.current, nationalMode: modeSnapshot,
@@ -1823,7 +1829,7 @@ class KingNationalScannerEngine {
         inventoryComplete: natRangeInventoryPassComplete,
         runToken: scanRunToken,
       );
-      _scanPhase = didCancel ? KingNatScanPhase.cancelled : KingNatScanPhase.complete;
+      setPhaseIfCurrent(didCancel ? KingNatScanPhase.cancelled : KingNatScanPhase.complete);
       if (didYield) warnings.add('scan_slice_yielded_cursor_preserved');
       if (kNatIpScanOn && !natRangeInventoryPassComplete &&
           !warnings.contains('ip_inventory_cursor_preserved_for_next_slice')) {
@@ -1853,8 +1859,10 @@ class KingNationalScannerEngine {
     } catch (e, st) {
       logError(e, st);
       warnings.add('scanner_exception');
-      KingNatSubsystemEngine.recordFailure('scanner_exception');
-      _scanPhase = KingNatScanPhase.complete;
+      if (!stopped()) {
+        KingNatSubsystemEngine.recordFailure('scanner_exception');
+      }
+      setPhaseIfCurrent(KingNatScanPhase.complete);
       return KingNatScanReport(
         completed: false, timedOut: expired(),
         networkClass: NatNetworkDiagnosis.current, nationalMode: modeSnapshot,
