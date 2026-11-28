@@ -179,6 +179,32 @@ class SharedPreferences {
     }
   }
 
+  /// Flushes pending writes and verifies the requested key by reading the
+  /// atomically replaced, XOR-obfuscated file back from disk.
+  Future<bool> flushVerified(String key) async {
+    _saveT?.cancel();
+    _saveT = null;
+    _dirty = false;
+    _writeAll();
+    try {
+      final side = _sideFiles.entries.where((entry) => entry.value.contains(key));
+      final target = side.isEmpty
+          ? _file
+          : File('${_file.parent.path}/${side.first.key}');
+      if (!target.existsSync()) return false;
+      final bytes = target.readAsBytesSync();
+      if (bytes.isEmpty) return false;
+      final decoded = jsonDecode(
+        utf8.decode(bytes.map((byte) => byte ^ _xorKey).toList()),
+      );
+      if (decoded is! Map || !decoded.containsKey(key)) return false;
+      return jsonEncode(decoded[key]) == jsonEncode(_data[key]);
+    } catch (error, stack) {
+      errJournalAdd(error, kind: 'PREFS-FLUSH-VERIFY', st: stack);
+      return false;
+    }
+  }
+
   bool containsKey(String key) => _data.containsKey(key);
 
   Set<String> getKeys() => _data.keys.toSet();
