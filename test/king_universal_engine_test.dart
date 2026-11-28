@@ -129,8 +129,9 @@ void main() {
       expect(active.verifyCalls, 1);
       expect(active.disconnectCalls, 1);
       expect(replacement.connectCalls, 1);
-      expect(KingUniversalEngine.snapshot()['protocolConnection']?['activeAdapterId'],
-          KingProtocolAdapterId.xray);
+      final state =
+          KingUniversalEngine.snapshot()['protocolConnection'] as Map<String, Object?>;
+      expect(state['activeAdapterId'], KingProtocolAdapterId.xray);
       await KingUniversalEngine.disconnectProtocolAdapter();
     });
 

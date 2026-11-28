@@ -5068,25 +5068,28 @@ bool sniCfOn = false;
 /// It owns no TUN, scheduler, retry loop or independent service.
 class _XrayLifecycleAdapter implements KingConnectionAdapter {
   _XrayLifecycleAdapter({
-    required this.connect,
-    required this.verifyTraffic,
-    required this.disconnect,
+    required Future<KingEngineConnectResult> Function() connect,
+    required Future<bool> Function() verifyTraffic,
+    required Future<void> Function() disconnect,
+  })  : _connect = connect,
+        _verifyTraffic = verifyTraffic,
+        _disconnect = disconnect;
   });
 
-  final Future<KingEngineConnectResult> Function() connect;
-  final Future<bool> Function() verifyTraffic;
-  final Future<void> Function() disconnect;
+  final Future<KingEngineConnectResult> Function() _connect;
+  final Future<bool> Function() _verifyTraffic;
+  final Future<void> Function() _disconnect;
 
   @override
   String get id => KingProtocolAdapterId.xray;
   @override
   bool get available => true;
   @override
-  Future<KingEngineConnectResult> connect() => this.connect();
+  Future<KingEngineConnectResult> connect() => _connect();
   @override
-  Future<bool> verifyTraffic() => this.verifyTraffic();
+  Future<bool> verifyTraffic() => _verifyTraffic();
   @override
-  Future<void> disconnect() => this.disconnect();
+  Future<void> disconnect() => _disconnect();
 }
 
 class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
