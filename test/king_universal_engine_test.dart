@@ -21,7 +21,7 @@ class _FakeConnectionAdapter implements KingConnectionAdapter {
   final bool available;
   final bool started;
   final bool trafficVerified;
-  final bool verifyResult;
+  bool verifyResult;
   final Object? connectError;
   Object? disconnectError;
   int connectCalls = 0;
