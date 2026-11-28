@@ -29,6 +29,10 @@ void main() {
       expect(KingUniversalEngine.workerBudget(processors: 8, memoryClassMb: 512), 3);
     });
 
+    test('scanner worker fan-out stays within the shared safe budget', () {
+      expect(natAdaptiveWorkers(), inInclusiveRange(1, 3));
+    });
+
     test('server ranking deduplicates stable keys and preserves active first', () {
       final active = Server('vless://active', 'active', 'active.example', 443);
       final duplicate = Server('vless://active', 'active duplicate', 'active.example', 443);
