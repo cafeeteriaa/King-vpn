@@ -147,6 +147,36 @@ void main() {
       );
       expect(ev.classify(), NatNetworkClass.unknown);
     });
+
+    test('minority TLS successes are partial evidence, not a route outage', () {
+      const ev = NatProbeEvidence(
+        domesticDnsOk: false, domesticTcpOk: false,
+        globalDnsOk: false, globalTcpOk: false, sampleCount: 20,
+        domesticTlsSuccesses: 3, domesticTlsSamples: 5,
+        globalTlsSuccesses: 2, globalTlsSamples: 5,
+      );
+      expect(ev.classify(), NatNetworkClass.unknown);
+    });
+
+    test('strict domestic majority with zero global TLS responses can classify domestic-only', () {
+      const ev = NatProbeEvidence(
+        domesticDnsOk: false, domesticTcpOk: true,
+        globalDnsOk: false, globalTcpOk: false, sampleCount: 20,
+        domesticTlsSuccesses: 3, domesticTlsSamples: 5,
+        globalTlsSuccesses: 0, globalTlsSamples: 5,
+      );
+      expect(ev.classify(), NatNetworkClass.domesticOnlyLikely);
+    });
+
+    test('partial global TLS responses prevent false domestic-only classification', () {
+      const ev = NatProbeEvidence(
+        domesticDnsOk: false, domesticTcpOk: true,
+        globalDnsOk: false, globalTcpOk: false, sampleCount: 20,
+        domesticTlsSuccesses: 4, domesticTlsSamples: 5,
+        globalTlsSuccesses: 2, globalTlsSamples: 5,
+      );
+      expect(ev.classify(), NatNetworkClass.unknown);
+    });
   });
 
   group('NatDnsWireProbe', () {

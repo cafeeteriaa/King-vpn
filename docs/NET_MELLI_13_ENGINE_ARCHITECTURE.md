@@ -111,3 +111,11 @@ states partial/deferred until the implementation and tests exist.
 - A route group with zero successful TLS handshakes is only treated as unreachable after the full sample group has been attempted; incomplete/empty groups remain unknown.
 - Confidence is normalized against the actual number of attempted endpoints, not a hard-coded six-probe ceiling. IPv6 remains a separate path hint and never upgrades TLS or tunnel validation.
 - Configuration variant planning is accounted once per server; duplicate diagnostics accounting no longer doubles planned-variant/capability evidence.
+
+
+## Independent diagnosis quorum and partial-evidence handling (2026-11-28)
+
+- The lower-level NNIE diagnosis now applies the same strict-majority rule to its five domestic and five global TLS targets (3/5 in production), rather than treating one global TLS success as full global reachability.
+- Raw per-route TLS successes and sample counts are retained in the evidence object. A minority of successful endpoints is represented as partial/unknown, not silently collapsed into an outage and not used to infer domestic-only reachability.
+- DNS-poison suspicion is evaluated only when zero global TLS targets completed a handshake; partial global success cannot be mislabeled as a poisoned answer merely because it missed the majority quorum.
+- DNS responses remain corroboration only and cannot upgrade a TLS route or VPN tunnel to healthy.

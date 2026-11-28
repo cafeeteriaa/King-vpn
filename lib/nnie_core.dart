@@ -48,6 +48,10 @@ class NatProbeEvidence {
     required this.globalTcpOk,
     this.dnsPoisonSuspected = false,
     this.sampleCount = 1,
+    this.domesticTlsSuccesses,
+    this.domesticTlsSamples,
+    this.globalTlsSuccesses,
+    this.globalTlsSamples,
   });
 
   final bool domesticDnsOk;
@@ -56,6 +60,30 @@ class NatProbeEvidence {
   final bool globalTcpOk;
   final bool dnsPoisonSuspected;
   final int sampleCount;
+  /// Raw per-route TLS counts preserve partial evidence instead of collapsing
+  /// two successes out of five into a false "unreachable" boolean.
+  final int? domesticTlsSuccesses;
+  final int? domesticTlsSamples;
+  final int? globalTlsSuccesses;
+  final int? globalTlsSamples;
+
+  _NatTcpRouteEvidence _routeEvidence({
+    required bool legacyReachable,
+    required int? successes,
+    required int? samples,
+  }) {
+    if (successes == null || samples == null) {
+      return legacyReachable
+          ? _NatTcpRouteEvidence.reachable
+          : _NatTcpRouteEvidence.unreachable;
+    }
+    if (samples <= 0) return _NatTcpRouteEvidence.unknown;
+    final safeSuccesses = successes.clamp(0, samples);
+    final quorum = (samples ~/ 2) + 1;
+    if (safeSuccesses >= quorum) return _NatTcpRouteEvidence.reachable;
+    if (safeSuccesses == 0) return _NatTcpRouteEvidence.unreachable;
+    return _NatTcpRouteEvidence.partial;
+  }
 
   NatNetworkClass classify() {
     // DNS replies prove resolver availability only. They must never be used as
@@ -63,16 +91,35 @@ class NatProbeEvidence {
     if (sampleCount < 2) return NatNetworkClass.unknown;
     if (dnsPoisonSuspected) return NatNetworkClass.dnsDegraded;
 
-    if (domesticTcpOk && globalTcpOk) {
+    final domestic = _routeEvidence(
+      legacyReachable: domesticTcpOk,
+      successes: domesticTlsSuccesses,
+      samples: domesticTlsSamples,
+    );
+    final global = _routeEvidence(
+      legacyReachable: globalTcpOk,
+      successes: globalTlsSuccesses,
+      samples: globalTlsSamples,
+    );
+
+    // A verified global majority is enough to say that global reachability
+    // exists, even if domestic hosts are selectively unavailable.
+    if (global == _NatTcpRouteEvidence.reachable) {
       return NatNetworkClass.globalReachable;
     }
-    if (domesticTcpOk && !globalTcpOk) {
+    if (domestic == _NatTcpRouteEvidence.reachable &&
+        global == _NatTcpRouteEvidence.unreachable) {
       return globalDnsOk
           ? NatNetworkClass.transportRestricted
           : NatNetworkClass.domesticOnlyLikely;
     }
-    if (!domesticTcpOk && globalTcpOk) {
-      return NatNetworkClass.globalReachable;
+    // A minority of successful endpoints is contradictory/partial evidence,
+    // not proof of an outage on that route group. Preserve unknown and retry.
+    if (domestic == _NatTcpRouteEvidence.partial ||
+        global == _NatTcpRouteEvidence.partial ||
+        domestic == _NatTcpRouteEvidence.unknown ||
+        global == _NatTcpRouteEvidence.unknown) {
+      return NatNetworkClass.unknown;
     }
     // DNS may work while TCP/443 is blocked on both route groups. Report a
     // transport restriction, never "domestic only" or "global reachable".
@@ -82,6 +129,8 @@ class NatProbeEvidence {
     return NatNetworkClass.unknown;
   }
 }
+
+enum _NatTcpRouteEvidence { unknown, partial, reachable, unreachable }
 
 class NatDnsProbeResult {
   const NatDnsProbeResult(this.server, this.domain, this.elapsedMs,

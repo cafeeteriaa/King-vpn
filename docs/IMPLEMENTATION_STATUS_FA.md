@@ -39,3 +39,10 @@ Workflow عادی، APK آزمایشی Release-mode با debug key تولید م
 - Route health uses strict majority (3/5); a minority response cannot trigger route switching. Confidence is normalized to the actual probe count.
 - Duplicate config-variant evidence accounting was removed.
 - Python source guards: 243 tests pass in the local validation run. Flutter/Dart analysis and device/carrier validation are pending for this commit until CI completes.
+
+
+## NNIE evidence quorum hardening — 2026-11-28
+- Both Smart Pilot and the lower-level NNIE diagnosis now use strict-majority TLS evidence across the five-target domestic/global matrices.
+- Raw success/sample counts preserve minority successes as partial evidence; they cannot be collapsed into an outage or used to infer domestic-only reachability.
+- DNS-poison suspicion now requires zero successful global TLS handshakes, avoiding false poison diagnoses when a minority of global targets still responds.
+- Python source guards: 243 tests pass locally. Flutter tests and Dart analysis remain CI gates for this change.

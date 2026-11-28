@@ -1,10 +1,23 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:king_vpn/main.dart' show corroboratePilotStrategy, PilotNetworkProbe;
+import 'package:king_vpn/main.dart' show corroboratePilotStrategy, PilotNetworkProbe, NatNetworkDiagnosis;
 import 'package:king_vpn/nnie_core.dart' show NatNetworkClass;
 import 'package:king_vpn/network_health.dart';
 
 void main() {
   group('Smart Pilot route policy', () {
+    test('independent network diagnosis also requires a strict majority', () {
+      expect(NatNetworkDiagnosis.hasRouteQuorum(<bool>[true, true, false, false, false]), isFalse);
+      expect(NatNetworkDiagnosis.hasRouteQuorum(<bool>[true, true, true, false, false]), isTrue);
+      expect(NatNetworkDiagnosis.hasRouteQuorum(const <bool>[]), isFalse);
+    });
+
+    test('route classifier requires a strict majority and preserves unknown empty samples', () {
+      expect(PilotNetworkProbe.classifySamples(<int?>[12, 14, null, null, null]), LinkHealth.degraded);
+      expect(PilotNetworkProbe.classifySamples(<int?>[12, 14, 16, null, null]), LinkHealth.healthy);
+      expect(PilotNetworkProbe.classifySamples(<int?>[null, null, null, null, null]), LinkHealth.unreachable);
+      expect(PilotNetworkProbe.classifySamples(const <int?>[]), LinkHealth.unknown);
+    });
+
     test('production route matrix uses five independently administered targets per side', () {
       expect(PilotNetworkProbe.domesticTargets, hasLength(5));
       expect(PilotNetworkProbe.globalTargets, hasLength(5));

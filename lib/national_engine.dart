@@ -268,6 +268,15 @@ class NatNetworkDiagnosis {
       current == NatNetworkClass.dnsDegraded ||
       current == NatNetworkClass.transportRestricted;
 
+  /// A strict majority is required for route reachability. Partial TLS
+  /// success is preserved as partial evidence by NatProbeEvidence below.
+  static bool hasRouteQuorum(Iterable<bool> samples) {
+    final values = samples.toList(growable: false);
+    if (values.isEmpty) return false;
+    final successes = values.where((value) => value).length;
+    return successes >= (values.length ~/ 2) + 1;
+  }
+
   static Future<NatNetworkClass> refresh({bool force = false}) =>
       _refreshFlight.run(() => _refreshImpl(force: force));
 
@@ -301,13 +310,16 @@ class NatNetworkDiagnosis {
       final domesticDnsRes = await domesticDnsF;
       final domesticDnsOk = domesticDnsRes.any((x) => x.ok);
       final globalDnsOk = globalDnsRes.any((x) => x.ok);
-      final domesticTcpOk = domesticTcp.where((x) => x).length >= 2;
-      final globalTcpOk = globalTcp.any((x) => x);
+      final domesticTlsSuccesses = domesticTcp.where((x) => x).length;
+      final globalTlsSuccesses = globalTcp.where((x) => x).length;
+      final domesticTcpOk = hasRouteQuorum(domesticTcp);
+      final globalTcpOk = hasRouteQuorum(globalTcp);
       // DNS poisoning / blockpage check: a resolver returned a public A answer,
-      // yet none of the answered addresses accepts TCP/443, while domestic hosts
-      // do. That is the typical signature of an injected answer, not a live Google.
+      // yet no independent global TLS target completed a handshake, while the
+      // domestic route has a majority. Two partial global successes must not
+      // be mistaken for zero live targets merely because they missed quorum.
       var poison = false;
-      if (globalDnsOk && !globalTcpOk && domesticTcpOk) {
+      if (globalDnsOk && globalTlsSuccesses == 0 && domesticTcpOk) {
         final answered = [
           for (final r in globalDnsRes) if (r.ok) ...r.addresses,
         ].toSet().take(2).toList();
@@ -322,6 +334,10 @@ class NatNetworkDiagnosis {
         dnsPoisonSuspected: poison,
         sampleCount: domesticTcp.length + globalTcp.length +
             globalDnsRes.length + domesticDnsRes.length,
+        domesticTlsSuccesses: domesticTlsSuccesses,
+        domesticTlsSamples: domesticTcp.length,
+        globalTlsSuccesses: globalTlsSuccesses,
+        globalTlsSamples: globalTcp.length,
       );
       current = ev.classify();
       _checkedAt = DateTime.now();

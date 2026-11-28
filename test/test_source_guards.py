@@ -3260,7 +3260,13 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertIn('final quorum = (samples.length ~/ 2) + 1;', national)
         self.assertIn('(successfulSamples / attemptedSamples)', health)
         self.assertIn('evidence.domesticSamples >= 3', health)
-        self.assertIn('evidence.globalSamples >= 3', health)
+        self.assertIn('evidence.globalSamples >= 2', health)
+        nnie = (ROOT / 'lib' / 'nnie_core.dart').read_text(encoding='utf-8')
+        self.assertIn('domesticTlsSuccesses', nnie)
+        self.assertIn('_NatTcpRouteEvidence.partial', nnie)
+        self.assertIn('globalTlsSuccesses: globalTlsSuccesses', national)
+        self.assertIn('globalTlsSuccesses == 0', national)
+        self.assertIn('hasRouteQuorum(globalTcp)', national)
 
     def test_national_scanner_does_not_checkpoint_skipped_dns_or_discovery_as_complete(self):
         source = (ROOT / 'lib' / 'king_national_scanner.dart').read_text(encoding='utf-8')

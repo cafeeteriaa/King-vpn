@@ -147,10 +147,13 @@ PilotNetworkStrategy choosePilotNetworkStrategy(NetworkEvidence evidence) {
       evidence.domesticSamples >= 3;
   final globalConfirmed = evidence.global == LinkHealth.healthy &&
       evidence.globalSamples >= 3;
+  // Two independent failed probes remain the minimum failure quorum. The
+  // production probe itself attempts all five targets before emitting an
+  // unreachable group; this also preserves compatibility with older callers.
   final domesticFailed = evidence.domestic == LinkHealth.unreachable &&
-      evidence.domesticSamples >= 3;
+      evidence.domesticSamples >= 2;
   final globalFailed = evidence.global == LinkHealth.unreachable &&
-      evidence.globalSamples >= 3;
+      evidence.globalSamples >= 2;
 
   // A contradictory IPv6 path is a reason to preserve the current route,
   // not proof that HTTPS works over IPv6. Do not label the opposite family cut.
