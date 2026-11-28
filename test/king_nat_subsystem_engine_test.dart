@@ -75,7 +75,9 @@ void main() {
         for (final row in diagnostics['engines'] as List)
           (row as Map)['id'] as String: row,
       };
-      expect(engines['network_intelligence']!['state'], 'completed');
+      // Successful probes and a high ratio are not enough to classify the
+      // domestic/global split without the independent route-classification gate.
+      expect(engines['network_intelligence']!['state'], 'partial');
       // A yielded slice is resumable work, not a failed/partial inventory.
       expect(engines['discovery']!['state'], 'deferred');
       expect(engines['scanner']!['state'], 'deferred');
@@ -215,7 +217,8 @@ void main() {
         for (final row in diagnostics['engines'] as List)
           (row as Map)['id'] as String: row,
       };
-      expect(engines['network_identity']!['state'], 'completed');
+      // A known operator cannot substitute for a stable network fingerprint.
+      expect(engines['network_identity']!['state'], 'partial');
 
       // An unavailable route/interface snapshot must not become SHA-256(empty).
       KingNatSubsystemEngine.beginRun(nationalMode: true, sliceBudgetMs: 30000);
