@@ -5216,6 +5216,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   // healthy servers, best first
   List<Server> _usable() => good
       .where((s) =>
+          (identical(s, current) || s.key != current?.key) && // exclude duplicate active config from failover reserve
           (identical(s, current) || !_inPF(s)) && // ONLYFOLDER
           (s.checkedAt != null || s.restored || identical(s, current)) && // SRCSPLIT + RESTORE: سرورهای ذخیره‌شده هم شمرده می‌شوند
           !_bad(s) &&
