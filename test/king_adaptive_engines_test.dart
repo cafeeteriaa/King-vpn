@@ -127,6 +127,14 @@ void main() {
       final slow = measured('slow-replacement', 1.5, 50, now);
       expect(KingAdaptivePerformanceEngine.shouldKeepAfterSwitch(close, previous), isTrue);
       expect(KingAdaptivePerformanceEngine.shouldKeepAfterSwitch(slow, previous), isFalse);
+      expect(
+        KingAdaptivePerformanceEngine.shouldKeepAfterSwitch(
+          close,
+          previous,
+          minimumRatio: 0.85,
+        ),
+        isTrue,
+      );
     });
 
     test('rejects stale or unmeasured standbys', () {
