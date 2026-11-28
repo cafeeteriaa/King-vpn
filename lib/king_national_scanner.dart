@@ -510,31 +510,52 @@ class KingNationalScannerEngine {
 
   /// Called only after CONNECTED + Android TUN + a real outbound traffic probe.
   /// Core delay alone is never recorded as a successful strategy.
-  static void recordVariantOutcome(
+  /// Records a variant only after stable traffic through the active core/TUN.
+  /// Returns true only when its measured tunnel latency beats the best previously
+  /// successful alternative for the same profile by at least five percent.
+  /// A first success is useful connectivity evidence, not proof of repair.
+  static bool recordVariantOutcome(
     int variant,
     bool success, {
     String? profile,
     int? latencyMs,
     int? runToken,
   }) {
-    if (!KingNatSubsystemEngine._acceptRunToken(runToken)) return;
-    if (variant < 0 || variant >= _natSpecs.length) return;
+    if (!KingNatSubsystemEngine._acceptRunToken(runToken)) return false;
+    if (variant < 0 || variant >= _natSpecs.length) return false;
     final key = (profile == null || profile.isEmpty) ? 'default' : profile;
     final profiles =
         _history.putIfAbsent(key, () => <int, _KingNatVariantStats>{});
+    final baselineLatencies = profiles.entries
+        .where((entry) =>
+            entry.key != variant &&
+            entry.value.successes > 0 &&
+            entry.value.latencyEwmaMs != null &&
+            entry.value.latencyEwmaMs! > 0)
+        .map((entry) => entry.value.latencyEwmaMs!)
+        .toList(growable: false);
+    final baselineLatency = baselineLatencies.isEmpty
+        ? null
+        : baselineLatencies.reduce(min);
+    final measuredImprovement = success &&
+        latencyMs != null &&
+        latencyMs > 0 &&
+        baselineLatency != null &&
+        latencyMs <= baselineLatency * 0.95;
     final stats = profiles.putIfAbsent(variant, _KingNatVariantStats.new);
     stats.attempts++;
     KingNatSubsystemEngine.recordCompatibilityEvaluation(
       evaluated: 1,
       accepted: success ? 1 : 0,
       allResolved: false,
+      runToken: runToken,
     );
     if (success) {
       stats.successes++;
       for (final id in _featuresFor(_natSpecs[variant])) {
         _featureEvidence[id] = (_featureEvidence[id] ?? 0) + 1;
         if (id == 'tls_hello_fragmentation') {
-          // recordVariantOutcome is called only after CONNECTED + TUN + real traffic.
+          // The exact transformation is credited only after real TUN traffic.
           KingNatSubsystemEngine.recordTransformationExecution(
             adapterId: 'xray_freedom_tls_fragment',
             applied: true,
@@ -549,13 +570,16 @@ class KingNationalScannerEngine {
     }
     if (latencyMs != null && latencyMs > 0) {
       final oldLatency = stats.latencyEwmaMs;
-      stats.latencyEwmaMs = oldLatency == null ? latencyMs.toDouble() : oldLatency * 0.75 + latencyMs * 0.25;
+      stats.latencyEwmaMs = oldLatency == null
+          ? latencyMs.toDouble()
+          : oldLatency * 0.75 + latencyMs * 0.25;
     }
     stats.lastAt = DateTime.now();
     _recordCount++;
     _schedulePersist();
 
     _rebuildLearningTotals();
+    return measuredImprovement;
   }
 
   static void _rebuildLearningTotals() {
