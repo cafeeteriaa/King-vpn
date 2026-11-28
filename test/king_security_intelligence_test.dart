@@ -67,6 +67,22 @@ void main() {
         })));
         expect(Server.parse('vmess://$payload'), isNull, reason: 'VMess must reject $unsafeHost');
       }
+      for (final unsafeHost in <String>[
+        '0.0.0.0', '100.64.0.1', '169.254.1.1', '192.0.0.8',
+        '192.0.2.10', '192.88.99.1', '198.18.0.1', '198.51.100.1',
+        '203.0.113.1', '224.0.0.1', '240.0.0.1', '::', '::1',
+        '::ffff:127.0.0.1', 'fe80::1', 'fc00::1', 'fd00::1',
+        'ff02::1', '2001:db8::1', '2001:2::1', '3fff::1',
+      ]) {
+        final authorityHost = unsafeHost.contains(':') ? '[$unsafeHost]' : unsafeHost;
+        expect(
+          Server.parse('vless://00000000-0000-4000-8000-000000000001@$authorityHost:443?security=tls'),
+          isNull,
+          reason: 'VLESS must reject non-public endpoint $unsafeHost',
+        );
+      }
+      expect(Server.parse('vless://00000000-0000-4000-8000-000000000001@1.1.1.1:443?security=tls'), isNotNull);
+      expect(Server.parse('vless://00000000-0000-4000-8000-000000000001@[2606:4700:4700::1111]:443?security=tls'), isNotNull);
       expect(Server.parse('vless://00000000-0000-4000-8000-000000000001@10.0.0.8:443?security=tls'), isNull);
       expect(Server.parse('vless://00000000-0000-4000-8000-000000000001@192.0.2.10:443?security=tls'), isNull);
       expect(Server.parse('vless://00000000-0000-4000-8000-000000000001@example.com:443?security=tls'), isNotNull);
