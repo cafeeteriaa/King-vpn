@@ -55,7 +55,13 @@ class KingAdaptivePerformanceCapability {
     if (_evidenceTouchCount % 64 == 0) {
       pruneExpiredEvidence(now: at);
     }
-    _lastTouchedAt.remove(key);
+    final previousTouch = _lastTouchedAt[key];
+    if (previousTouch != null && at.isAfter(previousTouch) &&
+        at.difference(previousTouch) > evidenceRetention) {
+      _removeEvidence(key);
+    } else {
+      _lastTouchedAt.remove(key);
+    }
     _lastTouchedAt[key] = at;
     while (_lastTouchedAt.length > maxTrackedServers) {
       _removeEvidence(_lastTouchedAt.keys.first);

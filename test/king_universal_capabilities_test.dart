@@ -169,6 +169,21 @@ void main() {
       KingAdaptivePerformanceCapability.clearNetworkEvidence();
     });
 
+    test('does not reuse expired latency history when the same server returns', () {
+      KingAdaptivePerformanceCapability.clearNetworkEvidence();
+      final firstAt = DateTime.utc(2026, 11, 29, 0);
+      final server = Server('vless://cache-return', 'cache-return', 'cache-return.example', 443);
+      KingAdaptivePerformanceCapability.recordLatencySample(server, null, now: firstAt);
+      expect(KingAdaptivePerformanceCapability.packetLossRatio(server), 1);
+      KingAdaptivePerformanceCapability.recordLatencySample(
+        server,
+        45,
+        now: firstAt.add(const Duration(minutes: 16)),
+      );
+      expect(KingAdaptivePerformanceCapability.packetLossRatio(server), 0);
+      KingAdaptivePerformanceCapability.clearNetworkEvidence();
+    });
+
     test('expires inactive adaptive evidence after its actionable retention window', () {
       KingAdaptivePerformanceCapability.clearNetworkEvidence();
       final firstAt = DateTime.utc(2026, 11, 29, 0);
