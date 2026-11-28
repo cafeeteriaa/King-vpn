@@ -1017,7 +1017,7 @@ class KingNationalScannerEngine {
       }
     }
     await Future.wait(List<Future<void>>.generate(workerCount, (_) => worker()));
-    return <String, int>{
+    return <String, Object?>{
       'probes': probes,
       'responses': responses,
       'expected': jobs.length,
@@ -1542,11 +1542,11 @@ class KingNationalScannerEngine {
                   cancelled: () => stopped() || shouldYield(),
                   startIndex: udpResumeIndex,
                 );
-                udpProbes += udpEvidence['probes'] ?? 0;
-                udpResponses += udpEvidence['responses'] ?? 0;
-                udpExpected = udpEvidence['expected'] ?? 0;
-                udpDomesticResponses += udpEvidence['domesticResponses'] ?? 0;
-                udpGlobalResponses += udpEvidence['globalResponses'] ?? 0;
+                udpProbes += udpEvidence['probes'] as int? ?? 0;
+                udpResponses += udpEvidence['responses'] as int? ?? 0;
+                udpExpected = udpEvidence['expected'] as int? ?? 0;
+                udpDomesticResponses += udpEvidence['domesticResponses'] as int? ?? 0;
+                udpGlobalResponses += udpEvidence['globalResponses'] as int? ?? 0;
                 final preferences = await SharedPreferences.getInstance();
                 await preferences.flush();
                 if (dnsClock.elapsed >= const Duration(seconds: 60)) {
