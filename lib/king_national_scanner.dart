@@ -2117,8 +2117,8 @@ class KingNationalScannerCapability {
 /// Runtime state aggregator for KING Net Melli capabilities.
 /// These are capability records, not independent engines or protocol cores. Existing
 /// DNS/IP/SNI scanners, route probes, config compiler and connection traffic
-/// checks remain the actual workers; this coordinator gives them one lifecycle,
-/// dependency map and diagnostics surface.
+/// checks remain the actual workers; their generations are owned by KingUniversalEngine,
+/// while this runtime aggregates capability evidence and diagnostics.
 enum KingCapabilityRuntimeState { idle, running, completed, partial, failed, deferred }
 
 class _KingCapabilityRuntime {

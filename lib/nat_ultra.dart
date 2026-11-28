@@ -642,7 +642,7 @@ final Map<int, DateTime> _variantCooldown = {};
 void natVariantResult(int v, bool ok, {String? profile, int? latencyMs, int? runToken}) {
   if (v < 0) return;
   // KNS: this hook is called only after the real tunnel data-plane probe.
-  KingNationalScannerEngine.recordVariantOutcome(v, ok, profile: profile, latencyMs: latencyMs, runToken: runToken);
+  KingNationalScannerCapability.recordVariantOutcome(v, ok, profile: profile, latencyMs: latencyMs, runToken: runToken);
   if (v == 0) return;
   final cd = _variantCooldown[v];
   if (cd != null && DateTime.now().isBefore(cd)) return;

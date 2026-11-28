@@ -179,21 +179,21 @@ void main() {
         'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaag',
       ];
 
-      KingNatCapabilityOrchestrator.beginRun(nationalMode: true, sliceBudgetMs: 1000);
-      KingNatCapabilityOrchestrator.recordNetworkIdentity(
+      KingNetMelliCapabilityRuntime.beginRun(nationalMode: true, sliceBudgetMs: 1000);
+      KingNetMelliCapabilityRuntime.recordNetworkIdentity(
         fingerprintHash: valid.toUpperCase(),
         operatorIdentity: 'mci',
       );
-      expect(KingNatCapabilityOrchestrator.diagnostics()['networkFingerprintHash'], valid);
+      expect(KingNetMelliCapabilityRuntime.diagnostics()['networkFingerprintHash'], valid);
 
       for (final fingerprint in invalid) {
-        KingNatCapabilityOrchestrator.beginRun(nationalMode: true, sliceBudgetMs: 1000);
-        KingNatCapabilityOrchestrator.recordNetworkIdentity(
+        KingNetMelliCapabilityRuntime.beginRun(nationalMode: true, sliceBudgetMs: 1000);
+        KingNetMelliCapabilityRuntime.recordNetworkIdentity(
           fingerprintHash: fingerprint,
           operatorIdentity: 'mci',
         );
         expect(
-          KingNatCapabilityOrchestrator.diagnostics()['networkFingerprintHash'],
+          KingNetMelliCapabilityRuntime.diagnostics()['networkFingerprintHash'],
           isEmpty,
           reason: 'Rejected malformed fingerprint: $fingerprint',
         );
