@@ -13072,6 +13072,9 @@ ListTile( // KINGEXTRAS row
   bool _spBusy = false;
   DateTime _spAt = DateTime.fromMillisecondsSinceEpoch(0);
   DateTime _spRefreshAt = DateTime.fromMillisecondsSinceEpoch(0);
+  DateTime _spSpeedProbeAt = DateTime.fromMillisecondsSinceEpoch(0);
+  bool _spSpeedProbeBusy = false;
+  static const Duration _spSpeedProbeEvery = Duration(minutes: 2);
   final List<DateTime> _spSwaps = [];
   final Map<String, DateTime> _spSkip = {};
 
@@ -13187,6 +13190,35 @@ ListTile( // KINGEXTRAS row
     }
   }
 
+  /// Re-measures the active tunnel's real payload throughput on a bounded cadence.
+  /// This is deliberately separate from standby ping checks: ping never becomes
+  /// throughput evidence, and a failed speed endpoint does not tear down a working VPN.
+  Future<void> _refreshActiveThroughput(Server cur) async {
+    if (_spSpeedProbeBusy || !_spOk(cur)) return;
+    final now = DateTime.now();
+    if (now.difference(_spSpeedProbeAt) < _spSpeedProbeEvery) return;
+    _spSpeedProbeAt = now;
+    _spSpeedProbeBusy = true;
+    try {
+      final measured = await _measureModeThroughput(
+        win: const Duration(seconds: 2),
+        total: const Duration(seconds: 7),
+        direct: true,
+      );
+      if (measured == null || !measured.isFinite || measured <= 0 || !_spOk(cur)) return;
+      cur
+        ..speed = measured
+        ..remember(measured)
+        ..speedAt = DateTime.now();
+      if (mounted) setState(() {});
+      unawaited(_saveCache().catchError((e) => logError(e)));
+    } catch (e, stk) {
+      logError(e, stk);
+    } finally {
+      _spSpeedProbeBusy = false;
+    }
+  }
+
   Future<void> _stableCheck() async {
     if (_spBusy) return;
     _spBusy = true;
@@ -13219,6 +13251,11 @@ ListTile( // KINGEXTRAS row
       }
 
       if (_spSwaps.length >= _spMaxPerHour) return;
+      // Refresh active speed with a real tunnel payload measurement before
+      // evaluating degradation; otherwise the same old speedAt sample would
+      // be observed forever and automatic speed failover could never trigger.
+      await _refreshActiveThroughput(cur);
+      if (!_spOk(cur)) return;
       final activeSpeedDropped =
           KingAdaptivePerformanceEngine.observeActiveSpeed(cur);
       final rankedStandbys = _spPool();
