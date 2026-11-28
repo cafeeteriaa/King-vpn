@@ -3269,7 +3269,7 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertLess(config.index('recordCompatibilityEvaluation('),
                         config.index("await completePhase('config')"))
 
-        self.assertEqual(config.count('KingNatSubsystemEngine.recordConfigPlan(variants.length);'), 1)
+        self.assertEqual(config.count('KingNatSubsystemEngine.recordConfigPlan(variants.length, runToken: scanRunToken);'), 1)
 
     def test_smart_pilot_uses_expanded_independent_route_probe_quorum(self):
         national = (ROOT / 'lib' / 'national_engine.dart').read_text(encoding='utf-8')
