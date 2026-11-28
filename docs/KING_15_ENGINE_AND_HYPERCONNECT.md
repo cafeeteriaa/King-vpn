@@ -99,6 +99,8 @@ restart as seamless switching.
 
 ## Engine count
 
+The runtime `KingVpnEngineCatalog` is the canonical numbered catalog:
+
 1–13. Existing Net Melli subsystem engines in
 `docs/NET_MELLI_13_ENGINE_ARCHITECTURE.md`.
 
@@ -107,7 +109,8 @@ restart as seamless switching.
 15. KING Zero-Leak Security Engine.
 
 HyperConnect remains a capability shared across the engines, not an additional
-numbered engine.
+numbered engine. The Net Melli subsystem registry remains 13 engines; the
+cross-cutting catalog exposes all 15 without duplicating Net Melli states.
 
 ## Validation status
 
