@@ -46,6 +46,28 @@ void main() {
       expect(ranked.map((server) => server.key).toSet(), {active.key, other.key});
     });
 
+    test('preserves different protocol configs that share one host and port', () {
+      final vless = Server(
+        'vless://user-a@shared.example:443?security=tls',
+        'VLESS',
+        'shared.example',
+        443,
+      );
+      final trojan = Server(
+        'trojan://user-b@shared.example:443?sni=shared.example',
+        'Trojan',
+        'shared.example',
+        443,
+      );
+      final ranked = KingUniversalEngine.rankServers([vless, trojan]);
+      expect(vless.key, trojan.key);
+      expect(ranked, hasLength(2));
+      expect(ranked.map((server) => server.link).toSet(), {
+        vless.link,
+        trojan.link,
+      });
+    });
+
     test('zero-leak policy requires both address-family default routes', () {
       expect(KingUniversalEngine.zeroLeakRoutesReady(
         ipv4DefaultRouteInstalled: true,
