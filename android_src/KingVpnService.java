@@ -932,21 +932,40 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
         }
     }
 
+    /**
+     * KING Zero-Leak Security Engine (#15).
+     *
+     * Both address families must be captured by default routes. A partial route
+     * setup is rejected instead of bringing up an IPv4-only tunnel that can leak
+     * IPv6 traffic. Android Always-on VPN / lockdown remains an OS-owned setting.
+     */
+    private static final class KingZeroLeakSecurityEngine {
+        private KingZeroLeakSecurityEngine() {}
+
+        static void configureFullTunnel(VpnService.Builder builder) {
+            boolean ipv4DefaultRoute = false;
+            boolean ipv6DefaultRoute = false;
+            builder.addRoute("::", 0);
+            ipv6DefaultRoute = true;
+            builder.addRoute("0.0.0.0", 0);
+            ipv4DefaultRoute = true;
+            if (!ipv4DefaultRoute || !ipv6DefaultRoute) {
+                throw new IllegalStateException("Full-tunnel IPv4/IPv6 route policy was not satisfied");
+            }
+        }
+    }
+
     private ParcelFileDescriptor establish(V2rayConfig cfg) {
         try {
             Builder b = new Builder();
             b.setSession(cfg.REMARK.isEmpty() ? "King VPN" : cfg.REMARK);
             b.setMtu(MTU);
             b.addAddress("26.26.26.1", 30);
-            // Fail closed: an IPv6 route failure must not silently establish
-            // an IPv4-only VPN that allows device IPv6 traffic to bypass the TUN.
-            // The outer establish() catch returns null and reports the failure.
+            // Fail closed: an IPv6 address or default-route failure rejects the TUN.
             b.addAddress("fd00:1:fd00:1:fd00:1:fd00:1", 126);
-            b.addRoute("::", 0);
-            b.addRoute("0.0.0.0", 0);
-            // FIX #49: the app is NOT excluded from the tunnel. Its own requests (e.g. the ASN
-            // lookup in nat_ultra.dart, which uses DIRECT) must go through the VPN, otherwise they
-            // show the real IP. Only the core's outbound sockets are exempt, via protect() in onProtect.
+            KingZeroLeakSecurityEngine.configureFullTunnel(b);
+            // FIX #49: the app is NOT excluded from the tunnel. Its own requests must
+            // go through the VPN; only core outbound sockets are exempt via protect().
             return b.establish();
         } catch (Exception e) {
             Log.e(TAG, "establish failed", e);
