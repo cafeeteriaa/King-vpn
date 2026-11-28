@@ -471,11 +471,14 @@ class KingUniversalEngine {
     // Coalesce every connect request, including health verification of an
     // already-active tunnel. Otherwise duplicate UI/lifecycle calls could
     // independently probe, tear down, or replace the same core.
-    final existing = _adapterConnectFlight;
-    if (existing != null && _adapterFlightGeneration == _adapterGeneration) {
-      return existing;
-    }
     final ordered = _orderedConnectionAdapters(adapters);
+    final existing = _adapterConnectFlight;
+    if (existing != null) {
+      if (_adapterFlightGeneration == _adapterGeneration) return existing;
+      // A cancelled/stale flight must fully unwind (including native TUN
+      // teardown) before a replacement flight is allowed to start.
+      return _waitForProtocolFlightAndReconnect(existing, ordered);
+    }
     final token = ++_adapterGeneration;
     late final Future<KingAutoSwitchResult> future;
     future = _connectProtocolAdaptersInternal(token, ordered).whenComplete(() {
@@ -487,6 +490,19 @@ class KingUniversalEngine {
     _adapterConnectFlight = future;
     _adapterFlightGeneration = token;
     return future;
+  }
+
+  static Future<KingAutoSwitchResult> _waitForProtocolFlightAndReconnect(
+    Future<KingAutoSwitchResult> previous,
+    List<KingConnectionAdapter> adapters,
+  ) async {
+    try {
+      await previous;
+    } catch (_) {
+      // The prior flight's teardown outcome is retained in the engine's
+      // failure ledger and checked by the next internal connect attempt.
+    }
+    return connectProtocolAdapters(adapters: adapters);
   }
 
   static Future<KingAutoSwitchResult> _connectProtocolAdaptersInternal(
