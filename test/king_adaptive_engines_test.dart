@@ -98,6 +98,15 @@ void main() {
       expect(pool.single.key, 'other-config');
     });
 
+    test('rolls back a materially slower replacement but tolerates small noise', () {
+      final now = DateTime.now();
+      final previous = measured('previous', 2.0, 60, now);
+      final close = measured('close', 1.85, 65, now);
+      final slow = measured('slow-replacement', 1.5, 50, now);
+      expect(KingAdaptivePerformanceEngine.shouldKeepAfterSwitch(close, previous), isTrue);
+      expect(KingAdaptivePerformanceEngine.shouldKeepAfterSwitch(slow, previous), isFalse);
+    });
+
     test('rejects stale or unmeasured standbys', () {
       final now = DateTime.now();
       final unknown = Server('vless://unknown', 'unknown', 'unknown.example', 443)
