@@ -24,6 +24,7 @@ class _FakeConnectionAdapter implements KingConnectionAdapter {
   bool verifyResult;
   final Object? connectError;
   Object? disconnectError;
+  Completer<void>? pendingDisconnect;
   int connectCalls = 0;
   int verifyCalls = 0;
   int disconnectCalls = 0;
@@ -49,6 +50,8 @@ class _FakeConnectionAdapter implements KingConnectionAdapter {
   @override
   Future<void> disconnect() async {
     disconnectCalls++;
+    final pending = pendingDisconnect;
+    if (pending != null) await pending.future;
     if (disconnectError != null) throw disconnectError!;
   }
 }
@@ -173,7 +176,9 @@ void main() {
       }
 
       KingUniversalEngine.cancelRun();
-      final replacement = _FakeConnectionAdapter(id: KingProtocolAdapterId.xray);
+      final replacement = _FakeConnectionAdapter(
+        id: KingProtocolAdapterId.xray, verifyResult: true,
+      );
       final replacementConnect = KingUniversalEngine.connectProtocolAdapters(
         adapters: [replacement],
       );
@@ -241,12 +246,41 @@ void main() {
       expect(adapter.disconnectCalls, 1);
     });
 
+    test('concurrent disconnect waits for the in-flight native teardown barrier', () async {
+      await KingUniversalEngine.disconnectProtocolAdapter();
+      final adapter = _FakeConnectionAdapter(
+        id: KingProtocolAdapterId.xray,
+        trafficVerified: true,
+        verifyResult: true,
+      );
+      final connected = await KingUniversalEngine.connectProtocolAdapters(adapters: [adapter]);
+      expect(connected.connected, isTrue);
+
+      final releaseTeardown = Completer<void>();
+      adapter.pendingDisconnect = releaseTeardown;
+      var secondDisconnectFinished = false;
+      final firstDisconnect = KingUniversalEngine.disconnectProtocolAdapter();
+      while (adapter.disconnectCalls == 0) {
+        await Future<void>.delayed(Duration.zero);
+      }
+      final secondDisconnect = KingUniversalEngine.disconnectProtocolAdapter().then((_) {
+        secondDisconnectFinished = true;
+      });
+      await Future<void>.delayed(Duration.zero);
+      expect(secondDisconnectFinished, isFalse,
+          reason: 'a concurrent disconnect must not report completion before native TUN teardown');
+      releaseTeardown.complete();
+      await Future.wait([firstDisconnect, secondDisconnect]);
+      expect(secondDisconnectFinished, isTrue);
+      expect(adapter.disconnectCalls, 1);
+    });
+
     test('duplicate protocol adapter identifiers are rejected before connection', () async {
       await KingUniversalEngine.disconnectProtocolAdapter();
       final first = _FakeConnectionAdapter(id: KingProtocolAdapterId.xray);
       final second = _FakeConnectionAdapter(id: KingProtocolAdapterId.xray);
-      await expectLater(
-        KingUniversalEngine.connectProtocolAdapters(adapters: [first, second]),
+      expect(
+        () => KingUniversalEngine.connectProtocolAdapters(adapters: [first, second]),
         throwsArgumentError,
       );
       expect(first.connectCalls, 0);
