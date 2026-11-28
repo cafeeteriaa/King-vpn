@@ -147,7 +147,11 @@ class KingHyperConnect {
   }) {
     final seen = <String>{};
     final eligible = servers.where((server) {
-      if (identical(server, active) || !KingAdaptivePerformanceEngine.hasFreshPingEvidence(server, now: now)) {
+      // Exclude the active configuration by stable key as well as object identity;
+      // duplicate Server instances must never be advertised as standby tunnels.
+      if ((active != null && server.key == active.key) ||
+          identical(server, active) ||
+          !KingAdaptivePerformanceEngine.hasFreshPingEvidence(server, now: now)) {
         return false;
       }
       return seen.add(server.key);
