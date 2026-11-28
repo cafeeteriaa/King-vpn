@@ -3377,6 +3377,14 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertIn("'udpGlobalResponses'", source)
         self.assertIn('NatDnsWireProbe.probe(', inventory)
         self.assertIn('cancelled: cancelled,', inventory)
+        self.assertIn('startIndex: int = 0', inventory)
+        self.assertIn('finished.remove(contiguous)', inventory)
+        self.assertIn("'nextIndex': contiguous", inventory)
+        self.assertIn('_udpDnsInventoryFingerprint', inventory)
+        self.assertIn("'udpIndex': udpEvidence['nextIndex'] ?? 0", source)
+        self.assertIn("'udpFingerprint': udpEvidence['fingerprint'] ?? ''", source)
+        self.assertIn("udpDomesticResponses = restored('udpDomesticResponses')", source)
+        self.assertIn("udpGlobalResponses = restored('udpGlobalResponses')", source)
 
 
 if __name__ == '__main__':
