@@ -105,6 +105,19 @@ void main() {
       expect(KingUniversalEngine.workerBudget(processors: 8, memoryClassMb: 192), 2);
       expect(KingUniversalEngine.workerBudget(processors: 2, memoryClassMb: 512), 2);
       expect(KingUniversalEngine.workerBudget(processors: 8, memoryClassMb: 512), 3);
+      expect(KingUniversalEngine.workerBudget(
+        processors: 8, memoryClassMb: 512, batteryPercent: 12,
+      ), 1);
+      expect(KingUniversalEngine.workerBudget(
+        processors: 8, memoryClassMb: 512, thermalRestricted: true,
+      ), 1);
+      expect(KingUniversalEngine.workerBudget(
+        processors: 8, memoryClassMb: 512, metered: true,
+      ), 1);
+      expect(KingUniversalEngine.workerBudget(
+        processors: 8, memoryClassMb: 512, metered: true,
+        userAllowedMeteredScan: true,
+      ), 3);
     });
 
     test('scanner worker fan-out stays within the shared safe budget', () {
