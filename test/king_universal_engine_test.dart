@@ -193,6 +193,34 @@ void main() {
       await KingUniversalEngine.disconnectProtocolAdapter();
     });
 
+    test('explicit disconnect cancels a queued replacement behind a stale flight', () async {
+      await KingUniversalEngine.disconnectProtocolAdapter();
+      final first = _FakeConnectionAdapter(id: KingProtocolAdapterId.xray);
+      final pending = Completer<KingEngineConnectResult>();
+      first.pendingConnect = pending;
+      final firstConnect = KingUniversalEngine.connectProtocolAdapters(adapters: [first]);
+      while (first.connectCalls == 0) {
+        await Future<void>.delayed(Duration.zero);
+      }
+
+      KingUniversalEngine.cancelRun();
+      final replacement = _FakeConnectionAdapter(id: KingProtocolAdapterId.xray);
+      final queued = KingUniversalEngine.connectProtocolAdapters(adapters: [replacement]);
+      final disconnect = KingUniversalEngine.disconnectProtocolAdapter();
+      pending.complete(const KingEngineConnectResult(
+        started: true, trafficVerified: true,
+      ));
+
+      final firstResult = await firstConnect;
+      final queuedResult = await queued;
+      await disconnect;
+      expect(firstResult.connected, isFalse);
+      expect(queuedResult.connected, isFalse);
+      expect(queuedResult.detail, 'cancelled');
+      expect(replacement.connectCalls, 0);
+      expect(first.disconnectCalls, 1);
+    });
+
     test('explicit disconnect waits for pending startup and avoids duplicate teardown', () async {
       await KingUniversalEngine.disconnectProtocolAdapter();
       final adapter = _FakeConnectionAdapter(id: KingProtocolAdapterId.xray);
