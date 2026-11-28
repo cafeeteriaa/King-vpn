@@ -2087,6 +2087,7 @@ class KingNationalScannerEngine {
     }
     return <String, Object?>{
       'engine': 'KING National Scanner Engine',
+      'vpnEngineCatalog': KingVpnEngineCatalog.snapshot(),
       'version': 2,
       'networkClass': natNetworkClassLabel(NatNetworkDiagnosis.current),
       'routeEvidence': <String, Object?>{
