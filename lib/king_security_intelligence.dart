@@ -212,6 +212,7 @@ class KingServerTrustLedger {
 class KingServerTrustRepository {
   KingServerTrustRepository._(
     this.ledger, this._preferences, this._persistenceHealthy,
+    this._loadedStateValid,
   );
 
   static const String storageKey = 'king_server_trust_ledger_v1';
@@ -220,6 +221,7 @@ class KingServerTrustRepository {
   final KingServerTrustLedger ledger;
   final SharedPreferences _preferences;
   bool _persistenceHealthy;
+  final bool _loadedStateValid;
   bool get persistenceHealthy => _persistenceHealthy;
   Future<void> _writeTail = Future<void>.value();
 
@@ -250,10 +252,12 @@ class KingServerTrustRepository {
         }
       }
     }
-    return KingServerTrustRepository._(ledger, prefs, healthy);
+    return KingServerTrustRepository._(ledger, prefs, healthy, healthy);
   }
 
   Future<bool> _persist() async {
+    // Never overwrite an unreadable/corrupt ledger with a partial empty state.
+    if (!_loadedStateValid) return false;
     final result = Completer<bool>();
     _writeTail = _writeTail.then((_) async {
       try {
