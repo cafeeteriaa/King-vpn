@@ -155,3 +155,11 @@ states partial/deferred until the implementation and tests exist.
 - This is intentionally fail-closed: a delayed response from a previous carrier, route, or connection attempt cannot be reused as evidence for the current run.
 - Callers that do not cross an asynchronous boundary may omit the token for compatibility; asynchronous tunnel-validation paths must always pass the captured token.
 - Regression tests cover a run transition between request start and response completion, including the one-shot repair association.
+
+
+## Stale asynchronous adapter evidence isolation (2026-11-28)
+
+- The monotonic run generation now guards UDP discovery snapshots, CDN validation snapshots, compatibility evaluation, and adapter-invocation evidence in addition to tunnel and repair proof.
+- The active scanner captures its generation immediately after starting a run and passes it through each asynchronous phase callback. Results from a prior scan are discarded before counters, adapter state, or engine state can be mutated.
+- Callers that are synchronous and not tied to a scan generation may omit the optional token; asynchronous scanner callbacks must supply it.
+- Regression coverage starts a newer run, submits stale UDP/CDN/compatibility/adapter callbacks, and verifies that the new run's counters and engine states remain untouched.
