@@ -266,7 +266,9 @@ class KingServerTrustRepository {
           throw StateError('Trust ledger exceeds the bounded persistence size.');
         }
         await _preferences.setString(storageKey, encoded);
-        await _preferences.flush();
+        if (!await _preferences.flushVerified(storageKey)) {
+          throw StateError('Trust ledger write could not be verified on disk.');
+        }
         _persistenceHealthy = true;
         if (!result.isCompleted) result.complete(true);
       } catch (error, stack) {
