@@ -138,3 +138,10 @@ states partial/deferred until the implementation and tests exist.
 
 - Network Intelligence now tracks a verified route class separately from the successful-TLS ratio. A fully sampled domestic-only, global-only, dual-stack, or offline classification can complete its classification engine even when the unavailable route contributes zero successful handshakes.
 - Partial/degraded groups and incomplete sample sets remain unverified. This does not upgrade DNS, IPv6 hints, TLS probes, or config checks into proof of VPN tunnel traffic.
+
+
+## Network identity fingerprint validation hardening (2026-11-28)
+
+- SHA-256 network fingerprints are accepted only when the entire normalized value is exactly 64 hexadecimal characters; valid uppercase hex is normalized to lowercase.
+- Prefix-valid values with trailing data, leading data, invalid hex, or incorrect lengths remain unavailable and cannot enter route-identity diagnostics.
+- Regression coverage exercises valid uppercase input and malformed-length, prefix/suffix, and non-hex cases.
