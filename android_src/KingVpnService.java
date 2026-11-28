@@ -945,10 +945,10 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
         static void configureFullTunnel(VpnService.Builder builder) {
             boolean ipv4DefaultRoute = false;
             boolean ipv6DefaultRoute = false;
-            builder.addRoute("0.0.0.0", 0);
-            ipv4DefaultRoute = true;
             builder.addRoute("::", 0);
             ipv6DefaultRoute = true;
+            builder.addRoute("0.0.0.0", 0);
+            ipv4DefaultRoute = true;
             if (!ipv4DefaultRoute || !ipv6DefaultRoute) {
                 throw new IllegalStateException("Full-tunnel IPv4/IPv6 route policy was not satisfied");
             }
