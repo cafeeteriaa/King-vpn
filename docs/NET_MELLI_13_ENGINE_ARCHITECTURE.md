@@ -166,3 +166,11 @@ states partial/deferred until the implementation and tests exist.
 
 
 - The same generation guard now covers phase start/completion, configuration-plan accounting, and end-of-run aggregation. A late-finishing scan cannot complete, defer, or otherwise overwrite the state of a newer run.
+
+
+## Scanner generation ownership and journal commit fencing (2026-11-28)
+
+- The public scan-flight wrapper captures the generation created by its preflight invocation. It updates the last report, schedules a continuation, and finalizes scan phase only while that generation remains current.
+- Status callbacks and journal checkpoints are rejected once the scan generation is superseded.
+- Journal commits re-check the generation inside the serialized append queue immediately before writing, preventing a queued old cursor from being appended after a newer run starts.
+- Regression coverage verifies a checkpoint invalidated while queued is not appended and does not advance the durable sequence.

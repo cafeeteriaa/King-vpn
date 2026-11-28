@@ -167,6 +167,7 @@ class KingScanJournal {
     required bool phaseCompleted,
     Map<String, Object?> cursor = const <String, Object?>{},
     Map<String, int> counters = const <String, int>{},
+    bool Function()? stillCurrent,
   }) {
     if (!RegExp(r'^[a-z][a-z0-9_-]{0,63}$').hasMatch(phase)) {
       throw ArgumentError.value(phase, 'phase', 'Expected a safe phase identifier.');
@@ -174,6 +175,9 @@ class KingScanJournal {
     final safeCursor = _sanitizeCursor(cursor);
     final safeCounters = _sanitizeCounters(counters);
     final task = _writeTail.then((_) async {
+      // Check inside the serialized append queue: generation can change
+      // while an earlier journal write is flushing.
+      if (stillCurrent != null && !stillCurrent()) return;
       final nextSequence = _sequence + 1;
       final record = <String, Object?>{
         'version': 1,

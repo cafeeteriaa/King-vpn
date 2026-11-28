@@ -64,6 +64,23 @@ void main() {
       expect(sequences, List<int>.generate(40, (i) => i + 1));
     });
 
+    test('drops a checkpoint invalidated while waiting in the write queue', () async {
+      final journal = await KingScanJournal.open(jobId: 'stale-generation', root: root);
+      var generation = 1;
+      final first = journal.commit(phase: 'dns', phaseCompleted: true);
+      final stale = journal.commit(
+        phase: 'ip',
+        phaseCompleted: true,
+        cursor: <String, Object?>{'rangeIndex': 99},
+        stillCurrent: () => generation == 1,
+      );
+      generation = 2;
+      await Future.wait([first, stale]);
+      expect(journal.sequence, 1);
+      expect(journal.latestCheckpoint?['phase'], 'dns');
+      expect(await journal.records().length, 1);
+    });
+
     test('ignores a torn final record and appends a clean next record', () async {
       final journal = await KingScanJournal.open(jobId: 'torn-tail', root: root);
       await journal.commit(phase: 'dns', phaseCompleted: true);

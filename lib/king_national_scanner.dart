@@ -1056,23 +1056,26 @@ class KingNationalScannerEngine {
       cancelled: cancelled, addDiscovered: addDiscovered,
       sliceBudget: sliceBudget,
     );
+    // _runPreflight enters synchronously until its first await, so beginRun
+    // has already advanced the generation when this token is captured.
+    final flightRunToken = KingNatSubsystemEngine.runToken;
+    bool ownsGeneration() => flightRunToken == KingNatSubsystemEngine.runToken;
     _scanFlight = future;
     try {
       final report = await future;
-      _lastScanReport = report;
-      // Do not enqueue a continuation after a VPN start or network handover.
-      var cancellationRequested = false;
+      if (ownsGeneration()) _lastScanReport = report;
+      var cancellationRequested = !ownsGeneration();
       try {
-        cancellationRequested = cancelled();
+        cancellationRequested = cancellationRequested || cancelled();
       } catch (_) {
         cancellationRequested = true;
       }
-      if (scheduleContinuation && !cancellationRequested &&
+      if (scheduleContinuation && ownsGeneration() && !cancellationRequested &&
           (report.sliceYielded ||
            report.warnings.contains('ip_inventory_cursor_preserved_for_next_slice'))) {
         try {
           await KingAiBackgroundSupervisor.scheduleNationalScannerContinuation(
-            cancelled: cancelled,
+            cancelled: () => !ownsGeneration() || cancelled(),
           );
         } catch (e, st) {
           logError(e, st);
@@ -1081,7 +1084,9 @@ class KingNationalScannerEngine {
       return report;
     } finally {
       if (identical(_scanFlight, future)) _scanFlight = null;
-      if (_scanPhase != KingNatScanPhase.cancelled) _scanPhase = KingNatScanPhase.complete;
+      if (ownsGeneration() && _scanPhase != KingNatScanPhase.cancelled) {
+        _scanPhase = KingNatScanPhase.complete;
+      }
     }
   }
 
@@ -1126,9 +1131,11 @@ class KingNationalScannerEngine {
       final store = journal;
       if (store == null) return;
       try {
+        if (stopped()) return;
         await store.commit(
           phase: phase,
           phaseCompleted: completed,
+          stillCurrent: () => !stopped(),
           cursor: cursor,
           counters: <String, int>{
             'dnsResolvers': dnsCount,
@@ -1179,8 +1186,9 @@ class KingNationalScannerEngine {
       );
     }
     void status(KingNatScanPhase phase, String message) {
+      if (stopped()) return;
       _scanPhase = phase;
-      if (!stopped()) onStatus(message);
+      onStatus(message);
     }
 
     try {
