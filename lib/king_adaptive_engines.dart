@@ -53,6 +53,47 @@ class KingAdaptivePerformanceEngine {
   static final Map<String, double> _peakSpeed = <String, double>{};
   static final Map<String, int> _slowSamples = <String, int>{};
   static final Map<String, int> _lastObservedSpeedAt = <String, int>{};
+  static final Map<String, List<int?>> _latencyHistory = <String, List<int?>>{};
+
+  /// Rolling RTT/loss evidence from the active tunnel's real endpoint probes.
+  static void recordLatencySample(Server server, int? pingMs) {
+    final history = _latencyHistory.putIfAbsent(server.key, () => <int?>[]);
+    history.add(pingMs != null && pingMs > 0 ? pingMs : null);
+    if (history.length > 20) {
+      history.removeRange(0, history.length - 20);
+    }
+  }
+
+  static double packetLossRatio(Server server) {
+    final history = _latencyHistory[server.key];
+    if (history == null || history.isEmpty) return 0;
+    final lost = history.where((sample) => sample == null).length;
+    return lost / history.length;
+  }
+
+  /// Median absolute difference between consecutive successful RTT samples.
+  static double jitterMs(Server server) {
+    final values = (_latencyHistory[server.key] ?? const <int?>[])
+        .whereType<int>()
+        .toList(growable: false);
+    if (values.length < 3) return 0;
+    final deltas = <int>[];
+    for (var i = 1; i < values.length; i++) {
+      deltas.add((values[i] - values[i - 1]).abs());
+    }
+    deltas.sort();
+    return deltas[deltas.length ~/ 2].toDouble();
+  }
+
+  static bool observeActiveDegradation(Server active, {DateTime? now}) {
+    final speedDropped = observeActiveSpeed(active, now: now);
+    final history = _latencyHistory[active.key];
+    if (history == null || history.length < 6) return speedDropped;
+    final loss = packetLossRatio(active);
+    final jitter = jitterMs(active);
+    final jitterLimit = max(40.0, (active.ping ?? 0).toDouble() * 0.50);
+    return speedDropped || loss >= 0.20 || jitter >= jitterLimit;
+  }
 
   static double? _speed(Server server) =>
       server.medianSpeed ?? server.speed;
@@ -127,14 +168,15 @@ class KingAdaptivePerformanceEngine {
     }
     final ping = server.ping!.toDouble();
     final latency = 28.0 / (1.0 + ping / 100.0);
+    final qualityPenalty = jitterMs(server) * 0.15 + packetLossRatio(server) * 60.0;
     if (!hasFreshEvidence(server, now: now)) {
-      return latency + server.score.clamp(-10, 10) * 0.2;
+      return latency - qualityPenalty + server.score.clamp(-10, 10) * 0.2;
     }
     final speed = _speed(server)!;
     final age = (now ?? DateTime.now()).difference(server.speedAt!).inSeconds;
     final freshness = 1.0 - (age / speedEvidenceMaxAge.inSeconds).clamp(0.0, 1.0);
     final throughput = log(1.0 + speed) * 24.0;
-    return (throughput + latency + freshness * 5.0 +
+    return (throughput + latency + freshness * 5.0 - qualityPenalty +
         server.score.clamp(-10, 10) * 0.2).toDouble();
   }
 
