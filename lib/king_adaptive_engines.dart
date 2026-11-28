@@ -50,7 +50,8 @@ class KingAdaptivePerformanceEngine {
     }
     _slowSamples[active.key] = 0;
     if (speed > peak * 0.85) {
-      _peakSpeed[active.key] = max(speed, peak * 0.98);
+      final decayedPeak = peak * 0.98;
+      _peakSpeed[active.key] = speed > decayedPeak ? speed : decayedPeak;
     }
     return false;
   }
