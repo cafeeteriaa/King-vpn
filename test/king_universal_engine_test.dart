@@ -191,6 +191,7 @@ void main() {
       final state = KingUniversalEngine.snapshot()['protocolConnection'] as Map;
       expect(state['teardownFailed'], isTrue);
       expect(state['teardownFailedAdapterIds'], [KingProtocolAdapterId.xray]);
+      expect((state['teardownFailureKinds'] as Map)[KingProtocolAdapterId.xray], 'StateError');
       final blocked = await KingUniversalEngine.connectProtocolAdapters(
         adapters: [_FakeConnectionAdapter(id: KingProtocolAdapterId.xray)],
       );
@@ -222,6 +223,7 @@ void main() {
       final state = KingUniversalEngine.snapshot()['protocolConnection'] as Map;
       expect(state['teardownFailed'], isFalse);
       expect(state['teardownFailedAdapterIds'], isEmpty);
+      expect(state['teardownFailureKinds'], isEmpty);
       expect(adapter.disconnectCalls, 2);
     });
 
