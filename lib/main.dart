@@ -113,22 +113,27 @@ const bgChannel = MethodChannel('vpn/bg');
 int _kingMemoryClassMb = 128;
 int _kingAvailableMemoryMb = 0;
 int _kingHeapHeadroomMb = 0;
+int _kingBatteryPercent = 100;
+bool _kingThermalRestricted = false;
+bool _kingNetworkMetered = false;
 bool _kingResourceSnapshotReady = false;
 
 Future<void> refreshKingResourceSnapshot() async {
   try {
-    final snapshot = await bgChannel.invokeMapMethod<String, dynamic>('resourceSnapshot');
+    final raw = await bgChannel.invokeMapMethod<String, dynamic>('resourceSnapshot');
+    final snapshot = KingDeviceResourceSnapshot.tryParse(raw);
     if (snapshot == null) return;
-    final memoryClass = (snapshot['memoryClassMb'] as num?)?.toInt();
-    final available = (snapshot['availableMemoryMb'] as num?)?.toInt();
-    final heapHeadroom = (snapshot['heapHeadroomMb'] as num?)?.toInt();
-    if (memoryClass == null || memoryClass < 32 || memoryClass > 8192) return;
-    _kingMemoryClassMb = memoryClass;
-    _kingAvailableMemoryMb = available != null && available >= 0 ? available : 0;
-    _kingHeapHeadroomMb = heapHeadroom != null && heapHeadroom >= 0 ? heapHeadroom : 0;
+    _kingMemoryClassMb = snapshot.memoryClassMb;
+    _kingAvailableMemoryMb = snapshot.availableMemoryMb;
+    _kingHeapHeadroomMb = snapshot.heapHeadroomMb;
+    _kingBatteryPercent = snapshot.batteryPercent;
+    _kingThermalRestricted = snapshot.thermalRestricted;
+    _kingNetworkMetered = snapshot.metered;
     _kingResourceSnapshotReady = true;
     dbg('KING-RESOURCE: memoryClass=${_kingMemoryClassMb}MB '
-        'available=${_kingAvailableMemoryMb}MB heapHeadroom=${_kingHeapHeadroomMb}MB');
+        'available=${_kingAvailableMemoryMb}MB heapHeadroom=${_kingHeapHeadroomMb}MB '
+        'battery=${_kingBatteryPercent}% thermal=${_kingThermalRestricted} '
+        'metered=${_kingNetworkMetered}');
   } catch (error, stack) {
     // Older Android hosts keep the conservative fallback; resource telemetry
     // must never prevent VPN startup or background recovery.
@@ -3966,6 +3971,9 @@ int natAdaptiveWorkers() {
       memoryClassMb: _kingMemoryClassMb,
       availableMemoryMb: _kingAvailableMemoryMb,
       heapHeadroomMb: _kingHeapHeadroomMb,
+      batteryPercent: _kingBatteryPercent,
+      thermalRestricted: _kingThermalRestricted,
+      metered: _kingNetworkMetered,
     );
   } catch (_) {
     return KingUniversalEngine.workerBudget(
