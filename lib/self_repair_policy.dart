@@ -4,7 +4,7 @@ String redactSensitiveDiagnostic(String input) {
   var value = input;
   // Scrub PEM private-key material before any diagnostic leaves memory.
   value = value.replaceAll(
-    RegExp(r'-----BEGIN [^-]*PRIVATE KEY-----[\\s\\S]*?-----END [^-]*PRIVATE KEY-----'),
+    RegExp(r'-----BEGIN [^-]*PRIVATE KEY-----[\s\S]*?-----END [^-]*PRIVATE KEY-----'),
     '[PRIVATE_KEY_REDACTED]',
   );
   // Cover credentials embedded in non-VPN URI schemes as well as VPN links.
