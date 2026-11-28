@@ -145,3 +145,13 @@ states partial/deferred until the implementation and tests exist.
 - SHA-256 network fingerprints are accepted only when the entire normalized value is exactly 64 hexadecimal characters; valid uppercase hex is normalized to lowercase.
 - Prefix-valid values with trailing data, leading data, invalid hex, or incorrect lengths remain unavailable and cannot enter route-identity diagnostics.
 - Regression coverage exercises valid uppercase input and malformed-length, prefix/suffix, and non-hex cases.
+
+
+## Stale asynchronous evidence isolation (2026-11-28)
+
+- Every coordinator run advances a monotonic run generation exposed as `runToken`.
+- Tunnel validation and repair-evaluation callbacks may carry the generation captured before their asynchronous network requests. If a newer scan/run starts before the callback returns, the coordinator rejects that stale result without changing traffic counters, promoting the Connection Orchestrator, or validating a repair strategy.
+- The active connection verifier captures one token before its delay and network probes, passes that same token to both preliminary and stable validation, and treats a rejected stale result as a failed verification result for that invocation.
+- This is intentionally fail-closed: a delayed response from a previous carrier, route, or connection attempt cannot be reused as evidence for the current run.
+- Callers that do not cross an asynchronous boundary may omit the token for compatibility; asynchronous tunnel-validation paths must always pass the captured token.
+- Regression tests cover a run transition between request start and response completion, including the one-shot repair association.
