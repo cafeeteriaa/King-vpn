@@ -135,6 +135,12 @@ void main() {
       );
       expect(ranked, hasLength(1));
       expect(ranked.single, same(active));
+
+      final explicitChoice = await KingUniversalEngine.rankTrustedServers(
+        [blocked, active],
+        alwaysAllowServerKeys: [blocked.key],
+      );
+      expect(explicitChoice, hasLength(2));
     });
 
     test('preserves different protocol configs that share one host and port', () {
