@@ -167,6 +167,7 @@ void main() {
         'domesticIpv6': 0,
         'globalIpv6': 0,
         'confidence': 0.0,
+        'classificationVerified': false,
       });
     });
 
