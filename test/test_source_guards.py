@@ -132,7 +132,18 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         stable = main[start:end]
         self.assertLess(stable.index('recordRepairEvaluation('),
                         stable.index('recordTrafficValidation('))
-        self.assertIn('if (stable && validatedVariant != 0)', stable)
+        self.assertIn('final latencySamples = <int>[];', stable)
+        self.assertIn('latencyMs: measuredLatencyMs > 0 ? measuredLatencyMs : null', stable)
+        self.assertIn('tunnelImproved: improved', stable)
+        self.assertIn('if (validatedVariant != 0)', stable)
+        self.assertIn('validationRunToken == KingNatSubsystemEngine.runToken', stable)
+        self.assertIn('runToken: validationRunToken', stable)
+        outcome_start = scanner.index('static bool recordVariantOutcome(')
+        outcome_end = scanner.index('static void _rebuildLearningTotals(', outcome_start)
+        outcome = scanner[outcome_start:outcome_end]
+        self.assertIn('baselineLatency', outcome)
+        self.assertIn('latencyMs <= baselineLatency * 0.95', outcome)
+        self.assertIn('runToken: runToken', outcome)
 
     def test_capability_catalog_and_resumed_adapter_counters_are_accounted_once(self):
         source = (ROOT / 'lib' / 'king_national_scanner.dart').read_text(encoding='utf-8')
