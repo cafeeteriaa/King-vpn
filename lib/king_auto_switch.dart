@@ -119,10 +119,10 @@ class KingUnifiedEngine {
       }
       if (!adapter.available) continue;
       final previous = _active;
-      _active = null;
       if (previous != null) {
         try {
           await previous.disconnect();
+          if (identical(_active, previous)) _active = null;
         } catch (error) {
           return KingAutoSwitchResult(
             engine: null, connected: false,
@@ -161,6 +161,9 @@ class KingUnifiedEngine {
       try {
         await adapter.disconnect();
       } catch (error) {
+        // A failed teardown leaves TUN ownership unknown. Keep this adapter
+        // as the guarded owner so no subsequent connect can start another VPN.
+        _active = adapter;
         return KingAutoSwitchResult(
           engine: null, connected: false,
           attempts: List.unmodifiable(attempts),
@@ -202,9 +205,9 @@ class KingUnifiedEngine {
       return KingAutoSwitchResult(engine: active.id, connected: true,
           attempts: const [], detail: 'Active engine remains healthy');
     }
-    _active = null;
     try {
       await active.disconnect();
+      if (identical(_active, active)) _active = null;
     } catch (error) {
       return KingAutoSwitchResult(
         engine: null, connected: false, attempts: const [],
@@ -225,10 +228,21 @@ class KingUnifiedEngine {
     ++_generation;
     final active = _active;
     final starting = _starting;
-    _active = null;
-    _starting = null;
-    if (active != null) await active.disconnect();
-    if (starting != null && !identical(starting, active)) await starting.disconnect();
+    if (active != null) {
+      await active.disconnect();
+      if (identical(_active, active)) _active = null;
+    }
+    if (starting != null && !identical(starting, active)) {
+      try {
+        await starting.disconnect();
+        if (identical(_starting, starting)) _starting = null;
+      } catch (_) {
+        // Preserve a conservative ownership guard when teardown is uncertain.
+        _active = starting;
+        _starting = null;
+        rethrow;
+      }
+    }
   }
 }
 

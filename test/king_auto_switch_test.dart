@@ -75,6 +75,26 @@ void main() {
       expect(events, ['connect:wireguard']);
     });
 
+    test('retains the TUN owner guard when teardown cannot be confirmed', () async {
+      final events = <String>[];
+      final first = FakeAdapter(KingEngineId.xray, events: events);
+      final next = FakeAdapter(KingEngineId.wireGuard, events: events);
+      final coordinator = KingUnifiedEngine(adapters: [first, next]);
+
+      expect((await coordinator.connect()).engine, KingEngineId.xray);
+      first.disconnectError = StateError('TUN release unconfirmed');
+
+      final result = await coordinator.connect();
+      expect(result.connected, isFalse);
+      expect(coordinator.activeEngine, KingEngineId.xray);
+      expect(events.where((event) => event == 'connect:wireguard'), isEmpty);
+
+      first.disconnectError = null;
+      final recovered = await coordinator.connect();
+      expect(recovered.engine, KingEngineId.xray);
+      expect(coordinator.activeEngine, KingEngineId.xray);
+    });
+
     test('user disconnect cancels a late engine startup', () async {
       final started = Completer<KingEngineConnectResult>();
       final events = <String>[];
