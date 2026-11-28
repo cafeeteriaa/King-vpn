@@ -43,7 +43,7 @@ void main() {
       );
       expect(ranked, hasLength(2));
       expect(ranked.first, same(active));
-      expect(ranked.map((server) => server.key).toSet(), {'active', 'other'});
+      expect(ranked.map((server) => server.key).toSet(), {active.key, other.key});
     });
 
     test('zero-leak policy requires both address-family default routes', () {
