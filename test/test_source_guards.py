@@ -3143,8 +3143,11 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         udp_phase = source[udp_start:udp_end + len("await completePhase('dns');")]
         self.assertIn('final udpCancelled = stopped();', udp_phase)
         self.assertIn('final udpYielded = !udpCancelled && shouldYield();', udp_phase)
-        self.assertIn("await persistPhase('dns', completed: false);", udp_phase)
-        self.assertIn('if (udpCancelled || udpYielded)', udp_phase)
+        self.assertIn(
+            "await persistPhase(\n                    'dns',\n                    completed: false,\n                    cursor: <String, Object?>{",
+            udp_phase,
+        )
+        self.assertIn('if (udpCancelled || udpYielded || !udpInventoryComplete)', udp_phase)
 
     def test_national_scanner_background_schedule_reuses_the_single_workmanager_dispatcher(self):
         main = (ROOT / 'lib' / 'main.dart').read_text(encoding='utf-8')
@@ -3377,7 +3380,7 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertIn("'udpGlobalResponses'", source)
         self.assertIn('NatDnsWireProbe.probe(', inventory)
         self.assertIn('cancelled: cancelled,', inventory)
-        self.assertIn('startIndex: int = 0', inventory)
+        self.assertIn('int startIndex = 0,', inventory)
         self.assertIn('finished.remove(contiguous)', inventory)
         self.assertIn("'nextIndex': contiguous", inventory)
         self.assertIn('_udpDnsInventoryFingerprint', inventory)
