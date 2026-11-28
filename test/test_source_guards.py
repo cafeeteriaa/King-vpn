@@ -1537,6 +1537,13 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertLess(stop.index('core.stopCore();'), stop.index('if (!stillRunning && closeTunAfterCoreStop)'))
         self.assertLess(stop.index('if (coreStopping)'), stop.index('final boolean running;'))
 
+    def test_default_v2ray_plugin_patch_fails_closed_on_ipv6_route_failure(self):
+        patch = (ROOT / 'patch_plugin.py').read_text(encoding='utf-8')
+        self.assertIn('KING Zero-Leak plugin dual-stack fail-closed route policy', patch)
+        self.assertIn('builder.addRoute("::", 0);', patch)
+        self.assertIn('KING Zero-Leak: IPv6 default route unavailable; refusing TUN', patch)
+        self.assertIn('            return false;\\n        }', patch)
+
     def test_vpn_service_fails_closed_when_ipv6_tun_route_cannot_be_installed(self):
         service = (ROOT / 'android_src' / 'KingVpnService.java').read_text(encoding='utf-8')
         start = service.index('private ParcelFileDescriptor establish(V2rayConfig cfg)')
