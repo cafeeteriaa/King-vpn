@@ -236,7 +236,10 @@ class KingServerTrustRepository {
       } else {
         try {
           final decoded = jsonDecode(encoded);
-          if (decoded is Map && decoded['version'] == 1) {
+          if (decoded is Map && decoded['version'] == 1 &&
+              (decoded['failures'] == null || decoded['failures'] is Map) &&
+              (decoded['quarantinedUntil'] == null || decoded['quarantinedUntil'] is Map) &&
+              (decoded['revoked'] == null || decoded['revoked'] is List)) {
             ledger.restorePersistedMap(decoded);
           } else {
             healthy = false;
