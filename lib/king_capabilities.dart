@@ -152,6 +152,20 @@ class KingAdaptivePerformanceCapability {
     return (a.ping ?? 0x7fffffff).compareTo(b.ping ?? 0x7fffffff);
   }
 
+  /// A post-handover speed verdict needs a real, fresh tunnel measurement
+  /// plus enough independent history to avoid rolling back on one noisy sample.
+  static bool hasStableThroughputEvidence(
+    Server server, {
+    DateTime? now,
+    int minimumSamples = 3,
+  }) {
+    if (minimumSamples < 2) {
+      throw ArgumentError.value(minimumSamples, 'minimumSamples', 'Must be at least two.');
+    }
+    return server.speedHist.length >= minimumSamples &&
+        hasFreshEvidence(server, now: now);
+  }
+
   static bool throughputImprovement(Server candidate, Server active) {
     if (!hasFreshEvidence(candidate) || !hasFreshEvidence(active)) return false;
     final candidateSpeed = _speed(candidate)!;
