@@ -174,18 +174,14 @@ void main() {
       final firstAt = DateTime.utc(2026, 11, 29, 0);
       final first = Server('vless://cache-old', 'cache-old', 'cache-old.example', 443);
       final fresh = Server('vless://cache-fresh', 'cache-fresh', 'cache-fresh.example', 443);
-      KingAdaptivePerformanceCapability.recordLatencySample(first, 40);
-      // The public sampler uses wall-clock time; the retention contract is
-      // covered by a deterministic timestamp through the performance observer.
-      final measured = Server('vless://cache-measured', 'cache-measured', 'cache-measured.example', 443)
-        ..speed = 2
-        ..speedAt = firstAt;
-      KingAdaptivePerformanceCapability.observeActiveSpeed(measured, now: firstAt);
-      KingAdaptivePerformanceCapability.observeActiveSpeed(
-        fresh..speed = 2..speedAt = firstAt.add(const Duration(minutes: 16)),
+      KingAdaptivePerformanceCapability.recordLatencySample(first, 40, now: firstAt);
+      KingAdaptivePerformanceCapability.recordLatencySample(
+        fresh,
+        45,
         now: firstAt.add(const Duration(minutes: 16)),
       );
-      expect(KingAdaptivePerformanceCapability.trackedServerCount, lessThanOrEqualTo(2));
+      expect(KingAdaptivePerformanceCapability.trackedServerCount, 1);
+      expect(KingAdaptivePerformanceCapability.packetLossRatio(first), 0);
       KingAdaptivePerformanceCapability.clearNetworkEvidence();
     });
 
