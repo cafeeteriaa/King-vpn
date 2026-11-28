@@ -57,10 +57,13 @@ HyperConnect is a cross-cutting capability, not engine 16.
 
 The current Android service owns one `V2rayCoreManager` instance and one TUN
 file descriptor. Its `bringUp` path stops the current core before starting the
-replacement. Therefore the current implementation can maintain two
-speed-verified standby configurations and switch automatically, but it cannot
-truthfully claim that both standby VPN tunnels are pre-running or that handover
-is make-before-break / imperceptible.
+replacement. The default Flutter plugin path is also still selected
+(`kOwnVpnService = false`), so the new Java route guard protects the optional
+owned-service path and is not yet a device-wide proof for the default plugin
+path. Therefore this pass can rank up to two configurations with fresh measured
+speed/ping evidence and use them for automatic replacement, but it cannot
+truthfully claim two pre-running VPN tunnels, complete zero-leak enforcement
+across every runtime path, or make-before-break / imperceptible handover.
 
 True zero-gap handover requires a supported multi-core or multi-session native
 transport architecture, coordinated TUN routing, and device-level validation.
