@@ -1,5 +1,42 @@
 part of 'main.dart';
 
+/// Canonical numbered KING VPN engine catalog. The original 13 Net Melli
+/// engines remain unchanged; #14 and #15 are cross-cutting VPN engines.
+class KingVpnEngineCatalog {
+  KingVpnEngineCatalog._();
+
+  static const List<String> engineIds = <String>[
+    'connection_orchestrator',
+    'network_intelligence',
+    'discovery',
+    'scanner',
+    'compatibility',
+    'real_traffic_validator',
+    'config_intelligence',
+    'network_identity',
+    'dpi_traffic_transformation',
+    'capability_orchestrator',
+    'multi_engine_connector',
+    'ai_repair_optimization',
+    'resource_health_manager',
+    'adaptive_performance',
+    'zero_leak_security',
+  ];
+
+  static const int engineCount = 15;
+  static const String hyperConnectKind = 'cross_cutting_capability';
+
+  static Map<String, Object?> snapshot() => <String, Object?>{
+        'engineCount': engineCount,
+        'engineIds': engineIds,
+        'hyperConnect': <String, Object?>{
+          'kind': hyperConnectKind,
+          'standbyTarget': KingHyperConnect.standbyTarget,
+          'handoverMode': 'single_core_restart_fallback',
+        },
+      };
+}
+
 /// KING Adaptive Performance Engine (#14).
 ///
 /// Scores only measured server evidence. A server with unknown/stale throughput
