@@ -57,4 +57,18 @@ void main() {
       expect(result.reasons.any((reason) => reason.contains('محدوده مجاز')), isTrue);
     });
   });
+  group('Sensitive diagnostic redaction', () {
+    test('redacts private key blocks and credentials in arbitrary URI schemes', () {
+      final result = redactSensitiveDiagnostic(
+        '''https://alice:secret@example.net/api
+-----BEGIN PRIVATE KEY-----
+private-material
+-----END PRIVATE KEY-----''',
+      );
+      expect(result, isNot(contains('alice:secret')));
+      expect(result, isNot(contains('private-material')));
+      expect(result, contains('[PRIVATE_KEY_REDACTED]'));
+    });
+  });
+
 }
