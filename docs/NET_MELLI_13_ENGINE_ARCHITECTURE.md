@@ -163,3 +163,6 @@ states partial/deferred until the implementation and tests exist.
 - The active scanner captures its generation immediately after starting a run and passes it through each asynchronous phase callback. Results from a prior scan are discarded before counters, adapter state, or engine state can be mutated.
 - Callers that are synchronous and not tied to a scan generation may omit the optional token; asynchronous scanner callbacks must supply it.
 - Regression coverage starts a newer run, submits stale UDP/CDN/compatibility/adapter callbacks, and verifies that the new run's counters and engine states remain untouched.
+
+
+- The same generation guard now covers phase start/completion, configuration-plan accounting, and end-of-run aggregation. A late-finishing scan cannot complete, defer, or otherwise overwrite the state of a newer run.
