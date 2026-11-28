@@ -13178,10 +13178,20 @@ ListTile( // KINGEXTRAS row
         await Future.delayed(const Duration(seconds: 1));
         if (!connected || !identical(t, current) || abort) return;
         final at = t.speedAt;
-        if (at != null && at.isAfter(t0)) break;
+        if (at != null &&
+            at.isAfter(t0) &&
+            KingAdaptivePerformanceCapability.hasStableThroughputEvidence(t)) {
+          break;
+        }
       }
       final at = t.speedAt;
-      if (at == null || !at.isAfter(t0)) return;
+      if (at == null ||
+          !at.isAfter(t0) ||
+          !KingAdaptivePerformanceCapability.hasStableThroughputEvidence(t)) {
+        // Insufficient post-switch evidence is inconclusive, not proof of a
+        // slower route. Keep the validated tunnel and let the next probe decide.
+        return;
+      }
       final sp = t.medianSpeed ?? t.speed ?? 0;
       if (sp <= 0 || !sp.isFinite) return; // no data: _measureCurrent handles it
       if (KingAdaptivePerformanceCapability.shouldKeepAfterSwitch(t, old, minimumRatio: nationalMode ? 0.85 : 0.90)) return;
