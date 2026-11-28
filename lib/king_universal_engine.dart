@@ -535,13 +535,22 @@ class KingUniversalEngine {
 
   static Future<void> disconnectProtocolAdapter() async {
     ++_adapterGeneration;
-    final target = _activeConnectionAdapter ?? _connectingConnectionAdapter;
+    final active = _activeConnectionAdapter;
     _activeConnectionAdapter = null;
-    if (target == null) return;
-    final teardown = target.disconnect();
-    _adapterTeardownBarrier = teardown;
-    try { await teardown; _adapterTeardownFailed = false; }
-    catch (_) { _adapterTeardownFailed = true; rethrow; }
+    if (active != null) {
+      final teardown = active.disconnect();
+      _adapterTeardownBarrier = teardown;
+      try { await teardown; _adapterTeardownFailed = false; }
+      catch (_) { _adapterTeardownFailed = true; rethrow; }
+      return;
+    }
+
+    // A pending connect observes the generation change and owns its own
+    // teardown. Await it instead of racing a second disconnect against connect().
+    final pending = _adapterConnectFlight;
+    if (pending != null) {
+      try { await pending; } catch (_) {}
+    }
   }
 
   static Future<KingAutoSwitchResult> recoverProtocolAdapterFromTrafficFailure({
