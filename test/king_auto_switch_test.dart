@@ -54,7 +54,7 @@ void main() {
   group('KING multi-engine coordinator', () {
     test('Xray stays primary and falls back only after data-plane failure', () async {
       final events = <String>[];
-      final result = await KingAutoSwitchCoordinator(adapters: [
+      final result = await KingUnifiedEngine(adapters: [
         FakeAdapter(KingEngineId.amneziaWg, events: events),
         FakeAdapter(KingEngineId.xray, trafficOk: false, events: events),
       ]).connect();
@@ -67,7 +67,7 @@ void main() {
 
     test('does not start unavailable engines', () async {
       final events = <String>[];
-      final result = await KingAutoSwitchCoordinator(adapters: [
+      final result = await KingUnifiedEngine(adapters: [
         FakeAdapter(KingEngineId.xray, available: false, events: events),
         FakeAdapter(KingEngineId.wireGuard, events: events),
       ]).connect();
@@ -79,7 +79,7 @@ void main() {
       final started = Completer<KingEngineConnectResult>();
       final events = <String>[];
       final blocking = BlockingAdapter(FakeAdapter(KingEngineId.xray, events: events), started);
-      final coordinator = KingAutoSwitchCoordinator(adapters: [blocking]);
+      final coordinator = KingUnifiedEngine(adapters: [blocking]);
       final pending = coordinator.connect();
       await Future<void>.delayed(Duration.zero);
       await coordinator.disconnect();
@@ -94,7 +94,7 @@ void main() {
     test('waits for cancelled startup teardown before reconnecting', () async {
       final started = Completer<KingEngineConnectResult>();
       final events = <String>[];
-      final coordinator = KingAutoSwitchCoordinator(adapters: [
+      final coordinator = KingUnifiedEngine(adapters: [
         BlockingAdapter(FakeAdapter(KingEngineId.xray, events: events), started),
       ]);
       final first = coordinator.connect();
@@ -109,7 +109,7 @@ void main() {
     });
 
     test('rejects duplicate adapter identifiers', () {
-      expect(() => KingAutoSwitchCoordinator(adapters: [
+      expect(() => KingUnifiedEngine(adapters: [
         FakeAdapter(KingEngineId.xray), FakeAdapter(KingEngineId.xray),
       ]), throwsArgumentError);
     });
@@ -117,7 +117,7 @@ void main() {
 
     test('never treats local DPI modules as independent VPN owners', () async {
       final events = <String>[];
-      final result = await KingAutoSwitchCoordinator(adapters: [
+      final result = await KingUnifiedEngine(adapters: [
         FakeAdapter(KingEngineId.shroudly, events: events),
         FakeAdapter(KingEngineId.byeDpi, events: events),
         FakeAdapter(KingEngineId.powerTunnel, events: events),
@@ -129,7 +129,7 @@ void main() {
 
     test('halts failover when previous engine cannot confirm TUN teardown', () async {
       final events = <String>[];
-      final result = await KingAutoSwitchCoordinator(adapters: [
+      final result = await KingUnifiedEngine(adapters: [
         FakeAdapter(KingEngineId.xray, trafficOk: false,
             events: events, disconnectError: StateError('TUN still owned')),
         FakeAdapter(KingEngineId.wireGuard, events: events),
@@ -141,7 +141,7 @@ void main() {
     });
 
     test('does not accept CONNECTED without data-plane proof', () async {
-      final result = await KingAutoSwitchCoordinator(adapters: [
+      final result = await KingUnifiedEngine(adapters: [
         FakeAdapter(KingEngineId.xray, trafficOk: false),
       ]).connect();
       expect(result.connected, isFalse);
@@ -153,7 +153,7 @@ void main() {
       final events = <String>[];
       final xray = FakeAdapter(KingEngineId.xray, events: events);
       final wireGuard = FakeAdapter(KingEngineId.wireGuard, events: events);
-      final coordinator = KingAutoSwitchCoordinator(adapters: [xray, wireGuard]);
+      final coordinator = KingUnifiedEngine(adapters: [xray, wireGuard]);
       expect((await coordinator.connect()).engine, KingEngineId.xray);
       xray.trafficOk = false;
       xray.disconnectError = StateError('release not confirmed');
@@ -167,7 +167,7 @@ void main() {
     test('recovers from failed active engine to next healthy engine', () async {
       final xray = FakeAdapter(KingEngineId.xray, trafficOk: false);
       final wg = FakeAdapter(KingEngineId.wireGuard);
-      final coordinator = KingAutoSwitchCoordinator(adapters: [xray, wg]);
+      final coordinator = KingUnifiedEngine(adapters: [xray, wg]);
       final initial = await coordinator.connect();
       expect(initial.engine, KingEngineId.wireGuard);
       xray.trafficOk = true;
@@ -180,24 +180,24 @@ void main() {
 
   group('Selected engine catalog', () {
     test('contains the baseline engines and all requested technologies', () {
-      final catalog = KingNetworkEngineCatalog();
+      final catalog = KingProtocolRegistry();
       expect(catalog.all.map((e) => e.id), containsAll({
         KingEngineId.xray, KingEngineId.hysteria2, KingEngineId.singBox,
         KingEngineId.nthLink, KingEngineId.shroudly, KingEngineId.byeDpi,
         KingEngineId.powerTunnel, KingEngineId.amneziaWg, KingEngineId.openVpn,
         KingEngineId.shadowsocks, KingEngineId.openConnect, KingEngineId.wireGuard,
       }));
-      expect(catalog[KingEngineId.xray]?.state, KingIntegrationState.integrated);
+      expect(catalog[KingEngineId.xray]?.state, KingProtocolStatus.integrated);
       expect(catalog[KingEngineId.wireGuard]?.state,
-          KingIntegrationState.integrationPathVerified);
-      expect(catalog.all.where((e) => e.state == KingIntegrationState.integrated)
+          KingProtocolStatus.integrationPathVerified);
+      expect(catalog.all.where((e) => e.state == KingProtocolStatus.integrated)
           .map((e) => e.id), [KingEngineId.xray]);
     });
 
     test('keeps local DPI tools separate from full-device VPN engines', () {
-      final catalog = KingNetworkEngineCatalog();
+      final catalog = KingProtocolRegistry();
       for (final id in [KingEngineId.shroudly, KingEngineId.byeDpi, KingEngineId.powerTunnel]) {
-        expect(catalog[id]?.role, KingEngineRole.localTransport);
+        expect(catalog[id]?.role, KingProtocolRole.localTransport);
       }
       for (final id in [KingEngineId.hysteria2, KingEngineId.singBox,
         KingEngineId.amneziaWg, KingEngineId.openVpn, KingEngineId.shadowsocks,
@@ -207,11 +207,11 @@ void main() {
     });
 
     test('allows future engines without an inventory ceiling', () {
-      final catalog = KingNetworkEngineCatalog();
-      catalog.register(const KingEngineDescriptor(
+      final catalog = KingProtocolRegistry();
+      catalog.register(const KingProtocolDescriptor(
         id: 'future_engine', name: 'Future Engine',
-        role: KingEngineRole.fullDeviceVpn,
-        state: KingIntegrationState.sourceAndLicenseReviewRequired,
+        role: KingProtocolRole.fullDeviceVpn,
+        state: KingProtocolStatus.sourceAndLicenseReviewRequired,
         priority: 200, summary: 'Dynamically registered adapter.',
       ));
       expect(catalog['future_engine']?.name, 'Future Engine');

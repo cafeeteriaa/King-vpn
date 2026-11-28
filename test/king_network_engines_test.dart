@@ -2,8 +2,8 @@ import 'package:flutter_test/flutter_test.dart';
 import '../lib/king_network_engines.dart';
 
 void main() {
-  test('catalog contains exactly the twelve approved technologies', () {
-    final catalog = KingNetworkEngineCatalog();
+  test('protocol registry contains the twelve supported protocol/transport descriptors', () {
+    final catalog = KingProtocolRegistry();
     const approved = <String>{
       'xray', 'hysteria2', 'sing_box', 'nthlink', 'shroudly', 'byedpi',
       'powertunnel', 'amneziawg', 'openvpn', 'shadowsocks', 'openconnect',
@@ -11,29 +11,29 @@ void main() {
     };
     expect(catalog.all.map((engine) => engine.id).toSet(), approved);
     expect(catalog.all, hasLength(12));
-    expect(catalog['xray']!.state, KingIntegrationState.integrated);
+    expect(catalog['xray']!.state, KingProtocolStatus.integrated);
     for (final id in ['shroudly', 'byedpi', 'powertunnel']) {
-      expect(catalog[id]!.role, KingEngineRole.localTransport);
+      expect(catalog[id]!.role, KingProtocolRole.localTransport);
     }
   });
 
-  test('catalog remains extensible and rejects duplicate IDs', () {
-    final catalog = KingNetworkEngineCatalog();
-    catalog.register(const KingEngineDescriptor(
+  test('protocol registry remains extensible and rejects duplicate IDs', () {
+    final catalog = KingProtocolRegistry();
+    catalog.register(const KingProtocolDescriptor(
       id: 'new_protocol',
       name: 'New protocol',
-      role: KingEngineRole.fullDeviceVpn,
-      state: KingIntegrationState.sourceAndLicenseReviewRequired,
+      role: KingProtocolRole.fullDeviceVpn,
+      state: KingProtocolStatus.sourceAndLicenseReviewRequired,
       priority: 500,
       summary: 'Discovered extension',
     ));
     expect(catalog['new_protocol'], isNotNull);
     expect(
-      () => catalog.register(const KingEngineDescriptor(
+      () => catalog.register(const KingProtocolDescriptor(
         id: 'new_protocol',
         name: 'Duplicate',
-        role: KingEngineRole.fullDeviceVpn,
-        state: KingIntegrationState.sourceAndLicenseReviewRequired,
+        role: KingProtocolRole.fullDeviceVpn,
+        state: KingProtocolStatus.sourceAndLicenseReviewRequired,
         priority: 501,
         summary: 'Duplicate ID',
       )),
@@ -41,13 +41,13 @@ void main() {
     );
   });
 
-  test('only verified existing Xray is labeled integrated', () {
-    final catalog = KingNetworkEngineCatalog();
-    expect(catalog['xray']!.state, KingIntegrationState.integrated);
+  test('only the existing Xray adapter is labeled integrated', () {
+    final catalog = KingProtocolRegistry();
+    expect(catalog['xray']!.state, KingProtocolStatus.integrated);
     for (final descriptor in catalog.all.where((item) => item.id != 'xray')) {
       expect(
         descriptor.state,
-        isNot(KingIntegrationState.integrated),
+        isNot(KingProtocolStatus.integrated),
         reason: '${descriptor.id} has no completed native adapter yet',
       );
     }

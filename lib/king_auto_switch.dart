@@ -50,19 +50,19 @@ class KingAutoSwitchResult {
   final String detail;
 }
 
-/// Adapters run serially. A new VPN owner starts only after the previous
-/// adapter's disconnect future completes and releases its Android TUN.
-class KingAutoSwitchCoordinator {
-  factory KingAutoSwitchCoordinator({
+/// The single KING runtime serializes protocol adapters. A new transport starts
+/// only after the previous adapter confirms teardown and releases Android TUN.
+class KingUnifiedEngine {
+  factory KingUnifiedEngine({
     required List<KingConnectionAdapter> adapters,
-    KingNetworkEngineCatalog? catalog,
+    KingProtocolRegistry? catalog,
   }) {
-    final registry = catalog ?? KingNetworkEngineCatalog();
+    final registry = catalog ?? KingProtocolRegistry();
     final eligible = adapters.where((adapter) {
       final role = registry[adapter.id]?.role;
       // Local DPI/proxy modules are composed inside a tunnel; they must never
       // be treated as independent Android VPN owners.
-      return role == KingEngineRole.fullDeviceVpn;
+      return role == KingProtocolRole.fullDeviceVpn;
     }).toList(growable: false);
     final indexed = eligible.asMap().entries.toList()
       ..sort((a, b) {
@@ -75,13 +75,13 @@ class KingAutoSwitchCoordinator {
     if (ids.toSet().length != ids.length) {
       throw ArgumentError('Each engine must have exactly one adapter');
     }
-    return KingAutoSwitchCoordinator._(sorted, registry);
+    return KingUnifiedEngine._(sorted, registry);
   }
 
-  KingAutoSwitchCoordinator._(this._adapters, this.catalog);
+  KingUnifiedEngine._(this._adapters, this.catalog);
 
   final List<KingConnectionAdapter> _adapters;
-  final KingNetworkEngineCatalog catalog;
+  final KingProtocolRegistry catalog;
   KingConnectionAdapter? _active;
   KingConnectionAdapter? _starting;
   Future<KingAutoSwitchResult>? _flight;
@@ -279,3 +279,6 @@ class KingAdaptiveBatchRunner {
     return List.unmodifiable(results);
   }
 }
+
+/// Backward-compatible name for callers migrating to the unified runtime.
+typedef KingAutoSwitchCoordinator = KingUnifiedEngine;

@@ -3,6 +3,12 @@
 تاریخ ممیزی: 2026-11-26  
 شاخه: `feature/king-multi-network-engines`
 
+## معماری موتور واحد
+
+- فقط یک runtime مرکزی به نام `KingUnifiedEngine` مسئول چرخه اتصال، تعویض و بازیابی است.
+- ۱۲ مورد فهرست‌شده، پروتکل یا transport قابل‌استفاده توسط runtime هستند؛ نه ۱۲ یا ۱۵ موتور اجرایی مستقل.
+- رجیستری موازی و قرارداد lifecycle تکراری حذف شده‌اند؛ metadata پروتکل در یک registry نگهداری می‌شود.
+
 ## اصل معماری
 
 - Xray موتور فعال فعلی است و مسیر موجود آن نباید برای آزمایش موتورهای دیگر تغییر کند.
@@ -48,9 +54,9 @@
 
 ## وضعیت پیاده‌سازی مخزن
 
-- `king_network_engines.dart`: رجیستری ۱۲ گزینه و نقش آن‌ها.
+- `king_network_engines.dart`: تنها رجیستری پروتکل‌ها و نقش آن‌ها (`KingProtocolRegistry`).
 - `king_engine_sources.dart`: فهرست منابع و parserهای شناخته‌شده؛ این لایه موتور اجرا نمی‌کند.
-- `king_auto_switch.dart`: هماهنگ‌کننده Dart؛ اکنون فقط adapterهایی با نقش full-device را وارد چرخه سوئیچ می‌کند.
+- `king_auto_switch.dart`: تنها runtime مرکزی (`KingUnifiedEngine`)؛ adapterهای full-device را سریالی اجرا می‌کند و local transportها را از مالکیت مستقل TUN جدا نگه می‌دارد.
 - سوئیچ failover اکنون در صورت شکست teardown موتور قبلی متوقف می‌شود؛ تا وقتی آزادشدن TUN تأیید نشده موتور بعدی شروع نمی‌شود.
 - ابزارهای local DPI از چرخه VPN مستقل جدا شده‌اند.
 - فقط Xray در وضعیت integrated است. WireGuard اکنون از نظر مسیر رسمی embedding به `integrationPathVerified` ارتقا یافته، اما adapter اجرایی KING هنوز تکمیل نشده و نباید آماده اتصال نمایش داده شود. سایر گزینه‌ها هنوز adapter عملیاتی کامل ندارند.
