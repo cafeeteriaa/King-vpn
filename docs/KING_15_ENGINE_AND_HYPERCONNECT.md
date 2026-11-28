@@ -69,9 +69,11 @@ HyperConnect is a cross-cutting capability, not engine 16.
   materially faster evidence-qualified standby.
 - Evaluate throughput degradation on the normal 75-second watchdog cadence;
   it is not blocked by the longer latency-only switch cooldown.
-- Use a separate two-minute cooldown for throughput-led swaps and retain the
-  ten-minute cooldown for latency-led swaps, with a shared four-swaps/hour
+- Use an independent two-minute cooldown for throughput-led swaps and retain
+  the ten-minute cooldown for latency-led swaps, with a shared four-swaps/hour
   safety ceiling and post-switch speed rollback.
+- If active speed degrades but no standby has fresh throughput data, try the
+  best ping-preflighted standby and roll back if it is more than 10% slower.
 
 ### Important runtime boundary
 
