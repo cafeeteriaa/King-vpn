@@ -88,10 +88,34 @@ void main() {
       expect(protocolState['activeAdapterId'], KingProtocolAdapterId.xray);
       expect(protocolState['connectInFlight'], isFalse);
       final alreadyActive = await KingUniversalEngine.connectProtocolAdapters(adapters: [adapter]);
-      expect(alreadyActive.detail, 'already active');
+      expect(alreadyActive.detail, contains('health reverified'));
+      expect(adapter.verifyCalls, 2);
       expect(adapter.connectCalls, 1);
       await KingUniversalEngine.disconnectProtocolAdapter();
       expect(adapter.disconnectCalls, 1);
+    });
+
+    test('duplicate connect does not retain an active core after traffic health fails', () async {
+      await KingUniversalEngine.disconnectProtocolAdapter();
+      final adapter = _FakeConnectionAdapter(
+        id: KingProtocolAdapterId.xray,
+        started: true,
+        trafficVerified: true,
+        verifyResult: true,
+      );
+      final first = await KingUniversalEngine.connectProtocolAdapters(adapters: [adapter]);
+      expect(first.connected, isTrue);
+      adapter.verifyResult = false;
+
+      // Empty replacement set isolates the active-health decision: a stale
+      // active adapter must be torn down, never returned as still connected.
+      final second = await KingUniversalEngine.connectProtocolAdapters(adapters: const []);
+      expect(second.connected, isFalse);
+      expect(second.engine, isNull);
+      expect(adapter.disconnectCalls, 1);
+      final state = KingUniversalEngine.snapshot()['protocolConnection'] as Map;
+      expect(state['activeAdapterId'], isNull);
+      await KingUniversalEngine.disconnectProtocolAdapter();
     });
 
     test('protocol adapter without verified traffic is torn down and rejected', () async {
