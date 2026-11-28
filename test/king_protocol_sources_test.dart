@@ -1,0 +1,197 @@
+import 'dart:async';
+import 'dart:convert';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:king_vpn/king_protocol_adapters.dart';
+import 'package:king_vpn/king_protocol_sources.dart';
+import 'package:king_vpn/king_proxy_sources.dart';
+void main() {
+  group('Protocol-aware server sources', () {
+    test('retains fifty legacy feeds for Xray only', () {
+      expect(KingProtocolServerSourceCatalog.xrayFeeds(), hasLength(50));
+      expect(KingProxySourceCatalog.forXray(), hasLength(50));
+      expect(KingProxySourceCatalog.online.map((s) => s.url).toSet(), hasLength(50));
+    });
+
+    test('uses only sources that declare compatible formats for each engine', () {
+      expect(KingProtocolServerSourceCatalog.forAdapter(KingProtocolAdapterId.hysteria2), hasLength(4));
+      expect(KingProtocolServerSourceCatalog.forAdapter(KingProtocolAdapterId.singBox), hasLength(10));
+      expect(KingProtocolServerSourceCatalog.forAdapter(KingProtocolAdapterId.shadowsocks), hasLength(4));
+      expect(KingProtocolServerSourceCatalog.forAdapter(KingProtocolAdapterId.openVpn), isEmpty);
+      expect(KingProtocolServerSourceCatalog.forAdapter(KingProtocolAdapterId.amneziaWg), isEmpty);
+      expect(KingProtocolServerSourceCatalog.forAdapter(KingProtocolAdapterId.wireGuard), hasLength(1));
+      expect(KingProtocolServerSourceCatalog.forAdapter(KingProtocolAdapterId.openConnect), isEmpty);
+    });
+
+    test('exposes offline imports without limiting the number of imported profiles', () {
+      expect(KingProtocolServerSourceCatalog.offline, containsAll([
+        KingOfflineImportKind.androidDocumentPicker,
+        KingOfflineImportKind.localFile,
+        KingOfflineImportKind.clipboardText,
+        KingOfflineImportKind.qrCode,
+        KingOfflineImportKind.amneziaWgConf,
+        KingOfflineImportKind.openVpnOvpn,
+        KingOfflineImportKind.wireGuardConf,
+        KingOfflineImportKind.openConnectUrl,
+        KingOfflineImportKind.shadowsocksUri,
+      ]));
+    });
+
+    test('identifies provider-managed and local-only engines', () {
+      expect(KingProtocolServerSourceCatalog.needsUserOrProviderServer(KingProtocolAdapterId.nthLink), isTrue);
+      expect(KingProtocolServerSourceCatalog.isLocalOnly(KingProtocolAdapterId.shroudly), isTrue);
+      expect(KingProtocolServerSourceCatalog.isLocalOnly(KingProtocolAdapterId.byeDpi), isTrue);
+      expect(KingProtocolServerSourceCatalog.isLocalOnly(KingProtocolAdapterId.powerTunnel), isTrue);
+    });
+  });
+
+  group('Server payload parser and refresh', () {
+    final parser = KingServerPayloadParser();
+
+    test('filters protocol-specific links and decodes Base64 feeds', () {
+      final plain = parser.parse(
+        adapterId: KingProtocolAdapterId.hysteria2,
+        payload: 'hy2://token@example.org:443\\nvless://uuid@example.net:443',
+      );
+      expect(plain, hasLength(1));
+      expect(plain.single.format, KingServerConfigFormat.hysteria2Uri);
+      expect(parser.parse(adapterId: KingProtocolAdapterId.hysteria2,
+          payload: '{"outbounds":[{"type":"hysteria2"}]}'), isEmpty);
+      final encoded = base64Encode(utf8.encode('hysteria2://token@example.org:443'));
+      expect(parser.parse(adapterId: KingProtocolAdapterId.hysteria2, payload: encoded), hasLength(1));
+    });
+
+    test('validates sing-box outbound endpoint fields instead of accepting type-only JSON', () {
+      const invalid = '{"outbounds":[{"type":"hysteria2"}]}';
+      const valid = '{"outbounds":[{"type":"hysteria2","server":"vpn.example.org","server_port":443}]}';
+      expect(parser.parse(adapterId: KingProtocolAdapterId.singBox, payload: invalid), isEmpty);
+      final parsed = parser.parse(adapterId: KingProtocolAdapterId.singBox, payload: valid);
+      expect(parsed, hasLength(1));
+      expect(parsed.single.format, KingServerConfigFormat.singBoxJson);
+    });
+
+    test('recognizes OpenVPN, WireGuard and AmneziaWG profile files', () {
+      const ovpn = 'client\nproto udp\nremote vpn.example.org 1194\n';
+      final privateKey = base64Encode(List<int>.filled(32, 7));
+      final publicKey = base64Encode(List<int>.filled(32, 9));
+      final wg = '[Interface]\nPrivateKey = $privateKey\n[Peer]\nPublicKey = $publicKey\nAllowedIPs = 0.0.0.0/0, ::/0\nEndpoint = vpn.example.org:51820\n';
+      final awg = '[Interface]\nPrivateKey = $privateKey\nS4 = 20\n[Peer]\nPublicKey = $publicKey\nAllowedIPs = 0.0.0.0/0\nEndpoint = vpn.example.org:51820\n';
+      expect(parser.parse(adapterId: KingProtocolAdapterId.openVpn, payload: ovpn).single.format,
+          KingServerConfigFormat.openVpnProfile);
+      expect(parser.parse(adapterId: KingProtocolAdapterId.wireGuard, payload: wg).single.format,
+          KingServerConfigFormat.wireGuardConfig);
+      expect(parser.parse(adapterId: KingProtocolAdapterId.amneziaWg, payload: awg).single.format,
+          KingServerConfigFormat.amneziaWgConfig);
+      expect(parser.parse(adapterId: KingProtocolAdapterId.wireGuard,
+          payload: 'wireguard://private-key@example.org:51820').single.format,
+          KingServerConfigFormat.wireGuardConfig);
+      final reorderedIpv6 = '[Peer]\\r\\nEndpoint = [2001:db8::1]:51820\\r\\nAllowedIPs = ::/0, 192.0.2.0/24\\r\\nPublicKey = $publicKey\\r\\n[Interface]\\r\\nAddress = 10.0.0.2/32\\r\\nPrivateKey = $privateKey\\r\\n';
+      expect(parser.parse(adapterId: KingProtocolAdapterId.wireGuard, payload: reorderedIpv6),
+          hasLength(1));
+    });
+
+    test('rejects malformed WireGuard key material and invalid AllowedIPs', () {
+      const invalidKey = '[Interface]\nPrivateKey = key\n[Peer]\nPublicKey = key\nAllowedIPs = 0.0.0.0/0\nEndpoint = vpn.example.org:51820\n';
+      final privateKey = base64Encode(List<int>.filled(32, 7));
+      final publicKey = base64Encode(List<int>.filled(32, 9));
+      final invalidNetwork = '[Interface]\nPrivateKey = $privateKey\n[Peer]\nPublicKey = $publicKey\nAllowedIPs = 0.0.0.0/99\nEndpoint = vpn.example.org:51820\n';
+      expect(parser.parse(adapterId: KingProtocolAdapterId.wireGuard, payload: invalidKey), isEmpty);
+      expect(parser.parse(adapterId: KingProtocolAdapterId.wireGuard, payload: invalidNetwork), isEmpty);
+    });
+
+    test('recognizes OpenConnect endpoints and Shroudly upstream proxies', () {
+      expect(parser.parse(adapterId: KingProtocolAdapterId.openConnect,
+          payload: 'https://vpn.example.org').single.format,
+          KingServerConfigFormat.openConnectEndpoint);
+      expect(parser.parse(adapterId: KingProtocolAdapterId.shroudly,
+          payload: 'socks5://user:pass@127.0.0.1:1080').single.format,
+          KingServerConfigFormat.socksOrHttpProxy);
+    });
+
+    test('parses Hysteria 2 share links with auth, host and port', () {
+      final profiles = parser.parse(
+        adapterId: KingProtocolAdapterId.hysteria2,
+        payload: 'hy2://token@example.org:443?sni=example.org',
+        sourceId: 'fixture',
+      );
+      expect(profiles, hasLength(1));
+      expect(profiles.single.format, KingServerConfigFormat.hysteria2Uri);
+      expect(profiles.single.raw, 'hy2://token@example.org:443?sni=example.org');
+      expect(
+        parser.parse(adapterId: KingProtocolAdapterId.hysteria2,
+            payload: 'hy2://token@example.org:443'),
+        hasLength(1),
+      );
+      expect(
+        KingProtocolServerSourceCatalog.forAdapter(KingProtocolAdapterId.hysteria2),
+        isNotEmpty,
+      );
+    });
+
+    test('isolates failed sources and retains healthy Hysteria2 profiles', () async {
+      final sync = KingServerSourceSync(fetchText: (url) async {
+        if (url.toLowerCase().contains('10dream')) throw StateError('temporary outage');
+        return 'hy2://token@example.org:443';
+      });
+      final result = await sync.refresh(KingProtocolAdapterId.hysteria2);
+      expect(result.profiles, hasLength(1), reason: result.failures.map((failure) => '${failure.sourceId}: ${failure.message}').join('\\n'));
+      expect(result.failures, hasLength(1));
+    });
+
+    test('honors sub-hour publisher cadence without inventing unknown schedules', () {
+      const fast = KingProtocolServerSource(
+        id: 'fast', name: 'Fast feed', url: 'https://example.org/feed',
+        kind: KingServerSourceKind.publicSubscription,
+        formats: {KingServerConfigFormat.hysteria2Uri},
+        adapterIds: {'hysteria2'}, updateCadence: '15m',
+      );
+      const hourly = KingProtocolServerSource(
+        id: 'hourly', name: 'Hourly feed', url: 'https://example.org/hourly',
+        kind: KingServerSourceKind.publicSubscription,
+        formats: {KingServerConfigFormat.hysteria2Uri},
+        adapterIds: {'hysteria2'}, updateCadence: 'hourly',
+      );
+      const unknown = KingProtocolServerSource(
+        id: 'unknown', name: 'Unknown feed', url: 'https://example.org/unknown',
+        kind: KingServerSourceKind.publicSubscription,
+        formats: {KingServerConfigFormat.hysteria2Uri},
+        adapterIds: {'hysteria2'},
+      );
+      expect(KingServerSourceRefreshScheduler.intervalForSource(fast),
+          const Duration(minutes: 15));
+      expect(KingServerSourceRefreshScheduler.intervalForSource(hourly),
+          const Duration(hours: 1));
+      expect(KingServerSourceRefreshScheduler.intervalForSource(unknown), isNull);
+    });
+
+    test('rejects cleartext feed URLs before making a network request', () async {
+      final fetcher = KingHttpSourceFetcher();
+      await expectLater(fetcher.fetch('http://example.org/feed'),
+          throwsFormatException);
+      fetcher.close(force: true);
+    });
+
+    test('coalesces concurrent refreshes for the same engine', () async {
+      final gate = Completer<String>();
+      var calls = 0;
+      final sync = KingServerSourceSync(fetchText: (url) {
+        calls++;
+        return gate.future;
+      });
+      final scheduler = KingServerSourceRefreshScheduler(
+        sync: sync,
+        onResult: (_) async {},
+      );
+      final first = scheduler.refreshNow(KingProtocolAdapterId.hysteria2);
+      final second = scheduler.refreshNow(KingProtocolAdapterId.hysteria2);
+      expect(identical(first, second), isTrue);
+      gate.complete('hy2://token@example.org:443');
+      await first;
+      expect(
+        calls,
+        KingProtocolServerSourceCatalog.forAdapter(KingProtocolAdapterId.hysteria2).length,
+      );
+      scheduler.dispose();
+    });
+  });
+
+}

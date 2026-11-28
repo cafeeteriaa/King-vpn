@@ -1,10 +1,10 @@
-import 'king_engine_sources.dart';
-import 'king_network_engines.dart';
+import 'king_protocol_sources.dart';
+import 'king_protocol_adapters.dart';
 
 class KingProxySourceCatalog {
-  static List<KingEngineServerSource> get online =>
-      List<KingEngineServerSource>.unmodifiable(KingEngineServerSourceCatalog.xrayFeeds());
+  static List<KingProtocolServerSource> get online =>
+      List<KingProtocolServerSource>.unmodifiable(KingProtocolServerSourceCatalog.xrayFeeds());
 
-  static List<KingEngineServerSource> forXray() =>
-      List<KingEngineServerSource>.unmodifiable(KingEngineServerSourceCatalog.xrayFeeds());
+  static List<KingProtocolServerSource> forXray() =>
+      List<KingProtocolServerSource>.unmodifiable(KingProtocolServerSourceCatalog.xrayFeeds());
 }

@@ -125,7 +125,7 @@ void main() {
         inventoryComplete: false,
       );
       final engines = {
-        for (final row in KingNetMelliCapabilityRuntime.diagnostics()['engines'] as List)
+        for (final row in KingNetMelliCapabilityRuntime.diagnostics()['capabilities'] as List)
           (row as Map)['id'] as String: row,
       };
       expect(engines['discovery']!['state'], 'partial');
@@ -257,7 +257,7 @@ void main() {
         inventoryComplete: true,
       );
       final engines = {
-        for (final row in KingNetMelliCapabilityRuntime.diagnostics()['engines'] as List)
+        for (final row in KingNetMelliCapabilityRuntime.diagnostics()['capabilities'] as List)
           (row as Map)['id'] as String: row,
       };
       expect(engines['discovery']!['state'], 'completed');
@@ -288,7 +288,7 @@ void main() {
         inventoryComplete: true,
       );
       final engines = {
-        for (final row in KingNetMelliCapabilityRuntime.diagnostics()['engines'] as List)
+        for (final row in KingNetMelliCapabilityRuntime.diagnostics()['capabilities'] as List)
           (row as Map)['id'] as String: row,
       };
       expect(engines['scanner']!['state'], 'completed');
@@ -311,7 +311,7 @@ void main() {
         inventoryComplete: false,
       );
       final engines = {
-        for (final row in KingNetMelliCapabilityRuntime.diagnostics()['engines'] as List)
+        for (final row in KingNetMelliCapabilityRuntime.diagnostics()['capabilities'] as List)
           (row as Map)['id'] as String: row,
       };
       expect(engines['scanner']!['state'], 'partial');
@@ -368,7 +368,7 @@ void main() {
         strategyId: 'repair-a', evaluated: true, changed: true, tunnelImproved: false, coverageComplete: false,
       );
       var engines = {
-        for (final row in KingNetMelliCapabilityRuntime.diagnostics()['engines'] as List)
+        for (final row in KingNetMelliCapabilityRuntime.diagnostics()['capabilities'] as List)
           (row as Map)['id'] as String: row,
       };
       expect(engines['dpi_traffic_transformation']!['state'], 'partial');
@@ -402,7 +402,7 @@ void main() {
       );
       KingNetMelliCapabilityRuntime.recordCompatibilityEvaluation(evaluated: 5, accepted: 4, allResolved: true);
       engines = {
-        for (final row in KingNetMelliCapabilityRuntime.diagnostics()['engines'] as List)
+        for (final row in KingNetMelliCapabilityRuntime.diagnostics()['capabilities'] as List)
           (row as Map)['id'] as String: row,
       };
       expect(engines['dpi_traffic_transformation']!['state'], 'completed');
@@ -444,12 +444,12 @@ void main() {
       expect((diagnostics['adapterEvidence'] as Map)['adapterInvocations'], 0);
     });
 
-    test('capability and connector engines require successful resolution/invocation', () {
+    test('capability and capability connector require successful resolution/invocation', () {
       KingNetMelliCapabilityRuntime.beginRun(nationalMode: false, sliceBudgetMs: 30000);
       KingNetMelliCapabilityRuntime.recordCapabilityResolution(resolved: 3, unresolved: 1);
       KingNetMelliCapabilityRuntime.recordAdapterInvocation(adapterId: 'dns-adapter', succeeded: false, allRequiredAdaptersConnected: false);
       var engines = {
-        for (final row in KingNetMelliCapabilityRuntime.diagnostics()['engines'] as List)
+        for (final row in KingNetMelliCapabilityRuntime.diagnostics()['capabilities'] as List)
           (row as Map)['id'] as String: row,
       };
       expect(engines['capability_orchestrator']!['state'], 'partial');
@@ -457,7 +457,7 @@ void main() {
       KingNetMelliCapabilityRuntime.recordCapabilityResolution(resolved: 4, unresolved: 0);
       KingNetMelliCapabilityRuntime.recordAdapterInvocation(adapterId: 'dns-adapter', succeeded: true, allRequiredAdaptersConnected: true);
       engines = {
-        for (final row in KingNetMelliCapabilityRuntime.diagnostics()['engines'] as List)
+        for (final row in KingNetMelliCapabilityRuntime.diagnostics()['capabilities'] as List)
           (row as Map)['id'] as String: row,
       };
       expect(engines['capability_orchestrator']!['state'], 'completed');
@@ -466,7 +466,7 @@ void main() {
       expect(engines['multi_capability_connector']!['state'], 'partial');
     });
 
-    test('multi-engine connector requires every scan adapter and stable tunnel evidence', () {
+    test('capability connector requires every scan adapter and stable tunnel evidence', () {
       KingNetMelliCapabilityRuntime.beginRun(nationalMode: true, sliceBudgetMs: 30000);
       for (final phase in const ['dns', 'domain', 'ip', 'sni', 'config', 'complete']) {
         KingNetMelliCapabilityRuntime.phaseStarted(phase);
@@ -478,7 +478,7 @@ void main() {
       KingNetMelliCapabilityRuntime.finishRun(
         cancelled: false, yielded: false, deferred: false, inventoryComplete: true,
       );
-      var connector = (KingNetMelliCapabilityRuntime.diagnostics()['engines'] as List)
+      var connector = (KingNetMelliCapabilityRuntime.diagnostics()['capabilities'] as List)
           .cast<Map>()
           .firstWhere((row) => row['id'] == 'multi_capability_connector');
       expect(connector['state'], 'partial');
@@ -493,7 +493,7 @@ void main() {
       KingNetMelliCapabilityRuntime.finishRun(
         cancelled: false, yielded: false, deferred: false, inventoryComplete: true,
       );
-      connector = (KingNetMelliCapabilityRuntime.diagnostics()['engines'] as List)
+      connector = (KingNetMelliCapabilityRuntime.diagnostics()['capabilities'] as List)
           .cast<Map>()
           .firstWhere((row) => row['id'] == 'multi_capability_connector');
       expect(connector['state'], 'completed');
@@ -611,7 +611,7 @@ void main() {
         routeClassificationVerified: true,
       );
       final engines = {
-        for (final row in KingNetMelliCapabilityRuntime.diagnostics()['engines'] as List)
+        for (final row in KingNetMelliCapabilityRuntime.diagnostics()['capabilities'] as List)
           (row as Map)['id'] as String: row,
       };
       expect(engines['network_intelligence']!['state'], 'completed');
@@ -630,7 +630,7 @@ void main() {
         inventoryComplete: true,
       );
       final engines = {
-        for (final row in KingNetMelliCapabilityRuntime.diagnostics()['engines'] as List)
+        for (final row in KingNetMelliCapabilityRuntime.diagnostics()['capabilities'] as List)
           (row as Map)['id'] as String: row,
       };
       expect(engines['real_traffic_validator']!['state'], 'deferred');
@@ -682,7 +682,7 @@ void main() {
       expect(evidence['adapterInvocations'], 0);
       expect(evidence['activeAdapters'], isEmpty);
       final engines = {
-        for (final row in KingNetMelliCapabilityRuntime.diagnostics()['engines'] as List)
+        for (final row in KingNetMelliCapabilityRuntime.diagnostics()['capabilities'] as List)
           (row as Map)['id'] as String: row,
       };
       expect(engines['scanner']!['state'], 'idle');

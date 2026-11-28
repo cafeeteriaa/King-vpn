@@ -3,6 +3,15 @@ import 'package:king_vpn/main.dart';
 
 void main() {
   group('KING Universal Engine lifecycle', () {
+    test('universal engine alone selects currently integrated protocol adapters', () {
+      final selected = KingUniversalEngine.selectProtocolAdapters([
+        KingProtocolAdapterId.wireGuard, KingProtocolAdapterId.xray,
+        KingProtocolAdapterId.singBox, KingProtocolAdapterId.byeDpi,
+      ]);
+      expect(selected.map((item) => item.id), [KingProtocolAdapterId.xray]);
+      expect(KingUniversalEngine.selectProtocolAdapters([KingProtocolAdapterId.wireGuard]), isEmpty);
+    });
+
     test('protocol adapters are registered under the one universal owner', () {
       final adapters = KingUniversalEngine.snapshot()['protocolAdapters'] as Map;
       expect(adapters['lifecycleOwner'], 'king_universal');

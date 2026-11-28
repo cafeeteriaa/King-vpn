@@ -202,6 +202,17 @@ class KingUniversalEngine {
     return cpuBudget < memoryBudget ? cpuBudget : memoryBudget;
   }
 
+  /// Protocol adapters are ordered here; they never create independent connection owners.
+  static List<KingProtocolAdapterDescriptor> selectProtocolAdapters(
+    Iterable<String> requestedIds, {Iterable<String>? availableIds}) {
+    final requested = requestedIds.toSet();
+    final available = (availableIds ?? requested).toSet();
+    final selected = KingProtocolAdapterCatalog.selectable.where((adapter) =>
+      requested.contains(adapter.id) && available.contains(adapter.id)).toList();
+    selected.sort((a, b) => a.priority.compareTo(b.priority));
+    return List<KingProtocolAdapterDescriptor>.unmodifiable(selected);
+  }
+
   /// One policy entry point for ranking and standby selection.
   static List<Server> rankServers(
     Iterable<Server> servers, {
