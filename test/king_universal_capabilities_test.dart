@@ -2,7 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:king_vpn/main.dart';
 
 void main() {
-  test('KING VPN exposes one engine with the former 15 entries as capabilities', () {
+  test('KING VPN exposes one engine with the expanded capability registry', () {
     expect(KingUniversalEngine.engineCount, 1);
     expect(KingUniversalEngine.engineIds, ['king_universal']);
     expect(KingUniversalEngine.capabilityIds.length, greaterThanOrEqualTo(80));

@@ -1,0 +1,26 @@
+import 'package:flutter_test/flutter_test.dart';
+import '../lib/king_protocol_adapters.dart';
+import '../lib/king_protocol_sources.dart';
+void main(){
+ test('protocol cores are adapters with no separate VPN lifecycle',(){
+  expect(KingProtocolAdapterCatalog.validate(),isEmpty);
+  expect(KingProtocolAdapterCatalog.all,hasLength(12));
+  expect(KingProtocolAdapterCatalog.find(KingProtocolAdapterId.xray)?.readiness,KingAdapterReadiness.integrated);
+  expect(KingProtocolAdapterCatalog.find(KingProtocolAdapterId.wireGuard)?.kind,KingProtocolAdapterKind.fullTunnelCore);
+  expect(KingProtocolAdapterCatalog.isLocalOnly(KingProtocolAdapterId.byeDpi),isTrue);
+  expect(KingProtocolAdapterCatalog.isLocalOnly(KingProtocolAdapterId.xray),isFalse);
+  expect(KingProtocolAdapterCatalog.find(KingProtocolAdapterId.openVpn)?.selectable,isFalse);
+ });
+ test('protocol feeds and parser are keyed by adapter',(){
+  final feeds=KingProtocolServerSourceCatalog.forAdapter(KingProtocolAdapterId.xray);
+  expect(feeds,isNotEmpty);
+  expect(feeds.every((source)=>source.adapterIds.contains(KingProtocolAdapterId.xray)),isTrue);
+  final parsed=const KingServerPayloadParser().parse(adapterId:KingProtocolAdapterId.xray,payload:'vless://00000000-0000-0000-0000-000000000000@example.com:443?security=tls');
+  expect(parsed,isNotEmpty);
+  expect(parsed.first.format,KingServerConfigFormat.xrayUri);
+ });
+ test('provider and local transports do not own full-tunnel lifecycle',(){
+  expect(KingProtocolAdapterCatalog.find(KingProtocolAdapterId.nthLink)?.kind,KingProtocolAdapterKind.providerManaged);
+  for(final id in KingProtocolAdapterId.localTransportIds){expect(KingProtocolAdapterCatalog.find(id)?.kind,KingProtocolAdapterKind.localProxyTransport);}
+ });
+}

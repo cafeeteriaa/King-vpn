@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'king_network_engines.dart';
+import 'king_protocol_adapters.dart';
 
 enum KingServerSourceKind { publicSubscription, providerManaged }
 enum KingServerConfigFormat {
@@ -28,20 +28,20 @@ enum KingOfflineImportKind {
   shadowsocksUri,
 }
 
-class KingEngineServerSource {
-  const KingEngineServerSource({
+class KingProtocolServerSource {
+  const KingProtocolServerSource({
     required this.id,
     required this.name,
     required this.url,
     required this.kind,
     required this.formats,
-    required this.engineIds,
+    required this.adapterIds,
     this.updateCadence,
   });
   final String id, name, url;
   final KingServerSourceKind kind;
   final Set<KingServerConfigFormat> formats;
-  final Set<String> engineIds;
+  final Set<String> adapterIds;
   final String? updateCadence;
 }
 
@@ -67,7 +67,7 @@ class KingServerSourceRefreshResult {
   final List<KingServerSourceFailure> failures;
 }
 
-class KingEngineServerSourceCatalog {
+class KingProtocolServerSourceCatalog {
   static const List<String> _xrayUrls = <String>[
     'https://raw.githubusercontent.com/ebrasha/free-v2ray-public-list/refs/heads/main/vless_configs.txt',
     'https://raw.githubusercontent.com/ebrasha/free-v2ray-public-list/refs/heads/main/vmess_configs.txt',
@@ -121,8 +121,8 @@ class KingEngineServerSourceCatalog {
     'https://raw.githubusercontent.com/Leon406/SubCrawler/main/sub/share/trojan-go',
   ];
 
-  static List<KingEngineServerSource> xrayFeeds() => List<KingEngineServerSource>.unmodifiable(
-    List<KingEngineServerSource>.generate(_xrayUrls.length, (index) => KingEngineServerSource(
+  static List<KingProtocolServerSource> xrayFeeds() => List<KingProtocolServerSource>.unmodifiable(
+    List<KingProtocolServerSource>.generate(_xrayUrls.length, (index) => KingProtocolServerSource(
       id: 'xray-public-${index + 1}',
       name: 'Xray public feed ${index + 1}',
       url: _xrayUrls[index],
@@ -132,12 +132,12 @@ class KingEngineServerSourceCatalog {
         KingServerConfigFormat.hysteria2Uri,
         KingServerConfigFormat.shadowsocksUri,
       },
-      engineIds: const {KingEngineId.xray},
+      adapterIds: const {KingProtocolAdapterId.xray},
     )),
   );
 
-  static final List<KingEngineServerSource> _sources = <KingEngineServerSource>[
-    ...List<KingEngineServerSource>.generate(4, (i) => KingEngineServerSource(
+  static final List<KingProtocolServerSource> _sources = <KingProtocolServerSource>[
+    ...List<KingProtocolServerSource>.generate(4, (i) => KingProtocolServerSource(
       id: 'hysteria2-${i + 1}',
       name: 'Hysteria 2 source ${i + 1}',
       url: i == 0
@@ -145,43 +145,43 @@ class KingEngineServerSourceCatalog {
           : _xrayUrls[35 + i],
       kind: KingServerSourceKind.publicSubscription,
       formats: const {KingServerConfigFormat.hysteria2Uri},
-      engineIds: const {KingEngineId.hysteria2},
+      adapterIds: const {KingProtocolAdapterId.hysteria2},
       updateCadence: 'hourly',
     )),
-    ...List<KingEngineServerSource>.generate(10, (i) => KingEngineServerSource(
+    ...List<KingProtocolServerSource>.generate(10, (i) => KingProtocolServerSource(
       id: 'singbox-${i + 1}',
       name: 'sing-box source ${i + 1}',
       url: _xrayUrls[25 + i],
       kind: KingServerSourceKind.publicSubscription,
       formats: const {KingServerConfigFormat.singBoxJson},
-      engineIds: const {KingEngineId.singBox},
+      adapterIds: const {KingProtocolAdapterId.singBox},
       updateCadence: 'hourly',
     )),
-    ...List<KingEngineServerSource>.generate(4, (i) => KingEngineServerSource(
+    ...List<KingProtocolServerSource>.generate(4, (i) => KingProtocolServerSource(
       id: 'shadowsocks-${i + 1}',
       name: 'Shadowsocks source ${i + 1}',
       url: _xrayUrls[25 + i],
       kind: KingServerSourceKind.publicSubscription,
       formats: const {KingServerConfigFormat.shadowsocksUri},
-      engineIds: const {KingEngineId.shadowsocks},
+      adapterIds: const {KingProtocolAdapterId.shadowsocks},
       updateCadence: 'hourly',
     )),
-    KingEngineServerSource(
+    KingProtocolServerSource(
       id: 'wireguard-provider',
       name: 'WireGuard provider feed',
       url: 'https://raw.githubusercontent.com/Leon406/SubCrawler/main/sub/share/wireguard',
       kind: KingServerSourceKind.publicSubscription,
       formats: const {KingServerConfigFormat.wireGuardConfig},
-      engineIds: const {KingEngineId.wireGuard},
+      adapterIds: const {KingProtocolAdapterId.wireGuard},
       updateCadence: 'hourly',
     ),
   ];
 
-  static List<KingEngineServerSource> get all => List.unmodifiable([...xrayFeeds(), ..._sources]);
-  static List<KingEngineServerSource> forEngine(String engineId) =>
-      List.unmodifiable(engineId == KingEngineId.xray
+  static List<KingProtocolServerSource> get all => List.unmodifiable([...xrayFeeds(), ..._sources]);
+  static List<KingProtocolServerSource> forAdapter(String adapterId) =>
+      List.unmodifiable(adapterId == KingProtocolAdapterId.xray
           ? xrayFeeds()
-          : _sources.where((source) => source.engineIds.contains(engineId)));
+          : _sources.where((source) => source.adapterIds.contains(adapterId)));
 
   static List<KingOfflineImportKind> get offline => const [
     KingOfflineImportKind.androidDocumentPicker,
@@ -195,49 +195,49 @@ class KingEngineServerSourceCatalog {
     KingOfflineImportKind.shadowsocksUri,
   ];
 
-  static bool needsUserOrProviderServer(String engineId) =>
-      engineId == KingEngineId.nthLink;
-  static bool isLocalOnly(String engineId) =>
-      KingEngineId.localTransportIds.contains(engineId);
+  static bool needsUserOrProviderServer(String adapterId) =>
+      adapterId == KingProtocolAdapterId.nthLink;
+  static bool isLocalOnly(String adapterId) =>
+      KingProtocolAdapterId.localTransportIds.contains(adapterId);
 }
 
 class KingServerPayloadParser {
   const KingServerPayloadParser();
 
   List<KingServerProfile> parse({
-    required String engineId,
+    required String adapterId,
     required String payload,
     String? sourceId,
   }) {
     var text = payload.trim().replaceAll(r'\n', '\n').replaceAll(r'\r', '\r');
     if (text.isEmpty) return const [];
-    final direct = _parseText(engineId, text, sourceId);
+    final direct = _parseText(adapterId, text, sourceId);
     if (direct.isNotEmpty) return direct;
     if (!text.contains('://') && !text.startsWith('{') && !text.startsWith('[')) {
       try {
         final decoded = utf8.decode(base64.decode(base64.normalize(text)));
-        return _parseText(engineId, decoded, sourceId);
+        return _parseText(adapterId, decoded, sourceId);
       } catch (_) {}
     }
     return const [];
   }
 
-  List<KingServerProfile> _parseText(String engineId, String text, String? sourceId) {
+  List<KingServerProfile> _parseText(String adapterId, String text, String? sourceId) {
     final out = <KingServerProfile>[];
     // Profile formats are multi-line documents. Validate the complete payload
     // before splitting feed lines; otherwise OpenVPN/WireGuard sections are
     // fragmented and can never satisfy their structural validators.
-    if (engineId == KingEngineId.openVpn && _validOpenVpn(text)) {
+    if (adapterId == KingProtocolAdapterId.openVpn && _validOpenVpn(text)) {
       return <KingServerProfile>[
         KingServerProfile(raw: text.trim(), format: KingServerConfigFormat.openVpnProfile, sourceId: sourceId),
       ];
     }
-    if (engineId == KingEngineId.wireGuard && _validWireGuard(text)) {
+    if (adapterId == KingProtocolAdapterId.wireGuard && _validWireGuard(text)) {
       return <KingServerProfile>[
         KingServerProfile(raw: text.trim(), format: KingServerConfigFormat.wireGuardConfig, sourceId: sourceId),
       ];
     }
-    if (engineId == KingEngineId.amneziaWg && _validWireGuard(text, amnezia: true)) {
+    if (adapterId == KingProtocolAdapterId.amneziaWg && _validWireGuard(text, amnezia: true)) {
       return <KingServerProfile>[
         KingServerProfile(raw: text.trim(), format: KingServerConfigFormat.amneziaWgConfig, sourceId: sourceId),
       ];
@@ -246,26 +246,26 @@ class KingServerPayloadParser {
     for (final line in text.split(RegExp(r'[\r\n]+'))) {
       final value = line.trim();
       if (value.isEmpty || !seen.add(value)) continue;
-      if (engineId == KingEngineId.hysteria2 &&
+      if (adapterId == KingProtocolAdapterId.hysteria2 &&
           _validUri(value, const {'hy2', 'hysteria2'})) {
         out.add(KingServerProfile(raw: value, format: KingServerConfigFormat.hysteria2Uri, sourceId: sourceId));
-      } else if (engineId == KingEngineId.singBox) {
+      } else if (adapterId == KingProtocolAdapterId.singBox) {
         final parsed = _parseSingBox(value, sourceId);
         if (parsed != null) out.add(parsed);
-      } else if (engineId == KingEngineId.shadowsocks &&
+      } else if (adapterId == KingProtocolAdapterId.shadowsocks &&
           _validUri(value, const {'ss'})) {
         out.add(KingServerProfile(raw: value, format: KingServerConfigFormat.shadowsocksUri, sourceId: sourceId));
-      } else if (engineId == KingEngineId.openVpn && _validOpenVpn(value)) {
+      } else if (adapterId == KingProtocolAdapterId.openVpn && _validOpenVpn(value)) {
         out.add(KingServerProfile(raw: value, format: KingServerConfigFormat.openVpnProfile, sourceId: sourceId));
-      } else if (engineId == KingEngineId.wireGuard && _validWireGuard(value)) {
+      } else if (adapterId == KingProtocolAdapterId.wireGuard && _validWireGuard(value)) {
         out.add(KingServerProfile(raw: value, format: KingServerConfigFormat.wireGuardConfig, sourceId: sourceId));
-      } else if (engineId == KingEngineId.amneziaWg && _validWireGuard(value, amnezia: true)) {
+      } else if (adapterId == KingProtocolAdapterId.amneziaWg && _validWireGuard(value, amnezia: true)) {
         out.add(KingServerProfile(raw: value, format: KingServerConfigFormat.amneziaWgConfig, sourceId: sourceId));
-      } else if (engineId == KingEngineId.openConnect && _validHttpsEndpoint(value)) {
+      } else if (adapterId == KingProtocolAdapterId.openConnect && _validHttpsEndpoint(value)) {
         out.add(KingServerProfile(raw: value, format: KingServerConfigFormat.openConnectEndpoint, sourceId: sourceId));
-      } else if (engineId == KingEngineId.shroudly && _validProxy(value)) {
+      } else if (adapterId == KingProtocolAdapterId.shroudly && _validProxy(value)) {
         out.add(KingServerProfile(raw: value, format: KingServerConfigFormat.socksOrHttpProxy, sourceId: sourceId));
-      } else if (engineId == KingEngineId.xray &&
+      } else if (adapterId == KingProtocolAdapterId.xray &&
           _validUri(value, const {'vless','vmess','trojan','ss','socks','http'})) {
         out.add(KingServerProfile(raw: value, format: KingServerConfigFormat.xrayUri, sourceId: sourceId));
       }
@@ -357,14 +357,14 @@ class KingServerSourceSync {
   final KingSourceFetchText fetchText;
   final KingServerPayloadParser parser;
 
-  Future<KingServerSourceRefreshResult> refresh(String engineId) async {
+  Future<KingServerSourceRefreshResult> refresh(String adapterId) async {
     final profiles = <KingServerProfile>[];
     final failures = <KingServerSourceFailure>[];
     final seen = <String>{};
-    for (final source in KingEngineServerSourceCatalog.forEngine(engineId)) {
+    for (final source in KingProtocolServerSourceCatalog.forAdapter(adapterId)) {
       try {
         final body = await fetchText(source.url);
-        for (final profile in parser.parse(engineId: engineId, payload: body, sourceId: source.id)) {
+        for (final profile in parser.parse(adapterId: adapterId, payload: body, sourceId: source.id)) {
           if (seen.add(profile.raw)) profiles.add(profile);
         }
       } catch (error) {
@@ -406,7 +406,7 @@ class KingServerSourceRefreshScheduler {
   final Map<String, Future<KingServerSourceRefreshResult>> _inFlight = {};
   bool _disposed = false;
 
-  static Duration? intervalForSource(KingEngineServerSource source) {
+  static Duration? intervalForSource(KingProtocolServerSource source) {
     final cadence = source.updateCadence?.trim().toLowerCase();
     if (cadence == null || cadence.isEmpty) return null;
     if (cadence == 'hourly' || cadence == '1h') return const Duration(hours: 1);
@@ -423,18 +423,18 @@ class KingServerSourceRefreshScheduler {
     return null;
   }
 
-  Future<KingServerSourceRefreshResult> refreshNow(String engineId) {
+  Future<KingServerSourceRefreshResult> refreshNow(String adapterId) {
     if (_disposed) return Future.error(StateError('Refresh scheduler is disposed.'));
-    final existing = _inFlight[engineId];
+    final existing = _inFlight[adapterId];
     if (existing != null) return existing;
     late final Future<KingServerSourceRefreshResult> operation;
-    operation = sync.refresh(engineId).then((result) async {
+    operation = sync.refresh(adapterId).then((result) async {
       await onResult(result);
       return result;
     }).whenComplete(() {
-      if (identical(_inFlight[engineId], operation)) _inFlight.remove(engineId);
+      if (identical(_inFlight[adapterId], operation)) _inFlight.remove(adapterId);
     });
-    _inFlight[engineId] = operation;
+    _inFlight[adapterId] = operation;
     return operation;
   }
 

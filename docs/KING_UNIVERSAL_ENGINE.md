@@ -1,8 +1,8 @@
+# KING Universal Engine — single lifecycle architecture
+
 # KING VPN — single-engine architecture and HyperConnect
 
-This document defines one top-level KING VPN engine. The previous 15 numbered
-entries are retained as internal capabilities; they do not own independent
-connection lifecycles, schedulers, or Android TUN sessions. Net Melli discovery
+This document defines one top-level KING VPN engine. All connection, network, protocol, security, performance and recovery functions are capabilities under one lifecycle owner. Net Melli discovery
 capabilities remain implemented by `KingNationalScannerCapability` and its adapters.
 
 ## Capability — KING Adaptive Performance
@@ -101,7 +101,7 @@ restart as seamless switching.
 ## Engine count and capability ownership
 
 `KingUniversalEngine` is the only top-level connection engine (`engineCount = 1`,
-ID `king_universal`). The former 15 numbered entries are capability IDs exposed
+ID `king_universal`). The capability registry entries are capability IDs exposed
 by its snapshot and scheduled through its shared lifecycle. Their useful logic
 remains in capability implementations; none may start a competing connection
 loop, worker pool, or Android TUN owner. Protocol cores such as Xray remain
@@ -113,8 +113,8 @@ break-before-make replacement.
 
 ## Validation status
 
-The Dart regression tests in `test/king_adaptive_engines_test.dart` cover the
-one-engine/fifteen-capability contract, performance ranking, stale evidence rejection, two-entry standby selection,
+The Dart regression tests in `test/king_universal_capabilities_test.dart` cover the
+one-engine/expanded capability-registry contract, performance ranking, stale evidence rejection, two-entry standby selection,
 sustained speed-degradation detection, and dual-stack route-policy logic.
 
 These tests are added but have not been executed in this editing session.

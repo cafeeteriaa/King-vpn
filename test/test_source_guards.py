@@ -136,7 +136,7 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertIn('latencyMs: measuredLatencyMs > 0 ? measuredLatencyMs : null', stable)
         self.assertIn('tunnelImproved: improved', stable)
         self.assertIn('if (validatedVariant != 0)', stable)
-        self.assertIn('validationRunToken == KingNatCapabilityOrchestrator.runToken', stable)
+        self.assertIn('validationRunToken == KingNetMelliCapabilityRuntime.runToken', stable)
         self.assertIn('runToken: validationRunToken', stable)
         outcome_start = scanner.index('static bool recordVariantOutcome(')
         outcome_end = scanner.index('static void _rebuildLearningTotals(', outcome_start)
@@ -3292,14 +3292,14 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertIn('final unsupportedReason = coreUnsupportedReason(server.link);', config)
         self.assertIn('variants = planVariants(server, full: true);', config)
         self.assertIn('if (variants.isNotEmpty) compatibilityAccepted++;', config)
-        self.assertIn('KingNatCapabilityOrchestrator.recordCompatibilityEvaluation(', config)
+        self.assertIn('KingNetMelliCapabilityRuntime.recordCompatibilityEvaluation(', config)
         self.assertIn('evaluated: compatibilityEvaluated,', config)
         self.assertIn('accepted: compatibilityAccepted,', config)
         self.assertIn('compatibilityEvaluated == seeds.length', config)
         self.assertLess(config.index('recordCompatibilityEvaluation('),
                         config.index("await completePhase('config')"))
 
-        self.assertEqual(config.count('KingNatCapabilityOrchestrator.recordConfigPlan(variants.length, runToken: scanRunToken);'), 1)
+        self.assertEqual(config.count('KingNetMelliCapabilityRuntime.recordConfigPlan(variants.length, runToken: scanRunToken);'), 1)
 
     def test_smart_pilot_uses_expanded_independent_route_probe_quorum(self):
         national = (ROOT / 'lib' / 'national_engine.dart').read_text(encoding='utf-8')
@@ -3349,7 +3349,7 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         start = source.index('static Future<KingNatScanReport> runPreflight(')
         end = source.index('static Future<KingNatScanReport> _runPreflight(', start)
         wrapper = source[start:end]
-        self.assertIn('_scanFlightRunToken == KingNatCapabilityOrchestrator.runToken', wrapper)
+        self.assertIn('_scanFlightRunToken == KingNetMelliCapabilityRuntime.runToken', wrapper)
         self.assertIn('await active;', wrapper)
         self.assertIn('if (identical(_scanFlight, active)) {', wrapper)
         self.assertIn('_scanFlightRunToken = null;', wrapper)

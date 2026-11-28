@@ -1,8 +1,10 @@
+# KING Net Melli — 13 capability runtime
+
 # KING Net Melli — 13 Internal Capabilities
 
 This document is the canonical, version-controlled reference for the 13 internal
 Net Melli subsystem capabilities discovered during the 11 architecture review rounds.
-These are **not external VPN protocol cores**. They coordinate and implement the
+These are **not separate engines or external VPN protocol cores**. They coordinate and implement the
 Net Melli diagnosis, discovery, scanning, compatibility, configuration, DPI,
 validation, recovery, learning, and resource lifecycle.
 
@@ -54,7 +56,7 @@ validation, recovery, learning, and resource lifecycle.
 ## Current implementation boundary
 
 The runtime coordinator is in `lib/king_national_scanner.dart` as
-`KingNatCapabilityOrchestrator`. It exposes all 13 capability states and connects them to
+`KingNetMelliCapabilityRuntime`. It exposes all 13 capability states and connects them to
 the current scanner phases, route evidence, operator identity, configuration
 planning, resource budgets, and actual tunnel-traffic checks in `lib/main.dart`.
 
@@ -68,8 +70,8 @@ states partial/deferred until the implementation and tests exist.
 
 - A successful request to one destination is recorded as connectivity probe evidence only.
 - The validator becomes `completed` only after the stable-check path reports at least two successful destinations through the active core/TUN.
-- The Connection Orchestrator cannot become `completed` from finishing the preflight scan; it waits for stable multi-destination tunnel proof.
-- The Multi-Capability Connector additionally requires every durable scan phase, the complete IP inventory pass, restored phase-adapter edges, and stable tunnel proof. A successful individual adapter or a caller-provided aggregate boolean is insufficient.
+- The Connection capability cannot become `completed` from finishing the preflight scan; it waits for stable multi-destination tunnel proof.
+- The Capability Connector additionally requires every durable scan phase, the complete IP inventory pass, restored phase-adapter edges, and stable tunnel proof. A successful individual adapter or a caller-provided aggregate boolean is insufficient.
 - Failed stable checks and stable checks with fewer than two destinations remain non-complete.
 - Diagnostics expose probe totals separately from stable pass/failure totals; route classification, DNS, SNI/ALPN, and config parsing cannot promote tunnel validation.
 

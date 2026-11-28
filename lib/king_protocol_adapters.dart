@@ -1,0 +1,45 @@
+/// Protocol cores and local transports are adapters owned by KingUniversalEngine.
+/// This registry intentionally contains no independent VPN-engine lifecycle.
+class KingProtocolAdapterId {
+  static const xray='xray', hysteria2='hysteria2', singBox='singbox', nthLink='nthlink';
+  static const shroudly='shroudly', byeDpi='byedpi', powerTunnel='powertunnel';
+  static const amneziaWg='amneziawg', openVpn='openvpn', shadowsocks='shadowsocks';
+  static const openConnect='openconnect', wireGuard='wireguard';
+  static const localTransportIds=<String>{shroudly,byeDpi,powerTunnel};
+}
+enum KingProtocolAdapterKind { fullTunnelCore, localProxyTransport, providerManaged }
+enum KingAdapterReadiness { integrated, integrationPathVerified, adapterRequired, legacyImportOnly }
+class KingProtocolAdapterDescriptor {
+  const KingProtocolAdapterDescriptor({required this.id,required this.name,required this.kind,required this.readiness,required this.priority,required this.summary,this.selectable=true});
+  final String id,name,summary;
+  final KingProtocolAdapterKind kind;
+  final KingAdapterReadiness readiness;
+  final int priority;
+  final bool selectable;
+}
+/// Describes adapter readiness only. The universal engine owns all lifecycle/TUN state.
+class KingProtocolAdapterCatalog {
+  KingProtocolAdapterCatalog._();
+  static const List<KingProtocolAdapterDescriptor> all=<KingProtocolAdapterDescriptor>[
+    KingProtocolAdapterDescriptor(id:KingProtocolAdapterId.xray,name:'Xray',kind:KingProtocolAdapterKind.fullTunnelCore,readiness:KingAdapterReadiness.integrated,priority:0,summary:'Current primary Android VPN core.'),
+    KingProtocolAdapterDescriptor(id:KingProtocolAdapterId.amneziaWg,name:'AmneziaWG',kind:KingProtocolAdapterKind.fullTunnelCore,readiness:KingAdapterReadiness.adapterRequired,priority:10,summary:'Requires a compatible native adapter.'),
+    KingProtocolAdapterDescriptor(id:KingProtocolAdapterId.wireGuard,name:'WireGuard',kind:KingProtocolAdapterKind.fullTunnelCore,readiness:KingAdapterReadiness.integrationPathVerified,priority:20,summary:'Android integration path identified; runtime adapter remains to be wired.'),
+    KingProtocolAdapterDescriptor(id:KingProtocolAdapterId.singBox,name:'sing-box',kind:KingProtocolAdapterKind.fullTunnelCore,readiness:KingAdapterReadiness.adapterRequired,priority:30,summary:'Protocol adapter pending runtime integration.'),
+    KingProtocolAdapterDescriptor(id:KingProtocolAdapterId.hysteria2,name:'Hysteria 2',kind:KingProtocolAdapterKind.fullTunnelCore,readiness:KingAdapterReadiness.adapterRequired,priority:40,summary:'Requires a compatible QUIC core adapter.'),
+    KingProtocolAdapterDescriptor(id:KingProtocolAdapterId.shadowsocks,name:'Shadowsocks',kind:KingProtocolAdapterKind.fullTunnelCore,readiness:KingAdapterReadiness.adapterRequired,priority:50,summary:'Protocol adapter pending runtime integration.'),
+    KingProtocolAdapterDescriptor(id:KingProtocolAdapterId.openConnect,name:'OpenConnect',kind:KingProtocolAdapterKind.fullTunnelCore,readiness:KingAdapterReadiness.adapterRequired,priority:60,summary:'Requires a maintained Android VPN adapter.'),
+    KingProtocolAdapterDescriptor(id:KingProtocolAdapterId.openVpn,name:'OpenVPN',kind:KingProtocolAdapterKind.fullTunnelCore,readiness:KingAdapterReadiness.legacyImportOnly,priority:70,summary:'Legacy profile import only; not an active selectable core.',selectable:false),
+    KingProtocolAdapterDescriptor(id:KingProtocolAdapterId.nthLink,name:'nthLink',kind:KingProtocolAdapterKind.providerManaged,readiness:KingAdapterReadiness.adapterRequired,priority:80,summary:'Provider-managed service; requires external service infrastructure.'),
+    KingProtocolAdapterDescriptor(id:KingProtocolAdapterId.shroudly,name:'Shroudly',kind:KingProtocolAdapterKind.localProxyTransport,readiness:KingAdapterReadiness.adapterRequired,priority:90,summary:'Local transport helper; never owns the device VPN.'),
+    KingProtocolAdapterDescriptor(id:KingProtocolAdapterId.byeDpi,name:'ByeDPI',kind:KingProtocolAdapterKind.localProxyTransport,readiness:KingAdapterReadiness.adapterRequired,priority:91,summary:'Local DPI transport helper.'),
+    KingProtocolAdapterDescriptor(id:KingProtocolAdapterId.powerTunnel,name:'PowerTunnel',kind:KingProtocolAdapterKind.localProxyTransport,readiness:KingAdapterReadiness.adapterRequired,priority:92,summary:'Local proxy/transport helper.'),
+  ];
+  static KingProtocolAdapterDescriptor? find(String id){for(final item in all){if(item.id==id)return item;}return null;}
+  static List<KingProtocolAdapterDescriptor> get selectable=>List.unmodifiable(all.where((entry)=>entry.selectable));
+  static bool isLocalOnly(String id)=>KingProtocolAdapterId.localTransportIds.contains(id);
+  static List<String> validate(){
+    final ids=<String>{},errors=<String>[];
+    for(final entry in all){if(!ids.add(entry.id))errors.add('duplicate_adapter:'+entry.id);if(entry.id.trim().isEmpty||entry.name.trim().isEmpty)errors.add('invalid_adapter_descriptor');}
+    return List<String>.unmodifiable(errors);
+  }
+}

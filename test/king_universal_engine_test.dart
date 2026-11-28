@@ -3,6 +3,15 @@ import 'package:king_vpn/main.dart';
 
 void main() {
   group('KING Universal Engine lifecycle', () {
+    test('capability task generations are owned by the universal lifecycle', () {
+      final first = KingUniversalEngine.beginCapabilityRun(KingUniversalEngine.netMelliScanScope);
+      expect(KingUniversalEngine.isCapabilityRunCurrent(KingUniversalEngine.netMelliScanScope, first), isTrue);
+      final second = KingUniversalEngine.beginCapabilityRun(KingUniversalEngine.netMelliScanScope);
+      expect(KingUniversalEngine.isCapabilityRunCurrent(KingUniversalEngine.netMelliScanScope, first), isFalse);
+      expect(KingUniversalEngine.isCapabilityRunCurrent(KingUniversalEngine.netMelliScanScope, second), isTrue);
+      KingUniversalEngine.beginRun();
+      expect(KingUniversalEngine.isCapabilityRunCurrent(KingUniversalEngine.netMelliScanScope, second), isFalse);
+    });
     test('a new connection invalidates stale async generations', () {
       final first = KingUniversalEngine.beginRun();
       expect(KingUniversalEngine.isCurrent(first), isTrue);

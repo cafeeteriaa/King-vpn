@@ -7884,7 +7884,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     final order = useMatrix
         ? <int>[0, ...KingNationalScannerCapability.planVariants(s, full: fullMatrix).where((v) => v != 0)]
         : const [0]; // KNS: shared registry + learned compatibility; original config first
-    KingNatCapabilityOrchestrator.recordConfigPlan(order.length);
+    KingNetMelliCapabilityRuntime.recordConfigPlan(order.length);
     // NATBUDGET: one server may only use a limited time per pass; the rest of
     // its variants continue in the next pass (natCursorAdvance)
     final budget = multi ? natBudget(full: fullMatrix) : null;
@@ -8350,7 +8350,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     }
     // Any later scanner generation invalidates this connection attempt's
     // strategy evidence; do not let a delayed ping teach the next network run.
-    final connectionEvidenceRunToken = KingNatCapabilityOrchestrator.runToken;
+    final connectionEvidenceRunToken = KingNetMelliCapabilityRuntime.runToken;
     final po = proxyOnly || proxyMode;
     // FIX: بعد از توقف هسته قبلی، کمی صبر کن تا پورت آزاد شود (رفع XRAY-ERR)
     // PERSQUICK: سرور شخصی منتظر طولانی نمی‌ماند
@@ -8889,7 +8889,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   // server that almost works is not discarded after one failed traffic check.
   Future<bool> _natLadder(Server s,
       {Future<bool> Function()? socialGate, int? maxTries}) async {
-    final repairRunToken = KingNatCapabilityOrchestrator.runToken;
+    final repairRunToken = KingNetMelliCapabilityRuntime.runToken;
     // NATONLYLADDER: نردبان حالت‌ها فقط در نت ملی اجرا می‌شود
     if (!nationalMode) return false;
     if (abort || !wantVpn) return false; // FIXLADDERABORT: قبل از هر کار سنگین
@@ -8943,7 +8943,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                     total: Duration(seconds: nationalMode ? 12 : 9),
                     direct: true, networkAware: true) != null;
         if (!accepted) {
-          KingNatCapabilityOrchestrator.recordRepairEvaluation(
+          KingNetMelliCapabilityRuntime.recordRepairEvaluation(
             strategyId: 'nat_ladder_variant_$v',
             evaluated: true,
             changed: true,
@@ -8978,7 +8978,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         natWinCount[v] = (natWinCount[v] ?? 0) + 1;
         // This is only the ladder's preliminary acceptance gate; it is
         // not stable repair proof and must not register a validated attempt.
-        KingNatCapabilityOrchestrator.recordRepairEvaluation(
+        KingNetMelliCapabilityRuntime.recordRepairEvaluation(
           strategyId: 'nat_ladder_variant_$v',
           evaluated: true,
           changed: true,
@@ -9048,7 +9048,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   // FIX #12: national mode tests domestic destinations (international traffic is cut there);
   // global mode tests only international ones, so a domestic site cannot pass a dead tunnel.
   Future<bool> _tunnelTrafficOk() async {
-    final validationRunToken = KingNatCapabilityOrchestrator.runToken;
+    final validationRunToken = KingNetMelliCapabilityRuntime.runToken;
     // Proxy mode has no Android TUN, but its local Xray inbound is still a
     // real data path. _siteOpens(viaCore: true) routes through that inbound;
     // never report success merely because proxy mode is selected.
@@ -9061,7 +9061,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       final ok = await _siteOpens(u, viaCore: true)
           .timeout(const Duration(seconds: 8), onTimeout: () => false);
       if (ok) {
-        final accepted = KingNatCapabilityOrchestrator.recordTrafficValidation(
+        final accepted = KingNetMelliCapabilityRuntime.recordTrafficValidation(
           true,
           mode: nationalMode ? 'national' : 'global',
           destinations: 1,
@@ -9070,7 +9070,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         return accepted;
       }
     }
-    KingNatCapabilityOrchestrator.recordTrafficValidation(
+    KingNetMelliCapabilityRuntime.recordTrafficValidation(
       false,
       mode: nationalMode ? 'national' : 'global',
       destinations: urls.length,
@@ -9082,7 +9082,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   // Stable history requires a fresh multi-destination check through the active core.
   // This also covers proxy mode: the core's local proxy is the measured data path.
   Future<bool> _stableTunnelTrafficOk(Server server) async {
-    final validationRunToken = KingNatCapabilityOrchestrator.runToken;
+    final validationRunToken = KingNetMelliCapabilityRuntime.runToken;
     if (!connected || !identical(current, server)) return false;
     final urls = nationalMode ? _tunnelTestUrlsNational : _tunnelTestUrlsGlobal;
     if (urls.length < 2) return false;
@@ -9102,7 +9102,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     final passed = results.where((ok) => ok).length;
     final stable = connected &&
         identical(current, server) &&
-        validationRunToken == KingNatCapabilityOrchestrator.runToken &&
+        validationRunToken == KingNetMelliCapabilityRuntime.runToken &&
         passed >= 2;
     final validatedVariant = natVarFor(server);
 
@@ -9121,7 +9121,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         runToken: validationRunToken,
       );
       if (validatedVariant != 0) {
-        KingNatCapabilityOrchestrator.recordRepairEvaluation(
+        KingNetMelliCapabilityRuntime.recordRepairEvaluation(
           strategyId: 'stable_tunnel_variant_$validatedVariant',
           evaluated: true,
           changed: true,
@@ -9132,7 +9132,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       }
     }
 
-    final validationAccepted = KingNatCapabilityOrchestrator.recordTrafficValidation(
+    final validationAccepted = KingNetMelliCapabilityRuntime.recordTrafficValidation(
       stable,
       mode: nationalMode ? 'national' : 'global',
       destinations: passed,
@@ -9140,7 +9140,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       runToken: validationRunToken,
     );
     if (stable && validationAccepted && server.cdn && !server.reality) {
-      KingNatCapabilityOrchestrator.recordCdnValidation(
+      KingNetMelliCapabilityRuntime.recordCdnValidation(
         candidates: 1,
         successfulHandshakes: 1,
         tunnelPasses: 1,
@@ -10584,7 +10584,7 @@ ListTile( // KINGEXTRAS row
     await natDetectOperator(); // NATULTRA: per-operator learning
     final networkFingerprint = await NatNetworkDiagnosis.identityFingerprint()
         .timeout(const Duration(seconds: 2), onTimeout: () => '');
-    KingNatCapabilityOrchestrator.recordNetworkIdentity(
+    KingNetMelliCapabilityRuntime.recordNetworkIdentity(
       fingerprintHash: networkFingerprint,
       operatorIdentity: natOpKey,
     );

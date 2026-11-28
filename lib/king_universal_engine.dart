@@ -139,6 +139,7 @@ class KingUniversalEngine {
         'engineIds': engineIds,
         'capabilities': capabilityIds,
         'capabilityRegistry': KingCapabilityRegistry.snapshot(),
+        'capabilityRunScopes': Map<String, int>.unmodifiable(_capabilityGenerations),
         'hyperConnect': <String, Object?>{
           'kind': hyperConnectKind,
           'standbyTarget': KingHyperConnect.standbyTarget,
@@ -148,9 +149,27 @@ class KingUniversalEngine {
 
   static int _generation = 0;
   static int? _activeGeneration;
+  static const String netMelliScanScope = 'net_melli_scan';
+  static final Map<String, int> _capabilityGenerations = <String, int>{};
+
+  /// Scoped capability generations remain owned by this single lifecycle.
+  static int beginCapabilityRun(String scope) {
+    final key = scope.trim();
+    if (key.isEmpty) throw ArgumentError.value(scope, 'scope', 'Scope must not be empty.');
+    final next = (_capabilityGenerations[key] ?? 0) + 1;
+    _capabilityGenerations[key] = next;
+    return next;
+  }
+  static int capabilityRunToken(String scope) => _capabilityGenerations[scope] ?? 0;
+  static bool isCapabilityRunCurrent(String scope, int token) => capabilityRunToken(scope) == token;
+  static void cancelCapabilityRun(String scope) {
+    final key = scope.trim();
+    if (key.isNotEmpty) _capabilityGenerations[key] = capabilityRunToken(key) + 1;
+  }
 
   /// Starts a new user-requested connection generation and invalidates stale work.
   static int beginRun() {
+    cancelCapabilityRun(netMelliScanScope);
     _generation++;
     _activeGeneration = _generation;
     return _generation;
@@ -165,6 +184,7 @@ class KingUniversalEngine {
   /// Invalidates all outstanding async continuations without touching the core.
   /// The caller remains responsible for stopping the native tunnel.
   static void cancelRun() {
+    cancelCapabilityRun(netMelliScanScope);
     _generation++;
     _activeGeneration = null;
   }
