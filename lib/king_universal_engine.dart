@@ -398,14 +398,15 @@ class KingUniversalEngine {
   static Future<List<Server>> rankTrustedServers(
     Iterable<Server> servers, {
     Server? active,
+    Iterable<String> alwaysAllowServerKeys = const <String>[],
     DateTime? now,
   }) async {
     final repository = await trustRepository;
-    final eligible = servers.where((server) =>
-      repository.ledger.isTrusted(serverTrustKey(server), now: now)).toList();
-    final trustedActive = active != null &&
-      repository.ledger.isTrusted(serverTrustKey(active), now: now)
-        ? active : null;
+    final overrides = alwaysAllowServerKeys.toSet();
+    bool allowed(Server server) => overrides.contains(server.key) ||
+      repository.ledger.isTrusted(serverTrustKey(server), now: now);
+    final eligible = servers.where(allowed).toList();
+    final trustedActive = active != null && allowed(active) ? active : null;
     return rankServers(eligible, active: trustedActive, now: now);
   }
 
