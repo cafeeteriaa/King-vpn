@@ -168,6 +168,28 @@ class KingCapabilityRegistry {
   }
 }
 
+/// Protocol connection operations are adapters; lifecycle and failover stay
+/// owned by KingUniversalEngine.
+class KingEngineConnectResult {
+  const KingEngineConnectResult({required this.started, required this.trafficVerified, this.detail = ''});
+  final bool started;
+  final bool trafficVerified;
+  final String detail;
+}
+abstract class KingConnectionAdapter {
+  String get id;
+  bool get available;
+  Future<KingEngineConnectResult> connect();
+  Future<bool> verifyTraffic();
+  Future<void> disconnect();
+}
+class KingAutoSwitchResult {
+  const KingAutoSwitchResult({required this.connected, required this.engine, this.detail = ''});
+  final bool connected;
+  final String? engine;
+  final String detail;
+}
+
 /// The single lifecycle authority for every KING VPN connection path.
 ///
 /// Protocol cores and feature capabilities remain adapters behind this facade; they do
@@ -207,6 +229,14 @@ class KingUniversalEngine {
   static final Map<String, int> _capabilityFlightTokens = <String, int>{};
   static final Map<String, String> _capabilityFlightScopes = <String, String>{};
   static final Map<String, Type> _capabilityFlightTypes = <String, Type>{};
+  // Protocol fallback is state owned by this engine, never by a second coordinator.
+  static int _adapterGeneration = 0;
+  static KingConnectionAdapter? _activeConnectionAdapter;
+  static KingConnectionAdapter? _connectingConnectionAdapter;
+  static Future<void> _adapterTeardownBarrier = Future<void>.value();
+  static Future<KingAutoSwitchResult>? _adapterConnectFlight;
+  static int _adapterFlightGeneration = -1;
+  static bool _adapterTeardownFailed = false;
 
   /// Scoped capability generations remain owned by this single lifecycle.
   static int beginCapabilityRun(String scope) {
@@ -317,6 +347,7 @@ class KingUniversalEngine {
 
   /// Starts a new user-requested connection generation and invalidates stale work.
   static int beginRun() {
+    ++_adapterGeneration;
     _invalidateAllCapabilityRuns();
     _generation++;
     _activeGeneration = _generation;
@@ -332,6 +363,7 @@ class KingUniversalEngine {
   /// Invalidates every scoped async continuation without touching the core.
   /// The caller remains responsible for stopping the native tunnel.
   static void cancelRun() {
+    ++_adapterGeneration;
     _invalidateAllCapabilityRuns();
     _generation++;
     _activeGeneration = null;
@@ -384,6 +416,145 @@ class KingUniversalEngine {
       requested.contains(adapter.id) && available.contains(adapter.id)).toList();
     selected.sort((a, b) => a.priority.compareTo(b.priority));
     return List<KingProtocolAdapterDescriptor>.unmodifiable(selected);
+  }
+
+  static List<KingConnectionAdapter> _orderedConnectionAdapters(
+    Iterable<KingConnectionAdapter> adapters,
+  ) {
+    final byId = <String, KingConnectionAdapter>{};
+    for (final adapter in adapters) {
+      if (byId.containsKey(adapter.id)) {
+        throw ArgumentError('Duplicate protocol adapter identifier: ${adapter.id}');
+      }
+      byId[adapter.id] = adapter;
+    }
+    return selectProtocolAdapters(byId.keys)
+        .map((descriptor) => byId[descriptor.id]!)
+        .toList(growable: false);
+  }
+
+  /// Ordered, evidence-gated protocol fallback under the single engine.
+  /// Only adapters marked selectable by the canonical registry are attempted.
+  static Future<KingAutoSwitchResult> connectProtocolAdapters({
+    required Iterable<KingConnectionAdapter> adapters,
+  }) async {
+    final active = _activeConnectionAdapter;
+    if (active != null) {
+      return KingAutoSwitchResult(connected: true, engine: active.id, detail: 'already active');
+    }
+    final existing = _adapterConnectFlight;
+    if (existing != null && _adapterFlightGeneration == _adapterGeneration) return existing;
+    if (existing != null) {
+      try { await existing; } catch (_) {}
+    }
+    final ordered = _orderedConnectionAdapters(adapters);
+    final token = ++_adapterGeneration;
+    final future = _connectProtocolAdaptersInternal(token, ordered);
+    _adapterConnectFlight = future;
+    _adapterFlightGeneration = token;
+    try {
+      return await future;
+    } finally {
+      if (identical(_adapterConnectFlight, future)) {
+        _adapterConnectFlight = null;
+        _adapterFlightGeneration = -1;
+      }
+    }
+  }
+
+  static Future<KingAutoSwitchResult> _connectProtocolAdaptersInternal(
+    int token,
+    List<KingConnectionAdapter> adapters,
+  ) async {
+    try {
+      await _adapterTeardownBarrier;
+    } catch (error) {
+      _adapterTeardownFailed = true;
+      return KingAutoSwitchResult(connected: false, engine: null,
+        detail: 'teardown failed; failover halted: $error');
+    }
+    if (_adapterTeardownFailed) {
+      return const KingAutoSwitchResult(connected: false, engine: null,
+        detail: 'teardown failed; failover halted');
+    }
+    if (token != _adapterGeneration) {
+      return const KingAutoSwitchResult(connected: false, engine: null, detail: 'cancelled');
+    }
+    for (final adapter in adapters) {
+      if (token != _adapterGeneration) break;
+      if (!adapter.available) continue;
+      _connectingConnectionAdapter = adapter;
+      KingEngineConnectResult start;
+      try {
+        start = await adapter.connect();
+      } catch (error) {
+        _connectingConnectionAdapter = null;
+        try { await adapter.disconnect(); } catch (teardownError) {
+          _adapterTeardownFailed = true;
+          return KingAutoSwitchResult(connected: false, engine: null,
+            detail: 'teardown failed after connect error: $teardownError');
+        }
+        continue;
+      }
+      if (token != _adapterGeneration) {
+        _connectingConnectionAdapter = null;
+        if (start.started) { try { await adapter.disconnect(); } catch (_) {} }
+        return const KingAutoSwitchResult(connected: false, engine: null, detail: 'cancelled');
+      }
+      if (!start.started) {
+        _connectingConnectionAdapter = null;
+        try { await adapter.disconnect(); } catch (error) {
+          _adapterTeardownFailed = true;
+          return KingAutoSwitchResult(connected: false, engine: null, detail: 'teardown failed: $error');
+        }
+        continue;
+      }
+      var trafficVerified = start.trafficVerified;
+      if (!trafficVerified) {
+        try { trafficVerified = await adapter.verifyTraffic(); } catch (_) { trafficVerified = false; }
+      }
+      if (token != _adapterGeneration) {
+        _connectingConnectionAdapter = null;
+        try { await adapter.disconnect(); } catch (_) {}
+        return const KingAutoSwitchResult(connected: false, engine: null, detail: 'cancelled');
+      }
+      if (trafficVerified) {
+        _connectingConnectionAdapter = null;
+        _activeConnectionAdapter = adapter;
+        return KingAutoSwitchResult(connected: true, engine: adapter.id, detail: start.detail);
+      }
+      _connectingConnectionAdapter = null;
+      try { await adapter.disconnect(); } catch (error) {
+        _adapterTeardownFailed = true;
+        return KingAutoSwitchResult(connected: false, engine: null, detail: 'teardown failed: $error');
+      }
+    }
+    return const KingAutoSwitchResult(connected: false, engine: null,
+      detail: 'no engine produced verified tunnel traffic');
+  }
+
+  static Future<void> disconnectProtocolAdapter() async {
+    ++_adapterGeneration;
+    final target = _activeConnectionAdapter ?? _connectingConnectionAdapter;
+    _activeConnectionAdapter = null;
+    if (target == null) return;
+    final teardown = target.disconnect();
+    _adapterTeardownBarrier = teardown;
+    try { await teardown; _adapterTeardownFailed = false; }
+    catch (_) { _adapterTeardownFailed = true; rethrow; }
+  }
+
+  static Future<KingAutoSwitchResult> recoverProtocolAdapterFromTrafficFailure({
+    required Iterable<KingConnectionAdapter> adapters,
+  }) async {
+    if (_activeConnectionAdapter != null) {
+      try { await disconnectProtocolAdapter(); }
+      catch (error) {
+        return KingAutoSwitchResult(connected: false, engine: null,
+          detail: 'recovery halted: teardown failed: $error');
+      }
+    }
+    return connectProtocolAdapters(adapters: adapters);
   }
 
   /// One policy entry point for ranking and standby selection.
