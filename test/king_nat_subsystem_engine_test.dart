@@ -423,9 +423,13 @@ void main() {
       );
     });
 
-    test('config planning resolves the capability catalog without claiming adapters are active', () {
+    test('capability catalog is resolved once per run without claiming adapters are active', () {
       KingNatSubsystemEngine.beginRun(nationalMode: true, sliceBudgetMs: 30000);
+      final initialResolutions = KingNatSubsystemEngine.adapterEvidence()['capabilityResolutions'];
+      expect(initialResolutions, KingNationalScannerEngine.registry.length);
       KingNatSubsystemEngine.recordConfigPlan(8);
+      KingNatSubsystemEngine.recordConfigPlan(8);
+      expect(KingNatSubsystemEngine.adapterEvidence()['capabilityResolutions'], initialResolutions);
       final diagnostics = KingNatSubsystemEngine.diagnostics();
       final engines = {
         for (final row in diagnostics['engines'] as List)
@@ -568,9 +572,28 @@ void main() {
       expect(evidence['cdnTunnelPasses'], 2);
       expect(evidence['compatibilityEvaluations'], 3);
       expect(evidence['compatibilityAccepted'], 3);
-      expect(evidence['capabilityResolutions'], 0);
-      expect(engines['capability_orchestrator']!['state'], 'partial');
+      expect(evidence['capabilityResolutions'], KingNationalScannerEngine.registry.length);
+      expect(engines['capability_orchestrator']!['state'], 'completed');
       expect(engines['scanner']!['state'], 'partial');
+    });
+
+    test('resumed UDP and CDN journal totals do not multiply across slices', () {
+      KingNatSubsystemEngine.beginRun(nationalMode: true, sliceBudgetMs: 30000);
+      for (var slice = 0; slice < 3; slice++) {
+        KingNatSubsystemEngine.recordUdpDiscovery(
+          probes: 18, responses: 6, rangeComplete: false,
+          fullInventoryComplete: false,
+        );
+        KingNatSubsystemEngine.recordCdnValidation(
+          candidates: 24, successfulHandshakes: 3,
+          tunnelPasses: 0, inventoryComplete: false,
+        );
+      }
+      final evidence = KingNatSubsystemEngine.adapterEvidence();
+      expect(evidence['udpProbes'], 18);
+      expect(evidence['udpResponses'], 6);
+      expect(evidence['cdnCandidates'], 24);
+      expect(evidence['cdnHandshakes'], 3);
     });
 
     test('does not mark preflight-only work as real tunnel validation', () {

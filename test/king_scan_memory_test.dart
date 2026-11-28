@@ -127,6 +127,34 @@ void main() {
       expect(journal.latestCheckpoint?['cursor'], containsPair('variantIndex', -1));
     });
 
+    test('persists unresolved SNI retry identities as opaque hashes', () async {
+      final journal = await KingScanJournal.open(jobId: 'sni-retry-set', root: root);
+      final first = List<String>.filled(64, 'a').join();
+      final second = List<String>.filled(64, 'b').join();
+      await journal.commit(
+        phase: 'sni',
+        phaseCompleted: false,
+        cursor: <String, Object?>{
+          'serverIndex': 4,
+          'serverKeyHash': first,
+          'candidateIndex': -1,
+          'unresolvedServerHashes': <String>[second, first, second],
+        },
+      );
+      final restored = await KingScanJournal.open(jobId: 'sni-retry-set', root: root);
+      final restoredCursor = restored.latestCheckpoint?['cursor'] as Map;
+      final hashes = restoredCursor['unresolvedServerHashes'] as List;
+      expect(hashes, <String>[first, second]);
+      await expectLater(
+        () => restored.commit(
+          phase: 'sni',
+          phaseCompleted: false,
+          cursor: <String, Object?>{'unresolvedServerHashes': <String>['raw.example.com']},
+        ),
+        throwsArgumentError,
+      );
+    });
+
     test('accepts only opaque hashed target identity for resumable phases', () async {
       final journal = await KingScanJournal.open(jobId: 'opaque-resume', root: root);
       await journal.commit(

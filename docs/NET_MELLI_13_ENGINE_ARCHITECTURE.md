@@ -119,3 +119,16 @@ states partial/deferred until the implementation and tests exist.
 - Raw per-route TLS successes and sample counts are retained in the evidence object. A minority of successful endpoints is represented as partial/unknown, not silently collapsed into an outage and not used to infer domestic-only reachability.
 - DNS-poison suspicion is evaluated only when zero global TLS targets completed a handshake; partial global success cannot be mislabeled as a poisoned answer merely because it missed the majority quorum.
 - DNS responses remain corroboration only and cannot upgrade a TLS route or VPN tunnel to healthy.
+
+
+## SNI unresolved-target fairness and durable retry set (2026-11-28)
+
+- A DNS-unresolved CDN target is stored as a SHA-256 identity in the scanner journal and retried on later slices; raw hostnames are not placed in the cursor.
+- An unresolved target no longer breaks the scan loop or starves later targets. The scanner continues through other eligible endpoints while retaining the unresolved retry set.
+- The SNI phase remains deferred until the unresolved set is empty. The journal validates and deduplicates every stored hash before persistence/recovery.
+
+## Engine evidence accounting across resumable slices (2026-11-28)
+
+- The capability catalog is classified once per scanner run; per-server configuration planning no longer inflates the resolved-capability counter.
+- UDP and CDN adapter counters are restored cumulative journal snapshots. They replace the current run's snapshot instead of being added again on every resumed slice.
+- Transformation, repair, and compatibility counters remain event-based because each records a distinct execution/evaluation rather than a restored aggregate snapshot.

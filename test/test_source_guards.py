@@ -134,6 +134,17 @@ class KingVpnSourceGuardTests(unittest.TestCase):
                         stable.index('recordTrafficValidation('))
         self.assertIn('if (stable && validatedVariant != 0)', stable)
 
+    def test_capability_catalog_and_resumed_adapter_counters_are_accounted_once(self):
+        source = (ROOT / 'lib' / 'king_national_scanner.dart').read_text(encoding='utf-8')
+        begin = source[source.index('static void beginRun('):source.index('static void restoreCompletedPhases(')]
+        plan = source[source.index('static void recordConfigPlan('):source.index('static void recordTrafficValidation(')]
+        udp = source[source.index('static void recordUdpDiscovery('):source.index('static void recordCdnValidation(')]
+        cdn = source[source.index('static void recordCdnValidation('):source.index('static void recordTransformationExecution(')]
+        self.assertIn('recordCapabilityResolution(', begin)
+        self.assertNotIn('recordCapabilityResolution(', plan)
+        self.assertIn("_adapterEvidence['udpProbes'] = safeProbes", udp)
+        self.assertIn("_adapterEvidence['cdnCandidates'] = safeCandidates", cdn)
+
     def test_sni_scanner_preserves_unresolved_target_cursor_and_never_fakes_coverage(self):
         source = (ROOT / 'lib' / 'king_national_scanner.dart').read_text(encoding='utf-8')
         start = source.index("if (shouldRunPhase('sni')")
@@ -142,11 +153,16 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertIn('if (ip == null)', sni)
         self.assertIn('address.type == InternetAddressType.IPv4', sni)
         self.assertIn('address.type == InternetAddressType.IPv6', sni)
-        unresolved = sni[sni.index('if (ip == null)'):sni.index('if (ip != null)')]
+        unresolved_start = sni.index('// Preserve this target by opaque hash')
+        unresolved = sni[unresolved_start:sni.index('if (ip != null)', unresolved_start)]
         self.assertIn("persistPhase(\n              'sni'", unresolved)
         self.assertIn("'candidateIndex': -1", unresolved)
-        self.assertIn('break;', unresolved)
-        self.assertIn('&& !sniResolutionDeferred', sni)
+        self.assertIn("'unresolvedServerHashes': pendingUnresolvedHashes.toList()..sort()", unresolved)
+        self.assertIn('continue;', unresolved)
+        self.assertNotIn('break;', unresolved)
+        self.assertIn("resumeCursor['unresolvedServerHashes']", sni)
+        self.assertIn('pendingUnresolvedHashes.isEmpty', sni)
+        self.assertIn('sni_unresolved_targets_retry_pending', sni)
         self.assertIn('final sniInventoryComplete =', sni)
         self.assertIn('inventoryComplete: sniInventoryComplete', sni)
         self.assertNotIn('inventoryComplete: true', sni)
@@ -3101,6 +3117,11 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertIn('KingScanJournal.open(', source)
         self.assertIn("const phaseOrder = <String>['dns', 'domain', 'ip', 'sni', 'config', 'complete'];", source)
         self.assertIn("resumeCursor['serverKeyHash']", source)
+        journal = (ROOT / 'lib' / 'king_scan_memory.dart').read_text(encoding='utf-8')
+        self.assertIn("'unresolvedServerHashes'", journal)
+        self.assertIn('Invalid unresolved server hash.', journal)
+        self.assertIn('pendingUnresolvedHashes', source)
+
         self.assertIn('await flushLearning();', source)
         self.assertIn("await persistPhase(\n              'ip',", source)
         self.assertIn('king_national_scanner.lock', source)
