@@ -137,7 +137,7 @@ class KingVpnSourceGuardTests(unittest.TestCase):
     def test_capability_catalog_and_resumed_adapter_counters_are_accounted_once(self):
         source = (ROOT / 'lib' / 'king_national_scanner.dart').read_text(encoding='utf-8')
         begin = source[source.index('static void beginRun('):source.index('static void restoreCompletedPhases(')]
-        plan = source[source.index('static void recordConfigPlan('):source.index('static void recordTrafficValidation(')]
+        plan = source[source.index('static void recordConfigPlan('):source.index('static bool recordTrafficValidation(')]
         udp = source[source.index('static void recordUdpDiscovery('):source.index('static void recordCdnValidation(')]
         cdn = source[source.index('static void recordCdnValidation('):source.index('static void recordTransformationExecution(')]
         self.assertIn('recordCapabilityResolution(', begin)
@@ -3223,7 +3223,7 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertIn('preflight_pipeline_completed_waiting_for_stable_tunnel_proof', phase)
         self.assertNotIn("phase == 'complete';", phase)
 
-        traffic_start = source.index('static void recordTrafficValidation(')
+        traffic_start = source.index('static bool recordTrafficValidation(')
         traffic_end = source.index('// Adapter-level evidence counters.', traffic_start)
         traffic = source[traffic_start:traffic_end]
         self.assertIn('if (stableProof) _promoteStableTunnelDependents();', traffic)
