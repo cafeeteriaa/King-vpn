@@ -487,7 +487,11 @@ class KingResourceBudget {
         (availableMemoryMb > 0 && availableMemoryMb < 160) ||
         (heapHeadroomMb > 0 && heapHeadroomMb < 64);
     final lowBattery = batteryPercent < 20;
-    final blocked = thermalRestricted || lowBattery ||
+    // A nearly exhausted process heap is a hard background-work stop even
+    // when the device reports abundant system RAM. Keep foreground connection
+    // recovery available with one worker; defer optional scans until recovery.
+    final heapCritical = heapHeadroomMb > 0 && heapHeadroomMb < 64;
+    final blocked = thermalRestricted || lowBattery || heapCritical ||
         (metered && !userAllowedMeteredScan);
     final cpuBudget = processors.clamp(1, 4).toInt();
     final memoryBudget = [effectiveMemory, availableBudget, heapBudget]

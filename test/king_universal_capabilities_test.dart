@@ -138,7 +138,7 @@ void main() {
       final now = DateTime.now();
       final active = measured('quality-history', 4.0, 40, now);
       for (final sample in <int?>[40, 200, 40, 200, null, 40]) {
-        KingAdaptivePerformanceCapability.recordLatencySample(active, sample);
+        KingAdaptivePerformanceCapability.recordLatencySample(active, sample, now: now);
       }
       expect(KingAdaptivePerformanceCapability.packetLossRatio(active), closeTo(1 / 6, 0.001));
       expect(KingAdaptivePerformanceCapability.jitterMs(active), greaterThan(40));
