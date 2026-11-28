@@ -174,13 +174,13 @@ void main() {
       final firstAt = DateTime.utc(2026, 11, 29, 0);
       final server = Server('vless://cache-return', 'cache-return', 'cache-return.example', 443);
       KingAdaptivePerformanceCapability.recordLatencySample(server, null, now: firstAt);
-      expect(KingAdaptivePerformanceCapability.packetLossRatio(server), 1);
+      expect(KingAdaptivePerformanceCapability.packetLossRatio(server, now: firstAt), 1);
       KingAdaptivePerformanceCapability.recordLatencySample(
         server,
         45,
         now: firstAt.add(const Duration(minutes: 16)),
       );
-      expect(KingAdaptivePerformanceCapability.packetLossRatio(server), 0);
+      expect(KingAdaptivePerformanceCapability.packetLossRatio(server, now: firstAt.add(const Duration(minutes: 16))), 0);
       KingAdaptivePerformanceCapability.clearNetworkEvidence();
     });
 

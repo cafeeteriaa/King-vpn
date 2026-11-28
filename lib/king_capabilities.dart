@@ -86,16 +86,16 @@ class KingAdaptivePerformanceCapability {
     if (history.length > 20) history.removeRange(0, history.length - 20);
   }
 
-  static double packetLossRatio(Server server) {
-    _touchEvidence(server.key, DateTime.now());
+  static double packetLossRatio(Server server, {DateTime? now}) {
+    _touchEvidence(server.key, now ?? DateTime.now());
     final history = _latencyHistory[server.key];
     if (history == null || history.isEmpty) return 0;
     return history.where((sample) => sample == null).length / history.length;
   }
 
   /// Median absolute difference between consecutive successful RTT samples.
-  static double jitterMs(Server server) {
-    _touchEvidence(server.key, DateTime.now());
+  static double jitterMs(Server server, {DateTime? now}) {
+    _touchEvidence(server.key, now ?? DateTime.now());
     final values = (_latencyHistory[server.key] ?? const <int?>[])
         .whereType<int>().toList(growable: false);
     if (values.length < 3) return 0;
@@ -110,8 +110,8 @@ class KingAdaptivePerformanceCapability {
     final speedDropped = observeActiveSpeed(active, now: now);
     final history = _latencyHistory[active.key];
     if (history == null || history.length < 6) return speedDropped;
-    final loss = packetLossRatio(active);
-    final jitter = jitterMs(active);
+    final loss = packetLossRatio(active, now: now);
+    final jitter = jitterMs(active, now: now);
     final jitterLimit = max(40.0, (active.ping ?? 0).toDouble() * 0.50);
     return speedDropped || loss >= 0.20 || jitter >= jitterLimit;
   }
@@ -190,7 +190,8 @@ class KingAdaptivePerformanceCapability {
     }
     final ping = server.ping!.toDouble();
     final latency = 28.0 / (1.0 + ping / 100.0);
-    final qualityPenalty = jitterMs(server) * 0.15 + packetLossRatio(server) * 60.0;
+    final qualityPenalty = jitterMs(server, now: now) * 0.15 +
+        packetLossRatio(server, now: now) * 60.0;
     if (!hasFreshEvidence(server, now: now)) {
       return latency - qualityPenalty + server.score.clamp(-10, 10) * 0.2;
     }
