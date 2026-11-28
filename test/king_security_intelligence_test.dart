@@ -87,14 +87,16 @@ secret-material
     expect(restored.ledger.isTrusted('server-digest', now: now), isTrue);
   });
 
-  test('corrupt persisted trust state is marked unhealthy instead of trusted', () async {
+  test('corrupt persisted trust state is fail-closed and never overwritten', () async {
     SharedPreferences.setMockInitialValues(<String, dynamic>{
       KingServerTrustRepository.storageKey: '{"version":1,"revoked":"not-a-list"}',
     });
     final prefs = await SharedPreferences.getInstance();
     final repository = await KingServerTrustRepository.load(preferences: prefs);
     expect(repository.persistenceHealthy, isFalse);
-    expect(repository.ledger.isTrusted('unknown-server'), isTrue);
+    expect(await repository.revoke('new-server'), isFalse);
+    expect(prefs.getString(KingServerTrustRepository.storageKey),
+      '{"version":1,"revoked":"not-a-list"}');
   });
 
   test('failure mode risk ranks severity, likelihood and detectability', () {
