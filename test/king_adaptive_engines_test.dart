@@ -137,6 +137,16 @@ void main() {
       );
     });
 
+    test('clears path-specific speed, jitter and loss evidence after network change', () {
+      final server = measured('network-change', 3.0, 40, DateTime.now());
+      KingAdaptivePerformanceEngine.recordLatencySample(server, 40);
+      KingAdaptivePerformanceEngine.recordLatencySample(server, null);
+      expect(KingAdaptivePerformanceEngine.packetLossRatio(server), greaterThan(0));
+      KingAdaptivePerformanceEngine.clearNetworkEvidence();
+      expect(KingAdaptivePerformanceEngine.packetLossRatio(server), 0);
+      expect(KingAdaptivePerformanceEngine.jitterMs(server), 0);
+    });
+
     test('scores rolling jitter and packet loss as congestion penalties', () {
       final stable = measured('stable-rtt', 2.0, 100, DateTime.now());
       final unstable = measured('unstable-rtt', 2.0, 100, DateTime.now());
