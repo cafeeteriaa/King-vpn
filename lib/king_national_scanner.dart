@@ -1931,6 +1931,8 @@ class KingNationalScannerEngine {
           responses: udpResponses,
           rangeComplete: udpProbes == udpExpected,
           fullInventoryComplete: natRangeInventoryPassComplete,
+          domesticResponses: udpDomesticResponses,
+          globalResponses: udpGlobalResponses,
           runToken: scanRunToken,
         );
       }
