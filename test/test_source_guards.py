@@ -3230,6 +3230,24 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertIn('_lastScanPipelineComplete', finish)
         self.assertNotIn("complete: !partial", finish)
 
+    def test_config_phase_records_a_complete_compatibility_matrix(self):
+        source = (ROOT / 'lib' / 'king_national_scanner.dart').read_text(encoding='utf-8')
+        config_start = source.index("if (shouldRunPhase('config')")
+        config_end = source.index("if (udpProbes > 0)", config_start)
+        config = source[config_start:config_end]
+        self.assertIn('var compatibilityEvaluated = 0;', config)
+        self.assertIn('var compatibilityAccepted = 0;', config)
+        self.assertIn('var compatibilityAllResolved = true;', config)
+        self.assertIn('final unsupportedReason = coreUnsupportedReason(server.link);', config)
+        self.assertIn('variants = planVariants(server, full: true);', config)
+        self.assertIn('if (variants.isNotEmpty) compatibilityAccepted++;', config)
+        self.assertIn('KingNatSubsystemEngine.recordCompatibilityEvaluation(', config)
+        self.assertIn('evaluated: compatibilityEvaluated,', config)
+        self.assertIn('accepted: compatibilityAccepted,', config)
+        self.assertIn('compatibilityEvaluated == seeds.length', config)
+        self.assertLess(config.index('recordCompatibilityEvaluation('),
+                        config.index("await completePhase('config')"))
+
     def test_national_scanner_does_not_checkpoint_skipped_dns_or_discovery_as_complete(self):
         source = (ROOT / 'lib' / 'king_national_scanner.dart').read_text(encoding='utf-8')
         dns_start = source.index("if (shouldRunPhase('dns')")

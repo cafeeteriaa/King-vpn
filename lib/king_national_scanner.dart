@@ -1674,11 +1674,30 @@ class KingNationalScannerEngine {
         final resumeServer = foundResumeServer < 0 ? 0 : foundResumeServer;
         final resumeVariantCode = resumePhase == 'config' && foundResumeServer >= 0
             ? (resumeCursor['variantCode'] as num?)?.toInt() : null;
+        var compatibilityEvaluated = 0;
+        var compatibilityAccepted = 0;
+        var compatibilityAllResolved = true;
         for (var serverIndex = 0; serverIndex < seeds.length; serverIndex++) {
           if (stopped() || shouldYield()) break;
           final server = seeds[serverIndex];
-          if (serverIndex < resumeServer || coreUnsupportedReason(server.link) != null) continue;
-          final variants = planVariants(server, full: true);
+          // Compatibility is evaluated independently from whether this
+          // invocation must resume config compilation at a later cursor.
+          // Unsupported core formats are resolved negative results, not
+          // silently skipped inventory entries.
+          compatibilityEvaluated++;
+          final unsupportedReason = coreUnsupportedReason(server.link);
+          var variants = <int>[];
+          if (unsupportedReason == null) {
+            try {
+              variants = planVariants(server, full: true);
+              if (variants.isNotEmpty) compatibilityAccepted++;
+            } catch (e, st) {
+              compatibilityAllResolved = false;
+              logError(e, st);
+            }
+          }
+          if (serverIndex < resumeServer || unsupportedReason != null) continue;
+          KingNatSubsystemEngine.recordConfigPlan(variants.length);
           KingNatSubsystemEngine.recordConfigPlan(variants.length);
           final resumeVariant = serverIndex == resumeServer && resumeVariantCode != null
               ? variants.indexOf(resumeVariantCode) : -1;
@@ -1721,6 +1740,12 @@ class KingNationalScannerEngine {
           }
         }
         if (!stopped() && !shouldYield()) {
+          KingNatSubsystemEngine.recordCompatibilityEvaluation(
+            evaluated: compatibilityEvaluated,
+            accepted: compatibilityAccepted,
+            allResolved: compatibilityAllResolved &&
+                compatibilityEvaluated == seeds.length,
+          );
           if (configsValidated > 0) {
             await completePhase('config');
           } else {
