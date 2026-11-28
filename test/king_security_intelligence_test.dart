@@ -53,7 +53,13 @@ void main() {
         'id': '00000000-0000-4000-8000-000000000001',
       })));
       expect(Server.parse('vmess://$unsafeEndpoint'), isNull);
-      for (final unsafeHost in <String>['10.0.0.8', '192.168.1.1', '::1', 'fe80::1', 'fd00::1']) {
+      for (final unsafeHost in <String>[
+        '10.0.0.8', '192.168.1.1', '::', '::1', '::ffff:127.0.0.1',
+        'fe80::1', 'fd00::1', 'fc00::1', 'ff02::1', '2001:db8::1',
+        '2001:2::1', '2001:1::1', '3fff::1', '192.0.0.8',
+        '192.0.2.10', '192.88.99.1', '198.18.0.1', '198.51.100.1',
+        '203.0.113.1', '224.0.0.1', '240.0.0.1',
+      ]) {
         final payload = base64.encode(utf8.encode(jsonEncode(<String, dynamic>{
           'add': unsafeHost,
           'port': 443,
@@ -64,6 +70,9 @@ void main() {
       expect(Server.parse('vless://00000000-0000-4000-8000-000000000001@10.0.0.8:443?security=tls'), isNull);
       expect(Server.parse('vless://00000000-0000-4000-8000-000000000001@192.0.2.10:443?security=tls'), isNull);
       expect(Server.parse('vless://00000000-0000-4000-8000-000000000001@example.com:443?security=tls'), isNotNull);
+      expect(Server.parse('vless://00000000-0000-4000-8000-000000000001@2606:4700:4700::1111:443?security=tls'), isNull,
+          reason: 'IPv6 literals must be bracketed in URI authority syntax');
+      expect(Server.parse('vless://00000000-0000-4000-8000-000000000001@[2606:4700:4700::1111]:443?security=tls'), isNotNull);
       expect(Server.parse('file:///etc/passwd'), isNull);
     });
 
