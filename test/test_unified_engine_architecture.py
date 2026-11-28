@@ -1,0 +1,70 @@
+import re
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+SOURCE_ROOTS = (ROOT / "lib", ROOT / "android_src")
+REMOVED_ENGINE_TYPES = (
+    "KingNatSubsystemEngine",
+    "KingAdaptivePerformanceEngine",
+    "KingZeroLeakSecurityEngine",
+    "KingAutoSwitchCoordinator",
+    "KingNetworkEngineCatalog",
+)
+
+
+class KingUnifiedEngineArchitectureTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.sources = {
+            path: path.read_text(encoding="utf-8")
+            for root in SOURCE_ROOTS
+            if root.exists()
+            for path in root.rglob("*")
+            if path.is_file() and path.suffix in {".dart", ".java", ".kt", ".rs"}
+        }
+        cls.all_source = "\n".join(cls.sources.values())
+
+    def test_exactly_one_top_level_lifecycle_owner_is_declared(self):
+        engine_file = (ROOT / "lib" / "king_universal_engine.dart").read_text(encoding="utf-8")
+        self.assertRegex(engine_file, r"class\s+KingUniversalEngine\s*\\{")
+        self.assertRegex(engine_file, r"static const String id = 'king_universal';")
+        self.assertRegex(engine_file, r"static const int engineCount = 1;")
+        self.assertNotIn("class KingNetworkEngineCatalog", self.all_source)
+
+    def test_removed_independent_engine_types_do_not_return_to_runtime_sources(self):
+        for legacy_type in REMOVED_ENGINE_TYPES:
+            with self.subTest(legacy_type=legacy_type):
+                self.assertNotRegex(
+                    self.all_source,
+                    rf"\bclass\s+{re.escape(legacy_type)}\b",
+                )
+
+    def test_net_melli_and_cross_cutting_functions_are_capabilities(self):
+        scanner = (ROOT / "lib" / "king_national_scanner.dart").read_text(encoding="utf-8")
+        capabilities = (ROOT / "lib" / "king_capabilities.dart").read_text(encoding="utf-8")
+        self.assertIn("class KingNetMelliCapabilityRuntime", scanner)
+        self.assertIn("KingUniversalEngine.runCapabilityFlight", scanner)
+        self.assertIn("class KingAdaptivePerformanceCapability", capabilities)
+        self.assertIn("class KingZeroLeakSecurityCapability", capabilities)
+        self.assertNotIn("class KingNatSubsystemEngine", scanner)
+
+    def test_connection_and_cancellation_paths_use_universal_generations(self):
+        main = (ROOT / "lib" / "main.dart").read_text(encoding="utf-8")
+        self.assertIn("KingUniversalEngine.beginRun()", main)
+        self.assertIn("KingUniversalEngine.ensureRun()", main)
+        self.assertIn("KingUniversalEngine.cancelRun()", main)
+        self.assertIn("KingUniversalEngine.isCurrent(universalRun)", main)
+
+    def test_protocol_adapters_do_not_create_independent_lifecycle_owners(self):
+        adapters = (ROOT / "lib" / "king_protocol_adapters.dart").read_text(encoding="utf-8")
+        self.assertIn("'lifecycleOwner':'king_universal'", adapters)
+        self.assertIn("'independentEngineCount':0", adapters)
+        self.assertIn("id:KingProtocolAdapterId.xray", adapters)
+        self.assertIn("readiness:KingAdapterReadiness.integrated", adapters)
+        self.assertIn("selectable:true", adapters)
+        self.assertIn("legacyImportOnly", adapters)
+
+
+if __name__ == "__main__":
+    unittest.main()
