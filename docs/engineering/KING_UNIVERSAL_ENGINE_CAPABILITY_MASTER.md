@@ -95,7 +95,7 @@ The shared part `lib/king_security_intelligence.dart` is wired into the main lib
 
 - `KingUntrustedConfigGuard`: bounded URI/text preflight, explicit URI scheme allowlist, control/NUL and line-size checks. This is not a replacement for protocol-specific parsers or native sandboxing.
 - `KingSecretRedactor`: local redaction for URI credentials, common key/value secrets and PEM private-key blocks. The existing `redactSensitiveDiagnostic` path used by the error journal and repair diagnostics was also strengthened for PEM blocks and generic URI credentials.
-- `KingServerTrustLedger`: deterministic in-memory repeated-failure quarantine, explicit revocation and trust restoration. It is not yet persisted or fed by a verified reputation service.
+- `KingServerTrustLedger` plus `KingServerTrustRepository`: repeated-failure quarantine, explicit revocation/restoration, bounded versioned persistence and serialized flushes through the app preferences store. Server identifiers are SHA-256 digests, not raw links. Corrupt/unreadable state is fail-closed for automatic server ranking and is never overwritten by a partial empty ledger. The existing preferences store uses XOR obfuscation, not encryption; this ledger contains digests and policy metadata, not credentials. It is not fed by a verified reputation service.
 - `KingAtomicConfigStore`: in-memory revision-fenced staging/validation/commit/rollback primitive. Durable storage migration and integration with live profile writes remain outstanding.
 - `KingFailureModeRisk`: severity × likelihood × detectability score for FMEA prioritization.
 - `KingResourceBudget`: bounded policy calculation for thermal, battery, memory and metered-network constraints. Android thermal/battery signals and the shared scheduler still need runtime wiring.
@@ -106,3 +106,19 @@ Regression tests were added in `test/king_security_intelligence_test.dart` and e
 
 The current branch already contains a capability registry and single-engine lifecycle foundation. This change adds the newly discovered capability identifiers to that registry and expands its registry test. The additional identifiers are **catalogued requirements**, not proof of implementation. Native integrations, Android behavior, production leak protection and real-device validation must be tracked separately.
 
+
+
+## Durable trust policy integration pass
+
+The trust repository is now owned lazily by `KingUniversalEngine`. The live `_connectLoop` server ordering path calls `rankTrustedServers` before attempting automatic candidates. Revoked or quarantined candidates are excluded; personal Cloudflare servers and explicitly pinned/favourite servers retain their existing user-choice override. Trust identity is hashed before persistence. Repository writes are serialized and flushed through the existing preferences store. A corrupt or structurally invalid ledger disables automatic candidates rather than silently trusting them, and the corrupt bytes are not overwritten by subsequent mutation attempts.
+
+Coverage added:
+- Repository reload preserves quarantine, revocation and explicit restoration.
+- Corrupt state is detected, reported unhealthy, and not overwritten.
+- Universal-engine ranking excludes quarantined/revoked candidates while preserving explicit personal/favourite choices.
+
+Remaining limitations:
+- The preferences implementation's XOR transform is obfuscation, not cryptographic at-rest protection.
+- No external reputation feed or server behavior classifier currently supplies trust decisions.
+- Trust updates must be recorded by the runtime when real connection evidence identifies a server-specific failure; this pass provides the durable policy path and live ranking gate, not a claim that every failure source is already wired to it.
+- Android secure storage migration, corruption recovery UX and on-device lifecycle testing remain open.
