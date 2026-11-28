@@ -90,6 +90,32 @@ void main() {
       expect(pool.single.key, standby.key);
     });
 
+    test('keeps an alternate protocol config on the same endpoint as standby', () {
+      final now = DateTime.now();
+      Server measuredConfig(String link, String name) {
+        final server = Server(link, name, 'shared.example', 443)
+          ..speed = 2.0
+          ..ping = 45
+          ..speedAt = now
+          ..checkedAt = now;
+        server.remember(2.0);
+        server.remember(2.0);
+        return server;
+      }
+      final active = measuredConfig(
+        'vless://user-a@shared.example:443?security=tls',
+        'VLESS',
+      );
+      final alternate = measuredConfig(
+        'trojan://user-b@shared.example:443?sni=shared.example',
+        'Trojan',
+      );
+      expect(active.key, alternate.key);
+      final pool = KingHyperConnect.standbyPool([active, alternate], active, now: now);
+      expect(pool, hasLength(1));
+      expect(pool.single.link, alternate.link);
+    });
+
     test('keeps ping-preflighted standbys when throughput is not yet known', () {
       final now = DateTime.now();
       final active = measured('active-ping', 1.0, 60, now);
