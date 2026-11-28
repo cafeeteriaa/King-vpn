@@ -53,12 +53,14 @@ Physical leak testing remains required.
 HyperConnect is a cross-cutting capability, not engine 16.
 
 - Connect to the first usable server without waiting for a full speed ranking.
-- Put up to two servers with fresh ping/preflight evidence at the front of
-  the live stability pool and native failover list.
+- Put up to two servers with fresh ping and core-delay preflight evidence
+  at the front of the live stability pool and native failover list.
 - Exclude the active configuration by stable key, including duplicate object
   instances, so a duplicate cannot occupy a standby slot.
 - Rank those two by fresh measured throughput whenever available; otherwise
   use ping as a lower-confidence fallback rather than pretending speed is known.
+- A standby is a preflighted configuration, not a second running TUN. Real
+  tunnel-traffic proof is required after it becomes active.
 - Re-measure the active route on a two-minute cadence to make sustained speed
   degradation observable; a failed speed endpoint alone does not tear down a
   working tunnel.
