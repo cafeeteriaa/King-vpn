@@ -105,7 +105,7 @@ ID `king_universal`). The capability registry entries are capability IDs exposed
 by its snapshot and scheduled through its shared lifecycle. Their useful logic
 remains in capability implementations; none may start a competing connection
 loop, worker pool, or Android TUN owner. Protocol cores such as Xray remain
-pluggable transport adapters, not additional KING orchestration engines.
+pluggable transport adapters, not additional KING orchestration engines. Their readiness and selectable status are exposed in the Universal Engine snapshot.
 
 HyperConnect is also a shared capability, not a second engine. The Android
 service continues to own one active core/TUN and currently uses

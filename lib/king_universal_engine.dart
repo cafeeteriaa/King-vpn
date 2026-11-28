@@ -139,6 +139,7 @@ class KingUniversalEngine {
         'engineIds': engineIds,
         'capabilities': capabilityIds,
         'capabilityRegistry': KingCapabilityRegistry.snapshot(),
+        'protocolAdapters': KingProtocolAdapterCatalog.snapshot(),
         'capabilityRunScopes': Map<String, int>.unmodifiable(_capabilityGenerations),
         'hyperConnect': <String, Object?>{
           'kind': hyperConnectKind,

@@ -42,4 +42,16 @@ class KingProtocolAdapterCatalog {
     for(final entry in all){if(!ids.add(entry.id))errors.add('duplicate_adapter:'+entry.id);if(entry.id.trim().isEmpty||entry.name.trim().isEmpty)errors.add('invalid_adapter_descriptor');}
     return List<String>.unmodifiable(errors);
   }
+  static Map<String,Object?> snapshot()=> <String,Object?>{
+    'lifecycleOwner':'king_universal',
+    'independentEngineCount':0,
+    'adapterCount':all.length,
+    'selectableAdapterIds':selectable.map((entry)=>entry.id).toList(growable:false),
+    'catalogValid':validate().isEmpty,
+    'adapters':all.map((entry)=><String,Object?>{
+      'id':entry.id,'name':entry.name,'kind':entry.kind.name,
+      'readiness':entry.readiness.name,'priority':entry.priority,
+      'selectable':entry.selectable,
+    }).toList(growable:false),
+  };
 }

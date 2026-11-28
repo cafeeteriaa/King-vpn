@@ -3,6 +3,13 @@ import 'package:king_vpn/main.dart';
 
 void main() {
   group('KING Universal Engine lifecycle', () {
+    test('protocol adapters are registered under the one universal owner', () {
+      final adapters = KingUniversalEngine.snapshot()['protocolAdapters'] as Map;
+      expect(adapters['lifecycleOwner'], 'king_universal');
+      expect(adapters['independentEngineCount'], 0);
+      expect(adapters['adapterCount'], 12);
+      expect(adapters['catalogValid'], isTrue);
+    });
     test('capability task generations are owned by the universal lifecycle', () {
       final first = KingUniversalEngine.beginCapabilityRun(KingUniversalEngine.netMelliScanScope);
       expect(KingUniversalEngine.isCapabilityRunCurrent(KingUniversalEngine.netMelliScanScope, first), isTrue);
