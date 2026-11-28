@@ -18,13 +18,14 @@ class FakeAdapter implements KingConnectionAdapter {
   bool trafficOk;
   final List<String>? events;
   Object? disconnectError;
+  Completer<bool>? verifyGate;
   @override
   Future<KingEngineConnectResult> connect() async {
     events?.add('connect:$id');
     return KingEngineConnectResult(started: startOk, trafficVerified: trafficOk);
   }
   @override
-  Future<bool> verifyTraffic() async => trafficOk;
+  Future<bool> verifyTraffic() async => verifyGate?.future ?? trafficOk;
   @override
   Future<void> disconnect() async {
     events?.add('disconnect:$id');
@@ -79,6 +80,25 @@ void main() {
       expect(second.engine, KingEngineId.xray);
       expect(second.detail, contains('duplicate connect was coalesced'));
       expect(events, ['connect:xray']);
+    });
+
+    test('user disconnect during duplicate-connect health probe stays stopped', () async {
+      final events = <String>[];
+      final xray = FakeAdapter(KingEngineId.xray, events: events);
+      final coordinator = KingUnifiedEngine(adapters: [xray]);
+      expect((await coordinator.connect()).connected, isTrue);
+
+      final gate = Completer<bool>();
+      xray.verifyGate = gate;
+      final duplicateConnect = coordinator.connect();
+      await Future<void>.delayed(Duration.zero);
+      await coordinator.disconnect();
+      gate.complete(true);
+
+      final result = await duplicateConnect;
+      expect(result.connected, isFalse);
+      expect(result.detail, contains('cancelled'));
+      expect(events, ['connect:xray', 'disconnect:xray']);
     });
 
     test('does not start unavailable engines', () async {
