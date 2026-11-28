@@ -66,6 +66,27 @@ secret-material
     expect(ledger.isTrusted('node-a', now: now), isTrue);
   });
 
+  test('server trust repository persists quarantine and revocation across reloads', () async {
+    SharedPreferences.setMockInitialValues(<String, dynamic>{});
+    final prefs = await SharedPreferences.getInstance();
+    final repository = await KingServerTrustRepository.load(preferences: prefs);
+    final now = DateTime.utc(2026, 11, 28);
+    expect(await repository.recordFailure('server-digest', now: now), isTrue);
+    expect(await repository.recordFailure('server-digest', now: now), isTrue);
+    expect(await repository.recordFailure('server-digest', now: now), isTrue);
+    expect(repository.ledger.isTrusted('server-digest', now: now), isFalse);
+
+    final reloaded = await KingServerTrustRepository.load(preferences: prefs);
+    expect(reloaded.ledger.isTrusted('server-digest', now: now), isFalse);
+    expect(await reloaded.revoke('server-digest'), isTrue);
+
+    final revoked = await KingServerTrustRepository.load(preferences: prefs);
+    expect(revoked.ledger.isTrusted('server-digest', now: now.add(const Duration(days: 1))), isFalse);
+    expect(await revoked.restoreTrust('server-digest'), isTrue);
+    final restored = await KingServerTrustRepository.load(preferences: prefs);
+    expect(restored.ledger.isTrusted('server-digest', now: now), isTrue);
+  });
+
   test('failure mode risk ranks severity, likelihood and detectability', () {
     const risk = KingFailureModeRisk(
       id: 'ipv6_leak', severity: 5, likelihood: 3, detectability: 4,
