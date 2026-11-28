@@ -1,0 +1,261 @@
+part of 'main.dart';
+
+/// Security and operational primitives shared by the single KING lifecycle.
+/// These are deterministic policy contracts; platform enforcement remains in adapters.
+enum KingPolicySeverity { info, warning, block }
+
+class KingPolicyFinding {
+  const KingPolicyFinding(this.code, this.severity, this.detail);
+  final String code;
+  final KingPolicySeverity severity;
+  final String detail;
+}
+
+class KingConfigInspection {
+  const KingConfigInspection(this.findings, {this.scheme, this.host});
+  final List<KingPolicyFinding> findings;
+  final String? scheme;
+  final String? host;
+  bool get allowed => !findings.any((item) => item.severity == KingPolicySeverity.block);
+}
+
+class KingUntrustedConfigGuard {
+  KingUntrustedConfigGuard._();
+  static const int maxConfigBytes = 1024 * 1024;
+  static const int maxLineLength = 16 * 1024;
+  static const Set<String> supportedUriSchemes = <String>{
+    'vless', 'vmess', 'trojan', 'ss', 'ssr', 'socks', 'http',
+    'https', 'hysteria2', 'hy2', 'tuic', 'wireguard',
+  };
+
+  /// Inspects an imported URI only. It never launches a process or applies a profile.
+  static KingConfigInspection inspectUri(String raw) {
+    final findings = <KingPolicyFinding>[];
+    if (raw.length > maxLineLength) {
+      findings.add(const KingPolicyFinding('config_uri_too_long', KingPolicySeverity.block,
+          'Imported URI exceeds the bounded parser input length.'));
+      return KingConfigInspection(List.unmodifiable(findings));
+    }
+    if (raw.contains(RegExp(r'[\x00-\x08\x0B\x0C\x0E-\x1F]'))) {
+      findings.add(const KingPolicyFinding('config_control_characters', KingPolicySeverity.block,
+          'Control characters are not permitted in a URI.'));
+      return KingConfigInspection(List.unmodifiable(findings));
+    }
+    final uri = Uri.tryParse(raw.trim());
+    if (uri == null || !uri.hasScheme || uri.host.isEmpty) {
+      findings.add(const KingPolicyFinding('config_uri_invalid', KingPolicySeverity.block,
+          'URI must contain a supported scheme and a non-empty host.'));
+      return KingConfigInspection(List.unmodifiable(findings));
+    }
+    final scheme = uri.scheme.toLowerCase();
+    if (!supportedUriSchemes.contains(scheme)) {
+      findings.add(KingPolicyFinding('config_scheme_unsupported', KingPolicySeverity.block,
+          'Scheme "$scheme" is not in the explicit import allowlist.'));
+    }
+    if (uri.hasPort && (uri.port < 1 || uri.port > 65535)) {
+      findings.add(const KingPolicyFinding('config_port_invalid', KingPolicySeverity.block,
+          'Port must be between 1 and 65535.'));
+    }
+    if (uri.userInfo.length > 2048) {
+      findings.add(const KingPolicyFinding('config_credentials_oversized', KingPolicySeverity.block,
+          'Credential field exceeds the configured bound.'));
+    }
+    if (uri.hasFragment) {
+      findings.add(const KingPolicyFinding('config_fragment_present', KingPolicySeverity.warning,
+          'Fragment is ignored by the importer and must not carry executable instructions.'));
+    }
+    return KingConfigInspection(List.unmodifiable(findings), scheme: scheme, host: uri.host);
+  }
+
+  /// Bounded text preflight for non-URI formats; protocol-specific parsing is separate.
+  static List<KingPolicyFinding> inspectText(String raw) {
+    final findings = <KingPolicyFinding>[];
+    final bytes = raw.codeUnits.length;
+    if (bytes > maxConfigBytes) {
+      findings.add(const KingPolicyFinding('config_document_too_large', KingPolicySeverity.block,
+          'Configuration exceeds the 1 MiB import limit.'));
+      return List.unmodifiable(findings);
+    }
+    if (raw.contains('\u0000')) {
+      findings.add(const KingPolicyFinding('config_nul_byte', KingPolicySeverity.block,
+          'NUL bytes are not permitted in text configuration.'));
+    }
+    final longLines = raw.split('\n').where((line) => line.length > maxLineLength).length;
+    if (longLines > 0) {
+      findings.add(KingPolicyFinding('config_lines_too_long', KingPolicySeverity.block,
+          '$longLines line(s) exceed the bounded parser line length.'));
+    }
+    return List.unmodifiable(findings);
+  }
+}
+
+class KingSecretRedactor {
+  KingSecretRedactor._();
+  static final RegExp _keyValue = RegExp(
+    r'((?:password|passwd|token|secret|uuid|private[_-]?key|authorization|access[_-]?key)\s*["\']?\s*[:=]\s*["\']?)([^"\'\s,;}]+)',
+    caseSensitive: false,
+  );
+  static final RegExp _uriCredentials = RegExp(r'([a-zA-Z][a-zA-Z0-9+.-]*://)[^/@\s]+@');
+  static final RegExp _privateKeyBlock = RegExp(
+    r'-----BEGIN [^-]*PRIVATE KEY-----[\s\S]*?-----END [^-]*PRIVATE KEY-----',
+  );
+
+  static String redact(String input) {
+    var output = input.replaceAllMapped(_privateKeyBlock, (_) => '[REDACTED_PRIVATE_KEY]');
+    output = output.replaceAllMapped(_uriCredentials, (m) => '${m[1]}[REDACTED]@');
+    output = output.replaceAllMapped(_keyValue, (m) => '${m[1]}[REDACTED]');
+    return output;
+  }
+}
+
+class KingServerTrustLedger {
+  KingServerTrustLedger({
+    this.quarantineThreshold = 3,
+    this.quarantineDuration = const Duration(minutes: 30),
+  }) : assert(quarantineThreshold > 0);
+
+  final int quarantineThreshold;
+  final Duration quarantineDuration;
+  final Map<String, int> _failures = <String, int>{};
+  final Map<String, DateTime> _quarantinedUntil = <String, DateTime>{};
+  final Set<String> _revoked = <String>{};
+
+  bool isTrusted(String key, {DateTime? now}) {
+    final at = now ?? DateTime.now();
+    if (_revoked.contains(key)) return false;
+    final until = _quarantinedUntil[key];
+    if (until == null) return true;
+    if (!at.isBefore(until)) {
+      _quarantinedUntil.remove(key);
+      _failures.remove(key);
+      return true;
+    }
+    return false;
+  }
+
+  int recordFailure(String key, {DateTime? now}) {
+    final count = (_failures[key] ?? 0) + 1;
+    _failures[key] = count;
+    if (count >= quarantineThreshold) {
+      _quarantinedUntil[key] = (now ?? DateTime.now()).add(quarantineDuration);
+    }
+    return count;
+  }
+
+  void recordSuccess(String key) {
+    final count = _failures[key] ?? 0;
+    if (count <= 1) {
+      _failures.remove(key);
+    } else {
+      _failures[key] = count - 1;
+    }
+  }
+
+  void revoke(String key) {
+    _revoked.add(key);
+    _quarantinedUntil.remove(key);
+  }
+
+  void restoreTrust(String key) {
+    _revoked.remove(key);
+    _quarantinedUntil.remove(key);
+    _failures.remove(key);
+  }
+}
+
+class KingFailureModeRisk {
+  const KingFailureModeRisk({
+    required this.id,
+    required this.severity,
+    required this.likelihood,
+    required this.detectability,
+  })  : assert(severity >= 1 && severity <= 5),
+        assert(likelihood >= 1 && likelihood <= 5),
+        assert(detectability >= 1 && detectability <= 5);
+
+  final String id;
+  final int severity;
+  final int likelihood;
+  final int detectability;
+  int get riskPriorityNumber => severity * likelihood * detectability;
+}
+
+class KingAtomicConfigStore<T> {
+  KingAtomicConfigStore(this._current);
+  T _current;
+  int _revision = 0;
+  T get current => _current;
+  int get revision => _revision;
+
+  KingConfigTransaction<T> begin() =>
+      KingConfigTransaction<T>._(this, _revision, _current);
+
+  bool _commit(int expectedRevision, T next, bool Function(T) validate) {
+    if (expectedRevision != _revision || !validate(next)) return false;
+    _current = next;
+    _revision++;
+    return true;
+  }
+}
+
+class KingConfigTransaction<T> {
+  KingConfigTransaction._(this._store, this._baseRevision, this.original);
+  final KingAtomicConfigStore<T> _store;
+  final int _baseRevision;
+  final T original;
+  T? _staged;
+  bool _closed = false;
+
+  bool get isClosed => _closed;
+  void stage(T value) {
+    if (_closed) throw StateError('Configuration transaction is closed.');
+    _staged = value;
+  }
+
+  bool commit({required bool Function(T) validate}) {
+    if (_closed) return false;
+    final next = _staged;
+    if (next == null) return false;
+    final committed = _store._commit(_baseRevision, next, validate);
+    _closed = true;
+    return committed;
+  }
+
+  void rollback() {
+    _staged = null;
+    _closed = true;
+  }
+}
+
+/// One policy calculation for background work; the scheduler still enforces the lease.
+class KingResourceBudget {
+  const KingResourceBudget({
+    required this.maxWorkers,
+    required this.allowBackgroundScan,
+    required this.maxBatchSize,
+  });
+
+  final int maxWorkers;
+  final bool allowBackgroundScan;
+  final int maxBatchSize;
+
+  static KingResourceBudget calculate({
+    required int processors,
+    required int memoryClassMb,
+    required int batteryPercent,
+    required bool thermalRestricted,
+    required bool metered,
+    bool userAllowedMeteredScan = false,
+  }) {
+    final lowMemory = memoryClassMb < 192;
+    final lowBattery = batteryPercent < 20;
+    final blocked = thermalRestricted || lowBattery ||
+        (metered && !userAllowedMeteredScan);
+    final workers = blocked ? 1 : (lowMemory ? 1 : (processors >= 6 ? 3 : 2));
+    return KingResourceBudget(
+      maxWorkers: workers,
+      allowBackgroundScan: !blocked,
+      maxBatchSize: blocked ? 8 : (lowMemory ? 16 : 64),
+    );
+  }
+}
