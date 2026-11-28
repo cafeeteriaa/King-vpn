@@ -392,6 +392,27 @@ class KingUniversalEngine {
     return sha256.convert(utf8.encode(identity)).toString();
   }
 
+  /// Updates trust only after a real request was verified through the active
+  /// tunnel. Core-start, permission, DNS-only and platform errors are not enough.
+  static Future<bool> recordServerOutcome(
+    Server server, {
+    required bool realTunnelTrafficVerified,
+    required bool success,
+  }) async {
+    if (!realTunnelTrafficVerified) return false;
+    try {
+      final repository = await trustRepository;
+      if (!repository.persistenceHealthy) return false;
+      final key = serverTrustKey(server);
+      return success
+          ? await repository.recordSuccess(key)
+          : await repository.recordFailure(key);
+    } catch (error, stack) {
+      errJournalAdd(error, kind: 'TRUST-OUTCOME-RECORD', st: stack);
+      return false;
+    }
+  }
+
   /// Trust-aware ranking entry point. Revoked/quarantined servers are excluded
   /// before adaptive ranking; the ordinary synchronous ranker stays available
   /// for callers that explicitly manage their own trust policy.
