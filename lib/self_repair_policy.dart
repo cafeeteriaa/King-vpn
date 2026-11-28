@@ -2,6 +2,16 @@
 /// runtime diagnostics are sent to any optional AI/provider or support flow.
 String redactSensitiveDiagnostic(String input) {
   var value = input;
+  // Scrub PEM private-key material before any diagnostic leaves memory.
+  value = value.replaceAll(
+    RegExp(r'-----BEGIN [^-]*PRIVATE KEY-----[\\s\\S]*?-----END [^-]*PRIVATE KEY-----'),
+    '[PRIVATE_KEY_REDACTED]',
+  );
+  // Cover credentials embedded in non-VPN URI schemes as well as VPN links.
+  value = value.replaceAllMapped(
+    RegExp(r'([a-zA-Z][a-zA-Z0-9+.-]*://)[^/@\\s]+@'),
+    (match) => '${match.group(1)}[REDACTED]@',
+  );
   value = value.replaceAll(
     RegExp(r'(?:vmess|vless|trojan|ss|socks5?|hysteria2|tuic|wireguard)://\S+', caseSensitive: false),
     '[CONFIG_REDACTED]',
