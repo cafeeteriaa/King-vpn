@@ -1,0 +1,92 @@
+# KING VPN — 15-engine architecture and HyperConnect
+
+This document extends the existing 13-engine Net Melli subsystem registry. The
+original 13 remain owned by `KingNatSubsystemEngine`; engines 14 and 15 are
+cross-cutting VPN services and are not duplicate Net Melli scanners.
+
+## Engine 14 — KING Adaptive Performance Engine
+
+File: `lib/king_adaptive_engines.dart`
+
+Responsibilities:
+- Rank servers using recent measured throughput, median speed, ping and evidence age.
+- Reject stale or unmeasured speed observations as proof of a ready standby.
+- Detect sustained active-throughput degradation from new timestamped samples.
+- Require repeated degradation observations before suggesting a throughput failover.
+- Apply a 20% measured-throughput advantage for speed-led replacement; the
+  existing ping-based stable-switch policy remains available.
+- Recheck the new server after connection and roll back when its measured speed
+  is materially worse than the previous server.
+
+The engine uses existing measured `Server.speed`, `speedHist`, `speedAt`,
+`ping` and `checkedAt` evidence. It does not infer throughput from ping,
+DNS, TCP reachability or a TLS handshake.
+
+## Engine 15 — KING Zero-Leak Security Engine
+
+Files: `lib/king_adaptive_engines.dart`,
+`android_src/KingVpnService.java`
+
+Responsibilities:
+- Require IPv4 and IPv6 default routes when establishing the full-tunnel VPN.
+- Fail closed if either default-route configuration step throws.
+- Keep the application itself inside the VPN; only protected core sockets bypass
+  the TUN to prevent routing loops.
+- Expose an explicit route-policy predicate for regression tests.
+
+Android Always-on VPN / lockdown is controlled by Android and the user. This
+engine does not claim it can silently enable OS lockdown, nor does route
+configuration alone prove that no packet can leak on every device/network.
+Physical leak testing remains required.
+
+## HyperConnect — continuous fast-server reserve
+
+HyperConnect is a cross-cutting capability, not engine 16.
+
+- Connect to the first usable server without waiting for a full speed ranking.
+- Put up to two servers with fresh, measured speed and ping evidence at the
+  front of the native failover list.
+- Retain the existing cold failover reserve after those two preferred entries.
+- Periodically refresh standby ping evidence through the existing scanner/watch
+  lifecycle.
+- If active throughput drops across consecutive new measurements, prefer a
+  materially faster evidence-qualified standby.
+- Keep the existing anti-flapping hold/cooldown and post-switch speed rollback.
+
+### Important runtime boundary
+
+The current Android service owns one `V2rayCoreManager` instance and one TUN
+file descriptor. Its `bringUp` path stops the current core before starting the
+replacement. Therefore the current implementation can maintain two
+speed-verified standby configurations and switch automatically, but it cannot
+truthfully claim that both standby VPN tunnels are pre-running or that handover
+is make-before-break / imperceptible.
+
+True zero-gap handover requires a supported multi-core or multi-session native
+transport architecture, coordinated TUN routing, and device-level validation.
+Until that exists, the implementation explicitly reports
+`single_core_restart_fallback`; it does not disguise a break-before-make
+restart as seamless switching.
+
+## Engine count
+
+1–13. Existing Net Melli subsystem engines in
+`docs/NET_MELLI_13_ENGINE_ARCHITECTURE.md`.
+
+14. KING Adaptive Performance Engine.
+
+15. KING Zero-Leak Security Engine.
+
+HyperConnect remains a capability shared across the engines, not an additional
+numbered engine.
+
+## Validation status
+
+The Dart regression tests in `test/king_adaptive_engines_test.dart` cover
+performance ranking, stale evidence rejection, two-entry standby selection,
+sustained speed-degradation detection, and dual-stack route-policy logic.
+
+These tests are added but have not been executed in this editing session.
+The Android route policy has not been built or tested on a device here.
+No claim of CI success, zero packet leaks, multi-tunnel warm standby, or
+production verification is made.
