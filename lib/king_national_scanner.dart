@@ -1248,6 +1248,7 @@ class KingNationalScannerEngine {
         KingNatSubsystemEngine.recordNetworkIdentity(
           fingerprintHash: networkIdentity,
           operatorIdentity: natOpKey,
+          runToken: scanRunToken,
         );
         if (networkIdentity.isEmpty) {
           warnings.add('network_identity_unavailable');
@@ -1259,6 +1260,7 @@ class KingNationalScannerEngine {
           globalIpv6: ipv6Evidence.globalIpv6Successes,
           confidence: networkEvidence.confidence,
           routeClassificationVerified: networkEvidence.classificationVerified,
+          runToken: scanRunToken,
         );
       } catch (e, st) {
         logError(e, st);
@@ -1493,6 +1495,7 @@ class KingNationalScannerEngine {
             KingNatSubsystemEngine.recordDiscoveryInventory(
               ipv4Resources: natRanges.length,
               ipv6Resources: natIranIpv6Prefixes.length,
+              runToken: scanRunToken,
             );
           }
           if (stopped() || shouldYield()) {
@@ -1508,6 +1511,7 @@ class KingNationalScannerEngine {
             workers: workers,
             sliceBudgetMs: sliceBudget.inMilliseconds,
             batchPorts: portCount,
+            runToken: scanRunToken,
           );
           final batchWaves = max(
             1,
@@ -2175,11 +2179,13 @@ class KingNatSubsystemEngine {
   }
 
   static void recordNetworkEvidence({
+    int? runToken,
     required int domesticTls, required int globalTls,
     required int domesticIpv6, required int globalIpv6,
     required double confidence,
     bool routeClassificationVerified = false,
   }) {
+    if (runToken != null && runToken != _run) return;
     _domesticTls = _nonNegative(domesticTls);
     _globalTls = _nonNegative(globalTls);
     _domesticIpv6 = _nonNegative(domesticIpv6);
@@ -2198,7 +2204,8 @@ class KingNatSubsystemEngine {
     );
   }
 
-  static void recordDiscoveryInventory({required int ipv4Resources, required int ipv6Resources}) {
+  static void recordDiscoveryInventory({required int ipv4Resources, required int ipv6Resources, int? runToken}) {
+    if (runToken != null && runToken != _run) return;
     _ipv4Resources = ipv4Resources < 0 ? 0 : ipv4Resources;
     _ipv6Resources = ipv6Resources < 0 ? 0 : ipv6Resources;
     // A non-empty prefix list is an inventory hint, not proof that every
@@ -2212,9 +2219,11 @@ class KingNatSubsystemEngine {
 
   /// Separates a privacy-safe SHA-256 network fingerprint from operator metadata.
   static void recordNetworkIdentity({
+    int? runToken,
     required String fingerprintHash,
     required String operatorIdentity,
   }) {
+    if (runToken != null && runToken != _run) return;
     final fingerprint = fingerprintHash.trim().toLowerCase();
     final validFingerprint = fingerprint.length == 64 &&
         RegExp(r'^[a-f0-9]{64}$').hasMatch(fingerprint);
@@ -2234,7 +2243,8 @@ class KingNatSubsystemEngine {
     );
   }
 
-  static void recordResourceBudget({required int workers, required int sliceBudgetMs, required int batchPorts}) {
+  static void recordResourceBudget({required int workers, required int sliceBudgetMs, required int batchPorts, int? runToken}) {
+    if (runToken != null && runToken != _run) return;
     // The scheduler computes these values from live device capacity. Preserve
     // them exactly here; policy caps belong in the adaptive scheduler, not in
     // this diagnostics/coordinator layer.

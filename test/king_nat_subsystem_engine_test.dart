@@ -684,6 +684,57 @@ void main() {
       expect(engines['multi_engine_connector']!['state'], 'running');
     });
 
+    test('rejects stale network, inventory and resource snapshots after a newer run starts', () {
+      KingNatSubsystemEngine.beginRun(nationalMode: true, sliceBudgetMs: 30000);
+      final staleToken = KingNatSubsystemEngine.runToken;
+      KingNatSubsystemEngine.beginRun(nationalMode: false, sliceBudgetMs: 45000);
+
+      KingNatSubsystemEngine.recordNetworkIdentity(
+        fingerprintHash: 'a' * 64,
+        operatorIdentity: 'mci',
+        runToken: staleToken,
+      );
+      KingNatSubsystemEngine.recordNetworkEvidence(
+        domesticTls: 5,
+        globalTls: 0,
+        domesticIpv6: 4,
+        globalIpv6: 0,
+        confidence: 1,
+        routeClassificationVerified: true,
+        runToken: staleToken,
+      );
+      KingNatSubsystemEngine.recordDiscoveryInventory(
+        ipv4Resources: 100,
+        ipv6Resources: 200,
+        runToken: staleToken,
+      );
+      KingNatSubsystemEngine.recordResourceBudget(
+        workers: 64,
+        sliceBudgetMs: 60000,
+        batchPorts: 128,
+        runToken: staleToken,
+      );
+
+      final diagnostics = KingNatSubsystemEngine.diagnostics();
+      expect(diagnostics['networkFingerprintHash'], isEmpty);
+      expect(diagnostics['operatorIdentity'], 'unknown');
+      expect(diagnostics['inventory'], <String, int>{
+        'ipv4Resources': 0,
+        'ipv6Prefixes': 0,
+      });
+      expect(diagnostics['routeEvidence'], <String, Object?>{
+        'domesticTls': 0,
+        'globalTls': 0,
+        'domesticIpv6': 0,
+        'globalIpv6': 0,
+        'confidence': 0.0,
+        'classificationVerified': false,
+      });
+      expect(diagnostics['workers'], 0);
+      expect(diagnostics['sliceBudgetMs'], 45000);
+      expect(diagnostics['batchPorts'], 0);
+    });
+
     test('rejects stale asynchronous tunnel and repair evidence after a newer run starts', () {
       KingNatSubsystemEngine.beginRun(nationalMode: true, sliceBudgetMs: 30000);
       final staleToken = KingNatSubsystemEngine.runToken;

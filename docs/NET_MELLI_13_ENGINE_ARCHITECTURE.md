@@ -179,3 +179,10 @@ states partial/deferred until the implementation and tests exist.
 - Every direct phase transition in the asynchronous preflight body, including early cancellation and exception exits, uses the same generation ownership check. A stale completion path cannot overwrite the visible phase even when it exits before the normal finalizer.
 
 - Scan-flight coalescing is generation-aware. New callers join an active scan only while it owns the current engine generation; after supersession they wait for the stale flight to unwind and then start/join the replacement. This prevents a cancelled old future from being returned as if it represented the current scan.
+
+
+### Generation fencing for network identity and inventory evidence
+
+- Network fingerprint/operator identity, domestic/global IPv4/IPv6 route evidence, prefix inventory counts, and adaptive resource-budget snapshots are accepted only from the active scan generation.
+- The scanner passes its captured run token to each asynchronous evidence recorder. A late diagnosis or inventory callback from a superseded run is ignored rather than overwriting the new run's current evidence.
+- Regression coverage exercises all four recorders after a newer generation has started.
