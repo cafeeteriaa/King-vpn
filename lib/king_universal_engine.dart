@@ -1,5 +1,46 @@
 part of 'main.dart';
 
+/// Validated Android resource telemetry consumed by the single engine scheduler.
+/// Missing optional fields use conservative defaults; malformed heap limits are rejected.
+class KingDeviceResourceSnapshot {
+  const KingDeviceResourceSnapshot({
+    required this.memoryClassMb,
+    required this.availableMemoryMb,
+    required this.heapHeadroomMb,
+    required this.batteryPercent,
+    required this.thermalRestricted,
+    required this.metered,
+  });
+
+  final int memoryClassMb;
+  final int availableMemoryMb;
+  final int heapHeadroomMb;
+  final int batteryPercent;
+  final bool thermalRestricted;
+  final bool metered;
+
+  static KingDeviceResourceSnapshot? tryParse(Map<String, dynamic>? value) {
+    if (value == null) return null;
+    final memoryClass = (value['memoryClassMb'] as num?)?.toInt();
+    if (memoryClass == null || memoryClass < 32 || memoryClass > 8192) {
+      return null;
+    }
+    int nonNegative(String key) {
+      final parsed = (value[key] as num?)?.toInt() ?? 0;
+      return parsed < 0 ? 0 : parsed;
+    }
+    final rawBattery = (value['batteryPercent'] as num?)?.toInt() ?? 100;
+    return KingDeviceResourceSnapshot(
+      memoryClassMb: memoryClass,
+      availableMemoryMb: nonNegative('availableMemoryMb'),
+      heapHeadroomMb: nonNegative('heapHeadroomMb'),
+      batteryPercent: rawBattery.clamp(0, 100).toInt(),
+      thermalRestricted: value['thermalRestricted'] == true,
+      metered: value['metered'] == true,
+    );
+  }
+}
+
 /// Capability registration is not a claim that every adapter is operational.
 class KingCapabilitySpec {
   const KingCapabilitySpec({required this.id, required this.family,
