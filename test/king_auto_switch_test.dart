@@ -25,7 +25,10 @@ class FakeAdapter implements KingConnectionAdapter {
     return KingEngineConnectResult(started: startOk, trafficVerified: trafficOk);
   }
   @override
-  Future<bool> verifyTraffic() async => verifyGate?.future ?? trafficOk;
+  Future<bool> verifyTraffic() async {
+    final gate = verifyGate;
+    return gate == null ? trafficOk : await gate.future;
+  }
   @override
   Future<void> disconnect() async {
     events?.add('disconnect:$id');
