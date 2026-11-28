@@ -5189,7 +5189,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   // native VPN service so it can switch servers while this app is closed.
   String _backupsJson(Server cur) {
     final out = <Map<String, String>>[];
-    // HyperConnect: place the two freshest real-speed-qualified standbys first.
+    // HyperConnect: place the two freshest ping-preflighted standbys first; measured speed ranks them when available.
     // Keep the existing cold failover reserve after them for resilience.
     final ready = KingHyperConnect.standbyPool(_usable(), cur);
     final ordered = <Server>[
@@ -13106,7 +13106,7 @@ ListTile( // KINGEXTRAS row
             (row == null || inRowGid(c, row)))
         .toList()
       ..sort((a, b) => KingAdaptivePerformanceEngine.compare(a, b));
-    // The two fresh speed-qualified entries are the warm configuration reserve;
+    // The two fresh ping-qualified entries are the configuration reserve; speed evidence ranks them when available.
     // all remaining eligible servers stay behind them as cold fallbacks.
     final ready = KingHyperConnect.standbyPool(eligible, current);
     return <Server>[
