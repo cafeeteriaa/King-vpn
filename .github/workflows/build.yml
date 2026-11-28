@@ -99,7 +99,7 @@ jobs:
           flutter test 2>&1 | tee test.log
 
       - name: Run four-million offline resource soak
-        if: github.event_name == 'pull_request' && contains(fromJSON('[88,89,91]'), github.event.pull_request.number)
+        if: github.event_name == 'pull_request' && contains(fromJSON('[88,89,91,96]'), github.event.pull_request.number)
         timeout-minutes: 60
         working-directory: build_app
         run: |
