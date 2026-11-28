@@ -536,7 +536,7 @@ class KingNationalScannerEngine {
         .toList(growable: false);
     final baselineLatency = baselineLatencies.isEmpty
         ? null
-        : baselineLatencies.reduce(min);
+        : baselineLatencies.reduce((a, b) => a < b ? a : b);
     final measuredImprovement = success &&
         latencyMs != null &&
         latencyMs > 0 &&
