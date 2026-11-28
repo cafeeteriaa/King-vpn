@@ -1542,7 +1542,8 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertIn('KING Zero-Leak plugin dual-stack fail-closed route policy', patch)
         self.assertIn('builder.addRoute("::", 0);', patch)
         self.assertIn('KING Zero-Leak: IPv6 default route unavailable; refusing TUN', patch)
-        self.assertIn('            return false;\\n        }', patch)
+        self.assertIn('return false;', patch)
+        self.assertIn('Log.e("V2rayVPNService", "KING Zero-Leak: IPv6 default route unavailable; refusing TUN", e);', patch)
 
     def test_vpn_service_fails_closed_when_ipv6_tun_route_cannot_be_installed(self):
         service = (ROOT / 'android_src' / 'KingVpnService.java').read_text(encoding='utf-8')
