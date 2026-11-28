@@ -27,7 +27,7 @@ class KingUnifiedEngineArchitectureTests(unittest.TestCase):
 
     def test_exactly_one_top_level_lifecycle_owner_is_declared(self):
         engine_file = (ROOT / "lib" / "king_universal_engine.dart").read_text(encoding="utf-8")
-        self.assertRegex(engine_file, r"class\s+KingUniversalEngine\s*\\{")
+        self.assertRegex(engine_file, r"class\s+KingUniversalEngine\s*\{")
         self.assertRegex(engine_file, r"static const String id = 'king_universal';")
         self.assertRegex(engine_file, r"static const int engineCount = 1;")
         self.assertNotIn("class KingNetworkEngineCatalog", self.all_source)
