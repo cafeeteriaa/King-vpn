@@ -635,6 +635,10 @@ class KingUniversalEngine {
     if (pending != null) {
       try { await pending; } catch (_) {}
     }
+    // Another concurrent disconnect may already have cleared the active
+    // pointer while its native teardown is still running. Never report the
+    // service disconnected until the shared teardown barrier has settled.
+    try { await _adapterTeardownBarrier; } catch (_) {}
     for (final adapter in _failedTeardownAdapters.values.toList(growable: false)) {
       if (!await _teardownProtocolAdapter(adapter)) {
         throw StateError('Protocol adapter teardown retry failed for ${adapter.id}');
