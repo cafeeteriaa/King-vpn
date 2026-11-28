@@ -127,7 +127,8 @@ class KingAdaptivePerformanceEngine {
     final previousSpeed = _speed(previous);
     if (candidateSpeed == null || candidateSpeed <= 0) return false;
     if (previousSpeed == null || previousSpeed <= 0) return true;
-    return candidateSpeed >= previousSpeed * severeDropRatio;
+    // Allow small measurement noise, but reject a materially slower replacement.
+    return candidateSpeed >= previousSpeed * 0.90;
   }
 }
 
