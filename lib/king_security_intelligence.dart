@@ -70,7 +70,7 @@ class KingUntrustedConfigGuard {
   /// Bounded text preflight for non-URI formats; protocol-specific parsing is separate.
   static List<KingPolicyFinding> inspectText(String raw) {
     final findings = <KingPolicyFinding>[];
-    final bytes = raw.codeUnits.length;
+    final bytes = utf8.encode(raw).length;
     if (bytes > maxConfigBytes) {
       findings.add(const KingPolicyFinding('config_document_too_large', KingPolicySeverity.block,
           'Configuration exceeds the 1 MiB import limit.'));
