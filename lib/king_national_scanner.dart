@@ -1971,6 +1971,8 @@ class KingNatSubsystemEngine {
   ];
 
   static int _run = 0;
+  /// Monotonic generation used to reject tunnel evidence returned by stale async work.
+  static int get runToken => _run;
   static bool _nationalMode = false;
   static int _sliceBudgetMs = 0;
   static int _workers = 0;
@@ -2220,12 +2222,17 @@ class KingNatSubsystemEngine {
   /// A single successful destination confirms connectivity, but it is not
   /// sufficient to mark the validator complete. Completion requires an
   /// explicit stable multi-destination check (at least two destinations).
-  static void recordTrafficValidation(
+  static bool recordTrafficValidation(
     bool success, {
     required String mode,
     required int destinations,
     bool stable = false,
+    int? runToken,
   }) {
+    // Network scans and tunnel probes are asynchronous. A result captured on
+    // an earlier run must never validate the current route after a handover,
+    // reconnect, or a newer scanner generation.
+    if (runToken != null && runToken != _run) return false;
     final safeDestinations = _nonNegative(destinations);
     // An empty/invalid destination set cannot become a successful traffic sample.
     final validSuccess = success && safeDestinations > 0;
@@ -2263,6 +2270,7 @@ class KingNatSubsystemEngine {
       complete: stableProof,
     );
     if (stableProof) _promoteStableTunnelDependents();
+    return true;
   }
 
   /// Promote aggregate engines only after a stable request has passed through
@@ -2393,7 +2401,9 @@ class KingNatSubsystemEngine {
     required String strategyId, required bool evaluated,
     required bool changed, required bool tunnelImproved,
     required bool coverageComplete,
+    int? runToken,
   }) {
+    if (runToken != null && runToken != _run) return;
     final id = strategyId.trim();
     if (!evaluated || id.isEmpty) return;
     _incrementEvidence('repairEvaluations', 1);
