@@ -56,6 +56,23 @@ class KingUnifiedEngineArchitectureTests(unittest.TestCase):
         self.assertIn("KingUniversalEngine.cancelRun()", main)
         self.assertIn("KingUniversalEngine.isCurrent(universalRun)", main)
 
+    def test_real_xray_vpn_start_and_disconnect_are_owned_by_universal_engine(self):
+        main = (ROOT / "lib" / "main.dart").read_text(encoding="utf-8")
+        start = main.index("Future<bool> _start(Server s")
+        end = main.index("Future<bool> _startLocked(", start)
+        wrapper = main[start:end]
+        self.assertIn("KingUniversalEngine.beginRun()", wrapper)
+        self.assertIn("KingUniversalEngine.connectProtocolAdapters(", wrapper)
+        self.assertIn("replaceActive: true", wrapper)
+        self.assertIn("if (proxyOnly || proxyMode || !wantVpn)", wrapper)
+        self.assertIn("class _XrayLifecycleAdapter implements KingConnectionAdapter", main)
+
+        disconnect_start = main.index("Future<void> disconnect({bool keepPilot = false})")
+        disconnect_end = main.index("// switch to the next best standby server", disconnect_start)
+        disconnect = main[disconnect_start:disconnect_end]
+        self.assertIn("KingUniversalEngine.disconnectProtocolAdapter()", disconnect)
+        self.assertIn("await _stopV2();", disconnect)
+
     def test_protocol_adapters_do_not_create_independent_lifecycle_owners(self):
         engine = (ROOT / "lib" / "king_universal_engine.dart").read_text(encoding="utf-8")
         self.assertIn("connectProtocolAdapters", engine)

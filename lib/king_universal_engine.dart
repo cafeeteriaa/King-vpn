@@ -477,7 +477,7 @@ class KingUniversalEngine {
     final disconnecting = _adapterDisconnectFlight;
     if (disconnecting != null) {
       return _waitForDisconnectAndConnect(
-        disconnecting, ordered, _adapterGeneration,
+        disconnecting, ordered, _adapterGeneration, replaceActive,
       );
     }
     final existing = _adapterConnectFlight;
@@ -486,12 +486,14 @@ class KingUniversalEngine {
       // A cancelled/stale flight must fully unwind (including native TUN
       // teardown) before a replacement flight is allowed to start.
       return _waitForProtocolFlightAndReconnect(
-        existing, ordered, _adapterGeneration,
+        existing, ordered, _adapterGeneration, replaceActive,
       );
     }
     final token = ++_adapterGeneration;
     late final Future<KingAutoSwitchResult> future;
-    future = _connectProtocolAdaptersInternal(token, ordered).whenComplete(() {
+    future = _connectProtocolAdaptersInternal(
+      token, ordered, replaceActive,
+    ).whenComplete(() {
       if (identical(_adapterConnectFlight, future)) {
         _adapterConnectFlight = null;
         _adapterFlightGeneration = -1;
@@ -506,6 +508,7 @@ class KingUniversalEngine {
     Future<void> previous,
     List<KingConnectionAdapter> adapters,
     int requestedGeneration,
+    bool replaceActive,
   ) async {
     try {
       await previous;
@@ -521,13 +524,16 @@ class KingUniversalEngine {
     if (_adapterTeardownFailed) {
       return const KingAutoSwitchResult(connected: false, engine: null, detail: 'teardown failed; reconnect halted');
     }
-    return connectProtocolAdapters(adapters: adapters);
+    return connectProtocolAdapters(
+      adapters: adapters, replaceActive: replaceActive,
+    );
   }
 
   static Future<KingAutoSwitchResult> _waitForProtocolFlightAndReconnect(
     Future<KingAutoSwitchResult> previous,
     List<KingConnectionAdapter> adapters,
     int requestedGeneration,
+    bool replaceActive,
   ) async {
     try {
       await previous;
@@ -547,12 +553,15 @@ class KingUniversalEngine {
       return const KingAutoSwitchResult(
         connected: false, engine: null, detail: 'cancelled');
     }
-    return connectProtocolAdapters(adapters: adapters);
+    return connectProtocolAdapters(
+      adapters: adapters, replaceActive: replaceActive,
+    );
   }
 
   static Future<KingAutoSwitchResult> _connectProtocolAdaptersInternal(
     int token,
     List<KingConnectionAdapter> adapters,
+    bool replaceActive,
   ) async {
     try { await _adapterTeardownBarrier; } catch (_) {}
     if (_adapterTeardownFailed) {
