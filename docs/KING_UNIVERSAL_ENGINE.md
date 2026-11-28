@@ -60,6 +60,17 @@ the risk of a hostname resolving to a local or special-use address. This is an
 endpoint-import/probe guard, not a guarantee that a remote server is trustworthy
 or that all later core traffic is leak-free; those require independent evidence.
 
+## Protocol teardown and failover barrier
+
+Every adapter teardown is serialized through the Universal Engine's shared
+barrier. A failed disconnect is retained by adapter identity and blocks any
+new protocol activation; successful teardown of a different adapter cannot
+clear that failure. An explicit disconnect retries the exact failed adapter
+instance. Diagnostics expose failed adapter IDs and error classes without
+including configuration contents or credentials. Cancellation after startup
+or traffic verification follows the same teardown path and never suppresses a
+native stop failure.
+
 ## Protocol fallback — one owner, evidence-gated
 
 The former standalone `KingAutoSwitchCoordinator` lifecycle is retired. Its
