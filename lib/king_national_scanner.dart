@@ -1104,6 +1104,7 @@ class KingNationalScannerEngine {
     var configsValidated = 0, dnsCount = 0;
     var udpProbes = 0, udpResponses = 0, udpExpected = 0;
     var cdnCandidateAttempts = 0;
+    int? scanRunToken;
     var networkEvidence = PilotNetworkProbe.current;
     var ipv6Evidence = PilotIpv6Probe.current;
     var phaseDeferred = false;
@@ -1172,6 +1173,7 @@ class KingNationalScannerEngine {
         adapterId: 'net_melli_scan_phase_$phase',
         succeeded: true,
         allRequiredAdaptersConnected: false,
+        runToken: scanRunToken,
       );
     }
     void status(KingNatScanPhase phase, String message) {
@@ -1184,6 +1186,7 @@ class KingNationalScannerEngine {
         nationalMode: modeSnapshot,
         sliceBudgetMs: sliceBudget.inMilliseconds,
       );
+      scanRunToken = KingNatSubsystemEngine.runToken;
       await load();
       await NationalNetworkIntelligence.load();
       try {
@@ -1668,6 +1671,7 @@ class KingNationalScannerEngine {
             successfulHandshakes: sniHits,
             tunnelPasses: 0,
             inventoryComplete: sniInventoryComplete,
+            runToken: scanRunToken,
           );
           if (pendingUnresolvedHashes.isNotEmpty) {
             phaseDeferred = true;
@@ -1771,6 +1775,7 @@ class KingNationalScannerEngine {
             accepted: compatibilityAccepted,
             allResolved: compatibilityAllResolved &&
                 compatibilityEvaluated == seeds.length,
+            runToken: scanRunToken,
           );
           if (configsValidated > 0) {
             await completePhase('config');
@@ -1792,6 +1797,7 @@ class KingNationalScannerEngine {
           responses: udpResponses,
           rangeComplete: udpProbes == udpExpected,
           fullInventoryComplete: natRangeInventoryPassComplete,
+          runToken: scanRunToken,
         );
       }
       final didCancel = cancelled() || nationalMode != modeSnapshot;
@@ -2331,7 +2337,9 @@ class KingNatSubsystemEngine {
   static void recordUdpDiscovery({
     required int probes, required int responses, required bool rangeComplete,
     required bool fullInventoryComplete,
+    int? runToken,
   }) {
+    if (runToken != null && runToken != _run) return;
     final safeProbes = _nonNegative(probes);
     final safeResponses = responses.clamp(0, safeProbes).toInt();
     // The scanner restores cumulative counters from its durable journal on
@@ -2356,7 +2364,9 @@ class KingNatSubsystemEngine {
   static void recordCdnValidation({
     required int candidates, required int successfulHandshakes,
     required int tunnelPasses, required bool inventoryComplete,
+    int? runToken,
   }) {
+    if (runToken != null && runToken != _run) return;
     final safeCandidates = _nonNegative(candidates);
     final safeHandshakes =
         successfulHandshakes.clamp(0, safeCandidates).toInt();
@@ -2424,7 +2434,9 @@ class KingNatSubsystemEngine {
 
   static void recordCompatibilityEvaluation({
     required int evaluated, required int accepted, required bool allResolved,
+    int? runToken,
   }) {
+    if (runToken != null && runToken != _run) return;
     final safeEvaluated = _nonNegative(evaluated);
     final safeAccepted = accepted.clamp(0, safeEvaluated).toInt();
     _incrementEvidence('compatibilityEvaluations', safeEvaluated);
@@ -2455,7 +2467,8 @@ class KingNatSubsystemEngine {
   }
 
   static void recordAdapterInvocation({required String adapterId, required bool succeeded,
-    required bool allRequiredAdaptersConnected}) {
+    required bool allRequiredAdaptersConnected, int? runToken}) {
+    if (runToken != null && runToken != _run) return;
     final id = adapterId.trim();
     if (id.isEmpty) return;
     _incrementEvidence('adapterInvocations', 1);
