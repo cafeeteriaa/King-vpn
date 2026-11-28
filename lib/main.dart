@@ -5064,6 +5064,31 @@ bool sniSpoofAll = true; // V16: apply SNI spoof to all CDN configs (normal mode
 // SNICF: جعل SNI برای کانفیگ‌های کلودفلر جدا کنترل می‌شود؛ پیش‌فرض خاموش
 bool sniCfOn = false;
 
+/// The existing Xray runtime exposed through the single universal lifecycle.
+/// It owns no TUN, scheduler, retry loop or independent service.
+class _XrayLifecycleAdapter implements KingConnectionAdapter {
+  _XrayLifecycleAdapter({
+    required this.connect,
+    required this.verifyTraffic,
+    required this.disconnect,
+  });
+
+  final Future<KingEngineConnectResult> Function() connect;
+  final Future<bool> Function() verifyTraffic;
+  final Future<void> Function() disconnect;
+
+  @override
+  String get id => KingProtocolAdapterId.xray;
+  @override
+  bool get available => true;
+  @override
+  Future<KingEngineConnectResult> connect() => this.connect();
+  @override
+  Future<bool> verifyTraffic() => this.verifyTraffic();
+  @override
+  Future<void> disconnect() => this.disconnect();
+}
+
 class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   late final V2ray v2ray;
   // ALL healthy servers (no count limit). Servers saved from the last session
@@ -8385,9 +8410,50 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   // COREMUTEX: هر شروع هسته یکی‌یکی انجام می‌شود. قبلاً دو تلاش اتصال هم‌زمان
   // (مثلاً یک تعویض و یک تست پروکسی یا مسیر relay) هم‌دیگر را می‌کشتند:
   // لاگ «V2RAY-START @V2raySaman» و «V2RAY-START BG» در یک ثانیه و قطع‌های ۲ ثانیه‌ای.
-  Future<bool> _start(Server s, {bool proxyOnly = false, int? variant}) =>
-      _coreStartMutex.run(() =>
+  Future<bool> _start(Server s, {bool proxyOnly = false, int? variant}) {
+    // Silent scanner probes and the user-selected local-proxy mode keep their
+    // established path: they do not own Android's VPN/TUN lifecycle.
+    if (proxyOnly || proxyMode || !wantVpn) {
+      return _coreStartMutex.run(() =>
           _startLocked(s, proxyOnly: proxyOnly, variant: variant));
+    }
+
+    // Every real VPN start, including server failover, enters the one
+    // lifecycle owner. The adapter callback executes the mature Xray start
+    // implementation unchanged; only orchestration/ownership is centralized.
+    return _coreStartMutex.run(() async {
+      KingUniversalEngine.beginRun();
+      final adapter = _XrayLifecycleAdapter(
+        connect: () async {
+          final started = await _startLocked(s, variant: variant);
+          return KingEngineConnectResult(
+            started: started,
+            trafficVerified: started,
+            detail: started ? 'Xray tunnel and outbound traffic verified' : lastFail,
+          );
+        },
+        verifyTraffic: () async {
+          if (abort || !wantVpn) return false;
+          if (await tunUp() != true) return false;
+          return await pingAny(
+            total: const Duration(seconds: 5),
+            direct: true,
+            tries: 3,
+            networkAware: true,
+          ) != null;
+        },
+        disconnect: _stopCore,
+      );
+      final result = await KingUniversalEngine.connectProtocolAdapters(
+        adapters: <KingConnectionAdapter>[adapter],
+        replaceActive: true,
+      );
+      if (!result.connected && result.detail.isNotEmpty) {
+        lastFail = result.detail;
+      }
+      return result.connected;
+    });
+  }
 
   Future<bool> _startLocked(Server s,
       {bool proxyOnly = false, int? variant}) async {
@@ -13158,7 +13224,19 @@ ListTile( // KINGEXTRAS row
     watch?.cancel();
     dropTimer?.cancel();
     try {
-      await _stopV2();
+      final protocolState =
+          KingUniversalEngine.snapshot()['protocolConnection'] as Map<String, Object?>;
+      final lifecycleOwnsXray =
+          protocolState['activeAdapterId'] == KingProtocolAdapterId.xray ||
+          protocolState['connectingAdapterId'] == KingProtocolAdapterId.xray ||
+          protocolState['connectInFlight'] == true;
+      if (lifecycleOwnsXray) {
+        // The adapter routes this through _stopCore -> _stopV2 and waits for
+        // the native service to release TUN before a future connect is allowed.
+        await KingUniversalEngine.disconnectProtocolAdapter();
+      } else {
+        await _stopV2();
+      }
       // ORPHANFIX: a stop sent right after the tunnel came up can be lost;
       // the core then stays CONNECTED with the app showing "disconnected"
       for (var i = 0; i < 3; i++) {

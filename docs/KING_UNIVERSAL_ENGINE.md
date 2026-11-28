@@ -93,6 +93,13 @@ useful connection behavior now lives in `KingUniversalEngine.connectProtocolAdap
   teardown failure remains recorded and blocks a replacement core.
 - Queued reconnects wait for a stale/cancelled flight to unwind and release TUN.
   An explicit disconnect or newer generation fences queued work from restarting.
+- The real Android VPN start path now enters the universal engine through the
+  Xray adapter; scanner-only and local-proxy starts retain their distinct legacy
+  semantics and do not claim device-TUN ownership. Server changes use explicit
+  healthy-adapter replacement: verify the current tunnel, serialize its teardown,
+  then start the new Xray config under the same adapter/lifecycle owner.
+- User disconnect routes through the active adapter and waits for its core/TUN
+  shutdown before a replacement connection may begin.
 - The active adapter is retained by the single engine and explicit disconnect
   or traffic-failure recovery is serialized through its teardown barrier.
 - Disconnect first invalidates and joins any in-flight startup or active-tunnel

@@ -468,6 +468,7 @@ class KingUniversalEngine {
   /// Only adapters marked selectable by the canonical registry are attempted.
   static Future<KingAutoSwitchResult> connectProtocolAdapters({
     required Iterable<KingConnectionAdapter> adapters,
+    bool replaceActive = false,
   }) {
     // Coalesce every connect request, including health verification of an
     // already-active tunnel. Otherwise duplicate UI/lifecycle calls could
@@ -579,10 +580,13 @@ class KingUniversalEngine {
         return const KingAutoSwitchResult(
           connected: false, engine: null, detail: 'cancelled');
       }
-      if (healthy) {
+      if (healthy && !replaceActive) {
         return KingAutoSwitchResult(
           connected: true, engine: active.id, detail: 'already active; tunnel health reverified');
       }
+      // Server failover uses the same Xray core adapter with a new config.
+      // Explicit replacement tears down the old config first, then starts the
+      // requested one under this same lifecycle and teardown barrier.
       _activeConnectionAdapter = null;
       if (!await _teardownProtocolAdapter(active)) {
         return KingAutoSwitchResult(

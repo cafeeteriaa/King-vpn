@@ -104,6 +104,36 @@ void main() {
       expect(adapter.disconnectCalls, 1);
     });
 
+    test('explicit replacement tears down a healthy active core before starting the new config', () async {
+      await KingUniversalEngine.disconnectProtocolAdapter();
+      final active = _FakeConnectionAdapter(
+        id: KingProtocolAdapterId.xray,
+        started: true,
+        trafficVerified: true,
+        verifyResult: true,
+      );
+      final first = await KingUniversalEngine.connectProtocolAdapters(adapters: [active]);
+      expect(first.connected, isTrue);
+
+      final replacement = _FakeConnectionAdapter(
+        id: KingProtocolAdapterId.xray,
+        started: true,
+        trafficVerified: true,
+        verifyResult: true,
+      );
+      final next = await KingUniversalEngine.connectProtocolAdapters(
+        adapters: [replacement],
+        replaceActive: true,
+      );
+      expect(next.connected, isTrue);
+      expect(active.verifyCalls, 1);
+      expect(active.disconnectCalls, 1);
+      expect(replacement.connectCalls, 1);
+      expect(KingUniversalEngine.snapshot()['protocolConnection']?['activeAdapterId'],
+          KingProtocolAdapterId.xray);
+      await KingUniversalEngine.disconnectProtocolAdapter();
+    });
+
     test('duplicate connect does not retain an active core after traffic health fails', () async {
       await KingUniversalEngine.disconnectProtocolAdapter();
       final adapter = _FakeConnectionAdapter(
