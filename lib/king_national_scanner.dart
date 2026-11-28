@@ -1063,6 +1063,13 @@ class KingNationalScannerEngine {
       } catch (_) {
         // The replacement scan gets its own fresh result and diagnostics.
       }
+      // _scanFlight points at the inner preflight future. Its awaiters can
+      // resume before this wrapper's finally block, so retire the stale slot
+      // here when it is still the exact future we awaited.
+      if (identical(_scanFlight, active)) {
+        _scanFlight = null;
+        _scanFlightRunToken = null;
+      }
       final replacement = _scanFlight;
       if (replacement != null) return replacement;
     }

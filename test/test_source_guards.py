@@ -3313,5 +3313,18 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertIn('phaseDeferred = true;', ip)
         self.assertNotIn("await completePhase('ip');", ip[ip.index("} else if (!kNatIpScanOn)"):])
 
+
+    def test_national_scanner_retires_stale_flight_before_replacement(self):
+        source = (ROOT / 'lib' / 'king_national_scanner.dart').read_text(encoding='utf-8')
+        start = source.index('static Future<KingNatScanReport> runPreflight(')
+        end = source.index('static Future<KingNatScanReport> _runPreflight(', start)
+        wrapper = source[start:end]
+        self.assertIn('_scanFlightRunToken == KingNatSubsystemEngine.runToken', wrapper)
+        self.assertIn('await active;', wrapper)
+        self.assertIn('if (identical(_scanFlight, active)) {', wrapper)
+        self.assertIn('_scanFlightRunToken = null;', wrapper)
+        self.assertIn('if (identical(_scanFlight, future)) {', wrapper)
+
+
 if __name__ == '__main__':
     unittest.main()
