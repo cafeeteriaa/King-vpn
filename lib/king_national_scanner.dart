@@ -1094,9 +1094,11 @@ class KingNationalScannerEngine {
   }) async {
     final clock = Stopwatch()..start();
     final modeSnapshot = nationalMode;
+    int? scanRunToken;
     // Each call is a resumable slice; the total inventory has no pass ceiling.
     bool expired() => clock.elapsed >= sliceBudget;
-    bool stopped() => cancelled() || nationalMode != modeSnapshot;
+    bool stopped() => cancelled() || nationalMode != modeSnapshot ||
+        (scanRunToken != null && scanRunToken != KingNatSubsystemEngine.runToken);
     bool shouldYield() => expired() && !stopped();
     final warnings = <String>[];
     var ownsScannerLease = false;
@@ -1104,7 +1106,6 @@ class KingNationalScannerEngine {
     var configsValidated = 0, dnsCount = 0;
     var udpProbes = 0, udpResponses = 0, udpExpected = 0;
     var cdnCandidateAttempts = 0;
-    int? scanRunToken;
     var networkEvidence = PilotNetworkProbe.current;
     var ipv6Evidence = PilotIpv6Probe.current;
     var phaseDeferred = false;
@@ -1801,7 +1802,7 @@ class KingNationalScannerEngine {
           runToken: scanRunToken,
         );
       }
-      final didCancel = cancelled() || nationalMode != modeSnapshot;
+      final didCancel = stopped();
       final didYield = shouldYield();
       if (!didCancel && !didYield && !phaseDeferred) {
         await beginPhase('complete');
