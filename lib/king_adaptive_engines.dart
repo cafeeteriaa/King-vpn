@@ -1,0 +1,158 @@
+part of 'main.dart';
+
+/// KING Adaptive Performance Engine (#14).
+///
+/// Scores only measured server evidence. A server with unknown/stale throughput
+/// is never described as a speed-verified standby. The score is a ranking aid,
+/// not a promise of future bandwidth.
+class KingAdaptivePerformanceEngine {
+  KingAdaptivePerformanceEngine._();
+
+  static const Duration speedEvidenceMaxAge = Duration(minutes: 10);
+  static const Duration pingEvidenceMaxAge = Duration(minutes: 5);
+  static const double replacementGain = 1.20;
+  static const double severeDropRatio = 0.65;
+
+  static double? _speed(Server server) =>
+      server.medianSpeed ?? server.speed;
+
+  static bool hasFreshEvidence(Server server, {DateTime? now}) {
+    final at = now ?? DateTime.now();
+    final speedAt = server.speedAt;
+    final pingAt = server.checkedAt;
+    final speed = _speed(server);
+    return !server.personal &&
+        server.miss == 0 &&
+        server.ping != null &&
+        server.ping! > 0 &&
+        speed != null &&
+        speed.isFinite &&
+        speed > 0 &&
+        speedAt != null &&
+        !at.isBefore(speedAt) &&
+        at.difference(speedAt) <= speedEvidenceMaxAge &&
+        pingAt != null &&
+        !at.isBefore(pingAt) &&
+        at.difference(pingAt) <= pingEvidenceMaxAge;
+  }
+
+  /// Higher is better. Throughput dominates; latency and recency break ties.
+  static double score(Server server, {DateTime? now}) {
+    if (!hasFreshEvidence(server, now: now)) {
+      return double.negativeInfinity;
+    }
+    final speed = _speed(server)!;
+    final ping = server.ping!.toDouble();
+    final age = (now ?? DateTime.now()).difference(server.speedAt!).inSeconds;
+    final freshness = 1.0 - (age / speedEvidenceMaxAge.inSeconds).clamp(0.0, 1.0);
+    final throughput = log(1.0 + speed) * 24.0;
+    final latency = 28.0 / (1.0 + ping / 100.0);
+    return throughput + latency + freshness * 5.0 + server.score.clamp(-10, 10) * 0.2;
+  }
+
+  static int compare(Server a, Server b, {DateTime? now}) =>
+      score(b, now: now).compareTo(score(a, now: now));
+
+  static bool throughputImprovement(Server candidate, Server active) {
+    if (!hasFreshEvidence(candidate) || !hasFreshEvidence(active)) return false;
+    final candidateSpeed = _speed(candidate)!;
+    final activeSpeed = _speed(active)!;
+    return candidateSpeed >= activeSpeed * replacementGain;
+  }
+
+  static bool activeThroughputCollapsed(Server active, double previousStableSpeed) {
+    final currentSpeed = _speed(active);
+    return currentSpeed != null &&
+        currentSpeed > 0 &&
+        previousStableSpeed > 0 &&
+        currentSpeed <= previousStableSpeed * severeDropRatio;
+  }
+
+  static bool shouldKeepAfterSwitch(Server candidate, Server previous) {
+    final candidateSpeed = _speed(candidate);
+    final previousSpeed = _speed(previous);
+    if (candidateSpeed == null || candidateSpeed <= 0) return false;
+    if (previousSpeed == null || previousSpeed <= 0) return true;
+    return candidateSpeed >= previousSpeed * severeDropRatio;
+  }
+}
+
+/// HyperConnect is a cross-cutting capability, not a separate numbered engine.
+/// It keeps a two-entry, evidence-qualified standby list for the native
+/// single-core failover path. This is a validated configuration reserve, not
+/// a second pre-running VPN tunnel.
+class KingHyperConnect {
+  KingHyperConnect._();
+
+  static const int standbyTarget = 2;
+
+  static List<Server> standbyPool(
+    Iterable<Server> servers,
+    Server? active, {
+    DateTime? now,
+  }) {
+    final seen = <String>{};
+    final eligible = servers.where((server) {
+      if (identical(server, active) || !KingAdaptivePerformanceEngine.hasFreshEvidence(server, now: now)) {
+        return false;
+      }
+      return seen.add(server.key);
+    }).toList()
+      ..sort((a, b) => KingAdaptivePerformanceEngine.compare(a, b, now: now));
+    return eligible.take(standbyTarget).toList(growable: false);
+  }
+
+  static Map<String, Object?> diagnostics(
+    Iterable<Server> servers,
+    Server? active,
+  ) {
+    final standby = standbyPool(servers, active);
+    return <String, Object?>{
+      'active': active?.key,
+      'standbyTarget': standbyTarget,
+      'standbyReady': standby.length,
+      'standby': standby.map((s) => <String, Object?>{
+        'key': s.key,
+        'speedMbps': s.medianSpeed ?? s.speed,
+        'pingMs': s.ping,
+        'speedAt': s.speedAt?.toIso8601String(),
+        'checkedAt': s.checkedAt?.toIso8601String(),
+      }).toList(growable: false),
+      'handoverMode': 'single_core_restart_fallback',
+      'parallelWarmTunnel': false,
+    };
+  }
+}
+
+/// KING Zero-Leak Security Engine (#15). The Android implementation applies
+/// both default routes atomically during TUN establishment and fails closed if
+/// either route cannot be installed. Android's user-controlled Always-on VPN /
+/// lockdown remains the OS-level kill switch.
+class KingZeroLeakSecurityEngine {
+  KingZeroLeakSecurityEngine._();
+
+  static const String id = 'king_zero_leak_security';
+  static const bool requiresIpv4DefaultRoute = true;
+  static const bool requiresIpv6DefaultRoute = true;
+
+  static bool routePolicySatisfied({
+    required bool ipv4DefaultRouteInstalled,
+    required bool ipv6DefaultRouteInstalled,
+  }) =>
+      ipv4DefaultRouteInstalled && ipv6DefaultRouteInstalled;
+
+  static Map<String, Object?> diagnostics({
+    required bool ipv4DefaultRouteInstalled,
+    required bool ipv6DefaultRouteInstalled,
+  }) =>
+      <String, Object?>{
+        'id': id,
+        'ipv4DefaultRoute': ipv4DefaultRouteInstalled,
+        'ipv6DefaultRoute': ipv6DefaultRouteInstalled,
+        'failClosed': !routePolicySatisfied(
+          ipv4DefaultRouteInstalled: ipv4DefaultRouteInstalled,
+          ipv6DefaultRouteInstalled: ipv6DefaultRouteInstalled,
+        ),
+        'osLockdownManagedByAndroid': true,
+      };
+}
