@@ -4246,6 +4246,7 @@ Future<int?> pingProxy(
 Future<int?> pingAny(
     {Duration total = const Duration(seconds: 6),
     int tries = 5,
+    bool direct = true,
     bool viaCore = true,
     bool networkAware = false,
     bool Function()? cancelled}) async {
