@@ -1661,6 +1661,7 @@ class KingNationalScannerEngine {
           );
           if (pendingUnresolvedHashes.isNotEmpty) {
             phaseDeferred = true;
+            warnings.add('sni_unresolved_targets_retry_pending');
           } else {
             // An empty eligible set is an inspected inventory, not evidence
             // that a CDN/SNI adapter successfully tested any candidate.
