@@ -1,0 +1,56 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:king_vpn/main.dart';
+
+void main() {
+  group('KING Universal Engine lifecycle', () {
+    test('a new connection invalidates stale async generations', () {
+      final first = KingUniversalEngine.beginRun();
+      expect(KingUniversalEngine.isCurrent(first), isTrue);
+      final second = KingUniversalEngine.beginRun();
+      expect(KingUniversalEngine.isCurrent(first), isFalse);
+      expect(KingUniversalEngine.isCurrent(second), isTrue);
+      KingUniversalEngine.cancelRun();
+      expect(KingUniversalEngine.isCurrent(second), isFalse);
+    });
+
+    test('legacy connection paths join the current single lifecycle', () {
+      KingUniversalEngine.cancelRun();
+      final first = KingUniversalEngine.ensureRun();
+      expect(KingUniversalEngine.ensureRun(), first);
+      KingUniversalEngine.completeRun(first);
+      final next = KingUniversalEngine.ensureRun();
+      expect(next, isNot(first));
+    });
+
+    test('worker budget is bounded for low-memory and multicore devices', () {
+      expect(KingUniversalEngine.workerBudget(processors: 8, memoryClassMb: 96), 1);
+      expect(KingUniversalEngine.workerBudget(processors: 8, memoryClassMb: 192), 2);
+      expect(KingUniversalEngine.workerBudget(processors: 2, memoryClassMb: 512), 2);
+      expect(KingUniversalEngine.workerBudget(processors: 8, memoryClassMb: 512), 3);
+    });
+
+    test('server ranking deduplicates stable keys and preserves active first', () {
+      final active = Server('vless://active', 'active', 'active.example', 443);
+      final duplicate = Server('vless://active', 'active duplicate', 'active.example', 443);
+      final other = Server('vless://other', 'other', 'other.example', 443);
+      final ranked = KingUniversalEngine.rankServers(
+        [other, duplicate, active],
+        active: active,
+      );
+      expect(ranked, hasLength(2));
+      expect(ranked.first, same(active));
+      expect(ranked.map((server) => server.key).toSet(), {'active', 'other'});
+    });
+
+    test('zero-leak policy requires both address-family default routes', () {
+      expect(KingUniversalEngine.zeroLeakRoutesReady(
+        ipv4DefaultRouteInstalled: true,
+        ipv6DefaultRouteInstalled: true,
+      ), isTrue);
+      expect(KingUniversalEngine.zeroLeakRoutesReady(
+        ipv4DefaultRouteInstalled: true,
+        ipv6DefaultRouteInstalled: false,
+      ), isFalse);
+    });
+  });
+}
