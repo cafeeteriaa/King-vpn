@@ -137,6 +137,23 @@ void main() {
       );
     });
 
+    test('scores rolling jitter and packet loss as congestion penalties', () {
+      final stable = measured('stable-rtt', 2.0, 100, DateTime.now());
+      final unstable = measured('unstable-rtt', 2.0, 100, DateTime.now());
+      for (final sample in [100, 105, 102, 106, 103, 105]) {
+        KingAdaptivePerformanceEngine.recordLatencySample(stable, sample);
+      }
+      for (final sample in [100, 260, null, 250, null, 270]) {
+        KingAdaptivePerformanceEngine.recordLatencySample(unstable, sample);
+      }
+      expect(KingAdaptivePerformanceEngine.jitterMs(unstable),
+          greaterThan(KingAdaptivePerformanceEngine.jitterMs(stable)));
+      expect(KingAdaptivePerformanceEngine.packetLossRatio(unstable), greaterThan(0.2));
+      expect(KingAdaptivePerformanceEngine.score(stable),
+          greaterThan(KingAdaptivePerformanceEngine.score(unstable)));
+      expect(KingAdaptivePerformanceEngine.observeActiveDegradation(unstable), isTrue);
+    });
+
     test('rejects stale or unmeasured standbys', () {
       final now = DateTime.now();
       final unknown = Server('vless://unknown', 'unknown', 'unknown.example', 443)
