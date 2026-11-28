@@ -3269,6 +3269,41 @@ bool _validHost(String h) {
   return true;
 }
 
+bool _validServerEndpointHost(String host) {
+  if (!_validHost(host)) return false;
+  final normalized = host.toLowerCase();
+  final address = InternetAddress.tryParse(normalized);
+  if (address == null) {
+    if (normalized == 'localhost' || normalized.endsWith('.localhost') ||
+        normalized.endsWith('.local') || normalized.endsWith('.internal') ||
+        normalized.endsWith('.test') || normalized.endsWith('.invalid')) return false;
+    final labels = normalized.split('.');
+    return labels.length >= 2 && labels.every((label) =>
+        label.isNotEmpty && label.length <= 63 &&
+        RegExp(r'^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$').hasMatch(label));
+  }
+  if (_privateIp(address)) return false;
+  final bytes = address.rawAddress;
+  if (bytes.length == 4) {
+    final a = bytes[0], b = bytes[1], c = bytes[2];
+    if (a >= 224 || a == 255) return false;
+    if (a == 192 && (b == 0 || (b == 88 && c == 99))) return false;
+    if (a == 198 && (b == 18 || b == 19 || (b == 51 && c == 100))) return false;
+    if (a == 203 && b == 0 && c == 113) return false;
+    return true;
+  }
+  if ((bytes[0] & 0xe0) != 0x20) return false;
+  if (bytes[0] == 0x20 && bytes[1] == 0x01 &&
+      bytes[2] == 0x0d && bytes[3] == 0xb8) return false;
+  if (bytes[0] == 0x20 && bytes[1] == 0x01 &&
+      bytes[2] == 0x00 && (bytes[3] & 0xf0) == 0x10) return false;
+  if (bytes[0] == 0x20 && bytes[1] == 0x01 &&
+      bytes[2] == 0x00 && (bytes[3] & 0xfe) == 0x00) return false;
+  if (bytes[0] == 0x3f && bytes[1] == 0xff &&
+      (bytes[2] & 0xf0) == 0x00) return false;
+  return true;
+}
+
 // BUSYDROP: how many times a dropped failover was re-scheduled
 int _failoverRetries = 0;
 
@@ -3723,7 +3758,7 @@ class Server {
         }
         if (j is! Map) return null;
         final add = j['add']?.toString() ?? '';
-        if (add.isEmpty || !_validHost(add)) return null;
+        if (add.isEmpty || !_validServerEndpointHost(add)) return null;
         final port = int.tryParse('${j['port']}') ?? 0;
         if (port <= 0 || port > 65535) return null;
         final sv = Server(
@@ -3738,7 +3773,7 @@ class Server {
       }
       final u = parseConfigUri(link);
       if (u == null) return null; // malformed URI, skipped without dropping a valid endpoint for stray '%'
-      if (u.host.isEmpty || !_validHost(u.host)) return null;
+      if (u.host.isEmpty || !_validServerEndpointHost(u.host)) return null;
       final sv = Server(
           link,
           u.fragment.isNotEmpty ? _safeDecodeComp(u.fragment) : u.host,
