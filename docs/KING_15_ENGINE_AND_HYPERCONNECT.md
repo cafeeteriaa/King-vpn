@@ -76,7 +76,7 @@ HyperConnect is a capability governed by the single KING Universal Engine.
   the ten-minute cooldown for latency-led swaps, with a shared four-swaps/hour
   safety ceiling and post-switch speed rollback.
 - If active speed degrades but no standby has fresh throughput data, try the
-  best ping-preflighted standby and roll back if it is more than 10% slower.
+  best ping-preflighted standby and roll back if it is more than 10% slower in Global mode or 15% slower in Net Melli's variable-payload estimate.
 
 ### Important runtime boundary
 
