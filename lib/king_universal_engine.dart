@@ -379,6 +379,36 @@ class KingUniversalEngine {
   }) =>
       KingHyperConnect.standbyPool(servers, active, now: now);
 
+  static Future<KingServerTrustRepository>? _trustRepositoryFuture;
+
+  /// The trust repository is lazy-loaded once and remains owned by the one engine.
+  static Future<KingServerTrustRepository> get trustRepository =>
+      _trustRepositoryFuture ??= KingServerTrustRepository.load();
+
+  /// Hashes server identity before persistence; raw links and credentials never
+  /// become trust-ledger keys.
+  static String serverTrustKey(Server server) {
+    final identity = server.link.trim().isNotEmpty ? server.link.trim() : server.key;
+    return sha256.convert(utf8.encode(identity)).toString();
+  }
+
+  /// Trust-aware ranking entry point. Revoked/quarantined servers are excluded
+  /// before adaptive ranking; the ordinary synchronous ranker stays available
+  /// for callers that explicitly manage their own trust policy.
+  static Future<List<Server>> rankTrustedServers(
+    Iterable<Server> servers, {
+    Server? active,
+    DateTime? now,
+  }) async {
+    final repository = await trustRepository;
+    final eligible = servers.where((server) =>
+      repository.ledger.isTrusted(serverTrustKey(server), now: now)).toList();
+    final trustedActive = active != null &&
+      repository.ledger.isTrusted(serverTrustKey(active), now: now)
+        ? active : null;
+    return rankServers(eligible, active: trustedActive, now: now);
+  }
+
   static bool zeroLeakRoutesReady({
     required bool ipv4DefaultRouteInstalled,
     required bool ipv6DefaultRouteInstalled,
