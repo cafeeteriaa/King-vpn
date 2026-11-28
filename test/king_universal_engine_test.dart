@@ -196,6 +196,8 @@ void main() {
       );
       expect(blocked.connected, isFalse);
       expect(blocked.detail, contains('teardown failed'));
+      adapter.disconnectError = null;
+      await KingUniversalEngine.disconnectProtocolAdapter();
     });
 
     test('explicit disconnect retries the exact failed adapter teardown', () async {
