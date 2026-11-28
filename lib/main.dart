@@ -5022,6 +5022,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   // on, but the background server search / speed trials stop
   bool appGone = false;
   DateTime lastSwitch = DateTime.fromMillisecondsSinceEpoch(0);
+  DateTime lastPerformanceSwitch = DateTime.fromMillisecondsSinceEpoch(0);
   DateTime lastStandby = DateTime.fromMillisecondsSinceEpoch(0);
   int _ladderUsedThisConnect = 0; // سقف نردبان در هر اتصال
   DateTime lastUpgrade = DateTime.fromMillisecondsSinceEpoch(0);
@@ -13263,15 +13264,17 @@ ListTile( // KINGEXTRAS row
       final speedCands = rankedStandbys
           .where((c) => KingAdaptivePerformanceEngine.throughputImprovement(c, cur))
           .toList();
-      if (activeSpeedDropped && speedCands.isNotEmpty) {
-        final t = speedCands.first;
+      if (activeSpeedDropped && rankedStandbys.isNotEmpty) {
+        // Prefer a throughput-proven standby. If none has fresh throughput evidence,
+        // try the best ping-preflighted standby and measure it after handover.
+        final t = speedCands.isNotEmpty ? speedCands.first : rankedStandbys.first;
         if (!_spOk(cur)) return;
         now = DateTime.now();
-        if (now.difference(lastSwitch) < _spPerformanceHold ||
+        if (now.difference(lastPerformanceSwitch) < _spPerformanceHold ||
             _spSwaps.length >= _spMaxPerHour) return;
         _spSwaps.add(now);
-        dbg('HyperConnect: افت پایدار سرعت سرور فعال؛ انتقال به جایگزین سریع‌تر');
-        await _stableSwap(t, cur, curMed, t.ping!);
+        dbg('HyperConnect: افت پایدار سرعت سرور فعال؛ انتقال به بهترین جایگزین');
+        await _stableSwap(t, cur, curMed, t.ping!, performance: true);
         return;
       }
       final cands = rankedStandbys
@@ -13325,7 +13328,13 @@ ListTile( // KINGEXTRAS row
 
   // switch to the lower-ping server; if it does not come up, go back to the
   // old one (the old one is NOT marked bad: it was working)
-  Future<void> _stableSwap(Server t, Server old, int curMed, int newMed) async {
+  Future<void> _stableSwap(
+    Server t,
+    Server old,
+    int curMed,
+    int newMed, {
+    bool performance = false,
+  }) async {
     if (busy) {
       dbg('تعویض پایدار به ${t.name} رد شد چون کار دیگری در جریان است');
       return;
@@ -13354,7 +13363,11 @@ ListTile( // KINGEXTRAS row
           }
         }
       } finally {
-        lastSwitch = DateTime.now();
+        if (performance) {
+          lastPerformanceSwitch = DateTime.now();
+        } else {
+          lastSwitch = DateTime.now();
+        }
         _unlockLater();
       }
     });
