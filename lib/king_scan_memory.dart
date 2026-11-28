@@ -14,6 +14,7 @@ class KingScanJournal {
   static const Set<String> _cursorFields = <String>{
     'rangeIndex', 'rangeCount', 'rangeOffsets', 'batch', 'serverIndex',
     'serverKeyHash', 'candidateIndex', 'variantIndex', 'variantCode', 'targetIndex',
+    'unresolvedServerHashes',
   };
 
   static Future<KingScanJournal> open({
@@ -68,6 +69,18 @@ class KingScanJournal {
           throw ArgumentError('Invalid opaque server identity.');
         }
         safe[key] = value;
+      } else if (key == 'unresolvedServerHashes') {
+        if (value is! List) {
+          throw ArgumentError.value(value, 'unresolvedServerHashes');
+        }
+        final hashes = <String>{};
+        for (final item in value) {
+          if (item is! String || !RegExp(r'^[a-f0-9]{64}$').hasMatch(item)) {
+            throw ArgumentError('Invalid unresolved server hash.');
+          }
+          hashes.add(item);
+        }
+        safe[key] = hashes.toList()..sort();
       } else {
         final minimum = (key == 'candidateIndex' || key == 'variantIndex') ? -1 : 0;
         if (value is! int || value < minimum) {
@@ -154,6 +167,7 @@ class KingScanJournal {
     required bool phaseCompleted,
     Map<String, Object?> cursor = const <String, Object?>{},
     Map<String, int> counters = const <String, int>{},
+    bool Function()? stillCurrent,
   }) {
     if (!RegExp(r'^[a-z][a-z0-9_-]{0,63}$').hasMatch(phase)) {
       throw ArgumentError.value(phase, 'phase', 'Expected a safe phase identifier.');
@@ -161,6 +175,9 @@ class KingScanJournal {
     final safeCursor = _sanitizeCursor(cursor);
     final safeCounters = _sanitizeCounters(counters);
     final task = _writeTail.then((_) async {
+      // Check inside the serialized append queue: generation can change
+      // while an earlier journal write is flushing.
+      if (stillCurrent != null && !stillCurrent()) return;
       final nextSequence = _sequence + 1;
       final record = <String, Object?>{
         'version': 1,
@@ -287,7 +304,7 @@ class KingDiskInventory {
         }
         final identity = _identity(key);
         final payload = Map<String, Object?>.from(record)..remove('key');
-        grouped.putIfAbsent(identity.substring(0, 2), () => <MapEntry<String, Map<String, Object?>>[])
+        grouped.putIfAbsent(identity.substring(0, 2), () => <MapEntry<String, Map<String, Object?>>>[])
             .add(MapEntry(identity, payload));
       }
       var added = 0;

@@ -169,6 +169,37 @@ void main() {
       expect(after['realTrafficFailures'], before['realTrafficFailures']);
     });
 
+    test('network identity accepts only an exact SHA-256 fingerprint', () {
+      const valid = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+      const invalid = <String>[
+        'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+        'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+        'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaax',
+        'xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+        'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaag',
+      ];
+
+      KingNatSubsystemEngine.beginRun(nationalMode: true, sliceBudgetMs: 1000);
+      KingNatSubsystemEngine.recordNetworkIdentity(
+        fingerprintHash: valid.toUpperCase(),
+        operatorIdentity: 'mci',
+      );
+      expect(KingNatSubsystemEngine.diagnostics()['networkFingerprintHash'], valid);
+
+      for (final fingerprint in invalid) {
+        KingNatSubsystemEngine.beginRun(nationalMode: true, sliceBudgetMs: 1000);
+        KingNatSubsystemEngine.recordNetworkIdentity(
+          fingerprintHash: fingerprint,
+          operatorIdentity: 'mci',
+        );
+        expect(
+          KingNatSubsystemEngine.diagnostics()['networkFingerprintHash'],
+          isEmpty,
+          reason: 'Rejected malformed fingerprint: $fingerprint',
+        );
+      }
+    });
+
     test('diagnostics never expose raw endpoints or credentials', () {
       final report = KingNationalScannerEngine.diagnostics();
       expect(report, contains('variantCatalogSize'));

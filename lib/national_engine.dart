@@ -208,13 +208,18 @@ class NatNetworkDiagnosis {
 
   /// Network identity from local interfaces (no native code). Hashed, so the
   /// cache can tell "same network" from "network changed" without storing IPs.
+  /// Public privacy-safe fingerprint for the 13-engine identity registry.
+  /// Uses the shared physical-interface + default-route snapshot and returns
+  /// only SHA-256; raw interface addresses never leave this method.
+  static Future<String> identityFingerprint() => _identityHash();
+
   static Future<String> _identityHash() async {
     try {
-      final ifs = await NetworkInterface.list(includeLoopback: false);
-      final parts = <String>[
-        for (final i in ifs) for (final a in i.addresses) '${i.name}=${a.address}',
-      ]..sort();
-      return sha256.convert(utf8.encode(parts.join(';'))).toString();
+      // Include active IPv4/IPv6 default routes. Interface addresses alone
+      // miss Wi-Fi↔cellular egress changes when both links remain connected.
+      final fingerprint = await KingNetworkFingerprint.capture();
+      if (fingerprint.trim().isEmpty) return '';
+      return sha256.convert(utf8.encode(fingerprint)).toString();
     } catch (_) {
       return '';
     }
@@ -263,6 +268,15 @@ class NatNetworkDiagnosis {
       current == NatNetworkClass.dnsDegraded ||
       current == NatNetworkClass.transportRestricted;
 
+  /// A strict majority is required for route reachability. Partial TLS
+  /// success is preserved as partial evidence by NatProbeEvidence below.
+  static bool hasRouteQuorum(Iterable<bool> samples) {
+    final values = samples.toList(growable: false);
+    if (values.isEmpty) return false;
+    final successes = values.where((value) => value).length;
+    return successes >= (values.length ~/ 2) + 1;
+  }
+
   static Future<NatNetworkClass> refresh({bool force = false}) =>
       _refreshFlight.run(() => _refreshImpl(force: force));
 
@@ -274,7 +288,7 @@ class NatNetworkDiagnosis {
     try {
       final at = _checkedAt;
       final id = await _identityHash();
-      if (!force && at != null && id == _identityAtCheck &&
+      if (!force && id.isNotEmpty && at != null && id == _identityAtCheck &&
           DateTime.now().difference(at) < _ttl) {
         return current;
       }
@@ -296,13 +310,16 @@ class NatNetworkDiagnosis {
       final domesticDnsRes = await domesticDnsF;
       final domesticDnsOk = domesticDnsRes.any((x) => x.ok);
       final globalDnsOk = globalDnsRes.any((x) => x.ok);
-      final domesticTcpOk = domesticTcp.where((x) => x).length >= 2;
-      final globalTcpOk = globalTcp.any((x) => x);
+      final domesticTlsSuccesses = domesticTcp.where((x) => x).length;
+      final globalTlsSuccesses = globalTcp.where((x) => x).length;
+      final domesticTcpOk = hasRouteQuorum(domesticTcp);
+      final globalTcpOk = hasRouteQuorum(globalTcp);
       // DNS poisoning / blockpage check: a resolver returned a public A answer,
-      // yet none of the answered addresses accepts TCP/443, while domestic hosts
-      // do. That is the typical signature of an injected answer, not a live Google.
+      // yet no independent global TLS target completed a handshake, while the
+      // domestic route has a majority. Two partial global successes must not
+      // be mistaken for zero live targets merely because they missed quorum.
       var poison = false;
-      if (globalDnsOk && !globalTcpOk && domesticTcpOk) {
+      if (globalDnsOk && globalTlsSuccesses == 0 && domesticTcpOk) {
         final answered = [
           for (final r in globalDnsRes) if (r.ok) ...r.addresses,
         ].toSet().take(2).toList();
@@ -317,6 +334,10 @@ class NatNetworkDiagnosis {
         dnsPoisonSuspected: poison,
         sampleCount: domesticTcp.length + globalTcp.length +
             globalDnsRes.length + domesticDnsRes.length,
+        domesticTlsSuccesses: domesticTlsSuccesses,
+        domesticTlsSamples: domesticTcp.length,
+        globalTlsSuccesses: globalTlsSuccesses,
+        globalTlsSamples: globalTcp.length,
       );
       current = ev.classify();
       _checkedAt = DateTime.now();
@@ -339,15 +360,23 @@ class NatNetworkDiagnosis {
 /// fixed HTTPS targets and combines an independent IPv6 path probe. Its target
 /// inventory is separate from general DNS/IP/SNI scanners; it never sweeps subnets.
 class PilotNetworkProbe {
+  // Keep the route decision independent from any single provider/CDN. Five
+  // separately administered destinations per route group make the majority
+  // resilient to one or two host outages without treating DNS or IPv6 hints as
+  // authenticated TLS reachability.
   static const List<String> domesticTargets = <String>[
     'www.aparat.com',
     'www.digikala.com',
     'divar.ir',
+    'www.irancell.ir',
+    'www.mci.ir',
   ];
   static const List<String> globalTargets = <String>[
     'www.cloudflare.com',
     'www.google.com',
     'github.com',
+    'www.microsoft.com',
+    'www.wikipedia.org',
   ];
   static const Duration _timeout = Duration(milliseconds: 2600);
   static DateTime? _lastAt;
@@ -371,10 +400,23 @@ class PilotNetworkProbe {
     }
   }
 
+  /// Classifies only the attempted endpoint set. A strict majority is
+  /// required for healthy; partial reachability stays degraded and an empty
+  /// set stays unknown rather than being mistaken for an outage.
+  static LinkHealth classifySamples(List<int?> samples) {
+    if (samples.isEmpty) return LinkHealth.unknown;
+    final successes = samples.whereType<int>().length;
+    final quorum = (samples.length ~/ 2) + 1;
+    if (successes >= quorum) return LinkHealth.healthy;
+    if (successes > 0) return LinkHealth.degraded;
+    return LinkHealth.unreachable;
+  }
+
   static Future<NetworkEvidence> _refresh({required bool force}) async {
     final identity = await _networkIdentity();
     final lastAt = _lastAt;
-    if (!force && lastAt != null && identity == _lastIdentity &&
+    if (!force && identity.isNotEmpty && lastAt != null &&
+        identity == _lastIdentity &&
         DateTime.now().difference(lastAt) < const Duration(minutes: 2)) {
       return _last;
     }
@@ -385,12 +427,7 @@ class PilotNetworkProbe {
     // IPv6 path probes are independent of the TLS quorum. They can veto a
     // false "offline/domestic-only" inference, but never count as TLS success.
     final ipv6 = await PilotIpv6Probe.refresh(force: force);
-    LinkHealth health(List<int?> samples) {
-      final successes = samples.whereType<int>().length;
-      if (successes >= 2) return LinkHealth.healthy;
-      if (successes == 1) return LinkHealth.degraded;
-      return LinkHealth.unreachable;
-    }
+    LinkHealth health(List<int?> samples) => classifySamples(samples);
     _last = NetworkEvidence(
       domestic: health(domestic),
       global: health(global),
@@ -437,13 +474,11 @@ class PilotNetworkProbe {
 
   static Future<String> _networkIdentity() async {
     try {
-      final interfaces = await NetworkInterface.list(includeLoopback: false);
-      final values = <String>[
-        for (final item in interfaces)
-          for (final address in item.addresses)
-            '${item.name}=${address.address}',
-      ]..sort();
-      return sha256.convert(utf8.encode(values.join(';'))).toString();
+      // Share the route-aware physical fingerprint with the scan guard so
+      // cached TLS/IPv6 evidence expires immediately after default-egress
+      // changes even when Wi-Fi and cellular interfaces are both still up.
+      final fingerprint = await KingNetworkFingerprint.capture();
+      return sha256.convert(utf8.encode(fingerprint)).toString();
     } catch (_) {
       return '';
     }
@@ -498,7 +533,8 @@ class PilotIpv6Probe {
   static Future<PilotIpv6Evidence> _refresh({required bool force}) async {
     final identity = await PilotNetworkProbe._networkIdentity();
     final lastAt = _lastAt;
-    if (!force && lastAt != null && identity == _lastIdentity &&
+    if (!force && identity.isNotEmpty && lastAt != null &&
+        identity == _lastIdentity &&
         DateTime.now().difference(lastAt) < const Duration(minutes: 2)) {
       return _last;
     }
@@ -573,7 +609,12 @@ PilotNetworkStrategy corroboratePilotStrategy(
     return PilotNetworkStrategy.preserve;
   }
   if (pilot == PilotNetworkStrategy.offline &&
-      diagnosis != NatNetworkClass.unknown) {
+      (diagnosis == NatNetworkClass.globalReachable ||
+       diagnosis == NatNetworkClass.domesticOnlyLikely)) {
+    // A positive multi-host TLS diagnosis contradicts the dedicated probe's
+    // all-failed quorum. DNS degradation or transport restriction alone is
+    // weaker evidence: it must not suppress local-source fallback when every
+    // domestic/global TLS target and both IPv6 path groups failed.
     return PilotNetworkStrategy.preserve;
   }
   return pilot;
