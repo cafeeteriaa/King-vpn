@@ -36,7 +36,9 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertIn('availableMemoryMb: _kingAvailableMemoryMb', main)
         self.assertIn('heapHeadroomMb: _kingHeapHeadroomMb', main)
         self.assertIn('availableMemoryMb: availableMemoryMb', engine)
-        self.assertIn('heapHeadroomMb: heapHeadroomMb', security)
+        self.assertIn('final heapBudget = heapHeadroomMb <= 0', security)
+        self.assertIn('(heapHeadroomMb < 64 ? 1 : (heapHeadroomMb < 160 ? 2 : 3))', security)
+        self.assertIn('final memoryBudget = [effectiveMemory, availableBudget, heapBudget]', security)
 
     def test_trust_ledger_restore_is_strict_and_atomic(self):
         source = (ROOT / 'lib' / 'king_security_intelligence.dart').read_text(encoding='utf-8')
