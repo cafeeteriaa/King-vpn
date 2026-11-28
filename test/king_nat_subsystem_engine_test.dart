@@ -782,6 +782,32 @@ void main() {
       expect(diagnostics['staleEvidenceRejected'], 2);
     });
 
+    test('repair promotion requires a measured improvement over a prior tunnel variant', () async {
+      await KingNationalScannerEngine.resetForTesting();
+      KingNatSubsystemEngine.beginRun(nationalMode: true, sliceBudgetMs: 30000);
+      final token = KingNatSubsystemEngine.runToken;
+
+      final firstSuccess = KingNationalScannerEngine.recordVariantOutcome(
+        0, true, profile: 'same-profile', latencyMs: 240, runToken: token,
+      );
+      expect(firstSuccess, isFalse, reason: 'no baseline exists yet');
+
+      final unrelatedProfile = KingNationalScannerEngine.recordVariantOutcome(
+        1, true, profile: 'other-profile', latencyMs: 100, runToken: token,
+      );
+      expect(unrelatedProfile, isFalse, reason: 'profiles must not share baselines');
+
+      final improved = KingNationalScannerEngine.recordVariantOutcome(
+        1, true, profile: 'same-profile', latencyMs: 220, runToken: token,
+      );
+      expect(improved, isTrue, reason: '220 ms beats the same-profile 240 ms baseline by more than five percent');
+
+      final notImproved = KingNationalScannerEngine.recordVariantOutcome(
+        2, true, profile: 'same-profile', latencyMs: 235, runToken: token,
+      );
+      expect(notImproved, isFalse, reason: 'a slower alternative is not a repair');
+    });
+
     test('generation-fences transformation and strategy-learning callbacks', () async {
       await KingNationalScannerEngine.resetForTesting();
       KingNatSubsystemEngine.beginRun(nationalMode: true, sliceBudgetMs: 30000);
