@@ -1697,7 +1697,8 @@ class KingNationalScannerEngine {
             }
           }
           if (serverIndex < resumeServer || unsupportedReason != null) continue;
-          KingNatSubsystemEngine.recordConfigPlan(variants.length);
+          // Count the planned variant set once. Duplicate accounting here
+          // inflated config/capability evidence without creating extra work.
           KingNatSubsystemEngine.recordConfigPlan(variants.length);
           final resumeVariant = serverIndex == resumeServer && resumeVariantCode != null
               ? variants.indexOf(resumeVariantCode) : -1;

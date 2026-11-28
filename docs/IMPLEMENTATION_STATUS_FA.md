@@ -32,3 +32,10 @@
 Workflow عادی، APK آزمایشی Release-mode با debug key تولید می‌کند. برای نسخهٔ production باید workflow امضای رسمی با `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD` و در صورت نیاز `KING_UPDATE_GIST_TOKEN` اجرا شود. هیچ کلید یا رمز امضایی نباید در مخزن عمومی یا سورس ZIP قرار گیرد.
 
 > یادداشت تاریخی: گزارش‌های مورخ 2026-11-18 مربوط به محیط آماده‌سازی آن روز هستند که Flutter/Dart SDK در آن موجود نبودند. نتیجهٔ CI شمارهٔ 1259 در 2026-11-20 آخرین وضعیت تأییدشدهٔ تست و بیلد است.
+
+
+## Net Melli route matrix update — 2026-11-28
+- Smart Pilot domestic/global TLS probe coverage expanded from 3+3 to 5+5 independently administered targets.
+- Route health uses strict majority (3/5); a minority response cannot trigger route switching. Confidence is normalized to the actual probe count.
+- Duplicate config-variant evidence accounting was removed.
+- Python source guards: 243 tests pass in the local validation run. Flutter/Dart analysis and device/carrier validation are pending for this commit until CI completes.

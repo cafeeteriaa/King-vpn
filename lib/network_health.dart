@@ -84,8 +84,8 @@ class NetworkEvidence {
     if (domestic == LinkHealth.unknown && global == LinkHealth.unknown) {
       return DetectedNetworkMode.unknown;
     }
-    // A degraded group means only one endpoint responded; do not label it
-    // as a confirmed network class or infer the other side is unavailable.
+    // A degraded group means only a minority of endpoints responded; do not
+    // label it as a confirmed network class or infer the other side is unavailable.
     if (domestic == LinkHealth.degraded || global == LinkHealth.degraded) {
       return DetectedNetworkMode.unknown;
     }
@@ -123,13 +123,14 @@ class NetworkEvidence {
       nationalOnly ? domesticTlsReachabilityVerified : globalTlsReachabilityVerified;
 
   double get confidence {
-    // Count actual successful TLS handshakes, not attempts. Failed probes are
-    // evidence for route classification but must never inflate reachability confidence.
-    final successfulSamples = (domesticSuccesses + globalSuccesses).clamp(0, 6);
-    if (successfulSamples <= 0) return 0;
-    // The dedicated pilot scanner samples exactly three domestic and three global targets.
-    // Six successful samples with both groups verified reach 100%.
-    final coverage = (successfulSamples / 6).clamp(0, 1).toDouble();
+    // Count actual successful TLS handshakes, not attempts. Confidence scales
+    // with the number of endpoints actually sampled, so adding independent
+    // probes does not silently cap the evidence at the old six-target matrix.
+    final successfulSamples = domesticSuccesses + globalSuccesses;
+    final attemptedSamples = domesticSamples + globalSamples;
+    if (successfulSamples <= 0 || attemptedSamples <= 0) return 0;
+    final coverage =
+        (successfulSamples / attemptedSamples).clamp(0, 1).toDouble();
     final verified = (domesticTlsReachabilityVerified ? 1 : 0) +
         (globalTlsReachabilityVerified ? 1 : 0);
     return (coverage * (0.55 + verified * 0.225)).clamp(0, 1).toDouble();
@@ -147,9 +148,9 @@ PilotNetworkStrategy choosePilotNetworkStrategy(NetworkEvidence evidence) {
   final globalConfirmed = evidence.global == LinkHealth.healthy &&
       evidence.globalSamples >= 3;
   final domesticFailed = evidence.domestic == LinkHealth.unreachable &&
-      evidence.domesticSamples >= 2;
+      evidence.domesticSamples >= 3;
   final globalFailed = evidence.global == LinkHealth.unreachable &&
-      evidence.globalSamples >= 2;
+      evidence.globalSamples >= 3;
 
   // A contradictory IPv6 path is a reason to preserve the current route,
   // not proof that HTTPS works over IPv6. Do not label the opposite family cut.

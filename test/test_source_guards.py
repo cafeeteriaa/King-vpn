@@ -3248,6 +3248,20 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertLess(config.index('recordCompatibilityEvaluation('),
                         config.index("await completePhase('config')"))
 
+        self.assertEqual(config.count('KingNatSubsystemEngine.recordConfigPlan(variants.length);'), 1)
+
+    def test_smart_pilot_uses_expanded_independent_route_probe_quorum(self):
+        national = (ROOT / 'lib' / 'national_engine.dart').read_text(encoding='utf-8')
+        health = (ROOT / 'lib' / 'network_health.dart').read_text(encoding='utf-8')
+        self.assertIn("'www.irancell.ir'", national)
+        self.assertIn("'www.mci.ir'", national)
+        self.assertIn("'www.microsoft.com'", national)
+        self.assertIn("'www.wikipedia.org'", national)
+        self.assertIn('final quorum = (samples.length ~/ 2) + 1;', national)
+        self.assertIn('(successfulSamples / attemptedSamples)', health)
+        self.assertIn('evidence.domesticSamples >= 3', health)
+        self.assertIn('evidence.globalSamples >= 3', health)
+
     def test_national_scanner_does_not_checkpoint_skipped_dns_or_discovery_as_complete(self):
         source = (ROOT / 'lib' / 'king_national_scanner.dart').read_text(encoding='utf-8')
         dns_start = source.index("if (shouldRunPhase('dns')")

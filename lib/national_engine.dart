@@ -344,15 +344,23 @@ class NatNetworkDiagnosis {
 /// fixed HTTPS targets and combines an independent IPv6 path probe. Its target
 /// inventory is separate from general DNS/IP/SNI scanners; it never sweeps subnets.
 class PilotNetworkProbe {
+  // Keep the route decision independent from any single provider/CDN. Five
+  // separately administered destinations per route group make the majority
+  // resilient to one or two host outages without treating DNS or IPv6 hints as
+  // authenticated TLS reachability.
   static const List<String> domesticTargets = <String>[
     'www.aparat.com',
     'www.digikala.com',
     'divar.ir',
+    'www.irancell.ir',
+    'www.mci.ir',
   ];
   static const List<String> globalTargets = <String>[
     'www.cloudflare.com',
     'www.google.com',
     'github.com',
+    'www.microsoft.com',
+    'www.wikipedia.org',
   ];
   static const Duration _timeout = Duration(milliseconds: 2600);
   static DateTime? _lastAt;
@@ -376,6 +384,18 @@ class PilotNetworkProbe {
     }
   }
 
+  /// Classifies only the attempted endpoint set. A strict majority is
+  /// required for healthy; partial reachability stays degraded and an empty
+  /// set stays unknown rather than being mistaken for an outage.
+  static LinkHealth classifySamples(List<int?> samples) {
+    if (samples.isEmpty) return LinkHealth.unknown;
+    final successes = samples.whereType<int>().length;
+    final quorum = (samples.length ~/ 2) + 1;
+    if (successes >= quorum) return LinkHealth.healthy;
+    if (successes > 0) return LinkHealth.degraded;
+    return LinkHealth.unreachable;
+  }
+
   static Future<NetworkEvidence> _refresh({required bool force}) async {
     final identity = await _networkIdentity();
     final lastAt = _lastAt;
@@ -391,12 +411,7 @@ class PilotNetworkProbe {
     // IPv6 path probes are independent of the TLS quorum. They can veto a
     // false "offline/domestic-only" inference, but never count as TLS success.
     final ipv6 = await PilotIpv6Probe.refresh(force: force);
-    LinkHealth health(List<int?> samples) {
-      final successes = samples.whereType<int>().length;
-      if (successes >= 2) return LinkHealth.healthy;
-      if (successes == 1) return LinkHealth.degraded;
-      return LinkHealth.unreachable;
-    }
+    LinkHealth health(List<int?> samples) => classifySamples(samples);
     _last = NetworkEvidence(
       domestic: health(domestic),
       global: health(global),

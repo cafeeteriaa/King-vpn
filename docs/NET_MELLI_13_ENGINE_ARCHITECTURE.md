@@ -102,3 +102,12 @@ states partial/deferred until the implementation and tests exist.
 - Resolver transport itself now accepts both IPv4 and IPv6 literal addresses, binds the matching socket family, and verifies the response source by address bytes plus UDP/53 rather than string formatting. Global mode includes well-known public IPv6 resolver endpoints; national mode does not silently substitute those global resolvers for domestic ones. Manual DNS input accepts either address family.
 - IPv6 DNS answers are accepted only from the global-unicast allocation 2000::/3; special-use protocol assignments, transition/translation, documentation and other non-global ranges are rejected. DNS name compression pointers must reference a prior in-packet offset; malformed forward or out-of-range pointers are rejected rather than being interpreted as truncated names.
 - A yielded scan slice keeps discovery and scanner state `deferred` with its durable cursor, not `partial`; the distinction is covered by the coordinator regression test.
+
+
+## Expanded route evidence matrix (2026-11-28)
+
+- Smart Pilot now probes five independently administered domestic HTTPS targets and five global HTTPS targets instead of relying on a three-plus-three sample.
+- Each route group requires a strict majority of its actual sample set (3/5 in production) before it is marked healthy. One or two successful endpoints remain degraded and cannot trigger a domestic/global route switch.
+- A route group with zero successful TLS handshakes is only treated as unreachable after the full sample group has been attempted; incomplete/empty groups remain unknown.
+- Confidence is normalized against the actual number of attempted endpoints, not a hard-coded six-probe ceiling. IPv6 remains a separate path hint and never upgrades TLS or tunnel validation.
+- Configuration variant planning is accounted once per server; duplicate diagnostics accounting no longer doubles planned-variant/capability evidence.

@@ -2,9 +2,68 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:king_vpn/main.dart' show corroboratePilotStrategy;
 import 'package:king_vpn/nnie_core.dart' show NatNetworkClass;
 import 'package:king_vpn/network_health.dart';
+import 'package:king_vpn/national_engine.dart';
 
 void main() {
   group('Smart Pilot route policy', () {
+    test('production route matrix uses five independently administered targets per side', () {
+      expect(PilotNetworkProbe.domesticTargets, hasLength(5));
+      expect(PilotNetworkProbe.globalTargets, hasLength(5));
+      expect(PilotNetworkProbe.domesticTargets.toSet(), hasLength(5));
+      expect(PilotNetworkProbe.globalTargets.toSet(), hasLength(5));
+      expect(
+        PilotNetworkProbe.domesticTargets.toSet().intersection(
+          PilotNetworkProbe.globalTargets.toSet(),
+        ),
+        isEmpty,
+      );
+    });
+
+    test('route classifier requires a strict majority and preserves unknown empty samples', () {
+      expect(
+        PilotNetworkProbe.classifySamples(<int?>[12, 14, null, null, null]),
+        LinkHealth.degraded,
+      );
+      expect(
+        PilotNetworkProbe.classifySamples(<int?>[12, 14, 16, null, null]),
+        LinkHealth.healthy,
+      );
+      expect(
+        PilotNetworkProbe.classifySamples(<int?>[null, null, null, null, null]),
+        LinkHealth.unreachable,
+      );
+      expect(PilotNetworkProbe.classifySamples(const <int?>[]), LinkHealth.unknown);
+    });
+
+    test('expanded route confidence scales to the actual ten-probe sample set', () {
+      const evidence = NetworkEvidence(
+        domestic: LinkHealth.healthy,
+        global: LinkHealth.unreachable,
+        domesticSamples: 5,
+        globalSamples: 5,
+        domesticSuccesses: 3,
+        globalSuccesses: 0,
+        domesticTlsReachabilityVerified: true,
+      );
+      expect(evidence.mode, DetectedNetworkMode.domesticOnly);
+      expect(evidence.confidence, closeTo(0.2325, 0.0001));
+      expect(choosePilotNetworkStrategy(evidence), PilotNetworkStrategy.domestic);
+    });
+
+    test('two of five successful TLS targets do not meet the production majority quorum', () {
+      const evidence = NetworkEvidence(
+        domestic: LinkHealth.degraded,
+        global: LinkHealth.unreachable,
+        domesticSamples: 5,
+        globalSamples: 5,
+        domesticSuccesses: 2,
+        globalSuccesses: 0,
+      );
+      expect(evidence.mode, DetectedNetworkMode.unknown);
+      expect(choosePilotNetworkStrategy(evidence), PilotNetworkStrategy.preserve);
+    });
+
+
     test('confidence reaches 1.0 when all six dedicated probes are verified', () {
       const evidence = NetworkEvidence(
         domestic: LinkHealth.healthy,
