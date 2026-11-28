@@ -570,6 +570,49 @@ void main() {
       ), 3);
     });
 
+    test('device resource telemetry is validated and normalized before policy use', () {
+      final snapshot = KingDeviceResourceSnapshot.tryParse(<String, dynamic>{
+        'memoryClassMb': 512,
+        'availableMemoryMb': 900,
+        'heapHeadroomMb': 300,
+        'batteryPercent': 7,
+        'thermalRestricted': true,
+        'metered': true,
+      });
+      expect(snapshot, isNotNull);
+      expect(snapshot!.batteryPercent, 7);
+      expect(snapshot.thermalRestricted, isTrue);
+      expect(snapshot.metered, isTrue);
+      expect(KingUniversalEngine.workerBudget(
+        processors: 8,
+        memoryClassMb: snapshot.memoryClassMb,
+        availableMemoryMb: snapshot.availableMemoryMb,
+        heapHeadroomMb: snapshot.heapHeadroomMb,
+        batteryPercent: snapshot.batteryPercent,
+        thermalRestricted: snapshot.thermalRestricted,
+        metered: snapshot.metered,
+      ), 1);
+    });
+
+    test('invalid device heap limits are ignored and missing optional signals are safe', () {
+      expect(KingDeviceResourceSnapshot.tryParse(null), isNull);
+      expect(KingDeviceResourceSnapshot.tryParse(<String, dynamic>{
+        'memoryClassMb': 0,
+      }), isNull);
+      final snapshot = KingDeviceResourceSnapshot.tryParse(<String, dynamic>{
+        'memoryClassMb': 256,
+        'availableMemoryMb': -10,
+        'heapHeadroomMb': -1,
+        'batteryPercent': 140,
+      });
+      expect(snapshot, isNotNull);
+      expect(snapshot!.availableMemoryMb, 0);
+      expect(snapshot.heapHeadroomMb, 0);
+      expect(snapshot.batteryPercent, 100);
+      expect(snapshot.thermalRestricted, isFalse);
+      expect(snapshot.metered, isFalse);
+    });
+
     test('scanner worker fan-out stays within the shared safe budget', () {
       expect(natAdaptiveWorkers(), inInclusiveRange(1, 3));
     });
