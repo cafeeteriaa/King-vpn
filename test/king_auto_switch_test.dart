@@ -65,6 +65,22 @@ void main() {
       ]);
     });
 
+    test('duplicate connect preserves an already healthy active tunnel', () async {
+      final events = <String>[];
+      final xray = FakeAdapter(KingEngineId.xray, events: events);
+      final wireGuard = FakeAdapter(KingEngineId.wireGuard, events: events);
+      final coordinator = KingUnifiedEngine(adapters: [xray, wireGuard]);
+
+      final first = await coordinator.connect();
+      expect(first.engine, KingEngineId.xray);
+      final second = await coordinator.connect();
+
+      expect(second.connected, isTrue);
+      expect(second.engine, KingEngineId.xray);
+      expect(second.detail, contains('duplicate connect was coalesced'));
+      expect(events, ['connect:xray']);
+    });
+
     test('does not start unavailable engines', () async {
       final events = <String>[];
       final result = await KingUnifiedEngine(adapters: [
