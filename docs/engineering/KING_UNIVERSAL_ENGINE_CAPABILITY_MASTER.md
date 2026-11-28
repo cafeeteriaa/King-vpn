@@ -89,6 +89,19 @@ A capability cannot be marked operational until it has:
 | Unauthenticated LAN proxy | Unauthorized relay/abuse | Explicit opt-in, client authentication, scope and rate limits |
 | Diagnostics leak secrets | Credential disclosure | Redaction tests and user-controlled export |
 
+## Foundational policy code added in the current development pass
+
+The shared part `lib/king_security_intelligence.dart` is wired into the main library and currently provides:
+
+- `KingUntrustedConfigGuard`: bounded URI/text preflight, explicit URI scheme allowlist, control/NUL and line-size checks. This is not a replacement for protocol-specific parsers or native sandboxing.
+- `KingSecretRedactor`: local redaction for URI credentials, common key/value secrets and PEM private-key blocks. The existing `redactSensitiveDiagnostic` path used by the error journal and repair diagnostics was also strengthened for PEM blocks and generic URI credentials.
+- `KingServerTrustLedger`: deterministic in-memory repeated-failure quarantine, explicit revocation and trust restoration. It is not yet persisted or fed by a verified reputation service.
+- `KingAtomicConfigStore`: in-memory revision-fenced staging/validation/commit/rollback primitive. Durable storage migration and integration with live profile writes remain outstanding.
+- `KingFailureModeRisk`: severity × likelihood × detectability score for FMEA prioritization.
+- `KingResourceBudget`: bounded policy calculation for thermal, battery, memory and metered-network constraints. Android thermal/battery signals and the shared scheduler still need runtime wiring.
+
+Regression tests were added in `test/king_security_intelligence_test.dart` and expanded in `test/self_repair_policy_test.dart`. They are authored but must not be called passed until the matching CI run completes.
+
 ## Current implementation truth
 
 The current branch already contains a capability registry and single-engine lifecycle foundation. This change adds the newly discovered capability identifiers to that registry and expands its registry test. The additional identifiers are **catalogued requirements**, not proof of implementation. Native integrations, Android behavior, production leak protection and real-device validation must be tracked separately.
