@@ -5330,7 +5330,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     ];
     for (final x in ordered) {
       if (x.key == cur.key || identical(x, cur)) continue;
-      if (out.length >= 8) break;
       try {
         out.add({
           'config': buildCoreConfig(x.useLink),

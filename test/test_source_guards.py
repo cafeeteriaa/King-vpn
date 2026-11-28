@@ -3401,5 +3401,20 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertIn("udpGlobalResponses = restored('udpGlobalResponses')", source)
 
 
+    def test_vpn_backup_reserve_has_no_fixed_count_ceiling(self):
+        service = (ROOT / 'android_src' / 'KingVpnService.java').read_text(encoding='utf-8')
+        self.assertNotIn('MAX_BACKUPS', service)
+        self.assertIn('for (int i = 0; i < arr.length(); i++)', service)
+        self.assertIn('for (Srv b : backups)', service)
+
+        source = (ROOT / 'lib' / 'main.dart').read_text(encoding='utf-8')
+        start = source.index('String _backupsJson(Server cur)')
+        end = source.index('\\n  }', start)
+        body = source[start:end]
+        self.assertIn('for (final x in ordered)', body)
+        self.assertNotIn('out.length >=', body)
+        self.assertNotIn('break;', body)
+
+
 if __name__ == '__main__':
     unittest.main()
