@@ -99,6 +99,27 @@ void main() {
       expect(KingAdaptivePerformanceCapability.jitterMs(active), 0);
     });
 
+    test('requires stable fresh throughput history before post-handover verdicts', () {
+      final now = DateTime.now();
+      final candidate = measured('handover-evidence', 2.0, 45, now);
+      expect(
+        KingAdaptivePerformanceCapability.hasStableThroughputEvidence(candidate, now: now),
+        isFalse,
+      );
+      candidate.remember(2.1);
+      expect(
+        KingAdaptivePerformanceCapability.hasStableThroughputEvidence(candidate, now: now),
+        isTrue,
+      );
+      expect(
+        KingAdaptivePerformanceCapability.hasStableThroughputEvidence(
+          candidate,
+          now: now.add(const Duration(minutes: 11)),
+        ),
+        isFalse,
+      );
+    });
+
     test('supports a measured tolerance for variable domestic payload samples', () {
       final now = DateTime.now();
       final previous = measured('domestic-previous', 2.0, 55, now);
