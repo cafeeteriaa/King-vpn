@@ -162,6 +162,37 @@ void main() {
       expect(adapter.disconnectCalls, 1);
     });
 
+    test('replacement connect waits for cancelled core teardown before starting', () async {
+      await KingUniversalEngine.disconnectProtocolAdapter();
+      final first = _FakeConnectionAdapter(id: KingProtocolAdapterId.xray);
+      final pending = Completer<KingEngineConnectResult>();
+      first.pendingConnect = pending;
+      final firstConnect = KingUniversalEngine.connectProtocolAdapters(adapters: [first]);
+      while (first.connectCalls == 0) {
+        await Future<void>.delayed(Duration.zero);
+      }
+
+      KingUniversalEngine.cancelRun();
+      final replacement = _FakeConnectionAdapter(id: KingProtocolAdapterId.xray);
+      final replacementConnect = KingUniversalEngine.connectProtocolAdapters(
+        adapters: [replacement],
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(replacement.connectCalls, 0,
+          reason: 'replacement must wait while the prior native core is unresolved');
+
+      pending.complete(const KingEngineConnectResult(
+        started: true, trafficVerified: true,
+      ));
+      final cancelled = await firstConnect;
+      expect(cancelled.connected, isFalse);
+      expect(first.disconnectCalls, 1);
+      final recovered = await replacementConnect;
+      expect(recovered.connected, isTrue);
+      expect(replacement.connectCalls, 1);
+      await KingUniversalEngine.disconnectProtocolAdapter();
+    });
+
     test('explicit disconnect waits for pending startup and avoids duplicate teardown', () async {
       await KingUniversalEngine.disconnectProtocolAdapter();
       final adapter = _FakeConnectionAdapter(id: KingProtocolAdapterId.xray);
