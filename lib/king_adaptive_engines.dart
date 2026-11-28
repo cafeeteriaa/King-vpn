@@ -13,8 +13,47 @@ class KingAdaptivePerformanceEngine {
   static const double replacementGain = 1.20;
   static const double severeDropRatio = 0.65;
 
+  static final Map<String, double> _peakSpeed = <String, double>{};
+  static final Map<String, int> _slowSamples = <String, int>{};
+  static final Map<String, int> _lastObservedSpeedAt = <String, int>{};
+
   static double? _speed(Server server) =>
       server.medianSpeed ?? server.speed;
+
+  /// Counts only a new, timestamped active-tunnel speed measurement. Two
+  /// consecutive low samples are required; stale readings never trigger a swap.
+  static bool observeActiveSpeed(Server active, {DateTime? now}) {
+    final at = now ?? DateTime.now();
+    final measuredAt = active.speedAt;
+    final speed = _speed(active);
+    if (measuredAt == null ||
+        speed == null ||
+        speed <= 0 ||
+        !speed.isFinite ||
+        at.isBefore(measuredAt) ||
+        at.difference(measuredAt) > speedEvidenceMaxAge) {
+      return false;
+    }
+    final stamp = measuredAt.millisecondsSinceEpoch;
+    if (_lastObservedSpeedAt[active.key] == stamp) return false;
+    _lastObservedSpeedAt[active.key] = stamp;
+    final peak = _peakSpeed[active.key];
+    if (peak == null || peak <= 0) {
+      _peakSpeed[active.key] = speed;
+      _slowSamples[active.key] = 0;
+      return false;
+    }
+    if (speed <= peak * severeDropRatio) {
+      final count = (_slowSamples[active.key] ?? 0) + 1;
+      _slowSamples[active.key] = count;
+      return count >= 2;
+    }
+    _slowSamples[active.key] = 0;
+    if (speed > peak * 0.85) {
+      _peakSpeed[active.key] = max(speed, peak * 0.98);
+    }
+    return false;
+  }
 
   static bool hasFreshEvidence(Server server, {DateTime? now}) {
     final at = now ?? DateTime.now();
