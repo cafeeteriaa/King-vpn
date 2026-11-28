@@ -22,6 +22,17 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertIn('ipv4OkCount: ipv4Hits', dns)
         self.assertIn('ipv6OkCount: ipv6Hits', dns)
 
+    def test_trust_ledger_restore_is_strict_and_atomic(self):
+        source = (ROOT / 'lib' / 'king_security_intelligence.dart').read_text(encoding='utf-8')
+        start = source.index('bool restorePersistedMap(')
+        end = source.index('/// Durable facade for the trust ledger.', start)
+        body = source[start:end]
+        self.assertIn('static const int maxEntries = 4096;', source)
+        self.assertIn('if (allKeys.length > maxEntries) return false;', body)
+        self.assertIn('if (!validKey(entry.key)', body)
+        self.assertIn('..clear()\n      ..addAll(nextFailures)', body)
+        self.assertIn('!ledger.restorePersistedMap(decoded)', source)
+
     def test_auto_scan_sheet_forwards_live_vpn_guards(self):
         source = (ROOT / 'lib' / 'auto_scanners.dart').read_text(encoding='utf-8')
         start = source.index('Future<void> autoScanSheet(')

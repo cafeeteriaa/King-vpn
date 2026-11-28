@@ -176,6 +176,54 @@ secret-material
       '{"version":1,"revoked":"not-a-list"}');
   });
 
+  test('nested trust-ledger corruption rejects the entire snapshot without partial restore', () {
+    final ledger = KingServerTrustLedger();
+    ledger.recordFailure('preexisting');
+    expect(
+      ledger.restorePersistedMap(<String, Object?>{
+        'version': 1,
+        'failures': <String, Object?>{'valid-entry': 2, 'invalid-entry': 'many'},
+        'quarantinedUntil': <String, Object?>{},
+        'revoked': <String>[],
+      }),
+      isFalse,
+    );
+    expect(ledger.isTrusted('preexisting'), isFalse);
+    expect(ledger.isTrusted('valid-entry'), isTrue);
+  });
+
+  test('trust-ledger restore enforces aggregate unique-key budget', () {
+    final ledger = KingServerTrustLedger();
+    final failures = <String, int>{
+      for (var i = 0; i < KingServerTrustLedger.maxEntries; i++) 'failure-$i': 1,
+    };
+    final revoked = <String>[
+      for (var i = 0; i < 1; i++) 'extra-revoked-key',
+    ];
+    expect(
+      ledger.restorePersistedMap(<String, Object?>{
+        'version': 1,
+        'failures': failures,
+        'quarantinedUntil': <String, String>{},
+        'revoked': revoked,
+      }),
+      isFalse,
+    );
+    expect(ledger.isTrusted('extra-revoked-key'), isTrue);
+  });
+
+  test('nested corrupt trust ledger is fail-closed and original bytes are preserved', () async {
+    const corrupt = '{"version":1,"failures":{"valid-entry":2,"bad-entry":"oops"}}';
+    SharedPreferences.setMockInitialValues(<String, dynamic>{
+      KingServerTrustRepository.storageKey: corrupt,
+    });
+    final prefs = await SharedPreferences.getInstance();
+    final repository = await KingServerTrustRepository.load(preferences: prefs);
+    expect(repository.persistenceHealthy, isFalse);
+    expect(await repository.recordSuccess('valid-entry'), isFalse);
+    expect(prefs.getString(KingServerTrustRepository.storageKey), corrupt);
+  });
+
   test('failure mode risk ranks severity, likelihood and detectability', () {
     const risk = KingFailureModeRisk(
       id: 'ipv6_leak', severity: 5, likelihood: 3, detectability: 4,

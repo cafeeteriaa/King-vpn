@@ -207,6 +207,8 @@ class KingServerTrustLedger {
     _failures.remove(key);
   }
 
+  static const int maxEntries = 4096;
+
   /// Bounded persistence representation. Keys are opaque identifiers; callers
   /// should pass a stable digest rather than a raw server URI or credential.
   Map<String, Object?> toPersistedMap() => <String, Object?>{
@@ -219,36 +221,69 @@ class KingServerTrustLedger {
     'revoked': _revoked.toList(growable: false),
   };
 
-  void restorePersistedMap(Map<dynamic, dynamic> raw, {DateTime? now}) {
-    if (raw['version'] != 1) return;
-    final at = now ?? DateTime.now().toUtc();
-    final failures = raw['failures'];
-    if (failures is Map) {
-      for (final entry in failures.entries.take(4096)) {
-        final key = entry.key;
-        final count = entry.value;
-        if (key is String && key.isNotEmpty && key.length <= 512 &&
-            count is int && count > 0 && count <= 100000) {
-          _failures[key] = count;
+  /// Strict, atomic restore: malformed nested values or aggregate overflow
+  /// reject the entire snapshot rather than silently accepting partial trust.
+  bool restorePersistedMap(Map<dynamic, dynamic> raw, {DateTime? now}) {
+    if (raw['version'] != 1) return false;
+    final rawFailures = raw['failures'];
+    final rawQuarantine = raw['quarantinedUntil'];
+    final rawRevoked = raw['revoked'];
+    if ((rawFailures != null && rawFailures is! Map) ||
+        (rawQuarantine != null && rawQuarantine is! Map) ||
+        (rawRevoked != null && rawRevoked is! List)) {
+      return false;
+    }
+
+    bool validKey(Object? key) =>
+        key is String && key.isNotEmpty && key.length <= 512;
+    final nextFailures = <String, int>{};
+    final nextQuarantine = <String, DateTime>{};
+    final nextRevoked = <String>{};
+
+    if (rawFailures is Map) {
+      if (rawFailures.length > maxEntries) return false;
+      for (final entry in rawFailures.entries) {
+        if (!validKey(entry.key) || entry.value is! int ||
+            (entry.value as int) < 1 || (entry.value as int) > 100000) {
+          return false;
         }
+        nextFailures[entry.key as String] = entry.value as int;
       }
     }
-    final quarantine = raw['quarantinedUntil'];
-    if (quarantine is Map) {
-      for (final entry in quarantine.entries.take(4096)) {
-        final key = entry.key;
-        final value = entry.value;
-        if (key is! String || key.isEmpty || key.length > 512 || value is! String) continue;
-        final until = DateTime.tryParse(value)?.toUtc();
-        if (until != null && until.isAfter(at)) _quarantinedUntil[key] = until;
+    if (rawQuarantine is Map) {
+      if (rawQuarantine.length > maxEntries) return false;
+      for (final entry in rawQuarantine.entries) {
+        if (!validKey(entry.key) || entry.value is! String) return false;
+        final until = DateTime.tryParse(entry.value as String)?.toUtc();
+        if (until == null) return false;
+        nextQuarantine[entry.key as String] = until;
       }
     }
-    final revoked = raw['revoked'];
-    if (revoked is List) {
-      for (final key in revoked.take(4096)) {
-        if (key is String && key.isNotEmpty && key.length <= 512) _revoked.add(key);
+    if (rawRevoked is List) {
+      if (rawRevoked.length > maxEntries) return false;
+      for (final key in rawRevoked) {
+        if (!validKey(key)) return false;
+        nextRevoked.add(key as String);
       }
     }
+
+    final allKeys = <String>{
+      ...nextFailures.keys, ...nextQuarantine.keys, ...nextRevoked,
+    };
+    if (allKeys.length > maxEntries) return false;
+
+    final at = now ?? DateTime.now().toUtc();
+    nextQuarantine.removeWhere((_, until) => !until.isAfter(at));
+    _failures
+      ..clear()
+      ..addAll(nextFailures);
+    _quarantinedUntil
+      ..clear()
+      ..addAll(nextQuarantine);
+    _revoked
+      ..clear()
+      ..addAll(nextRevoked);
+    return true;
   }
 }
 
@@ -283,12 +318,13 @@ class KingServerTrustRepository {
       } else {
         try {
           final decoded = jsonDecode(encoded);
-          if (decoded is Map && decoded['version'] == 1 &&
-              (decoded['failures'] == null || decoded['failures'] is Map) &&
-              (decoded['quarantinedUntil'] == null || decoded['quarantinedUntil'] is Map) &&
-              (decoded['revoked'] == null || decoded['revoked'] is List)) {
-            ledger.restorePersistedMap(decoded);
-          } else {
+          if (decoded is Map && !ledger.restorePersistedMap(decoded)) {
+            healthy = false;
+            errJournalAdd(
+              StateError('Trust ledger schema or entry bounds are invalid.'),
+              kind: 'TRUST-LEDGER-SCHEMA',
+            );
+          } else if (decoded is! Map) {
             healthy = false;
           }
         } catch (error, stack) {
