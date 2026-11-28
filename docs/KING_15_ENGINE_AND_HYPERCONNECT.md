@@ -59,7 +59,11 @@ HyperConnect is a cross-cutting capability, not engine 16.
   lifecycle.
 - If active throughput drops across consecutive new measurements, prefer a
   materially faster evidence-qualified standby.
-- Keep the existing anti-flapping hold/cooldown and post-switch speed rollback.
+- Evaluate throughput degradation on the normal 75-second watchdog cadence;
+  it is not blocked by the longer latency-only switch cooldown.
+- Use a separate two-minute cooldown for throughput-led swaps and retain the
+  ten-minute cooldown for latency-led swaps, with a shared four-swaps/hour
+  safety ceiling and post-switch speed rollback.
 
 ### Important runtime boundary
 

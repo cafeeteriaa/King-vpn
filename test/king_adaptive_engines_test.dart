@@ -84,6 +84,20 @@ void main() {
       expect(KingAdaptivePerformanceEngine.hasFreshEvidence(pingOnly, now: now), isFalse);
     });
 
+    test('excludes the active config by stable key, not object identity', () {
+      final now = DateTime.now();
+      final active = measured('same-config', 3.0, 40, now);
+      final duplicateInstance = measured('same-config', 5.0, 35, now);
+      final standby = measured('other-config', 4.0, 55, now);
+      final pool = KingHyperConnect.standbyPool(
+        [duplicateInstance, active, standby],
+        active,
+        now: now,
+      );
+      expect(pool, hasLength(1));
+      expect(pool.single.key, 'other-config');
+    });
+
     test('rejects stale or unmeasured standbys', () {
       final now = DateTime.now();
       final unknown = Server('vless://unknown', 'unknown', 'unknown.example', 443)

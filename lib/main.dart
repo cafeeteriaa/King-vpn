@@ -13059,11 +13059,12 @@ ListTile( // KINGEXTRAS row
   // STABLEPINGPATCH: always the lowest ping, without frequent cuts
   static const double _spRatio = 0.50; // باید حداقل ۵۰٪ بهتر باشد
   static const int _spMinGain = 80; // حداقل ۸۰ms اختلاف
-  static const Duration _spHold = Duration(minutes: 10); // فاصله بیشتر
+  static const Duration _spHold = Duration(minutes: 10); // latency-only switch cooldown
+  static const Duration _spPerformanceHold = Duration(minutes: 2);
   static const Duration _spEvery = Duration(seconds: 75);
   static const Duration _spRefreshEvery = Duration(minutes: 5);
   static const Duration _spSkipFor = Duration(minutes: 20);
-  static const int _spMaxPerHour = 2; // حداکثر ۲ بار در ساعت
+  static const int _spMaxPerHour = 4; // shared safety ceiling for automatic swaps
   final List<int> _spWin = []; // live pings of the connected server
   Server? _spFor; // the server the window belongs to
   bool _spBusy = false;
@@ -13180,7 +13181,8 @@ ListTile( // KINGEXTRAS row
       if (_spBusy || !_spOk(cur)) return;
       if (_spWin.length < 8) return; // ~40 s of live pings first
       final now = DateTime.now();
-      if (now.difference(lastSwitch) < _spHold) return;
+      // Throughput degradation has its own cooldown in _stableCheck; do not
+      // block it behind the longer latency-only server-switch cooldown.
       if (now.difference(_spAt) < _spEvery) return;
       _spAt = now;
       _stableCheck();
@@ -13264,7 +13266,7 @@ ListTile( // KINGEXTRAS row
         final t = speedCands.first;
         if (!_spOk(cur)) return;
         now = DateTime.now();
-        if (now.difference(lastSwitch) < _spHold ||
+        if (now.difference(lastSwitch) < _spPerformanceHold ||
             _spSwaps.length >= _spMaxPerHour) return;
         _spSwaps.add(now);
         dbg('HyperConnect: افت پایدار سرعت سرور فعال؛ انتقال به جایگزین سریع‌تر');
