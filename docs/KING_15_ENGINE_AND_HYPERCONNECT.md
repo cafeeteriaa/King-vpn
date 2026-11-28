@@ -15,6 +15,8 @@ Responsibilities:
 - Detect sustained active-throughput degradation from new timestamped samples.
 - Track rolling RTT jitter and packet loss from live Global or domestic tunnel
   probes; use these as congestion penalties and additional degradation signals.
+- Clear path-specific performance history whenever the network identity changes,
+  preventing stale Wi-Fi/carrier samples from biasing a new route.
 - Require repeated degradation observations before suggesting a performance failover.
 - Apply a 20% measured-throughput advantage for speed-led replacement; the
   existing ping-based stable-switch policy remains available.
