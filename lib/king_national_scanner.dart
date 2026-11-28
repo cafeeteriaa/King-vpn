@@ -2256,9 +2256,11 @@ class KingNatSubsystemEngine {
         _domesticTls + _globalTls + _domesticIpv6 + _globalIpv6;
     _get('network_intelligence').record(
       totalEvidence,
-      'route_evidence_confidence_${_confidence.toStringAsFixed(2)}',
-      complete: routeClassificationVerified ||
-          (totalEvidence >= 2 && _confidence >= 0.60),
+      'route_evidence_confidence_${_confidence.toStringAsFixed(2)}_classification_${routeClassificationVerified ? 'verified' : 'pending'}',
+      // Reachability counts and confidence are supporting evidence only.
+      // A route class is complete only after independent domestic AND global
+      // endpoint groups have been sampled and the classifier is decisive.
+      complete: routeClassificationVerified,
     );
   }
 
@@ -2292,11 +2294,14 @@ class KingNatSubsystemEngine {
     _operatorIdentity = safeOperator.isEmpty || safeOperator == 'x'
         ? 'unknown'
         : safeOperator.substring(0, safeOperator.length.clamp(0, 96).toInt());
-    final available = _networkFingerprintHash.isNotEmpty ||
-        _operatorIdentity != 'unknown';
+    // Operator/ASN metadata describes a provider, not a unique network
+    // identity. It can remain unchanged across different Wi-Fi/mobile
+    // networks, so only a validated interface/default-route fingerprint
+    // can complete this engine.
+    final available = _networkFingerprintHash.isNotEmpty;
     _get('network_identity').record(
       available ? 1 : 0,
-      'fingerprint_${_networkFingerprintHash.isEmpty ? 'unavailable' : 'sha256'}_operator_$_operatorIdentity',
+      'fingerprint_${available ? 'sha256' : 'unavailable'}_operator_$_operatorIdentity',
       complete: available,
     );
   }
