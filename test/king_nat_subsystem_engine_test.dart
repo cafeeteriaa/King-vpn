@@ -636,5 +636,46 @@ void main() {
         'requires_connected_tunnel_probe',
       );
     });
+
+    test('rejects stale asynchronous tunnel and repair evidence after a newer run starts', () {
+      KingNatSubsystemEngine.beginRun(nationalMode: true, sliceBudgetMs: 30000);
+      final staleToken = KingNatSubsystemEngine.runToken;
+
+      KingNatSubsystemEngine.beginRun(nationalMode: false, sliceBudgetMs: 30000);
+      expect(
+        KingNatSubsystemEngine.recordTrafficValidation(
+          true,
+          mode: 'national',
+          destinations: 2,
+          stable: true,
+          runToken: staleToken,
+        ),
+        isFalse,
+      );
+      KingNatSubsystemEngine.recordRepairEvaluation(
+        strategyId: 'stale-national-repair',
+        evaluated: true,
+        changed: true,
+        tunnelImproved: true,
+        coverageComplete: true,
+        runToken: staleToken,
+      );
+
+      final diagnostics = KingNatSubsystemEngine.diagnostics();
+      final engines = {
+        for (final row in diagnostics['engines'] as List)
+          (row as Map)['id'] as String: row,
+      };
+      expect(engines['real_traffic_validator']!['state'], 'idle');
+      expect(engines['connection_orchestrator']!['state'], 'running');
+      expect(
+        KingNatSubsystemEngine.adapterEvidence()['validatedRepairs'],
+        isEmpty,
+      );
+      expect(
+        (diagnostics['trafficValidation'] as Map)['stablePassed'],
+        0,
+      );
+    });
   });
 }
