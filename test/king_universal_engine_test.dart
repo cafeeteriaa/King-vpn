@@ -53,6 +53,49 @@ void main() {
       expect(KingUniversalEngine.hasCapabilityFlight('test_serial_flight'), isFalse);
     });
 
+    test('a shared flight key cannot be joined with a different result type', () async {
+      final started = Completer<void>();
+      final release = Completer<int>();
+      final active = KingUniversalEngine.runCapabilityFlight<int>(
+        key: 'typed_flight_guard',
+        scope: 'typed_flight_guard',
+        run: (_) {
+          started.complete();
+          return release.future;
+        },
+      );
+      await started.future;
+      expect(
+        () => KingUniversalEngine.runCapabilityFlight<String>(
+          key: 'typed_flight_guard',
+          scope: 'typed_flight_guard',
+          run: (_) async => 'wrong-type',
+        ),
+        throwsStateError,
+      );
+      release.complete(7);
+      expect(await active, 7);
+      expect(KingUniversalEngine.hasCapabilityFlight('typed_flight_guard'), isFalse);
+    });
+
+    test('synchronous adapter exceptions use tracked cleanup and permit recovery', () async {
+      final failed = KingUniversalEngine.runCapabilityFlight<int>(
+        key: 'sync_failure_cleanup',
+        scope: 'sync_failure_cleanup',
+        run: (_) => throw StateError('synchronous adapter failure'),
+      );
+      await expectLater(failed, throwsStateError);
+      expect(KingUniversalEngine.hasCapabilityFlight('sync_failure_cleanup'), isFalse);
+
+      final recovered = await KingUniversalEngine.runCapabilityFlight<int>(
+        key: 'sync_failure_cleanup',
+        scope: 'sync_failure_cleanup',
+        run: (_) async => 42,
+      );
+      expect(recovered, 42);
+      expect(KingUniversalEngine.hasCapabilityFlight('sync_failure_cleanup'), isFalse);
+    });
+
     test('capability task generations are owned by the universal lifecycle', () {
       final first = KingUniversalEngine.beginCapabilityRun(KingUniversalEngine.netMelliScanScope);
       expect(KingUniversalEngine.isCapabilityRunCurrent(KingUniversalEngine.netMelliScanScope, first), isTrue);
