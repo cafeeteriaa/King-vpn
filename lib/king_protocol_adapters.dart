@@ -10,7 +10,7 @@ class KingProtocolAdapterId {
 enum KingProtocolAdapterKind { fullTunnelCore, localProxyTransport, providerManaged }
 enum KingAdapterReadiness { integrated, integrationPathVerified, adapterRequired, legacyImportOnly }
 class KingProtocolAdapterDescriptor {
-  const KingProtocolAdapterDescriptor({required this.id,required this.name,required this.kind,required this.readiness,required this.priority,required this.summary,this.selectable=true});
+  const KingProtocolAdapterDescriptor({required this.id,required this.name,required this.kind,required this.readiness,required this.priority,required this.summary,this.selectable=false});
   final String id,name,summary;
   final KingProtocolAdapterKind kind;
   final KingAdapterReadiness readiness;
@@ -21,7 +21,7 @@ class KingProtocolAdapterDescriptor {
 class KingProtocolAdapterCatalog {
   KingProtocolAdapterCatalog._();
   static const List<KingProtocolAdapterDescriptor> all=<KingProtocolAdapterDescriptor>[
-    KingProtocolAdapterDescriptor(id:KingProtocolAdapterId.xray,name:'Xray',kind:KingProtocolAdapterKind.fullTunnelCore,readiness:KingAdapterReadiness.integrated,priority:0,summary:'Current primary Android VPN core.'),
+    KingProtocolAdapterDescriptor(id:KingProtocolAdapterId.xray,name:'Xray',kind:KingProtocolAdapterKind.fullTunnelCore,readiness:KingAdapterReadiness.integrated,priority:0,summary:'Current primary Android VPN core.',selectable:true),
     KingProtocolAdapterDescriptor(id:KingProtocolAdapterId.amneziaWg,name:'AmneziaWG',kind:KingProtocolAdapterKind.fullTunnelCore,readiness:KingAdapterReadiness.adapterRequired,priority:10,summary:'Requires a compatible native adapter.'),
     KingProtocolAdapterDescriptor(id:KingProtocolAdapterId.wireGuard,name:'WireGuard',kind:KingProtocolAdapterKind.fullTunnelCore,readiness:KingAdapterReadiness.integrationPathVerified,priority:20,summary:'Android integration path identified; runtime adapter remains to be wired.'),
     KingProtocolAdapterDescriptor(id:KingProtocolAdapterId.singBox,name:'sing-box',kind:KingProtocolAdapterKind.fullTunnelCore,readiness:KingAdapterReadiness.adapterRequired,priority:30,summary:'Protocol adapter pending runtime integration.'),

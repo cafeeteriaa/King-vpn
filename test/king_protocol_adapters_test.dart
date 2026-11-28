@@ -6,6 +6,7 @@ void main(){
   expect(KingProtocolAdapterCatalog.validate(),isEmpty);
   expect(KingProtocolAdapterCatalog.all,hasLength(12));
   expect(KingProtocolAdapterCatalog.find(KingProtocolAdapterId.xray)?.readiness,KingAdapterReadiness.integrated);
+  expect(KingProtocolAdapterCatalog.selectable.map((item)=>item.id),[KingProtocolAdapterId.xray]);
   expect(KingProtocolAdapterCatalog.find(KingProtocolAdapterId.wireGuard)?.kind,KingProtocolAdapterKind.fullTunnelCore);
   expect(KingProtocolAdapterCatalog.isLocalOnly(KingProtocolAdapterId.byeDpi),isTrue);
   expect(KingProtocolAdapterCatalog.isLocalOnly(KingProtocolAdapterId.xray),isFalse);
