@@ -1,0 +1,105 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:king_vpn/main.dart';
+
+void main() {
+  group('KING untrusted configuration guard', () {
+    test('accepts known URI formats without executing imported content', () {
+      final result = KingUntrustedConfigGuard.inspectUri(
+        'vless://user@example.com:443?security=tls',
+      );
+      expect(result.allowed, isTrue);
+      expect(result.scheme, 'vless');
+      expect(result.host, 'example.com');
+    });
+
+    test('blocks unsupported schemes and malformed endpoints', () {
+      expect(KingUntrustedConfigGuard.inspectUri('file:///etc/passwd').allowed, isFalse);
+      expect(KingUntrustedConfigGuard.inspectUri('vless://').allowed, isFalse);
+    });
+
+    test('bounds untrusted text size and line length', () {
+      expect(
+        KingUntrustedConfigGuard.inspectText('x' * (KingUntrustedConfigGuard.maxConfigBytes + 1))
+            .single.code,
+        'config_document_too_large',
+      );
+      expect(
+        KingUntrustedConfigGuard.inspectText('x' * (KingUntrustedConfigGuard.maxLineLength + 1))
+            .single.code,
+        'config_lines_too_long',
+      );
+    });
+  });
+
+  test('secret redactor scrubs URI credentials, key-value secrets and PEM blocks', () {
+    final safe = KingSecretRedactor.redact(
+      'vless://user:pass@example.com token=abc123 private_key=xyz',
+    );
+    expect(safe, isNot(contains('user:pass')));
+    expect(safe, isNot(contains('abc123')));
+    expect(safe, isNot(contains('xyz')));
+    expect(safe, contains('[REDACTED]'));
+  });
+
+  test('server trust ledger quarantines after repeated failures and supports revocation', () {
+    final ledger = KingServerTrustLedger(quarantineThreshold: 2);
+    final now = DateTime.utc(2026, 11, 28);
+    expect(ledger.isTrusted('node-a', now: now), isTrue);
+    ledger.recordFailure('node-a', now: now);
+    ledger.recordFailure('node-a', now: now);
+    expect(ledger.isTrusted('node-a', now: now), isFalse);
+    expect(ledger.isTrusted('node-a', now: now.add(const Duration(minutes: 31))), isTrue);
+    ledger.revoke('node-a');
+    expect(ledger.isTrusted('node-a', now: now.add(const Duration(days: 1))), isFalse);
+    ledger.restoreTrust('node-a');
+    expect(ledger.isTrusted('node-a', now: now), isTrue);
+  });
+
+  test('failure mode risk ranks severity, likelihood and detectability', () {
+    const risk = KingFailureModeRisk(
+      id: 'ipv6_leak', severity: 5, likelihood: 3, detectability: 4,
+    );
+    expect(risk.riskPriorityNumber, 60);
+  });
+
+  test('configuration transactions commit atomically and reject stale writers', () {
+    final store = KingAtomicConfigStore<String>('v1');
+    final first = store.begin()..stage('v2');
+    final stale = store.begin()..stage('v3');
+    expect(first.commit(validate: (value) => value.startsWith('v')), isTrue);
+    expect(store.current, 'v2');
+    expect(stale.commit(validate: (_) => true), isFalse);
+    expect(store.current, 'v2');
+    final invalid = store.begin()..stage('');
+    expect(invalid.commit(validate: (value) => value.isNotEmpty), isFalse);
+    expect(store.current, 'v2');
+  });
+
+  test('resource policy respects thermal, battery and metered constraints', () {
+    final restricted = KingResourceBudget.calculate(
+      processors: 8,
+      memoryClassMb: 512,
+      batteryPercent: 10,
+      thermalRestricted: false,
+      metered: false,
+    );
+    expect(restricted.allowBackgroundScan, isFalse);
+    final metered = KingResourceBudget.calculate(
+      processors: 8,
+      memoryClassMb: 512,
+      batteryPercent: 80,
+      thermalRestricted: false,
+      metered: true,
+    );
+    expect(metered.allowBackgroundScan, isFalse);
+    final normal = KingResourceBudget.calculate(
+      processors: 8,
+      memoryClassMb: 512,
+      batteryPercent: 80,
+      thermalRestricted: false,
+      metered: false,
+    );
+    expect(normal.maxWorkers, 3);
+    expect(normal.allowBackgroundScan, isTrue);
+  });
+}
