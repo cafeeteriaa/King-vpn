@@ -123,6 +123,20 @@ void main() {
       expect(ranked.map((server) => server.key).toSet(), {active.key, other.key});
     });
 
+    test('universal engine excludes quarantined servers from trust-aware ranking', () async {
+      SharedPreferences.setMockInitialValues(<String, dynamic>{});
+      final active = Server('vless://active@example.com:443', 'active', 'active.example', 443);
+      final blocked = Server('vless://blocked@example.com:443', 'blocked', 'blocked.example', 443);
+      final repository = await KingUniversalEngine.trustRepository;
+      await repository.revoke(KingUniversalEngine.serverTrustKey(blocked));
+      final ranked = await KingUniversalEngine.rankTrustedServers(
+        [blocked, active],
+        active: blocked,
+      );
+      expect(ranked, hasLength(1));
+      expect(ranked.single, same(active));
+    });
+
     test('preserves different protocol configs that share one host and port', () {
       final vless = Server(
         'vless://user-a@shared.example:443?security=tls',
