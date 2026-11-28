@@ -91,8 +91,11 @@ class KingAdaptivePerformanceEngine {
         server.score.clamp(-10, 10) * 0.2).toDouble();
   }
 
-  static int compare(Server a, Server b, {DateTime? now}) =>
-      score(b, now: now).compareTo(score(a, now: now));
+  static int compare(Server a, Server b, {DateTime? now}) {
+    final byScore = score(b, now: now).compareTo(score(a, now: now));
+    if (byScore != 0) return byScore;
+    return (a.ping ?? 0x7fffffff).compareTo(b.ping ?? 0x7fffffff);
+  }
 
   static bool throughputImprovement(Server candidate, Server active) {
     if (!hasFreshEvidence(candidate) || !hasFreshEvidence(active)) return false;
@@ -154,7 +157,7 @@ class KingHyperConnect {
       'standbyReady': standby.length,
       'standby': standby.map((s) => <String, Object?>{
         'key': s.key,
-        'speedMbps': s.medianSpeed ?? s.speed,
+        'speedMBps': s.medianSpeed ?? s.speed,
         'pingMs': s.ping,
         'speedAt': s.speedAt?.toIso8601String(),
         'checkedAt': s.checkedAt?.toIso8601String(),
