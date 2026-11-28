@@ -22,6 +22,7 @@ class KingAdaptivePerformanceCapability {
   static final Map<String, List<int?>> _latencyHistory = <String, List<int?>>{};
   // Dart's default Map preserves insertion order: oldest activity is evicted first.
   static final Map<String, DateTime> _lastTouchedAt = <String, DateTime>{};
+  static int _evidenceTouchCount = 0;
 
   static int get trackedServerCount => _lastTouchedAt.length;
 
@@ -33,9 +34,10 @@ class KingAdaptivePerformanceCapability {
     _latencyHistory.remove(key);
   }
 
-  /// Refresh LRU activity, expire evidence that is no longer actionable, and
-  /// keep memory use proportional to a bounded active working set.
-  static void _touchEvidence(String key, DateTime at) {
+  /// Expire idle evidence on demand. The hot path invokes this periodically,
+  /// not for every score lookup, so large server pools do not become O(N * cache).
+  static void pruneExpiredEvidence({DateTime? now}) {
+    final at = now ?? DateTime.now();
     final expired = _lastTouchedAt.entries
         .where((entry) => at.isAfter(entry.value) &&
             at.difference(entry.value) > evidenceRetention)
@@ -43,6 +45,15 @@ class KingAdaptivePerformanceCapability {
         .toList(growable: false);
     for (final expiredKey in expired) {
       _removeEvidence(expiredKey);
+    }
+  }
+
+  /// Refresh LRU activity and enforce the working-set memory ceiling.
+  /// Stale-entry pruning is amortized across 64 touches; capacity stays strict.
+  static void _touchEvidence(String key, DateTime at) {
+    _evidenceTouchCount++;
+    if (_evidenceTouchCount % 64 == 0) {
+      pruneExpiredEvidence(now: at);
     }
     _lastTouchedAt.remove(key);
     _lastTouchedAt[key] = at;
@@ -58,6 +69,7 @@ class KingAdaptivePerformanceCapability {
     _lastObservedSpeedAt.clear();
     _latencyHistory.clear();
     _lastTouchedAt.clear();
+    _evidenceTouchCount = 0;
   }
 
   /// Keep a bounded rolling history of real tunnel RTT outcomes.

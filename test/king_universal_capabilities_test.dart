@@ -180,6 +180,9 @@ void main() {
         45,
         now: firstAt.add(const Duration(minutes: 16)),
       );
+      KingAdaptivePerformanceCapability.pruneExpiredEvidence(
+        now: firstAt.add(const Duration(minutes: 16)),
+      );
       expect(KingAdaptivePerformanceCapability.trackedServerCount, 1);
       expect(KingAdaptivePerformanceCapability.packetLossRatio(first), 0);
       KingAdaptivePerformanceCapability.clearNetworkEvidence();
