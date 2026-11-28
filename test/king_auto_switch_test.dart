@@ -466,6 +466,30 @@ void main() {
       expect(KingServerSourceRefreshScheduler.intervalForSource(unknown), isNull);
     });
 
+    test('validates HTTPS redirect targets before following them', () {
+      final base = Uri.parse('https://feeds.example.org/subscriptions/list.txt');
+      expect(
+        KingHttpSourceFetcher.resolveHttpsRedirect(base, '../daily.txt').toString(),
+        'https://feeds.example.org/daily.txt',
+      );
+      expect(
+        KingHttpSourceFetcher.resolveHttpsRedirect(base, 'https://cdn.example.net/feed').host,
+        'cdn.example.net',
+      );
+      expect(
+        () => KingHttpSourceFetcher.resolveHttpsRedirect(base, 'http://feeds.example.org/feed'),
+        throwsFormatException,
+      );
+      expect(
+        () => KingHttpSourceFetcher.resolveHttpsRedirect(base, 'https://user:pass@feeds.example.org/feed'),
+        throwsFormatException,
+      );
+      expect(
+        () => KingHttpSourceFetcher.resolveHttpsRedirect(base, 'https://feeds.example.org/feed#fragment'),
+        throwsFormatException,
+      );
+    });
+
     test('rejects cleartext feed URLs before making a network request', () async {
       final fetcher = KingHttpSourceFetcher();
       await expectLater(fetcher.fetch('http://example.org/feed'),
