@@ -960,9 +960,7 @@ class KingNationalScannerEngine {
       'www.github.com',
     ];
     const queryTypes = <int>[1, 28];
-    final inventoryFingerprint = sha256.convert(utf8.encode(
-      '${resolvers.join('|')}|${domesticDomains.join('|')}|${globalDomains.join('|')}|${queryTypes.join(',')}',
-    )).toString();
+    final inventoryFingerprint = _udpDnsInventoryFingerprint(resolvers);
     final jobs = <({String resolver, String domain, int type, String targetGroup})>[
       for (final resolver in resolvers)
         for (final domain in domesticDomains)
@@ -1034,10 +1032,12 @@ class KingNationalScannerEngine {
     };
   }
 
-  static String _udpDnsInventoryFingerprint(Iterable<String> resolvers) =>
-      sha256.convert(utf8.encode(
-        '${resolvers.toSet().toList()..sort()}|www.irancell.ir,www.mci.ir,www.digikala.com,www.snapp.ir,www.aparat.com|www.microsoft.com,www.wikipedia.org,www.google.com,www.cloudflare.com,www.github.com|1,28',
-      )).toString();
+  static String _udpDnsInventoryFingerprint(Iterable<String> resolvers) {
+    final normalizedResolvers = resolvers.toSet().toList()..sort();
+    return sha256.convert(utf8.encode(
+      '${normalizedResolvers.join('|')}|www.irancell.ir,www.mci.ir,www.digikala.com,www.snapp.ir,www.aparat.com|www.microsoft.com,www.wikipedia.org,www.google.com,www.cloudflare.com,www.github.com|1,28',
+    )).toString();
+  }
 
   /// SNI/ALPN preflight is cancellable at both TCP connect and TLS
   /// negotiation. Socket.startConnect exposes a cancellable connection task;
