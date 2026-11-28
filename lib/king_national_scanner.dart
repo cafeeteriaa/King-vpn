@@ -1149,7 +1149,7 @@ class KingNationalScannerEngine {
       }
     }
     Future<void> beginPhase(String phase) async {
-      KingNatSubsystemEngine.phaseStarted(phase);
+      KingNatSubsystemEngine.phaseStarted(phase, runToken: scanRunToken);
       await persistPhase(
         phase,
         completed: false,
@@ -1168,6 +1168,7 @@ class KingNationalScannerEngine {
           'config' => configsValidated,
           _ => 1,
         },
+        runToken: scanRunToken,
       );
       KingNatSubsystemEngine.recordAdapterInvocation(
         adapterId: 'net_melli_scan_phase_$phase',
@@ -1728,7 +1729,7 @@ class KingNationalScannerEngine {
           if (serverIndex < resumeServer || unsupportedReason != null) continue;
           // Count the planned variant set once. Duplicate accounting here
           // inflated config/capability evidence without creating extra work.
-          KingNatSubsystemEngine.recordConfigPlan(variants.length);
+          KingNatSubsystemEngine.recordConfigPlan(variants.length, runToken: scanRunToken);
           final resumeVariant = serverIndex == resumeServer && resumeVariantCode != null
               ? variants.indexOf(resumeVariantCode) : -1;
           for (var variantIndex = 0; variantIndex < variants.length; variantIndex++) {
@@ -1811,6 +1812,7 @@ class KingNationalScannerEngine {
         yielded: didYield,
         deferred: phaseDeferred,
         inventoryComplete: natRangeInventoryPassComplete,
+        runToken: scanRunToken,
       );
       _scanPhase = didCancel ? KingNatScanPhase.cancelled : KingNatScanPhase.complete;
       if (didYield) warnings.add('scan_slice_yielded_cursor_preserved');
@@ -2071,7 +2073,8 @@ class KingNatSubsystemEngine {
     }
   }
 
-  static void phaseStarted(String phase) {
+  static void phaseStarted(String phase, {int? runToken}) {
+    if (runToken != null && runToken != _run) return;
     final ids = switch (phase) {
       'dns' => const ['discovery', 'scanner'],
       'domain' => const ['discovery', 'scanner', 'multi_engine_connector'],
@@ -2087,7 +2090,8 @@ class KingNatSubsystemEngine {
     }
   }
 
-  static void phaseCompleted(String phase, {required int evidence}) {
+  static void phaseCompleted(String phase, {required int evidence, int? runToken}) {
+    if (runToken != null && runToken != _run) return;
     _completedPhases.add(phase);
     // A phase finishing means this slice finished that phase; it does not
     // prove the complete discovery inventory or the whole scanner pipeline.
@@ -2200,7 +2204,8 @@ class KingNatSubsystemEngine {
     );
   }
 
-  static void recordConfigPlan(int variants) {
+  static void recordConfigPlan(int variants, {int? runToken}) {
+    if (runToken != null && runToken != _run) return;
     final safe = variants < 0 ? 0 : variants;
     _plannedVariants += safe;
     _get('config_intelligence').record(
@@ -2496,7 +2501,9 @@ class KingNatSubsystemEngine {
   static void finishRun({
     required bool cancelled, required bool yielded,
     required bool deferred, required bool inventoryComplete,
+    int? runToken,
   }) {
+    if (runToken != null && runToken != _run) return;
     final partial = cancelled || yielded || deferred;
     final resource = _get('resource_health_manager');
     if (yielded || deferred || cancelled) {
