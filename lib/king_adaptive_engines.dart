@@ -170,6 +170,8 @@ class KingHyperConnect {
       'active': active?.key,
       'standbyTarget': standbyTarget,
       'standbyReady': standby.length,
+      'standbyPreflight': 'fresh_ping_and_config_delay',
+      'activeTunnelProofRequiredAfterSwitch': true,
       'standby': standby.map((s) => <String, Object?>{
         'key': s.key,
         'speedMBps': s.medianSpeed ?? s.speed,
