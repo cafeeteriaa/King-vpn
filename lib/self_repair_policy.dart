@@ -9,7 +9,7 @@ String redactSensitiveDiagnostic(String input) {
   );
   // Cover credentials embedded in non-VPN URI schemes as well as VPN links.
   value = value.replaceAllMapped(
-    RegExp(r'([a-zA-Z][a-zA-Z0-9+.-]*://)[^/@\\s]+@'),
+    RegExp(r'([a-zA-Z][a-zA-Z0-9+.-]*://)[^/@\s]+@'),
     (match) => '${match.group(1)}[REDACTED]@',
   );
   value = value.replaceAll(
