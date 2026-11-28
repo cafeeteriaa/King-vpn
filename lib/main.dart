@@ -13054,7 +13054,7 @@ ListTile( // KINGEXTRAS row
   // standby servers that could replace the connected one (best ping first)
   List<Server> _spPool() {
     final row = connRow;
-    final l = _usable()
+    final eligible = _usable()
         .where((c) =>
             !identical(c, current) &&
             !c.personal &&
@@ -13065,7 +13065,13 @@ ListTile( // KINGEXTRAS row
             (row == null || inRowGid(c, row)))
         .toList()
       ..sort((a, b) => KingAdaptivePerformanceEngine.compare(a, b));
-    return l;
+    // The two fresh speed-qualified entries are the warm configuration reserve;
+    // all remaining eligible servers stay behind them as cold fallbacks.
+    final ready = KingHyperConnect.standbyPool(eligible, current);
+    return <Server>[
+      ...ready,
+      ...eligible.where((server) => !ready.contains(server)),
+    ];
   }
 
   // SPEEDKEEP: a lower ping must not bring a slower server. A candidate whose
