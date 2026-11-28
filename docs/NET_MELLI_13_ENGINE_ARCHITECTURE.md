@@ -196,3 +196,11 @@ states partial/deferred until the implementation and tests exist.
 - DNS resolver inventory probes use real UDP A/AAAA datagrams, but their phase must not be checkpointed complete when cancellation or the slice deadline interrupts the inventory.
 - The scanner now records a deferred DNS checkpoint on interruption and advances to domain discovery only after the UDP inventory has completed within the active generation and slice.
 - The source-guard suite asserts the completion fence and the durable incomplete checkpoint.
+
+
+## Independent UDP DNS route inventory expansion (2026-11-28)
+
+- UDP DNS inventory now probes five independently administered domestic domains and five global domains, each with separate A and AAAA queries, across the currently discovered resolver inventory.
+- Domestic and global target groups remain separately tagged in the job plan so future route-corroboration work cannot accidentally collapse them into one undifferentiated list.
+- Every query remains cancellable and uses the existing strict DNS wire-response validation. UDP DNS answers are resolver evidence only; they do not establish route classification or working VPN tunnel traffic.
+- The inventory remains bounded by the active adaptive worker count and scanner slice. A deadline or network-generation change retains the incomplete DNS checkpoint for a later slice.
