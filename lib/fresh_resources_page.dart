@@ -42,33 +42,45 @@ class _FreshResourcesPageState extends State<FreshResourcesPage> {
   Future<void> _refresh() async {
     if (!mounted) return;
     setState(() => _busy = true);
+    FreshResourceCursor? nextCursor;
     try {
       await _cursor?.close();
+      _cursor = null;
       final metadata = await FreshResourceStore.metadata();
       final path = await FreshResourceStore.storagePath;
       final bytes = await FreshResourceStore.storageBytes;
-      final cursor = await FreshResourceStore.openCursor(startAtByte: 0);
-      final firstPage = await (cursor?.nextPage() ?? Future<List<String>>.value(<String>[]));
-      if (cursor?.isDone == true) {
-        await cursor!.close();
+      nextCursor = await FreshResourceStore.openCursor(startAtByte: 0);
+      final firstPage = await (nextCursor?.nextPage() ??
+          Future<List<String>>.value(<String>[]));
+      if (nextCursor?.isDone == true) {
+        await nextCursor?.close();
+        nextCursor = null;
       }
       if (!mounted) {
-        await cursor?.close();
+        await nextCursor?.close();
         return;
       }
       setState(() {
-        _cursor = cursor?.isDone == true ? null : cursor;
+        _cursor = nextCursor;
         _links = firstPage;
         _metadata = metadata;
         _path = path;
         _storageBytes = bytes;
         _totalCount = (metadata['count'] as num?)?.toInt() ?? 0;
-        _hasNext = cursor != null && !cursor.isDone;
+        _hasNext = nextCursor != null;
         _pageNumber = 1;
         _message = '';
       });
     } catch (error) {
-      if (mounted) setState(() => _message = 'خواندن پوشه ناموفق بود: $error');
+      await nextCursor?.close();
+      if (mounted) {
+        setState(() {
+          _cursor = null;
+          _links = <String>[];
+          _hasNext = false;
+          _message = 'خواندن پوشه ناموفق بود: $error';
+        });
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -84,7 +96,10 @@ class _FreshResourcesPageState extends State<FreshResourcesPage> {
         await cursor.close();
         _cursor = null;
       }
-      if (!mounted) return;
+      if (!mounted) {
+        if (_cursor != null) await cursor.close();
+        return;
+      }
       setState(() {
         _links = page;
         _pageNumber++;
@@ -92,7 +107,14 @@ class _FreshResourcesPageState extends State<FreshResourcesPage> {
         _message = page.isEmpty ? 'صفحه دیگری برای نمایش وجود ندارد.' : '';
       });
     } catch (error) {
-      if (mounted) setState(() => _message = 'خواندن صفحه ناموفق بود: $error');
+      await cursor.close();
+      if (mounted) {
+        setState(() {
+          _cursor = null;
+          _hasNext = false;
+          _message = 'خواندن صفحه ناموفق بود: $error';
+        });
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -100,20 +122,33 @@ class _FreshResourcesPageState extends State<FreshResourcesPage> {
 
   Future<void> _copyPage() async {
     if (_links.isEmpty) return;
-    await Clipboard.setData(ClipboardData(text: _links.join('\n')));
-    if (mounted) setState(() => _message = 'کانفیگ‌های همین صفحه کپی شدند.');
+    try {
+      await Clipboard.setData(ClipboardData(text: _links.join('\n')));
+      if (mounted) setState(() => _message = 'کانفیگ‌های همین صفحه کپی شدند.');
+    } catch (error) {
+      if (mounted) setState(() => _message = 'کپی صفحه ناموفق بود: $error');
+    }
   }
 
   Future<void> _copyAll() async {
-    if (_links.isEmpty || _totalCount > FreshResourceStore.defaultPageSize) return;
-    await Clipboard.setData(ClipboardData(text: _links.join('\n')));
-    if (mounted) setState(() => _message = 'تمام منابع پوشه کپی شدند.');
+    if (_links.isEmpty ||
+        _totalCount != _links.length ||
+        _totalCount > FreshResourceStore.defaultPageSize) {
+      return;
+    }
+    try {
+      await Clipboard.setData(ClipboardData(text: _links.join('\n')));
+      if (mounted) setState(() => _message = 'تمام منابع پوشه کپی شدند.');
+    } catch (error) {
+      if (mounted) setState(() => _message = 'کپی همه منابع ناموفق بود: $error');
+    }
   }
 
   Future<void> _importText() async {
-    final incoming = _importController.text
-        .split(RegExp(r'[\r\n\s]+'))
-        .where((value) => value.trim().isNotEmpty);
+    // Lazy tokenization avoids allocating a second full list for large pastes.
+    final incoming = RegExp(r'\S+')
+        .allMatches(_importController.text)
+        .map((match) => match.group(0)!);
     try {
       final total = await FreshResourceStore.merge(incoming, source: 'manual-import');
       if (!mounted) return;
@@ -140,13 +175,17 @@ class _FreshResourcesPageState extends State<FreshResourcesPage> {
       ),
     );
     if (accepted != true || !mounted) return;
-    await _cursor?.close();
-    _cursor = null;
-    await FreshResourceStore.clear();
-    if (!mounted) return;
-    await _refresh();
-    if (!mounted) return;
-    setState(() => _message = 'پوشه منابع تازه پاک شد.');
+    try {
+      await _cursor?.close();
+      _cursor = null;
+      await FreshResourceStore.clear();
+      if (!mounted) return;
+      await _refresh();
+      if (!mounted) return;
+      setState(() => _message = 'پوشه منابع تازه پاک شد.');
+    } catch (error) {
+      if (mounted) setState(() => _message = 'پاک‌کردن پوشه ناموفق بود: $error');
+    }
   }
 
   @override
@@ -154,7 +193,8 @@ class _FreshResourcesPageState extends State<FreshResourcesPage> {
     final updated = _metadata['updatedAt']?.toString() ?? 'هنوز ثبت نشده';
     final countText = _totalCount.toString();
     final mb = (_storageBytes / (1024 * 1024)).toStringAsFixed(1);
-    final canCopyAll = _totalCount <= FreshResourceStore.defaultPageSize && _links.isNotEmpty;
+    final canCopyAll = _totalCount == _links.length &&
+        _totalCount <= FreshResourceStore.defaultPageSize && _links.isNotEmpty;
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
@@ -211,7 +251,7 @@ class _FreshResourcesPageState extends State<FreshResourcesPage> {
             if (canCopyAll)
               OutlinedButton.icon(onPressed: _busy ? null : _copyAll, icon: const Icon(Icons.copy_all), label: const Text('کپی همه منابع')),
             if (_hasNext)
-              OutlinedButton.icon(onPressed: _busy ? null : _nextPage, icon: const Icon(Icons.navigate_next), label: Text('صفحه بعدی ($_pageNumber)')),
+              OutlinedButton.icon(onPressed: _busy ? null : _nextPage, icon: const Icon(Icons.navigate_next), label: Text('صفحه بعدی (${_pageNumber + 1})')),
             OutlinedButton.icon(onPressed: _busy ? null : _clear, icon: const Icon(Icons.delete_outline), label: const Text('پاک‌کردن فقط منابع تازه')),
             if (_busy) const Padding(padding: EdgeInsets.all(12), child: Center(child: CircularProgressIndicator())),
             if (_links.isNotEmpty)
