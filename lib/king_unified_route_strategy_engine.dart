@@ -190,9 +190,14 @@ class KingUnifiedRouteStrategyEngine {
         reachable &&
         generationCurrent &&
         zeroLeakPolicyReady;
-    final sameRouteTunnelProof = route != null &&
-        evidence.preferredRoute == route &&
-        evidence.canClaimTunnelHealth;
+    final selectedRouteSummary = route == KingEvidenceRoute.global
+        ? evidence.global
+        : route == KingEvidenceRoute.domestic
+            ? evidence.domestic
+            : null;
+    final sameRouteTunnelProof = selectedRouteSummary != null &&
+        selectedRouteSummary.tunnelVerifiedSamples >=
+            KingEvidenceFusionEngine.minimumIndependentSamples;
     final reasons = <String>[];
     if (route == null) reasons.add('no_route_quorum_select_diagnostic_scan');
     if (!resourcesReady) reasons.add('shared_resource_budget_exhausted');
