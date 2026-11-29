@@ -227,11 +227,15 @@ class KingAiFileDelivery {
       caseSensitive: false,
     ).allMatches(response.body);
     for (final match in anchors) {
-      var raw = match.group(1) ?? '';
+      var raw = (match.group(1) ?? '').replaceAll('&amp;', '&');
+      var parsed = Uri.tryParse(raw);
       if (raw.startsWith('/url?')) {
-        final wrapped = Uri.parse('https://www.google.com' + raw);
-        raw = wrapped.queryParameters['q'] ??
-            wrapped.queryParameters['url'] ?? '';
+        parsed = Uri.tryParse('https://www.google.com' + raw);
+      }
+      if (parsed != null && parsed.host == 'www.google.com' &&
+          parsed.path == '/url') {
+        raw = parsed.queryParameters['q'] ??
+            parsed.queryParameters['url'] ?? '';
       }
       final uri = Uri.tryParse(raw);
       if (uri == null ||
