@@ -11,6 +11,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
 import 'king_ai_media_format_registry.dart';
+import 'king_ai_office_document_reader.dart';
 import 'king_ai_pdf_reader.dart';
 import 'king_ai_text_document_reader.dart';
 
@@ -534,6 +535,45 @@ class KingAiFileVault {
       maxBytes: maxBytes,
       maxCharacters: maxCharacters,
       maxDecodedStreamBytes: maxDecodedStreamBytes,
+    );
+  }
+
+  /// Reads Office, OpenDocument and EPUB text through the bounded local
+  /// package reader. The archive is streamed entry-by-entry, active content is
+  /// inert, and the managed source file is never rewritten.
+  ///
+  /// The operation runs in a worker isolate so ZIP decompression and XML text
+  /// extraction do not block the UI isolate.
+  Future<KingAiOfficeDocument> readOfficeDocumentFile(
+    KingAiManagedFile file, {
+    int maxInputBytes = KingAiOfficeDocumentReader.defaultMaxInputBytes,
+    int maxEntries = KingAiOfficeDocumentReader.defaultMaxEntries,
+    int maxEntryBytes = KingAiOfficeDocumentReader.defaultMaxEntryBytes,
+    int maxTotalDecodedBytes =
+        KingAiOfficeDocumentReader.defaultMaxTotalDecodedBytes,
+    int maxCharacters = KingAiOfficeDocumentReader.defaultMaxCharacters,
+  }) async {
+    if (file.kind != KingAiFileKind.document) {
+      throw StateError(
+        'The selected managed file is not classified as a document.',
+      );
+    }
+    if (!KingAiOfficeDocumentReader.supportsName(file.name)) {
+      throw StateError(
+        'No Office/OpenDocument/EPUB reader is registered for ${file.name}.',
+      );
+    }
+
+    final sourcePath = file.path;
+    return Isolate.run(
+      () => KingAiOfficeDocumentReader.readFile(
+        File(sourcePath),
+        maxInputBytes: maxInputBytes,
+        maxEntries: maxEntries,
+        maxEntryBytes: maxEntryBytes,
+        maxTotalDecodedBytes: maxTotalDecodedBytes,
+        maxCharacters: maxCharacters,
+      ),
     );
   }
 
