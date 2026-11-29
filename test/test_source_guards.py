@@ -2007,7 +2007,8 @@ class KingVpnSourceGuardTests(unittest.TestCase):
                          'anthropic.com', 'deepseek.com', 'کلید Gemini'):
             self.assertNotIn(obsolete, source)
         self.assertIn('هوش داخلی King AI', source)
-        self.assertIn('مدل نصب‌شده روی دستگاه', source)
+        self.assertIn('گفت‌وگوی مدل‌محور', source)
+        self.assertIn('وجود مدل محلیِ بسته‌بندی‌شده تضمین نمی‌شود', source)
         self.assertIn('کلید API، اشتراک پولی یا سرویس هوش مصنوعی بیرونی لازم نیست', source)
         self.assertIn('سرورهای دارای دسترسی وب', source)
 
@@ -4010,6 +4011,22 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         vault_tests = (ROOT / 'test' / 'king_ai_file_vault_office_reader_test.dart').read_text(encoding='utf-8')
         self.assertIn('readOfficeDocumentFile(managed)', vault_tests)
         self.assertIn('backup.zip', vault_tests)
+
+
+    def test_file_center_routes_pdf_and_office_documents_to_local_readers(self):
+        page = (ROOT / 'lib' / 'king_ai_file_center_page.dart').read_text(encoding='utf-8')
+        self.assertIn("import 'king_ai_office_document_reader.dart';", page)
+        self.assertIn('KingAiFileVault.instance.readPdfFile(file)', page)
+        self.assertIn('KingAiFileVault.instance.readOfficeDocumentFile(file)', page)
+        self.assertIn('KingAiOfficeDocumentReader.supportsName(f.name)', page)
+        self.assertIn("label:const Text('خواندن سند')", page)
+        # Existing text, archive, cloud-analysis, export and delete actions stay present.
+        self.assertIn("label:const Text('خواندن')", page)
+        self.assertIn("label:const Text('بررسی / استخراج')", page)
+        self.assertIn('_analyzeDeepSeek(f)', page)
+        self.assertIn('_analyzeGemini(f)', page)
+        self.assertIn("label:const Text('دریافت / اشتراک')", page)
+        self.assertIn("label:const Text('حذف')", page)
 
 if __name__ == '__main__':
     unittest.main()
