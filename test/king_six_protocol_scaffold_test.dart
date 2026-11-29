@@ -5,8 +5,8 @@ import '../lib/king_six_protocol_scaffold.dart';
 class _FakeDriver implements KingProtocolNativeDriver {
   _FakeDriver({this.startResult = true, this.trafficResult = true});
   final bool startResult, trafficResult;
-  int starts = 0, verifications = 0, stops = 0;
-  @override Future<bool> start(String configuration) async { starts++; return startResult; }
+  int starts = 0, verifications = 0, stops = 0;\n  String? lastConfiguration;
+  @override Future<bool> start(String configuration) async { starts++; lastConfiguration = configuration; return startResult; }
   @override Future<bool> verifyTunnelTraffic() async { verifications++; return trafficResult; }
   @override Future<void> stop() async { stops++; }
 }
@@ -86,6 +86,14 @@ void main() {
     expect(result.started, isFalse);
     expect(result.trafficVerified, isFalse);
     expect(result.state, KingProtocolRuntimeState.unavailable);
+  });
+  test('runtime driver receives normalized sing-box payload for Hysteria2', () async {
+    final driver = _FakeDriver();
+    final adapter = KingSixProtocolRuntimeAdapter(protocol: KingSixProtocol.hysteria2,
+      configuration: 'hy2://token@example.org:443?sni=edge.example.org', driver: driver);
+    expect((await adapter.connect()).trafficVerified, isTrue);
+    final nativeConfig = jsonDecode(driver.lastConfiguration!) as Map<String, dynamic>;
+    expect((nativeConfig['outbounds'] as List).single['type'], 'hysteria2');
   });
   test('adapter requires actual tunnel traffic evidence after native start', () async {
     final driver = _FakeDriver(trafficResult: false);
