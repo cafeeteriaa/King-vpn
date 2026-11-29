@@ -66,11 +66,11 @@ class FreshResourceStore {
         authorityEnd < 0 ? remainder.length : authorityEnd;
     final authority = remainder.substring(0, authorityLength);
     final at = authority.lastIndexOf('@');
-    if (at < 0) return scheme + '://' + remainder;
+    if (at < 0) return '$scheme://$remainder';
     final userInfo = authority.substring(0, at + 1);
     final hostPort = authority.substring(at + 1);
     if (hostPort.isEmpty) {
-      return scheme + '://' + authority + remainder.substring(authorityLength);
+      return '$scheme://$authority${remainder.substring(authorityLength)}';
     }
     var normalizedHostPort = hostPort;
     if (hostPort.startsWith('[')) {
@@ -89,8 +89,7 @@ class FreshResourceStore {
       normalizedHostPort = host.toLowerCase() + suffix;
     }
     final normalizedAuthority = userInfo + normalizedHostPort;
-    return scheme + '://' + normalizedAuthority +
-        remainder.substring(authorityLength);
+    return '$scheme://$normalizedAuthority${remainder.substring(authorityLength)}';
   }
 
   static List<String> normalizeLinks(Iterable<String> values) {
