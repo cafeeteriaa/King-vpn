@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'king_wireguard_profile.dart';
 
 /// The six protocol families selected for the KING VPN shared runtime.
 /// This catalog is structural; it does not claim six native cores are integrated.
@@ -219,8 +220,12 @@ class KingSixProtocolConfigNormalizer {
           runtimeFamily: spec.runtimeFamily, kind: 'singbox_full_config', payload: value);
       case KingSixProtocol.wireGuard:
       case KingSixProtocol.amneziaWg:
+        final profile = KingWireGuardProfile.parse(
+          value, amnezia: protocol == KingSixProtocol.amneziaWg);
+        if (profile == null) return null;
         return KingNormalizedProtocolConfig(protocol: protocol,
-          runtimeFamily: spec.runtimeFamily, kind: 'wireguard_userspace_profile', payload: value);
+          runtimeFamily: spec.runtimeFamily, kind: 'amneziawg_go_profile_bundle',
+          payload: jsonEncode(profile.toNativeBundle()));
       case KingSixProtocol.hysteria2:
         final uri = Uri.parse(value);
         final query = uri.queryParameters;
