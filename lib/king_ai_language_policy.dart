@@ -8,7 +8,7 @@ enum KingAiSourceLanguage {
 class KingAiLanguagePolicy {
   static const Set<String> _roots = {
     'lib', 'test', 'tools', 'scripts', 'android', 'android_src',
-    'jni', 'native', 'rust', 'cpp', 'go', 'src', '.github',
+    'jni', 'native', 'rust', 'cpp', 'go', 'src', '.github', 'docs',
   };
 
   static const Set<String> _rootFiles = {
@@ -17,7 +17,7 @@ class KingAiLanguagePolicy {
     'build.gradle', 'build.gradle.kts', 'gradle.properties',
     'prepare_android.py', 'pyproject.toml', 'makefile', 'go.mod', 'go.sum',
     'go.work', 'go.work.sum', 'package.json', 'package-lock.json',
-    'tsconfig.json', 'requirements.txt', 'yarn.lock', 'pnpm-lock.yaml',
+    'tsconfig.json', 'requirements.txt', 'yarn.lock', 'pnpm-lock.yaml', 'readme.txt',
   };
 
   static KingAiSourceLanguage languageForPath(String path) {
@@ -197,9 +197,11 @@ class KingAiLanguagePolicy {
       case KingAiSourceLanguage.toml:
       case KingAiSourceLanguage.json:
       case KingAiSourceLanguage.markdown:
+        return 'Markdown documentation: preserve links, code fences, headings and referenced paths; check rendered structure.';
       case KingAiSourceLanguage.plainText:
+        return 'Plain text/log: preserve encoding and line endings; inspect timestamps and redact credentials before sharing.';
       case KingAiSourceLanguage.properties:
-        return 'Structured/configuration file: validate schema and consumers; do not infer correctness from syntax alone.';
+        return 'Properties/configuration file: validate schema and consumers; do not infer correctness from syntax alone.';
       case KingAiSourceLanguage.unknown:
         return 'Unknown language: do not modify until the required language and validator are identified.';
     }
