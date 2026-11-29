@@ -214,3 +214,7 @@ GitHub Actions run 46203127526 passed on commit `afecd5a67bea47caf22c0326855a82c
 The Android route policy and resource behavior have not been independently tested on a physical device here.
 No claim of CI success, zero packet leaks, multi-tunnel warm standby, or
 production verification is made.
+
+## Capability runtime execution contract
+
+The catalog is descriptive, not proof of implementation. Runtime handlers must be explicitly registered against an existing capability ID and execute through `KingUniversalEngine.executeCapability`, which uses the engine's shared single-flight scheduler and generation scopes. Unknown IDs and `research_only` entries fail closed; an `adapter_required` entry remains unavailable until its real adapter registers. Runtime snapshots distinguish catalog readiness, registered handlers and active flights. A handler must check its supplied generation before committing asynchronous results. This contract does not automatically make every catalog entry operational.

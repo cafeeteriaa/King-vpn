@@ -233,6 +233,10 @@ class KingCapabilityRegistry {
   }
 }
 
+/// Runtime implementation contract for a registered capability.
+/// The handler is invoked only by KingUniversalEngine's shared flight scheduler.
+typedef KingCapabilityHandler = Future<Object?> Function(int generation);
+
 /// Protocol connection operations are adapters; lifecycle and failover stay
 /// owned by KingUniversalEngine.
 class KingEngineConnectResult {
@@ -355,6 +359,7 @@ class KingUniversalEngine {
         'pilotRouteEvidence': latestPilotRouteEvidence?.toMap(),
         'pilotRouteStrategy': latestPilotRoutePlan?.toMap(),
         'capabilityRegistry': KingCapabilityRegistry.snapshot(),
+        'capabilityRuntime': capabilityRuntimeSnapshot(),
         'protocolAdapters': KingProtocolAdapterCatalog.snapshot(),
         'capabilityRunScopes': Map<String, int>.unmodifiable(_capabilityGenerations),
         'activeCapabilityFlights': Map<String, int>.unmodifiable(_capabilityFlightTokens),
@@ -378,6 +383,8 @@ class KingUniversalEngine {
   static int _generation = 0;
   static int? _activeGeneration;
   static const String netMelliScanScope = 'net_melli_scan';
+  static final Map<String, KingCapabilityHandler> _capabilityHandlers =
+      <String, KingCapabilityHandler>{};
   static final Map<String, int> _capabilityGenerations = <String, int>{};
   static final Map<String, Future<Object?>> _capabilityFlights = <String, Future<Object?>>{};
   static final Map<String, int> _capabilityFlightTokens = <String, int>{};
@@ -436,6 +443,108 @@ class KingUniversalEngine {
     for (final scope in _capabilityGenerations.keys.toList(growable: false)) {
       _capabilityGenerations[scope] = (_capabilityGenerations[scope] ?? 0) + 1;
     }
+  }
+
+  /// Registers a real implementation behind a declared capability ID.
+  /// Research-only catalog entries cannot be promoted into runtime by registration.
+  static void registerCapabilityHandler(
+    String capabilityId,
+    KingCapabilityHandler handler,
+  ) {
+    final id = capabilityId.trim();
+    final spec = KingCapabilityRegistry.find(id);
+    if (spec == null) {
+      throw ArgumentError.value(capabilityId, 'capabilityId', 'Unknown capability.');
+    }
+    if (spec.readiness == 'research_only') {
+      throw StateError('Research-only capability "$id" is not runtime-registrable.');
+    }
+    if (_capabilityHandlers.containsKey(id)) {
+      throw StateError('Capability "$id" already has a runtime handler.');
+    }
+    _capabilityHandlers[id] = handler;
+  }
+
+  /// Removes an implementation only after its work has left the shared scheduler.
+  static bool unregisterCapabilityHandler(String capabilityId) {
+    final id = capabilityId.trim();
+    if (hasCapabilityFlight('capability:$id')) return false;
+    return _capabilityHandlers.remove(id) != null;
+  }
+
+  /// Executes registered functionality through the single engine scheduler.
+  /// Same-scope callers join one flight; different scopes serialize by capability.
+  static Future<T> executeCapability<T>({
+    required String capabilityId,
+    required String scope,
+  }) {
+    final id = capabilityId.trim();
+    final scopeKey = scope.trim();
+    if (scopeKey.isEmpty) {
+      throw ArgumentError.value(scope, 'scope', 'Scope must not be empty.');
+    }
+    final spec = KingCapabilityRegistry.find(id);
+    if (spec == null) {
+      throw ArgumentError.value(capabilityId, 'capabilityId', 'Unknown capability.');
+    }
+    if (spec.readiness == 'research_only') {
+      throw StateError('Research-only capability "$id" cannot execute.');
+    }
+    final handler = _capabilityHandlers[id];
+    if (handler == null) {
+      throw StateError('Capability "$id" has no registered runtime implementation.');
+    }
+    return runCapabilityFlight<T>(
+      key: 'capability:$id',
+      scope: 'capability:$id:$scopeKey',
+      run: (generation) async => await handler(generation) as T,
+    );
+  }
+
+  /// Invalidates a scope. Handlers must check their generation before committing.
+  static void cancelCapabilityExecution({
+    required String capabilityId,
+    required String scope,
+  }) {
+    final id = capabilityId.trim();
+    final scopeKey = scope.trim();
+    if (id.isEmpty || scopeKey.isEmpty) return;
+    cancelCapabilityRun('capability:$id:$scopeKey');
+  }
+
+  static Map<String, Object?> capabilityRuntimeStatus(String capabilityId) {
+    final id = capabilityId.trim();
+    final spec = KingCapabilityRegistry.find(id);
+    if (spec == null) {
+      throw ArgumentError.value(capabilityId, 'capabilityId', 'Unknown capability.');
+    }
+    return <String, Object?>{
+      'id': id,
+      'readiness': spec.readiness,
+      'registered': _capabilityHandlers.containsKey(id),
+      'inFlight': hasCapabilityFlight('capability:$id'),
+    };
+  }
+
+  static Map<String, Object?> capabilityRuntimeSnapshot() {
+    final readiness = <String, int>{
+      'foundation': 0,
+      'adapter_required': 0,
+      'research_only': 0,
+    };
+    var registered = 0;
+    var active = 0;
+    for (final spec in KingCapabilityRegistry.specs) {
+      readiness[spec.readiness] = (readiness[spec.readiness] ?? 0) + 1;
+      if (_capabilityHandlers.containsKey(spec.id)) registered++;
+      if (hasCapabilityFlight('capability:${spec.id}')) active++;
+    }
+    return <String, Object?>{
+      'registeredHandlers': registered,
+      'activeFlights': active,
+      'catalogReadiness': Map<String, int>.unmodifiable(readiness),
+      'lifecycleOwner': id,
+    };
   }
 
   static bool hasCapabilityFlight(String key) => _capabilityFlights.containsKey(key.trim());

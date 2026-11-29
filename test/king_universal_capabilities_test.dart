@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:king_vpn/main.dart';
 
@@ -66,6 +68,114 @@ void main() {
     ]));
     expect(KingUniversalEngine.hyperConnectKind, 'shared_capability');
     expect(KingUniversalEngine.snapshot()['engineCount'], 1);
+  });
+
+  group('KING Universal Engine capability runtime', () {
+    tearDown(() {
+      KingUniversalEngine.cancelCapabilityExecution(
+        capabilityId: 'connection_orchestrator',
+        scope: 'runtime-test',
+      );
+      KingUniversalEngine.unregisterCapabilityHandler('connection_orchestrator');
+      KingUniversalEngine.unregisterCapabilityHandler('global_speed_scanner');
+    });
+
+    test('executes a registered capability through one shared flight', () async {
+      final gate = Completer<Object?>();
+      var invocations = 0;
+      KingUniversalEngine.registerCapabilityHandler(
+        'connection_orchestrator',
+        (generation) {
+          invocations++;
+          expect(
+            KingUniversalEngine.isCapabilityRunCurrent(
+              'capability:connection_orchestrator:runtime-test',
+              generation,
+            ),
+            isTrue,
+          );
+          return gate.future;
+        },
+      );
+      final first = KingUniversalEngine.executeCapability<Object?>(
+        capabilityId: 'connection_orchestrator',
+        scope: 'runtime-test',
+      );
+      final second = KingUniversalEngine.executeCapability<Object?>(
+        capabilityId: 'connection_orchestrator',
+        scope: 'runtime-test',
+      );
+      expect(invocations, 1);
+      expect(
+        KingUniversalEngine.capabilityRuntimeStatus('connection_orchestrator')['inFlight'],
+        isTrue,
+      );
+      gate.complete('shared-result');
+      expect(await first, 'shared-result');
+      expect(await second, 'shared-result');
+      expect(invocations, 1);
+      expect(
+        KingUniversalEngine.capabilityRuntimeStatus('connection_orchestrator')['inFlight'],
+        isFalse,
+      );
+    });
+
+    test('catalog presence is not mistaken for an executable implementation', () {
+      expect(
+        KingUniversalEngine.capabilityRuntimeStatus('global_speed_scanner')['registered'],
+        isFalse,
+      );
+      expect(
+        () => KingUniversalEngine.executeCapability<Object?>(
+          capabilityId: 'global_speed_scanner',
+          scope: 'runtime-test',
+        ),
+        throwsStateError,
+      );
+    });
+
+    test('rejects unknown and research-only capability registrations', () {
+      expect(
+        () => KingUniversalEngine.registerCapabilityHandler(
+          'not_a_real_capability',
+          (_) async => null,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => KingUniversalEngine.registerCapabilityHandler(
+          'network_environment_simulator',
+          (_) async => null,
+        ),
+        throwsStateError,
+      );
+      expect(
+        KingUniversalEngine.capabilityRuntimeSnapshot()['lifecycleOwner'],
+        'king_universal',
+      );
+    });
+
+    test('prevents unregistering a handler while its shared flight is active', () async {
+      final gate = Completer<Object?>();
+      KingUniversalEngine.registerCapabilityHandler(
+        'global_speed_scanner',
+        (_) => gate.future,
+      );
+      final running = KingUniversalEngine.executeCapability<Object?>(
+        capabilityId: 'global_speed_scanner',
+        scope: 'runtime-test',
+      );
+      expect(
+        KingUniversalEngine.unregisterCapabilityHandler('global_speed_scanner'),
+        isFalse,
+      );
+      gate.complete('complete');
+      expect(await running, 'complete');
+      expect(
+        KingUniversalEngine.unregisterCapabilityHandler('global_speed_scanner'),
+        isTrue,
+      );
+    });
   });
 
   group('KING Adaptive Performance capability', () {
