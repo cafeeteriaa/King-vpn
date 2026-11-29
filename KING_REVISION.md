@@ -1,7 +1,7 @@
 # KING VPN Revision Ledger
 
-Current revision: 70
-Next revision: 71
+Current revision: 71
+Next revision: 72
 Repository: cafeeteriaa/King-vpn
 Revision branch: feat/king-ai-multistage-engineering-20261127
 Parent revision branch: fix/personal-prep-cancellation-20261127
@@ -222,3 +222,13 @@ Increment the revision number by exactly one for each substantial edit set. Reco
 - No VPN modes, scan inventories, routes, or Smart Pilot behavior were removed or narrowed.
 - Three source review passes: (1) type-contract and switch exhaustiveness; (2) timeout/fallback and user-pinned mode preservation; (3) source-guard placement and exact-head CI sequencing.
 - Dart tests, analysis, ARM64 build, and device verification remain pending for the final commit.
+
+
+### 71 — Restore the dynamic public-feed discovery module
+- CI exposed syntax corruption in `lib/king_dynamic_source_discovery.dart`: incomplete regular-expression literals, displaced method fragments and duplicate method bodies had accumulated across prior commits.
+- Rebuilt the module from the last structurally complete implementation and reapplied the subsequent intended capabilities: paginated GitHub repository discovery, rotating protocol-family queries, retry backoff, hidden/traversal path rejection, safe slash-separated branch refs, extensionless feed recognition, nested branch URL construction, canonical HTTPS raw-content validation and control-character rejection.
+- Retained the existing two-minute work budget, four-worker concurrency, 8 MiB tree-response guard, 1.5 MB feed-file guard, persistent page/query cursor, cache merge and cancellation checks.
+- Added no new feed-count ceiling and did not remove protocol families or the real-core verification requirement downstream.
+- Existing `test/king_dynamic_source_discovery_test.dart` covers extensionless feeds, hidden/traversal paths, slash-separated refs, canonical HTTPS URLs, query rejection and nonstandard ports.
+- Three source review passes: (1) reconstruct API and cache flow from the last structurally complete revision; (2) verify security/path/ref/URL rules and preserve discovery capabilities; (3) compare the reconstructed implementation with existing regression tests and ensure duplicate declarations are absent.
+- Exact-head Flutter tests, Dart analysis, ARM64 build and device validation are pending. No success is claimed.
