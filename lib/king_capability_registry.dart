@@ -43,7 +43,8 @@ class KingCapabilityEvidence {
   final DateTime observedAt;
   final String notes;
 
-  bool get isTraceable => reference.trim().isNotEmpty;
+  /// A non-empty locator only; callers must verify the referenced artifact.
+  bool get hasReference => reference.trim().isNotEmpty;
 }
 
 class KingCapabilityDescriptor {
@@ -51,13 +52,15 @@ class KingCapabilityDescriptor {
     required this.id,
     required this.title,
     required this.state,
-    this.dependencies = const <String>{},
-    this.platforms = const <KingPlatform>{KingPlatform.android},
+    Set<String> dependencies = const <String>{},
+    Set<KingPlatform> platforms = const <KingPlatform>{KingPlatform.android},
     this.requiresServer = false,
     this.securityCritical = false,
     this.description = '',
     List<KingCapabilityEvidence> evidence = const [],
-  }) : evidence = List<KingCapabilityEvidence>.unmodifiable(evidence) {
+  })  : dependencies = Set<String>.unmodifiable(dependencies),
+        platforms = Set<KingPlatform>.unmodifiable(platforms),
+        evidence = List<KingCapabilityEvidence>.unmodifiable(evidence) {
     if (id.trim().isEmpty) {
       throw ArgumentError.value(id, 'id', 'must not be empty');
     }
@@ -74,13 +77,13 @@ class KingCapabilityDescriptor {
   final bool requiresServer;
   final bool securityCritical;
   final List<KingCapabilityEvidence> evidence;
-  KingCapabilityState state;
+  final KingCapabilityState state;
 
   bool get hasTraceableEvidence =>
-      evidence.isNotEmpty && evidence.every((item) => item.isTraceable);
+      evidence.isNotEmpty && evidence.every((item) => item.hasReference);
 
   bool hasEvidence(KingEvidenceKind kind) =>
-      evidence.any((item) => item.kind == kind && item.isTraceable);
+      evidence.any((item) => item.kind == kind && item.hasReference);
 
   KingCapabilityDescriptor copyWith({
     KingCapabilityState? state,
@@ -211,8 +214,8 @@ class KingCapabilityRegistry {
       final prerequisite = _entries[dependency];
       if (prerequisite == null ||
           prerequisite.state.index <
-              KingCapabilityState.integrated.index) {
-        reasons.add('Prerequisite is not integrated: $dependency');
+              KingCapabilityState.runtimeReady.index) {
+        reasons.add('Prerequisite is not runtime-ready: $dependency');
       }
     }
     if (item.state == KingCapabilityState.unavailable) {
@@ -237,7 +240,7 @@ class KingCapabilityRegistry {
     if (current == null) {
       throw StateError('Unknown capability: $id');
     }
-    if (!evidence.isTraceable) {
+    if (!evidence.hasReference) {
       throw ArgumentError('Evidence must include a traceable reference');
     }
     _entries[id] = current.copyWith(
@@ -256,8 +259,20 @@ class KingCapabilityRegistry {
 
     final evidence = current.evidence;
     bool has(KingEvidenceKind kind) =>
-        evidence.any((item) => item.kind == kind && item.isTraceable);
+        evidence.any((item) => item.kind == kind && item.hasReference);
 
+    if (target.index >= KingCapabilityState.runtimeReady.index) {
+      for (final dependency in current.dependencies) {
+        final prerequisite = _entries[dependency];
+        if (prerequisite == null ||
+            prerequisite.state.index <
+                KingCapabilityState.runtimeReady.index) {
+          throw StateError(
+            'Prerequisite must be runtime-ready before promoting $id: $dependency',
+          );
+        }
+      }
+    }
     if (target.index >= KingCapabilityState.runtimeReady.index &&
         !(has(KingEvidenceKind.sourceAudit) &&
             has(KingEvidenceKind.integrationTest))) {
