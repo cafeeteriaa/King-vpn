@@ -1,0 +1,70 @@
+import 'dart:convert';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:http/http.dart' as http;
+enum KingAiProviderAuth { bearer, anthropic, gemini }
+class KingAiOnlineProvider {
+ const KingAiOnlineProvider({required this.id,required this.name,required this.summary,required this.apiBase,required this.modelsPath,required this.docsUrl,required this.webUrl,required this.auth,required this.capabilities});
+ final String id,name,summary,apiBase,modelsPath,docsUrl,webUrl;
+ final KingAiProviderAuth auth;
+ final List<String> capabilities;
+ Uri get modelsUri=>Uri.parse('$apiBase$modelsPath');
+}
+const kingAiOnlineProviders=<KingAiOnlineProvider>[
+ KingAiOnlineProvider(id:'openai',name:'OpenAI',summary:'GPT و مدل‌های چندرسانه‌ای',apiBase:'https://api.openai.com',modelsPath:'/v1/models',docsUrl:'https://platform.openai.com/docs/api-reference/models/list',webUrl:'https://chatgpt.com',auth:KingAiProviderAuth.bearer,capabilities:['متن','کدنویسی','تصویر و صدا؛ بسته به مدل/API']),
+ KingAiOnlineProvider(id:'anthropic',name:'Claude (Anthropic)',summary:'Claude برای تحلیل و کدنویسی',apiBase:'https://api.anthropic.com',modelsPath:'/v1/models',docsUrl:'https://docs.anthropic.com/en/api/models-list',webUrl:'https://claude.ai',auth:KingAiProviderAuth.anthropic,capabilities:['متن','کدنویسی','تصویر و سند؛ بسته به مدل/API']),
+ KingAiOnlineProvider(id:'gemini',name:'Google Gemini',summary:'مدل‌های Gemini و قابلیت‌های چندرسانه‌ای',apiBase:'https://generativelanguage.googleapis.com',modelsPath:'/v1beta/models',docsUrl:'https://ai.google.dev/api/models',webUrl:'https://gemini.google.com',auth:KingAiProviderAuth.gemini,capabilities:['متن','کدنویسی','تصویر، صدا و ویدئو؛ بسته به مدل/API']),
+ KingAiOnlineProvider(id:'deepseek',name:'DeepSeek',summary:'مدل‌های استدلال و کدنویسی',apiBase:'https://api.deepseek.com',modelsPath:'/models',docsUrl:'https://api-docs.deepseek.com/api/list-models',webUrl:'https://chat.deepseek.com',auth:KingAiProviderAuth.bearer,capabilities:['متن','استدلال','کدنویسی']),
+ KingAiOnlineProvider(id:'xai',name:'Grok (xAI)',summary:'مدل‌های Grok',apiBase:'https://api.x.ai',modelsPath:'/v1/models',docsUrl:'https://docs.x.ai/docs/api-reference',webUrl:'https://grok.com',auth:KingAiProviderAuth.bearer,capabilities:['متن','کدنویسی','چندرسانه‌ای؛ بسته به مدل/API']),
+ KingAiOnlineProvider(id:'moonshot',name:'Kimi (Moonshot AI)',summary:'مدل‌های Kimi',apiBase:'https://api.moonshot.ai',modelsPath:'/v1/models',docsUrl:'https://platform.kimi.ai/docs/api/models',webUrl:'https://www.kimi.com',auth:KingAiProviderAuth.bearer,capabilities:['متن','کدنویسی','فایل و تصویر؛ بسته به مدل/API']),
+ KingAiOnlineProvider(id:'groq',name:'Groq',summary:'Inference سریع برای مدل‌های پشتیبانی‌شده',apiBase:'https://api.groq.com',modelsPath:'/openai/v1/models',docsUrl:'https://console.groq.com/docs/api-reference#models-list',webUrl:'https://groq.com',auth:KingAiProviderAuth.bearer,capabilities:['متن','کدنویسی','صدا؛ بسته به مدل/API']),
+ KingAiOnlineProvider(id:'openrouter',name:'OpenRouter',summary:'دسترسی به مدل‌های متعدد از یک API',apiBase:'https://openrouter.ai',modelsPath:'/api/v1/models',docsUrl:'https://openrouter.ai/docs/api-reference/list-available-models',webUrl:'https://openrouter.ai',auth:KingAiProviderAuth.bearer,capabilities:['متن','کدنویسی','تصویر/صدا؛ بسته به مدل و مسیر']),
+];
+class KingAiProviderProbe {
+ const KingAiProviderProbe({required this.ok,required this.statusCode,required this.modelIds,required this.message});
+ final bool ok; final int? statusCode; final List<String> modelIds; final String message;
+}
+class KingAiOnlineProviderService {
+ KingAiOnlineProviderService._();
+ static final instance=KingAiOnlineProviderService._();
+ static const _storage=FlutterSecureStorage(aOptions:AndroidOptions(encryptedSharedPreferences:true));
+ static const _prefix='king_ai_provider_key_v1_';
+ final http.Client _client=http.Client();
+ static KingAiOnlineProvider? provider(String id){for(final p in kingAiOnlineProviders){if(p.id==id)return p;}return null;}
+ Future<bool> hasKey(String id) async=>(await _storage.read(key:'$_prefix$id'))?.isNotEmpty==true;
+ Future<void> saveKey(String id,String value) async {
+  if(provider(id)==null)throw ArgumentError.value(id,'providerId');
+  final key=value.trim();
+  if(key.length<8||key.length>4096||key.contains(RegExp(r'[\r\n]')))throw const FormatException('کلید API معتبر به نظر نمی‌رسد.');
+  await _storage.write(key:'$_prefix$id',value:key);
+ }
+ Future<void> deleteKey(String id) async {if(provider(id)==null)throw ArgumentError.value(id,'providerId');await _storage.delete(key:'$_prefix$id');}
+ Future<KingAiProviderProbe> testConnection(String id) async {
+  final p=provider(id);if(p==null)throw ArgumentError.value(id,'providerId');
+  final key=await _storage.read(key:'$_prefix$id');
+  if(key==null||key.isEmpty)return const KingAiProviderProbe(ok:false,statusCode:null,modelIds:[],message:'ابتدا کلید API را ذخیره کنید.');
+  final headers=<String,String>{'Accept':'application/json'};
+  switch(p.auth){
+   case KingAiProviderAuth.bearer: headers['Authorization']='Bearer $key'; break;
+   case KingAiProviderAuth.anthropic: headers['x-api-key']=key;headers['anthropic-version']='2023-06-01';break;
+   case KingAiProviderAuth.gemini: headers['x-goog-api-key']=key;break;
+  }
+  try{
+   final r=await _client.get(p.modelsUri,headers:headers).timeout(const Duration(seconds:25));
+   if(r.statusCode<200||r.statusCode>=300){
+    final message=switch(r.statusCode){401||403=>'کلید یا مجوز حساب پذیرفته نشد (HTTP '+r.statusCode.toString()+').',429=>'سهمیه یا محدودیت درخواست فعال است (HTTP 429).',_=>'سرویس پاسخ خطا داد (HTTP '+r.statusCode.toString()+').'};
+    return KingAiProviderProbe(ok:false,statusCode:r.statusCode,modelIds:[],message:message);
+   }
+   final ids=_extractModelIds(jsonDecode(r.body));
+   return KingAiProviderProbe(ok:true,statusCode:r.statusCode,modelIds:ids.take(30).toList(growable:false),message:ids.isEmpty?'احراز هویت موفق بود؛ فهرست مدل در پاسخ پیدا نشد.':'اتصال موفق؛ '+ids.length.toString()+' مدل در پاسخ شناسایی شد.');
+  } on FormatException {return const KingAiProviderProbe(ok:false,statusCode:null,modelIds:[],message:'پاسخ سرویس JSON معتبر نبود.');}
+    on Exception {return const KingAiProviderProbe(ok:false,statusCode:null,modelIds:[],message:'اتصال برقرار نشد؛ اینترنت، آدرس سرویس یا دسترسی شبکه را بررسی کنید.');}
+ }
+ List<String> _extractModelIds(dynamic data){
+  if(data is! Map)return const [];
+  final raw=data['data']??data['models'];if(raw is! List)return const [];
+  final ids=<String>[];
+  for(final item in raw){if(item is Map){final id=item['id']??item['name'];if(id is String&&id.isNotEmpty)ids.add(id.startsWith('models/')?id.substring(7):id);}}
+  return ids.toSet().toList(growable:false);
+ }
+ void close()=>_client.close();
+}

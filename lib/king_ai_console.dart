@@ -6,6 +6,7 @@ import 'king_ai_background.dart';
 import 'king_ai_owner_auth.dart';
 import 'king_voice_output.dart';
 import 'king_ai_file_center_page.dart';
+import 'king_ai_online_providers_page.dart';
 
 /// In-app control surface for the local coding model and guarded GitHub PR workflow.
 class KingAiConsolePage extends StatefulWidget {
@@ -473,6 +474,18 @@ class _KingAiConsolePageState extends State<KingAiConsolePage> {
         body: ListView(
           padding: const EdgeInsets.all(16),
           children: [
+            Card(
+              child: ListTile(
+                leading: const Icon(Icons.public),
+                title: const Text('اتصال هوش‌های مصنوعی اینترنتی'),
+                subtitle: const Text('OpenAI، Claude، Gemini، DeepSeek، Grok، Kimi و سرویس‌های دیگر'),
+                trailing: const Icon(Icons.chevron_left),
+                onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
+                  builder: (_) => const KingAiOnlineProvidersPage(),
+                )),
+              ),
+            ),
+            const SizedBox(height: 10),
             Card(
               child: ListTile(
                 leading: const Icon(Icons.folder_copy_outlined),
