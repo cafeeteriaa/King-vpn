@@ -9,6 +9,7 @@ import 'package:mime/mime.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
+import 'king_ai_media_format_registry.dart';
 
 enum KingAiFileKind { image, audio, video, document, archive, code, text, binary }
 
@@ -72,6 +73,10 @@ class KingAiFileVault {
   }
 
   static KingAiFileKind classify(String name,String mimeType) {
+    final mediaCategory = KingAiMediaFormatRegistry.categoryForName(name);
+    if (mediaCategory == 'image') return KingAiFileKind.image;
+    if (mediaCategory == 'audio') return KingAiFileKind.audio;
+    if (mediaCategory == 'video') return KingAiFileKind.video;
     final m=mimeType.toLowerCase(),e=p.extension(name).toLowerCase();
     if(m.startsWith('image/') || const {'.heic','.heif','.avif','.psd','.xcf','.raw','.cr2','.nef','.arw','.dng'}.contains(e)) return KingAiFileKind.image;
     if(m.startsWith('audio/') || const {'.mp3','.wav','.flac','.aac','.ogg','.m4a','.opus','.mid','.midi','.aiff','.wma'}.contains(e)) return KingAiFileKind.audio;
