@@ -253,6 +253,7 @@ S1 = 12
 S2 = 12
 S3 = 12
 S4 = 12
+I1 = <b 0xd100000001>
 HeaderProtectionKey = \${base64Encode(List<int>.filled(32, 0xab))}
 [Peer]
 PublicKey = $publicKey
