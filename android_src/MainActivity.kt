@@ -1,6 +1,9 @@
 package com.kingvpn.king_vpn
 
 import dev.amirzr.flutter_v2ray_client.v2ray.services.V2rayVPNService
+import android.app.ActivityManager
+import android.os.PowerManager
+import android.os.StatFs
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -186,6 +189,37 @@ class MainActivity : FlutterActivity() {
                 }
             }
 
+        // ---- Channel: king/ai_device (measured runtime resource snapshot) ----
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "king/ai_device")
+            .setMethodCallHandler { call, result ->
+                try {
+                    when (call.method) {
+                        "snapshot" -> {
+                            val activityManager = getSystemService(ACTIVITY_SERVICE) as ActivityManager
+                            val memory = ActivityManager.MemoryInfo()
+                            activityManager.getMemoryInfo(memory)
+                            val storage = StatFs(filesDir.absolutePath)
+                            val powerManager = getSystemService(POWER_SERVICE) as PowerManager
+                            val thermalStatus = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                                try { powerManager.currentThermalStatus } catch (_: Throwable) { null }
+                            } else null
+                            result.success(mapOf(
+                                "physicalMemoryBytes" to memory.totalMem,
+                                "availableMemoryBytes" to memory.availMem,
+                                "totalStorageBytes" to storage.totalBytes,
+                                "freeStorageBytes" to storage.availableBytes,
+                                "lowMemory" to memory.lowMemory,
+                                "thermalStatus" to thermalStatus,
+                                "processorCount" to Runtime.getRuntime().availableProcessors(),
+                                "supportedAbis" to Build.SUPPORTED_ABIS.toList()
+                            ))
+                        }
+                        else -> result.notImplemented()
+                    }
+                } catch (t: Throwable) {
+                    result.error("KING_AI_DEVICE_RESOURCES", t.message, t.stackTraceToString())
+                }
+            }
         // ---- Channel 3: king/share (Android share sheet for offline sharing) ----
         // KINGSHARE: uses Android's own share sheet (Bluetooth, SMS, Nearby Share,
         // Telegram, email, etc.) instead of hand-rolled Bluetooth/Wi-Fi Direct.
