@@ -229,7 +229,7 @@ ConfigSpec describeConfig(String link, {String? knownIp}) {
     }
     if (extras.isNotEmpty) c.extra = extras.join(', ');
   } catch (e, jstk) {
-    errJournalAdd(e, st: jstk, kind: 'CONFIG-PARSE');
+    errJournalAdd(_safeConfigText(e.toString()), st: jstk, kind: 'CONFIG-PARSE');
   }
   return c;
 }
@@ -243,7 +243,7 @@ Future<String> resolveHostIp(String host) async {
     if (r.isEmpty) return '-';
     return r.map((e) => e.address).join(',');
   } catch (e, jstk) {
-    errJournalAdd(e, st: jstk, kind: 'CONFIG-PARSE');
+    errJournalAdd(_safeConfigText(e.toString()), st: jstk, kind: 'CONFIG-PARSE');
     return '-';
   }
 }
