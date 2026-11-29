@@ -489,8 +489,7 @@ class KingWireGuardProfile {
     if (interfaces.length != 1 || peerSections.isEmpty) return null;
     final iface = interfaces.single;
     const interfaceKeys = <String>{
-      'privatekey','address','dns','mtu','listenport','table',
-      'preup','postup','predown','postdown','saveconfig','fwmark',
+      'privatekey','address','dns','mtu','listenport',
       'jc','jmin','jmax','s1','s2','s3','s4','h1','h2','h3','h4',
     };
     if (iface.keys.any((key) => !interfaceKeys.contains(key))) return null;
@@ -583,10 +582,15 @@ class KingWireGuardProfile {
     }
     if (!amnezia && extensions.isNotEmpty) return null;
     if (amnezia && extensions.isEmpty) return null;
+    if (extensions.containsKey('jmin') != extensions.containsKey('jmax')) return null;
+    if (extensions.containsKey('jmin') &&
+        extensions['jmin']! > extensions['jmax']!) return null;
+    if ((extensions['jc'] ?? 0) > 128 ||
+        (extensions['jmin'] ?? 0) > 1280 ||
+        (extensions['jmax'] ?? 0) > 1280) return null;
     final peers = <Map<String, Object?>>[];
     const peerKeys = <String>{
       'publickey','presharedkey','endpoint','allowedips','persistentkeepalive',
-      'replacepeers','routeallowedips',
     };
     for (final peer in peerSections) {
       if (peer.keys.any((key) => !peerKeys.contains(key))) return null;
@@ -596,7 +600,7 @@ class KingWireGuardProfile {
       final allowed = _csv(peer['allowedips']);
       final keepalive = peer['persistentkeepalive'] == null ? null : int.tryParse(peer['persistentkeepalive']!);
       if (publicKey == null || (peer.containsKey('presharedkey') && psk == null) ||
-        (endpoint != null && !_validEndpoint(endpoint)) || allowed.isEmpty ||
+        (endpoint == null || !_validEndpoint(endpoint)) || allowed.isEmpty ||
         allowed.any((v) => !_validCidr(v)) ||
         (peer.containsKey('persistentkeepalive') && (keepalive == null || keepalive < 0 || keepalive > 65535))) return null;
       peers.add(<String, Object?>{
