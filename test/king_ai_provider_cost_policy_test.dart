@@ -10,6 +10,13 @@ void main() {
       expect(KingAiProviderCostPolicy.isProviderEnabled('deepseek'), isFalse);
     });
 
+    test('OpenRouter free router is explicitly enabled and paid IDs are not', () {
+      expect(KingAiProviderCostPolicy.isModelVerifiedFree('openrouter', 'openrouter/free'), isTrue);
+      expect(KingAiProviderCostPolicy.isProviderEnabled('openrouter'), isTrue);
+      expect(KingAiProviderCostPolicy.isModelVerifiedFree('openrouter', 'openai/gpt-paid'), isFalse);
+      expect(KingAiProviderCostPolicy.isModelVerifiedFree('openrouter', 'openrouter/auto'), isFalse);
+    });
+
     test('a model requires an exact provider and exact model match', () {
       expect(
         () => KingAiProviderCostPolicy.requireVerifiedFreeModel('openai', 'gpt-model'),
