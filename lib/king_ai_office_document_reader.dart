@@ -388,12 +388,12 @@ class KingAiOfficeDocumentReader {
         opfPath = null;
       }
     }
-    opfPath ??= entries.keys
-        .where((path) => path.toLowerCase().endsWith('.opf'))
-        .toList()
+    if (opfPath == null) {
+      final opfCandidates = entries.keys
+          .where((path) => path.toLowerCase().endsWith('.opf'))
+          .toList()
         ..sort();
-    if (opfPath is List<String>) {
-      opfPath = opfPath.isEmpty ? null : opfPath.first;
+      opfPath = opfCandidates.isEmpty ? null : opfCandidates.first;
     }
 
     final opfEntry = opfPath == null ? null : entries[opfPath];
