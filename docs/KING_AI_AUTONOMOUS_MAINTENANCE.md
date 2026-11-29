@@ -1,7 +1,10 @@
-# King AI continuous maintenance
+# KING AI continuous maintenance — design reference (paused)
 
 King's maintenance loop is designed to make steady progress without bypassing
 Android resource limits or owner security.
+
+> **وضعیت این سند در 2026-11-29:** این فایل یک سند طراحی/میراثی برای قابلیت‌های KING AI است، نه مدرک فعال بودن یک عامل خودمختار در KING VPN. پروژهٔ مستقل KING AI جدا از مخزن VPN نگهداری می‌شود؛ این دو پروژه نباید در هستهٔ VPN ادغام شوند. مسیرهای research زمان‌بندی‌شده، owner console، local coding model، تعمیر خودکار سورس و training که در ادامه شرح داده شده‌اند، در این مرحله فعال/تأییدشده فرض نمی‌شوند و توسعهٔ KING AI فعلاً متوقف است. فقط قابلیت‌هایی که در کد فعلی و تست همان commit اثبات شده‌اند قابل اعلام به‌عنوان IMPLEMENTED هستند.
+
 
 ## Automatic read-only research
 
@@ -80,8 +83,7 @@ commands. They cannot submit code requests or enable background maintenance.
   privileged device management/root; the app must never bypass that consent.
 - Every production APK must be signed with the same private signing key as the
   installed version. The signing key must remain in owner-controlled GitHub
-  secrets and never be placed in source code. The current PR CI produces a
-  debug/unsigned APK; it is not a production update package.
+  secrets and never be placed in source code. The ordinary CI build is signed with the generated Android debug key; it is not a production update package.
 - The update manifest's latest/minimum build values, APK URL and SHA-256 must
   match the exact signed release asset. The installed build number is read from
   Android package metadata; the small Dart build constant is only a fallback.
@@ -90,7 +92,7 @@ commands. They cannot submit code requests or enable background maintenance.
 
 - The tag-triggered workflow builds an Android arm64 release APK, signs it with the owner-managed keystore from GitHub Actions secrets, publishes the APK and SHA-256 digest, and updates the explicit `update.json` Gist manifest.
 - Required Actions secrets: `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`, and `KING_UPDATE_GIST_TOKEN` (Gist write permission). The keystore must match the signing identity of the installed production app and must never be committed.
-- Normal Android installation still requires user confirmation. CI debug APK artifacts are unsigned and are not production updates.
+- Normal Android installation still requires user confirmation. CI APK artifacts use the generated debug signing identity and are not production updates.
 
 ## Evidence limits
 
