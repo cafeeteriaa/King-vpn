@@ -17,6 +17,7 @@ import 'king_ai_free_policy.dart';
 import 'king_ai_language_policy.dart';
 import 'king_ai_file_delivery.dart';
 import 'king_ai_patch_review.dart';
+import 'king_ai_context_budget.dart';
 
 /// On-device coding model and a guarded GitHub pull-request writer.
 ///
@@ -651,19 +652,25 @@ was tested unless supplied evidence proves it. Keep the answer concise and usefu
   }
 
   Future<String> _askCoding(String prompt, {int maxTokens = 768}) =>
-      _generateWithSystemPrompt(prompt, _systemPrompt, maxTokens: maxTokens);
+      _generateWithSystemPrompt(
+        prompt,
+        _systemPrompt,
+        maxTokens: maxTokens,
+        allowExpandedCodingContext: true,
+      );
 
   Future<String> _generateWithSystemPrompt(
     String prompt,
     String systemPrompt, {
     int maxTokens = 768,
+    bool allowExpandedCodingContext = false,
   }) async {
     if (maxTokens < 1 || maxTokens > 2048) {
       throw ArgumentError.value(maxTokens, 'maxTokens', 'Must be between 1 and 2048');
     }
-    final safePrompt = prompt.length > 18000
-        ? prompt.substring(0, 18000)
-        : prompt;
+    final safePrompt = allowExpandedCodingContext
+        ? KingAiContextBudget.boundCodingPrompt(prompt)
+        : KingAiContextBudget.boundConversationPrompt(prompt);
     return _runSerializedGeneration(() async {
       final engine = _engine;
       if (engine == null) {
@@ -1823,7 +1830,7 @@ was tested unless supplied evidence proves it. Keep the answer concise and usefu
           KingAiLanguagePolicy.isSafeRepositoryPath(path) &&
           !_isProtectedGeneratedPath(path) &&
           entry['size'] is num &&
-          (entry['size'] as num) <= 16000 &&
+          (entry['size'] as num) <= 72000 &&
           KingAiLanguagePolicy.languageForPath(path) != KingAiSourceLanguage.unknown;
     }).toList();
     final words = task.toLowerCase().split(RegExp(r'[^a-z0-9\u0600-\u06FF]+'))
@@ -1834,7 +1841,7 @@ was tested unless supplied evidence proves it. Keep the answer concise and usefu
     }
     entries.sort((a, b) => relevance(b).compareTo(relevance(a)));
     final shortlist = entries.take(40).toList();
-    final existingFileBudget = 6 - newPaths.length;
+    final existingFileBudget = KingAiContextBudget.maxRepositoryFiles - newPaths.length;
     final selectedPaths = existingFileBudget <= 0
         ? <String>[]
         : (await _selectRelevantPaths(task, shortlist))
@@ -1844,12 +1851,15 @@ was tested unless supplied evidence proves it. Keep the answer concise and usefu
     final files = <String, String>{};
     var total = 0;
     for (final path in selectedPaths) {
-      if (files.length >= 6) break;
+      if (files.length + newPaths.length >= KingAiContextBudget.maxRepositoryFiles) break;
       final entry = byPath[path]!;
       final blob = await _github('GET', '/repos/$repo/git/blobs/${entry['sha']}');
       final bytes = base64.decode((blob['content'] as String).replaceAll('\n', ''));
       final content = utf8.decode(bytes, allowMalformed: false);
-      if (content.length > 4000 || total + content.length > 7500) continue;
+      if (!KingAiContextBudget.acceptsRepositoryFile(content) ||
+          !KingAiContextBudget.acceptsRepositoryTotal(total, content.length)) {
+        continue;
+      }
       files[path] = content;
       total += content.length;
     }
