@@ -40,24 +40,48 @@ jobs:
         with:
           persist-credentials: false
           clean: true
-      - name: Check for enough accepted examples
+      - name: Check and validate accepted dataset path and minimum examples
         id: dataset
         env:
           DATASET_PATH: ${{ inputs.dataset_path || 'data/king_ai_accepted_repairs.jsonl' }}
+        shell: bash
         run: |
-          if [ ! -f "$DATASET_PATH" ]; then
-            echo "ready=false" >> "$GITHUB_OUTPUT"
-            echo "Accepted repair dataset is not present yet."
-            exit 0
-          fi
-          count="$(grep -cve '^[[:space:]]*$' "$DATASET_PATH" || true)"
-          if [ "$count" -lt 5 ]; then
-            echo "ready=false" >> "$GITHUB_OUTPUT"
-            echo "Waiting for at least five accepted repair examples; found $count."
-          else
-            echo "ready=true" >> "$GITHUB_OUTPUT"
-            echo "Found $count accepted repair examples."
-          fi
+          set -euo pipefail
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+
+          workspace = Path(os.environ["GITHUB_WORKSPACE"]).resolve(strict=True)
+          raw_path = os.environ.get("DATASET_PATH", "data/king_ai_accepted_repairs.jsonl")
+          supplied = Path(raw_path)
+          if supplied.is_absolute() or supplied.suffix.lower() != ".jsonl" or len(supplied.parts) != 2 or supplied.parts[0] != "data":
+              raise SystemExit("Dataset must be a repository-relative JSONL file directly inside data/.")
+
+          data_root = (workspace / "data").resolve(strict=False)
+          dataset = (workspace / supplied).resolve(strict=False)
+          if dataset.parent != data_root:
+              raise SystemExit("Dataset path or symlink resolves outside the repository data directory.")
+
+          output = Path(os.environ["GITHUB_OUTPUT"])
+          if not dataset.is_file():
+              output.write_text("ready=false\\n", encoding="utf-8")
+              print("Accepted repair dataset is not present yet.")
+              raise SystemExit(0)
+
+          try:
+              with dataset.open("r", encoding="utf-8", errors="strict") as stream:
+                  count = sum(1 for line in stream if line.strip())
+          except (OSError, UnicodeError) as error:
+              raise SystemExit(f"Cannot safely read accepted repair dataset: {error}") from error
+
+          ready = count >= 5
+          with output.open("a", encoding="utf-8") as stream:
+              stream.write(f"ready={'true' if ready else 'false'}\\n")
+          if ready:
+              print(f"Found {count} accepted repair examples.")
+          else:
+              print(f"Waiting for at least five accepted repair examples; found {count}.")
+          PY
       - name: Validate local inputs
         if: steps.dataset.outputs.ready == 'true'
         env:
@@ -68,30 +92,39 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          case "$DATASET_PATH" in
-            /*) echo "Dataset path must be repository-relative."; exit 1 ;;
-            data/*.jsonl) ;;
-            *) echo "Dataset must be a JSONL file directly under data/."; exit 1 ;;
-          esac
-          workspace_real="$(realpath -e -- "$GITHUB_WORKSPACE")"
-          dataset_real="$(realpath -e -- "$DATASET_PATH")"
-          case "$dataset_real" in
-            "$workspace_real"/data/*.jsonl) ;;
-            *) echo "Dataset resolves outside the repository data directory."; exit 1 ;;
-          esac
-          model_root_real="$(realpath -e -- "$KING_AI_MODEL_ROOT")"
-          model_real="$(realpath -e -- "$BASE_MODEL_PATH")"
-          case "$model_real" in
-            "$model_root_real"/*) ;;
-            *) echo "Base model must resolve inside KING_AI_MODEL_ROOT."; exit 1 ;;
-          esac
-          case "$model_real" in
-            "$workspace_real"|"$workspace_real"/*) echo "Base model must not be stored inside the checked-out repository."; exit 1 ;;
-          esac
-          test -d "$model_real"
-          test -f "$dataset_real"
-          case "$MAX_STEPS" in ''|*[!0-9]*) echo "max_steps must be an integer"; exit 1;; esac
-          test "$MAX_STEPS" -ge 50 && test "$MAX_STEPS" -le 5000
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+
+          def fail(message: str) -> None:
+              raise SystemExit(message)
+
+          workspace = Path(os.environ["GITHUB_WORKSPACE"]).resolve(strict=True)
+          data_root = (workspace / "data").resolve(strict=True)
+          dataset_input = Path(os.environ["DATASET_PATH"])
+          if dataset_input.is_absolute() or dataset_input.suffix.lower() != ".jsonl" or len(dataset_input.parts) != 2 or dataset_input.parts[0] != "data":
+              fail("Dataset must be a repository-relative JSONL file directly under data/.")
+          dataset = (workspace / dataset_input).resolve(strict=True)
+          if dataset.parent != data_root or not dataset.is_file():
+              fail("Dataset must resolve to a regular file inside the repository data directory.")
+
+          model_root = Path(os.environ["KING_AI_MODEL_ROOT"]).expanduser().resolve(strict=True)
+          model = Path(os.environ["BASE_MODEL_PATH"]).expanduser().resolve(strict=True)
+          if model == model_root or not model.is_relative_to(model_root):
+              fail("Base model must resolve inside KING_AI_MODEL_ROOT.")
+          if model == workspace or model.is_relative_to(workspace):
+              fail("Base model must not be stored inside the checked-out repository.")
+          if not model.is_dir():
+              fail("Base model path must be an existing directory.")
+
+          raw_steps = os.environ.get("MAX_STEPS", "")
+          if not raw_steps.isascii() or not raw_steps.isdecimal():
+              fail("max_steps must be an ASCII integer.")
+          steps = int(raw_steps)
+          if not 50 <= steps <= 5000:
+              fail("max_steps must be between 50 and 5000.")
+          print(f"Validated dataset={dataset}, model={model}, max_steps={steps}.")
+          PY
       - name: Prepare trusted training and evaluation splits
         if: steps.dataset.outputs.ready == 'true'
         env:
