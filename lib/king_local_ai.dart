@@ -18,6 +18,7 @@ import 'king_ai_language_policy.dart';
 import 'king_ai_file_delivery.dart';
 import 'king_ai_patch_review.dart';
 import 'king_ai_context_budget.dart';
+import 'king_ai_coding_benchmark.dart';
 
 /// On-device coding model and a guarded GitHub pull-request writer.
 ///
@@ -651,6 +652,65 @@ was tested unless supplied evidence proves it. Keep the answer concise and usefu
     );
   }
 
+  /// Runs a small owner-only, offline multilingual instruction-adherence
+  /// benchmark. It never writes repository files or creates GitHub branches.
+  /// The report explicitly states that generated code was not compiled/run.
+  Future<Map<String, Object?>> runCodingBenchmark() async {
+    if (!KingAiOwnerAuth.instance.hasActiveSession) {
+      throw StateError('Owner authentication is required to run the coding benchmark.');
+    }
+    if (!isLoaded) {
+      throw StateError('Load the local coding model before running its benchmark.');
+    }
+
+    final totalWatch = Stopwatch()..start();
+    final results = <KingAiCodingBenchmarkCaseResult>[];
+    for (final benchmarkCase in KingAiCodingBenchmark.cases) {
+      final caseWatch = Stopwatch()..start();
+      try {
+        final output = await _generateWithSystemPrompt(
+          'BENCHMARK TASK (${benchmarkCase.language}):\\n'
+          '${benchmarkCase.prompt}',
+          KingAiCodingBenchmark.systemPrompt,
+          maxTokens: 900,
+          allowExpandedCodingContext: true,
+        );
+        caseWatch.stop();
+        results.add(KingAiCodingBenchmark.evaluate(
+          benchmarkCase: benchmarkCase,
+          output: output,
+          elapsedMs: caseWatch.elapsedMilliseconds,
+        ));
+      } catch (error) {
+        caseWatch.stop();
+        final detail = error.toString();
+        results.add(KingAiCodingBenchmarkCaseResult(
+          id: benchmarkCase.id,
+          language: benchmarkCase.language,
+          passed: false,
+          elapsedMs: caseWatch.elapsedMilliseconds,
+          schemaValid: false,
+          missingFragments: benchmarkCase.requiredFragments,
+          error: detail.substring(0, detail.length.clamp(0, 180).toInt()),
+        ));
+      }
+    }
+    totalWatch.stop();
+    final report = KingAiCodingBenchmark.buildReport(
+      results: results,
+      totalElapsedMs: totalWatch.elapsedMilliseconds,
+      modelId: 'Qwen2.5-Coder-1.5B-Instruct-Q4_K_M',
+    );
+    final root = await getApplicationSupportDirectory();
+    final reportFile = File('${root.path}/king_ai_coding_benchmark_latest.json');
+    await reportFile.writeAsString(jsonEncode(report), flush: true);
+    return <String, Object?>{
+      ...report,
+      'reportPath': reportFile.path,
+      'networkRequests': 0,
+      'repositoryWrites': 0,
+    };
+  }
   Future<String> _askCoding(String prompt, {int maxTokens = 768}) =>
       _generateWithSystemPrompt(
         prompt,
