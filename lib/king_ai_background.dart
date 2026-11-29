@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui';
 
 import 'package:flutter/widgets.dart';
@@ -181,10 +182,30 @@ class KingAiBackgroundSupervisor {
   // It avoids repeated synchronous disk writes for every server start attempt.
   static bool? _lastPersistedVpnCriticalState;
   static bool? _lastSchedulingPauseState;
+  static Future<void> _gateTransition = Future<void>.value();
 
-  /// Persist and synchronously flush VPN priority state for the WorkManager
-  /// isolate. A write failure cancels AI jobs rather than risking VPN service.
-  static Future<void> setVpnCriticalActivity(bool active) async {
+  /// Serializes competing status callbacks and connect/disconnect commands.
+  /// This prevents an older idle-resume operation from scheduling work after a
+  /// newer VPN-start operation has already cancelled it.
+  static Future<void> setVpnCriticalActivity(bool active) {
+    final previous = _gateTransition;
+    final next = Completer<void>();
+    _gateTransition = next.future;
+    return () async {
+      try {
+        try {
+          await previous;
+        } catch (_) {
+          // A failed prior transition must not permanently block later state.
+        }
+        await _applyVpnCriticalActivity(active);
+      } finally {
+        next.complete();
+      }
+    }();
+  }
+
+  static Future<void> _applyVpnCriticalActivity(bool active) async {
     try {
       final prefs = await SharedPreferences.getInstance();
       final alreadyPersisted =

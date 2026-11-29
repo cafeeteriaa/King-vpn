@@ -197,3 +197,12 @@ Implementation commit: pending below.
 - Every scheduling entry point independently checks the VPN latch, preventing an owner action from scheduling AI jobs while VPN is active.
 - If Android rejects cancellation, the worker still checks the durable latch before starting work; in-flight cancellation remains best-effort and requires Android runtime validation.
 - Added source-guard coverage for pause/resume and owner opt-in restoration.
+
+## Serialized VPN gate transitions — 2026-11-29
+
+Implementation commit: pending below.
+
+- VPN gate updates are serialized across V2Ray status callbacks, connect-start calls and explicit disconnect.
+- This prevents a delayed idle-resume scheduling operation from registering WorkManager jobs after a newer VPN-start transition has cancelled them.
+- Failed prior transitions do not permanently block later transitions; the queue always releases its next waiter.
+- Added a source-guard test for transition serialization.

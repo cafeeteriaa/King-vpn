@@ -81,3 +81,13 @@ class KingAiVpnPriorityTests(unittest.TestCase):
         for signature in ('_scheduleOfficialResearch', '_scheduleSupervisor', '_scheduleAutonomousAudit'):
             start = source.index('static Future<void> ' + signature)
             self.assertIn('if (await _vpnCriticalActivity()) return;', source[start:start+220])
+
+    def test_vpn_latch_transitions_are_serialized_across_status_and_command_paths(self):
+        source = (ROOT / 'lib' / 'king_ai_background.dart').read_text(encoding='utf-8')
+        self.assertIn("import 'dart:async';", source)
+        self.assertIn('static Future<void> _gateTransition = Future<void>.value();', source)
+        wrapper = source[source.index('static Future<void> setVpnCriticalActivity'):source.index('static Future<void> _applyVpnCriticalActivity')]
+        self.assertIn('final previous = _gateTransition;', wrapper)
+        self.assertIn('await previous;', wrapper)
+        self.assertIn('await _applyVpnCriticalActivity(active);', wrapper)
+        self.assertIn('next.complete();', wrapper)
