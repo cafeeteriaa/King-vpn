@@ -129,3 +129,35 @@ Remaining limitations:
 ## Unified resource policy integration
 
 The Universal Engine now exposes the single resource-policy entry point, and its worker ceiling delegates to `KingResourceBudget`. CPU and memory ceilings are consistent across callers; low battery, thermal restriction and metered-network policy can reduce workers to one, with an explicit user override for metered scans. Current scanner worker selection consumes the most recently fetched Android snapshot. Background-only execution without a recent Flutter lifecycle refresh, continuous thermal changes while the app remains backgrounded, and an explicit persisted metered-scan consent control remain open. These controls are policy inputs, not a claim that device telemetry is already active.
+
+
+## Unified route strategy and former-engine capability preservation
+
+The new `KingUnifiedRouteStrategyEngine` is a deterministic policy bridge
+between the independent Global Speed and Net Melli scanners, KEF evidence,
+shared resource budget, network-generation fence and zero-leak gate.
+It does not own a TUN, connection lifecycle or scanner worker pool.
+
+The 15 former engine responsibilities are preserved in
+`KingLegacyEngineCapabilityMap` and validated against the canonical
+`KingCapabilityRegistry`. They are capability bundles under the single
+`KingUniversalEngine`, not reintroduced as independent engines.
+
+Additional adaptive-performance capability identifiers now include
+congestion control, packet pacing, bufferbloat detection, operator-specific
+performance learning and IPv4/IPv6 path optimization. Additional zero-leak
+identifiers cover tunnel-route enforcement, DNS and IPv6 leak guards,
+network-change leak revalidation and secure DNS control. Entries marked
+`adapter_required` are architecture commitments only until their runtime
+adapters and integration tests exist.
+
+KURSE permits bounded diagnostic rediscovery after a route is unavailable or
+when route quorum is not yet established. It blocks connection attempts unless
+the selected route has a reachable quorum, the current generation is valid,
+and the zero-leak gate is ready. Tunnel health requires at least two
+independent tunnel-verified endpoint samples on that same route.
+
+The new planning API and capability mapping have focused unit tests authored.
+They must be marked TESTED only after the matching CI run completes. Live
+scanner-to-KEF adapters, Smart Pilot runtime consumption, Android device
+testing and external leak verification remain open.
