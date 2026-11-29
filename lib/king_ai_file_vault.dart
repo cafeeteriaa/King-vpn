@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 import 'package:koni_archive/io.dart';
 import 'package:crypto/crypto.dart';
 import 'package:file_picker/file_picker.dart';
@@ -205,7 +206,22 @@ class KingAiFileVault {
     if (file.kind != KingAiFileKind.archive) {
       throw ArgumentError.value(file.name, 'file', 'Not an archive');
     }
-    return inspectArchivePath(file.path, limits: limits);
+    final sourcePath = file.path;
+    final maxEntryCount = limits.maxEntryCount;
+    final maxEntryBytes = limits.maxEntryBytes;
+    final maxContainerDecodeBytes = limits.maxContainerDecodeBytes;
+    final maxTotalExtractedBytes = limits.maxTotalExtractedBytes;
+    return Isolate.run(
+      () => inspectArchivePath(
+        sourcePath,
+        limits: KingAiArchiveLimits(
+          maxEntryCount: maxEntryCount,
+          maxEntryBytes: maxEntryBytes,
+          maxContainerDecodeBytes: maxContainerDecodeBytes,
+          maxTotalExtractedBytes: maxTotalExtractedBytes,
+        ),
+      ),
+    );
   }
 
   static Future<Directory> extractArchivePath(
@@ -329,7 +345,27 @@ class KingAiFileVault {
     if (!report.localExtractionSupported) {
       throw UnsupportedError(report.note);
     }
-    return extractArchivePath(file.path, await _root, limits: limits);
+    final root = await _root;
+    final sourcePath = file.path;
+    final destinationPath = root.path;
+    final maxEntryCount = limits.maxEntryCount;
+    final maxEntryBytes = limits.maxEntryBytes;
+    final maxContainerDecodeBytes = limits.maxContainerDecodeBytes;
+    final maxTotalExtractedBytes = limits.maxTotalExtractedBytes;
+    final extractedPath = await Isolate.run(() async {
+      final result = await extractArchivePath(
+        sourcePath,
+        Directory(destinationPath),
+        limits: KingAiArchiveLimits(
+          maxEntryCount: maxEntryCount,
+          maxEntryBytes: maxEntryBytes,
+          maxContainerDecodeBytes: maxContainerDecodeBytes,
+          maxTotalExtractedBytes: maxTotalExtractedBytes,
+        ),
+      );
+      return result.path;
+    });
+    return Directory(extractedPath);
   }
 
   /// Backward-compatible ZIP-only entry point.
