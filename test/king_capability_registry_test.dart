@@ -50,6 +50,37 @@ void main() {
       expect(decision.state, KingCapabilityState.unavailable);
     });
 
+    test('cannot skip integration or runtime-ready maturity stages', () {
+      expect(
+        () => registry.promote('mtu_intelligence', KingCapabilityState.runtimeReady),
+        throwsStateError,
+      );
+      registry.promote('mtu_intelligence', KingCapabilityState.integrated);
+      registry.recordEvidence(
+        'mtu_intelligence',
+        KingCapabilityEvidence(
+          kind: KingEvidenceKind.unitTest,
+          reference: 'test://mtu/early-unit',
+          observedAt: DateTime.utc(2026, 11, 29),
+        ),
+      );
+      expect(
+        () => registry.promote('mtu_intelligence', KingCapabilityState.tested),
+        throwsStateError,
+      );
+    });
+
+    test('cannot register a new capability as already runtime-ready', () {
+      expect(
+        () => registry.register(KingCapabilityDescriptor(
+          id: 'unverified_external_engine',
+          title: 'Unverified external engine',
+          state: KingCapabilityState.deviceVerified,
+        )),
+        throwsStateError,
+      );
+    });
+
     test('runtime-ready promotion requires source and integration evidence', () {
       registry.promote('mtu_intelligence', KingCapabilityState.integrated);
       expect(
