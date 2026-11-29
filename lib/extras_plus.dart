@@ -373,7 +373,7 @@ extension PlusExt on _HomePageState {
                               natDisabled.add(v);
                             }
                           });
-                          plusSave();
+                          unawaited(plusSave());
                         },
                       );
                     },
