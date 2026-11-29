@@ -630,8 +630,18 @@ void main() {
       expect(snapshot!.availableMemoryMb, 0);
       expect(snapshot.heapHeadroomMb, 0);
       expect(snapshot.batteryPercent, 100);
-      expect(snapshot.thermalRestricted, isFalse);
-      expect(snapshot.metered, isFalse);
+      expect(snapshot.thermalRestricted, isTrue);
+      expect(snapshot.metered, isTrue);
+      expect(KingUniversalEngine.resourceBudget(
+        processors: 8,
+        memoryClassMb: snapshot.memoryClassMb,
+        availableMemoryMb: snapshot.availableMemoryMb,
+        heapHeadroomMb: snapshot.heapHeadroomMb,
+        batteryPercent: snapshot.batteryPercent,
+        thermalRestricted: snapshot.thermalRestricted,
+        metered: snapshot.metered,
+      ).allowBackgroundScan, isFalse,
+          reason: 'missing thermal and network signals must not authorize background scans');
     });
 
     test('malformed and non-finite Android resource telemetry cannot crash parsing', () {
@@ -647,7 +657,9 @@ void main() {
       expect(snapshot, isNotNull);
       expect(snapshot!.availableMemoryMb, 0);
       expect(snapshot.heapHeadroomMb, 0);
-      expect(snapshot.batteryPercent, 100);
+      expect(snapshot.batteryPercent, 0);
+      expect(snapshot.thermalRestricted, isTrue);
+      expect(snapshot.metered, isTrue);
     });
 
     test('scanner worker fan-out stays within the shared safe budget', () {
