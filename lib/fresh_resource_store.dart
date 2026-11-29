@@ -187,7 +187,7 @@ class FreshResourceStore {
     try {
       for (final raw in links) {
         final link = normalizeLink(raw);
-        if (link == null || !seen.add(link)) continue;
+        if (link == null || !seen.add(_deduplicationKey(link))) continue;
         final size = utf8.encode(link).length + 1;
         if (count >= maxEntries || bytes + size > maxStorageBytes) break;
         sink.writeln(link);
