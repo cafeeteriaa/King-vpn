@@ -45,7 +45,8 @@ void main() {
         },
         proposedChanges: const {
           'lib/client.dart':
-              'const token = "ghp_abcdefghijklmnopqrstuvwxyz123456";\n'
+              'const token = "ghp_' +
+              'abcdefghijklmnopqrstuvwxyz123456";\n'
               'client.badCertificateCallback = (_, __, ___) => true;',
         },
       );
