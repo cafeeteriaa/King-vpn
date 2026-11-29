@@ -13,7 +13,7 @@ class KingWireGuardProfile {
   final int? mtu, listenPort, fwmark;
   final String? table;
   final List<Map<String, Object?>> peers;
-  final Map<String, int> extensions;
+  final Map<String, String> extensions;
   final String privateKey;
 
   static KingWireGuardProfile? parse(String raw, {required bool amnezia}) {
@@ -45,6 +45,10 @@ class KingWireGuardProfile {
     const interfaceKeys = <String>{
       'privatekey','address','dns','mtu','listenport','table','fwmark',
       'jc','jmin','jmax','s1','s2','s3','s4','h1','h2','h3','h4',
+      'i1','i2','i3','i4','i5','headerprotectionkey',
+      'contentpaddingaddition','rekeyaftertime','rekeytimeout',
+      'rejectaftertime','keepalivetimeout','maxhandshakeattempts',
+      'randomtrailers','disablecookies',
     };
     if (iface.keys.any((key) => !interfaceKeys.contains(key))) return null;
     final privateKey = _decodeKey(iface['privatekey']);
@@ -65,19 +69,65 @@ class KingWireGuardProfile {
         ? int.tryParse(rawFwmark.substring(2), radix: 16)
         : int.tryParse(rawFwmark));
     if (iface.containsKey('fwmark') && (fwmark == null || fwmark < 0 || fwmark > 0xffffffff)) return null;
-    final extensions = <String, int>{};
-    for (final key in const ['jc','jmin','jmax','s1','s2','s3','s4','h1','h2','h3','h4']) {
-      if (iface[key] == null) continue;
-      final n = int.tryParse(iface[key]!);
-      if (n == null || n < 0 || n > 0xffffffff) return null;
-      extensions[key] = n;
+    final extensions = <String, String>{};
+    if (amnezia) {
+      const numericKeys = <String>[
+        'jc', 'jmin', 'jmax', 's1', 's2', 's3', 's4',
+        'h1', 'h2', 'h3', 'h4', 'contentpaddingaddition',
+        'rekeyaftertime', 'rekeytimeout', 'rejectaftertime',
+        'keepalivetimeout', 'maxhandshakeattempts',
+      ];
+      for (final key in numericKeys) {
+        final rawValue = iface[key];
+        if (rawValue == null) continue;
+        final normalized = _normalizeAwgNumeric(key, rawValue);
+        if (normalized == null) return null;
+        extensions[key] = normalized;
+      }
+      for (final key in const ['i1', 'i2', 'i3', 'i4', 'i5']) {
+        final rawValue = iface[key];
+        if (rawValue == null) continue;
+        if (!_validObfuscationChain(rawValue)) return null;
+        extensions[key] = rawValue;
+      }
+      final headerKey = iface['headerprotectionkey'];
+      if (headerKey != null) {
+        final normalized = _normalizeHeaderProtectionKey(headerKey);
+        if (normalized == null) return null;
+        extensions['header_protection_key'] = normalized;
+      }
+      for (final entry in const <String, String>{
+        'randomtrailers': 'random_trailers',
+        'disablecookies': 'disable_cookies',
+      }.entries) {
+        final rawValue = iface[entry.key];
+        if (rawValue == null) continue;
+        final normalized = _normalizeBool(rawValue);
+        if (normalized == null) return null;
+        extensions[entry.value] = normalized;
+      }
+      if (extensions.containsKey('jmin') != extensions.containsKey('jmax')) {
+        return null;
+      }
+      if (extensions.containsKey('jmin') &&
+          int.parse(extensions['jmin']!) > int.parse(extensions['jmax']!)) {
+        return null;
+      }
+      if (extensions.containsKey('header_protection_key')) {
+        for (final key in const ['s1', 's2', 's3', 's4']) {
+          final padding = int.tryParse(extensions[key] ?? '');
+          if (padding == null || padding < 12) return null;
+        }
+      }
+    } else if (iface.keys.any((key) => const {
+      'jc','jmin','jmax','s1','s2','s3','s4','h1','h2','h3','h4',
+      'i1','i2','i3','i4','i5','headerprotectionkey',
+      'contentpaddingaddition','rekeyaftertime','rekeytimeout',
+      'rejectaftertime','keepalivetimeout','maxhandshakeattempts',
+      'randomtrailers','disablecookies',
+    }.contains(key))) {
+      return null;
     }
-    if (!amnezia && extensions.isNotEmpty) return null;
-    if (amnezia && extensions.isEmpty) return null;
-    if (extensions.containsKey('jmin') != extensions.containsKey('jmax')) return null;
-    if (extensions.containsKey('jmin') && extensions['jmin']! > extensions['jmax']!) return null;
-    if ((extensions['jc'] ?? 0) > 128 || (extensions['jmin'] ?? 0) > 1280 ||
-        (extensions['jmax'] ?? 0) > 1280) return null;
 
     const peerKeys = <String>{
       'publickey','presharedkey','endpoint','allowedips','persistentkeepalive',
@@ -113,8 +163,9 @@ class KingWireGuardProfile {
       ..writeln('private_key=' + _hex(privateKey))
       ..writeln('replace_peers=true');
     if (listenPort != null) ipc.writeln('listen_port=' + listenPort.toString());
+    if (fwmark != null) ipc.writeln('fwmark=' + fwmark.toString());
     for (final entry in extensions.entries) {
-      ipc.writeln(entry.key + '=' + entry.value.toString());
+      ipc.writeln(entry.key + '=' + entry.value);
     }
     for (final peer in peers) {
       ipc
@@ -138,6 +189,152 @@ class KingWireGuardProfile {
       },
       'ipc': ipc.toString(),
     };
+  }
+
+
+  static String? _normalizeAwgNumeric(String key, String value) {
+    final maximum = switch (key) {
+      'h1' || 'h2' || 'h3' || 'h4' => 0xffffffff,
+      _ => 65535,
+    };
+    if (key == 'h1' || key == 'h2' || key == 'h3' || key == 'h4' ||
+        key == 'contentpaddingaddition' || key == 'rekeyaftertime' ||
+        key == 'rekeytimeout' || key == 'rejectaftertime' ||
+        key == 'keepalivetimeout' || key == 'maxhandshakeattempts') {
+      return _validUintRange(value, maximum) ? value : null;
+    }
+    final number = int.tryParse(value);
+    return number != null && number >= 0 && number <= maximum
+        ? number.toString() : null;
+  }
+
+  static bool _validUintRange(String value, int maximum) {
+    final parts = value.split('-');
+    if (parts.length == 1) {
+      final number = int.tryParse(parts.single);
+      return number != null && number >= 0 && number <= maximum;
+    }
+    if (parts.length != 2) return false;
+    final lower = int.tryParse(parts[0]);
+    final upper = int.tryParse(parts[1]);
+    return lower != null && upper != null && lower >= 0 &&
+        upper >= lower && upper <= maximum;
+  }
+
+  static String? _normalizeBool(String value) {
+    switch (value.trim().toLowerCase()) {
+      case '1':
+      case 'true':
+        return 'true';
+      case '0':
+      case 'false':
+        return 'false';
+      default:
+        return null;
+    }
+  }
+
+  static String? _normalizeHeaderProtectionKey(String value) {
+    final trimmed = value.trim();
+    try {
+      final bytes = trimmed.length == 64
+          ? hex.decode(trimmed)
+          : base64.decode(base64.normalize(trimmed));
+      if (bytes.length != 32) return null;
+      return bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static bool _validObfuscationChain(String value) {
+    final matches = RegExp(r'<([^<>]*)>').allMatches(value).toList();
+    if (matches.isEmpty) return false;
+    final residue = value.replaceAll(RegExp(r'<[^<>]*>'), '').trim();
+    if (residue.isNotEmpty) return false;
+    for (final match in matches) {
+      final parts = match.group(1)!.trim().split(RegExp(r'\s+'));
+      if (parts.isEmpty || parts.first.isEmpty || parts.length > 2) return false;
+      final kind = parts.first;
+      final argument = parts.length == 2 ? parts[1] : '';
+      switch (kind) {
+        case 'b':
+          final bytes = argument.startsWith('0x')
+              ? argument.substring(2) : argument;
+          if (bytes.isEmpty || bytes.length.isOdd ||
+              bytes.length > 131014 || !RegExp(r'^[0-9a-fA-F]+ => value == null ? <String>[] :
+      value.split(',').map((v) => v.trim()).where((v) => v.isNotEmpty).toList();
+  static String? _decodeKey(String? value) {
+    if (value == null) return null;
+    try {
+      final bytes = base64.decode(base64.normalize(value));
+      return bytes.length == 32 ? base64Encode(bytes) : null;
+    } catch (_) { return null; }
+  }
+  static String _hex(String key) => base64.decode(base64.normalize(key))
+      .map((b) => b.toRadixString(16).padLeft(2, '0')).join();
+  static bool _validCidr(String value) {
+    final parts = value.split('/');
+    if (parts.length != 2) return false;
+    final ip = InternetAddress.tryParse(parts[0]);
+    final prefix = int.tryParse(parts[1]);
+    return ip != null && prefix != null &&
+        (ip.type == InternetAddressType.IPv4 ? prefix >= 0 && prefix <= 32 : prefix >= 0 && prefix <= 128);
+  }
+  static bool _validHostname(String value) {
+    final host = value.endsWith('.') ? value.substring(0, value.length - 1) : value;
+    if (host.isEmpty || host.length > 253) return false;
+    final labels = host.split('.');
+    return labels.every((label) =>
+        label.isNotEmpty &&
+        label.length <= 63 &&
+        RegExp(r'^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?
+    final match = RegExp(r'^(?:\[([0-9a-fA-F:]+)\]|([^\s:]+)):(\d+)$')
+        .firstMatch(value);
+    if (match == null) return false;
+    final host = match.group(1) ?? match.group(2)!;
+    final parsedAddress = InternetAddress.tryParse(host);
+    final validHost = parsedAddress != null || _validHostname(host);
+    final port = int.tryParse(match.group(3)!);
+    return validHost && port != null && port > 0 && port <= 65535;
+  }
+}
+)
+            .hasMatch(label));
+  }
+  static bool _validEndpoint(String value) {
+    final match = RegExp(r'^(?:\[([0-9a-fA-F:]+)\]|([^\s:]+)):(\d+)$')
+        .firstMatch(value);
+    if (match == null) return false;
+    final host = match.group(1) ?? match.group(2)!;
+    final parsedAddress = InternetAddress.tryParse(host);
+    final validHost = parsedAddress != null || _validHostname(host);
+    final port = int.tryParse(match.group(3)!);
+    return validHost && port != null && port > 0 && port <= 65535;
+  }
+}
+).hasMatch(bytes)) {
+            return false;
+          }
+          break;
+        case 't':
+        case 'd':
+        case 'ds':
+          if (parts.length != 1) return false;
+          break;
+        case 'r':
+        case 'rc':
+        case 'rd':
+        case 'dz':
+          if (parts.length != 2) return false;
+          final length = int.tryParse(argument);
+          if (length == null || length < 0 || length > 65507) return false;
+          break;
+        default:
+          return false;
+      }
+    }
+    return true;
   }
 
   static List<String> _csv(String? value) => value == null ? <String>[] :
