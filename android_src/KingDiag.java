@@ -51,12 +51,15 @@ public final class KingDiag {
     private static volatile boolean installed;
 
     private static final Pattern SECRET_ASSIGNMENT = Pattern.compile(
-            "(?i)(api[_-]?key|access[_-]?token|client[_-]?secret|password|authorization)"
+            "(?i)(api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|"
+                    + "token|secret|uuid|password|authorization)"
                     + "\\s*[:=]\\s*[^\\s,;]+");
     private static final Pattern BEARER_SECRET = Pattern.compile(
             "(?i)\\bBearer\\s+[A-Za-z0-9._~+/=-]{8,}");
     private static final Pattern URL_CREDENTIALS = Pattern.compile(
             "(?i)https?://[^/\\s:@]+:[^@\\s]+@");
+    private static final Pattern CONFIG_URI = Pattern.compile(
+            "(?i)\\b(?:vmess|vless|trojan|ss|hy2|hysteria2|socks5?)://[^\\s]+");
     private static final Pattern PRIVATE_KEY_HEADER = Pattern.compile(
             "-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----");
 
@@ -172,6 +175,7 @@ public final class KingDiag {
     private static String redact(String value) {
         if (value == null || value.length() == 0) return "";
         String safe = URL_CREDENTIALS.matcher(value).replaceAll("https://[REDACTED]@");
+        safe = CONFIG_URI.matcher(safe).replaceAll("[CONFIG-URI-REDACTED]");
         safe = BEARER_SECRET.matcher(safe).replaceAll("Bearer [REDACTED]");
         safe = SECRET_ASSIGNMENT.matcher(safe).replaceAll("$1=[REDACTED]");
         safe = PRIVATE_KEY_HEADER.matcher(safe).replaceAll("[PRIVATE-KEY-REDACTED]");
