@@ -13,7 +13,7 @@ class KingAiLanguagePolicy {
 
   static const Set<String> _rootFiles = {
     'pubspec.yaml', 'analysis_options.yaml', 'Cargo.toml',
-    'CMakeLists.txt', 'settings.gradle', 'settings.gradle.kts',
+    'cmakelists.txt', 'settings.gradle', 'settings.gradle.kts',
     'build.gradle', 'build.gradle.kts', 'gradle.properties',
     'prepare_android.py', 'pyproject.toml', 'Makefile',
   };
