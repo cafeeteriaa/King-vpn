@@ -31,9 +31,9 @@ class _KingAiFileCenterPageState extends State<KingAiFileCenterPage> {
     try {
       final r=await KingAiFileVault.instance.inspectArchive(f);
       if(!mounted)return;
-      if(r.kind=='ZIP' && r.localExtractionSupported) {
-        final yes=await showDialog<bool>(context:context,builder:(c)=>AlertDialog(title:const Text('استخراج ZIP'),content:Text('تعداد ورودی‌ها: '+r.entries.toString()+'\\nفایل اصلی حفظ می‌شود.'),actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('لغو')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('استخراج'))]));
-        if(yes==true){final d=await KingAiFileVault.instance.extractZip(f);if(mounted)setState(()=>status='استخراج انجام شد: '+d.path);}
+      if(r.localExtractionSupported) {
+        final yes=await showDialog<bool>(context:context,builder:(c)=>AlertDialog(title:const Text('استخراج آرشیو'),content:Text('تعداد ورودی‌ها: '+r.entries.toString()+'\\nفایل اصلی حفظ می‌شود.'),actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('لغو')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('استخراج'))]));
+        if(yes==true){final d=await KingAiFileVault.instance.extractArchive(f);if(mounted)setState(()=>status='استخراج انجام شد: '+d.path);}
       } else {setState(()=>status=r.kind+': '+r.note);}
       await refresh();
     } catch(e){if(mounted)setState(()=>status='بررسی آرشیو متوقف شد: '+e.toString());}
