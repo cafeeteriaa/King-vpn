@@ -162,7 +162,7 @@ object KingDiag {
         var safe = URL_CREDENTIALS.matcher(value).replaceAll("https://[REDACTED]@")
         safe = CONFIG_URI.matcher(safe).replaceAll("[CONFIG-URI-REDACTED]")
         safe = BEARER_SECRET.matcher(safe).replaceAll("Bearer [REDACTED]")
-        safe = SECRET_ASSIGNMENT.matcher(safe).replaceAll("\\$1=[REDACTED]")
+        safe = SECRET_ASSIGNMENT.matcher(safe).replaceAll("\$1=[REDACTED]")
         safe = PRIVATE_KEY_BLOCK.matcher(safe).replaceAll("[PRIVATE-KEY-REDACTED]")
         safe = PRIVATE_KEY_HEADER.matcher(safe).replaceAll("[PRIVATE-KEY-REDACTED]")
         return safe
@@ -175,9 +175,9 @@ object KingDiag {
         for (character in safe) {
             if (normalized.length >= maximum) break
             when {
-                character == '\\n' || character == '\\r' || character == '\\t' ->
+                character == '\n' || character == '\r' || character == '\t' ->
                     normalized.append(' ')
-                character >= ' ' && character != '\\u007f' ->
+                character >= ' ' && character != '\u007f' ->
                     normalized.append(character)
             }
         }
@@ -281,7 +281,7 @@ object KingDiag {
                     .append(index + 1)
                     .append(' ')
                     .append(clip(line, 260))
-                    .append('\\n')
+                    .append('\n')
             }
         }
     }
@@ -353,17 +353,17 @@ object KingDiag {
                     val line = StringBuilder()
                     line.append("PROC-EXIT").append(shown)
                         .append(' ').append(reasonName(reason))
-                        .append(" \\u2022 ").append(ageMinutes).append(" min ago")
-                        .append(" \\u2022 proc=").append(clip(info.processName, 100))
-                        .append(" \\u2022 status=").append(info.status)
-                        .append(" \\u2022 imp=").append(info.importance)
-                        .append(" \\u2022 rss=").append(info.rss / (1024L * 1024L)).append("MB")
+                        .append(" • ").append(ageMinutes).append(" min ago")
+                        .append(" • proc=").append(clip(info.processName, 100))
+                        .append(" • status=").append(info.status)
+                        .append(" • imp=").append(info.importance)
+                        .append(" • rss=").append(info.rss / (1024L * 1024L)).append("MB")
 
                     val description = info.description
                     if (!description.isNullOrEmpty()) {
-                        line.append(" \\u2022 ").append(clip(description, 100))
+                        line.append(" • ").append(clip(description, 100))
                     }
-                    output.append(clip(line.toString(), 280)).append('\\n')
+                    output.append(clip(line.toString(), 280)).append('\n')
                     newestProcessed = maxOf(newestProcessed, timestamp)
 
                     if (reason == 5) {
@@ -376,7 +376,7 @@ object KingDiag {
                 if (newestProcessed > seen) writeSeen(app, newestProcessed)
             } catch (_: Throwable) {
                 // Do not leak exception messages or allow diagnostics to affect the app.
-                if (output.isEmpty()) output.append("PROC-EXIT0 diagnostics-unavailable\\n")
+                if (output.isEmpty()) output.append("PROC-EXIT0 diagnostics-unavailable\n")
             }
             return output.toString()
         }
@@ -417,7 +417,7 @@ object KingDiag {
                 candidates.take(6).forEachIndexed { candidateIndex, candidate ->
                     output.append("PROC-EXIT").append(index)
                         .append("-NATIVE").append(candidateIndex + 1).append(' ')
-                        .append(clip(candidate, 180)).append('\\n')
+                        .append(clip(candidate, 180)).append('\n')
                 }
             }
         } catch (_: Throwable) {
@@ -439,7 +439,7 @@ object KingDiag {
                 for (line in trace.split(Regex("\\r?\\n"))) {
                     if (inspected++ >= 6000 || shown >= 10) break
                     if (!inMain) {
-                        if (line.startsWith("\\"main\\" prio=")) inMain = true
+                        if (line.startsWith("\"main\" prio=")) inMain = true
                         continue
                     }
 
@@ -448,7 +448,7 @@ object KingDiag {
                     shown++
                     output.append("PROC-EXIT").append(index)
                         .append("-ANR").append(shown).append(' ')
-                        .append(clip(trimmed, 180)).append('\\n')
+                        .append(clip(trimmed, 180)).append('\n')
                 }
             }
         } catch (_: Throwable) {
@@ -487,7 +487,7 @@ object KingDiag {
         fun value(): String {
             if (!truncated) return buffer.toString()
             val result = buffer.toString()
-            val marker = "\\n[diagnostic stack truncated]"
+            val marker = "\n[diagnostic stack truncated]"
             if (result.length + marker.length <= limit) return result + marker
             return result.take((limit - marker.length).coerceAtLeast(0)) + marker
         }
