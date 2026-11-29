@@ -67,3 +67,14 @@ This change closes that gap without changing the existing selection UI or plugin
 3. Perform device traffic tests before enabling `kOwnVpnService`.
 4. Add include-only routing as a separate explicit profile mode, with package picker UX, mutual-exclusion validation, migration and leak tests.
 5. Begin the separate authenticated LAN proxy-sharing implementation only after this routing change passes the regression gates.
+
+
+## Review outcomes at commit `2f1794b8b6230b6cfc3847d172832da30ad19a0d`
+
+- REVIEWED-1 — Architecture/data flow: PASS. Static repository checks confirm the selected list flows from the existing Flutter preference and picker through `ownVpnStart`, MethodChannel, Intent, `VpnService.Builder`, durable save and sticky recovery.
+- REVIEWED-2 — Security/lifecycle: PASS WITH LIMITATIONS. Static checks confirm self-exclusion prevention, package-name validation, a Binder payload bound, per-entry handling only for uninstalled packages, fail-closed handling for other Builder errors, and preservation of IPv4/IPv6 routes and socket protection. Runtime Android behavior remains unverified.
+- REVIEWED-3 — Regression/delivery: PASS WITH LIMITATIONS. Static checks confirm the plugin-managed `blockedApps` path remains unchanged, the custom service remains opt-in, source guards were added, and the CI generation script copies the native source files. Exact-head tests/build have not run.
+- GitHub Actions: no check-runs exist for the latest commit. The newest visible workflow run (5367) targets an older commit and failed before the later fixes; it is not evidence for this commit.
+- PR #42 remains Draft and unmerged. Branch comparison currently reports 207 commits ahead and 4 behind `main`; do not merge until the divergence and exact-head checks are reviewed.
+
+The three review passes above are source-level reviews only; they do not substitute for automated tests, Android instrumentation, a real phone, or network traffic verification.
