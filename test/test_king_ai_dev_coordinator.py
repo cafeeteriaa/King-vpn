@@ -49,8 +49,9 @@ class CoordinatorTests(unittest.TestCase):
         self.assertFalse(authorize_provider("groq_free", "free", "billing").allowed)
 
     def test_model_price_must_be_explicit_zero_and_verified(self):
-        self.assertTrue(authorize_model("groq_free", "verified-model", "0", True).allowed)
         self.assertTrue(authorize_model("openrouter_free", "openrouter/free", "0", True).allowed)
+        self.assertFalse(authorize_model("groq_free", "verified-model", "0", True).allowed)
+        self.assertFalse(authorize_model("openrouter_free", "openrouter/paid", "0", True).allowed)
         self.assertFalse(authorize_model("groq_free", "unknown-model", None, True).allowed)
         self.assertFalse(authorize_model("groq_free", "paid-model", "0.001", True).allowed)
         self.assertFalse(authorize_model("groq_free", "uncertified-model", "0", False).allowed)
