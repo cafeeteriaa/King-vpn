@@ -103,20 +103,40 @@ class KingAiOfficeDocumentReader {
         );
       }
 
-      final selected = _selectTextParts(format, entries.keys.toList());
+      var decodedBytes = 0;
+      var epubUsedFallback = false;
+      late final List<String> selected;
+      if (format == 'EPUB') {
+        final spine = await _selectEpubSpineParts(
+          archive,
+          entries,
+          maxEntryBytes: maxEntryBytes,
+          maxTotalDecodedBytes: maxTotalDecodedBytes,
+        );
+        selected = spine.paths;
+        decodedBytes = spine.decodedBytes;
+        epubUsedFallback = spine.usedFallback;
+      } else {
+        selected = _selectTextParts(format, entries.keys.toList());
+      }
       if (selected.isEmpty) {
         throw const FormatException(
           'Document container has no supported text-bearing parts.',
         );
       }
 
-      var decodedBytes = 0;
       var characters = 0;
+      var sharedStrings = <String>[];
       final sections = <KingAiOfficeSection>[];
       final warnings = <String>[
         'Imported document content is treated as untrusted data; active content is never executed.',
         'This reader extracts text only and does not render page, slide, chart, formula or layout fidelity.',
       ];
+      if (epubUsedFallback) {
+        warnings.add(
+          'EPUB package reading order could not be resolved from its OPF spine; a safe sorted XHTML fallback was used.',
+        );
+      }
 
       for (final path in selected) {
         final entry = entries[path];
@@ -133,7 +153,16 @@ class KingAiOfficeDocumentReader {
           builder.add(chunk);
         }
         final xml = utf8.decode(builder.takeBytes(), allowMalformed: false);
-        final extracted = _extractXmlText(xml);
+        late final String extracted;
+        if (format == 'XLSX' && path == 'xl/sharedStrings.xml') {
+          sharedStrings = _extractSharedStrings(xml);
+          extracted = sharedStrings.join('\n');
+        } else if (format == 'XLSX' &&
+            RegExp(r'^xl/worksheets/[^/]+\.xml$').hasMatch(path)) {
+          extracted = _extractSpreadsheetWorksheetText(xml, sharedStrings);
+        } else {
+          extracted = _extractXmlText(xml);
+        }
         characters += extracted.length;
         if (characters > maxCharacters) {
           throw StateError('Document text exceeds the configured character budget.');
@@ -142,6 +171,7 @@ class KingAiOfficeDocumentReader {
           sections.add(KingAiOfficeSection(path: path, text: extracted.trim()));
         }
       }
+
 
       if (format == 'DOCX' || format == 'XLSX' || format == 'PPTX') {
         warnings.add(
@@ -259,17 +289,24 @@ class KingAiOfficeDocumentReader {
           ...sorted.where((p) => RegExp(r'^word/footer\d+\.xml$').hasMatch(p)),
         ];
       case 'XLSX':
+        final worksheets = sorted
+            .where((p) => RegExp(r'^xl/worksheets/[^/]+\.xml$').hasMatch(p))
+            .toList()
+          ..sort(_compareNumberedXmlParts);
         return <String>[
           if (sorted.contains('xl/sharedStrings.xml')) 'xl/sharedStrings.xml',
           if (sorted.contains('xl/workbook.xml')) 'xl/workbook.xml',
-          ...sorted.where((p) => RegExp(r'^xl/worksheets/[^/]+\.xml$').hasMatch(p)),
+          ...worksheets,
           ...sorted.where((p) => RegExp(r'^xl/comments[^/]*\.xml$').hasMatch(p)),
         ];
       case 'PPTX':
-        return sorted.where((p) =>
-          RegExp(r'^ppt/slides/slide\d+\.xml$').hasMatch(p) ||
-          RegExp(r'^ppt/notesSlides/notesSlide\d+\.xml$').hasMatch(p)
-        ).toList();
+        final slides = sorted
+            .where((p) =>
+                RegExp(r'^ppt/slides/slide\d+\.xml$').hasMatch(p) ||
+                RegExp(r'^ppt/notesSlides/notesSlide\d+\.xml$').hasMatch(p))
+            .toList()
+          ..sort(_compareNumberedXmlParts);
+        return slides;
       case 'ODT':
       case 'ODS':
       case 'ODP':
@@ -278,17 +315,292 @@ class KingAiOfficeDocumentReader {
           if (sorted.contains('meta.xml')) 'meta.xml',
         ];
       case 'EPUB':
-        return sorted.where((p) {
-          final lower = p.toLowerCase();
-          return (lower.endsWith('.xhtml') || lower.endsWith('.html') ||
-              lower.endsWith('.htm')) &&
-              !lower.contains('/nav.') &&
-              !lower.contains('/toc.');
-        }).toList();
+        return _fallbackEpubParts(sorted);
       default:
         return const <String>[];
     }
   }
+
+  static int _compareNumberedXmlParts(String left, String right) {
+    final leftNumber = _trailingNumber(left);
+    final rightNumber = _trailingNumber(right);
+    if (leftNumber != null && rightNumber != null) {
+      final order = leftNumber.compareTo(rightNumber);
+      if (order != 0) return order;
+    }
+    return left.compareTo(right);
+  }
+
+  static int? _trailingNumber(String path) {
+    final match = RegExp(r'(\d+)(?=\.xml$)').firstMatch(path);
+    return match == null ? null : int.tryParse(match.group(1)!);
+  }
+
+  static List<String> _fallbackEpubParts(List<String> names) {
+    return names.where((path) {
+      final lower = path.toLowerCase();
+      return (lower.endsWith('.xhtml') ||
+              lower.endsWith('.html') ||
+              lower.endsWith('.htm')) &&
+          !lower.contains('/nav.') &&
+          !lower.contains('/toc.');
+    }).toList();
+  }
+
+  static Future<_EpubSpineSelection> _selectEpubSpineParts(
+    Archive archive,
+    Map<String, dynamic> entries, {
+    required int maxEntryBytes,
+    required int maxTotalDecodedBytes,
+  }) async {
+    var decodedBytes = 0;
+    final containerPath = 'META-INF/container.xml';
+    final containerEntry = entries[containerPath];
+    if (containerEntry == null) {
+      return _EpubSpineSelection(
+        paths: _fallbackEpubParts(entries.keys.toList()..sort()),
+        decodedBytes: 0,
+        usedFallback: true,
+      );
+    }
+
+    final container = await _readArchiveXml(
+      archive,
+      containerEntry,
+      maxEntryBytes: maxEntryBytes,
+      remainingBytes: maxTotalDecodedBytes,
+    );
+    decodedBytes += container.bytes;
+    _extractXmlText(container.text);
+
+    final rootfileTag = RegExp(
+      r'<rootfile\b([^>]*)>',
+      caseSensitive: false,
+    ).firstMatch(container.text);
+    final declaredOpf = rootfileTag == null
+        ? null
+        : _xmlAttribute(rootfileTag.group(1)!, 'full-path');
+    String? opfPath;
+    if (declaredOpf != null && declaredOpf.isNotEmpty) {
+      try {
+        opfPath = _safeEntryName(Uri.decodeComponent(declaredOpf));
+      } on FormatException {
+        opfPath = null;
+      }
+    }
+    opfPath ??= entries.keys
+        .where((path) => path.toLowerCase().endsWith('.opf'))
+        .toList()
+        ..sort();
+    if (opfPath is List<String>) {
+      opfPath = opfPath.isEmpty ? null : opfPath.first;
+    }
+
+    final opfEntry = opfPath == null ? null : entries[opfPath];
+    if (opfPath == null || opfEntry == null) {
+      return _EpubSpineSelection(
+        paths: _fallbackEpubParts(entries.keys.toList()..sort()),
+        decodedBytes: decodedBytes,
+        usedFallback: true,
+      );
+    }
+
+    final opf = await _readArchiveXml(
+      archive,
+      opfEntry,
+      maxEntryBytes: maxEntryBytes,
+      remainingBytes: maxTotalDecodedBytes - decodedBytes,
+    );
+    decodedBytes += opf.bytes;
+    _extractXmlText(opf.text);
+
+    final manifest = <String, String>{};
+    final navIds = <String>{};
+    for (final item in RegExp(
+      r'<item\b([^>]*)/?>',
+      caseSensitive: false,
+    ).allMatches(opf.text)) {
+      final attributes = item.group(1)!;
+      final id = _xmlAttribute(attributes, 'id');
+      final href = _xmlAttribute(attributes, 'href');
+      final mediaType = _xmlAttribute(attributes, 'media-type');
+      final properties = _xmlAttribute(attributes, 'properties') ?? '';
+      if (id == null || href == null || mediaType == null) continue;
+      if (properties.split(RegExp(r'\s+')).contains('nav')) {
+        navIds.add(id);
+        continue;
+      }
+      if (mediaType != 'application/xhtml+xml' && mediaType != 'text/html') {
+        continue;
+      }
+      final resolved = _resolveEpubHref(opfPath, href);
+      if (resolved != null && entries.containsKey(resolved)) {
+        manifest[id] = resolved;
+      }
+    }
+
+    final ordered = <String>[];
+    final seen = <String>{};
+    for (final itemref in RegExp(
+      r'<itemref\b([^>]*)/?>',
+      caseSensitive: false,
+    ).allMatches(opf.text)) {
+      final attributes = itemref.group(1)!;
+      final idref = _xmlAttribute(attributes, 'idref');
+      final linear = _xmlAttribute(attributes, 'linear');
+      if (idref == null || linear?.toLowerCase() == 'no' || navIds.contains(idref)) {
+        continue;
+      }
+      final path = manifest[idref];
+      if (path != null && seen.add(path)) ordered.add(path);
+    }
+
+    if (ordered.isEmpty) {
+      return _EpubSpineSelection(
+        paths: _fallbackEpubParts(entries.keys.toList()..sort()),
+        decodedBytes: decodedBytes,
+        usedFallback: true,
+      );
+    }
+    return _EpubSpineSelection(
+      paths: ordered,
+      decodedBytes: decodedBytes,
+      usedFallback: false,
+    );
+  }
+
+  static String? _resolveEpubHref(String opfPath, String href) {
+    try {
+      final cleanHref = Uri.decodeComponent(href.split('#').first.split('?').first);
+      if (cleanHref.isEmpty ||
+          cleanHref.startsWith('/') ||
+          cleanHref.contains('\\') ||
+          RegExp(r'^[A-Za-z][A-Za-z0-9+.-]*:').hasMatch(cleanHref) ||
+          RegExp(r'[\u0000-\u001f]').hasMatch(cleanHref)) {
+        return null;
+      }
+      final segments = opfPath.split('/')..removeLast();
+      for (final segment in cleanHref.split('/')) {
+        if (segment.isEmpty || segment == '.') continue;
+        if (segment == '..') {
+          if (segments.isEmpty) return null;
+          segments.removeLast();
+        } else {
+          segments.add(segment);
+        }
+      }
+      if (segments.isEmpty) return null;
+      return _safeEntryName(segments.join('/'));
+    } on FormatException {
+      return null;
+    }
+  }
+
+  static String? _xmlAttribute(String attributes, String name) {
+    final doubleQuoted = RegExp(
+      r'\b' + RegExp.escape(name) + r'\s*=\s*"([^"]*)"',
+      caseSensitive: false,
+    ).firstMatch(attributes);
+    if (doubleQuoted != null) {
+      return _decodeXmlEntities(doubleQuoted.group(1)!);
+    }
+    final singleQuoted = RegExp(
+      r"\b" + RegExp.escape(name) + r"\s*=\s*'([^']*)'",
+      caseSensitive: false,
+    ).firstMatch(attributes);
+    if (singleQuoted != null) {
+      return _decodeXmlEntities(singleQuoted.group(1)!);
+    }
+    return null;
+  }
+
+  static Future<_DecodedArchiveXml> _readArchiveXml(
+    Archive archive,
+    dynamic entry, {
+    required int maxEntryBytes,
+    required int remainingBytes,
+  }) async {
+    final builder = BytesBuilder(copy: false);
+    var bytes = 0;
+    await for (final chunk in archive.openRead(entry)) {
+      bytes += chunk.length;
+      if (bytes > maxEntryBytes || bytes > remainingBytes) {
+        throw StateError('EPUB package metadata exceeds its decoded-size budget.');
+      }
+      builder.add(chunk);
+    }
+    return _DecodedArchiveXml(
+      text: utf8.decode(builder.takeBytes(), allowMalformed: false),
+      bytes: bytes,
+    );
+  }
+
+  static List<String> _extractSharedStrings(String xml) {
+    _extractXmlText(xml);
+    final values = <String>[];
+    for (final item in RegExp(
+      r'<si\b[^>]*>([\s\S]*?)</si>',
+      caseSensitive: false,
+    ).allMatches(xml)) {
+      final text = _extractXmlText('<si>' + item.group(1)! + '</si>');
+      values.add(text);
+    }
+    return values;
+  }
+
+  static String _extractSpreadsheetWorksheetText(
+    String xml,
+    List<String> sharedStrings,
+  ) {
+    _extractXmlText(xml);
+    final output = StringBuffer();
+    final rows = RegExp(
+      r'<row\b[^>]*>([\s\S]*?)</row>',
+      caseSensitive: false,
+    ).allMatches(xml);
+    if (rows.isEmpty) return _extractXmlText(xml);
+
+    var rowCount = 0;
+    for (final row in rows) {
+      final cells = <String>[];
+      final cellPattern = RegExp(
+        r'<c\b([^>]*)>([\s\S]*?)</c>|<c\b([^>]*)/>',
+        caseSensitive: false,
+      );
+      for (final cell in cellPattern.allMatches(row.group(1)!)) {
+        final attributes = cell.group(1) ?? cell.group(3) ?? '';
+        final body = cell.group(2) ?? '';
+        final type = _xmlAttribute(attributes, 't') ?? '';
+        final valueTag = RegExp(
+          r'<v\b[^>]*>([\s\S]*?)</v>',
+          caseSensitive: false,
+        ).firstMatch(body);
+        var value = valueTag?.group(1)?.trim() ?? '';
+        if (type == 's') {
+          final index = int.tryParse(value);
+          if (index != null && index >= 0 && index < sharedStrings.length) {
+            value = sharedStrings[index];
+          }
+        } else if (type == 'inlineStr') {
+          final inline = RegExp(
+            r'<is\b[^>]*>([\s\S]*?)</is>',
+            caseSensitive: false,
+          ).firstMatch(body);
+          value = inline == null
+              ? ''
+              : _extractXmlText('<is>' + inline.group(1)! + '</is>');
+        } else {
+          value = _decodeXmlEntities(value);
+        }
+        cells.add(value);
+      }
+      if (rowCount > 0) output.write('\n');
+      output.write(cells.join('\t'));
+      rowCount++;
+    }
+    return output.toString().trim();
+  }
+
 
   /// A deliberately small, non-validating presentation extractor with strict
   /// well-formedness checks for tags/entities. DTDs and custom entities are
@@ -393,6 +705,23 @@ class KingAiOfficeDocumentReader {
       },
     );
   }
+}
+
+class _DecodedArchiveXml {
+  const _DecodedArchiveXml({required this.text, required this.bytes});
+  final String text;
+  final int bytes;
+}
+
+class _EpubSpineSelection {
+  const _EpubSpineSelection({
+    required this.paths,
+    required this.decodedBytes,
+    required this.usedFallback,
+  });
+  final List<String> paths;
+  final int decodedBytes;
+  final bool usedFallback;
 }
 
 class KingAiOfficeDocument {
