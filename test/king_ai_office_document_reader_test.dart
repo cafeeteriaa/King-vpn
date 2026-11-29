@@ -32,12 +32,12 @@ void main() {
     });
 
     test('extracts DOCX paragraphs and preserves the original bytes', () async {
-      final bytes = _zip(<String, String>{
+      final file = File('${temp.path}/report.docx');
+      await _writeZip(file.path, <String, String>{
         'word/document.xml':
             '<w:document xmlns:w="urn:w"><w:body><w:p><w:r><w:t>Hello &amp; KING</w:t></w:r></w:p><w:p><w:r><w:t>Second paragraph</w:t></w:r></w:p></w:body></w:document>',
       });
-      final file = File('${temp.path}/report.docx');
-      await file.writeAsBytes(bytes);
+      final bytes = await file.readAsBytes();
       final before = await file.readAsBytes();
 
       final result = await KingAiOfficeDocumentReader.readFile(file);
@@ -51,7 +51,7 @@ void main() {
 
     test('extracts XLSX shared strings and worksheet cell values', () async {
       final file = File('${temp.path}/sheet.xlsx');
-      await file.writeAsBytes(_zip(<String, String>{
+      await _writeZip(file.path, <String, String>{
         'xl/workbook.xml':
             '<workbook><sheets><sheet name="Data" sheetId="1"/></sheets></workbook>',
         'xl/sharedStrings.xml':
@@ -71,7 +71,7 @@ void main() {
 
     test('extracts PPTX slide text without executing slide content', () async {
       final file = File('${temp.path}/slides.pptx');
-      await file.writeAsBytes(_zip(<String, String>{
+      await _writeZip(file.path, <String, String>{
         'ppt/presentation.xml':
             '<p:presentation xmlns:p="urn:p"><p:sldIdLst/></p:presentation>',
         'ppt/slides/slide1.xml':
@@ -160,9 +160,9 @@ void main() {
 
     test('rejects archive traversal', () async {
       final traversal = File('${temp.path}/traversal.docx');
-      await traversal.writeAsBytes(_zip(<String, String>{
+      await _writeZip(traversal.path, <String, String>{
         '../word/document.xml': '<document>escape</document>',
-      }));
+      }, allowUnsafePaths: true);
       await expectLater(
         KingAiOfficeDocumentReader.readFile(traversal),
         throwsFormatException,
@@ -170,13 +170,11 @@ void main() {
     });
 
     test('enforces input, entry, aggregate and character budgets', () async {
-      final bytes = _zip(<String, String>{
+      final file = File('${temp.path}/large.docx');
+      await _writeZip(file.path, <String, String>{
         'word/document.xml':
             '<document><p>A document with enough text to exceed tiny limits</p></document>',
       });
-      final file = File('${temp.path}/large.docx');
-      await file.writeAsBytes(bytes);
-
       await expectLater(
         KingAiOfficeDocumentReader.readFile(file, maxInputBytes: 4),
         throwsStateError,
@@ -197,7 +195,7 @@ void main() {
 
     test('rejects invalid limits before opening the container', () async {
       final file = File('${temp.path}/empty.docx');
-      await file.writeAsBytes(<int>[]);
+      await _writeZip(file.path, <String, String>{'word/document.xml': '<document/>'});
       await expectLater(
         KingAiOfficeDocumentReader.readFile(file, maxEntries: 0),
         throwsArgumentError,
@@ -206,11 +204,24 @@ void main() {
   });
 }
 
-List<int> _zip(Map<String, String> files) {
-  final archive = Archive();
-  for (final entry in files.entries) {
-    final bytes = utf8.encode(entry.value);
-    archive.addFile(ArchiveFile(entry.key, bytes.length, bytes));
+Future<void> _writeZip(
+  String path,
+  Map<String, String> files, {
+  bool allowUnsafePaths = false,
+}) async {
+  final writer = await createArchiveFile(
+    path,
+    format: const ZipWriteFormat(),
+    options: ArchiveWriteOptions(allowUnsafePaths: allowUnsafePaths),
+  );
+  try {
+    for (final entry in files.entries) {
+      await writer.addBytes(
+        ArchiveEntrySpec(path: entry.key),
+        utf8.encode(entry.value),
+      );
+    }
+  } finally {
+    await writer.close();
   }
-  return ZipEncoder().encode(archive);
 }
