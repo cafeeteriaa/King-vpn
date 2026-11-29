@@ -115,7 +115,8 @@ int _kingAvailableMemoryMb = 0;
 int _kingHeapHeadroomMb = 0;
 int _kingBatteryPercent = 100;
 bool _kingThermalRestricted = false;
-bool _kingNetworkMetered = false;
+// Unknown network type is treated as metered until Android telemetry confirms otherwise.
+bool _kingNetworkMetered = true;
 bool _kingResourceSnapshotReady = false;
 
 Future<void> refreshKingResourceSnapshot() async {
@@ -3966,12 +3967,8 @@ Future<int?> probe(Server s) async {
 const int kDelayConcurrency = 1; // کف تست همزمان
 // NATCONC: نت ملی با سقف امن DELAY_THREADS (Java = 3) تست می‌شود.
 // اگر در نت ملی خطاهای زیاد -1 یا WATCHDOG آمد، این عدد را به 8 یا 4 برگردان.
-int natAdaptiveWorkers() {
-  // All discovery paths share the Universal Engine budget. The old 4..32
-  // worker fan-out exceeded the native core's safe delay capacity on many
-  // phones, causing memory pressure, queued probes and avoidable core drops.
-  try {
-    return KingUniversalEngine.workerBudget(
+KingResourceBudget kingCurrentResourceBudget() =>
+    KingUniversalEngine.resourceBudget(
       processors: Platform.numberOfProcessors,
       memoryClassMb: _kingMemoryClassMb,
       availableMemoryMb: _kingAvailableMemoryMb,
@@ -3981,13 +3978,23 @@ int natAdaptiveWorkers() {
       metered: _kingNetworkMetered,
       userAllowedMeteredScan: allowMeteredBackgroundScan,
     );
+
+bool kingBackgroundScanAllowed() {
+  try {
+    return kingCurrentResourceBudget().allowBackgroundScan;
   } catch (_) {
-    return KingUniversalEngine.workerBudget(
-      processors: 1,
-      memoryClassMb: _kingMemoryClassMb,
-      availableMemoryMb: _kingAvailableMemoryMb,
-      heapHeadroomMb: _kingHeapHeadroomMb,
-    );
+    return false; // unknown policy state must not start optional background work
+  }
+}
+
+int natAdaptiveWorkers() {
+  // All discovery paths share the Universal Engine budget. The old 4..32
+  // worker fan-out exceeded the native core's safe delay capacity on many
+  // phones, causing memory pressure, queued probes and avoidable core drops.
+  try {
+    return kingCurrentResourceBudget().maxWorkers;
+  } catch (_) {
+    return 1; // keep essential foreground recovery available
   }
 }
 const int kNatDelayConcurrency = 3;
@@ -8196,6 +8203,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   // VPN is never stopped or restarted. [bgWorkers] tests run in parallel.
   Future<void> _testBatchDelay(
       List<Server> batch, bool Function() enough) async {
+    if (!kingBackgroundScanAllowed()) {
+      dbg('BACKGROUND-SCAN: paused by metered/thermal/battery/heap policy');
+      return;
+    }
     realTested = 0;
     realTotal = batch.length;
     final skipped = <Server>[];
@@ -8244,7 +8255,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   // server that still works stays (it is never dropped just for being old).
   Future<void> _recheckStandby() async {
     // CONTSEARCH: re-checks run while connected as well
-    if (rechecking) return;
+    if (rechecking || !kingBackgroundScanAllowed()) return;
     rechecking = true;
     try {
       final now = DateTime.now();
@@ -8392,6 +8403,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       return;
     }
     if (!wantVpn || abort || upBusy || appGone) return;
+    if (!kingBackgroundScanAllowed()) {
+      dbg('STANDBY: background discovery paused by shared resource/consent policy');
+      return;
+    }
     // DATASAVE: while connected, background re-checks run at most every 10 minutes
     if (connected && DateTime.now().difference(lastStandby) < const Duration(seconds: 20)) return;
     // let the new connection settle before any background test runs
