@@ -149,7 +149,7 @@ void main() {
       expect(
         () => KingUniversalEngine.registerCapabilityHandler(
           'network_environment_simulator',
-          (_) async => null,
+          (_, __) async => null,
         ),
         throwsStateError,
       );
