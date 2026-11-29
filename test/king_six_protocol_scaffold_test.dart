@@ -5,7 +5,8 @@ import '../lib/king_six_protocol_scaffold.dart';
 class _FakeDriver implements KingProtocolNativeDriver {
   _FakeDriver({this.startResult = true, this.trafficResult = true});
   final bool startResult, trafficResult;
-  int starts = 0, verifications = 0, stops = 0;\n  String? lastConfiguration;
+  int starts = 0, verifications = 0, stops = 0;
+  String? lastConfiguration;
   @override Future<bool> start(String configuration) async { starts++; lastConfiguration = configuration; return startResult; }
   @override Future<bool> verifyTunnelTraffic() async { verifications++; return trafficResult; }
   @override Future<void> stop() async { stops++; }
