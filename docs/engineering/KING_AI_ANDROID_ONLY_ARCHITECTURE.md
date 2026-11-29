@@ -91,6 +91,13 @@ route. Continue locally where possible. No automatic provider substitution.
   defer if available memory is below the model threshold.
 - Pause on low battery, thermal throttling, metered-data restrictions, VPN
   connection-critical activity, or Android memory pressure.
+- The WorkManager isolate reads a durable VPN-priority latch before research,
+  model loading, CI repair, and draft-proposal creation. A missing/unreadable
+  latch fails closed; VPN state changes are synchronously flushed to app-private
+  storage. If persisting the pause fails, scheduled AI jobs are cancelled.
+- The latch is set before a real VPN core start and remains set through
+  reconnect/failover. It is cleared only after the native service reports a
+  disconnected state; an uncertain/stale CONNECTED state keeps AI paused.
 - A user force-stop, OEM battery manager, Doze or reboot can interrupt work.
   Never claim guaranteed 24/7 operation on an ordinary Android phone.
 

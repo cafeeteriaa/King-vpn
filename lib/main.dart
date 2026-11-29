@@ -5473,6 +5473,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             'بعد از آخرین تعویض=${DateTime.now().difference(lastSwitch).inSeconds}s');
       }
       lastState = st.state;
+      // A VPN transition, active tunnel, or requested recovery pauses all
+      // autonomous AI work in the separate WorkManager isolate.
+      unawaited(KingAiBackgroundSupervisor.setVpnCriticalActivity(
+        st.state != 'DISCONNECTED' || wantVpn || switching,
+      ).catchError((e) => logError(e)));
       try {
         final d = st as dynamic; // LIVESTATS
         liveDown = (d.downloadSpeed as num?)?.toInt() ?? liveDown;
@@ -5625,6 +5630,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   Future<void> _adopt() async {
     startAdopt = false;
     wantVpn = true;
+    unawaited(KingAiBackgroundSupervisor.setVpnCriticalActivity(true)
+        .catchError((e) => logError(e)));
     vpnPermOk = true; // the VPN is already running, so permission exists
     lastSwitch = DateTime.now();
     try {
@@ -8296,6 +8303,15 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     // جدیدی (Xray اضافه داخل همین پروسه) شروع نمی‌شود و تست‌های در حال اجرا تا ۴ ثانیه
     // فرصت پایان دارند. تست‌های بی‌صدا (proxyOnly) و حالت پروکسی بدون تغییر می‌مانند.
     final realVpn = !proxyOnly && !proxyMode && wantVpn;
+    if (realVpn) {
+      // Flush before the native core starts so an already queued worker sees
+      // the pause before it can load the local model or fetch research.
+      try {
+        await KingAiBackgroundSupervisor.setVpnCriticalActivity(true);
+      } catch (e, stk) {
+        logError(e, stk);
+      }
+    }
     var ok = false;
     try {
       if (realVpn) {
@@ -8833,6 +8849,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           'تونل نیست • اینترفیس‌ها: $tunNames • وضعیت هسته: $lastState';
     }
     lastSwitch = DateTime.now();
+    unawaited(KingAiBackgroundSupervisor.setVpnCriticalActivity(true)
+        .catchError((e) => logError(e)));
     connected = true;
     // remembered so the app can pick the tunnel up again after being closed
     SharedPreferences.getInstance()
@@ -12926,6 +12944,15 @@ ListTile( // KINGEXTRAS row
           await v2ray.stopV2Ray();
         } catch (_swE) { _swl('disconnect#orphan', _swE);}
       }
+    } catch (e, stk) {
+      logError(e, stk);
+    }
+    // Keep the pause latched if the native core did not confirm shutdown.
+    // A stale CONNECTED service is more important than background AI cadence.
+    try {
+      await KingAiBackgroundSupervisor.setVpnCriticalActivity(
+        lastState == 'CONNECTED',
+      );
     } catch (e, stk) {
       logError(e, stk);
     }

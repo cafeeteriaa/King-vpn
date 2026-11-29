@@ -6,6 +6,7 @@ import 'package:workmanager/workmanager.dart';
 import 'king_local_ai.dart';
 import 'king_ai_autonomy_policy.dart';
 import 'king_ai_owner_auth.dart';
+import 'prefs_store.dart';
 
 const String _taskName = 'kingAiCiRepair';
 const String _uniqueName = 'king-ai-ci-repair-periodic';
@@ -21,6 +22,19 @@ const String _auditTaskName = 'kingAiIranNetworkAudit';
 const String _auditUniqueName = 'king-ai-iran-network-audit-periodic';
 const String _auditInitialName = 'king-ai-iran-network-audit-initial';
 const String _auditTag = 'king-ai-iran-network-audit';
+const String _vpnCriticalActivityKey = 'king_ai_vpn_critical_activity_v1';
+
+/// A missing/corrupt latch is treated as critical so a worker never assumes
+/// the VPN is idle merely because the app process was restarted.
+Future<bool> _vpnCriticalActivity() async {
+  try {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getBool(_vpnCriticalActivityKey) ?? true;
+  } catch (_) {
+    return true;
+  }
+}
+
 const String _researchQuery =
     'Iran mobile internet domestic routing national network DNS IPv4 IPv6 '
     'Android VPNService network changes DoH TLS SNI Xray V2Ray sing-box '
@@ -39,9 +53,12 @@ void kingAiBackgroundDispatcher() {
 
     final ai = KingLocalAi.instance;
     try {
+      // VPN connectivity/recovery always wins over autonomous AI work.
+      if (await _vpnCriticalActivity()) return true;
       if (task == _researchTaskName) {
         // Passive, bounded research. Only allowlisted official sources are
         // retained by researchGoogle; this never edits code or needs a token.
+        if (await _vpnCriticalActivity()) return true;
         await ai.researchGoogle(
           _researchQuery,
           maxResults: kingAiBackgroundResearchMaxResults,
@@ -55,8 +72,10 @@ void kingAiBackgroundDispatcher() {
         // owner has disabled autonomous maintenance.
         if (!await ai.isBackgroundAutoDiscoveryEnabled()) return true;
         if (!await ai.hasGitHubToken()) return true;
+        if (await _vpnCriticalActivity()) return true;
         final loaded = await ai.loadInstalledModelForBackground();
         if (!loaded) return true;
+        if (await _vpnCriticalActivity()) return true;
         await ai.createAutonomousMaintenanceProposal(
           owner: 'cafeeteriaa',
           repository: 'King-vpn',
@@ -110,6 +129,7 @@ void kingAiBackgroundDispatcher() {
       }
       if (report['hasFailures'] != true) return true;
 
+      if (await _vpnCriticalActivity()) return true;
       final loaded = await ai.loadInstalledModelForBackground();
       if (!loaded) {
         // No silent model download and no repeated 15-minute wakeups when the
@@ -121,6 +141,7 @@ void kingAiBackgroundDispatcher() {
         return true;
       }
 
+      if (await _vpnCriticalActivity()) return true;
       final result = await ai.repairFromFailedCiAutonomous(
         owner: 'cafeeteriaa',
         repository: 'King-vpn',
@@ -156,6 +177,23 @@ void kingAiBackgroundDispatcher() {
 class KingAiBackgroundSupervisor {
   KingAiBackgroundSupervisor._();
 
+  /// Persist and synchronously flush VPN priority state for the WorkManager
+  /// isolate. A write failure cancels AI jobs rather than risking VPN service.
+  static Future<void> setVpnCriticalActivity(bool active) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(_vpnCriticalActivityKey, active);
+      await prefs.flush();
+    } catch (_) {
+      await Workmanager().cancelByTag(_researchTag);
+      await Workmanager().cancelByTag(_auditTag);
+      await Workmanager().cancelByTag(_tag);
+      rethrow;
+    }
+  }
+
+  static Future<bool> isVpnCriticalActivity() => _vpnCriticalActivity();
+
   static void _requireOwnerSession() {
     if (!KingAiOwnerAuth.instance.hasActiveSession) {
       throw StateError('Owner authentication is required to manage background repair.');
@@ -163,6 +201,13 @@ class KingAiBackgroundSupervisor {
   }
 
   static Future<void> initialize() async {
+    // First-run and migration default is fail-closed until the VPN service
+    // reports a trustworthy DISCONNECTED state from the foreground app.
+    final prefs = await SharedPreferences.getInstance();
+    if (!prefs.containsKey(_vpnCriticalActivityKey)) {
+      await prefs.setBool(_vpnCriticalActivityKey, true);
+      await prefs.flush();
+    }
     await Workmanager().initialize(kingAiBackgroundDispatcher);
     await _scheduleOfficialResearch();
   }

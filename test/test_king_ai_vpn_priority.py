@@ -1,0 +1,32 @@
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class KingAiVpnPriorityTests(unittest.TestCase):
+    def test_background_worker_fails_closed_and_checks_vpn_priority(self):
+        source = (ROOT / 'lib' / 'king_ai_background.dart').read_text(encoding='utf-8')
+        self.assertIn("import 'prefs_store.dart';", source)
+        self.assertIn("_vpnCriticalActivityKey = 'king_ai_vpn_critical_activity_v1'", source)
+        self.assertIn("return prefs.getBool(_vpnCriticalActivityKey) ?? true;", source)
+        worker = source[source.index('void kingAiBackgroundDispatcher()'):source.index('class KingAiBackgroundSupervisor')]
+        self.assertLess(worker.index('if (await _vpnCriticalActivity()) return true;'), worker.index('if (task == _researchTaskName)'))
+        self.assertIn('if (await _vpnCriticalActivity()) return true;\n      final loaded = await ai.loadInstalledModelForBackground();', worker)
+        self.assertIn('if (await _vpnCriticalActivity()) return true;\n      final result = await ai.repairFromFailedCiAutonomous(', worker)
+
+    def test_vpn_lifecycle_sets_and_clears_the_durable_pause_latch(self):
+        main = (ROOT / 'lib' / 'main.dart').read_text(encoding='utf-8')
+        self.assertIn("st.state != 'DISCONNECTED' || wantVpn || switching", main)
+        start = main[main.index('Future<bool> _startLocked('):main.index('Future<bool> _startImpl(', main.index('Future<bool> _startLocked('))]
+        self.assertIn('await KingAiBackgroundSupervisor.setVpnCriticalActivity(true);', start)
+        disconnect = main[main.index('Future<void> disconnect({bool keepPilot = false})'):]
+        self.assertIn("lastState == 'CONNECTED'", disconnect)
+        self.assertIn('await KingAiBackgroundSupervisor.setVpnCriticalActivity(', disconnect)
+
+    def test_background_gate_write_failure_cancels_ai_jobs(self):
+        source = (ROOT / 'lib' / 'king_ai_background.dart').read_text(encoding='utf-8')
+        method = source[source.index('static Future<void> setVpnCriticalActivity'):source.index('static Future<bool> isVpnCriticalActivity')]
+        for tag in ('_researchTag', '_auditTag', '_tag'):
+            self.assertIn(f'cancelByTag({tag})', method)
+        self.assertIn('await prefs.flush();', method)
