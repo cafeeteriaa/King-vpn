@@ -31,12 +31,15 @@ concurrency:
 
 jobs:
   train-candidate:
-    if: github.event_name == 'workflow_dispatch' || vars.KING_AI_BASE_MODEL_PATH != ''
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || vars.KING_AI_BASE_MODEL_PATH != '')
     runs-on: [self-hosted, linux, x64, gpu, king-ai-training]
     timeout-minutes: 360
     steps:
       - name: Checkout trusted source
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          clean: true
       - name: Check for enough accepted examples
         id: dataset
         env:
@@ -61,10 +64,32 @@ jobs:
           BASE_MODEL_PATH: ${{ inputs.base_model_path || vars.KING_AI_BASE_MODEL_PATH }}
           DATASET_PATH: ${{ inputs.dataset_path || 'data/king_ai_accepted_repairs.jsonl' }}
           MAX_STEPS: ${{ inputs.max_steps || '500' }}
+          KING_AI_MODEL_ROOT: ${{ vars.KING_AI_MODEL_ROOT || '/models' }}
+        shell: bash
         run: |
-          test -d "$BASE_MODEL_PATH"
-          test -f "$DATASET_PATH"
-          case "$DATASET_PATH" in data/*.jsonl) ;; *) echo "Dataset must be under data/"; exit 1;; esac
+          set -euo pipefail
+          case "$DATASET_PATH" in
+            /*) echo "Dataset path must be repository-relative."; exit 1 ;;
+            data/*.jsonl) ;;
+            *) echo "Dataset must be a JSONL file directly under data/."; exit 1 ;;
+          esac
+          workspace_real="$(realpath -e -- "$GITHUB_WORKSPACE")"
+          dataset_real="$(realpath -e -- "$DATASET_PATH")"
+          case "$dataset_real" in
+            "$workspace_real"/data/*.jsonl) ;;
+            *) echo "Dataset resolves outside the repository data directory."; exit 1 ;;
+          esac
+          model_root_real="$(realpath -e -- "$KING_AI_MODEL_ROOT")"
+          model_real="$(realpath -e -- "$BASE_MODEL_PATH")"
+          case "$model_real" in
+            "$model_root_real"/*) ;;
+            *) echo "Base model must resolve inside KING_AI_MODEL_ROOT."; exit 1 ;;
+          esac
+          case "$model_real" in
+            "$workspace_real"|"$workspace_real"/*) echo "Base model must not be stored inside the checked-out repository."; exit 1 ;;
+          esac
+          test -d "$model_real"
+          test -f "$dataset_real"
           case "$MAX_STEPS" in ''|*[!0-9]*) echo "max_steps must be an integer"; exit 1;; esac
           test "$MAX_STEPS" -ge 50 && test "$MAX_STEPS" -le 5000
       - name: Prepare trusted training and evaluation splits
@@ -98,6 +123,11 @@ jobs:
         env:
           BASE_MODEL_PATH: ${{ inputs.base_model_path || vars.KING_AI_BASE_MODEL_PATH }}
           MAX_STEPS: ${{ inputs.max_steps || '500' }}
+          HF_HUB_OFFLINE: '1'
+          TRANSFORMERS_OFFLINE: '1'
+          HF_DATASETS_OFFLINE: '1'
+          WANDB_DISABLED: 'true'
+          TOKENIZERS_PARALLELISM: 'false'
         run: |
           python3 tools/king_ai_training/train_lora.py \
             --base-model "$BASE_MODEL_PATH" \
@@ -123,3 +153,11 @@ jobs:
           path: ${{ runner.temp }}/king-ai-qlora-candidate.tar.gz
           if-no-files-found: error
           retention-days: 30
+      - name: Remove temporary training material
+        if: always()
+        shell: bash
+        run: |
+          set +e
+          rm -rf -- "$RUNNER_TEMP/king-ai-dataset" \
+            "$RUNNER_TEMP/king-ai-candidate" \
+            "$RUNNER_TEMP/king-ai-qlora-candidate.tar.gz"
