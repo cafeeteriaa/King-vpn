@@ -2,7 +2,9 @@ from dataclasses import dataclass
 from pathlib import PurePosixPath
 from decimal import Decimal, InvalidOperation
 
-FREE_PROVIDER_IDS=frozenset({"ollama_local","groq_free","cloudflare_workers_ai_free","openrouter_free"})
+# Android is the only supported runtime target. Local inference is llama.cpp
+# through the Flutter Android plugin, not a loopback Ollama server.
+FREE_PROVIDER_IDS=frozenset({"android_llama_cpp","groq_free","cloudflare_workers_ai_free","openrouter_free"})
 EXCLUDED_PROVIDER_IDS=frozenset({"gemini","gemini_api","google_ai_studio"})
 PROTECTED_ROOTS=("android/","ios/","pubspec.yaml","pubspec.lock","gradle/",".github/workflows/","android_src/")
 ALLOWED_AGENT_ROOTS=("lib/","test/","tools/","docs/engineering/")

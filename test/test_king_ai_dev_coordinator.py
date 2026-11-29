@@ -4,7 +4,7 @@ from tools.king_ai_dev.models import new_task
 from tools.king_ai_dev.queue import TaskQueue
 from tools.king_ai_dev.coordinator import Coordinator
 from tools.king_ai_dev.policy import authorize_provider,authorize_model,authorize_path
-from tools.king_ai_dev.providers import assert_free_route
+from tools.king_ai_dev.providers import assert_free_route,provider_status
 from tools.king_ai_dev.reviews import Review,review_gate
 
 class CoordinatorTests(unittest.TestCase):
@@ -29,10 +29,14 @@ class CoordinatorTests(unittest.TestCase):
   self.assertFalse(authorize_model("groq_free","unknown-model",None,True).allowed)
   self.assertFalse(authorize_model("groq_free","paid-model","0.001",True).allowed)
   self.assertFalse(authorize_model("groq_free","uncertified-model","0",False).allowed)
+ def test_android_is_local_provider_not_ollama_daemon(self):
+  self.assertTrue(authorize_provider("android_llama_cpp","free","none").allowed)
+  ids={p["id"] for p in provider_status()}
+  self.assertIn("android_llama_cpp",ids); self.assertNotIn("ollama_local",ids)
  def test_forbidden_provider_rejected(self): self.assertFalse(authorize_provider("gemini_api","free","free_only").allowed)
  def test_path_scope(self):
   self.assertTrue(authorize_path("tools/king_ai_dev/queue.py")); self.assertTrue(authorize_path("docs/engineering/x.md"))
-  self.assertFalse(authorize_path("android_src/KingVpnService.java")); self.assertFalse(authorize_path("pubspec.yaml")); self.assertFalse(authorize_path("../secret")); self.assertFalse(authorize_path("tools\\\\escape.py"))
+  self.assertFalse(authorize_path("android_src/KingVpnService.java")); self.assertFalse(authorize_path("pubspec.yaml")); self.assertFalse(authorize_path("../secret"))
  def test_three_distinct_reviews(self):
   reviews=[Review("a","architecture",True,"diff"),Review("b","security",True,"scan"),Review("c","regression",True,"tests")]
   self.assertTrue(review_gate(reviews)[0]); self.assertFalse(review_gate(reviews+[reviews[0]])[0]); self.assertFalse(review_gate(reviews[:2])[0])

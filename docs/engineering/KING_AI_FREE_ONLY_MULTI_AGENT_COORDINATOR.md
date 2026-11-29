@@ -1,48 +1,52 @@
-# KING AI — Free-only multi-agent coordinator
+# KING AI — Free-only coordinator policy
 
-## Owner policy: zero inference spend
+KING AI is operated from Android only. The local runtime is the existing
+Flutter llama.cpp implementation in `lib/king_local_ai.dart`; this repository
+side Python package is tooling for planning/review and is not an Android daemon.
 
-- Paid requests, paid fallbacks, auto-top-up, credit purchases and billing-enabled routes are forbidden.
-- Explicit allowlist: local Ollama, Groq free tier, Cloudflare Workers AI free allowance, and OpenRouter free models only.
-- Gemini is excluded from the architecture and provider allowlist.
-- Unknown provider, model price, quota metadata, or billing mode fails closed. Quota exhaustion pauses cloud inference; it never triggers a paid fallback.
-- Free API quotas can change or disappear. The coordinator must re-check current account quota before every cloud call.
-- Only local Ollama transport is implemented here. Cloud providers are catalogued as not_connected, not falsely marked operational.
+## Zero-cost rule
+
+- Paid requests, paid fallbacks, credits, auto-top-up and billing-enabled
+  routes are forbidden.
+- Gemini is explicitly excluded.
+- Explicit allowlist: Android llama.cpp local inference, Groq Free,
+  Cloudflare Workers AI Free allowance, and explicitly free OpenRouter models.
+- Unknown provider, model price, quota metadata, or billing mode fails closed.
+- Free API quotas can change or disappear. Quota exhaustion pauses cloud
+  inference; it never triggers a paid fallback.
+- Only Android local inference is available without external credentials.
+  Cloud providers remain not_connected until their Android HTTPS adapters,
+  secure key storage, quota checks and tests are implemented.
 
 ## Existing components preserved
 
-This package complements existing lib/king_local_ai.dart, lib/king_ai_autonomy_policy.dart, tools/repair_orchestrator.py and tools/patch_gate.py. It does not replace the Flutter local model, secure storage, owner authentication, or isolated repair pipeline.
+This coordinator complements `lib/king_local_ai.dart`,
+`lib/king_ai_autonomy_policy.dart`, `tools/repair_orchestrator.py` and
+`tools/patch_gate.py`. It does not replace the Flutter local model,
+secure storage, owner authentication, or isolated repair pipeline.
 
-## Implemented in this change
+## Implemented in the repository-side coordinator
 
-- Python standard-library package at tools/king_ai_dev.
-- SQLite durable queue with WAL, dependency-aware claims, leases, bounded retries, event records and restart persistence.
-- Deterministic research → architecture → implementation → tests → security → regression → integration workflow.
-- Free-only provider policy and fail-closed routing decisions.
-- Loopback-only Ollama adapter; no cloud requests are made by this package.
-- Agent path scope excludes native Android, dependency manifests, workflows, traversal and unknown roots.
-- Owner-approval classification for patch apply, dependencies, native VPN, security policy, release, merge and main writes.
-- Three distinct review roles with unique reviewer identities, concrete evidence and unanimous approval.
-- CLI commands: providers, plan and status.
+- Python standard-library package at `tools/king_ai_dev`.
+- SQLite dependency-aware queue, leases, bounded retries and event records.
+- Deterministic research → architecture → implementation → tests → security
+  → regression → integration workflow.
+- Free-only provider policy and fail-closed model price gate.
+- Owner-approval classification and three-role review gate.
+- This package is not executable as the Android app runtime and does not
+  provide a persistent Android worker by itself.
+
+## Android runtime constraints
+
+See `KING_AI_ANDROID_ONLY_ARCHITECTURE.md` for the target phone architecture,
+model budget, battery constraints, secure provider setup and acceptance tests.
+No Ollama daemon, desktop or VPS is required or assumed.
 
 ## Not connected / not claimed
 
-Groq, Cloudflare and OpenRouter keys/adapters are not connected in this commit. No remote agent process, always-on VPS, 24/7 execution, device lab or GitHub webhook is activated by adding this package. The coordinator persists and dispatches tasks; autonomous role workers and isolated workspaces still need integration. No patch is automatically applied, dependency changed, release published or PR merged. CI, Flutter tests, APK build and real-device validation are separate evidence gates.
-
-## Local smoke test
-
-    python3 -m unittest test.test_king_ai_dev_coordinator -v
-    python3 -m tools.king_ai_dev.cli providers
-    python3 -m tools.king_ai_dev.cli --db .king_ai/queue.sqlite3 plan --id vpn-audit-001 --title "VPN core audit" --request "Audit VPN core"
-    python3 -m tools.king_ai_dev.cli --db .king_ai/queue.sqlite3 status
-
-## Connection steps
-
-1. Install Ollama on an always-on PC/server and pull a code-capable open model. Keep port 11434 on loopback/private authenticated network; never expose it publicly.
-2. If cloud inference is desired, create free-tier keys for Groq and/or Cloudflare and add their adapters in a later change. Store keys in OS secret storage or CI secrets, never in chat, source, task payloads or logs.
-3. For OpenRouter, permit only model IDs explicitly marked free; reject every other model ID at runtime. Do not add credits or enable auto top-up.
-4. Connect GitHub with least privilege for the development branch and PR/check metadata. Keep main write, merge, release and workflow-secret permissions disabled.
-5. Attach a persistent Linux runner for scheduled workers. GitHub Actions and Android background scheduling do not guarantee continuous 24/7 execution.
-6. Connect physical Android devices only when real VPN traffic, DNS, IPv4/IPv6, process-death and ISP-specific tests are ready.
+Groq, Cloudflare and OpenRouter Android adapters are not connected in this
+commit. No 24/7 operation, remote agent, device-lab test, APK build or
+production readiness is claimed. No patch is automatically applied, no
+dependency changed, no release published and no PR merged.
 
 Never send API keys or account passwords in ChatGPT messages.
