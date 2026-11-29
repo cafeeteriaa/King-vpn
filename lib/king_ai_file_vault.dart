@@ -279,8 +279,11 @@ class KingAiFileVault {
         // "folder/item.txt", or "folder/" and "folder"). Canonicalize
         // before duplicate detection so later entries cannot overwrite an
         // earlier extracted file through a normalized-path alias.
+        // Validate the original spelling before normalization so internal
+        // parent segments remain rejected by the containment guard.
+        final outputPath = safeArchiveEntryPath(staging.path, entry.path);
         final canonicalEntryPath = p.posix.normalize(
-          entry.path.replaceAll('\\\\', '/'),
+          entry.path.replaceAll('\\', '/'),
         );
         if (canonicalEntryPath.isEmpty || canonicalEntryPath == '.') {
           throw const FormatException('Invalid archive entry path');
@@ -290,10 +293,6 @@ class KingAiFileVault {
             'Duplicate normalized archive entry path: $canonicalEntryPath',
           );
         }
-        final outputPath = safeArchiveEntryPath(
-          staging.path,
-          canonicalEntryPath,
-        );
 
         if (entry.type == ArchiveEntryType.directory) {
           await Directory(outputPath).create(recursive: true);
