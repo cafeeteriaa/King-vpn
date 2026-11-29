@@ -245,9 +245,14 @@ class KingWireGuardProfile {
   static String? _normalizeHeaderProtectionKey(String value) {
     final trimmed = value.trim();
     try {
-      final bytes = trimmed.length == 64
-          ? hex.decode(trimmed)
-          : base64.decode(base64.normalize(trimmed));
+      final List<int> bytes;
+      if (trimmed.length == 64 &&
+          RegExp(r'^[0-9a-fA-F]{64}$').hasMatch(trimmed)) {
+        bytes = List<int>.generate(32, (i) =>
+            int.parse(trimmed.substring(i * 2, i * 2 + 2), radix: 16));
+      } else {
+        bytes = base64.decode(base64.normalize(trimmed));
+      }
       if (bytes.length != 32) return null;
       return bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
     } catch (_) {
@@ -269,26 +274,57 @@ class KingWireGuardProfile {
         case 'b':
           final bytes = argument.startsWith('0x')
               ? argument.substring(2) : argument;
-          if (bytes.isEmpty || bytes.length.isOdd ||
-              bytes.length > 131014 || !RegExp(r'^[0-9a-fA-F]+ => value == null ? <String>[] :
-      value.split(',').map((v) => v.trim()).where((v) => v.isNotEmpty).toList();
+          if (bytes.isEmpty || bytes.length.isOdd || bytes.length > 131014 ||
+              !RegExp(r'^[0-9a-fA-F]+$').hasMatch(bytes)) return false;
+          break;
+        case 't':
+        case 'd':
+        case 'ds':
+          if (parts.length != 1) return false;
+          break;
+        case 'r':
+        case 'rc':
+        case 'rd':
+        case 'dz':
+          if (parts.length != 2) return false;
+          final length = int.tryParse(argument);
+          if (length == null || length < 0 || length > 65507) return false;
+          break;
+        default:
+          return false;
+      }
+    }
+    return true;
+  }
+
+  static List<String> _csv(String? value) => value == null
+      ? <String>[]
+      : value.split(',').map((v) => v.trim()).where((v) => v.isNotEmpty).toList();
+
   static String? _decodeKey(String? value) {
     if (value == null) return null;
     try {
       final bytes = base64.decode(base64.normalize(value));
       return bytes.length == 32 ? base64Encode(bytes) : null;
-    } catch (_) { return null; }
+    } catch (_) {
+      return null;
+    }
   }
+
   static String _hex(String key) => base64.decode(base64.normalize(key))
       .map((b) => b.toRadixString(16).padLeft(2, '0')).join();
+
   static bool _validCidr(String value) {
     final parts = value.split('/');
     if (parts.length != 2) return false;
     final ip = InternetAddress.tryParse(parts[0]);
     final prefix = int.tryParse(parts[1]);
     return ip != null && prefix != null &&
-        (ip.type == InternetAddressType.IPv4 ? prefix >= 0 && prefix <= 32 : prefix >= 0 && prefix <= 128);
+        (ip.type == InternetAddressType.IPv4
+            ? prefix >= 0 && prefix <= 32
+            : prefix >= 0 && prefix <= 128);
   }
+
   static bool _validHostname(String value) {
     final host = value.endsWith('.') ? value.substring(0, value.length - 1) : value;
     if (host.isEmpty || host.length > 253) return false;
