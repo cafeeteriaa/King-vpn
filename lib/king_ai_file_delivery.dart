@@ -272,7 +272,7 @@ class KingAiFileDelivery {
         return {
           'status': shared ? 'share_sheet_opened' : 'share_not_confirmed',
           'fileName': file.uri.pathSegments.last,
-          'source': uri.toString(),
+          'source': uri.origin + uri.path,
           'bytes': await file.length(),
         };
       } catch (error) {
