@@ -143,7 +143,7 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
     private volatile List<String> bypassApplications = Collections.emptyList();
     private volatile RoutingProfile routingProfile =
             new RoutingProfile(false, Collections.<String>emptyList());
-    private ParcelFileDescriptor tun = null;
+    private static ParcelFileDescriptor tun = null;
     // جدید: ONE scheduler for the whole service (was a new executor per tick, never closed)
     private volatile ScheduledExecutorService scheduler = null;
     // جدید: the pending watchdog tick; cancelled when replaced
@@ -168,17 +168,17 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
     // nest only into tunLock; request ownership is checked through lifecycleLock
     // without holding it while waiting for coreLock. This prevents a worker startup
     // from blocking the Android main thread or wedging crash recovery persistence.
-    private final ReentrantLock coreLock = new ReentrantLock();
+    private static final ReentrantLock coreLock = new ReentrantLock();
     /** Every new attempt, every stop and every timeout increments this. */
     private final AtomicInteger attemptSeq = new AtomicInteger(0);
     /** Generation owned by the most recently requested stop; queued cleanup must not mint one. */
     private volatile int requestedStopGeneration = 0;
     /** bringUp calls that have not returned yet, orphans included. */
-    private final AtomicInteger inFlight = new AtomicInteger(0);
+    private static final AtomicInteger inFlight = new AtomicInteger(0);
     /** True while a stopCore call is still running on its thread (it may hang). Core is fenced. */
-    private volatile boolean coreStopping = false;
+    private static volatile boolean coreStopping = false;
     /** Close the TUN only after a timed-out native stop has actually returned. */
-    private boolean closeTunAfterCoreStop = false;
+    private static boolean closeTunAfterCoreStop = false;
     /**
      * A native call (startCore/stopCore) that does not return cannot be killed from Java.
      * If one stays busy longer than HUNG_NATIVE_MS, the only real recovery is a fresh
@@ -191,9 +191,9 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
     private static final String CONTROL_PREFS = "king_vpn_control";
     private static final String KEY_USER_STOPPED = "user_stopped";
 
-    private final AtomicLong nativeToken = new AtomicLong(0);
-    private volatile boolean nativeBusy = false;
-    private final AtomicBoolean recovering = new AtomicBoolean(false);
+    private static final AtomicLong nativeToken = new AtomicLong(0);
+    private static volatile boolean nativeBusy = false;
+    private static final AtomicBoolean recovering = new AtomicBoolean(false);
     /** True when the user asked to stop. A restart after a hang must not resume the connection. */
     private volatile boolean userStopped = false;
     /** How long a stop waits for coreLock before it leaves the core to the attempt holding it. */
@@ -201,7 +201,7 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
     /** How long one stopCore call may take before the core is considered fenced. */
     private static final long STOP_CORE_WAIT_MS = 3000L;
     /** Guards the TUN handle only. Never acquire `lock` while holding this. */
-    private final Object tunLock = new Object();
+    private static final Object tunLock = new Object();
     /** Single worker: all start/stop/resume work runs here, never on the main thread. */
     private volatile ExecutorService worker = null;
     /** Serializes worker submission with onDestroy() detaching and shutting it down. */
