@@ -54,7 +54,7 @@ class KingAiDeviceResources {
 
   static int storageReserveBytes(int totalStorageBytes) {
     if (totalStorageBytes <= 0) return _minimumStorageReserveBytes;
-    final proportionalReserve = totalStorageBytes ~/ 12;
+    final proportionalReserve = totalStorageBytes ~/ 64;
     return proportionalReserve > _minimumStorageReserveBytes ? proportionalReserve : _minimumStorageReserveBytes;
   }
 
