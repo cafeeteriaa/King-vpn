@@ -37,7 +37,7 @@ def authorize_model(provider_id,model_id,declared_cost_usd,free_marker):
 
 def authorize_path(path):
     p=PurePosixPath(path)
-    if p.is_absolute() or ".." in p.parts or not path or "\\\\" in path: return False
+    if p.is_absolute() or ".." in p.parts or not path or "\\" in path: return False
     value=p.as_posix()
     if any(value==r or value.startswith(r) for r in PROTECTED_ROOTS): return False
     return any(value.startswith(r) for r in ALLOWED_AGENT_ROOTS)

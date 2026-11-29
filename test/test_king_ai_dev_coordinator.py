@@ -32,7 +32,7 @@ class CoordinatorTests(unittest.TestCase):
  def test_forbidden_provider_rejected(self): self.assertFalse(authorize_provider("gemini_api","free","free_only").allowed)
  def test_path_scope(self):
   self.assertTrue(authorize_path("tools/king_ai_dev/queue.py")); self.assertTrue(authorize_path("docs/engineering/x.md"))
-  self.assertFalse(authorize_path("android_src/KingVpnService.java")); self.assertFalse(authorize_path("pubspec.yaml")); self.assertFalse(authorize_path("../secret"))
+  self.assertFalse(authorize_path("android_src/KingVpnService.java")); self.assertFalse(authorize_path("pubspec.yaml")); self.assertFalse(authorize_path("../secret")); self.assertFalse(authorize_path("tools\\\\escape.py"))
  def test_three_distinct_reviews(self):
   reviews=[Review("a","architecture",True,"diff"),Review("b","security",True,"scan"),Review("c","regression",True,"tests")]
   self.assertTrue(review_gate(reviews)[0]); self.assertFalse(review_gate(reviews+[reviews[0]])[0]); self.assertFalse(review_gate(reviews[:2])[0])
