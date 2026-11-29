@@ -1458,10 +1458,11 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         destroy_end = service.index('private static String orEmpty', destroy_start)
         destroy = service[destroy_start:destroy_end]
         self.assertIn('synchronized (workerLock)', destroy)
-        self.assertIn('ex.execute(this::stopEverything)', destroy)
-        self.assertLess(destroy.index('ex.execute(this::stopEverything)'), destroy.index('ex.shutdown()'))
+        self.assertIn('executor.execute(this::stopEverything)', destroy)
+        self.assertLess(destroy.index('executor.execute(this::stopEverything)'), destroy.index('executor.shutdown()'))
         self.assertIn('if (fallbackStop) runFallback(this::stopEverything);', destroy)
-
+        self.assertIn('requestStopAndPersist("service destroy")', destroy)
+        self.assertIn('serviceDestroyed = true;', destroy)
 
     def test_vpn_watchdog_survives_core_state_query_exceptions(self):
         service = (ROOT / 'android_src' / 'KingVpnService.java').read_text(encoding='utf-8')
@@ -1472,10 +1473,10 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertIn('coreUp = core.isV2rayCoreRunning();', watchdog)
         self.assertIn('catch (Throwable stateError)', watchdog)
         self.assertIn('retaining current tunnel', watchdog)
-        self.assertIn('requestAttempt == activeAttemptId', watchdog)
-        self.assertIn('requestGeneration == activeRequestGeneration) rescheduleNormal();', watchdog)
+        self.assertIn('isRequestCurrent(requestAttempt, requestGeneration)', watchdog)
+        self.assertIn('rescheduleNormal();', watchdog)
         self.assertLess(watchdog.index('catch (Throwable stateError)'),
-                        watchdog.index('ProbeResult pr = coreUp ? probeResult()'))
+                        watchdog.index('ProbeResult result = coreUp ? probeResult()'))
 
     def test_vpn_service_defers_tun_close_until_native_stop_is_verified(self):
         service = (ROOT / 'android_src' / 'KingVpnService.java').read_text(encoding='utf-8')
@@ -2734,16 +2735,17 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         watchdog = service[start:end]
         snapshot = watchdog.index('probeAttempt = attemptSeq.get();')
         server_snapshot = watchdog.index('probeServer = servers.get(currentIdx);')
-        probe = watchdog.index('ProbeResult pr = coreUp ? probeResult()')
+        probe = watchdog.index('ProbeResult result = coreUp ? probeResult()')
         stale_guard = watchdog.index('probeAttempt != attemptSeq.get()')
-        score_or_switch = watchdog.index('if (pr == ProbeResult.OK)')
+        score_or_switch = watchdog.index('if (result == ProbeResult.OK)')
         self.assertLess(snapshot, probe)
         self.assertLess(server_snapshot, probe)
         self.assertLess(probe, stale_guard)
         self.assertLess(stale_guard, score_or_switch)
         self.assertIn('servers.get(currentIdx) != probeServer', watchdog)
         self.assertIn('rescheduleNormal();', watchdog[stale_guard:score_or_switch])
-
+        self.assertIn('connectFrom(nextIndex, requestAttempt, requestGeneration)', watchdog)
+        self.assertIn('Do not hold the server lock', watchdog)
 
     def test_vpn_sticky_restart_cannot_override_persisted_user_stop(self):
         service = (ROOT / 'android_src' / 'KingVpnService.java').read_text(encoding='utf-8')
@@ -2770,18 +2772,15 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         durable_save = flow.index('if (!saveStateDurably())')
         release_latch = flow.index('recoveryEnabled = persistUserStopMarker(false);')
         lifecycle_guard = flow.index('synchronized (lifecycleLock)', durable_save)
-        current_guard = flow.index('if (!stopping && !userStopped && attempt == activeAttemptId', lifecycle_guard)
-        self.assertIn('requestGeneration == activeRequestGeneration', flow[current_guard:release_latch])
+        current_guard = flow.index('isRequestCurrentLocked(attempt, requestGeneration)', lifecycle_guard)
         connect = flow.index('if (connectFrom(0, attempt, requestGeneration))')
         self.assertLess(durable_save, lifecycle_guard)
         self.assertLess(lifecycle_guard, current_guard)
         self.assertLess(current_guard, release_latch)
         self.assertLess(release_latch, connect)
-        save_helper = service.index('private boolean saveStateDurably()')
-        save_end = service.index('private boolean loadState()', save_helper)
-        self.assertIn('.commit()', service[save_helper:save_end])
         helper = service.index('private boolean hasPersistedUserStopMarker()')
         self.assertIn('return true;', service[helper:service.index('private void requestStop()', helper)])
+
     def test_native_wedged_core_persists_recovery_state_before_killing_process(self):
         native = (ROOT / 'android_src' / 'KingVpnService.java').read_text(encoding='utf-8')
         start = native.index('private void recoverWedgedCore(String what)')
@@ -2792,14 +2791,13 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertLess(recovery.index('saveStateDurably()'), recovery.index('android.os.Process.killProcess'))
 
         save_start = native.index('private boolean saveStateDurably()')
-        save_end = native.index('private boolean loadState()', save_start)
+        save_end = native.index('private boolean loadState(int expectedAttempt, long requestGeneration)', save_start)
         save = native[save_start:save_end]
         self.assertIn('synchronized (lock)', save)
         self.assertIn('new ArrayList<>(servers)', save)
         self.assertIn('for (Srv s : snapshot)', save)
         self.assertIn('.commit()', save)
         self.assertNotIn('for (Srv s : servers)', save)
-
 
     def test_vpn_revocation_persists_stop_before_async_cleanup(self):
         service = (ROOT / 'android_src' / 'KingVpnService.java').read_text(encoding='utf-8')
@@ -2846,56 +2844,63 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         service = (ROOT / 'android_src' / 'KingVpnService.java').read_text(encoding='utf-8')
         lifecycle = service.index('private final Object lifecycleLock')
         request = service.index('private void requestStop()')
-        request_end = service.index('private boolean connectFrom(', request)
-        connect = service.index('if (bringUpWithTimeout(s))', request_end)
-        state_lock = service.index('synchronized (lifecycleLock)', connect)
-        stop_guard = service.index('if (stopping || userStopped', state_lock)
-        active = service.index('active = true;', stop_guard)
+        request_end = service.index('private boolean requestStopIfCurrent(', request)
+        connect_start = service.index('private boolean connectFrom(', request_end)
+        connect_end = service.index('private boolean bringUpWithTimeout(', connect_start)
+        connect = service[connect_start:connect_end]
+        snapshot = connect.index('serverSnapshot = new ArrayList<>(servers);')
+        attempt = connect.index('bringUpWithTimeout(server, requestAttempt, requestGeneration)')
+        state_lock = connect.index('synchronized (lifecycleLock)', attempt)
+        stop_guard = connect.index('isRequestCurrentLocked(requestAttempt, requestGeneration)', state_lock)
+        active = connect.index('active = true;', stop_guard)
         self.assertLess(lifecycle, request)
         self.assertLess(request, request_end)
-        self.assertLess(state_lock, stop_guard)
+        self.assertLess(snapshot, attempt)
+        self.assertLess(attempt, state_lock)
         self.assertLess(stop_guard, active)
-        self.assertIn('synchronized (lifecycleLock)', service[request:request_end])
-
+        self.assertIn('requestedStopGeneration = attemptSeq.incrementAndGet();', service[request:request_end])
 
     def test_vpn_cleanup_cannot_clear_a_newer_stop_request(self):
         service = (ROOT / 'android_src' / 'KingVpnService.java').read_text(encoding='utf-8')
         stop = service.index('private void stopEverything()')
-        generation = service.index('final int stopGeneration = requestedStopGeneration;', stop)
-        final_lock = service.index('synchronized (lifecycleLock)', generation)
-        guard = service.index('if (attemptSeq.get() != stopGeneration)', final_lock)
-        cleanup = service.index('if (!clearStateDurably())', guard)
-        servers = service.index('servers.clear();', cleanup)
-        stop_self = service.index('stopSelfResult(latestStartId);', servers)
+        generation = service.index('stopGeneration = requestedStopGeneration;', stop)
+        initial_guard = service.index('attemptSeq.get() != stopGeneration', generation)
+        core = service.index('coreLock.tryLock(STOP_LOCK_WAIT_MS', initial_guard)
+        self.assertLess(generation, initial_guard)
+        self.assertLess(initial_guard, core)
+        self.assertIn('obsolete stop cleanup skipped before touching the core', service[stop:core])
+
+        finalize = service.index('private void finalizeStop(int stopGeneration)')
+        clear = service.index('if (!clearStateDurably())', finalize)
+        stop_self = service.index('stopSelfResult(latestStartId);', clear)
         stopping_reset = service.index('stopping = false;', stop_self)
-        emit = service.index('emit("STOPPED"', stopping_reset)
-        request = service.index('private void requestStop()')
-        request_end = service.index('private boolean connectFrom(', request)
-        request_increment = service.index('attemptSeq.incrementAndGet();', request)
-        self.assertLess(generation, final_lock)
-        self.assertLess(final_lock, guard)
-        self.assertLess(guard, cleanup)
-        self.assertLess(cleanup, servers)
+        self.assertLess(finalize, clear)
+        self.assertLess(clear, stop_self)
         self.assertLess(stop_self, stopping_reset)
+
+        request = service.index('private void requestStop()')
+        request_end = service.index('private boolean requestStopIfCurrent(', request)
+        request_increment = service.index('requestedStopGeneration = attemptSeq.incrementAndGet();', request)
         self.assertLess(request_increment, request_end)
-        self.assertIn('requestedStopGeneration = attemptSeq.incrementAndGet();', service[request:request_end])
-        self.assertLess(stopping_reset, emit)
-        self.assertIn('return;', service[guard:cleanup])
+        self.assertIn('finalizeStop(stopGeneration);', service[stop:service.index('private void closeTun()', stop)])
+
     def test_vpn_start_flow_never_emits_connected_after_stop(self):
         service = (ROOT / 'android_src' / 'KingVpnService.java').read_text(encoding='utf-8')
-        flow = service.index('private void startFlow(')
-        success = service.index('if (connectFrom(0, attempt, requestGeneration))', flow)
-        lifecycle = service.index('synchronized (lifecycleLock)', success)
-        stop_guard = service.index('if (stopping || userStopped || attempt != activeAttemptId', lifecycle)
-        save = service.index('if (!saveStateDurably())', stop_guard)
-        watchdog = service.index('startWatchdog(CHECK_EVERY_SEC);', save)
-        connected = service.index('emit("CONNECTED", "", attempt);', watchdog)
-        self.assertLess(success, lifecycle)
-        self.assertLess(lifecycle, stop_guard)
-        self.assertLess(stop_guard, save)
+        flow_start = service.index('private void startFlow(')
+        flow_end = service.index('private void resumeSaved(', flow_start)
+        flow = service[flow_start:flow_end]
+        success = flow.index('if (connectFrom(0, attempt, requestGeneration))')
+        publish_lock = flow.index('synchronized (lifecycleLock)', success)
+        guard = flow.index('isRequestCurrentLocked(attempt, requestGeneration)', publish_lock)
+        save = flow.index('saveStateDurably()', guard)
+        watchdog = flow.index('startWatchdog(CHECK_EVERY_SEC);', save)
+        connected = flow.index('emit("CONNECTED", "", attempt);', watchdog)
+        self.assertLess(success, publish_lock)
+        self.assertLess(publish_lock, guard)
+        self.assertLess(guard, save)
         self.assertLess(save, watchdog)
         self.assertLess(watchdog, connected)
-
+        self.assertIn('Never hold the server lock', flow)
 
     def test_stale_connect_verification_checks_proxy_mode_data_path(self):
         dart = (ROOT / 'lib' / 'main.dart').read_text(encoding='utf-8')
@@ -3401,8 +3406,7 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         flow_start = native.index('private void startFlow(')
         flow_end = native.index('private void resumeSaved(int recoveryAttempt, long requestGeneration)', flow_start)
         flow = native[flow_start:flow_end]
-        self.assertIn('if (stopping || attempt != activeAttemptId', flow)
-        self.assertIn('requestGeneration != activeRequestGeneration) return;', flow)
+        self.assertIn('isRequestCurrent(attempt, requestGeneration)', flow)
         self.assertIn('connectFrom(0, attempt, requestGeneration)', flow)
         self.assertIn('if (!requestStopIfCurrent(attempt, requestGeneration)) return;', flow)
         self.assertNotIn('requestStop();', flow)
@@ -3410,7 +3414,9 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         connect_end = native.index('private boolean bringUpWithTimeout(', connect_start)
         connect = native[connect_start:connect_end]
         self.assertIn('requestAttempt != activeAttemptId', connect)
-        self.assertIn('if (stopping || userStopped', connect)
+        self.assertIn('requestGeneration != activeRequestGeneration', connect)
+        self.assertIn('isRequestCurrentLocked(requestAttempt, requestGeneration)', connect)
+
     def test_native_explicit_start_clears_stopping_and_advances_lifecycle_generation(self):
         native = (ROOT / 'android_src' / 'KingVpnService.java').read_text(encoding='utf-8')
         start = native.index('// Fence every older start BEFORE writing the durable latch.')
@@ -3423,17 +3429,24 @@ class KingVpnSourceGuardTests(unittest.TestCase):
     def test_native_stop_cleanup_is_generation_guarded_and_uses_latest_start_id(self):
         native = (ROOT / 'android_src' / 'KingVpnService.java').read_text(encoding='utf-8')
         cleanup_start = native.index('private void stopEverything()')
-        cleanup_end = native.index('private void closeTun()', cleanup_start)
+        cleanup_end = native.index('private void finalizeStop(int stopGeneration)', cleanup_start)
         cleanup = native[cleanup_start:cleanup_end]
-        self.assertIn('if (attemptSeq.get() != stopGeneration)', cleanup)
-        self.assertLess(cleanup.index('if (attemptSeq.get() != stopGeneration)'),
-                        cleanup.index('if (!clearStateDurably())'))
-        self.assertIn('stopSelfResult(latestStartId);', cleanup)
+        self.assertIn('stopGeneration = requestedStopGeneration;', cleanup)
+        self.assertIn('attemptSeq.get() != stopGeneration', cleanup)
+        self.assertIn('coreLock.tryLock(STOP_LOCK_WAIT_MS', cleanup)
+        self.assertIn('scheduleStopVerification(stopGeneration)', cleanup)
         self.assertNotIn('stopSelf();', cleanup)
+
+        final_start = cleanup_end
+        final_end = native.index('private void scheduleStopVerification(', final_start)
+        finalizer = native[final_start:final_end]
+        self.assertIn('requestedStopGeneration != stopGeneration', finalizer)
+        self.assertIn('stopSelfResult(latestStartId);', finalizer)
+        self.assertNotIn('stopSelf();', finalizer)
+
         on_start = native.index('public int onStartCommand(')
         on_start_end = native.index('private void submit(', on_start)
         self.assertIn('latestStartId = startId;', native[on_start:on_start_end])
-
 
     def test_native_sticky_recovery_is_superseded_by_newer_explicit_start(self):
         native = (ROOT / 'android_src' / 'KingVpnService.java').read_text(encoding='utf-8')
@@ -3441,11 +3454,11 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         start = native.index('private void resumeSaved(int recoveryAttempt, long requestGeneration)')
         end = native.index('private boolean persistUserStopMarker', start)
         recovery = native[start:end]
-        self.assertIn('activeAttemptId != recoveryAttempt', recovery)
-        self.assertIn('connectFrom(currentIdx, recoveryAttempt, requestGeneration)', recovery)
-        self.assertIn('stopSelfResult(latestStartId);', recovery)
+        self.assertIn('isRequestCurrent(recoveryAttempt, requestGeneration)', recovery)
+        self.assertIn('connectFrom(restoreIndex, recoveryAttempt, requestGeneration)', recovery)
+        self.assertIn('requestStopIfCurrent(recoveryAttempt, requestGeneration)', recovery)
+        self.assertNotIn('stopSelfResult(latestStartId);', recovery)
         self.assertNotIn('stopSelf();', recovery)
-
 
     def test_native_foreground_update_failure_cannot_leave_vpn_connected(self):
         native = (ROOT / 'android_src' / 'KingVpnService.java').read_text(encoding='utf-8')
@@ -3453,19 +3466,19 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         recovery_end = native.index('private boolean persistUserStopMarker', recovery_start)
         recovery = native[recovery_start:recovery_end]
         self.assertNotIn('startForegroundSafe(servers.get(currentIdx).remark)', recovery)
+
         connect_start = native.index('private boolean connectFrom(int first, int requestAttempt, long requestGeneration)')
         connect_end = native.index('private boolean bringUpWithTimeout(', connect_start)
         connect = native[connect_start:connect_end]
-        failure_start = connect.index('if (!startForegroundSafe(s.remark))')
+        failure_start = connect.index('if (!startForegroundSafe(server.remark))')
         failure_end = connect.index('cancelPluginNotification()', failure_start)
         failure = connect[failure_start:failure_end]
         self.assertIn('requestStopIfCurrent(requestAttempt, requestGeneration)', failure)
+        self.assertIn('final boolean ownsStop', failure)
         self.assertIn('if (!ownsStop) return false;', failure)
         self.assertIn('persistStopStateIfCurrent("foreground update failure")', failure)
         self.assertIn('stopEverything();', failure)
         self.assertIn('return false;', failure)
-
-
 
     def test_native_unknown_service_action_durably_stops_existing_vpn_session(self):
         native = (ROOT / 'android_src' / 'KingVpnService.java').read_text(encoding='utf-8')
@@ -3493,7 +3506,7 @@ class KingVpnSourceGuardTests(unittest.TestCase):
 
     def test_sticky_recovery_rejects_invalid_state_without_partial_mutation(self):
         native = (ROOT / 'android_src' / 'KingVpnService.java').read_text(encoding='utf-8')
-        load_start = native.index('private boolean loadState()')
+        load_start = native.index('private boolean loadState(int expectedAttempt, long expectedGeneration)')
         load_end = native.index('private void clearState()', load_start)
         load = native[load_start:load_end]
         self.assertIn('List<Srv> restored = new ArrayList<>(arr.length());', load)
@@ -3501,15 +3514,17 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertLess(load.index('restored.add(new Srv('), load.index('servers.clear();'))
         self.assertIn('config.trim().isEmpty()', load)
         self.assertIn('arr.length() > MAX_BACKUPS + 1', load)
+        self.assertIn('isRequestCurrentLocked(expectedAttempt, expectedGeneration)', load)
+        self.assertLess(load.index('isRequestCurrentLocked'), load.index('servers.clear();'))
 
         resume_start = native.index('private void resumeSaved(int recoveryAttempt, long requestGeneration)')
-        resume_end = native.index('/**', resume_start + 20)
+        resume_end = native.index('private boolean persistUserStopMarker', resume_start)
         resume = native[resume_start:resume_end]
-        invalid = resume[resume.index('if (!loadState())'):resume.index('// onStartCommand already promoted')]
-        self.assertIn('persistUserStopMarker(true)', invalid)
-        self.assertIn('clearStateDurably()', invalid)
-        self.assertIn('stopForeground(true)', invalid)
-        self.assertIn('stopSelfResult(latestStartId)', invalid)
+        self.assertIn('if (!loaded)', resume)
+        invalid = resume[resume.index('if (!loaded)'):resume.index('if (connectFrom(restoreIndex')]
+        self.assertIn('invalidateRecoveryAfterStartFailure(lastError)', invalid)
+        self.assertIn('stopEverything();', invalid)
+        self.assertNotIn('servers.clear();', invalid)
 
     def test_native_stop_and_wedged_recovery_clear_saved_state_durably(self):
         native = (ROOT / 'android_src' / 'KingVpnService.java').read_text(encoding='utf-8')
@@ -3586,11 +3601,12 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         cleanup_start = native.index('private void stopEverything()')
         cleanup_end = native.index('private void closeTun()', cleanup_start)
         cleanup = native[cleanup_start:cleanup_end]
-        self.assertIn('final int stopGeneration = requestedStopGeneration;', cleanup)
+        self.assertIn('stopGeneration = requestedStopGeneration;', cleanup)
         self.assertIn('attemptSeq.get() != stopGeneration', cleanup)
         self.assertNotIn('attemptSeq.incrementAndGet()', cleanup)
         self.assertIn('obsolete stop cleanup skipped before touching the core', cleanup)
-
+        self.assertIn('scheduleStopVerification(stopGeneration)', cleanup)
+        self.assertIn('finalizeStop(stopGeneration)', cleanup)
 
     def test_native_stale_start_failure_cannot_cancel_newer_start(self):
         native = (ROOT / 'android_src' / 'KingVpnService.java').read_text(encoding='utf-8')
@@ -3631,8 +3647,11 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         start = native.index('private boolean bringUpWithTimeout(')
         end = native.index('private static void closeQuietly', start)
         body = native[start:end]
-        self.assertIn('if (!stopping) attemptSeq.incrementAndGet();', body)
-        self.assertIn('requestStop() already invalidated this token', body)
+        self.assertIn('synchronized (lifecycleLock)', body)
+        self.assertIn('isRequestCurrentLocked(requestAttempt, requestGeneration)', body)
+        self.assertIn('if (stillCurrent) attemptSeq.incrementAndGet();', body)
+        self.assertIn('Do not increment', body)
+        self.assertNotIn('if (!stopping) attemptSeq.incrementAndGet();', body)
 
     def test_native_foreground_failure_does_not_stop_a_stale_start(self):
         native = (ROOT / 'android_src' / 'KingVpnService.java').read_text(encoding='utf-8')
@@ -3681,24 +3700,41 @@ class KingVpnSourceGuardTests(unittest.TestCase):
     def test_native_durable_state_snapshot_and_commit_share_server_lock(self):
         native = (ROOT / 'android_src' / 'KingVpnService.java').read_text(encoding='utf-8')
         start = native.index('private boolean saveStateDurably()')
-        end = native.index('private boolean loadState()', start)
+        end = native.index('private boolean loadState(int expectedAttempt, long expectedGeneration)', start)
         body = native[start:end]
         lock = body.index('synchronized (lock)')
-        commit = body.index('.commit();')
         snapshot = body.index('new ArrayList<>(servers)')
+        profile = body.index('final RoutingProfile profile = routingProfile;')
+        commit = body.index('.commit();')
         self.assertLess(lock, snapshot)
-        self.assertLess(snapshot, commit)
+        self.assertLess(snapshot, profile)
+        self.assertLess(profile, commit)
+        self.assertIn('new ArrayList<>(profile.bypassApps)', body)
         self.assertIn('return false;', body)
         self.assertIn('a delayed recovery writer overwrite a newer Start', body)
 
+        load_start = end
+        load_end = native.index('private void clearState()', load_start)
+        load = native[load_start:load_end]
+        self.assertIn('isRequestCurrentLocked(expectedAttempt, expectedGeneration)', load)
+        self.assertLess(load.index('isRequestCurrentLocked'), load.index('servers.clear();'))
+        self.assertIn('servers.addAll(restored);', load)
 
     def test_native_national_mode_mutation_uses_durable_state_lock(self):
         native = (ROOT / 'android_src' / 'KingVpnService.java').read_text(encoding='utf-8')
         on_start = native.index('public int onStartCommand(')
-        mode = native.index('nationalMode = intent.getBooleanExtra(EXTRA_NATIONAL, false);', on_start)
-        prefix = native[max(on_start, mode - 220):mode]
-        self.assertIn('synchronized (lock)', prefix)
-
+        profile = native.index('final RoutingProfile requestedProfile = new RoutingProfile(', on_start)
+        activated = native.index('if (startActivated)', profile)
+        publish = native.index('routingProfile = requestedProfile;', activated)
+        end = native.index('if (!startActivated)', publish)
+        block = native[activated:end]
+        self.assertIn('synchronized (lifecycleLock)', native[profile:activated])
+        self.assertLess(activated, publish)
+        self.assertIn('nationalMode = requestedProfile.national;', block)
+        self.assertIn('bypassApplications = requestedProfile.bypassApps;', block)
+        self.assertNotIn('synchronized (lock)', native[profile:end])
+        self.assertIn('private static final class RoutingProfile', native)
+        self.assertIn('Collections.unmodifiableList(copy)', native)
 
     def test_native_request_ownership_uses_internal_generation_not_dart_attempt_only(self):
         native = (ROOT / 'android_src' / 'KingVpnService.java').read_text(encoding='utf-8')
@@ -3714,21 +3750,22 @@ class KingVpnSourceGuardTests(unittest.TestCase):
     def test_native_start_and_recovery_recheck_request_generation_before_publishing(self):
         native = (ROOT / 'android_src' / 'KingVpnService.java').read_text(encoding='utf-8')
         start_flow = native[native.index('private void startFlow('):native.index('private void resumeSaved(')]
-        recovery = native[native.index('private void resumeSaved('):native.index('private boolean hasPersistedUserStopMarker(')]
-        self.assertIn('requestGeneration != activeRequestGeneration) return;', start_flow)
-        self.assertIn('requestGeneration == activeRequestGeneration', start_flow)
-        self.assertIn('activeRequestGeneration != requestGeneration) return;', recovery)
-
+        recovery = native[native.index('private void resumeSaved('):native.index('private boolean persistUserStopMarker(')]
+        self.assertIn('isRequestCurrent(attempt, requestGeneration)', start_flow)
+        self.assertIn('isRequestCurrentLocked(attempt, requestGeneration)', start_flow)
+        self.assertIn('loadState(recoveryAttempt, requestGeneration)', recovery)
+        self.assertIn('isRequestCurrentLocked(recoveryAttempt, requestGeneration)', native)
+        self.assertIn('connectFrom(restoreIndex, recoveryAttempt, requestGeneration)', recovery)
 
     def test_native_watchdog_and_retry_tasks_are_request_generation_scoped(self):
         native = (ROOT / 'android_src' / 'KingVpnService.java').read_text(encoding='utf-8')
         self.assertIn('checkOnce(requestAttempt, requestGeneration)', native)
-        self.assertIn('requestGeneration != activeRequestGeneration) return;', native)
-        self.assertIn('connectFrom(next, requestAttempt, requestGeneration)', native)
+        self.assertIn('isRequestCurrent(requestAttempt, requestGeneration)', native)
+        self.assertIn('connectFrom(nextIndex, requestAttempt, requestGeneration)', native)
         self.assertIn('retryWholeListNow(retryAttempt, retryGeneration)', native)
         self.assertIn('retryWholeListNow(int retryAttempt, long retryGeneration)', native)
         self.assertIn('connectFrom(0, retryAttempt, retryGeneration)', native)
-
+        self.assertIn('private boolean isRequestCurrentLocked(int attempt, long requestGeneration)', native)
 
     def test_native_failed_sticky_recovery_cannot_stop_a_reused_dart_attempt(self):
         native = (ROOT / 'android_src' / 'KingVpnService.java').read_text(encoding='utf-8')
@@ -3737,8 +3774,8 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         recovery = native[start:end]
         self.assertIn('requestStopIfCurrent(recoveryAttempt, requestGeneration)', recovery)
         self.assertNotIn('requestStop();', recovery)
-        self.assertIn('activeRequestGeneration != requestGeneration', recovery)
-
+        self.assertIn('isRequestCurrent(recoveryAttempt, requestGeneration)', recovery)
+        self.assertIn('connectFrom(restoreIndex, recoveryAttempt, requestGeneration)', recovery)
 
     def test_native_connect_from_requires_request_ownership_tokens(self):
         native = (ROOT / 'android_src' / 'KingVpnService.java').read_text(encoding='utf-8')
@@ -3787,16 +3824,26 @@ class KingVpnSourceGuardTests(unittest.TestCase):
     def test_native_per_app_exclusions_survive_sticky_vpn_recovery(self):
         native = (ROOT / 'android_src' / 'KingVpnService.java').read_text(encoding='utf-8')
         save_start = native.index('private boolean saveStateDurably()')
-        save_end = native.index('private boolean loadState()', save_start)
+        save_end = native.index('private boolean loadState(int expectedAttempt, long expectedGeneration)', save_start)
         save = native[save_start:save_end]
-        self.assertIn('new ArrayList<>(bypassApplications)', save)
+        self.assertIn('final RoutingProfile profile = routingProfile;', save)
+        self.assertIn('new ArrayList<>(profile.bypassApps)', save)
         self.assertIn('.putString("blocked_apps"', save)
-        load_start = native.index('private boolean loadState()')
+
+        load_start = save_end
         load_end = native.index('private void clearState()', load_start)
         load = native[load_start:load_end]
         self.assertIn('parseStoredPackageNames(bypassRaw)', load)
-        self.assertIn('bypassApplications.addAll(restoredBypassApplications)', load)
+        self.assertIn('new RoutingProfile(restoredNationalMode, restoredBypassApplications)', load)
+        self.assertIn('bypassApplications = restoredProfile.bypassApps;', load)
         self.assertIn('sp.getString("blocked_apps", "[]")', load)
+
+        establish_start = native.index('private ParcelFileDescriptor establish(')
+        establish_end = native.index('private void wireCoreOnce()', establish_start)
+        establish = native[establish_start:establish_end]
+        self.assertIn('final List<String> excludedApps = routingProfile.bypassApps;', establish)
+        self.assertIn('b.addDisallowedApplication(packageName);', establish)
+        self.assertNotIn('synchronized (lock)', establish)
 
     def test_per_app_profile_is_forwarded_from_flutter_to_both_vpn_paths(self):
         activity = (ROOT / 'android_src' / 'MainActivity.kt').read_text(encoding='utf-8')
