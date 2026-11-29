@@ -71,7 +71,7 @@ class KingAiFileVault {
     if(m.startsWith('image/') || const {'.heic','.heif','.avif','.psd','.xcf','.raw','.cr2','.nef','.arw','.dng'}.contains(e)) return KingAiFileKind.image;
     if(m.startsWith('audio/') || const {'.mp3','.wav','.flac','.aac','.ogg','.m4a','.opus','.mid','.midi','.aiff','.wma'}.contains(e)) return KingAiFileKind.audio;
     if(m.startsWith('video/') || const {'.mp4','.mkv','.mov','.avi','.webm','.m4v','.3gp','.mpeg','.mpg','.wmv','.flv'}.contains(e)) return KingAiFileKind.video;
-    if(const {'.zip','.rar','.7z','.tar','.gz','.bz2','.xz','.zst','.tgz','.tbz','.tzst'}.contains(e) || m.contains('zip') || m.contains('compressed') || m.contains('rar') || m.contains('7z')) return KingAiFileKind.archive;
+    if(const {'.zip','.rar','.7z','.tar','.gz','.bz2','.xz','.zst','.tgz','.tbz','.tbz2','.txz','.tzst','.cbz','.cbr','.cb7'}.contains(e) || m.contains('zip') || m.contains('compressed') || m.contains('rar') || m.contains('7z')) return KingAiFileKind.archive;
     if(const {'.pdf','.doc','.docx','.odt','.rtf','.xls','.xlsx','.ods','.ppt','.pptx','.odp','.epub'}.contains(e) || m=='application/pdf') return KingAiFileKind.document;
     if(const {'.dart','.kt','.kts','.java','.py','.js','.jsx','.ts','.tsx','.rs','.go','.c','.h','.cpp','.hpp','.cs','.swift','.rb','.php','.sh','.bat','.ps1','.html','.css','.sql','.gradle','.properties'}.contains(e)) return KingAiFileKind.code;
     if(m.startsWith('text/') || const {'.txt','.md','.csv','.json','.xml','.yaml','.yml','.toml','.ini','.log'}.contains(e)) return KingAiFileKind.text;
@@ -83,7 +83,12 @@ class KingAiFileVault {
     if(h.length>=4 && h[0]==0x50 && h[1]==0x4b && const [0x03,0x05,0x07].contains(h[2])) return 'ZIP';
     if(h.length>=4 && h[0]==0x52 && h[1]==0x61 && h[2]==0x72 && h[3]==0x21) return 'RAR';
     if(h.length>=6 && const [0x37,0x7a,0xbc,0xaf,0x27,0x1c].asMap().entries.every((x)=>h[x.key]==x.value)) return '7Z';
-    if(const {'.tar','.tgz','.gz','.bz2','.xz','.zst'}.contains(e)) return e.substring(1).toUpperCase();
+    if(h.length>=2 && h[0]==0x1f && h[1]==0x8b) return 'GZIP';
+    if(h.length>=6 && const [0xfd,0x37,0x7a,0x58,0x5a,0x00].asMap().entries.every((x)=>h[x.key]==x.value)) return 'XZ';
+    if(h.length>=3 && h[0]==0x42 && h[1]==0x5a && h[2]==0x68) return 'BZIP2';
+    if(h.length>=4 && const [0x28,0xb5,0x2f,0xfd].asMap().entries.every((x)=>h[x.key]==x.value)) return 'ZSTD';
+    if(h.length>=262 && String.fromCharCodes(h.sublist(257,262))=='ustar') return 'TAR';
+    if(const {'.tar','.tgz','.gz','.bz2','.xz','.zst','.txz','.tbz','.tbz2','.tzst'}.contains(e)) return e.substring(1).toUpperCase();
     return 'UNKNOWN';
   }
 
