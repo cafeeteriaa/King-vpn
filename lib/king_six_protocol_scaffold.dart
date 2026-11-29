@@ -185,6 +185,102 @@ class KingSixProtocolRuntimeAdapter {
   };
 }
 
+
+/// A normalized payload for a native runtime. Hysteria2 and Shadowsocks are
+/// converted to sing-box outbound fragments; the libbox platform bridge must
+/// attach its single Android TUN inbound before starting the core.
+class KingNormalizedProtocolConfig {
+  const KingNormalizedProtocolConfig({
+    required this.protocol, required this.runtimeFamily,
+    required this.kind, required this.payload,
+  });
+  final KingSixProtocol protocol;
+  final KingNativeRuntimeFamily runtimeFamily;
+  final String kind;
+  final String payload;
+}
+
+class KingSixProtocolConfigNormalizer {
+  KingSixProtocolConfigNormalizer._();
+
+  static KingNormalizedProtocolConfig? normalize(KingSixProtocol protocol, String raw) {
+    final value = raw.trim();
+    if (!KingSixProtocolConfigValidator.validate(protocol, value)) return null;
+    final spec = KingSixProtocolCatalog.all.singleWhere((item) => item.protocol == protocol);
+    switch (protocol) {
+      case KingSixProtocol.xray:
+        return KingNormalizedProtocolConfig(protocol: protocol,
+          runtimeFamily: spec.runtimeFamily, kind: 'xray_native_config', payload: value);
+      case KingSixProtocol.singBox:
+        return KingNormalizedProtocolConfig(protocol: protocol,
+          runtimeFamily: spec.runtimeFamily, kind: 'singbox_full_config', payload: value);
+      case KingSixProtocol.wireGuard:
+      case KingSixProtocol.amneziaWg:
+        return KingNormalizedProtocolConfig(protocol: protocol,
+          runtimeFamily: spec.runtimeFamily, kind: 'wireguard_userspace_profile', payload: value);
+      case KingSixProtocol.hysteria2:
+        final uri = Uri.parse(value);
+        final outbound = <String, Object?>{
+          'type': 'hysteria2',
+          'tag': 'king-proxy',
+          'server': uri.host,
+          'server_port': uri.port,
+          'tls': <String, Object?>{
+            'enabled': true,
+            'server_name': uri.queryParameters['sni']?.trim().isNotEmpty == true
+                ? uri.queryParameters['sni']!.trim() : uri.host,
+          },
+        };
+        if (uri.userInfo.isNotEmpty) outbound['password'] = uri.userInfo;
+        return KingNormalizedProtocolConfig(protocol: protocol,
+          runtimeFamily: spec.runtimeFamily, kind: 'singbox_outbound_fragment',
+          payload: jsonEncode(<String, Object?>{
+            'outbounds': <Object?>[outbound],
+            'route': <String, Object?>{'final': 'king-proxy'},
+          }));
+      case KingSixProtocol.shadowsocks:
+        final uri = Uri.parse(value);
+        final auth = _decodeShadowsocksUserInfo(uri.userInfo);
+        if (auth == null) return null;
+        final outbound = <String, Object?>{
+          'type': 'shadowsocks',
+          'tag': 'king-proxy',
+          'server': uri.host,
+          'server_port': uri.port,
+          'method': auth.$1,
+          'password': auth.$2,
+        };
+        return KingNormalizedProtocolConfig(protocol: protocol,
+          runtimeFamily: spec.runtimeFamily, kind: 'singbox_outbound_fragment',
+          payload: jsonEncode(<String, Object?>{
+            'outbounds': <Object?>[outbound],
+            'route': <String, Object?>{'final': 'king-proxy'},
+          }));
+    }
+  }
+
+  static (String, String)? _decodeShadowsocksUserInfo(String userInfo) {
+    var decoded = userInfo;
+    if (!decoded.contains(':')) {
+      try {
+        decoded = utf8.decode(base64.decode(base64.normalize(decoded)));
+      } catch (_) {
+        try {
+          decoded = utf8.decode(base64Url.decode(base64Url.normalize(decoded)));
+        } catch (_) {
+          return null;
+        }
+      }
+    }
+    final separator = decoded.indexOf(':');
+    if (separator <= 0 || separator == decoded.length - 1) return null;
+    final method = decoded.substring(0, separator).trim();
+    final password = decoded.substring(separator + 1);
+    if (method.isEmpty || password.isEmpty) return null;
+    return (method, password);
+  }
+}
+
 class KingSixProtocolConfigValidator {
   KingSixProtocolConfigValidator._();
 
