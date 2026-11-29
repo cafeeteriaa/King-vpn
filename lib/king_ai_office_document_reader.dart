@@ -1,7 +1,5 @@
-import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:koni_archive/io.dart';
 
@@ -67,6 +65,9 @@ class KingAiOfficeDocumentReader {
       final after = await file.length();
       if (after != before) {
         throw StateError('Document changed while it was being inspected.');
+      }
+      if (archive.format.name != 'zip') {
+        throw const FormatException('Office, OpenDocument and EPUB readers require a ZIP-based container.');
       }
       if (archive.entries.length > maxEntries) {
         throw StateError('Document entry count exceeds the configured limit.');
@@ -339,7 +340,7 @@ class KingAiOfficeDocumentReader {
       }
       if (token.isNotEmpty) output.write(_decodeXmlEntities(token));
     }
-    if (!sawRoot || stack.isNotEmpty) {
+    if (consumed != xml.length || !sawRoot || stack.isNotEmpty) {
       throw const FormatException('XML document is incomplete or malformed.');
     }
     return output.toString()
@@ -352,12 +353,17 @@ class KingAiOfficeDocumentReader {
     final local = name.split(':').last.toLowerCase();
     return const <String>{
       'p', 'ppr', 'row', 'tr', 'table-row', 'h', 'h1', 'h2', 'h3',
-      'div', 'section', 'li', 'br', 'tab', 's', 'tc', 'th', 'td',
+      'div', 'section', 'li', 'br', 'tab', 's', 'tc', 'th', 'td', 'c',
     }.contains(local);
   }
 
   static String _decodeXmlEntities(String value) {
-    final decoded = value.replaceAllMapped(
+    if (RegExp(
+      r'&(?!amp;|lt;|gt;|quot;|apos;|#x[0-9a-fA-F]+;|#[0-9]+;)',
+    ).hasMatch(value)) {
+      throw const FormatException('Unknown or malformed XML entity.');
+    }
+    return value.replaceAllMapped(
       RegExp(r'&(#x[0-9a-fA-F]+|#[0-9]+|amp|lt|gt|quot|apos);'),
       (match) {
         final entity = match.group(1)!;
@@ -374,17 +380,14 @@ class KingAiOfficeDocumentReader {
         if (codePoint == null ||
             codePoint < 0 ||
             codePoint > 0x10ffff ||
-            (codePoint >= 0xd800 && codePoint <= 0xdfff)) {
+            (codePoint >= 0xd800 && codePoint <= 0xdfff) ||
+            (codePoint < 0x20 && codePoint != 0x09 &&
+                codePoint != 0x0a && codePoint != 0x0d)) {
           throw const FormatException('Invalid XML character reference.');
         }
         return String.fromCharCode(codePoint);
       },
     );
-    if (RegExp(r'&(?!amp;|lt;|gt;|quot;|apos;|#x[0-9a-fA-F]+;|#[0-9]+;)')
-        .hasMatch(decoded)) {
-      throw const FormatException('Unknown or malformed XML entity.');
-    }
-    return decoded;
   }
 }
 
