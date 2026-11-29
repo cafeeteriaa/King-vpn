@@ -26,18 +26,97 @@ class _KingAiFileCenterPageState extends State<KingAiFileCenterPage> {
     try {final s=await KingAiFileVault.instance.readTextFile(f);if(!mounted)return;await showDialog<void>(context:context,builder:(c)=>AlertDialog(title:Text(f.name),content:SizedBox(width:double.maxFinite,child:SingleChildScrollView(child:SelectableText(s))),actions:[TextButton(onPressed:()=>Navigator.pop(c),child:const Text('بستن'))]));}
     catch(e){if(mounted)setState(()=>status='این قالب به reader تخصصی یا API فایل نیاز دارد: '+e.toString());}
   }
+  Future<String?> _askArchivePassword() async {
+    final controller = TextEditingController();
+    final password = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('گذرواژه آرشیو'),
+        content: TextField(
+          controller: controller,
+          obscureText: true,
+          autofocus: true,
+          decoration: const InputDecoration(
+            labelText: 'گذرواژه',
+            border: OutlineInputBorder(),
+          ),
+          onSubmitted: (value) => Navigator.pop(dialogContext, value),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('لغو'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, controller.text),
+            child: const Text('ادامه'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    return password;
+  }
+
   Future<void> archive(KingAiManagedFile f) async {
-    setState(()=>busy=true);
+    setState(() => busy = true);
     try {
-      final r=await KingAiFileVault.instance.inspectArchive(f);
-      if(!mounted)return;
-      if(r.localExtractionSupported) {
-        final yes=await showDialog<bool>(context:context,builder:(c)=>AlertDialog(title:const Text('استخراج آرشیو'),content:Text('تعداد ورودی‌ها: '+r.entries.toString()+'\\nفایل اصلی حفظ می‌شود.'),actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('لغو')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('استخراج'))]));
-        if(yes==true){final d=await KingAiFileVault.instance.extractArchive(f);if(mounted)setState(()=>status='استخراج انجام شد: '+d.path);}
-      } else {setState(()=>status=r.kind+': '+r.note);}
+      var limits = const KingAiArchiveLimits();
+      var report = await KingAiFileVault.instance.inspectArchive(
+        f,
+        limits: limits,
+      );
+      if (!mounted) return;
+      if (report.passwordRequired) {
+        final password = await _askArchivePassword();
+        if (password == null || password.isEmpty) return;
+        limits = KingAiArchiveLimits(password: password);
+        report = await KingAiFileVault.instance.inspectArchive(
+          f,
+          limits: limits,
+        );
+      }
+      if (!mounted) return;
+      if (report.localExtractionSupported) {
+        final yes = await showDialog<bool>(
+          context: context,
+          builder: (dialogContext) => AlertDialog(
+            title: const Text('استخراج آرشیو'),
+            content: Text(
+              'تعداد ورودی‌ها: ${report.entries}\\nفایل اصلی حفظ می‌شود.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext, false),
+                child: const Text('لغو'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(dialogContext, true),
+                child: const Text('استخراج'),
+              ),
+            ],
+          ),
+        );
+        if (yes == true) {
+          final directory = await KingAiFileVault.instance.extractArchive(
+            f,
+            limits: limits,
+          );
+          if (mounted) {
+            setState(() => status = 'استخراج انجام شد: ' + directory.path);
+          }
+        }
+      } else {
+        setState(() => status = report.kind + ': ' + report.note);
+      }
       await refresh();
-    } catch(e){if(mounted)setState(()=>status='بررسی آرشیو متوقف شد: '+e.toString());}
-    finally{if(mounted)setState(()=>busy=false);}
+    } catch (e) {
+      if (mounted) {
+        setState(() => status = 'بررسی آرشیو متوقف شد: ' + e.toString());
+      }
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
   }
 
   Future<String?> _askCloudPermission(KingAiManagedFile file,String provider,String details) async {
