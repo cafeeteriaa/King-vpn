@@ -139,7 +139,7 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
 
     private final Object lock = new Object();
     private final List<Srv> servers = new ArrayList<>();
-    /** Accessed only while holding lock; persisted with the active server snapshot. */
+    /** Immutable compatibility mirror of the current routing profile. */
     private volatile List<String> bypassApplications = Collections.emptyList();
     private volatile RoutingProfile routingProfile =
             new RoutingProfile(false, Collections.<String>emptyList());
@@ -163,12 +163,11 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
     /** Latest Android start id; stopSelfResult must not cancel a newer command. */
     private volatile int latestStartId = 0;
     // ---- Core ownership -------------------------------------------------------
-    // The V2Ray core is ONE native instance and the TUN is ONE fd. Lock order is
-    // lock -> coreLock -> tunLock. Every operation that starts or stops the core,
-    // or opens or closes the TUN, runs under coreLock and only while its attempt
-    // is still the newest (isCurrent). So an orphaned attempt can never touch the
-    // core once it has been superseded, however long it lives: it either never
-    // gets the lock and bails out, or it cleans up its own result before releasing.
+    // The V2Ray core is ONE native instance and the TUN is ONE fd. The server-state
+    // lock is never held while waiting for coreLock/native calls. The core lock may
+    // nest only into tunLock; request ownership is checked through lifecycleLock
+    // without holding it while waiting for coreLock. This prevents a worker startup
+    // from blocking the Android main thread or wedging crash recovery persistence.
     private final ReentrantLock coreLock = new ReentrantLock();
     /** Every new attempt, every stop and every timeout increments this. */
     private final AtomicInteger attemptSeq = new AtomicInteger(0);
@@ -437,12 +436,9 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
         final RoutingProfile requestedProfile = new RoutingProfile(
                 intent.getBooleanExtra(EXTRA_NATIONAL, false),
                 requestedBypassApplications);
-        routingProfile = requestedProfile;
-        nationalMode = requestedProfile.national;
-        bypassApplications = requestedProfile.bypassApps;
 
         // A concurrent Stop/revocation may have arrived while commit() was running.
-        // Only the exact generation that installed the latch may activate this Start.
+        // Publish the profile only if this exact generation still owns the Start.
         final boolean startActivated;
         synchronized (lifecycleLock) {
             startActivated = attemptSeq.get() == startGeneration
@@ -450,6 +446,9 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
                     && userStopped && stopping;
             if (startActivated) {
                 activeAttemptId = intent.getIntExtra(EXTRA_ATTEMPT, 0);
+                routingProfile = requestedProfile;
+                nationalMode = requestedProfile.national;
+                bypassApplications = requestedProfile.bypassApps;
                 userStopped = false;
                 // The durable latch remains true until startFlow commits the new list.
                 stopping = false;
@@ -590,7 +589,7 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
         final int restoreIndex;
         synchronized (lock) {
             if (!isRequestCurrent(recoveryAttempt, requestGeneration)) return;
-            loaded = loadState();
+            loaded = loadState(recoveryAttempt, requestGeneration);
             restoreIndex = loaded ? currentIdx : 0;
         }
         if (!loaded) {
@@ -1632,7 +1631,7 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
         }
     }
 
-    private boolean loadState() {
+    private boolean loadState(int expectedAttempt, long expectedGeneration) {
         try {
             SharedPreferences sp = getSharedPreferences(PREFS, MODE_PRIVATE);
             String raw = sp.getString("list", "");
@@ -1662,16 +1661,21 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
             String bypassRaw = sp.getString("blocked_apps", "[]");
             List<String> restoredBypassApplications = parseStoredPackageNames(bypassRaw);
             synchronized (lock) {
-                servers.clear();
-                servers.addAll(restored);
-                currentIdx = restoredIndex;
-                listExhaustedStreak = 0;
-                healthyStreak = 0;
-                RoutingProfile restoredProfile =
-                        new RoutingProfile(restoredNationalMode, restoredBypassApplications);
-                routingProfile = restoredProfile;
-                nationalMode = restoredProfile.national;
-                bypassApplications = restoredProfile.bypassApps;
+                synchronized (lifecycleLock) {
+                    // A newer explicit Start may arrive while JSON is being parsed.
+                    // Never let an old sticky restore overwrite its routing profile.
+                    if (!isRequestCurrentLocked(expectedAttempt, expectedGeneration)) return false;
+                    servers.clear();
+                    servers.addAll(restored);
+                    currentIdx = restoredIndex;
+                    listExhaustedStreak = 0;
+                    healthyStreak = 0;
+                    RoutingProfile restoredProfile =
+                            new RoutingProfile(restoredNationalMode, restoredBypassApplications);
+                    routingProfile = restoredProfile;
+                    nationalMode = restoredProfile.national;
+                    bypassApplications = restoredProfile.bypassApps;
+                }
             }
             return true;
         } catch (Exception e) {
