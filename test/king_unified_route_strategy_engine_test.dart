@@ -54,6 +54,22 @@ void main() {
         'adapter_required');
   });
 
+  test('every strategy requirement resolves through the canonical capability registry', () {
+    final fused = KingUniversalEngine.fuseRouteEvidence(evidence(), now: now);
+    for (final mode in [KingRouteStrategyMode.globalSpeed, KingRouteStrategyMode.netMelli]) {
+      final plan = KingUniversalEngine.planRouteStrategy(
+        evidence: fused,
+        requestedMode: mode,
+        workerBudget: 2,
+        generationCurrent: true,
+        zeroLeakPolicyReady: true,
+      );
+      expect(plan.requiredCapabilities, isNotEmpty);
+      expect(plan.requiredCapabilities.every(
+        (id) => KingCapabilityRegistry.find(id) != null), isTrue);
+    }
+  });
+
   test('automatic strategy selects global speed without blending domestic score', () {
     final fused = KingUniversalEngine.fuseRouteEvidence(evidence(tunnel: true), now: now);
     final plan = KingUniversalEngine.planRouteStrategy(
