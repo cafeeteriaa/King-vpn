@@ -6963,6 +6963,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   // exhausted = the queue ran empty: the list is refreshed after only 2 min
   // (new servers appear in the hot lists all the time) and the cycle goes on.
   Future<void> _loadPending({bool bg = false, bool exhausted = false}) async {
+    if (bg && !kingBackgroundScanAllowed()) {
+      dbg('DISCOVERY: background source refresh paused by shared resource/consent policy');
+      return;
+    }
     _purgePersonalLeaks(); // ONLYFOLDER
     // FRESH-DISK: load the phone's reusable fresh-resource folder before choosing a mode.
     // Never mix its entries into the personal-server folder.
@@ -8204,7 +8208,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   Future<void> _testBatchDelay(
       List<Server> batch, bool Function() enough) async {
     if (!kingBackgroundScanAllowed()) {
-      dbg('BACKGROUND-SCAN: paused by metered/thermal/battery/heap policy');
+      // The batch was removed from the pending queue before dispatch. Restore it
+      // unchanged so a temporary policy block never discards untested servers.
+      pending.insertAll(0, batch);
+      dbg('BACKGROUND-SCAN: paused by metered/thermal/battery/heap policy; batch retained');
       return;
     }
     realTested = 0;
