@@ -141,7 +141,7 @@ class KingSixProtocolRuntimeAdapter {
       return _result(false, false, 'invalid_or_incompatible_configuration');
     }
     if (_state == KingProtocolRuntimeState.verified) {
-      return _result(false, false, 'already_connected');
+      return _result(true, true, 'already_connected_and_traffic_verified');
     }
     _state = KingProtocolRuntimeState.starting;
     var startAttempted = false;
@@ -251,7 +251,12 @@ class KingSixProtocolConfigNormalizer {
           'hop_interval_max', 'bbr_profile', 'disable_chrome_parrot',
           'server_ports',
         };
-        if (query.keys.any((key) => !supported.contains(key))) return null;
+        if (query.keys.any((key) => !supported.contains(key)) ||
+            uri.queryParametersAll.values.any((values) => values.length != 1) ||
+            !_validPortHopping(query) ||
+            (query['server_ports'] != null && !_validServerPorts(query['server_ports']!))) {
+          return null;
+        }
         final tls = <String, Object?>{
           'enabled': true,
           'server_name': query['sni']?.trim().isNotEmpty == true
@@ -303,7 +308,7 @@ class KingSixProtocolConfigNormalizer {
           outbound['network'] = network;
         }
         for (final key in const ['hop_interval', 'hop_interval_max']) {
-          if (query[key] != null && query[key]!.trim().isNotEmpty) outbound[key] = query[key]!.trim();
+          if (query[key] != null) outbound[key] = query[key]!.trim();
         }
         final bbr = query['bbr_profile'];
         if (bbr != null) {
@@ -344,13 +349,19 @@ class KingSixProtocolConfigNormalizer {
           'password': auth.$2,
         };
         final plugin = query['plugin'];
+        final explicitPluginOptions = query['plugin_opts'];
         if (plugin != null && plugin.isNotEmpty) {
           final parts = plugin.split(';');
           if (!const {'obfs-local', 'v2ray-plugin'}.contains(parts.first)) return null;
           outbound['plugin'] = parts.first;
-          final options = parts.skip(1).join(';');
-          if (options.isNotEmpty) outbound['plugin_opts'] = options;
-        } else if (query.containsKey('plugin_opts')) {
+          final options = <String>[
+            ...parts.skip(1).where((part) => part.isNotEmpty),
+            if (explicitPluginOptions != null && explicitPluginOptions.trim().isNotEmpty)
+              explicitPluginOptions.trim(),
+          ];
+          if (options.any((part) => !part.contains('=') || part.startsWith('=') || part.endsWith('='))) return null;
+          if (options.isNotEmpty) outbound['plugin_opts'] = options.join(';');
+        } else if (explicitPluginOptions != null) {
           return null;
         }
         final uot = query['uot'];
@@ -381,6 +392,40 @@ class KingSixProtocolConfigNormalizer {
     }
   }
 
+  static bool _validServerPorts(String raw) {
+    final entries = raw.split(',');
+    if (entries.isEmpty || entries.any((entry) => entry.trim().isEmpty)) return false;
+    for (final entry in entries) {
+      final match = RegExp(r'^(\d{1,5})(?::(\d{1,5}))?$').firstMatch(entry.trim());
+      if (match == null) return false;
+      final first = int.tryParse(match.group(1)!);
+      final last = int.tryParse(match.group(2) ?? match.group(1)!);
+      if (first == null || last == null || first < 1 || last > 65535 || first > last) return false;
+    }
+    return true;
+  }
+
+  static int? _durationMilliseconds(String raw) {
+    final match = RegExp(r'^(\d+)(ms|s|m|h)$').firstMatch(raw.trim());
+    if (match == null) return null;
+    final amount = int.tryParse(match.group(1)!);
+    if (amount == null || amount <= 0) return null;
+    final multiplier = switch (match.group(2)) {
+      'ms' => 1, 's' => 1000, 'm' => 60000, 'h' => 3600000, _ => 0,
+    };
+    if (amount > 0x7fffffff ~/ multiplier) return null;
+    return amount * multiplier;
+  }
+
+  static bool _validPortHopping(Map<String, String> query) {
+    final minimum = query['hop_interval'];
+    final maximum = query['hop_interval_max'];
+    final minMs = minimum == null ? 30000 : _durationMilliseconds(minimum);
+    final maxMs = maximum == null ? null : _durationMilliseconds(maximum);
+    if (minMs == null || (maximum != null && maxMs == null)) return false;
+    return maxMs == null || maxMs >= minMs;
+  }
+
   static bool _supportedShadowsocksMethod(String method) => const {
     '2022-blake3-aes-128-gcm', '2022-blake3-aes-256-gcm',
     '2022-blake3-chacha20-poly1305', 'none',
@@ -406,7 +451,7 @@ class KingSixProtocolConfigNormalizer {
     }
     final separator = decoded.indexOf(':');
     if (separator <= 0 || separator == decoded.length - 1) return null;
-    final method = decoded.substring(0, separator).trim();
+    final method = decoded.substring(0, separator).trim().toLowerCase();
     final password = decoded.substring(separator + 1);
     if (method.isEmpty || password.isEmpty) return null;
     return (method, password);
@@ -446,8 +491,14 @@ class KingSixProtocolConfigValidator {
     try {
       final decoded = jsonDecode(value);
       if (decoded is! Map || decoded['outbounds'] is! List) return false;
-      if (!requireEndpoint) return true;
-      return (decoded['outbounds'] as List).any((item) {
+      final outbounds = decoded['outbounds'] as List;
+      if (outbounds.isEmpty) return false;
+      if (!requireEndpoint) {
+        return outbounds.any((item) =>
+          item is Map && item['protocol'] is String &&
+          (item['protocol'] as String).trim().isNotEmpty);
+      }
+      return outbounds.any((item) {
         if (item is! Map) return false;
         final server = item['server'], port = item['server_port'], type = item['type'];
         return server is String && server.trim().isNotEmpty &&
