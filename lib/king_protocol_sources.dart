@@ -10,7 +10,6 @@ enum KingServerConfigFormat {
   hysteria2Uri,
   singBoxJson,
   shadowsocksUri,
-  openVpnProfile,
   wireGuardConfig,
   amneziaWgConfig,
   openConnectEndpoint,
@@ -22,7 +21,6 @@ enum KingOfflineImportKind {
   clipboardText,
   qrCode,
   amneziaWgConf,
-  openVpnOvpn,
   wireGuardConf,
   openConnectUrl,
   shadowsocksUri,
@@ -189,7 +187,6 @@ class KingProtocolServerSourceCatalog {
     KingOfflineImportKind.clipboardText,
     KingOfflineImportKind.qrCode,
     KingOfflineImportKind.amneziaWgConf,
-    KingOfflineImportKind.openVpnOvpn,
     KingOfflineImportKind.wireGuardConf,
     KingOfflineImportKind.openConnectUrl,
     KingOfflineImportKind.shadowsocksUri,
@@ -225,13 +222,8 @@ class KingServerPayloadParser {
   List<KingServerProfile> _parseText(String adapterId, String text, String? sourceId) {
     final out = <KingServerProfile>[];
     // Profile formats are multi-line documents. Validate the complete payload
-    // before splitting feed lines; otherwise OpenVPN/WireGuard sections are
+    // before splitting feed lines; otherwise WireGuard sections are
     // fragmented and can never satisfy their structural validators.
-    if (adapterId == KingProtocolAdapterId.openVpn && _validOpenVpn(text)) {
-      return <KingServerProfile>[
-        KingServerProfile(raw: text.trim(), format: KingServerConfigFormat.openVpnProfile, sourceId: sourceId),
-      ];
-    }
     if (adapterId == KingProtocolAdapterId.wireGuard && _validWireGuard(text)) {
       return <KingServerProfile>[
         KingServerProfile(raw: text.trim(), format: KingServerConfigFormat.wireGuardConfig, sourceId: sourceId),
@@ -255,8 +247,6 @@ class KingServerPayloadParser {
       } else if (adapterId == KingProtocolAdapterId.shadowsocks &&
           _validUri(value, const {'ss'})) {
         out.add(KingServerProfile(raw: value, format: KingServerConfigFormat.shadowsocksUri, sourceId: sourceId));
-      } else if (adapterId == KingProtocolAdapterId.openVpn && _validOpenVpn(value)) {
-        out.add(KingServerProfile(raw: value, format: KingServerConfigFormat.openVpnProfile, sourceId: sourceId));
       } else if (adapterId == KingProtocolAdapterId.wireGuard && _validWireGuard(value)) {
         out.add(KingServerProfile(raw: value, format: KingServerConfigFormat.wireGuardConfig, sourceId: sourceId));
       } else if (adapterId == KingProtocolAdapterId.amneziaWg && _validWireGuard(value, amnezia: true)) {
@@ -312,10 +302,6 @@ class KingServerPayloadParser {
     return uri != null && const {'socks5','socks5h','http','https'}.contains(uri.scheme) &&
         uri.host.isNotEmpty && uri.hasPort && uri.port > 0 && uri.port <= 65535;
   }
-
-  bool _validOpenVpn(String value) =>
-      RegExp(r'(^|\n)client(?:\s|$)', multiLine: true).hasMatch(value) &&
-      RegExp(r'(^|\n)remote\s+\S+\s+\d+', multiLine: true).hasMatch(value);
 
   bool _validWireGuard(String value, {bool amnezia = false}) {
     if (value.startsWith('wireguard://')) {
