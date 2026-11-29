@@ -240,7 +240,7 @@ Implementation commit: pending below.
 
 - Follow-up branch: `feat/king-ai-zero-cost-provider-guard-20261129`, based on adaptive-device runtime head `427ca8ce4135825a3a94117906abdfbb6f2e3f0c`.
 - Restored the strict zero-cost policy in the repository-side coordinator: provider allowlist, explicit free-tier marker, exact model ID, and declared price exactly zero are all required.
-- Added a central Android/Dart fail-closed model registry. It is intentionally empty until an exact provider/model route has current official evidence for ongoing zero-cost access.
+- Added a central Android/Dart fail-closed exact-model registry. OpenRouter's official `openrouter/free` router is the only hosted model route currently certified; all other providers/models remain disabled pending current official zero-cost evidence.
 - Hosted text, image, video and music generation now check the central policy before sending generation requests. DeepSeek/Gemini file upload checks the policy before transmitting file bytes.
 - Provider UI disables hosted generation and cloud-file actions when no verified-free model exists. Model-list authentication probes remain distinct from inference and do not certify a model as free.
 - No provider key, free account label, trial credit, paid entitlement or model-list response authorizes paid inference. No purchase, top-up, subscription or paid fallback is permitted.
@@ -250,3 +250,5 @@ Implementation commit: pending below.
 - Review pass 3 — integration/regression: Python policy/catalog/tests and engineering documentation aligned; VPN/native service, model manifest and local inference are untouched.
 - VALIDATION: source committed; exact-head CI is pending. No new test, analyzer, APK or device result is claimed for this branch yet.
 - LIMITATION: no hosted provider is currently certified in the exact-model free registry, so hosted generation and cloud file analysis remain disabled until a provider/model is independently verified. Official web links remain available.
+
+- OpenRouter verification source: official free-model collection states `openrouter/free` routes to a free model, free variants are $0 input/output, and the no-credit baseline is 20 RPM / 50 RPD; the 1,000 RPD tier requires purchased credits and is excluded.
