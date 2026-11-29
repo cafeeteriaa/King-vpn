@@ -8,8 +8,9 @@ capabilities remain implemented by `KingNationalScannerCapability` and its adapt
 File: `lib/king_global_speed_scanner.dart`
 
 Global mode has its own ranking policy and does not reuse Net Melli's
-reliability-first scoring. The scanner ranks only fresh, successful ping
-measurements and excludes personal/pinned endpoints from automatic selection.
+reliability-first scoring. The high-confidence shortlist ranks only fresh, successful ping measurements
+and excludes personal endpoints. Stale entries may remain as low-priority cold
+fallbacks, but cannot qualify for the fresh standby shortlist.
 Its weighted score gives 42% to measured RTT, 38% to fresh measured tunnel
 throughput, 12% to observed packet loss, and 8% to observed jitter. Unknown or
 stale throughput receives a conservative low-confidence value; it is never
