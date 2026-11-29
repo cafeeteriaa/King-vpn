@@ -60,9 +60,11 @@ void main() {
         results: [result],
         totalElapsedMs: 50,
         modelId: 'local-model',
+        contextTokens: 4096,
       );
 
       expect(report['passRate'], 0.0);
+      expect(report['contextTokens'], 4096);
       expect(report['executionVerified'], isFalse);
       expect(
         report['benchmarkScope'],
