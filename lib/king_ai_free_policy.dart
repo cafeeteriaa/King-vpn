@@ -1,4 +1,4 @@
-import 'king_ai_research_policy.dart';
+import 'dart:io';\n\nimport 'king_ai_research_policy.dart';
 
 /// Network classes that KING AI may use without a paid AI/API dependency.
 /// Unknown hosts and purposes are denied by default.
