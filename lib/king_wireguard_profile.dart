@@ -51,8 +51,7 @@ class KingWireGuardProfile {
     final addresses = _csv(iface['address']);
     if (privateKey == null || addresses.isEmpty || addresses.any((v) => !_validCidr(v))) return null;
     final dns = _csv(iface['dns']);
-    if (dns.any((v) => InternetAddress.tryParse(v) == null &&
-        !RegExp(r'^[a-zA-Z0-9.-]+$').hasMatch(v))) return null;
+    if (dns.any((v) => InternetAddress.tryParse(v) == null && !_validHostname(v))) return null;
     final mtu = iface['mtu'] == null ? null : int.tryParse(iface['mtu']!);
     if (iface.containsKey('mtu') && (mtu == null || mtu < 576 || mtu > 9000)) return null;
     final listenPort = iface['listenport'] == null ? null : int.tryParse(iface['listenport']!);
@@ -160,16 +159,34 @@ class KingWireGuardProfile {
     return ip != null && prefix != null &&
         (ip.type == InternetAddressType.IPv4 ? prefix >= 0 && prefix <= 32 : prefix >= 0 && prefix <= 128);
   }
+  static bool _validHostname(String value) {
+    final host = value.endsWith('.') ? value.substring(0, value.length - 1) : value;
+    if (host.isEmpty || host.length > 253) return false;
+    final labels = host.split('.');
+    return labels.every((label) =>
+        label.isNotEmpty &&
+        label.length <= 63 &&
+        RegExp(r'^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?
+    final match = RegExp(r'^(?:\[([0-9a-fA-F:]+)\]|([^\s:]+)):(\d+)$')
+        .firstMatch(value);
+    if (match == null) return false;
+    final host = match.group(1) ?? match.group(2)!;
+    final parsedAddress = InternetAddress.tryParse(host);
+    final validHost = parsedAddress != null || _validHostname(host);
+    final port = int.tryParse(match.group(3)!);
+    return validHost && port != null && port > 0 && port <= 65535;
+  }
+}
+)
+            .hasMatch(label));
+  }
   static bool _validEndpoint(String value) {
     final match = RegExp(r'^(?:\[([0-9a-fA-F:]+)\]|([^\s:]+)):(\d+)$')
         .firstMatch(value);
     if (match == null) return false;
     final host = match.group(1) ?? match.group(2)!;
     final parsedAddress = InternetAddress.tryParse(host);
-    final validHostname = RegExp(
-      r'^(?=.{1,253}$)[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?$',
-    ).hasMatch(host) && !host.contains('..');
-    final validHost = parsedAddress != null || validHostname;
+    final validHost = parsedAddress != null || _validHostname(host);
     final port = int.tryParse(match.group(3)!);
     return validHost && port != null && port > 0 && port <= 65535;
   }
