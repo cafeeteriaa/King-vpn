@@ -79,6 +79,13 @@ void main() {
       expect(result.domestic.state, KingEvidenceState.reachable);
     });
 
+    test('duplicate endpoint identity cannot satisfy independent quorum', () {
+      final one = sample(KingEvidenceRoute.global);
+      final result = KingEvidenceFusionEngine.evaluate([one, one], now: now);
+      expect(result.global.state, KingEvidenceState.unknown);
+      expect(result.global.freshSamples, 1);
+    });
+
     test('malformed counters are rejected', () {
       final invalid = KingRouteEvidenceSample(
         route: KingEvidenceRoute.global,
