@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:io';
 
 import 'package:crypto/crypto.dart';
@@ -18,11 +17,11 @@ class KingAiFileDelivery {
   static const int _maxRedirects = 4;
 
   static String sanitizeFileName(String input) {
-    final leaf = input.replaceAll('\\\\', '/').split('/').last.trim();
+    final leaf = input.replaceAll('\\', '/').split('/').last.trim();
     final safe = leaf
-        .replaceAll(RegExp(r'[\\x00-\\x1f<>:"/\\\\|?*]'), '_')
-        .replaceAll(RegExp(r'\\.{2,}'), '.')
-        .replaceAll(RegExp(r'^\\.+'), '')
+        .replaceAll(RegExp(r'[\x00-\x1f<>:"/\\|?*]'), '_')
+        .replaceAll(RegExp(r'\.{2,}'), '.')
+        .replaceAll(RegExp(r'^\.+'), '')
         .trim();
     if (safe.isEmpty || safe == '.' || safe == '..' || safe.length > 180) {
       throw FormatException('Invalid artifact filename');
@@ -49,6 +48,7 @@ class KingAiFileDelivery {
     try {
       var uri = initialUri;
       late http.StreamedResponse response;
+      var completed = false;
       for (var redirect = 0; redirect <= _maxRedirects; redirect++) {
         final request = http.Request('GET', uri)
           ..followRedirects = false
@@ -72,10 +72,14 @@ class KingAiFileDelivery {
         }
         if (response.statusCode != HttpStatus.ok) {
           await response.stream.drain<void>();
-          throw HttpException('Artifact server returned HTTP ${response.statusCode}');
+          throw HttpException(
+            'Artifact server returned HTTP ' + response.statusCode.toString(),
+          );
         }
+        completed = true;
         break;
       }
+      if (!completed) throw HttpException('Artifact redirect chain did not complete');
 
       final declaredLength = int.tryParse(
         response.headers['content-length'] ?? '',
@@ -95,7 +99,7 @@ class KingAiFileDelivery {
             : suggestedName,
       );
       final directory = await _exportDirectory();
-      final target = File('${directory.path}/$outputName');
+      final target = File(directory.path + Platform.pathSeparator + outputName);
       if (await target.exists()) await target.delete();
 
       var received = 0;
@@ -146,7 +150,9 @@ class KingAiFileDelivery {
         .hasMatch(mimeType)) {
       throw ArgumentError('Invalid MIME type');
     }
-    if (!await source.exists()) throw FileSystemException('File not found', source.path);
+    if (!await source.exists()) {
+      throw FileSystemException('File not found', source.path);
+    }
     final size = await source.length();
     if (size < 1 || size > maxFileBytes) {
       throw FileSystemException('File must be between 1 byte and 512 MiB');
@@ -154,7 +160,7 @@ class KingAiFileDelivery {
 
     final directory = await _exportDirectory();
     final name = sanitizeFileName(source.uri.pathSegments.last);
-    final target = File('${directory.path}/$name');
+    final target = File(directory.path + Platform.pathSeparator + name);
     if (source.absolute.path != target.absolute.path) {
       if (await target.exists()) await target.delete();
       final sink = target.openWrite();
@@ -195,14 +201,16 @@ class KingAiFileDelivery {
 
   static Future<Directory> _exportDirectory() async {
     final temporary = await getTemporaryDirectory();
-    final directory = Directory('${temporary.path}/king_ai_exports');
+    final directory = Directory(
+      temporary.path + Platform.pathSeparator + 'king_ai_exports',
+    );
     await directory.create(recursive: true);
     return directory;
   }
 
   static String? _fileNameFromDisposition(String? value) {
     if (value == null) return null;
-    final utf8Name = RegExp(r"filename\\*=UTF-8''([^;]+)", caseSensitive: false)
+    final utf8Name = RegExp(r"filename\*=UTF-8''([^;]+)", caseSensitive: false)
         .firstMatch(value)
         ?.group(1);
     if (utf8Name != null) return Uri.decodeComponent(utf8Name);
