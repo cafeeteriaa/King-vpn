@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'king_ai_online_providers.dart';
 import 'king_ai_file_vault.dart';
+import 'king_ai_provider_cost_policy.dart';
 class KingAiOnlineProvidersPage extends StatefulWidget {
  const KingAiOnlineProvidersPage({super.key});
  @override State<KingAiOnlineProvidersPage> createState()=>_KingAiOnlineProvidersPageState();
@@ -85,9 +86,9 @@ class _KingAiOnlineProvidersPageState extends State<KingAiOnlineProvidersPage>{
     const SizedBox(height:8),
     const Text('کلیدها در حافظه امن اندروید ذخیره می‌شوند و برای آزمایش، اتصال HTTPS واقعی جهت دریافت فهرست مدل‌ها انجام می‌شود. کلیدها به KING VPN، GitHub یا گزارش خطا ارسال نمی‌شوند.'),
     const SizedBox(height:8),
-    const Text('دادن کلید اجازه استفاده از قابلیت‌ها و اعتبار موجود همان حساب است؛ برنامه هیچ API خرید، پرداخت، شارژ خودکار یا ارتقای اشتراکی را اجرا نمی‌کند.'),
+    const Text('کلید API به‌تنهایی مجوز هزینه‌کرد نیست. تولید متن/رسانه و ارسال فایل فقط برای مدل‌هایی فعال می‌شود که سهمیه رایگانِ دائمی و قیمت صفر آن‌ها از منبع رسمی تأیید شده باشد. مدل‌های تأییدنشده پیش از ارسال درخواست مسدود می‌شوند.'),
     const SizedBox(height:8),
-    Text('اتصال و تولید متن برای هشت API متنی، تصویر و ویدئو با Grok، موسیقی با ElevenLabs و تحلیل فایل با DeepSeek/Gemini پیاده شده است. قابلیت هر مدل و محدودیت هر قالب متفاوت است.',style:Theme.of(context).textTheme.bodySmall),
+    Text('در این نسخه فهرست مدل و آزمایش احراز هویت قابل مشاهده است؛ اما تا ثبت مدل دقیق در فهرست رایگانِ تأییدشده، هیچ درخواست تولید یا بارگذاری ابری اجرا نمی‌شود. نسخه وب رسمی هر سرویس جداگانه قابل بازکردن است.',style:Theme.of(context).textTheme.bodySmall),
    ]))),
    for(final p in kingAiOnlineProviders) Card(child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
     Row(children:[Expanded(child:Text(p.name,style:const TextStyle(fontWeight:FontWeight.bold,fontSize:16))),if(_hasKeys[p.id]==true)const Chip(label:Text('کلید ذخیره است'))]),
@@ -113,10 +114,10 @@ class _KingAiOnlineProvidersPageState extends State<KingAiOnlineProvidersPage>{
      const SizedBox(height:8),
      const SizedBox(height:6),
      if(p.id=='xai')Wrap(spacing:6,children:[
-      FilledButton.tonal(onPressed:_busy[p.id]==true||_hasKeys[p.id]!=true?null:()=>_makeImage(p),child:const Text('ساخت تصویر با Grok')),
-      FilledButton.tonal(onPressed:_busy[p.id]==true||_hasKeys[p.id]!=true?null:()=>_makeVideo(p),child:const Text('ساخت کلیپ با Grok')),
+      FilledButton.tonal(onPressed:_busy[p.id]==true||_hasKeys[p.id]!=true||!KingAiProviderCostPolicy.isModelVerifiedFree('xai','grok-imagine-image-2.0')?null:()=>_makeImage(p),child:const Text('ساخت تصویر با Grok')),
+      FilledButton.tonal(onPressed:_busy[p.id]==true||_hasKeys[p.id]!=true||!KingAiProviderCostPolicy.isModelVerifiedFree('xai','grok-imagine-video-1.5')?null:()=>_makeVideo(p),child:const Text('ساخت کلیپ با Grok')),
      ]),
-     if(p.id=='elevenlabs')FilledButton.tonal(onPressed:_busy[p.id]==true||_hasKeys[p.id]!=true?null:()=>_makeMusic(p),child:const Text('ساخت موسیقی با ElevenLabs')),
+     if(p.id=='elevenlabs')FilledButton.tonal(onPressed:_busy[p.id]==true||_hasKeys[p.id]!=true||!KingAiProviderCostPolicy.isModelVerifiedFree('elevenlabs','music_v2_5')?null:()=>_makeMusic(p),child:const Text('ساخت موسیقی با ElevenLabs')),
      if(_mediaFiles[p.id]!=null)...[
       const SizedBox(height:8),
       Text('خروجی ذخیره‌شده: '+_mediaFiles[p.id]!.name,style:const TextStyle(fontWeight:FontWeight.bold)),
@@ -132,7 +133,7 @@ class _KingAiOnlineProvidersPageState extends State<KingAiOnlineProvidersPage>{
       onChanged:(v)=>setState(()=>_selectedModel[p.id]=v??_models[p.id]!.first),
      ),
      const SizedBox(height:8),
-     FilledButton.icon(onPressed:_busy[p.id]==true?null:()=>_send(p),icon:const Icon(Icons.send),label:const Text('ارسال درخواست واقعی به مدل')),
+     FilledButton.icon(onPressed:_busy[p.id]==true||!KingAiProviderCostPolicy.isModelVerifiedFree(p.id,_selectedModel[p.id]??'')?null:()=>_send(p),icon:const Icon(Icons.send),label:const Text('ارسال درخواست به مدل')),
     ],
     if(_replies[p.id]!=null)...[
      const SizedBox(height:8),
