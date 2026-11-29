@@ -9,6 +9,8 @@ void main() {
       expect(KingAiLanguagePolicy.languageForPath('android_src/LegacyBridge.java'), KingAiSourceLanguage.java);
       expect(KingAiLanguagePolicy.languageForPath('rust/src/lib.rs'), KingAiSourceLanguage.rust);
       expect(KingAiLanguagePolicy.languageForPath('cpp/src/tunnel.cpp'), KingAiSourceLanguage.cpp);
+      expect(KingAiLanguagePolicy.languageForPath('go/singbox/main.go'), KingAiSourceLanguage.go);
+      expect(KingAiLanguagePolicy.languageForPath('go.mod'), KingAiSourceLanguage.goModule);
       expect(KingAiLanguagePolicy.languageForPath('android/app/build.gradle.kts'), KingAiSourceLanguage.gradleKotlin);
       expect(KingAiLanguagePolicy.languageForPath('.github/workflows/build.yml'), KingAiSourceLanguage.yaml);
     });
@@ -19,6 +21,7 @@ void main() {
         'android_src/MainActivity.kt', 'rust/src/lib.rs', 'cpp/src/tunnel.cpp',
         'jni/bridge.cpp', '.github/workflows/build.yml', 'tools/check.py',
         'CMakeLists.txt', 'Cargo.toml', 'settings.gradle.kts',
+        'go/singbox/main.go', 'go.mod', 'go.sum',
       ]) {
         expect(KingAiLanguagePolicy.isSafeRepositoryPath(path), isTrue, reason: path);
       }
@@ -44,6 +47,7 @@ void main() {
     test('provides a concrete validator profile for each implementation language', () {
       expect(KingAiLanguagePolicy.engineeringGuidance('rust/src/lib.rs'), contains('cargo test'));
       expect(KingAiLanguagePolicy.engineeringGuidance('cpp/src/tunnel.cpp'), contains('NDK'));
+      expect(KingAiLanguagePolicy.engineeringGuidance('go/singbox/main.go'), contains('go test'));
       expect(KingAiLanguagePolicy.engineeringGuidance('android_src/MainActivity.kt'), contains('Gradle'));
       expect(KingAiLanguagePolicy.engineeringGuidance('lib/main.dart'), contains('dart format'));
     });
