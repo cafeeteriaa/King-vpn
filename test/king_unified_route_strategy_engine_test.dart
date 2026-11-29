@@ -98,6 +98,22 @@ void main() {
     expect(plan.canClaimTunnelHealth, isFalse);
   });
 
+  test('manual Net Melli selection uses domestic tunnel proof even when global is preferred', () {
+    final fused = KingUniversalEngine.fuseRouteEvidence(
+      evidence(global: true, domestic: true, tunnel: true), now: now);
+    expect(fused.preferredRoute, KingEvidenceRoute.global);
+    final plan = KingUniversalEngine.planRouteStrategy(
+      evidence: fused,
+      requestedMode: KingRouteStrategyMode.netMelli,
+      workerBudget: 2,
+      generationCurrent: true,
+      zeroLeakPolicyReady: true,
+    );
+    expect(plan.route, KingEvidenceRoute.domestic);
+    expect(plan.canAttemptConnection, isTrue);
+    expect(plan.canClaimTunnelHealth, isTrue);
+  });
+
   test('manual route selection never bypasses route reachability evidence', () {
     final fused = KingUniversalEngine.fuseRouteEvidence(
       evidence(global: false, domestic: true), now: now);
