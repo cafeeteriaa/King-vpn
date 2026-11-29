@@ -21,6 +21,26 @@ void main(){
   expect(KingProtocolAdapterCatalog.isLocalOnly(KingProtocolAdapterId.byeDpi),isTrue);
   expect(KingProtocolAdapterCatalog.isLocalOnly(KingProtocolAdapterId.xray),isFalse);
  });
+ test('six core adapters share the canonical native runtime families and readiness',(){
+  expect(KingProtocolAdapterCatalog.find(KingProtocolAdapterId.xray)?.runtimeFamily,'xray');
+  for(final id in [
+    KingProtocolAdapterId.hysteria2,
+    KingProtocolAdapterId.singBox,
+    KingProtocolAdapterId.shadowsocks,
+  ]){
+    expect(KingProtocolAdapterCatalog.find(id)?.runtimeFamily,'singBoxLibbox');
+  }
+  for(final id in [
+    KingProtocolAdapterId.wireGuard,
+    KingProtocolAdapterId.amneziaWg,
+  ]){
+    expect(KingProtocolAdapterCatalog.find(id)?.runtimeFamily,'amneziaWgGo');
+  }
+  expect(KingProtocolAdapterCatalog.validate(),isEmpty);
+  expect(KingProtocolAdapterCatalog.all.where((item)=>item.selectable).map((item)=>item.id),
+    [KingProtocolAdapterId.xray]);
+  expect(KingProtocolAdapterCatalog.all.every((item)=>item.runtimeFamily.isNotEmpty),isTrue);
+ });
  test('protocol feeds and parser are keyed by adapter',(){
   final feeds=KingProtocolServerSourceCatalog.forAdapter(KingProtocolAdapterId.xray);
   expect(feeds,isNotEmpty);
