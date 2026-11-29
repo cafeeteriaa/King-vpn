@@ -10,7 +10,6 @@ const List<String> kAutoSniDomains = [
   'www.spotify.com', 'www.github.com',
 ];
 const List<int> kAutoPorts = [443, 8443, 2053, 2083, 2087, 2096];
-const int kAutoIpLimit = 40;
 // AUTOFALLBACK: IPهای داخلی برای وقتی پوشه‌ی جهانی هنوز IP تمیز ندارد
 const List<String> kAutoFallbackIps = [
   '104.16.0.1', '104.17.0.1', '104.18.0.1', '104.19.0.1', '104.20.0.1',
@@ -201,9 +200,9 @@ Future<void> autoScanRun(
     final cursor = await _autoLoadCursor(preferences);
 
     // Stable ordering makes the persisted last-IP cursor resumable after restart.
-    final orderedGoldIps = _goldIps.values.toList()
-      ..sort((a, b) => a.ip.compareTo(b.ip));
-    final base = orderedGoldIps.take(kAutoIpLimit).map((entry) => entry.ip).toList();
+    // Traverse the complete saved pool; the per-run probe batch is only a
+    // scheduling slice, not a cap on how many stored IPs can ever be tested.
+    final base = _goldIps.keys.toList()..sort();
     final cdnSample = <String>[];
     if (base.isEmpty) {
       for (final range in _cfRanges.take(8)) {
