@@ -90,3 +90,15 @@ The Dart scaffold now parses the standard profile structure rather than forwardi
 - The resulting king_amneziawg_profile_v1 JSON envelope is a bridge contract, not yet a callable native API. JNI must validate the envelope again, apply interface metadata to the shared TUN, pass the IPC string to the pinned Go backend, protect both socket FDs, and implement exact handle-based stop.
 
 The Dart serializer is an implementation scaffold and still requires a compatibility test against the exact pinned AmneziaWG Go IPC parser before runtime integration. It is not evidence of a working WireGuard tunnel.
+
+## WireGuard / AmneziaWG parser implementation update
+
+A dedicated Dart parser now converts standard client profiles into the versioned bridge envelope `king_amneziawg_profile_v1`:
+
+- Validates exactly one Interface section, one or more Peer sections, 32-byte keys, interface addresses, DNS, MTU, peer endpoints, CIDR routes and keepalive.
+- Supports multiple peers, IPv4/IPv6 addresses and routes, optional preshared keys, and persistent keepalive including `off`.
+- Preserves `Table` and `FwMark` as interface metadata for the native bridge.
+- Serializes key material into hexadecimal Go IPC fields and retains AmneziaWG Jc/Jmin/Jmax/S1-S4/H1-H4 extensions.
+- Rejects unknown directives and shell hooks to avoid silent loss or arbitrary command execution.
+
+This is still a Dart-side parser/serializer only. The Android JNI bridge must consume the envelope, configure the shared TUN, apply routing metadata, protect native sockets and call the pinned Go runtime. The generated IPC string still needs a compatibility test against the exact upstream AmneziaWG Go version before it can be treated as runtime-ready.
