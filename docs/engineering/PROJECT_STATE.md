@@ -131,3 +131,12 @@ Evidence status at this checkpoint:
 - DEVICE: NOT TESTED; no claim of Android WorkManager cancellation, VPN lifecycle or performance acceptance.
 
 The branch remains PR #42 Draft and unmerged. Do not treat this stage as APK-ready or production-verified.
+
+## KING AI strict persistence test correction — 2026-11-29
+
+Follow-up commit: pending below.
+
+- The new strict-flush implementation was correct in production source, but one source-guard assertion still expected the old best-effort `prefs.flush()` call.
+- Updated that assertion to require `prefs.flushStrict()`.
+- Existing general-purpose `SharedPreferences.flush()` remains unchanged; only the critical VPN latch uses the strict method.
+- No new CI run or APK is claimed at this checkpoint.

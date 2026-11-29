@@ -29,7 +29,7 @@ class KingAiVpnPriorityTests(unittest.TestCase):
         method = source[source.index('static Future<void> setVpnCriticalActivity'):source.index('static Future<bool> isVpnCriticalActivity')]
         for tag in ('_researchTag', '_auditTag', '_tag'):
             self.assertIn(f'cancelByTag({tag})', method)
-        self.assertIn('await prefs.flush();', method)
+        self.assertIn('await prefs.flushStrict();', method)
     def test_live_status_ticks_do_not_flush_the_vpn_latch_repeatedly(self):
         main = (ROOT / 'lib' / 'main.dart').read_text(encoding='utf-8')
         self.assertIn('final stateChanged = st.state != lastState;', main)
