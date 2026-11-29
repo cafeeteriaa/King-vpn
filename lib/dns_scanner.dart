@@ -308,100 +308,100 @@ bool dnsxManualBusy = false;
 
 
 extension DnsxExt on _HomePageState {
-/// اسکن خودکار در حالت شبکهٔ فعلی و فقط وقتی VPN/Proxy قطع است. هر ۲۴ ساعت
-/// (یا ۶ ساعت اگر DNS سالمی نبود) یک batch چرخشی از کل pool بررسی می‌شود؛ cursor
-/// فقط پس از ذخیرهٔ نتیجه جلو می‌رود تا IPهای بعدی در اجراهای بعدی نوبت بگیرند.
-Future<void> dnsxAutoPick({bool Function()? stop}) async {
-  if (_dnsxAutoBusy || dnsxManualBusy || connected || wantVpn || proxyMode) return;
-  _dnsxAutoBusy = true;
-  final scanNationalMode = nationalMode;
-  final suffix = scanNationalMode ? 'nat' : 'glob';
-  bool shouldAbort() =>
-      connected ||
-      wantVpn ||
-      proxyMode ||
-      nationalMode != scanNationalMode ||
-      (stop?.call() ?? false);
+  /// اسکن خودکار در حالت شبکهٔ فعلی و فقط وقتی VPN/Proxy قطع است. هر ۲۴ ساعت
+  /// (یا ۶ ساعت اگر DNS سالمی نبود) یک batch چرخشی از کل pool بررسی می‌شود؛ cursor
+  /// فقط پس از ذخیرهٔ نتیجه جلو می‌رود تا IPهای بعدی در اجراهای بعدی نوبت بگیرند.
+  Future<void> dnsxAutoPick({bool Function()? stop}) async {
+    if (_dnsxAutoBusy || dnsxManualBusy || connected || wantVpn || proxyMode) return;
+    _dnsxAutoBusy = true;
+    final scanNationalMode = nationalMode;
+    final suffix = scanNationalMode ? 'nat' : 'glob';
+    bool shouldAbort() =>
+        connected ||
+        wantVpn ||
+        proxyMode ||
+        nationalMode != scanNationalMode ||
+        (stop?.call() ?? false);
 
-  try {
-    final preferences = await SharedPreferences.getInstance();
-    if (shouldAbort()) return;
+    try {
+      final preferences = await SharedPreferences.getInstance();
+      if (shouldAbort()) return;
 
-    if (_dnsxBestMode != scanNationalMode) {
-      dnsxBestCache = [];
+      if (_dnsxBestMode != scanNationalMode) {
+        dnsxBestCache = [];
+        _dnsxBestMode = scanNationalMode;
+      }
+      final cached = preferences.get('dnsx_best_v2_$suffix');
+      if (cached is List && dnsxBestCache.isEmpty) {
+        dnsxBestCache = [for (final value in cached) value.toString()];
+      }
+
+      final lastRunValue = preferences.get('dnsx_at_v2_$suffix');
+      final lastRun = lastRunValue is int ? lastRunValue : 0;
+      final now = DateTime.now().millisecondsSinceEpoch;
+      final interval = dnsxBestCache.isEmpty
+          ? const Duration(hours: 6)
+          : const Duration(hours: 24);
+      if (now - lastRun < interval.inMilliseconds) return;
+
+      final savedDns = await goldDnsList();
+      if (shouldAbort()) return;
+      final allDns = <String>{
+        ...savedDns,
+        ...(scanNationalMode ? kDnsxNationalDefaults : kDnsxDefaults),
+      }.where((value) => InternetAddress.tryParse(value)?.type == InternetAddressType.IPv4)
+        .toList()
+        ..sort();
+
+      if (allDns.isEmpty) return;
+
+      const batchSize = 40;
+      final cursorKey = 'dnsx_cursor_v2_$suffix';
+      final cursorValue = preferences.get(cursorKey);
+      var cursor = cursorValue is int ? cursorValue : 0;
+      if (cursor < 0 || cursor >= allDns.length) cursor = 0;
+      final count = min(batchSize, allDns.length);
+      final batch = <String>[
+        for (var i = 0; i < count; i++) allDns[(cursor + i) % allDns.length],
+      ];
+      final nextCursor = (cursor + count) % allDns.length;
+      final domains = dnsxAutoDomains();
+      if (domains.isEmpty) return;
+
+      // Mode-specific domains prevent domestic resolvers from failing merely
+      // because international sites are unreachable on the national network.
+      final results = await dnsxScan(
+        batch,
+        domains: domains,
+        gap: const Duration(milliseconds: 150),
+        stop: shouldAbort,
+      );
+      if (shouldAbort()) return;
+
+      if (results.isNotEmpty) {
+        final saved = await goldAddDns(results, shouldAbort: shouldAbort);
+        if (!saved || shouldAbort()) return;
+      }
+
+      final best = [for (final hit in results.take(4)) hit.ip];
+      if (!await preferences.setStringList('dnsx_best_v2_$suffix', best)) return;
+      if (shouldAbort()) return;
+      if (!await preferences.setInt('dnsx_at_v2_$suffix', now)) return;
+      if (shouldAbort()) return;
+      // Cursor advances only after the result folder and timing state were saved.
+      if (!await preferences.setInt(cursorKey, nextCursor)) return;
+
+      dnsxBestCache = best;
       _dnsxBestMode = scanNationalMode;
+      dbg('DNSX خودکار: ' + best.length.toString() + ' DNS سالم؛ ' +
+          count.toString() + ' از ' + allDns.length.toString() +
+          ' مورد بررسی شد (' + (scanNationalMode ? 'نت ملی' : 'جهانی') + ')');
+    } catch (error, stackTrace) {
+      logError(error, stackTrace);
+    } finally {
+      _dnsxAutoBusy = false;
     }
-    final cached = preferences.get('dnsx_best_v2_$suffix');
-    if (cached is List && dnsxBestCache.isEmpty) {
-      dnsxBestCache = [for (final value in cached) value.toString()];
-    }
-
-    final lastRunValue = preferences.get('dnsx_at_v2_$suffix');
-    final lastRun = lastRunValue is int ? lastRunValue : 0;
-    final now = DateTime.now().millisecondsSinceEpoch;
-    final interval = dnsxBestCache.isEmpty
-        ? const Duration(hours: 6)
-        : const Duration(hours: 24);
-    if (now - lastRun < interval.inMilliseconds) return;
-
-    final savedDns = await goldDnsList();
-    if (shouldAbort()) return;
-    final allDns = <String>{
-      ...savedDns,
-      ...(scanNationalMode ? kDnsxNationalDefaults : kDnsxDefaults),
-    }.where((value) => InternetAddress.tryParse(value)?.type == InternetAddressType.IPv4)
-      .toList()
-      ..sort();
-
-    if (allDns.isEmpty) return;
-
-    const batchSize = 40;
-    final cursorKey = 'dnsx_cursor_v2_$suffix';
-    final cursorValue = preferences.get(cursorKey);
-    var cursor = cursorValue is int ? cursorValue : 0;
-    if (cursor < 0 || cursor >= allDns.length) cursor = 0;
-    final count = min(batchSize, allDns.length);
-    final batch = <String>[
-      for (var i = 0; i < count; i++) allDns[(cursor + i) % allDns.length],
-    ];
-    final nextCursor = (cursor + count) % allDns.length;
-    final domains = dnsxAutoDomains();
-    if (domains.isEmpty) return;
-
-    // Mode-specific domains prevent domestic resolvers from failing merely
-    // because international sites are unreachable on the national network.
-    final results = await dnsxScan(
-      batch,
-      domains: domains,
-      gap: const Duration(milliseconds: 150),
-      stop: shouldAbort,
-    );
-    if (shouldAbort()) return;
-
-    if (results.isNotEmpty) {
-      final saved = await goldAddDns(results, shouldAbort: shouldAbort);
-      if (!saved || shouldAbort()) return;
-    }
-
-    final best = [for (final hit in results.take(4)) hit.ip];
-    if (!await preferences.setStringList('dnsx_best_v2_$suffix', best)) return;
-    if (shouldAbort()) return;
-    if (!await preferences.setInt('dnsx_at_v2_$suffix', now)) return;
-    if (shouldAbort()) return;
-    // Cursor advances only after the result folder and timing state were saved.
-    if (!await preferences.setInt(cursorKey, nextCursor)) return;
-
-    dnsxBestCache = best;
-    _dnsxBestMode = scanNationalMode;
-    dbg('DNSX خودکار: ' + best.length.toString() + ' DNS سالم؛ ' +
-        count.toString() + ' از ' + allDns.length.toString() +
-        ' مورد بررسی شد (' + (scanNationalMode ? 'نت ملی' : 'جهانی') + ')');
-  } catch (error, stackTrace) {
-    logError(error, stackTrace);
-  } finally {
-    _dnsxAutoBusy = false;
   }
-}
 
 
   void dnsxSheet(BuildContext ctx0) {
