@@ -72,8 +72,9 @@ class KingAiFileVault {
     return dir;
   }
 
-  static KingAiFileKind classify(String name,String mimeType) {
-    final mediaCategory = KingAiMediaFormatRegistry.categoryForName(name);
+  static KingAiFileKind classify(String name,String mimeType,{List<int>? signature}) {
+    final detectedCategory = signature == null ? null : KingAiMediaFormatRegistry.categoryForSignature(signature);
+    final mediaCategory = detectedCategory ?? KingAiMediaFormatRegistry.categoryForName(name);
     if (mediaCategory == 'image') return KingAiFileKind.image;
     if (mediaCategory == 'audio') return KingAiFileKind.audio;
     if (mediaCategory == 'video') return KingAiFileKind.video;
@@ -155,7 +156,7 @@ class KingAiFileVault {
     final prefix=await file.openRead(0,stat.size<64?stat.size:64).fold<List<int>>(<int>[],(a,b)=>a..addAll(b));
     final mime=lookupMimeType(name,headerBytes:prefix) ?? 'application/octet-stream';
     final digest=await sha256.bind(file.openRead()).first;
-    return KingAiManagedFile(name:name,path:file.path,sizeBytes:stat.size,mimeType:mime,sha256:digest.toString(),kind:classify(name,mime));
+    return KingAiManagedFile(name:name,path:file.path,sizeBytes:stat.size,mimeType:mime,sha256:digest.toString(),kind:classify(name,mime,signature:prefix));
   }
 
   Future<List<KingAiManagedFile>> listFiles() async {
