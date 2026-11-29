@@ -13,6 +13,7 @@ void main() {
       expect(registry['xray']?.state, KingCapabilityState.integrated);
       expect(registry['dns_doh']?.state, KingCapabilityState.integrated);
       expect(registry['tls_fragment']?.state, KingCapabilityState.integrated);
+      expect(registry['per_app_routing']?.state, KingCapabilityState.integrated);
       expect(registry['xray']?.state, isNot(KingCapabilityState.deviceVerified));
     });
 
