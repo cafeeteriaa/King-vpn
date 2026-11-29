@@ -513,8 +513,8 @@ mod tests {
 
     #[test]
     fn resolves_xlsx_shared_strings_and_cells() {
-        let shared = extract_shared_strings("<sst><si><t>Customer</t></si><si><t>Amount</t></si></sst>").unwrap();
-        let sheet = extract_worksheet_text("<worksheet><sheetData><row><c t='s'><v>0</v></c><c><v>42</v></c></row></sheetData></worksheet>", &shared).unwrap();
+        let shared = extract_shared_strings("<sst xmlns='urn:spreadsheet'><si><t>Customer</t></si><si><t>Amount</t></si></sst>").unwrap();
+        let sheet = extract_worksheet_text("<worksheet xmlns='urn:spreadsheet'><sheetData><row><c t='s'><v>0</v></c><c><v>42</v></c></row></sheetData></worksheet>", &shared).unwrap();
         assert!(sheet.contains("Customer"));
         assert!(sheet.contains("42"));
         assert!(!sheet.contains("\n0\n"));
@@ -537,9 +537,9 @@ mod tests {
     #[test]
     fn reads_xlsx_and_resolves_shared_string_indexes_end_to_end() {
         let temp = package(".xlsx", &[
-            ("xl/workbook.xml", "<workbook><sheets/></workbook>"),
-            ("xl/sharedStrings.xml", "<sst><si><t>Customer</t></si><si><t>Amount</t></si></sst>"),
-            ("xl/worksheets/sheet1.xml", "<worksheet><sheetData><row><c t='s'><v>0</v></c><c><v>42</v></c></row></sheetData></worksheet>"),
+            ("xl/workbook.xml", "<workbook xmlns='urn:spreadsheet'><sheets/></workbook>"),
+            ("xl/sharedStrings.xml", "<sst xmlns='urn:spreadsheet'><si><t>Customer</t></si><si><t>Amount</t></si></sst>"),
+            ("xl/worksheets/sheet1.xml", "<worksheet xmlns='urn:spreadsheet'><sheetData><row><c t='s'><v>0</v></c><c><v>42</v></c></row></sheetData></worksheet>"),
         ]);
         let result = read_document(temp.path(), limits()).unwrap();
         assert_eq!(result.format, "XLSX");
@@ -552,11 +552,11 @@ mod tests {
     #[test]
     fn follows_epub_spine_order_and_ignores_navigation_page() {
         let temp = package(".epub", &[
-            ("META-INF/container.xml", "<container><rootfiles><rootfile full-path='OEBPS/content.opf'/></rootfiles></container>"),
-            ("OEBPS/content.opf", "<package><manifest><item id='nav' href='nav.xhtml' media-type='application/xhtml+xml' properties='nav'/><item id='one' href='chapter1.xhtml' media-type='application/xhtml+xml'/><item id='two' href='chapter2.xhtml' media-type='application/xhtml+xml'/></manifest><spine><itemref idref='two'/><itemref idref='one'/></spine></package>"),
-            ("OEBPS/chapter1.xhtml", "<html><body><h1>Chapter one</h1><p>First</p></body></html>"),
-            ("OEBPS/chapter2.xhtml", "<html><body><h1>Chapter two</h1><p>Second</p></body></html>"),
-            ("OEBPS/nav.xhtml", "<html><body><p>Navigation only</p></body></html>"),
+            ("META-INF/container.xml", "<container xmlns='urn:container'><rootfiles><rootfile full-path='OEBPS/content.opf'/></rootfiles></container>"),
+            ("OEBPS/content.opf", "<package xmlns='urn:opf'><manifest><item id='nav' href='nav.xhtml' media-type='application/xhtml+xml' properties='nav'/><item id='one' href='chapter1.xhtml' media-type='application/xhtml+xml'/><item id='two' href='chapter2.xhtml' media-type='application/xhtml+xml'/></manifest><spine><itemref idref='two'/><itemref idref='one'/></spine></package>"),
+            ("OEBPS/chapter1.xhtml", "<html xmlns='urn:xhtml'><body><h1>Chapter one</h1><p>First</p></body></html>"),
+            ("OEBPS/chapter2.xhtml", "<html xmlns='urn:xhtml'><body><h1>Chapter two</h1><p>Second</p></body></html>"),
+            ("OEBPS/nav.xhtml", "<html xmlns='urn:xhtml'><body><p>Navigation only</p></body></html>"),
         ]);
         let result = read_document(temp.path(), limits()).unwrap();
         assert_eq!(result.format, "EPUB");
