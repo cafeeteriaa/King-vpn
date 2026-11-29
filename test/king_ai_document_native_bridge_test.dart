@@ -12,7 +12,7 @@ void main() {
       final directory =
           await Directory.systemTemp.createTemp('king-ai-native-bridge-');
       try {
-        final file = File('\${directory.path}/sample.docx');
+        final file = File('${directory.path}/sample.docx');
         await file.writeAsBytes(<int>[0x50, 0x4b, 0x03, 0x04]);
         final result = await KingAiDocumentNativeBridge.readFile(
           file,
