@@ -128,6 +128,7 @@ class KingWireGuardProfile {
     }.contains(key))) {
       return null;
     }
+    if (amnezia && extensions.isEmpty) return null;
 
     const peerKeys = <String>{
       'publickey','presharedkey','endpoint','allowedips','persistentkeepalive',
