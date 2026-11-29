@@ -118,7 +118,7 @@ class _KingAiFileCenterPageState extends State<KingAiFileCenterPage> {
         const SizedBox(height:6),
         const Text('ZIP، RAR، 7Z، PDF، اسناد Office، عکس، صدا، موسیقی، ویدئو، GIF، فایل پروژه و قالب‌های ناشناخته بدون فیلتر پسوند دریافت و نگهداری می‌شوند.'),
         const SizedBox(height:6),
-        Text('خواندن محتوا وابسته به reader تخصصی است. ZIP، 7Z، TAR، GZIP، XZ، BZIP2 و Zstandard با استخراج جریانی و سقف منابع پشتیبانی می‌شوند. RAR فعلاً بررسی و نگهداری می‌شود؛ استخراج آن تا تکمیل محافظت آرشیوهای Solid فعال نمی‌شود. فایل اصلی همیشه حفظ می‌شود.',style:Theme.of(context).textTheme.bodySmall),
+        Text('خواندن محتوا وابسته به reader تخصصی است. ZIP، 7Z، TAR و GZIP با استخراج جریانی و سقف منابع پشتیبانی می‌شوند. RAR فعلاً بررسی و نگهداری می‌شود؛ استخراج آن تا تکمیل محافظت آرشیوهای Solid فعال نمی‌شود. فایل اصلی همیشه حفظ می‌شود.',style:Theme.of(context).textTheme.bodySmall),
       ]))),
       Card(child:Padding(padding:const EdgeInsets.all(12),child:SelectableText(status))),
       Text('فایل‌های نگهداری‌شده ('+files.length.toString()+')',style:const TextStyle(fontWeight:FontWeight.bold)),
