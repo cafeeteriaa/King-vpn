@@ -36,7 +36,10 @@ class FreshResourceStore {
     if (link.isEmpty || link.length > 65536) return null;
     // A profile is exactly one line. Never strip embedded CR/LF/control bytes:
     // doing so could concatenate attacker-controlled records into one URI.
-    if (link.codeUnits.any((unit) => unit < 0x20 || unit == 0x7f)) return null;
+    if (link.contains(' ') ||
+        link.codeUnits.any((unit) => unit < 0x20 || unit == 0x7f)) {
+      return null;
+    }
     final lower = link.toLowerCase();
     if (!(lower.startsWith('vless://') ||
         lower.startsWith('vmess://') ||
@@ -163,7 +166,8 @@ class FreshResourceStore {
   }
 
   /// Streaming merge: RAM use scales with the incoming batch, not the
-  /// existing offline file. Existing entries win on case-insensitive duplicates.
+  /// existing offline file. Existing entries win on exact duplicates; case
+  /// differences are preserved because credentials and query values are case-sensitive.
   static Future<int> merge(
     Iterable<String> links, {
     String source = 'online',
