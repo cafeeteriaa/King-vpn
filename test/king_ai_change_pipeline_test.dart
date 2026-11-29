@@ -11,7 +11,7 @@ void main() {
 {
   "summary": "A cohesive scanner and reliability improvement.",
   "stages": [
-    {"id": "core", "task": "Refactor the scanner core and preserve its public contract."},
+    {"id": "core", "task": "Refactor the scanner core and preserve its public contract.", "newFiles": ["rust/src/new_transport.rs"]},
     {"id": "integration", "task": "Integrate the updated scanner core into its existing caller."},
     {"id": "tests", "task": "Add regression tests for cancellation and mode isolation."}
   ]
@@ -21,6 +21,7 @@ void main() {
       expect(plan.summary, contains('scanner'));
       expect(plan.stages, hasLength(3));
       expect(plan.stages.map((stage) => stage.id), ['core', 'integration', 'tests']);
+      expect(plan.stages.first.newFiles, ['rust/src/new_transport.rs']);
     });
 
     test('rejects duplicate stage ids and more than six stages', () {
@@ -37,6 +38,20 @@ void main() {
         ],
       };
       expect(() => KingAiWorkPlan.parse(jsonEncode(tooMany)), throwsFormatException);
+    });
+
+    test('rejects unsafe new-file paths in a work plan', () {
+      final unsafePlan = {
+        'summary': 'plan',
+        'stages': [
+          {
+            'id': 'core',
+            'task': 'Implement the new native module with complete tests.',
+            'newFiles': ['../secrets.dart'],
+          },
+        ],
+      };
+      expect(() => KingAiWorkPlan.parse(jsonEncode(unsafePlan)), throwsFormatException);
     });
 
     test('rejects malformed or oversized stage descriptions', () {
@@ -90,6 +105,17 @@ void main() {
       expect(bundle.changedFileCount, 4);
       expect(bundle.changes['lib/core.dart'], 'new-core');
       expect(bundle.changes['lib/integration.dart'], 'new-integration');
+    });
+
+    test('accepts a new file only through an explicit empty-source placeholder', () {
+      final bundle = KingAiPatchBundle();
+      bundle.addStage(
+        stageIndex: 0,
+        sourceFiles: const {'rust/src/new_transport.rs': ''},
+        changes: const {'rust/src/new_transport.rs': 'pub fn transport() {}'},
+      );
+      expect(bundle.changedFileCount, 1);
+      expect(bundle.changes['rust/src/new_transport.rs'], 'pub fn transport() {}');
     });
 
     test('allows a later stage to extend a prior file only from its latest output', () {
