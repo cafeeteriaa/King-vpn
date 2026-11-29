@@ -284,7 +284,9 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
         super.onCreate();
         worker = Executors.newSingleThreadExecutor();
         serviceDestroyed = false;
-        instance = this;
+        synchronized (KingVpnService.class) {
+            instance = this;
+        }
         try {
             wireCoreOnce();
         } catch (Throwable error) {
@@ -1521,26 +1523,28 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
     /** Final service teardown is allowed only after the native core is verified stopped. */
     private void finalizeStop(int stopGeneration) {
         boolean finalized = false;
-        synchronized (lock) {
-            synchronized (lifecycleLock) {
-                if ((instance != null && instance != this)
-                        || attemptSeq.get() != stopGeneration
-                        || requestedStopGeneration != stopGeneration
-                        || !stopping || !userStopped) {
-                    Log.i(TAG, "stop finalization superseded by a newer lifecycle request");
-                    return;
+        synchronized (KingVpnService.class) {
+            synchronized (lock) {
+                synchronized (lifecycleLock) {
+                    if ((instance != null && instance != this)
+                            || attemptSeq.get() != stopGeneration
+                            || requestedStopGeneration != stopGeneration
+                            || !stopping || !userStopped) {
+                        Log.i(TAG, "stop finalization superseded by a newer lifecycle request");
+                        return;
+                    }
+                    if (!clearStateDurably()) {
+                        Log.e(TAG, "could not durably clear saved VPN state during stop");
+                    }
+                    servers.clear();
+                    try {
+                        stopForeground(true);
+                    } catch (Throwable ignored) {
+                    }
+                    stopSelfResult(latestStartId);
+                    stopping = false;
+                    finalized = true;
                 }
-                if (!clearStateDurably()) {
-                    Log.e(TAG, "could not durably clear saved VPN state during stop");
-                }
-                servers.clear();
-                try {
-                    stopForeground(true);
-                } catch (Throwable ignored) {
-                }
-                stopSelfResult(latestStartId);
-                stopping = false;
-                finalized = true;
             }
         }
         if (finalized) emit("STOPPED", "", -1);
@@ -1568,14 +1572,16 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
             }
 
             if (!locked) {
-                synchronized (lifecycleLock) {
-                    if ((instance == null || instance == this)
-                            && attemptSeq.get() == stopGeneration
-                            && requestedStopGeneration == stopGeneration && userStopped) {
-                        persistUserStopMarker(true);
-                        clearStateDurably();
-                        Log.e(TAG, "core remained fenced after stop; terminating process to release TUN");
-                        android.os.Process.killProcess(android.os.Process.myPid());
+                synchronized (KingVpnService.class) {
+                    synchronized (lifecycleLock) {
+                        if ((instance == null || instance == this)
+                                && attemptSeq.get() == stopGeneration
+                                && requestedStopGeneration == stopGeneration && userStopped) {
+                            persistUserStopMarker(true);
+                            clearStateDurably();
+                            Log.e(TAG, "core remained fenced after stop; terminating process to release TUN");
+                            android.os.Process.killProcess(android.os.Process.myPid());
+                        }
                     }
                 }
                 return;
@@ -1598,14 +1604,16 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
                 if (!running) closeTun();
 
                 if (running) {
-                    synchronized (lifecycleLock) {
-                        if ((instance != null && instance != this)
-                                || attemptSeq.get() != stopGeneration
-                                || requestedStopGeneration != stopGeneration || !userStopped) return;
-                        persistUserStopMarker(true);
-                        clearStateDurably();
-                        Log.e(TAG, "native core remained active after stop; terminating process to release TUN");
-                        android.os.Process.killProcess(android.os.Process.myPid());
+                    synchronized (KingVpnService.class) {
+                        synchronized (lifecycleLock) {
+                            if ((instance != null && instance != this)
+                                    || attemptSeq.get() != stopGeneration
+                                    || requestedStopGeneration != stopGeneration || !userStopped) return;
+                            persistUserStopMarker(true);
+                            clearStateDurably();
+                            Log.e(TAG, "native core remained active after stop; terminating process to release TUN");
+                            android.os.Process.killProcess(android.os.Process.myPid());
+                        }
                     }
                 }
             } finally {
@@ -1843,7 +1851,9 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
     @Override
     public void onDestroy() {
         serviceDestroyed = true;
-        if (instance == this) instance = null;
+        synchronized (KingVpnService.class) {
+            if (instance == this) instance = null;
+        }
 
         synchronized (schedulerLock) {
             ScheduledFuture<?> pending = watchdogTask;
