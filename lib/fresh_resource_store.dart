@@ -13,6 +13,8 @@ class FreshResourceStore {
   static const int maxEntries = 4_000_000;
   static const int maxStorageBytes = 500 * 1024 * 1024;
   static const int defaultPageSize = 300;
+  static const int maxPageSize = 10000;
+  static const int maxMetadataBytes = 64 * 1024;
   static const String directoryName = 'KingVPN/ResourcesFresh';
   static const String _configFileName = 'configs.txt';
   static const String _metadataFileName = 'metadata.json';
@@ -30,8 +32,11 @@ class FreshResourceStore {
   static Future<String> get storagePath async => (await directory()).path;
 
   static String? normalizeLink(String value) {
-    final link = value.trim().replaceAll('\r', '');
+    final link = value.trim();
     if (link.isEmpty || link.length > 65536) return null;
+    // A profile is exactly one line. Never strip embedded CR/LF/control bytes:
+    // doing so could concatenate attacker-controlled records into one URI.
+    if (link.codeUnits.any((unit) => unit < 0x20 || unit == 0x7f)) return null;
     final lower = link.toLowerCase();
     if (!(lower.startsWith('vless://') ||
         lower.startsWith('vmess://') ||
@@ -51,7 +56,7 @@ class FreshResourceStore {
     var bytes = 0;
     for (final value in values) {
       final link = normalizeLink(value);
-      if (link == null || !seen.add(link.toLowerCase())) continue;
+      if (link == null || !seen.add(link)) continue;
       final size = utf8.encode(link).length + 1;
       if (result.length >= maxEntries || bytes + size > maxStorageBytes) break;
       result.add(link);
@@ -77,17 +82,34 @@ class FreshResourceStore {
       offset = saved is num ? saved.toInt() : 0;
     }
     if (offset < 0 || offset >= length) offset = 0;
+    // Arbitrary offsets must be aligned to a line boundary. Saved cursors are
+    // already aligned, while external callers may supply any byte position.
+    if (offset > 0) {
+      final handle = await file.open();
+      try {
+        await handle.setPosition(offset - 1);
+        final previous = await handle.readByte();
+        if (previous != 10) {
+          while (await handle.position() < length) {
+            if (await handle.readByte() == 10) break;
+          }
+        }
+        offset = await handle.position();
+      } finally {
+        await handle.close();
+      }
+    }
     final stream = file.openRead(offset).transform(utf8.decoder).transform(const LineSplitter());
     return FreshResourceCursor(StreamIterator<String>(stream), byteOffset: offset);
   }
 
   static Future<void> saveCursor(int byteOffset) async {
+    final config = await _configFile();
+    final length = await config.exists() ? await config.length() : 0;
+    final safeOffset = byteOffset.clamp(0, length).toInt();
     final data = await metadata();
-    data['cursorBytes'] = byteOffset < 0 ? 0 : byteOffset;
-    final file = File('${(await directory()).path}/$_metadataFileName');
-    final temp = File('${file.path}.tmp');
-    await temp.writeAsString(jsonEncode(data), flush: true);
-    await temp.rename(file.path);
+    data['cursorBytes'] = safeOffset;
+    await _writeMetadataMap(data);
   }
 
   /// Compatibility API for small consumers. Production offline scanning uses
@@ -110,25 +132,34 @@ class FreshResourceStore {
     Iterable<String> links, {
     String source = 'online',
   }) async {
-    final normalized = normalizeLinks(links);
     final file = await _configFile();
     final temp = File('${file.path}.tmp');
     final sink = temp.openWrite();
+    final seen = <String>{};
     var count = 0;
     var bytes = 0;
+    var closed = false;
     try {
-      for (final link in normalized) {
+      for (final raw in links) {
+        final link = normalizeLink(raw);
+        if (link == null || !seen.add(link)) continue;
+        final size = utf8.encode(link).length + 1;
+        if (count >= maxEntries || bytes + size > maxStorageBytes) break;
         sink.writeln(link);
         count++;
-        bytes += utf8.encode(link).length + 1;
+        bytes += size;
       }
       await sink.flush();
-    } finally {
       await sink.close();
+      closed = true;
+      await temp.rename(file.path);
+      await _writeMetadata(source: source, count: count, bytes: bytes, cursorBytes: 0);
+      return count;
+    } catch (_) {
+      if (!closed) await sink.close();
+      if (await temp.exists()) await temp.delete();
+      rethrow;
     }
-    await temp.rename(file.path);
-    await _writeMetadata(source: source, count: count, bytes: bytes, cursorBytes: 0);
-    return count;
   }
 
   /// Streaming merge: RAM use scales with the incoming batch, not the
@@ -140,7 +171,7 @@ class FreshResourceStore {
     final incoming = <String, String>{};
     for (final raw in links) {
       final link = normalizeLink(raw);
-      if (link != null) incoming.putIfAbsent(link.toLowerCase(), () => link);
+      if (link != null) incoming.putIfAbsent(link, () => link);
     }
 
     final file = await _configFile();
@@ -160,7 +191,7 @@ class FreshResourceStore {
         await for (final raw in file.openRead().transform(utf8.decoder).transform(const LineSplitter())) {
           final link = normalizeLink(raw);
           if (link == null) continue;
-          incoming.remove(link.toLowerCase());
+          incoming.remove(link);
           final size = utf8.encode(link).length + 1;
           if (count >= maxEntries || bytes + size > maxStorageBytes) break;
           writeLink(link);
@@ -172,13 +203,21 @@ class FreshResourceStore {
         writeLink(link);
       }
       await sink.flush();
-    } finally {
+    } catch (_) {
       await sink.close();
+      if (await temp.exists()) await temp.delete();
+      rethrow;
     }
+    await sink.close();
 
     // Android/Linux rename replaces the destination atomically; on failure the
     // previous cache remains untouched.
-    await temp.rename(file.path);
+    try {
+      await temp.rename(file.path);
+    } catch (_) {
+      if (await temp.exists()) await temp.delete();
+      rethrow;
+    }
     final savedCursor = (await metadata())['cursorBytes'];
     await _writeMetadata(
       source: source,
@@ -195,23 +234,36 @@ class FreshResourceStore {
     required int bytes,
     int cursorBytes = 0,
   }) async {
-    final metadata = File('${(await directory()).path}/$_metadataFileName');
-    await metadata.writeAsString(jsonEncode(<String, Object>{
+    await _writeMetadataMap(<String, Object?>{
       'schema': 2,
-      'source': source,
+      'source': source.length > 80 ? source.substring(0, 80) : source,
       'count': count,
       'bytes': bytes,
       'maxEntries': maxEntries,
       'maxStorageBytes': maxStorageBytes,
-      'cursorBytes': cursorBytes,
+      'cursorBytes': cursorBytes < 0 ? 0 : cursorBytes,
       'updatedAt': DateTime.now().toUtc().toIso8601String(),
-    }), flush: true);
+    });
+  }
+
+  static Future<void> _writeMetadataMap(Map<String, Object?> data) async {
+    final file = File('${(await directory()).path}/$_metadataFileName');
+    final temp = File('${file.path}.tmp');
+    try {
+      await temp.writeAsString(jsonEncode(data), flush: true);
+      await temp.rename(file.path);
+    } catch (_) {
+      if (await temp.exists()) await temp.delete();
+      rethrow;
+    }
   }
 
   static Future<Map<String, Object?>> metadata() async {
     try {
       final file = File('${(await directory()).path}/$_metadataFileName');
-      if (!await file.exists()) return <String, Object?>{};
+      if (!await file.exists() || await file.length() > maxMetadataBytes) {
+        return <String, Object?>{};
+      }
       final decoded = jsonDecode(await file.readAsString());
       if (decoded is Map) return Map<String, Object?>.from(decoded);
     } catch (_) {}
@@ -225,6 +277,8 @@ class FreshResourceStore {
     if (await temp.exists()) await temp.delete();
     final metadata = File('${(await directory()).path}/$_metadataFileName');
     if (await metadata.exists()) await metadata.delete();
+    final metadataTemp = File('${metadata.path}.tmp');
+    if (await metadataTemp.exists()) await metadataTemp.delete();
   }
 }
 
@@ -241,14 +295,15 @@ class FreshResourceCursor {
     int limit = FreshResourceStore.defaultPageSize,
   }) async {
     if (_closed || isDone || limit <= 0) return <String>[];
+    final pageLimit = limit.clamp(1, FreshResourceStore.maxPageSize).toInt();
     final page = <String>[];
-    while (page.length < limit && await _lines.moveNext()) {
+    while (page.length < pageLimit && await _lines.moveNext()) {
       position++;
       byteOffset += utf8.encode(_lines.current).length + 1;
       final link = FreshResourceStore.normalizeLink(_lines.current);
       if (link != null) page.add(link);
     }
-    if (page.length < limit) isDone = true;
+    if (page.length < pageLimit) isDone = true;
     return page;
   }
 
