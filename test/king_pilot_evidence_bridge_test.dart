@@ -49,6 +49,31 @@ void main() {
     expect(plan.blockReasons, contains('zero_leak_policy_not_ready'));
   });
 
+  test('cached route decisions expire after the evidence freshness window', () {
+    final old = DateTime.now().subtract(
+      KingEvidenceFusionEngine.maxEvidenceAge + const Duration(seconds: 1),
+    );
+    final evidence = NetworkEvidence(
+      domestic: LinkHealth.healthy,
+      global: LinkHealth.unreachable,
+      domesticSamples: 5,
+      globalSamples: 5,
+      domesticSuccesses: 5,
+      endpointSamples: <PilotRouteEndpointSample>[
+        for (var i = 0; i < 2; i++)
+          PilotRouteEndpointSample(
+            route: 'domestic',
+            sourceId: 'old-domestic-$i',
+            sampledAt: old,
+            attempted: true,
+            tlsSucceeded: true,
+          ),
+      ],
+    );
+    KingUniversalEngine.ingestPilotNetworkEvidence(evidence, now: old);
+    expect(KingUniversalEngine.latestPilotRouteEvidence, isNull);
+    expect(KingUniversalEngine.latestPilotRoutePlan, isNull);
+  });
   test('aggregate counts without endpoint identities cannot satisfy KEF quorum', () {
     final now = DateTime.utc(2026, 11, 29, 9);
     final evidence = NetworkEvidence(
