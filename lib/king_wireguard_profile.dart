@@ -17,6 +17,8 @@ class KingWireGuardProfile {
   final String privateKey;
 
   static KingWireGuardProfile? parse(String raw, {required bool amnezia}) {
+    // Match the protocol normalizer's input ceiling before allocating section maps.
+    if (raw.isEmpty || raw.length > 1024 * 1024) return null;
     final sections = <Map<String, Object?>>[];
     Map<String, String>? current;
     for (final rawLine in raw.split(RegExp(r'\r?\n'))) {
@@ -33,8 +35,14 @@ class KingWireGuardProfile {
       if (separator <= 0) return null;
       final key = line.substring(0, separator).trim().toLowerCase();
       final value = line.substring(separator + 1).trim();
-      if (key.isEmpty || value.isEmpty || current.containsKey(key)) return null;
-      current[key] = value;
+      if (key.isEmpty || value.isEmpty) return null;
+      if (current.containsKey(key)) {
+        // wg-quick treats these as list-valued directives; preserve every entry.
+        if (!const {'address', 'dns', 'allowedips'}.contains(key)) return null;
+        current[key] = '${current[key]},$value';
+      } else {
+        current[key] = value;
+      }
     }
     final interfaces = sections.where((s) => s['name'] == 'interface')
         .map((s) => s['values'] as Map<String, String>).toList();
@@ -65,9 +73,10 @@ class KingWireGuardProfile {
     if (table != null && table != 'auto' && table != 'off' &&
         (numericTable == null || numericTable < 0 || numericTable > 0xffffffff)) return null;
     final rawFwmark = iface['fwmark'];
-    final fwmark = rawFwmark == null ? null : (rawFwmark.toLowerCase().startsWith('0x')
-        ? int.tryParse(rawFwmark.substring(2), radix: 16)
-        : int.tryParse(rawFwmark));
+    final normalizedFwmark = rawFwmark?.toLowerCase();
+    final fwmark = normalizedFwmark == null ? null : (normalizedFwmark.startsWith('0x')
+        ? int.tryParse(normalizedFwmark.substring(2), radix: 16)
+        : int.tryParse(normalizedFwmark));
     if (iface.containsKey('fwmark') && (fwmark == null || fwmark < 0 || fwmark > 0xffffffff)) return null;
     final extensions = <String, String>{};
     if (amnezia) {
@@ -298,9 +307,13 @@ class KingWireGuardProfile {
     return true;
   }
 
-  static List<String> _csv(String? value) => value == null
-      ? <String>[]
-      : value.split(',').map((v) => v.trim()).where((v) => v.isNotEmpty).toList();
+  static List<String> _csv(String? value) {
+    if (value == null) return <String>[];
+    final entries = value.split(',').map((entry) => entry.trim()).toList();
+    // Never silently discard malformed empty addresses, DNS entries or routes.
+    if (entries.isEmpty || entries.any((entry) => entry.isEmpty)) return <String>[];
+    return entries;
+  }
 
   static String? _decodeKey(String? value) {
     if (value == null) return null;
@@ -329,6 +342,10 @@ class KingWireGuardProfile {
   static bool _validHostname(String value) {
     final host = value.endsWith('.') ? value.substring(0, value.length - 1) : value;
     if (host.isEmpty || host.length > 253) return false;
+    // A dotted numeric literal that is not a valid IP must not be reinterpreted
+    // as a DNS hostname (for example, 999.999.999.999).
+    if (RegExp(r'^[0-9.]+$').hasMatch(host) &&
+        InternetAddress.tryParse(host) == null) return false;
     final labels = host.split('.');
     return labels.every((label) =>
         label.isNotEmpty &&
