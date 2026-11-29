@@ -155,7 +155,7 @@ ConfigSpec describeConfig(String link, {String? knownIp}) {
     if (scheme == 'vmess') {
       final q = rest.indexOf('?');
       final j = jsonDecode(_dec(q >= 0 ? rest.substring(0, q) : rest)) as Map;
-      c.name = _s(j['ps']).isEmpty || _s(j['ps']) == '-' ? c.name : _s(j['ps']);
+      c.name = _s(j['ps']).isEmpty || _s(j['ps']) == '-' ? c.name : _safeConfigText(_s(j['ps']));
       c.host = _s(j['add']);
       c.port = _s(j['port']);
       c.network = _s(j['net']);
@@ -199,7 +199,7 @@ ConfigSpec describeConfig(String link, {String? knownIp}) {
     c.network = _s(qp['type']);
     c.security =
         _s(qp['security'] ?? (scheme == 'trojan' ? 'tls' : null));
-    c.sni = _s(qp['sni'] ?? qp['peer']);
+    c.sni = _safeConfigText(_s(qp['sni'] ?? qp['peer']));
     c.fingerprint = _s(qp['fp']);
     c.flow = _s(qp['flow']);
     c.path = _safeConfigText(_s(qp['path']));
