@@ -7,6 +7,16 @@ enum DetectedNetworkMode { unknown, domesticOnly, globalOnly, dualStack, offline
 /// Internal route selected by the single Smart Pilot controller.
 enum PilotNetworkStrategy { domestic, global, preserve, offline }
 
+class PilotRouteEndpointSample {
+  const PilotRouteEndpointSample({required this.route, required this.sourceId, required this.sampledAt, required this.attempted, required this.tlsSucceeded, this.latencyMs});
+  final String route;
+  final String sourceId;
+  final DateTime sampledAt;
+  final bool attempted;
+  final bool tlsSucceeded;
+  final int? latencyMs;
+}
+
 class NetworkEvidence {
   const NetworkEvidence({
     required this.domestic,
@@ -23,6 +33,7 @@ class NetworkEvidence {
     this.globalIpv6Successes = 0,
     this.domesticIpv6LatencyMs,
     this.globalIpv6LatencyMs,
+    this.endpointSamples = const <PilotRouteEndpointSample>[],
   });
 
   final LinkHealth domestic;
@@ -40,6 +51,7 @@ class NetworkEvidence {
   final int globalIpv6Successes;
   final int? domesticIpv6LatencyMs;
   final int? globalIpv6LatencyMs;
+  final List<PilotRouteEndpointSample> endpointSamples;
 
   Map<String, Object?> toMap() => <String, Object?>{
     'domestic': domestic.name,
@@ -57,6 +69,7 @@ class NetworkEvidence {
     'confidence': confidence,
     'mode': mode.name,
     'classificationVerified': classificationVerified,
+    'endpointEvidenceCount': endpointSamples.length,
   };
 
   NetworkEvidence withIpv6Evidence({
@@ -79,6 +92,7 @@ class NetworkEvidence {
     globalIpv6Successes: globalIpv6Successes,
     domesticIpv6LatencyMs: domesticIpv6LatencyMs,
     globalIpv6LatencyMs: globalIpv6LatencyMs,
+    endpointSamples: endpointSamples,
   );
 
   DetectedNetworkMode get mode {
