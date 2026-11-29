@@ -43,3 +43,59 @@ for explicit real-tunnel traffic before claiming tunnel health.
 
 CI status is authoritative for build/test results. Physical Android device and
 carrier-network testing is still required before production verification.
+
+
+## Unified Route Strategy Engine (KURSE)
+
+File: `lib/king_unified_route_strategy_engine.dart`
+
+KURSE is the new policy engine above the existing route-specific scanners. It
+consumes KEF's independent domestic/global classification and produces an
+explicit plan for one of three states: automatic route selection, Global Speed,
+or Net Melli reliability-first. Manual mode selection never overrides failed
+route evidence. An unavailable route remains eligible for bounded diagnostic
+rediscovery so recovery is not deadlocked by the previous failure.
+
+The Global Speed plan retains its own RTT/throughput/loss/jitter policy and
+declares the additional adaptive-performance capability surface (congestion,
+pacing, bufferbloat, operator learning, dual-stack path optimization and
+MTU/PMTU). The Net Melli plan retains its reliability-first discovery,
+operator-aware learning, durable scanner journal and configuration planning.
+Neither route imports the other's ranking weights.
+
+The zero-leak gate, shared worker budget and current network-generation token
+are explicit plan inputs. A route can be selected for an attempted connection
+only when independent route evidence says reachable, the generation is
+current and zero-leak policy is ready. A tunnel-health claim additionally
+requires independent tunnel-verified samples for that same route. Discovery
+remains available for diagnosis/recovery when route quorum is missing, subject
+to the shared resource budget and generation fence.
+
+## Preservation of the 15 former engines
+
+The 15 former engine responsibilities are retained as capability bundles in
+`KingLegacyEngineCapabilityMap`: Connection Orchestrator, Network
+Intelligence, Discovery, Scanner, Compatibility, Real Traffic Validator,
+Config Intelligence, Network Identity, DPI & Traffic Transformation,
+Capability Orchestrator, Multi-Capability Connector, AI Repair & Optimization,
+Resource & Health Manager, Adaptive Performance, and Zero-Leak Security.
+These are not 15 executable lifecycle owners. Each bundle resolves to a
+capability in the canonical registry and remains under `KingUniversalEngine`.
+
+Adaptive Performance now explicitly catalogs congestion control, packet
+pacing, bufferbloat detection, operator-partitioned performance learning,
+IPv4/IPv6 path optimization, loss/jitter monitoring and MTU/PMTU discovery.
+Zero-Leak Security explicitly catalogs tunnel route enforcement, DNS leak
+guarding, IPv6 leak guarding, network-change leak revalidation, secure DNS
+control and Android lockdown coordination. Adapter-required entries remain
+non-operational until their actual platform/core adapters and integration
+tests exist.
+
+## Integration boundary
+
+KURSE is wired into the universal facade as a deterministic planning API and
+has focused policy tests. This commit does not fabricate endpoint-level
+evidence from aggregate scanner reports: live scanner-to-KEF source adapters
+must supply stable endpoint identities and timestamps before the plan can
+drive Smart Pilot automatically. Physical-device carrier tests and external
+DNS/IPv4/IPv6 leak tests remain separate production acceptance gates.
