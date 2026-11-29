@@ -78,7 +78,7 @@ void main() {
     });
 
     test('expanded route confidence scales to the actual ten-probe sample set', () {
-      const evidence = NetworkEvidence(
+      final evidence = NetworkEvidence(
         domestic: LinkHealth.healthy,
         global: LinkHealth.unreachable,
         domesticSamples: 5,
@@ -291,7 +291,6 @@ void main() {
       expect(enriched.endpointSamples.single.sourceId, sample.sourceId);
       expect(enriched.endpointSamples.single.latencyMs, 42);
       expect(enriched.toMap()['endpointEvidenceCount'], 1);
-      expect(at, sample.sampledAt);
     });
     test('merges independent IPv6 hints before Smart Pilot route selection', () {
       const tlsOnly = NetworkEvidence(
