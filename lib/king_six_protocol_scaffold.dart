@@ -463,10 +463,6 @@ class KingWireGuardProfile {
   static bool _wireGuard(String value, {required bool amnezia}) =>
       KingWireGuardProfile.parse(value, amnezia: amnezia) != null;
 
-  static bool _validKey(String? value) {
-    if (value == null) return false;
-    try { return base64.decode(base64.normalize(value)).length == 32; } catch (_) { return false; }
-  }
 }
 , caseSensitive: false).firstMatch(line);
       if (section != null) {
