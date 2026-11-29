@@ -19,7 +19,7 @@ class KingAiRustDocumentEngineTests(unittest.TestCase):
             "member.encrypted()", "member.enclosed_name()", "normalize_entry_name",
             "catch_unwind", "king_ai_document_read_json", "king_ai_document_string_free",
             "Document::parse", "DOCTYPE", "Duplicate normalized document entry",
-            "is_element_named",
+            "is_element_named", "file_type != 0o100000",
         ):
             self.assertIn(marker, source)
         for forbidden in ("std::process::Command", "Command::new(", "eval(", "Process.run("):
