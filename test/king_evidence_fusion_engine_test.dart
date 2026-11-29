@@ -86,6 +86,24 @@ void main() {
       expect(result.global.freshSamples, 1);
     });
 
+    test('source identity normalization prevents whitespace quorum bypass', () {
+      final one = sample(KingEvidenceRoute.global);
+      final padded = KingRouteEvidenceSample(
+        route: one.route,
+        sourceId: '  ${one.sourceId}  ',
+        sampledAt: one.sampledAt,
+        dnsSuccesses: one.dnsSuccesses,
+        dnsAttempts: one.dnsAttempts,
+        transportSuccesses: one.transportSuccesses,
+        transportAttempts: one.transportAttempts,
+        tlsSuccesses: one.tlsSuccesses,
+        tlsAttempts: one.tlsAttempts,
+      );
+      final result = KingEvidenceFusionEngine.evaluate([one, padded], now: now);
+      expect(result.global.state, KingEvidenceState.unknown);
+      expect(result.global.freshSamples, 1);
+    });
+
     test('malformed counters are rejected', () {
       final invalid = KingRouteEvidenceSample(
         route: KingEvidenceRoute.global,
