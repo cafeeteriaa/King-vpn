@@ -1,5 +1,7 @@
 # KING VPN — Universal Engine Capability Master Register
 
+> **Readiness snapshot 2026-11-29:** This is a capability backlog and acceptance contract, not an implementation checklist. The adapter catalog currently has 11 descriptors and only Xray is integrated/selectable. Hysteria 2, sing-box, Shadowsocks, WireGuard and AmneziaWG remain scaffold-only/adapter-required; OpenConnect is adapter-required; nthLink is provider-managed; Shroudly/ByeDPI/PowerTunnel are local transports. The 13 Net Melli entries are internal capabilities, not independent engines. `KingLegacyEngineCapabilityMap` is a migration/compatibility index, not 15 runtime owners. KING AI is separate and paused; `ai_repair_optimization` is not an active autonomous agent. No capability is production-verified by its registry entry alone.
+
 Status: **architecture backlog and acceptance contract**  
 Owner: `KingUniversalEngine` (`king_universal`)  
 Canonical implementation branch: `feat/king-universal-engine-runtime-v3-20261128`
@@ -102,7 +104,7 @@ The shared part `lib/king_security_intelligence.dart` is wired into the main lib
 - `KingFailureModeRisk`: severity × likelihood × detectability score for FMEA prioritization.
 - `KingResourceBudget`: bounded policy calculation for thermal, battery, memory and metered-network constraints. The Android `resourceSnapshot` channel now supplies battery percentage, thermal restriction and metered-network state; Flutter validates and feeds those values into the shared scanner worker budget at startup and on app resume. This is a single point-in-time snapshot, not a continuous Android network/thermal event stream.
 
-Regression tests were added in `test/king_security_intelligence_test.dart` and expanded in `test/self_repair_policy_test.dart`. They are authored but must not be called passed until the matching CI run completes.
+Regression tests are present in `test/king_security_intelligence_test.dart` and `test/self_repair_policy_test.dart`. The complete Flutter test suite passed in run #5672 on commit `655eda7961ef42029e90f85958889d288415d9df`; later commits still require their own CI confirmation. See `CONTINUATION.md` for current run status.
 
 ## Current implementation truth
 
