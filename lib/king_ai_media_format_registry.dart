@@ -35,6 +35,88 @@ class KingAiMediaFormatRegistry {
     'hevc','h266','266','vvc','av1','vp8','vp9','prores','dnxhd',
     'dnxhr','cine','ismv','isma','f4m',
   };
+
+  // Compression, backup and package containers. Nested archives are handled
+  // recursively by the archive engine subject to depth/size/entry budgets.
+  static const archiveExtensions = <String>{
+    'zip','zipx','rar','r00','7z','7zip','tar','gz','gzip','tgz','bz2',
+    'tbz','tbz2','xz','txz','zst','tzst','lz','lzma','lzo','lz4','br',
+    'cab','arj','lzh','lha','ace','alz','arc','ark','z','sz','sit',
+    'sitx','sea','stuffit','dmg','iso','img','udf','vhd','vhdx','vmdk',
+    'vdi','qcow','qcow2','ova','ovf','wim','esd','swm','msix','appx',
+    'appxbundle','xar',' xar','cpio','deb','rpm','apk','apks','aab',
+    'xapk','ipa','nupkg','whl','gem','crate','vsix','jar','war','ear',
+    'par','phar','pak','bundle','asar','cbz','cbr','cb7','cbt','cba',
+    '001','part1','backup','bak','bkp',
+  };
+  static const documentExtensions = <String>{
+    'pdf','doc','docx','docm','dot','dotx','odt','ott','rtf','wps',
+    'pages','tex','latex','bib','xps','oxps','djvu','djv','ps','eps',
+    'xls','xlsx','xlsm','xlsb','xlt','xltx','ods','ots','csv','tsv',
+    'numbers','ppt','pptx','pptm','pps','ppsx','pot','potx','odp','otp',
+    'key','pub','one','onepkg','vsd','vsdx','vssx','vstx','mpp','mpt',
+    'epub','mobi','azw','azw3','azw4','kfx','fb2','fb3','lit','pdb',
+    'prc','cbz','cbr','chm','hlp','md','markdown','rst','adoc','asciidoc',
+    'org','pages','abw','zabw','hwp','hwpx','wps','wpd','qxd','qxp',
+  };
+  static const codeExtensions = <String>{
+    'dart','kt','kts','java','class','jar','py','pyw','pyc','pyo',
+    'js','mjs','cjs','jsx','ts','tsx','mts','cts','rs','go','mod',
+    'sum','c','h','cc','hh','cpp','hpp','cxx','hxx','cs','fs','fsx',
+    'vb','swift','m','mm','rb','rake','php','phtml','phar','pl','pm',
+    'lua','r','jl',' ex','exs','erl','hrl','hs','lhs','scala','sc',
+    'clj','cljs','cljc','edn','groovy','gvy','gradle','gradle.kts',
+    'groovy','ktm','kts','sh','bash','zsh','fish','bat','cmd','ps1',
+    'psm1','psd1','vbs','vbe','wsf','hta','html','htm','xhtml','css',
+    'scss','sass','less','styl','vue','svelte','astro','sql','prisma',
+    'graphql','gql','proto','thrift','avsc','jsonnet','dhall','nix',
+    'tf','tfvars','hcl','bicep','yaml','yml','toml','ini','cfg',
+    'conf','properties','env','xml','xsd','xsl','xslt','dtd','svg',
+    'make','mk','cmake','cmakelists','ninja','meson','bazel','bzl',
+    ' BUILD','BUILD','WORKSPACE','dockerfile','containerfile','ipynb',
+    'rmd','qmd','sol','vy','move','cairo','asm','s','S','wasm','wat',
+    'wast','ll','bc','mlir','metal','cu','cuh','cl','glsl','vert',
+    'frag','geom','tesc','tese','comp','hlsl','fx','shader','gd',
+    'gdscript','tscn','tres','unity','prefab','asset','mat','uasset',
+    'umap','blueprint','xcodeproj','xcworkspace','pbxproj',
+  };
+  static const textDataExtensions = <String>{
+    'txt','text','log','out','err','csv','tsv','json','jsonl','ndjson',
+    'xml','yaml','yml','toml','ini','cfg','conf','config','properties',
+    'env','md','markdown','rst','rstx','adoc','org','rtf','html','htm',
+    'ics','vcf','eml','mbox','msg','pst','ost','ics','vcs','url',
+    'webloc','desktop','lnk','reg','plist','manifest','lock','sum',
+    'sha1','sha256','sha512','md5','asc','sig','pem','crt','cer',
+    'der','csr','pub','key','kdb','p12','pfx','jks','keystore',
+  };
+  static const engineeringExtensions = <String>{
+    'stl','obj','fbx','gltf','glb','3ds','blend','dae','3mf','amf',
+    'step','stp','iges','igs','brep','sat','sab','dwg','dxf','dgn',
+    'ifc','rvt','rfa','rte','rft','skp','3dm','sldprt','sldasm',
+    'slddrw','ipt','iam','idw','f3d','f3z','f3d','f3z','prt','asm',
+    'catpart','catproduct','catdrawing','jt','x_t','x_b','par',
+    'sldlfp','gcode','gco','nc','tap','stpnc','3mf','amf','svg',
+    'dcm','dicom','nii','nii.gz','nrrd','mha','mhd','vti','vtk',
+    'vtu','ply','las','laz','e57','pcd','pts','xyz','grd','dem',
+  };
+  static const scientificExtensions = <String>{
+    'fits','fit','fts','h5','hdf5','hdf','nc','netcdf','cdf','mat',
+    'sav','por','sas7bdat','dta','rds','rdata','parquet','orc','avro',
+    'arrow','feather','pkl','pickle','joblib','npy','npz','pt','pth',
+    'onnx','safetensors','gguf','ggml','model','tflite','pb','ckpt',
+    'checkpoint','keras','h5','hdf5','sqlite','sqlite3','db','mdb',
+    'accdb','dbf','sqlitedb','realm','leveldb','lmdb','rocksdb',
+  };
+  static const fontExtensions = <String>{
+    'ttf','otf','woff','woff2','eot','fon','fnt','pfb','pfm','afm',
+    'sfd','ufo','designspace','glyphs','vfb','vfc','bdf','pcf','cff',
+  };
+  static const executableExtensions = <String>{
+    'exe','dll','so','dylib','a','lib','o','obj','bin','elf','com',
+    'msi','msp','mst','app','appimage','deb','rpm','run','shar',
+    'apk','aab','ipa','sys','drv','ocx','scr','efi','wasm',
+  };
+
   static const subtitleExtensions = <String>{
     'srt','ass','ssa','vtt','sub','idx','sup','smi','sami','ttml',
     'dfxp','scc','stl','cap','mks',
@@ -51,12 +133,22 @@ class KingAiMediaFormatRegistry {
     if (imageExtensions.contains(ext)) return 'image';
     if (audioExtensions.contains(ext)) return 'audio';
     if (videoExtensions.contains(ext)) return 'video';
+    if (archiveExtensions.contains(ext)) return 'archive';
+    if (documentExtensions.contains(ext)) return 'document';
+    if (codeExtensions.contains(ext)) return 'code';
+    if (textDataExtensions.contains(ext)) return 'text';
+    if (engineeringExtensions.contains(ext)) return 'engineering';
+    if (scientificExtensions.contains(ext)) return 'data';
+    if (fontExtensions.contains(ext)) return 'font';
+    if (executableExtensions.contains(ext)) return 'executable';
     return null;
   }
 
   static bool isRecognized(String name) => categoryForName(name) != null;
   static Set<String> get allExtensions => <String>{
     ...imageExtensions, ...audioExtensions, ...videoExtensions,
-    ...subtitleExtensions,
+    ...subtitleExtensions, ...archiveExtensions, ...documentExtensions,
+    ...codeExtensions, ...textDataExtensions, ...engineeringExtensions,
+    ...scientificExtensions, ...fontExtensions, ...executableExtensions,
   };
 }
