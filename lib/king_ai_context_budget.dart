@@ -1,8 +1,8 @@
 /// Explicit mobile context budgets for the on-device coding model.
 ///
 /// Qwen2.5-Coder 1.5B is a constrained baseline. These limits deliberately
-/// bound prompt memory while allowing substantially more than the former
-/// 7.5k-character repository snapshot. They are character budgets, not token
+/// bound prompt memory within the 4,096-token default mobile context. They are
+/// character budgets, not token
 /// counts or a claim about the model's actual context window.
 class KingAiContextBudget {
   KingAiContextBudget._();
@@ -36,10 +36,15 @@ class KingAiContextBudget {
       nextChars >= 0 &&
       currentChars + nextChars <= maxRepositoryTotalChars;
 
-  static String boundCodingPrompt(String prompt) =>
-      prompt.length <= maxCodingPromptChars
-          ? prompt
-          : prompt.substring(0, maxCodingPromptChars);
+  static String boundCodingPrompt(String prompt) {
+    if (prompt.length > maxCodingPromptChars) {
+      throw ArgumentError(
+        'Coding prompt exceeds the explicit character safety ceiling; '
+        'split the task rather than silently truncating source context.',
+      );
+    }
+    return prompt;
+  }
 
   static String boundConversationPrompt(String prompt) =>
       prompt.length <= maxConversationPromptChars
