@@ -1562,14 +1562,16 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
             boolean restoredNationalMode = sp.getBoolean("national", false);
             String bypassRaw = sp.getString("blocked_apps", "[]");
             List<String> restoredBypassApplications = parseStoredPackageNames(bypassRaw);
-            servers.clear();
-            servers.addAll(restored);
-            currentIdx = restoredIndex;
-            listExhaustedStreak = 0;
-            healthyStreak = 0;
-            nationalMode = restoredNationalMode;
-            bypassApplications.clear();
-            bypassApplications.addAll(restoredBypassApplications);
+            synchronized (lock) {
+                servers.clear();
+                servers.addAll(restored);
+                currentIdx = restoredIndex;
+                listExhaustedStreak = 0;
+                healthyStreak = 0;
+                nationalMode = restoredNationalMode;
+                bypassApplications.clear();
+                bypassApplications.addAll(restoredBypassApplications);
+            }
             return true;
         } catch (Exception e) {
             Log.w(TAG, "loadState failed; saved state was not applied", e);
