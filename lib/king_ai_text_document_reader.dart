@@ -56,7 +56,7 @@ class KingAiTextDocumentReader {
     final text = decode(bytes);
     if (text.length > maxCharacters) {
       throw StateError(
-        'Text preview character limit exceeded: \${text.length}; maximum is $maxCharacters.',
+        'Text preview character limit exceeded: ${text.length}; maximum is $maxCharacters.',
       );
     }
     _rejectBinaryPayload(text);
@@ -66,7 +66,7 @@ class KingAiTextDocumentReader {
         final decoded = jsonDecode(text);
         return const JsonEncoder.withIndent('  ').convert(decoded);
       } on FormatException catch (error) {
-        throw FormatException('Invalid JSON document: \${error.message}');
+        throw FormatException('Invalid JSON document: ${error.message}');
       }
     }
     return text;
