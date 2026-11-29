@@ -9,6 +9,7 @@ import 'package:mime/mime.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
+import 'king_ai_media_format_registry.dart';
 
 enum KingAiFileKind { image, audio, video, document, archive, code, text, binary }
 
@@ -64,6 +65,8 @@ class KingAiArchiveLimits {
 class KingAiFileVault {
   KingAiFileVault._();
   static final instance=KingAiFileVault._();
+  final List<String> lastImportFailures = <String>[];
+  final List<String> lastListingFailures = <String>[];
   Future<Directory> get _root async {
     final support=await getApplicationSupportDirectory();
     final dir=Directory(p.join(support.path,'king_ai','workspace'));
@@ -71,7 +74,16 @@ class KingAiFileVault {
     return dir;
   }
 
-  static KingAiFileKind classify(String name,String mimeType) {
+  static KingAiFileKind classify(String name,String mimeType,{List<int>? signature}) {
+    final detectedCategory = signature == null ? null : KingAiMediaFormatRegistry.categoryForSignature(signature);
+    final mediaCategory = detectedCategory ?? KingAiMediaFormatRegistry.categoryForName(name);
+    if (mediaCategory == 'image') return KingAiFileKind.image;
+    if (mediaCategory == 'audio') return KingAiFileKind.audio;
+    if (mediaCategory == 'video') return KingAiFileKind.video;
+    if (mediaCategory == 'archive') return KingAiFileKind.archive;
+    if (mediaCategory == 'document') return KingAiFileKind.document;
+    if (mediaCategory == 'code') return KingAiFileKind.code;
+    if (mediaCategory == 'text' || mediaCategory == 'subtitle') return KingAiFileKind.text;
     final m=mimeType.toLowerCase(),e=p.extension(name).toLowerCase();
     if(m.startsWith('image/') || const {'.heic','.heif','.avif','.psd','.xcf','.raw','.cr2','.nef','.arw','.dng'}.contains(e)) return KingAiFileKind.image;
     if(m.startsWith('audio/') || const {'.mp3','.wav','.flac','.aac','.ogg','.m4a','.opus','.mid','.midi','.aiff','.wma'}.contains(e)) return KingAiFileKind.audio;
@@ -111,7 +123,16 @@ class KingAiFileVault {
     final result=await FilePicker.platform.pickFiles(type:FileType.any,allowMultiple:true,withReadStream:true,withData:false);
     if(result==null) return const [];
     final files=<KingAiManagedFile>[];
-    for(final picked in result.files) { files.add(await importPlatformFile(picked)); }
+    lastImportFailures.clear();
+    // A single unreadable or malformed item must never abort the remaining
+    // selections. Each failure is reported while the rest continue importing.
+    for(final picked in result.files) {
+      try {
+        files.add(await importPlatformFile(picked));
+      } catch (error) {
+        lastImportFailures.add('${picked.name}: $error');
+      }
+    }
     return files;
   }
 
@@ -146,18 +167,38 @@ class KingAiFileVault {
     final prefix=await file.openRead(0,stat.size<64?stat.size:64).fold<List<int>>(<int>[],(a,b)=>a..addAll(b));
     final mime=lookupMimeType(name,headerBytes:prefix) ?? 'application/octet-stream';
     final digest=await sha256.bind(file.openRead()).first;
-    return KingAiManagedFile(name:name,path:file.path,sizeBytes:stat.size,mimeType:mime,sha256:digest.toString(),kind:classify(name,mime));
+    return KingAiManagedFile(name:name,path:file.path,sizeBytes:stat.size,mimeType:mime,sha256:digest.toString(),kind:classify(name,mime,signature:prefix));
   }
 
   Future<List<KingAiManagedFile>> listFiles() async {
     final root=await _root,items=<KingAiManagedFile>[];
+    lastListingFailures.clear();
     await for(final entity in root.list(followLinks:false)) {
-      if(entity is! File || p.basename(entity.path).startsWith('.')) continue;
+      if(entity is! File) continue;
+      final base=p.basename(entity.path);
+      final name=base.replaceFirst(RegExp(r'^\d+-'),'');
       try {
-        final base=p.basename(entity.path);
-        final name=base.replaceFirst(RegExp(r'^\d+-'),'');
         items.add(await _describe(entity,name));
-      } catch (_) {}
+      } catch (error) {
+        // Keep a visible entry even if hashing/metadata inspection fails.
+        // Never silently hide an imported file because a reader failed.
+        lastListingFailures.add('$name: $error');
+        try {
+          final stat=await entity.stat();
+          items.add(KingAiManagedFile(
+            name:name,path:entity.path,sizeBytes:stat.size,
+            mimeType:'application/octet-stream',sha256:'unavailable',
+            kind:KingAiFileKind.binary,
+          ));
+        } catch (statError) {
+          lastListingFailures.add('$name metadata: $statError');
+          items.add(KingAiManagedFile(
+            name:name,path:entity.path,sizeBytes:0,
+            mimeType:'application/octet-stream',sha256:'unavailable',
+            kind:KingAiFileKind.binary,
+          ));
+        }
+      }
     }
     items.sort((a,b)=>b.path.compareTo(a.path));
     return items;
@@ -261,7 +302,7 @@ class KingAiFileVault {
     await destinationParent.create(recursive: true);
     final safeName = p.basename(
       outputName ?? 'extracted-' + DateTime.now().microsecondsSinceEpoch.toString(),
-    ).replaceAll(RegExp(r'[\\u0000-\\u001f]'), '_');
+    ).replaceAll(RegExp(r'[\u0000-\u001f]'), '_');
     if (safeName.isEmpty || safeName == '.' || safeName == '..') {
       throw const FormatException('Invalid extraction directory name');
     }
@@ -301,10 +342,20 @@ class KingAiFileVault {
             entry.type != ArchiveEntryType.directory) {
           continue;
         }
-        if (!seenPaths.add(entry.path)) {
-          throw FormatException('Duplicate archive entry path: ${entry.path}');
-        }
+        // Validate the original spelling before normalization so internal
+        // parent segments remain rejected by the containment guard.
         final outputPath = safeArchiveEntryPath(staging.path, entry.path);
+        final canonicalEntryPath = p.posix.normalize(
+          entry.path.replaceAll('\\', '/'),
+        );
+        if (canonicalEntryPath.isEmpty || canonicalEntryPath == '.') {
+          throw const FormatException('Invalid archive entry path');
+        }
+        if (!seenPaths.add(canonicalEntryPath)) {
+          throw FormatException(
+            'Duplicate normalized archive entry path: $canonicalEntryPath',
+          );
+        }
 
         if (entry.type == ArchiveEntryType.directory) {
           await Directory(outputPath).create(recursive: true);

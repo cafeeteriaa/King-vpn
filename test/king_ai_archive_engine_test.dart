@@ -243,6 +243,50 @@ void main() {
       expect(await source.exists(), isTrue);
     });
 
+    test('sanitizes control characters in extraction output names', () async {
+      final source = await _writeZip(
+        temp,
+        'control-name.zip',
+        [MapEntry('safe.txt', 'ok'.codeUnits)],
+      );
+      final extracted = await KingAiFileVault.extractArchivePath(
+        source.path,
+        temp,
+        outputName: 'bad\nname',
+      );
+      expect(extracted.path.endsWith('bad_name'), isTrue);
+      expect(await source.exists(), isTrue);
+    });
+
+    test('rejects duplicate paths after separator and dot normalization', () async {
+      final source = await _writeZip(
+        temp,
+        'normalized-duplicate.zip',
+        [
+          MapEntry('folder//same.txt', 'first'.codeUnits),
+          MapEntry('folder/./same.txt', 'second'.codeUnits),
+        ],
+      );
+
+      await expectLater(
+        KingAiFileVault.extractArchivePath(
+          source.path,
+          temp,
+          outputName: 'normalized-duplicate-out',
+        ),
+        throwsFormatException,
+      );
+      expect(
+        await Directory('${temp.path}/normalized-duplicate-out').exists(),
+        isFalse,
+      );
+      expect(
+        await Directory('${temp.path}/normalized-duplicate-out.staging').exists(),
+        isFalse,
+      );
+      expect(await source.exists(), isTrue);
+    });
+
     test('archive limits reject invalid configuration', () {
       expect(
         () => const KingAiArchiveLimits(maxEntryCount: 0).validate(),
