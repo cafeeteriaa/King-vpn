@@ -54,17 +54,90 @@ class KingAiOnlineProviderService {
     final message=switch(r.statusCode){401||403=>'کلید یا مجوز حساب پذیرفته نشد (HTTP '+r.statusCode.toString()+').',429=>'سهمیه یا محدودیت درخواست فعال است (HTTP 429).',_=>'سرویس پاسخ خطا داد (HTTP '+r.statusCode.toString()+').'};
     return KingAiProviderProbe(ok:false,statusCode:r.statusCode,modelIds:[],message:message);
    }
-   final ids=_extractModelIds(jsonDecode(r.body));
+   final ids=_extractModelIds(jsonDecode(r.body),id);
    return KingAiProviderProbe(ok:true,statusCode:r.statusCode,modelIds:ids.take(30).toList(growable:false),message:ids.isEmpty?'احراز هویت موفق بود؛ فهرست مدل در پاسخ پیدا نشد.':'اتصال موفق؛ '+ids.length.toString()+' مدل در پاسخ شناسایی شد.');
   } on FormatException {return const KingAiProviderProbe(ok:false,statusCode:null,modelIds:[],message:'پاسخ سرویس JSON معتبر نبود.');}
     on Exception {return const KingAiProviderProbe(ok:false,statusCode:null,modelIds:[],message:'اتصال برقرار نشد؛ اینترنت، آدرس سرویس یا دسترسی شبکه را بررسی کنید.');}
  }
- List<String> _extractModelIds(dynamic data){
+ List<String> _extractModelIds(dynamic data,String providerId){
   if(data is! Map)return const [];
   final raw=data['data']??data['models'];if(raw is! List)return const [];
   final ids=<String>[];
-  for(final item in raw){if(item is Map){final id=item['id']??item['name'];if(id is String&&id.isNotEmpty)ids.add(id.startsWith('models/')?id.substring(7):id);}}
+  for(final item in raw){if(item is Map){final methods=item['supportedGenerationMethods'];if(providerId=='gemini'&&methods is List&&!methods.contains('generateContent'))continue;final id=item['id']??item['name'];if(id is String&&id.isNotEmpty)ids.add(id.startsWith('models/')?id.substring(7):id);}}
   return ids.toSet().toList(growable:false);
  }
  void close()=>_client.close();
+}
+
+
+extension KingAiOnlineTextGeneration on KingAiOnlineProviderService {
+ Future<String> generateText({required String providerId,required String modelId,required String prompt}) async {
+  final p=KingAiOnlineProviderService.provider(providerId);
+  if(p==null)throw ArgumentError.value(providerId,'providerId');
+  final key=await KingAiOnlineProviderService._storage.read(key:'king_ai_provider_key_v1_'+providerId);
+  if(key==null||key.isEmpty)throw StateError('ابتدا کلید API این ارائه‌دهنده را ذخیره کنید.');
+  if(prompt.trim().isEmpty)throw const FormatException('متن درخواست خالی است.');
+  final headers=<String,String>{'Accept':'application/json','Content-Type':'application/json'};
+  switch(p.auth){
+   case KingAiProviderAuth.bearer: headers['Authorization']='Bearer '+key;break;
+   case KingAiProviderAuth.anthropic: headers['x-api-key']=key;headers['anthropic-version']='2023-06-01';break;
+   case KingAiProviderAuth.gemini: headers['x-goog-api-key']=key;break;
+  }
+  late Uri uri;
+  late Map<String,dynamic> body;
+  if(providerId=='gemini'){
+   final model=modelId.startsWith('models/')?modelId.substring(7):modelId;
+   uri=Uri.parse(p.apiBase+'/v1beta/models/'+Uri.encodeComponent(model)+':generateContent');
+   body={'contents':[{'parts':[{'text':prompt}]}],'generationConfig':{'maxOutputTokens':1024}};
+  }else if(providerId=='anthropic'){
+   uri=Uri.parse(p.apiBase+'/v1/messages');
+   body={'model':modelId,'max_tokens':1024,'messages':[{'role':'user','content':prompt}]};
+  }else{
+   final path=switch(providerId){
+    'openai'=>'/v1/chat/completions',
+    'deepseek'=>'/chat/completions',
+    'xai'=>'/v1/chat/completions',
+    'moonshot'=>'/v1/chat/completions',
+    'groq'=>'/openai/v1/chat/completions',
+    'openrouter'=>'/api/v1/chat/completions',
+    _=>throw UnsupportedError('برای این ارائه‌دهنده adapter تولید متن تعریف نشده است.'),
+   };
+   uri=Uri.parse(p.apiBase+path);
+   body={'model':modelId,'messages':[{'role':'user','content':prompt}],'max_tokens':1024};
+  }
+  final response=await KingAiOnlineProviderService.instance._client.post(uri,headers:headers,body:jsonEncode(body)).timeout(const Duration(seconds:90));
+  if(response.statusCode<200||response.statusCode>=300){
+   if(response.statusCode==402||response.statusCode==429)throw StateError('حساب ارائه‌دهنده درخواست را به‌دلیل اعتبار یا سهمیه نپذیرفت (HTTP '+response.statusCode.toString()+').');
+   if(response.statusCode==401||response.statusCode==403)throw StateError('کلید یا مجوز دسترسی به مدل پذیرفته نشد (HTTP '+response.statusCode.toString()+').');
+   throw StateError('درخواست مدل ناموفق بود (HTTP '+response.statusCode.toString()+').');
+  }
+  final decoded=jsonDecode(response.body);
+  final text=_extractGeneratedText(providerId,decoded);
+  if(text.trim().isEmpty)throw StateError('پاسخ مدل شامل متن قابل‌نمایش نبود.');
+  return text;
+ }
+ String _extractGeneratedText(String providerId,dynamic data){
+  if(data is! Map)return '';
+  if(providerId=='anthropic'){
+   final blocks=data['content'];
+   if(blocks is List)return blocks.whereType<Map>().where((x)=>x['type']=='text').map((x)=>(x['text']??'').toString()).join('\n');
+  }
+  if(providerId=='gemini'){
+   final candidates=data['candidates'];
+   if(candidates is List&&candidates.isNotEmpty&&candidates.first is Map){
+    final content=(candidates.first as Map)['content'];
+    if(content is Map&&content['parts'] is List)return (content['parts'] as List).whereType<Map>().map((x)=>(x['text']??'').toString()).where((x)=>x.isNotEmpty).join('\n');
+   }
+  }
+  final choices=data['choices'];
+  if(choices is List&&choices.isNotEmpty&&choices.first is Map){
+   final message=(choices.first as Map)['message'];
+   if(message is Map){
+    final content=message['content'];
+    if(content is String)return content;
+    if(content is List)return content.whereType<Map>().map((x)=>(x['text']??'').toString()).where((x)=>x.isNotEmpty).join('\n');
+   }
+  }
+  return '';
+ }
 }

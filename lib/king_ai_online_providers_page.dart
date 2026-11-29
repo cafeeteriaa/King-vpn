@@ -6,13 +6,14 @@ class KingAiOnlineProvidersPage extends StatefulWidget {
  @override State<KingAiOnlineProvidersPage> createState()=>_KingAiOnlineProvidersPageState();
 }
 class _KingAiOnlineProvidersPageState extends State<KingAiOnlineProvidersPage>{
- final Map<String,TextEditingController> _controllers={};
+ final Map<String,TextEditingController> _controllers={},_prompts={};
  final Map<String,bool> _hasKeys={},_busy={};
  final Map<String,String> _status={};
  final Map<String,List<String>> _models={};
- @override void initState(){super.initState();for(final p in kingAiOnlineProviders){_controllers[p.id]=TextEditingController();_loadKeyState(p.id);}}
+ final Map<String,String> _selectedModel={},_replies={};
+ @override void initState(){super.initState();for(final p in kingAiOnlineProviders){_controllers[p.id]=TextEditingController();_prompts[p.id]=TextEditingController();_loadKeyState(p.id);}}
  Future<void> _loadKeyState(String id) async {final exists=await KingAiOnlineProviderService.instance.hasKey(id);if(mounted)setState(()=>_hasKeys[id]=exists);}
- @override void dispose(){for(final c in _controllers.values){c.dispose();}super.dispose();}
+ @override void dispose(){for(final c in _controllers.values){c.dispose();}for(final c in _prompts.values){c.dispose();}super.dispose();}
  Future<void> _open(String url) async {await launchUrl(Uri.parse(url),mode:LaunchMode.externalApplication);}
  Future<void> _saveAndTest(KingAiOnlineProvider p) async {
   final value=_controllers[p.id]?.text??'';
@@ -22,7 +23,7 @@ class _KingAiOnlineProvidersPageState extends State<KingAiOnlineProvidersPage>{
    await KingAiOnlineProviderService.instance.saveKey(p.id,value);
    if(mounted)setState(()=>_hasKeys[p.id]=true);
    final r=await KingAiOnlineProviderService.instance.testConnection(p.id);
-   if(mounted)setState((){_status[p.id]=r.message;_models[p.id]=r.modelIds;});
+   if(mounted)setState((){_status[p.id]=r.message;_models[p.id]=r.modelIds;if(r.modelIds.isNotEmpty)_selectedModel[p.id]??=r.modelIds.first;});
   }catch(e){if(mounted)setState(()=>_status[p.id]='ذخیره یا آزمایش انجام نشد: '+e.toString());}
   finally{if(mounted)setState(()=>_busy[p.id]=false);}
  }
@@ -32,6 +33,20 @@ class _KingAiOnlineProvidersPageState extends State<KingAiOnlineProvidersPage>{
   catch(e){if(mounted)setState(()=>_status[p.id]='آزمایش انجام نشد: '+e.toString());}
   finally{if(mounted)setState(()=>_busy[p.id]=false);}
  }
+
+ Future<void> _send(KingAiOnlineProvider p) async {
+  final model=_selectedModel[p.id];
+  final prompt=_prompts[p.id]?.text??'';
+  if(model==null){setState(()=>_status[p.id]='ابتدا اتصال را آزمایش کنید تا مدل‌های حساب دریافت شوند.');return;}
+  if(prompt.trim().isEmpty){setState(()=>_status[p.id]='متن درخواست را وارد کنید.');return;}
+  setState(()=>_busy[p.id]=true);
+  try{
+   final reply=await KingAiOnlineProviderService.instance.generateText(providerId:p.id,modelId:model,prompt:prompt);
+   if(mounted)setState(()=>_replies[p.id]=reply);
+  }catch(e){if(mounted)setState(()=>_status[p.id]=e.toString());}
+  finally{if(mounted)setState(()=>_busy[p.id]=false);}
+ }
+
  Future<void> _remove(KingAiOnlineProvider p) async {
   await KingAiOnlineProviderService.instance.deleteKey(p.id);
   if(mounted)setState((){_hasKeys[p.id]=false;_status.remove(p.id);_models.remove(p.id);_controllers[p.id]?.clear();});
@@ -63,6 +78,23 @@ class _KingAiOnlineProvidersPageState extends State<KingAiOnlineProvidersPage>{
      TextButton(onPressed:()=>_open(p.docsUrl),child:const Text('راهنمای رسمی API')),
      TextButton(onPressed:()=>_open(p.webUrl),child:const Text('نسخه وب بدون کلید API')),
     ]),
+    if((_models[p.id]??const []).isNotEmpty)...[
+     DropdownButtonFormField<String>(
+      value:_selectedModel[p.id],isExpanded:true,
+      decoration:const InputDecoration(labelText:'مدل برای آزمایش متن'),
+      items:_models[p.id]!.map((m)=>DropdownMenuItem<String>(value:m,child:Text(m,overflow:TextOverflow.ellipsis))).toList(),
+      onChanged:(v)=>setState(()=>_selectedModel[p.id]=v??_models[p.id]!.first),
+     ),
+     const SizedBox(height:8),
+     TextField(controller:_prompts[p.id],minLines:2,maxLines:5,decoration:const InputDecoration(labelText:'درخواست آزمایشی برای مدل اینترنتی',border:OutlineInputBorder())),
+     const SizedBox(height:6),
+     FilledButton.icon(onPressed:_busy[p.id]==true?null:()=>_send(p),icon:const Icon(Icons.send),label:const Text('ارسال درخواست واقعی به مدل')),
+    ],
+    if(_replies[p.id]!=null)...[
+     const SizedBox(height:8),
+     const Text('پاسخ مدل',style:TextStyle(fontWeight:FontWeight.bold)),
+     SelectableText(_replies[p.id]!),
+    ],
     if(_status[p.id]!=null)...[const SizedBox(height:6),Text(_status[p.id]!,style:Theme.of(context).textTheme.bodySmall)],
     if((_models[p.id]??const []).isNotEmpty)...[const SizedBox(height:6),Text('مدل‌های برگشتی از API ('+_models[p.id]!.length.toString()+')',style:const TextStyle(fontWeight:FontWeight.w600)),Text(_models[p.id]!.join(' · '),style:Theme.of(context).textTheme.bodySmall)],
    ]))),
