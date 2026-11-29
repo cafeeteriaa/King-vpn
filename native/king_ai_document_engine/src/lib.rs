@@ -566,9 +566,9 @@ mod tests {
     fn enforces_input_and_extracted_character_budgets() {
         let temp = package(".docx", &[("word/document.xml", "<document><p>More than four characters</p></document>")]);
         let input_limit = Limits::new(4, 100, 100_000, 500_000, 100_000).unwrap();
-        assert_eq!(read_document(temp.path(), input_limit).unwrap_err().kind, "state");
+        assert_eq!(read_document(temp.path(), input_limit).err().unwrap().kind, "state");
         let character_limit = Limits::new(1_000_000, 100, 100_000, 500_000, 4).unwrap();
-        assert_eq!(read_document(temp.path(), character_limit).unwrap_err().kind, "state");
+        assert_eq!(read_document(temp.path(), character_limit).err().unwrap().kind, "state");
     }
 
     #[test]
