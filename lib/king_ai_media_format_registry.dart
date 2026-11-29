@@ -157,7 +157,7 @@ class KingAiMediaFormatRegistry {
       return ascii(8,12) == 'WAVE' ? 'audio' : 'image';
     }
     if (ascii(4,8) == 'ftyp' || starts([0x1a,0x45,0xdf,0xa3])) return 'video';
-    if (ascii(0,16) == 'SQLite format 3\\u0000') return 'data';
+    if (ascii(0,15) == 'SQLite format 3' && b.length > 15 && b[15] == 0) return 'data';
     if (starts([0x7f,0x45,0x4c,0x46]) || starts([0x4d,0x5a])) return 'executable';
     if (starts([0x00,0x61,0x73,0x6d])) return 'executable';
     return null;
