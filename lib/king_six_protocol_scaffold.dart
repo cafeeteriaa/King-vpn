@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 /// The six protocol families selected for the KING VPN shared runtime.
 /// This catalog is structural; it does not claim six native cores are integrated.
@@ -194,7 +195,7 @@ class KingSixProtocolConfigValidator {
       case KingSixProtocol.xray:
         return _uri(value, const {'vless', 'vmess', 'trojan', 'ss'}) || _jsonOutbounds(value, requireEndpoint: false);
       case KingSixProtocol.hysteria2:
-        return _uri(value, const {'hy2', 'hysteria2'});
+        return _uri(value, const {'hy2', 'hysteria2'}, requireUserInfo: false);
       case KingSixProtocol.singBox:
         return _jsonOutbounds(value, requireEndpoint: true);
       case KingSixProtocol.shadowsocks:
@@ -206,10 +207,10 @@ class KingSixProtocolConfigValidator {
     }
   }
 
-  static bool _uri(String value, Set<String> schemes) {
+  static bool _uri(String value, Set<String> schemes, {bool requireUserInfo = true}) {
     final uri = Uri.tryParse(value);
     if (uri == null || !schemes.contains(uri.scheme.toLowerCase())) return false;
-    if (uri.host.isEmpty || uri.userInfo.isEmpty) return false;
+    if (uri.host.isEmpty || (requireUserInfo && uri.userInfo.isEmpty)) return false;
     return uri.hasPort && uri.port > 0 && uri.port <= 65535;
   }
 
