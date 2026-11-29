@@ -57,6 +57,13 @@ void main() {
         ),
         isFalse,
       );
+      expect(
+        isAllowedKingAiFreeRequest(
+          Uri.parse('https://api.openai.com/v1/files'),
+          KingAiFreeNetworkPurpose.publicArtifactDownload,
+        ),
+        isFalse,
+      );
     });
   });
 
