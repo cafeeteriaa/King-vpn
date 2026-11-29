@@ -1,6 +1,8 @@
 import 'dart:collection';
 import 'dart:convert';
 
+import 'king_ai_language_policy.dart';
+
 /// A dependency-ordered unit in one owner-requested engineering change.
 /// A plan is deliberately bounded so the small on-device model can reason
 /// about one coherent subsystem at a time instead of truncating a whole project.
@@ -133,14 +135,7 @@ class KingAiPatchBundle {
   }
 
   void _validatePath(String path) {
-    if (path.isEmpty ||
-        path.startsWith('/') ||
-        path.contains('\\') ||
-        path.split('/').any((part) => part.isEmpty || part == '.' || part == '..') ||
-        !(path.startsWith('lib/') ||
-          path.startsWith('test/') ||
-          path.startsWith('tools/'))) {
+    if (!KingAiLanguagePolicy.isSafeRepositoryPath(path)) {
       throw FormatException('Unsafe or unsupported King AI source path: $path');
     }
-  }
-}
+  }}
