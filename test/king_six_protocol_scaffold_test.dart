@@ -120,6 +120,15 @@ void main() {
     final nativeConfig = jsonDecode(driver.lastConfiguration!) as Map<String, dynamic>;
     expect((nativeConfig['outbounds'] as List).single['type'], 'hysteria2');
   });
+  test('unsupported URI options are invalid before native start and diagnostics', () async {
+    final driver = _FakeDriver();
+    final adapter = KingSixProtocolRuntimeAdapter(protocol: KingSixProtocol.hysteria2,
+      configuration: 'hy2://token@example.org:443?pinSHA256=abc', driver: driver);
+    expect(adapter.configurationValid, isFalse);
+    final result = await adapter.connect();
+    expect(result.detail, 'invalid_or_incompatible_configuration');
+    expect(driver.starts, 0);
+  });
   test('adapter requires actual tunnel traffic evidence after native start', () async {
     final driver = _FakeDriver(trafficResult: false);
     final adapter = KingSixProtocolRuntimeAdapter(protocol: KingSixProtocol.shadowsocks,
