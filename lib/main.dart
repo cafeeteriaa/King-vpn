@@ -8521,7 +8521,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                 addr: s.host,
                 port: '${s.port}',
                 backups: _backupsJson(s), // KINGFAILOVER
-                national: nationalMode); // جدید: national flag was never sent, so national mode used the wrong probe
+                national: nationalMode,
+                blockedApps: List<String>.unmodifiable(bypassApps)); // keep native per-app routing aligned with plugin path
             // جدید: a false result was ignored and the code waited 30 s for CONNECTED; now it fails at once
             if (!ownOk) throw Exception('سرویس VPN خودمان شروع نشد');
             // جدید: ownVpnStart returns true only after the native CONNECTED report, so the
