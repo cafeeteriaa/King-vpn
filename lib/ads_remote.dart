@@ -174,7 +174,7 @@ Future<void> adsRemoteLoad() async {
       return;
     }
 
-    final bytes = BytesBuilder(copy: false);
+    final bytes = <int>[];
     var oversized = false;
     await for (final chunk in response.stream.timeout(
       const Duration(seconds: 8),
@@ -183,11 +183,11 @@ Future<void> adsRemoteLoad() async {
         oversized = true;
         break;
       }
-      bytes.add(chunk);
+      bytes.addAll(chunk);
     }
     if (oversized) return;
 
-    final body = utf8.decode(bytes.takeBytes());
+    final body = utf8.decode(bytes);
     if (_adsApply(body)) {
       await preferences?.setString('ads_cfg', body);
     }
