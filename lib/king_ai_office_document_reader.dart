@@ -542,7 +542,7 @@ class KingAiOfficeDocumentReader {
       r'<si\b[^>]*>([\s\S]*?)</si>',
       caseSensitive: false,
     ).allMatches(xml)) {
-      final text = _extractXmlText('<si>' + item.group(1)! + '</si>');
+      final text = _extractXmlText('<si>${item.group(1)!}</si>');
       values.add(text);
     }
     return values;
@@ -588,7 +588,7 @@ class KingAiOfficeDocumentReader {
           ).firstMatch(body);
           value = inline == null
               ? ''
-              : _extractXmlText('<is>' + inline.group(1)! + '</is>');
+              : _extractXmlText('<is>${inline.group(1)!}</is>');
         } else {
           value = _decodeXmlEntities(value);
         }
