@@ -82,6 +82,17 @@ class KingCapabilityRegistry {
     KingCapabilitySpec(id:'adaptive_performance',family:'performance',readiness:'foundation',description:'Throughput/latency/jitter/loss-aware ranking.'),
     KingCapabilitySpec(id:'global_speed_scanner',family:'global_speed',readiness:'foundation',description:'Global-mode ping-first and measured-throughput scanner ranking.'),
     KingCapabilitySpec(id:'evidence_fusion_engine',family:'evidence',readiness:'foundation',description:'Fuses independent domestic/global route evidence without mixing their scoring policies.'),
+    KingCapabilitySpec(id:'unified_route_strategy_engine',family:'routing',readiness:'foundation',description:'Selects the independent global-speed or Net Melli policy from fused route evidence.'),
+    KingCapabilitySpec(id:'congestion_control',family:'performance',readiness:'adapter_required',description:'Congestion policy negotiated with the active transport core.'),
+    KingCapabilitySpec(id:'packet_pacing',family:'performance',readiness:'adapter_required',description:'Pacing only when supported by the active core or socket adapter.'),
+    KingCapabilitySpec(id:'bufferbloat_detection',family:'performance',readiness:'adapter_required',description:'Detects queueing delay separately from baseline RTT.'),
+    KingCapabilitySpec(id:'operator_performance_learning',family:'performance',readiness:'foundation',description:'Partitions measured path quality by privacy-safe operator profile.'),
+    KingCapabilitySpec(id:'ipv4_ipv6_path_optimizer',family:'network',readiness:'foundation',description:'Compares dual-stack path evidence without weakening leak policy.'),
+    KingCapabilitySpec(id:'tunnel_route_enforcement',family:'security',readiness:'adapter_required',description:'Enforces traffic routing through the active VPN TUN.'),
+    KingCapabilitySpec(id:'dns_leak_guard',family:'security',readiness:'foundation',description:'Verifies resolver routing against the selected tunnel policy.'),
+    KingCapabilitySpec(id:'ipv6_leak_guard',family:'security',readiness:'foundation',description:'Verifies IPv6 containment or explicit safe disablement.'),
+    KingCapabilitySpec(id:'network_change_leak_guard',family:'security',readiness:'adapter_required',description:'Rechecks route containment after physical network changes.'),
+    KingCapabilitySpec(id:'secure_dns_control',family:'dns',readiness:'foundation',description:'Applies the selected resolver policy without silent public-DNS fallback.'),
     KingCapabilitySpec(id:'zero_leak_security',family:'security',readiness:'foundation',description:'Fail-closed dual-stack routing.'),
     KingCapabilitySpec(id:'network_transport_abstraction',family:'transport',readiness:'foundation',description:'Unified transport contract.'),
     KingCapabilitySpec(id:'protocol_adapter_registry',family:'protocol',readiness:'foundation',description:'Negotiated protocol-core adapters.'),
@@ -265,6 +276,22 @@ class KingUniversalEngine {
     DateTime? now,
   }) => KingEvidenceFusionEngine.evaluate(samples, now: now);
 
+
+  /// Selects one route policy after evidence fusion. This does not claim
+  /// tunnel health unless the same route has explicit real-traffic proof.
+  static KingRouteStrategyPlan planRouteStrategy({
+    required KingEvidenceFusionDecision evidence,
+    KingRouteStrategyMode requestedMode = KingRouteStrategyMode.automatic,
+    required int workerBudget,
+    required bool generationCurrent,
+    required bool zeroLeakPolicyReady,
+  }) => KingUnifiedRouteStrategyEngine.evaluate(
+    evidence: evidence,
+    requestedMode: requestedMode,
+    workerBudget: workerBudget,
+    generationCurrent: generationCurrent,
+    zeroLeakPolicyReady: zeroLeakPolicyReady,
+  );
 
   static Map<String, Object?> snapshot() => <String, Object?>{
         'engineCount': engineCount,
