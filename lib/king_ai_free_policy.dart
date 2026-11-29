@@ -67,6 +67,12 @@ bool _isSafePublicArtifactUri(Uri uri) {
       uri.fragment.isNotEmpty || (uri.hasPort && uri.port != 443) ||
       uri.host.isEmpty) return false;
   final host = uri.host.toLowerCase();
+  const blockedAiApiHosts = <String>{
+    'api.openai.com', 'generativelanguage.googleapis.com', 'api.anthropic.com',
+    'api.groq.com', 'openrouter.ai', 'api.mistral.ai', 'api.cohere.ai',
+    'api.deepseek.com', 'api.x.ai', 'api.perplexity.ai',
+  };
+  if (blockedAiApiHosts.any((blocked) => host == blocked || host.endsWith('.' + blocked))) return false;
   if (host == 'localhost' || host.endsWith('.localhost') ||
       host.endsWith('.local') || host.endsWith('.internal') ||
       host.endsWith('.home.arpa') || host.endsWith('.test') ||
