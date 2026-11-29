@@ -79,12 +79,45 @@ void main() {
     expect(outbound['plugin_opts'], 'obfs=http;obfs-host=cdn.example');
     expect(outbound['udp_over_tcp'], isA<Map>());
   });
+  test('Shadowsocks preserves separately encoded plugin_opts without dropping SIP003 options', () {
+    final credentials = base64Encode(utf8.encode('aes-256-gcm:secret'));
+    final normalized = KingSixProtocolConfigNormalizer.normalize(
+      KingSixProtocol.shadowsocks,
+      'ss://$credentials@example.org:8388?plugin=obfs-local%3Bobfs%3Dhttp&plugin_opts=obfs-host%3Dcdn.example');
+    final outbound = ((jsonDecode(normalized!.payload) as Map)['outbounds'] as List).single as Map;
+    expect(outbound['plugin_opts'], 'obfs=http;obfs-host=cdn.example');
+  });
   test('unsupported Hysteria2 and Shadowsocks URI options fail closed', () {
     expect(KingSixProtocolConfigNormalizer.normalize(
       KingSixProtocol.hysteria2, 'hy2://token@example.org:443?pinSHA256=abc'), isNull);
     final credentials = base64Encode(utf8.encode('aes-256-gcm:secret'));
     expect(KingSixProtocolConfigNormalizer.normalize(
       KingSixProtocol.shadowsocks, 'ss://$credentials@example.org:8388?unknown=1'), isNull);
+  });
+  test('Hysteria2 validates port ranges and hopping interval ordering', () {
+    const prefix = 'hy2://token@example.org:443?';
+    expect(KingSixProtocolConfigNormalizer.normalize(KingSixProtocol.hysteria2,
+      '${prefix}server_ports=443,8443:8445&hop_interval=20s&hop_interval_max=45s'), isNotNull);
+    expect(KingSixProtocolConfigNormalizer.normalize(KingSixProtocol.hysteria2,
+      '${prefix}server_ports=0:443'), isNull);
+    expect(KingSixProtocolConfigNormalizer.normalize(KingSixProtocol.hysteria2,
+      '${prefix}server_ports=8445:8443'), isNull);
+    expect(KingSixProtocolConfigNormalizer.normalize(KingSixProtocol.hysteria2,
+      '${prefix}hop_interval=45s&hop_interval_max=20s'), isNull);
+    expect(KingSixProtocolConfigNormalizer.normalize(KingSixProtocol.hysteria2,
+      '${prefix}hop_interval=fast'), isNull);
+  });
+  test('duplicate Hysteria2 query keys are rejected instead of silently overwritten', () {
+    expect(KingSixProtocolConfigNormalizer.normalize(KingSixProtocol.hysteria2,
+      'hy2://token@example.org:443?sni=one.example&sni=two.example'), isNull);
+  });
+  test('Xray JSON requires a non-empty protocol outbound', () {
+    expect(KingSixProtocolConfigValidator.validate(KingSixProtocol.xray,
+      '{"outbounds":[]}'), isFalse);
+    expect(KingSixProtocolConfigValidator.validate(KingSixProtocol.xray,
+      '{"outbounds":[{}]}'), isFalse);
+    expect(KingSixProtocolConfigValidator.validate(KingSixProtocol.xray,
+      '{"outbounds":[{"protocol":"freedom"}]}'), isTrue);
   });
   test('invalid share links are not normalized into native configs', () {
     expect(KingSixProtocolConfigNormalizer.normalize(
@@ -389,7 +422,9 @@ Endpoint = vpn.example.org:51820
       configuration: 'ss://YWVzLTI1Ni1nY206c2VjcmV0@example.org:8388', driver: driver);
     expect((await adapter.connect()).trafficVerified, isTrue);
     final second = await adapter.connect();
-    expect(second.detail, 'already_connected');
+    expect(second.detail, 'already_connected_and_traffic_verified');
+    expect(second.started, isTrue);
+    expect(second.trafficVerified, isTrue);
     expect(driver.starts, 1);
   });
   test('diagnostics never expose credentials or private keys', () {
