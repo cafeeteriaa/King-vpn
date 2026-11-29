@@ -85,8 +85,7 @@ not an Android daemon.
 
 ## Local archive processing
 
-- The file vault uses a streaming archive reader for ZIP, 7z, TAR, GZIP, XZ,
-  BZIP2 and Zstandard. The direct dependency is pinned to published version
+- The file vault uses a streaming archive reader for ZIP, 7z, TAR and GZIP. The direct dependency is pinned to published version
   0.9.0; it is pure Dart and MIT-licensed. Upstream CI includes VM tests on
   Linux/macOS/Windows and browser tests with dart2js/dart2wasm; KING VPN CI
   must still independently verify Android compilation and runtime behavior.
