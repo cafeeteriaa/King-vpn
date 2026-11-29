@@ -170,7 +170,7 @@ Implementation commit: `7e9320dd880a88eed9bf5908961f5072f902f791`.
 
 ## Flutter test corrections from exact-head CI — 2026-11-29
 
-Implementation commit: pending below.
+Implementation commit: `6de5030f1bc58f627d0130c40b97ea56456d8b9a`.
 
 Exact-head CI run `46243040313` for `971d8ec8d96029bf228128356a5df500709dd327` completed with:
 - Source Guard: PASS.
@@ -178,3 +178,11 @@ Exact-head CI run `46243040313` for `971d8ec8d96029bf228128356a5df500709dd327` c
 - Failure 1: the MTU capability registry test attempted to jump from `integrated` directly to `tested`; the production maturity gate correctly requires `runtimeReady` first. The test now promotes through the required state after recording source-audit and integration evidence. Production policy is unchanged.
 - Failure 2: the reordered IPv6 WireGuard fixture encoded literal backslash-r/backslash-n characters instead of CRLF line endings. The test fixture now uses actual Dart `\r\n` escapes. Production parser is unchanged.
 - Because unit tests failed, Dart analysis and APK build were skipped. No APK/ZIP was produced.
+
+## Source-guard adjustment for independent cancellation loop — 2026-11-29
+
+Implementation commit: pending below.
+
+- Exact-head push run `46243106324` for `7e9320dd880a88eed9bf5908961f5072f902f791` failed in Python source guard because an older test still expected three direct `cancelByTag(constant)` calls.
+- The implementation intentionally changed to a loop so each tag cancellation is attempted independently. Updated the test to assert all three tag constants are in the loop and that `cancelByTag(tag)` is called.
+- The later Flutter failures from run `46243040313` were also corrected in commit `6de5030f1bc58f627d0130c40b97ea56456d8b9a`: maturity progression and CRLF fixture.
