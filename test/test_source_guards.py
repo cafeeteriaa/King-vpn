@@ -3260,7 +3260,7 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertIn('newFiles: stage.newFiles', feature)
         self.assertIn('newPaths: stage.newFiles', feature)
         self.assertIn('treePaths.contains(path)', ai)
-        self.assertIn('files[path] = \'\'', ai)
+        self.assertIn("files[path] = ''", ai)
         self.assertIn('newFiles = const <String>[]', pipeline)
         self.assertIn('unsafe new-file paths', tests)
         self.assertIn('explicit empty-source placeholder', tests)
