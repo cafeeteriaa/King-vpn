@@ -747,7 +747,9 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
     private boolean connectFrom(int first, int requestAttempt, long requestGeneration) {
         final List<Srv> serverSnapshot;
         synchronized (lock) {
-            if (!isRequestCurrent(requestAttempt, requestGeneration)) return false;
+            if (requestAttempt != activeAttemptId
+                    || requestGeneration != activeRequestGeneration
+                    || !isRequestCurrent(requestAttempt, requestGeneration)) return false;
             serverSnapshot = new ArrayList<>(servers);
         }
         final int count = serverSnapshot.size();
@@ -774,7 +776,9 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
                 if (!startForegroundSafe(server.remark)) {
                     lastError = "VPN core started but foreground notification update failed";
                     Log.e(TAG, lastError);
-                    if (!requestStopIfCurrent(requestAttempt, requestGeneration)) return false;
+                    final boolean ownsStop =
+                            requestStopIfCurrent(requestAttempt, requestGeneration);
+                    if (!ownsStop) return false;
                     if (!persistStopStateIfCurrent("foreground update failure")) {
                         Log.e(TAG, "foreground failure could not persist stop intent or clear recovery state");
                     }
