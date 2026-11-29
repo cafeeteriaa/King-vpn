@@ -4044,5 +4044,27 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertIn("label:const Text('دریافت / اشتراک')", page)
         self.assertIn("label:const Text('حذف')", page)
 
+
+    def test_dns_auto_picker_is_scoped_to_the_state_owner(self):
+        dns = (ROOT / 'lib' / 'dns_scanner.dart').read_text(encoding='utf-8')
+        extension_start = dns.index('extension DnsxExt on _HomePageState {')
+        picker_start = dns.index('Future<void> dnsxAutoPick(', extension_start)
+        picker_end = dns.index('void dnsxSheet(', picker_start)
+        picker = dns[picker_start:picker_end]
+        self.assertLess(extension_start, picker_start)
+        self.assertIn('connected ||', picker)
+        self.assertIn('wantVpn ||', picker)
+        self.assertIn('proxyMode ||', picker)
+        self.assertIn('nationalMode != scanNationalMode', picker)
+        self.assertIn('stop: shouldAbort', picker)
+
+    def test_extras_plus_uses_the_shared_sensitive_diagnostic_redactor(self):
+        main = (ROOT / 'lib' / 'main.dart').read_text(encoding='utf-8')
+        extras = (ROOT / 'lib' / 'extras_plus.dart').read_text(encoding='utf-8')
+        policy = (ROOT / 'lib' / 'self_repair_policy.dart').read_text(encoding='utf-8')
+        self.assertIn("import 'self_repair_policy.dart';", main)
+        self.assertIn('String redactSensitiveDiagnostic(String input)', policy)
+        self.assertIn('redactSensitiveDiagnostic(', extras)
+
 if __name__ == '__main__':
     unittest.main()
