@@ -4,10 +4,11 @@ import android.app.ActivityManager;
 import android.app.ApplicationExitInfo;
 import android.content.Context;
 import android.os.Build;
+import android.os.Process;
+import android.util.AtomicFile;
 
 import java.io.BufferedReader;
 import java.io.File;
-import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.FileReader;
 import java.io.InputStream;
@@ -49,7 +50,7 @@ public final class KingDiag {
     }
 
     /** Safe to call many times; never throws. */
-    public static void install(Context ctx) {
+    public static synchronized void install(Context ctx) {
         try {
             if (installed) return;
             installed = true;
@@ -63,7 +64,16 @@ public final class KingDiag {
                     } catch (Throwable ignored) {
                         // the recorder must never hide the real crash
                     }
-                    if (prev != null) prev.uncaughtException(t, e);
+                    try {
+                        if (prev != null) prev.uncaughtException(t, e);
+                    } catch (Throwable ignored) {
+                        // A broken previous handler must not leave the crashed process alive.
+                    }
+                    try {
+                        Process.killProcess(Process.myPid());
+                    } catch (Throwable ignored) {
+                        // The runtime will still terminate the uncaught thread.
+                    }
                 }
             });
         } catch (Throwable ignored) {
@@ -97,24 +107,62 @@ public final class KingDiag {
         pw.flush();
         String body = sw.toString();
         if (body.length() > 8000) body = body.substring(0, 8000);
-        File f = new File(app.getFilesDir(), CRASH_FILE);
-        // only the newest crash is kept: a crash loop must not fill the disk
-        FileOutputStream o = new FileOutputStream(f, false);
+        // Only the newest crash is kept; AtomicFile prevents a torn report if the process dies
+        // while the recorder is writing its bounded crash snapshot.
+        AtomicFile atomic = new AtomicFile(new File(app.getFilesDir(), CRASH_FILE));
+        FileOutputStream o = null;
         try {
+            o = atomic.startWrite();
             o.write(body.getBytes("UTF-8"));
             o.getFD().sync();
-        } finally {
-            o.close();
+            atomic.finishWrite(o);
+            o = null;
+        } catch (Exception failure) {
+            if (o != null) atomic.failWrite(o);
+            throw failure;
         }
+    }
+
+    private static String clip    }
+
+    /** Redact secrets before any crash/exit detail is returned to Flutter diagnostics. */
+    private static String redactSensitive(String input) {
+        if (input == null || input.length() == 0) return "";
+        String value = input;
+        value = value.replaceAll(
+                "(?is)-----BEGIN [^-]*PRIVATE KEY-----.*?-----END [^-]*PRIVATE KEY-----",
+                "[PRIVATE_KEY_REDACTED]");
+        value = value.replaceAll(
+                "(?i)([a-z][a-z0-9+.-]*://)[^/@\\s]+@",
+                "$1[REDACTED]@");
+        value = value.replaceAll(
+                "(?i)\\b(?:vmess|vless|trojan|ss|socks5?|hysteria2|tuic|wireguard)://\\S+",
+                "[CONFIG_REDACTED]");
+        value = value.replaceAll(
+                "(?i)([\\\"']?(?:api[_-]?key|access[_-]?token|refresh[_-]?token|session[_-]?token|client[_-]?secret|private[_-]?key|token|secret|password|uuid|authorization|cookie)[\\\"']?\\s*[:=]\\s*)(?:\\\"[^\\\"]*\\\"|'[^']*'|Bearer\\s+[A-Za-z0-9._~+/=-]+|[^\\s,;}\\]]+)",
+                "$1[REDACTED]");
+        value = value.replaceAll(
+                "(?i)\\bBearer\\s+[A-Za-z0-9._~+/=-]+",
+                "Bearer [REDACTED]");
+        value = value.replaceAll(
+                "\\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})\\b",
+                "[TOKEN_REDACTED]");
+        value = value.replaceAll(
+                "(?i)([?&](?:key|token|auth|password|uuid)=)[^&#\\s]+",
+                "$1[REDACTED]");
+        value = value.replaceAll(
+                "(?i)\\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\b",
+                "[ID_REDACTED]");
+        return value;
     }
 
     private static String clip(String s, int max) {
         if (s == null) return "";
-        s = s.replace('\n', ' ').replace('\r', ' ').trim();
+        s = redactSensitive(s).replace('\\n', ' ').replace('\\r', ' ').trim();
         return s.length() > max ? s.substring(0, max) : s;
     }
 
-    private static void closeQuietly(java.io.Closeable c) {
+    private static void closeQuietly    private static void closeQuietly(java.io.Closeable c) {
         try {
             if (c != null) c.close();
         } catch (Throwable ignored) {
@@ -125,9 +173,8 @@ public final class KingDiag {
     private static long readSeen(Context app) {
         BufferedReader r = null;
         try {
-            File f = new File(app.getFilesDir(), SEEN_FILE);
-            if (!f.exists()) return 0L;
-            r = new BufferedReader(new FileReader(f));
+            AtomicFile atomic = new AtomicFile(new File(app.getFilesDir(), SEEN_FILE));
+            r = new BufferedReader(new InputStreamReader(atomic.openRead(), "UTF-8"));
             String s = r.readLine();
             return s == null ? 0L : Long.parseLong(s.trim());
         } catch (Throwable ignored) {
@@ -138,46 +185,53 @@ public final class KingDiag {
     }
 
     private static void writeSeen(Context app, long ts) {
+        AtomicFile atomic = new AtomicFile(new File(app.getFilesDir(), SEEN_FILE));
         FileOutputStream o = null;
         try {
-            o = new FileOutputStream(new File(app.getFilesDir(), SEEN_FILE), false);
+            o = atomic.startWrite();
             o.write(String.valueOf(ts).getBytes("UTF-8"));
+            o.getFD().sync();
+            atomic.finishWrite(o);
+            o = null;
         } catch (Throwable ignored) {
-            // worst case: the same exit is reported again
-        } finally {
-            closeQuietly(o);
+            if (o != null) {
+                try {
+                    atomic.failWrite(o);
+                } catch (Throwable ignoredAgain) {
+                    // A failed cursor write may cause a duplicate report, never a lost crash.
+                }
+            }
         }
     }
 
     /**
+     * The Java crash recorded    /**
      * The Java crash recorded by the previous run, as report lines (CRASH-JAVA1 ...), or "".
      * The file is deleted once read, so each crash is reported once.
      */
-    public static String takeLastCrash(Context ctx) {
+    public static synchronized String takeLastCrash(Context ctx) {
         try {
-            File f = new File(appCtx(ctx).getFilesDir(), CRASH_FILE);
-            if (!f.exists()) return "";
+            AtomicFile atomic = new AtomicFile(new File(appCtx(ctx).getFilesDir(), CRASH_FILE));
             StringBuilder raw = new StringBuilder();
             BufferedReader r = null;
             try {
-                r = new BufferedReader(new InputStreamReader(new FileInputStream(f), "UTF-8"));
+                r = new BufferedReader(new InputStreamReader(atomic.openRead(), "UTF-8"));
                 String ln;
                 int guard = 0;
                 while ((ln = r.readLine()) != null && guard++ < 400) {
-                    raw.append(ln).append('\n');
+                    raw.append(ln).append('\\n');
                 }
             } finally {
                 closeQuietly(r);
             }
-            //noinspection ResultOfMethodCallIgnored
-            f.delete();
+            atomic.delete();
             return digest(raw.toString());
         } catch (Throwable t) {
             return "";
         }
     }
 
-    /** First lines of the stack + the "Caused by" chain, one report line each (max 16). */
+    /** First lines of the stack    /** First lines of the stack + the "Caused by" chain, one report line each (max 16). */
     private static String digest(String txt) {
         List<String> out = new ArrayList<String>();
         String[] ls = txt.split("\n");
@@ -280,13 +334,15 @@ public final class KingDiag {
      * Only the last 24 hours and only abnormal reasons are returned (max 5 processes).
      */
     @android.annotation.TargetApi(30)
-    public static String lastExits(Context ctx) {
+    public static synchronized String lastExits(Context ctx) {
         if (Build.VERSION.SDK_INT < 30) return "";
         StringBuilder sb = new StringBuilder();
         try {
             ActivityManager am = (ActivityManager) appCtx(ctx).getSystemService(Context.ACTIVITY_SERVICE);
             if (am == null) return "";
-            List<ApplicationExitInfo> l = am.getHistoricalProcessExitReasons(null, 0, 12);
+            // maxNum=0 asks Android for all records still retained in its bounded exit ring buffer.
+            // This prevents a fixed 12-record window from advancing the cursor past older crashes.
+            List<ApplicationExitInfo> l = am.getHistoricalProcessExitReasons(null, 0, 0);
             if (l == null) return "";
             Context app = appCtx(ctx);
             long seen = readSeen(app);
@@ -299,7 +355,7 @@ public final class KingDiag {
                 if (shown >= 5) continue; // keep looking only to find the newest timestamp
                 if (ts <= seen) continue; // already reported by an earlier start
                 int r = i.getReason();
-                long ageMin = (now - ts) / 60000L;
+                long ageMin = Math.max(0L, (now - ts) / 60000L);
                 if (ageMin > 24 * 60) continue;
                 if (!interesting(r)) continue;
                 shown++;
