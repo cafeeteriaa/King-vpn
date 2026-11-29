@@ -94,6 +94,9 @@ not an Android daemon.
   symlinks/hardlinks/devices/FIFOs, streams file bytes, verifies final sizes,
   enforces per-entry/total/container/entry-count ceilings, and atomically
   renames the staging directory only after complete success.
+- Password-protected ZIP and 7z headers/entries can be unlocked after an
+  in-app password prompt; the passphrase is held in memory only and is never
+  saved to preferences, logs or provider requests.
 - The original archive is never modified. Failed extraction removes staging
   output. No archive bytes are sent to hosted providers.
 - RAR is currently inspect-only. The upstream RAR solid-folder decoder does
