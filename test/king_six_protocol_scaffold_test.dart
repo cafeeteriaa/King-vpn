@@ -37,7 +37,7 @@ void main() {
   test('Hysteria 2 and Shadowsocks accept only their own share URI schemes', () {
     expect(KingSixProtocolConfigValidator.validate(KingSixProtocol.hysteria2, 'hy2://secret@example.org:443'), isTrue);
     expect(KingSixProtocolConfigValidator.validate(KingSixProtocol.hysteria2, 'ss://secret@example.org:443'), isFalse);
-    expect(KingSixProtocolConfigValidator.validate(KingSixProtocol.shadowsocks, 'ss://secret@example.org:8388'), isTrue);
+    expect(KingSixProtocolConfigValidator.validate(KingSixProtocol.shadowsocks, 'ss://YWVzLTI1Ni1nY206c2VjcmV0@example.org:8388'), isTrue);
     expect(KingSixProtocolConfigValidator.validate(KingSixProtocol.shadowsocks, 'hy2://secret@example.org:443'), isFalse);
   });
   test('Hysteria2 links normalize into sing-box outbounds without losing SNI', () {
@@ -147,7 +147,7 @@ void main() {
     expect(KingSixProtocolConfigNormalizer.normalize(KingSixProtocol.wireGuard,
       base.replaceFirst('Address = 10.0.0.2/32', 'Address = 10.0.0.2/32\nPostUp = arbitrary-command')), isNull);
     expect(KingSixProtocolConfigNormalizer.normalize(KingSixProtocol.amneziaWg,
-      base.replaceFirst('Address = 10.0.0.2/32', 'Address = 10.0.0.2/32\nJc = 999')), isNull);
+      base.replaceFirst('Address = 10.0.0.2/32', 'Address = 10.0.0.2/32\nJc = 65536')), isNull);
     expect(KingSixProtocolConfigNormalizer.normalize(KingSixProtocol.amneziaWg,
       base.replaceFirst('Address = 10.0.0.2/32', 'Address = 10.0.0.2/32\nJc = 4\nJmin = 80\nJmax = 20')), isNull);
   });
@@ -276,7 +276,7 @@ Endpoint = vpn.example.org:51820
     expect(KingSixProtocolConfigNormalizer.normalize(KingSixProtocol.wireGuard,
       base.replaceFirst('Address = 10.0.0.2/32', 'Address = 10.0.0.2/32\nPostUp = arbitrary-command')), isNull);
     expect(KingSixProtocolConfigNormalizer.normalize(KingSixProtocol.amneziaWg,
-      base.replaceFirst('Address = 10.0.0.2/32', 'Address = 10.0.0.2/32\nJc = 999')), isNull);
+      base.replaceFirst('Address = 10.0.0.2/32', 'Address = 10.0.0.2/32\nJc = 65536')), isNull);
     expect(KingSixProtocolConfigNormalizer.normalize(KingSixProtocol.amneziaWg,
       base.replaceFirst('Address = 10.0.0.2/32', 'Address = 10.0.0.2/32\nJc = 4\nJmin = 80\nJmax = 20')), isNull);
   });
@@ -363,7 +363,7 @@ Endpoint = vpn.example.org:51820
   test('adapter requires actual tunnel traffic evidence after native start', () async {
     final driver = _FakeDriver(trafficResult: false);
     final adapter = KingSixProtocolRuntimeAdapter(protocol: KingSixProtocol.shadowsocks,
-      configuration: 'ss://secret@example.org:8388', driver: driver);
+      configuration: 'ss://YWVzLTI1Ni1nY206c2VjcmV0@example.org:8388', driver: driver);
     final result = await adapter.connect();
     expect(result.started, isTrue);
     expect(result.trafficVerified, isFalse);
@@ -386,7 +386,7 @@ Endpoint = vpn.example.org:51820
   test('a verified adapter cannot start a second native session', () async {
     final driver = _FakeDriver();
     final adapter = KingSixProtocolRuntimeAdapter(protocol: KingSixProtocol.shadowsocks,
-      configuration: 'ss://secret@example.org:8388', driver: driver);
+      configuration: 'ss://YWVzLTI1Ni1nY206c2VjcmV0@example.org:8388', driver: driver);
     expect((await adapter.connect()).trafficVerified, isTrue);
     final second = await adapter.connect();
     expect(second.detail, 'already_connected');
