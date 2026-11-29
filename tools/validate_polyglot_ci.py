@@ -25,6 +25,14 @@ SOURCE_SUFFIXES = {
 }
 
 
+EVIDENCE_FILES = {
+    "Python": ("source-guard.log",),
+    "Dart": ("build_app/test.log", "build_app/analyze.log"),
+    "Kotlin": ("build_app/build/app/outputs/flutter-apk/app-arm64-v8a-release.apk",),
+    "Java": ("build_app/build/app/outputs/flutter-apk/app-arm64-v8a-release.apk",),
+}
+
+
 def source_files() -> list[Path]:
     found = []
     for path in ROOT.rglob("*"):
@@ -43,27 +51,20 @@ def main() -> int:
     }
     present = {name: paths for name, paths in present.items() if paths}
     build = ROOT / "build_app"
-    evidence = {
-        "Python": [ROOT / "source-guard.log"],
-        "Dart": [build / "test.log", build / "analyze.log"],
-        "Kotlin": [build / "build" / "app" / "outputs" / "flutter-apk" / "app-arm64-v8a-release.apk"],
-        "Java": [build / "build" / "app" / "outputs" / "flutter-apk" / "app-arm64-v8a-release.apk"],
-        "C/C++": [build / "build" / "app" / "outputs" / "flutter-apk" / "app-arm64-v8a-release.apk"],
-    }
     results = []
     failures = []
     for language, paths in sorted(present.items()):
-        required = evidence.get(language)
+        required = EVIDENCE_FILES.get(language)
         if required is None:
             results.append({"language": language, "status": "BLOCKED", "reason": "Source exists but no language-specific CI validator is configured"})
             failures.append(language)
             continue
-        missing = [str(p.relative_to(ROOT)) for p in required if not p.is_file() or p.stat().st_size == 0]
+        required_paths = [ROOT / relative for relative in required]\n        missing = [str(p.relative_to(ROOT)) for p in required_paths if not p.is_file() or p.stat().st_size == 0]
         if missing:
             results.append({"language": language, "status": "FAIL", "reason": "Missing successful-step evidence: " + ", ".join(missing)})
             failures.append(language)
         else:
-            results.append({"language": language, "status": "EVIDENCE_PRESENT", "evidence": [str(p.relative_to(ROOT)) for p in required]})
+            results.append({"language": language, "status": "EVIDENCE_PRESENT", "evidence": list(required)})
 
     absent = sorted(set(SOURCE_SUFFIXES) - set(present))
     report = {
