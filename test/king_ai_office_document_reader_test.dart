@@ -58,7 +58,7 @@ void main() {
             '<sst><si><t>Customer</t></si><si><t>Amount</t></si></sst>',
         'xl/worksheets/sheet1.xml':
             '<worksheet><sheetData><row><c t="s"><v>0</v></c><c><v>42</v></c></row></sheetData></worksheet>',
-      }));
+      });
 
       final result = await KingAiOfficeDocumentReader.readFile(file);
 
@@ -78,7 +78,7 @@ void main() {
             '<p:sld xmlns:p="urn:p" xmlns:a="urn:a"><a:p><a:r><a:t>Slide one</a:t></a:r></a:p></p:sld>',
         'ppt/slides/slide2.xml':
             '<p:sld xmlns:p="urn:p" xmlns:a="urn:a"><a:p><a:r><a:t>Slide two</a:t></a:r></a:p></p:sld>',
-      }));
+      });
 
       final result = await KingAiOfficeDocumentReader.readFile(file);
 
