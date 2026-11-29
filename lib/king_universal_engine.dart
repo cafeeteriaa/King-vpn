@@ -276,7 +276,8 @@ class KingUniversalEngine {
     DateTime? now,
   }) {
     final samples = evidence.endpointSamples
-        .where((sample) => sample.attempted)
+        .where((sample) => sample.attempted &&
+            (sample.route == 'domestic' || sample.route == 'global'))
         .map((sample) => KingRouteEvidenceSample(
           route: sample.route == 'domestic'
               ? KingEvidenceRoute.domestic
