@@ -9,6 +9,27 @@ void main() {
       registry = KingCapabilityRegistry.withProjectBaseline();
     });
 
+    void makeIpv4RuntimeReady() {
+      registry
+        ..recordEvidence(
+          'ipv4_ipv6',
+          KingCapabilityEvidence(
+            kind: KingEvidenceKind.sourceAudit,
+            reference: 'audit://ipv4-ipv6/source',
+            observedAt: DateTime.utc(2026, 11, 29),
+          ),
+        )
+        ..recordEvidence(
+          'ipv4_ipv6',
+          KingCapabilityEvidence(
+            kind: KingEvidenceKind.integrationTest,
+            reference: 'test://ipv4-ipv6/integration',
+            observedAt: DateTime.utc(2026, 11, 29),
+          ),
+        )
+        ..promote('ipv4_ipv6', KingCapabilityState.runtimeReady);
+    }
+
     test('existing features are recorded as integrated, not verified', () {
       expect(registry['xray']?.state, KingCapabilityState.integrated);
       expect(registry['dns_doh']?.state, KingCapabilityState.integrated);
@@ -83,6 +104,7 @@ void main() {
     });
 
     test('runtime-ready promotion requires source and integration evidence', () {
+      makeIpv4RuntimeReady();
       registry.promote('mtu_intelligence', KingCapabilityState.integrated);
       expect(
         () => registry.promote(
@@ -206,6 +228,7 @@ void main() {
     });
 
     test('device verification requires real device, network, security and resource evidence', () {
+      makeIpv4RuntimeReady();
       registry.promote('mtu_intelligence', KingCapabilityState.integrated);
       for (final item in <KingCapabilityEvidence>[
         KingCapabilityEvidence(
