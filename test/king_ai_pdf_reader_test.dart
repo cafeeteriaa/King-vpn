@@ -35,7 +35,7 @@ void main() {
         '1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj',
         '2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj',
         '3 0 obj << /Type /Page /Contents 4 0 R >> endobj',
-        '4 0 obj << /Filter /FlateDecode /Length ${compressed.length} >> stream\\n${stream}\\nendstream endobj',
+        '4 0 obj << /Filter /FlateDecode /Length ${compressed.length} >> stream\n${stream}\nendstream endobj',
       ]);
       final result = KingAiPdfReader.readBytes(pdf);
       expect(result.text, contains('Compressed PDF text'));
@@ -133,7 +133,7 @@ void main() {
           '1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj',
           '2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj',
           '3 0 obj << /Type /Page /Contents 4 0 R >> endobj',
-          '4 0 obj << >> stream\\nBT (Vault integration) Tj ET\\nendstream endobj',
+          '4 0 obj << >> stream\nBT (Vault integration) Tj ET\nendstream endobj',
         ]);
         await file.writeAsBytes(bytes);
         final managed = KingAiManagedFile(
