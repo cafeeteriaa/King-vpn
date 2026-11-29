@@ -223,3 +223,15 @@ Implementation commit: pending below.
 - The implementation had moved independent tag cancellation into `_cancelScheduledAiWork()`, but the test still searched for the old inline catch/comment inside `setVpnCriticalActivity`.
 - Updated the test to assert that the gate calls the helper and that the helper independently attempts all tags and records per-tag failures.
 - No Dart analysis or APK build ran in that failed job.
+
+
+## KING AI adaptive device-resource stage — 2026-11-29
+
+- New development branch: feat/king-ai-adaptive-device-runtime-20261129, based on PR #42 head 886eb2c59f77bd5c4545c8df72efccf85965e084.
+- Added a platform-neutral device-resource policy with no RAM tiers and no maximum-RAM constant.
+- Android adapter reads physical/available RAM, internal storage total/free, OS low-memory state, thermal status, processor count and supported ABIs.
+- Model download is rejected unless the model fits after a dynamic storage reserve; model load is rechecked against current available memory and thermal state.
+- Existing model-manifest minimums remain intact; no unsupported 4 GB device is falsely declared able to load the existing 1.5B model.
+- Added Dart unit tests for dynamic resource decisions, including RAM values above 128 GiB. Tests have not yet been run.
+- iOS/Windows/macOS/Linux adapters, alternative model manifests and device-lab measurements remain pending.
+- No production APK, real-device validation, PR merge or release is claimed.

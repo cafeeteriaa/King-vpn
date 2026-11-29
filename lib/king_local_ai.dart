@@ -12,6 +12,7 @@ import 'king_ai_research_policy.dart';
 import 'king_ai_ci_policy.dart';
 import 'king_ai_owner_auth.dart';
 import 'king_command_safety.dart';
+import 'king_ai_device_resources.dart';
 
 /// On-device coding model and a guarded GitHub pull-request writer.
 ///
@@ -190,6 +191,10 @@ empty changes list and explain what is missing.
 
       final support = await LocalInferenceFlutter.checkDeviceSupport();
       if (!support.isSupported) return false;
+      await KingAiDeviceResources.ensureModelLoadAllowed(
+        minimumAvailableMemoryBytes: 1800 * 1024 * 1024,
+        allowUnavailableSnapshot: true,
+      );
       final engine = LlamadartEngine(logLevel: EngineLogLevel.error);
       try {
         final options = await LocalInferenceFlutter.platformLoadOptions();
@@ -231,6 +236,7 @@ empty changes list and explain what is missing.
   /// Downloads the exact pinned model and verifies GGUF magic, byte size and
   /// SHA-256 through local_inference before it can be loaded.
   Future<String> downloadModel({void Function(double progress)? onProgress}) async {
+    await KingAiDeviceResources.ensureModelDownloadAllowed(modelSizeBytes);
     final manager = await _modelManager();
     if (!_modelsInitialized) {
       await manager.init();
@@ -253,6 +259,9 @@ empty changes list and explain what is missing.
         throw UnsupportedError('این دستگاه برای اجرای مدل محلی پشتیبانی نمی‌شود: ${support.problem}');
       }
       final path = await downloadModel(onProgress: onProgress);
+      await KingAiDeviceResources.ensureModelLoadAllowed(
+        minimumAvailableMemoryBytes: 1800 * 1024 * 1024,
+      );
       final engine = LlamadartEngine(logLevel: EngineLogLevel.error);
       try {
         final loadOptions = await LocalInferenceFlutter.platformLoadOptions();
