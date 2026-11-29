@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 /// Safe, bounded text inspection for source, configuration and structured
 /// documents. This class never evaluates code, scripts, macros, HTML or XML.
