@@ -568,6 +568,20 @@ void main() {
         processors: 8, memoryClassMb: 512, metered: true,
         userAllowedMeteredScan: true,
       ), 3);
+      expect(KingUniversalEngine.resourceBudget(
+        processors: 8, memoryClassMb: 512, metered: true,
+        userAllowedMeteredScan: true,
+      ).allowBackgroundScan, isTrue);
+      expect(KingUniversalEngine.resourceBudget(
+        processors: 8, memoryClassMb: 512, metered: true,
+        userAllowedMeteredScan: true, thermalRestricted: true,
+      ).allowBackgroundScan, isFalse,
+          reason: 'metered consent must never override thermal safety');
+      expect(KingUniversalEngine.resourceBudget(
+        processors: 8, memoryClassMb: 512, metered: true,
+        userAllowedMeteredScan: true, batteryPercent: 5,
+      ).allowBackgroundScan, isFalse,
+          reason: 'metered consent must never override low-battery safety');
     });
 
     test('device resource telemetry is validated and normalized before policy use', () {

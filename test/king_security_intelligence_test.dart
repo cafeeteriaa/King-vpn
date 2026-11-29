@@ -298,6 +298,25 @@ secret-material
       metered: true,
     );
     expect(metered.allowBackgroundScan, isFalse);
+    final meteredOptIn = KingResourceBudget.calculate(
+      processors: 8,
+      memoryClassMb: 512,
+      batteryPercent: 80,
+      thermalRestricted: false,
+      metered: true,
+      userAllowedMeteredScan: true,
+    );
+    expect(meteredOptIn.allowBackgroundScan, isTrue);
+    expect(meteredOptIn.maxWorkers, 3);
+    final meteredThermal = KingResourceBudget.calculate(
+      processors: 8,
+      memoryClassMb: 512,
+      batteryPercent: 80,
+      thermalRestricted: true,
+      metered: true,
+      userAllowedMeteredScan: true,
+    );
+    expect(meteredThermal.allowBackgroundScan, isFalse);
     final normal = KingResourceBudget.calculate(
       processors: 8,
       memoryClassMb: 512,

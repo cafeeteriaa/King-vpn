@@ -3974,6 +3974,7 @@ int natAdaptiveWorkers() {
       batteryPercent: _kingBatteryPercent,
       thermalRestricted: _kingThermalRestricted,
       metered: _kingNetworkMetered,
+      userAllowedMeteredScan: allowMeteredBackgroundScan,
     );
   } catch (_) {
     return KingUniversalEngine.workerBudget(
