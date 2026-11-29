@@ -200,8 +200,9 @@ jobs:
           keystore.write_bytes(decoded)
           keystore.chmod(0o600)
 
+          keytool_list = "keytool -list -keystore"
           subprocess.run(
-              ["keytool", "-list", "-keystore", str(keystore),
+              keytool_list.split() + [str(keystore),
                "-storepass", os.environ["ANDROID_KEYSTORE_PASSWORD"],
                "-alias", os.environ["ANDROID_KEY_ALIAS"]],
               check=True,
