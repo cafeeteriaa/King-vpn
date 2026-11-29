@@ -733,6 +733,7 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
     /** Request-scoped variant used by explicit starts; stale requests cannot keep failing over. */
     private boolean isRequestCurrentLocked(int attempt, long requestGeneration) {
         return !stopping && !userStopped
+                && (instance == null || instance == this)
                 && attempt == activeAttemptId
                 && requestGeneration == activeRequestGeneration;
     }
@@ -1472,7 +1473,8 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
         final int stopGeneration;
         synchronized (lifecycleLock) {
             stopGeneration = requestedStopGeneration;
-            if (attemptSeq.get() != stopGeneration || !stopping || !userStopped) {
+            if ((instance != null && instance != this)
+                    || attemptSeq.get() != stopGeneration || !stopping || !userStopped) {
                 Log.i(TAG, "obsolete stop cleanup skipped before touching the core");
                 return;
             }
@@ -1521,7 +1523,8 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
         boolean finalized = false;
         synchronized (lock) {
             synchronized (lifecycleLock) {
-                if (attemptSeq.get() != stopGeneration
+                if ((instance != null && instance != this)
+                        || attemptSeq.get() != stopGeneration
                         || requestedStopGeneration != stopGeneration
                         || !stopping || !userStopped) {
                     Log.i(TAG, "stop finalization superseded by a newer lifecycle request");
@@ -1566,7 +1569,8 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
 
             if (!locked) {
                 synchronized (lifecycleLock) {
-                    if (attemptSeq.get() == stopGeneration
+                    if ((instance == null || instance == this)
+                            && attemptSeq.get() == stopGeneration
                             && requestedStopGeneration == stopGeneration && userStopped) {
                         persistUserStopMarker(true);
                         clearStateDurably();
@@ -1580,7 +1584,8 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
             boolean running;
             try {
                 synchronized (lifecycleLock) {
-                    if (attemptSeq.get() != stopGeneration
+                    if ((instance != null && instance != this)
+                            || attemptSeq.get() != stopGeneration
                             || requestedStopGeneration != stopGeneration || !userStopped) return;
                 }
                 try {
@@ -1594,7 +1599,8 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
 
                 if (running) {
                     synchronized (lifecycleLock) {
-                        if (attemptSeq.get() != stopGeneration
+                        if ((instance != null && instance != this)
+                                || attemptSeq.get() != stopGeneration
                                 || requestedStopGeneration != stopGeneration || !userStopped) return;
                         persistUserStopMarker(true);
                         clearStateDurably();
