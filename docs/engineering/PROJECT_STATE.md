@@ -258,7 +258,7 @@ Implementation commit: pending below.
 ## KING AI archive engine — 2026-11-29
 
 - Added the exact dependency `koni_archive:0.9.0` to the generated Android Flutter dependency set. The upstream package is pure Dart, MIT-licensed, supports ZIP/7z/TAR/GZIP/RAR and related formats, and documents streaming reads plus read-side entry/count/container limits.
-- Replaced the ZIP-only archive path with a format-agnostic streaming engine. ZIP, 7z, TAR, GZIP, XZ, BZIP2 and Zstandard can be inspected and extracted locally.
+- Replaced the ZIP-only archive path with a format-agnostic streaming engine. ZIP, 7z, TAR and GZIP can be inspected and extracted locally.
 - Extraction now stages output and commits by directory rename only after success. It rejects archive-root escapes and duplicate paths, skips symlink/hardlink/device/FIFO entries, enforces per-entry, total-output, entry-count and container-decode limits, and verifies actual bytes against declared sizes.
 - Original archive bytes remain untouched. Failed extraction removes staging output. No cloud upload is part of archive inspection or extraction.
 - RAR remains inspect-only: upstream RAR solid-folder decode currently lacks the caller-controlled aggregate decode cap used for 7z. RAR extraction is intentionally not exposed until this is addressed; this is a security hold, not a claim that RAR is unsupported in principle.
