@@ -334,8 +334,7 @@ class KingAiFileDelivery {
     final name = sanitizeFileName(fileName);
     final directory = await _exportDirectory();
     final file = File(directory.path + Platform.pathSeparator + name);
-    final byteLength = content.length;
-    if (byteLength == 0 || byteLength > maxFileBytes) {
+    if (content.isEmpty || content.length > maxFileBytes ~/ 4) {
       throw FileSystemException('Generated text is empty or exceeds the file size limit');
     }
     await file.writeAsString(content, flush: true);
