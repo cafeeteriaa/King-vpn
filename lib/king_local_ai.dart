@@ -87,7 +87,7 @@ return an empty changes list and explain what is missing.
 
   static const String _ownerPlannerSystemPrompt = '''
 You are the engineering planner for KING VPN. Convert one owner-approved feature request into a dependency-ordered implementation plan for a single cohesive pull request.
-Return only JSON: {"summary":"...","stages":[{"id":"lowercase-id","task":"complete stage task"}]}.
+Return only JSON: {"summary":"...","stages":[{"id":"lowercase-id","task":"complete stage task","newFiles":["path/to/new_file.ext"]}]}; omit "newFiles" when a stage creates no file.
 Use 1 to 6 stages. Each stage task must be concrete, self-contained, and 20 to 1200 characters. Order architecture/contracts before implementation, integration after implementation, and tests/compatibility review after the relevant changes. Group related files and behavior together; do not split one coherent feature into tiny unrelated edits. The full plan will be implemented through several bounded model passes and combined into ONE atomic draft PR.
 Each stage may declare up to three new repository paths in an optional "newFiles" array;
 create only paths that are absent from the pinned base tree and pass the repository
