@@ -1,0 +1,74 @@
+import 'package:flutter/material.dart';
+import 'king_ai_file_vault.dart';
+
+class KingAiFileCenterPage extends StatefulWidget {
+  const KingAiFileCenterPage({super.key});
+  @override
+  State<KingAiFileCenterPage> createState()=>_KingAiFileCenterPageState();
+}
+class _KingAiFileCenterPageState extends State<KingAiFileCenterPage> {
+  List<KingAiManagedFile> files=const [];
+  bool busy=false;
+  String status='انتخاب فایل بدون محدودیت پسوند؛ فایل اصلی در فضای خصوصی برنامه حفظ می‌شود.';
+  @override
+  void initState(){super.initState();refresh();}
+  Future<void> refresh() async {final f=await KingAiFileVault.instance.listFiles();if(mounted)setState(()=>files=f);}
+  Future<void> pick() async {
+    if(busy)return;setState(()=>busy=true);
+    try {final added=await KingAiFileVault.instance.pickAndImport();await refresh();if(mounted)setState(()=>status=added.isEmpty?'انتخاب لغو شد.':added.length.toString()+' فایل دریافت شد.');}
+    catch(e){if(mounted)setState(()=>status='دریافت فایل کامل نشد: '+e.toString());}
+    finally{if(mounted)setState(()=>busy=false);}
+  }
+  Future<void> read(KingAiManagedFile f) async {
+    try {final s=await KingAiFileVault.instance.readTextFile(f);if(!mounted)return;await showDialog<void>(context:context,builder:(c)=>AlertDialog(title:Text(f.name),content:SizedBox(width:double.maxFinite,child:SingleChildScrollView(child:SelectableText(s))),actions:[TextButton(onPressed:()=>Navigator.pop(c),child:const Text('بستن'))]));}
+    catch(e){if(mounted)setState(()=>status='این قالب به reader تخصصی یا API فایل نیاز دارد: '+e.toString());}
+  }
+  Future<void> archive(KingAiManagedFile f) async {
+    setState(()=>busy=true);
+    try {
+      final r=await KingAiFileVault.instance.inspectArchive(f);
+      if(!mounted)return;
+      if(r.kind=='ZIP' && r.localExtractionSupported) {
+        final yes=await showDialog<bool>(context:context,builder:(c)=>AlertDialog(title:const Text('استخراج ZIP'),content:Text('تعداد ورودی‌ها: '+r.entries.toString()+'\\nفایل اصلی حفظ می‌شود.'),actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('لغو')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('استخراج'))]));
+        if(yes==true){final d=await KingAiFileVault.instance.extractZip(f);if(mounted)setState(()=>status='استخراج انجام شد: '+d.path);}
+      } else {setState(()=>status=r.kind+': '+r.note);}
+      await refresh();
+    } catch(e){if(mounted)setState(()=>status='بررسی آرشیو متوقف شد: '+e.toString());}
+    finally{if(mounted)setState(()=>busy=false);}
+  }
+  Future<void> export(KingAiManagedFile f) async {try{final r=await KingAiFileVault.instance.exportFile(f);if(mounted)setState(()=>status='وضعیت تحویل فایل: '+r.status.name);}catch(e){if(mounted)setState(()=>status='تحویل فایل ناموفق: '+e.toString());}}
+  Future<void> remove(KingAiManagedFile f) async {
+    final yes=await showDialog<bool>(context:context,builder:(c)=>AlertDialog(title:const Text('حذف فایل؟'),content:Text('فقط نسخه داخلی '+f.name+' حذف شود؟'),actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('لغو')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('حذف'))]));
+    if(yes==true){await KingAiFileVault.instance.deleteFile(f);await refresh();}
+  }
+  String size(int n){if(n<1024)return n.toString()+' B';if(n<1048576)return (n/1024).toStringAsFixed(1)+' KB';if(n<1073741824)return (n/1048576).toStringAsFixed(1)+' MB';return (n/1073741824).toStringAsFixed(2)+' GB';}
+  IconData icon(KingAiFileKind k)=>switch(k){KingAiFileKind.image=>Icons.image_outlined,KingAiFileKind.audio=>Icons.audio_file_outlined,KingAiFileKind.video=>Icons.video_file_outlined,KingAiFileKind.document=>Icons.description_outlined,KingAiFileKind.archive=>Icons.folder_zip_outlined,KingAiFileKind.code=>Icons.code,KingAiFileKind.text=>Icons.text_snippet_outlined,KingAiFileKind.binary=>Icons.insert_drive_file_outlined};
+  @override
+  Widget build(BuildContext context)=>Directionality(textDirection:TextDirection.rtl,child:Scaffold(
+    appBar:AppBar(title:const Text('مرکز فایل KING AI')),
+    floatingActionButton:FloatingActionButton.extended(onPressed:busy?null:pick,icon:const Icon(Icons.attach_file),label:const Text('افزودن هر نوع فایل')),
+    body:ListView(padding:const EdgeInsets.fromLTRB(12,12,12,88),children:[
+      Card(child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+        const Text('دریافت و تحویل همه قالب‌ها',style:TextStyle(fontWeight:FontWeight.bold)),
+        const SizedBox(height:6),
+        const Text('ZIP، RAR، 7Z، PDF، اسناد Office، عکس، صدا، موسیقی، ویدئو، GIF، فایل پروژه و قالب‌های ناشناخته بدون فیلتر پسوند دریافت و نگهداری می‌شوند.'),
+        const SizedBox(height:6),
+        Text('خواندن محتوا وابسته به reader یا API سازگار است. ZIP در این نسخه استخراج محلی دارد؛ RAR و 7Z حفظ می‌شوند و به decoder/API مناسب نیاز دارند.',style:Theme.of(context).textTheme.bodySmall),
+      ]))),
+      Card(child:Padding(padding:const EdgeInsets.all(12),child:SelectableText(status))),
+      Text('فایل‌های نگهداری‌شده ('+files.length.toString()+')',style:const TextStyle(fontWeight:FontWeight.bold)),
+      if(files.isEmpty) const Card(child:Padding(padding:EdgeInsets.all(20),child:Text('هنوز فایلی وارد نشده است.'))),
+      for(final f in files) Card(child:Padding(padding:const EdgeInsets.all(10),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+        Row(children:[Icon(icon(f.kind)),const SizedBox(width:8),Expanded(child:Text(f.name,maxLines:2,overflow:TextOverflow.ellipsis,style:const TextStyle(fontWeight:FontWeight.bold)))]),
+        Text(size(f.sizeBytes)+' · '+f.mimeType),
+        Text('SHA-256: '+f.sha256,maxLines:1,overflow:TextOverflow.ellipsis,style:Theme.of(context).textTheme.bodySmall),
+        Wrap(spacing:4,children:[
+          if(f.kind==KingAiFileKind.text||f.kind==KingAiFileKind.code) TextButton.icon(onPressed:()=>read(f),icon:const Icon(Icons.visibility_outlined),label:const Text('خواندن')),
+          if(f.kind==KingAiFileKind.archive) TextButton.icon(onPressed:busy?null:()=>archive(f),icon:const Icon(Icons.folder_open),label:const Text('بررسی / استخراج')),
+          TextButton.icon(onPressed:()=>export(f),icon:const Icon(Icons.download),label:const Text('دریافت / اشتراک')),
+          TextButton.icon(onPressed:()=>remove(f),icon:const Icon(Icons.delete_outline),label:const Text('حذف')),
+        ]),
+      ]))),
+    ]),
+  ));
+}
