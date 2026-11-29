@@ -567,6 +567,21 @@ mod tests {
     }
 
     #[test]
+    fn selects_pptx_slides_in_numeric_order_and_ignores_unmatched_parts() {
+        let temp = package(".pptx", &[
+            ("ppt/presentation.xml", "<p:presentation xmlns:p='urn:p'><p:sldIdLst/></p:presentation>"),
+            ("ppt/slides/slide10.xml", "<slide><p>Slide ten</p></slide>"),
+            ("ppt/slides/slide2.xml", "<slide><p>Slide two</p></slide>"),
+            ("ppt/slides/slideA.xml", "<slide><p>Should not be selected</p></slide>"),
+        ]);
+        let result = read_document(temp.path(), limits()).unwrap();
+        assert_eq!(result.format, "PPTX");
+        assert_eq!(result.sections[0].path, "ppt/slides/slide2.xml");
+        assert_eq!(result.sections[1].path, "ppt/slides/slide10.xml");
+        assert!(!result.sections.iter().any(|s| s.text.contains("Should not be selected")));
+    }
+
+    #[test]
     fn follows_epub_spine_order_and_ignores_navigation_page() {
         let temp = package(".epub", &[
             ("META-INF/container.xml", "<container xmlns='urn:container'><rootfiles><rootfile full-path='OEBPS/content.opf'/></rootfiles></container>"),
