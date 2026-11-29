@@ -5,6 +5,8 @@ import 'package:cryptography/cryptography.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 
+import 'king_ai_free_policy.dart';
+
 /// Device-local owner gate for user-requested code/feature changes.
 ///
 /// The password is never persisted. Only a random salt and an Argon2id verifier
@@ -176,8 +178,11 @@ class KingAiOwnerAuth {
     if (token == null || token.isEmpty) {
       throw StateError('ابتدا کلید GitHub حساب مالک مخزن را ذخیره و تأیید کن.');
     }
+    final identityUri = Uri.https('api.github.com', '/user');
+    requireKingAiFreeRequest(
+      identityUri, KingAiFreeNetworkPurpose.repositoryApi);
     final response = await http.get(
-      Uri.https('api.github.com', '/user'),
+      identityUri,
       headers: {
         'Accept': 'application/vnd.github+json',
         'Authorization': 'Bearer $token',
