@@ -281,13 +281,15 @@ class KingAiPdfReader {
         case 'FlateDecode':
         case 'Fl':
           try {
-            data = Uint8List.fromList(
-              const ZLibDecoder(raw: true).convert(data),
-            );
-          } on FormatException {
+            data = _inflate(data, raw: true, maxBytes: maxDecodedBytes);
+          } on StateError {
+            rethrow;
+          } catch (_) {
             try {
-              data = Uint8List.fromList(zlib.decode(data));
-            } on FormatException {
+              data = _inflate(data, raw: false, maxBytes: maxDecodedBytes);
+            } on StateError {
+              rethrow;
+            } catch (_) {
               return null;
             }
           }
@@ -312,6 +314,18 @@ class KingAiPdfReader {
       }
     }
     return data;
+  }
+
+  static Uint8List _inflate(
+    List<int> input, {
+    required bool raw,
+    required int maxBytes,
+  }) {
+    final collector = _PdfLimitedBytesSink(maxBytes);
+    final decoder = ZLibDecoder(raw: raw).startChunkedConversion(collector);
+    decoder.add(input);
+    decoder.close();
+    return collector.takeBytes();
   }
 
   static Uint8List _decodeAsciiHex(List<int> input) {
@@ -715,4 +729,29 @@ class _PdfObject {
   const _PdfObject(this.number, this.body);
   final int number;
   final String body;
+}
+
+class _PdfLimitedBytesSink implements Sink<List<int>> {
+  _PdfLimitedBytesSink(this.maxBytes);
+  final int maxBytes;
+  final BytesBuilder _builder = BytesBuilder(copy: false);
+  int _length = 0;
+  bool _closed = false;
+
+  @override
+  void add(List<int> chunk) {
+    if (_closed) throw StateError('PDF decoder output sink is closed.');
+    _length += chunk.length;
+    if (_length > maxBytes) {
+      throw StateError('Inflated PDF stream exceeds its safety budget.');
+    }
+    _builder.add(chunk);
+  }
+
+  @override
+  void close() {
+    _closed = true;
+  }
+
+  Uint8List takeBytes() => _builder.takeBytes();
 }
