@@ -31,6 +31,23 @@ Future<File> _writeZip(
   return output;
 }
 
+Future<File> _write7z(Directory root, String name) async {
+  final sink = BytesBuilderSink();
+  final writer = Archive.create(
+    sink,
+    format: const SevenZWriteFormat(),
+  );
+  await writer.addBytes(
+    ArchiveEntrySpec(path: 'folder/inside.txt'),
+    Uint8List.fromList('7Z streaming'.codeUnits),
+  );
+  await writer.close();
+  await sink.close();
+  final output = File('${root.path}/$name');
+  await output.writeAsBytes(sink.takeBytes(), flush: true);
+  return output;
+}
+
 void main() {
   group('KING AI bounded archive engine', () {
     late Directory temp;
@@ -63,6 +80,23 @@ void main() {
       expect(
         await File('${extracted.path}/folder/hello.txt').readAsString(),
         'KING AI',
+      );
+      expect(await source.exists(), isTrue);
+    });
+
+    test('inspects and extracts a 7z archive through the same engine', () async {
+      final source = await _write7z(temp, 'sample.7z');
+      final report = await KingAiFileVault.inspectArchivePath(source.path);
+      expect(report.kind, '7Z');
+      expect(report.localExtractionSupported, isTrue);
+      final extracted = await KingAiFileVault.extractArchivePath(
+        source.path,
+        temp,
+        outputName: 'unpacked-7z',
+      );
+      expect(
+        await File('${extracted.path}/folder/inside.txt').readAsString(),
+        '7Z streaming',
       );
       expect(await source.exists(), isTrue);
     });
