@@ -98,6 +98,21 @@ class MainActivity : FlutterActivity() {
                                 call.argument<String>("backups") ?: "")
                             i.putExtra(KingVpnService.EXTRA_NATIONAL,
                                 call.argument<Boolean>("national") ?: false)
+                            // Flutter's current per-app profile is an explicit package list.
+                            // Filter untrusted codec values before placing them in the service Intent.
+                            val blockedApps = (call.argument<List<*>>("blockedApps") ?: emptyList<Any>())
+                                .filterIsInstance<String>()
+                                .map { it.trim() }
+                                .filter { it.isNotEmpty() }
+                                .distinct()
+                            if (blockedApps.size > 1000) {
+                                result.error("APP_ROUTING_LIMIT", "Too many selected applications", null)
+                                return@setMethodCallHandler
+                            }
+                            i.putStringArrayListExtra(
+                                KingVpnService.EXTRA_BYPASS_APPS,
+                                ArrayList(blockedApps)
+                            )
                             i.putExtra(KingVpnService.EXTRA_ATTEMPT,
                                 call.argument<Int>("attempt") ?: 0)
                             ContextCompat.startForegroundService(this, i)
