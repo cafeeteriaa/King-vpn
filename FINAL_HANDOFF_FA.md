@@ -6,7 +6,7 @@
 
 - مخزن: `cafeeteriaa/King-vpn`
 - شاخه توسعه فعال: `feat/king-universal-engine-runtime-v3-20261128`
-- آخرین commit ثبت‌شده در زمان این گزارش: `dc523196439e7b858dcf5940ba8ef95234720432`
+- آخرین SHA مبنای snapshot پیش از همین بازنویسی سند: `821073005b9eed9cc62c2cbcd4fa3f79a9ddab8a`؛ commit همین بازنویسی سند، HEAD بعدی خواهد شد.
 - PR فعال: [#94](https://github.com/cafeeteriaa/King-vpn/pull/94)، باز، Draft و ادغام‌نشده
 - شاخه پایه PR: `feat/king-15-engines-hyperconnect-20261128`
 - شاخه `main`: `9b36ae7dd9ac0379a3b3b84091752f9322bb649d`؛ در این مرحله تغییر نکرده است.
@@ -90,12 +90,25 @@ Commit: `2635a1f50602d8d9fcd56bc6a085413062db24d3`
 |---|---|---|---|
 | [#5656](https://github.com/cafeeteriaa/King-vpn/actions/runs/46294812507) | `eb12faab315ac4d491920272bc293fa2415cc011` | push | **FAILED** در arm64 APK build |
 | [#5657](https://github.com/cafeeteriaa/King-vpn/actions/runs/46294819314) | `eb12faab315ac4d491920272bc293fa2415cc011` | PR #94 | در حال اجرا؛ تست‌های متمرکز و unit tests موفق؛ soak چهارمیلیونی در حال اجرا |
-| [#5658](https://github.com/cafeeteriaa/King-vpn/actions/runs/46295110401) | `2635a1f50602d8d9fcd56bc6a085413062db24d3` | push | در حال اجرا؛ unit tests و analyze کل `lib test` موفق؛ APK build در حال اجرا |
+| [#5658](https://github.com/cafeeteriaa/King-vpn/actions/runs/46295110401) | `2635a1f50602d8d9fcd56bc6a085413062db24d3` | push | **SUCCESS**؛ تست‌ها، analyze، arm64 APK و بارگذاری هر سه artifact موفق |
 | [#5659](https://github.com/cafeeteriaa/King-vpn/actions/runs/46295116641) | `2635a1f50602d8d9fcd56bc6a085413062db24d3` | PR #94 | در حال اجرا؛ source guard و unit tests موفق؛ soak چهارمیلیونی در حال اجرا |
-| [#5660](https://github.com/cafeeteriaa/King-vpn/actions/runs/46295300000) | `dc523196439e7b858dcf5940ba8ef95234720432` | push | در حال اجرا در آخرین بررسی |
-| [#5661](https://github.com/cafeeteriaa/King-vpn/actions/runs/46295300001) | `dc523196439e7b858dcf5940ba8ef95234720432` | PR #94 | در حال اجرا در آخرین بررسی |
+| [#5660](https://github.com/cafeeteriaa/King-vpn/actions/runs/46295589730) | `dc523196439e7b858dcf5940ba8ef95234720432` | push | در حال اجرا در آخرین بررسی |
+| [#5661](https://github.com/cafeeteriaa/King-vpn/actions/runs/46295595565) | `dc523196439e7b858dcf5940ba8ef95234720432` | PR #94 | در حال اجرا در آخرین بررسی |
+| [#5662](https://github.com/cafeeteriaa/King-vpn/actions/runs/46295743490) | `821073005b9eed9cc62c2cbcd4fa3f79a9ddab8a` | push | در حال اجرا در آخرین بررسی |
+| [#5663](https://github.com/cafeeteriaa/King-vpn/actions/runs/46295748765) | `821073005b9eed9cc62c2cbcd4fa3f79a9ddab8a` | PR #94 | در حال اجرا در آخرین بررسی |
 
 > شناسه‌های #5660 و #5661 فقط شماره run هستند؛ لینک‌های دقیق آن‌ها باید از فهرست Actions تأیید شوند و در این سند نباید URL حدسی تلقی شوند.
+
+### موفقیت build و بررسی Artifact در run #5658
+
+- Run [#5658](https://github.com/cafeeteriaa/King-vpn/actions/runs/46295110401) روی commit دقیق `2635a1f50602d8d9fcd56bc6a085413062db24d3` با نتیجهٔ **SUCCESS** پایان یافت.
+- Source guard، تست اسکنر ملی، تست journal اسکنر، تست endpointهای IPv4/IPv6، full Flutter unit tests، analyze کل `lib` و `test`، ساخت APK arm64 و بارگذاری artifactها موفق شدند.
+- Soak چهارمیلیونی در این run از نوع push اجرا نشد؛ نتیجهٔ آن فقط از run PR جداگانه قابل اعلام است.
+- APK: **123,361,542 بایت (117.65 MiB)**؛ SHA-256 محاسبه‌شده از فایل دانلودشده: `ba90579c0c7c5666fcae12659c04ca687e27cde51be8a49c7809ace4b97beec0`.
+- Artifactها از GitHub دانلود شدند: APK artifact ID `15323463877`، source artifact ID `15324400756`، symbols artifact ID `15324430533`. هر سه ZIP از نظر ساختار فشرده سالم بودند.
+- APK از ZIP خارج شد و نوع فایل Android APK تأیید شد. ZIP سورس شامل یک ZIP داخلی بود؛ ZIP داخلی نیز بدون خطا استخراج/بررسی شد و hash چند فایل کلیدی آن با Git blobهای همان commit تطبیق داشت.
+- این Artifactها دقیقاً متعلق به commit `2635a1f...` هستند؛ نه به HEAD جدیدتر `8210730...`. سورس و APK آن run را نباید به‌عنوان خروجی commitهای بعدی معرفی کرد.
+- امضای workflow عادی CI، امضای debug key است؛ این خروجی production-signed نیست.
 
 ### تحلیل شکست run #5656
 
