@@ -5,7 +5,7 @@
 - Active branch: feat/king-ai-polyglot-file-authoring-20261129
 - Parent branch: fix/personal-prep-cancellation-20261127
 - Revision: 72
-- Parent pull request: PR #72; revision 72 stacked Draft PR: pending; consolidated integration PR #66.
+- Parent pull request: PR #72; revision 72 stacked Draft PR: PR #99; consolidated integration PR #66.
 - Default branch is untouched.
 
 ## Revision 61 changes
@@ -180,6 +180,6 @@
 - A path already present in the base tree is rejected; only a proven-absent path is passed as an explicit empty-source placeholder.
 - New files can now be generated in the same multi-stage, single atomic draft PR as updates to existing files. Per-stage source/context and aggregate budgets remain unchanged.
 - Added tests for safe Rust source creation, unsafe path rejection and explicit new-file placeholders; source guards cover the base-tree check and stage wiring.
-- Current branch: `feat/king-ai-polyglot-file-authoring-20261129`, based on PR #72 head. Exact-head CI must run before this revision is marked tested.
+- Current branch: `feat/king-ai-polyglot-file-authoring-20261129`, based on PR #72 head. Draft PR #99. Exact-head CI run #5406 is in progress; the earlier run #5404 failed at a source-guard assertion and was corrected.
 - This does not mean every language is appropriate for Android runtime code: language/toolchain selection remains based on the actual component, platform, ABI, security and measured performance requirements.
 - No automatic merge, release or APK distribution is enabled.
