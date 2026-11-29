@@ -11,12 +11,16 @@ Future<File> _writeZip(
   String name,
   List<MapEntry<String, List<int>>> files, {
   bool allowUnsafePaths = false,
+  String? password,
 }) async {
   final sink = BytesBuilderSink();
   final writer = Archive.create(
     sink,
     format: const ZipWriteFormat(),
-    options: ArchiveWriteOptions(allowUnsafePaths: allowUnsafePaths),
+    options: ArchiveWriteOptions(
+      allowUnsafePaths: allowUnsafePaths,
+      password: password,
+    ),
   );
   for (final file in files) {
     await writer.addBytes(
@@ -97,6 +101,39 @@ void main() {
       expect(
         await File('${extracted.path}/folder/inside.txt').readAsString(),
         '7Z streaming',
+      );
+      expect(await source.exists(), isTrue);
+    });
+
+    test('prompts for and extracts password-protected ZIP archives', () async {
+      final source = await _writeZip(
+        temp,
+        'encrypted.zip',
+        [MapEntry('secret.txt', 'private'.codeUnits)],
+        password: 'king-secret',
+      );
+
+      final locked = await KingAiFileVault.inspectArchivePath(source.path);
+      expect(locked.passwordRequired, isTrue);
+      expect(locked.localExtractionSupported, isFalse);
+
+      const limits = KingAiArchiveLimits(password: 'king-secret');
+      final unlocked = await KingAiFileVault.inspectArchivePath(
+        source.path,
+        limits: limits,
+      );
+      expect(unlocked.passwordRequired, isFalse);
+      expect(unlocked.localExtractionSupported, isTrue);
+
+      final extracted = await KingAiFileVault.extractArchivePath(
+        source.path,
+        temp,
+        outputName: 'encrypted-out',
+        limits: limits,
+      );
+      expect(
+        await File('${extracted.path}/secret.txt').readAsString(),
+        'private',
       );
       expect(await source.exists(), isTrue);
     });
