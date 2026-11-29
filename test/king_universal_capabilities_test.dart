@@ -62,7 +62,7 @@ void main() {
       'config_intelligence', 'network_identity', 'dpi_traffic_transformation',
       'capability_orchestrator', 'multi_capability_connector',
       'ai_repair_optimization', 'resource_health_manager',
-      'adaptive_performance', 'zero_leak_security',
+      'adaptive_performance', 'global_speed_scanner', 'zero_leak_security',
     ]));
     expect(KingUniversalEngine.hyperConnectKind, 'shared_capability');
     expect(KingUniversalEngine.snapshot()['engineCount'], 1);
@@ -353,6 +353,70 @@ void main() {
         ..ping = 20
         ..checkedAt = now;
       expect(KingAdaptivePerformanceCapability.hasFreshEvidence(unknown, now: now), isFalse);
+    });
+  });
+
+  group('KING Global Speed Scanner capability', () {
+    Server globalServer(String key, double? speed, int ping, DateTime now) {
+      final server = Server('vless://$key', key, '$key.example', 443)
+        ..ping = ping
+        ..checkedAt = now;
+      if (speed != null) {
+        server
+          ..speed = speed
+          ..speedAt = now
+          ..remember(speed)
+          ..remember(speed);
+      }
+      return server;
+    }
+
+    setUp(() => KingAdaptivePerformanceCapability.clearNetworkEvidence());
+    tearDown(() => KingAdaptivePerformanceCapability.clearNetworkEvidence());
+
+    test('balances low RTT with measured throughput rather than speed-only ranking', () {
+      final now = DateTime.now();
+      final lowLatency = globalServer('low-latency', 2.0, 24, now);
+      final highThroughput = globalServer('high-throughput', 5.0, 105, now);
+      expect(
+        KingGlobalSpeedScannerCapability.score(lowLatency, now: now),
+        greaterThan(KingGlobalSpeedScannerCapability.score(highThroughput, now: now)),
+      );
+    });
+
+    test('rejects stale ping evidence and excludes personal servers from automatic ranking', () {
+      final now = DateTime.now();
+      final stale = globalServer('stale-global', 8.0, 5, now.subtract(const Duration(minutes: 8)));
+      final personal = globalServer('personal-global', 8.0, 5, now)..personal = true;
+      expect(KingGlobalSpeedScannerCapability.score(stale, now: now), double.negativeInfinity);
+      expect(KingGlobalSpeedScannerCapability.score(personal, now: now), double.negativeInfinity);
+    });
+
+    test('uses fresh loss and jitter evidence as stability penalties', () {
+      final now = DateTime.now();
+      final stable = globalServer('stable-global', 2.0, 45, now);
+      final unstable = globalServer('unstable-global', 2.0, 45, now);
+      for (final sample in <int?>[45, 46, 44, 45, 45, 44]) {
+        KingAdaptivePerformanceCapability.recordLatencySample(stable, sample, now: now);
+      }
+      for (final sample in <int?>[45, null, 180, null, 45, 190]) {
+        KingAdaptivePerformanceCapability.recordLatencySample(unstable, sample, now: now);
+      }
+      expect(
+        KingGlobalSpeedScannerCapability.score(stable, now: now),
+        greaterThan(KingGlobalSpeedScannerCapability.score(unstable, now: now)),
+      );
+    });
+
+    test('rankServers returns a deterministic ping-and-speed ordered result', () {
+      final now = DateTime.now();
+      final fastLowPing = globalServer('fast-low-ping', 4.0, 28, now);
+      final slowHighPing = globalServer('slow-high-ping', 0.5, 120, now);
+      final ranked = KingGlobalSpeedScannerCapability.rankServers(
+        [slowHighPing, fastLowPing],
+        now: now,
+      );
+      expect(ranked, [fastLowPing, slowHighPing]);
     });
   });
 

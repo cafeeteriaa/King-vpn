@@ -117,6 +117,10 @@ class KingAdaptivePerformanceCapability {
     return history.where((sample) => sample.pingMs == null).length / history.length;
   }
 
+  /// Whether this server has recent RTT outcomes to support loss/jitter scoring.
+  static bool hasLatencySamples(Server server, {DateTime? now}) =>
+      _freshLatencyHistory(server.key, now ?? DateTime.now()).isNotEmpty;
+
   /// Median absolute difference between consecutive successful RTT samples.
   static double jitterMs(Server server, {DateTime? now}) {
     final history = _freshLatencyHistory(server.key, now ?? DateTime.now());

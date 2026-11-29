@@ -3,6 +3,25 @@
 This document defines one top-level KING VPN engine. All connection, network, protocol, security, performance and recovery functions are capabilities under one lifecycle owner. Net Melli discovery
 capabilities remain implemented by `KingNationalScannerCapability` and its adapters.
 
+## Capability — KING Global Speed Scanner
+
+File: `lib/king_global_speed_scanner.dart`
+
+Global mode has its own ranking policy and does not reuse Net Melli's
+reliability-first scoring. The scanner ranks only fresh, successful ping
+measurements and excludes personal/pinned endpoints from automatic selection.
+Its weighted score gives 42% to measured RTT, 38% to fresh measured tunnel
+throughput, 12% to observed packet loss, and 8% to observed jitter. Unknown or
+stale throughput receives a conservative low-confidence value; it is never
+treated as a measured speed. Loss/jitter penalties are applied only when
+timestamped RTT history exists.
+
+This is a single-active-tunnel design: standby endpoints are ranked from their
+fresh stored measurements, and a candidate's throughput is only confirmed when
+it becomes active and is measured through the active core/TUN. It does not open
+parallel tunnels or infer bandwidth from DNS, TCP reachability, or handshake
+success. Net Melli retains its independent strategy and comparator.
+
 ## Capability — KING Adaptive Performance
 
 File: `lib/king_capabilities.dart`

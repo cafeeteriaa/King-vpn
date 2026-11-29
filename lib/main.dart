@@ -49,6 +49,7 @@ part 'iran_ai_extras.dart';
 part 'npv_am_extras.dart';
 part 'nat_ultra.dart';
 part 'king_national_scanner.dart'; // KNS: unified national scanner/strategy registry
+part 'king_global_speed_scanner.dart'; // KGS: independent global speed/latency strategy
 part 'king_capabilities.dart';
 part 'king_security_intelligence.dart';
 part 'king_universal_engine.dart'; // single lifecycle and policy facade for all connection capabilities // KING Universal Engine capabilities + HyperConnect policy
@@ -13431,7 +13432,9 @@ ListTile( // KINGEXTRAS row
             _spSpeedOk(c) &&
             (row == null || inRowGid(c, row)))
         .toList()
-      ..sort((a, b) => KingAdaptivePerformanceCapability.compare(a, b));
+      ..sort((a, b) => nationalMode
+            ? KingAdaptivePerformanceCapability.compare(a, b)
+            : KingGlobalSpeedScannerCapability.compare(a, b));
     // The two fresh ping-qualified entries are the configuration reserve; speed evidence ranks them when available.
     // all remaining eligible servers stay behind them as cold fallbacks.
     final ready = KingHyperConnect.standbyPool(eligible, current);
