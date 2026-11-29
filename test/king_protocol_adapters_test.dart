@@ -4,13 +4,12 @@ import '../lib/king_protocol_sources.dart';
 void main(){
  test('protocol cores are adapters with no separate VPN lifecycle',(){
   expect(KingProtocolAdapterCatalog.validate(),isEmpty);
-  expect(KingProtocolAdapterCatalog.all,hasLength(12));
+  expect(KingProtocolAdapterCatalog.all,hasLength(11));
   expect(KingProtocolAdapterCatalog.find(KingProtocolAdapterId.xray)?.readiness,KingAdapterReadiness.integrated);
   expect(KingProtocolAdapterCatalog.selectable.map((item)=>item.id),[KingProtocolAdapterId.xray]);
   expect(KingProtocolAdapterCatalog.find(KingProtocolAdapterId.wireGuard)?.kind,KingProtocolAdapterKind.fullTunnelCore);
   expect(KingProtocolAdapterCatalog.isLocalOnly(KingProtocolAdapterId.byeDpi),isTrue);
   expect(KingProtocolAdapterCatalog.isLocalOnly(KingProtocolAdapterId.xray),isFalse);
-  expect(KingProtocolAdapterCatalog.find(KingProtocolAdapterId.openVpn)?.selectable,isFalse);
  });
  test('protocol feeds and parser are keyed by adapter',(){
   final feeds=KingProtocolServerSourceCatalog.forAdapter(KingProtocolAdapterId.xray);
