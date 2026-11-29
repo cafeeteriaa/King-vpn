@@ -59,3 +59,51 @@
 - DEVICE VERIFIED: tested on a real Android device/network.
 - DEPLOYED / PRODUCTION VERIFIED: only after actual release/deployment evidence.
 - No APK, ZIP, device test, or production success may be claimed unless it actually occurred.
+
+## Office / OpenDocument / EPUB reader stage — 2026-11-29
+
+### Exact source state
+- Repository: `cafeeteriaa/King-vpn`
+- Active branch: `feat/king-ai-safe-text-document-readers-20261129`
+- PR: #109, Draft, based on `feat/king-ai-universal-media-format-registry-20261129`; do not merge, retarget, release, or modify `main`.
+- Latest recorded commit in this stage: `e046e38de18f2e99a8a3dfc516847c531a9731c4`.
+- PR #109 changed-file listing confirms these Office-stage files are on the PR: `lib/king_ai_office_document_reader.dart`, `lib/king_ai_file_vault.dart`, `test/king_ai_office_document_reader_test.dart`, `test/king_ai_file_vault_office_reader_test.dart`, and `test/test_source_guards.py`.
+
+### Implemented source changes
+- Added `lib/king_ai_office_document_reader.dart` with bounded ZIP-based text extraction for DOCX/DOCM/DOTX/DOTM, XLSX/XLSM/XLTX/XLTM, PPTX/PPTM/POTX/POTM/PPSX/PPSM, ODT/OTT, ODS/OTS, ODP/OTP, and EPUB.
+- Reader uses the existing `koni_archive` streaming API; it adds no new package dependency.
+- Enforces input size, entry count, per-entry decoded size, aggregate decoded bytes, and character budgets.
+- Rejects encrypted entries, unsafe paths (including `pathEscapedRoot`), duplicate normalized paths, DTD/custom entity declarations, malformed XML and unknown entities.
+- Does not execute macros, scripts, formulas, links, embedded OLE content, external entities or active content. It does not modify the source file.
+- Added a non-rendering text extractor and explicit warnings for unsupported rendering/calculation behavior.
+- Integrated the reader into `KingAiFileVault.readOfficeDocumentFile`, running ZIP/XML processing in an isolate.
+- Corrected semantic classification: ZIP-signature Office/EPUB files remain documents, while ordinary ZIP files remain archives.
+- Added focused reader tests for DOCX, XLSX, PPTX, ODT, ODS, ODP, EPUB, malformed XML, DTD/entities, traversal, resource budgets and original-byte preservation.
+- Added Vault integration tests for Office classification, ordinary ZIP classification, isolate-backed read routing, and invalid input handling.
+- Added three source guards for reader safety, semantic ZIP/document classification, and test coverage.
+
+### Review passes
+1. Functional: extension routing, ZIP package identification, selected XML parts, text extraction and Vault method wiring.
+2. Security/resource: archive entry/path checks, encrypted-entry rejection, DTD/entity rejection, no execution, and independent byte/entry/character budgets.
+3. Regression/API: existing PDF/text/archive paths remain in place; uses the already-installed `koni_archive` API and adds no dependency; ordinary ZIP classification remains unchanged.
+- These are source-review passes only, not substitutes for executed tests or CI.
+
+### Validation state — do not overstate
+- The source and test files were committed to the Draft PR branch.
+- The latest queried combined commit status for `e046e38de18f2e99a8a3dfc516847c531a9731c4` returned no status checks; the workflow-run query returned no runs.
+- Flutter tests, Python source guards, Dart analysis, Android ARM64 build, 16 KiB checks, APK/ZIP artifact creation, and device verification have **not** been confirmed for this stage.
+- No APK, ZIP, device test, deployment or production verification is claimed.
+
+### Known implementation boundaries to revisit
+- EPUB XHTML selection currently uses sorted archive paths and excludes navigation files; it does not yet resolve OPF manifest/spine order.
+- XLSX currently extracts shared-string table text and worksheet XML values, but does not yet resolve shared-string indexes into cell-by-cell semantic values or calculate formulas.
+- DOCX/PPTX/ODF extraction is text-only; it is not a layout renderer. Charts, images, equations, tables' full semantic structure, custom fonts, embedded media and accessibility metadata require further dedicated handling.
+- This stage is an initial real text reader, not full Office/EPUB conformance.
+
+### Next work
+1. Verify the current PR head and determine why no exact-head workflow run/status is visible; do not treat historical run #5638 as validation for this newer code.
+2. Add/complete UI routing so managed Office/EPUB documents can actually be opened through the File Vault path without disturbing existing PDF/text/archive actions.
+3. Improve EPUB OPF spine ordering and XLSX shared-string resolution with focused tests.
+4. Continue specialist readers in sequence: image metadata/preview, audio metadata/transcription adapters, video metadata/frame adapters, then engineering/scientific data readers.
+5. For each file: announce its exact path before editing, complete that whole file in one pass, review it in three independent passes, report the completed file, and automatically proceed to the next file without waiting for confirmation.
+
