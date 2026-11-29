@@ -25,6 +25,16 @@ class KingAiProviderCostPolicy {
   static bool isProviderEnabled(String providerId) =>
       verifiedFreeModels[providerId]?.isNotEmpty ?? false;
 
+  static void requireProviderHasVerifiedFreeModel(String providerId) {
+    final models = verifiedFreeModels[providerId];
+    if (models == null || models.isEmpty) {
+      throw StateError(
+        'بارگذاری فایل متوقف شد: برای این ارائه‌دهنده هیچ مدل با سهمیه '
+        'رایگانِ رسمی و تأییدشده ثبت نشده است. فایل به اینترنت ارسال نشد.',
+      );
+    }
+  }
+
   static void requireVerifiedFreeModel(String providerId, String modelId) {
     if (!isModelVerifiedFree(providerId, modelId)) {
       throw StateError(
