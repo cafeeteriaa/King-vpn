@@ -244,3 +244,7 @@ Increment the revision number by exactly one for each substantial edit set. Reco
 - Language choice remains component-specific (Dart, Kotlin, Java, Rust, C/C++, Go, Python, JS/TS, Gradle, CMake, YAML and structured formats); unsupported extensions and protected generated/security files remain rejected.
 - Three review passes are required before acceptance: (1) path/tree snapshot and overwrite prevention; (2) stage aggregation, context budgets and conflict handling; (3) language/ABI compatibility, source guards, exact-head CI and Android build.
 - Exact-head CI run #5406 is in progress after the initial source-guard assertion correction. Android device validation is pending; no build success or release is claimed.
+
+- Security hardening during review: dependency and build manifests (npm/yarn/pnpm, Python, Rust, Go, TypeScript and Makefile) are now explicitly classified as privileged-review paths, including manifests whose extension alone previously mapped to a generic or unknown language.
+- Added manifest-specific engineering guidance covering provenance, lifecycle scripts, transitive dependencies, lockfile consistency, isolated Python validation and build-command review, plus regression tests for all newly classified manifest paths.
+- This remains a Draft PR; exact-head CI after the security hardening and physical Android validation are still pending.
