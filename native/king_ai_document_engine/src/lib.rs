@@ -473,18 +473,41 @@ pub unsafe extern "C" fn king_ai_document_string_free(value: *mut c_char) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::io::Write;
+    use tempfile::NamedTempFile;
+    use zip::write::SimpleFileOptions;
+    use zip::ZipWriter;
+
+    fn package(extension: &str, files: &[(&str, &str)]) -> NamedTempFile {
+        let temp = tempfile::Builder::new().suffix(extension).tempfile().unwrap();
+        let file = File::create(temp.path()).unwrap();
+        let mut writer = ZipWriter::new(file);
+        for (name, value) in files {
+            writer.start_file(*name, SimpleFileOptions::default()).unwrap();
+            writer.write_all(value.as_bytes()).unwrap();
+        }
+        writer.finish().unwrap();
+        temp
+    }
+
+    fn limits() -> Limits {
+        Limits::new(1_000_000, 100, 100_000, 500_000, 100_000).unwrap()
+    }
+
     #[test]
     fn rejects_dtd_custom_entities_and_malformed_xml() {
         assert!(extract_xml_text("<!DOCTYPE x [<!ENTITY e SYSTEM 'file:///etc/passwd'>]><x>&e;</x>").is_err());
         assert!(extract_xml_text("<x><p>broken</x>").is_err());
         assert!(extract_xml_text("<x>bad &unknown; entity</x>").is_err());
     }
+
     #[test]
     fn extracts_namespace_aware_docx_text() {
         let text = extract_xml_text("<w:document xmlns:w='urn:w'><w:body><w:p><w:r><w:t>Hello &amp; King</w:t></w:r></w:p><w:p>Second</w:p></w:body></w:document>").unwrap();
         assert!(text.contains("Hello & King"));
         assert!(text.contains("Second"));
     }
+
     #[test]
     fn resolves_xlsx_shared_strings_and_cells() {
         let shared = extract_shared_strings("<sst><si><t>Customer</t></si><si><t>Amount</t></si></sst>").unwrap();
@@ -493,6 +516,61 @@ mod tests {
         assert!(sheet.contains("42"));
         assert!(!sheet.contains("\n0\n"));
     }
+
+    #[test]
+    fn reads_complete_docx_package_and_preserves_original_bytes() {
+        let temp = package(".docx", &[(
+            "word/document.xml",
+            "<w:document xmlns:w='urn:w'><w:body><w:p><w:r><w:t>Native DOCX</w:t></w:r></w:p></w:body></w:document>",
+        )]);
+        let before = std::fs::read(temp.path()).unwrap();
+        let result = read_document(temp.path(), limits()).unwrap();
+        assert_eq!(result.format, "DOCX");
+        assert!(result.sections.iter().any(|s| s.text.contains("Native DOCX")));
+        assert_eq!(result.source_bytes, before.len() as u64);
+        assert_eq!(std::fs::read(temp.path()).unwrap(), before);
+    }
+
+    #[test]
+    fn reads_xlsx_and_resolves_shared_string_indexes_end_to_end() {
+        let temp = package(".xlsx", &[
+            ("xl/workbook.xml", "<workbook><sheets/></workbook>"),
+            ("xl/sharedStrings.xml", "<sst><si><t>Customer</t></si><si><t>Amount</t></si></sst>"),
+            ("xl/worksheets/sheet1.xml", "<worksheet><sheetData><row><c t='s'><v>0</v></c><c><v>42</v></c></row></sheetData></worksheet>"),
+        ]);
+        let result = read_document(temp.path(), limits()).unwrap();
+        assert_eq!(result.format, "XLSX");
+        let worksheet = result.sections.iter().find(|s| s.path.starts_with("xl/worksheets/")).unwrap();
+        assert!(worksheet.text.contains("Customer"));
+        assert!(worksheet.text.contains("42"));
+        assert!(!worksheet.text.contains("\n0\n"));
+    }
+
+    #[test]
+    fn follows_epub_spine_order_and_ignores_navigation_page() {
+        let temp = package(".epub", &[
+            ("META-INF/container.xml", "<container><rootfiles><rootfile full-path='OEBPS/content.opf'/></rootfiles></container>"),
+            ("OEBPS/content.opf", "<package><manifest><item id='nav' href='nav.xhtml' media-type='application/xhtml+xml' properties='nav'/><item id='one' href='chapter1.xhtml' media-type='application/xhtml+xml'/><item id='two' href='chapter2.xhtml' media-type='application/xhtml+xml'/></manifest><spine><itemref idref='two'/><itemref idref='one'/></spine></package>"),
+            ("OEBPS/chapter1.xhtml", "<html><body><h1>Chapter one</h1><p>First</p></body></html>"),
+            ("OEBPS/chapter2.xhtml", "<html><body><h1>Chapter two</h1><p>Second</p></body></html>"),
+            ("OEBPS/nav.xhtml", "<html><body><p>Navigation only</p></body></html>"),
+        ]);
+        let result = read_document(temp.path(), limits()).unwrap();
+        assert_eq!(result.format, "EPUB");
+        assert_eq!(result.sections[0].path, "OEBPS/chapter2.xhtml");
+        assert_eq!(result.sections[1].path, "OEBPS/chapter1.xhtml");
+        assert!(!result.sections.iter().any(|s| s.text.contains("Navigation only")));
+    }
+
+    #[test]
+    fn enforces_input_and_extracted_character_budgets() {
+        let temp = package(".docx", &[("word/document.xml", "<document><p>More than four characters</p></document>")]);
+        let input_limit = Limits::new(4, 100, 100_000, 500_000, 100_000).unwrap();
+        assert_eq!(read_document(temp.path(), input_limit).unwrap_err().kind, "state");
+        let character_limit = Limits::new(1_000_000, 100, 100_000, 500_000, 4).unwrap();
+        assert_eq!(read_document(temp.path(), character_limit).unwrap_err().kind, "state");
+    }
+
     #[test]
     fn rejects_unsafe_and_duplicate_normalized_paths() {
         assert!(normalize_entry_name("../word/document.xml").is_err());
@@ -502,12 +580,14 @@ mod tests {
         assert!(seen.insert(normalize_entry_name("a/./b").unwrap()));
         assert!(!seen.insert(normalize_entry_name("a//b").unwrap()));
     }
+
     #[test]
     fn epub_href_cannot_escape_package_root_or_use_external_urls() {
         assert_eq!(resolve_epub_href("OEBPS/content.opf", "chapter%202.xhtml").as_deref(), Some("OEBPS/chapter 2.xhtml"));
         assert!(resolve_epub_href("OEBPS/content.opf", "../../outside.xhtml").is_none());
         assert!(resolve_epub_href("OEBPS/content.opf", "https://example.com/a.xhtml").is_none());
     }
+
     #[test]
     fn enforces_positive_limits() {
         assert!(Limits::new(0, 1, 1, 1, 1).is_err());
