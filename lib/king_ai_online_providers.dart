@@ -113,6 +113,9 @@ extension KingAiOnlineTextGeneration on KingAiOnlineProviderService {
    uri=Uri.parse(p.apiBase+path);
    body={'model':modelId,'messages':[{'role':'user','content':prompt}],'max_tokens':1024};
   }
+  if(providerId=='openrouter'&&modelId=='openrouter/free'){
+   await KingAiProviderCostPolicy.reserveOpenRouterFreeRequest();
+  }
   final response=await KingAiOnlineProviderService.instance._client.post(uri,headers:headers,body:jsonEncode(body)).timeout(const Duration(seconds:90));
   if(response.statusCode<200||response.statusCode>=300){
    if(response.statusCode==402||response.statusCode==429)throw StateError('حساب ارائه‌دهنده درخواست را به‌دلیل اعتبار یا سهمیه نپذیرفت (HTTP '+response.statusCode.toString()+').');
