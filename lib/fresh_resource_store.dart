@@ -61,9 +61,7 @@ class FreshResourceStore {
     if (schemeEnd <= 0) return link;
     final scheme = link.substring(0, schemeEnd).toLowerCase();
     final remainder = link.substring(schemeEnd + 3);
-    final authorityEnd = remainder.indexWhere(
-      (character) => character == '/' || character == '?' || character == '#',
-    );
+    final authorityEnd = RegExp(r'[/?#]').firstMatch(remainder)?.start ?? -1;
     final authorityLength =
         authorityEnd < 0 ? remainder.length : authorityEnd;
     final authority = remainder.substring(0, authorityLength);
