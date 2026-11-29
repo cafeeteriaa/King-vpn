@@ -323,6 +323,25 @@ class KingAiFileDelivery {
     return 'application/octet-stream';
   }
 
+  /// Writes generated text into the private export folder and shares it.
+  /// Suitable for .md, .txt, .py, .json, .yaml and other text artifacts.
+  static Future<bool> writeAndShareText(
+    String fileName,
+    String content, {
+    String mimeType = 'text/plain',
+    String subject = 'فایل ساخته‌شده توسط KING AI',
+  }) async {
+    final name = sanitizeFileName(fileName);
+    final directory = await _exportDirectory();
+    final file = File(directory.path + Platform.pathSeparator + name);
+    final byteLength = content.length;
+    if (byteLength == 0 || byteLength > maxFileBytes) {
+      throw FileSystemException('Generated text is empty or exceeds the file size limit');
+    }
+    await file.writeAsString(content, flush: true);
+    return shareFile(file, mimeType: mimeType, subject: subject);
+  }
+
   static Future<bool> downloadAndShare(
     Uri uri, {
     String? fileName,
