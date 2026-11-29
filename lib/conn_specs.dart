@@ -12,6 +12,33 @@ String maskSecret(String s) {
   return '${s.substring(0, 4)}…${s.substring(s.length - 2)}';
 }
 
+final RegExp _configSecretPair = RegExp(
+  r'((?:access[_-]?token|refresh[_-]?token|token|password|passwd|secret|api[_-]?key|private[_-]?key|authorization|credential|auth|key|seed)=)([^&\\s#]+)',
+  caseSensitive: false,
+);
+final RegExp _configUserInfoSecret = RegExp(
+  r'(://[^:/@\\s]+:)([^@/\\s]+)(@)',
+);
+
+String _safeConfigText(String value) {
+  var safe = value.replaceAllMapped(_configSecretPair, (match) {
+    final secret = match.group(2) ?? '';
+    return '${match.group(1)}${maskSecret(secret)}';
+  });
+  safe = safe.replaceAllMapped(_configUserInfoSecret, (match) {
+    return '${match.group(1)}${maskSecret(match.group(2) ?? '')}${match.group(3)}';
+  });
+  return safe;
+}
+
+String _safeConfigParam(String key, String value) {
+  final sensitiveName = RegExp(
+    r'(token|password|passwd|secret|api.?key|private.?key|authorization|credential|auth|^key$|^seed$)',
+    caseSensitive: false,
+  );
+  return sensitiveName.hasMatch(key) ? maskSecret(value) : _safeConfigText(value);
+}
+
 String _s(Object? v) {
   final t = v?.toString() ?? '';
   return t.isEmpty || t == 'null' ? '-' : t;
@@ -117,9 +144,9 @@ ConfigSpec describeConfig(String link, {String? knownIp}) {
       // silently instead of journaling it as an error.
       final rawName = link.substring(hashAt + 1);
       try {
-        c.name = Uri.decodeComponent(rawName);
+        c.name = _safeConfigText(Uri.decodeComponent(rawName));
       } catch (_) {
-        c.name = rawName;
+        c.name = _safeConfigText(rawName);
       }
     }
     final body = hashAt >= 0 ? link.substring(0, hashAt) : link;
@@ -133,10 +160,10 @@ ConfigSpec describeConfig(String link, {String? knownIp}) {
       c.port = _s(j['port']);
       c.network = _s(j['net']);
       c.security = _s(j['tls']);
-      c.sni = _s(j['sni']);
+      c.sni = _safeConfigText(_s(j['sni']));
       c.fingerprint = _s(j['fp']);
-      c.path = _s(j['path']);
-      c.hostHeader = _s(j['host']);
+      c.path = _safeConfigText(_s(j['path']));
+      c.hostHeader = _safeConfigText(_s(j['host']));
       c.alpn = _s(j['alpn']);
       c.encryption = _s(j['scy']);
       c.user = maskSecret(_s(j['id']));
@@ -175,14 +202,14 @@ ConfigSpec describeConfig(String link, {String? knownIp}) {
     c.sni = _s(qp['sni'] ?? qp['peer']);
     c.fingerprint = _s(qp['fp']);
     c.flow = _s(qp['flow']);
-    c.path = _s(qp['path']);
-    c.serviceName = _s(qp['serviceName']);
-    c.hostHeader = _s(qp['host']);
+    c.path = _safeConfigText(_s(qp['path']));
+    c.serviceName = _safeConfigText(_s(qp['serviceName']));
+    c.hostHeader = _safeConfigText(_s(qp['host']));
     c.alpn = _s(qp['alpn']);
     c.encryption = _s(qp['encryption']);
     c.pbk = _s(qp['pbk']);
     c.sid = _s(qp['sid']);
-    c.spx = _s(qp['spx']);
+    c.spx = _safeConfigText(_s(qp['spx']));
     c.mode = _s(qp['mode']);
     c.allowInsecure = _s(qp['allowInsecure'] ?? qp['insecure']);
     c.packetEncoding = _s(qp['packetEncoding']);
@@ -198,10 +225,12 @@ ConfigSpec describeConfig(String link, {String? knownIp}) {
       'key'
     ]) {
       final v = qp[k];
-      if (v != null && v.isNotEmpty) extras.add('$k=$v');
+      if (v != null && v.isNotEmpty) extras.add('$k=${_safeConfigParam(k, v)}');
     }
     if (extras.isNotEmpty) c.extra = extras.join(', ');
-  } catch (e, jstk) { errJournalAdd(e, st: jstk); debugPrint("catch: $e"); }
+  } catch (e, jstk) {
+    errJournalAdd(e, st: jstk, kind: 'CONFIG-PARSE');
+  }
   return c;
 }
 
@@ -213,8 +242,8 @@ Future<String> resolveHostIp(String host) async {
     final r = await safeLookup(host);
     if (r.isEmpty) return '-';
     return r.map((e) => e.address).join(',');
-  } catch (e, jstk) { errJournalAdd(e, st: jstk);
-    errJournalAdd(e, kind: 'CONFIG-PARSE'); // NOISE-OFF: فقط دفتر خطا
+  } catch (e, jstk) {
+    errJournalAdd(e, st: jstk, kind: 'CONFIG-PARSE');
     return '-';
   }
 }
@@ -259,11 +288,12 @@ String _configFixHint(ConfigSpec s, String stage, String reason) {
 String configFailMsg(String link, String stage, String reason,
     {String? knownIp}) {
   final spec = describeConfig(link, knownIp: knownIp);
-  final r = reason.trim().isEmpty ? '-' : reason.trim();
-  final fix = _configFixHint(spec, stage, r);
+  final r = reason.trim().isEmpty ? '-' : _safeConfigText(reason.trim());
+  final safeStage = _safeConfigText(stage);
+  final fix = _configFixHint(spec, safeStage, r);
   final b = StringBuffer();
   b.writeln('کانفیگ ناموفق [E-CONFIG-FAIL]');
-  b.writeln('• مرحله: $stage');
+  b.writeln('• مرحله: $safeStage');
   b.writeln('• علت: $r');
   b.write(spec.toFullBlock());
   b.writeln('• خلاصه: ${spec.toLine()}');
