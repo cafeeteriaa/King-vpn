@@ -65,6 +65,8 @@ class KingAiArchiveLimits {
 class KingAiFileVault {
   KingAiFileVault._();
   static final instance=KingAiFileVault._();
+  final List<String> lastImportFailures = <String>[];
+  final List<String> lastListingFailures = <String>[];
   Future<Directory> get _root async {
     final support=await getApplicationSupportDirectory();
     final dir=Directory(p.join(support.path,'king_ai','workspace'));
@@ -121,7 +123,16 @@ class KingAiFileVault {
     final result=await FilePicker.platform.pickFiles(type:FileType.any,allowMultiple:true,withReadStream:true,withData:false);
     if(result==null) return const [];
     final files=<KingAiManagedFile>[];
-    for(final picked in result.files) { files.add(await importPlatformFile(picked)); }
+    lastImportFailures.clear();
+    // A single unreadable or malformed item must never abort the remaining
+    // selections. Each failure is reported while the rest continue importing.
+    for(final picked in result.files) {
+      try {
+        files.add(await importPlatformFile(picked));
+      } catch (error) {
+        lastImportFailures.add('${picked.name}: $error');
+      }
+    }
     return files;
   }
 
