@@ -204,6 +204,19 @@ void main() {
     expect(KingSixProtocolConfigNormalizer.normalize(KingSixProtocol.amneziaWg,
       base.replaceFirst('Address = 10.0.0.2/32', 'Address = 10.0.0.2/32\nJc = 4\nJmin = 80\nJmax = 20')), isNull);
   });
+  test('WireGuard endpoint validation rejects malformed hosts and ports', () {
+    final privateKey = base64Encode(List<int>.filled(32, 7));
+    final publicKey = base64Encode(List<int>.filled(32, 9));
+    final base = '[Interface]\nPrivateKey = $privateKey\nAddress = 10.0.0.2/32\n[Peer]\nPublicKey = $publicKey\nAllowedIPs = 0.0.0.0/0\nEndpoint = vpn.example.org:51820\n';
+    expect(KingSixProtocolConfigNormalizer.normalize(KingSixProtocol.wireGuard,
+      base.replaceFirst('vpn.example.org:51820', 'bad..host:51820')), isNull);
+    expect(KingSixProtocolConfigNormalizer.normalize(KingSixProtocol.wireGuard,
+      base.replaceFirst('vpn.example.org:51820', '-bad.host:51820')), isNull);
+    expect(KingSixProtocolConfigNormalizer.normalize(KingSixProtocol.wireGuard,
+      base.replaceFirst('vpn.example.org:51820', 'vpn.example.org:0')), isNull);
+    expect(KingSixProtocolConfigNormalizer.normalize(KingSixProtocol.wireGuard,
+      base.replaceFirst('vpn.example.org:51820', '[2001:db8::1]:51820')), isNotNull);
+  });
   test('native driver receives the structured WireGuard bridge bundle', () async {
     final privateKey = base64Encode(List<int>.filled(32, 7));
     final publicKey = base64Encode(List<int>.filled(32, 9));
