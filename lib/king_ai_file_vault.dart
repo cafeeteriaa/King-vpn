@@ -174,9 +174,9 @@ class KingAiFileVault {
     final root=await _root,items=<KingAiManagedFile>[];
     lastListingFailures.clear();
     await for(final entity in root.list(followLinks:false)) {
-      if(entity is! File || p.basename(entity.path).startsWith('.')) continue;
+      if(entity is! File) continue;
       final base=p.basename(entity.path);
-      final name=base.replaceFirst(RegExp(r'^\\d+-'),'');
+      final name=base.replaceFirst(RegExp(r'^\d+-'),'');
       try {
         items.add(await _describe(entity,name));
       } catch (error) {
