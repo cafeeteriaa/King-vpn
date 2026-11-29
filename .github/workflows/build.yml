@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: android-${{ github.ref }}
-  # New commits supersede stale runs on the same branch; the newest head gets the full blocking test/build pipeline.
-  cancel-in-progress: true
+  # Each workflow invocation gets its own group; older validation runs must never be auto-cancelled.
+  group: android-${{ github.run_id }}
+  cancel-in-progress: false
 
 permissions:
   contents: read
