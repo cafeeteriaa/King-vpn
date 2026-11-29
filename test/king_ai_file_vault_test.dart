@@ -65,7 +65,7 @@ void main(){
     expect(KingAiFileVault.classify('engine.rs','application/octet-stream'),KingAiFileKind.code);
     expect(KingAiFileVault.classify('notes.jsonl','application/octet-stream'),KingAiFileKind.text);
   });
-  test('recognizes extensionless build files and common dotfiles', () {
+  test('normalizes Windows-style paths before recognizing the file name', () {\n    expect(KingAiMediaFormatRegistry.categoryForName(r'folder\\camera.CR3'), 'image');\n    expect(KingAiMediaFormatRegistry.categoryForName('folder/.gitignore'), 'text');\n  });\n  test('recognizes extensionless build files and common dotfiles', () {
     expect(KingAiMediaFormatRegistry.categoryForName('Dockerfile'), 'code');
     expect(KingAiMediaFormatRegistry.categoryForName('Makefile'), 'code');
     expect(KingAiMediaFormatRegistry.categoryForName('.gitignore'), 'text');
