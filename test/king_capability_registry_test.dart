@@ -249,6 +249,7 @@ void main() {
       ]) {
         registry.recordEvidence('mtu_intelligence', item);
       }
+      registry.promote('mtu_intelligence', KingCapabilityState.runtimeReady);
       registry.promote('mtu_intelligence', KingCapabilityState.tested);
       expect(
         () => registry.promote(

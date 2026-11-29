@@ -161,9 +161,20 @@ Implementation commit: `971d8ec8d96029bf228128356a5df500709dd327`.
 
 ## Independent cancellation attempts on critical persistence failure — 2026-11-29
 
-Implementation commit: pending below.
+Implementation commit: `7e9320dd880a88eed9bf5908961f5072f902f791`.
 
 - If strict persistence of the VPN-priority latch fails, cancellation is now attempted independently for each WorkManager tag.
 - A failure cancelling one tag no longer prevents attempts to cancel the other two.
 - The original persistence error is rethrown after cancellation attempts; the worker-side durable latch remains fail-closed whenever the write had succeeded previously.
 - Added a source-guard test for independent cancellation attempts.
+
+## Flutter test corrections from exact-head CI — 2026-11-29
+
+Implementation commit: pending below.
+
+Exact-head CI run `46243040313` for `971d8ec8d96029bf228128356a5df500709dd327` completed with:
+- Source Guard: PASS.
+- Flutter tests: FAIL, 188 passed / 2 failed.
+- Failure 1: the MTU capability registry test attempted to jump from `integrated` directly to `tested`; the production maturity gate correctly requires `runtimeReady` first. The test now promotes through the required state after recording source-audit and integration evidence. Production policy is unchanged.
+- Failure 2: the reordered IPv6 WireGuard fixture encoded literal backslash-r/backslash-n characters instead of CRLF line endings. The test fixture now uses actual Dart `\r\n` escapes. Production parser is unchanged.
+- Because unit tests failed, Dart analysis and APK build were skipped. No APK/ZIP was produced.
