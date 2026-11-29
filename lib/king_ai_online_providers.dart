@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 import 'king_ai_file_vault.dart';
+import 'king_ai_provider_cost_policy.dart';
 enum KingAiProviderAuth { bearer, anthropic, gemini, elevenlabs }
 class KingAiOnlineProvider {
  const KingAiOnlineProvider({required this.id,required this.name,required this.summary,required this.apiBase,required this.modelsPath,required this.docsUrl,required this.webUrl,required this.auth,required this.capabilities});
@@ -78,6 +79,7 @@ extension KingAiOnlineTextGeneration on KingAiOnlineProviderService {
  Future<String> generateText({required String providerId,required String modelId,required String prompt}) async {
   final p=KingAiOnlineProviderService.provider(providerId);
   if(p==null)throw ArgumentError.value(providerId,'providerId');
+  KingAiProviderCostPolicy.requireVerifiedFreeModel(providerId,modelId);
   final key=await KingAiOnlineProviderService._storage.read(key:'king_ai_provider_key_v1_'+providerId);
   if(key==null||key.isEmpty)throw StateError('ابتدا کلید API این ارائه‌دهنده را ذخیره کنید.');
   if(prompt.trim().isEmpty)throw const FormatException('متن درخواست خالی است.');
@@ -156,6 +158,7 @@ extension KingAiOnlineMediaGeneration on KingAiOnlineProviderService {
  }
 
  Future<KingAiManagedFile> generateXaiImage({required String prompt, String modelId='grok-imagine-image-2.0'}) async {
+  KingAiProviderCostPolicy.requireVerifiedFreeModel('xai',modelId);
   final key=await _providerKey('xai');
   if(prompt.trim().isEmpty)throw const FormatException('متن درخواست تصویر خالی است.');
   final uri=Uri.parse('https://api.x.ai/v1/images/generations');
@@ -178,6 +181,7 @@ extension KingAiOnlineMediaGeneration on KingAiOnlineProviderService {
  }
 
  Future<KingAiManagedFile> generateXaiVideo({required String prompt,String modelId='grok-imagine-video-1.5',int durationSeconds=8,String aspectRatio='16:9',String resolution='720p'}) async {
+  KingAiProviderCostPolicy.requireVerifiedFreeModel('xai',modelId);
   final key=await _providerKey('xai');
   if(prompt.trim().isEmpty)throw const FormatException('متن درخواست ویدئو خالی است.');
   if(durationSeconds<1||durationSeconds>15)throw RangeError.range(durationSeconds,1,15,'durationSeconds');
@@ -210,6 +214,7 @@ extension KingAiOnlineMediaGeneration on KingAiOnlineProviderService {
  }
 
  Future<KingAiManagedFile> generateElevenLabsMusic({required String prompt,int musicLengthMs=180000,String modelId='music_v2_5',bool instrumental=false}) async {
+  KingAiProviderCostPolicy.requireVerifiedFreeModel('elevenlabs',modelId);
   final key=await _providerKey('elevenlabs');
   if(prompt.trim().isEmpty||prompt.length>4100)throw const FormatException('توضیح موسیقی خالی یا بیش از ۴۱۰۰ نویسه است.');
   if(musicLengthMs<3000||musicLengthMs>600000)throw RangeError.range(musicLengthMs,3000,600000,'musicLengthMs');
