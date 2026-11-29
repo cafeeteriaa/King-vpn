@@ -125,6 +125,44 @@ class KingAiMediaFormatRegistry {
     'gif','apng','webp','avif','jxl','lottie','tgs',
   };
 
+
+  /// Best-effort magic-byte identification. This is intentionally conservative:
+  /// unknown signatures remain unknown and are never rejected.
+  static String? categoryForSignature(List<int> b) {
+    bool starts(List<int> s) => b.length >= s.length &&
+        List<int>.generate(s.length, (i) => b[i]).toString() == s.toString();
+    String ascii(int start, int end) =>
+        b.length >= end ? String.fromCharCodes(b.sublist(start, end)) : '';
+    if (starts([0x50,0x4b,0x03,0x04]) ||
+        starts([0x50,0x4b,0x05,0x06]) ||
+        starts([0x50,0x4b,0x07,0x08]) ||
+        starts([0x52,0x61,0x72,0x21]) ||
+        starts([0x37,0x7a,0xbc,0xaf,0x27,0x1c]) ||
+        starts([0x1f,0x8b]) || starts([0x42,0x5a,0x68]) ||
+        starts([0xfd,0x37,0x7a,0x58,0x5a,0x00]) ||
+        starts([0x28,0xb5,0x2f,0xfd]) ||
+        starts([0x4d,0x53,0x43,0x46])) return 'archive';
+    if (ascii(0,5) == '%PDF-') return 'document';
+    if (starts([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a]) ||
+        starts([0xff,0xd8,0xff]) ||
+        ascii(0,3) == 'GIF' ||
+        ascii(0,2) == 'BM' ||
+        starts([0x49,0x49,0x2a,0x00]) ||
+        starts([0x4d,0x4d,0x00,0x2a])) return 'image';
+    if (ascii(0,4) == 'fLaC' || ascii(0,4) == 'OggS' ||
+        ascii(0,3) == 'ID3' ||
+        (b.length > 1 && b[0] == 0xff && (b[1] & 0xe0) == 0xe0)) return 'audio';
+    if (ascii(0,4) == 'RIFF' &&
+        (ascii(8,12) == 'WAVE' || ascii(8,12) == 'WEBP')) {
+      return ascii(8,12) == 'WAVE' ? 'audio' : 'image';
+    }
+    if (ascii(4,8) == 'ftyp' || starts([0x1a,0x45,0xdf,0xa3])) return 'video';
+    if (ascii(0,16) == 'SQLite format 3\\u0000') return 'data';
+    if (starts([0x7f,0x45,0x4c,0x46]) || starts([0x4d,0x5a])) return 'executable';
+    if (starts([0x00,0x61,0x73,0x6d])) return 'executable';
+    return null;
+  }
+
   static String? categoryForName(String name) {
     final dot = name.lastIndexOf('.');
     if (dot < 0 || dot == name.length - 1) return null;
