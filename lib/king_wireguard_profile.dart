@@ -56,10 +56,13 @@ class KingWireGuardProfile {
     final mtu = iface['mtu'] == null ? null : int.tryParse(iface['mtu']!);
     if (iface.containsKey('mtu') && (mtu == null || mtu < 576 || mtu > 9000)) return null;
     final listenPort = iface['listenport'] == null ? null : int.tryParse(iface['listenport']!);
-    if (iface.containsKey('listenport') && (listenPort == null || listenPort < 1 || listenPort > 65535)) return null;
+    if (iface.containsKey('listenport') && (listenPort == null || listenPort < 0 || listenPort > 65535)) return null;
     final table = iface['table'];
     if (table != null && table != 'auto' && table != 'off' && int.tryParse(table) == null) return null;
-    final fwmark = iface['fwmark'] == null ? null : int.tryParse(iface['fwmark']!);
+    final rawFwmark = iface['fwmark'];
+    final fwmark = rawFwmark == null ? null : (rawFwmark.toLowerCase().startsWith('0x')
+        ? int.tryParse(rawFwmark.substring(2), radix: 16)
+        : int.tryParse(rawFwmark));
     if (iface.containsKey('fwmark') && (fwmark == null || fwmark < 0 || fwmark > 0xffffffff)) return null;
     final extensions = <String, int>{};
     for (final key in const ['jc','jmin','jmax','s1','s2','s3','s4','h1','h2','h3','h4']) {
