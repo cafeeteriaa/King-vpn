@@ -59,3 +59,10 @@ Xray remains the current existing core and is not replaced. This yields three ru
 - Xray: existing integration retained.
 - Hysteria 2, sing-box, Shadowsocks, WireGuard, AmneziaWG: native runtime not yet linked; remain non-selectable.
 - This document records the selected consolidation architecture and upstream candidates. It does not claim a native build, Android ABI artifact, live tunnel, or physical-device verification.
+
+
+## Integration decision after Flutter-plugin review
+
+The current `flutter_sing_box` package (upstream release `v3.1.0`, observed 2026-11-01) is actively maintained and bundles sing-box 1.14.1 for Android. It exposes `startVpn()` / `stopVpn()` and owns a BoxService/VPN service lifecycle. Therefore it must **not** be added unchanged to KING VPN: doing so would introduce a second TUN/VpnService owner and violate the single-engine contract. The selected path is to use the Android `libbox` library directly and implement only the platform bridge needed to attach to KING VPN's existing TUN descriptor. The plugin may be used as reference material, not as a second VPN service.
+
+The AmneziaWG Android source's Go bridge exposes `awgTurnOn(interfaceName, tunFd, settings)` and `awgTurnOff(handle)`. This is a promising shared-TUN integration seam: KING's existing VpnService can establish the one TUN and pass its descriptor into the native userspace runtime. The C ABI still needs a JNI shim, descriptor-ownership rules, socket protection, and stop/error tests before it is usable.
