@@ -81,6 +81,7 @@ class KingCapabilityRegistry {
     KingCapabilitySpec(id:'resource_health_manager',family:'resource',readiness:'foundation',description:'Shared worker and memory budgets.'),
     KingCapabilitySpec(id:'adaptive_performance',family:'performance',readiness:'foundation',description:'Throughput/latency/jitter/loss-aware ranking.'),
     KingCapabilitySpec(id:'global_speed_scanner',family:'global_speed',readiness:'foundation',description:'Global-mode ping-first and measured-throughput scanner ranking.'),
+    KingCapabilitySpec(id:'evidence_fusion_engine',family:'evidence',readiness:'foundation',description:'Fuses independent domestic/global route evidence without mixing their scoring policies.'),
     KingCapabilitySpec(id:'zero_leak_security',family:'security',readiness:'foundation',description:'Fail-closed dual-stack routing.'),
     KingCapabilitySpec(id:'network_transport_abstraction',family:'transport',readiness:'foundation',description:'Unified transport contract.'),
     KingCapabilitySpec(id:'protocol_adapter_registry',family:'protocol',readiness:'foundation',description:'Negotiated protocol-core adapters.'),
