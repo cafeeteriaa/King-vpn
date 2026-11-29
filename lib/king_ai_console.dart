@@ -507,7 +507,7 @@ class _KingAiConsolePageState extends State<KingAiConsolePage> {
                       ? null
                       : _runCodingBenchmark,
                   icon: const Icon(Icons.speed),
-                  label: const Text('سنجش واقعی توان کدنویسی محلی'),
+                  label: const Text('آزمون پایهٔ پیروی از دستور کدنویسی'),
                 )),
                 const SizedBox(height: 4),
                 Text(
