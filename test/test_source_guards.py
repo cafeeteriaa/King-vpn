@@ -3967,5 +3967,49 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertIn('too many selected applications', parser)
         self.assertIn('!packageName.equals(getPackageName())', parser)
 
+
+    def test_office_and_epub_reader_is_bounded_and_never_executes_active_content(self):
+        reader = (ROOT / 'lib' / 'king_ai_office_document_reader.dart').read_text(encoding='utf-8')
+        self.assertIn('maxEntryCount: maxEntries', reader)
+        self.assertIn('maxEntrySize: maxEntryBytes', reader)
+        self.assertIn('maxContainerDecodeSize: maxTotalDecodedBytes', reader)
+        self.assertIn('entry.pathEscapedRoot', reader)
+        self.assertIn('DOCTYPE|<!ENTITY', reader)
+        self.assertIn('Encrypted Office/EPUB entries are not opened', reader)
+        self.assertIn('macros and embedded OLE objects are not opened', reader)
+        self.assertNotIn('Process.run(', reader)
+        self.assertNotIn('eval(', reader)
+
+        vault = (ROOT / 'lib' / 'king_ai_file_vault.dart').read_text(encoding='utf-8')
+        self.assertIn("import 'king_ai_office_document_reader.dart';", vault)
+        start = vault.index('Future<KingAiOfficeDocument> readOfficeDocumentFile(')
+        end = vault.index('static Future<KingAiArchiveReport> inspectArchivePath(', start)
+        method = vault[start:end]
+        self.assertIn('file.kind != KingAiFileKind.document', method)
+        self.assertIn('KingAiOfficeDocumentReader.supportsName(file.name)', method)
+        self.assertIn('return Isolate.run(', method)
+        self.assertIn('maxTotalDecodedBytes: maxTotalDecodedBytes', method)
+
+    def test_office_zip_signature_preserves_semantic_document_classification(self):
+        vault = (ROOT / 'lib' / 'king_ai_file_vault.dart').read_text(encoding='utf-8')
+        start = vault.index('static KingAiFileKind classify(')
+        end = vault.index('Future<String> readTextFile(', start)
+        classifier = vault[start:end]
+        self.assertIn("signatureCategory == 'archive'", classifier)
+        self.assertIn("nameCategory == 'document'", classifier)
+        self.assertIn('KingAiOfficeDocumentReader.supportsName(name)', classifier)
+        self.assertIn("isOfficePackage ? 'document' : signatureCategory ?? nameCategory", classifier)
+
+    def test_office_reader_tests_cover_each_supported_container_family(self):
+        tests = (ROOT / 'test' / 'king_ai_office_document_reader_test.dart').read_text(encoding='utf-8')
+        for extension in ('docx', 'xlsx', 'pptx', 'odt', 'ods', 'odp', 'epub'):
+            self.assertIn(extension, tests)
+        self.assertIn('allowUnsafePaths: true', tests)
+        self.assertIn('DOCTYPE', tests)
+        self.assertIn('maxTotalDecodedBytes', tests)
+        vault_tests = (ROOT / 'test' / 'king_ai_file_vault_office_reader_test.dart').read_text(encoding='utf-8')
+        self.assertIn('readOfficeDocumentFile(managed)', vault_tests)
+        self.assertIn('backup.zip', vault_tests)
+
 if __name__ == '__main__':
     unittest.main()
