@@ -161,3 +161,20 @@ The new planning API and capability mapping have focused unit tests authored.
 They must be marked TESTED only after the matching CI run completes. Live
 scanner-to-KEF adapters, Smart Pilot runtime consumption, Android device
 testing and external leak verification remain open.
+
+
+## Live endpoint evidence and global route ranking
+
+Smart Pilot now preserves per-target TLS observations for all five domestic
+and five global probe destinations. Each endpoint has a stable source identity
+and its actual sample time/result. IPv6 enrichment preserves this list, and
+`refreshPilotNetworkEvidence` sends it to the universal engine's KEF
+ingestion API. Aggregate counters alone cannot satisfy KEF quorum. These
+observations prove physical-route TLS reachability only, never VPN tunnel
+traffic; KURSE therefore remains diagnostic and blocks connection until a
+fresh zero-leak/TUN attestation exists.
+
+The trusted connection candidate ordering now accepts a route policy:
+Global Speed uses its own RTT/throughput/loss/jitter comparator, while Net
+Melli keeps its adaptive reliability comparator. Both run after the same
+trust/quarantine gate and retain unknown/stale entries as fallback options.
