@@ -66,6 +66,12 @@ void main() {
       expect(result.text, contains('Customer'));
       expect(result.text, contains('Amount'));
       expect(result.text, contains('42'));
+      final worksheet = result.sections.firstWhere(
+        (section) => section.path.startsWith('xl/worksheets/'),
+      );
+      expect(worksheet.text, contains('Customer'));
+      expect(worksheet.text, contains('42'));
+      expect(worksheet.text, isNot(contains('0')));
       expect(result.warnings.join(' '), contains('not calculated'));
     });
 
@@ -133,9 +139,11 @@ void main() {
         'META-INF/container.xml':
             '<container><rootfiles><rootfile full-path="OEBPS/content.opf"/></rootfiles></container>',
         'OEBPS/content.opf':
-            '<package><manifest/><spine/></package>',
+            '<package><manifest><item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/><item id="one" href="chapter1.xhtml" media-type="application/xhtml+xml"/><item id="two" href="chapter2.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="two"/><itemref idref="one"/></spine></package>',
         'OEBPS/chapter1.xhtml':
-            '<html xmlns="urn:x"><body><h1>Chapter one</h1><p>EPUB text</p></body></html>',
+            '<html xmlns="urn:x"><body><h1>Chapter one</h1><p>EPUB text one</p></body></html>',
+        'OEBPS/chapter2.xhtml':
+            '<html xmlns="urn:x"><body><h1>Chapter two</h1><p>EPUB text two</p></body></html>',
         'OEBPS/nav.xhtml':
             '<html><body><p>Navigation only</p></body></html>',
       });
@@ -144,7 +152,12 @@ void main() {
 
       expect(result.format, 'EPUB');
       expect(result.text, contains('Chapter one'));
-      expect(result.text, contains('EPUB text'));
+      expect(result.text, contains('EPUB text one'));
+      expect(result.text, contains('EPUB text two'));
+      expect(result.sections.map((section) => section.path).toList(), <String>[
+        'OEBPS/chapter2.xhtml',
+        'OEBPS/chapter1.xhtml',
+      ]);
       expect(result.text, isNot(contains('Navigation only')));
     });
 
