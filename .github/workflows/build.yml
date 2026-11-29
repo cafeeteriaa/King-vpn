@@ -2,12 +2,17 @@ name: King VPN Android CI
 
 on:
   push:
-    branches: [main, master, codex/continuation-mainline-20261122]
+    branches:
+      - main
+      - master
+      - codex/continuation-mainline-20261122
+      - 'feat/**'
+      - 'feature/**'
   pull_request:
   workflow_dispatch:
 
 concurrency:
-  group: android-${{ github.ref }}
+  group: android-${{ github.event.pull_request.head.ref || github.ref_name }}
   # Superseded commits should not occupy the Android build runner.
   cancel-in-progress: true
 
