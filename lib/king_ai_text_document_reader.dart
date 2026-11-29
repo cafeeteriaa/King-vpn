@@ -18,7 +18,8 @@ class KingAiTextDocumentReader {
     'rs', 'go', 'c', 'h', 'cc', 'cpp', 'hpp', 'cs', 'swift', 'rb',
     'php', 'sh', 'bash', 'zsh', 'bat', 'cmd', 'ps1', 'sql',
     'gradle', 'groovy', 'cmake', 'make', 'dockerfile',
-    'gitignore', 'gitattributes', 'editorconfig',
+    'gitignore', 'gitattributes', 'editorconfig', 'env', 'npmrc',
+    'prettierrc', 'eslintrc', 'dockerignore', 'gitmodules', 'htaccess',
   };
 
   static bool supportsName(String name) {
