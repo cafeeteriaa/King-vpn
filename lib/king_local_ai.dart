@@ -16,6 +16,7 @@ import 'king_ai_change_pipeline.dart';
 import 'king_ai_free_policy.dart';
 import 'king_ai_language_policy.dart';
 import 'king_ai_file_delivery.dart';
+import 'king_ai_patch_review.dart';
 
 /// On-device coding model and a guarded GitHub pull-request writer.
 ///
@@ -29,7 +30,7 @@ class KingLocalAi {
   static const String _repositoryName = 'King-vpn';
   // Owner feature work and autonomous maintenance target the active development
   // integration branch. The protected default/main branch is never a write base.
-  static const String _integrationBranch = 'fix/personal-prep-cancellation-20261127';
+  static const String _integrationBranch = 'feat/king-ai-free-multi-provider-hub-20261129';
 
   static const String modelId = 'qwen25-coder-15b-q4km-v1';
   static const String modelUrl =
@@ -2014,6 +2015,10 @@ was tested unless supplied evidence proves it. Keep the answer concise and usefu
     }
     final bundle = KingAiPatchBundle();
     final stageSummaries = <String>[];
+    // Preserve the first source snapshot for each path before later stages
+    // overlay earlier generated outputs. This pins the final review to the
+    // exact repository base rather than reviewing a model output against itself.
+    final originalSources = <String, String>{};
 
     for (var index = 0; index < plan.stages.length; index++) {
       final stage = plan.stages[index];
@@ -2041,6 +2046,9 @@ was tested unless supplied evidence proves it. Keep the answer concise and usefu
           'failedStage': stage.id,
           'changes': bundle.changedFileCount,
         };
+      }
+      for (final entry in context.entries) {
+        originalSources.putIfAbsent(entry.key, () => entry.value);
       }
 
       // If a later stage touches a file already changed by an earlier stage,
@@ -2079,6 +2087,24 @@ was tested unless supplied evidence proves it. Keep the answer concise and usefu
       };
     }
 
+    // Three separate deterministic gates run before any Git branch or PR is
+    // written: source/path integrity, secret/TLS safety, and regression coverage.
+    // This is not a semantic proof; exact-head CI remains mandatory.
+    final patchReview = KingAiPatchReview.runThreePasses(
+      originalSources: originalSources,
+      proposedChanges: bundle.changes,
+    );
+    if (!patchReview.canSubmit) {
+      return {
+        'status': 'patch_review_blocked',
+        'summary': plan.summary,
+        'stagesCompleted': bundle.completedStages,
+        'changedFiles': bundle.changes.keys.toList()..sort(),
+        'review': patchReview.toJson(),
+        'mergePolicy': 'no PR created because a blocking review finding exists',
+      };
+    }
+
     final url = await _createRepairPullRequest(
       owner: owner,
       repository: repository,
@@ -2088,7 +2114,9 @@ was tested unless supplied evidence proves it. Keep the answer concise and usefu
       summary: '${plan.summary}\n\n'
           'Implementation stages completed: ${bundle.completedStages}.\n'
           '${stageSummaries.join('\n')}\n\n'
+          'AUTOMATED THREE-PASS PATCH REVIEW: ${jsonEncode(patchReview.toJson())}\n\n'
           'All stage outputs were combined into one atomic commit and one draft PR. '
+          'The deterministic review is a guardrail, not a substitute for semantic review or CI. '
           'Review the complete diff and require exact-head CI before merging. '
           'No automatic merge, APK publication, or release is performed.',
       changes: bundle.changes,
@@ -2099,6 +2127,7 @@ was tested unless supplied evidence proves it. Keep the answer concise and usefu
       'summary': plan.summary,
       'stagesCompleted': bundle.completedStages,
       'changedFiles': bundle.changes.keys.toList()..sort(),
+      'review': patchReview.toJson(),
       'mergePolicy': 'manual review and green exact-head CI required',
     };
   }
