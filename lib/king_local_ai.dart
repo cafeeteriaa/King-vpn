@@ -87,8 +87,11 @@ return an empty changes list and explain what is missing.
 
   static const String _ownerPlannerSystemPrompt = '''
 You are the engineering planner for KING VPN. Convert one owner-approved feature request into a dependency-ordered implementation plan for a single cohesive pull request.
-Return only JSON: {"summary":"...","stages":[{"id":"lowercase-id","task":"complete stage task"}]}.
+Return only JSON: {"summary":"...","stages":[{"id":"lowercase-id","task":"complete stage task","newFiles":["path/to/new_file.ext"]}]}; omit "newFiles" when a stage creates no file.
 Use 1 to 6 stages. Each stage task must be concrete, self-contained, and 20 to 1200 characters. Order architecture/contracts before implementation, integration after implementation, and tests/compatibility review after the relevant changes. Group related files and behavior together; do not split one coherent feature into tiny unrelated edits. The full plan will be implemented through several bounded model passes and combined into ONE atomic draft PR.
+Each stage may declare up to three new repository paths in an optional "newFiles" array;
+create only paths that are absent from the pinned base tree and pass the repository
+language/path policy. Existing files still require exact source context.
 Preserve all existing useful behavior and both VPN/Proxy modes. Never invent source facts, APIs, test results, or device validation. Do not request secrets, weaken security, bypass owner authorization, merge, or release. If the request is unclear or unsafe, return one stage that asks for the missing evidence in its task rather than guessing.
 ''';
 
@@ -1725,6 +1728,7 @@ was tested unless supplied evidence proves it. Keep the answer concise and usefu
     required String baseBranch,
     required String task,
     String? baseCommitSha,
+    List<String> newPaths = const <String>[],
   }) async {
     final repo = '${Uri.encodeComponent(owner)}/${Uri.encodeComponent(repository)}';
     final commitSha = baseCommitSha ??
@@ -1738,7 +1742,21 @@ was tested unless supplied evidence proves it. Keep the answer concise and usefu
     if (tree['truncated'] == true) {
       throw StateError('GitHub returned a truncated repository tree; refusing incomplete code context');
     }
-    final entries = (tree['tree'] as List).whereType<Map>().where((entry) {
+    final treeEntries = (tree['tree'] as List).whereType<Map>().toList();
+    final treePaths = treeEntries
+        .map((entry) => entry['path'])
+        .whereType<String>()
+        .toSet();
+    if (newPaths.length > 3 || newPaths.toSet().length != newPaths.length) {
+      throw ArgumentError('A stage may declare at most three unique new paths');
+    }
+    for (final path in newPaths) {
+      _validatePath(path);
+      if (treePaths.contains(path)) {
+        throw StateError('A declared new file already exists at the pinned base commit: $path');
+      }
+    }
+    final entries = treeEntries.where((entry) {
       final path = entry['path'];
       return entry['type'] == 'blob' &&
           path is String &&
@@ -1756,7 +1774,12 @@ was tested unless supplied evidence proves it. Keep the answer concise and usefu
     }
     entries.sort((a, b) => relevance(b).compareTo(relevance(a)));
     final shortlist = entries.take(40).toList();
-    final selectedPaths = await _selectRelevantPaths(task, shortlist);
+    final existingFileBudget = 6 - newPaths.length;
+    final selectedPaths = existingFileBudget <= 0
+        ? <String>[]
+        : (await _selectRelevantPaths(task, shortlist))
+            .take(existingFileBudget)
+            .toList();
     final byPath = {for (final entry in entries) entry['path'] as String: entry};
     final files = <String, String>{};
     var total = 0;
@@ -1769,6 +1792,11 @@ was tested unless supplied evidence proves it. Keep the answer concise and usefu
       if (content.length > 4000 || total + content.length > 7500) continue;
       files[path] = content;
       total += content.length;
+    }
+    // Empty content is an explicit creation placeholder. The pinned tree check
+    // above proves that each declared path did not exist at this snapshot.
+    for (final path in newPaths) {
+      files[path] = '';
     }
     return files;
   }
@@ -1934,8 +1962,10 @@ was tested unless supplied evidence proves it. Keep the answer concise and usefu
           'IMPLEMENTATION PLAN SUMMARY:\n${plan.summary}\n\n'
           'CURRENT STAGE ${index + 1}/${plan.stages.length} (${stage.id}):\n'
           '${stage.task}\n\n'
+          'NEW FILE PATHS AUTHORIZED FOR THIS STAGE: ${stage.newFiles.join(', ')}. '
+          'An empty source value marks a new file absent from the pinned base tree. '
           'Complete this stage as a coherent part of the overall feature. '
-          'Use only supplied files, preserve prior stage outputs, include relevant '
+          'Use only supplied paths, preserve prior stage outputs, include relevant '
           'tests when they are in context, and do not claim tests were executed.';
       final context = await readRepositoryContext(
         owner: owner,
@@ -1943,6 +1973,7 @@ was tested unless supplied evidence proves it. Keep the answer concise and usefu
         baseBranch: _integrationBranch,
         baseCommitSha: baseCommitSha,
         task: '${plan.summary}\n${stage.task}',
+        newPaths: stage.newFiles,
       );
       if (context.isEmpty) {
         return {

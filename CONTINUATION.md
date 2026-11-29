@@ -2,10 +2,10 @@
 
 ## Source of truth
 - Repository: cafeeteriaa/King-vpn
-- Active branch: feat/king-ai-multistage-engineering-20261127
+- Active branch: feat/king-ai-polyglot-file-authoring-20261129
 - Parent branch: fix/personal-prep-cancellation-20261127
-- Revision: 68
-- Pull request: PR #72; parent PR #71; consolidated integration PR #66.
+- Revision: 72
+- Parent pull request: PR #72; revision 72 stacked Draft PR: PR #99; consolidated integration PR #66.
 - Default branch is untouched.
 
 ## Revision 61 changes
@@ -173,3 +173,25 @@
 - Prefer the smallest number of languages that gives the best measured outcome; do not rewrite working modules solely for stylistic consistency. Rust is not mandatory when Kotlin/Java/Dart or a maintained upstream engine is the safer and more compatible choice.
 - Autonomic bug repair may create commits and draft PRs on the development branch after validation. It must not bypass owner authorization for code-change commands, merge into the protected integration/main branch, publish releases or distribute app updates. Distribution remains gated by the owner's explicit release command.
 - This is an architecture requirement, not evidence that every language/toolchain is already implemented or tested. Current CI failures and missing device validation remain open until exact-head runs and real-device tests prove otherwise.
+
+## Revision 72 — implemented polyglot new-file authoring
+- Owner stage plans now accept an optional `newFiles` list, with at most three new paths per stage.
+- Each path is validated against the repository's supported language/path policy and checked against the exact pinned base commit tree before any model pass.
+- A path already present in the base tree is rejected; only a proven-absent path is passed as an explicit empty-source placeholder.
+- New files can now be generated in the same multi-stage, single atomic draft PR as updates to existing files. Per-stage source/context and aggregate budgets remain unchanged.
+- Added tests for safe Rust source creation, unsafe path rejection and explicit new-file placeholders; source guards cover the base-tree check and stage wiring.
+- Current branch: `feat/king-ai-polyglot-file-authoring-20261129`, based on PR #72 head. Draft PR #99. Exact-head CI run #5406 is in progress; the earlier run #5404 failed at a source-guard assertion and was corrected.
+- This does not mean every language is appropriate for Android runtime code: language/toolchain selection remains based on the actual component, platform, ABI, security and measured performance requirements.
+- No automatic merge, release or APK distribution is enabled.
+
+### Revision 72 review hardening — dependency/build manifests
+- A deeper security review found root dependency/build manifests that were accepted by the path policy but not explicitly classified as privileged review (notably package.json, requirements.txt and Makefile).
+- Added privileged-review classification and concrete validation guidance for npm/yarn/pnpm, Python, Rust, Go, TypeScript and Makefile manifests.
+- Added Flutter regression tests covering manifest classification and language-specific guidance.
+- The change is part of Draft PR #99; exact-head CI after this hardening remains pending.
+
+### Revision 72 — three-pass review results
+1. Path/tree security and overwrite prevention reviewed; no bypass found.
+2. Multi-stage output propagation, conflict handling, budgets and atomic Draft PR behavior reviewed; no partial-PR path found.
+3. Language policy and manifest classification reviewed. Remaining gap: non-Dart language-specific validators (Rust/C/C++/Go/JS/TS) are guidance only and are not yet wired as conditional CI jobs. Revision 73 should add toolchain-aware validation while preserving Android CI.
+These are internal source-review passes, not external GitHub approvals. Exact-head CI is pending; no build or device test is claimed.

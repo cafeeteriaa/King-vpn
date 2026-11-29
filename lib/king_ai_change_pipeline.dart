@@ -7,10 +7,17 @@ import 'king_ai_language_policy.dart';
 /// A plan is deliberately bounded so the small on-device model can reason
 /// about one coherent subsystem at a time instead of truncating a whole project.
 class KingAiWorkStage {
-  const KingAiWorkStage({required this.id, required this.task});
+  const KingAiWorkStage({
+    required this.id,
+    required this.task,
+    this.newFiles = const <String>[],
+  });
 
   final String id;
   final String task;
+  /// New repository paths this stage may create. Empty source content is used
+  /// only as an explicit, base-tree-verified creation placeholder.
+  final List<String> newFiles;
 }
 
 class KingAiWorkPlan {
@@ -53,13 +60,30 @@ class KingAiWorkPlan {
       }
       final id = (item['id'] as String).trim().toLowerCase();
       final task = (item['task'] as String).trim();
+      final rawNewFiles = item['newFiles'] ?? const <dynamic>[];
+      if (rawNewFiles is! List || rawNewFiles.length > 3) {
+        throw const FormatException('A stage may declare at most three new files');
+      }
+      final newFiles = <String>[];
+      for (final rawPath in rawNewFiles) {
+        if (rawPath is! String ||
+            !KingAiLanguagePolicy.isSafeRepositoryPath(rawPath) ||
+            newFiles.contains(rawPath)) {
+          throw const FormatException('King AI stage contains an unsafe or duplicate new-file path');
+        }
+        newFiles.add(rawPath);
+      }
       if (!RegExp(r'^[a-z0-9][a-z0-9_-]{0,39}$').hasMatch(id) ||
           !ids.add(id) ||
           task.length < 20 ||
           task.length > 1200) {
         throw const FormatException('King AI stage identity or task is invalid');
       }
-      stages.add(KingAiWorkStage(id: id, task: task));
+      stages.add(KingAiWorkStage(
+        id: id,
+        task: task,
+        newFiles: List<String>.unmodifiable(newFiles),
+      ));
     }
     return KingAiWorkPlan(
       summary: summary,

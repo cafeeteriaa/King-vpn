@@ -1,12 +1,13 @@
 # KING VPN Revision Ledger
 
-Current revision: 71
-Next revision: 72
+Current revision: 72
+Next revision: 73
 Repository: cafeeteriaa/King-vpn
-Revision branch: feat/king-ai-multistage-engineering-20261127
+Revision branch: feat/king-ai-polyglot-file-authoring-20261129
 Parent revision branch: fix/personal-prep-cancellation-20261127
 Parent PR: https://github.com/cafeeteriaa/King-vpn/pull/71
-Revision PR: https://github.com/cafeeteriaa/King-vpn/pull/72
+Parent revision PR: https://github.com/cafeeteriaa/King-vpn/pull/72
+Revision PR: https://github.com/cafeeteriaa/King-vpn/pull/99
 Consolidated integration PR: https://github.com/cafeeteriaa/King-vpn/pull/66
 
 ## Revision history
@@ -232,3 +233,25 @@ Increment the revision number by exactly one for each substantial edit set. Reco
 - Existing `test/king_dynamic_source_discovery_test.dart` covers extensionless feeds, hidden/traversal paths, slash-separated refs, canonical HTTPS URLs, query rejection and nonstandard ports.
 - Three source review passes: (1) reconstruct API and cache flow from the last structurally complete revision; (2) verify security/path/ref/URL rules and preserve discovery capabilities; (3) compare the reconstructed implementation with existing regression tests and ensure duplicate declarations are absent.
 - Exact-head Flutter tests, Dart analysis, ARM64 build and device validation are pending. No success is claimed.
+
+### Revision 72 — Safe polyglot new-file authoring
+- Extended each dependency-ordered owner stage with an optional `newFiles` declaration (maximum three paths per stage).
+- New paths must pass the same repository path, language, traversal and protected-file checks as existing sources.
+- Before inference, each declared path is checked against the exact pinned base commit's recursive Git tree; an existing path is rejected rather than overwritten as a purported new file.
+- The model receives an explicit empty-source placeholder only for a path proven absent from that pinned tree. The existing per-stage six-path / 7,500-character context and three-changed-file budgets remain intact.
+- New-file outputs are aggregated with prior-stage outputs into the same atomic draft PR; all stages remain pinned to one base SHA and stale-base detection remains active.
+- Added Flutter tests for valid language-specific new paths, unsafe traversal rejection and explicit creation placeholders; extended the Python source guard to check tree validation and stage wiring.
+- Language choice remains component-specific (Dart, Kotlin, Java, Rust, C/C++, Go, Python, JS/TS, Gradle, CMake, YAML and structured formats); unsupported extensions and protected generated/security files remain rejected.
+- Three review passes are required before acceptance: (1) path/tree snapshot and overwrite prevention; (2) stage aggregation, context budgets and conflict handling; (3) language/ABI compatibility, source guards, exact-head CI and Android build.
+- Exact-head CI run #5406 is in progress after the initial source-guard assertion correction. Android device validation is pending; no build success or release is claimed.
+
+- Security hardening during review: dependency and build manifests (npm/yarn/pnpm, Python, Rust, Go, TypeScript and Makefile) are now explicitly classified as privileged-review paths, including manifests whose extension alone previously mapped to a generic or unknown language.
+- Added manifest-specific engineering guidance covering provenance, lifecycle scripts, transitive dependencies, lockfile consistency, isolated Python validation and build-command review, plus regression tests for all newly classified manifest paths.
+- This remains a Draft PR; exact-head CI after the security hardening and physical Android validation are still pending.
+
+### Three-pass source review — Revision 72
+1. **Path and snapshot security:** checked traversal, unsupported/protected paths, truncated-tree refusal, exact pinned-base existence checks, and overwrite prevention. No new-file path bypass was found.
+2. **Stage aggregation and atomicity:** checked ordered stage execution, prior-output propagation, stale-input conflict rejection, per-stage/aggregate file and content budgets, pinned base SHA and Draft-PR-only creation. No partial-PR path was found.
+3. **Language and compatibility:** checked per-path language selection and manifest review classification. Found a remaining validation gap: Rust/C/C++/Go/JS/TS-specific compiler/test commands are described in guidance but are not yet wired into CI as conditional toolchain jobs. This is not a failure of the file-creation path, but it prevents claiming full polyglot validation. Next revision must add evidence-based toolchain CI without breaking the existing Android build.
+- These are three internal source-review passes, not three external reviewer approvals. GitHub PR review submissions remain empty.
+- Latest exact-head CI remains pending; no full Flutter test, Dart analysis, APK build or device test is claimed.
