@@ -107,3 +107,23 @@
 4. Continue specialist readers in sequence: image metadata/preview, audio metadata/transcription adapters, video metadata/frame adapters, then engineering/scientific data readers.
 5. For each file: announce its exact path before editing, complete that whole file in one pass, review it in three independent passes, report the completed file, and automatically proceed to the next file without waiting for confirmation.
 
+## Follow-up verification — CI #5738 — 2026-11-29
+
+- Current branch remains `feat/king-ai-safe-text-document-readers-20261129`; PR #109 remains Draft. No changes were made to `main`.
+- Latest verified source commit for this run: `7c4f0e244c3ea3a35835262e2ca28a305183f62a`.
+- Workflow run #5738: `46299943179`.
+- Source-repair guard passed.
+- Flutter unit tests passed: **266 passed, 0 failed**. This includes all new Office/OpenDocument/EPUB reader tests, File Vault routing tests, and URI deduplication tests.
+- Dart analysis failed with **376 existing/project-wide Info/Warning findings**. The new Office reader's indirect BytesBuilder warning and the three URI string-composition findings were removed; the current analyzer output no longer reports issues in `king_ai_office_document_reader.dart` or `fresh_resource_store.dart`.
+- Remaining findings include established style/deprecation items in `king_ai_file_center_page.dart`, `king_ai_file_vault.dart`, tests and other untouched modules. Do not mark analyzer as passed.
+- Android Gradle build, APK output, ARM64 artifact checks, 16 KiB alignment checks, real-device tests, deployment and production verification were not reached or confirmed.
+- The fresh-resource URI identity helper is comparison-only: scheme and host casing are normalized for deduplication; credentials/user IDs, opaque payloads, path, query and port are preserved. It is applied to `normalizeLinks`, `saveSnapshot` and streaming `merge`; original source entries win.
+- The complete `fresh_resource_store.dart` was restored from the pre-edit file revision and the intended change was reapplied. The final file is 367 lines; all cursor, metadata, streaming and atomic-replacement APIs remain present.
+
+### Next implementation sequence
+1. Improve EPUB OPF manifest/spine ordering and XLSX shared-string resolution in `lib/king_ai_office_document_reader.dart`, with regression tests.
+2. Keep the File Center's existing PDF/text/code/archive/cloud-analysis/export/delete paths intact while broadening local document preview.
+3. Continue image, audio and video readers, then specialist engineering/scientific formats.
+4. Address analyzer debt as a separately reviewed, project-wide cleanup; do not weaken `--fatal-infos` or suppress findings merely to make CI green.
+5. Re-run the complete CI workflow after each coherent batch; build/package and device verification remain separate gates.
+
