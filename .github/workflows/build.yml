@@ -2,21 +2,12 @@ name: King VPN Android CI
 
 on:
   push:
-    branches:
-      - main
-      - master
-      - 'codex/**'
-      - 'feat/**'
-      - 'fix/**'
-      - develop
-      - development
+    branches: [main, master, codex/continuation-mainline-20261122]
   pull_request:
   workflow_dispatch:
 
 concurrency:
-  # A branch push and its pull-request event share one concurrency group.
-  # This prevents duplicate Android builds for the same source branch.
-  group: android-${{ github.event.pull_request.head.repo.full_name || github.repository }}-${{ github.event.pull_request.head.ref || github.ref_name }}
+  group: android-${{ github.ref }}
   # Superseded commits should not occupy the Android build runner.
   cancel-in-progress: true
 
