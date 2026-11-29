@@ -736,10 +736,27 @@ was tested unless supplied evidence proves it. Keep the answer concise and usefu
       if (engine == null) {
         throw StateError('مدل هوش مصنوعی داخلی هنوز آماده نیست؛ ابتدا آن را از تنظیمات دانلود و بارگذاری کن.');
       }
+      final renderedPrompt =
+          '<|im_start|>system\\n$systemPrompt<|im_end|>\\n'
+          '<|im_start|>user\\n$safePrompt<|im_end|>\\n'
+          '<|im_start|>assistant\\n';
+      final contextTokens = engine.info?.contextTokens ?? 4096;
+      final promptTokens = await engine.countTokens(renderedPrompt);
+      if (!KingAiContextBudget.fitsTokenBudget(
+        promptTokens: promptTokens,
+        outputTokens: maxTokens,
+        contextTokens: contextTokens,
+      )) {
+        throw StateError(
+          'درخواست در پنجرهٔ واقعی مدل جا نمی‌شود: '
+          '$promptTokens توکن ورودی + $maxTokens توکن خروجی، '
+          'در برابر ظرفیت $contextTokens. '
+          'هیچ بخشی از سورس بی‌صدا حذف یا کوتاه نشده است؛ '
+          'درخواست باید به مرحله‌های کوچک‌تر تقسیم شود.',
+        );
+      }
       final generation = engine.generate(
-        '<|im_start|>system\n$systemPrompt<|im_end|>\n'
-        '<|im_start|>user\n$safePrompt<|im_end|>\n'
-        '<|im_start|>assistant\n',
+        renderedPrompt,
         GenerationOptions(
           sampling: SamplingOptions(maxTokens: maxTokens),
           stop: const ['<|im_end|>'],
@@ -783,15 +800,34 @@ was tested unless supplied evidence proves it. Keep the answer concise and usefu
     var total = 0;
     for (final entry in sourceFiles.entries) {
       _validatePath(entry.key);
-      if (entry.value.length > 4000) {
-        throw ArgumentError('Source file too large for local context: ${entry.key}');
+      if (!KingAiContextBudget.acceptsRepositoryFile(entry.value)) {
+        throw ArgumentError('Source file exceeds the safe mobile context budget: ${entry.key}');
+      }
+      if (!KingAiContextBudget.acceptsRepositoryTotal(total, entry.value.length)) {
+        throw ArgumentError('Combined source context exceeds the safe mobile context budget');
       }
       total += entry.value.length;
       safeFiles[entry.key] = entry.value;
     }
-    if (total > 7500) throw ArgumentError('Source context exceeds 7.5 KB');
     final memory = await _relevantResearchMemory(task);
-    final allResearch = [...memory, ...researchNotes];
+    // Keep research compact: the 1.5B model has a 4096-token context by
+    // default, and source code plus the requested completion take priority.
+    final allResearch = <Map<String, String>>[
+      ...memory.take(1).map((note) => <String, String>{
+        'title': note['title'] ?? '',
+        'url': note['url'] ?? '',
+        'excerpt': (note['excerpt'] ?? '').substring(
+          0, (note['excerpt'] ?? '').length.clamp(0, 320).toInt(),
+        ),
+      }),
+      ...researchNotes.take(1).map((note) => <String, String>{
+        'title': note['title'] ?? '',
+        'url': note['url'] ?? '',
+        'excerpt': (note['excerpt'] ?? '').substring(
+          0, (note['excerpt'] ?? '').length.clamp(0, 320).toInt(),
+        ),
+      }),
+    ];
     final raw = await _askCoding(
       'TASK:\n$task\n\nSOURCE FILES (JSON):\n'
       '${jsonEncode(safeFiles)}\n\n'
@@ -1890,7 +1926,7 @@ was tested unless supplied evidence proves it. Keep the answer concise and usefu
           KingAiLanguagePolicy.isSafeRepositoryPath(path) &&
           !_isProtectedGeneratedPath(path) &&
           entry['size'] is num &&
-          (entry['size'] as num) <= 72000 &&
+          (entry['size'] as num) <= 16000 &&
           KingAiLanguagePolicy.languageForPath(path) != KingAiSourceLanguage.unknown;
     }).toList();
     final words = task.toLowerCase().split(RegExp(r'[^a-z0-9\u0600-\u06FF]+'))
