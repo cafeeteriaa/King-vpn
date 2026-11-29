@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../lib/king_ai_pdf_reader.dart';
+import '../lib/king_ai_file_vault.dart';
 
 void main() {
   group('KING AI bounded PDF reader', () {
@@ -102,6 +103,45 @@ void main() {
       expect(result.text, contains('Safe'));
       expect(result.warnings.join(' '), contains('JavaScript'));
       expect(result.warnings.join(' '), contains('ToUnicode'));
+    });
+
+    test('routes a managed PDF through the file vault adapter', () async {
+      final dir = await Directory.systemTemp.createTemp('king-vault-pdf-');
+      try {
+        final file = File('${dir.path}/managed.pdf');
+        final bytes = _pdf(<String>[
+          '1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj',
+          '2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj',
+          '3 0 obj << /Type /Page /Contents 4 0 R >> endobj',
+          '4 0 obj << >> stream\\nBT (Vault integration) Tj ET\\nendstream endobj',
+        ]);
+        await file.writeAsBytes(bytes);
+        final managed = KingAiManagedFile(
+          name: 'managed.pdf',
+          path: file.path,
+          sizeBytes: bytes.length,
+          mimeType: 'application/pdf',
+          sha256: 'test-fixture',
+          kind: KingAiFileKind.document,
+        );
+        final result = await KingAiFileVault.instance.readPdfFile(managed);
+        expect(result.text, contains('Vault integration'));
+        expect(await file.readAsBytes(), bytes);
+        final wrongKind = KingAiManagedFile(
+          name: 'managed.pdf',
+          path: file.path,
+          sizeBytes: bytes.length,
+          mimeType: 'application/pdf',
+          sha256: 'test-fixture',
+          kind: KingAiFileKind.binary,
+        );
+        await expectLater(
+          KingAiFileVault.instance.readPdfFile(wrongKind),
+          throwsStateError,
+        );
+      } finally {
+        await dir.delete(recursive: true);
+      }
     });
 
     test('reads a file through bounded file API', () async {
