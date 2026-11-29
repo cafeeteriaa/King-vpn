@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 
 import 'king_ai_free_policy.dart';
+import 'king_ai_research_policy.dart';
 
 /// Downloads a user-requested public artifact and hands it to Android's
 /// system share sheet. No AI inference or paid API is involved.
@@ -80,6 +81,15 @@ class KingAiFileDelivery {
         break;
       }
       if (!completed) throw HttpException('Artifact redirect chain did not complete');
+
+      final contentType = (response.headers['content-type'] ?? '')
+          .split(';').first.trim().toLowerCase();
+      if ((contentType == 'text/html' || contentType == 'application/xhtml+xml') &&
+          !uri.path.toLowerCase().endsWith('.html') &&
+          !uri.path.toLowerCase().endsWith('.htm')) {
+        await response.stream.drain<void>();
+        throw FileSystemException('Search result is a web page, not a direct downloadable file');
+      }
 
       final declaredLength = int.tryParse(
         response.headers['content-length'] ?? '',
@@ -181,6 +191,131 @@ class KingAiFileDelivery {
       'subject': subject,
     });
     return result ?? false;
+  }
+
+  /// Uses Google's public web search to locate direct public file URLs.
+  /// Search results are untrusted; only HTTPS public artifact URLs survive.
+  static Future<List<Uri>> searchGoogleForArtifacts(
+    String query, {
+    int maxResults = 8,
+  }) async {
+    final q = query.trim();
+    if (q.length < 2 || q.length > 300 ||
+        !isSafeKingAiPublicResearchQuery(q)) {
+      throw ArgumentError('Search query is empty, oversized or contains private data');
+    }
+    final count = maxResults.clamp(1, 12);
+    final searchUri = Uri.https('www.google.com', '/search', {
+      'q': q + ' file download',
+      'num': (count * 3).toString(),
+    });
+    requireKingAiFreeRequest(
+      searchUri,
+      KingAiFreeNetworkPurpose.publicSearch,
+    );
+    final response = await http.get(searchUri, headers: const {
+      'User-Agent': 'KING-AI-Public-Artifact/1.0',
+      'Accept': 'text/html',
+    }).timeout(const Duration(seconds: 20));
+    if (response.statusCode != HttpStatus.ok) {
+      throw HttpException('Google search returned HTTP ' + response.statusCode.toString());
+    }
+    final found = <Uri>[];
+    final seen = <String>{};
+    final anchors = RegExp(
+      r'<a[^>]+href="([^"]+)"[^>]*>',
+      caseSensitive: false,
+    ).allMatches(response.body);
+    for (final match in anchors) {
+      var raw = match.group(1) ?? '';
+      if (raw.startsWith('/url?')) {
+        final wrapped = Uri.parse('https://www.google.com' + raw);
+        raw = wrapped.queryParameters['q'] ??
+            wrapped.queryParameters['url'] ?? '';
+      }
+      final uri = Uri.tryParse(raw);
+      if (uri == null ||
+          !isAllowedKingAiFreeRequest(
+            uri,
+            KingAiFreeNetworkPurpose.publicArtifactDownload,
+          ) ||
+          !seen.add(uri.toString())) {
+        continue;
+      }
+      found.add(uri);
+      if (found.length >= count) break;
+    }
+    return found;
+  }
+
+  /// Finds a direct public artifact, downloads it with bounded streaming and
+  /// optional SHA-256 verification, then opens Android's share chooser.
+  static Future<Map<String, Object?>> findDownloadAndShare(
+    String query, {
+    String? expectedSha256,
+    void Function(int receivedBytes, int? totalBytes)? onProgress,
+  }) async {
+    final candidates = await searchGoogleForArtifacts(query);
+    final failures = <String>[];
+    for (final uri in candidates) {
+      try {
+        final file = await downloadPublicArtifact(
+          uri,
+          expectedSha256: expectedSha256,
+          onProgress: onProgress,
+        );
+        final shared = await shareFile(
+          file,
+          mimeType: _mimeTypeFor(file.path),
+          subject: 'نتیجه جست‌وجوی KING AI',
+        );
+        return {
+          'status': shared ? 'share_sheet_opened' : 'share_not_confirmed',
+          'fileName': file.uri.pathSegments.last,
+          'source': uri.toString(),
+          'bytes': await file.length(),
+        };
+      } catch (error) {
+        failures.add(error.toString());
+      }
+    }
+    return {
+      'status': 'no_direct_file_found',
+      'candidatesChecked': candidates.length,
+      'failures': failures.take(3).toList(),
+    };
+  }
+
+  static String _mimeTypeFor(String path) {
+    final lower = path.toLowerCase();
+    const types = <String, String>{
+      '.zip': 'application/zip',
+      '.rar': 'application/vnd.rar',
+      '.7z': 'application/x-7z-compressed',
+      '.tar': 'application/x-tar',
+      '.gz': 'application/gzip',
+      '.pdf': 'application/pdf',
+      '.txt': 'text/plain',
+      '.md': 'text/markdown',
+      '.py': 'text/x-python',
+      '.json': 'application/json',
+      '.yaml': 'application/yaml',
+      '.yml': 'application/yaml',
+      '.jpg': 'image/jpeg',
+      '.jpeg': 'image/jpeg',
+      '.png': 'image/png',
+      '.webp': 'image/webp',
+      '.gif': 'image/gif',
+      '.mp4': 'video/mp4',
+      '.mkv': 'video/x-matroska',
+      '.mov': 'video/quicktime',
+      '.mp3': 'audio/mpeg',
+      '.wav': 'audio/wav',
+    };
+    for (final entry in types.entries) {
+      if (lower.endsWith(entry.key)) return entry.value;
+    }
+    return 'application/octet-stream';
   }
 
   static Future<bool> downloadAndShare(
