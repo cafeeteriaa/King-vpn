@@ -28,6 +28,14 @@ jobs:
           python3 -m unittest discover -s test -p 'test_*.py' 2>&1 | tee source-guard.log
           python3 -m py_compile tools/king_ai_training/*.py 2>&1 | tee -a source-guard.log
 
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - name: Test Rust document engine
+        run: cargo test --manifest-path native/king_ai_document_engine/Cargo.toml
+
       - name: Setup Java
         uses: actions/setup-java@v4
         with:
@@ -63,9 +71,30 @@ jobs:
       - name: Resolve Flutter dependencies
         working-directory: build_app
         run: |
-          flutter pub add http webview_flutter flutter_v2ray_client:3.5.0 installed_apps:1.6.0 permission_handler workmanager url_launcher crypto:^3.0.3 flutter_secure_storage:^9.2.2 local_inference:0.1.1 local_inference_flutter:0.1.1 path_provider package_info_plus speech_to_text:^7.4.0 cryptography:^2.7.0 flutter_tts:^4.2.3 file_picker koni_archive:0.9.0 mime path share_plus
+          flutter pub add http webview_flutter flutter_v2ray_client:3.5.0 installed_apps:1.6.0 permission_handler workmanager url_launcher crypto:^3.0.3 flutter_secure_storage:^9.2.2 local_inference:0.1.1 local_inference_flutter:0.1.1 path_provider package_info_plus speech_to_text:^7.4.0 cryptography:^2.7.0 flutter_tts:^4.2.3 file_picker koni_archive:0.9.0 mime path share_plus ffi
           flutter pub get
 
+      - name: Build Rust document engine for Android arm64
+        shell: bash
+        env:
+          RUSTFLAGS: "-C link-arg=-Wl,-z,max-page-size=16384"
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-$HOME/Android/Sdk}}"
+          NDK_PATH="$(find "$SDK_ROOT/ndk" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
+          test -n "$NDK_PATH" || { echo "Android NDK was not found"; exit 1; }
+          CLANG="$NDK_PATH/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang"
+          test -x "$CLANG" || { echo "Android arm64 NDK linker was not found"; exit 1; }
+          export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$CLANG"
+          cargo build --manifest-path native/king_ai_document_engine/Cargo.toml --target aarch64-linux-android --release
+          LIB="native/king_ai_document_engine/target/aarch64-linux-android/release/libking_ai_document_engine.so"
+          test -s "$LIB"
+          DEST="build_app/android/app/src/main/jniLibs/arm64-v8a"
+          mkdir -p "$DEST"
+          install -m 0644 "$LIB" "$DEST/libking_ai_document_engine.so"
+          readelf -h "$DEST/libking_ai_document_engine.so" | grep -q 'AArch64'
+          echo "Rust Android document engine built and staged for arm64-v8a."
+ 
       - name: Patch V2Ray plugin
         working-directory: build_app
         run: python3 ../patch_plugin.py
