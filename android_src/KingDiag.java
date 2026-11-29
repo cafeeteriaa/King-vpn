@@ -107,7 +107,8 @@ public final class KingDiag {
         if (error != null) error.printStackTrace(printer);
         printer.flush();
 
-        String body = writer.toString();
+        // Redact before truncation and persistence so raw credentials never enter the crash file.
+        String body = redactSensitive(writer.toString());
         if (body.length() > MAX_CRASH_BYTES) body = body.substring(0, MAX_CRASH_BYTES);
 
         // AtomicFile prevents a torn report if the process dies while the snapshot is written.
