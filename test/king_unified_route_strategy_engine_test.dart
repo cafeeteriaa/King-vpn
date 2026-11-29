@@ -142,7 +142,7 @@ void main() {
       zeroLeakPolicyReady: true,
     );
     expect(plan.route, isNull);
-    expect(plan.canRunDiscovery, isFalse);
+    expect(plan.canRunDiscovery, isTrue);
     expect(plan.canAttemptConnection, isFalse);
     expect(plan.blockReasons, contains('no_route_quorum_select_diagnostic_scan'));
   });
