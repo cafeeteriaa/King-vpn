@@ -173,3 +173,13 @@
 - Prefer the smallest number of languages that gives the best measured outcome; do not rewrite working modules solely for stylistic consistency. Rust is not mandatory when Kotlin/Java/Dart or a maintained upstream engine is the safer and more compatible choice.
 - Autonomic bug repair may create commits and draft PRs on the development branch after validation. It must not bypass owner authorization for code-change commands, merge into the protected integration/main branch, publish releases or distribute app updates. Distribution remains gated by the owner's explicit release command.
 - This is an architecture requirement, not evidence that every language/toolchain is already implemented or tested. Current CI failures and missing device validation remain open until exact-head runs and real-device tests prove otherwise.
+
+## Revision 72 — implemented polyglot new-file authoring
+- Owner stage plans now accept an optional `newFiles` list, with at most three new paths per stage.
+- Each path is validated against the repository's supported language/path policy and checked against the exact pinned base commit tree before any model pass.
+- A path already present in the base tree is rejected; only a proven-absent path is passed as an explicit empty-source placeholder.
+- New files can now be generated in the same multi-stage, single atomic draft PR as updates to existing files. Per-stage source/context and aggregate budgets remain unchanged.
+- Added tests for safe Rust source creation, unsafe path rejection and explicit new-file placeholders; source guards cover the base-tree check and stage wiring.
+- Current branch: `feat/king-ai-polyglot-file-authoring-20261129`, based on PR #72 head. Exact-head CI must run before this revision is marked tested.
+- This does not mean every language is appropriate for Android runtime code: language/toolchain selection remains based on the actual component, platform, ABI, security and measured performance requirements.
+- No automatic merge, release or APK distribution is enabled.
