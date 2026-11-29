@@ -13,6 +13,7 @@ import 'fresh_resources_page.dart';
 import 'package:local_inference_flutter/local_inference_flutter.dart' as local_inference;
 import 'update_integrity.dart';
 import 'errjournal.dart';
+import 'self_repair_policy.dart';
 import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart' show compute, ValueListenable;
 import 'dart:convert';
