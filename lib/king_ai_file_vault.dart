@@ -77,6 +77,10 @@ class KingAiFileVault {
     if (mediaCategory == 'image') return KingAiFileKind.image;
     if (mediaCategory == 'audio') return KingAiFileKind.audio;
     if (mediaCategory == 'video') return KingAiFileKind.video;
+    if (mediaCategory == 'archive') return KingAiFileKind.archive;
+    if (mediaCategory == 'document') return KingAiFileKind.document;
+    if (mediaCategory == 'code') return KingAiFileKind.code;
+    if (mediaCategory == 'text' || mediaCategory == 'subtitle') return KingAiFileKind.text;
     final m=mimeType.toLowerCase(),e=p.extension(name).toLowerCase();
     if(m.startsWith('image/') || const {'.heic','.heif','.avif','.psd','.xcf','.raw','.cr2','.nef','.arw','.dng'}.contains(e)) return KingAiFileKind.image;
     if(m.startsWith('audio/') || const {'.mp3','.wav','.flac','.aac','.ogg','.m4a','.opus','.mid','.midi','.aiff','.wma'}.contains(e)) return KingAiFileKind.audio;
