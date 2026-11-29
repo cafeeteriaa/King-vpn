@@ -54,6 +54,10 @@ class KingAiRustDocumentEngineTests(unittest.TestCase):
             "rejects_unsafe_and_duplicate_normalized_paths",
             "epub_href_cannot_escape_package_root_or_use_external_urls",
             "enforces_positive_limits",
+            "reads_complete_docx_package_and_preserves_original_bytes",
+            "reads_xlsx_and_resolves_shared_string_indexes_end_to_end",
+            "follows_epub_spine_order_and_ignores_navigation_page",
+            "enforces_input_and_extracted_character_budgets",
         ):
             self.assertIn(marker, source)
 
