@@ -68,9 +68,9 @@ class _KingAiOnlineProvidersPageState extends State<KingAiOnlineProvidersPage>{
   catch(e){if(mounted)setState(()=>_status[p.id]=e.toString());}
   finally{if(mounted)setState(()=>_busy[p.id]=false);}
  }
- Future<void> _exportMedia(KingAiManagedFile file) async {
-  try{final r=await KingAiFileVault.instance.exportFile(file);if(mounted)setState(()=>_status['media']='فایل آماده تحویل است: '+r.status.name);}
-  catch(e){if(mounted)setState(()=>_status['media']='تحویل فایل انجام نشد: '+e.toString());}
+ Future<void> _exportMedia(String providerId,KingAiManagedFile file) async {
+  try{final r=await KingAiFileVault.instance.exportFile(file);if(mounted)setState(()=>_status[providerId]='فایل آماده تحویل است: '+r.status.name);}
+  catch(e){if(mounted)setState(()=>_status[providerId]='تحویل فایل انجام نشد: '+e.toString());}
  }
 
  Future<void> _remove(KingAiOnlineProvider p) async {
@@ -105,8 +105,10 @@ class _KingAiOnlineProvidersPageState extends State<KingAiOnlineProvidersPage>{
      TextButton(onPressed:()=>_open(p.webUrl),child:const Text('نسخه وب بدون کلید API')),
     ]),
 
-    if(p.id=='xai'||p.id=='elevenlabs')...[
+    if(_hasKeys[p.id]==true&&(p.id=='xai'||p.id=='elevenlabs'))...[
      const SizedBox(height:8),
+     TextField(controller:_prompts[p.id],minLines:2,maxLines:5,decoration:const InputDecoration(labelText:'شرح تصویر، کلیپ یا موسیقی',border:OutlineInputBorder())),
+     const SizedBox(height:6),
      if(p.id=='xai')Wrap(spacing:6,children:[
       FilledButton.tonal(onPressed:_busy[p.id]==true||_hasKeys[p.id]!=true?null:()=>_makeImage(p),child:const Text('ساخت تصویر با Grok')),
       FilledButton.tonal(onPressed:_busy[p.id]==true||_hasKeys[p.id]!=true?null:()=>_makeVideo(p),child:const Text('ساخت کلیپ با Grok')),
@@ -116,7 +118,7 @@ class _KingAiOnlineProvidersPageState extends State<KingAiOnlineProvidersPage>{
       const SizedBox(height:8),
       Text('خروجی ذخیره‌شده: '+_mediaFiles[p.id]!.name,style:const TextStyle(fontWeight:FontWeight.bold)),
       Text((_mediaFiles[p.id]!.sizeBytes/1048576).toStringAsFixed(2)+' MB'),
-      OutlinedButton.icon(onPressed:()=>_exportMedia(_mediaFiles[p.id]!),icon:const Icon(Icons.download),label:const Text('دریافت فایل تولیدشده')),
+      OutlinedButton.icon(onPressed:()=>_exportMedia(p.id,_mediaFiles[p.id]!),icon:const Icon(Icons.download),label:const Text('دریافت فایل تولیدشده')),
      ],
     ],
     if((_models[p.id]??const []).isNotEmpty)...[
@@ -127,8 +129,6 @@ class _KingAiOnlineProvidersPageState extends State<KingAiOnlineProvidersPage>{
       onChanged:(v)=>setState(()=>_selectedModel[p.id]=v??_models[p.id]!.first),
      ),
      const SizedBox(height:8),
-     TextField(controller:_prompts[p.id],minLines:2,maxLines:5,decoration:const InputDecoration(labelText:'درخواست آزمایشی برای مدل اینترنتی',border:OutlineInputBorder())),
-     const SizedBox(height:6),
      FilledButton.icon(onPressed:_busy[p.id]==true?null:()=>_send(p),icon:const Icon(Icons.send),label:const Text('ارسال درخواست واقعی به مدل')),
     ],
     if(_replies[p.id]!=null)...[
