@@ -3,7 +3,7 @@ from pathlib import Path
 from tools.king_ai_dev.models import new_task
 from tools.king_ai_dev.queue import TaskQueue
 from tools.king_ai_dev.coordinator import Coordinator
-from tools.king_ai_dev.policy import authorize_provider,authorize_path
+from tools.king_ai_dev.policy import authorize_provider,authorize_model,authorize_path
 from tools.king_ai_dev.providers import assert_free_route
 from tools.king_ai_dev.reviews import Review,review_gate
 
@@ -24,6 +24,11 @@ class CoordinatorTests(unittest.TestCase):
   self.assertFalse(authorize_provider("groq_free","paid","free_only").allowed)
   self.assertFalse(authorize_provider("groq_free","free","billing").allowed)
   with self.assertRaises(PermissionError): assert_free_route("unknown")
+ def test_model_price_must_be_explicit_zero(self):
+  self.assertTrue(authorize_model("groq_free","some-free-model","0",True).allowed)
+  self.assertFalse(authorize_model("groq_free","unknown-model",None,True).allowed)
+  self.assertFalse(authorize_model("groq_free","paid-model","0.001",True).allowed)
+  self.assertFalse(authorize_model("groq_free","uncertified-model","0",False).allowed)
  def test_forbidden_provider_rejected(self): self.assertFalse(authorize_provider("gemini_api","free","free_only").allowed)
  def test_path_scope(self):
   self.assertTrue(authorize_path("tools/king_ai_dev/queue.py")); self.assertTrue(authorize_path("docs/engineering/x.md"))

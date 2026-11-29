@@ -1,5 +1,6 @@
 from __future__ import annotations
 import json, sqlite3, time
+from contextlib import contextmanager
 from pathlib import Path
 from .models import Task, TaskState
 
@@ -13,9 +14,14 @@ class TaskQueue:
             CREATE TABLE IF NOT EXISTS events(seq INTEGER PRIMARY KEY AUTOINCREMENT,task_id TEXT NOT NULL,
               event TEXT NOT NULL,detail TEXT NOT NULL,at REAL NOT NULL);
             """)
+    @contextmanager
     def _connect(self):
-        db=sqlite3.connect(self.database,timeout=15,isolation_level=None); db.row_factory=sqlite3.Row
-        db.execute("PRAGMA journal_mode=WAL"); db.execute("PRAGMA foreign_keys=ON"); return db
+        db=sqlite3.connect(self.database,timeout=15,isolation_level=None)
+        try:
+            db.row_factory=sqlite3.Row; db.execute("PRAGMA journal_mode=WAL"); db.execute("PRAGMA foreign_keys=ON")
+            yield db
+        finally:
+            db.close()
     @staticmethod
     def _event(db,task_id,event,detail):
         db.execute("INSERT INTO events(task_id,event,detail,at) VALUES(?,?,?,?)",
@@ -34,6 +40,7 @@ class TaskQueue:
             except Exception:
                 db.execute("ROLLBACK"); raise
     def claim(self,worker,lease_seconds=300):
+        if lease_seconds<1: raise ValueError("lease_seconds must be positive")
         now=time.time()
         with self._connect() as db:
             db.execute("BEGIN IMMEDIATE")
