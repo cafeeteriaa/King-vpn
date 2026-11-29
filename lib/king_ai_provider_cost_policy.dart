@@ -35,11 +35,25 @@ class KingAiProviderCostPolicy {
   );
   static Future<void> _budgetTail = Future<void>.value();
 
+  static List<int> recentOpenRouterRequestTimestamps({
+    required List<int> requestTimestampsMs,
+    required int nowEpochMs,
+  }) =>
+      requestTimestampsMs
+          .where((timestamp) => nowEpochMs - timestamp < 60000)
+          .toList(growable: true);
+
   static bool canReserveOpenRouterRequest({
     required int requestsToday,
-    required int requestsThisMinute,
-  }) => requestsToday < openRouterFreeRequestsPerDay &&
-      requestsThisMinute < openRouterFreeRequestsPerMinute;
+    required List<int> requestTimestampsMs,
+    required int nowEpochMs,
+  }) =>
+      requestsToday < openRouterFreeRequestsPerDay &&
+      recentOpenRouterRequestTimestamps(
+            requestTimestampsMs: requestTimestampsMs,
+            nowEpochMs: nowEpochMs,
+          ).length <
+          openRouterFreeRequestsPerMinute;
 
   /// Persist a local hard ceiling matching OpenRouter's documented no-credit
   /// free-variant limits. Reserve before the HTTP request so failures count.
@@ -52,45 +66,61 @@ class KingAiProviderCostPolicy {
       await previous;
       try {
         final now = DateTime.now().toUtc();
+        final nowEpochMs = now.millisecondsSinceEpoch;
         final day = now.toIso8601String().substring(0, 10);
-        final minute = now.millisecondsSinceEpoch ~/ 60000;
         final encoded = await _secureStorage.read(key: _budgetStorageKey);
         var oldDay = '';
         var dayCount = 0;
-        var oldMinute = -1;
-        var minuteCount = 0;
+        var timestamps = <int>[];
         if (encoded != null && encoded.isNotEmpty) {
           final decoded = jsonDecode(encoded);
           if (decoded is! Map ||
               decoded['day'] is! String ||
               decoded['dayCount'] is! int ||
-              decoded['minute'] is! int ||
-              decoded['minuteCount'] is! int) {
+              decoded['requestTimestampsMs'] is! List ||
+              !(decoded['requestTimestampsMs'] as List)
+                  .every((value) => value is int)) {
             throw const FormatException('Corrupt OpenRouter free-budget record');
           }
           oldDay = decoded['day'] as String;
           dayCount = decoded['dayCount'] as int;
-          oldMinute = decoded['minute'] as int;
-          minuteCount = decoded['minuteCount'] as int;
+          timestamps = (decoded['requestTimestampsMs'] as List)
+              .cast<int>()
+              .toList(growable: true);
         }
-        if (dayCount < 0 || minuteCount < 0) {
+        if (dayCount < 0 || timestamps.any((value) => value < 0)) {
           throw const FormatException('Negative OpenRouter free-budget counter');
         }
-        if (oldDay != day) dayCount = 0;
-        if (oldMinute != minute) minuteCount = 0;
+        // A backwards device-clock jump must never reset the daily allowance.
+        if (oldDay.isNotEmpty && day.compareTo(oldDay) < 0) {
+          throw StateError(
+            'ساعت دستگاه به عقب برگشته است؛ برای جلوگیری از دورزدن سهمیه رایگان، درخواست ابری موقتاً متوقف شد.',
+          );
+        }
+        if (oldDay != day) {
+          dayCount = 0;
+          timestamps = <int>[];
+        }
+        timestamps = recentOpenRouterRequestTimestamps(
+          requestTimestampsMs: timestamps,
+          nowEpochMs: nowEpochMs,
+        );
         if (!canReserveOpenRouterRequest(
           requestsToday: dayCount,
-          requestsThisMinute: minuteCount,
+          requestTimestampsMs: timestamps,
+          nowEpochMs: nowEpochMs,
         )) {
-          throw StateError('سهمیه رایگان محلی OpenRouter به سقف ۵۰ درخواست روزانه یا ۲۰ درخواست در دقیقه رسیده است. خرید اعتبار یا مسیر پولی فعال نمی‌شود.');
+          throw StateError(
+            'سهمیه رایگان محلی OpenRouter به سقف ۵۰ درخواست روزانه یا ۲۰ درخواست در بازه شناور ۶۰ ثانیه رسیده است. خرید اعتبار یا مسیر پولی فعال نمی‌شود.',
+          );
         }
+        timestamps.add(nowEpochMs);
         await _secureStorage.write(
           key: _budgetStorageKey,
           value: jsonEncode(<String, Object>{
             'day': day,
             'dayCount': dayCount + 1,
-            'minute': minute,
-            'minuteCount': minuteCount + 1,
+            'requestTimestampsMs': timestamps,
           }),
         );
       } finally {
