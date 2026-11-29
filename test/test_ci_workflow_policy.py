@@ -11,17 +11,17 @@ class GitHubActionsRunRetentionTests(unittest.TestCase):
             encoding="utf-8"
         )
         match = re.search(
-            r"(?ms)^concurrency:\\s*\\n(?P<body>.*?)(?=^permissions:)",
+            r"(?ms)^concurrency:\s*\n(?P<body>.*?)(?=^permissions:)",
             workflow,
         )
         self.assertIsNotNone(match, "workflow concurrency policy must stay explicit")
         policy = match.group("body")
         self.assertRegex(
             policy,
-            r"(?m)^\\s*group:\\s*android-\\$\\{\\{\\s*github\\.run_id\\s*\\}\\}\\s*$",
+            r"(?m)^\s*group:\s*android-\$\{\{\s*github\.run_id\s*\}\}\s*$",
         )
-        self.assertRegex(policy, r"(?m)^\\s*cancel-in-progress:\\s*false\\s*$")
-        self.assertNotRegex(policy, r"(?m)^\\s*cancel-in-progress:\\s*true\\s*$")
+        self.assertRegex(policy, r"(?m)^\s*cancel-in-progress:\s*false\s*$")
+        self.assertNotRegex(policy, r"(?m)^\s*cancel-in-progress:\s*true\s*$")
 
 
 if __name__ == "__main__":
