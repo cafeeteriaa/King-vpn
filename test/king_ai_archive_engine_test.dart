@@ -243,6 +243,21 @@ void main() {
       expect(await source.exists(), isTrue);
     });
 
+    test('sanitizes control characters in extraction output names', () async {
+      final source = await _writeZip(
+        temp,
+        'control-name.zip',
+        [MapEntry('safe.txt', 'ok'.codeUnits)],
+      );
+      final extracted = await KingAiFileVault.extractArchivePath(
+        source.path,
+        temp,
+        outputName: 'bad\nname',
+      );
+      expect(extracted.path.endsWith('bad_name'), isTrue);
+      expect(await source.exists(), isTrue);
+    });
+
     test('archive limits reject invalid configuration', () {
       expect(
         () => const KingAiArchiveLimits(maxEntryCount: 0).validate(),
