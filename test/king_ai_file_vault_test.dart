@@ -65,6 +65,23 @@ void main(){
     expect(KingAiFileVault.classify('engine.rs','application/octet-stream'),KingAiFileKind.code);
     expect(KingAiFileVault.classify('notes.jsonl','application/octet-stream'),KingAiFileKind.text);
   });
+  test('identifies content by signature when extension is missing or misleading', () {
+    expect(
+      KingAiFileVault.classify('unknown.bin','application/octet-stream',
+        signature: [0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a]),
+      KingAiFileKind.image,
+    );
+    expect(
+      KingAiFileVault.classify('notes.txt','text/plain',
+        signature: [0x50,0x4b,0x03,0x04]),
+      KingAiFileKind.archive,
+    );
+    expect(
+      KingAiFileVault.classify('file.bin','application/octet-stream',
+        signature: [0x25,0x50,0x44,0x46,0x2d]),
+      KingAiFileKind.document,
+    );
+  });
   test('registry exposes a broad deterministic extension inventory', () {
     expect(KingAiMediaFormatRegistry.allExtensions.length,greaterThan(200));
   });
