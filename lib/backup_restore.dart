@@ -13,11 +13,13 @@ const int _bkpMaxListItems = 500;
 const int _bkpMaxListItemLength = 16 * 1024;
 final RegExp _bkpAllowedKey = RegExp(r'^[A-Za-z0-9_.-]{1,128}$');
 final RegExp _bkpSensitiveKey = RegExp(
-    r'(token|secret|password|passwd|credential|api.?key|private.?key|auth.?key)',
+    r'(token|secret|password|passwd|credential|api.?key|private.?key|auth.?key|ad.?free|premium|entitlement|subscription|purchase|billing|license|pro.?member|vip|vpn.?perm|permission|owner.?auth|owner.?role|admin.?role|signing|keystore|device.?id|attestation)',
     caseSensitive: false);
 
+bool _bkpKeySyntaxAllowed(String key) => _bkpAllowedKey.hasMatch(key);
+
 bool _bkpKeyAllowed(String key) =>
-    _bkpAllowedKey.hasMatch(key) && !_bkpSensitiveKey.hasMatch(key);
+    _bkpKeySyntaxAllowed(key) && !_bkpSensitiveKey.hasMatch(key);
 
 // Each entry is measured once as it is collected. Summing these encoded
 // entry sizes is a conservative upper bound for the compact data object;
@@ -113,9 +115,12 @@ Future<int> bkpImportJson(String text) async {
       throw const FormatException('ساختار یکی از تنظیمات معتبر نیست');
     }
     final key = entry.key as String;
-    if (!_bkpKeyAllowed(key) || staged.containsKey(key)) {
-      throw const FormatException('کلید نامعتبر یا غیرمجاز در پشتیبان وجود دارد');
+    if (!_bkpKeySyntaxAllowed(key) || staged.containsKey(key)) {
+      throw const FormatException('کلید نامعتبر یا تکراری در پشتیبان وجود دارد');
     }
+    // Older backups may contain cached entitlements or permission flags.
+    // Ignore those entries rather than rejecting every otherwise-safe setting.
+    if (_bkpSensitiveKey.hasMatch(key)) continue;
     final item = entry.value as Map;
     if (item.length != 2 || !item.containsKey('t') || !item.containsKey('v')) {
       throw const FormatException('ساختار مقدار پشتیبان معتبر نیست');
@@ -138,6 +143,10 @@ Future<int> bkpImportJson(String text) async {
     } else {
       throw const FormatException('نوع یا اندازهٔ یکی از مقادیر پشتیبان معتبر نیست');
     }
+  }
+
+  if (staged.isEmpty) {
+    throw const FormatException('هیچ تنظیم امن و قابل‌بازیابی در پشتیبان وجود ندارد');
   }
 
   // No preferences are changed until every key and value has passed validation.
@@ -190,7 +199,7 @@ extension BkpExt on _HomePageState {
                   style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
               const SizedBox(height: 8),
               const Text(
-                  'پشتیبان شامل تنظیمات، لینک‌ها و اطلاعات اتصال سرورها، پوشه‌ی سرورهای شخصی و اشتراک‌هاست. کلیدهای جداگانه‌ی flutter_secure_storage (مثل کلید AI) در آن نیست. فایل پشتیبان را فقط در محل امن نگه دارید و برای دیگران نفرستید.'),
+                  'پشتیبان شامل تنظیمات، لینک‌ها و اطلاعات اتصال سرورها، پوشه‌ی سرورهای شخصی و اشتراک‌هاست. کلیدهای امنیتی، مجوز VPN، وضعیت عضویت/اشتراک و مقادیر flutter_secure_storage (مثل کلید AI) صادر یا بازیابی نمی‌شوند؛ این وضعیت‌ها باید از منبع معتبر خودشان دوباره بررسی شوند. فایل پشتیبان را فقط در محل امن نگه دارید و برای دیگران نفرستید.'),
               const SizedBox(height: 12),
               ElevatedButton.icon(
                 icon: const Icon(Icons.copy),
@@ -221,7 +230,7 @@ extension BkpExt on _HomePageState {
                     if (!mounted || !ctx0.mounted || !ctx.mounted) return;
                     ScaffoldMessenger.maybeOf(ctx0)?.showSnackBar(SnackBar(
                         content: Text(
-                            '$n مورد بازیابی شد. برای اعمال کامل، برنامه را ببندید و دوباره باز کنید.')));
+                            '$n مورد بازیابی شد. کلیدهای امنیتی/مجوزی وارد نمی‌شوند. برای اعمال کامل، برنامه را ببندید و دوباره باز کنید.')));
                     Navigator.pop(ctx);
                   } catch (e) {
                     if (!mounted || !ctx0.mounted) return;
