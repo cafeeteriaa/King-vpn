@@ -194,9 +194,15 @@ class KingAiBackgroundSupervisor {
       await prefs.flushStrict();
       _lastPersistedVpnCriticalState = active;
     } catch (_) {
-      await Workmanager().cancelByTag(_researchTag);
-      await Workmanager().cancelByTag(_auditTag);
-      await Workmanager().cancelByTag(_tag);
+      // Attempt every cancellation independently; one plugin failure must not
+      // prevent the remaining scheduled AI jobs from being cancelled.
+      for (final tag in const <String>[_researchTag, _auditTag, _tag]) {
+        try {
+          await Workmanager().cancelByTag(tag);
+        } catch (_) {
+          // The worker still has its fail-closed persisted-state check.
+        }
+      }
       rethrow;
     }
   }

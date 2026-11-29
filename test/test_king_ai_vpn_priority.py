@@ -56,3 +56,10 @@ class KingAiVpnPriorityTests(unittest.TestCase):
         self.assertIn('_lastPersistedVpnCriticalState == active', method)
         self.assertIn('prefs.getBool(_vpnCriticalActivityKey) == active', method)
         self.assertLess(method.index('await prefs.flushStrict();'), method.index('_lastPersistedVpnCriticalState = active;'))
+
+    def test_persistence_failure_attempts_each_workmanager_tag_independently(self):
+        source = (ROOT / 'lib' / 'king_ai_background.dart').read_text(encoding='utf-8')
+        method = source[source.index('static Future<void> setVpnCriticalActivity'):source.index('static Future<bool> isVpnCriticalActivity')]
+        self.assertIn('for (final tag in const <String>[_researchTag, _auditTag, _tag])', method)
+        self.assertIn('await Workmanager().cancelByTag(tag);', method)
+        self.assertIn('} catch (_) {\n          // The worker still has its fail-closed persisted-state check.', method)
