@@ -474,19 +474,17 @@ void main() {
 
     test('expired throughput cache cannot break ties in global ranking', () {
       final now = DateTime.now();
-      final staleFast = globalServer('stale-fast-cache', 20.0, 40, now)
+      final staleFast = globalServer('same-stale-key', 20.0, 40, now)
         ..speedAt = now.subtract(const Duration(minutes: 20));
-      final unknown = globalServer('unknown-throughput', null, 40, now);
+      final staleSlow = globalServer('same-stale-key', 0.1, 40, now)
+        ..speedAt = now.subtract(const Duration(minutes: 20));
       expect(
-        KingGlobalSpeedScannerCapability.compare(staleFast, unknown, now: now),
-        0,
+        KingGlobalSpeedScannerCapability.score(staleFast, now: now),
+        KingGlobalSpeedScannerCapability.score(staleSlow, now: now),
       );
       expect(
-        KingGlobalSpeedScannerCapability.rankServers(
-          [staleFast, unknown],
-          now: now,
-        ),
-        [staleFast, unknown],
+        KingGlobalSpeedScannerCapability.compare(staleFast, staleSlow, now: now),
+        0,
       );
     });
   });

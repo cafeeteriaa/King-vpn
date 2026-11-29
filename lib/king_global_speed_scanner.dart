@@ -89,16 +89,17 @@ class KingGlobalSpeedScannerCapability {
     if (byPing != 0) return byPing;
 
     // A cached speed value is not ranking evidence after its timestamp expires.
-    // Use throughput as a tie-break only when both servers have fresh samples;
-    // otherwise preserve stable input order instead of resurrecting stale data.
+    // Use throughput as a tie-break only when both servers have fresh samples.
+    // A stable key provides deterministic ordering without resurrecting stale data.
     final aHasFreshThroughput = hasFreshThroughput(a, now: at);
     final bHasFreshThroughput = hasFreshThroughput(b, now: at);
     if (aHasFreshThroughput && bHasFreshThroughput) {
       final aSpeed = a.medianSpeed ?? a.speed!;
       final bSpeed = b.medianSpeed ?? b.speed!;
-      return bSpeed.compareTo(aSpeed);
+      final byThroughput = bSpeed.compareTo(aSpeed);
+      if (byThroughput != 0) return byThroughput;
     }
-    return 0;
+    return a.key.compareTo(b.key);
   }
 
   static List<Server> rankServers(
