@@ -3257,6 +3257,7 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         create = ai[create_start:create_end]
         self.assertIn("import 'king_ai_change_pipeline.dart';", ai)
         self.assertIn('KingAiWorkPlan.parse(raw)', ai)
+        self.assertIn('"newFiles":["path/to/new_file.ext"]', ai)
         self.assertIn('newFiles: stage.newFiles', feature)
         self.assertIn('newPaths: stage.newFiles', feature)
         self.assertIn('treePaths.contains(path)', ai)
