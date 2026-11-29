@@ -5,6 +5,41 @@
 **نوع بررسی:** تحلیل ایستا و بازبینی مسیرهای بحرانی Dart/Flutter، Android Java/Kotlin، پلاگین V2Ray/Xray، اسکریپت‌های Python و CI  
 **وضعیت Build/Runtime:** هیچ Build یا تست روی گوشی انجام نشده است؛ تست دستگاه با کاربر است.
 
+> **هشدار اعتبار زمانی:** این گزارش، ممیزی تاریخی snapshot نسخهٔ v8.5 در تاریخ 2026-11-17 است. شماره‌خط‌ها، ساختار فایل‌ها و یافته‌های P0/P1 زیر نباید بدون بازبینی مجدد به‌عنوان وضعیت فعلی تلقی شوند. بخشی از مشکلات در تغییرات بعدی اصلاح یا معماری آن‌ها جایگزین شده است. پیش از هر اصلاح، کد فعلی و تست‌های متناظر را دوباره بررسی کنید.
+
+## الحاقیه وضعیت فعلی — 2026-11-29
+
+### شاخه و PR
+- شاخهٔ توسعه در زمان ثبت این الحاقیه: `feat/king-universal-engine-runtime-v3-20261128`
+- HEAD مبنای این snapshot: `7540e5d05691142d8344a0676a9e31d9e75b2d3c`
+- PR #94 باز و Draft است؛ ادغام نشده است.
+- شاخهٔ `main` در زمان بررسی روی `9b36ae7dd9ac0379a3b3b84091752f9322bb649d` باقی مانده است.
+
+### معماری فعلی و readiness
+- معماری جدید یک lifecycle واحد برای اتصال و TUN تعریف می‌کند؛ registry و capabilityها جایگزین موتور تونل مستقل نیستند.
+- کاتالوگ Adapter فعلی ۱۱ مورد دارد؛ فقط Xray در وضعیت integrated/selectable است.
+- Hysteria 2، sing-box، Shadowsocks، WireGuard و AmneziaWG در کاتالوگ شش‌پروتکلی وضعیت scaffold-only دارند؛ parser/normalizer کانفیگ به‌معنی native runtime متصل نیست.
+- OpenConnect هنوز adapter-required است؛ nthLink provider-managed و Shroudly/ByeDPI/PowerTunnel local transport هستند و مالک TUN نیستند.
+- بنابراین ادعاهای قدیمی دربارهٔ Xray به‌عنوان تنها ساختار موجود باید در چارچوب جدید خوانده شوند: Xray تنها core selectable فعلی است، اما registry و scaffolds دیگر نیز در سورس وجود دارند.
+
+### CI جدیدتر و Artifactهای تأییدشده
+- GitHub Actions run [#5658](https://github.com/cafeeteriaa/King-vpn/actions/runs/46295110401) روی commit `2635a1f50602d8d9fcd56bc6a085413062db24d3` با نتیجهٔ **SUCCESS** پایان یافت: source guard، تست‌های متمرکز اسکنر، full Flutter unit tests، analyze کل `lib` و `test`، ساخت APK arm64 و بارگذاری Artifactها موفق شدند.
+- Soak چهارمیلیونی در این run از نوع push اجرا نشد؛ این مورد را نباید موفق اعلام کرد.
+- APK دانلود و از ZIP خارج شد: **123,361,542 بایت (117.65 MiB)**؛ SHA-256: `ba90579c0c7c5666fcae12659c04ca687e27cde51be8a49c7809ace4b97beec0`.
+- Artifactهای APK، سورس کامل و symbols دانلود شدند و ZIPهای بیرونی و ZIP داخلی سورس از نظر integrity بررسی شدند. hash فایل‌های workflow کلیدی در ZIP سورس با Git blobهای commit همان run تطبیق داشت.
+- این Artifactها متعلق به commit `2635a1f...` هستند؛ خروجی HEADهای بعدی نیستند. APK با debug key ساخته‌شده در CI امضا شده و production-signed نیست.
+- Run [#5656](https://github.com/cafeeteriaa/King-vpn/actions/runs/46294812507) روی commit قبلی به علت HTTP 429 از Maven Central در مرحلهٔ build شکست خورد؛ تست‌های Dart و analysis آن run موفق بودند.
+- در زمان این الحاقیه، runهای [#5666](https://github.com/cafeeteriaa/King-vpn/actions/runs/46296160707) و [#5667](https://github.com/cafeeteriaa/King-vpn/actions/runs/46296166901) برای HEAD snapshot در حال اجرا بودند. نتیجهٔ نهایی آن‌ها باید از Actions خوانده شود.
+- هیچ نصب روی گوشی واقعی، تونل واقعی، آزمون اپراتورهای ایران یا production verification از این شواهد نتیجه نمی‌شود.
+
+### نحوه استفاده از یافته‌های تاریخی
+- یافته‌های P0/P1 بخش‌های بعدی، فهرست خطرات کشف‌شده در snapshot 2026-11-17 هستند؛ آن‌ها را یک‌به‌یک با کد و تست فعلی تطبیق دهید.
+- موردی که در سورس فعلی دیگر وجود ندارد یا تست اصلاح آن را ثابت می‌کند، به‌عنوان باگ باز گزارش نشود.
+- موردی که هنوز برقرار است، با مسیر/خط فعلی، اثر قابل بازتولید، تست شکست‌خورده و اصلاح سازگار ثبت شود.
+- وضعیت جاری build، artifact و محدودیت‌ها در `CONTINUATION.md` و `FINAL_HANDOFF_FA.md` نگهداری می‌شود.
+
+---
+
 ---
 
 ## 1. دامنه و محدودیت‌ها
