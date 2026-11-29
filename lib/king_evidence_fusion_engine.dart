@@ -14,6 +14,7 @@ enum KingEvidenceState {
 class KingRouteEvidenceSample {
   const KingRouteEvidenceSample({
     required this.route,
+    required this.sourceId,
     required this.sampledAt,
     required this.dnsSuccesses,
     required this.dnsAttempts,
@@ -29,6 +30,7 @@ class KingRouteEvidenceSample {
   });
 
   final KingEvidenceRoute route;
+  final String sourceId;
   final DateTime sampledAt;
   final int dnsSuccesses, dnsAttempts;
   final int transportSuccesses, transportAttempts;
@@ -126,6 +128,7 @@ class KingEvidenceFusionEngine {
     final at = now ?? DateTime.now();
     final samples = input.where((sample) =>
       sample.countersValid &&
+      sample.sourceId.trim().isNotEmpty &&
       !sample.sampledAt.isAfter(at) &&
       at.difference(sample.sampledAt) <= maxEvidenceAge
     ).toList(growable: false);
@@ -168,9 +171,8 @@ class KingEvidenceFusionEngine {
       preferredRoute: preferred,
       classification: classification,
       confidence: confidence.clamp(0.0, 1.0).toDouble(),
-      canClaimTunnelHealth: samples.any((sample) =>
-        sample.tunnelTrafficVerified &&
-        (sample.route == preferred || preferred == null)),
+      canClaimTunnelHealth: preferred != null && samples.any((sample) =>
+        sample.tunnelTrafficVerified && sample.route == preferred),
     );
   }
 
@@ -178,7 +180,14 @@ class KingEvidenceFusionEngine {
     List<KingRouteEvidenceSample> all,
     KingEvidenceRoute route,
   ) {
-    final routeSamples = all.where((sample) => sample.route == route).toList();
+    final bySource = <String, KingRouteEvidenceSample>{};
+    for (final sample in all.where((sample) => sample.route == route)) {
+      final existing = bySource[sample.sourceId];
+      if (existing == null || sample.sampledAt.isAfter(existing.sampledAt)) {
+        bySource[sample.sourceId] = sample;
+      }
+    }
+    final routeSamples = bySource.values.toList(growable: false);
     final count = routeSamples.length;
     final verified = routeSamples.where((sample) =>
       sample.tlsAttempts > 0 &&
