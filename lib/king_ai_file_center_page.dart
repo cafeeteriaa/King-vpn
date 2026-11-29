@@ -83,7 +83,7 @@ class _KingAiFileCenterPageState extends State<KingAiFileCenterPage> {
           builder: (dialogContext) => AlertDialog(
             title: const Text('استخراج آرشیو'),
             content: Text(
-              'تعداد ورودی‌ها: ${report.entries}\\nفایل اصلی حفظ می‌شود.',
+              'تعداد ورودی‌ها: ${report.entries}\nفایل اصلی حفظ می‌شود.',
             ),
             actions: [
               TextButton(
