@@ -474,10 +474,8 @@ void main() {
 
     test('expired throughput cache cannot break ties in global ranking', () {
       final now = DateTime.now();
-      final staleFast = globalServer(
-        'stale-fast-cache', 20.0, 40,
-        now.subtract(const Duration(minutes: 20)),
-      );
+      final staleFast = globalServer('stale-fast-cache', 20.0, 40, now)
+        ..speedAt = now.subtract(const Duration(minutes: 20));
       final unknown = globalServer('unknown-throughput', null, 40, now);
       expect(
         KingGlobalSpeedScannerCapability.compare(staleFast, unknown, now: now),
