@@ -93,5 +93,25 @@ class KingUnifiedEngineArchitectureTests(unittest.TestCase):
         self.assertNotIn("openVpnProfile", protocol_sources)
 
 
+    def test_removed_openvpn_has_no_executable_source_residue(self):
+        source_roots = [ROOT / "lib", ROOT / "android_src"]
+        guarded_files = [
+            ROOT / "prepare_android.py",
+            ROOT / "patch_plugin.py",
+            ROOT / ".github" / "workflows" / "build.yml",
+        ]
+        for source_root in source_roots:
+            for path in source_root.rglob("*"):
+                if not path.is_file() or path.suffix.lower() not in {
+                    ".dart", ".java", ".kt", ".gradle", ".kts", ".xml", ".py"
+                }:
+                    continue
+                self.assertNotIn("openvpn", path.name.lower(), str(path))
+                self.assertNotIn("openvpn", path.read_text(encoding="utf-8").lower(), str(path))
+        for path in guarded_files:
+            if path.exists():
+                self.assertNotIn("openvpn", path.read_text(encoding="utf-8").lower(), str(path))
+
+
 if __name__ == "__main__":
     unittest.main()
