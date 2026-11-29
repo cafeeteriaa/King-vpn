@@ -41,7 +41,7 @@ void main() {
   });
   test('Hysteria2 links normalize into sing-box outbounds without losing SNI', () {
     final normalized = KingSixProtocolConfigNormalizer.normalize(
-      KingSixProtocol.hysteria2, 'hy2://token@example.org:443?sni=edge.example.org');
+      KingSixProtocol.hysteria2, 'hy2://token@example.org:443?sni=edge.example.org&insecure=1&alpn=h3&obfs=salamander&obfs-password=mask&upmbps=80&downmbps=300');
     expect(normalized?.runtimeFamily, KingNativeRuntimeFamily.singBoxLibbox);
     expect(normalized?.kind, 'singbox_outbound_fragment');
     final decoded = jsonDecode(normalized!.payload) as Map<String, dynamic>;
@@ -50,6 +50,12 @@ void main() {
     expect(outbound['server'], 'example.org');
     expect(outbound['password'], 'token');
     expect((outbound['tls'] as Map)['server_name'], 'edge.example.org');
+    expect((outbound['tls'] as Map)['insecure'], isTrue);
+    expect((outbound['tls'] as Map)['alpn'], ['h3']);
+    expect(outbound['up_mbps'], 80);
+    expect(outbound['down_mbps'], 300);
+    expect((outbound['obfs'] as Map)['type'], 'salamander');
+    expect((outbound['obfs'] as Map)['password'], 'mask');
   });
   test('Shadowsocks SIP002 credentials normalize into a sing-box outbound', () {
     final credentials = base64Encode(utf8.encode('chacha20-ietf-poly1305:secret:with:colon'));
@@ -60,6 +66,24 @@ void main() {
     final outbound = (decoded['outbounds'] as List).single as Map<String, dynamic>;
     expect(outbound['method'], 'chacha20-ietf-poly1305');
     expect(outbound['password'], 'secret:with:colon');
+  });
+  test('Shadowsocks preserves SIP003 plugin options and UDP-over-TCP', () {
+    final credentials = base64Encode(utf8.encode('aes-256-gcm:secret'));
+    final normalized = KingSixProtocolConfigNormalizer.normalize(
+      KingSixProtocol.shadowsocks,
+      'ss://$credentials@example.org:8388?plugin=obfs-local%3Bobfs%3Dhttp%3Bobfs-host%3Dcdn.example&uot=1');
+    final decoded = jsonDecode(normalized!.payload) as Map<String, dynamic>;
+    final outbound = (decoded['outbounds'] as List).single as Map<String, dynamic>;
+    expect(outbound['plugin'], 'obfs-local');
+    expect(outbound['plugin_opts'], 'obfs=http;obfs-host=cdn.example');
+    expect(outbound['udp_over_tcp'], isA<Map>());
+  });
+  test('unsupported Hysteria2 and Shadowsocks URI options fail closed', () {
+    expect(KingSixProtocolConfigNormalizer.normalize(
+      KingSixProtocol.hysteria2, 'hy2://token@example.org:443?pinSHA256=abc'), isNull);
+    final credentials = base64Encode(utf8.encode('aes-256-gcm:secret'));
+    expect(KingSixProtocolConfigNormalizer.normalize(
+      KingSixProtocol.shadowsocks, 'ss://$credentials@example.org:8388?unknown=1'), isNull);
   });
   test('invalid share links are not normalized into native configs', () {
     expect(KingSixProtocolConfigNormalizer.normalize(
