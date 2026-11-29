@@ -134,7 +134,7 @@ void main() {
         ),
         throwsFormatException,
       );
-      expect(await File('${temp.parent.path}/escape.txt').exists(), isFalse);
+      expect(await File('${temp.path}/escape.txt').exists(), isFalse);
       expect(await Directory('${temp.path}/hostile-out.staging').exists(), isFalse);
       expect(await source.exists(), isTrue);
     });
