@@ -267,15 +267,15 @@ void main() {
 
     test('endpoint-level TLS evidence survives IPv6 enrichment without aggregation', () {
       final at = DateTime.utc(2026, 11, 29, 9);
-      const sample = PilotRouteEndpointSample(
+      final sample = PilotRouteEndpointSample(
         route: 'domestic',
         sourceId: 'pilot_tls:domestic:example.test',
-        sampledAt: DateTime.utc(2026, 11, 29, 9),
+        sampledAt: at,
         attempted: true,
         tlsSucceeded: true,
         latencyMs: 42,
       );
-      const evidence = NetworkEvidence(
+      final evidence = NetworkEvidence(
         domestic: LinkHealth.healthy,
         global: LinkHealth.unreachable,
         domesticSamples: 5,
