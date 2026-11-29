@@ -69,6 +69,7 @@ class KingAiOnlineProviderService {
   final raw=data is List?data:(data is Map?(data['data']??data['models']):null);if(raw is! List)return const [];
   final ids=<String>[];
   for(final item in raw){if(item is Map){final methods=item['supportedGenerationMethods'];if(providerId=='gemini'&&methods is List&&!methods.contains('generateContent'))continue;final id=item['id']??item['name']??item['model_id'];if(id is String&&id.isNotEmpty)ids.add(id.startsWith('models/')?id.substring(7):id);}}
+  if(providerId=='openrouter') ids.insert(0,'openrouter/free');
   return ids.toSet().toList(growable:false);
  }
  void close()=>_client.close();
