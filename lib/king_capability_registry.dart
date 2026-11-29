@@ -79,7 +79,8 @@ class KingCapabilityDescriptor {
   final List<KingCapabilityEvidence> evidence;
   final KingCapabilityState state;
 
-  bool get hasTraceableEvidence =>
+  /// Indicates that evidence locators were recorded, not that they were independently attested.
+  bool get hasEvidenceReferences =>
       evidence.isNotEmpty && evidence.every((item) => item.hasReference);
 
   bool hasEvidence(KingEvidenceKind kind) =>
@@ -184,6 +185,11 @@ class KingCapabilityRegistry {
     if (_entries.containsKey(descriptor.id)) {
       throw StateError('Capability already registered: ${descriptor.id}');
     }
+    if (descriptor.state.index >= KingCapabilityState.runtimeReady.index) {
+      throw StateError(
+        'New capabilities must be registered below runtime-ready and promoted with evidence',
+      );
+    }
     _entries[descriptor.id] = descriptor;
   }
 
@@ -241,7 +247,7 @@ class KingCapabilityRegistry {
       throw StateError('Unknown capability: $id');
     }
     if (!evidence.hasReference) {
-      throw ArgumentError('Evidence must include a traceable reference');
+      throw ArgumentError('Evidence must include a non-empty reference');
     }
     _entries[id] = current.copyWith(
       evidence: [...current.evidence, evidence],
@@ -261,6 +267,18 @@ class KingCapabilityRegistry {
     bool has(KingEvidenceKind kind) =>
         evidence.any((item) => item.kind == kind && item.hasReference);
 
+    if (target.index >= KingCapabilityState.runtimeReady.index &&
+        current.state.index < KingCapabilityState.integrated.index) {
+      throw StateError('Capability must be integrated before runtime-ready');
+    }
+    if (target.index >= KingCapabilityState.tested.index &&
+        current.state.index < KingCapabilityState.runtimeReady.index) {
+      throw StateError('Capability must be runtime-ready before marking tested');
+    }
+    if (target == KingCapabilityState.deviceVerified &&
+        current.state != KingCapabilityState.tested) {
+      throw StateError('Capability must be tested before device verification');
+    }
     if (target.index >= KingCapabilityState.runtimeReady.index) {
       for (final dependency in current.dependencies) {
         final prerequisite = _entries[dependency];
