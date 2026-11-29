@@ -2,7 +2,7 @@ import 'dart:io';
 import 'dart:convert';
 import 'self_repair_policy.dart';
 
-// ERRJOURNAL (مستقل از main تا فایل‌های جدا هم بتوانند ثبت کنند): دفتر خطاها برای تست ۶۰ دقیقه‌ای.
+// ERRJOURNAL (مستقل از main تا فایل‌های جدا هم بتوانند ثبت کنند): دفتر خطاها برای تست ۹۰ دقیقه‌ای و تشخیص خطاهای زمان اجرا.
 // هر خطایی که از logError رد شود با زمان، نوع، پیام، جای دقیق در کد (فایل:خط) و بخش فعلی تست ثبت می‌شود.
 //
 // ERRFIX: خطاهای شبکه‌ای عادی (دامنه‌ی مرده، timeout، connection refused، …) حالا همه با یک نوع
@@ -175,13 +175,14 @@ String _whereHere() => stackHead(StackTrace.current);
 /// Sanitized, bounded report for the optional source-repair workflow. Raw
 /// config links, UUIDs and credential-like strings are never exported.
 String buildRepairDiagnosticJson({int maxEntries = 300}) {
+  final safeLimit = maxEntries.clamp(0, 300).toInt();
   final relevant = errJournal
       .where((e) => !e.type.startsWith('SILENT-') &&
           !e.type.startsWith('INFO-') &&
           !e.type.startsWith('SUBST-NODEAD'))
       .toList(growable: false);
-  final selected = relevant.length > maxEntries
-      ? relevant.sublist(relevant.length - maxEntries)
+  final selected = relevant.length > safeLimit
+      ? relevant.sublist(relevant.length - safeLimit)
       : relevant;
   final payload = <String, Object?>{
     'schema': 'kingvpn.runtime-repair-diagnostics.v1',
