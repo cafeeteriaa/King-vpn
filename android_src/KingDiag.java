@@ -222,7 +222,7 @@ public final class KingDiag {
         InputStream input = null;
         try {
             AtomicFile file = new AtomicFile(new File(app.getFilesDir(), SEEN_FILE));
-            if (!file.getBaseFile().exists()) return 0L;
+            // openRead() also restores an AtomicFile backup left by an interrupted write.
             input = file.openRead();
             byte[] bytes = readBounded(input, 64);
             String value = new String(bytes, StandardCharsets.UTF_8).trim();
@@ -255,14 +255,15 @@ public final class KingDiag {
             AtomicFile file = new AtomicFile(new File(app.getFilesDir(), CRASH_FILE));
             InputStream input = null;
             try {
-                if (!file.getBaseFile().exists()) return "";
+                // openRead() recovers a backup if the process died mid-write.
                 input = file.openRead();
                 byte[] bytes = readBounded(input, MAX_CRASH_READ_BYTES);
                 String raw = new String(bytes, StandardCharsets.UTF_8);
                 closeQuietly(input);
                 input = null;
+                String report = digest(raw);
                 file.delete();
-                return digest(raw);
+                return report;
             } catch (Throwable ignored) {
                 return "";
             } finally {
