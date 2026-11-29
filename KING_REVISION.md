@@ -1,11 +1,12 @@
 # KING VPN Revision Ledger
 
-Current revision: 67
-Next revision: 68
+Current revision: 71
+Next revision: 72
 Repository: cafeeteriaa/King-vpn
-Revision branch: fix/personal-folder-uncapped-20261127
-Parent revision branch: fix/healthy-folder-unbounded-retention-20261127
-Revision PR: https://github.com/cafeeteriaa/King-vpn/pull/65
+Revision branch: feat/king-ai-multistage-engineering-20261127
+Parent revision branch: fix/personal-prep-cancellation-20261127
+Parent PR: https://github.com/cafeeteriaa/King-vpn/pull/71
+Revision PR: https://github.com/cafeeteriaa/King-vpn/pull/72
 Consolidated integration PR: https://github.com/cafeeteriaa/King-vpn/pull/66
 
 ## Revision history
@@ -183,3 +184,51 @@ Increment the revision number by exactly one for each substantial edit set. Reco
 - Review pass 3: re-read the changed Dart files and tests; no Dart formatter/analyzer or runtime test has been executed yet.
 - Important limitation: the app's startup loader and personal connection/ping path still materialize/use the complete personalFolderCache. This revision pages the folder screen's disk reads; it does not yet deliver end-to-end memory-bounded personal inventory processing.
 - Exact-head CI, Flutter tests, Dart analysis, Android build and device-level connection/recovery validation remain pending. No merge or release is authorized by this revision.
+
+
+### Revision 68 — Multi-stage KING AI engineering pipeline
+- Pull request: https://github.com/cafeeteriaa/King-vpn/pull/72
+- Replaced the single-pass owner feature proposal path with a dependency-ordered plan of up to six implementation stages.
+- Each model pass retains a bounded context (up to six existing files / 7,500 characters) and may change up to three files; completed outputs are passed forward when later stages touch the same file.
+- Added stale-input conflict detection, source-path validation, per-stage and aggregate budgets, and an atomic bundle capped at 18 changed files / 180,000 content characters.
+- All stages are combined into one Git tree/commit and one Draft PR. If a stage fails or the aggregate is invalid, no partial PR is created.
+- Pinned every stage to one captured main commit SHA and aborts PR creation if main advances before the final commit, preventing mixed snapshots and stale overwrites.
+- Preserved the narrower background-autonomous audit policy (at most two files, no merge/release); only explicit owner-authenticated feature requests use the larger staged pipeline.
+- Added pipeline unit tests and source guards. The new pipeline and its tests are protected from local-model self-modification.
+- Behavior-preserving CI unblocker: qualified the existing PersonalFolderStore snapshot decoder call so the inherited source guard can verify the public codec is used.
+- Review pass 1: architecture and dependency ordering; verify the single-PR commit model and preservation of owner authentication.
+- Review pass 2: path validation, stale-stage conflict handling, aggregate file/content budgets, secret checks and no-partial-PR behavior.
+- Review pass 3: tests/source guards, compatibility with the existing local model context limits, and exact-head CI/build review.
+- First exact-head CI run 45973769538 failed in the inherited PersonalFolderStore source guard before Flutter setup; the existing codec call was aligned without changing behavior. A rerun is pending. Flutter tests, Dart analysis, Android arm64 build and device validation are not yet verified. No merge or release is authorized by this revision.
+
+
+### 69 — KING AI Android free-only network enforcement
+- Added a default-deny network-purpose policy for the Android local AI path.
+- The model downloader is restricted to the exact pinned public Qwen2.5-Coder 1.5B GGUF artifact on Hugging Face; arbitrary model hosts and alternate artifact URLs are rejected before download.
+- KING AI repository operations and owner identity verification are restricted to the owner's GitHub API endpoints. Public discovery is restricted to Google's public search endpoint, and retrieved research pages must pass the existing HTTPS official-domain allowlist.
+- Known paid LLM API hosts (OpenAI, Anthropic, Gemini, Groq, OpenRouter, Together and Fireworks) have explicit regression coverage and remain outside the allowlist. Unknown hosts are denied by default.
+- Added focused Dart policy tests and a Python source guard verifying policy wiring in model, research and GitHub request paths.
+- Preserved the existing local model, owner authentication, GitHub draft-PR workflow, research memory and multi-stage patch pipeline. No paid model/API provider was added.
+- Three source review passes: (1) endpoint and purpose allowlist review; (2) model-download, owner-auth, research and GitHub request-path integration review; (3) regression-test and source-guard placement review.
+- Exact-head Flutter tests, Python source guards, Dart analysis, Android ARM64 build, and physical-device validation are pending. No test or build success is claimed.
+- Free-only scope: the AI inference engine remains on-device; the allowlist does not promise third-party platform quotas (e.g. GitHub Actions) can never change. KING AI must not invoke a paid AI inference endpoint.
+
+
+### 70 — Smart Pilot typed network evidence and CI compile correction
+- Exact-head CI for the free-only policy revision exposed an existing Dart compile issue in `_pilotDetectNetworkMode`: `PilotNetworkProbe.refresh()` was inferred as dynamic, making exhaustive switches on `evidence.mode` fail under the current Dart toolchain.
+- Added an explicit `NetworkEvidence` type at the probe boundary, preserving the existing timeout fallback, classification logic and user-selected mode behavior.
+- Added a Python source guard to prevent the probe result from silently reverting to dynamic typing.
+- The previous CI run reported 193 passing tests and four failures caused by this compile issue; the later exact-head run is queued and must be inspected before marking this correction tested.
+- No VPN modes, scan inventories, routes, or Smart Pilot behavior were removed or narrowed.
+- Three source review passes: (1) type-contract and switch exhaustiveness; (2) timeout/fallback and user-pinned mode preservation; (3) source-guard placement and exact-head CI sequencing.
+- Dart tests, analysis, ARM64 build, and device verification remain pending for the final commit.
+
+
+### 71 — Restore the dynamic public-feed discovery module
+- CI exposed syntax corruption in `lib/king_dynamic_source_discovery.dart`: incomplete regular-expression literals, displaced method fragments and duplicate method bodies had accumulated across prior commits.
+- Rebuilt the module from the last structurally complete implementation and reapplied the subsequent intended capabilities: paginated GitHub repository discovery, rotating protocol-family queries, retry backoff, hidden/traversal path rejection, safe slash-separated branch refs, extensionless feed recognition, nested branch URL construction, canonical HTTPS raw-content validation and control-character rejection.
+- Retained the existing two-minute work budget, four-worker concurrency, 8 MiB tree-response guard, 1.5 MB feed-file guard, persistent page/query cursor, cache merge and cancellation checks.
+- Added no new feed-count ceiling and did not remove protocol families or the real-core verification requirement downstream.
+- Existing `test/king_dynamic_source_discovery_test.dart` covers extensionless feeds, hidden/traversal paths, slash-separated refs, canonical HTTPS URLs, query rejection and nonstandard ports.
+- Three source review passes: (1) reconstruct API and cache flow from the last structurally complete revision; (2) verify security/path/ref/URL rules and preserve discovery capabilities; (3) compare the reconstructed implementation with existing regression tests and ensure duplicate declarations are absent.
+- Exact-head Flutter tests, Dart analysis, ARM64 build and device validation are pending. No success is claimed.

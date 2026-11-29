@@ -330,21 +330,29 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         guard = ai[start:end]
         for path in (
             'lib/king_ai_owner_auth.dart',
-            'lib/king_local_ai.dart',
+            'lib/king_ai_console.dart',
             'lib/king_ai_background.dart',
             'lib/king_ai_ci_policy.dart',
             'lib/king_ai_research_policy.dart',
-            'lib/iran_ai_extras.dart',
-            'lib/main.dart',
+            'lib/king_ai_free_policy.dart',
+            'lib/king_ai_change_pipeline.dart',
             'lib/king_command_safety.dart',
+            'test/king_ai_change_pipeline_test.dart',
             'test/king_command_safety_test.dart',
+            'test/test_source_guards.py',
+        ):
+            self.assertIn(path, guard)
+        for editable_engine in (
+            'lib/king_local_ai.dart',
+            'lib/main.dart',
+            'lib/iran_ai_extras.dart',
             'lib/auto_scanners.dart',
             'lib/nat_ultra.dart',
             'lib/national_engine.dart',
             'lib/network_health.dart',
             'lib/nnie_core.dart',
         ):
-            self.assertIn(path, guard)
+            self.assertNotIn(editable_engine, guard)
         self.assertIn('return protectedPaths.contains(path)', guard)
         self.assertIn('_isProtectedGeneratedPath(path)', guard)
         context_start = ai.index('Future<Map<String, String>> readRepositoryContext(')
@@ -370,7 +378,7 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         feature = ai[feature_start:feature_end]
         self.assertIn('hasActiveSession', feature)
         self.assertIn("'status': 'owner_auth_required'", feature)
-        self.assertIn("baseBranch: 'main'", feature)
+        self.assertIn("baseBranch: _integrationBranch", feature)
         console = (ROOT / 'lib' / 'king_ai_console.dart').read_text(encoding='utf-8')
         self.assertIn('createOwnerFeatureProposal(', console)
         self.assertIn('maxLength: 128', console)
@@ -1115,7 +1123,7 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertIn('Never pass old cached pages as if they were current information.', chat)
         self.assertIn('Fetched: $fetchedAt', ai)
         selector_start = ai.index('Future<List<String>> _selectRelevantPaths')
-        selector_end = ai.index('/// Reads a small, relevant Dart/Python source subset', selector_start)
+        selector_end = ai.index('/// Reads a small, relevant polyglot source subset', selector_start)
         selector = ai[selector_start:selector_end]
         self.assertIn('words.intersection(pathWords)', selector)
         self.assertNotIn('await ask(', selector)
@@ -3236,5 +3244,122 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertIn("bool Function()? shouldAbort", store)
         self.assertIn("shouldAbort: shouldAbort", store)
 
+
+    def test_owner_feature_engineering_is_staged_and_committed_as_one_atomic_pr(self):
+        ai = (ROOT / 'lib' / 'king_local_ai.dart').read_text(encoding='utf-8')
+        pipeline = (ROOT / 'lib' / 'king_ai_change_pipeline.dart').read_text(encoding='utf-8')
+        tests = (ROOT / 'test' / 'king_ai_change_pipeline_test.dart').read_text(encoding='utf-8')
+        feature_start = ai.index('Future<Map<String, Object?>> createOwnerFeatureProposal({')
+        feature_end = ai.index('Future<void> dispose()', feature_start)
+        feature = ai[feature_start:feature_end]
+        create_start = ai.index('Future<String> _createRepairPullRequest({')
+        create_end = ai.index('Future<KingAiWorkPlan> _planOwnerFeature(', create_start)
+        create = ai[create_start:create_end]
+        self.assertIn("import 'king_ai_change_pipeline.dart';", ai)
+        self.assertIn('KingAiWorkPlan.parse(raw)', ai)
+        self.assertIn('for (var index = 0; index < plan.stages.length; index++)', feature)
+        self.assertIn('bundle.addStage(', feature)
+        self.assertIn('changes: bundle.changes,', feature)
+        self.assertIn("'draft': true", create)
+        self.assertIn('KingAiPatchBundle.maxChangedFiles', create)
+        self.assertIn('KingAiPatchBundle.maxTotalContentChars', create)
+        self.assertIn('maxStages = 6', pipeline)
+        self.assertIn('maxFilesPerStage = 3', pipeline)
+        self.assertIn('maxChangedFiles = maxStages * maxFilesPerStage', pipeline)
+        self.assertIn('later stage did not use the prior output', pipeline)
+        self.assertIn('rejects a stale or conflicting follow-up stage', tests)
+        self.assertIn('aggregates separate three-file passes', tests)
+
+    def test_autonomous_background_ai_remains_narrow_and_never_merges(self):
+        ai = (ROOT / 'lib' / 'king_local_ai.dart').read_text(encoding='utf-8')
+        start = ai.index('Future<Map<String, Object?>> createAutonomousMaintenanceProposal({')
+        end = ai.index('static const Set<String> _researchHosts', start)
+        audit = ai[start:end]
+        self.assertIn('changes.length <= 2', audit)
+        self.assertIn('Make at most one minimal, reversible change', audit)
+        self.assertIn("'draft': true", ai)
+        self.assertNotIn('mergePullRequest', audit)
+
+    def test_ai_change_pipeline_cannot_modify_itself(self):
+        ai = (ROOT / 'lib' / 'king_local_ai.dart').read_text(encoding='utf-8')
+        start = ai.index('bool _isProtectedGeneratedPath(String path)')
+        end = ai.index('void _validatePath(String path)', start)
+        protected = ai[start:end]
+        self.assertIn('lib/king_ai_change_pipeline.dart', protected)
+        self.assertIn('test/king_ai_change_pipeline_test.dart', protected)
+
+
+    def test_staged_owner_change_uses_one_pinned_base_commit(self):
+        ai = (ROOT / 'lib' / 'king_local_ai.dart').read_text(encoding='utf-8')
+        context_start = ai.index('Future<Map<String, String>> readRepositoryContext(')
+        context_end = ai.index('Future<String> createRepairPullRequest(', context_start)
+        context = ai[context_start:context_end]
+        private_start = ai.index('Future<String> _createRepairPullRequest(')
+        private_end = ai.index('Future<KingAiWorkPlan> _planOwnerFeature(', private_start)
+        writer = ai[private_start:private_end]
+        feature_start = ai.index('Future<Map<String, Object?>> createOwnerFeatureProposal({')
+        feature_end = ai.index('Future<void> dispose()', feature_start)
+        feature = ai[feature_start:feature_end]
+        self.assertIn('String? baseCommitSha', context)
+        self.assertIn('final commitSha = baseCommitSha ??', context)
+        self.assertIn('hasMatch(commitSha)', context)
+        self.assertIn('final baseCommitSha = (baseRef[', feature)
+        self.assertIn('baseCommitSha: baseCommitSha', feature)
+        self.assertIn('expectedBaseSha: baseCommitSha', feature)
+        self.assertIn('String? expectedBaseSha', writer)
+        self.assertIn('parentSha != expectedBaseSha', writer)
+        self.assertIn('restart from the new head', writer)
+        self.assertIn("baseBranch == 'main'", writer)
+        self.assertIn("baseBranch: _integrationBranch", feature)
+
+
+    def test_king_ai_network_access_is_free_only_and_allowlisted(self):
+        policy = (ROOT / "lib" / "king_ai_free_policy.dart").read_text(encoding="utf-8")
+        local_ai = (ROOT / "lib" / "king_local_ai.dart").read_text(encoding="utf-8")
+        owner_auth = (ROOT / "lib" / "king_ai_owner_auth.dart").read_text(encoding="utf-8")
+        self.assertIn("requireKingAiFreeRequest", local_ai)
+        self.assertIn("requireKingAiFreeRequest", owner_auth)
+        self.assertEqual(
+            local_ai.count("requireKingAiFreeRequest(uri, KingAiFreeNetworkPurpose.repositoryApi)"),
+            3,
+        )
+        self.assertIn("KingAiFreeNetworkPurpose.modelArtifact", local_ai)
+        self.assertIn("KingAiFreeNetworkPurpose.repositoryApi", local_ai)
+        self.assertIn("KingAiFreeNetworkPurpose.publicSearch", local_ai)
+        self.assertIn("KingAiFreeNetworkPurpose.officialResearch", local_ai)
+        for host in ("api.openai.com", "api.anthropic.com",
+                     "generativelanguage.googleapis.com", "api.groq.com",
+                     "openrouter.ai"):
+            self.assertNotIn(host, local_ai)
+        self.assertIn("switch (purpose)", policy)
+        self.assertIn("Unknown hosts and purposes are denied by default", policy)
+
+
+    def test_smart_pilot_network_evidence_is_statically_typed(self):
+        source = (ROOT / "lib" / "iran_ai_extras.dart").read_text(encoding="utf-8")
+        start = source.index("Future<NatNetworkClass> _pilotDetectNetworkMode()")
+        end = source.index("void ensureLocalPilotRunning()", start)
+        method = source[start:end]
+        self.assertIn("final NetworkEvidence evidence = await PilotNetworkProbe.refresh()", method)
+        self.assertIn("DetectedNetworkMode.unknown", method)
+
+
 if __name__ == '__main__':
     unittest.main()
+
+    def test_king_ai_network_access_is_free_only_and_allowlisted(self):
+        policy = (ROOT / "lib" / "king_ai_free_policy.dart").read_text(encoding="utf-8")
+        local_ai = (ROOT / "lib" / "king_local_ai.dart").read_text(encoding="utf-8")
+        owner_auth = (ROOT / "lib" / "king_ai_owner_auth.dart").read_text(encoding="utf-8")
+        self.assertIn("requireKingAiFreeRequest", local_ai)
+        self.assertIn("requireKingAiFreeRequest", owner_auth)
+        self.assertIn("KingAiFreeNetworkPurpose.modelArtifact", local_ai)
+        self.assertIn("KingAiFreeNetworkPurpose.repositoryApi", local_ai)
+        self.assertIn("KingAiFreeNetworkPurpose.publicSearch", local_ai)
+        self.assertIn("KingAiFreeNetworkPurpose.officialResearch", local_ai)
+        for host in ("api.openai.com", "api.anthropic.com",
+                     "generativelanguage.googleapis.com", "api.groq.com",
+                     "openrouter.ai"):
+            self.assertNotIn(host, local_ai)
+        self.assertIn("switch (purpose)", policy)
+        self.assertIn("Unknown hosts and purposes are denied by default", policy)

@@ -2491,7 +2491,7 @@ extension HomeExtras on _HomePageState {
     if (connected) return NatNetworkClass.unknown;
     try {
       final previousMode = nationalMode;
-      final evidence = await PilotNetworkProbe.refresh()
+      final NetworkEvidence evidence = await PilotNetworkProbe.refresh()
           .timeout(const Duration(seconds: 9), onTimeout: () =>
               const NetworkEvidence(
                 domestic: LinkHealth.unknown,
