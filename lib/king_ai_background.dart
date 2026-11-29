@@ -177,13 +177,22 @@ void kingAiBackgroundDispatcher() {
 class KingAiBackgroundSupervisor {
   KingAiBackgroundSupervisor._();
 
+  // Tracks only a state successfully flushed by this foreground isolate.
+  // It avoids repeated synchronous disk writes for every server start attempt.
+  static bool? _lastPersistedVpnCriticalState;
+
   /// Persist and synchronously flush VPN priority state for the WorkManager
   /// isolate. A write failure cancels AI jobs rather than risking VPN service.
   static Future<void> setVpnCriticalActivity(bool active) async {
     try {
       final prefs = await SharedPreferences.getInstance();
+      if (_lastPersistedVpnCriticalState == active &&
+          prefs.getBool(_vpnCriticalActivityKey) == active) {
+        return;
+      }
       await prefs.setBool(_vpnCriticalActivityKey, active);
       await prefs.flushStrict();
+      _lastPersistedVpnCriticalState = active;
     } catch (_) {
       await Workmanager().cancelByTag(_researchTag);
       await Workmanager().cancelByTag(_auditTag);

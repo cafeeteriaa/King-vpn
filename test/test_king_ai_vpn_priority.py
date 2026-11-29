@@ -48,3 +48,11 @@ class KingAiVpnPriorityTests(unittest.TestCase):
         self.assertIn('if (rethrowErrors) rethrow;', prefs)
         self.assertIn('await prefs.flushStrict();', background)
         self.assertNotIn('await prefs.flush();', background)
+
+    def test_vpn_latch_flush_is_idempotent_after_a_confirmed_write(self):
+        source = (ROOT / 'lib' / 'king_ai_background.dart').read_text(encoding='utf-8')
+        method = source[source.index('static Future<void> setVpnCriticalActivity'):source.index('static Future<bool> isVpnCriticalActivity')]
+        self.assertIn('static bool? _lastPersistedVpnCriticalState;', source)
+        self.assertIn('_lastPersistedVpnCriticalState == active', method)
+        self.assertIn('prefs.getBool(_vpnCriticalActivityKey) == active', method)
+        self.assertLess(method.index('await prefs.flushStrict();'), method.index('_lastPersistedVpnCriticalState = active;'))

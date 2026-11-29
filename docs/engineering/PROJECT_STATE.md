@@ -140,3 +140,13 @@ Follow-up commit: pending below.
 - Updated that assertion to require `prefs.flushStrict()`.
 - Existing general-purpose `SharedPreferences.flush()` remains unchanged; only the critical VPN latch uses the strict method.
 - No new CI run or APK is claimed at this checkpoint.
+
+## KING AI VPN-priority write coalescing — 2026-11-29
+
+Implementation commit: pending below.
+
+- The foreground supervisor now remembers only the last VPN-priority value whose strict disk flush succeeded.
+- Repeated calls with the same persisted state return without another synchronous disk write; this matters because a single user connection attempt may start several candidate cores.
+- Process restart resets the in-memory confirmation, so the first state report revalidates and flushes the durable latch.
+- A failed strict flush does not update the in-memory confirmation and still triggers AI work cancellation.
+- Added a source-guard test for idempotent writes.
