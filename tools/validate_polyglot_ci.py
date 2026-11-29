@@ -50,7 +50,6 @@ def main() -> int:
         for language, suffixes in SOURCE_SUFFIXES.items()
     }
     present = {name: paths for name, paths in present.items() if paths}
-    build = ROOT / "build_app"
     results = []
     failures = []
     for language, paths in sorted(present.items()):
@@ -59,7 +58,8 @@ def main() -> int:
             results.append({"language": language, "status": "BLOCKED", "reason": "Source exists but no language-specific CI validator is configured"})
             failures.append(language)
             continue
-        required_paths = [ROOT / relative for relative in required]\n        missing = [str(p.relative_to(ROOT)) for p in required_paths if not p.is_file() or p.stat().st_size == 0]
+        required_paths = [ROOT / relative for relative in required]
+        missing = [str(p.relative_to(ROOT)) for p in required_paths if not p.is_file() or p.stat().st_size == 0]
         if missing:
             results.append({"language": language, "status": "FAIL", "reason": "Missing successful-step evidence: " + ", ".join(missing)})
             failures.append(language)
