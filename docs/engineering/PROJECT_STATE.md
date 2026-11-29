@@ -267,3 +267,8 @@ Implementation commit: pending below.
 - Review pass 2 — security/resource: path escape and duplicate rejection, special-file non-materialization, per-entry/total/container/entry-count ceilings, staging rollback, original-file preservation, and RAR solid decode hold.
 - Review pass 3 — integration/regression: exact dependency added to generated Flutter build, file-center UI and docs aligned, new tests added, existing ZIP entry point retained.
 - VALIDATION: source committed. The updated Android CI for this exact head is pending; no successful analyzer, unit-test, APK, device or production result is claimed yet.
+
+- Follow-up cost-policy hardening: replaced the fixed calendar-minute counter with a persisted rolling 60-second timestamp window; preserves the 50/day ceiling, migrates the prior stored schema conservatively, and fails closed on device-clock rollback. Added boundary tests for 60-second expiry and future timestamps.
+- Archive dependency provenance review: the exact published `koni_archive:0.9.0` is MIT and pure Dart, but pub.dev lists an unverified publisher and its upstream v0.9.0 Git tag is unsigned. Source and read-side limits were inspected; exact version is pinned and upgrades require a new audit. Upstream CI covers VM and browser, not Android.
+- Exact v0.9.0 RAR reader materializes each decoded file before yielding chunks and has a fixed 1 GiB cap; the caller-controlled aggregate limit is not wired into that solid decode. This confirms the decision to keep RAR inspect-only.
+- The previous exact-head CI run for archive engine commit `ae870e5e8b7d2b8101007e6e22b25c0a61c89f77` passed unit tests and Dart analysis; APK build was still running when the rolling-rate hardening was added. The new exact head requires a fresh CI run.
