@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'king_ai_file_vault.dart';
 import 'king_ai_file_ai_service.dart';
+import 'king_ai_provider_cost_policy.dart';
 
 class KingAiFileCenterPage extends StatefulWidget {
   const KingAiFileCenterPage({super.key});
@@ -25,18 +26,97 @@ class _KingAiFileCenterPageState extends State<KingAiFileCenterPage> {
     try {final s=await KingAiFileVault.instance.readTextFile(f);if(!mounted)return;await showDialog<void>(context:context,builder:(c)=>AlertDialog(title:Text(f.name),content:SizedBox(width:double.maxFinite,child:SingleChildScrollView(child:SelectableText(s))),actions:[TextButton(onPressed:()=>Navigator.pop(c),child:const Text('بستن'))]));}
     catch(e){if(mounted)setState(()=>status='این قالب به reader تخصصی یا API فایل نیاز دارد: '+e.toString());}
   }
+  Future<String?> _askArchivePassword() async {
+    final controller = TextEditingController();
+    final password = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('گذرواژه آرشیو'),
+        content: TextField(
+          controller: controller,
+          obscureText: true,
+          autofocus: true,
+          decoration: const InputDecoration(
+            labelText: 'گذرواژه',
+            border: OutlineInputBorder(),
+          ),
+          onSubmitted: (value) => Navigator.pop(dialogContext, value),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('لغو'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, controller.text),
+            child: const Text('ادامه'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    return password;
+  }
+
   Future<void> archive(KingAiManagedFile f) async {
-    setState(()=>busy=true);
+    setState(() => busy = true);
     try {
-      final r=await KingAiFileVault.instance.inspectArchive(f);
-      if(!mounted)return;
-      if(r.kind=='ZIP' && r.localExtractionSupported) {
-        final yes=await showDialog<bool>(context:context,builder:(c)=>AlertDialog(title:const Text('استخراج ZIP'),content:Text('تعداد ورودی‌ها: '+r.entries.toString()+'\\nفایل اصلی حفظ می‌شود.'),actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('لغو')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('استخراج'))]));
-        if(yes==true){final d=await KingAiFileVault.instance.extractZip(f);if(mounted)setState(()=>status='استخراج انجام شد: '+d.path);}
-      } else {setState(()=>status=r.kind+': '+r.note);}
+      var limits = const KingAiArchiveLimits();
+      var report = await KingAiFileVault.instance.inspectArchive(
+        f,
+        limits: limits,
+      );
+      if (!mounted) return;
+      if (report.passwordRequired) {
+        final password = await _askArchivePassword();
+        if (password == null || password.isEmpty) return;
+        limits = KingAiArchiveLimits(password: password);
+        report = await KingAiFileVault.instance.inspectArchive(
+          f,
+          limits: limits,
+        );
+      }
+      if (!mounted) return;
+      if (report.localExtractionSupported) {
+        final yes = await showDialog<bool>(
+          context: context,
+          builder: (dialogContext) => AlertDialog(
+            title: const Text('استخراج آرشیو'),
+            content: Text(
+              'تعداد ورودی‌ها: ${report.entries}\nفایل اصلی حفظ می‌شود.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext, false),
+                child: const Text('لغو'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(dialogContext, true),
+                child: const Text('استخراج'),
+              ),
+            ],
+          ),
+        );
+        if (yes == true) {
+          final directory = await KingAiFileVault.instance.extractArchive(
+            f,
+            limits: limits,
+          );
+          if (mounted) {
+            setState(() => status = 'استخراج انجام شد: ' + directory.path);
+          }
+        }
+      } else {
+        setState(() => status = report.kind + ': ' + report.note);
+      }
       await refresh();
-    } catch(e){if(mounted)setState(()=>status='بررسی آرشیو متوقف شد: '+e.toString());}
-    finally{if(mounted)setState(()=>busy=false);}
+    } catch (e) {
+      if (mounted) {
+        setState(() => status = 'بررسی آرشیو متوقف شد: ' + e.toString());
+      }
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
   }
 
   Future<String?> _askCloudPermission(KingAiManagedFile file,String provider,String details) async {
@@ -117,7 +197,7 @@ class _KingAiFileCenterPageState extends State<KingAiFileCenterPage> {
         const SizedBox(height:6),
         const Text('ZIP، RAR، 7Z، PDF، اسناد Office، عکس، صدا، موسیقی، ویدئو، GIF، فایل پروژه و قالب‌های ناشناخته بدون فیلتر پسوند دریافت و نگهداری می‌شوند.'),
         const SizedBox(height:6),
-        Text('خواندن محتوا وابسته به reader یا API سازگار است. ZIP در این نسخه استخراج محلی دارد؛ RAR و 7Z حفظ می‌شوند و به decoder/API مناسب نیاز دارند.',style:Theme.of(context).textTheme.bodySmall),
+        Text('خواندن محتوا وابسته به reader تخصصی است. ZIP، 7Z، TAR و GZIP با استخراج جریانی و سقف منابع پشتیبانی می‌شوند. RAR فعلاً بررسی و نگهداری می‌شود؛ استخراج آن تا تکمیل محافظت آرشیوهای Solid فعال نمی‌شود. فایل اصلی همیشه حفظ می‌شود.',style:Theme.of(context).textTheme.bodySmall),
       ]))),
       Card(child:Padding(padding:const EdgeInsets.all(12),child:SelectableText(status))),
       Text('فایل‌های نگهداری‌شده ('+files.length.toString()+')',style:const TextStyle(fontWeight:FontWeight.bold)),
@@ -129,8 +209,8 @@ class _KingAiFileCenterPageState extends State<KingAiFileCenterPage> {
         Wrap(spacing:4,children:[
           if(f.kind==KingAiFileKind.text||f.kind==KingAiFileKind.code) TextButton.icon(onPressed:()=>read(f),icon:const Icon(Icons.visibility_outlined),label:const Text('خواندن')),
           if(f.kind==KingAiFileKind.archive) TextButton.icon(onPressed:busy?null:()=>archive(f),icon:const Icon(Icons.folder_open),label:const Text('بررسی / استخراج')),
-          if(KingAiFileAiService.supportsDeepSeek(f)) TextButton.icon(onPressed:busy?null:()=>_analyzeDeepSeek(f),icon:const Icon(Icons.psychology_outlined),label:const Text('تحلیل با DeepSeek')),
-          if(KingAiFileAiService.supportsGemini(f)) TextButton.icon(onPressed:busy?null:()=>_analyzeGemini(f),icon:const Icon(Icons.auto_awesome),label:const Text('تحلیل با Gemini')),
+          if(KingAiFileAiService.supportsDeepSeek(f)) TextButton.icon(onPressed:busy||!KingAiProviderCostPolicy.isProviderEnabled('deepseek')?null:()=>_analyzeDeepSeek(f),icon:const Icon(Icons.psychology_outlined),label:const Text('تحلیل با DeepSeek')),
+          if(KingAiFileAiService.supportsGemini(f)) TextButton.icon(onPressed:busy||!KingAiProviderCostPolicy.isProviderEnabled('gemini')?null:()=>_analyzeGemini(f),icon:const Icon(Icons.auto_awesome),label:const Text('تحلیل با Gemini')),
           TextButton.icon(onPressed:()=>export(f),icon:const Icon(Icons.download),label:const Text('دریافت / اشتراک')),
           TextButton.icon(onPressed:()=>remove(f),icon:const Icon(Icons.delete_outline),label:const Text('حذف')),
         ]),

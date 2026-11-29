@@ -1,29 +1,47 @@
-"""Catalog of online AI APIs and the Android local model."""
+"""Provider catalog for the Android-only KING AI runtime.
+
+Local inference lives in lib/king_local_ai.dart via llama.cpp. Hosted routes
+are opt-in and remain disabled unless their exact free quota and model price
+are verified by the fail-closed policy.
+"""
 from dataclasses import dataclass
 from .policy import authorize_provider
+
+
 @dataclass(frozen=True)
 class Provider:
- id:str
- transport:str
- status:str
- modalities:tuple[str,...]
- note:str
-CATALOG=(
- Provider("android_llama_cpp","local","implemented_in_flutter",("text","code"),"On-device GGUF inference; no key."),
- Provider("openai","https","catalog_api_probe",("text","code","image","audio"),"OpenAI API; model capabilities vary."),
- Provider("anthropic","https","catalog_api_probe",("text","code","image","documents"),"Claude APIs; model capabilities vary."),
- Provider("gemini","https","catalog_api_probe",("text","code","image","audio","video"),"Gemini API; model and account capabilities vary."),
- Provider("deepseek","https","catalog_api_probe",("text","reasoning","code"),"DeepSeek API; account limits apply."),
- Provider("xai","https","catalog_api_probe",("text","code","image"),"xAI API; model capabilities vary."),
- Provider("moonshot","https","catalog_api_probe",("text","code","image","documents"),"Kimi API; model capabilities vary."),
- Provider("groq","https","catalog_api_probe",("text","code","audio"),"Groq API; model capabilities vary."),
- Provider("openrouter","https","catalog_api_probe",("text","code","image","audio"),"OpenRouter routes; capability depends on model."),
- Provider("elevenlabs","https","catalog_api_probe",("music","speech","sound_effects"),"ElevenLabs audio and music API; account entitlement applies."),
+    id: str
+    tier: str
+    billing_mode: str
+    status: str
+    note: str
+
+
+CATALOG = (
+    Provider(
+        "android_llama_cpp", "free", "none", "implemented_in_flutter",
+        "On-device GGUF inference; no API key or network charge.",
+    ),
+    Provider(
+        "groq_free", "free", "free_only", "not_connected",
+        "Free route only; exact model and current quota must be verified.",
+    ),
+    Provider(
+        "cloudflare_workers_ai_free", "free", "free_only", "not_connected",
+        "Free allowance only; paid models/routes are forbidden.",
+    ),
+    Provider(
+        "openrouter_free", "free", "free_only", "free_route_verified",
+        "Exact route openrouter/free; no-credit 50 requests/day ceiling.",
+    ),
 )
+
+
 def provider_status():
- return [dict(id=p.id,transport=p.transport,status=p.status,modalities=list(p.modalities),note=p.note) for p in CATALOG]
-def authorize_route(provider_id,*,api_key_present=False,account_usage_authorized=False,purchase_requested=False):
- return authorize_provider(provider_id,api_key_present=api_key_present,account_usage_authorized=account_usage_authorized,purchase_requested=purchase_requested)
-def assert_free_route(provider_id,tier="free",billing_mode="free_only"):
- """Legacy alias; no-key free routing is no longer the global policy."""
- return authorize_provider(provider_id,tier,billing_mode,api_key_present=False,account_usage_authorized=False)
+    return [p.__dict__ for p in CATALOG]
+
+
+def assert_free_route(provider_id, tier="free", billing_mode="free_only"):
+    decision = authorize_provider(provider_id, tier, billing_mode)
+    if not decision.allowed:
+        raise PermissionError(decision.reason)

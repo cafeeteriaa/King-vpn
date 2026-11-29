@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'king_ai_file_vault.dart';
 import 'king_ai_online_providers.dart';
+import 'king_ai_provider_cost_policy.dart';
 
 class KingAiDeepSeekFilePlan {
  const KingAiDeepSeekFilePlan({required this.purpose,required this.maxBytes,required this.usesOcr});
@@ -36,6 +37,7 @@ class KingAiFileAiService {
  }
 
  Future<String> analyzeWithDeepSeek({required KingAiManagedFile file,required String prompt}) async {
+  KingAiProviderCostPolicy.requireProviderHasVerifiedFreeModel('deepseek');
   final plan=deepSeekPlanForName(file.name);
   if(plan==null)throw UnsupportedError('این قالب در فهرست رسمی فایل‌های DeepSeek نیست؛ نسخه اصلی حفظ شده است.');
   if(file.sizeBytes>plan.maxBytes)throw StateError('اندازه فایل از حد رسمی DeepSeek برای این نوع فایل بیشتر است.');
@@ -68,6 +70,7 @@ class KingAiFileAiService {
  }
 
  Future<String> analyzeWithGemini({required KingAiManagedFile file,required String prompt}) async {
+  KingAiProviderCostPolicy.requireProviderHasVerifiedFreeModel('gemini');
   if(!supportsGemini(file))throw UnsupportedError('قالب یا MIME این فایل در مسیر فعلی Gemini پشتیبانی نشده است.');
   final key=await KingAiOnlineProviderService.instance.readStoredApiKey('gemini');
   if(key==null||key.isEmpty)throw StateError('ابتدا کلید Gemini را در بخش هوش‌های اینترنتی ذخیره کنید.');
