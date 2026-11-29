@@ -16,7 +16,6 @@ void main() {
       expect(KingProtocolServerSourceCatalog.forAdapter(KingProtocolAdapterId.hysteria2), hasLength(4));
       expect(KingProtocolServerSourceCatalog.forAdapter(KingProtocolAdapterId.singBox), hasLength(10));
       expect(KingProtocolServerSourceCatalog.forAdapter(KingProtocolAdapterId.shadowsocks), hasLength(4));
-      expect(KingProtocolServerSourceCatalog.forAdapter(KingProtocolAdapterId.openVpn), isEmpty);
       expect(KingProtocolServerSourceCatalog.forAdapter(KingProtocolAdapterId.amneziaWg), isEmpty);
       expect(KingProtocolServerSourceCatalog.forAdapter(KingProtocolAdapterId.wireGuard), hasLength(1));
       expect(KingProtocolServerSourceCatalog.forAdapter(KingProtocolAdapterId.openConnect), isEmpty);
@@ -29,7 +28,6 @@ void main() {
         KingOfflineImportKind.clipboardText,
         KingOfflineImportKind.qrCode,
         KingOfflineImportKind.amneziaWgConf,
-        KingOfflineImportKind.openVpnOvpn,
         KingOfflineImportKind.wireGuardConf,
         KingOfflineImportKind.openConnectUrl,
         KingOfflineImportKind.shadowsocksUri,
@@ -69,14 +67,11 @@ void main() {
       expect(parsed.single.format, KingServerConfigFormat.singBoxJson);
     });
 
-    test('recognizes OpenVPN, WireGuard and AmneziaWG profile files', () {
-      const ovpn = 'client\nproto udp\nremote vpn.example.org 1194\n';
+    test('recognizes WireGuard and AmneziaWG profile files', () {
       final privateKey = base64Encode(List<int>.filled(32, 7));
       final publicKey = base64Encode(List<int>.filled(32, 9));
       final wg = '[Interface]\nPrivateKey = $privateKey\n[Peer]\nPublicKey = $publicKey\nAllowedIPs = 0.0.0.0/0, ::/0\nEndpoint = vpn.example.org:51820\n';
       final awg = '[Interface]\nPrivateKey = $privateKey\nS4 = 20\n[Peer]\nPublicKey = $publicKey\nAllowedIPs = 0.0.0.0/0\nEndpoint = vpn.example.org:51820\n';
-      expect(parser.parse(adapterId: KingProtocolAdapterId.openVpn, payload: ovpn).single.format,
-          KingServerConfigFormat.openVpnProfile);
       expect(parser.parse(adapterId: KingProtocolAdapterId.wireGuard, payload: wg).single.format,
           KingServerConfigFormat.wireGuardConfig);
       expect(parser.parse(adapterId: KingProtocolAdapterId.amneziaWg, payload: awg).single.format,
