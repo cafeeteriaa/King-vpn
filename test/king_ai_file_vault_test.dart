@@ -65,6 +65,12 @@ void main(){
     expect(KingAiFileVault.classify('engine.rs','application/octet-stream'),KingAiFileKind.code);
     expect(KingAiFileVault.classify('notes.jsonl','application/octet-stream'),KingAiFileKind.text);
   });
+  test('recognizes extensionless build files and common dotfiles', () {
+    expect(KingAiMediaFormatRegistry.categoryForName('Dockerfile'), 'code');
+    expect(KingAiMediaFormatRegistry.categoryForName('Makefile'), 'code');
+    expect(KingAiMediaFormatRegistry.categoryForName('.gitignore'), 'text');
+    expect(KingAiMediaFormatRegistry.categoryForName('.env'), 'text');
+  });
   test('identifies content by signature when extension is missing or misleading', () {
     expect(
       KingAiFileVault.classify('unknown.bin','application/octet-stream',
