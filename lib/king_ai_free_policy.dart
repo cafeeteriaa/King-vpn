@@ -83,6 +83,12 @@ bool _isSafePublicArtifactUri(Uri uri) {
     return RegExp(r'^(?=.{1,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$')
         .hasMatch(host);
   }
+  return isAllowedKingAiPublicAddress(address);
+}
+
+/// Rejects private, loopback, link-local, multicast and reserved IP ranges
+/// after DNS resolution, not only when the URL contains an IP literal.
+bool isAllowedKingAiPublicAddress(InternetAddress address) {
   final bytes = address.rawAddress;
   if (address.type == InternetAddressType.IPv4) {
     final a = bytes[0], b = bytes[1];
@@ -94,8 +100,8 @@ bool _isSafePublicArtifactUri(Uri uri) {
   }
   if (bytes.every((byte) => byte == 0) ||
       (bytes.take(15).every((byte) => byte == 0) && bytes[15] == 1) ||
-      (bytes[0] == 0xff) ||
-      ((bytes[0] & 0xfe) == 0xfc) ||
+      bytes[0] == 0xff ||
+      (bytes[0] & 0xfe) == 0xfc ||
       (bytes[0] == 0xfe && (bytes[1] & 0xc0) == 0x80)) return false;
   final mappedV4 = bytes.take(10).every((byte) => byte == 0) &&
       bytes[10] == 0xff && bytes[11] == 0xff;
@@ -106,4 +112,5 @@ bool _isSafePublicArtifactUri(Uri uri) {
         (a == 192 && b == 168));
   }
   return true;
+}
 }
