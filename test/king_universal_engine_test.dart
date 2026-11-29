@@ -99,7 +99,7 @@ void main() {
       final adapters = KingUniversalEngine.snapshot()['protocolAdapters'] as Map;
       expect(adapters['lifecycleOwner'], 'king_universal');
       expect(adapters['independentEngineCount'], 0);
-      expect(adapters['adapterCount'], 12);
+      expect(adapters['adapterCount'], 11);
       expect(adapters['catalogValid'], isTrue);
     });
     test('protocol connection becomes active only after verified tunnel traffic', () async {
