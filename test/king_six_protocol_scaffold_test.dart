@@ -104,6 +104,51 @@ void main() {
     expect(KingSixProtocolConfigValidator.validate(KingSixProtocol.amneziaWg, wg), isFalse);
     expect(KingSixProtocolConfigValidator.validate(KingSixProtocol.amneziaWg, awg), isTrue);
   });
+  test('WireGuard profile becomes native IPC with hex keys and interface metadata', () {
+    final privateKey = base64Encode(List<int>.generate(32, (i) => i));
+    final publicKey = base64Encode(List<int>.filled(32, 9));
+    final psk = base64Encode(List<int>.filled(32, 3));
+    final profile = '[Interface]\\nPrivateKey = $privateKey\\nAddress = 10.8.0.2/32, fd00::2/128\\nDNS = 1.1.1.1, example.org\\nMTU = 1380\\n[Peer]\\nPublicKey = $publicKey\\nPresharedKey = $psk\\nAllowedIPs = 0.0.0.0/0, ::/0\\nEndpoint = [2001:db8::1]:51820\\nPersistentKeepalive = 25\\n';
+    final normalized = KingSixProtocolConfigNormalizer.normalize(KingSixProtocol.wireGuard, profile);
+    expect(normalized?.kind, 'amneziawg_go_profile_bundle');
+    final bundle = jsonDecode(normalized!.payload) as Map<String, dynamic>;
+    expect(bundle['protocol'], 'wireguard');
+    expect((bundle['interface'] as Map)['addresses'], ['10.8.0.2/32', 'fd00::2/128']);
+    expect((bundle['interface'] as Map)['dns'], ['1.1.1.1', 'example.org']);
+    expect((bundle['interface'] as Map)['mtu'], 1380);
+    final ipc = bundle['ipc'] as String;
+    expect(ipc, contains('private_key=00010203'));
+    expect(ipc, contains('public_key=09090909'));
+    expect(ipc, contains('preshared_key=03030303'));
+    expect(ipc, contains('allowed_ip=0.0.0.0/0'));
+    expect(ipc, contains('allowed_ip=::/0'));
+    expect(ipc, contains('persistent_keepalive_interval=25'));
+  });
+  test('AmneziaWG extension values are serialized and bounded', () {
+    final privateKey = base64Encode(List<int>.filled(32, 7));
+    final publicKey = base64Encode(List<int>.filled(32, 9));
+    final profile = '[Interface]\\nPrivateKey = $privateKey\\nAddress = 10.0.0.2/32\\nJc = 4\\nJmin = 40\\nJmax = 70\\nS1 = 20\\nH1 = 123456\\n[Peer]\\nPublicKey = $publicKey\\nAllowedIPs = 0.0.0.0/0\\nEndpoint = vpn.example.org:51820\\n';
+    final normalized = KingSixProtocolConfigNormalizer.normalize(KingSixProtocol.amneziaWg, profile);
+    final bundle = jsonDecode(normalized!.payload) as Map<String, dynamic>;
+    expect(bundle['protocol'], 'amneziawg');
+    final ipc = bundle['ipc'] as String;
+    expect(ipc, contains('jc=4'));
+    expect(ipc, contains('jmin=40'));
+    expect(ipc, contains('jmax=70'));
+    expect(ipc, contains('s1=20'));
+    expect(ipc, contains('h1=123456'));
+  });
+  test('unsupported WireGuard hooks and malformed peer ranges are rejected', () {
+    final privateKey = base64Encode(List<int>.filled(32, 7));
+    final publicKey = base64Encode(List<int>.filled(32, 9));
+    final base = '[Interface]\\nPrivateKey = $privateKey\\nAddress = 10.0.0.2/32\\n[Peer]\\nPublicKey = $publicKey\\nAllowedIPs = 0.0.0.0/0\\nEndpoint = vpn.example.org:51820\\n';
+    expect(KingSixProtocolConfigNormalizer.normalize(KingSixProtocol.wireGuard,
+      base.replaceFirst('Address = 10.0.0.2/32', 'Address = 10.0.0.2/32\\nPostUp = arbitrary-command')), isNull);
+    expect(KingSixProtocolConfigNormalizer.normalize(KingSixProtocol.amneziaWg,
+      base.replaceFirst('Address = 10.0.0.2/32', 'Address = 10.0.0.2/32\\nJc = 999')), isNull);
+    expect(KingSixProtocolConfigNormalizer.normalize(KingSixProtocol.amneziaWg,
+      base.replaceFirst('Address = 10.0.0.2/32', 'Address = 10.0.0.2/32\\nJc = 4\\nJmin = 80\\nJmax = 20')), isNull);
+  });
   test('missing native driver fails closed', () async {
     final adapter = KingSixProtocolRuntimeAdapter(protocol: KingSixProtocol.hysteria2,
       configuration: 'hy2://secret@example.org:443');
