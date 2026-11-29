@@ -144,3 +144,10 @@
 - The result is now explicitly typed as `NetworkEvidence`; existing timeout fallback, classification, and pinned user-mode behavior are unchanged.
 - Added a source guard for the explicit type.
 - Previous run: 193 tests passed, 4 failed due to the compile issue. The final revision's new CI run is queued; no success is claimed until it completes.
+
+
+## Revision 71 — Dynamic public-feed discovery restoration
+- Restored `lib/king_dynamic_source_discovery.dart` from the last structurally complete version, then reapplied pagination, protocol query rotation, retry backoff, hidden/traversal rejection, safe slash-separated refs, extensionless feeds, nested branch paths, canonical HTTPS validation and control-character rejection.
+- Removed the accumulated incomplete regex literals and duplicated/displaced method fragments that caused CI compilation failures.
+- Existing dynamic-source regression tests are retained; exact-head CI is pending.
+- The module still uses the existing bounded two-minute cycle, four workers, tree-response/file-size safety guards, persisted page/query state, and downstream real-core verification. No feed-count ceiling or protocol family was removed.
