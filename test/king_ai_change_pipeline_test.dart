@@ -149,6 +149,27 @@ void main() {
       expect(bundle.completedStages, 0);
     });
 
+    test('accepts language-appropriate Android and native source paths', () {
+      final bundle = KingAiPatchBundle();
+      bundle.addStage(
+        stageIndex: 0,
+        sourceFiles: const {
+          'android_src/MainActivity.kt': 'old-kotlin',
+          'rust/src/lib.rs': 'old-rust',
+          'cpp/src/tunnel.cpp': 'old-cpp',
+        },
+        changes: const {
+          'android_src/MainActivity.kt': 'new-kotlin',
+          'rust/src/lib.rs': 'new-rust',
+          'cpp/src/tunnel.cpp': 'new-cpp',
+        },
+      );
+      expect(bundle.changedFileCount, 3);
+      expect(bundle.changes['android_src/MainActivity.kt'], 'new-kotlin');
+      expect(bundle.changes['rust/src/lib.rs'], 'new-rust');
+      expect(bundle.changes['cpp/src/tunnel.cpp'], 'new-cpp');
+    });
+
     test('rejects changes outside supplied context and more than three files per stage', () {
       final bundle = KingAiPatchBundle();
       expect(
