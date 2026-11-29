@@ -58,7 +58,6 @@ void requireKingAiFreeRequest(
   }
 }
 
-
 /// Public file retrieval is not an AI inference/API call. It is allowed only
 /// for user-requested HTTPS artifacts, never credentials, local hosts or
 /// private/reserved IP literals. Every redirect must pass this check again.
@@ -112,5 +111,4 @@ bool isAllowedKingAiPublicAddress(InternetAddress address) {
         (a == 192 && b == 168));
   }
   return true;
-}
 }
