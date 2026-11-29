@@ -109,7 +109,9 @@ class KingSixProtocolRuntimeAdapter {
 
   KingProtocolRuntimeState get state => _state;
   String get id => KingSixProtocolCatalog.all.singleWhere((s) => s.protocol == protocol).id;
-  bool get configurationValid => KingSixProtocolConfigValidator.validate(protocol, configuration);
+  KingNormalizedProtocolConfig? get normalizedConfiguration =>
+      KingSixProtocolConfigNormalizer.normalize(protocol, configuration);
+  bool get configurationValid => normalizedConfiguration != null;
 
   Future<KingProtocolAdapterResult> connect() async {
     final native = driver;
@@ -117,7 +119,7 @@ class KingSixProtocolRuntimeAdapter {
       _state = KingProtocolRuntimeState.unavailable;
       return _result(false, false, 'native_runtime_not_integrated');
     }
-    final normalized = KingSixProtocolConfigNormalizer.normalize(protocol, configuration);
+    final normalized = normalizedConfiguration;
     if (normalized == null) {
       _state = KingProtocolRuntimeState.failed;
       return _result(false, false, 'invalid_or_incompatible_configuration');
