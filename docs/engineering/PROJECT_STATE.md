@@ -252,3 +252,4 @@ Implementation commit: pending below.
 - LIMITATION: no hosted provider is currently certified in the exact-model free registry, so hosted generation and cloud file analysis remain disabled until a provider/model is independently verified. Official web links remain available.
 
 - OpenRouter verification source: official free-model collection states `openrouter/free` routes to a free model, free variants are $0 input/output, and the no-credit baseline is 20 RPM / 50 RPD; the 1,000 RPD tier requires purchased credits and is excluded.
+- Added an encrypted, serialized, persistent Android request reservation before each OpenRouter free generation call. It enforces 20 requests/minute and 50/day locally, counts failed attempts, and fails closed if budget storage is corrupt or unavailable.
