@@ -195,7 +195,7 @@ class FreshResourceStore {
     try {
       for (final raw in links) {
         final link = normalizeLink(raw);
-        if (link == null || !seen.add(link)) continue;
+        if (link == null || !seen.add(_deduplicationKey(link))) continue;
         final size = utf8.encode(link).length + 1;
         if (count >= maxEntries || bytes + size > maxStorageBytes) break;
         sink.writeln(link);
@@ -216,8 +216,8 @@ class FreshResourceStore {
   }
 
   /// Streaming merge: RAM use scales with the incoming batch, not the
-  /// existing offline file. Existing entries win on exact duplicates; case
-  /// differences are preserved because credentials and query values are case-sensitive.
+  /// existing offline file. Existing entries win on normalized URI identity;
+  /// only scheme/host casing is normalized for comparison, never credentials.
   static Future<int> merge(
     Iterable<String> links, {
     String source = 'online',
@@ -225,7 +225,9 @@ class FreshResourceStore {
     final incoming = <String, String>{};
     for (final raw in links) {
       final link = normalizeLink(raw);
-      if (link != null) incoming.putIfAbsent(link, () => link);
+      if (link != null) {
+        incoming.putIfAbsent(_deduplicationKey(link), () => link);
+      }
     }
 
     final file = await _configFile();
@@ -242,10 +244,13 @@ class FreshResourceStore {
 
     try {
       if (await file.exists()) {
+        final existingSeen = <String>{};
         await for (final raw in file.openRead().transform(utf8.decoder).transform(const LineSplitter())) {
           final link = normalizeLink(raw);
           if (link == null) continue;
-          incoming.remove(link);
+          final key = _deduplicationKey(link);
+          incoming.remove(key);
+          if (!existingSeen.add(key)) continue;
           final size = utf8.encode(link).length + 1;
           if (count >= maxEntries || bytes + size > maxStorageBytes) break;
           writeLink(link);
