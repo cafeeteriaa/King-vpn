@@ -102,6 +102,15 @@ void main() {
       expect(result.global.state, KingEvidenceState.unknown);
     });
 
+    test('one tunnel-verified endpoint cannot satisfy tunnel health quorum', () {
+      final result = KingEvidenceFusionEngine.evaluate([
+        sample(KingEvidenceRoute.global, tunnel: true),
+        sample(KingEvidenceRoute.global, tunnel: false),
+      ], now: now);
+      expect(result.global.reachable, isTrue);
+      expect(result.canClaimTunnelHealth, isFalse);
+    });
+
     test('tunnel health requires explicit real tunnel traffic evidence', () {
       final result = KingEvidenceFusionEngine.evaluate([
         sample(KingEvidenceRoute.global),
