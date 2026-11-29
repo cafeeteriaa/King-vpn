@@ -130,6 +130,9 @@ fn parse_xml<'a>(xml: &'a str) -> EngineResult<Document<'a>> {
     }
     Document::parse(xml).map_err(|e| EngineError::format(format!("Malformed or unsupported XML: {e}")))
 }
+fn is_element_named(node: Node<'_, '_>, name: &str) -> bool {
+    node.is_element() && node.tag_name().name() == name
+}
 fn is_block_tag(name: &str) -> bool {
     matches!(name.to_ascii_lowercase().as_str(),
         "p" | "ppr" | "row" | "tr" | "table-row" | "h" | "h1" | "h2" | "h3"
@@ -169,27 +172,27 @@ fn node_text(node: Node<'_, '_>) -> String {
 }
 fn extract_shared_strings(xml: &str) -> EngineResult<Vec<String>> {
     let document = parse_xml(xml)?;
-    Ok(document.descendants().filter(|n| n.has_tag_name("si"))
+    Ok(document.descendants().filter(|n| is_element_named(*n, "si"))
         .map(|n| clean_text(&node_text(n))).collect())
 }
 fn extract_worksheet_text(xml: &str, shared: &[String]) -> EngineResult<String> {
     let document = parse_xml(xml)?;
-    let rows: Vec<Node<'_, '_>> = document.descendants().filter(|n| n.has_tag_name("row")).collect();
+    let rows: Vec<Node<'_, '_>> = document.descendants().filter(|n| is_element_named(*n, "row")).collect();
     if rows.is_empty() { return extract_xml_text(xml); }
     let mut output = String::new();
     for (row_index, row) in rows.iter().enumerate() {
         if row_index > 0 { output.push('\n'); }
         let mut cells = Vec::new();
-        for cell in row.children().filter(|n| n.has_tag_name("c")) {
+        for cell in row.children().filter(|n| is_element_named(*n, "c")) {
             let cell_type = cell.attribute("t").unwrap_or("");
-            let value_node = cell.descendants().find(|n| n.has_tag_name("v"));
+            let value_node = cell.descendants().find(|n| is_element_named(*n, "v"));
             let mut value = value_node.map(node_text).unwrap_or_default().trim().to_string();
             if cell_type == "s" {
                 if let Ok(index) = value.parse::<usize>() {
                     if let Some(shared_value) = shared.get(index) { value = shared_value.clone(); }
                 }
             } else if cell_type == "inlineStr" {
-                value = cell.descendants().find(|n| n.has_tag_name("is")).map(node_text).unwrap_or_default();
+                value = cell.descendants().find(|n| is_element_named(*n, "is")).map(node_text).unwrap_or_default();
             }
             cells.push(value);
         }
@@ -248,7 +251,7 @@ fn select_epub_parts<R: Read + Seek>(
     decoded += bytes.len() as u64;
     let xml = std::str::from_utf8(&bytes).map_err(|_| EngineError::format("EPUB container metadata is not valid UTF-8."))?;
     let container_doc = parse_xml(xml)?;
-    let declared = container_doc.descendants().find(|n| n.has_tag_name("rootfile"))
+    let declared = container_doc.descendants().find(|n| is_element_named(*n, "rootfile"))
         .and_then(|n| n.attribute("full-path")).and_then(|p| normalize_entry_name(p).ok());
     let opf_path = declared.or_else(|| names.iter()
         .filter(|n| n.to_ascii_lowercase().ends_with(".opf")).min().cloned());
@@ -262,7 +265,7 @@ fn select_epub_parts<R: Read + Seek>(
     let opf = parse_xml(opf_xml)?;
     let mut manifest = HashMap::<String, String>::new();
     let mut nav_ids = HashSet::<String>::new();
-    for item in opf.descendants().filter(|n| n.has_tag_name("item")) {
+    for item in opf.descendants().filter(|n| is_element_named(*n, "item")) {
         let id = match item.attribute("id") { Some(v) => v, None => continue };
         let href = match item.attribute("href") { Some(v) => v, None => continue };
         let media = item.attribute("media-type").unwrap_or("");
@@ -275,7 +278,7 @@ fn select_epub_parts<R: Read + Seek>(
     }
     let mut ordered = Vec::new();
     let mut seen = HashSet::new();
-    for itemref in opf.descendants().filter(|n| n.has_tag_name("itemref")) {
+    for itemref in opf.descendants().filter(|n| is_element_named(*n, "itemref")) {
         let idref = match itemref.attribute("idref") { Some(v) => v, None => continue };
         if itemref.attribute("linear").map(|v| v.eq_ignore_ascii_case("no")).unwrap_or(false)
             || nav_ids.contains(idref) { continue; }
