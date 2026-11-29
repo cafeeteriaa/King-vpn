@@ -3,10 +3,11 @@
 Current revision: 72
 Next revision: 73
 Repository: cafeeteriaa/King-vpn
-Revision branch: feat/king-ai-multistage-engineering-20261127
+Revision branch: feat/king-ai-polyglot-file-authoring-20261129
 Parent revision branch: fix/personal-prep-cancellation-20261127
 Parent PR: https://github.com/cafeeteriaa/King-vpn/pull/71
-Revision PR: https://github.com/cafeeteriaa/King-vpn/pull/72
+Parent revision PR: https://github.com/cafeeteriaa/King-vpn/pull/72
+Revision PR: pending stacked Draft PR
 Consolidated integration PR: https://github.com/cafeeteriaa/King-vpn/pull/66
 
 ## Revision history
