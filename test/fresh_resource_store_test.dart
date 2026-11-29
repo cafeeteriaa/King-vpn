@@ -56,13 +56,20 @@ void main() {
       );
     });
 
-    test('deduplicates case-insensitively and enforces input bounds', () {
+    test('deduplicates URI scheme and host casing without changing credentials', () {
       final values = FreshResourceStore.normalizeLinks([
         'vless://id@example.com:443',
         'VLESS://id@example.com:443',
+        'vless://id@EXAMPLE.COM:443',
+        'vless://ID@example.com:443',
         'vmess://abc',
+        'VMESS://abc',
       ]);
-      expect(values, hasLength(2));
+
+      expect(values, hasLength(3));
+      expect(values, contains('vless://id@example.com:443'));
+      expect(values, contains('vless://ID@example.com:443'));
+      expect(values, contains('vmess://abc'));
     });
 
     test('rejects oversized individual links', () {
