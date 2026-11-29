@@ -26,6 +26,7 @@ jobs:
           set -o pipefail
           python3 -m unittest discover -s test -p 'test_*.py' 2>&1 | tee source-guard.log
           python3 -m py_compile tools/king_ai_training/*.py 2>&1 | tee -a source-guard.log
+          python3 -m compileall -q tools test 2>&1 | tee -a source-guard.log
 
       - name: Setup Java
         uses: actions/setup-java@v4
@@ -118,6 +119,12 @@ jobs:
           done
           echo "APK build still blocked after three transient-resolution attempts."
           exit 1
+
+      - name: Validate source-language coverage and evidence
+        run: |
+          set -euo pipefail
+          python3 tools/validate_polyglot_ci.py
+          echo "Polyglot validation report generated; SKIPPED languages are listed explicitly." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Report optimized APK size
         if: success()
