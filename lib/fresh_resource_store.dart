@@ -71,12 +71,12 @@ class FreshResourceStore {
         authorityEnd < 0 ? remainder.length : authorityEnd;
     final authority = remainder.substring(0, authorityLength);
     final at = authority.lastIndexOf('@');
-    if (at < 0) return '$scheme://$remainder';
+    if (at < 0) return scheme + '://' + remainder;
 
     final userInfo = authority.substring(0, at + 1);
     final hostPort = authority.substring(at + 1);
     if (hostPort.isEmpty) {
-      return '$scheme://$authority${remainder.substring(authorityLength)}';
+      return scheme + '://' + authority + remainder.substring(authorityLength);
     }
 
     var normalizedHostPort = hostPort;
@@ -90,7 +90,34 @@ class FreshResourceStore {
     } else {
       final colon = hostPort.lastIndexOf(':');
       final hasNumericPort = colon > 0 &&
-          RegExp(r'^\\d+
+          RegExp(r'^[0-9]+$').hasMatch(hostPort.substring(colon + 1));
+      final host = hasNumericPort
+          ? hostPort.substring(0, colon)
+          : hostPort;
+      final suffix = hasNumericPort ? hostPort.substring(colon) : '';
+      normalizedHostPort = host.toLowerCase() + suffix;
+    }
+
+    final normalizedAuthority = userInfo + normalizedHostPort;
+    return scheme + '://' + normalizedAuthority +
+        remainder.substring(authorityLength);
+  }
+
+  static List<String> normalizeLinks(Iterable<String> values) {
+    final seen = <String>{};
+    final result = <String>[];
+    var bytes = 0;
+    for (final value in values) {
+      final link = normalizeLink(value);
+      if (link == null || !seen.add(_deduplicationKey(link))) continue;
+      final size = utf8.encode(link).length + 1;
+      if (result.length >= maxEntries || bytes + size > maxStorageBytes) break;
+      result.add(link);
+      bytes += size;
+    }
+    return result;
+  }
+
   /// Opens a sequential cursor. Keep it between page reads to avoid rescanning
   /// the start of the file for each batch.
   static Future<int> get storageBytes async {
