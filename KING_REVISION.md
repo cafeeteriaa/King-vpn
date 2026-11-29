@@ -1,7 +1,7 @@
 # KING VPN Revision Ledger
 
-Current revision: 71
-Next revision: 72
+Current revision: 72
+Next revision: 73
 Repository: cafeeteriaa/King-vpn
 Revision branch: feat/king-ai-multistage-engineering-20261127
 Parent revision branch: fix/personal-prep-cancellation-20261127
