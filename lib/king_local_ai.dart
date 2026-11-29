@@ -34,6 +34,8 @@ class KingLocalAi {
   // integration branch. The protected default/main branch is never a write base.
   static const String _integrationBranch = 'feat/king-ai-free-multi-provider-hub-20261129';
 
+  // Legacy on-disk catalog ID; the actual model is 1.5B, not 15B. Renaming
+  // this ID can invalidate the existing install and trigger a full re-download.
   static const String modelId = 'qwen25-coder-15b-q4km-v1';
   static const String modelUrl =
       'https://huggingface.co/Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF/resolve/f86cb2c1fa58255f8052cc32aeede1b7482d4361/qwen2.5-coder-1.5b-instruct-q4_k_m.gguf';
@@ -700,6 +702,7 @@ was tested unless supplied evidence proves it. Keep the answer concise and usefu
       results: results,
       totalElapsedMs: totalWatch.elapsedMilliseconds,
       modelId: 'Qwen2.5-Coder-1.5B-Instruct-Q4_K_M',
+      contextTokens: _engine?.info?.contextTokens ?? 4096,
     );
     final root = await getApplicationSupportDirectory();
     final reportFile = File('${root.path}/king_ai_coding_benchmark_latest.json');
