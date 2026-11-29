@@ -39,6 +39,32 @@ void main() {
     expect(KingSixProtocolConfigValidator.validate(KingSixProtocol.shadowsocks, 'ss://secret@example.org:8388'), isTrue);
     expect(KingSixProtocolConfigValidator.validate(KingSixProtocol.shadowsocks, 'hy2://secret@example.org:443'), isFalse);
   });
+  test('Hysteria2 links normalize into sing-box outbounds without losing SNI', () {
+    final normalized = KingSixProtocolConfigNormalizer.normalize(
+      KingSixProtocol.hysteria2, 'hy2://token@example.org:443?sni=edge.example.org');
+    expect(normalized?.runtimeFamily, KingNativeRuntimeFamily.singBoxLibbox);
+    expect(normalized?.kind, 'singbox_outbound_fragment');
+    final decoded = jsonDecode(normalized!.payload) as Map<String, dynamic>;
+    final outbound = (decoded['outbounds'] as List).single as Map<String, dynamic>;
+    expect(outbound['type'], 'hysteria2');
+    expect(outbound['server'], 'example.org');
+    expect(outbound['password'], 'token');
+    expect((outbound['tls'] as Map)['server_name'], 'edge.example.org');
+  });
+  test('Shadowsocks SIP002 credentials normalize into a sing-box outbound', () {
+    final credentials = base64Encode(utf8.encode('chacha20-ietf-poly1305:secret:with:colon'));
+    final normalized = KingSixProtocolConfigNormalizer.normalize(
+      KingSixProtocol.shadowsocks, 'ss://$credentials@example.org:8388');
+    expect(normalized?.kind, 'singbox_outbound_fragment');
+    final decoded = jsonDecode(normalized!.payload) as Map<String, dynamic>;
+    final outbound = (decoded['outbounds'] as List).single as Map<String, dynamic>;
+    expect(outbound['method'], 'chacha20-ietf-poly1305');
+    expect(outbound['password'], 'secret:with:colon');
+  });
+  test('invalid share links are not normalized into native configs', () {
+    expect(KingSixProtocolConfigNormalizer.normalize(
+      KingSixProtocol.shadowsocks, 'ss://not-base64@example.org:8388'), isNull);
+  });
   test('sing-box JSON requires a usable outbound endpoint', () {
     expect(KingSixProtocolConfigValidator.validate(KingSixProtocol.singBox, '{"outbounds":[{"type":"hysteria2"}]}'), isFalse);
     expect(KingSixProtocolConfigValidator.validate(KingSixProtocol.singBox,
