@@ -64,3 +64,20 @@ class KingAiVpnPriorityTests(unittest.TestCase):
         self.assertIn('for (final tag in const <String>[_researchTag, _auditTag, _tag])', method)
         self.assertIn('await Workmanager().cancelByTag(tag);', method)
         self.assertIn('} catch (_) {\n          // The worker still has its fail-closed persisted-state check.', method)
+
+    def test_vpn_activation_cancels_work_and_disconnect_resumes_only_opted_in_jobs(self):
+        source = (ROOT / 'lib' / 'king_ai_background.dart').read_text(encoding='utf-8')
+        method = source[source.index('static Future<void> setVpnCriticalActivity'):source.index('static Future<bool> _cancelScheduledAiWork')]
+        self.assertIn('if (active)', method)
+        self.assertIn('await _cancelScheduledAiWork()', method)
+        self.assertIn('await _resumeScheduledAiWork()', method)
+        cancel = source[source.index('static Future<bool> _cancelScheduledAiWork'):source.index('static Future<void> _resumeScheduledAiWork')]
+        for tag in ('_researchTag', '_auditTag', '_tag'):
+            self.assertIn(tag, cancel)
+        resume = source[source.index('static Future<void> _resumeScheduledAiWork'):source.index('static void _requireOwnerSession')]
+        self.assertIn('await ai.isBackgroundAutoDiscoveryEnabled()', resume)
+        self.assertIn('await ai.getBackgroundRepairPullNumber()', resume)
+        self.assertIn('if (await _vpnCriticalActivity()) return;', resume)
+        for signature in ('_scheduleOfficialResearch', '_scheduleSupervisor', '_scheduleAutonomousAudit'):
+            start = source.index('static Future<void> ' + signature)
+            self.assertIn('if (await _vpnCriticalActivity()) return;', source[start:start+220])

@@ -180,31 +180,66 @@ class KingAiBackgroundSupervisor {
   // Tracks only a state successfully flushed by this foreground isolate.
   // It avoids repeated synchronous disk writes for every server start attempt.
   static bool? _lastPersistedVpnCriticalState;
+  static bool? _lastSchedulingPauseState;
 
   /// Persist and synchronously flush VPN priority state for the WorkManager
   /// isolate. A write failure cancels AI jobs rather than risking VPN service.
   static Future<void> setVpnCriticalActivity(bool active) async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      if (_lastPersistedVpnCriticalState == active &&
-          prefs.getBool(_vpnCriticalActivityKey) == active) {
-        return;
+      final alreadyPersisted =
+          _lastPersistedVpnCriticalState == active &&
+          prefs.getBool(_vpnCriticalActivityKey) == active;
+      if (!alreadyPersisted) {
+        await prefs.setBool(_vpnCriticalActivityKey, active);
+        await prefs.flushStrict();
+        _lastPersistedVpnCriticalState = active;
       }
-      await prefs.setBool(_vpnCriticalActivityKey, active);
-      await prefs.flushStrict();
-      _lastPersistedVpnCriticalState = active;
     } catch (_) {
       // Attempt every cancellation independently; one plugin failure must not
       // prevent the remaining scheduled AI jobs from being cancelled.
-      for (final tag in const <String>[_researchTag, _auditTag, _tag]) {
-        try {
-          await Workmanager().cancelByTag(tag);
-        } catch (_) {
-          // The worker still has its fail-closed persisted-state check.
-        }
-      }
+      await _cancelScheduledAiWork();
       rethrow;
     }
+
+    if (_lastSchedulingPauseState == active) return;
+    if (active) {
+      final cancelled = await _cancelScheduledAiWork();
+      _lastSchedulingPauseState = cancelled ? true : null;
+    } else {
+      await _resumeScheduledAiWork();
+      _lastSchedulingPauseState = false;
+    }
+  }
+
+  /// Cancels pending and running WorkManager jobs best-effort. The durable
+  /// latch remains the worker-side guard if Android rejects cancellation.
+  static Future<bool> _cancelScheduledAiWork() async {
+    var allCancelled = true;
+    for (final tag in const <String>[_researchTag, _auditTag, _tag]) {
+      try {
+        await Workmanager().cancelByTag(tag);
+      } catch (_) {
+        allCancelled = false;
+      }
+    }
+    return allCancelled;
+  }
+
+  /// Restores only jobs previously enabled by the owner, plus passive research.
+  /// A VPN-active or unknown state never schedules AI work.
+  static Future<void> _resumeScheduledAiWork() async {
+    if (await _vpnCriticalActivity()) return;
+    await _scheduleOfficialResearch();
+    final ai = KingLocalAi.instance;
+    if (!await ai.hasGitHubToken()) return;
+    if (await ai.isBackgroundAutoDiscoveryEnabled()) {
+      await _scheduleSupervisor();
+      await _scheduleAutonomousAudit();
+      return;
+    }
+    final pullNumber = await ai.getBackgroundRepairPullNumber();
+    if (pullNumber != null) await _scheduleSupervisor();
   }
 
   static Future<bool> isVpnCriticalActivity() => _vpnCriticalActivity();
@@ -224,13 +259,20 @@ class KingAiBackgroundSupervisor {
       await prefs.flushStrict();
     }
     await Workmanager().initialize(kingAiBackgroundDispatcher);
-    await _scheduleOfficialResearch();
+    if (await _vpnCriticalActivity()) {
+      final cancelled = await _cancelScheduledAiWork();
+      _lastSchedulingPauseState = cancelled ? true : null;
+      return;
+    }
+    await _resumeScheduledAiWork();
+    _lastSchedulingPauseState = false;
   }
 
   /// Research runs automatically without an owner session because it is
   /// read-only and stores only short excerpts from the official-source
   /// allowlist. Android may defer this best-effort background work.
   static Future<void> _scheduleOfficialResearch() async {
+    if (await _vpnCriticalActivity()) return;
     final constraints = Constraints(
       networkType: NetworkType.connected,
       requiresBatteryNotLow: true,
@@ -260,6 +302,7 @@ class KingAiBackgroundSupervisor {
   /// not leave the first check waiting for the next periodic maintenance window.
   /// The periodic task remains the low-frequency recovery/safety net.
   static Future<void> _scheduleSupervisor() async {
+    if (await _vpnCriticalActivity()) return;
     final constraints = Constraints(
       networkType: NetworkType.connected,
       requiresBatteryNotLow: true,
@@ -293,6 +336,7 @@ class KingAiBackgroundSupervisor {
 
   /// A daily source audit is deliberately low frequency and resource-bounded.
   static Future<void> _scheduleAutonomousAudit() async {
+    if (await _vpnCriticalActivity()) return;
     final constraints = Constraints(
       networkType: NetworkType.connected,
       requiresBatteryNotLow: true,

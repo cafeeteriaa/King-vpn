@@ -186,3 +186,14 @@ Implementation commit: pending below.
 - Exact-head push run `46243106324` for `7e9320dd880a88eed9bf5908961f5072f902f791` failed in Python source guard because an older test still expected three direct `cancelByTag(constant)` calls.
 - The implementation intentionally changed to a loop so each tag cancellation is attempted independently. Updated the test to assert all three tag constants are in the loop and that `cancelByTag(tag)` is called.
 - The later Flutter failures from run `46243040313` were also corrected in commit `6de5030f1bc58f627d0130c40b97ea56456d8b9a`: maturity progression and CRLF fixture.
+
+## Active WorkManager cancellation and owner-state resumption — 2026-11-29
+
+Implementation commit: pending below.
+
+- VPN-active transition now cancels the three AI WorkManager tags (research, owner audit, CI repair) after persisting the fail-closed latch. Each tag cancellation is attempted independently.
+- Confirmed disconnect restores passive research and only the owner-enabled maintenance job(s): saved PR repair when a PR number is configured, or the daily audit/repair loop when autonomous maintenance opt-in is enabled and a GitHub token exists.
+- Startup re-evaluates the durable latch: active/unknown state cancels AI work; confirmed idle state restores only persisted owner-enabled jobs.
+- Every scheduling entry point independently checks the VPN latch, preventing an owner action from scheduling AI jobs while VPN is active.
+- If Android rejects cancellation, the worker still checks the durable latch before starting work; in-flight cancellation remains best-effort and requires Android runtime validation.
+- Added source-guard coverage for pause/resume and owner opt-in restoration.
