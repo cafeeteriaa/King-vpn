@@ -31,6 +31,10 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertIn('manager.memoryClass', kotlin)
         self.assertIn('memory.availMem', kotlin)
         self.assertIn('runtime.maxMemory()', kotlin)
+        # Missing battery/thermal telemetry must never grant background scan budget.
+        self.assertIn('} else -1', kotlin)
+        self.assertIn('Build.VERSION.SDK_INT < Build.VERSION_CODES.Q ||', kotlin)
+        self.assertNotIn('} else 100', kotlin)
         self.assertIn("invokeMapMethod<String, dynamic>('resourceSnapshot')", main)
         self.assertIn('memoryClassMb: _kingMemoryClassMb', main)
         self.assertIn('availableMemoryMb: _kingAvailableMemoryMb', main)

@@ -148,10 +148,12 @@ class MainActivity : FlutterActivity() {
                                 val scale = batteryIntent?.getIntExtra("scale", -1) ?: -1
                                 batteryPercent = if (level >= 0 && scale > 0) {
                                     (level * 100 / scale).coerceIn(0, 100)
-                                } else 100
+                                } else -1
                             }
                             val powerManager = getSystemService(POWER_SERVICE) as PowerManager
-                            val thermalRestricted = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+                            // Unknown thermal telemetry is restrictive: never infer a cool device
+                            // on Android versions that do not expose thermal status.
+                            val thermalRestricted = Build.VERSION.SDK_INT < Build.VERSION_CODES.Q ||
                                 powerManager.currentThermalStatus >= PowerManager.THERMAL_STATUS_MODERATE
                             val connectivityManager =
                                 getSystemService(CONNECTIVITY_SERVICE) as ConnectivityManager
