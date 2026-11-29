@@ -12,6 +12,9 @@ import android.provider.Settings
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import java.io.File
+import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -39,6 +42,18 @@ class MainActivity : FlutterActivity() {
     @Volatile private var engineAttached = false
     private var mySink: KingVpnService.StatusSink? = null
 
+    // Diagnostics are serialized and bounded; repeated channel calls cannot create
+    // an unbounded number of native threads or queue unlimited trace reads.
+    private val diagnosticExecutor = ThreadPoolExecutor(
+        1,
+        1,
+        0L,
+        TimeUnit.MILLISECONDS,
+        ArrayBlockingQueue(8),
+        { task -> Thread(task, "KingDiagReader").apply { isDaemon = true } },
+        ThreadPoolExecutor.AbortPolicy()
+    )
+
     override fun onCreate(savedInstanceState: Bundle?) {
         // KINGDIAG: install the crash recorder before super.onCreate so crashes
         // during startup are also captured. If it fails, the app must still open.
@@ -48,6 +63,14 @@ class MainActivity : FlutterActivity() {
             // Never let diagnostics take down the app
         }
         super.onCreate(savedInstanceState)
+    }
+
+    override fun onDestroy() {
+        engineAttached = false
+        if (KingVpnService.statusSink === mySink) KingVpnService.statusSink = null
+        mySink = null
+        diagnosticExecutor.shutdownNow()
+        super.onDestroy()
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
@@ -68,6 +91,7 @@ class MainActivity : FlutterActivity() {
         // can drop late messages from an earlier attempt.
         val sink = KingVpnService.StatusSink { state, error, attempt ->
             runOnUiThread {
+                if (!engineAttached || isFinishing || isDestroyed) return@runOnUiThread
                 try {
                     kingVpnChannel.invokeMethod(
                         "status",
@@ -103,15 +127,19 @@ class MainActivity : FlutterActivity() {
                                 call.argument<Boolean>("national") ?: false)
                             // Flutter's current per-app profile is an explicit package list.
                             // Filter untrusted codec values before placing them in the service Intent.
-                            val blockedApps = (call.argument<List<*>>("blockedApps") ?: emptyList<Any>())
-                                .filterIsInstance<String>()
-                                .map { it.trim() }
-                                .filter { it.isNotEmpty() }
-                                .distinct()
-                            if (blockedApps.size > 1000) {
-                                result.error("APP_ROUTING_LIMIT", "Too many selected applications", null)
+                            val rawBlockedApps = call.argument<List<*>>("blockedApps") ?: emptyList<Any>()
+                            if (rawBlockedApps.size > 1000 || rawBlockedApps.any { it !is String }) {
+                                result.error(
+                                    "APP_ROUTING_LIMIT",
+                                    "The app-routing profile must contain at most 1000 package-name strings",
+                                    null
+                                )
                                 return@setMethodCallHandler
                             }
+                            val blockedApps = rawBlockedApps
+                                .map { (it as String).trim() }
+                                .filter { it.isNotEmpty() }
+                                .distinct()
                             i.putStringArrayListExtra(
                                 KingVpnService.EXTRA_BYPASS_APPS,
                                 ArrayList(blockedApps)
@@ -309,7 +337,7 @@ class MainActivity : FlutterActivity() {
                     when (call.method) {
                         "lastCrash", "lastExit" -> {
                             val wantCrash = call.method == "lastCrash"
-                            Thread {
+                            diagnosticExecutor.execute {
                                 val text = try {
                                     if (wantCrash) {
                                         KingDiag.takeLastCrash(applicationContext)
@@ -320,11 +348,17 @@ class MainActivity : FlutterActivity() {
                                     ""
                                 }
                                 try {
-                                    runOnUiThread { result.success(text) }
+                                    if (!isFinishing && !isDestroyed && engineAttached) {
+                                        runOnUiThread {
+                                            if (!isFinishing && !isDestroyed && engineAttached) {
+                                                result.success(text)
+                                            }
+                                        }
+                                    }
                                 } catch (_: Throwable) {
-                                    // Activity gone before we could reply — ignore
+                                    // Activity or Flutter engine gone before reply — ignore
                                 }
-                            }.start()
+                            }
                         }
                         else -> result.notImplemented()
                     }
