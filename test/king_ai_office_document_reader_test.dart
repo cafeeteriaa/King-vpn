@@ -127,7 +127,7 @@ void main() {
 
     test('rejects DTD and custom entity declarations', () async {
       final file = File('${temp.path}/unsafe.docx');
-      await file.writeAsBytes(_zip(<String, String>{
+      await _writeZip(file.path, <String, String>{
         'word/document.xml':
             '<!DOCTYPE document [<!ENTITY x SYSTEM "file:///etc/passwd">]><document>&x;</document>',
       });
