@@ -206,3 +206,11 @@ Implementation commit: pending below.
 - This prevents a delayed idle-resume scheduling operation from registering WorkManager jobs after a newer VPN-start transition has cancelled them.
 - Failed prior transitions do not permanently block later transitions; the queue always releases its next waiter.
 - Added a source-guard test for transition serialization.
+
+## Superseded Android CI run handling — 2026-11-29
+
+Implementation commit: pending below.
+
+- Android CI now cancels an older run for the same branch when a newer commit is pushed.
+- This prevents stale APK builds from occupying the single branch concurrency slot while newer code waits; the newest branch head remains the build target.
+- Separate branches retain separate concurrency groups.
