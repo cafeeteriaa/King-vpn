@@ -1,0 +1,61 @@
+# KING VPN — Five Protocol Native Runtime Plan
+
+Status: implementation architecture and source audit; **no native core dependency is linked yet**.
+
+## Runtime consolidation
+
+The five selected protocol families do not require five separate native VPN engines. The preferred design uses two native runtime families plus the existing Xray core:
+
+| KING protocol adapter | Native runtime family | Configuration boundary |
+|---|---|---|
+| Hysteria 2 | sing-box Android / libbox | `hy2://` share URI normalized to a sing-box outbound |
+| sing-box | sing-box Android / libbox | validated sing-box JSON |
+| Shadowsocks | sing-box Android / libbox | `ss://` URI normalized to a sing-box outbound |
+| WireGuard | AmneziaWG Go userspace runtime | standard WireGuard `.conf`, with Amnezia-only keys rejected |
+| AmneziaWG | AmneziaWG Go userspace runtime | AmneziaWG `.conf` including protocol extension parameters |
+
+Xray remains the current existing core and is not replaced. This yields three runtime families in total (Xray, sing-box/libbox, AmneziaWG Go), not six independently embedded engines.
+
+## Ownership and tunnel contract
+
+- `KingUniversalEngine` remains the only connection lifecycle owner.
+- Android `VpnService` remains the only owner of the device TUN file descriptor.
+- A native runtime must consume the already-established TUN descriptor or the shared TUN contract; it must not start another `VpnService`, create a second default-route owner, or run its own reconnect/watchdog scheduler.
+- Core egress sockets must be protected/bound to the physical network before the TUN routes are applied, preventing recursive routing into the VPN.
+- Each adapter must expose start, health/traffic verification, and stop. A successful native start or handshake is not proof of connectivity.
+- Failure to verify actual payload traffic must tear down the exact runtime instance before fallback. A failed stop blocks activation of another core.
+- Native diagnostics may expose runtime version, ABI, state, and error class; never expose keys, passwords, share URIs, or full configuration.
+
+## Upstream source references and pins under review
+
+### sing-box / libbox
+
+- Core: https://github.com/SagerNet/sing-box
+- Android wrapper: https://github.com/singbox-android/libbox
+- Wrapper release observed: `1.14.6` (2026-11-28); the upstream wrapper README documents the Gradle coordinate `com.github.singbox-android:libbox:<version>`.
+- The wrapper is a GPL-3.0 project and the sing-box core is GPL-3.0. Before distributing an APK containing it, publish the corresponding source and required notices for the exact combined build. Do not silently add it to the current app until the project's distribution/licensing path is accepted.
+- Build tags must be reviewed against the five selected protocol needs. Do not enable unrelated optional transports merely because they are available upstream.
+
+### AmneziaWG / WireGuard-compatible runtime
+
+- Android integration source: https://github.com/amnezia-vpn/amneziawg-android
+- Go userspace core: https://github.com/amnezia-vpn/amneziawg-go
+- Android integration source reviewed at commit `ff15093bf3856fea0947923474870b86efb682f0`; its Go module pins `github.com/amnezia-vpn/amneziawg-go/v3 v3.1.20260814`.
+- The Android source demonstrates the required TUN-FD handoff to the Go userspace device and exposes explicit turn-on/turn-off and socket-FD accessors. Its NDK/CMake build also includes 16 KB page-size linker flags.
+- Recheck the complete upstream repository license and all vendored/transitive notices at the exact pinned commit before copying or linking any code. The source-file license headers alone are not a substitute for repository-wide license review.
+
+## Build and verification gates
+
+1. Pin exact source commits, Go module versions, Gradle coordinates, and SHA-256 values for downloaded native artifacts. No floating `latest` dependencies.
+2. Build arm64-v8a first (the current CI APK target), then add other ABIs only after their native artifacts are present and tested.
+3. Add a build-time guard that fails if OpenVPN core, dependencies, imports, UI selectors, profile importers, or binaries are reintroduced.
+4. Validate configuration with upstream parsers/checkers where available; the current Dart shape validators are only an early rejection layer.
+5. Verify native start/stop, protected sockets, descriptor ownership, Android process death/restart, network changes, and resource limits in CI/emulator tests.
+6. Verify real tunnel payload traffic, DNS and IPv4/IPv6 containment, MTU behavior, and stop/fallback sequencing on physical Android devices and multiple networks.
+7. Only then change readiness from scaffold-only to integration-path-verified/selectable. A passing source test or APK build alone cannot promote a core to production-ready.
+
+## Current truth
+
+- Xray: existing integration retained.
+- Hysteria 2, sing-box, Shadowsocks, WireGuard, AmneziaWG: native runtime not yet linked; remain non-selectable.
+- This document records the selected consolidation architecture and upstream candidates. It does not claim a native build, Android ABI artifact, live tunnel, or physical-device verification.
