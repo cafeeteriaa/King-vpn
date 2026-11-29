@@ -1553,33 +1553,56 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
                 return;
             }
 
-            synchronized (lifecycleLock) {
-                if (attemptSeq.get() != stopGeneration
-                        || requestedStopGeneration != stopGeneration || !userStopped) return;
+            boolean locked = false;
+            try {
+                locked = coreLock.tryLock(STOP_LOCK_WAIT_MS, TimeUnit.MILLISECONDS);
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+            }
+
+            if (!locked) {
+                synchronized (lifecycleLock) {
+                    if (attemptSeq.get() == stopGeneration
+                            && requestedStopGeneration == stopGeneration && userStopped) {
+                        persistUserStopMarker(true);
+                        clearStateDurably();
+                        Log.e(TAG, "core remained fenced after stop; terminating process to release TUN");
+                        android.os.Process.killProcess(android.os.Process.myPid());
+                    }
+                }
+                return;
             }
 
             boolean running;
             try {
-                running = V2rayCoreManager.getInstance().isV2rayCoreRunning();
-            } catch (Throwable stateError) {
-                Log.e(TAG, "unable to verify native core after stop; forcing process exit", stateError);
-                running = true;
+                synchronized (lifecycleLock) {
+                    if (attemptSeq.get() != stopGeneration
+                            || requestedStopGeneration != stopGeneration || !userStopped) return;
+                }
+                try {
+                    running = V2rayCoreManager.getInstance().isV2rayCoreRunning();
+                } catch (Throwable stateError) {
+                    Log.e(TAG, "unable to verify native core after stop; forcing process exit", stateError);
+                    running = true;
+                }
+
+                if (!running) closeTun();
+
+                if (running) {
+                    synchronized (lifecycleLock) {
+                        if (attemptSeq.get() != stopGeneration
+                                || requestedStopGeneration != stopGeneration || !userStopped) return;
+                        persistUserStopMarker(true);
+                        clearStateDurably();
+                        Log.e(TAG, "native core remained active after stop; terminating process to release TUN");
+                        android.os.Process.killProcess(android.os.Process.myPid());
+                    }
+                }
+            } finally {
+                coreLock.unlock();
             }
 
-            if (!running) {
-                closeTun();
-                finalizeStop(stopGeneration);
-                return;
-            }
-
-            synchronized (lifecycleLock) {
-                if (attemptSeq.get() != stopGeneration
-                        || requestedStopGeneration != stopGeneration || !userStopped) return;
-                persistUserStopMarker(true);
-                clearStateDurably();
-                Log.e(TAG, "native core remained active after stop; terminating process to release TUN");
-                android.os.Process.killProcess(android.os.Process.myPid());
-            }
+            if (!running) finalizeStop(stopGeneration);
         }, "KingVpnStopVerify");
         verifier.setDaemon(true);
         verifier.start();
