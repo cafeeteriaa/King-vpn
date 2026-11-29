@@ -8,10 +8,25 @@ class KingAiContextBudget {
   KingAiContextBudget._();
 
   static const int maxRepositoryFiles = 6;
-  static const int maxRepositoryFileChars = 18000;
-  static const int maxRepositoryTotalChars = 48000;
-  static const int maxCodingPromptChars = 64000;
+  static const int maxRepositoryFileChars = 4000;
+  static const int maxRepositoryTotalChars = 4500;
+  static const int maxCodingPromptChars = 18000;
   static const int maxConversationPromptChars = 18000;
+
+
+  static const int contextSafetyMarginTokens = 96;
+
+  /// Leaves room for the requested completion and runtime framing inside the
+  /// model's actual loaded context. The caller must use the model tokenizer.
+  static bool fitsTokenBudget({
+    required int promptTokens,
+    required int outputTokens,
+    required int contextTokens,
+  }) =>
+      promptTokens >= 0 &&
+      outputTokens > 0 &&
+      contextTokens > 0 &&
+      promptTokens + outputTokens + contextSafetyMarginTokens <= contextTokens;
 
   static bool acceptsRepositoryFile(String content) =>
       content.isNotEmpty && content.length <= maxRepositoryFileChars;
