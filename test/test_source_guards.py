@@ -267,13 +267,16 @@ class KingVpnSourceGuardTests(unittest.TestCase):
 
     def test_local_model_prompt_uses_real_chat_template_newlines(self):
         ai = (ROOT / 'lib' / 'king_local_ai.dart').read_text(encoding='utf-8')
-        start = ai.index('final generation = engine.generate(', ai.index('Future<String> _generateWithSystemPrompt'))
-        end = ai.index('GenerationOptions(', start)
+        method = ai.index('Future<String> _generateWithSystemPrompt')
+        start = ai.index('final renderedPrompt =', method)
+        end = ai.index('final contextTokens =', start)
         template = ai[start:end]
-        self.assertIn("'<|im_start|>system\\n$systemPrompt", template)
-        self.assertIn("'<|im_start|>user\\n$safePrompt", template)
-        self.assertNotIn('\\\\n', template)
-
+        backslash_n = chr(92) + 'n'
+        self.assertIn("'<|im_start|>system" + backslash_n + '$systemPrompt', template)
+        self.assertIn("'<|im_start|>user" + backslash_n + '$safePrompt', template)
+        self.assertNotIn(chr(92) * 2 + 'n', template)
+        self.assertIn('engine.countTokens(renderedPrompt)', ai)
+        self.assertIn('KingAiContextBudget.fitsTokenBudget(', ai)
     def test_github_token_is_verified_as_repository_owner_before_use(self):
         ai = (ROOT / 'lib' / 'king_local_ai.dart').read_text(encoding='utf-8')
         start = ai.index('Future<void> saveGitHubToken(String token)')
