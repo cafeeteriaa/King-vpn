@@ -25,9 +25,10 @@ not an Android daemon.
   have $0 input/output pricing and the no-credit free route is limited to 20
   requests per minute and 50 requests per day. The higher daily cap requires
   purchased credits and must never be enabled or used by KING AI.
-- The Android hosted-inference gate uses an exact model-ID registry. It is
-  intentionally empty until official current quota/pricing terms are verified.
-  Therefore hosted generation and cloud file uploads remain blocked by default.
+- The Android hosted-inference gate uses an exact model-ID registry. Its only
+  certified hosted text route is OpenRouter's `openrouter/free`; all other
+  hosted models and cloud file uploads remain blocked until their own exact
+  provider/model route and ongoing zero-cost quota are verified.
 - Official provider web experiences may be opened for the user. The user must
   make any sign-in, plan, billing and submission decisions directly; opening a
   web page does not mean KING AI has an API entitlement or that the web product
@@ -81,3 +82,21 @@ not an Android daemon.
   merging and rollout to installed phones remain under explicit owner control.
 - No CI, device test, provider quota, model quality, media result or production
   readiness may be claimed without direct evidence.
+
+## Local archive processing
+
+- The file vault uses a streaming archive reader for ZIP, 7z, TAR, GZIP, XZ,
+  BZIP2 and Zstandard. The direct dependency is pinned to published version
+  0.9.0; it is pure Dart and MIT-licensed. Upstream CI includes VM tests on
+  Linux/macOS/Windows and browser tests with dart2js/dart2wasm; KING VPN CI
+  must still independently verify Android compilation and runtime behavior.
+- Extraction runs into a new staging directory, checks normalized paths,
+  rejects root-escape entries and duplicate paths, never materializes
+  symlinks/hardlinks/devices/FIFOs, streams file bytes, verifies final sizes,
+  enforces per-entry/total/container/entry-count ceilings, and atomically
+  renames the staging directory only after complete success.
+- The original archive is never modified. Failed extraction removes staging
+  output. No archive bytes are sent to hosted providers.
+- RAR is currently inspect-only. The upstream RAR solid-folder decoder does
+  not yet expose the same caller-controlled aggregate decode ceiling as 7z;
+  extraction remains disabled until this resource-safety gap is closed.
