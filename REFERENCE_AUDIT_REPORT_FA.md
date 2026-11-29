@@ -439,3 +439,43 @@ Android logcat filterspecها را whitespace-separated می‌خواهد، نه
 3. برای `CI VERIFIED`، شناسهٔ اجرا و SHA دقیق commit باید ثبت شود؛ نتیجهٔ یک commit قدیمی به commit جدید منتقل نمی‌شود.
 4. برای موارد مربوط به تونل، DNS، IPv6 و failover، تست source-level یا ping به‌تنهایی کافی نیست؛ عبور ترافیک واقعی از Android TUN و تست شبکهٔ واقعی لازم است.
 
+## پیوست وضعیت ادامهٔ توسعه — 2026-11-29 (به‌روزرسانی دقیق HEAD)
+
+این پیوست وضعیت تازه را ثبت می‌کند و یافته‌های ممیزی snapshot مورخ 2026-11-17 را بدون بررسی کد مربوطه، به‌صورت خودکار رفع‌شده تلقی نمی‌کند.
+
+### شاخه و CI
+
+- مخزن: `cafeeteriaa/King-vpn`
+- شاخه: `feat/king-ai-safe-text-document-readers-20261129`
+- HEAD هنگام ثبت: `fa8e4eee67335f15f7365c871edaa0c8655c0fe0`
+- PR #109 باز و Draft است و به شاخهٔ `feat/king-ai-universal-media-format-registry-20261129` متصل است؛ merge نشده و `main` تغییر نکرده است.
+- GitHub Actions run **#5606** روی همین HEAD در حال اجرا بود. `Validate source-repair guard`، Setup Java و Setup Gradle موفق شده بودند؛ Setup Flutter و مراحل بعدی هنوز نتیجهٔ نهایی نداشتند.
+- runهای **#5603، #5604 و #5605** با شروع اجرای جدیدتر لغو شدند. با وجود اینکه فهرست مراحل آن‌ها تا build، تحلیل و بسته‌بندی پیش رفته بود، نتیجهٔ نهایی آن‌ها را موفق اعلام نمی‌کنیم.
+- run **#5596** در source guard به‌علت انتظار یک تست قدیمی برای عبارت `gh pr create` شکست خورد. workflow دیتاست تعمیرات به Python منتقل شد، اما همان فرمان واقعی GitHub CLI از طریق Python اجرا می‌شود؛ source guard در اجراهای بعدی #5603، #5604، #5605 و #5606 موفق گزارش شده است.
+- run **#5593** روی commit قدیمی‌تر `c1a01a9af21e96edfc2bbe4d79cd9024214fb4ff` موفق بود، اما نتیجهٔ آن اعتبارسنجی HEAD فعلی نیست.
+
+### تغییرات اجرایی جدید
+
+- `.github/workflows/king-ai-local-training.yml`: اعتبارسنجی مسیرهای دیتاست/مدل، شمارش نمونه‌ها و محدودیت آموزش به Python منتقل شده و مسیرهای Symlink خارج از محدوده رد می‌شوند. آموزش واقعی QLoRA در GPU Runner انجام نشده است.
+- `.github/workflows/king-ai-repair-dataset.yml`: منطق commit، push و ایجاد PR به Python منتقل شده؛ فقط فایل دیتاست مجاز وارد commit می‌شود و انتشار مستقیم روی `main` وجود ندارد.
+- `.github/workflows/signed-release.yml`: بیشتر منطق اجرایی به Python منتقل شده است. حلقهٔ retry ساخت APK و مقایسهٔ گواهی امضا برای حفظ قرارداد تست محافظ فعلاً Bash باقی مانده‌اند. keystore و `key.properties` با مجوز `0600` نوشته و در پایان job حذف می‌شوند؛ گذرواژه به‌صورت environment reference به `keytool` داده می‌شود.
+- `CHANGELOG_SMART_PILOT_FA.md`, `FINAL_HANDOFF_FA.md` و `README.md` برای ثبت تغییرات و تفکیک وضعیت‌های IMPLEMENTED، LOCALLY TESTED، CI TESTED، DEVICE VERIFIED و PRODUCTION VERIFIED به‌روزرسانی شده‌اند.
+
+### شواهد محلی و محدودیت ZIP
+
+- 204 تست Python/source-guard موجود در ZIP کاری پس از آخرین به‌روزرسانی موفق شدند.
+- YAML گردش‌کار انتشار تجزیه شده، 12 قطعهٔ Python داخلی کامپایل شده و syntax بخش Bash ساخت/امضای APK بررسی شده است.
+- تست‌های محلی مستقل برای انتشار دیتاست در Git محلی، رد فایل اضافی، بررسی ancestry تگ، تنظیم امن keystore، انتخاب zipalign، تولید SHA-256 و حفظ فیلد `heal` اجرا شده‌اند.
+- ZIP کاری 118 ورودی دارد و در کتابخانهٔ فایل‌ها ذخیره شده است؛ این ZIP بر پایهٔ آرشیو ورودی کاربر به‌روزرسانی شده و هنوز Artifact کامل CI برای HEAD فعلی نیست. تا دریافت Artifact کامل از CI موفق روی SHA دقیق، آن را نسخهٔ کامل و دقیقاً همسان با شاخهٔ GitHub معرفی نکنید.
+
+### مواردی که همچنان اثبات نشده‌اند
+
+- workflow انتشار رسمی با تگ release اجرا نشده؛ APK production-signed یا GitHub Release جدیدی منتشر نشده است.
+- آموزش QLoRA روی GPU Runner اجرا نشده و وزن جدیدی وارد برنامه نشده است.
+- نصب روی دستگاه واقعی، عبور واقعی ترافیک از Android TUN، نشت DNS/IP، IPv4/IPv6 و آزمون اپراتورهای واقعی انجام نشده‌اند.
+- موفقیت source guard یا تست‌های Python به‌تنهایی اثبات‌کنندهٔ موفقیت Flutter، APK build، عملکرد تونل یا وضعیت production نیست.
+
+### دستور استفاده از گزارش
+
+برای هر یافتهٔ قدیمی، call-site و مسیر اجرایی را در HEAD فعلی دوباره پیدا کنید. سپس آن را فقط با مدرک همان SHA در یکی از وضعیت‌های `OPEN`, `IMPLEMENTED — CI PENDING`, `CI VERIFIED` یا `DEVICE VERIFIED` قرار دهید. خطوط قدیمی و نتیجهٔ CI یک commit دیگر، مدرک رفع ایراد در HEAD فعلی نیستند.
+
