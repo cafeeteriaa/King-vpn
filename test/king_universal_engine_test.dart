@@ -628,7 +628,7 @@ void main() {
       });
       expect(snapshot, isNotNull);
       expect(snapshot!.availableMemoryMb, 0);
-      expect(snapshot.heapHeadroomMb, 0);
+      expect(snapshot.heapHeadroomMb, 1);
       expect(snapshot.batteryPercent, 100);
       expect(snapshot.thermalRestricted, isTrue);
       expect(snapshot.metered, isTrue);
@@ -656,7 +656,7 @@ void main() {
       });
       expect(snapshot, isNotNull);
       expect(snapshot!.availableMemoryMb, 0);
-      expect(snapshot.heapHeadroomMb, 0);
+      expect(snapshot.heapHeadroomMb, 1);
       expect(snapshot.batteryPercent, 0);
       expect(snapshot.thermalRestricted, isTrue);
       expect(snapshot.metered, isTrue);

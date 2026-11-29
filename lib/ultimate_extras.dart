@@ -103,7 +103,10 @@ extension UltimateExt on _HomePageState {
     startGoldLoop(this); // GOLD: پوشه‌ی IP و سرور سالم، وقتی وصلیم هر چند دقیقه به‌روز می‌شود
     if (!autoNetReconnect) return;
     _netWatchTimer = Timer.periodic(const Duration(seconds: 30), (_) async {
-      if (!mounted || !wantVpn || busy || switching) return;
+      if (!mounted) return;
+      // Refresh metered, battery and thermal signals even when DNS fingerprints stay unchanged.
+      await refreshKingResourceSnapshot();
+      if (!wantVpn || busy || switching) return;
       try {
         final fp = await _netFingerprint();
         if (_lastNetFp.isEmpty) {

@@ -119,11 +119,23 @@ bool _kingThermalRestricted = false;
 bool _kingNetworkMetered = true;
 bool _kingResourceSnapshotReady = false;
 
+void _markKingResourceSnapshotUnavailable() {
+  _kingResourceSnapshotReady = false;
+  _kingBatteryPercent = 0;
+  _kingThermalRestricted = true;
+  _kingNetworkMetered = true;
+  _kingAvailableMemoryMb = 0;
+  _kingHeapHeadroomMb = 1;
+}
+
 Future<void> refreshKingResourceSnapshot() async {
   try {
     final raw = await bgChannel.invokeMapMethod<String, dynamic>('resourceSnapshot');
     final snapshot = KingDeviceResourceSnapshot.tryParse(raw);
-    if (snapshot == null) return;
+    if (snapshot == null) {
+      _markKingResourceSnapshotUnavailable();
+      return;
+    }
     _kingMemoryClassMb = snapshot.memoryClassMb;
     _kingAvailableMemoryMb = snapshot.availableMemoryMb;
     _kingHeapHeadroomMb = snapshot.heapHeadroomMb;
@@ -136,8 +148,8 @@ Future<void> refreshKingResourceSnapshot() async {
         'battery=${_kingBatteryPercent}% thermal=${_kingThermalRestricted} '
         'metered=${_kingNetworkMetered}');
   } catch (error, stack) {
-    // Older Android hosts keep the conservative fallback; resource telemetry
-    // must never prevent VPN startup or background recovery.
+    // Unknown device/network state must pause optional work, never VPN startup.
+    _markKingResourceSnapshotUnavailable();
     logError(error, stack);
   }
 }

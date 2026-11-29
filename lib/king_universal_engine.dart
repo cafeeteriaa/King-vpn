@@ -34,12 +34,16 @@ class KingDeviceResourceSnapshot {
       final parsed = integerValue(key) ?? 0;
       return parsed < 0 ? 0 : parsed;
     }
+    int safeHeapHeadroom() {
+      final parsed = integerValue('heapHeadroomMb');
+      return parsed == null || parsed <= 0 ? 1 : parsed;
+    }
     // Missing or malformed safety signals must not silently authorize background work.
     final rawBattery = integerValue('batteryPercent') ?? 0;
     return KingDeviceResourceSnapshot(
       memoryClassMb: memoryClass,
       availableMemoryMb: nonNegative('availableMemoryMb'),
-      heapHeadroomMb: nonNegative('heapHeadroomMb'),
+      heapHeadroomMb: safeHeapHeadroom(),
       batteryPercent: rawBattery.clamp(0, 100).toInt(),
       thermalRestricted: value['thermalRestricted'] != false,
       metered: value['metered'] != false,
