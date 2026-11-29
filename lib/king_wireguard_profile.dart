@@ -174,9 +174,3 @@ class KingWireGuardProfile {
     return validHost && port != null && port > 0 && port <= 65535;
   }
 }
-).hasMatch(host) &&
-         !host.contains('..'));
-    final port = int.tryParse(match.group(3)!);
-    return validHost && port != null && port > 0 && port <= 65535;
-  }
-}
