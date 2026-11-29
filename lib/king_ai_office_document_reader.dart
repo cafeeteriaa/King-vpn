@@ -180,7 +180,7 @@ class KingAiOfficeDocumentReader {
       }
       if (format == 'XLSX') {
         warnings.add(
-          'Cell text and shared strings are extracted; formulas are not calculated and spreadsheet formatting is not rendered.',
+          'Shared-string indexes are resolved into cell text; formulas are not calculated and spreadsheet formatting is not rendered.',
         );
       }
       if (format == 'PPTX' || format == 'ODP') {
