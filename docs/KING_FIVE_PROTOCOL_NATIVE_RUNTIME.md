@@ -66,3 +66,14 @@ Xray remains the current existing core and is not replaced. This yields three ru
 The current `flutter_sing_box` package (upstream release `v3.1.0`, observed 2026-11-01) is actively maintained and bundles sing-box 1.14.1 for Android. It exposes `startVpn()` / `stopVpn()` and owns a BoxService/VPN service lifecycle. Therefore it must **not** be added unchanged to KING VPN: doing so would introduce a second TUN/VpnService owner and violate the single-engine contract. The selected path is to use the Android `libbox` library directly and implement only the platform bridge needed to attach to KING VPN's existing TUN descriptor. The plugin may be used as reference material, not as a second VPN service.
 
 The AmneziaWG Android source's Go bridge exposes `awgTurnOn(interfaceName, tunFd, settings)` and `awgTurnOff(handle)`. This is a promising shared-TUN integration seam: KING's existing VpnService can establish the one TUN and pass its descriptor into the native userspace runtime. The C ABI still needs a JNI shim, descriptor-ownership rules, socket protection, and stop/error tests before it is usable.
+
+
+### Confirmed AmneziaWG native API and licensing
+
+At Android source commit `ff15093bf3856fea0947923474870b86efb682f0`:
+
+- `GoBackend.java` declares native `awgTurnOn(String ifName, int tunFd, String settings)`, `awgTurnOff(int handle)`, `awgGetSocketV4(int handle)`, `awgGetSocketV6(int handle)`, and `awgVersion()`.
+- `api-android.go` implements `awgTurnOn` using `tun.CreateUnmonitoredTUNFromFD(tunFd)`, applies the userspace IPC settings, brings up the device, and returns a stable handle. The matching stop is `awgTurnOff(handle)`.
+- The Android backend protects both returned IPv4 and IPv6 UDP socket FDs with the owning VpnService. KING must preserve this step or it risks routing the encrypted outer transport back into its own TUN.
+- The Android integration repository is Apache-2.0; the `amneziawg-go/v3` core is MIT. Keep both sets of copyright/license notices and audit the pinned transitive modules before distribution.
+- TUN descriptor ownership must be explicit: after a successful handoff, only the Go tunnel handle owns/closes the native TUN wrapper; KING must not close or reuse that descriptor until `awgTurnOff(handle)` has completed. On native start failure, the bridge must report whether the FD was consumed so cleanup cannot double-close it.
