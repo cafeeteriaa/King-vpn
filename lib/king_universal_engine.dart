@@ -82,6 +82,7 @@ class KingCapabilityRegistry {
     KingCapabilitySpec(id:'adaptive_performance',family:'performance',readiness:'foundation',description:'Throughput/latency/jitter/loss-aware ranking.'),
     KingCapabilitySpec(id:'global_speed_scanner',family:'global_speed',readiness:'foundation',description:'Global-mode ping-first and measured-throughput scanner ranking.'),
     KingCapabilitySpec(id:'evidence_fusion_engine',family:'evidence',readiness:'foundation',description:'Fuses independent domestic/global route evidence without mixing their scoring policies.'),
+    KingCapabilitySpec(id:'pilot_endpoint_evidence_bridge',family:'evidence',readiness:'foundation',description:'Preserves per-target Smart Pilot TLS observations and forwards them to KEF.'),
     KingCapabilitySpec(id:'unified_route_strategy_engine',family:'routing',readiness:'foundation',description:'Selects the independent global-speed or Net Melli policy from fused route evidence.'),
     KingCapabilitySpec(id:'congestion_control',family:'performance',readiness:'adapter_required',description:'Congestion policy negotiated with the active transport core.'),
     KingCapabilitySpec(id:'packet_pacing',family:'performance',readiness:'adapter_required',description:'Pacing only when supported by the active core or socket adapter.'),
