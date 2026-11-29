@@ -117,7 +117,8 @@ class KingSixProtocolRuntimeAdapter {
       _state = KingProtocolRuntimeState.unavailable;
       return _result(false, false, 'native_runtime_not_integrated');
     }
-    if (!configurationValid) {
+    final normalized = KingSixProtocolConfigNormalizer.normalize(protocol, configuration);
+    if (normalized == null) {
       _state = KingProtocolRuntimeState.failed;
       return _result(false, false, 'invalid_or_incompatible_configuration');
     }
@@ -131,7 +132,7 @@ class KingSixProtocolRuntimeAdapter {
     var startAttempted = false;
     try {
       startAttempted = true;
-      final started = await native.start(configuration);
+      final started = await native.start(normalized.payload);
       if (!started) {
         _state = KingProtocolRuntimeState.failed;
         return _result(false, false, 'native_start_failed');
