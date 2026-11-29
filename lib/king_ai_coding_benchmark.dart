@@ -185,11 +185,13 @@ results or claim that code was compiled or executed.
     required List<KingAiCodingBenchmarkCaseResult> results,
     required int totalElapsedMs,
     required String modelId,
+    required int contextTokens,
   }) {
     final passed = results.where((result) => result.passed).length;
     return <String, Object?>{
       'benchmark': version,
       'modelId': modelId,
+      'contextTokens': contextTokens,
       'generatedAt': DateTime.now().toUtc().toIso8601String(),
       'totalCases': results.length,
       'passedCases': passed,
