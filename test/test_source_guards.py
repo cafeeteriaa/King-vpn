@@ -2468,6 +2468,11 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         start = source.index('Future<void> autoScanRun(')
         end = source.index('Future<void> autoScanSheet(', start)
         body = source[start:end]
+        extension_start = source.index('extension DnsxExt on _HomePageState {')
+        self.assertLess(extension_start, start)
+        self.assertIn('connected ||', body)
+        self.assertIn('wantVpn ||', body)
+        self.assertIn('proxyMode ||', body)
         snapshot = body.index('final scanNationalMode = nationalMode;')
         first_await = body.index('await goldLoad();')
         self.assertLess(snapshot, first_await)
@@ -2508,7 +2513,7 @@ class KingVpnSourceGuardTests(unittest.TestCase):
     def test_dns_auto_scan_keeps_network_mode_snapshot_across_awaits(self):
         source = (ROOT / 'lib' / 'dns_scanner.dart').read_text(encoding='utf-8')
         start = source.index('Future<void> dnsxAutoPick(')
-        end = source.index('extension DnsxExt', start)
+        end = source.index('  void dnsxSheet(', start)
         body = source[start:end]
         snapshot = body.index('final scanNationalMode = nationalMode;')
         abort_guard = body.index('bool shouldAbort()')
@@ -2528,7 +2533,7 @@ class KingVpnSourceGuardTests(unittest.TestCase):
     def test_dns_auto_persistence_waits_for_abort_safe_folder_write(self):
         dns = (ROOT / 'lib' / 'dns_scanner.dart').read_text(encoding='utf-8')
         start = dns.index('Future<void> dnsxAutoPick(')
-        end = dns.index('extension DnsxExt', start)
+        end = dns.index('  void dnsxSheet(', start)
         body = dns[start:end]
         abort = body.index('bool shouldAbort()')
         scan = body.index('final results = await dnsxScan(')
@@ -2552,7 +2557,7 @@ class KingVpnSourceGuardTests(unittest.TestCase):
     def test_dns_auto_rotates_the_complete_resolver_pool_without_a_permanent_cap(self):
         dns = (ROOT / 'lib' / 'dns_scanner.dart').read_text(encoding='utf-8')
         start = dns.index('Future<void> dnsxAutoPick(')
-        end = dns.index('extension DnsxExt', start)
+        end = dns.index('  void dnsxSheet(', start)
         body = dns[start:end]
         self.assertIn('final allDns = <String>{', body)
         self.assertNotIn('savedDns.take(40)', body)
@@ -2651,7 +2656,7 @@ class KingVpnSourceGuardTests(unittest.TestCase):
     def test_dns_auto_cursor_persistence_is_ordered_after_saved_results(self):
         dns = (ROOT / 'lib' / 'dns_scanner.dart').read_text(encoding='utf-8')
         start = dns.index('Future<void> dnsxAutoPick(')
-        end = dns.index('extension DnsxExt', start)
+        end = dns.index('  void dnsxSheet(', start)
         body = dns[start:end]
         scan = body.index('final results = await dnsxScan(')
         folder_save = body.index('final saved = await goldAddDns(results, shouldAbort: shouldAbort);')
