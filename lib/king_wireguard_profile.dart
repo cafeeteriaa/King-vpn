@@ -6,11 +6,12 @@ import 'dart:io';
 class KingWireGuardProfile {
   KingWireGuardProfile._({
     required this.addresses, required this.dns, required this.mtu,
-    required this.listenPort, required this.peers, required this.extensions,
-    required this.privateKey,
+    required this.listenPort, required this.table, required this.fwmark,
+    required this.peers, required this.extensions, required this.privateKey,
   });
   final List<String> addresses, dns;
-  final int? mtu, listenPort;
+  final int? mtu, listenPort, fwmark;
+  final String? table;
   final List<Map<String, Object?>> peers;
   final Map<String, int> extensions;
   final String privateKey;
@@ -42,7 +43,7 @@ class KingWireGuardProfile {
     if (interfaces.length != 1 || peerSections.isEmpty) return null;
     final iface = interfaces.single;
     const interfaceKeys = <String>{
-      'privatekey','address','dns','mtu','listenport',
+      'privatekey','address','dns','mtu','listenport','table','fwmark',
       'jc','jmin','jmax','s1','s2','s3','s4','h1','h2','h3','h4',
     };
     if (iface.keys.any((key) => !interfaceKeys.contains(key))) return null;
@@ -56,6 +57,10 @@ class KingWireGuardProfile {
     if (iface.containsKey('mtu') && (mtu == null || mtu < 576 || mtu > 9000)) return null;
     final listenPort = iface['listenport'] == null ? null : int.tryParse(iface['listenport']!);
     if (iface.containsKey('listenport') && (listenPort == null || listenPort < 1 || listenPort > 65535)) return null;
+    final table = iface['table'];
+    if (table != null && table != 'auto' && table != 'off' && int.tryParse(table) == null) return null;
+    final fwmark = iface['fwmark'] == null ? null : int.tryParse(iface['fwmark']!);
+    if (iface.containsKey('fwmark') && (fwmark == null || fwmark < 0 || fwmark > 0xffffffff)) return null;
     final extensions = <String, int>{};
     for (final key in const ['jc','jmin','jmax','s1','s2','s3','s4','h1','h2','h3','h4']) {
       if (iface[key] == null) continue;
@@ -80,7 +85,8 @@ class KingWireGuardProfile {
       final psk = peer['presharedkey'] == null ? null : _decodeKey(peer['presharedkey']);
       final endpoint = peer['endpoint'];
       final allowed = _csv(peer['allowedips']);
-      final keepalive = peer['persistentkeepalive'] == null ? null : int.tryParse(peer['persistentkeepalive']!);
+      final rawKeepalive = peer['persistentkeepalive'];
+      final keepalive = rawKeepalive == null ? null : (rawKeepalive.toLowerCase() == 'off' ? 0 : int.tryParse(rawKeepalive));
       if (publicKey == null || (peer.containsKey('presharedkey') && psk == null) ||
           endpoint == null || !_validEndpoint(endpoint) || allowed.isEmpty ||
           allowed.any((v) => !_validCidr(v)) ||
@@ -94,6 +100,7 @@ class KingWireGuardProfile {
     return KingWireGuardProfile._(
       addresses: addresses, dns: dns, mtu: mtu, listenPort: listenPort,
       peers: peers, extensions: extensions, privateKey: privateKey,
+      table: table, fwmark: fwmark,
     );
   }
 
@@ -123,6 +130,7 @@ class KingWireGuardProfile {
       'protocol': extensions.isEmpty ? 'wireguard' : 'amneziawg',
       'interface': <String, Object?>{
         'addresses': addresses, 'dns': dns, if (mtu != null) 'mtu': mtu,
+        if (table != null) 'table': table, if (fwmark != null) 'fwmark': fwmark,
       },
       'ipc': ipc.toString(),
     };
