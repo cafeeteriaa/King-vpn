@@ -108,7 +108,7 @@ void main() {
     final privateKey = base64Encode(List<int>.generate(32, (i) => i));
     final publicKey = base64Encode(List<int>.filled(32, 9));
     final psk = base64Encode(List<int>.filled(32, 3));
-    final profile = '[Interface]\nPrivateKey = $privateKey\nAddress = 10.8.0.2/32, fd00::2/128\nDNS = 1.1.1.1, example.org\nMTU = 1380\n[Peer]\nPublicKey = $publicKey\nPresharedKey = $psk\nAllowedIPs = 0.0.0.0/0, ::/0\nEndpoint = [2001:db8::1]:51820\nPersistentKeepalive = 25\n';
+    final profile = '[Interface]\nPrivateKey = $privateKey\nAddress = 10.8.0.2/32, fd00::2/128\nDNS = 1.1.1.1, example.org\nMTU = 1380\nTable = off\nFwMark = 51820\n[Peer]\nPublicKey = $publicKey\nPresharedKey = $psk\nAllowedIPs = 0.0.0.0/0, ::/0\nEndpoint = [2001:db8::1]:51820\nPersistentKeepalive = 25\n';
     final normalized = KingSixProtocolConfigNormalizer.normalize(KingSixProtocol.wireGuard, profile);
     expect(normalized?.kind, 'amneziawg_go_profile_bundle');
     final bundle = jsonDecode(normalized!.payload) as Map<String, dynamic>;
@@ -116,6 +116,8 @@ void main() {
     expect((bundle['interface'] as Map)['addresses'], ['10.8.0.2/32', 'fd00::2/128']);
     expect((bundle['interface'] as Map)['dns'], ['1.1.1.1', 'example.org']);
     expect((bundle['interface'] as Map)['mtu'], 1380);
+    expect((bundle['interface'] as Map)['table'], 'off');
+    expect((bundle['interface'] as Map)['fwmark'], 51820);
     final ipc = bundle['ipc'] as String;
     expect(ipc, contains('private_key=00010203'));
     expect(ipc, contains('public_key=09090909'));
@@ -168,6 +170,14 @@ void main() {
     expect(ipc, contains('allowed_ip=0.0.0.0/0'));
     expect(ipc, contains('allowed_ip=::/0'));
     expect(ipc, contains('persistent_keepalive_interval=25'));
+  });
+  test('WireGuard supports explicit keepalive off without dropping peer data', () {
+    final privateKey = base64Encode(List<int>.filled(32, 7));
+    final publicKey = base64Encode(List<int>.filled(32, 9));
+    final profile = '[Interface]\nPrivateKey = $privateKey\nAddress = 10.0.0.2/32\n[Peer]\nPublicKey = $publicKey\nAllowedIPs = 0.0.0.0/0\nEndpoint = vpn.example.org:51820\nPersistentKeepalive = off\n';
+    final normalized = KingSixProtocolConfigNormalizer.normalize(KingSixProtocol.wireGuard, profile);
+    final bundle = jsonDecode(normalized!.payload) as Map<String, dynamic>;
+    expect(bundle['ipc'], contains('persistent_keepalive_interval=0'));
   });
   test('AmneziaWG extension values survive native IPC normalization', () {
     final privateKey = base64Encode(List<int>.filled(32, 7));
