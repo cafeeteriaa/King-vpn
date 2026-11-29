@@ -23,22 +23,34 @@ const String adsConfigUrl =
 
 String _adEsc(String s) => const HtmlEscape().convert(s);
 
-String? _adStr(dynamic v, {bool https = false}) {
-  if (v is! String) return null;
-  final t = v.trim();
-  if (t.isEmpty) return null;
-  if (https && !t.startsWith('https://')) return null;
-  return t;
+String? _adStr(
+  dynamic value, {
+  bool https = false,
+  int maxLength = 2048,
+}) {
+  if (value is! String) return null;
+  final text = value.trim();
+  if (text.isEmpty || text.length > maxLength) return null;
+  if (https) {
+    final uri = Uri.tryParse(text);
+    if (uri == null ||
+        uri.scheme != 'https' ||
+        uri.host.isEmpty ||
+        uri.userInfo.isNotEmpty) {
+      return null;
+    }
+  }
+  return text;
 }
 
 // یک تبلیغ (متن/عکس/فیلم) را به صفحه‌ی HTML تبدیل می‌کند.
 // خروجی با «<» شروع می‌شود تا AdPage بداند HTML است.
 String? _adBuildHtml(Map m) {
-  final title = _adStr(m['title']);
-  final text = _adStr(m['text']);
-  final image = _adStr(m['image'], https: true);
-  final video = _adStr(m['video'], https: true);
-  final link = _adStr(m['link'], https: true);
+  final title = _adStr(m['title'], maxLength: 160);
+  final text = _adStr(m['text'], maxLength: 4000);
+  final image = _adStr(m['image'], https: true, maxLength: 2048);
+  final video = _adStr(m['video'], https: true, maxLength: 2048);
+  final link = _adStr(m['link'], https: true, maxLength: 2048);
   if (title == null && text == null && image == null && video == null) {
     return null;
   }
@@ -83,22 +95,22 @@ bool _adsApply(String body) {
     String? firstLink;
     final u = j['urls'];
     if (u is List) {
-      for (final e in u.whereType<String>()) {
-        final t = e.trim();
-        if (t.startsWith('https://')) {
-          all.add(t);
-          firstLink ??= t;
+      for (final e in u.take(30)) {
+        final url = _adStr(e, https: true, maxLength: 2048);
+        if (url != null) {
+          all.add(url);
+          firstLink ??= url;
         }
       }
     }
     final a = j['ads'];
     if (a is List) {
-      for (final e in a) {
+      for (final e in a.take(30)) {
         if (e is! Map) continue;
         final h = _adBuildHtml(e);
         if (h != null) {
           all.add(h);
-          firstLink ??= _adStr(e['link'], https: true);
+          firstLink ??= _adStr(e['link'], https: true, maxLength: 2048);
         }
       }
     }
@@ -117,24 +129,71 @@ bool _adsApply(String body) {
 }
 
 // اول آخرین تنظیم ذخیره‌شده اعمال می‌شود (سریع)، بعد از اینترنت به‌روز می‌شود.
+const int _adsMaxResponseBytes = 256 * 1024;
+const Set<String> _adsRemoteHosts = {
+  'gist.githubusercontent.com',
+  'raw.githubusercontent.com',
+};
+
 Future<void> adsRemoteLoad() async {
-  SharedPreferences? p;
+  SharedPreferences? preferences;
   try {
-    p = await SharedPreferences.getInstance();
-    final cached = p.getString('ads_cfg');
+    preferences = await SharedPreferences.getInstance();
+    final cached = preferences.getString('ads_cfg');
     if (cached != null) _adsApply(cached);
-  } catch (e, stk) {
-    logError(e, stk);
+  } catch (error, stackTrace) {
+    logError(error, stackTrace);
   }
-  if (!adsConfigUrl.startsWith('https://')) return;
+
+  final configuredUri = Uri.tryParse(adsConfigUrl);
+  if (configuredUri == null ||
+      configuredUri.scheme != 'https' ||
+      configuredUri.host != 'gist.githubusercontent.com' ||
+      configuredUri.userInfo.isNotEmpty) {
+    return;
+  }
+
+  final client = http.Client();
   try {
-    final r = await http
-        .get(Uri.parse(adsConfigUrl))
+    final request = http.Request('GET', configuredUri)
+      ..followRedirects = true
+      ..maxRedirects = 3
+      ..headers['Accept'] = 'application/json';
+    final response = await client
+        .send(request)
         .timeout(const Duration(seconds: 8));
-    if (r.statusCode == 200 && _adsApply(r.body)) {
-      await p?.setString('ads_cfg', r.body);
+    final finalUri = response.request?.url ?? configuredUri;
+    if (response.statusCode != 200 ||
+        finalUri.scheme != 'https' ||
+        !_adsRemoteHosts.contains(finalUri.host) ||
+        finalUri.userInfo.isNotEmpty) {
+      return;
     }
-  } catch (e, stk) {
-    logError(e, stk);
+    final declaredLength = response.contentLength;
+    if (declaredLength != null && declaredLength > _adsMaxResponseBytes) {
+      return;
+    }
+
+    final bytes = BytesBuilder(copy: false);
+    var oversized = false;
+    await for (final chunk in response.stream.timeout(
+      const Duration(seconds: 8),
+    )) {
+      if (bytes.length + chunk.length > _adsMaxResponseBytes) {
+        oversized = true;
+        break;
+      }
+      bytes.add(chunk);
+    }
+    if (oversized) return;
+
+    final body = utf8.decode(bytes.takeBytes());
+    if (_adsApply(body)) {
+      await preferences?.setString('ads_cfg', body);
+    }
+  } catch (error, stackTrace) {
+    logError(error, stackTrace);
+  } finally {
+    client.close();
   }
 }
