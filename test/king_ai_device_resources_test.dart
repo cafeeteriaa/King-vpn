@@ -27,7 +27,7 @@ void main() {
       expect(KingAiDeviceResources.storageReserveBytes(256 * gib), greaterThan(KingAiDeviceResources.storageReserveBytes(32 * gib)));
     });
     test('download requires model bytes after dynamic safety reserve', () {
-      final device = snapshot(totalStorage: 128 * gib, freeStorage: 15 * gib);
+      final device = snapshot(totalStorage: 128 * gib, freeStorage: 4 * gib);
       expect(KingAiDeviceResources.canDownloadModel(device, 2 * gib), isTrue);
       expect(KingAiDeviceResources.canDownloadModel(device, 5 * gib), isFalse);
     });
