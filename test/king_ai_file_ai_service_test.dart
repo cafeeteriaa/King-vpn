@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import '../lib/king_ai_file_ai_service.dart';
 import '../lib/king_ai_file_vault.dart';
+import '../lib/king_ai_online_providers.dart';
 void main(){
  group('KING AI cloud file capability routing',(){
   test('DeepSeek accepts common document, image, text and spreadsheet formats',(){
@@ -21,6 +22,14 @@ void main(){
    expect(KingAiFileAiService.supportsGemini(const KingAiManagedFile(name:'a.mp3',path:'/a',sizeBytes:1,mimeType:'audio/mpeg',sha256:'x',kind:KingAiFileKind.audio)),isTrue);
    expect(KingAiFileAiService.supportsGemini(const KingAiManagedFile(name:'a.pdf',path:'/a',sizeBytes:1,mimeType:'application/pdf',sha256:'x',kind:KingAiFileKind.document)),isTrue);
    expect(KingAiFileAiService.supportsGemini(const KingAiManagedFile(name:'a.bin',path:'/a',sizeBytes:1,mimeType:'application/octet-stream',sha256:'x',kind:KingAiFileKind.binary)),isFalse);
+  });
+  test('cloud file analysis is blocked before upload without a verified free route', () async {
+   const file=KingAiManagedFile(name:'report.pdf',path:'/not-read.pdf',sizeBytes:12,mimeType:'application/pdf',sha256:'x',kind:KingAiFileKind.document);
+   await expectLater(KingAiFileAiService.instance.analyzeWithDeepSeek(file:file,prompt:'summarize'),throwsStateError);
+   await expectLater(KingAiFileAiService.instance.analyzeWithGemini(file:file,prompt:'summarize'),throwsStateError);
+  });
+  test('hosted text generation is blocked before API request for unverified model', () async {
+   await expectLater(KingAiOnlineProviderService.instance.generateText(providerId:'openai',modelId:'gpt-test',prompt:'hello'),throwsStateError);
   });
  });
 }
