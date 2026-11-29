@@ -94,11 +94,12 @@ tests exist.
 ## Integration boundary
 
 KURSE is wired into the universal facade as a deterministic planning API and
-has focused policy tests. This commit does not fabricate endpoint-level
-evidence from aggregate scanner reports: live scanner-to-KEF source adapters
-must supply stable endpoint identities and timestamps before the plan can
-drive Smart Pilot automatically. Physical-device carrier tests and external
-DNS/IPv4/IPv6 leak tests remain separate production acceptance gates.
+has focused policy tests. The Smart Pilot bridge now supplies real endpoint-
+attributed TLS attempts to KEF; these observations support route reachability
+classification only and do not prove tunnel health or authorize connection.
+Connection authorization remains blocked until the Android TUN and zero-leak
+adapters provide a fresh attestation. Physical-device carrier tests and
+external DNS/IPv4/IPv6 leak tests remain separate production acceptance gates.
 
 
 ## Live Smart Pilot evidence bridge and route-aware ranking
