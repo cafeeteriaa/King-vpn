@@ -35,11 +35,12 @@ Future<File> _writeZip(
   return output;
 }
 
-Future<File> _write7z(Directory root, String name) async {
+Future<File> _write7z(Directory root, String name, {String? password}) async {
   final sink = BytesBuilderSink();
   final writer = Archive.create(
     sink,
     format: const SevenZWriteFormat(),
+    options: ArchiveWriteOptions(password: password),
   );
   await writer.addBytes(
     ArchiveEntrySpec(path: 'folder/inside.txt'),
@@ -134,6 +135,38 @@ void main() {
       expect(
         await File('${extracted.path}/secret.txt').readAsString(),
         'private',
+      );
+      expect(await source.exists(), isTrue);
+    });
+
+    test('prompts for and extracts password-protected 7z archives', () async {
+      final source = await _write7z(
+        temp,
+        'encrypted.7z',
+        password: 'king-secret',
+      );
+
+      final locked = await KingAiFileVault.inspectArchivePath(source.path);
+      expect(locked.passwordRequired, isTrue);
+      expect(locked.localExtractionSupported, isFalse);
+
+      const limits = KingAiArchiveLimits(password: 'king-secret');
+      final unlocked = await KingAiFileVault.inspectArchivePath(
+        source.path,
+        limits: limits,
+      );
+      expect(unlocked.passwordRequired, isFalse);
+      expect(unlocked.localExtractionSupported, isTrue);
+
+      final extracted = await KingAiFileVault.extractArchivePath(
+        source.path,
+        temp,
+        outputName: 'encrypted-7z-out',
+        limits: limits,
+      );
+      expect(
+        await File('${extracted.path}/folder/inside.txt').readAsString(),
+        '7Z streaming',
       );
       expect(await source.exists(), isTrue);
     });
