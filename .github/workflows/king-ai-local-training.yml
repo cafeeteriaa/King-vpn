@@ -58,13 +58,15 @@ jobs:
               raise SystemExit("Dataset must be a repository-relative JSONL file directly inside data/.")
 
           data_root = (workspace / "data").resolve(strict=False)
+          if data_root.parent != workspace:
+              raise SystemExit("Repository data directory must not resolve outside the checkout.")
           dataset = (workspace / supplied).resolve(strict=False)
           if dataset.parent != data_root:
               raise SystemExit("Dataset path or symlink resolves outside the repository data directory.")
 
           output = Path(os.environ["GITHUB_OUTPUT"])
           if not dataset.is_file():
-              output.write_text("ready=false\\n", encoding="utf-8")
+              output.write_text("ready=false\n", encoding="utf-8")
               print("Accepted repair dataset is not present yet.")
               raise SystemExit(0)
 
@@ -76,7 +78,7 @@ jobs:
 
           ready = count >= 5
           with output.open("a", encoding="utf-8") as stream:
-              stream.write(f"ready={'true' if ready else 'false'}\\n")
+              stream.write(f"ready={'true' if ready else 'false'}\n")
           if ready:
               print(f"Found {count} accepted repair examples.")
           else:
