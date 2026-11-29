@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'king_ai_file_vault.dart';
 import 'king_ai_file_ai_service.dart';
+import 'king_ai_provider_cost_policy.dart';
 
 class KingAiFileCenterPage extends StatefulWidget {
   const KingAiFileCenterPage({super.key});
@@ -129,8 +130,8 @@ class _KingAiFileCenterPageState extends State<KingAiFileCenterPage> {
         Wrap(spacing:4,children:[
           if(f.kind==KingAiFileKind.text||f.kind==KingAiFileKind.code) TextButton.icon(onPressed:()=>read(f),icon:const Icon(Icons.visibility_outlined),label:const Text('خواندن')),
           if(f.kind==KingAiFileKind.archive) TextButton.icon(onPressed:busy?null:()=>archive(f),icon:const Icon(Icons.folder_open),label:const Text('بررسی / استخراج')),
-          if(KingAiFileAiService.supportsDeepSeek(f)) TextButton.icon(onPressed:busy?null:()=>_analyzeDeepSeek(f),icon:const Icon(Icons.psychology_outlined),label:const Text('تحلیل با DeepSeek')),
-          if(KingAiFileAiService.supportsGemini(f)) TextButton.icon(onPressed:busy?null:()=>_analyzeGemini(f),icon:const Icon(Icons.auto_awesome),label:const Text('تحلیل با Gemini')),
+          if(KingAiFileAiService.supportsDeepSeek(f)) TextButton.icon(onPressed:busy||!KingAiProviderCostPolicy.isProviderEnabled('deepseek')?null:()=>_analyzeDeepSeek(f),icon:const Icon(Icons.psychology_outlined),label:const Text('تحلیل با DeepSeek')),
+          if(KingAiFileAiService.supportsGemini(f)) TextButton.icon(onPressed:busy||!KingAiProviderCostPolicy.isProviderEnabled('gemini')?null:()=>_analyzeGemini(f),icon:const Icon(Icons.auto_awesome),label:const Text('تحلیل با Gemini')),
           TextButton.icon(onPressed:()=>export(f),icon:const Icon(Icons.download),label:const Text('دریافت / اشتراک')),
           TextButton.icon(onPressed:()=>remove(f),icon:const Icon(Icons.delete_outline),label:const Text('حذف')),
         ]),
