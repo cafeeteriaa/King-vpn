@@ -258,6 +258,14 @@ class KingUniversalEngine {
   static final List<String> capabilityIds = KingCapabilityRegistry.ids;
   static const String hyperConnectKind = 'shared_capability';
 
+  /// The single arbitration entry point for independent domestic/global
+  /// reachability evidence. Route-specific ranking remains in its own engine.
+  static KingEvidenceFusionDecision fuseRouteEvidence(
+    Iterable<KingRouteEvidenceSample> samples, {
+    DateTime? now,
+  }) => KingEvidenceFusionEngine.evaluate(samples, now: now);
+
+
   static Map<String, Object?> snapshot() => <String, Object?>{
         'engineCount': engineCount,
         'engineIds': engineIds,
