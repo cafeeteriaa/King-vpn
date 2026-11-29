@@ -102,3 +102,15 @@ A dedicated Dart parser now converts standard client profiles into the versioned
 - Rejects unknown directives and shell hooks to avoid silent loss or arbitrary command execution.
 
 This is still a Dart-side parser/serializer only. The Android JNI bridge must consume the envelope, configure the shared TUN, apply routing metadata, protect native sockets and call the pinned Go runtime. The generated IPC string still needs a compatibility test against the exact upstream AmneziaWG Go version before it can be treated as runtime-ready.
+
+## AmneziaWG 3.x compatibility expansion
+
+The parser/serializer now targets the current AmneziaWG Go UAPI feature surface rather than only the original Jc/Jmin/Jmax/S1-S4/H1-H4 subset:
+
+- I1-I5 signature chains are preserved after validating the upstream tag grammar (bytes, timestamp, random bytes/chars/digits, data, data-string and data-size tags).
+- H1-H4 and the 3.x content-padding/timing values accept bounded single values or numeric ranges.
+- HeaderProtectionKey accepts a 32-byte key and is serialized as the hexadecimal UAPI value. Header protection is rejected unless S1-S4 are all at least 12.
+- RandomTrailers and DisableCookies are normalized to explicit UAPI booleans.
+- Device-level fields are emitted before peer blocks, and profile names are mapped to the exact snake_case UAPI keys.
+
+The upstream UAPI source confirms the accepted keys and the Android bridge entry points. This remains a Dart-side compatibility layer; the final native bridge must be pinned to an exact AmneziaWG Go tag and run parser/round-trip tests against that version before being enabled.
