@@ -1,0 +1,243 @@
+part of 'main.dart';
+
+/// Route evidence is deliberately partitioned: domestic and global metrics
+/// are never blended into one performance score.
+enum KingEvidenceRoute { domestic, global }
+
+enum KingEvidenceState {
+  reachable,
+  degraded,
+  unavailable,
+  unknown,
+}
+
+class KingRouteEvidenceSample {
+  const KingRouteEvidenceSample({
+    required this.route,
+    required this.sampledAt,
+    required this.dnsSuccesses,
+    required this.dnsAttempts,
+    required this.transportSuccesses,
+    required this.transportAttempts,
+    required this.tlsSuccesses,
+    required this.tlsAttempts,
+    this.tunnelTrafficVerified = false,
+    this.latencyMs,
+    this.jitterMs,
+    this.packetLossRatio,
+    this.throughputMbps,
+  });
+
+  final KingEvidenceRoute route;
+  final DateTime sampledAt;
+  final int dnsSuccesses, dnsAttempts;
+  final int transportSuccesses, transportAttempts;
+  final int tlsSuccesses, tlsAttempts;
+  final bool tunnelTrafficVerified;
+  final double? latencyMs, jitterMs, packetLossRatio, throughputMbps;
+
+  bool get countersValid =>
+      _validCount(dnsSuccesses, dnsAttempts) &&
+      _validCount(transportSuccesses, transportAttempts) &&
+      _validCount(tlsSuccesses, tlsAttempts);
+
+  static bool _validCount(int success, int attempts) =>
+      attempts >= 0 && success >= 0 && success <= attempts;
+}
+
+class KingRouteEvidenceSummary {
+  const KingRouteEvidenceSummary({
+    required this.route,
+    required this.state,
+    required this.confidence,
+    required this.samples,
+    required this.freshSamples,
+    required this.tunnelVerifiedSamples,
+    required this.medianLatencyMs,
+    required this.medianThroughputMbps,
+    required this.reason,
+  });
+
+  final KingEvidenceRoute route;
+  final KingEvidenceState state;
+  final double confidence;
+  final int samples, freshSamples, tunnelVerifiedSamples;
+  final double? medianLatencyMs, medianThroughputMbps;
+  final String reason;
+
+  bool get reachable => state == KingEvidenceState.reachable;
+  Map<String, Object?> toMap() => <String, Object?>{
+    'route': route.name,
+    'state': state.name,
+    'confidence': confidence,
+    'samples': samples,
+    'freshSamples': freshSamples,
+    'tunnelVerifiedSamples': tunnelVerifiedSamples,
+    'medianLatencyMs': medianLatencyMs,
+    'medianThroughputMbps': medianThroughputMbps,
+    'reason': reason,
+  };
+}
+
+class KingEvidenceFusionDecision {
+  const KingEvidenceFusionDecision({
+    required this.domestic,
+    required this.global,
+    required this.preferredRoute,
+    required this.classification,
+    required this.confidence,
+    required this.canClaimTunnelHealth,
+  });
+
+  final KingRouteEvidenceSummary domestic, global;
+  final KingEvidenceRoute? preferredRoute;
+  final String classification;
+  final double confidence;
+  final bool canClaimTunnelHealth;
+
+  Map<String, Object?> toMap() => <String, Object?>{
+    'classification': classification,
+    'preferredRoute': preferredRoute?.name,
+    'confidence': confidence,
+    'canClaimTunnelHealth': canClaimTunnelHealth,
+    'domestic': domestic.toMap(),
+    'global': global.toMap(),
+    'scoreMixing': false,
+  };
+}
+
+/// KING Evidence Fusion Engine (KEF).
+///
+/// It combines confidence and route classification, not the underlying
+/// domestic/global performance scores. DNS-only and handshake-only evidence
+/// can never establish a healthy VPN tunnel.
+class KingEvidenceFusionEngine {
+  KingEvidenceFusionEngine._();
+
+  static const Duration maxEvidenceAge = Duration(minutes: 5);
+  static const int minimumIndependentSamples = 2;
+  static const double reachableQuorum = 0.60;
+  static const double unavailableCeiling = 0.10;
+
+  static KingEvidenceFusionDecision evaluate(
+    Iterable<KingRouteEvidenceSample> input, {
+    DateTime? now,
+  }) {
+    final at = now ?? DateTime.now();
+    final samples = input.where((sample) =>
+      sample.countersValid &&
+      !sample.sampledAt.isAfter(at) &&
+      at.difference(sample.sampledAt) <= maxEvidenceAge
+    ).toList(growable: false);
+
+    final domestic = _summarize(samples, KingEvidenceRoute.domestic);
+    final global = _summarize(samples, KingEvidenceRoute.global);
+
+    KingEvidenceRoute? preferred;
+    String classification;
+    double confidence;
+
+    if (global.reachable && domestic.reachable) {
+      // The global speed engine remains responsible for ranking global
+      // endpoints; this is only a route availability arbitration.
+      preferred = KingEvidenceRoute.global;
+      classification = 'both_routes_reachable';
+      confidence = (global.confidence + domestic.confidence) / 2;
+    } else if (global.reachable) {
+      preferred = KingEvidenceRoute.global;
+      classification = 'global_reachable';
+      confidence = global.confidence;
+    } else if (domestic.reachable) {
+      preferred = KingEvidenceRoute.domestic;
+      classification = global.state == KingEvidenceState.unavailable
+          ? 'domestic_only_likely'
+          : 'domestic_reachable_global_uncertain';
+      confidence = domestic.confidence;
+    } else if (global.state == KingEvidenceState.unavailable &&
+        domestic.state == KingEvidenceState.unavailable) {
+      classification = 'both_routes_unavailable_or_restricted';
+      confidence = (global.confidence + domestic.confidence) / 2;
+    } else {
+      classification = 'insufficient_or_conflicting_evidence';
+      confidence = 0;
+    }
+
+    return KingEvidenceFusionDecision(
+      domestic: domestic,
+      global: global,
+      preferredRoute: preferred,
+      classification: classification,
+      confidence: confidence.clamp(0.0, 1.0).toDouble(),
+      canClaimTunnelHealth: samples.any((sample) =>
+        sample.tunnelTrafficVerified &&
+        (sample.route == preferred || preferred == null)),
+    );
+  }
+
+  static KingRouteEvidenceSummary _summarize(
+    List<KingRouteEvidenceSample> all,
+    KingEvidenceRoute route,
+  ) {
+    final routeSamples = all.where((sample) => sample.route == route).toList();
+    final count = routeSamples.length;
+    final verified = routeSamples.where((sample) =>
+      sample.tlsAttempts > 0 &&
+      sample.tlsSuccesses / sample.tlsAttempts >= reachableQuorum
+    ).length;
+    final failures = routeSamples.where((sample) =>
+      sample.tlsAttempts > 0 &&
+      sample.tlsSuccesses / sample.tlsAttempts <= unavailableCeiling
+    ).length;
+    final ratios = routeSamples.map((sample) =>
+      sample.tlsAttempts == 0 ? 0.0 : sample.tlsSuccesses / sample.tlsAttempts
+    ).toList();
+    final confidence = count < minimumIndependentSamples
+        ? 0.0
+        : (ratios.fold<double>(0, (a, b) => a + b) / count)
+            .clamp(0.0, 1.0).toDouble();
+
+    final state = count < minimumIndependentSamples
+        ? KingEvidenceState.unknown
+        : verified >= minimumIndependentSamples
+            ? KingEvidenceState.reachable
+            : failures >= minimumIndependentSamples
+                ? KingEvidenceState.unavailable
+                : KingEvidenceState.degraded;
+
+    final latency = _median(routeSamples
+        .map((sample) => sample.latencyMs)
+        .whereType<double>()
+        .where((value) => value.isFinite && value > 0)
+        .toList());
+    final throughput = _median(routeSamples
+        .where((sample) => sample.tunnelTrafficVerified)
+        .map((sample) => sample.throughputMbps)
+        .whereType<double>()
+        .where((value) => value.isFinite && value > 0)
+        .toList());
+
+    return KingRouteEvidenceSummary(
+      route: route,
+      state: state,
+      confidence: confidence,
+      samples: count,
+      freshSamples: count,
+      tunnelVerifiedSamples: routeSamples.where((sample) =>
+        sample.tunnelTrafficVerified).length,
+      medianLatencyMs: latency,
+      medianThroughputMbps: throughput,
+      reason: count < minimumIndependentSamples
+          ? 'independent_sample_quorum_not_met'
+          : state.name,
+    );
+  }
+
+  static double? _median(List<double> values) {
+    if (values.isEmpty) return null;
+    values.sort();
+    final middle = values.length ~/ 2;
+    return values.length.isOdd
+        ? values[middle]
+        : (values[middle - 1] + values[middle]) / 2;
+  }
+}
