@@ -64,6 +64,28 @@ class _FakeConnectionAdapter implements KingConnectionAdapter {
 
 void main() {
   group('KING Universal Engine lifecycle', () {
+    test('global mode ranks by RTT-weighted speed policy while Net Melli retains adaptive reliability policy', () {
+      final now = DateTime.utc(2026, 11, 29, 9);
+      final lowLatency = Server('vless://low', 'low-latency', 'low.example', 443)
+        ..ping = 10
+        ..checkedAt = now
+        ..speedAt = now
+        ..speed = 10
+        ..speedHist.addAll([10, 10]);
+      final highThroughput = Server('vless://fast', 'high-throughput', 'fast.example', 443)
+        ..ping = 150
+        ..checkedAt = now
+        ..speedAt = now
+        ..speed = 100
+        ..speedHist.addAll([100, 100]);
+      final servers = [highThroughput, lowLatency];
+      final global = KingUniversalEngine.rankServersForPolicy(
+        servers, globalSpeedMode: true, now: now);
+      final domestic = KingUniversalEngine.rankServersForPolicy(
+        servers, globalSpeedMode: false, now: now);
+      expect(global.first, same(lowLatency));
+      expect(domestic.first, same(highThroughput));
+    });
     test('universal engine alone selects currently integrated protocol adapters', () {
       final selected = KingUniversalEngine.selectProtocolAdapters([
         KingProtocolAdapterId.wireGuard, KingProtocolAdapterId.xray,
