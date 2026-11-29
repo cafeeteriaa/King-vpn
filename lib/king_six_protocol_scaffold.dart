@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:io';
 import 'king_wireguard_profile.dart';
 
 /// The six protocol families selected for the KING VPN shared runtime.
