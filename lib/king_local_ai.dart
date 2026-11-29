@@ -800,7 +800,8 @@ was tested unless supplied evidence proves it. Keep the answer concise and usefu
     var total = 0;
     for (final entry in sourceFiles.entries) {
       _validatePath(entry.key);
-      if (!KingAiContextBudget.acceptsRepositoryFile(entry.value)) {
+      if (entry.value.isNotEmpty &&
+          !KingAiContextBudget.acceptsRepositoryFile(entry.value)) {
         throw ArgumentError('Source file exceeds the safe mobile context budget: ${entry.key}');
       }
       if (!KingAiContextBudget.acceptsRepositoryTotal(total, entry.value.length)) {
@@ -1952,9 +1953,15 @@ was tested unless supplied evidence proves it. Keep the answer concise and usefu
       final blob = await _github('GET', '/repos/$repo/git/blobs/${entry['sha']}');
       final bytes = base64.decode((blob['content'] as String).replaceAll('\n', ''));
       final content = utf8.decode(bytes, allowMalformed: false);
-      if (!KingAiContextBudget.acceptsRepositoryFile(content) ||
-          !KingAiContextBudget.acceptsRepositoryTotal(total, content.length)) {
-        continue;
+      if (!KingAiContextBudget.acceptsRepositoryFile(content)) {
+        throw StateError(
+          'Selected source file exceeds the safe mobile context budget: $path',
+        );
+      }
+      if (!KingAiContextBudget.acceptsRepositoryTotal(total, content.length)) {
+        throw StateError(
+          'Selected source files exceed the combined mobile context budget at: $path',
+        );
       }
       files[path] = content;
       total += content.length;
