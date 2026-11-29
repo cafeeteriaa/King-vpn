@@ -439,4 +439,49 @@ Endpoint = vpn.example.org:51820
       configuration: 'vless://uuid@example.org:443');
     expect(adapter.diagnosticSnapshot()['lifecycleOwner'], 'king_universal');
   });
+  test('WireGuard preserves repeated list directives and uppercase hexadecimal FwMark', () {
+    final privateKey = base64Encode(List<int>.filled(32, 7));
+    final publicKey = base64Encode(List<int>.filled(32, 9));
+    final profile = '''
+[Interface]
+PrivateKey = $privateKey
+Address = 10.0.0.2/32
+Address = fd00::2/128
+DNS = 1.1.1.1
+DNS = 8.8.8.8
+FwMark = 0XCA6C
+[Peer]
+PublicKey = $publicKey
+AllowedIPs = 0.0.0.0/0
+AllowedIPs = ::/0
+Endpoint = vpn.example.org:51820
+''';
+    final normalized = KingSixProtocolConfigNormalizer.normalize(
+      KingSixProtocol.wireGuard, profile);
+    final bundle = jsonDecode(normalized!.payload) as Map<String, dynamic>;
+    final interface = bundle['interface'] as Map<String, dynamic>;
+    expect(interface['addresses'], ['10.0.0.2/32', 'fd00::2/128']);
+    expect(interface['dns'], ['1.1.1.1', '8.8.8.8']);
+    expect(interface['fwmark'], 51820);
+    final ipc = bundle['ipc'] as String;
+    expect(ipc, contains('allowed_ip=0.0.0.0/0'));
+    expect(ipc, contains('allowed_ip=::/0'));
+  });
+
+  test('WireGuard rejects empty list members and malformed dotted numeric hosts', () {
+    final privateKey = base64Encode(List<int>.filled(32, 7));
+    final publicKey = base64Encode(List<int>.filled(32, 9));
+    final base = '[Interface]\\nPrivateKey = $privateKey\\nAddress = 10.0.0.2/32\\nDNS = 1.1.1.1\\n[Peer]\\nPublicKey = $publicKey\\nAllowedIPs = 0.0.0.0/0\\nEndpoint = vpn.example.org:51820\\n';
+    expect(KingSixProtocolConfigNormalizer.normalize(KingSixProtocol.wireGuard,
+      base.replaceFirst('Address = 10.0.0.2/32', 'Address = 10.0.0.2/32,,fd00::2/128')), isNull);
+    expect(KingSixProtocolConfigNormalizer.normalize(KingSixProtocol.wireGuard,
+      base.replaceFirst('DNS = 1.1.1.1', 'DNS = 1.1.1.1,,8.8.8.8')), isNull);
+    expect(KingSixProtocolConfigNormalizer.normalize(KingSixProtocol.wireGuard,
+      base.replaceFirst('AllowedIPs = 0.0.0.0/0', 'AllowedIPs = 0.0.0.0/0,,::/0')), isNull);
+    expect(KingSixProtocolConfigNormalizer.normalize(KingSixProtocol.wireGuard,
+      base.replaceFirst('vpn.example.org:51820', '999.999.999.999:51820')), isNull);
+    expect(KingSixProtocolConfigNormalizer.normalize(KingSixProtocol.wireGuard,
+      base.replaceFirst('DNS = 1.1.1.1', 'DNS = 999.999.999.999')), isNull);
+  });
+
 }
