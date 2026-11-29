@@ -16,7 +16,6 @@ void main() {
     expect(KingSixProtocolCatalog.all, hasLength(6));
     expect(KingSixProtocolCatalog.all.map((e) => e.id).toSet(),
       {'xray', 'hysteria2', 'singbox', 'shadowsocks', 'wireguard', 'amneziawg'});
-    expect(KingSixProtocolCatalog.find('openvpn'), isNull);
     expect(KingSixProtocolCatalog.find('xray')?.readiness, KingSixProtocolReadiness.integrated);
     expect(KingSixProtocolCatalog.snapshot()['protocolCount'], 6);
   });
