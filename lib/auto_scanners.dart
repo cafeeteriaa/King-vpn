@@ -246,7 +246,7 @@ Future<void> autoScanRun(
           final ip = ips[ipIndex];
           probes++;
           final elapsed = await _autoSniOk(ip, 443, domain);
-          if (elapsed != null && !vpnActive() && !vpnWanted()) {
+          if (elapsed != null && !cancelled()) {
             final saved = await goldAddScans({'sni': [domain]});
             if (!saved) {
               say('ذخیرهٔ SNI انجام نشد؛ cursor جلو نرفت');
@@ -318,7 +318,7 @@ Future<void> autoScanRun(
             !cancelled()) {
           final ip = ips[ipIndex];
           probes++;
-          if (await _autoPortOk(ip, port) && !vpnActive() && !vpnWanted()) {
+          if (await _autoPortOk(ip, port) && !cancelled()) {
             final saved = await goldAddScans({'port': ['$port']});
             if (!saved) {
               say('ذخیرهٔ پورت انجام نشد؛ cursor جلو نرفت');
@@ -390,7 +390,7 @@ Future<void> autoScanRun(
           final ip = ips[ipIndex];
           probes++;
           final selected = await _autoAlpnOk(ip, tlsSni, alpn);
-          if (selected != null && selected.isNotEmpty && !vpnActive() && !vpnWanted()) {
+          if (selected != null && selected.isNotEmpty && !cancelled()) {
             final saved = await goldAddScans({'tls': [selected]});
             if (!saved) {
               say('ذخیرهٔ ALPN انجام نشد؛ cursor جلو نرفت');
