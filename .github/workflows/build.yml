@@ -16,7 +16,7 @@ on:
 concurrency:
   # A branch push and its pull-request event share one concurrency group.
   # This prevents duplicate Android builds for the same source branch.
-  group: android-${{ github.event.pull_request.head.repo.full_name || github.repository }}-${{ github.event.pull_request.head.ref || github.ref }}
+  group: android-${{ github.event.pull_request.head.repo.full_name || github.repository }}-${{ github.event.pull_request.head.ref || github.ref_name }}
   # Superseded commits should not occupy the Android build runner.
   cancel-in-progress: true
 
