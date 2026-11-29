@@ -4,6 +4,7 @@ import 'package:king_vpn/main.dart';
 void main() {
   group('KING Evidence Fusion Engine', () {
     final now = DateTime.utc(2026, 11, 29);
+    var nextSourceId = 0;
 
     KingRouteEvidenceSample sample(
       KingEvidenceRoute route, {
@@ -15,6 +16,7 @@ void main() {
       Duration age = Duration.zero,
     }) => KingRouteEvidenceSample(
       route: route,
+      sourceId: 'endpoint-${route.name}-${nextSourceId++}',
       sampledAt: now.subtract(age),
       dnsSuccesses: 2,
       dnsAttempts: 2,
@@ -80,6 +82,7 @@ void main() {
     test('malformed counters are rejected', () {
       final invalid = KingRouteEvidenceSample(
         route: KingEvidenceRoute.global,
+        sourceId: 'malformed-endpoint',
         sampledAt: now,
         dnsSuccesses: 3,
         dnsAttempts: 2,
