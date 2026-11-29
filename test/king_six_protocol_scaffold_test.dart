@@ -193,6 +193,81 @@ void main() {
     expect(ipc, contains('s1=20'));
     expect(ipc, contains('h1=123456'));
   });
+  test('AmneziaWG 3.x preserves signatures, header protection, ranges and flags', () {
+    final privateKey = base64Encode(List<int>.filled(32, 7));
+    final publicKey = base64Encode(List<int>.filled(32, 9));
+    final headerKey = base64Encode(List<int>.filled(32, 0xab));
+    final profile = '''
+[Interface]
+PrivateKey = $privateKey
+Address = 10.0.0.2/32
+Jc = 4
+Jmin = 40
+Jmax = 70
+S1 = 12
+S2 = 13
+S3 = 14
+S4 = 15
+H1 = 123456-123460
+I1 = <b 0xd100000001><r 3>
+HeaderProtectionKey = $headerKey
+ContentPaddingAddition = 8-16
+RekeyAfterTime = 60-90
+RekeyTimeout = 5-10
+RejectAfterTime = 120-180
+KeepaliveTimeout = 15-30
+MaxHandshakeAttempts = 3-5
+RandomTrailers = true
+DisableCookies = false
+[Peer]
+PublicKey = $publicKey
+AllowedIPs = 0.0.0.0/0
+Endpoint = vpn.example.org:51820
+''';
+    final normalized = KingSixProtocolConfigNormalizer.normalize(
+      KingSixProtocol.amneziaWg, profile);
+    expect(normalized, isNotNull);
+    final bundle = jsonDecode(normalized!.payload) as Map<String, dynamic>;
+    final ipc = bundle['ipc'] as String;
+    expect(ipc, contains('h1=123456-123460'));
+    expect(ipc, contains('i1=<b 0xd100000001><r 3>'));
+    expect(ipc, contains('header_protection_key=abababababababababababababababababababababababababababababababab'));
+    expect(ipc, contains('content_padding_addition=8-16'));
+    expect(ipc, contains('rekey_after_time=60-90'));
+    expect(ipc, contains('rekey_timeout=5-10'));
+    expect(ipc, contains('reject_after_time=120-180'));
+    expect(ipc, contains('keepalive_timeout=15-30'));
+    expect(ipc, contains('max_handshake_attempts=3-5'));
+    expect(ipc, contains('random_trailers=true'));
+    expect(ipc, contains('disable_cookies=false'));
+    expect(ipc.indexOf('i1=') < ipc.indexOf('public_key='));
+  });
+  test('AmneziaWG 3.x rejects malformed signature chains and header protection prerequisites', () {
+    final privateKey = base64Encode(List<int>.filled(32, 7));
+    final publicKey = base64Encode(List<int>.filled(32, 9));
+    final base = '''
+[Interface]
+PrivateKey = $privateKey
+Address = 10.0.0.2/32
+S1 = 12
+S2 = 12
+S3 = 12
+S4 = 12
+HeaderProtectionKey = \${base64Encode(List<int>.filled(32, 0xab))}
+[Peer]
+PublicKey = $publicKey
+AllowedIPs = 0.0.0.0/0
+Endpoint = vpn.example.org:51820
+''';
+    expect(KingSixProtocolConfigNormalizer.normalize(KingSixProtocol.amneziaWg,
+      base.replaceFirst('<b', '<unknown')), isNull);
+    expect(KingSixProtocolConfigNormalizer.normalize(KingSixProtocol.amneziaWg,
+      base.replaceFirst('S4 = 12', 'S4 = 11')), isNull);
+    expect(KingSixProtocolConfigNormalizer.normalize(KingSixProtocol.amneziaWg,
+      base.replaceFirst('HeaderProtectionKey = ', 'HeaderProtectionKey = invalid-')), isNull);
+    expect(KingSixProtocolConfigNormalizer.normalize(KingSixProtocol.amneziaWg,
+      base.replaceFirst('S1 = 12', 'S1 = 4294967296')), isNull);
+  });
   test('unsupported shell hooks and malformed AmneziaWG ranges are rejected', () {
     final privateKey = base64Encode(List<int>.filled(32, 7));
     final publicKey = base64Encode(List<int>.filled(32, 9));
