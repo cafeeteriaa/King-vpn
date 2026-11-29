@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'king_ai_file_vault.dart';
+import 'king_ai_office_document_reader.dart';
 import 'king_ai_file_ai_service.dart';
 import 'king_ai_provider_cost_policy.dart';
 
@@ -35,6 +36,102 @@ class _KingAiFileCenterPageState extends State<KingAiFileCenterPage> {
     try {final s=await KingAiFileVault.instance.readTextFile(f);if(!mounted)return;await showDialog<void>(context:context,builder:(c)=>AlertDialog(title:Text(f.name),content:SizedBox(width:double.maxFinite,child:SingleChildScrollView(child:SelectableText(s))),actions:[TextButton(onPressed:()=>Navigator.pop(c),child:const Text('بستن'))]));}
     catch(e){if(mounted)setState(()=>status='این قالب به reader تخصصی یا API فایل نیاز دارد: '+e.toString());}
   }
+  Future<void> _showReaderPreview({
+    required String title,
+    required String format,
+    required String content,
+    required List<String> warnings,
+  }) async {
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(title),
+        content: SizedBox(
+          width: double.maxFinite,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.of(dialogContext).size.height * 0.68,
+            ),
+            child: SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('قالب: $format',
+                      style: const TextStyle(fontWeight: FontWeight.bold)),
+                  if (warnings.isNotEmpty) ...[
+                    const SizedBox(height: 10),
+                    const Text('ملاحظات پردازش',
+                        style: TextStyle(fontWeight: FontWeight.bold)),
+                    for (final warning in warnings)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: Text('• $warning'),
+                      ),
+                  ],
+                  const SizedBox(height: 12),
+                  if (content.isEmpty)
+                    const Text('متن قابل‌استخراجی در این فایل پیدا نشد.')
+                  else
+                    SelectableText(content),
+                ],
+              ),
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('بستن'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> readDocument(KingAiManagedFile file) async {
+    if (busy) return;
+    setState(() => busy = true);
+    try {
+      if (file.name.toLowerCase().endsWith('.pdf')) {
+        final document = await KingAiFileVault.instance.readPdfFile(file);
+        final metadata = <String>[
+          'صفحه‌ها: ${document.pageCount}',
+          if (document.title != null && document.title!.isNotEmpty)
+            'عنوان: ${document.title}',
+          if (document.author != null && document.author!.isNotEmpty)
+            'نویسنده: ${document.author}',
+        ].join('\n');
+        await _showReaderPreview(
+          title: file.name,
+          format: 'PDF',
+          content: metadata.isEmpty
+              ? document.text
+              : '$metadata\n\n${document.text}',
+          warnings: document.warnings,
+        );
+      } else {
+        final document =
+            await KingAiFileVault.instance.readOfficeDocumentFile(file);
+        final content = document.sections
+            .map((section) => '[${section.path}]\n${section.text}')
+            .join('\n\n');
+        await _showReaderPreview(
+          title: file.name,
+          format: document.format,
+          content: content,
+          warnings: document.warnings,
+        );
+      }
+    } catch (error) {
+      if (mounted) {
+        setState(() => status = 'خواندن سند انجام نشد: $error');
+      }
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
   Future<String?> _askArchivePassword() async {
     final controller = TextEditingController();
     final password = await showDialog<String>(
@@ -206,7 +303,7 @@ class _KingAiFileCenterPageState extends State<KingAiFileCenterPage> {
         const SizedBox(height:6),
         const Text('ZIP، RAR، 7Z، PDF، اسناد Office، عکس، صدا، موسیقی، ویدئو، GIF، فایل پروژه و قالب‌های ناشناخته بدون فیلتر پسوند دریافت و نگهداری می‌شوند.'),
         const SizedBox(height:6),
-        Text('خواندن محتوا وابسته به reader تخصصی است. ZIP، 7Z، TAR و GZIP با استخراج جریانی و سقف منابع پشتیبانی می‌شوند. RAR فعلاً بررسی و نگهداری می‌شود؛ استخراج آن تا تکمیل محافظت آرشیوهای Solid فعال نمی‌شود. فایل اصلی همیشه حفظ می‌شود.',style:Theme.of(context).textTheme.bodySmall),
+        Text('خواندن متنی PDF، DOCX، XLSX، PPTX، OpenDocument و EPUB با reader محلی و سقف منابع انجام می‌شود. فایل‌های متنی و کد نیز قابل‌خواندن‌اند. ZIP، 7Z، TAR و GZIP با استخراج جریانی پشتیبانی می‌شوند. RAR فعلاً بررسی و نگهداری می‌شود؛ استخراج آن تا تکمیل محافظت آرشیوهای Solid فعال نمی‌شود. فایل اصلی همیشه حفظ می‌شود.',style:Theme.of(context).textTheme.bodySmall),
       ]))),
       Card(child:Padding(padding:const EdgeInsets.all(12),child:SelectableText(status))),
       Text('فایل‌های نگهداری‌شده ('+files.length.toString()+')',style:const TextStyle(fontWeight:FontWeight.bold)),
@@ -217,6 +314,7 @@ class _KingAiFileCenterPageState extends State<KingAiFileCenterPage> {
         Text('SHA-256: '+f.sha256,maxLines:1,overflow:TextOverflow.ellipsis,style:Theme.of(context).textTheme.bodySmall),
         Wrap(spacing:4,children:[
           if(f.kind==KingAiFileKind.text||f.kind==KingAiFileKind.code) TextButton.icon(onPressed:()=>read(f),icon:const Icon(Icons.visibility_outlined),label:const Text('خواندن')),
+          if(f.kind==KingAiFileKind.document && (f.name.toLowerCase().endsWith('.pdf') || KingAiOfficeDocumentReader.supportsName(f.name))) TextButton.icon(onPressed:busy?null:()=>readDocument(f),icon:const Icon(Icons.menu_book_outlined),label:const Text('خواندن سند')),
           if(f.kind==KingAiFileKind.archive) TextButton.icon(onPressed:busy?null:()=>archive(f),icon:const Icon(Icons.folder_open),label:const Text('بررسی / استخراج')),
           if(KingAiFileAiService.supportsDeepSeek(f)) TextButton.icon(onPressed:busy||!KingAiProviderCostPolicy.isProviderEnabled('deepseek')?null:()=>_analyzeDeepSeek(f),icon:const Icon(Icons.psychology_outlined),label:const Text('تحلیل با DeepSeek')),
           if(KingAiFileAiService.supportsGemini(f)) TextButton.icon(onPressed:busy||!KingAiProviderCostPolicy.isProviderEnabled('gemini')?null:()=>_analyzeGemini(f),icon:const Icon(Icons.auto_awesome),label:const Text('تحلیل با Gemini')),
