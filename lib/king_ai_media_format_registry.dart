@@ -111,6 +111,19 @@ class KingAiMediaFormatRegistry {
     'ttf','otf','woff','woff2','eot','fon','fnt','pfb','pfm','afm',
     'sfd','ufo','designspace','glyphs','vfb','vfc','bdf','pcf','cff',
   };
+  static const extensionlessCodeNames = <String>{
+    'dockerfile','containerfile','makefile','gnumakefile','cmakelists.txt',
+    'build','workspace','gemfile','rakefile','procfile','justfile',
+    'vagrantfile','gradlew','gradlew.bat','configure','configure.ac',
+    'configure.in','meson.build','cargo.lock','go.sum','go.mod',
+  };
+  static const dotfileTextNames = <String>{
+    '.gitignore','.gitattributes','.gitmodules','.gitconfig','.dockerignore',
+    '.editorconfig','.npmrc','.yarnrc','.nvmrc','.python-version',
+    '.ruby-version','.tool-versions','.bashrc','.zshrc','.profile',
+    '.env','.env.example','.prettierrc','.eslintrc','.browserslistrc',
+  };
+
   static const executableExtensions = <String>{
     'exe','dll','so','dylib','a','lib','o','obj','bin','elf','com',
     'msi','msp','mst','app','appimage','deb','rpm','run','shar',
@@ -164,9 +177,12 @@ class KingAiMediaFormatRegistry {
   }
 
   static String? categoryForName(String name) {
-    final dot = name.lastIndexOf('.');
+    final normalizedName = name.replaceAll('\\\\', '/').split('/').last.toLowerCase();
+    if (extensionlessCodeNames.contains(normalizedName)) return 'code';
+    if (dotfileTextNames.contains(normalizedName)) return 'text';
+    final dot = normalizedName.lastIndexOf('.');
     if (dot < 0 || dot == name.length - 1) return null;
-    final ext = name.substring(dot + 1).toLowerCase();
+    final ext = normalizedName.substring(dot + 1).toLowerCase();
     if (subtitleExtensions.contains(ext)) return 'subtitle';
     if (imageExtensions.contains(ext)) return 'image';
     if (audioExtensions.contains(ext)) return 'audio';
