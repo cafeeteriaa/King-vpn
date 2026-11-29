@@ -50,7 +50,12 @@ class KingGlobalSpeedScannerCapability {
 
     final speed = server.medianSpeed ?? server.speed;
     final throughputScore = hasFreshThroughput(server, now: at)
-        ? (speed! / (speed + 2.0)).clamp(0.0, 1.0).toDouble()
+        ? (() {
+            final measuredSpeed = speed!;
+            return (measuredSpeed / (measuredSpeed + 2.0))
+                .clamp(0.0, 1.0)
+                .toDouble();
+          })()
         : 0.12;
 
     final hasQuality = KingAdaptivePerformanceCapability.hasLatencySamples(
