@@ -1,8 +1,7 @@
 import 'dart:async';
-import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'package:archive/archive.dart';
+import 'package:koni_archive/io.dart';
 import 'package:crypto/crypto.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:mime/mime.dart';
@@ -25,6 +24,35 @@ class KingAiArchiveReport {
   final String kind,note;
   final int entries;
   final bool localExtractionSupported;
+}
+
+class KingAiArchiveLimits {
+  const KingAiArchiveLimits({
+    this.maxEntryCount = 50000,
+    this.maxEntryBytes = 512 * 1024 * 1024,
+    this.maxContainerDecodeBytes = 512 * 1024 * 1024,
+    this.maxTotalExtractedBytes = 2 * 1024 * 1024 * 1024,
+  });
+
+  final int maxEntryCount;
+  final int maxEntryBytes;
+  final int maxContainerDecodeBytes;
+  final int maxTotalExtractedBytes;
+
+  void validate() {
+    if (maxEntryCount < 1 ||
+        maxEntryBytes < 1 ||
+        maxContainerDecodeBytes < 1 ||
+        maxTotalExtractedBytes < 1) {
+      throw ArgumentError('Archive limits must all be positive.');
+    }
+  }
+
+  ArchiveReadOptions get readOptions => ArchiveReadOptions(
+        maxEntryCount: maxEntryCount,
+        maxEntrySize: maxEntryBytes,
+        maxContainerDecodeSize: maxContainerDecodeBytes,
+      );
 }
 
 /// Original bytes are preserved; parsing and extraction are explicit capabilities.
@@ -131,40 +159,181 @@ class KingAiFileVault {
     try { return utf8.decode(bytes); } on FormatException { return latin1.decode(bytes); }
   }
 
-  Future<KingAiArchiveReport> inspectArchive(KingAiManagedFile file) async {
-    if(file.kind!=KingAiFileKind.archive) throw ArgumentError.value(file.name,'file','Not an archive');
-    final header=await file.file.openRead(0,16).fold<List<int>>(<int>[],(a,b)=>a..addAll(b));
-    final kind=detectArchiveKind(header,file.name);
-    if(kind=='ZIP') {
-      final input=InputFileStream(file.path);
-      try {
-        final archive=ZipDecoder().decodeStream(input,verify:true,throwOnError:true);
-        return KingAiArchiveReport(kind,archive.length,true,'ZIP index verified. Original archive remains untouched.');
-      } finally { input.closeSync(); }
+  static Future<KingAiArchiveReport> inspectArchivePath(
+    String archivePath, {
+    KingAiArchiveLimits limits = const KingAiArchiveLimits(),
+  }) async {
+    limits.validate();
+    final archive = await openArchiveFile(
+      archivePath,
+      options: limits.readOptions,
+    );
+    try {
+      final format = archive.format.name;
+      final entries = archive.entries.length;
+      // RAR solid-folder decoding currently has no caller-controlled aggregate
+      // decode ceiling in the upstream reader. Keep RAR intact and inspectable,
+      // but do not expose extraction until that safety boundary is available.
+      if (format == 'rar') {
+        return KingAiArchiveReport(
+          'RAR',
+          entries,
+          false,
+          'RAR headers and entries were inspected. Extraction is held back until the solid-folder decoder exposes an enforceable aggregate resource limit. The original archive is preserved.',
+        );
+      }
+      return KingAiArchiveReport(
+        format.toUpperCase(),
+        entries,
+        true,
+        'Archive index and configured entry limits verified. Extraction is streamed; original archive remains untouched.',
+      );
+    } finally {
+      await archive.close();
     }
-    if(kind=='RAR' || kind=='7Z') return KingAiArchiveReport(kind,-1,false,'Original archive preserved. Local extraction needs a compatible decoder; it can be forwarded intact to a provider that accepts this file type.');
-    return KingAiArchiveReport(kind,-1,false,'Unknown or unsupported archive. Original bytes are preserved.');
   }
 
-  Future<Directory> extractZip(KingAiManagedFile file) async {
-    final report=await inspectArchive(file);
-    if(report.kind!='ZIP' || !report.localExtractionSupported) throw StateError('Only verified ZIP archives can be extracted here.');
-    final root=await _root;
-    final dest=Directory(p.join(root.path,'extracted-'+DateTime.now().microsecondsSinceEpoch.toString()));
-    await dest.create(recursive:true);
-    final input=InputFileStream(file.path);
+  Future<KingAiArchiveReport> inspectArchive(
+    KingAiManagedFile file, {
+    KingAiArchiveLimits limits = const KingAiArchiveLimits(),
+  }) async {
+    if (file.kind != KingAiFileKind.archive) {
+      throw ArgumentError.value(file.name, 'file', 'Not an archive');
+    }
+    return inspectArchivePath(file.path, limits: limits);
+  }
+
+  static Future<Directory> extractArchivePath(
+    String archivePath,
+    Directory destinationParent, {
+    String? outputName,
+    KingAiArchiveLimits limits = const KingAiArchiveLimits(),
+  }) async {
+    limits.validate();
+    await destinationParent.create(recursive: true);
+    final safeName = p.basename(
+      outputName ?? 'extracted-' + DateTime.now().microsecondsSinceEpoch.toString(),
+    ).replaceAll(RegExp(r'[\\u0000-\\u001f]'), '_');
+    if (safeName.isEmpty || safeName == '.' || safeName == '..') {
+      throw const FormatException('Invalid extraction directory name');
+    }
+    final destination = Directory(p.join(destinationParent.path, safeName));
+    final staging = Directory(destination.path + '.staging');
+    if (await destination.exists() || await staging.exists()) {
+      throw StateError('Extraction destination already exists.');
+    }
+
+    final archive = await openArchiveFile(
+      archivePath,
+      options: limits.readOptions,
+    );
+    var committed = false;
     try {
-      final archive=ZipDecoder().decodeStream(input,verify:true,throwOnError:true);
-      for(final entry in archive) {
-        if(entry.isSymbolicLink) continue;
-        final path=safeArchiveEntryPath(dest.path,entry.name);
-        if(!entry.isFile) { await Directory(path).create(recursive:true); continue; }
-        final output=File(path); await output.parent.create(recursive:true);
-        final sink=OutputFileStream(output.path);
-        try { entry.writeContent(sink); } finally { sink.closeSync(); }
+      if (archive.format.name == 'rar') {
+        throw UnsupportedError(
+          'RAR extraction is temporarily disabled until solid-folder aggregate decode limits can be enforced. The original archive is unchanged.',
+        );
       }
-      return dest;
-    } finally { input.closeSync(); }
+      if (archive.entries.length > limits.maxEntryCount) {
+        throw StateError('Archive entry count exceeds the configured limit.');
+      }
+      await staging.create(recursive: true);
+      final seenPaths = <String>{};
+      var totalWritten = 0;
+
+      for (final entry in archive.entries) {
+        if (entry.pathEscapedRoot) {
+          throw FormatException('Archive entry attempted to escape its root: ${entry.path}');
+        }
+        if (entry.path.isEmpty) continue;
+
+        // Never materialize symlinks, hardlinks, devices, FIFOs or unknown
+        // special entries. They remain metadata in the archive only.
+        if (entry.type != ArchiveEntryType.file &&
+            entry.type != ArchiveEntryType.directory) {
+          continue;
+        }
+        if (!seenPaths.add(entry.path)) {
+          throw FormatException('Duplicate archive entry path: ${entry.path}');
+        }
+        final outputPath = safeArchiveEntryPath(staging.path, entry.path);
+
+        if (entry.type == ArchiveEntryType.directory) {
+          await Directory(outputPath).create(recursive: true);
+          continue;
+        }
+
+        if (entry.uncompressedSize >= 0 &&
+            entry.uncompressedSize > limits.maxEntryBytes) {
+          throw StateError('Archive entry exceeds the per-file extraction limit: ${entry.path}');
+        }
+        if (entry.uncompressedSize >= 0 &&
+            totalWritten + entry.uncompressedSize > limits.maxTotalExtractedBytes) {
+          throw StateError('Archive exceeds the total extraction limit.');
+        }
+
+        final output = File(outputPath);
+        await output.parent.create(recursive: true);
+        final sink = output.openWrite();
+        var entryWritten = 0;
+        try {
+          Stream<List<int>> boundedStream() async* {
+            await for (final chunk in archive.openRead(entry)) {
+              entryWritten += chunk.length;
+              totalWritten += chunk.length;
+              if (entryWritten > limits.maxEntryBytes) {
+                throw StateError('Decoded archive entry exceeded its streaming limit: ${entry.path}');
+              }
+              if (totalWritten > limits.maxTotalExtractedBytes) {
+                throw StateError('Decoded archive exceeded its total streaming limit.');
+              }
+              yield chunk;
+            }
+          }
+          await sink.addStream(boundedStream());
+          await sink.flush();
+        } catch (_) {
+          await sink.close();
+          if (await output.exists()) await output.delete();
+          rethrow;
+        }
+        await sink.close();
+        if (entry.uncompressedSize >= 0 &&
+            entryWritten != entry.uncompressedSize) {
+          throw FormatException('Decoded size does not match archive metadata: ${entry.path}');
+        }
+      }
+
+      await archive.close();
+      await staging.rename(destination.path);
+      committed = true;
+      return destination;
+    } finally {
+      await archive.close();
+      if (!committed && await staging.exists()) {
+        await staging.delete(recursive: true);
+      }
+    }
+  }
+
+  Future<Directory> extractArchive(
+    KingAiManagedFile file, {
+    KingAiArchiveLimits limits = const KingAiArchiveLimits(),
+  }) async {
+    final report = await inspectArchive(file, limits: limits);
+    if (!report.localExtractionSupported) {
+      throw UnsupportedError(report.note);
+    }
+    return extractArchivePath(file.path, await _root, limits: limits);
+  }
+
+  /// Backward-compatible ZIP-only entry point.
+  Future<Directory> extractZip(KingAiManagedFile file) async {
+    final report = await inspectArchive(file);
+    if (report.kind != 'ZIP') {
+      throw UnsupportedError('This compatibility method accepts ZIP only.');
+    }
+    return extractArchive(file);
   }
 
   Future<ShareResult> exportFile(KingAiManagedFile file) => SharePlus.instance.share(ShareParams(
