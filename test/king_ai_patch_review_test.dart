@@ -61,14 +61,14 @@ void main() {
       );
     });
 
-    test('warns when implementation changes have no test-file change', () {
+    test('blocks implementation changes without a test-file change', () {
       final result = KingAiPatchReview.runThreePasses(
         originalSources: const {'lib/sample.dart': 'int value() => 1;'},
         proposedChanges: const {'lib/sample.dart': 'int value() => 2;'},
       );
 
-      expect(result.canSubmit, isTrue);
-      expect(result.warningCount, 1);
+      expect(result.canSubmit, isFalse);
+      expect(result.blockingCount, 1);
       expect(
         result.findings.single.code,
         'missing-regression-tests',
