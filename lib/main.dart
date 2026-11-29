@@ -50,6 +50,7 @@ part 'npv_am_extras.dart';
 part 'nat_ultra.dart';
 part 'king_national_scanner.dart'; // KNS: unified national scanner/strategy registry
 part 'king_global_speed_scanner.dart'; // KGS: independent global speed/latency strategy
+part 'king_evidence_fusion_engine.dart'; // KEF: cross-domain evidence arbitration without score mixing
 part 'king_capabilities.dart';
 part 'king_security_intelligence.dart';
 part 'king_universal_engine.dart'; // single lifecycle and policy facade for all connection capabilities // KING Universal Engine capabilities + HyperConnect policy
