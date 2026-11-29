@@ -52,11 +52,11 @@ public final class KingDiag {
 
     private static final Pattern SECRET_ASSIGNMENT = Pattern.compile(
             "(?i)(api[_-]?key|access[_-]?token|client[_-]?secret|password|authorization)"
-                    + "\\\\s*[:=]\\\\s*[^\\\\s,;]+");
+                    + "\\s*[:=]\\s*[^\\s,;]+");
     private static final Pattern BEARER_SECRET = Pattern.compile(
-            "(?i)\\\\bBearer\\\\s+[A-Za-z0-9._~+/=-]{8,}");
+            "(?i)\\bBearer\\s+[A-Za-z0-9._~+/=-]{8,}");
     private static final Pattern URL_CREDENTIALS = Pattern.compile(
-            "(?i)https?://[^/\\\\s:@]+:[^@\\\\s]+@");
+            "(?i)https?://[^/\\s:@]+:[^@\\s]+@");
     private static final Pattern PRIVATE_KEY_HEADER = Pattern.compile(
             "-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----");
 
@@ -274,7 +274,7 @@ public final class KingDiag {
     /** First stack frames and a bounded "Caused by" chain. */
     private static String digest(String text) {
         List<String> lines = new ArrayList<String>();
-        String[] source = text.split("\\\\r?\\\\n");
+        String[] source = text.split("\\r?\\n");
         int frames = 0;
         int causes = 0;
 
@@ -501,7 +501,7 @@ public final class KingDiag {
 
             byte[] bytes = readBounded(input, MAX_ANR_TRACE_BYTES);
             String trace = new String(bytes, StandardCharsets.UTF_8);
-            String[] lines = trace.split("\\\\r?\\\\n");
+            String[] lines = trace.split("\\r?\\n");
             boolean inMain = false;
             int shown = 0;
             int inspected = 0;
@@ -509,7 +509,7 @@ public final class KingDiag {
             for (String line : lines) {
                 if (inspected++ >= 6000 || shown >= 10) break;
                 if (!inMain) {
-                    if (line.startsWith("\\"main\\" prio=")) inMain = true;
+                    if (line.startsWith("\"main\" prio=")) inMain = true;
                     continue;
                 }
 
