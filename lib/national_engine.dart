@@ -428,6 +428,27 @@ class PilotNetworkProbe {
     // false "offline/domestic-only" inference, but never count as TLS success.
     final ipv6 = await PilotIpv6Probe.refresh(force: force);
     LinkHealth health(List<int?> samples) => classifySamples(samples);
+    final sampledAt = DateTime.now();
+    final endpointSamples = <PilotRouteEndpointSample>[
+      for (var i = 0; i < domesticTargets.length; i++)
+        PilotRouteEndpointSample(
+          route: 'domestic',
+          sourceId: 'pilot_tls:domestic:' + domesticTargets[i].toLowerCase(),
+          sampledAt: sampledAt,
+          attempted: true,
+          tlsSucceeded: domestic[i] != null,
+          latencyMs: domestic[i],
+        ),
+      for (var i = 0; i < globalTargets.length; i++)
+        PilotRouteEndpointSample(
+          route: 'global',
+          sourceId: 'pilot_tls:global:' + globalTargets[i].toLowerCase(),
+          sampledAt: sampledAt,
+          attempted: true,
+          tlsSucceeded: global[i] != null,
+          latencyMs: global[i],
+        ),
+    ];
     _last = NetworkEvidence(
       domestic: health(domestic),
       global: health(global),
@@ -443,6 +464,7 @@ class PilotNetworkProbe {
       globalIpv6Successes: ipv6.globalIpv6Successes,
       domesticIpv6LatencyMs: ipv6.domesticIpv6LatencyMs,
       globalIpv6LatencyMs: ipv6.globalIpv6LatencyMs,
+      endpointSamples: List<PilotRouteEndpointSample>.unmodifiable(endpointSamples),
     );
     _lastAt = DateTime.now();
     _lastIdentity = identity;
