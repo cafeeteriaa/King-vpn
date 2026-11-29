@@ -733,7 +733,7 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
     /** Request-scoped variant used by explicit starts; stale requests cannot keep failing over. */
     private boolean isRequestCurrentLocked(int attempt, long requestGeneration) {
         return !stopping && !userStopped
-                && (instance == null || instance == this)
+                && instance == this
                 && attempt == activeAttemptId
                 && requestGeneration == activeRequestGeneration;
     }
