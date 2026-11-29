@@ -13,11 +13,11 @@ String maskSecret(String s) {
 }
 
 final RegExp _configSecretPair = RegExp(
-  r'((?:access[_-]?token|refresh[_-]?token|token|password|passwd|secret|api[_-]?key|private[_-]?key|authorization|credential|auth|key|seed)=)([^&\\s#]+)',
+  r'((?:access[_-]?token|refresh[_-]?token|token|password|passwd|secret|api[_-]?key|private[_-]?key|authorization|credential|auth|key|seed)=)([^&\s#]+)',
   caseSensitive: false,
 );
 final RegExp _configUserInfoSecret = RegExp(
-  r'(://[^:/@\\s]+:)([^@/\\s]+)(@)',
+  r'(://[^:/@\s]+:)([^@/\s]+)(@)',
 );
 
 String _safeConfigText(String value) {
