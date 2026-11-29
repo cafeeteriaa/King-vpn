@@ -370,7 +370,7 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         feature = ai[feature_start:feature_end]
         self.assertIn('hasActiveSession', feature)
         self.assertIn("'status': 'owner_auth_required'", feature)
-        self.assertIn("baseBranch: 'main'", feature)
+        self.assertIn("baseBranch: _integrationBranch", feature)
         console = (ROOT / 'lib' / 'king_ai_console.dart').read_text(encoding='utf-8')
         self.assertIn('createOwnerFeatureProposal(', console)
         self.assertIn('maxLength: 128', console)
@@ -1115,7 +1115,7 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertIn('Never pass old cached pages as if they were current information.', chat)
         self.assertIn('Fetched: $fetchedAt', ai)
         selector_start = ai.index('Future<List<String>> _selectRelevantPaths')
-        selector_end = ai.index('/// Reads a small, relevant Dart/Python source subset', selector_start)
+        selector_end = ai.index('/// Reads a small, relevant polyglot source subset', selector_start)
         selector = ai[selector_start:selector_end]
         self.assertIn('words.intersection(pathWords)', selector)
         self.assertNotIn('await ask(', selector)
