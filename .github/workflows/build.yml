@@ -2,7 +2,7 @@ name: King VPN Android CI
 
 on:
   push:
-    branches: [main, master, feat/net-melli-runtime-hardening-20261128]
+    branches: [main, master, feat/net-melli-runtime-hardening-20261128, feat/king-universal-engine-runtime-v3-20261128]
   pull_request:
   workflow_dispatch:
 
