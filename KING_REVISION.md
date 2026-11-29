@@ -232,3 +232,14 @@ Increment the revision number by exactly one for each substantial edit set. Reco
 - Existing `test/king_dynamic_source_discovery_test.dart` covers extensionless feeds, hidden/traversal paths, slash-separated refs, canonical HTTPS URLs, query rejection and nonstandard ports.
 - Three source review passes: (1) reconstruct API and cache flow from the last structurally complete revision; (2) verify security/path/ref/URL rules and preserve discovery capabilities; (3) compare the reconstructed implementation with existing regression tests and ensure duplicate declarations are absent.
 - Exact-head Flutter tests, Dart analysis, ARM64 build and device validation are pending. No success is claimed.
+
+### Revision 72 — Safe polyglot new-file authoring
+- Extended each dependency-ordered owner stage with an optional `newFiles` declaration (maximum three paths per stage).
+- New paths must pass the same repository path, language, traversal and protected-file checks as existing sources.
+- Before inference, each declared path is checked against the exact pinned base commit's recursive Git tree; an existing path is rejected rather than overwritten as a purported new file.
+- The model receives an explicit empty-source placeholder only for a path proven absent from that pinned tree. The existing per-stage six-path / 7,500-character context and three-changed-file budgets remain intact.
+- New-file outputs are aggregated with prior-stage outputs into the same atomic draft PR; all stages remain pinned to one base SHA and stale-base detection remains active.
+- Added Flutter tests for valid language-specific new paths, unsafe traversal rejection and explicit creation placeholders; extended the Python source guard to check tree validation and stage wiring.
+- Language choice remains component-specific (Dart, Kotlin, Java, Rust, C/C++, Go, Python, JS/TS, Gradle, CMake, YAML and structured formats); unsupported extensions and protected generated/security files remain rejected.
+- Three review passes are required before acceptance: (1) path/tree snapshot and overwrite prevention; (2) stage aggregation, context budgets and conflict handling; (3) language/ABI compatibility, source guards, exact-head CI and Android build.
+- Exact-head CI and Android device validation are pending. No test/build success or release is claimed.
