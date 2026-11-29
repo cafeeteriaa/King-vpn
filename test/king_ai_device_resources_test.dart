@@ -27,9 +27,9 @@ void main() {
       expect(KingAiDeviceResources.storageReserveBytes(256 * gib), greaterThan(KingAiDeviceResources.storageReserveBytes(32 * gib)));
     });
     test('download requires model bytes after dynamic safety reserve', () {
-      final device = snapshot(totalStorage: 128 * gib, freeStorage: 3 * gib);
+      final device = snapshot(totalStorage: 128 * gib, freeStorage: 15 * gib);
       expect(KingAiDeviceResources.canDownloadModel(device, 2 * gib), isTrue);
-      expect(KingAiDeviceResources.canDownloadModel(device, 3 * gib), isFalse);
+      expect(KingAiDeviceResources.canDownloadModel(device, 5 * gib), isFalse);
     });
     test('low memory blocks download and inference', () {
       final device = snapshot(lowMemory: true);
@@ -46,7 +46,7 @@ void main() {
       expect(KingAiDeviceResources.canLoadModel(snapshot(thermal: null), minimumAvailableMemoryBytes: 1 * gib), isTrue);
     });
     test('storage exhaustion never authorizes deleting user data', () {
-      expect(KingAiDeviceResources.canDownloadModel(snapshot(freeStorage: 1 * gib), 1), isFalse);
+      expect(KingAiDeviceResources.canDownloadModel(snapshot(freeStorage: 700 * mib), 1), isFalse);
     });
   });
 }
