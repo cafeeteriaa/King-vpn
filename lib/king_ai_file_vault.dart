@@ -274,10 +274,26 @@ class KingAiFileVault {
             entry.type != ArchiveEntryType.directory) {
           continue;
         }
-        if (!seenPaths.add(entry.path)) {
-          throw FormatException('Duplicate archive entry path: ${entry.path}');
+        // ZIP/TAR readers may expose different raw spellings for the same
+        // destination (for example "folder//item.txt" and
+        // "folder/item.txt", or "folder/" and "folder"). Canonicalize
+        // before duplicate detection so later entries cannot overwrite an
+        // earlier extracted file through a normalized-path alias.
+        final canonicalEntryPath = p.posix.normalize(
+          entry.path.replaceAll('\\\\', '/'),
+        );
+        if (canonicalEntryPath.isEmpty || canonicalEntryPath == '.') {
+          throw const FormatException('Invalid archive entry path');
         }
-        final outputPath = safeArchiveEntryPath(staging.path, entry.path);
+        if (!seenPaths.add(canonicalEntryPath)) {
+          throw FormatException(
+            'Duplicate normalized archive entry path: $canonicalEntryPath',
+          );
+        }
+        final outputPath = safeArchiveEntryPath(
+          staging.path,
+          canonicalEntryPath,
+        );
 
         if (entry.type == ArchiveEntryType.directory) {
           await Directory(outputPath).create(recursive: true);
