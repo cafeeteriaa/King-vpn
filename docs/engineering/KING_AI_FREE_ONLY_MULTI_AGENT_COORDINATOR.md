@@ -21,11 +21,14 @@ not an Android service.
   DeepSeek, Grok, Kimi, Groq and OpenRouter.
 - Secure key save and deletion through Android encrypted preferences.
 - Real HTTPS authentication probe by retrieving each provider's model list.
+- Text-generation adapters for OpenAI-compatible chat endpoints (OpenAI,
+  DeepSeek, xAI, Moonshot, Groq and OpenRouter), Anthropic Messages and Gemini
+  generateContent.
 - Model identifiers are displayed without assuming every model supports all
   modalities.
 - No-key web routes open official web products; sign-in may be required.
 ## Not implemented yet
-- Unified chat generation or automatic model routing.
+- Automatic model routing and cross-provider conversation failover.
 - Image/video/music/animation generation endpoints.
 - Provider-specific file upload, parsing, async job polling and output download.
 - Reliable per-account billing/quota introspection for every provider.

@@ -29,7 +29,7 @@ class _KingAiOnlineProvidersPageState extends State<KingAiOnlineProvidersPage>{
  }
  Future<void> _test(KingAiOnlineProvider p) async {
   setState(()=>_busy[p.id]=true);
-  try{final r=await KingAiOnlineProviderService.instance.testConnection(p.id);if(mounted)setState((){_status[p.id]=r.message;_models[p.id]=r.modelIds;});}
+  try{final r=await KingAiOnlineProviderService.instance.testConnection(p.id);if(mounted)setState((){_status[p.id]=r.message;_models[p.id]=r.modelIds;if(r.modelIds.isNotEmpty&& !_models[p.id]!.contains(_selectedModel[p.id]))_selectedModel[p.id]=r.modelIds.first;});}
   catch(e){if(mounted)setState(()=>_status[p.id]='آزمایش انجام نشد: '+e.toString());}
   finally{if(mounted)setState(()=>_busy[p.id]=false);}
  }
@@ -61,7 +61,7 @@ class _KingAiOnlineProvidersPageState extends State<KingAiOnlineProvidersPage>{
     const SizedBox(height:8),
     const Text('دادن کلید اجازه استفاده از قابلیت‌ها و اعتبار موجود همان حساب است؛ برنامه هیچ API خرید، پرداخت، شارژ خودکار یا ارتقای اشتراکی را اجرا نمی‌کند.'),
     const SizedBox(height:8),
-    Text('این مرحله اتصال و فهرست مدل‌ها را پیاده می‌کند. اجرای تولید متن/عکس/ویدئو/موسیقی و ارسال فایل باید با adapter مخصوص هر API تکمیل شود؛ قابلیت هر مدل یکسان نیست.',style:Theme.of(context).textTheme.bodySmall),
+    Text('اتصال و فهرست مدل‌ها و ارسال درخواست تولید متن برای این هشت API پیاده شده است. تولید تصویر/ویدئو/موسیقی و ارسال فایل هنوز به adapterهای تخصصی نیاز دارد؛ قابلیت هر مدل یکسان نیست.',style:Theme.of(context).textTheme.bodySmall),
    ]))),
    for(final p in kingAiOnlineProviders) Card(child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
     Row(children:[Expanded(child:Text(p.name,style:const TextStyle(fontWeight:FontWeight.bold,fontSize:16))),if(_hasKeys[p.id]==true)const Chip(label:Text('کلید ذخیره است'))]),
