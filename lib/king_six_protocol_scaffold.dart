@@ -221,18 +221,85 @@ class KingSixProtocolConfigNormalizer {
           runtimeFamily: spec.runtimeFamily, kind: 'wireguard_userspace_profile', payload: value);
       case KingSixProtocol.hysteria2:
         final uri = Uri.parse(value);
+        final query = uri.queryParameters;
+        const supported = <String>{
+          'sni', 'insecure', 'alpn', 'obfs', 'obfs-password',
+          'upmbps', 'downmbps', 'network', 'hop_interval',
+          'hop_interval_max', 'bbr_profile', 'disable_chrome_parrot',
+          'server_ports',
+        };
+        if (query.keys.any((key) => !supported.contains(key))) return null;
+        final tls = <String, Object?>{
+          'enabled': true,
+          'server_name': query['sni']?.trim().isNotEmpty == true
+              ? query['sni']!.trim() : uri.host,
+        };
+        final insecure = _parseBool(query['insecure']);
+        if (query.containsKey('insecure')) {
+          if (insecure == null) return null;
+          tls['insecure'] = insecure;
+        }
+        final alpn = query['alpn'];
+        if (alpn != null) {
+          final values = alpn.split(',').map((item) => item.trim()).where((item) => item.isNotEmpty).toList();
+          if (values.isEmpty) return null;
+          tls['alpn'] = values;
+        }
         final outbound = <String, Object?>{
           'type': 'hysteria2',
           'tag': 'king-proxy',
           'server': uri.host,
           'server_port': uri.port,
-          'tls': <String, Object?>{
-            'enabled': true,
-            'server_name': uri.queryParameters['sni']?.trim().isNotEmpty == true
-                ? uri.queryParameters['sni']!.trim() : uri.host,
-          },
+          'tls': tls,
         };
         if (uri.userInfo.isNotEmpty) outbound['password'] = uri.userInfo;
+        final obfsType = query['obfs'];
+        final obfsPassword = query['obfs-password'];
+        if (obfsType != null || obfsPassword != null) {
+          if (!const {'salamander', 'gecko'}.contains(obfsType) ||
+              obfsPassword == null || obfsPassword.isEmpty) return null;
+          outbound['obfs'] = <String, Object?>{
+            'type': obfsType,
+            'password': obfsPassword,
+          };
+        }
+        for (final entry in <String, String>{
+          'upmbps': 'up_mbps',
+          'downmbps': 'down_mbps',
+        }.entries) {
+          final rawNumber = query[entry.key];
+          if (rawNumber != null) {
+            final number = int.tryParse(rawNumber);
+            if (number == null || number <= 0) return null;
+            outbound[entry.value] = number;
+          }
+        }
+        final network = query['network'];
+        if (network != null) {
+          if (!const {'tcp', 'udp'}.contains(network)) return null;
+          outbound['network'] = network;
+        }
+        for (final key in const ['hop_interval', 'hop_interval_max']) {
+          if (query[key] != null && query[key]!.trim().isNotEmpty) outbound[key] = query[key]!.trim();
+        }
+        final bbr = query['bbr_profile'];
+        if (bbr != null) {
+          if (!const {'standard', 'conservative', 'aggressive'}.contains(bbr)) return null;
+          outbound['bbr_profile'] = bbr;
+        }
+        final disableParrot = query['disable_chrome_parrot'];
+        if (disableParrot != null) {
+          final parsed = _parseBool(disableParrot);
+          if (parsed == null) return null;
+          outbound['disable_chrome_parrot'] = parsed;
+        }
+        final serverPorts = query['server_ports'];
+        if (serverPorts != null) {
+          final ports = serverPorts.split(',').map((item) => item.trim()).where((item) => item.isNotEmpty).toList();
+          if (ports.isEmpty) return null;
+          outbound.remove('server_port');
+          outbound['server_ports'] = ports;
+        }
         return KingNormalizedProtocolConfig(protocol: protocol,
           runtimeFamily: spec.runtimeFamily, kind: 'singbox_outbound_fragment',
           payload: jsonEncode(<String, Object?>{
@@ -241,8 +308,10 @@ class KingSixProtocolConfigNormalizer {
           }));
       case KingSixProtocol.shadowsocks:
         final uri = Uri.parse(value);
+        final query = uri.queryParameters;
+        if (query.keys.any((key) => !const {'plugin', 'plugin_opts', 'uot'}.contains(key))) return null;
         final auth = _decodeShadowsocksUserInfo(uri.userInfo);
-        if (auth == null) return null;
+        if (auth == null || !_supportedShadowsocksMethod(auth.$1)) return null;
         final outbound = <String, Object?>{
           'type': 'shadowsocks',
           'tag': 'king-proxy',
@@ -251,6 +320,22 @@ class KingSixProtocolConfigNormalizer {
           'method': auth.$1,
           'password': auth.$2,
         };
+        final plugin = query['plugin'];
+        if (plugin != null && plugin.isNotEmpty) {
+          final parts = plugin.split(';');
+          if (!const {'obfs-local', 'v2ray-plugin'}.contains(parts.first)) return null;
+          outbound['plugin'] = parts.first;
+          final options = parts.skip(1).join(';');
+          if (options.isNotEmpty) outbound['plugin_opts'] = options;
+        } else if (query.containsKey('plugin_opts')) {
+          return null;
+        }
+        final uot = query['uot'];
+        if (uot != null) {
+          final enabled = _parseBool(uot);
+          if (enabled == null) return null;
+          outbound['udp_over_tcp'] = enabled ? <String, Object?>{} : false;
+        }
         return KingNormalizedProtocolConfig(protocol: protocol,
           runtimeFamily: spec.runtimeFamily, kind: 'singbox_outbound_fragment',
           payload: jsonEncode(<String, Object?>{
@@ -259,6 +344,29 @@ class KingSixProtocolConfigNormalizer {
           }));
     }
   }
+
+  static bool? _parseBool(String? value) {
+    switch (value?.trim().toLowerCase()) {
+      case '1':
+      case 'true':
+        return true;
+      case '0':
+      case 'false':
+        return false;
+      default:
+        return null;
+    }
+  }
+
+  static bool _supportedShadowsocksMethod(String method) => const {
+    '2022-blake3-aes-128-gcm', '2022-blake3-aes-256-gcm',
+    '2022-blake3-chacha20-poly1305', 'none',
+    'aes-128-gcm', 'aes-192-gcm', 'aes-256-gcm',
+    'chacha20-ietf-poly1305', 'xchacha20-ietf-poly1305',
+    'aes-128-ctr', 'aes-192-ctr', 'aes-256-ctr',
+    'aes-128-cfb', 'aes-192-cfb', 'aes-256-cfb',
+    'rc4-md5', 'chacha20-ietf', 'xchacha20',
+  }.contains(method.toLowerCase());
 
   static (String, String)? _decodeShadowsocksUserInfo(String userInfo) {
     var decoded = userInfo;
