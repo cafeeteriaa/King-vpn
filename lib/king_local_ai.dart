@@ -1806,6 +1806,10 @@ was tested unless supplied evidence proves it. Keep the answer concise and usefu
     String? expectedBaseSha,
   }) async {
     _requireKingRepository(owner, repository);
+    if (baseBranch.trim().isEmpty || baseBranch == 'main' || baseBranch == 'master' ||
+        baseBranch.split('/').any((part) => part == '..' || part.isEmpty)) {
+      throw ArgumentError('KING AI may create review PRs only against a validated development branch, never the protected default branch.');
+    }
     await _requireRepositoryOwnerIdentity();
     _rejectSecrets(title);
     _rejectSecrets(summary);
