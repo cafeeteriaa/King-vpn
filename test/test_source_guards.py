@@ -2468,11 +2468,6 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         start = source.index('Future<void> autoScanRun(')
         end = source.index('Future<void> autoScanSheet(', start)
         body = source[start:end]
-        extension_start = source.index('extension DnsxExt on _HomePageState {')
-        self.assertLess(extension_start, start)
-        self.assertIn('connected ||', body)
-        self.assertIn('wantVpn ||', body)
-        self.assertIn('proxyMode ||', body)
         snapshot = body.index('final scanNationalMode = nationalMode;')
         first_await = body.index('await goldLoad();')
         self.assertLess(snapshot, first_await)
@@ -2515,6 +2510,11 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         start = source.index('Future<void> dnsxAutoPick(')
         end = source.index('  void dnsxSheet(', start)
         body = source[start:end]
+        extension_start = source.index('extension DnsxExt on _HomePageState {')
+        self.assertLess(extension_start, start)
+        self.assertIn('connected ||', body)
+        self.assertIn('wantVpn ||', body)
+        self.assertIn('proxyMode ||', body)
         snapshot = body.index('final scanNationalMode = nationalMode;')
         abort_guard = body.index('bool shouldAbort()')
         prefs = body.index('await SharedPreferences.getInstance();')
