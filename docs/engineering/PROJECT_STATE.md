@@ -101,3 +101,33 @@ Final status: VERIFIED WITH LIMITATIONS. This CI artifact is not declared produc
 - Never infer domestic hosting or successful national reachability from country labels alone.
 - Keep CI evidence separate from device/operator-network evidence.
 - Do not claim install-ready, production-signed, leak-free, or carrier-validated without corresponding evidence.
+
+## KING AI Android VPN-priority gate — 2026-11-29
+
+Implementation commits:
+- `d3fb1377fe3cd10f7afaf2d562a03e4d7e54c34b` — durable VPN-priority latch and WorkManager gates.
+- `4b79b0d9a12a8211b8b749e94f357ee5095d1d3e` — avoid repeated synchronous preference flushes on live-stat callbacks.
+
+Implemented:
+- The Android WorkManager isolate checks a durable app-private VPN-priority latch before research, model loading, CI repair and proposal creation.
+- Missing/unreadable latch defaults to paused (fail-closed).
+- A real VPN start sets and flushes the latch before native core start; adopted/connected sessions also set it.
+- Reconnect/failover keeps AI background work paused. Explicit disconnect clears the latch only when the native state is no longer CONNECTED; uncertain/stale CONNECTED keeps it paused.
+- Gate persistence failure attempts to cancel all three AI work tags.
+- Status changes update the latch only when the VPN state actually changes, avoiding repeated synchronous disk writes from frequent live-stat callbacks.
+- Added four Python source-guard tests in `test/test_king_ai_vpn_priority.py`.
+
+Three static review passes (not three independent reviewers):
+1. Architecture/lifecycle — PASS WITH LIMITATIONS: shared app-private state connects foreground VPN lifecycle to the WorkManager isolate; missing state fails closed.
+2. Security/failure handling — PASS WITH LIMITATIONS: no secrets or paid-provider routes added; storage read failures pause work; write failures attempt to cancel AI work. Cancellation behavior still needs Android WorkManager runtime validation.
+3. Regression/diff — PASS WITH LIMITATIONS: changes are limited to AI background scheduling, VPN state hooks, tests and engineering documentation; no VPN transport, protocol, routing or connection-selection logic was changed.
+
+Evidence status at this checkpoint:
+- IMPLEMENTED: source changes committed to the development branch.
+- STATIC SOURCE CHECK: relevant anchors and gate ordering inspected at exact branch head.
+- TESTED: NOT RUN in this environment; the four new source-guard tests are committed but have not been executed.
+- CI: no workflow run or commit status was returned for exact head `4b79b0d9a12a8211b8b749e94f357ee5095d1d3e`.
+- APK / ZIP: NOT BUILT; no artifact produced.
+- DEVICE: NOT TESTED; no claim of Android WorkManager cancellation, VPN lifecycle or performance acceptance.
+
+The branch remains PR #42 Draft and unmerged. Do not treat this stage as APK-ready or production-verified.
