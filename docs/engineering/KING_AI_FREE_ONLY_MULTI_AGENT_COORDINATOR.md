@@ -31,7 +31,11 @@ not an Android service.
 - Automatic model routing and cross-provider conversation failover.
 - Additional image/video/music/animation providers beyond the currently
   connected Grok image/video and ElevenLabs music adapters.
-- Provider-specific file upload, parsing, async job polling and output download.
+- DeepSeek document/image/text/spreadsheet upload and parsing, plus Gemini
+  image/audio/video/PDF/text file upload and analysis. Cloud uploads are explicit,
+  originals remain local, and deletion is requested after analysis.
+- RAR/7Z local extraction, remaining Office formats, and additional provider
+  file adapters still require implementation.
 - Reliable per-account billing/quota introspection for every provider.
 ## Modality and file safety
 Capabilities must be discovered per model and endpoint. Text, code, image,

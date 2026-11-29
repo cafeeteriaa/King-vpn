@@ -121,7 +121,7 @@ class _KingAiOnlineProvidersPageState extends State<KingAiOnlineProvidersPage>{
       OutlinedButton.icon(onPressed:()=>_exportMedia(p.id,_mediaFiles[p.id]!),icon:const Icon(Icons.download),label:const Text('دریافت فایل تولیدشده')),
      ],
     ],
-    if((_models[p.id]??const []).isNotEmpty)...[
+    if(p.id!='elevenlabs'&&(_models[p.id]??const []).isNotEmpty)...[
      DropdownButtonFormField<String>(
       value:_selectedModel[p.id],isExpanded:true,
       decoration:const InputDecoration(labelText:'مدل برای آزمایش متن'),

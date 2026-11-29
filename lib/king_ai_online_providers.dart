@@ -34,6 +34,7 @@ class KingAiOnlineProviderService {
  final http.Client _client=http.Client();
  static KingAiOnlineProvider? provider(String id){for(final p in kingAiOnlineProviders){if(p.id==id)return p;}return null;}
  Future<bool> hasKey(String id) async=>(await _storage.read(key:'$_prefix$id'))?.isNotEmpty==true;
+ Future<String?> readStoredApiKey(String id) async {if(provider(id)==null)return null;return _storage.read(key:'$_prefix$id');}
  Future<void> saveKey(String id,String value) async {
   if(provider(id)==null)throw ArgumentError.value(id,'providerId');
   final key=value.trim();
@@ -65,9 +66,9 @@ class KingAiOnlineProviderService {
  }
  List<String> _extractModelIds(dynamic data,String providerId){
   if(data is! Map)return const [];
-  final raw=data['data']??data['models'];if(raw is! List)return const [];
+  final raw=data is List?data:(data['data']??data['models']);if(raw is! List)return const [];
   final ids=<String>[];
-  for(final item in raw){if(item is Map){final methods=item['supportedGenerationMethods'];if(providerId=='gemini'&&methods is List&&!methods.contains('generateContent'))continue;final id=item['id']??item['name'];if(id is String&&id.isNotEmpty)ids.add(id.startsWith('models/')?id.substring(7):id);}}
+  for(final item in raw){if(item is Map){final methods=item['supportedGenerationMethods'];if(providerId=='gemini'&&methods is List&&!methods.contains('generateContent'))continue;final id=item['id']??item['name']??item['model_id'];if(id is String&&id.isNotEmpty)ids.add(id.startsWith('models/')?id.substring(7):id);}}
   return ids.toSet().toList(growable:false);
  }
  void close()=>_client.close();

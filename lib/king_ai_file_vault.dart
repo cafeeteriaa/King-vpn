@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'package:archive/archive.dart';
@@ -191,7 +192,8 @@ class KingAiFileVault {
       rethrow;
     }
     await sink.close();
-    return _describe(file,name);
+    final described=await _describe(file,name);
+    return KingAiManagedFile(name:described.name,path:described.path,sizeBytes:described.sizeBytes,mimeType:mimeType,sha256:described.sha256,kind:classify(name,mimeType));
   }
 
   Future<KingAiManagedFile> saveGeneratedBytes({required String fileName,required List<int> bytes,String? mimeType}) async {

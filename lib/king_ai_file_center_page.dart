@@ -1,5 +1,7 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'king_ai_file_vault.dart';
+import 'king_ai_file_ai_service.dart';
 
 class KingAiFileCenterPage extends StatefulWidget {
   const KingAiFileCenterPage({super.key});
@@ -36,6 +38,68 @@ class _KingAiFileCenterPageState extends State<KingAiFileCenterPage> {
     } catch(e){if(mounted)setState(()=>status='بررسی آرشیو متوقف شد: '+e.toString());}
     finally{if(mounted)setState(()=>busy=false);}
   }
+
+  Future<String?> _askCloudPermission(KingAiManagedFile file,String provider,String details) async {
+    final controller=TextEditingController(text:'این فایل را کامل بررسی کن، نکات مهم را استخراج کن و اگر مناسب است خلاصه و پیشنهادهای عملی بده.');
+    final answer=await showDialog<String>(
+      context:context,
+      builder:(c)=>AlertDialog(
+        title:Text('ارسال '+file.name+' به '+provider),
+        content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
+          Text(details),
+          const SizedBox(height:10),
+          TextField(controller:controller,minLines:3,maxLines:6,decoration:const InputDecoration(labelText:'دستور تحلیل فایل',border:OutlineInputBorder())),
+        ])),
+        actions:[
+          TextButton(onPressed:()=>Navigator.pop(c),child:const Text('لغو')),
+          FilledButton(onPressed:()=>Navigator.pop(c,controller.text.trim()),child:const Text('ارسال فایل به سرویس')),
+        ],
+      ),
+    );
+    controller.dispose();
+    return answer;
+  }
+
+  Future<void> _analyzeDeepSeek(KingAiManagedFile file) async {
+    final plan=KingAiFileAiService.deepSeekPlanForName(file.name);
+    if(plan==null)return;
+    final details=plan.usesOcr
+      ? 'فایل برای تحلیل به فضای ابری DeepSeek بارگذاری می‌شود. پردازش PDF/Word/PowerPoint با OCR انجام می‌شود و ممکن است براساس تعداد صفحات هزینه داشته باشد. فایل اصلی در KING AI باقی می‌ماند؛ برنامه پس از تحلیل درخواست حذف نسخه ابری را می‌دهد.'
+      : 'فایل برای تحلیل به فضای ابری DeepSeek فرستاده می‌شود. مصرف سهمیه یا هزینه طبق حساب API خودت است. فایل اصلی در دستگاه حفظ می‌شود و برنامه پس از تحلیل درخواست حذف نسخه ابری را می‌دهد.';
+    final prompt=await _askCloudPermission(file,'DeepSeek',details);
+    if(prompt==null||prompt.isEmpty)return;
+    setState(()=>busy=true);
+    try{
+      final answer=await KingAiFileAiService.instance.analyzeWithDeepSeek(file:file,prompt:prompt);
+      final output=await KingAiFileVault.instance.saveGeneratedBytes(
+        fileName:file.name+'.deepseek-analysis.md',
+        bytes:utf8.encode(answer),
+        mimeType:'text/markdown',
+      );
+      await refresh();
+      if(mounted)setState(()=>status='تحلیل DeepSeek ذخیره شد: '+output.name);
+    }catch(e){if(mounted)setState(()=>status='تحلیل DeepSeek انجام نشد: '+e.toString());}
+    finally{if(mounted)setState(()=>busy=false);}
+  }
+
+  Future<void> _analyzeGemini(KingAiManagedFile file) async {
+    if(!KingAiFileAiService.supportsGemini(file))return;
+    final prompt=await _askCloudPermission(file,'Gemini','فایل به Files API گوگل بارگذاری می‌شود؛ حداکثر زمان نگهداری سرویس ۴۸ ساعت است و KING AI پس از تحلیل درخواست حذف آن را می‌دهد. مصرف API طبق حساب تو محاسبه می‌شود.');
+    if(prompt==null||prompt.isEmpty)return;
+    setState(()=>busy=true);
+    try{
+      final answer=await KingAiFileAiService.instance.analyzeWithGemini(file:file,prompt:prompt);
+      final output=await KingAiFileVault.instance.saveGeneratedBytes(
+        fileName:file.name+'.gemini-analysis.md',
+        bytes:utf8.encode(answer),
+        mimeType:'text/markdown',
+      );
+      await refresh();
+      if(mounted)setState(()=>status='تحلیل Gemini ذخیره شد: '+output.name);
+    }catch(e){if(mounted)setState(()=>status='تحلیل Gemini انجام نشد: '+e.toString());}
+    finally{if(mounted)setState(()=>busy=false);}
+  }
+
   Future<void> export(KingAiManagedFile f) async {try{final r=await KingAiFileVault.instance.exportFile(f);if(mounted)setState(()=>status='وضعیت تحویل فایل: '+r.status.name);}catch(e){if(mounted)setState(()=>status='تحویل فایل ناموفق: '+e.toString());}}
   Future<void> remove(KingAiManagedFile f) async {
     final yes=await showDialog<bool>(context:context,builder:(c)=>AlertDialog(title:const Text('حذف فایل؟'),content:Text('فقط نسخه داخلی '+f.name+' حذف شود؟'),actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('لغو')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('حذف'))]));
@@ -65,6 +129,8 @@ class _KingAiFileCenterPageState extends State<KingAiFileCenterPage> {
         Wrap(spacing:4,children:[
           if(f.kind==KingAiFileKind.text||f.kind==KingAiFileKind.code) TextButton.icon(onPressed:()=>read(f),icon:const Icon(Icons.visibility_outlined),label:const Text('خواندن')),
           if(f.kind==KingAiFileKind.archive) TextButton.icon(onPressed:busy?null:()=>archive(f),icon:const Icon(Icons.folder_open),label:const Text('بررسی / استخراج')),
+          if(KingAiFileAiService.supportsDeepSeek(f)) TextButton.icon(onPressed:busy?null:()=>_analyzeDeepSeek(f),icon:const Icon(Icons.psychology_outlined),label:const Text('تحلیل با DeepSeek')),
+          if(KingAiFileAiService.supportsGemini(f)) TextButton.icon(onPressed:busy?null:()=>_analyzeGemini(f),icon:const Icon(Icons.auto_awesome),label:const Text('تحلیل با Gemini')),
           TextButton.icon(onPressed:()=>export(f),icon:const Icon(Icons.download),label:const Text('دریافت / اشتراک')),
           TextButton.icon(onPressed:()=>remove(f),icon:const Icon(Icons.delete_outline),label:const Text('حذف')),
         ]),
