@@ -1,7 +1,8 @@
 import 'dart:convert';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
-enum KingAiProviderAuth { bearer, anthropic, gemini }
+import 'king_ai_file_vault.dart';
+enum KingAiProviderAuth { bearer, anthropic, gemini, elevenlabs }
 class KingAiOnlineProvider {
  const KingAiOnlineProvider({required this.id,required this.name,required this.summary,required this.apiBase,required this.modelsPath,required this.docsUrl,required this.webUrl,required this.auth,required this.capabilities});
  final String id,name,summary,apiBase,modelsPath,docsUrl,webUrl;
@@ -18,6 +19,7 @@ const kingAiOnlineProviders=<KingAiOnlineProvider>[
  KingAiOnlineProvider(id:'moonshot',name:'Kimi (Moonshot AI)',summary:'مدل‌های Kimi',apiBase:'https://api.moonshot.ai',modelsPath:'/v1/models',docsUrl:'https://platform.kimi.ai/docs/api/models',webUrl:'https://www.kimi.com',auth:KingAiProviderAuth.bearer,capabilities:['متن','کدنویسی','فایل و تصویر؛ بسته به مدل/API']),
  KingAiOnlineProvider(id:'groq',name:'Groq',summary:'Inference سریع برای مدل‌های پشتیبانی‌شده',apiBase:'https://api.groq.com',modelsPath:'/openai/v1/models',docsUrl:'https://console.groq.com/docs/api-reference#models-list',webUrl:'https://groq.com',auth:KingAiProviderAuth.bearer,capabilities:['متن','کدنویسی','صدا؛ بسته به مدل/API']),
  KingAiOnlineProvider(id:'openrouter',name:'OpenRouter',summary:'دسترسی به مدل‌های متعدد از یک API',apiBase:'https://openrouter.ai',modelsPath:'/api/v1/models',docsUrl:'https://openrouter.ai/docs/api-reference/list-available-models',webUrl:'https://openrouter.ai',auth:KingAiProviderAuth.bearer,capabilities:['متن','کدنویسی','تصویر/صدا؛ بسته به مدل و مسیر']),
+ KingAiOnlineProvider(id:'elevenlabs',name:'ElevenLabs',summary:'تولید موسیقی، گفتار و جلوه‌های صوتی',apiBase:'https://api.elevenlabs.io',modelsPath:'/v1/models',docsUrl:'https://elevenlabs.io/docs/api-reference/music/compose',webUrl:'https://elevenlabs.io/app/music',auth:KingAiProviderAuth.elevenlabs,capabilities:['موسیقی','گفتار','جلوه صوتی']),
 ];
 class KingAiProviderProbe {
  const KingAiProviderProbe({required this.ok,required this.statusCode,required this.modelIds,required this.message});
@@ -47,6 +49,7 @@ class KingAiOnlineProviderService {
    case KingAiProviderAuth.bearer: headers['Authorization']='Bearer $key'; break;
    case KingAiProviderAuth.anthropic: headers['x-api-key']=key;headers['anthropic-version']='2023-06-01';break;
    case KingAiProviderAuth.gemini: headers['x-goog-api-key']=key;break;
+   case KingAiProviderAuth.elevenlabs: headers['xi-api-key']=key;break;
   }
   try{
    final r=await _client.get(p.modelsUri,headers:headers).timeout(const Duration(seconds:25));
@@ -82,6 +85,7 @@ extension KingAiOnlineTextGeneration on KingAiOnlineProviderService {
    case KingAiProviderAuth.bearer: headers['Authorization']='Bearer '+key;break;
    case KingAiProviderAuth.anthropic: headers['x-api-key']=key;headers['anthropic-version']='2023-06-01';break;
    case KingAiProviderAuth.gemini: headers['x-goog-api-key']=key;break;
+   case KingAiProviderAuth.elevenlabs: headers['xi-api-key']=key;break;
   }
   late Uri uri;
   late Map<String,dynamic> body;
@@ -139,5 +143,90 @@ extension KingAiOnlineTextGeneration on KingAiOnlineProviderService {
    }
   }
   return '';
+ }
+}
+
+
+extension KingAiOnlineMediaGeneration on KingAiOnlineProviderService {
+ Future<String> _providerKey(String providerId) async {
+  final key=await KingAiOnlineProviderService._storage.read(key:'king_ai_provider_key_v1_'+providerId);
+  if(key==null||key.isEmpty)throw StateError('ابتدا کلید API این ارائه‌دهنده را ذخیره کنید.');
+  return key;
+ }
+
+ Future<KingAiManagedFile> generateXaiImage({required String prompt, String modelId='grok-imagine-image-2.0'}) async {
+  final key=await _providerKey('xai');
+  if(prompt.trim().isEmpty)throw const FormatException('متن درخواست تصویر خالی است.');
+  final uri=Uri.parse('https://api.x.ai/v1/images/generations');
+  final request=http.Request('POST',uri)
+   ..headers.addAll({'Authorization':'Bearer '+key,'Content-Type':'application/json','Accept':'application/json'})
+   ..body=jsonEncode({'model':modelId,'prompt':prompt,'response_format':'b64_json'});
+  final response=await KingAiOnlineProviderService.instance._client.send(request).timeout(const Duration(minutes:2));
+  if(response.statusCode<200||response.statusCode>=300)throw StateError('تولید تصویر Grok ناموفق بود (HTTP '+response.statusCode.toString()+').');
+  final decoded=jsonDecode(await response.stream.bytesToString());
+  if(decoded is! Map||decoded['data'] is! List||(decoded['data'] as List).isEmpty)throw StateError('پاسخ تصویر ساختار مورد انتظار را نداشت.');
+  final first=(decoded['data'] as List).first;
+  if(first is! Map)throw StateError('داده تصویر نامعتبر است.');
+  final encoded=first['b64_json'];
+  if(encoded is String&&encoded.isNotEmpty){
+   return KingAiFileVault.instance.saveGeneratedBytes(fileName:'king-ai-grok-image.jpg',bytes:base64Decode(encoded),mimeType:'image/jpeg');
+  }
+  final url=first['url'];
+  if(url is String)return _downloadGenerated(url,'king-ai-grok-image.jpg','image/jpeg');
+  throw StateError('خروجی تصویر فاقد داده یا نشانی دانلود بود.');
+ }
+
+ Future<KingAiManagedFile> generateXaiVideo({required String prompt,String modelId='grok-imagine-video-1.5',int durationSeconds=8,String aspectRatio='16:9',String resolution='720p'}) async {
+  final key=await _providerKey('xai');
+  if(prompt.trim().isEmpty)throw const FormatException('متن درخواست ویدئو خالی است.');
+  if(durationSeconds<1||durationSeconds>15)throw RangeError.range(durationSeconds,1,15,'durationSeconds');
+  final start=http.Request('POST',Uri.parse('https://api.x.ai/v1/videos/generations'))
+   ..headers.addAll({'Authorization':'Bearer '+key,'Content-Type':'application/json','Accept':'application/json'})
+   ..body=jsonEncode({'model':modelId,'prompt':prompt,'duration':durationSeconds,'aspect_ratio':aspectRatio,'resolution':resolution});
+  final started=await KingAiOnlineProviderService.instance._client.send(start).timeout(const Duration(minutes:2));
+  if(started.statusCode<200||started.statusCode>=300)throw StateError('شروع ساخت ویدئو ناموفق بود (HTTP '+started.statusCode.toString()+').');
+  final startData=jsonDecode(await started.stream.bytesToString());
+  if(startData is! Map||startData['request_id'] is! String)throw StateError('پاسخ شروع ویدئو شناسه درخواست نداشت.');
+  final requestId=startData['request_id'] as String;
+  for(var attempt=0;attempt<96;attempt++){
+   await Future<void>.delayed(const Duration(seconds:5));
+   final poll=await KingAiOnlineProviderService.instance._client.get(
+    Uri.parse('https://api.x.ai/v1/videos/'+Uri.encodeComponent(requestId)),
+    headers:{'Authorization':'Bearer '+key,'Accept':'application/json'},
+   ).timeout(const Duration(seconds:30));
+   if(poll.statusCode<200||poll.statusCode>=300)throw StateError('بررسی وضعیت ویدئو ناموفق بود (HTTP '+poll.statusCode.toString()+').');
+   final data=jsonDecode(poll.body);
+   if(data is! Map)throw StateError('پاسخ وضعیت ویدئو نامعتبر است.');
+   final status=data['status'];
+   if(status=='failed')throw StateError('ساخت ویدئو توسط سرویس ناموفق اعلام شد.');
+   if(status=='done'){
+    final video=data['video'];
+    if(video is! Map||video['url'] is! String)throw StateError('ویدئوی تکمیل‌شده نشانی دانلود ندارد.');
+    return _downloadGenerated(video['url'] as String,'king-ai-grok-video.mp4','video/mp4');
+   }
+  }
+  throw TimeoutException('ساخت ویدئو پس از ۸ دقیقه هنوز تکمیل نشده است؛ شناسه درخواست: '+requestId);
+ }
+
+ Future<KingAiManagedFile> generateElevenLabsMusic({required String prompt,int musicLengthMs=180000,String modelId='music_v2_5',bool instrumental=false}) async {
+  final key=await _providerKey('elevenlabs');
+  if(prompt.trim().isEmpty||prompt.length>4100)throw const FormatException('توضیح موسیقی خالی یا بیش از ۴۱۰۰ نویسه است.');
+  if(musicLengthMs<3000||musicLengthMs>600000)throw RangeError.range(musicLengthMs,3000,600000,'musicLengthMs');
+  final uri=Uri.https('api.elevenlabs.io','/v1/music',{'output_format':'mp3_48000_192'});
+  final request=http.Request('POST',uri)
+   ..headers.addAll({'xi-api-key':key,'Content-Type':'application/json','Accept':'audio/mpeg'})
+   ..body=jsonEncode({'prompt':prompt,'model_id':modelId,'music_length_ms':musicLengthMs,'force_instrumental':instrumental});
+  final response=await KingAiOnlineProviderService.instance._client.send(request).timeout(const Duration(minutes:3));
+  if(response.statusCode<200||response.statusCode>=300)throw StateError('تولید موسیقی ناموفق بود (HTTP '+response.statusCode.toString()+').');
+  return KingAiFileVault.instance.saveGeneratedStream(fileName:'king-ai-elevenlabs-music.mp3',stream:response.stream,mimeType:'audio/mpeg');
+ }
+
+ Future<KingAiManagedFile> _downloadGenerated(String rawUrl,String fileName,String mimeType) async {
+  final uri=Uri.tryParse(rawUrl);
+  if(uri==null||uri.scheme!='https'||uri.host.isEmpty)throw StateError('نشانی خروجی امن HTTPS نیست.');
+  final request=http.Request('GET',uri);
+  final response=await KingAiOnlineProviderService.instance._client.send(request).timeout(const Duration(minutes:3));
+  if(response.statusCode<200||response.statusCode>=300)throw StateError('دانلود خروجی تولیدشده ناموفق بود (HTTP '+response.statusCode.toString()+').');
+  return KingAiFileVault.instance.saveGeneratedStream(fileName:fileName,stream:response.stream,mimeType:mimeType);
  }
 }

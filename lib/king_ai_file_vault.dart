@@ -171,6 +171,29 @@ class KingAiFileVault {
     downloadFallbackEnabled:true,
   ));
 
+
+  Future<KingAiManagedFile> saveGeneratedStream({
+    required String fileName,
+    required Stream<List<int>> stream,
+    required String mimeType,
+  }) async {
+    final root=await _root;
+    final name=p.basename(fileName).replaceAll(RegExp(r'[\u0000-\u001f]'),'_');
+    if(name.isEmpty||name=='.'||name=='..')throw const FormatException('Invalid output file name');
+    final file=File(p.join(root.path,DateTime.now().microsecondsSinceEpoch.toString()+'-'+name));
+    final sink=file.openWrite();
+    try {
+      await sink.addStream(stream);
+      await sink.flush();
+    } catch (_) {
+      await sink.close();
+      if(await file.exists())await file.delete();
+      rethrow;
+    }
+    await sink.close();
+    return _describe(file,name);
+  }
+
   Future<KingAiManagedFile> saveGeneratedBytes({required String fileName,required List<int> bytes,String? mimeType}) async {
     final root=await _root,name=p.basename(fileName).replaceAll(RegExp(r'[\u0000-\u001f]'),'_');
     if(name.isEmpty || name=='.' || name=='..') throw const FormatException('Invalid output file name');

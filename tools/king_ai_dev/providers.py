@@ -18,6 +18,7 @@ CATALOG=(
  Provider("moonshot","https","catalog_api_probe",("text","code","image","documents"),"Kimi API; model capabilities vary."),
  Provider("groq","https","catalog_api_probe",("text","code","audio"),"Groq API; model capabilities vary."),
  Provider("openrouter","https","catalog_api_probe",("text","code","image","audio"),"OpenRouter routes; capability depends on model."),
+ Provider("elevenlabs","https","catalog_api_probe",("music","speech","sound_effects"),"ElevenLabs audio and music API; account entitlement applies."),
 )
 def provider_status():
  return [dict(id=p.id,transport=p.transport,status=p.status,modalities=list(p.modalities),note=p.note) for p in CATALOG]

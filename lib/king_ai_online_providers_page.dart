@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'king_ai_online_providers.dart';
+import 'king_ai_file_vault.dart';
 class KingAiOnlineProvidersPage extends StatefulWidget {
  const KingAiOnlineProvidersPage({super.key});
  @override State<KingAiOnlineProvidersPage> createState()=>_KingAiOnlineProvidersPageState();
@@ -11,6 +12,7 @@ class _KingAiOnlineProvidersPageState extends State<KingAiOnlineProvidersPage>{
  final Map<String,String> _status={};
  final Map<String,List<String>> _models={};
  final Map<String,String> _selectedModel={},_replies={};
+ final Map<String,KingAiManagedFile> _mediaFiles={};
  @override void initState(){super.initState();for(final p in kingAiOnlineProviders){_controllers[p.id]=TextEditingController();_prompts[p.id]=TextEditingController();_loadKeyState(p.id);}}
  Future<void> _loadKeyState(String id) async {final exists=await KingAiOnlineProviderService.instance.hasKey(id);if(mounted)setState(()=>_hasKeys[id]=exists);}
  @override void dispose(){for(final c in _controllers.values){c.dispose();}for(final c in _prompts.values){c.dispose();}super.dispose();}
@@ -47,6 +49,30 @@ class _KingAiOnlineProvidersPageState extends State<KingAiOnlineProvidersPage>{
   finally{if(mounted)setState(()=>_busy[p.id]=false);}
  }
 
+
+ Future<void> _makeImage(KingAiOnlineProvider p) async {
+  setState(()=>_busy[p.id]=true);
+  try{final f=await KingAiOnlineProviderService.instance.generateXaiImage(prompt:_prompts[p.id]?.text??'');if(mounted)setState(()=>_mediaFiles[p.id]=f);}
+  catch(e){if(mounted)setState(()=>_status[p.id]=e.toString());}
+  finally{if(mounted)setState(()=>_busy[p.id]=false);}
+ }
+ Future<void> _makeVideo(KingAiOnlineProvider p) async {
+  setState(()=>_busy[p.id]=true);
+  try{final f=await KingAiOnlineProviderService.instance.generateXaiVideo(prompt:_prompts[p.id]?.text??'');if(mounted)setState(()=>_mediaFiles[p.id]=f);}
+  catch(e){if(mounted)setState(()=>_status[p.id]=e.toString());}
+  finally{if(mounted)setState(()=>_busy[p.id]=false);}
+ }
+ Future<void> _makeMusic(KingAiOnlineProvider p) async {
+  setState(()=>_busy[p.id]=true);
+  try{final f=await KingAiOnlineProviderService.instance.generateElevenLabsMusic(prompt:_prompts[p.id]?.text??'');if(mounted)setState(()=>_mediaFiles[p.id]=f);}
+  catch(e){if(mounted)setState(()=>_status[p.id]=e.toString());}
+  finally{if(mounted)setState(()=>_busy[p.id]=false);}
+ }
+ Future<void> _exportMedia(KingAiManagedFile file) async {
+  try{final r=await KingAiFileVault.instance.exportFile(file);if(mounted)setState(()=>_status['media']='فایل آماده تحویل است: '+r.status.name);}
+  catch(e){if(mounted)setState(()=>_status['media']='تحویل فایل انجام نشد: '+e.toString());}
+ }
+
  Future<void> _remove(KingAiOnlineProvider p) async {
   await KingAiOnlineProviderService.instance.deleteKey(p.id);
   if(mounted)setState((){_hasKeys[p.id]=false;_status.remove(p.id);_models.remove(p.id);_controllers[p.id]?.clear();});
@@ -78,6 +104,21 @@ class _KingAiOnlineProvidersPageState extends State<KingAiOnlineProvidersPage>{
      TextButton(onPressed:()=>_open(p.docsUrl),child:const Text('راهنمای رسمی API')),
      TextButton(onPressed:()=>_open(p.webUrl),child:const Text('نسخه وب بدون کلید API')),
     ]),
+
+    if(p.id=='xai'||p.id=='elevenlabs')...[
+     const SizedBox(height:8),
+     if(p.id=='xai')Wrap(spacing:6,children:[
+      FilledButton.tonal(onPressed:_busy[p.id]==true||_hasKeys[p.id]!=true?null:()=>_makeImage(p),child:const Text('ساخت تصویر با Grok')),
+      FilledButton.tonal(onPressed:_busy[p.id]==true||_hasKeys[p.id]!=true?null:()=>_makeVideo(p),child:const Text('ساخت کلیپ با Grok')),
+     ]),
+     if(p.id=='elevenlabs')FilledButton.tonal(onPressed:_busy[p.id]==true||_hasKeys[p.id]!=true?null:()=>_makeMusic(p),child:const Text('ساخت موسیقی با ElevenLabs')),
+     if(_mediaFiles[p.id]!=null)...[
+      const SizedBox(height:8),
+      Text('خروجی ذخیره‌شده: '+_mediaFiles[p.id]!.name,style:const TextStyle(fontWeight:FontWeight.bold)),
+      Text((_mediaFiles[p.id]!.sizeBytes/1048576).toStringAsFixed(2)+' MB'),
+      OutlinedButton.icon(onPressed:()=>_exportMedia(_mediaFiles[p.id]!),icon:const Icon(Icons.download),label:const Text('دریافت فایل تولیدشده')),
+     ],
+    ],
     if((_models[p.id]??const []).isNotEmpty)...[
      DropdownButtonFormField<String>(
       value:_selectedModel[p.id],isExpanded:true,

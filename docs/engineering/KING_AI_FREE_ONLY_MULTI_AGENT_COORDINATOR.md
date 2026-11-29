@@ -29,7 +29,8 @@ not an Android service.
 - No-key web routes open official web products; sign-in may be required.
 ## Not implemented yet
 - Automatic model routing and cross-provider conversation failover.
-- Image/video/music/animation generation endpoints.
+- Additional image/video/music/animation providers beyond the currently
+  connected Grok image/video and ElevenLabs music adapters.
 - Provider-specific file upload, parsing, async job polling and output download.
 - Reliable per-account billing/quota introspection for every provider.
 ## Modality and file safety
