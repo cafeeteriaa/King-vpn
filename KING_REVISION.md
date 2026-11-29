@@ -1,7 +1,7 @@
 # KING VPN Revision Ledger
 
-Current revision: 69
-Next revision: 70
+Current revision: 70
+Next revision: 71
 Repository: cafeeteriaa/King-vpn
 Revision branch: feat/king-ai-multistage-engineering-20261127
 Parent revision branch: fix/personal-prep-cancellation-20261127
@@ -212,3 +212,13 @@ Increment the revision number by exactly one for each substantial edit set. Reco
 - Three source review passes: (1) endpoint and purpose allowlist review; (2) model-download, owner-auth, research and GitHub request-path integration review; (3) regression-test and source-guard placement review.
 - Exact-head Flutter tests, Python source guards, Dart analysis, Android ARM64 build, and physical-device validation are pending. No test or build success is claimed.
 - Free-only scope: the AI inference engine remains on-device; the allowlist does not promise third-party platform quotas (e.g. GitHub Actions) can never change. KING AI must not invoke a paid AI inference endpoint.
+
+
+### 70 — Smart Pilot typed network evidence and CI compile correction
+- Exact-head CI for the free-only policy revision exposed an existing Dart compile issue in `_pilotDetectNetworkMode`: `PilotNetworkProbe.refresh()` was inferred as dynamic, making exhaustive switches on `evidence.mode` fail under the current Dart toolchain.
+- Added an explicit `NetworkEvidence` type at the probe boundary, preserving the existing timeout fallback, classification logic and user-selected mode behavior.
+- Added a Python source guard to prevent the probe result from silently reverting to dynamic typing.
+- The previous CI run reported 193 passing tests and four failures caused by this compile issue; the later exact-head run is queued and must be inspected before marking this correction tested.
+- No VPN modes, scan inventories, routes, or Smart Pilot behavior were removed or narrowed.
+- Three source review passes: (1) type-contract and switch exhaustiveness; (2) timeout/fallback and user-pinned mode preservation; (3) source-guard placement and exact-head CI sequencing.
+- Dart tests, analysis, ARM64 build, and device verification remain pending for the final commit.
