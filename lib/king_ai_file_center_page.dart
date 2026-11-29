@@ -22,10 +22,12 @@ class _KingAiFileCenterPageState extends State<KingAiFileCenterPage> {
       final added=await KingAiFileVault.instance.pickAndImport();
       await refresh();
       final failures=KingAiFileVault.instance.lastImportFailures;
-      if(mounted)setState(()=>status=added.isEmpty && failures.isEmpty
+      final listingFailures=KingAiFileVault.instance.lastListingFailures;
+      if(mounted)setState(()=>status=added.isEmpty && failures.isEmpty && listingFailures.isEmpty
         ? 'انتخاب لغو شد.'
-        : '${added.length} فایل دریافت شد؛ ${failures.length} فایل خطا داشت. '
-          + (failures.isEmpty ? '' : failures.take(5).join(' | ')));
+        : '${added.length} فایل دریافت شد؛ ${failures.length} خطای دریافت و '
+          + '${listingFailures.length} خطای فهرست‌خوانی. '
+          + (failures+listingFailures).take(5).join(' | '));
     } catch(e){if(mounted)setState(()=>status='دریافت فایل کامل نشد: '+e.toString());}
     finally{if(mounted)setState(()=>busy=false);}
   }
