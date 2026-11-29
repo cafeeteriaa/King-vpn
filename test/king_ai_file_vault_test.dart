@@ -45,6 +45,26 @@ void main(){
     expect(KingAiMediaFormatRegistry.categoryForName('mystery.unknownformat'),isNull);
     expect(KingAiFileVault.classify('mystery.unknownformat','application/octet-stream'),KingAiFileKind.binary);
   });
+  test('recognizes archive, programming, document and specialist file families', () {
+    expect(KingAiMediaFormatRegistry.categoryForName('backup.7z'), 'archive');
+    expect(KingAiMediaFormatRegistry.categoryForName('source.tar.zst'), 'archive');
+    expect(KingAiMediaFormatRegistry.categoryForName('package.apk'), 'archive');
+    expect(KingAiMediaFormatRegistry.categoryForName('project.tsx'), 'code');
+    expect(KingAiMediaFormatRegistry.categoryForName('engine.rs'), 'code');
+    expect(KingAiMediaFormatRegistry.categoryForName('notebook.ipynb'), 'code');
+    expect(KingAiMediaFormatRegistry.categoryForName('report.docx'), 'document');
+    expect(KingAiMediaFormatRegistry.categoryForName('book.epub'), 'document');
+    expect(KingAiMediaFormatRegistry.categoryForName('drawing.step'), 'engineering');
+    expect(KingAiMediaFormatRegistry.categoryForName('dataset.parquet'), 'data');
+    expect(KingAiMediaFormatRegistry.categoryForName('typeface.woff2'), 'font');
+    expect(KingAiMediaFormatRegistry.categoryForName('program.exe'), 'executable');
+  });
+  test('vault maps archive, document, source and text categories', () {
+    expect(KingAiFileVault.classify('backup.7z','application/octet-stream'),KingAiFileKind.archive);
+    expect(KingAiFileVault.classify('report.docx','application/octet-stream'),KingAiFileKind.document);
+    expect(KingAiFileVault.classify('engine.rs','application/octet-stream'),KingAiFileKind.code);
+    expect(KingAiFileVault.classify('notes.jsonl','application/octet-stream'),KingAiFileKind.text);
+  });
   test('registry exposes a broad deterministic extension inventory', () {
     expect(KingAiMediaFormatRegistry.allExtensions.length,greaterThan(200));
   });
