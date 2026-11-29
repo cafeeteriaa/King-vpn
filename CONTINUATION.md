@@ -127,3 +127,13 @@
 - Three source review passes are recorded in KING_REVISION.md. Exact-head CI, Flutter tests, Dart analysis, Android build and device validation are still pending until the PR workflow completes.
 - First exact-head workflow 45973769538 stopped in the inherited PersonalFolderStore source guard before Flutter setup. The codec call was made explicit without behavior change; rerun is pending.
 - Limitation: the local model still reads only existing files in lib/, test/ and tools/. It cannot create new files or change Android Native, Gradle, dependencies, CI, signing or security policy through this automated owner path.
+
+
+## Revision 69 — Android KING AI free-only network policy
+- Added `lib/king_ai_free_policy.dart` with purpose-specific HTTPS allowlists and default-deny behavior.
+- Integrated enforcement before pinned model download, public search, official research page retrieval, GitHub repository API operations, and GitHub owner identity verification.
+- Added `test/king_ai_free_policy_test.dart` for the pinned model URL, owner repository scope, public search, official research domains, known paid AI provider hosts and unsafe URI forms.
+- Added a Python source guard that checks all three GitHub request wrappers and the owner-auth identity request use the policy.
+- Existing Qwen2.5-Coder 1.5B GGUF model and local inference engine are retained. This revision does not switch models or claim device performance.
+- Three source review passes completed at source level. Flutter tests, Python guards, Dart analysis, ARM64 build and real-device validation are pending exact-head CI/device execution.
+- No paid AI API provider was added. Third-party free-tier quotas and GitHub Actions billing remain governed by their providers; no claim is made that external platform usage is unlimited or always free.
