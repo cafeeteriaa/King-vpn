@@ -205,6 +205,12 @@ fn trailing_number(path: &str) -> Option<u64> {
     let digits: String = stem.chars().rev().take_while(|c| c.is_ascii_digit()).collect::<String>().chars().rev().collect();
     if digits.is_empty() { None } else { digits.parse().ok() }
 }
+fn is_numbered_xml_part(path: &str, prefix: &str) -> bool {
+    path.strip_prefix(prefix)
+        .and_then(|value| value.strip_suffix(".xml"))
+        .map(|digits| !digits.is_empty() && digits.chars().all(|c| c.is_ascii_digit()))
+        .unwrap_or(false)
+}
 fn compare_numbered(a: &str, b: &str) -> std::cmp::Ordering {
     match (trailing_number(a), trailing_number(b)) {
         (Some(x), Some(y)) if x != y => x.cmp(&y),
@@ -309,7 +315,7 @@ fn select_text_parts(format: &str, names: &[String]) -> Vec<String> {
     match format {
         "DOCX" => {
             let preferred = ["word/document.xml", "word/footnotes.xml", "word/endnotes.xml", "word/comments.xml"];
-            let mut out: Vec<String> = preferred.iter().filter(|p| sorted.iter().any(|n| n == **p)).map(|p| p.to_string()).collect();
+            let mut out: Vec<String> = preferred.iter().filter(|p| sorted.iter().any(|n| n.as_str() == **p)).map(|p| p.to_string()).collect();
             out.extend(sorted.iter().filter(|p| {
                 let remainder = p.strip_prefix("word/header")
                     .or_else(|| p.strip_prefix("word/footer"));
@@ -327,12 +333,18 @@ fn select_text_parts(format: &str, names: &[String]) -> Vec<String> {
             if sorted.iter().any(|p| p == "xl/sharedStrings.xml") { out.push("xl/sharedStrings.xml".into()); }
             if sorted.iter().any(|p| p == "xl/workbook.xml") { out.push("xl/workbook.xml".into()); }
             out.extend(sheets);
-            out.extend(sorted.iter().filter(|p| p.starts_with("xl/comments") && p.ends_with(".xml")).cloned());
+            out.extend(sorted.iter().filter(|p| {
+                p.strip_prefix("xl/comments")
+                    .and_then(|value| value.strip_suffix(".xml"))
+                    .map(|name| !name.contains('/'))
+                    .unwrap_or(false)
+            }).cloned());
             out
         }
         "PPTX" => {
             let mut slides: Vec<String> = sorted.iter().filter(|p| {
-                (p.starts_with("ppt/slides/slide") || p.starts_with("ppt/notesSlides/notesSlide")) && p.ends_with(".xml")
+                is_numbered_xml_part(p, "ppt/slides/slide")
+                    || is_numbered_xml_part(p, "ppt/notesSlides/notesSlide")
             }).cloned().collect();
             slides.sort_by(|a, b| compare_numbered(a, b));
             slides
