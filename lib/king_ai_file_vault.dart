@@ -302,7 +302,7 @@ class KingAiFileVault {
     await destinationParent.create(recursive: true);
     final safeName = p.basename(
       outputName ?? 'extracted-' + DateTime.now().microsecondsSinceEpoch.toString(),
-    ).replaceAll(RegExp(r'[\\u0000-\\u001f]'), '_');
+    ).replaceAll(RegExp(r'[\u0000-\u001f]'), '_');
     if (safeName.isEmpty || safeName == '.' || safeName == '..') {
       throw const FormatException('Invalid extraction directory name');
     }
