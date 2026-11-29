@@ -56,6 +56,7 @@ class KingAiFileDelivery {
           ..headers['Accept'] = 'application/octet-stream, application/zip, image/*, video/*, text/*, */*'
           ..headers['User-Agent'] = 'KING-AI-Public-Artifact/1.0'
           ..headers['Accept-Encoding'] = 'identity';
+        await _ensurePublicHost(uri);
         response = await client.send(request).timeout(
           const Duration(seconds: 45),
         );
@@ -149,6 +150,23 @@ class KingAiFileDelivery {
       return target;
     } finally {
       client.close();
+    }
+  }
+
+  static Future<void> _ensurePublicHost(Uri uri) async {
+    final literal = InternetAddress.tryParse(uri.host);
+    if (literal != null) {
+      if (!isAllowedKingAiPublicAddress(literal)) {
+        throw ArgumentError('Private or reserved download address blocked');
+      }
+      return;
+    }
+    final addresses = await InternetAddress.lookup(uri.host).timeout(
+      const Duration(seconds: 12),
+    );
+    if (addresses.isEmpty ||
+        addresses.any((address) => !isAllowedKingAiPublicAddress(address))) {
+      throw ArgumentError('DNS resolved to a private or reserved address');
     }
   }
 
