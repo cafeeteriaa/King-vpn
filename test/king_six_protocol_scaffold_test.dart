@@ -19,6 +19,20 @@ void main() {
     expect(KingSixProtocolCatalog.find('xray')?.readiness, KingSixProtocolReadiness.integrated);
     expect(KingSixProtocolCatalog.snapshot()['protocolCount'], 6);
   });
+  test('five new protocols consolidate onto two shared native runtimes', () {
+    expect(KingSixProtocolCatalog.find('hysteria2')?.runtimeFamily,
+      KingNativeRuntimeFamily.singBoxLibbox);
+    expect(KingSixProtocolCatalog.find('singbox')?.runtimeFamily,
+      KingNativeRuntimeFamily.singBoxLibbox);
+    expect(KingSixProtocolCatalog.find('shadowsocks')?.runtimeFamily,
+      KingNativeRuntimeFamily.singBoxLibbox);
+    expect(KingSixProtocolCatalog.find('wireguard')?.runtimeFamily,
+      KingNativeRuntimeFamily.amneziaWgGo);
+    expect(KingSixProtocolCatalog.find('amneziawg')?.runtimeFamily,
+      KingNativeRuntimeFamily.amneziaWgGo);
+    expect(KingSixProtocolCatalog.all.where((s) =>
+      s.readiness == KingSixProtocolReadiness.scaffoldOnly), hasLength(5));
+  });
   test('Hysteria 2 and Shadowsocks accept only their own share URI schemes', () {
     expect(KingSixProtocolConfigValidator.validate(KingSixProtocol.hysteria2, 'hy2://secret@example.org:443'), isTrue);
     expect(KingSixProtocolConfigValidator.validate(KingSixProtocol.hysteria2, 'ss://secret@example.org:443'), isFalse);
@@ -69,6 +83,15 @@ void main() {
     await adapter.disconnect();
     expect(adapter.state, KingProtocolRuntimeState.stopped);
     expect(driver.stops, 1);
+  });
+  test('a verified adapter cannot start a second native session', () async {
+    final driver = _FakeDriver();
+    final adapter = KingSixProtocolRuntimeAdapter(protocol: KingSixProtocol.shadowsocks,
+      configuration: 'ss://secret@example.org:8388', driver: driver);
+    expect((await adapter.connect()).trafficVerified, isTrue);
+    final second = await adapter.connect();
+    expect(second.detail, 'already_connected');
+    expect(driver.starts, 1);
   });
   test('diagnostics never expose credentials or private keys', () {
     final adapter = KingSixProtocolRuntimeAdapter(protocol: KingSixProtocol.hysteria2,
