@@ -54,13 +54,14 @@ class KingAiFileDelivery {
         final request = http.Request('GET', uri)
           ..followRedirects = false
           ..headers['Accept'] = 'application/octet-stream, application/zip, image/*, video/*, text/*, */*'
-          ..headers['User-Agent'] = 'KING-AI-Public-Artifact/1.0';
+          ..headers['User-Agent'] = 'KING-AI-Public-Artifact/1.0'
+          ..headers['Accept-Encoding'] = 'identity';
         response = await client.send(request).timeout(
           const Duration(seconds: 45),
         );
         if (response.statusCode >= 300 && response.statusCode < 400) {
           final location = response.headers['location'];
-          await response.stream.drain<void>();
+          await response.stream.listen((_) {}).cancel();
           if (location == null || redirect == _maxRedirects) {
             throw HttpException('Too many or invalid artifact redirects');
           }
