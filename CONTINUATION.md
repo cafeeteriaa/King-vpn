@@ -151,3 +151,25 @@
 - Removed the accumulated incomplete regex literals and duplicated/displaced method fragments that caused CI compilation failures.
 - Existing dynamic-source regression tests are retained; exact-head CI is pending.
 - The module still uses the existing bounded two-minute cycle, four workers, tree-response/file-size safety guards, persisted page/query state, and downstream real-core verification. No feed-count ceiling or protocol family was removed.
+
+
+## Revision 72 — Polyglot engineering and automatic language selection (architecture requirement)
+- KING AI must be language-agnostic at the product level: it must inspect the repository, identify each component's runtime/platform/performance/security constraints, and select the best-fit language and toolchain per component rather than forcing the whole project into Dart or Rust.
+- Required engineering coverage for this Android-first repository:
+  - Dart: Flutter UI, application state, orchestration, cross-platform business logic and tests.
+  - Kotlin: Android platform integration, services, lifecycle, permissions, foreground/background behavior and modern Android APIs.
+  - Java: existing Android Java components, compatibility layers and plugin/SDK integration where Java is required.
+  - Rust: memory-safe high-performance networking, protocol/runtime components and native libraries where measured benefit justifies JNI/NDK integration.
+  - C/C++: existing native engines, NDK/JNI boundaries, performance-critical or upstream-native components where compatibility or measured performance requires it.
+  - Gradle/Groovy/Kotlin DSL, CMake and Android build configuration: dependency graph, variants, ABI packaging, native compilation and reproducible builds.
+  - Python and shell: deterministic repository tooling, generators, test harnesses, diagnostics and CI automation; never use them as a substitute for production Android runtime code when they are not deployable there.
+  - YAML and structured formats: GitHub Actions, build/test matrices and validated configuration/schema assets.
+  - JavaScript/TypeScript or other languages may be added when a real project component requires them; do not add a language merely to increase the language count.
+- Language selection must be recorded per change with: target component, chosen language, alternatives considered, compatibility/ABI boundary, expected resource/performance/security benefit, maintenance cost and exact validation commands.
+- KING AI must be able to create and modify files across the full repository, including lib/, test/, tools/, android/, android_src/, JNI/NDK/native source trees, Rust crates, Gradle/CMake configuration, dependency manifests, and .github/workflows. Existing path restrictions to lib/, test/ and tools/ are an interim implementation limitation and must be removed through a secure, owner-authorized engineering pipeline.
+- Add a toolchain/capability registry that detects available SDKs, compilers, formatters, analyzers and test runners. If a toolchain is unavailable locally, dispatch only to an approved reproducible CI/build environment; report unavailable checks explicitly and never mark them passed.
+- The agent must preserve existing capabilities and public interfaces unless a tested migration is necessary. Cross-language changes require explicit API/ABI contracts, versioning, error propagation, cancellation/lifecycle handling, memory ownership rules and security review.
+- Validation is language- and layer-specific: format/lint, static analysis, unit/integration tests, native ABI/packaging checks, Android build for required ABIs, dependency/license/security review, regression tests and device/network evidence where applicable. A successful Dart test suite alone does not validate Kotlin, Java, Rust or C/C++ changes.
+- Prefer the smallest number of languages that gives the best measured outcome; do not rewrite working modules solely for stylistic consistency. Rust is not mandatory when Kotlin/Java/Dart or a maintained upstream engine is the safer and more compatible choice.
+- Autonomic bug repair may create commits and draft PRs on the development branch after validation. It must not bypass owner authorization for code-change commands, merge into the protected integration/main branch, publish releases or distribute app updates. Distribution remains gated by the owner's explicit release command.
+- This is an architecture requirement, not evidence that every language/toolchain is already implemented or tested. Current CI failures and missing device validation remain open until exact-head runs and real-device tests prove otherwise.
