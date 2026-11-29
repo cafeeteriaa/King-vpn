@@ -21,6 +21,10 @@ not an Android daemon.
 - The Python coordinator allowlist is limited to the on-device runtime and
   explicit free-only route IDs. Model authorization additionally requires an
   exact model ID, an explicit free marker and a declared price of exactly zero.
+- OpenRouter's official free-model documentation states that the free variants
+  have $0 input/output pricing and the no-credit free route is limited to 20
+  requests per minute and 50 requests per day. The higher daily cap requires
+  purchased credits and must never be enabled or used by KING AI.
 - The Android hosted-inference gate uses an exact model-ID registry. It is
   intentionally empty until official current quota/pricing terms are verified.
   Therefore hosted generation and cloud file uploads remain blocked by default.
