@@ -153,7 +153,7 @@ void main() {
     final privateKey = base64Encode(List<int>.generate(32, (i) => i));
     final publicKey = base64Encode(List<int>.filled(32, 9));
     final psk = base64Encode(List<int>.filled(32, 3));
-    final profile = '[Interface]\\nPrivateKey = $privateKey\\nAddress = 10.8.0.2/32, fd00::2/128\\nDNS = 1.1.1.1, example.org\\nMTU = 1380\\n[Peer]\\nPublicKey = $publicKey\\nPresharedKey = $psk\\nAllowedIPs = 0.0.0.0/0, ::/0\\nEndpoint = [2001:db8::1]:51820\\nPersistentKeepalive = 25\\n';
+    final profile = '[Interface]\nPrivateKey = $privateKey\nAddress = 10.8.0.2/32, fd00::2/128\nDNS = 1.1.1.1, example.org\nMTU = 1380\n[Peer]\nPublicKey = $publicKey\nPresharedKey = $psk\nAllowedIPs = 0.0.0.0/0, ::/0\nEndpoint = [2001:db8::1]:51820\nPersistentKeepalive = 25\n';
     final normalized = KingSixProtocolConfigNormalizer.normalize(KingSixProtocol.wireGuard, profile);
     expect(normalized?.kind, 'amneziawg_go_profile_bundle');
     final bundle = jsonDecode(normalized!.payload) as Map<String, dynamic>;
@@ -172,7 +172,7 @@ void main() {
   test('AmneziaWG extension values survive native IPC normalization', () {
     final privateKey = base64Encode(List<int>.filled(32, 7));
     final publicKey = base64Encode(List<int>.filled(32, 9));
-    final profile = '[Interface]\\nPrivateKey = $privateKey\\nAddress = 10.0.0.2/32\\nJc = 4\\nJmin = 40\\nJmax = 70\\nS1 = 20\\nH1 = 123456\\n[Peer]\\nPublicKey = $publicKey\\nAllowedIPs = 0.0.0.0/0\\nEndpoint = vpn.example.org:51820\\n';
+    final profile = '[Interface]\nPrivateKey = $privateKey\nAddress = 10.0.0.2/32\nJc = 4\nJmin = 40\nJmax = 70\nS1 = 20\nH1 = 123456\n[Peer]\nPublicKey = $publicKey\nAllowedIPs = 0.0.0.0/0\nEndpoint = vpn.example.org:51820\n';
     final normalized = KingSixProtocolConfigNormalizer.normalize(KingSixProtocol.amneziaWg, profile);
     final bundle = jsonDecode(normalized!.payload) as Map<String, dynamic>;
     expect(bundle['protocol'], 'amneziawg');
@@ -186,18 +186,18 @@ void main() {
   test('unsupported shell hooks and malformed AmneziaWG ranges are rejected', () {
     final privateKey = base64Encode(List<int>.filled(32, 7));
     final publicKey = base64Encode(List<int>.filled(32, 9));
-    final base = '[Interface]\\nPrivateKey = $privateKey\\nAddress = 10.0.0.2/32\\n[Peer]\\nPublicKey = $publicKey\\nAllowedIPs = 0.0.0.0/0\\nEndpoint = vpn.example.org:51820\\n';
+    final base = '[Interface]\nPrivateKey = $privateKey\nAddress = 10.0.0.2/32\n[Peer]\nPublicKey = $publicKey\nAllowedIPs = 0.0.0.0/0\nEndpoint = vpn.example.org:51820\n';
     expect(KingSixProtocolConfigNormalizer.normalize(KingSixProtocol.wireGuard,
-      base.replaceFirst('Address = 10.0.0.2/32', 'Address = 10.0.0.2/32\\nPostUp = arbitrary-command')), isNull);
+      base.replaceFirst('Address = 10.0.0.2/32', 'Address = 10.0.0.2/32\nPostUp = arbitrary-command')), isNull);
     expect(KingSixProtocolConfigNormalizer.normalize(KingSixProtocol.amneziaWg,
-      base.replaceFirst('Address = 10.0.0.2/32', 'Address = 10.0.0.2/32\\nJc = 999')), isNull);
+      base.replaceFirst('Address = 10.0.0.2/32', 'Address = 10.0.0.2/32\nJc = 999')), isNull);
     expect(KingSixProtocolConfigNormalizer.normalize(KingSixProtocol.amneziaWg,
-      base.replaceFirst('Address = 10.0.0.2/32', 'Address = 10.0.0.2/32\\nJc = 4\\nJmin = 80\\nJmax = 20')), isNull);
+      base.replaceFirst('Address = 10.0.0.2/32', 'Address = 10.0.0.2/32\nJc = 4\nJmin = 80\nJmax = 20')), isNull);
   });
   test('native driver receives the structured WireGuard bridge bundle', () async {
     final privateKey = base64Encode(List<int>.filled(32, 7));
     final publicKey = base64Encode(List<int>.filled(32, 9));
-    final profile = '[Interface]\\nPrivateKey = $privateKey\\nAddress = 10.0.0.2/32\\n[Peer]\\nPublicKey = $publicKey\\nAllowedIPs = 0.0.0.0/0\\nEndpoint = vpn.example.org:51820\\n';
+    final profile = '[Interface]\nPrivateKey = $privateKey\nAddress = 10.0.0.2/32\n[Peer]\nPublicKey = $publicKey\nAllowedIPs = 0.0.0.0/0\nEndpoint = vpn.example.org:51820\n';
     final driver = _FakeDriver();
     final adapter = KingSixProtocolRuntimeAdapter(protocol: KingSixProtocol.wireGuard,
       configuration: profile, driver: driver);
