@@ -441,29 +441,7 @@ class KingSixProtocolConfigValidator {
     } catch (_) { return false; }
   }
 
-  static bool _wireGuard(String value, {required bool amnezia}) {
-    final sections = RegExp(r'^\[(Interface|Peer)\]\s*$', multiLine: true).allMatches(value).length >= 2;
-    final privateKey = RegExp(r'^PrivateKey\s*=\s*(\S+)', multiLine: true).firstMatch(value)?.group(1);
-    final publicKey = RegExp(r'^PublicKey\s*=\s*(\S+)', multiLine: true).firstMatch(value)?.group(1);
-    final endpoint = RegExp(r'^Endpoint\s*=\s*(\[[^]]+\]|[^\s:]+):(\d+)\s*$', multiLine: true).firstMatch(value);
-    final allowed = RegExp(r'^AllowedIPs\s*=\s*(.+)$', multiLine: true).firstMatch(value)?.group(1);
-    if (!sections || !_validKey(privateKey) || !_validKey(publicKey) || endpoint == null || allowed == null) return false;
-    final port = int.tryParse(endpoint.group(2)!);
-    if (port == null || port < 1 || port > 65535) return false;
-    for (final item in allowed.split(',')) {
-      final pair = item.trim().split('/');
-      if (pair.length != 2) return false;
-      final address = InternetAddress.tryParse(pair[0].trim());
-      final prefix = int.tryParse(pair[1].trim());
-      if (address == null || prefix == null ||
-          (address.type == InternetAddressType.IPv4 ? prefix < 0 || prefix > 32 : prefix < 0 || prefix > 128)) return false;
-    }
-    if (amnezia && !RegExp(r'^(Jc|Jmin|Jmax|S[1-4]|H[1-4])\s*=\s*\d+', multiLine: true).hasMatch(value)) return false;
-    return true;
-  }
+  static bool _wireGuard(String value, {required bool amnezia}) =>
+      KingWireGuardProfile.parse(value, amnezia: amnezia) != null;
 
-  static bool _validKey(String? value) {
-    if (value == null) return false;
-    try { return base64.decode(base64.normalize(value)).length == 32; } catch (_) { return false; }
-  }
 }
