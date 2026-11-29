@@ -13,6 +13,7 @@ import 'king_ai_ci_policy.dart';
 import 'king_ai_owner_auth.dart';
 import 'king_command_safety.dart';
 import 'king_ai_change_pipeline.dart';
+import 'king_ai_free_policy.dart';
 
 /// On-device coding model and a guarded GitHub pull-request writer.
 ///
@@ -216,6 +217,8 @@ Preserve all existing useful behavior and both VPN/Proxy modes. Never invent sou
 
 
   Future<ModelManager> _modelManager() async {
+    requireKingAiFreeRequest(
+      Uri.parse(modelUrl), KingAiFreeNetworkPurpose.modelArtifact);
     if (_models != null) return _models!;
     _models = await LocalInferenceFlutter.createModelManager(
       catalog: ModelCatalog.single(
@@ -786,7 +789,8 @@ was tested unless supplied evidence proves it. Keep the answer concise and usefu
       throw StateError('ابتدا توکن GitHub را در تنظیمات هوش مصنوعی ذخیره کن');
     }
     final uri = Uri.parse('https://api.github.com$path');
-    if (uri.host != 'api.github.com' || uri.scheme != 'https' ||
+    requireKingAiFreeRequest(uri, KingAiFreeNetworkPurpose.repositoryApi);
+    if (uri.host != 'api.github.com' ||
         uri.userInfo.isNotEmpty || uri.fragment.isNotEmpty) {
       throw ArgumentError('Unsafe GitHub API path');
     }
@@ -820,7 +824,8 @@ was tested unless supplied evidence proves it. Keep the answer concise and usefu
       throw StateError('ابتدا توکن GitHub را در تنظیمات هوش مصنوعی ذخیره کن');
     }
     final uri = Uri.parse('https://api.github.com$path');
-    if (uri.host != 'api.github.com' || uri.scheme != 'https' ||
+    requireKingAiFreeRequest(uri, KingAiFreeNetworkPurpose.repositoryApi);
+    if (uri.host != 'api.github.com' ||
         uri.userInfo.isNotEmpty || uri.fragment.isNotEmpty) {
       throw ArgumentError('Unsafe GitHub API path');
     }
@@ -876,7 +881,8 @@ was tested unless supplied evidence proves it. Keep the answer concise and usefu
       throw StateError('ابتدا توکن GitHub را در تنظیمات هوش مصنوعی ذخیره کن');
     }
     final uri = Uri.parse('https://api.github.com$path');
-    if (uri.host != 'api.github.com' || uri.scheme != 'https' ||
+    requireKingAiFreeRequest(uri, KingAiFreeNetworkPurpose.repositoryApi);
+    if (uri.host != 'api.github.com' ||
         uri.userInfo.isNotEmpty || uri.fragment.isNotEmpty) {
       throw ArgumentError('Unsafe GitHub API path');
     }
@@ -1531,6 +1537,8 @@ was tested unless supplied evidence proves it. Keep the answer concise and usefu
       'q': q,
       'num': (boundedResults * 3).toString(),
     });
+    requireKingAiFreeRequest(
+      searchUri, KingAiFreeNetworkPurpose.publicSearch);
     final response = await http.get(searchUri, headers: const {
       'User-Agent': 'KingVPN-LocalAI/1.0',
       'Accept': 'text/html',
@@ -1548,7 +1556,8 @@ was tested unless supplied evidence proves it. Keep the answer concise and usefu
         raw = wrapped.queryParameters['q'] ?? '';
       }
       final uri = Uri.tryParse(raw);
-      if (uri == null || !isTrustedKingAiResearchUri(uri)) continue;
+      if (uri == null || !isAllowedKingAiFreeRequest(
+          uri, KingAiFreeNetworkPurpose.officialResearch)) continue;
       final title = _plainText(match.group(2) ?? '');
       if (title.length < 4 || found.containsKey(uri)) continue;
       found[uri] = title;
@@ -1560,6 +1569,8 @@ was tested unless supplied evidence proves it. Keep the answer concise and usefu
         final client = http.Client();
         String pageBody;
         try {
+          requireKingAiFreeRequest(
+            entry.key, KingAiFreeNetworkPurpose.officialResearch);
           final request = http.Request('GET', entry.key)
             ..followRedirects = false
             ..headers.addAll(const {
