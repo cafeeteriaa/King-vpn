@@ -20,8 +20,8 @@ void main() {
           'v' * (KingAiContextBudget.maxConversationPromptChars + 1);
 
       expect(
-        KingAiContextBudget.boundCodingPrompt(coding).length,
-        KingAiContextBudget.maxCodingPromptChars,
+        () => KingAiContextBudget.boundCodingPrompt(coding),
+        throwsArgumentError,
       );
       expect(
         KingAiContextBudget.boundConversationPrompt(conversation).length,
