@@ -3,12 +3,12 @@
 class KingProtocolAdapterId {
   static const xray='xray', hysteria2='hysteria2', singBox='singbox', nthLink='nthlink';
   static const shroudly='shroudly', byeDpi='byedpi', powerTunnel='powertunnel';
-  static const amneziaWg='amneziawg', openVpn='openvpn', shadowsocks='shadowsocks';
+  static const amneziaWg='amneziawg', shadowsocks='shadowsocks';
   static const openConnect='openconnect', wireGuard='wireguard';
   static const localTransportIds=<String>{shroudly,byeDpi,powerTunnel};
 }
 enum KingProtocolAdapterKind { fullTunnelCore, localProxyTransport, providerManaged }
-enum KingAdapterReadiness { integrated, integrationPathVerified, adapterRequired, legacyImportOnly }
+enum KingAdapterReadiness { integrated, integrationPathVerified, adapterRequired }
 class KingProtocolAdapterDescriptor {
   const KingProtocolAdapterDescriptor({required this.id,required this.name,required this.kind,required this.readiness,required this.priority,required this.summary,this.selectable=false});
   final String id,name,summary;
@@ -28,7 +28,6 @@ class KingProtocolAdapterCatalog {
     KingProtocolAdapterDescriptor(id:KingProtocolAdapterId.hysteria2,name:'Hysteria 2',kind:KingProtocolAdapterKind.fullTunnelCore,readiness:KingAdapterReadiness.adapterRequired,priority:40,summary:'Requires a compatible QUIC core adapter.'),
     KingProtocolAdapterDescriptor(id:KingProtocolAdapterId.shadowsocks,name:'Shadowsocks',kind:KingProtocolAdapterKind.fullTunnelCore,readiness:KingAdapterReadiness.adapterRequired,priority:50,summary:'Protocol adapter pending runtime integration.'),
     KingProtocolAdapterDescriptor(id:KingProtocolAdapterId.openConnect,name:'OpenConnect',kind:KingProtocolAdapterKind.fullTunnelCore,readiness:KingAdapterReadiness.adapterRequired,priority:60,summary:'Requires a maintained Android VPN adapter.'),
-    KingProtocolAdapterDescriptor(id:KingProtocolAdapterId.openVpn,name:'OpenVPN',kind:KingProtocolAdapterKind.fullTunnelCore,readiness:KingAdapterReadiness.legacyImportOnly,priority:70,summary:'Legacy profile import only; not an active selectable core.',selectable:false),
     KingProtocolAdapterDescriptor(id:KingProtocolAdapterId.nthLink,name:'nthLink',kind:KingProtocolAdapterKind.providerManaged,readiness:KingAdapterReadiness.adapterRequired,priority:80,summary:'Provider-managed service; requires external service infrastructure.'),
     KingProtocolAdapterDescriptor(id:KingProtocolAdapterId.shroudly,name:'Shroudly',kind:KingProtocolAdapterKind.localProxyTransport,readiness:KingAdapterReadiness.adapterRequired,priority:90,summary:'Local transport helper; never owns the device VPN.'),
     KingProtocolAdapterDescriptor(id:KingProtocolAdapterId.byeDpi,name:'ByeDPI',kind:KingProtocolAdapterKind.localProxyTransport,readiness:KingAdapterReadiness.adapterRequired,priority:91,summary:'Local DPI transport helper.'),
