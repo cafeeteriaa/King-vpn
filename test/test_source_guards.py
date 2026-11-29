@@ -2218,18 +2218,26 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         sni = source[sni_start:alpn_start]
         alpn = source[alpn_start:port_start]
         for body in (sni, alpn):
+            self.assertIn('SecureSocket.secure(', body)
+            self.assertIn('host: sni', body)
             self.assertIn('.timeout(const Duration(seconds: 4))', body)
             self.assertIn('finally', body)
             self.assertIn('secure?.destroy()', body)
             self.assertIn('raw?.destroy()', body)
-        tls_start = source.index('final tlsHits = <String>[];')
-        tls_end = source.index("await goldAddScans(", tls_start)
-        tls = source[tls_start:tls_end]
-        ip_loop = tls.index('for (final ip in ips) {')
-        stop_check = tls.index('if (cancelled()) break;', ip_loop)
-        probe = tls.index('final sel = await _autoAlpnOk', ip_loop)
-        self.assertLess(ip_loop, stop_check)
-        self.assertLess(stop_check, probe)
+            self.assertNotIn('onBadCertificate', body)
+
+        start = source.index('Future<void> autoScanRun(')
+        end = source.index('Future<void> autoScanSheet(', start)
+        scan = source[start:end]
+        alpn_phase = scan[scan.index("const alpns = ['h2', 'http/1.1'];"):]
+        self.assertIn('while (alpnIndex < alpns.length && !cancelled())', alpn_phase)
+        self.assertIn('probes < kAutoProbeBatchPerParameter', alpn_phase)
+        self.assertIn('final selected = await _autoAlpnOk(ip, tlsSni, alpn);', alpn_phase)
+        self.assertIn('if (selected != null && selected.isNotEmpty && !cancelled())', alpn_phase)
+        self.assertLess(
+            alpn_phase.index('final saved = await goldAddScans'),
+            alpn_phase.index('cursor.alpnIndex = alpnIndex + 1;'),
+        )
 
     def test_ip_auto_storage_load_and_save_are_mode_isolated_across_awaits(self):
         source = (ROOT / 'lib' / 'ip_auto_scan.dart').read_text(encoding='utf-8')
@@ -2432,7 +2440,11 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         start = source.index('Future<void> autoScanRun(')
         end = source.index('Future<void> autoScanSheet(', start)
         body = source[start:end]
-        self.assertIn('dnsxManualBusy || _dnsxAutoBusy || ipAutoBusy || _natRangeScanBusy', body)
+        normalized = ' '.join(body.split())
+        self.assertIn(
+            'if (_autoScanRunning || dnsxManualBusy || _dnsxAutoBusy || ipAutoBusy || _natRangeScanBusy)',
+            normalized,
+        )
         self.assertIn('dnsxManualBusy = true;', body)
         self.assertIn('dnsxManualBusy = false;', body)
         self.assertLess(body.index('dnsxManualBusy = true;'), body.index('await goldLoad();'))
@@ -2446,9 +2458,9 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertIn('const scanBudget = Duration(minutes: 3);', body)
         self.assertIn('final scanClock = Stopwatch()..start();', body)
         self.assertIn('bool timedOut() => scanClock.elapsed >= scanBudget;', body)
-        self.assertIn('|| timedOut();', body)
-        self.assertIn('shouldAbort: () => cancelled(),', body)
-        self.assertIn('مهلت سه‌دقیقه‌ای اسکن تمام شد', body)
+        self.assertIn('timedOut();', body)
+        self.assertIn('await natManualYield(shouldAbort: cancelled);', body)
+        self.assertIn('مهلت این نوبت تمام شد', body)
 
     def test_auto_sni_scan_aborts_when_network_mode_changes_mid_run(self):
         source = (ROOT / 'lib' / 'auto_scanners.dart').read_text(encoding='utf-8')
@@ -2459,9 +2471,15 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         first_await = body.index('await goldLoad();')
         self.assertLess(snapshot, first_await)
         self.assertIn('bool cancelled() =>', body)
-        self.assertIn('_autoScanStop || vpnActive() || vpnWanted() || nationalMode != scanNationalMode || timedOut();', body)
+        normalized = ' '.join(body.split())
+        self.assertIn(
+            '_autoScanStop || vpnActive() || vpnWanted() || nationalMode != scanNationalMode || timedOut();',
+            normalized,
+        )
         self.assertIn('await goldAddScans(', body)
-        self.assertIn('shouldAbort: () => cancelled(),', body)
+        self.assertIn('if (elapsed != null && !cancelled())', body)
+        self.assertIn('if (await _autoPortOk(ip, port) && !cancelled())', body)
+        self.assertIn('if (selected != null && selected.isNotEmpty && !cancelled())', body)
         self.assertNotIn('if (_autoScanStop)', body)
 
     def test_auto_sni_sheet_forwards_live_vpn_state(self):
@@ -2475,9 +2493,16 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         start = source.index('Future<void> autoScanRun(')
         end = source.index('Future<void> autoScanSheet(', start)
         body = source[start:end]
-        self.assertIn('_autoScanStop || vpnActive() || vpnWanted() || nationalMode != scanNationalMode || timedOut();', body)
-        self.assertIn('با شروع اتصال VPN، اسکن برای جلوگیری از تداخل متوقف شد', body)
-        self.assertIn('shouldAbort: () => cancelled(),', body)
+        self.assertIn('bool vpnActive() => isVpnActive?.call() ?? false;', body)
+        self.assertIn('bool vpnWanted() => isVpnWanted?.call() ?? false;', body)
+        self.assertIn('if (vpnActive() || vpnWanted())', body)
+        self.assertIn('_autoScanStop ||', body)
+        self.assertIn('vpnActive() ||', body)
+        self.assertIn('vpnWanted() ||', body)
+        self.assertIn('nationalMode != scanNationalMode ||', body)
+        self.assertIn('if (cancelled()) {', body)
+        self.assertIn('await natManualYield(shouldAbort: cancelled);', body)
+        self.assertIn('if (elapsed != null && !cancelled())', body)
 
     def test_dns_auto_scan_keeps_network_mode_snapshot_across_awaits(self):
         source = (ROOT / 'lib' / 'dns_scanner.dart').read_text(encoding='utf-8')
@@ -2581,18 +2606,31 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertLess(best, mode_guard)
         self.assertLess(mode_guard, last)
 
-    def test_auto_scan_stop_never_persists_partial_results(self):
+    def test_auto_scan_stop_never_persists_unvalidated_results_and_keeps_cursor(self):
         auto = (ROOT / 'lib' / 'auto_scanners.dart').read_text(encoding='utf-8')
         extras = (ROOT / 'lib' / 'npv_am_extras.dart').read_text(encoding='utf-8')
         start = auto.index('Future<void> autoScanRun(')
         end = auto.index('Future<void> autoScanSheet(', start)
         body = auto[start:end]
-        self.assertGreaterEqual(body.count("if (cancelled()) {"), 4)
-        self.assertIn('say(cancellationMessage());', body)
-        self.assertIn("final saved = await goldAddScans(", body)
-        self.assertIn("shouldAbort: () => cancelled(),", body)
-        self.assertIn("if (!saved)", body)
+        self.assertGreaterEqual(body.count('if (cancelled()) {'), 4)
+        self.assertIn("final saved = await goldAddScans({'sni': [domain]});", body)
+        self.assertIn("final saved = await goldAddScans({'port': ['$port']});", body)
+        self.assertIn("final saved = await goldAddScans({'tls': [selected]});", body)
+        self.assertEqual(body.count('if (!saved)'), 3)
+        self.assertIn('await _autoSaveCursor(preferences, cursor);', body)
+        self.assertNotIn('cancellationMessage()', body)
         self.assertNotIn("await goldAddScan('tls', tlsHits);", body)
+
+        for result_guard, save_call, cursor_advance in (
+            ('if (elapsed != null && !cancelled())', "goldAddScans({'sni': [domain]})", 'cursor.sniIndex = sniIndex + 1;'),
+            ('if (await _autoPortOk(ip, port) && !cancelled())', "goldAddScans({'port': ['$port']})", 'cursor.portIndex = portIndex + 1;'),
+            ('if (selected != null && selected.isNotEmpty && !cancelled())', "goldAddScans({'tls': [selected]})", 'cursor.alpnIndex = alpnIndex + 1;'),
+        ):
+            self.assertIn(result_guard, body)
+            save = body.index(save_call)
+            advance = body.index(cursor_advance)
+            self.assertLess(save, advance)
+
         helper_start = extras.index('Future<bool> goldAddScans(')
         helper_end = extras.index('Future<void> goldAddScan(', helper_start)
         helper = extras[helper_start:helper_end]
@@ -2628,12 +2666,11 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         yield_body = extras[start:end]
         self.assertIn('bool Function()? shouldAbort', yield_body)
         self.assertIn('!(shouldAbort?.call() ?? false)', yield_body)
-        self.assertEqual(auto.count('natManualYield(shouldAbort: () => cancelled())'), 2)
-        self.assertIn('if (cancelled()) break sniLoop;', auto)
-        self.assertIn('if (cancelled()) break portLoop;', auto)
+        self.assertEqual(auto.count('natManualYield(shouldAbort: cancelled)'), 2)
+        self.assertIn('while (sniIndex < kAutoSniDomains.length && !cancelled())', auto)
+        self.assertIn('while (portIndex < kAutoPorts.length && !cancelled())', auto)
         self.assertIn('await natManualYield(shouldAbort: stop);', dns)
         self.assertIn('if (stop != null && stop()) break;', dns)
-
 
     def test_manual_range_scan_honors_cancel_during_national_yield(self):
         source = (ROOT / 'lib' / 'npv_am_extras.dart').read_text(encoding='utf-8')
