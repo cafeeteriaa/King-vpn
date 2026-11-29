@@ -93,8 +93,26 @@ class KingAiLanguagePolicy {
   }
 
   static bool requiresPrivilegedReview(String path) {
+    final normalized = path.toLowerCase();
     final language = languageForPath(path);
-    return path == 'lib/king_local_ai.dart' ||
+    const dependencyAndBuildManifests = {
+      'package.json',
+      'package-lock.json',
+      'yarn.lock',
+      'pnpm-lock.yaml',
+      'requirements.txt',
+      'pyproject.toml',
+      'makefile',
+      'cargo.toml',
+      'cargo.lock',
+      'go.mod',
+      'go.sum',
+      'go.work',
+      'go.work.sum',
+      'tsconfig.json',
+    };
+    return dependencyAndBuildManifests.contains(normalized) ||
+        path == 'lib/king_local_ai.dart' ||
         path == 'lib/main.dart' ||
         path == 'lib/king_ai_background.dart' ||
         path.startsWith('lib/auto_scanners') ||
