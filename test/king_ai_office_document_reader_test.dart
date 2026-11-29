@@ -90,12 +90,12 @@ void main() {
 
     test('extracts OpenDocument content.xml', () async {
       final file = File('${temp.path}/notes.odt');
-      await file.writeAsBytes(_zip(<String, String>{
+      await _writeZip(file.path, <String, String>{
         'mimetype': 'application/vnd.oasis.opendocument.text',
         'content.xml':
             '<office:document-content xmlns:office="urn:o" xmlns:text="urn:t"><office:body><office:text><text:p>OpenDocument text</text:p></office:text></office:body></office:document-content>',
         'meta.xml': '<office:document-meta><meta:title>Notes</meta:title></office:document-meta>',
-      }));
+      });
 
       final result = await KingAiOfficeDocumentReader.readFile(file);
 
@@ -106,7 +106,7 @@ void main() {
 
     test('extracts EPUB XHTML and ignores navigation documents', () async {
       final file = File('${temp.path}/book.epub');
-      await file.writeAsBytes(_zip(<String, String>{
+      await _writeZip(file.path, <String, String>{
         'META-INF/container.xml':
             '<container><rootfiles><rootfile full-path="OEBPS/content.opf"/></rootfiles></container>',
         'OEBPS/content.opf':
@@ -115,7 +115,7 @@ void main() {
             '<html xmlns="urn:x"><body><h1>Chapter one</h1><p>EPUB text</p></body></html>',
         'OEBPS/nav.xhtml':
             '<html><body><p>Navigation only</p></body></html>',
-      }));
+      });
 
       final result = await KingAiOfficeDocumentReader.readFile(file);
 
@@ -130,7 +130,7 @@ void main() {
       await file.writeAsBytes(_zip(<String, String>{
         'word/document.xml':
             '<!DOCTYPE document [<!ENTITY x SYSTEM "file:///etc/passwd">]><document>&x;</document>',
-      }));
+      });
 
       await expectLater(
         KingAiOfficeDocumentReader.readFile(file),
@@ -140,18 +140,18 @@ void main() {
 
     test('rejects malformed XML and unknown entities', () async {
       final malformed = File('${temp.path}/malformed.docx');
-      await malformed.writeAsBytes(_zip(<String, String>{
+      await _writeZip(malformed.path, <String, String>{
         'word/document.xml': '<document><p>Broken</document>',
-      }));
+      });
       await expectLater(
         KingAiOfficeDocumentReader.readFile(malformed),
         throwsFormatException,
       );
 
       final unknown = File('${temp.path}/unknown.docx');
-      await unknown.writeAsBytes(_zip(<String, String>{
+      await _writeZip(unknown.path, <String, String>{
         'word/document.xml': '<document>Bad &unknown; entity</document>',
-      }));
+      });
       await expectLater(
         KingAiOfficeDocumentReader.readFile(unknown),
         throwsFormatException,
