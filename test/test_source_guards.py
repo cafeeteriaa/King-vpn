@@ -3769,5 +3769,55 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertIn('sourcePriorities[b].compareTo(sourcePriorities[a])', fetch_block)
         self.assertIn('natSrcRates[urls[b]]', fetch_block)
 
+
+
+    def test_native_vpn_service_applies_existing_per_app_exclusion_profile(self):
+        native = (ROOT / 'android_src' / 'KingVpnService.java').read_text(encoding='utf-8')
+        start = native.index('private ParcelFileDescriptor establish(V2rayConfig cfg)')
+        end = native.index('private void wireCoreOnce()', start)
+        establish = native[start:end]
+        self.assertIn('b.addDisallowedApplication(packageName);', establish)
+        self.assertIn('if (packageName.equals(getPackageName())) continue;', establish)
+        self.assertIn('PackageManager.NameNotFoundException', establish)
+        self.assertLess(establish.index('b.addDisallowedApplication(packageName);'),
+                        establish.index('return b.establish();'))
+        self.assertIn('EXTRA_BYPASS_APPS', native)
+        self.assertIn('sanitizePackageNames(', native)
+
+    def test_native_per_app_exclusions_survive_sticky_vpn_recovery(self):
+        native = (ROOT / 'android_src' / 'KingVpnService.java').read_text(encoding='utf-8')
+        save_start = native.index('private boolean saveStateDurably()')
+        save_end = native.index('private boolean loadState()', save_start)
+        save = native[save_start:save_end]
+        self.assertIn('new ArrayList<>(bypassApplications)', save)
+        self.assertIn('.putString("blocked_apps"', save)
+        load_start = native.index('private boolean loadState()')
+        load_end = native.index('private void clearState()', load_start)
+        load = native[load_start:load_end]
+        self.assertIn('parseStoredPackageNames(bypassRaw)', load)
+        self.assertIn('bypassApplications.addAll(restoredBypassApplications)', load)
+        self.assertIn('sp.getString("blocked_apps", "[]")', load)
+
+    def test_per_app_profile_is_forwarded_from_flutter_to_both_vpn_paths(self):
+        activity = (ROOT / 'android_src' / 'MainActivity.kt').read_text(encoding='utf-8')
+        bridge = (ROOT / 'lib' / 'own_vpn.dart').read_text(encoding='utf-8')
+        main = (ROOT / 'lib' / 'main.dart').read_text(encoding='utf-8')
+        self.assertIn('KingVpnService.EXTRA_BYPASS_APPS', activity)
+        self.assertIn('call.argument<List<*>>("blockedApps")', activity)
+        self.assertIn("'blockedApps': List<String>.unmodifiable(blockedApps)", bridge)
+        self.assertIn('blockedApps: List<String>.unmodifiable(bypassApps)', main)
+        # Preserve the already-working plugin-managed path as well.
+        self.assertIn('blockedApps: bypassApps.isEmpty ? null : bypassApps', main)
+
+    def test_native_per_app_profile_rejects_malformed_package_names_and_deduplicates(self):
+        native = (ROOT / 'android_src' / 'KingVpnService.java').read_text(encoding='utf-8')
+        start = native.index('private List<String> sanitizePackageNames(')
+        end = native.index('private static List<Srv> parseBackups(', start)
+        parser = native[start:end]
+        self.assertIn('LinkedHashSet<String> unique', parser)
+        self.assertIn('malformed package name', parser)
+        self.assertIn('too many selected applications', parser)
+        self.assertIn('!packageName.equals(getPackageName())', parser)
+
 if __name__ == '__main__':
     unittest.main()
