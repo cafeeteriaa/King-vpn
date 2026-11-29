@@ -1,5 +1,7 @@
 # KING VPN — Unified network engines and evidence arbitration
 
+> **Readiness snapshot 2026-11-29:** `KingUniversalEngine` is the single lifecycle facade. `KingLegacyEngineCapabilityMap` is a migration/compatibility map only, not 15 executable engines. The adapter catalog contains 11 descriptors and only Xray is integrated/selectable. Hysteria 2, sing-box, Shadowsocks, WireGuard and AmneziaWG remain scaffold-only/adapter-required. Smart Pilot TLS samples provide endpoint reachability evidence only; they do not prove tunnel traffic. KURSE must remain diagnostic/blocked for connection authorization until a fresh Android TUN and zero-leak attestation is available. Physical-device/carrier verification is still outstanding.
+
 ## Ownership
 
 KING VPN has one lifecycle owner: `KingUniversalEngine`. The global speed
