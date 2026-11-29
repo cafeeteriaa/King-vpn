@@ -613,6 +613,22 @@ void main() {
       expect(snapshot.metered, isFalse);
     });
 
+    test('malformed and non-finite Android resource telemetry cannot crash parsing', () {
+      expect(KingDeviceResourceSnapshot.tryParse(<String, dynamic>{
+        'memoryClassMb': '512',
+      }), isNull);
+      final snapshot = KingDeviceResourceSnapshot.tryParse(<String, dynamic>{
+        'memoryClassMb': 512,
+        'availableMemoryMb': 'unknown',
+        'heapHeadroomMb': double.nan,
+        'batteryPercent': double.infinity,
+      });
+      expect(snapshot, isNotNull);
+      expect(snapshot!.availableMemoryMb, 0);
+      expect(snapshot.heapHeadroomMb, 0);
+      expect(snapshot.batteryPercent, 100);
+    });
+
     test('scanner worker fan-out stays within the shared safe budget', () {
       expect(natAdaptiveWorkers(), inInclusiveRange(1, 3));
     });
