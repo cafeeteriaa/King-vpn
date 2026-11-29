@@ -99,3 +99,27 @@ evidence from aggregate scanner reports: live scanner-to-KEF source adapters
 must supply stable endpoint identities and timestamps before the plan can
 drive Smart Pilot automatically. Physical-device carrier tests and external
 DNS/IPv4/IPv6 leak tests remain separate production acceptance gates.
+
+
+## Live Smart Pilot evidence bridge and route-aware ranking
+
+The fixed five-target domestic and five-target global HTTPS/TLS probe now
+retains one `PilotRouteEndpointSample` per actual attempted endpoint. Stable
+source identities are attached to the endpoint observation; aggregate
+success counts are not expanded into synthetic samples. IPv6 enrichment
+preserves the original endpoint observations and remains a separate path hint.
+
+`refreshPilotNetworkEvidence` passes those endpoint observations into
+`KingUniversalEngine.ingestPilotNetworkEvidence`. KEF receives one TLS
+attempt per actually probed endpoint, with endpoint-specific latency and no
+fabricated DNS/transport stage result. TLS reachability is still not tunnel
+health: all pilot observations set `tunnelTrafficVerified=false`. The current
+KURSE plan is diagnostic and explicitly blocks connection authorization until
+a fresh Android zero-leak/TUN attestation is supplied.
+
+Initial trusted server ranking now follows the selected route policy too.
+Global mode uses the Global Speed comparator (fresh RTT, measured throughput,
+loss and jitter); Net Melli retains the adaptive reliability comparator.
+Unknown/stale servers remain fallback entries rather than being discarded.
+This preserves the existing trust/quarantine filter before either ranking
+policy runs.
