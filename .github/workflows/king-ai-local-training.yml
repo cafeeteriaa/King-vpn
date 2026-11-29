@@ -31,7 +31,7 @@ concurrency:
 
 jobs:
   train-candidate:
-    if: github.event_name == 'workflow_dispatch' || vars.KING_AI_BASE_MODEL_PATH != ''
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || vars.KING_AI_BASE_MODEL_PATH != '')
     runs-on: [self-hosted, linux, x64, gpu, king-ai-training]
     timeout-minutes: 360
     steps:
@@ -64,7 +64,12 @@ jobs:
         run: |
           test -d "$BASE_MODEL_PATH"
           test -f "$DATASET_PATH"
-          case "$DATASET_PATH" in data/*.jsonl) ;; *) echo "Dataset must be under data/"; exit 1;; esac
+          dataset_realpath="$(realpath -e -- "$DATASET_PATH")"
+          workspace_realpath="$(realpath -e -- "$GITHUB_WORKSPACE")"
+          case "$dataset_realpath" in
+            "$workspace_realpath"/data/*.jsonl) ;;
+            *) echo "Dataset must resolve to a JSONL file inside the repository data/ directory"; exit 1;;
+          esac
           case "$MAX_STEPS" in ''|*[!0-9]*) echo "max_steps must be an integer"; exit 1;; esac
           test "$MAX_STEPS" -ge 50 && test "$MAX_STEPS" -le 5000
       - name: Prepare trusted training and evaluation splits
