@@ -31,15 +31,24 @@ class KingAiDeviceSnapshot {
       if (value is int && value >= 0) return value;
       throw FormatException('Invalid device resource field: $key');
     }
+    final physicalMemory = readInt('physicalMemoryBytes');
+    final availableMemory = readInt('availableMemoryBytes');
+    final totalStorage = readInt('totalStorageBytes');
+    final freeStorage = readInt('freeStorageBytes');
+    final processorCount = readInt('processorCount');
+    if (physicalMemory == 0 || availableMemory > physicalMemory ||
+        totalStorage == 0 || freeStorage > totalStorage || processorCount == 0) {
+      throw const FormatException('Inconsistent device resource snapshot');
+    }
     final rawAbis = map['supportedAbis'];
     return KingAiDeviceSnapshot(
-      physicalMemoryBytes: readInt('physicalMemoryBytes'),
-      availableMemoryBytes: readInt('availableMemoryBytes'),
-      totalStorageBytes: readInt('totalStorageBytes'),
-      freeStorageBytes: readInt('freeStorageBytes'),
+      physicalMemoryBytes: physicalMemory,
+      availableMemoryBytes: availableMemory,
+      totalStorageBytes: totalStorage,
+      freeStorageBytes: freeStorage,
       lowMemory: map['lowMemory'] == true,
       thermalStatus: map['thermalStatus'] is int ? map['thermalStatus'] as int : null,
-      processorCount: readInt('processorCount'),
+      processorCount: processorCount,
       supportedAbis: rawAbis is List ? rawAbis.whereType<String>().toList(growable: false) : const <String>[],
     );
   }
@@ -86,8 +95,6 @@ class KingAiDeviceResources {
       // A WorkManager headless engine may not host the Activity channel.
       // The local-inference plugin still performs its own model compatibility
       // check before a background engine is created.
-      return null;
-    } on PlatformException {
       return null;
     }
   }
