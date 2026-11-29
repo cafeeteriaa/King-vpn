@@ -1,5 +1,5 @@
 part of 'main.dart';
-// TESTNOAD: true only while the 20-minute test runs; the ad gate lets connects through
+// TESTNOAD: true only while the 90-minute test runs; the ad gate lets test connects through
 bool autoTestAdFree = false;
 
 // =============================================================================
@@ -212,7 +212,7 @@ static void _resetCoreDeadStreak() { _atCoreDeadStreak = 0; }
   bool get isAutoTesting => _phase == _AtPhase.running;
 
   /// نقطهٔ ورود از UI
-  Future<void> startAutoTest20() async {
+  Future<void> startAutoTest90() async {
     if (_phase == _AtPhase.running) {
       _set('تست خودکار همین الان در حال اجراست');
       return;
@@ -277,6 +277,10 @@ static void _resetCoreDeadStreak() { _atCoreDeadStreak = 0; }
     await _atRun();
   }
 
+  /// Compatibility alias for older callers. The actual test duration is 90 minutes.
+  @Deprecated('Use startAutoTest90; this test runs for 90 minutes.')
+  Future<void> startAutoTest20() => startAutoTest90();
+
   Future<void> stopAutoTest() async {
     if (_phase != _AtPhase.running) return;
     _abortRequested = true;
@@ -287,7 +291,7 @@ static void _resetCoreDeadStreak() { _atCoreDeadStreak = 0; }
     _phase = _AtPhase.running;
     autoTestAdFree = true; // TESTNOAD
     _abortRequested = false;
-    _applyModePreset(true, offlineOnly, false); // BESTDEF: تست ۶ ساعته = تنظیمات نت ملی
+    _applyModePreset(true, offlineOnly, false); // BESTDEF: تنظیمات مخصوص تست ۹۰ دقیقه‌ای نت ملی
     _findings.clear();
     _atNoTraffic = false;
     _samples.clear();
@@ -337,19 +341,9 @@ static void _resetCoreDeadStreak() { _atCoreDeadStreak = 0; }
       // پوشه‌ی منابع تازه از همین اول در پس‌زمینه ساخته می‌شود تا بخش آفلاین آماده باشد
       if (!natHotReady()) unawaited(natHotEnsure(force: true));
 
-      // بخش‌های اصلی: هر کدام فقط اگر وقت باقی‌مانده‌ی کافی داشته باشد اجرا می‌شود
-      // NATONLY: فقط نت ملی (جستجو)؛ بقیه‌ی بخش‌ها حذف شدند
-      // NATMODES: هر سطح ماتریس نت ملی (۰ تا ۱۰) جداگانه تست می‌شود
-      // ALLPATHS: همه‌ی مسیرهای اصلی به ترتیب؛ هر بخش اگر وقت داشت اجرا می‌شود
-      // SUBST-ONLY: فقط تست جایگزینی روی سرورهای سالم اجرا می‌شود
-      // AUTOFULL: اول نت ملی (جستجو تا ۱۵ سرور سالم)، بعد جایگزینی روی همان سالم‌ها
-      // FIVE-HOUR: همه‌ی مسیرها به ترتیب؛ هر بخش اگر وقت کافی داشته باشد اجرا می‌شود
-      // STEST60: فقط بخش‌های نت ملی، در مجموع ۶۰ دقیقه:
-      //  ۱) همه‌ی سطوح ماتریس نت ملی (تا ۱۱ دقیقه)
-      //  ۲) همه‌ی حالت‌های جایگزین روی سرورهای سالم (تا ۲۵ دقیقه)
-      // V14: only run the national test for the full budget. The gate must not
-      // ask for more than _testDuration (it used to ask for 5h, so it never ran);
-      // a 10-minute margin covers the setup time already spent when this runs.
+      // برنامهٔ فعلی ۹۰ دقیقه‌ای: کشف مسیر نت ملی، ماتریس سطح ۰ تا ۱۰،
+      // سپس تست جایگزینی روی سرورهایی که قبلاً شواهد اتصال معتبر گرفته‌اند.
+      // هر مرحله بودجهٔ باقی‌مانده، درخواست توقف و وضعیت اتصال VPN را دوباره بررسی می‌کند.
       final steps = <(String, Duration, Future<void> Function())>[
         (_atSearchName, _atSearchCap, _atItemNational),
         (_atItemNames[2], const Duration(minutes: 25), _atItemNatModes),
