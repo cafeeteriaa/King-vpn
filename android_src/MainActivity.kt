@@ -1,5 +1,6 @@
 package com.kingvpn.king_vpn
 
+import android.content.ClipData
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -189,6 +190,53 @@ class MainActivity : FlutterActivity() {
                             }
                             val chooserTitle = subject.ifEmpty { "اشتراک‌گذاری" }
                             startActivity(Intent.createChooser(sendIntent, chooserTitle))
+                            result.success(true)
+                        }
+                        "shareFile" -> {
+                            val rawPath = call.argument<String>("path")?.trim().orEmpty()
+                            val mimeType = call.argument<String>("mimeType")?.trim().orEmpty()
+                            val subject = call.argument<String>("subject")?.trim().orEmpty()
+                            val exportDir = File(cacheDir, "king_ai_exports").canonicalFile
+                            val file = File(rawPath).canonicalFile
+                            val size = file.length()
+                            val validMime = Regex("^[A-Za-z0-9!#                            result.success(true)
+                        }
+                        else -> result.notImplemented()
+                    }
+                } catch (t: Throwable) {
+                    result.error("SHARE_FAILED", t.message, t.stackTraceToString())
+                }
+            }
+
+        // ---- Channel 5: king/update^_.+-]+/[A-Za-z0-9!#                            result.success(true)
+                        }
+                        else -> result.notImplemented()
+                    }
+                } catch (t: Throwable) {
+                    result.error("SHARE_FAILED", t.message, t.stackTraceToString())
+                }
+            }
+
+        // ---- Channel 5: king/update^_.+-]+$")
+                                .matches(mimeType)
+                            if (!file.isFile || file.parentFile != exportDir ||
+                                size !in 1L..(512L * 1024L * 1024L) || !validMime) {
+                                result.error("SHARE_FILE_INVALID",
+                                    "File must be inside KING AI exports, have a valid MIME type, and be at most 512 MiB", null)
+                                return@setMethodCallHandler
+                            }
+                            val contentUri = FileProvider.getUriForFile(
+                                this, "$packageName.fileprovider", file
+                            )
+                            val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                                type = mimeType
+                                putExtra(Intent.EXTRA_STREAM, contentUri)
+                                if (subject.isNotEmpty()) putExtra(Intent.EXTRA_SUBJECT, subject)
+                                clipData = ClipData.newUri(contentResolver, file.name, contentUri)
+                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                            }
+                            startActivity(Intent.createChooser(sendIntent,
+                                subject.ifEmpty { "ارسال فایل از KING AI" }))
                             result.success(true)
                         }
                         else -> result.notImplemented()
