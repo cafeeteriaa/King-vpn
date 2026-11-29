@@ -4,7 +4,7 @@ import 'package:king_vpn/network_health.dart';
 
 void main() {
   test('real endpoint observations enter KEF with independent identities and no tunnel claim', () {
-    final now = DateTime.utc(2026, 11, 29, 9);
+    final now = DateTime.now();
     final endpoints = <PilotRouteEndpointSample>[
       for (var i = 0; i < 5; i++)
         PilotRouteEndpointSample(
@@ -75,7 +75,7 @@ void main() {
     expect(KingUniversalEngine.latestPilotRoutePlan, isNull);
   });
   test('aggregate counts without endpoint identities cannot satisfy KEF quorum', () {
-    final now = DateTime.utc(2026, 11, 29, 9);
+    final now = DateTime.now();
     final evidence = NetworkEvidence(
       domestic: LinkHealth.healthy,
       global: LinkHealth.unreachable,
