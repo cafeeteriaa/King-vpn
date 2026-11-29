@@ -14,8 +14,9 @@ fallbacks, but cannot qualify for the fresh standby shortlist.
 Its weighted score gives 42% to measured RTT, 38% to fresh measured tunnel
 throughput, 12% to observed packet loss, and 8% to observed jitter. Unknown or
 stale throughput receives a conservative low-confidence value; it is never
-treated as a measured speed. Loss/jitter penalties are applied only when
-timestamped RTT history exists.
+treated as a measured speed or reused as a tie-break. Throughput tie-breaking
+is permitted only when both endpoints have fresh measurements. Loss/jitter
+penalties are applied only when timestamped RTT history exists.
 
 This is a single-active-tunnel design: standby endpoints are ranked from their
 fresh stored measurements, and a candidate's throughput is only confirmed when

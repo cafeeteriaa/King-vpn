@@ -87,9 +87,18 @@ class KingGlobalSpeedScannerCapability {
     if (byScore != 0) return byScore;
     final byPing = (a.ping ?? 0x7fffffff).compareTo(b.ping ?? 0x7fffffff);
     if (byPing != 0) return byPing;
-    final aSpeed = a.medianSpeed ?? a.speed ?? 0.0;
-    final bSpeed = b.medianSpeed ?? b.speed ?? 0.0;
-    return bSpeed.compareTo(aSpeed);
+
+    // A cached speed value is not ranking evidence after its timestamp expires.
+    // Use throughput as a tie-break only when both servers have fresh samples;
+    // otherwise preserve stable input order instead of resurrecting stale data.
+    final aHasFreshThroughput = hasFreshThroughput(a, now: at);
+    final bHasFreshThroughput = hasFreshThroughput(b, now: at);
+    if (aHasFreshThroughput && bHasFreshThroughput) {
+      final aSpeed = a.medianSpeed ?? a.speed!;
+      final bSpeed = b.medianSpeed ?? b.speed!;
+      return bSpeed.compareTo(aSpeed);
+    }
+    return 0;
   }
 
   static List<Server> rankServers(
