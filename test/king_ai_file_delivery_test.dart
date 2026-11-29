@@ -75,8 +75,12 @@ void main() {
         isTrue,
       );
       expect(
+        KingAiLanguagePolicy.isSafeRepositoryPath('docs/engineering/notes.md'),
+        isTrue,
+      );
+      expect(
         KingAiLanguagePolicy.engineeringGuidance('tools/README.txt'),
-        contains('validate schema'),
+        contains('Plain text/log'),
       );
     });
   });
