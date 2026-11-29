@@ -34,8 +34,8 @@ not an Android service.
 - DeepSeek document/image/text/spreadsheet upload and parsing, plus Gemini
   image/audio/video/PDF/text file upload and analysis. Cloud uploads are explicit,
   originals remain local, and deletion is requested after analysis.
-- RAR/7Z local extraction, remaining Office formats, and additional provider
-  file adapters still require implementation.
+- RAR/7Z local extraction and additional provider-specific file adapters still
+  require implementation. Unsupported files remain preserved and exportable.
 - Reliable per-account billing/quota introspection for every provider.
 ## Modality and file safety
 Capabilities must be discovered per model and endpoint. Text, code, image,

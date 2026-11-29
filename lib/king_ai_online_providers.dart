@@ -65,8 +65,7 @@ class KingAiOnlineProviderService {
     on Exception {return const KingAiProviderProbe(ok:false,statusCode:null,modelIds:[],message:'اتصال برقرار نشد؛ اینترنت، آدرس سرویس یا دسترسی شبکه را بررسی کنید.');}
  }
  List<String> _extractModelIds(dynamic data,String providerId){
-  if(data is! Map)return const [];
-  final raw=data is List?data:(data['data']??data['models']);if(raw is! List)return const [];
+  final raw=data is List?data:(data is Map?(data['data']??data['models']):null);if(raw is! List)return const [];
   final ids=<String>[];
   for(final item in raw){if(item is Map){final methods=item['supportedGenerationMethods'];if(providerId=='gemini'&&methods is List&&!methods.contains('generateContent'))continue;final id=item['id']??item['name']??item['model_id'];if(id is String&&id.isNotEmpty)ids.add(id.startsWith('models/')?id.substring(7):id);}}
   return ids.toSet().toList(growable:false);

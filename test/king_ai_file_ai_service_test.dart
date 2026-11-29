@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import '../lib/king_ai_file_ai_service.dart';
+import '../lib/king_ai_file_vault.dart';
 void main(){
  group('KING AI cloud file capability routing',(){
   test('DeepSeek accepts common document, image, text and spreadsheet formats',(){

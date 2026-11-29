@@ -85,6 +85,7 @@ class KingAiFileAiService {
    ..body=jsonEncode({'file':{'display_name':file.name}});
   final startResponse=await _client.send(start).timeout(const Duration(minutes:1));
   if(startResponse.statusCode<200||startResponse.statusCode>=300)throw StateError('شروع بارگذاری Gemini ناموفق بود (HTTP '+startResponse.statusCode.toString()+').');
+  await startResponse.stream.drain();
   final uploadUrl=startResponse.headers['x-goog-upload-url'];
   if(uploadUrl==null||!uploadUrl.startsWith('https://'))throw StateError('نشانی موقت بارگذاری Gemini معتبر نبود.');
   final upload=http.StreamedRequest('POST',Uri.parse(uploadUrl));

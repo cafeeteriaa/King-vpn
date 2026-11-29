@@ -87,7 +87,7 @@ class _KingAiOnlineProvidersPageState extends State<KingAiOnlineProvidersPage>{
     const SizedBox(height:8),
     const Text('دادن کلید اجازه استفاده از قابلیت‌ها و اعتبار موجود همان حساب است؛ برنامه هیچ API خرید، پرداخت، شارژ خودکار یا ارتقای اشتراکی را اجرا نمی‌کند.'),
     const SizedBox(height:8),
-    Text('اتصال و فهرست مدل‌ها و ارسال درخواست تولید متن برای این هشت API پیاده شده است. تولید تصویر/ویدئو/موسیقی و ارسال فایل هنوز به adapterهای تخصصی نیاز دارد؛ قابلیت هر مدل یکسان نیست.',style:Theme.of(context).textTheme.bodySmall),
+    Text('اتصال و تولید متن برای هشت API متنی، تصویر و ویدئو با Grok، موسیقی با ElevenLabs و تحلیل فایل با DeepSeek/Gemini پیاده شده است. قابلیت هر مدل و محدودیت هر قالب متفاوت است.',style:Theme.of(context).textTheme.bodySmall),
    ]))),
    for(final p in kingAiOnlineProviders) Card(child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
     Row(children:[Expanded(child:Text(p.name,style:const TextStyle(fontWeight:FontWeight.bold,fontSize:16))),if(_hasKeys[p.id]==true)const Chip(label:Text('کلید ذخیره است'))]),
@@ -105,9 +105,12 @@ class _KingAiOnlineProvidersPageState extends State<KingAiOnlineProvidersPage>{
      TextButton(onPressed:()=>_open(p.webUrl),child:const Text('نسخه وب بدون کلید API')),
     ]),
 
+    if(_hasKeys[p.id]==true)...[
+     const SizedBox(height:8),
+     TextField(controller:_prompts[p.id],minLines:2,maxLines:5,decoration:const InputDecoration(labelText:'درخواست متن، کد یا شرح محتوای رسانه‌ای',border:OutlineInputBorder())),
+    ],
     if(_hasKeys[p.id]==true&&(p.id=='xai'||p.id=='elevenlabs'))...[
      const SizedBox(height:8),
-     TextField(controller:_prompts[p.id],minLines:2,maxLines:5,decoration:const InputDecoration(labelText:'شرح تصویر، کلیپ یا موسیقی',border:OutlineInputBorder())),
      const SizedBox(height:6),
      if(p.id=='xai')Wrap(spacing:6,children:[
       FilledButton.tonal(onPressed:_busy[p.id]==true||_hasKeys[p.id]!=true?null:()=>_makeImage(p),child:const Text('ساخت تصویر با Grok')),
