@@ -112,6 +112,9 @@ class KingWireGuardProfile {
       ..writeln('private_key=' + _hex(privateKey))
       ..writeln('replace_peers=true');
     if (listenPort != null) ipc.writeln('listen_port=' + listenPort.toString());
+    for (final entry in extensions.entries) {
+      ipc.writeln(entry.key + '=' + entry.value.toString());
+    }
     for (final peer in peers) {
       ipc
         ..writeln('public_key=' + _hex(peer['publicKey'] as String))
@@ -124,9 +127,6 @@ class KingWireGuardProfile {
       }
       final keepalive = peer['persistentKeepalive'];
       if (keepalive is int) ipc.writeln('persistent_keepalive_interval=' + keepalive.toString());
-    }
-    for (final entry in extensions.entries) {
-      ipc.writeln(entry.key + '=' + entry.value.toString());
     }
     return <String, Object?>{
       'format': 'king_amneziawg_profile_v1',
