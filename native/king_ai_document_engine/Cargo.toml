@@ -1,0 +1,25 @@
+[package]
+name = "king_ai_document_engine"
+version = "0.1.0"
+edition = "2021"
+publish = false
+rust-version = "1.80"
+
+[lib]
+name = "king_ai_document_engine"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+percent-encoding = "=2.3.1"
+roxmltree = "=0.20.0"
+serde = { version = "=1.0.219", features = ["derive"] }
+serde_json = "=1.0.140"
+zip = { version = "=2.4.2", default-features = false, features = ["deflate"] }
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = "symbols"
+
+[dev-dependencies]
+tempfile = "=3.19.1"
