@@ -1,5 +1,7 @@
 # KING VPN — Universal Engine and HyperConnect
 
+> **وضعیت جاری — 2026-11-29:** این سند معماری را تعریف می‌کند، نه readiness تمام قابلیت‌ها را. رجیستری Adapter فعلی ۱۱ مورد دارد و فقط Xray integrated/selectable است. پنج پروتکل Hysteria 2، sing-box، Shadowsocks، WireGuard و AmneziaWG scaffold-only هستند و native runtime آن‌ها متصل نشده است. `kOwnVpnService=false` حفظ شده و مسیر فعال از سرویس VPN پلاگین استفاده می‌کند؛ سرویس سفارشی `KingVpnService` مسیر اختیاری و غیرفعال است. HyperConnect فعلی دو کانفیگ standby ذخیره‌شده را رتبه‌بندی می‌کند، نه دو تونل هم‌زمان؛ handover همچنان break-before-make است. هیچ تست واقعی دستگاه/اپراتور از این سند نتیجه نمی‌شود.
+
 This document defines one top-level KING VPN engine. All connection, network, protocol, security, performance and recovery functions are capabilities under one lifecycle owner. Net Melli discovery
 capabilities remain implemented by `KingNationalScannerCapability` and its adapters.
 
@@ -200,11 +202,11 @@ remains in capability implementations; none may start a competing connection
 loop, worker pool, or Android TUN owner. Protocol cores such as Xray remain
 pluggable transport adapters, not additional KING orchestration engines. Their readiness and selectable status are exposed in the Universal Engine snapshot.
 
-HyperConnect is also a shared capability, not a second engine. The Android
-service continues to own one active core/TUN and currently uses
-break-before-make replacement.
+HyperConnect is also a shared capability, not a second engine. The active plugin
+service continues to own one active core/TUN and currently uses break-before-make
+replacement; the optional custom service is not selected by default.
 
-## Validation status
+## Historical validation snapshot — prior commit
 
 The Dart regression tests in `test/king_universal_capabilities_test.dart` cover the
 one-engine/expanded capability-registry contract, performance ranking, stale evidence rejection, two-entry standby selection,
@@ -214,6 +216,8 @@ GitHub Actions run 46203127526 passed on commit `afecd5a67bea47caf22c0326855a82c
 The Android route policy and resource behavior have not been independently tested on a physical device here.
 No claim of CI success, zero packet leaks, multi-tunnel warm standby, or
 production verification is made.
+
+Current branch CI, artifact SHA and device-test status are maintained in `CONTINUATION.md` and `FINAL_HANDOFF_FA.md`; do not reuse the historical run above as evidence for the current HEAD.
 
 ## Capability runtime execution contract
 
