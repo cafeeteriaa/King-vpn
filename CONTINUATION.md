@@ -189,3 +189,9 @@
 - Added privileged-review classification and concrete validation guidance for npm/yarn/pnpm, Python, Rust, Go, TypeScript and Makefile manifests.
 - Added Flutter regression tests covering manifest classification and language-specific guidance.
 - The change is part of Draft PR #99; exact-head CI after this hardening remains pending.
+
+### Revision 72 — three-pass review results
+1. Path/tree security and overwrite prevention reviewed; no bypass found.
+2. Multi-stage output propagation, conflict handling, budgets and atomic Draft PR behavior reviewed; no partial-PR path found.
+3. Language policy and manifest classification reviewed. Remaining gap: non-Dart language-specific validators (Rust/C/C++/Go/JS/TS) are guidance only and are not yet wired as conditional CI jobs. Revision 73 should add toolchain-aware validation while preserving Android CI.
+These are internal source-review passes, not external GitHub approvals. Exact-head CI is pending; no build or device test is claimed.
