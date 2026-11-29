@@ -130,8 +130,21 @@ class KingUnifiedRouteStrategyEngine {
     'global_speed_scanner',
     'adaptive_performance',
     'bandwidth_estimator',
+    'packet_loss_jitter_monitor',
+    'congestion_control',
+    'packet_pacing',
+    'bufferbloat_detection',
+    'operator_performance_learning',
+    'ipv4_ipv6_path_optimizer',
+    'mtu_path_discovery',
     'real_traffic_validator',
     'dual_stack_route_policy',
+    'tunnel_route_enforcement',
+    'dns_leak_guard',
+    'ipv6_leak_guard',
+    'network_change_leak_guard',
+    'secure_dns_control',
+    'kill_switch_policy',
     'leak_guard',
   ];
 
@@ -170,10 +183,9 @@ class KingUnifiedRouteStrategyEngine {
             : KingEvidenceState.unknown;
     final reachable = state == KingEvidenceState.reachable;
     final resourcesReady = workerBudget > 0;
-    final canDiscover = route != null &&
-        resourcesReady &&
-        generationCurrent &&
-        state != KingEvidenceState.unavailable;
+    // Discovery is also the recovery path for an unavailable route and the
+    // diagnostic path when route quorum is not yet established.
+    final canDiscover = resourcesReady && generationCurrent;
     final canConnect = route != null &&
         reachable &&
         generationCurrent &&
