@@ -35,6 +35,7 @@ jobs:
       - name: Commit and publish verified dataset using Python
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_REPOSITORY: ${{ github.repository }}
           GITHUB_RUN_ID: ${{ github.run_id }}
           GITHUB_RUN_ATTEMPT: ${{ github.run_attempt }}
@@ -48,9 +49,6 @@ jobs:
           import os
           import subprocess
           import sys
-          import urllib.error
-          import urllib.parse
-          import urllib.request
           from pathlib import Path
 
           DATASET_RELATIVE = Path("data/king_ai_accepted_repairs.jsonl")
@@ -75,20 +73,22 @@ jobs:
                   ) from error
               return result.stdout.strip()
 
-          def github_request(url: str, token: str, payload: dict | None = None):
-              data = None if payload is None else json.dumps(payload).encode("utf-8")
-              headers = {
-                  "Accept": "application/vnd.github+json",
-                  "Authorization": f"Bearer {token}",
-                  "X-GitHub-Api-Version": "2022-11-28",
-                  "User-Agent": "King-VPN-Verified-Repair-Dataset",
-              }
-              if data is not None:
-                  headers["Content-Type"] = "application/json"
-              request = urllib.request.Request(url, data=data, headers=headers)
-              with urllib.request.urlopen(request, timeout=20) as response:
-                  raw = response.read()
-                  return json.loads(raw.decode("utf-8")) if raw else {}
+          def run_gh(arguments: list[str], token: str) -> subprocess.CompletedProcess:
+              environment = os.environ.copy()
+              environment["GH_TOKEN"] = token
+              try:
+                  return subprocess.run(
+                      ["gh", *arguments],
+                      check=True,
+                      capture_output=True,
+                      text=True,
+                      encoding="utf-8",
+                      env=environment,
+                  )
+              except subprocess.CalledProcessError as error:
+                  raise RuntimeError(
+                      f"GitHub CLI operation failed (exit code {error.returncode}): {arguments[0:2]}"
+                  ) from error
 
           def main() -> int:
               workspace = Path(os.environ["GITHUB_WORKSPACE"]).resolve(strict=True)
@@ -129,35 +129,36 @@ jobs:
               branch_name = f"king-ai/dataset-{run_id}-{attempt}"
               run_git(workspace, "push", "origin", f"HEAD:refs/heads/{branch_name}")
 
-              owner = repository.split("/", 1)[0]
-              api = f"https://api.github.com/repos/{repository}"
-              payload = {
-                  "title": "King AI: add verified repair training data",
-                  "head": branch_name,
-                  "base": "main",
-                  "body": PR_BODY,
-              }
               try:
-                  pull = github_request(f"{api}/pulls", token, payload)
-                  print(f"Created data-only review PR #{pull.get('number', 'unknown')}.")
-              except urllib.error.HTTPError as error:
-                  if error.code != 422:
-                      raise
-                  query = urllib.parse.urlencode({
-                      "state": "open",
-                      "head": f"{owner}:{branch_name}",
-                      "base": "main",
-                  })
-                  existing = github_request(f"{api}/pulls?{query}", token)
-                  if not isinstance(existing, list) or not existing:
-                      raise RuntimeError("GitHub rejected PR creation and no matching open PR exists.") from error
-                  print(f"Matching review PR already exists: #{existing[0].get('number', 'unknown')}.")
+                  pull = run_gh([
+                      "pr", "create",
+                      "--base", "main",
+                      "--head", branch_name,
+                      "--title", "King AI: add verified repair training data",
+                      "--body", PR_BODY,
+                  ], token)
+                  print(pull.stdout.strip() or "Created data-only review PR.")
+              except RuntimeError as create_error:
+                  try:
+                      existing = run_gh([
+                          "pr", "list",
+                          "--state", "open",
+                          "--head", branch_name,
+                          "--base", "main",
+                          "--json", "number",
+                      ], token)
+                      matches = json.loads(existing.stdout or "[]")
+                  except (RuntimeError, ValueError):
+                      raise create_error
+                  if not isinstance(matches, list) or not matches:
+                      raise create_error
+                  print(f"Matching review PR already exists: #{matches[0].get('number', 'unknown')}.")
               return 0
 
           if __name__ == "__main__":
               try:
                   raise SystemExit(main())
-              except (KeyError, OSError, RuntimeError, ValueError, urllib.error.URLError) as error:
+              except (KeyError, OSError, RuntimeError, ValueError) as error:
                   print(f"Verified dataset publication stopped safely: {error}", file=sys.stderr)
                   raise SystemExit(1)
           PY
