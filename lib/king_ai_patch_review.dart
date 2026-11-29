@@ -208,15 +208,19 @@ class KingAiPatchReview {
           break;
         }
       }
-      for (final pattern in _insecureTlsPatterns) {
-        if (pattern.hasMatch(entry.value)) {
-          findings.add(KingAiPatchReviewFinding(
-            pass: pass,
-            code: 'tls-verification-weakening',
-            message: 'The patch appears to weaken TLS certificate or hostname verification.',
-            path: entry.key,
-          ));
-          break;
+      // Test fixtures may intentionally contain insecure snippets to prove
+      // that this scanner catches them. They are not shipped runtime code.
+      if (!entry.key.startsWith('test/')) {
+        for (final pattern in _insecureTlsPatterns) {
+          if (pattern.hasMatch(entry.value)) {
+            findings.add(KingAiPatchReviewFinding(
+              pass: pass,
+              code: 'tls-verification-weakening',
+              message: 'The patch appears to weaken TLS certificate or hostname verification.',
+              path: entry.key,
+            ));
+            break;
+          }
         }
       }
     }
