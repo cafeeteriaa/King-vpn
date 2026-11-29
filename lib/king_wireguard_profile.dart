@@ -161,12 +161,17 @@ class KingWireGuardProfile {
         (ip.type == InternetAddressType.IPv4 ? prefix >= 0 && prefix <= 32 : prefix >= 0 && prefix <= 128);
   }
   static bool _validEndpoint(String value) {
-    final match = RegExp(r'^(?:\[([0-9a-fA-F:]+)\]|([^\s:]+)):(\d+)$').firstMatch(value);
+    final match = RegExp(r'^(?:\[([0-9a-fA-F:]+)\]|([^\s:]+)):(\d+)$')
+        .firstMatch(value);
     if (match == null) return false;
     final host = match.group(1) ?? match.group(2)!;
     final parsedAddress = InternetAddress.tryParse(host);
-    final validHost = parsedAddress != null ||
-        (RegExp(r'^(?=.{1,253}$)[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?
+    final validHostname = RegExp(
+      r'^(?=.{1,253}$)[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?$',
+    ).hasMatch(host) && !host.contains('..');
+    final validHost = parsedAddress != null || validHostname;
+    final port = int.tryParse(match.group(3)!);
+    return validHost && port != null && port > 0 && port <= 65535;
   }
 }
 ).hasMatch(host) &&
