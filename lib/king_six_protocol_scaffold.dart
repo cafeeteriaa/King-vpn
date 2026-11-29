@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'king_wireguard_profile.dart';
 
@@ -106,6 +107,7 @@ class KingSixProtocolRuntimeAdapter {
   final String configuration;
   final KingProtocolNativeDriver? driver;
   KingProtocolRuntimeState _state = KingProtocolRuntimeState.idle;
+  Future<void> _operationTail = Future<void>.value();
 
   KingProtocolRuntimeState get state => _state;
   String get id => KingSixProtocolCatalog.all.singleWhere((s) => s.protocol == protocol).id;
@@ -113,7 +115,21 @@ class KingSixProtocolRuntimeAdapter {
       KingSixProtocolConfigNormalizer.normalize(protocol, configuration);
   bool get configurationValid => normalizedConfiguration != null;
 
-  Future<KingProtocolAdapterResult> connect() async {
+  Future<T> _enqueue<T>(Future<T> Function() operation) {
+    final completer = Completer<T>();
+    _operationTail = _operationTail.then((_) async {
+      try {
+        completer.complete(await operation());
+      } catch (error, stackTrace) {
+        completer.completeError(error, stackTrace);
+      }
+    });
+    return completer.future;
+  }
+
+  Future<KingProtocolAdapterResult> connect() => _enqueue(_connectLocked);
+
+  Future<KingProtocolAdapterResult> _connectLocked() async {
     final native = driver;
     if (native == null) {
       _state = KingProtocolRuntimeState.unavailable;
@@ -124,9 +140,6 @@ class KingSixProtocolRuntimeAdapter {
       _state = KingProtocolRuntimeState.failed;
       return _result(false, false, 'invalid_or_incompatible_configuration');
     }
-    if (_state == KingProtocolRuntimeState.starting || _state == KingProtocolRuntimeState.stopping) {
-      return _result(false, false, 'adapter_transition_in_progress');
-    }
     if (_state == KingProtocolRuntimeState.verified) {
       return _result(false, false, 'already_connected');
     }
@@ -136,6 +149,7 @@ class KingSixProtocolRuntimeAdapter {
       startAttempted = true;
       final started = await native.start(normalized.payload);
       if (!started) {
+        try { await native.stop(); } catch (_) {}
         _state = KingProtocolRuntimeState.failed;
         return _result(false, false, 'native_start_failed');
       }
@@ -143,6 +157,7 @@ class KingSixProtocolRuntimeAdapter {
       final verified = await native.verifyTunnelTraffic();
       if (!verified) {
         await native.stop();
+        startAttempted = false;
         _state = KingProtocolRuntimeState.failed;
         return _result(true, false, 'real_tunnel_traffic_not_verified');
       }
@@ -157,13 +172,16 @@ class KingSixProtocolRuntimeAdapter {
     }
   }
 
-  Future<void> disconnect() async {
+  Future<void> disconnect() => _enqueue(_disconnectLocked);
+
+  Future<void> _disconnectLocked() async {
     final native = driver;
-    if (native == null) {
+    if (native == null || _state == KingProtocolRuntimeState.idle ||
+        _state == KingProtocolRuntimeState.stopped ||
+        _state == KingProtocolRuntimeState.unavailable) {
       _state = KingProtocolRuntimeState.stopped;
       return;
     }
-    if (_state == KingProtocolRuntimeState.stopping) return;
     _state = KingProtocolRuntimeState.stopping;
     try {
       await native.stop();
@@ -187,7 +205,6 @@ class KingSixProtocolRuntimeAdapter {
     'lifecycleOwner': 'king_universal',
   };
 }
-
 
 /// A normalized payload for a native runtime. Hysteria2 and Shadowsocks are
 /// converted to sing-box outbound fragments; the libbox platform bridge must
