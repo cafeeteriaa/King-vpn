@@ -7,6 +7,16 @@ void main(){
   expect(KingProtocolAdapterCatalog.all,hasLength(11));
   expect(KingProtocolAdapterCatalog.find(KingProtocolAdapterId.xray)?.readiness,KingAdapterReadiness.integrated);
   expect(KingProtocolAdapterCatalog.selectable.map((item)=>item.id),[KingProtocolAdapterId.xray]);
+  for (final id in [
+    KingProtocolAdapterId.hysteria2,
+    KingProtocolAdapterId.singBox,
+    KingProtocolAdapterId.shadowsocks,
+    KingProtocolAdapterId.wireGuard,
+    KingProtocolAdapterId.amneziaWg,
+  ]) {
+    expect(KingProtocolAdapterCatalog.find(id)?.readiness,
+      KingAdapterReadiness.adapterRequired);
+  }
   expect(KingProtocolAdapterCatalog.find(KingProtocolAdapterId.wireGuard)?.kind,KingProtocolAdapterKind.fullTunnelCore);
   expect(KingProtocolAdapterCatalog.isLocalOnly(KingProtocolAdapterId.byeDpi),isTrue);
   expect(KingProtocolAdapterCatalog.isLocalOnly(KingProtocolAdapterId.xray),isFalse);
