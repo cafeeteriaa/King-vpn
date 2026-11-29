@@ -171,8 +171,9 @@ class KingEvidenceFusionEngine {
       preferredRoute: preferred,
       classification: classification,
       confidence: confidence.clamp(0.0, 1.0).toDouble(),
-      canClaimTunnelHealth: preferred != null && samples.any((sample) =>
-        sample.tunnelTrafficVerified && sample.route == preferred),
+      canClaimTunnelHealth: preferred != null && samples.where((sample) =>
+        sample.tunnelTrafficVerified && sample.route == preferred).map((sample) =>
+          sample.sourceId).toSet().length >= minimumIndependentSamples,
     );
   }
 
