@@ -261,6 +261,9 @@ class KingAiPdfReader {
       payload = payload.substring(0, payload.length - 1);
     }
     var data = Uint8List.fromList(latin1.encode(payload));
+    if (data.length > maxDecodedBytes) {
+      throw StateError('PDF stream exceeds its decoded-byte safety budget.');
+    }
     final filters = <String>[];
     final filterArray = _arrayForKey(objectBody, 'Filter');
     if (filterArray != null) {
@@ -575,7 +578,7 @@ class KingAiPdfReader {
     while (index < source.length) {
       final c = source[index];
       if (inLiteral) {
-        if (c == r'\\') {
+        if (c.codeUnitAt(0) == 0x5c) {
           index += 2;
           continue;
         }
