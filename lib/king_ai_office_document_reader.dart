@@ -295,7 +295,7 @@ class KingAiOfficeDocumentReader {
       throw const FormatException('DTD and custom XML entities are not supported.');
     }
     final tokens = RegExp(
-      r'<!--[\s\S]*?-->|<!\[CDATA\[[\s\S]*?\]\]>|<\?[\s\S]*?\?>|<[^>]*>|[^<]+',
+      r'''<!--[\s\S]*?-->|<!\[CDATA\[[\s\S]*?\]\]>|<\?[\s\S]*?\?>|<(?:[^>"']|"[^"]*"|'[^']*')*>|[^<]+''',
     ).allMatches(xml);
     final stack = <String>[];
     final output = StringBuffer();
