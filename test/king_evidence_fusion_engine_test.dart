@@ -1,0 +1,104 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:king_vpn/main.dart';
+
+void main() {
+  group('KING Evidence Fusion Engine', () {
+    final now = DateTime.utc(2026, 11, 29);
+
+    KingRouteEvidenceSample sample(
+      KingEvidenceRoute route, {
+      int tlsSuccesses = 2,
+      int tlsAttempts = 2,
+      bool tunnel = false,
+      double? latency,
+      double? speed,
+      Duration age = Duration.zero,
+    }) => KingRouteEvidenceSample(
+      route: route,
+      sampledAt: now.subtract(age),
+      dnsSuccesses: 2,
+      dnsAttempts: 2,
+      transportSuccesses: tlsSuccesses,
+      transportAttempts: tlsAttempts,
+      tlsSuccesses: tlsSuccesses,
+      tlsAttempts: tlsAttempts,
+      tunnelTrafficVerified: tunnel,
+      latencyMs: latency,
+      throughputMbps: speed,
+    );
+
+    test('global and domestic scores remain independent', () {
+      final result = KingEvidenceFusionEngine.evaluate([
+        sample(KingEvidenceRoute.global, latency: 18, tunnel: true, speed: 80),
+        sample(KingEvidenceRoute.global, latency: 20, tunnel: true, speed: 75),
+        sample(KingEvidenceRoute.domestic, latency: 40),
+        sample(KingEvidenceRoute.domestic, latency: 45),
+      ], now: now);
+
+      expect(result.classification, 'both_routes_reachable');
+      expect(result.preferredRoute, KingEvidenceRoute.global);
+      expect(result.domestic.medianLatencyMs, 42.5);
+      expect(result.global.medianLatencyMs, 19);
+      expect(result.toMap()['scoreMixing'], isFalse);
+    });
+
+    test('domestic-only is reported only after global failure quorum', () {
+      final result = KingEvidenceFusionEngine.evaluate([
+        sample(KingEvidenceRoute.domestic),
+        sample(KingEvidenceRoute.domestic),
+        sample(KingEvidenceRoute.global, tlsSuccesses: 0),
+        sample(KingEvidenceRoute.global, tlsSuccesses: 0),
+      ], now: now);
+
+      expect(result.classification, 'domestic_only_likely');
+      expect(result.preferredRoute, KingEvidenceRoute.domestic);
+    });
+
+    test('DNS and transport success without TLS quorum cannot claim reachability', () {
+      final result = KingEvidenceFusionEngine.evaluate([
+        sample(KingEvidenceRoute.global, tlsSuccesses: 1),
+        sample(KingEvidenceRoute.global, tlsSuccesses: 1),
+      ], now: now);
+
+      expect(result.global.state, KingEvidenceState.degraded);
+      expect(result.preferredRoute, isNull);
+      expect(result.canClaimTunnelHealth, isFalse);
+    });
+
+    test('stale and future evidence is excluded', () {
+      final result = KingEvidenceFusionEngine.evaluate([
+        sample(KingEvidenceRoute.global, age: const Duration(minutes: 6)),
+        sample(KingEvidenceRoute.global, age: const Duration(minutes: 6)),
+        sample(KingEvidenceRoute.domestic, age: const Duration(seconds: 1)),
+        sample(KingEvidenceRoute.domestic, age: const Duration(seconds: 1)),
+      ], now: now);
+
+      expect(result.global.state, KingEvidenceState.unknown);
+      expect(result.domestic.state, KingEvidenceState.reachable);
+    });
+
+    test('malformed counters are rejected', () {
+      final invalid = KingRouteEvidenceSample(
+        route: KingEvidenceRoute.global,
+        sampledAt: now,
+        dnsSuccesses: 3,
+        dnsAttempts: 2,
+        transportSuccesses: 2,
+        transportAttempts: 2,
+        tlsSuccesses: 2,
+        tlsAttempts: 2,
+      );
+      final result = KingEvidenceFusionEngine.evaluate([invalid, invalid], now: now);
+      expect(result.global.state, KingEvidenceState.unknown);
+    });
+
+    test('tunnel health requires explicit real tunnel traffic evidence', () {
+      final result = KingEvidenceFusionEngine.evaluate([
+        sample(KingEvidenceRoute.global),
+        sample(KingEvidenceRoute.global),
+      ], now: now);
+      expect(result.global.reachable, isTrue);
+      expect(result.canClaimTunnelHealth, isFalse);
+    });
+  });
+}
