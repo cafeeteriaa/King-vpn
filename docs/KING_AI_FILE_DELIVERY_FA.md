@@ -13,7 +13,7 @@ KING AI فقط نباید فایل‌های دریافتی را بخواند؛ �
 
 ## پیاده‌سازی این revision
 
-- lib/king_ai_file_delivery.dart جست‌وجوی عمومی Google، استخراج پیوندهای مستقیم HTTPS، دانلود streaming، اعتبارسنجی redirect، سقف 512 MiB، کنترل طول پاسخ، SHA-256 اختیاری، نام امن فایل و ارسال به Android Sharesheet را فراهم می‌کند.
+- lib/king_ai_file_delivery.dart جست‌وجوی عمومی Google، استخراج پیوندهای مستقیم HTTPS، دانلود streaming، اعتبارسنجی redirect و DNS، سقف 512 MiB، کنترل طول پاسخ، SHA-256 اختیاری، نام امن فایل، ارسال به Android Sharesheet و ساخت/ارسال فایل متنی تولیدشده را فراهم می‌کند.
 - lib/king_local_ai.dart مسیر گفت‌وگوی KING AI را برای دستور صریح «پیدا کن + دانلود کن + بفرست» به این قابلیت متصل می‌کند.
 - android_src/MainActivity.kt متد shareFile را به کانال king/share اضافه می‌کند و از FileProvider و URI مجوزدار فقط‌خواندنی استفاده می‌کند.
 - android_src/king_file_paths.xml فقط پوشه cache/king_ai_exports/ را برای اشتراک‌گذاری فایل‌های خروجی مجاز می‌کند.
@@ -40,7 +40,7 @@ KING AI فقط نباید فایل‌های دریافتی را بخواند؛ �
 
 ## گام‌های بعدی
 
-1. افزودن DownloadManager/WorkManager برای دانلودهای طولانی و بازیابی پس از بسته‌شدن برنامه؛ DownloadManager اندروید برای دانلودهای طولانی، retry پس از اختلال شبکه و ادامه پس از reboot طراحی شده است.
+1. افزودن DownloadManager/WorkManager برای دانلودهای طولانی و بازیابی پس از بسته‌شدن برنامه، همراه با صف پایدار و کنترل تکرار عملیات.
 2. ساخت browser-assisted resolver برای صفحه‌هایی که URL مستقیم فایل ندارند، با تأیید کاربر قبل از ورود به حساب یا دریافت فایل‌های محدود.
 3. اتصال UI برای نمایش منبع، نام، نوع، اندازه، checksum و پیشرفت دانلود.
 4. تکمیل موتور ورودی فایل: ZIP/RAR/7Z/TAR، PDF/DOCX/XLSX/PPTX، کد و متن، تصویر/OCR، ویدئو/فریم و صوت/گفتار.
