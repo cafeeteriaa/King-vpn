@@ -21,10 +21,11 @@ class KingAiManagedFile {
 }
 
 class KingAiArchiveReport {
-  const KingAiArchiveReport(this.kind,this.entries,this.localExtractionSupported,this.note);
+  const KingAiArchiveReport(this.kind,this.entries,this.localExtractionSupported,this.note,{this.passwordRequired = false});
   final String kind,note;
   final int entries;
   final bool localExtractionSupported;
+  final bool passwordRequired;
 }
 
 class KingAiArchiveLimits {
@@ -33,12 +34,14 @@ class KingAiArchiveLimits {
     this.maxEntryBytes = 512 * 1024 * 1024,
     this.maxContainerDecodeBytes = 512 * 1024 * 1024,
     this.maxTotalExtractedBytes = 2 * 1024 * 1024 * 1024,
+    this.password,
   });
 
   final int maxEntryCount;
   final int maxEntryBytes;
   final int maxContainerDecodeBytes;
   final int maxTotalExtractedBytes;
+  final String? password;
 
   void validate() {
     if (maxEntryCount < 1 ||
@@ -53,6 +56,7 @@ class KingAiArchiveLimits {
         maxEntryCount: maxEntryCount,
         maxEntrySize: maxEntryBytes,
         maxContainerDecodeSize: maxContainerDecodeBytes,
+        password: password,
       );
 }
 
@@ -170,13 +174,34 @@ class KingAiFileVault {
     KingAiArchiveLimits limits = const KingAiArchiveLimits(),
   }) async {
     limits.validate();
-    final archive = await openArchiveFile(
-      archivePath,
-      options: limits.readOptions,
-    );
+    final Archive archive;
+    try {
+      archive = await openArchiveFile(
+        archivePath,
+        options: limits.readOptions,
+      );
+    } on EncryptedArchiveException {
+      return const KingAiArchiveReport(
+        'LOCKED',
+        0,
+        false,
+        'این آرشیو رمزگذاری شده است. برای بررسی یا استخراج، گذرواژه را وارد کنید.',
+        passwordRequired: true,
+      );
+    }
     try {
       final format = archive.format.name;
       final entries = archive.entries.length;
+      final hasEncryptedEntries = archive.entries.any((entry) => entry.isEncrypted);
+      if (hasEncryptedEntries && limits.password == null) {
+        return KingAiArchiveReport(
+          format.toUpperCase(),
+          entries,
+          false,
+          'این آرشیو دارای ورودی رمزگذاری‌شده است؛ برای استخراج، گذرواژه لازم است.',
+          passwordRequired: true,
+        );
+      }
       // RAR solid-folder decoding currently has no caller-controlled aggregate
       // decode ceiling in the upstream reader. Keep RAR intact and inspectable,
       // but do not expose extraction until that safety boundary is available.
