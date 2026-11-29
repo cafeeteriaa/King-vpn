@@ -197,6 +197,7 @@ class KingAiLanguagePolicy {
       case KingAiSourceLanguage.toml:
       case KingAiSourceLanguage.json:
       case KingAiSourceLanguage.markdown:
+      case KingAiSourceLanguage.plainText:
       case KingAiSourceLanguage.properties:
         return 'Structured/configuration file: validate schema and consumers; do not infer correctness from syntax alone.';
       case KingAiSourceLanguage.unknown:
