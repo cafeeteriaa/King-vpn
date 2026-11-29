@@ -32,3 +32,42 @@
 Workflow عادی، APK آزمایشی Release-mode با debug key تولید می‌کند. برای نسخهٔ production باید workflow امضای رسمی با `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD` و در صورت نیاز `KING_UPDATE_GIST_TOKEN` اجرا شود. هیچ کلید یا رمز امضایی نباید در مخزن عمومی یا سورس ZIP قرار گیرد.
 
 > یادداشت تاریخی: گزارش‌های مورخ 2026-11-18 مربوط به محیط آماده‌سازی آن روز هستند که Flutter/Dart SDK در آن موجود نبودند. نتیجهٔ CI شمارهٔ 1259 در 2026-11-20 آخرین وضعیت تأییدشدهٔ تست و بیلد است.
+
+## Snapshot جدید توسعه — 2026-11-29
+
+### شاخه و وضعیت CI
+- شاخهٔ توسعه: `feat/king-ai-safe-text-document-readers-20261129`
+- HEAD هنگام ثبت: `3bec36d877a40ce6e91498a388c9723a7abbdd7d`
+- PR #109 باز و Draft است؛ مقصد آن `feat/king-ai-universal-media-format-registry-20261129` است. هنوز merge نشده و `main` تغییر نکرده است.
+- GitHub Actions run **#5615** روی همین HEAD در حال اجرا بود. `Validate source-repair guard` و Setup Java موفق شده بودند؛ تست‌ها، تحلیل، ساخت APK و artifact هنوز نتیجهٔ نهایی نداشتند.
+- اجرای #5593 مربوط به commit قدیمی‌تر است و موفقیت آن، تأیید HEAD فعلی محسوب نمی‌شود. اجراهای #5603 تا #5614 که با اجرای تازه‌تر لغو شده‌اند نیز موفقیت نهایی محسوب نمی‌شوند.
+- شکست #5596 در source guard به قرارداد قدیمی تست `gh pr create` مربوط بود. workflow تعمیر دیتاست اکنون همان فرمان GitHub CLI را از Python اجرا می‌کند و source guard در اجراهای بعدی موفق گزارش شده است.
+
+### مهاجرت زبان و سخت‌سازی Android
+- منطق workflow آموزش محلی و workflow تعمیر دیتاست از Bash به Python منتقل شده است؛ اعتبارسنجی مسیرهای دیتاست/مدل، commit/push شاخه‌ای و ایجاد PR در Python انجام می‌شود.
+- بخش عمدهٔ منطق workflow انتشار امضاشده به Python منتقل شده است؛ حلقهٔ سه‌مرحله‌ای ساخت APK و بررسی تطبیق گواهی امضا برای حفظ قرارداد تست محافظ فعلاً Bash باقی مانده‌اند.
+- `android_src/KingDiag.java` به `android_src/KingDiag.kt` مهاجرت داده شده است. `prepare_android.py` اکنون منبع Kotlin را در پوشهٔ Kotlin پروژهٔ تولیدشده قرار می‌دهد و در صورت نبود فایل، با پیام روشن متوقف می‌شود.
+- رابط‌های `KingDiag.install`, `takeLastCrash` و `lastExits` با `@JvmStatic` حفظ شده‌اند تا فراخوانی‌های موجود از Kotlin سازگار بمانند.
+- گزارش RSS اکنون بر مبنای بایت به MiB تبدیل می‌شود و cursor خروج‌های فرایند از رکوردهایی که به‌دلیل سقف خروجی نمایش داده نشده‌اند عبور نمی‌کند.
+- درخواست‌های diagnostics در `MainActivity.kt` با executor تک‌نخی و صف محدود 8تایی اجرا می‌شوند؛ هنگام نابودی Activity کارهای صف‌شده لغو می‌شوند و callback به Engine ازبین‌رفته ارسال نمی‌شود.
+- ورودی فهرست برنامه‌های مسیریابی به‌جای حذف خاموش مقادیر غیررشته‌ای، رد می‌شود.
+- مسیر FileProvider با پوشهٔ واقعی updater هماهنگ شد: `cache/updates/`. پیش از اصلاح، XML فقط `cache/king_updates/` را مجاز می‌کرد، در حالی که MainActivity از `cache/updates/` استفاده می‌کرد.
+- قواعد backup فعلی داده‌های خصوصی را از Cloud Backup و Device Transfer مستثنا می‌کنند؛ تغییر غیرضروری در آن‌ها انجام نشد.
+- `KingVpnService.java` در این مرحله به Java باقی مانده است؛ این سرویس حدود 1924 خط منطق حساس lifecycle/TUN/native-core دارد و بیش از 50 بررسی source-guard به آن وابسته‌اند. مهاجرت بدون بازنویسی معادل تست‌ها و آزمون واقعی Android/V2Ray انجام نشده است.
+
+### شواهد محلی و مرزهای تأیید
+- ZIP کاری 118 ورودی دارد و در کتابخانهٔ فایل‌ها به‌روزرسانی شده است.
+- 204 تست Python/source-guard موجود در ZIP کاری پس از آخرین تغییرات موفق شدند.
+- کامپایل Kotlin برای `KingDiag.kt` با stubهای Android API و کامپایل Python برای `prepare_android.py` موفق شد؛ این تست محلی جایگزین Gradle/Android build واقعی نیست.
+- XML مسیر FileProvider تجزیه شد و فقط cache path محدود `updates/` در آن باقی ماند.
+- ZIP کاری هنوز بر پایهٔ آرشیو ورودی کاربر است و Artifact کامل CI برای HEAD فعلی نیست؛ تا دریافت Artifact کامل از CI موفق روی SHA دقیق، آن را نسخهٔ کامل و دقیقاً همسان با شاخهٔ GitHub معرفی نکنید.
+- workflow انتشار رسمی با تگ release اجرا نشده؛ APK production-signed یا GitHub Release جدیدی منتشر نشده است.
+- نصب روی گوشی واقعی، عبور واقعی ترافیک VPN از Android TUN، نشت DNS/IP، آزمون IPv4/IPv6 و تست اپراتورهای واقعی انجام نشده‌اند.
+
+### وضعیت‌های رسمی
+- **IMPLEMENTED:** تغییرات بالا در شاخهٔ توسعه ثبت شده‌اند.
+- **LOCALLY TESTED:** 204 تست ZIP و بررسی‌های محلی ذکرشده موفق بوده‌اند.
+- **CI IN PROGRESS:** run #5615 در زمان ثبت این snapshot پایان نیافته بود.
+- **SIGNED RELEASE NOT RUN:** انتشار رسمی اجرا نشده است.
+- **DEVICE / PRODUCTION VERIFIED:** هنوز قابل اعلام نیست.
+

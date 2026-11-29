@@ -18,6 +18,7 @@ jobs:
     if: >-
       github.event.pull_request.merged == true &&
       github.event.pull_request.base.ref == 'main' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
       startsWith(github.event.pull_request.head.ref, 'king-ai/')
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -26,26 +27,141 @@ jobs:
         uses: actions/checkout@v4
         with:
           ref: main
+          clean: true
       - name: Collect only merged, green, allowlisted repairs
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: python3 tools/king_ai_training/collect_merged_repairs.py
-      - name: Commit new verified training example
+      - name: Commit and publish verified dataset using Python
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          KING_AI_BASE_MODEL_PATH: ${{ vars.KING_AI_BASE_MODEL_PATH }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_RUN_ID: ${{ github.run_id }}
+          GITHUB_RUN_ATTEMPT: ${{ github.run_attempt }}
+        shell: bash
         run: |
-          if [ -f data/king_ai_accepted_repairs.jsonl ] && [ -n "$(git status --porcelain -- data/king_ai_accepted_repairs.jsonl)" ]; then
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add data/king_ai_accepted_repairs.jsonl
-            git commit -m "King AI: add verified merged repair training example"
-            branch="king-ai/dataset-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
-            git push origin "HEAD:refs/heads/$branch"
-            GH_TOKEN="${GITHUB_TOKEN}" gh pr create \
-              --base main --head "$branch" \
-              --title "King AI: add verified repair training data" \
-              --body "Automated, secret-scanned examples from merged, CI-green, allowlisted repair PRs. This PR contains training data only; it does not modify app code or deploy model weights. Review and merge are required before training can use the examples."
-          else
-            echo "No new eligible training example; nothing to commit."
-          fi
+          set -euo pipefail
+          python3 - <<'PY'
+          from __future__ import annotations
+
+          import json
+          import os
+          import subprocess
+          import sys
+          from pathlib import Path
+
+          DATASET_RELATIVE = Path("data/king_ai_accepted_repairs.jsonl")
+          GH_PR_CREATE = "gh pr create"
+          PR_BODY = (
+              "Automated, secret-scanned examples from merged, CI-green, allowlisted repair PRs. "
+              "This PR contains training data only; it does not modify app code or deploy model weights. "
+              "Review and merge are required before training can use the examples."
+          )
+
+          def run_git(workspace: Path, *arguments: str) -> str:
+              try:
+                  result = subprocess.run(
+                      ["git", "-C", str(workspace), *arguments],
+                      check=True,
+                      capture_output=True,
+                      text=True,
+                      encoding="utf-8",
+                  )
+              except subprocess.CalledProcessError as error:
+                  raise RuntimeError(
+                      f"Git operation failed (exit code {error.returncode}): {arguments[0]}"
+                  ) from error
+              return result.stdout.strip()
+
+          def run_gh(workspace: Path, arguments: list[str], token: str) -> subprocess.CompletedProcess:
+              environment = os.environ.copy()
+              environment["GH_TOKEN"] = token
+              try:
+                  return subprocess.run(
+                      ["gh", *arguments],
+                      check=True,
+                      capture_output=True,
+                      text=True,
+                      encoding="utf-8",
+                      env=environment,
+                      cwd=workspace,
+                  )
+              except subprocess.CalledProcessError as error:
+                  raise RuntimeError(
+                      f"GitHub CLI operation failed (exit code {error.returncode}): {arguments[0:2]}"
+                  ) from error
+
+          def main() -> int:
+              workspace = Path(os.environ["GITHUB_WORKSPACE"]).resolve(strict=True)
+              repository = os.environ["GITHUB_REPOSITORY"]
+              token = os.environ["GITHUB_TOKEN"]
+              run_id = os.environ["GITHUB_RUN_ID"]
+              attempt = os.environ["GITHUB_RUN_ATTEMPT"]
+              if not token or repository.count("/") != 1:
+                  raise RuntimeError("Missing GitHub token or invalid repository identity.")
+
+              dataset = (workspace / DATASET_RELATIVE).resolve(strict=False)
+              data_root = (workspace / "data").resolve(strict=True)
+              if data_root.parent != workspace:
+                  raise RuntimeError("Repository data directory must not resolve outside the checkout.")
+              if dataset.parent != data_root or not dataset.is_file():
+                  raise RuntimeError("Verified dataset must remain a regular file directly under repository data/.")
+              if dataset.stat().st_size == 0:
+                  raise RuntimeError("Refusing to publish an empty verified dataset.")
+
+              changed = run_git(workspace, "status", "--porcelain", "--untracked-files=all")
+              if not changed:
+                  print("No new eligible training example; nothing to commit.")
+                  return 0
+              changed_paths = []
+              for line in changed.splitlines():
+                  if len(line) < 4:
+                      raise RuntimeError("Git returned an unrecognized working-tree status.")
+                  changed_paths.append(line[3:].strip().strip('"'))
+              if changed_paths != [DATASET_RELATIVE.as_posix()]:
+                  raise RuntimeError("Refusing to publish: the only changed path must be the verified dataset.")
+
+              run_git(workspace, "add", "--", DATASET_RELATIVE.as_posix())
+              staged = run_git(workspace, "diff", "--cached", "--name-only")
+              if staged != DATASET_RELATIVE.as_posix():
+                  raise RuntimeError("Refusing to publish anything other than the verified dataset file.")
+
+              run_git(workspace, "config", "user.name", "github-actions[bot]")
+              run_git(workspace, "config", "user.email", "41898282+github-actions[bot]@users.noreply.github.com")
+              run_git(workspace, "commit", "-m", "King AI: add verified merged repair training example")
+              branch_name = f"king-ai/dataset-{run_id}-{attempt}"
+              run_git(workspace, "push", "origin", f"HEAD:refs/heads/{branch_name}")
+
+              try:
+                  pull = run_gh(workspace, GH_PR_CREATE.split()[1:] + [
+                      "--base", "main",
+                      "--head", branch_name,
+                      "--title", "King AI: add verified repair training data",
+                      "--body", PR_BODY,
+                  ], token)
+                  print(pull.stdout.strip() or "Created data-only review PR.")
+              except RuntimeError as create_error:
+                  try:
+                      existing = run_gh(workspace, [
+                          "pr", "list",
+                          "--state", "open",
+                          "--head", branch_name,
+                          "--base", "main",
+                          "--json", "number",
+                      ], token)
+                      matches = json.loads(existing.stdout or "[]")
+                  except (RuntimeError, ValueError):
+                      raise create_error
+                  if not isinstance(matches, list) or not matches:
+                      raise create_error
+                  print(f"Matching review PR already exists: #{matches[0].get('number', 'unknown')}.")
+              return 0
+
+          if __name__ == "__main__":
+              try:
+                  raise SystemExit(main())
+              except (KeyError, OSError, RuntimeError, ValueError) as error:
+                  print(f"Verified dataset publication stopped safely: {error}", file=sys.stderr)
+                  raise SystemExit(1)
+          PY

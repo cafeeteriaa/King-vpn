@@ -1458,10 +1458,11 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         destroy_end = service.index('private static String orEmpty', destroy_start)
         destroy = service[destroy_start:destroy_end]
         self.assertIn('synchronized (workerLock)', destroy)
-        self.assertIn('ex.execute(this::stopEverything)', destroy)
-        self.assertLess(destroy.index('ex.execute(this::stopEverything)'), destroy.index('ex.shutdown()'))
+        self.assertIn('executor.execute(this::stopEverything)', destroy)
+        self.assertLess(destroy.index('executor.execute(this::stopEverything)'), destroy.index('executor.shutdown()'))
         self.assertIn('if (fallbackStop) runFallback(this::stopEverything);', destroy)
-
+        self.assertIn('requestStopAndPersist("service destroy")', destroy)
+        self.assertIn('serviceDestroyed = true;', destroy)
 
     def test_vpn_watchdog_survives_core_state_query_exceptions(self):
         service = (ROOT / 'android_src' / 'KingVpnService.java').read_text(encoding='utf-8')
@@ -1472,10 +1473,10 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertIn('coreUp = core.isV2rayCoreRunning();', watchdog)
         self.assertIn('catch (Throwable stateError)', watchdog)
         self.assertIn('retaining current tunnel', watchdog)
-        self.assertIn('requestAttempt == activeAttemptId', watchdog)
-        self.assertIn('requestGeneration == activeRequestGeneration) rescheduleNormal();', watchdog)
+        self.assertIn('isRequestCurrent(requestAttempt, requestGeneration)', watchdog)
+        self.assertIn('rescheduleNormal();', watchdog)
         self.assertLess(watchdog.index('catch (Throwable stateError)'),
-                        watchdog.index('ProbeResult pr = coreUp ? probeResult()'))
+                        watchdog.index('ProbeResult result = coreUp ? probeResult()'))
 
     def test_vpn_service_defers_tun_close_until_native_stop_is_verified(self):
         service = (ROOT / 'android_src' / 'KingVpnService.java').read_text(encoding='utf-8')
@@ -2006,7 +2007,8 @@ class KingVpnSourceGuardTests(unittest.TestCase):
                          'anthropic.com', 'deepseek.com', 'کلید Gemini'):
             self.assertNotIn(obsolete, source)
         self.assertIn('هوش داخلی King AI', source)
-        self.assertIn('مدل نصب‌شده روی دستگاه', source)
+        self.assertIn('گفت‌وگوی مدل‌محور', source)
+        self.assertIn('وجود مدل محلیِ بسته‌بندی‌شده تضمین نمی‌شود', source)
         self.assertIn('کلید API، اشتراک پولی یا سرویس هوش مصنوعی بیرونی لازم نیست', source)
         self.assertIn('سرورهای دارای دسترسی وب', source)
 
@@ -2217,18 +2219,26 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         sni = source[sni_start:alpn_start]
         alpn = source[alpn_start:port_start]
         for body in (sni, alpn):
+            self.assertIn('SecureSocket.secure(', body)
+            self.assertIn('host: sni', body)
             self.assertIn('.timeout(const Duration(seconds: 4))', body)
             self.assertIn('finally', body)
             self.assertIn('secure?.destroy()', body)
             self.assertIn('raw?.destroy()', body)
-        tls_start = source.index('final tlsHits = <String>[];')
-        tls_end = source.index("await goldAddScans(", tls_start)
-        tls = source[tls_start:tls_end]
-        ip_loop = tls.index('for (final ip in ips) {')
-        stop_check = tls.index('if (cancelled()) break;', ip_loop)
-        probe = tls.index('final sel = await _autoAlpnOk', ip_loop)
-        self.assertLess(ip_loop, stop_check)
-        self.assertLess(stop_check, probe)
+            self.assertNotIn('onBadCertificate', body)
+
+        start = source.index('Future<void> autoScanRun(')
+        end = source.index('Future<void> autoScanSheet(', start)
+        scan = source[start:end]
+        alpn_phase = scan[scan.index("const alpns = ['h2', 'http/1.1'];"):]
+        self.assertIn('while (alpnIndex < alpns.length && !cancelled())', alpn_phase)
+        self.assertIn('probes < kAutoProbeBatchPerParameter', alpn_phase)
+        self.assertIn('final selected = await _autoAlpnOk(ip, tlsSni, alpn);', alpn_phase)
+        self.assertIn('if (selected != null && selected.isNotEmpty && !cancelled())', alpn_phase)
+        self.assertLess(
+            alpn_phase.index('final saved = await goldAddScans'),
+            alpn_phase.index('cursor.alpnIndex = alpnIndex + 1;'),
+        )
 
     def test_ip_auto_storage_load_and_save_are_mode_isolated_across_awaits(self):
         source = (ROOT / 'lib' / 'ip_auto_scan.dart').read_text(encoding='utf-8')
@@ -2431,7 +2441,11 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         start = source.index('Future<void> autoScanRun(')
         end = source.index('Future<void> autoScanSheet(', start)
         body = source[start:end]
-        self.assertIn('dnsxManualBusy || _dnsxAutoBusy || ipAutoBusy || _natRangeScanBusy', body)
+        normalized = ' '.join(body.split())
+        self.assertIn(
+            'if (_autoScanRunning || dnsxManualBusy || _dnsxAutoBusy || ipAutoBusy || _natRangeScanBusy)',
+            normalized,
+        )
         self.assertIn('dnsxManualBusy = true;', body)
         self.assertIn('dnsxManualBusy = false;', body)
         self.assertLess(body.index('dnsxManualBusy = true;'), body.index('await goldLoad();'))
@@ -2445,9 +2459,9 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertIn('const scanBudget = Duration(minutes: 3);', body)
         self.assertIn('final scanClock = Stopwatch()..start();', body)
         self.assertIn('bool timedOut() => scanClock.elapsed >= scanBudget;', body)
-        self.assertIn('|| timedOut();', body)
-        self.assertIn('shouldAbort: () => cancelled(),', body)
-        self.assertIn('مهلت سه‌دقیقه‌ای اسکن تمام شد', body)
+        self.assertIn('timedOut();', body)
+        self.assertIn('await natManualYield(shouldAbort: cancelled);', body)
+        self.assertIn('مهلت این نوبت تمام شد', body)
 
     def test_auto_sni_scan_aborts_when_network_mode_changes_mid_run(self):
         source = (ROOT / 'lib' / 'auto_scanners.dart').read_text(encoding='utf-8')
@@ -2458,9 +2472,15 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         first_await = body.index('await goldLoad();')
         self.assertLess(snapshot, first_await)
         self.assertIn('bool cancelled() =>', body)
-        self.assertIn('_autoScanStop || vpnActive() || vpnWanted() || nationalMode != scanNationalMode || timedOut();', body)
+        normalized = ' '.join(body.split())
+        self.assertIn(
+            '_autoScanStop || vpnActive() || vpnWanted() || nationalMode != scanNationalMode || timedOut();',
+            normalized,
+        )
         self.assertIn('await goldAddScans(', body)
-        self.assertIn('shouldAbort: () => cancelled(),', body)
+        self.assertIn('if (elapsed != null && !cancelled())', body)
+        self.assertIn('if (await _autoPortOk(ip, port) && !cancelled())', body)
+        self.assertIn('if (selected != null && selected.isNotEmpty && !cancelled())', body)
         self.assertNotIn('if (_autoScanStop)', body)
 
     def test_auto_sni_sheet_forwards_live_vpn_state(self):
@@ -2474,30 +2494,102 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         start = source.index('Future<void> autoScanRun(')
         end = source.index('Future<void> autoScanSheet(', start)
         body = source[start:end]
-        self.assertIn('_autoScanStop || vpnActive() || vpnWanted() || nationalMode != scanNationalMode || timedOut();', body)
-        self.assertIn('با شروع اتصال VPN، اسکن برای جلوگیری از تداخل متوقف شد', body)
-        self.assertIn('shouldAbort: () => cancelled(),', body)
+        self.assertIn('bool vpnActive() => isVpnActive?.call() ?? false;', body)
+        self.assertIn('bool vpnWanted() => isVpnWanted?.call() ?? false;', body)
+        self.assertIn('if (vpnActive() || vpnWanted())', body)
+        self.assertIn('_autoScanStop ||', body)
+        self.assertIn('vpnActive() ||', body)
+        self.assertIn('vpnWanted() ||', body)
+        self.assertIn('nationalMode != scanNationalMode ||', body)
+        self.assertIn('if (cancelled()) {', body)
+        self.assertIn('await natManualYield(shouldAbort: cancelled);', body)
+        self.assertIn('if (elapsed != null && !cancelled())', body)
 
     def test_dns_auto_scan_keeps_network_mode_snapshot_across_awaits(self):
         source = (ROOT / 'lib' / 'dns_scanner.dart').read_text(encoding='utf-8')
         start = source.index('Future<void> dnsxAutoPick(')
-        end = source.index('extension DnsxExt', start)
+        end = source.index('  void dnsxSheet(', start)
         body = source[start:end]
+        extension_start = source.index('extension DnsxExt on _HomePageState {')
+        self.assertLess(extension_start, start)
+        self.assertIn('connected ||', body)
+        self.assertIn('wantVpn ||', body)
+        self.assertIn('proxyMode ||', body)
         snapshot = body.index('final scanNationalMode = nationalMode;')
+        abort_guard = body.index('bool shouldAbort()')
         prefs = body.index('await SharedPreferences.getInstance();')
-        first_guard = body.index('if (nationalMode != scanNationalMode) return;')
         saved_dns = body.index('final savedDns = await goldDnsList();')
-        second_guard = body.index('if (nationalMode != scanNationalMode) return;', first_guard + 1)
-        scan = body.index('final r = await dnsxScan(', saved_dns)
-        self.assertLess(snapshot, prefs)
-        self.assertLess(prefs, first_guard)
-        self.assertLess(saved_dns, second_guard)
-        self.assertLess(second_guard, scan)
-        self.assertIn('stop: () => nationalMode != scanNationalMode', body)
-        self.assertIn("await p.setStringList('dnsx_best_v1_$sfx', best);", body)
-        self.assertIn('if (!shouldAbort())', body)
+        scan = body.index('final results = await dnsxScan(')
+        self.assertLess(snapshot, abort_guard)
+        self.assertLess(abort_guard, prefs)
+        self.assertLess(prefs, saved_dns)
+        self.assertLess(saved_dns, scan)
+        self.assertIn('nationalMode != scanNationalMode', body)
+        self.assertIn('stop: shouldAbort', body)
+        self.assertIn("final suffix = scanNationalMode ? 'nat' : 'glob';", body)
+        self.assertIn('final domains = dnsxAutoDomains();', body)
         self.assertNotIn("nationalMode ? 'nat' : 'glob'", body)
 
+    def test_dns_auto_persistence_waits_for_abort_safe_folder_write(self):
+        dns = (ROOT / 'lib' / 'dns_scanner.dart').read_text(encoding='utf-8')
+        start = dns.index('Future<void> dnsxAutoPick(')
+        end = dns.index('  void dnsxSheet(', start)
+        body = dns[start:end]
+        abort = body.index('bool shouldAbort()')
+        scan = body.index('final results = await dnsxScan(')
+        folder_save = body.index('final saved = await goldAddDns(results, shouldAbort: shouldAbort);')
+        saved_guard = body.index('if (!saved || shouldAbort()) return;', folder_save)
+        best = body.index("preferences.setStringList('dnsx_best_v2_$suffix', best)")
+        best_guard = body.index('if (shouldAbort()) return;', best)
+        last = body.index("preferences.setInt('dnsx_at_v2_$suffix', now)", best_guard)
+        last_guard = body.index('if (shouldAbort()) return;', last)
+        cursor = body.index('preferences.setInt(cursorKey, nextCursor)', last_guard)
+        self.assertLess(abort, scan)
+        self.assertLess(scan, folder_save)
+        self.assertLess(folder_save, saved_guard)
+        self.assertLess(saved_guard, best)
+        self.assertLess(best, best_guard)
+        self.assertLess(best_guard, last)
+        self.assertLess(last, last_guard)
+        self.assertLess(last_guard, cursor)
+        self.assertIn('if (results.isNotEmpty)', body)
+
+    def test_dns_auto_rotates_the_complete_resolver_pool_without_a_permanent_cap(self):
+        dns = (ROOT / 'lib' / 'dns_scanner.dart').read_text(encoding='utf-8')
+        start = dns.index('Future<void> dnsxAutoPick(')
+        end = dns.index('  void dnsxSheet(', start)
+        body = dns[start:end]
+        self.assertIn('final allDns = <String>{', body)
+        self.assertNotIn('savedDns.take(40)', body)
+        self.assertIn("final cursorKey = 'dnsx_cursor_v2_$suffix';", body)
+        self.assertIn('allDns[(cursor + i) % allDns.length]', body)
+        self.assertIn('final nextCursor = (cursor + count) % allDns.length;', body)
+        self.assertIn('preferences.setInt(cursorKey, nextCursor)', body)
+
+    def test_dns_auto_uses_network_specific_domains_and_bounded_concurrency(self):
+        dns = (ROOT / 'lib' / 'dns_scanner.dart').read_text(encoding='utf-8')
+        self.assertIn('const List<String> kDnsxGlobalAutoProbeDomains', dns)
+        self.assertIn('List<String> dnsxAutoDomains() => nationalMode', dns)
+        self.assertIn('? kDnsxNationalProbeDomains', dns)
+        self.assertIn(': kDnsxGlobalAutoProbeDomains;', dns)
+        probe_start = dns.index('Future<DnsxHit?> dnsxProbe(')
+        scan_start = dns.index('Future<List<DnsxHit>> dnsxScan(', probe_start)
+        probe_body = dns[probe_start:scan_start]
+        scan_end = dns.index('Future<void> dnsxAutoPick(', scan_start)
+        scan_body = dns[scan_start:scan_end]
+        self.assertIn('const chunk = 4', probe_body)
+        self.assertIn('limited ? kNatManualConc : 4', scan_body)
+
+    def test_dns_public_ipv4_filter_rejects_special_use_ranges(self):
+        dns = (ROOT / 'lib' / 'dns_scanner.dart').read_text(encoding='utf-8')
+        start = dns.index('bool dnsxIsPublicV4(')
+        end = dns.index('bool dnsxAnswerOk(', start)
+        body = dns[start:end]
+        self.assertIn('a == 192 && b == 0 && (c == 0 || c == 2)', body)
+        self.assertIn('a == 192 && b == 88 && c == 99', body)
+        self.assertIn('a == 198 && (b == 18 || b == 19)', body)
+        self.assertIn('a == 198 && b == 51 && c == 100', body)
+        self.assertIn('a == 203 && b == 0 && c == 113', body)
 
     def test_ip_auto_address_generation_does_not_apply_stale_mode_cursors(self):
         source = (ROOT / 'lib' / 'ip_auto_scan.dart').read_text(encoding='utf-8')
@@ -2561,37 +2653,54 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertLess(delay, stop)
         self.assertLess(stop, batch)
 
-    def test_dns_auto_persistence_waits_for_abort_safe_folder_write(self):
+    def test_dns_auto_cursor_persistence_is_ordered_after_saved_results(self):
         dns = (ROOT / 'lib' / 'dns_scanner.dart').read_text(encoding='utf-8')
         start = dns.index('Future<void> dnsxAutoPick(')
-        end = dns.index('extension DnsxExt', start)
+        end = dns.index('  void dnsxSheet(', start)
         body = dns[start:end]
-        abort = body.index('bool shouldAbort()')
-        folder_save = body.index('if (r.isNotEmpty) {')
-        saved = body.index('final saved = await goldAddDns(r, shouldAbort: shouldAbort);', folder_save)
-        saved_guard = body.index('if (!saved || shouldAbort()) return;', saved)
-        best = body.index("await p.setStringList('dnsx_best_v1_$sfx', best);")
-        mode_guard = body.index('if (shouldAbort()) return;', best)
-        last = body.index("await p.setInt('dnsx_at_v1_$sfx', now);", mode_guard)
-        self.assertLess(abort, folder_save)
-        self.assertLess(folder_save, saved)
-        self.assertLess(saved, saved_guard)
+        scan = body.index('final results = await dnsxScan(')
+        folder_save = body.index('final saved = await goldAddDns(results, shouldAbort: shouldAbort);')
+        saved_guard = body.index('if (!saved || shouldAbort()) return;', folder_save)
+        best = body.index("preferences.setStringList('dnsx_best_v2_$suffix', best)")
+        best_guard = body.index('if (shouldAbort()) return;', best)
+        timestamp = body.index("preferences.setInt('dnsx_at_v2_$suffix', now)", best_guard)
+        timestamp_guard = body.index('if (shouldAbort()) return;', timestamp)
+        cursor = body.index('preferences.setInt(cursorKey, nextCursor)', timestamp_guard)
+        self.assertLess(scan, folder_save)
+        self.assertLess(folder_save, saved_guard)
         self.assertLess(saved_guard, best)
-        self.assertLess(best, mode_guard)
-        self.assertLess(mode_guard, last)
+        self.assertLess(best, best_guard)
+        self.assertLess(best_guard, timestamp)
+        self.assertLess(timestamp, timestamp_guard)
+        self.assertLess(timestamp_guard, cursor)
+        self.assertIn('if (results.isNotEmpty)', body)
+        self.assertIn('final nextCursor = (cursor + count) % allDns.length;', body)
 
-    def test_auto_scan_stop_never_persists_partial_results(self):
+    def test_auto_scan_stop_never_persists_unvalidated_results_and_keeps_cursor(self):
         auto = (ROOT / 'lib' / 'auto_scanners.dart').read_text(encoding='utf-8')
         extras = (ROOT / 'lib' / 'npv_am_extras.dart').read_text(encoding='utf-8')
         start = auto.index('Future<void> autoScanRun(')
         end = auto.index('Future<void> autoScanSheet(', start)
         body = auto[start:end]
-        self.assertGreaterEqual(body.count("if (cancelled()) {"), 4)
-        self.assertIn('say(cancellationMessage());', body)
-        self.assertIn("final saved = await goldAddScans(", body)
-        self.assertIn("shouldAbort: () => cancelled(),", body)
-        self.assertIn("if (!saved)", body)
+        self.assertGreaterEqual(body.count('if (cancelled()) {'), 4)
+        self.assertIn("final saved = await goldAddScans({'sni': [domain]});", body)
+        self.assertIn("final saved = await goldAddScans({'port': ['$port']});", body)
+        self.assertIn("final saved = await goldAddScans({'tls': [selected]});", body)
+        self.assertEqual(body.count('if (!saved)'), 3)
+        self.assertIn('await _autoSaveCursor(preferences, cursor);', body)
+        self.assertNotIn('cancellationMessage()', body)
         self.assertNotIn("await goldAddScan('tls', tlsHits);", body)
+
+        for result_guard, save_call, cursor_advance in (
+            ('if (elapsed != null && !cancelled())', "goldAddScans({'sni': [domain]})", 'cursor.sniIndex = sniIndex + 1;'),
+            ('if (await _autoPortOk(ip, port) && !cancelled())', "goldAddScans({'port': ['$port']})", 'cursor.portIndex = portIndex + 1;'),
+            ('if (selected != null && selected.isNotEmpty && !cancelled())', "goldAddScans({'tls': [selected]})", 'cursor.alpnIndex = alpnIndex + 1;'),
+        ):
+            self.assertIn(result_guard, body)
+            save = body.index(save_call)
+            advance = body.index(cursor_advance)
+            self.assertLess(save, advance)
+
         helper_start = extras.index('Future<bool> goldAddScans(')
         helper_end = extras.index('Future<void> goldAddScan(', helper_start)
         helper = extras[helper_start:helper_end]
@@ -2627,12 +2736,11 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         yield_body = extras[start:end]
         self.assertIn('bool Function()? shouldAbort', yield_body)
         self.assertIn('!(shouldAbort?.call() ?? false)', yield_body)
-        self.assertEqual(auto.count('natManualYield(shouldAbort: () => cancelled())'), 2)
-        self.assertIn('if (cancelled()) break sniLoop;', auto)
-        self.assertIn('if (cancelled()) break portLoop;', auto)
+        self.assertEqual(auto.count('natManualYield(shouldAbort: cancelled)'), 2)
+        self.assertIn('while (sniIndex < kAutoSniDomains.length && !cancelled())', auto)
+        self.assertIn('while (portIndex < kAutoPorts.length && !cancelled())', auto)
         self.assertIn('await natManualYield(shouldAbort: stop);', dns)
         self.assertIn('if (stop != null && stop()) break;', dns)
-
 
     def test_manual_range_scan_honors_cancel_during_national_yield(self):
         source = (ROOT / 'lib' / 'npv_am_extras.dart').read_text(encoding='utf-8')
@@ -2734,16 +2842,17 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         watchdog = service[start:end]
         snapshot = watchdog.index('probeAttempt = attemptSeq.get();')
         server_snapshot = watchdog.index('probeServer = servers.get(currentIdx);')
-        probe = watchdog.index('ProbeResult pr = coreUp ? probeResult()')
+        probe = watchdog.index('ProbeResult result = coreUp ? probeResult()')
         stale_guard = watchdog.index('probeAttempt != attemptSeq.get()')
-        score_or_switch = watchdog.index('if (pr == ProbeResult.OK)')
+        score_or_switch = watchdog.index('if (result == ProbeResult.OK)')
         self.assertLess(snapshot, probe)
         self.assertLess(server_snapshot, probe)
         self.assertLess(probe, stale_guard)
         self.assertLess(stale_guard, score_or_switch)
         self.assertIn('servers.get(currentIdx) != probeServer', watchdog)
         self.assertIn('rescheduleNormal();', watchdog[stale_guard:score_or_switch])
-
+        self.assertIn('connectFrom(nextIndex, requestAttempt, requestGeneration)', watchdog)
+        self.assertIn('Do not hold the server lock', watchdog)
 
     def test_vpn_sticky_restart_cannot_override_persisted_user_stop(self):
         service = (ROOT / 'android_src' / 'KingVpnService.java').read_text(encoding='utf-8')
@@ -2770,18 +2879,15 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         durable_save = flow.index('if (!saveStateDurably())')
         release_latch = flow.index('recoveryEnabled = persistUserStopMarker(false);')
         lifecycle_guard = flow.index('synchronized (lifecycleLock)', durable_save)
-        current_guard = flow.index('if (!stopping && !userStopped && attempt == activeAttemptId', lifecycle_guard)
-        self.assertIn('requestGeneration == activeRequestGeneration', flow[current_guard:release_latch])
+        current_guard = flow.index('isRequestCurrentLocked(attempt, requestGeneration)', lifecycle_guard)
         connect = flow.index('if (connectFrom(0, attempt, requestGeneration))')
         self.assertLess(durable_save, lifecycle_guard)
         self.assertLess(lifecycle_guard, current_guard)
         self.assertLess(current_guard, release_latch)
         self.assertLess(release_latch, connect)
-        save_helper = service.index('private boolean saveStateDurably()')
-        save_end = service.index('private boolean loadState()', save_helper)
-        self.assertIn('.commit()', service[save_helper:save_end])
         helper = service.index('private boolean hasPersistedUserStopMarker()')
         self.assertIn('return true;', service[helper:service.index('private void requestStop()', helper)])
+
     def test_native_wedged_core_persists_recovery_state_before_killing_process(self):
         native = (ROOT / 'android_src' / 'KingVpnService.java').read_text(encoding='utf-8')
         start = native.index('private void recoverWedgedCore(String what)')
@@ -2792,14 +2898,13 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertLess(recovery.index('saveStateDurably()'), recovery.index('android.os.Process.killProcess'))
 
         save_start = native.index('private boolean saveStateDurably()')
-        save_end = native.index('private boolean loadState()', save_start)
+        save_end = native.index('private boolean loadState(int expectedAttempt, long expectedGeneration)', save_start)
         save = native[save_start:save_end]
         self.assertIn('synchronized (lock)', save)
         self.assertIn('new ArrayList<>(servers)', save)
         self.assertIn('for (Srv s : snapshot)', save)
         self.assertIn('.commit()', save)
         self.assertNotIn('for (Srv s : servers)', save)
-
 
     def test_vpn_revocation_persists_stop_before_async_cleanup(self):
         service = (ROOT / 'android_src' / 'KingVpnService.java').read_text(encoding='utf-8')
@@ -2846,56 +2951,63 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         service = (ROOT / 'android_src' / 'KingVpnService.java').read_text(encoding='utf-8')
         lifecycle = service.index('private final Object lifecycleLock')
         request = service.index('private void requestStop()')
-        request_end = service.index('private boolean connectFrom(', request)
-        connect = service.index('if (bringUpWithTimeout(s))', request_end)
-        state_lock = service.index('synchronized (lifecycleLock)', connect)
-        stop_guard = service.index('if (stopping || userStopped', state_lock)
-        active = service.index('active = true;', stop_guard)
+        request_end = service.index('private boolean requestStopIfCurrent(', request)
+        connect_start = service.index('private boolean connectFrom(', request_end)
+        connect_end = service.index('private boolean bringUpWithTimeout(', connect_start)
+        connect = service[connect_start:connect_end]
+        snapshot = connect.index('serverSnapshot = new ArrayList<>(servers);')
+        attempt = connect.index('bringUpWithTimeout(server, requestAttempt, requestGeneration)')
+        state_lock = connect.index('synchronized (lifecycleLock)', attempt)
+        stop_guard = connect.index('isRequestCurrentLocked(requestAttempt, requestGeneration)', state_lock)
+        active = connect.index('active = true;', stop_guard)
         self.assertLess(lifecycle, request)
         self.assertLess(request, request_end)
-        self.assertLess(state_lock, stop_guard)
+        self.assertLess(snapshot, attempt)
+        self.assertLess(attempt, state_lock)
         self.assertLess(stop_guard, active)
-        self.assertIn('synchronized (lifecycleLock)', service[request:request_end])
-
+        self.assertIn('requestedStopGeneration = attemptSeq.incrementAndGet();', service[request:request_end])
 
     def test_vpn_cleanup_cannot_clear_a_newer_stop_request(self):
         service = (ROOT / 'android_src' / 'KingVpnService.java').read_text(encoding='utf-8')
         stop = service.index('private void stopEverything()')
-        generation = service.index('final int stopGeneration = requestedStopGeneration;', stop)
-        final_lock = service.index('synchronized (lifecycleLock)', generation)
-        guard = service.index('if (attemptSeq.get() != stopGeneration)', final_lock)
-        cleanup = service.index('if (!clearStateDurably())', guard)
-        servers = service.index('servers.clear();', cleanup)
-        stop_self = service.index('stopSelfResult(latestStartId);', servers)
+        generation = service.index('stopGeneration = requestedStopGeneration;', stop)
+        initial_guard = service.index('attemptSeq.get() != stopGeneration', generation)
+        core = service.index('coreLock.tryLock(STOP_LOCK_WAIT_MS', initial_guard)
+        self.assertLess(generation, initial_guard)
+        self.assertLess(initial_guard, core)
+        self.assertIn('obsolete stop cleanup skipped before touching the core', service[stop:core])
+
+        finalize = service.index('private void finalizeStop(int stopGeneration)')
+        clear = service.index('if (!clearStateDurably())', finalize)
+        stop_self = service.index('stopSelfResult(latestStartId);', clear)
         stopping_reset = service.index('stopping = false;', stop_self)
-        emit = service.index('emit("STOPPED"', stopping_reset)
-        request = service.index('private void requestStop()')
-        request_end = service.index('private boolean connectFrom(', request)
-        request_increment = service.index('attemptSeq.incrementAndGet();', request)
-        self.assertLess(generation, final_lock)
-        self.assertLess(final_lock, guard)
-        self.assertLess(guard, cleanup)
-        self.assertLess(cleanup, servers)
+        self.assertLess(finalize, clear)
+        self.assertLess(clear, stop_self)
         self.assertLess(stop_self, stopping_reset)
+
+        request = service.index('private void requestStop()')
+        request_end = service.index('private boolean requestStopIfCurrent(', request)
+        request_increment = service.index('requestedStopGeneration = attemptSeq.incrementAndGet();', request)
         self.assertLess(request_increment, request_end)
-        self.assertIn('requestedStopGeneration = attemptSeq.incrementAndGet();', service[request:request_end])
-        self.assertLess(stopping_reset, emit)
-        self.assertIn('return;', service[guard:cleanup])
+        self.assertIn('finalizeStop(stopGeneration);', service[stop:service.index('private void closeTun()', stop)])
+
     def test_vpn_start_flow_never_emits_connected_after_stop(self):
         service = (ROOT / 'android_src' / 'KingVpnService.java').read_text(encoding='utf-8')
-        flow = service.index('private void startFlow(')
-        success = service.index('if (connectFrom(0, attempt, requestGeneration))', flow)
-        lifecycle = service.index('synchronized (lifecycleLock)', success)
-        stop_guard = service.index('if (stopping || userStopped || attempt != activeAttemptId', lifecycle)
-        save = service.index('if (!saveStateDurably())', stop_guard)
-        watchdog = service.index('startWatchdog(CHECK_EVERY_SEC);', save)
-        connected = service.index('emit("CONNECTED", "", attempt);', watchdog)
-        self.assertLess(success, lifecycle)
-        self.assertLess(lifecycle, stop_guard)
-        self.assertLess(stop_guard, save)
+        flow_start = service.index('private void startFlow(')
+        flow_end = service.index('private void resumeSaved(', flow_start)
+        flow = service[flow_start:flow_end]
+        success = flow.index('if (connectFrom(0, attempt, requestGeneration))')
+        publish_lock = flow.index('synchronized (lifecycleLock)', success)
+        guard = flow.index('isRequestCurrentLocked(attempt, requestGeneration)', publish_lock)
+        save = flow.index('saveStateDurably()', guard)
+        watchdog = flow.index('startWatchdog(CHECK_EVERY_SEC);', save)
+        connected = flow.index('emit("CONNECTED", "", attempt);', watchdog)
+        self.assertLess(success, publish_lock)
+        self.assertLess(publish_lock, guard)
+        self.assertLess(guard, save)
         self.assertLess(save, watchdog)
         self.assertLess(watchdog, connected)
-
+        self.assertIn('Never hold the server lock', flow)
 
     def test_stale_connect_verification_checks_proxy_mode_data_path(self):
         dart = (ROOT / 'lib' / 'main.dart').read_text(encoding='utf-8')
@@ -3401,8 +3513,7 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         flow_start = native.index('private void startFlow(')
         flow_end = native.index('private void resumeSaved(int recoveryAttempt, long requestGeneration)', flow_start)
         flow = native[flow_start:flow_end]
-        self.assertIn('if (stopping || attempt != activeAttemptId', flow)
-        self.assertIn('requestGeneration != activeRequestGeneration) return;', flow)
+        self.assertIn('isRequestCurrent(attempt, requestGeneration)', flow)
         self.assertIn('connectFrom(0, attempt, requestGeneration)', flow)
         self.assertIn('if (!requestStopIfCurrent(attempt, requestGeneration)) return;', flow)
         self.assertNotIn('requestStop();', flow)
@@ -3410,7 +3521,9 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         connect_end = native.index('private boolean bringUpWithTimeout(', connect_start)
         connect = native[connect_start:connect_end]
         self.assertIn('requestAttempt != activeAttemptId', connect)
-        self.assertIn('if (stopping || userStopped', connect)
+        self.assertIn('requestGeneration != activeRequestGeneration', connect)
+        self.assertIn('isRequestCurrentLocked(requestAttempt, requestGeneration)', connect)
+
     def test_native_explicit_start_clears_stopping_and_advances_lifecycle_generation(self):
         native = (ROOT / 'android_src' / 'KingVpnService.java').read_text(encoding='utf-8')
         start = native.index('// Fence every older start BEFORE writing the durable latch.')
@@ -3423,17 +3536,24 @@ class KingVpnSourceGuardTests(unittest.TestCase):
     def test_native_stop_cleanup_is_generation_guarded_and_uses_latest_start_id(self):
         native = (ROOT / 'android_src' / 'KingVpnService.java').read_text(encoding='utf-8')
         cleanup_start = native.index('private void stopEverything()')
-        cleanup_end = native.index('private void closeTun()', cleanup_start)
+        cleanup_end = native.index('private void finalizeStop(int stopGeneration)', cleanup_start)
         cleanup = native[cleanup_start:cleanup_end]
-        self.assertIn('if (attemptSeq.get() != stopGeneration)', cleanup)
-        self.assertLess(cleanup.index('if (attemptSeq.get() != stopGeneration)'),
-                        cleanup.index('if (!clearStateDurably())'))
-        self.assertIn('stopSelfResult(latestStartId);', cleanup)
+        self.assertIn('stopGeneration = requestedStopGeneration;', cleanup)
+        self.assertIn('attemptSeq.get() != stopGeneration', cleanup)
+        self.assertIn('coreLock.tryLock(STOP_LOCK_WAIT_MS', cleanup)
+        self.assertIn('scheduleStopVerification(stopGeneration)', cleanup)
         self.assertNotIn('stopSelf();', cleanup)
+
+        final_start = cleanup_end
+        final_end = native.index('private void scheduleStopVerification(', final_start)
+        finalizer = native[final_start:final_end]
+        self.assertIn('requestedStopGeneration != stopGeneration', finalizer)
+        self.assertIn('stopSelfResult(latestStartId);', finalizer)
+        self.assertNotIn('stopSelf();', finalizer)
+
         on_start = native.index('public int onStartCommand(')
         on_start_end = native.index('private void submit(', on_start)
         self.assertIn('latestStartId = startId;', native[on_start:on_start_end])
-
 
     def test_native_sticky_recovery_is_superseded_by_newer_explicit_start(self):
         native = (ROOT / 'android_src' / 'KingVpnService.java').read_text(encoding='utf-8')
@@ -3441,11 +3561,11 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         start = native.index('private void resumeSaved(int recoveryAttempt, long requestGeneration)')
         end = native.index('private boolean persistUserStopMarker', start)
         recovery = native[start:end]
-        self.assertIn('activeAttemptId != recoveryAttempt', recovery)
-        self.assertIn('connectFrom(currentIdx, recoveryAttempt, requestGeneration)', recovery)
-        self.assertIn('stopSelfResult(latestStartId);', recovery)
+        self.assertIn('isRequestCurrent(recoveryAttempt, requestGeneration)', recovery)
+        self.assertIn('connectFrom(restoreIndex, recoveryAttempt, requestGeneration)', recovery)
+        self.assertIn('requestStopIfCurrent(recoveryAttempt, requestGeneration)', recovery)
+        self.assertNotIn('stopSelfResult(latestStartId);', recovery)
         self.assertNotIn('stopSelf();', recovery)
-
 
     def test_native_foreground_update_failure_cannot_leave_vpn_connected(self):
         native = (ROOT / 'android_src' / 'KingVpnService.java').read_text(encoding='utf-8')
@@ -3453,19 +3573,19 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         recovery_end = native.index('private boolean persistUserStopMarker', recovery_start)
         recovery = native[recovery_start:recovery_end]
         self.assertNotIn('startForegroundSafe(servers.get(currentIdx).remark)', recovery)
+
         connect_start = native.index('private boolean connectFrom(int first, int requestAttempt, long requestGeneration)')
         connect_end = native.index('private boolean bringUpWithTimeout(', connect_start)
         connect = native[connect_start:connect_end]
-        failure_start = connect.index('if (!startForegroundSafe(s.remark))')
+        failure_start = connect.index('if (!startForegroundSafe(server.remark))')
         failure_end = connect.index('cancelPluginNotification()', failure_start)
         failure = connect[failure_start:failure_end]
         self.assertIn('requestStopIfCurrent(requestAttempt, requestGeneration)', failure)
+        self.assertIn('final boolean ownsStop', failure)
         self.assertIn('if (!ownsStop) return false;', failure)
         self.assertIn('persistStopStateIfCurrent("foreground update failure")', failure)
         self.assertIn('stopEverything();', failure)
         self.assertIn('return false;', failure)
-
-
 
     def test_native_unknown_service_action_durably_stops_existing_vpn_session(self):
         native = (ROOT / 'android_src' / 'KingVpnService.java').read_text(encoding='utf-8')
@@ -3493,7 +3613,7 @@ class KingVpnSourceGuardTests(unittest.TestCase):
 
     def test_sticky_recovery_rejects_invalid_state_without_partial_mutation(self):
         native = (ROOT / 'android_src' / 'KingVpnService.java').read_text(encoding='utf-8')
-        load_start = native.index('private boolean loadState()')
+        load_start = native.index('private boolean loadState(int expectedAttempt, long expectedGeneration)')
         load_end = native.index('private void clearState()', load_start)
         load = native[load_start:load_end]
         self.assertIn('List<Srv> restored = new ArrayList<>(arr.length());', load)
@@ -3501,15 +3621,17 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertLess(load.index('restored.add(new Srv('), load.index('servers.clear();'))
         self.assertIn('config.trim().isEmpty()', load)
         self.assertIn('arr.length() > MAX_BACKUPS + 1', load)
+        self.assertIn('isRequestCurrentLocked(expectedAttempt, expectedGeneration)', load)
+        self.assertLess(load.index('isRequestCurrentLocked'), load.index('servers.clear();'))
 
         resume_start = native.index('private void resumeSaved(int recoveryAttempt, long requestGeneration)')
-        resume_end = native.index('/**', resume_start + 20)
+        resume_end = native.index('private boolean persistUserStopMarker', resume_start)
         resume = native[resume_start:resume_end]
-        invalid = resume[resume.index('if (!loadState())'):resume.index('// onStartCommand already promoted')]
-        self.assertIn('persistUserStopMarker(true)', invalid)
-        self.assertIn('clearStateDurably()', invalid)
-        self.assertIn('stopForeground(true)', invalid)
-        self.assertIn('stopSelfResult(latestStartId)', invalid)
+        self.assertIn('if (!loaded)', resume)
+        invalid = resume[resume.index('if (!loaded)'):resume.index('if (connectFrom(restoreIndex')]
+        self.assertIn('invalidateRecoveryAfterStartFailure(lastError)', invalid)
+        self.assertIn('stopEverything();', invalid)
+        self.assertNotIn('servers.clear();', invalid)
 
     def test_native_stop_and_wedged_recovery_clear_saved_state_durably(self):
         native = (ROOT / 'android_src' / 'KingVpnService.java').read_text(encoding='utf-8')
@@ -3586,11 +3708,12 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         cleanup_start = native.index('private void stopEverything()')
         cleanup_end = native.index('private void closeTun()', cleanup_start)
         cleanup = native[cleanup_start:cleanup_end]
-        self.assertIn('final int stopGeneration = requestedStopGeneration;', cleanup)
+        self.assertIn('stopGeneration = requestedStopGeneration;', cleanup)
         self.assertIn('attemptSeq.get() != stopGeneration', cleanup)
         self.assertNotIn('attemptSeq.incrementAndGet()', cleanup)
         self.assertIn('obsolete stop cleanup skipped before touching the core', cleanup)
-
+        self.assertIn('scheduleStopVerification(stopGeneration)', cleanup)
+        self.assertIn('finalizeStop(stopGeneration)', cleanup)
 
     def test_native_stale_start_failure_cannot_cancel_newer_start(self):
         native = (ROOT / 'android_src' / 'KingVpnService.java').read_text(encoding='utf-8')
@@ -3631,8 +3754,11 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         start = native.index('private boolean bringUpWithTimeout(')
         end = native.index('private static void closeQuietly', start)
         body = native[start:end]
-        self.assertIn('if (!stopping) attemptSeq.incrementAndGet();', body)
-        self.assertIn('requestStop() already invalidated this token', body)
+        self.assertIn('synchronized (lifecycleLock)', body)
+        self.assertIn('isRequestCurrentLocked(requestAttempt, requestGeneration)', body)
+        self.assertIn('if (stillCurrent) attemptSeq.incrementAndGet();', body)
+        self.assertIn('Do not increment', body)
+        self.assertNotIn('if (!stopping) attemptSeq.incrementAndGet();', body)
 
     def test_native_foreground_failure_does_not_stop_a_stale_start(self):
         native = (ROOT / 'android_src' / 'KingVpnService.java').read_text(encoding='utf-8')
@@ -3681,24 +3807,41 @@ class KingVpnSourceGuardTests(unittest.TestCase):
     def test_native_durable_state_snapshot_and_commit_share_server_lock(self):
         native = (ROOT / 'android_src' / 'KingVpnService.java').read_text(encoding='utf-8')
         start = native.index('private boolean saveStateDurably()')
-        end = native.index('private boolean loadState()', start)
+        end = native.index('private boolean loadState(int expectedAttempt, long expectedGeneration)', start)
         body = native[start:end]
         lock = body.index('synchronized (lock)')
-        commit = body.index('.commit();')
         snapshot = body.index('new ArrayList<>(servers)')
+        profile = body.index('final RoutingProfile profile = routingProfile;')
+        commit = body.index('.commit();')
         self.assertLess(lock, snapshot)
-        self.assertLess(snapshot, commit)
+        self.assertLess(snapshot, profile)
+        self.assertLess(profile, commit)
+        self.assertIn('new ArrayList<>(profile.bypassApps)', body)
         self.assertIn('return false;', body)
         self.assertIn('a delayed recovery writer overwrite a newer Start', body)
 
+        load_start = end
+        load_end = native.index('private void clearState()', load_start)
+        load = native[load_start:load_end]
+        self.assertIn('isRequestCurrentLocked(expectedAttempt, expectedGeneration)', load)
+        self.assertLess(load.index('isRequestCurrentLocked'), load.index('servers.clear();'))
+        self.assertIn('servers.addAll(restored);', load)
 
     def test_native_national_mode_mutation_uses_durable_state_lock(self):
         native = (ROOT / 'android_src' / 'KingVpnService.java').read_text(encoding='utf-8')
         on_start = native.index('public int onStartCommand(')
-        mode = native.index('nationalMode = intent.getBooleanExtra(EXTRA_NATIONAL, false);', on_start)
-        prefix = native[max(on_start, mode - 220):mode]
-        self.assertIn('synchronized (lock)', prefix)
-
+        profile = native.index('final RoutingProfile requestedProfile = new RoutingProfile(', on_start)
+        activated = native.index('if (startActivated)', profile)
+        publish = native.index('routingProfile = requestedProfile;', activated)
+        end = native.index('if (!startActivated)', publish)
+        block = native[activated:end]
+        self.assertIn('synchronized (lifecycleLock)', native[profile:activated])
+        self.assertLess(activated, publish)
+        self.assertIn('nationalMode = requestedProfile.national;', block)
+        self.assertIn('bypassApplications = requestedProfile.bypassApps;', block)
+        self.assertNotIn('synchronized (lock)', native[profile:end])
+        self.assertIn('private static final class RoutingProfile', native)
+        self.assertIn('Collections.unmodifiableList(copy)', native)
 
     def test_native_request_ownership_uses_internal_generation_not_dart_attempt_only(self):
         native = (ROOT / 'android_src' / 'KingVpnService.java').read_text(encoding='utf-8')
@@ -3714,21 +3857,22 @@ class KingVpnSourceGuardTests(unittest.TestCase):
     def test_native_start_and_recovery_recheck_request_generation_before_publishing(self):
         native = (ROOT / 'android_src' / 'KingVpnService.java').read_text(encoding='utf-8')
         start_flow = native[native.index('private void startFlow('):native.index('private void resumeSaved(')]
-        recovery = native[native.index('private void resumeSaved('):native.index('private boolean hasPersistedUserStopMarker(')]
-        self.assertIn('requestGeneration != activeRequestGeneration) return;', start_flow)
-        self.assertIn('requestGeneration == activeRequestGeneration', start_flow)
-        self.assertIn('activeRequestGeneration != requestGeneration) return;', recovery)
-
+        recovery = native[native.index('private void resumeSaved('):native.index('private boolean persistUserStopMarker(')]
+        self.assertIn('isRequestCurrent(attempt, requestGeneration)', start_flow)
+        self.assertIn('isRequestCurrentLocked(attempt, requestGeneration)', start_flow)
+        self.assertIn('loadState(recoveryAttempt, requestGeneration)', recovery)
+        self.assertIn('isRequestCurrentLocked(recoveryAttempt, requestGeneration)', native)
+        self.assertIn('connectFrom(restoreIndex, recoveryAttempt, requestGeneration)', recovery)
 
     def test_native_watchdog_and_retry_tasks_are_request_generation_scoped(self):
         native = (ROOT / 'android_src' / 'KingVpnService.java').read_text(encoding='utf-8')
         self.assertIn('checkOnce(requestAttempt, requestGeneration)', native)
-        self.assertIn('requestGeneration != activeRequestGeneration) return;', native)
-        self.assertIn('connectFrom(next, requestAttempt, requestGeneration)', native)
+        self.assertIn('isRequestCurrent(requestAttempt, requestGeneration)', native)
+        self.assertIn('connectFrom(nextIndex, requestAttempt, requestGeneration)', native)
         self.assertIn('retryWholeListNow(retryAttempt, retryGeneration)', native)
         self.assertIn('retryWholeListNow(int retryAttempt, long retryGeneration)', native)
         self.assertIn('connectFrom(0, retryAttempt, retryGeneration)', native)
-
+        self.assertIn('private boolean isRequestCurrentLocked(int attempt, long requestGeneration)', native)
 
     def test_native_failed_sticky_recovery_cannot_stop_a_reused_dart_attempt(self):
         native = (ROOT / 'android_src' / 'KingVpnService.java').read_text(encoding='utf-8')
@@ -3737,8 +3881,8 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         recovery = native[start:end]
         self.assertIn('requestStopIfCurrent(recoveryAttempt, requestGeneration)', recovery)
         self.assertNotIn('requestStop();', recovery)
-        self.assertIn('activeRequestGeneration != requestGeneration', recovery)
-
+        self.assertIn('isRequestCurrent(recoveryAttempt, requestGeneration)', recovery)
+        self.assertIn('connectFrom(restoreIndex, recoveryAttempt, requestGeneration)', recovery)
 
     def test_native_connect_from_requires_request_ownership_tokens(self):
         native = (ROOT / 'android_src' / 'KingVpnService.java').read_text(encoding='utf-8')
@@ -3787,16 +3931,26 @@ class KingVpnSourceGuardTests(unittest.TestCase):
     def test_native_per_app_exclusions_survive_sticky_vpn_recovery(self):
         native = (ROOT / 'android_src' / 'KingVpnService.java').read_text(encoding='utf-8')
         save_start = native.index('private boolean saveStateDurably()')
-        save_end = native.index('private boolean loadState()', save_start)
+        save_end = native.index('private boolean loadState(int expectedAttempt, long expectedGeneration)', save_start)
         save = native[save_start:save_end]
-        self.assertIn('new ArrayList<>(bypassApplications)', save)
+        self.assertIn('final RoutingProfile profile = routingProfile;', save)
+        self.assertIn('new ArrayList<>(profile.bypassApps)', save)
         self.assertIn('.putString("blocked_apps"', save)
-        load_start = native.index('private boolean loadState()')
+
+        load_start = save_end
         load_end = native.index('private void clearState()', load_start)
         load = native[load_start:load_end]
         self.assertIn('parseStoredPackageNames(bypassRaw)', load)
-        self.assertIn('bypassApplications.addAll(restoredBypassApplications)', load)
+        self.assertIn('new RoutingProfile(restoredNationalMode, restoredBypassApplications)', load)
+        self.assertIn('bypassApplications = restoredProfile.bypassApps;', load)
         self.assertIn('sp.getString("blocked_apps", "[]")', load)
+
+        establish_start = native.index('private ParcelFileDescriptor establish(')
+        establish_end = native.index('private void wireCoreOnce()', establish_start)
+        establish = native[establish_start:establish_end]
+        self.assertIn('final List<String> excludedApps = routingProfile.bypassApps;', establish)
+        self.assertIn('b.addDisallowedApplication(packageName);', establish)
+        self.assertNotIn('synchronized (lock)', establish)
 
     def test_per_app_profile_is_forwarded_from_flutter_to_both_vpn_paths(self):
         activity = (ROOT / 'android_src' / 'MainActivity.kt').read_text(encoding='utf-8')
@@ -3818,6 +3972,99 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertIn('malformed package name', parser)
         self.assertIn('too many selected applications', parser)
         self.assertIn('!packageName.equals(getPackageName())', parser)
+
+
+    def test_office_and_epub_reader_is_bounded_and_never_executes_active_content(self):
+        reader = (ROOT / 'lib' / 'king_ai_office_document_reader.dart').read_text(encoding='utf-8')
+        self.assertIn('maxEntryCount: maxEntries', reader)
+        self.assertIn('maxEntrySize: maxEntryBytes', reader)
+        self.assertIn('maxContainerDecodeSize: maxTotalDecodedBytes', reader)
+        self.assertIn('entry.pathEscapedRoot', reader)
+        self.assertIn('DOCTYPE|<!ENTITY', reader)
+        self.assertIn('Encrypted Office/EPUB entries are not opened', reader)
+        self.assertIn('macros and embedded OLE objects are not opened', reader)
+        self.assertNotIn('Process.run(', reader)
+        self.assertNotIn('eval(', reader)
+
+        vault = (ROOT / 'lib' / 'king_ai_file_vault.dart').read_text(encoding='utf-8')
+        self.assertIn("import 'king_ai_office_document_reader.dart';", vault)
+        start = vault.index('Future<KingAiOfficeDocument> readOfficeDocumentFile(')
+        end = vault.index('static Future<KingAiArchiveReport> inspectArchivePath(', start)
+        method = vault[start:end]
+        self.assertIn('file.kind != KingAiFileKind.document', method)
+        self.assertIn('KingAiOfficeDocumentReader.supportsName(file.name)', method)
+        self.assertIn('return Isolate.run(', method)
+        self.assertIn('maxTotalDecodedBytes: maxTotalDecodedBytes', method)
+
+    def test_office_zip_signature_preserves_semantic_document_classification(self):
+        vault = (ROOT / 'lib' / 'king_ai_file_vault.dart').read_text(encoding='utf-8')
+        start = vault.index('static KingAiFileKind classify(')
+        end = vault.index('Future<String> readTextFile(', start)
+        classifier = vault[start:end]
+        self.assertIn("signatureCategory == 'archive'", classifier)
+        self.assertIn("nameCategory == 'document'", classifier)
+        self.assertIn('KingAiOfficeDocumentReader.supportsName(name)', classifier)
+        self.assertIn("isOfficePackage ? 'document' : signatureCategory ?? nameCategory", classifier)
+
+    def test_office_reader_tests_cover_each_supported_container_family(self):
+        tests = (ROOT / 'test' / 'king_ai_office_document_reader_test.dart').read_text(encoding='utf-8')
+        for extension in ('docx', 'xlsx', 'pptx', 'odt', 'ods', 'odp', 'epub'):
+            self.assertIn(extension, tests)
+        self.assertIn('allowUnsafePaths: true', tests)
+        self.assertIn('DOCTYPE', tests)
+        self.assertIn('maxTotalDecodedBytes', tests)
+        reader = (ROOT / 'lib' / 'king_ai_office_document_reader.dart').read_text(encoding='utf-8')
+        self.assertIn('_selectEpubSpineParts', reader)
+        self.assertIn('itemref', reader)
+        self.assertIn('_resolveEpubHref', reader)
+        self.assertIn('sharedStrings[index]', reader)
+        self.assertIn('_extractSpreadsheetWorksheetText', reader)
+        self.assertIn('maxTotalDecodedBytes: maxTotalDecodedBytes', reader)
+        self.assertIn('epubUsedFallback', reader)
+        self.assertIn('Shared-string indexes are resolved into cell text', reader)
+        self.assertIn("'OEBPS/chapter2.xhtml'", tests)
+        self.assertIn("expect(worksheet.text, contains('Customer'))", tests)
+        vault_tests = (ROOT / 'test' / 'king_ai_file_vault_office_reader_test.dart').read_text(encoding='utf-8')
+        self.assertIn('readOfficeDocumentFile(managed)', vault_tests)
+        self.assertIn('backup.zip', vault_tests)
+
+
+    def test_file_center_routes_pdf_and_office_documents_to_local_readers(self):
+        page = (ROOT / 'lib' / 'king_ai_file_center_page.dart').read_text(encoding='utf-8')
+        self.assertIn("import 'king_ai_office_document_reader.dart';", page)
+        self.assertIn('KingAiFileVault.instance.readPdfFile(file)', page)
+        self.assertIn('KingAiFileVault.instance.readOfficeDocumentFile(file)', page)
+        self.assertIn('KingAiOfficeDocumentReader.supportsName(f.name)', page)
+        self.assertIn("label:const Text('خواندن سند')", page)
+        # Existing text, archive, cloud-analysis, export and delete actions stay present.
+        self.assertIn("label:const Text('خواندن')", page)
+        self.assertIn("label:const Text('بررسی / استخراج')", page)
+        self.assertIn('_analyzeDeepSeek(f)', page)
+        self.assertIn('_analyzeGemini(f)', page)
+        self.assertIn("label:const Text('دریافت / اشتراک')", page)
+        self.assertIn("label:const Text('حذف')", page)
+
+
+    def test_dns_auto_picker_is_scoped_to_the_state_owner(self):
+        dns = (ROOT / 'lib' / 'dns_scanner.dart').read_text(encoding='utf-8')
+        extension_start = dns.index('extension DnsxExt on _HomePageState {')
+        picker_start = dns.index('Future<void> dnsxAutoPick(', extension_start)
+        picker_end = dns.index('void dnsxSheet(', picker_start)
+        picker = dns[picker_start:picker_end]
+        self.assertLess(extension_start, picker_start)
+        self.assertIn('connected ||', picker)
+        self.assertIn('wantVpn ||', picker)
+        self.assertIn('proxyMode ||', picker)
+        self.assertIn('nationalMode != scanNationalMode', picker)
+        self.assertIn('stop: shouldAbort', picker)
+
+    def test_extras_plus_uses_the_shared_sensitive_diagnostic_redactor(self):
+        main = (ROOT / 'lib' / 'main.dart').read_text(encoding='utf-8')
+        extras = (ROOT / 'lib' / 'extras_plus.dart').read_text(encoding='utf-8')
+        policy = (ROOT / 'lib' / 'self_repair_policy.dart').read_text(encoding='utf-8')
+        self.assertIn("import 'self_repair_policy.dart';", main)
+        self.assertIn('String redactSensitiveDiagnostic(String input)', policy)
+        self.assertIn('redactSensitiveDiagnostic(', extras)
 
 if __name__ == '__main__':
     unittest.main()

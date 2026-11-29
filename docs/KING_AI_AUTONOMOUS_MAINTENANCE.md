@@ -5,8 +5,12 @@ Android resource limits or owner security.
 
 ## Automatic read-only research
 
-- On app startup, WorkManager schedules an immediate best-effort research pass
-  and a periodic pass every six hours, subject to network and battery constraints.
+- On app startup, WorkManager is initialized, but research is scheduled only
+  after the persisted VPN-critical latch is verified as inactive (the VPN is
+  known to be disconnected). A missing or unreadable latch is fail-closed and
+  pauses background AI work. Once the VPN is known idle, an immediate best-effort
+  research pass and a periodic pass every six hours are registered, subject to
+  network and battery constraints.
 - Research uses a strict HTTPS allowlist, stores bounded excerpts locally, and
   treats retrieved pages as untrusted reference material rather than commands.
 - Research covers Flutter/Dart/Android, VPN-core releases, DNS/routing/IPv6,
@@ -38,11 +42,15 @@ When enabled:
   15-minute schedule and may prepare bounded follow-up repair pull requests.
 - Candidate changes are isolated in draft pull requests. They are not merged,
   published or silently installed. owner review and green CI remain required.
-- A user-requested source change, CI repair, or maintenance-policy action
-  requires a fresh owner-password proof for that exact action, not merely an
-  already-open chat or a recently unlocked screen. The interactive owner
-  session expires after two minutes and is locked whenever the app leaves the
-  foreground. GitHub independently verifies the repository owner identity.
+- A user-originated source-code request requires a fresh owner-password proof
+  for that exact request, not merely an already-open chat or a previously
+  unlocked screen. The interactive owner session expires after two minutes and
+  is locked whenever the app leaves the foreground. GitHub identity is verified
+  when the owner token is saved and during initial owner enrollment. A background
+  worker does not inherit or simulate an interactive password session: it is
+  allowed only after explicit owner opt-in and rechecks the durable opt-in flag,
+  stored repository token, VPN-idle latch, verified local model and narrow file
+  scope on every execution.
 - The local owner password is stored only as an Argon2id verifier in secure
   device storage; it is never included in chat prompts, model context, PR text,
   or logs. Other users may chat with King but cannot authorize repository writes.
@@ -121,3 +129,14 @@ separate review PR; no workflow pushes them directly to main. Model training
 requires at least five accepted examples and a separately configured,
 owner-controlled GPU runner/checkpoint. A trained candidate is an artifact for
 review, not an automatically installed replacement model.
+
+## Runtime scheduling and authorization details — 2026-11-29
+
+- The six-hour research cadence is a WorkManager request, not a wall-clock guarantee. The scheduler also registers a one-off first pass with zero initial delay; Android may defer it. Both are paused while VPN activity is critical or its persisted state is unknown.
+- The autonomous source audit is scheduled every 24 hours plus a one-off first pass. The worker rechecks the secure opt-in flag, GitHub token, VPN-critical latch and installed model before reading source or preparing a PR.
+- The CI repair supervisor is scheduled at WorkManager's 15-minute minimum interval plus a one-off first pass. It monitors at most 10 open PRs when automatic discovery is enabled, and stores the selected repair PR number in secure storage. Android may defer the requested interval.
+- Background workers never download the local model. They load only a previously installed model after checking its marker, expected size and SHA-256 integrity.
+- A source-audit proposal is limited to at most two changed files under `lib/` or `test/`, a 24-hour cooldown, a 30-attempt budget and a duplicate-proposal hash guard. The worker returns a draft PR only; it cannot merge or release.
+- The worker deliberately does not require the short-lived interactive owner session on each scheduled tick. The owner authorization boundary is the explicit secure opt-in performed from the authenticated console; every worker run independently rechecks that opt-in and its operational safety gates. User-originated code changes still require a fresh password proof.
+- The GitHub account identity check is performed when saving the token and when the initial owner password is enrolled. The periodic worker uses that securely stored token; it does not claim to re-prompt for the owner password while running in the background.
+

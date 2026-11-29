@@ -1,6 +1,6 @@
-# King VPN — mainline continuation checkpoint
+# King VPN + KING AI — unified continuation checkpoint
 
-## Source of truth
+## Historical source-of-truth checkpoint — 2026-11-22 (PR #42)
 - Repository: `cafeeteriaa/King-vpn`; base `main` HEAD: `c43d325f9803d4f6306415e511f6790deff9d87e`.
 - Active branch: `codex/continuation-mainline-20261122`.
 - Current branch HEAD: `c23e607d2e2b0e031c1cda24a67c3c3a1a2a081a` (DNS policy test commit).
@@ -49,7 +49,7 @@
 - Never call a build install-ready until the exact final source commit passes guards, Flutter tests, Dart analysis, arm64 build, APK metadata/checksum/signing verification, and device validation.
 - Do not merge to `main` or cancel active CI runs without explicit authorization.
 
-## Next actions
+## Next actions — historical checkpoint 2026-11-22
 1. Get a non-cancelled CI run for current head `c23e607d2e2b0e031c1cda24a67c3c3a1a2a081a`; verify source guards, DNS policy tests, all Flutter tests, Dart analysis, and arm64 build.
 2. Poll run 1932 for build completion and artifact metadata; treat it as pre-DNS-fix source only.
 3. Continue DNS path audit, including whether resolver traffic traverses the intended core and whether IPv4/IPv6 can bypass the TUN.
@@ -227,3 +227,38 @@
 - Validation status: NOT RUN in this environment. No Dart/Flutter SDK is available here, and no CI workflow run or commit status was returned for the implementation commit at the last check. Do not mark the new tests, analyzer, APK build, or device behavior as passed.
 - Scope boundary: this change implements unified source classification and ordering. It does not by itself implement arbitrary gateway creation, bypass the absence of an upstream route, or claim component-level repair / real-tunnel success. Existing server parsing and connection verification remain responsible for deciding whether a fetched configuration is usable.
 - Next acceptance: obtain exact-head CI for source guards, Flutter tests, Dart analysis, and arm64 build; then continue the full scanner audit and perform real tunnel traffic validation on separate domestic and global networks.
+
+## Current source of truth — 2026-11-29
+
+- Repository: `cafeeteriaa/King-vpn`.
+- Active development branch: `feat/king-ai-safe-text-document-readers-20261129`.
+- Current branch HEAD at this checkpoint: `a9f4a33aa0e3bcadb6be27c690ddc3acad5ad6c2`.
+- PR #109 is OPEN and DRAFT. Its base is `feat/king-ai-universal-media-format-registry-20261129`, not `main`; it is a stacked development PR and is not merged. Do not retarget or merge it without an explicit decision.
+- The `main` branch has not been modified by this continuation work.
+- The 2026-11-22 PR #42 / `codex/continuation-mainline-20261122` material below is historical engineering context, not the current active branch or PR.
+
+### Recent integrated work
+
+- `lib/king_ai_text_document_reader.dart`: full text/code reader implementation is in the branch; commit `d914e337557217cd0864c82bd43be1d6a8d31d23`.
+- `lib/king_ai_file_vault.dart`: a duplicated malformed tail after the class terminator caused Dart compilation failures. The canonical file body was restored as one complete class in commit `37591e7c220b9ebed1d9758d98eca705fde133ef`. GitHub re-fetch confirms the duplicate tail is absent and the file ends at the class boundary.
+- Android CI source packaging now embeds `KING_BUILD_PROVENANCE.txt` with the exact built commit/ref/run and APK SHA-256, and uploads a separate SHA-256 checksum for the complete source ZIP. Commit: `e777c1513aa4128efee12cc25c98d89a9451c9ff`.
+- Local KING AI QLoRA training is guarded to run only from `main`, uses local model paths under the configured model root, disables persisted checkout credentials and model-hub access during training, and cleans temporary candidate material. Commit: `fd0c5c029e7dc0058e01a4425e8b439177e418bd`.
+- Repair-dataset automation now filters same-repository merged PRs targeting `main` and verifies that only the dataset file is staged for its data-only PR. Commit: `d78f44d6ad2da86a7038096dd26c08be6b93d545`.
+- Signed release now includes the file/archive dependencies used by the current app, 16 KiB ELF and APK ZIP alignment checks, and cleanup of the temporary signing keystore/properties. Commit: `cf93540ca8d22955ea7af2b2a61c0b9c9643384e`.
+
+### Exact validation state
+
+- CI run #5558 (run ID `46277664827`) on old commit `96bbabdc12d1e1e267c7f01d75cd08d60834748e` failed at `flutter test`: 212 tests passed and 4 failed. The compiler errors traced to the malformed duplicated tail in `king_ai_file_vault.dart`.
+- The File Vault correction is included in current HEAD, but the run that began on commit `e777c1513aa4128efee12cc25c98d89a9451c9ff` (run #5574) was cancelled when the branch advanced.
+- CI run #5575 (run ID `46278655328`) targets the current exact HEAD `a9f4a33aa0e3bcadb6be27c690ddc3acad5ad6c2` and was QUEUED at the time of this checkpoint. It has not yet validated Flutter tests, Dart analysis, APK build, 16 KiB checks, or ZIP artifact generation.
+- No QLoRA training run has been executed. The training workflow changes are configuration/security work only.
+- No production-signed release has been built or published.
+- No real-device installation, live VPN tunnel traffic, DNS/IP leak test, IPv4/IPv6 carrier test, or Iranian operator-network validation has been performed.
+
+### Next actions — current branch
+
+1. Poll CI run #5575 for the exact current HEAD. Require source guards, all Flutter tests, Dart analysis, arm64 APK build, ELF/ZIP alignment checks, source ZIP generation, provenance and checksum upload.
+2. If a later commit supersedes #5575, validate only the run whose tested SHA exactly matches the new branch HEAD.
+3. If CI passes, inspect the APK and source ZIP artifacts, verify their SHA-256 values and confirm the embedded provenance commit matches the tested source.
+4. Continue the repository in its actual tree order, reviewing every folder and file without separating KING VPN from KING AI.
+5. Keep implementation, CI-tested, device-verified and production-verified claims distinct. Do not merge PR #109 or modify `main` without explicit authorization.

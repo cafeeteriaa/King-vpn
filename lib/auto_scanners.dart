@@ -10,7 +10,6 @@ const List<String> kAutoSniDomains = [
   'www.spotify.com', 'www.github.com',
 ];
 const List<int> kAutoPorts = [443, 8443, 2053, 2083, 2087, 2096];
-const int kAutoIpLimit = 40;
 // AUTOFALLBACK: IPهای داخلی برای وقتی پوشه‌ی جهانی هنوز IP تمیز ندارد
 const List<String> kAutoFallbackIps = [
   '104.16.0.1', '104.17.0.1', '104.18.0.1', '104.19.0.1', '104.20.0.1',
@@ -27,9 +26,12 @@ Future<int?> _autoSniOk(String ip, int port, String sni) async {
   SecureSocket? secure;
   try {
     raw = await Socket.connect(ip, port, timeout: const Duration(seconds: 4));
-    secure = await SecureSocket.secure(raw,
-        host: sni, onBadCertificate: (_) => true)
-        .timeout(const Duration(seconds: 4));
+    // Default certificate validation is intentional: an untrusted certificate
+    // is not enough evidence to add an SNI value to the reusable scan folder.
+    secure = await SecureSocket.secure(
+      raw,
+      host: sni,
+    ).timeout(const Duration(seconds: 4));
     return sw.elapsedMilliseconds;
   } catch (_) {
     return null;
@@ -45,11 +47,11 @@ Future<String?> _autoAlpnOk(String ip, String sni, String alpn) async {
   SecureSocket? secure;
   try {
     raw = await Socket.connect(ip, 443, timeout: const Duration(seconds: 4));
-    secure = await SecureSocket.secure(raw,
-        host: sni,
-        supportedProtocols: [alpn],
-        onBadCertificate: (_) => true)
-        .timeout(const Duration(seconds: 4));
+    secure = await SecureSocket.secure(
+      raw,
+      host: sni,
+      supportedProtocols: [alpn],
+    ).timeout(const Duration(seconds: 4));
     return secure.selectedProtocol;
   } catch (_) {
     return null;
@@ -69,20 +71,110 @@ Future<bool> _autoPortOk(String ip, int port) async {
   }
 }
 
-Future<void> autoScanRun(void Function(String) say,
-    {bool Function()? isVpnActive, bool Function()? isVpnWanted}) async {
+const String _autoScanCursorKey = 'king_auto_scan_cursor_v2';
+const int kAutoProbeBatchPerParameter = 12;
+const Duration kAutoRetestInterval = Duration(hours: 24);
+
+class _AutoScanCursor {
+  int sniIndex = 0;
+  String sniLastIp = '';
+  int sniCompletedAt = 0;
+  int portIndex = 0;
+  String portLastIp = '';
+  int portCompletedAt = 0;
+  int alpnIndex = 0;
+  String alpnLastIp = '';
+  int alpnCompletedAt = 0;
+
+  Map<String, Object> toJson() => {
+        'version': 2,
+        'sniIndex': sniIndex,
+        'sniLastIp': sniLastIp,
+        'sniCompletedAt': sniCompletedAt,
+        'portIndex': portIndex,
+        'portLastIp': portLastIp,
+        'portCompletedAt': portCompletedAt,
+        'alpnIndex': alpnIndex,
+        'alpnLastIp': alpnLastIp,
+        'alpnCompletedAt': alpnCompletedAt,
+      };
+
+  static _AutoScanCursor fromMap(Map value) {
+    final cursor = _AutoScanCursor();
+    int rawInt(String key) {
+      final raw = value[key];
+      return raw is num ? raw.toInt() : 0;
+    }
+    String text(String key) => value[key] is String ? value[key] as String : '';
+    cursor.sniIndex = rawInt('sniIndex').clamp(0, kAutoSniDomains.length).toInt();
+    cursor.sniLastIp = text('sniLastIp');
+    cursor.sniCompletedAt = rawInt('sniCompletedAt');
+    cursor.portIndex = rawInt('portIndex').clamp(0, kAutoPorts.length).toInt();
+    cursor.portLastIp = text('portLastIp');
+    cursor.portCompletedAt = rawInt('portCompletedAt');
+    cursor.alpnIndex = rawInt('alpnIndex').clamp(0, 2).toInt();
+    cursor.alpnLastIp = text('alpnLastIp');
+    cursor.alpnCompletedAt = rawInt('alpnCompletedAt');
+    return cursor;
+  }
+}
+
+Future<_AutoScanCursor> _autoLoadCursor(SharedPreferences preferences) async {
+  try {
+    final raw = preferences.getString(_autoScanCursorKey);
+    if (raw == null || raw.isEmpty) return _AutoScanCursor();
+    final decoded = jsonDecode(raw);
+    if (decoded is! Map || decoded['version'] != 2) return _AutoScanCursor();
+    return _AutoScanCursor.fromMap(decoded);
+  } catch (error, stackTrace) {
+    logError(error, stackTrace);
+    return _AutoScanCursor();
+  }
+}
+
+Future<void> _autoSaveCursor(
+  SharedPreferences preferences,
+  _AutoScanCursor cursor,
+) async {
+  try {
+    await preferences.setString(_autoScanCursorKey, jsonEncode(cursor.toJson()));
+  } catch (error, stackTrace) {
+    // Results are merged before cursor advancement; a failed cursor write
+    // causes safe re-testing rather than loss of a successful observation.
+    logError(error, stackTrace);
+  }
+}
+
+int _autoResumeIpIndex(List<String> ips, String lastIp) {
+  if (lastIp.isEmpty) return 0;
+  final index = ips.indexOf(lastIp);
+  return index < 0 ? 0 : index + 1;
+}
+
+bool _autoCycleDue(int completedAt, int now) =>
+    completedAt <= 0 || now - completedAt >= kAutoRetestInterval.inMilliseconds;
+
+Future<void> autoScanRun(
+  void Function(String) say, {
+  bool Function()? isVpnActive,
+  bool Function()? isVpnWanted,
+}) async {
   bool vpnActive() => isVpnActive?.call() ?? false;
   bool vpnWanted() => isVpnWanted?.call() ?? false;
-  // Scanning through an active VPN tunnel can produce misleading direct-IP results
-  // and compete with the live tunnel; keep diagnostics idle until it is disconnected.
+
   if (vpnActive() || vpnWanted()) {
     say('برای جلوگیری از اختلال، ابتدا VPN را قطع کنید');
     return;
   }
-  if (_autoScanRunning || dnsxManualBusy || _dnsxAutoBusy || ipAutoBusy || _natRangeScanBusy) {
+  if (_autoScanRunning ||
+      dnsxManualBusy ||
+      _dnsxAutoBusy ||
+      ipAutoBusy ||
+      _natRangeScanBusy) {
     say('اسکن دیگری در حال اجراست');
     return;
   }
+
   _autoScanRunning = true;
   dnsxManualBusy = true;
   _autoScanStop = false;
@@ -91,125 +183,271 @@ Future<void> autoScanRun(void Function(String) say,
   final scanClock = Stopwatch()..start();
   bool timedOut() => scanClock.elapsed >= scanBudget;
   bool cancelled() =>
-      _autoScanStop || vpnActive() || vpnWanted() || nationalMode != scanNationalMode || timedOut();
-  String cancellationMessage() => timedOut()
-      ? 'مهلت سه‌دقیقه‌ای اسکن تمام شد؛ نتایج ناقص ذخیره نشد'
-      : ((vpnActive() || vpnWanted())
-          ? 'با شروع اتصال VPN، اسکن برای جلوگیری از تداخل متوقف شد؛ نتایج ناقص ذخیره نشد'
-          : 'اسکن متوقف شد؛ نتایج ناقص ذخیره نشد');
+      _autoScanStop ||
+      vpnActive() ||
+      vpnWanted() ||
+      nationalMode != scanNationalMode ||
+      timedOut();
+
   try {
     await goldLoad();
     if (cancelled()) {
-      say(cancellationMessage());
+      say('اسکن پیش از شروع متوقف شد');
       return;
     }
-    // GLOBALONLY: فقط IPهای تمیز پوشه‌ی جهانی. بازه‌های ISP نت ملی حذف شدند (جدایی از نت ملی).
-    // اگر پوشه‌ی جهانی هنوز خالی است، از بازه‌های CDN (Cloudflare) نمونه‌برداری می‌شود، نه ISP داخلی.
-    // FOLDERALL: IPهای پوشه اول؛ در نت ملی IPهای ISP داخلی هم اضافه می‌شود (بهینه برای نت ملی)
-    // This is the generic/global SNI and port scanner. National ISP ranges
-    // belong exclusively to the National Net engine and are never borrowed here.
-    final base = [for (final entry in _goldIps.values.take(kAutoIpLimit)) entry.ip];
+
+    final preferences = await SharedPreferences.getInstance();
+    final cursor = await _autoLoadCursor(preferences);
+
+    // Stable ordering makes the persisted last-IP cursor resumable after restart.
+    // Traverse the complete saved pool; the per-run probe batch is only a
+    // scheduling slice, not a cap on how many stored IPs can ever be tested.
+    final base = _goldIps.keys.toList()..sort();
     final cdnSample = <String>[];
     if (base.isEmpty) {
-      for (final r in _cfRanges.take(8)) {
-        cdnSample.addAll(natExpandCidr(r, maxPerBlock: 3));
+      for (final range in _cfRanges.take(8)) {
+        cdnSample.addAll(natExpandCidr(range, maxPerBlock: 3));
         if (cdnSample.length >= 20) break;
       }
     }
     final ips = base.isNotEmpty
         ? base
         : (cdnSample.isNotEmpty ? cdnSample : kAutoFallbackIps);
-    say('تست با ${ips.length} IP (پوشه جهانی / CDN مستقل از نت ملی)');
+    if (ips.isEmpty) {
+      say('هیچ IP قابل‌آزمایشی در پوشهٔ جهانی یا fallback موجود نیست');
+      return;
+    }
+    say('تست مرحله‌ای با ' + ips.length.toString() + ' IP؛ پیشرفت هر مرحله ذخیره می‌شود');
 
-    // SNI: خروجی خود دامنه‌هاست. هر دامنه یک بار؛ به محض یک IP سالم، همان دامنه ثبت می‌شود
     final sniHits = <String>[];
-    var n = 0;
-    sniLoop:
-    for (final d in kAutoSniDomains) {
-      n++;
-      if (scanNationalMode) {
-        await natManualYield(shouldAbort: () => cancelled());
-        if (cancelled()) break sniLoop;
-      }
-      var ok = false;
-      for (final ip in ips) {
-        if (cancelled()) break sniLoop;
-        if (await _autoSniOk(ip, 443, d) != null) {
-          ok = true;
-          break;
-        }
-      }
-      if (ok) sniHits.add(d);
-      say('SNI $n/${kAutoSniDomains.length} • سالم: ${sniHits.length}');
-    }
-
-    if (cancelled()) {
-      say(cancellationMessage());
-      return;
-    }
-
-    // پورت: خروجی خود شماره‌ی پورت است. هر پورت یک بار؛ به محض یک IP سالم، همان پورت ثبت می‌شود
     final portHits = <String>[];
-    var m = 0;
-    portLoop:
-    for (final p in kAutoPorts) {
-      m++;
-      if (scanNationalMode) {
-        await natManualYield(shouldAbort: () => cancelled());
-        if (cancelled()) break portLoop;
-      }
-      var ok = false;
-      for (final ip in ips) {
-        if (cancelled()) break portLoop;
-        if (await _autoPortOk(ip, p)) {
-          ok = true;
-          break;
-        }
-      }
-      if (ok) portHits.add('$p');
-      say('پورت $m/${kAutoPorts.length} • سالم: ${portHits.length}');
-    }
-
-    if (cancelled()) {
-      say(cancellationMessage());
-      return;
-    }
-
-    // TLS/ALPN: خروجی نام پروتکل‌های TLS است؛ روی اولین دامنه‌ی سالم (یا پیش‌فرض) تست می‌شود
     final tlsHits = <String>[];
-    final tlsSni = sniHits.isNotEmpty ? sniHits.first : 'www.google.com';
-    for (final alpn in const ['h2', 'http/1.1']) {
-      if (cancelled()) break;
-      var ok = false;
-      for (final ip in ips) {
-        if (cancelled()) break;
-        final sel = await _autoAlpnOk(ip, tlsSni, alpn);
-        if (sel != null && sel.isNotEmpty) {
-          if (!tlsHits.contains(sel)) tlsHits.add(sel);
-          ok = true;
-          break;
-        }
+    final now = DateTime.now().millisecondsSinceEpoch;
+
+    if (_autoCycleDue(cursor.sniCompletedAt, now)) {
+      if (cursor.sniCompletedAt > 0) {
+        cursor.sniIndex = 0;
+        cursor.sniLastIp = '';
+        cursor.sniCompletedAt = 0;
       }
-      if (ok) say('TLS: $alpn ✓');
+      var sniIndex = cursor.sniIndex;
+      while (sniIndex < kAutoSniDomains.length && !cancelled()) {
+        if (scanNationalMode) {
+          await natManualYield(shouldAbort: cancelled);
+          if (cancelled()) break;
+        }
+        final domain = kAutoSniDomains[sniIndex];
+        var ipIndex = _autoResumeIpIndex(ips, cursor.sniLastIp);
+        var probes = 0;
+        var found = false;
+        while (ipIndex < ips.length &&
+            probes < kAutoProbeBatchPerParameter &&
+            !cancelled()) {
+          final ip = ips[ipIndex];
+          probes++;
+          final elapsed = await _autoSniOk(ip, 443, domain);
+          if (elapsed != null && !cancelled()) {
+            final saved = await goldAddScans({'sni': [domain]});
+            if (!saved) {
+              say('ذخیرهٔ SNI انجام نشد؛ cursor جلو نرفت');
+              break;
+            }
+            sniHits.add(domain);
+            cursor.sniIndex = sniIndex + 1;
+            cursor.sniLastIp = '';
+            await _autoSaveCursor(preferences, cursor);
+            found = true;
+            break;
+          }
+          cursor.sniLastIp = ip;
+          ipIndex++;
+        }
+
+        if (found) {
+          sniIndex++;
+          say('SNI ' + sniIndex.toString() + '/' + kAutoSniDomains.length.toString() +
+              ' • handshake معتبر: ' + sniHits.length.toString());
+          continue;
+        }
+        await _autoSaveCursor(preferences, cursor);
+        if (cancelled()) break;
+        if (ipIndex >= ips.length) {
+          cursor.sniIndex = sniIndex + 1;
+          cursor.sniLastIp = '';
+          await _autoSaveCursor(preferences, cursor);
+          sniIndex++;
+          continue;
+        }
+        break;
+      }
+      if (cursor.sniIndex >= kAutoSniDomains.length) {
+        cursor.sniIndex = 0;
+        cursor.sniLastIp = '';
+        cursor.sniCompletedAt = DateTime.now().millisecondsSinceEpoch;
+        await _autoSaveCursor(preferences, cursor);
+      }
+    } else {
+      say('چرخهٔ SNI در ۲۴ ساعت اخیر کامل شده؛ نتیجه‌های ذخیره‌شده حفظ شدند');
     }
 
     if (cancelled()) {
-      say(cancellationMessage());
+      say(timedOut()
+          ? 'مهلت این نوبت تمام شد؛ پیشرفت SNI ذخیره شد و اجرای بعدی ادامه می‌دهد'
+          : 'اسکن متوقف شد؛ پیشرفت کامل و cursor حفظ شد');
       return;
     }
-    // Commit the three result groups together only after every scan phase completes.
-    final saved = await goldAddScans(
-      {'tls': tlsHits, 'sni': sniHits, 'port': portHits},
-      shouldAbort: () => cancelled(),
+
+    if (_autoCycleDue(cursor.portCompletedAt, DateTime.now().millisecondsSinceEpoch)) {
+      if (cursor.portCompletedAt > 0) {
+        cursor.portIndex = 0;
+        cursor.portLastIp = '';
+        cursor.portCompletedAt = 0;
+      }
+      var portIndex = cursor.portIndex;
+      while (portIndex < kAutoPorts.length && !cancelled()) {
+        if (scanNationalMode) {
+          await natManualYield(shouldAbort: cancelled);
+          if (cancelled()) break;
+        }
+        final port = kAutoPorts[portIndex];
+        var ipIndex = _autoResumeIpIndex(ips, cursor.portLastIp);
+        var probes = 0;
+        var found = false;
+        while (ipIndex < ips.length &&
+            probes < kAutoProbeBatchPerParameter &&
+            !cancelled()) {
+          final ip = ips[ipIndex];
+          probes++;
+          if (await _autoPortOk(ip, port) && !cancelled()) {
+            final saved = await goldAddScans({'port': ['$port']});
+            if (!saved) {
+              say('ذخیرهٔ پورت انجام نشد؛ cursor جلو نرفت');
+              break;
+            }
+            portHits.add('$port');
+            cursor.portIndex = portIndex + 1;
+            cursor.portLastIp = '';
+            await _autoSaveCursor(preferences, cursor);
+            found = true;
+            break;
+          }
+          cursor.portLastIp = ip;
+          ipIndex++;
+        }
+
+        if (found) {
+          portIndex++;
+          say('TCP ' + portIndex.toString() + '/' + kAutoPorts.length.toString() +
+              ' • پورت باز مشاهده‌شده: ' + portHits.length.toString());
+          continue;
+        }
+        await _autoSaveCursor(preferences, cursor);
+        if (cancelled()) break;
+        if (ipIndex >= ips.length) {
+          cursor.portIndex = portIndex + 1;
+          cursor.portLastIp = '';
+          await _autoSaveCursor(preferences, cursor);
+          portIndex++;
+          continue;
+        }
+        break;
+      }
+      if (cursor.portIndex >= kAutoPorts.length) {
+        cursor.portIndex = 0;
+        cursor.portLastIp = '';
+        cursor.portCompletedAt = DateTime.now().millisecondsSinceEpoch;
+        await _autoSaveCursor(preferences, cursor);
+      }
+    } else {
+      say('چرخهٔ پورت در ۲۴ ساعت اخیر کامل شده؛ نتیجه‌های ذخیره‌شده حفظ شدند');
+    }
+
+    if (cancelled()) {
+      say(timedOut()
+          ? 'مهلت این نوبت تمام شد؛ cursor ذخیره شد و اجرای بعدی ادامه می‌دهد'
+          : 'اسکن متوقف شد؛ پیشرفت کامل و cursor حفظ شد');
+      return;
+    }
+
+    const alpns = ['h2', 'http/1.1'];
+    if (_autoCycleDue(cursor.alpnCompletedAt, DateTime.now().millisecondsSinceEpoch)) {
+      if (cursor.alpnCompletedAt > 0) {
+        cursor.alpnIndex = 0;
+        cursor.alpnLastIp = '';
+        cursor.alpnCompletedAt = 0;
+      }
+      var alpnIndex = cursor.alpnIndex;
+      final savedSni = _goldScan['sni'] ?? const <String>[];
+      final tlsSni = savedSni.isNotEmpty ? savedSni.first : 'www.google.com';
+      while (alpnIndex < alpns.length && !cancelled()) {
+        final alpn = alpns[alpnIndex];
+        var ipIndex = _autoResumeIpIndex(ips, cursor.alpnLastIp);
+        var probes = 0;
+        var found = false;
+        while (ipIndex < ips.length &&
+            probes < kAutoProbeBatchPerParameter &&
+            !cancelled()) {
+          final ip = ips[ipIndex];
+          probes++;
+          final selected = await _autoAlpnOk(ip, tlsSni, alpn);
+          if (selected != null && selected.isNotEmpty && !cancelled()) {
+            final saved = await goldAddScans({'tls': [selected]});
+            if (!saved) {
+              say('ذخیرهٔ ALPN انجام نشد؛ cursor جلو نرفت');
+              break;
+            }
+            if (!tlsHits.contains(selected)) tlsHits.add(selected);
+            cursor.alpnIndex = alpnIndex + 1;
+            cursor.alpnLastIp = '';
+            await _autoSaveCursor(preferences, cursor);
+            found = true;
+            break;
+          }
+          cursor.alpnLastIp = ip;
+          ipIndex++;
+        }
+
+        if (found) {
+          alpnIndex++;
+          say('ALPN ' + alpnIndex.toString() + '/' + alpns.length.toString() +
+              ' • توافق‌شده: ' + tlsHits.length.toString());
+          continue;
+        }
+        await _autoSaveCursor(preferences, cursor);
+        if (cancelled()) break;
+        if (ipIndex >= ips.length) {
+          cursor.alpnIndex = alpnIndex + 1;
+          cursor.alpnLastIp = '';
+          await _autoSaveCursor(preferences, cursor);
+          alpnIndex++;
+          continue;
+        }
+        break;
+      }
+      if (cursor.alpnIndex >= alpns.length) {
+        cursor.alpnIndex = 0;
+        cursor.alpnLastIp = '';
+        cursor.alpnCompletedAt = DateTime.now().millisecondsSinceEpoch;
+        await _autoSaveCursor(preferences, cursor);
+      }
+    }
+
+    if (cancelled()) {
+      say(timedOut()
+          ? 'مهلت سه‌دقیقه‌ای تمام شد؛ نتایج کامل و cursor ذخیره شدند'
+          : 'اسکن متوقف شد؛ نتایج کامل و cursor ذخیره شدند');
+      return;
+    }
+
+    say(
+      'این نوبت: ' + sniHits.length.toString() + ' SNI با گواهی معتبر، ' +
+      portHits.length.toString() + ' پورت TCP باز و ' +
+      tlsHits.length.toString() + ' ALPN مشاهده شد. ' +
+      'این شواهد به‌تنهایی اثبات اتصال VPN نیستند.',
     );
-    if (!saved) {
-      say(cancellationMessage());
-      return;
-    }
-    say('تمام شد: ${sniHits.length} SNI و ${portHits.length} پورت در پوشه‌ی جهانی ذخیره شد');
-  } catch (e, stk) {
-    logError(e, stk);
-    say('خطا در اسکن خودکار');
+  } catch (error, stackTrace) {
+    logError(error, stackTrace);
+    say('خطا در اسکن خودکار؛ cursor و نتایج قبلی حفظ شدند');
   } finally {
     _autoScanRunning = false;
     dnsxManualBusy = false;
@@ -237,16 +475,16 @@ Future<void> autoScanSheet(BuildContext context,
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text('بدون ورودی دستی: IPهای تمیز پوشه‌ی جهانی تست می‌شوند و نتیجه همان‌جا ذخیره می‌شود.'),
+              const Text('اسکن مرحله‌ای SNI/TCP/ALPN با cursor پایدار؛ پیشرفت پس از هر پارامتر ذخیره می‌شود. این نتایج به‌تنهایی اثبات عبور ترافیک از تونل VPN نیستند.'),
               const SizedBox(height: 8),
               Text(status),
               const SizedBox(height: 8),
-              Text('SNI: ${(_goldScan['sni'] ?? const []).length} • پورت: ${(_goldScan['port'] ?? const []).length} • TLS: ${(_goldScan['tls'] ?? const []).length}'),
+              Text('SNI با گواهی معتبر: ${(_goldScan['sni'] ?? const []).length} • پورت TCP باز: ${(_goldScan['port'] ?? const []).length} • ALPN: ${(_goldScan['tls'] ?? const []).length}'),
               // SCANSHOW: نتایج همین‌جا روی صفحه با دکمه‌ی کپی
               for (final k in const ['sni', 'port', 'tls'])
                 if ((_goldScan[k] ?? const <String>[]).isNotEmpty) ...[
                   const SizedBox(height: 6),
-                  Text(k == 'sni' ? 'SNIهای سالم:' : (k == 'port' ? 'پورت‌های سالم:' : 'TLSهای سالم:')),
+                  Text(k == 'sni' ? 'SNI با handshake و گواهی معتبر:' : (k == 'port' ? 'پورت‌های TCP باز (نه تست تونل):' : 'ALPN توافق‌شده:')),
                   SelectableText((_goldScan[k] ?? const <String>[]).join('\n')),
                   TextButton.icon(
                     onPressed: () => Clipboard.setData(ClipboardData(

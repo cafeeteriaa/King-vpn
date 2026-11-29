@@ -9,71 +9,144 @@ final Set<int> natDisabled = {};
 // تاریخچه‌ی اتصال: 'زمان|نام|کلید|حالت|نت ملی'
 final List<String> connHist = [];
 bool _plusLoaded = false;
+Future<void> _plusSaveQueue = Future<void>.value();
+
+String? _plusSanitizeHistoryEntry(String raw) {
+  final fields = raw.split('|');
+  if (fields.length < 5) return null;
+  final timestamp = DateTime.tryParse(fields[0]);
+  final mode = int.tryParse(fields[3]);
+  if (timestamp == null || mode == null || mode < 0 || mode >= _natSpecs.length) {
+    return null;
+  }
+  final safeName = redactSensitiveDiagnostic(fields[1].replaceAll('|', ' '));
+  final national = fields[4] == '1' ? '1' : '0';
+  // The key column is intentionally blanked. History UI never uses it.
+  return '${timestamp.toIso8601String()}|$safeName|-|$mode|$national';
+}
 
 Future<void> plusLoad() async {
   if (_plusLoaded) return;
-  _plusLoaded = true;
   try {
-    final p = await SharedPreferences.getInstance();
+    final preferences = await SharedPreferences.getInstance();
+    final rawDisabled = preferences.getStringList('plus_dis') ?? const <String>[];
+    final parsedDisabled = rawDisabled
+        .map((value) => int.tryParse(value))
+        .whereType<int>()
+        .where((value) => value > 0 && value < _natBaseCount)
+        .toSet();
+    final rawHistory = preferences.getStringList('plus_hist') ?? const <String>[];
+    final safeHistory = rawHistory
+        .map(_plusSanitizeHistoryEntry)
+        .whereType<String>()
+        .toList(growable: false);
+    final boundedHistory = safeHistory.length > 60
+        ? safeHistory.sublist(safeHistory.length - 60)
+        : safeHistory;
+
     natDisabled
       ..clear()
-      ..addAll((p.getStringList('plus_dis') ?? const <String>[])
-          .map((e) => int.tryParse(e))
-          .whereType<int>());
+      ..addAll(parsedDisabled);
     connHist
       ..clear()
-      ..addAll(p.getStringList('plus_hist') ?? const <String>[]);
-  } catch (e, stk) {
-    logError(e, stk);
+      ..addAll(boundedHistory);
+    _plusLoaded = true;
+
+    if (safeHistory.length != rawHistory.length ||
+        boundedHistory.length != rawHistory.length ||
+        parsedDisabled.length != rawDisabled.length) {
+      unawaited(plusSave());
+    }
+  } catch (error, stackTrace) {
+    // Leave _plusLoaded false so a transient storage failure can be retried.
+    logError(error, stackTrace);
   }
 }
 
-Future<void> plusSave() async {
-  try {
-    final p = await SharedPreferences.getInstance();
-    await p.setStringList(
-        'plus_dis', natDisabled.map((e) => '$e').toList());
-    await p.setStringList('plus_hist', connHist);
-  } catch (e, stk) {
-    logError(e, stk);
-  }
+Future<void> plusSave() {
+  final disabledSnapshot = natDisabled
+      .where((value) => value > 0 && value < _natBaseCount)
+      .toList()
+    ..sort();
+  final historySnapshot = connHist.length > 60
+      ? connHist.sublist(connHist.length - 60)
+      : List<String>.from(connHist);
+
+  _plusSaveQueue = _plusSaveQueue.then((_) async {
+    try {
+      final preferences = await SharedPreferences.getInstance();
+      await preferences.setStringList(
+        'plus_dis',
+        disabledSnapshot.map((value) => value.toString()).toList(),
+      );
+      await preferences.setStringList('plus_hist', historySnapshot);
+    } catch (error, stackTrace) {
+      logError(error, stackTrace);
+    }
+  });
+  return _plusSaveQueue;
 }
 
 // called when a connection is up
 void plusHistAdd(Server s) {
   try {
+    final safeName = redactSensitiveDiagnostic(s.name.replaceAll('|', ' '));
     connHist.add('${DateTime.now().toIso8601String()}|'
-        '${s.name.replaceAll('|', ' ')}|${s.key}|'
+        '$safeName|-|'
         '${natVar[_nk(s)] ?? 0}|${nationalMode ? 1 : 0}');
     while (connHist.length > 60) {
       connHist.removeAt(0);
     }
-    plusSave();
+    unawaited(plusSave());
   } catch (e, stk) {
     logError(e, stk);
   }
 }
 
 Future<String> _plusIpInfo() async {
-  final c = HttpClient()
+  const maxResponseBytes = 64 * 1024;
+  final client = HttpClient()
     ..findProxy = ((_) => proxyMode ? 'PROXY 127.0.0.1:$httpProxyPort' : 'DIRECT')
     ..connectionTimeout = const Duration(seconds: 6);
   try {
-    final req = await c
-        .getUrl(Uri.parse(
-            'https://ipapi.co/json/'))
+    final request = await client
+        .getUrl(Uri.https('ipapi.co', '/json/'))
         .timeout(const Duration(seconds: 8));
-    final res = await req.close().timeout(const Duration(seconds: 8));
-    final body =
-        await res.transform(utf8.decoder).join().timeout(const Duration(seconds: 8));
-    final j = jsonDecode(body);
-    if (j is! Map || j['error'] == true || j['ip'] == null) return 'جوابی نیامد';
-    return 'IP: ${j['ip']}\nکشور: ${j['country_name']}\nمنطقه: ${j['region']}\n'
-        'شهر: ${j['city']}\nاپراتور: ${j['org']}\n${j['asn']}';
-  } catch (e, jstk) { errJournalAdd(e, st: jstk);
-    return 'خطا: $e';
+    request.headers.set(HttpHeaders.acceptHeader, 'application/json');
+    final response = await request.close().timeout(const Duration(seconds: 8));
+    if (response.statusCode != HttpStatus.ok) {
+      return 'سرویس اطلاعات IP پاسخ ${response.statusCode} داد';
+    }
+    if (response.contentLength > maxResponseBytes) {
+      return 'پاسخ سرویس اطلاعات IP بیش از حد مجاز است';
+    }
+
+    final bytes = <int>[];
+    var oversized = false;
+    await for (final chunk in response.timeout(const Duration(seconds: 8))) {
+      if (bytes.length + chunk.length > maxResponseBytes) {
+        oversized = true;
+        break;
+      }
+      bytes.addAll(chunk);
+    }
+    if (oversized) return 'پاسخ سرویس اطلاعات IP بیش از حد مجاز است';
+
+    final decoded = jsonDecode(utf8.decode(bytes));
+    if (decoded is! Map || decoded['error'] == true || decoded['ip'] == null) {
+      return 'جوابی معتبر از سرویس IP دریافت نشد';
+    }
+    String field(String key) =>
+        redactSensitiveDiagnostic((decoded[key] ?? '-').toString());
+    return 'IP: ${field('ip')}\nکشور: ${field('country_name')}\n'
+        'منطقه: ${field('region')}\nشهر: ${field('city')}\n'
+        'اپراتور: ${field('org')}\nASN: ${field('asn')}';
+  } catch (error, stackTrace) {
+    errJournalAdd(redactSensitiveDiagnostic(error.toString()),
+        st: stackTrace, kind: 'IP-INFO');
+    return 'خطا در دریافت اطلاعات IP: ${redactSensitiveDiagnostic(error.toString())}';
   } finally {
-    c.close(force: true);
+    client.close(force: true);
   }
 }
 
@@ -212,7 +285,7 @@ extension PlusExt on _HomePageState {
                   const SizedBox(height: 8),
                   Builder(builder: (_) {
                     final v = natVarFor(current!);
-                    final vn = v < _natVarNames.length ? _natVarNames[v] : '$v';
+                    final vn = v >= 0 && v < _natVarNames.length ? _natVarNames[v] : '$v';
                     return Text('الان: ${current!.name} • حالت $vn',
                         style: const TextStyle(fontSize: 13));
                   }),
@@ -300,7 +373,7 @@ extension PlusExt on _HomePageState {
                               natDisabled.add(v);
                             }
                           });
-                          plusSave();
+                          unawaited(plusSave());
                         },
                       );
                     },
