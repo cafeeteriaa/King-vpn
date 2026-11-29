@@ -1,4 +1,6 @@
-import 'dart:io';\n\nimport 'king_ai_research_policy.dart';
+import 'dart:io';
+
+import 'king_ai_research_policy.dart';
 
 /// Network classes that KING AI may use without a paid AI/API dependency.
 /// Unknown hosts and purposes are denied by default.
@@ -71,7 +73,7 @@ bool _isSafePublicArtifactUri(Uri uri) {
       host.endsWith('.invalid') || host.endsWith('.example')) return false;
   final address = InternetAddress.tryParse(host);
   if (address == null) {
-    return RegExp(r'^(?=.{1,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$')
+    return RegExp(r'^(?=.{1,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$')
         .hasMatch(host);
   }
   final bytes = address.rawAddress;
