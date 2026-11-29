@@ -113,7 +113,7 @@ class SharedPreferences {
   }
 
   // منطق نوشتن (همان بدنه‌ی قبلی callback دیبانس) تا هم تایمر و هم flush() از آن استفاده کنند
-  void _writeAll() {
+  void _writeAll({bool rethrowErrors = false}) {
     try {
       // کلیدها به چهار دسته تقسیم می‌شوند: فایل اصلی + سه فایل جانبی
       final Map<String, Map<String, dynamic>> parts = {
@@ -153,9 +153,15 @@ class SharedPreferences {
           tmp.writeAsBytesSync(enc, flush: true);
           tmp.renameSync(path);
           _lastWritten[path] = jsonString;
-        } catch (jex, jstk) { errJournalAdd(jex, st: jstk); }
+        } catch (jex, jstk) {
+          errJournalAdd(jex, st: jstk);
+          if (rethrowErrors) rethrow;
+        }
       });
-    } catch (jex, jstk) { errJournalAdd(jex, st: jstk);}
+    } catch (jex, jstk) {
+      errJournalAdd(jex, st: jstk);
+      if (rethrowErrors) rethrow;
+    }
   }
 
   // همگام‌سازی فوری روی دیسک (مثلاً هنگام paused/detached) تا ۲ ثانیه‌ی debounce داده از دست ندهد.
@@ -169,6 +175,22 @@ class SharedPreferences {
       _writeAll();
     } catch (e) {
       errJournalAdd(e, kind: 'SILENT-FILE');
+    }
+  }
+
+  /// Durable critical-state flush. Unlike the legacy best-effort flush(),
+  /// this propagates filesystem failures so safety gates can fail closed.
+  Future<void> flushStrict() async {
+    _saveT?.cancel();
+    _saveT = null;
+    if (!_dirty) return;
+    try {
+      _writeAll(rethrowErrors: true);
+      _dirty = false;
+    } catch (e, st) {
+      _dirty = true;
+      errJournalAdd(e, st: st, kind: 'CRITICAL-PREFS-FLUSH');
+      rethrow;
     }
   }
 

@@ -183,7 +183,7 @@ class KingAiBackgroundSupervisor {
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setBool(_vpnCriticalActivityKey, active);
-      await prefs.flush();
+      await prefs.flushStrict();
     } catch (_) {
       await Workmanager().cancelByTag(_researchTag);
       await Workmanager().cancelByTag(_auditTag);
@@ -206,7 +206,7 @@ class KingAiBackgroundSupervisor {
     final prefs = await SharedPreferences.getInstance();
     if (!prefs.containsKey(_vpnCriticalActivityKey)) {
       await prefs.setBool(_vpnCriticalActivityKey, true);
-      await prefs.flush();
+      await prefs.flushStrict();
     }
     await Workmanager().initialize(kingAiBackgroundDispatcher);
     await _scheduleOfficialResearch();
