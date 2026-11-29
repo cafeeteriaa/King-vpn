@@ -650,10 +650,19 @@ class KingAiFileVault {
           continue;
         }
 
-        final normalizedEntryPath = entry.type == ArchiveEntryType.directory
-            ? entry.path
-                .replaceAll('\\', '/')
-                .replaceFirst(RegExp(r'/+
+        var normalizedEntryPath = entry.path.replaceAll('\\', '/');
+        if (entry.type == ArchiveEntryType.directory) {
+          while (normalizedEntryPath.endsWith('/')) {
+            normalizedEntryPath = normalizedEntryPath.substring(
+              0,
+              normalizedEntryPath.length - 1,
+            );
+          }
+        }
+        if (normalizedEntryPath.isEmpty) continue;
+        final outputPath =
+            safeArchiveEntryPath(staging.path, normalizedEntryPath);
+        final canonical = p.posix.normalize(normalizedEntryPath);
         if (canonical.isEmpty ||
             canonical == '.' ||
             canonical.startsWith('../')) {
