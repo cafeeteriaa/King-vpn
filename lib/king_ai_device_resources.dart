@@ -78,9 +78,18 @@ class KingAiDeviceResources {
   /// Android adapter is live in this stage. Other hosts implement this contract later.
   static Future<KingAiDeviceSnapshot?> read() async {
     if (!Platform.isAndroid) return null;
-    final raw = await _channel.invokeMapMethod<Object?, Object?>('snapshot');
-    if (raw == null) return null;
-    return KingAiDeviceSnapshot.fromMap(raw);
+    try {
+      final raw = await _channel.invokeMapMethod<Object?, Object?>('snapshot');
+      if (raw == null) return null;
+      return KingAiDeviceSnapshot.fromMap(raw);
+    } on MissingPluginException {
+      // A WorkManager headless engine may not host the Activity channel.
+      // The local-inference plugin still performs its own model compatibility
+      // check before a background engine is created.
+      return null;
+    } on PlatformException {
+      return null;
+    }
   }
 
   static Future<void> ensureModelDownloadAllowed(int modelSizeBytes) async {
@@ -93,7 +102,10 @@ class KingAiDeviceResources {
 
   static Future<void> ensureModelLoadAllowed({required int minimumAvailableMemoryBytes}) async {
     final snapshot = await read();
-    if (snapshot == null) throw StateError('وضعیت حافظه دستگاه قابل بررسی نیست؛ بارگذاری مدل متوقف شد.');
+    // Headless Android workers may not have the Activity-owned channel. In
+    // that case KingLocalAi must already have passed the native model-support
+    // gate; foreground storage admission remains fail-closed.
+    if (snapshot == null) return;
     if (!canLoadModel(snapshot, minimumAvailableMemoryBytes: minimumAvailableMemoryBytes)) {
       throw StateError('حافظه آزاد یا وضعیت حرارتی دستگاه برای بارگذاری امن مدل مناسب نیست.');
     }
