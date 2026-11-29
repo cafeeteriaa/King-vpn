@@ -26,6 +26,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
+import java.util.LinkedHashSet;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -114,6 +115,8 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
 
     /** Boolean extra: the user chose national-network mode (international internet cut). */
     public static final String EXTRA_NATIONAL = "national";
+    /** Package names intentionally excluded from the VPN by the user's app-routing profile. */
+    public static final String EXTRA_BYPASS_APPS = "blocked_apps";
     /** Attempt id from Dart (see own_vpn.dart). 0 = no attempt (service restart / resume). */
     public static final String EXTRA_ATTEMPT = "attempt";
     /**
@@ -136,6 +139,8 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
 
     private final Object lock = new Object();
     private final List<Srv> servers = new ArrayList<>();
+    /** Accessed only while holding lock; persisted with the active server snapshot. */
+    private final List<String> bypassApplications = new ArrayList<>();
     private ParcelFileDescriptor tun = null;
     // جدید: ONE scheduler for the whole service (was a new executor per tick, never closed)
     private volatile ScheduledExecutorService scheduler = null;
@@ -388,10 +393,24 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
             submit(this::stopEverything);
             return START_NOT_STICKY;
         }
+        final List<String> requestedBypassApplications;
+        try {
+            requestedBypassApplications = sanitizePackageNames(
+                    intent.getStringArrayListExtra(EXTRA_BYPASS_APPS));
+        } catch (IllegalArgumentException invalidPackages) {
+            lastError = "Invalid per-app routing package list: " + invalidPackages.getMessage();
+            Log.e(TAG, lastError);
+            requestStopAndPersist("invalid per-app routing package list");
+            emit("FAILED", lastError, intent.getIntExtra(EXTRA_ATTEMPT, 0));
+            submit(this::stopEverything);
+            return START_NOT_STICKY;
+        }
         synchronized (lock) {
-            // Persisted snapshots read this field under the same lock; publish the
-            // request's mode under that lock as well to avoid mixed-generation state.
+            // Persisted snapshots read these fields under the same lock; publish
+            // this request's routing policy atomically with its network mode.
             nationalMode = intent.getBooleanExtra(EXTRA_NATIONAL, false);
+            bypassApplications.clear();
+            bypassApplications.addAll(requestedBypassApplications);
         }
 
         // A concurrent Stop/revocation may have arrived while commit() was running.
@@ -1307,6 +1326,32 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
                         "IPv6 VPN address/route setup failed; refusing possible IPv6 leak", e);
             }
             b.addRoute("0.0.0.0", 0);
+
+            // Apply the same user-selected app exclusions as the plugin-managed path.
+            // Keep King VPN itself in the tunnel; only core sockets are exempted via protect().
+            final List<String> excludedApps;
+            synchronized (lock) {
+                excludedApps = new ArrayList<>(bypassApplications);
+            }
+            int appliedExclusions = 0;
+            int staleExclusions = 0;
+            for (String packageName : excludedApps) {
+                if (packageName.equals(getPackageName())) continue;
+                try {
+                    b.addDisallowedApplication(packageName);
+                    appliedExclusions++;
+                } catch (android.content.pm.PackageManager.NameNotFoundException missingPackage) {
+                    // An app may have been uninstalled since the preference was saved.
+                    // Ignore only that stale entry; malformed names are rejected earlier.
+                    staleExclusions++;
+                }
+            }
+            if (staleExclusions > 0) {
+                Log.w(TAG, "Skipped " + staleExclusions
+                        + " uninstalled package(s) in the app-routing profile");
+            }
+            Log.i(TAG, "Applied " + appliedExclusions + " VPN app exclusion(s)");
+
             // FIX #49: the app is NOT excluded from the tunnel. Its own requests (e.g. the ASN
             // lookup in nat_ultra.dart, which uses DIRECT) must go through the VPN, otherwise they
             // show the real IP. Only the core's outbound sockets are exempt, via protect() in onProtect.
@@ -1460,6 +1505,8 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
                 final List<Srv> snapshot = new ArrayList<>(servers);
                 final int snapshotIndex = currentIdx;
                 final boolean snapshotNationalMode = nationalMode;
+                final List<String> snapshotBypassApplications =
+                        new ArrayList<>(bypassApplications);
                 if (snapshot.isEmpty()) return false;
 
                 JSONArray arr = new JSONArray();
@@ -1476,6 +1523,8 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
                         .putString("list", arr.toString())
                         .putInt("idx", safeIndex)
                         .putBoolean("national", snapshotNationalMode)
+                        .putString("blocked_apps",
+                                new JSONArray(snapshotBypassApplications).toString())
                         .commit();
             } catch (Exception e) {
                 Log.e(TAG, "saveStateDurably failed", e);
@@ -1511,12 +1560,16 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
 
             int restoredIndex = Math.max(0, Math.min(sp.getInt("idx", 0), restored.size() - 1));
             boolean restoredNationalMode = sp.getBoolean("national", false);
+            String bypassRaw = sp.getString("blocked_apps", "[]");
+            List<String> restoredBypassApplications = parseStoredPackageNames(bypassRaw);
             servers.clear();
             servers.addAll(restored);
             currentIdx = restoredIndex;
             listExhaustedStreak = 0;
             healthyStreak = 0;
             nationalMode = restoredNationalMode;
+            bypassApplications.clear();
+            bypassApplications.addAll(restoredBypassApplications);
             return true;
         } catch (Exception e) {
             Log.w(TAG, "loadState failed; saved state was not applied", e);
@@ -1575,6 +1628,46 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
         } catch (Exception e) {
             Log.w(TAG, "sortByScoreDesc failed (keeping original order)", e);
         }
+    }
+
+    /**
+     * Validates app package names before they reach Android's VPN Builder.
+     * A bounded list protects Binder transactions and persisted state from abuse.
+     */
+    private List<String> sanitizePackageNames(ArrayList<String> raw) {
+        LinkedHashSet<String> unique = new LinkedHashSet<>();
+        if (raw == null) return new ArrayList<>();
+        if (raw.size() > 1000) {
+            throw new IllegalArgumentException("too many selected applications");
+        }
+        for (String value : raw) {
+            if (value == null) {
+                throw new IllegalArgumentException("null package name");
+            }
+            String packageName = value.trim();
+            if (!packageName.matches("[A-Za-z][A-Za-z0-9_]*(?:\\.[A-Za-z][A-Za-z0-9_]*)+")) {
+                throw new IllegalArgumentException("malformed package name");
+            }
+            if (!packageName.equals(getPackageName())) unique.add(packageName);
+        }
+        return new ArrayList<>(unique);
+    }
+
+    private static List<String> parseStoredPackageNames(String raw) throws Exception {
+        if (raw == null || raw.trim().isEmpty()) return new ArrayList<>();
+        JSONArray array = new JSONArray(raw);
+        if (array.length() > 1000) {
+            throw new IllegalArgumentException("stored app-routing profile is too large");
+        }
+        LinkedHashSet<String> unique = new LinkedHashSet<>();
+        for (int i = 0; i < array.length(); i++) {
+            String packageName = array.optString(i, "").trim();
+            if (!packageName.matches("[A-Za-z][A-Za-z0-9_]*(?:\\.[A-Za-z][A-Za-z0-9_]*)+")) {
+                throw new IllegalArgumentException("stored app-routing profile contains a malformed package");
+            }
+            unique.add(packageName);
+        }
+        return new ArrayList<>(unique);
     }
 
     private static List<Srv> parseBackups(String raw) {
