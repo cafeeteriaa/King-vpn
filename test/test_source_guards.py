@@ -3325,6 +3325,15 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertIn("Unknown hosts and purposes are denied by default", policy)
 
 
+    def test_smart_pilot_network_evidence_is_statically_typed(self):
+        source = (ROOT / "lib" / "iran_ai_extras.dart").read_text(encoding="utf-8")
+        start = source.index("Future<NatNetworkClass> _pilotDetectNetworkMode()")
+        end = source.index("void ensureLocalPilotRunning()", start)
+        method = source[start:end]
+        self.assertIn("final NetworkEvidence evidence = await PilotNetworkProbe.refresh()", method)
+        self.assertIn("DetectedNetworkMode.unknown", method)
+
+
 if __name__ == '__main__':
     unittest.main()
 
