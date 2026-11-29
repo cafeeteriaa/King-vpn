@@ -4,6 +4,8 @@ import 'dart:io';
 
 import 'package:koni_archive/io.dart';
 
+import 'king_ai_document_native_bridge.dart';
+
 /// Explicitly bounded reader for the text-bearing parts of Office,
 /// OpenDocument and EPUB ZIP containers.
 ///
@@ -49,6 +51,20 @@ class KingAiOfficeDocumentReader {
       maxTotalDecodedBytes,
       maxCharacters,
     );
+    if (Platform.isAndroid) {
+      final nativeDocument = await KingAiDocumentNativeBridge.readFile(
+        file,
+        maxInputBytes: maxInputBytes,
+        maxEntries: maxEntries,
+        maxEntryBytes: maxEntryBytes,
+        maxTotalDecodedBytes: maxTotalDecodedBytes,
+        maxCharacters: maxCharacters,
+      );
+      if (nativeDocument != null) {
+        return KingAiOfficeDocument.fromNativeMap(nativeDocument);
+      }
+    }
+
     final before = await file.length();
     if (before > maxInputBytes) {
       throw StateError('Office document exceeds the configured input budget.');
@@ -742,6 +758,46 @@ class KingAiOfficeDocument {
   final int characterCount;
   final List<KingAiOfficeSection> sections;
   final List<String> warnings;
+
+  factory KingAiOfficeDocument.fromNativeMap(Map<String, dynamic> value) {
+    final format = value['format'];
+    final sourceBytes = value['sourceBytes'];
+    final archiveEntries = value['archiveEntries'];
+    final decodedBytes = value['decodedBytes'];
+    final characterCount = value['characterCount'];
+    if (format is! String ||
+        sourceBytes is! num ||
+        archiveEntries is! num ||
+        decodedBytes is! num ||
+        characterCount is! num) {
+      throw const FormatException('Native document result has an invalid schema.');
+    }
+    final rawSections = value['sections'];
+    final sections = rawSections is List
+        ? rawSections.whereType<Map>().map((item) {
+            final section = Map<String, dynamic>.from(item);
+            final path = section['path'];
+            final text = section['text'];
+            if (path is! String || text is! String) {
+              throw const FormatException('Native document section is malformed.');
+            }
+            return KingAiOfficeSection(path: path, text: text);
+          }).toList(growable: false)
+        : <KingAiOfficeSection>[];
+    final rawWarnings = value['warnings'];
+    final warnings = rawWarnings is List
+        ? rawWarnings.map((item) => item.toString()).toList(growable: false)
+        : <String>[];
+    return KingAiOfficeDocument(
+      format: format,
+      sourceBytes: sourceBytes.toInt(),
+      archiveEntries: archiveEntries.toInt(),
+      decodedBytes: decodedBytes.toInt(),
+      characterCount: characterCount.toInt(),
+      sections: List<KingAiOfficeSection>.unmodifiable(sections),
+      warnings: List<String>.unmodifiable(warnings),
+    );
+  }
 
   String get text => sections.map((section) => section.text).join('\n\n');
 }
