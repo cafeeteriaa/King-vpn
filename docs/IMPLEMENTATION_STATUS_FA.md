@@ -43,7 +43,7 @@
 
 ### برچسب‌های وضعیت
 - **IMPLEMENTED:** تغییرات workflow و hardening فایل‌های Android که در سورس فعلی ثبت شده‌اند.
-- **TESTED:** فقط مراحل مشخص‌شدهٔ موفق در runهای بالا و تست محلی redaction Java.
+- **TESTED:** فقط مراحل مشخص‌شدهٔ موفق در runهای بالا و آزمون مستقل الگوهای regex مربوط به redaction روی نمونه‌های config/token.
 - **VERIFIED:** Artifactهای run #5658 از نظر ZIP integrity و hash APK بررسی شده‌اند.
 - **NOT VERIFIED:** build APK برای SHA فعلی، تونل واقعی، نصب روی گوشی، DNS leak، IPv4/IPv6 در شبکه‌های واقعی و تست اپراتورهای ایران.
 - **NOT DEPLOYED:** هیچ release یا مدل جدیدی منتشر نشده است.
