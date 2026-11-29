@@ -21,15 +21,20 @@ class KingDeviceResourceSnapshot {
 
   static KingDeviceResourceSnapshot? tryParse(Map<String, dynamic>? value) {
     if (value == null) return null;
-    final memoryClass = (value['memoryClassMb'] as num?)?.toInt();
+    int? integerValue(String key) {
+      final raw = value[key];
+      if (raw is! num || !raw.isFinite) return null;
+      return raw.toInt();
+    }
+    final memoryClass = integerValue('memoryClassMb');
     if (memoryClass == null || memoryClass < 32 || memoryClass > 8192) {
       return null;
     }
     int nonNegative(String key) {
-      final parsed = (value[key] as num?)?.toInt() ?? 0;
+      final parsed = integerValue(key) ?? 0;
       return parsed < 0 ? 0 : parsed;
     }
-    final rawBattery = (value['batteryPercent'] as num?)?.toInt() ?? 100;
+    final rawBattery = integerValue('batteryPercent') ?? 100;
     return KingDeviceResourceSnapshot(
       memoryClassMb: memoryClass,
       availableMemoryMb: nonNegative('availableMemoryMb'),
