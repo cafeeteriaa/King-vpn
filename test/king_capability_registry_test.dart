@@ -84,7 +84,60 @@ void main() {
       );
     });
 
+    test('dependent capability cannot become runtime-ready before its prerequisite', () {
+      registry.promote('lan_proxy', KingCapabilityState.integrated);
+      registry
+        ..recordEvidence(
+          'lan_proxy',
+          KingCapabilityEvidence(
+            kind: KingEvidenceKind.sourceAudit,
+            reference: 'audit://lan/dependency-gate',
+            observedAt: DateTime.utc(2026, 11, 29),
+          ),
+        )
+        ..recordEvidence(
+          'lan_proxy',
+          KingCapabilityEvidence(
+            kind: KingEvidenceKind.integrationTest,
+            reference: 'test://lan/dependency-gate',
+            observedAt: DateTime.utc(2026, 11, 29),
+          ),
+        )
+        ..recordEvidence(
+          'lan_proxy',
+          KingCapabilityEvidence(
+            kind: KingEvidenceKind.securityReview,
+            reference: 'review://lan/dependency-gate',
+            observedAt: DateTime.utc(2026, 11, 29),
+          ),
+        );
+      expect(
+        () => registry.promote('lan_proxy', KingCapabilityState.runtimeReady),
+        throwsStateError,
+      );
+    });
+
     test('security-critical runtime promotion requires security review', () {
+      registry.promote('localhost_socks', KingCapabilityState.integrated);
+      registry
+        ..recordEvidence(
+          'localhost_socks',
+          KingCapabilityEvidence(
+            kind: KingEvidenceKind.sourceAudit,
+            reference: 'audit://localhost-socks/source',
+            observedAt: DateTime.utc(2026, 11, 29),
+          ),
+        )
+        ..recordEvidence(
+          'localhost_socks',
+          KingCapabilityEvidence(
+            kind: KingEvidenceKind.integrationTest,
+            reference: 'test://localhost-socks/integration',
+            observedAt: DateTime.utc(2026, 11, 29),
+          ),
+        );
+      registry.promote('localhost_socks', KingCapabilityState.runtimeReady);
+
       registry.promote('lan_proxy', KingCapabilityState.integrated);
       registry
         ..recordEvidence(
