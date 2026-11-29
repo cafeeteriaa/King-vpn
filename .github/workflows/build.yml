@@ -218,8 +218,8 @@ jobs:
                '.dart_tool/*' 'build/*' 'build_app/.dart_tool/*' \
                'build_app/build/*' 'build_app/android/.gradle/*' \
                'build_app/android/app/build/*' 'build_app/android/build/*' \
-               'build_app/android/app/src/main/jniLibs/*' \
-               'native/king_ai_document_engine/target/*' \
+               'build_app/android/app/src/main/jniLibs/*' 'build_app/android/app/src/main/jniLibs/**' \
+               'native/king_ai_document_engine/target/*' 'native/king_ai_document_engine/target/**' \
                'native/king_ai_document_engine/Cargo.lock' \
                'build_app/android/local.properties' 'build_app/.flutter-plugins*'
 
