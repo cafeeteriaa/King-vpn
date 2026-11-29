@@ -26,6 +26,26 @@ void main() {
       expect(result.sourceBytes, pdf.length);
     });
 
+    test('extracts Flate-compressed page content within the output budget', () {
+      final compressed = ZLibEncoder(raw: true).convert(
+        latin1.encode('BT (Compressed PDF text) Tj ET'),
+      );
+      final stream = latin1.decode(compressed);
+      final pdf = _pdf(<String>[
+        '1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj',
+        '2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj',
+        '3 0 obj << /Type /Page /Contents 4 0 R >> endobj',
+        '4 0 obj << /Filter /FlateDecode /Length ${compressed.length} >> stream\\n${stream}\\nendstream endobj',
+      ]);
+      final result = KingAiPdfReader.readBytes(pdf);
+      expect(result.text, contains('Compressed PDF text'));
+      expect(result.decodedStreamBytes, greaterThan(0));
+      expect(
+        () => KingAiPdfReader.readBytes(pdf, maxDecodedStreamBytes: 4),
+        throwsStateError,
+      );
+    });
+
     test('extracts escaped and UTF-16BE PDF strings', () {
       final pdf = _pdf(<String>[
         '1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj',
