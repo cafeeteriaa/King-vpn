@@ -1,5 +1,7 @@
 # KING Universal Engine — capability blueprint
 
+> **Current readiness — 2026-11-29:** The adapter catalog has 11 descriptors; only Xray is integrated/selectable. Hysteria 2, sing-box, Shadowsocks, WireGuard and AmneziaWG remain scaffold-only/adapter-required. OpenConnect is adapter-required; nthLink is provider-managed; Shroudly, ByeDPI and PowerTunnel are local transports. This blueprint reserves capability contracts; it does not claim that every listed capability has an operational adapter or passed production acceptance.
+
 ## Ownership
 Exactly one top-level engine exists: `KingUniversalEngine` (`king_universal`). It owns connection lifecycle, cancellation generations, scheduling budgets, policy, recovery and Android TUN/core session boundaries. Capabilities are internal contracts/adapters; protocol cores cannot create another KING lifecycle, scanner scheduler, worker pool or TUN owner.
 
