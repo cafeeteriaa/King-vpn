@@ -183,3 +183,9 @@
 - Current branch: `feat/king-ai-polyglot-file-authoring-20261129`, based on PR #72 head. Draft PR #99. Exact-head CI run #5406 is in progress; the earlier run #5404 failed at a source-guard assertion and was corrected.
 - This does not mean every language is appropriate for Android runtime code: language/toolchain selection remains based on the actual component, platform, ABI, security and measured performance requirements.
 - No automatic merge, release or APK distribution is enabled.
+
+### Revision 72 review hardening — dependency/build manifests
+- A deeper security review found root dependency/build manifests that were accepted by the path policy but not explicitly classified as privileged review (notably package.json, requirements.txt and Makefile).
+- Added privileged-review classification and concrete validation guidance for npm/yarn/pnpm, Python, Rust, Go, TypeScript and Makefile manifests.
+- Added Flutter regression tests covering manifest classification and language-specific guidance.
+- The change is part of Draft PR #99; exact-head CI after this hardening remains pending.
