@@ -9,6 +9,9 @@ void main(){
    expect(KingAiFileVault.classify('report.pdf','application/pdf'),KingAiFileKind.document);
    expect(KingAiFileVault.classify('slides.pptx','application/octet-stream'),KingAiFileKind.document);
    expect(KingAiFileVault.classify('project.dart','application/octet-stream'),KingAiFileKind.code);
+   expect(KingAiFileVault.classify('comic.cbz','application/octet-stream'),KingAiFileKind.archive);
+   expect(KingAiFileVault.classify('comic.cbr','application/octet-stream'),KingAiFileKind.archive);
+   expect(KingAiFileVault.classify('backup.cb7','application/octet-stream'),KingAiFileKind.archive);
    expect(KingAiFileVault.classify('unknown.blob','application/octet-stream'),KingAiFileKind.binary);
   });
   test('detects ZIP, RAR and 7Z signatures',(){
