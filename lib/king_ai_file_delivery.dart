@@ -74,7 +74,7 @@ class KingAiFileDelivery {
           continue;
         }
         if (response.statusCode != HttpStatus.ok) {
-          await response.stream.drain<void>();
+          await response.stream.listen((_) {}).cancel();
           throw HttpException(
             'Artifact server returned HTTP ' + response.statusCode.toString(),
           );
@@ -89,7 +89,7 @@ class KingAiFileDelivery {
       if ((contentType == 'text/html' || contentType == 'application/xhtml+xml') &&
           !uri.path.toLowerCase().endsWith('.html') &&
           !uri.path.toLowerCase().endsWith('.htm')) {
-        await response.stream.drain<void>();
+        await response.stream.listen((_) {}).cancel();
         throw FileSystemException('Search result is a web page, not a direct downloadable file');
       }
 
@@ -98,7 +98,7 @@ class KingAiFileDelivery {
       );
       if (declaredLength != null &&
           (declaredLength < 1 || declaredLength > maxFileBytes)) {
-        await response.stream.drain<void>();
+        await response.stream.listen((_) {}).cancel();
         throw FileSystemException('Artifact exceeds the 512 MiB download safety limit');
       }
 
