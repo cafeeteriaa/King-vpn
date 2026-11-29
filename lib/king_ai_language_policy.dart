@@ -141,6 +141,29 @@ class KingAiLanguagePolicy {
   }
 
   static String engineeringGuidance(String path) {
+    final normalized = path.toLowerCase();
+    if (normalized == 'package.json' ||
+        normalized == 'package-lock.json' ||
+        normalized == 'yarn.lock' ||
+        normalized == 'pnpm-lock.yaml') {
+      return 'JavaScript dependency manifest: review package provenance, lifecycle scripts, transitive dependency changes and lockfile consistency; run npm ci and the repository test suite.';
+    }
+    if (normalized == 'requirements.txt' || normalized == 'pyproject.toml') {
+      return 'Python dependency manifest: review package provenance, version constraints and transitive dependencies; run pip check and the repository test suite in an isolated environment.';
+    }
+    if (normalized == 'makefile') {
+      return 'Build orchestration: review every executed command, environment variable and output path; run the affected deterministic build targets in CI.';
+    }
+    if (normalized == 'cargo.toml' || normalized == 'cargo.lock') {
+      return 'Rust dependency manifest: review crate provenance, features, build scripts and lockfile consistency; run cargo check and cargo test.';
+    }
+    if (normalized == 'go.mod' || normalized == 'go.sum' ||
+        normalized == 'go.work' || normalized == 'go.work.sum') {
+      return 'Go dependency manifest: review module origins and version changes; run go mod verify, go vet and go test.';
+    }
+    if (normalized == 'tsconfig.json') {
+      return 'TypeScript compiler configuration: review module resolution, strictness, target and path aliases; run the project type checker and tests.';
+    }
     switch (languageForPath(path)) {
       case KingAiSourceLanguage.dart:
         return 'Dart/Flutter: preserve widget, async, isolate and plugin contracts; run dart format, analyze and Flutter tests.';
