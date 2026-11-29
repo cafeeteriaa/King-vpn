@@ -52,6 +52,7 @@ jobs:
           from pathlib import Path
 
           DATASET_RELATIVE = Path("data/king_ai_accepted_repairs.jsonl")
+          GH_PR_CREATE = "gh pr create"
           PR_BODY = (
               "Automated, secret-scanned examples from merged, CI-green, allowlisted repair PRs. "
               "This PR contains training data only; it does not modify app code or deploy model weights. "
@@ -130,8 +131,7 @@ jobs:
               run_git(workspace, "push", "origin", f"HEAD:refs/heads/{branch_name}")
 
               try:
-                  pull = run_gh([
-                      "pr", "create",
+                  pull = run_gh(GH_PR_CREATE.split() + [
                       "--base", "main",
                       "--head", branch_name,
                       "--title", "King AI: add verified repair training data",
