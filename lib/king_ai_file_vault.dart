@@ -515,8 +515,18 @@ class KingAiFileVault {
     int maxDecodedStreamBytes =
         KingAiPdfReader.defaultMaxDecodedStreamBytes,
   }) async {
-    if (file.kind != KingAiFileKind.document ||
-        p.extension(file.name).toLowerCase() != '.pdf') {
+    if (file.kind != KingAiFileKind.document) {
+      throw StateError('The selected managed file is not classified as a document.');
+    }
+    final header = await file.file.openRead(0, 5).fold<List<int>>(
+      <int>[],
+      (bytes, chunk) => bytes..addAll(chunk),
+    );
+    final hasPdfSignature = header.length == 5 &&
+        String.fromCharCodes(header) == '%PDF-';
+    final hasPdfIdentity = p.extension(file.name).toLowerCase() == '.pdf' ||
+        file.mimeType.toLowerCase().split(';').first.trim() == 'application/pdf';
+    if (!hasPdfSignature && !hasPdfIdentity) {
       throw StateError('The selected managed file is not a recognized PDF.');
     }
     return KingAiPdfReader.readFile(
