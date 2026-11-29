@@ -265,6 +265,34 @@ void main() {
       expect(choosePilotNetworkStrategy(evidence), PilotNetworkStrategy.preserve);
     });
 
+    test('endpoint-level TLS evidence survives IPv6 enrichment without aggregation', () {
+      final at = DateTime.utc(2026, 11, 29, 9);
+      const sample = PilotRouteEndpointSample(
+        route: 'domestic',
+        sourceId: 'pilot_tls:domestic:example.test',
+        sampledAt: DateTime.utc(2026, 11, 29, 9),
+        attempted: true,
+        tlsSucceeded: true,
+        latencyMs: 42,
+      );
+      const evidence = NetworkEvidence(
+        domestic: LinkHealth.healthy,
+        global: LinkHealth.unreachable,
+        domesticSamples: 5,
+        globalSamples: 5,
+        domesticSuccesses: 3,
+        endpointSamples: <PilotRouteEndpointSample>[sample],
+      );
+      final enriched = evidence.withIpv6Evidence(
+        domesticIpv6Successes: 1,
+        globalIpv6Successes: 0,
+      );
+      expect(enriched.endpointSamples, hasLength(1));
+      expect(enriched.endpointSamples.single.sourceId, sample.sourceId);
+      expect(enriched.endpointSamples.single.latencyMs, 42);
+      expect(enriched.toMap()['endpointEvidenceCount'], 1);
+      expect(at, sample.sampledAt);
+    });
     test('merges independent IPv6 hints before Smart Pilot route selection', () {
       const tlsOnly = NetworkEvidence(
         domestic: LinkHealth.healthy,
