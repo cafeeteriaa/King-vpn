@@ -246,18 +246,18 @@ Implementation commit: pending below.
 - No provider key, free account label, trial credit, paid entitlement or model-list response authorizes paid inference. No purchase, top-up, subscription or paid fallback is permitted.
 - Added Dart tests for exact-model denial and pre-upload/pre-inference blocking; restored Python coordinator tests for strict free-only provider and model authorization.
 - Review pass 1 — functional: checked all hosted generation and file-upload entry points for policy calls before network transmission; local inference path is unchanged.
-- Review pass 2 — security/cost: empty-by-default exact model registry; unknown/paid/ambiguous routes fail closed; keys remain in secure storage; no file bytes are sent by blocked routes.
+- Review pass 2 — security/cost: exact-model registry allows only OpenRouter `openrouter/free`; unknown/paid/ambiguous routes fail closed; keys remain in secure storage; no file bytes are sent by blocked routes.
 - Review pass 3 — integration/regression: Python policy/catalog/tests and engineering documentation aligned; VPN/native service, model manifest and local inference are untouched.
 - VALIDATION: source committed; exact-head CI is pending. No new test, analyzer, APK or device result is claimed for this branch yet.
-- LIMITATION: no hosted provider is currently certified in the exact-model free registry, so hosted generation and cloud file analysis remain disabled until a provider/model is independently verified. Official web links remain available.
+- LIMITATION: only OpenRouter `openrouter/free` text generation is certified. Other hosted models and all cloud file analysis remain disabled until independently verified. Official web links remain available.
 
 - OpenRouter verification source: official free-model collection states `openrouter/free` routes to a free model, free variants are $0 input/output, and the no-credit baseline is 20 RPM / 50 RPD; the 1,000 RPD tier requires purchased credits and is excluded.
-- Added an encrypted, serialized, persistent Android request reservation before each OpenRouter free generation call. It enforces 20 requests/minute and 50/day locally, counts failed attempts, and fails closed if budget storage is corrupt or unavailable.
+- Added an encrypted, serialized, persistent Android request reservation before each OpenRouter free generation call. It enforces 20 requests in any rolling 60-second window and 50/day locally, counts failed attempts, migrates the previous budget schema conservatively, and fails closed if budget storage is corrupt or the device clock moves backwards.
 
 
 ## KING AI archive engine — 2026-11-29
 
-- Added the exact dependency `koni_archive:0.9.0` to the generated Android Flutter dependency set. The upstream package is pure Dart, MIT-licensed, supports ZIP/7z/TAR/GZIP/RAR and related formats, and documents streaming reads plus read-side entry/count/container limits.
+- Added the exact dependency `koni_archive:0.9.0` to the generated Android Flutter dependency set. The upstream package is pure Dart, MIT-licensed, supports ZIP/7z/TAR/GZIP/RAR at the package level, and documents streaming reads plus read-side entry/count/container limits. KING AI only extracts ZIP/7z/TAR/GZIP; RAR is inspect-only.
 - Replaced the ZIP-only archive path with a format-agnostic streaming engine. ZIP, 7z, TAR and GZIP can be inspected and extracted locally.
 - Extraction now stages output and commits by directory rename only after success. It rejects archive-root escapes and duplicate paths, skips symlink/hardlink/device/FIFO entries, enforces per-entry, total-output, entry-count and container-decode limits, and verifies actual bytes against declared sizes.
 - Original archive bytes remain untouched. Failed extraction removes staging output. No cloud upload is part of archive inspection or extraction.
@@ -274,3 +274,4 @@ Implementation commit: pending below.
 - The previous exact-head CI run for archive engine commit `ae870e5e8b7d2b8101007e6e22b25c0a61c89f77` passed unit tests and Dart analysis; APK build was still running when the rolling-rate hardening was added. The new exact head requires a fresh CI run.
 
 - Added an in-memory password prompt for encrypted archive headers/entries. Passphrases are supplied only to the local reader for the current operation and are not persisted or sent to hosted providers; added encrypted ZIP regression coverage.
+- Encrypted archive support: password-protected ZIP/7z inspection and extraction uses an in-memory prompt; passphrases are not persisted or sent to hosted services. The new encrypted ZIP test is awaiting latest-head CI.
