@@ -4,22 +4,25 @@ import 'dart:convert';
 /// This catalog is structural; it does not claim six native cores are integrated.
 enum KingSixProtocol { xray, hysteria2, singBox, shadowsocks, wireGuard, amneziaWg }
 enum KingSixProtocolReadiness { integrated, scaffoldOnly }
+enum KingNativeRuntimeFamily { xray, singBoxLibbox, amneziaWgGo }
 enum KingProtocolRuntimeState { idle, starting, started, verified, stopping, stopped, unavailable, failed }
 
 class KingSixProtocolSpec {
   const KingSixProtocolSpec({
     required this.protocol, required this.id, required this.displayName,
     required this.configKind, required this.readiness, required this.priority,
-    required this.nativeRuntime,
+    required this.nativeRuntime, required this.runtimeFamily,
   });
   final KingSixProtocol protocol;
   final String id, displayName, configKind, nativeRuntime;
   final KingSixProtocolReadiness readiness;
+  final KingNativeRuntimeFamily runtimeFamily;
   final int priority;
   Map<String, Object?> toMap() => <String, Object?>{
     'id': id, 'displayName': displayName, 'configKind': configKind,
     'readiness': readiness.name, 'priority': priority,
-    'nativeRuntime': nativeRuntime, 'lifecycleOwner': 'king_universal',
+    'nativeRuntime': nativeRuntime, 'runtimeFamily': runtimeFamily.name,
+    'lifecycleOwner': 'king_universal',
   };
 }
 
@@ -29,27 +32,33 @@ class KingSixProtocolCatalog {
     KingSixProtocolSpec(protocol: KingSixProtocol.xray, id: 'xray',
       displayName: 'Xray', configKind: 'VLESS/VMess/Trojan/SS URI or Xray JSON',
       readiness: KingSixProtocolReadiness.integrated, priority: 0,
-      nativeRuntime: 'Existing flutter_v2ray_client integration'),
+      nativeRuntime: 'Existing flutter_v2ray_client integration',
+      runtimeFamily: KingNativeRuntimeFamily.xray),
     KingSixProtocolSpec(protocol: KingSixProtocol.hysteria2, id: 'hysteria2',
       displayName: 'Hysteria 2', configKind: 'hy2:// or hysteria2:// URI',
       readiness: KingSixProtocolReadiness.scaffoldOnly, priority: 10,
-      nativeRuntime: 'Native QUIC-capable core required'),
+      nativeRuntime: 'Shared sing-box Android libbox runtime',
+      runtimeFamily: KingNativeRuntimeFamily.singBoxLibbox),
     KingSixProtocolSpec(protocol: KingSixProtocol.singBox, id: 'singbox',
       displayName: 'sing-box', configKind: 'sing-box JSON outbound configuration',
       readiness: KingSixProtocolReadiness.scaffoldOnly, priority: 20,
-      nativeRuntime: 'Pinned sing-box Android/libbox runtime required'),
+      nativeRuntime: 'Shared sing-box Android libbox runtime',
+      runtimeFamily: KingNativeRuntimeFamily.singBoxLibbox),
     KingSixProtocolSpec(protocol: KingSixProtocol.shadowsocks, id: 'shadowsocks',
-      displayName: 'Shadowsocks', configKind: 'ss:// share URI',
+      displayName: 'Shadowsocks', configKind: 'ss:// share URI or sing-box JSON',
       readiness: KingSixProtocolReadiness.scaffoldOnly, priority: 30,
-      nativeRuntime: 'Compatible Shadowsocks core or sing-box outbound'),
+      nativeRuntime: 'Shared sing-box Android libbox runtime',
+      runtimeFamily: KingNativeRuntimeFamily.singBoxLibbox),
     KingSixProtocolSpec(protocol: KingSixProtocol.wireGuard, id: 'wireguard',
       displayName: 'WireGuard', configKind: 'WireGuard .conf profile',
       readiness: KingSixProtocolReadiness.scaffoldOnly, priority: 40,
-      nativeRuntime: 'Android WireGuard userspace/TUN adapter required'),
+      nativeRuntime: 'Shared AmneziaWG Go userspace runtime in WireGuard-compatible mode',
+      runtimeFamily: KingNativeRuntimeFamily.amneziaWgGo),
     KingSixProtocolSpec(protocol: KingSixProtocol.amneziaWg, id: 'amneziawg',
       displayName: 'AmneziaWG', configKind: 'AmneziaWG .conf with protocol extensions',
       readiness: KingSixProtocolReadiness.scaffoldOnly, priority: 50,
-      nativeRuntime: 'Compatible AmneziaWG userspace/TUN adapter required'),
+      nativeRuntime: 'Shared AmneziaWG Go userspace runtime',
+      runtimeFamily: KingNativeRuntimeFamily.amneziaWgGo),
   ];
 
   static KingSixProtocolSpec? find(String id) {
@@ -61,6 +70,7 @@ class KingSixProtocolCatalog {
     'lifecycleOwner': 'king_universal',
     'protocolCount': all.length,
     'protocols': all.map((spec) => spec.toMap()).toList(growable: false),
+    'nativeRuntimeFamilies': KingNativeRuntimeFamily.values.map((family) => family.name).toList(growable: false),
     'nativeRuntimeIntegrated': all.where((s) => s.readiness == KingSixProtocolReadiness.integrated)
         .map((s) => s.id).toList(growable: false),
     'scaffoldOnly': all.where((s) => s.readiness == KingSixProtocolReadiness.scaffoldOnly)
@@ -113,6 +123,9 @@ class KingSixProtocolRuntimeAdapter {
     if (_state == KingProtocolRuntimeState.starting || _state == KingProtocolRuntimeState.stopping) {
       return _result(false, false, 'adapter_transition_in_progress');
     }
+    if (_state == KingProtocolRuntimeState.verified) {
+      return _result(false, false, 'already_connected');
+    }
     _state = KingProtocolRuntimeState.starting;
     var startAttempted = false;
     try {
@@ -146,6 +159,7 @@ class KingSixProtocolRuntimeAdapter {
       _state = KingProtocolRuntimeState.stopped;
       return;
     }
+    if (_state == KingProtocolRuntimeState.stopping) return;
     _state = KingProtocolRuntimeState.stopping;
     try {
       await native.stop();
@@ -165,6 +179,7 @@ class KingSixProtocolRuntimeAdapter {
     'adapterId': id, 'state': _state.name,
     'configurationValid': configurationValid,
     'nativeDriverAttached': driver != null,
+    'runtimeFamily': KingSixProtocolCatalog.find(id)!.runtimeFamily.name,
     'lifecycleOwner': 'king_universal',
   };
 }
@@ -195,7 +210,7 @@ class KingSixProtocolConfigValidator {
     final uri = Uri.tryParse(value);
     if (uri == null || !schemes.contains(uri.scheme.toLowerCase())) return false;
     if (uri.host.isEmpty || uri.userInfo.isEmpty) return false;
-    return !uri.hasPort || (uri.port > 0 && uri.port <= 65535);
+    return uri.hasPort && uri.port > 0 && uri.port <= 65535;
   }
 
   static bool _jsonOutbounds(String value, {required bool requireEndpoint}) {
@@ -207,20 +222,35 @@ class KingSixProtocolConfigValidator {
         if (item is! Map) return false;
         final server = item['server'], port = item['server_port'], type = item['type'];
         return server is String && server.trim().isNotEmpty &&
-          port is num && port > 0 && port <= 65535 &&
+          port is int && port > 0 && port <= 65535 &&
           type is String && type.trim().isNotEmpty;
       });
     } catch (_) { return false; }
   }
 
   static bool _wireGuard(String value, {required bool amnezia}) {
-    final sections = RegExp(r'^\[(Interface|Peer)\]\s*$', multiLine: true).hasMatch(value);
-    final privateKey = RegExp(r'^PrivateKey\s*=\s*\S+', multiLine: true).hasMatch(value);
-    final publicKey = RegExp(r'^PublicKey\s*=\s*\S+', multiLine: true).hasMatch(value);
-    final endpoint = RegExp(r'^Endpoint\s*=\s*\S+:\d+', multiLine: true).hasMatch(value);
-    final allowed = RegExp(r'^AllowedIPs\s*=\s*\S+', multiLine: true).hasMatch(value);
-    if (!sections || !privateKey || !publicKey || !endpoint || !allowed) return false;
-    if (amnezia && !RegExp(r'^(Jc|Jmin|Jmax|S[1-4]|H[1-4])\s*=', multiLine: true).hasMatch(value)) return false;
+    final sections = RegExp(r'^\[(Interface|Peer)\]\s*$', multiLine: true).allMatches(value).length >= 2;
+    final privateKey = RegExp(r'^PrivateKey\s*=\s*(\S+)', multiLine: true).firstMatch(value)?.group(1);
+    final publicKey = RegExp(r'^PublicKey\s*=\s*(\S+)', multiLine: true).firstMatch(value)?.group(1);
+    final endpoint = RegExp(r'^Endpoint\s*=\s*(\[[^]]+\]|[^\s:]+):(\d+)\s*$', multiLine: true).firstMatch(value);
+    final allowed = RegExp(r'^AllowedIPs\s*=\s*(.+)$', multiLine: true).firstMatch(value)?.group(1);
+    if (!sections || !_validKey(privateKey) || !_validKey(publicKey) || endpoint == null || allowed == null) return false;
+    final port = int.tryParse(endpoint.group(2)!);
+    if (port == null || port < 1 || port > 65535) return false;
+    for (final item in allowed.split(',')) {
+      final pair = item.trim().split('/');
+      if (pair.length != 2) return false;
+      final address = InternetAddress.tryParse(pair[0].trim());
+      final prefix = int.tryParse(pair[1].trim());
+      if (address == null || prefix == null ||
+          (address.type == InternetAddressType.IPv4 ? prefix < 0 || prefix > 32 : prefix < 0 || prefix > 128)) return false;
+    }
+    if (amnezia && !RegExp(r'^(Jc|Jmin|Jmax|S[1-4]|H[1-4])\s*=\s*\d+', multiLine: true).hasMatch(value)) return false;
     return true;
+  }
+
+  static bool _validKey(String? value) {
+    if (value == null) return false;
+    try { return base64.decode(base64.normalize(value)).length == 32; } catch (_) { return false; }
   }
 }
