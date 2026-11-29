@@ -85,7 +85,12 @@ class KingUnifiedEngineArchitectureTests(unittest.TestCase):
         self.assertIn("id:KingProtocolAdapterId.xray", adapters)
         self.assertIn("readiness:KingAdapterReadiness.integrated", adapters)
         self.assertIn("selectable:true", adapters)
-        self.assertIn("legacyImportOnly", adapters)
+        self.assertNotIn("legacyImportOnly", adapters)
+        self.assertNotIn("openVpn", adapters)
+        protocol_sources = (ROOT / "lib" / "king_protocol_sources.dart").read_text(encoding="utf-8")
+        self.assertNotIn("openVpn", protocol_sources)
+        self.assertNotIn("openVpnOvpn", protocol_sources)
+        self.assertNotIn("openVpnProfile", protocol_sources)
 
 
 if __name__ == "__main__":
