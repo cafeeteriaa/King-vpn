@@ -191,12 +191,13 @@ jobs:
           app = root / "build_app/android/app"
           keystore = app / "king-release.jks"
           try:
-              decoded = base64.b64decode(os.environ["ANDROID_KEYSTORE_BASE64"], validate=True)
+              decoded = base64.b64decode("".join(os.environ["ANDROID_KEYSTORE_BASE64"].split()), validate=True)
           except (ValueError, KeyError) as error:
               raise SystemExit("Protected Android keystore is not valid base64.") from error
           if not decoded:
               raise SystemExit("Protected Android keystore is empty.")
           keystore.write_bytes(decoded)
+          keystore.chmod(0o600)
 
           subprocess.run(
               ["keytool", "-list", "-keystore", str(keystore),
@@ -215,6 +216,7 @@ jobs:
               "storeFile=king-release.jks\n",
               encoding="utf-8",
           )
+          properties.chmod(0o600)
           gradle_app = app / "build.gradle.kts"
           if not gradle_app.is_file():
               gradle_app = app / "build.gradle"
