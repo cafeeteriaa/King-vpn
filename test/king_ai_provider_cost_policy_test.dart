@@ -20,9 +20,47 @@ void main() {
     test('OpenRouter local budget enforces the no-credit free limits', () {
       expect(KingAiProviderCostPolicy.openRouterFreeRequestsPerMinute, 20);
       expect(KingAiProviderCostPolicy.openRouterFreeRequestsPerDay, 50);
-      expect(KingAiProviderCostPolicy.canReserveOpenRouterRequest(requestsToday: 49, requestsThisMinute: 19), isTrue);
-      expect(KingAiProviderCostPolicy.canReserveOpenRouterRequest(requestsToday: 50, requestsThisMinute: 0), isFalse);
-      expect(KingAiProviderCostPolicy.canReserveOpenRouterRequest(requestsToday: 0, requestsThisMinute: 20), isFalse);
+      const now = 120000;
+      expect(
+        KingAiProviderCostPolicy.canReserveOpenRouterRequest(
+          requestsToday: 49,
+          requestTimestampsMs: List<int>.generate(19, (i) => now - 1000 - i),
+          nowEpochMs: now,
+        ),
+        isTrue,
+      );
+      expect(
+        KingAiProviderCostPolicy.canReserveOpenRouterRequest(
+          requestsToday: 50,
+          requestTimestampsMs: const [],
+          nowEpochMs: now,
+        ),
+        isFalse,
+      );
+      expect(
+        KingAiProviderCostPolicy.canReserveOpenRouterRequest(
+          requestsToday: 0,
+          requestTimestampsMs: List<int>.generate(20, (i) => now - 1000 - i),
+          nowEpochMs: now,
+        ),
+        isFalse,
+      );
+      expect(
+        KingAiProviderCostPolicy.canReserveOpenRouterRequest(
+          requestsToday: 0,
+          requestTimestampsMs: List<int>.generate(20, (i) => now - 60001 - i),
+          nowEpochMs: now,
+        ),
+        isTrue,
+      );
+      expect(
+        KingAiProviderCostPolicy.canReserveOpenRouterRequest(
+          requestsToday: 0,
+          requestTimestampsMs: List<int>.filled(20, now + 5000),
+          nowEpochMs: now,
+        ),
+        isFalse,
+      );
     });
 
     test('a model requires an exact provider and exact model match', () {
