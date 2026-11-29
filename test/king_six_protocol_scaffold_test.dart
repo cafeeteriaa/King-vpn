@@ -229,6 +229,36 @@ void main() {
     expect(bundle['format'], 'king_amneziawg_profile_v1');
     expect(bundle['protocol'], 'wireguard');
   });
+  test('connect and disconnect are serialized to prevent a live tunnel after stop', () async {
+    final privateKey = base64Encode(List<int>.filled(32, 7));
+    final publicKey = base64Encode(List<int>.filled(32, 9));
+    final profile = '[Interface]\nPrivateKey = $privateKey\nAddress = 10.0.0.2/32\n[Peer]\nPublicKey = $publicKey\nAllowedIPs = 0.0.0.0/0\nEndpoint = vpn.example.org:51820\n';
+    final driver = _FakeDriver();
+    final adapter = KingSixProtocolRuntimeAdapter(protocol: KingSixProtocol.wireGuard,
+      configuration: profile, driver: driver);
+    final connecting = adapter.connect();
+    final disconnecting = adapter.disconnect();
+    final result = await connecting;
+    await disconnecting;
+    expect(result.trafficVerified, isTrue);
+    expect(adapter.state, KingProtocolRuntimeState.stopped);
+    expect(driver.starts, 1);
+    expect(driver.verifications, 1);
+    expect(driver.stops, 1);
+  });
+  test('failed native start still attempts cleanup for partially allocated resources', () async {
+    final privateKey = base64Encode(List<int>.filled(32, 7));
+    final publicKey = base64Encode(List<int>.filled(32, 9));
+    final profile = '[Interface]\nPrivateKey = $privateKey\nAddress = 10.0.0.2/32\n[Peer]\nPublicKey = $publicKey\nAllowedIPs = 0.0.0.0/0\nEndpoint = vpn.example.org:51820\n';
+    final driver = _FakeDriver(startResult: false);
+    final adapter = KingSixProtocolRuntimeAdapter(protocol: KingSixProtocol.wireGuard,
+      configuration: profile, driver: driver);
+    final result = await adapter.connect();
+    expect(result.trafficVerified, isFalse);
+    expect(adapter.state, KingProtocolRuntimeState.failed);
+    expect(driver.stops, 1);
+    expect(driver.verifications, 0);
+  });
   test('missing native driver fails closed', () async {
     final adapter = KingSixProtocolRuntimeAdapter(protocol: KingSixProtocol.hysteria2,
       configuration: 'hy2://secret@example.org:443');
