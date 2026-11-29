@@ -17,6 +17,14 @@ void main() {
       expect(KingAiProviderCostPolicy.isModelVerifiedFree('openrouter', 'openrouter/auto'), isFalse);
     });
 
+    test('OpenRouter local budget enforces the no-credit free limits', () {
+      expect(KingAiProviderCostPolicy.openRouterFreeRequestsPerMinute, 20);
+      expect(KingAiProviderCostPolicy.openRouterFreeRequestsPerDay, 50);
+      expect(KingAiProviderCostPolicy.canReserveOpenRouterRequest(requestsToday: 49, requestsThisMinute: 19), isTrue);
+      expect(KingAiProviderCostPolicy.canReserveOpenRouterRequest(requestsToday: 50, requestsThisMinute: 0), isFalse);
+      expect(KingAiProviderCostPolicy.canReserveOpenRouterRequest(requestsToday: 0, requestsThisMinute: 20), isFalse);
+    });
+
     test('a model requires an exact provider and exact model match', () {
       expect(
         () => KingAiProviderCostPolicy.requireVerifiedFreeModel('openai', 'gpt-model'),
