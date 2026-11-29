@@ -164,8 +164,16 @@ class KingWireGuardProfile {
       ..writeln('replace_peers=true');
     if (listenPort != null) ipc.writeln('listen_port=' + listenPort.toString());
     if (fwmark != null) ipc.writeln('fwmark=' + fwmark.toString());
+    const ipcNames = <String, String>{
+      'contentpaddingaddition': 'content_padding_addition',
+      'rekeyaftertime': 'rekey_after_time',
+      'rekeytimeout': 'rekey_timeout',
+      'rejectaftertime': 'reject_after_time',
+      'keepalivetimeout': 'keepalive_timeout',
+      'maxhandshakeattempts': 'max_handshake_attempts',
+    };
     for (final entry in extensions.entries) {
-      ipc.writeln(entry.key + '=' + entry.value);
+      ipc.writeln((ipcNames[entry.key] ?? entry.key) + '=' + entry.value);
     }
     for (final peer in peers) {
       ipc
