@@ -44,7 +44,7 @@ Active-probe risk assessment, traffic-fingerprint compatibility assessment, priv
 Capability negotiation, VpnService lifecycle, permission revocation, onRevoke, reboot, foreground-service constraints, Doze, OEM background restrictions, Always-on/Lockdown coordination, work-profile and multi-user boundaries, profile migration and backward compatibility.
 
 ### 8. Resource and operational intelligence
-Shared worker/memory budgets, battery and thermal awareness, metered-data and roaming-cost guards, bounded background cadence, offline resource freshness, crash-safe state recovery, configuration transactions and policy decision audit.
+Shared worker/memory budgets, battery and thermal awareness, metered-data and roaming-cost guards, bounded background cadence, offline resource freshness, crash-safe state recovery, configuration transactions and policy decision audit. Every connected/background probe fan-out is capped by the same live device budget; national mode's preferred concurrency is a ceiling, not an override. Metered background scanning is off by default and requires an explicit persisted user opt-in, which never overrides thermal, battery or critical-heap safety.
 
 ### 9. Supply chain and release integrity
 SBOM/dependency and license inventory, vulnerability review, source provenance, signed artifacts, reproducible-build checks, canary rollout, release-health gates and rollback criteria.

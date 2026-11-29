@@ -550,6 +550,13 @@ void main() {
       expect(next, isNot(first));
     });
 
+    test('shared worker cap never exceeds the resource budget or user request', () {
+      expect(KingUniversalEngine.capWorkerRequest(16, 3), 3);
+      expect(KingUniversalEngine.capWorkerRequest(1, 3), 1);
+      expect(KingUniversalEngine.capWorkerRequest(16, 1), 1);
+      expect(KingUniversalEngine.capWorkerRequest(0, 3), 1);
+    });
+
     test('worker budget is bounded for low-memory and multicore devices', () {
       expect(KingUniversalEngine.workerBudget(processors: 8, memoryClassMb: 96), 1);
       expect(KingUniversalEngine.workerBudget(processors: 8, memoryClassMb: 192), 2);

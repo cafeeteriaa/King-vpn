@@ -147,10 +147,15 @@ int bgWorkers = 3; // تست همزمان (وقتی وصل است) — پیش‌
 // BGPAR: تعداد تست همزمان وقتی وصلیم = تنظیم «تست همزمان (وقتی وصل است)» (۱ تا ۳)
 // CPUGOV: وقتی CPU خود برنامه داغ است فقط ۱ تست همزمان؛ تنظیم کاربر (bgWorkers) هم رعایت می‌شود
 int _bgPar() {
-  if (nationalMode) return kNatDelayConcurrency; // نت ملی: ۳ (پایداری هسته)
-  // DSGETTER: از مقدار مؤثر (dataSaver رعایت شود)
-  final n = effBgWorkers < 1 ? 1 : effBgWorkers;
-  return n.clamp(1, 32); // کاربر هر عددی گذاشت همان؛ سقف ایمنی ۳۲
+  // Every connected/background probe path obeys the same live device budget.
+  // National mode keeps its preferred ceiling of three, but thermal, battery,
+  // memory and metered-consent policy may safely reduce it further.
+  final requested = nationalMode ? kNatDelayConcurrency : effBgWorkers;
+  try {
+    return KingUniversalEngine.capWorkerRequest(requested, natAdaptiveWorkers());
+  } catch (_) {
+    return 1; // fail-safe: preserve foreground recovery, pause parallel scans
+  }
 }
 
 // CPUGOV: مصرف CPU خود برنامه (همه‌ی ترد‌ها، از جمله هسته‌ی Xray داخل همین پردازه) از

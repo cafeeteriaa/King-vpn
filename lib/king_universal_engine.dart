@@ -472,6 +472,14 @@ class KingUniversalEngine {
     userAllowedMeteredScan: userAllowedMeteredScan,
   );
 
+  /// Caps a caller's requested fan-out by the single shared device budget.
+  /// User preferences can lower concurrency, never bypass resource or consent policy.
+  static int capWorkerRequest(int requestedWorkers, int sharedBudget) {
+    final requested = requestedWorkers.clamp(1, 32).toInt();
+    final budget = sharedBudget.clamp(1, 32).toInt();
+    return requested < budget ? requested : budget;
+  }
+
   static int workerBudget({
     int processors = 2,
     int memoryClassMb = 128,
