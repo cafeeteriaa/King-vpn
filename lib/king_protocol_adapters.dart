@@ -1,3 +1,5 @@
+import 'king_six_protocol_scaffold.dart';
+
 /// Protocol cores and local transports are adapters owned by KingUniversalEngine.
 /// This registry intentionally contains no independent VPN-engine lifecycle.
 class KingProtocolAdapterId {
@@ -10,8 +12,8 @@ class KingProtocolAdapterId {
 enum KingProtocolAdapterKind { fullTunnelCore, localProxyTransport, providerManaged }
 enum KingAdapterReadiness { integrated, integrationPathVerified, adapterRequired }
 class KingProtocolAdapterDescriptor {
-  const KingProtocolAdapterDescriptor({required this.id,required this.name,required this.kind,required this.readiness,required this.priority,required this.summary,this.selectable=false});
-  final String id,name,summary;
+  const KingProtocolAdapterDescriptor({required this.id,required this.name,required this.kind,required this.readiness,required this.priority,required this.runtimeFamily,required this.summary,this.selectable=false});
+  final String id,name,summary,runtimeFamily;
   final KingProtocolAdapterKind kind;
   final KingAdapterReadiness readiness;
   final int priority;
@@ -21,24 +23,57 @@ class KingProtocolAdapterDescriptor {
 class KingProtocolAdapterCatalog {
   KingProtocolAdapterCatalog._();
   static const List<KingProtocolAdapterDescriptor> all=<KingProtocolAdapterDescriptor>[
-    KingProtocolAdapterDescriptor(id:KingProtocolAdapterId.xray,name:'Xray',kind:KingProtocolAdapterKind.fullTunnelCore,readiness:KingAdapterReadiness.integrated,priority:0,summary:'Current primary Android VPN core.',selectable:true),
-    KingProtocolAdapterDescriptor(id:KingProtocolAdapterId.amneziaWg,name:'AmneziaWG',kind:KingProtocolAdapterKind.fullTunnelCore,readiness:KingAdapterReadiness.adapterRequired,priority:10,summary:'Runs on the shared AmneziaWG Go userspace runtime; no separate tunnel owner.'),
-    KingProtocolAdapterDescriptor(id:KingProtocolAdapterId.wireGuard,name:'WireGuard',kind:KingProtocolAdapterKind.fullTunnelCore,readiness:KingAdapterReadiness.adapterRequired,priority:20,summary:'WireGuard-compatible mode of the shared AmneziaWG Go userspace runtime; not yet selectable.'),
-    KingProtocolAdapterDescriptor(id:KingProtocolAdapterId.singBox,name:'sing-box',kind:KingProtocolAdapterKind.fullTunnelCore,readiness:KingAdapterReadiness.adapterRequired,priority:30,summary:'Uses the shared sing-box/libbox Android runtime; not yet selectable.'),
-    KingProtocolAdapterDescriptor(id:KingProtocolAdapterId.hysteria2,name:'Hysteria 2',kind:KingProtocolAdapterKind.fullTunnelCore,readiness:KingAdapterReadiness.adapterRequired,priority:40,summary:'Hysteria 2 outbound on the shared sing-box/libbox Android runtime; not yet selectable.'),
-    KingProtocolAdapterDescriptor(id:KingProtocolAdapterId.shadowsocks,name:'Shadowsocks',kind:KingProtocolAdapterKind.fullTunnelCore,readiness:KingAdapterReadiness.adapterRequired,priority:50,summary:'Uses the shared sing-box/libbox Android runtime; not yet selectable.'),
-    KingProtocolAdapterDescriptor(id:KingProtocolAdapterId.openConnect,name:'OpenConnect',kind:KingProtocolAdapterKind.fullTunnelCore,readiness:KingAdapterReadiness.adapterRequired,priority:60,summary:'Requires a maintained Android VPN adapter.'),
-    KingProtocolAdapterDescriptor(id:KingProtocolAdapterId.nthLink,name:'nthLink',kind:KingProtocolAdapterKind.providerManaged,readiness:KingAdapterReadiness.adapterRequired,priority:80,summary:'Provider-managed service; requires external service infrastructure.'),
-    KingProtocolAdapterDescriptor(id:KingProtocolAdapterId.shroudly,name:'Shroudly',kind:KingProtocolAdapterKind.localProxyTransport,readiness:KingAdapterReadiness.adapterRequired,priority:90,summary:'Local transport helper; never owns the device VPN.'),
-    KingProtocolAdapterDescriptor(id:KingProtocolAdapterId.byeDpi,name:'ByeDPI',kind:KingProtocolAdapterKind.localProxyTransport,readiness:KingAdapterReadiness.adapterRequired,priority:91,summary:'Local DPI transport helper.'),
-    KingProtocolAdapterDescriptor(id:KingProtocolAdapterId.powerTunnel,name:'PowerTunnel',kind:KingProtocolAdapterKind.localProxyTransport,readiness:KingAdapterReadiness.adapterRequired,priority:92,summary:'Local proxy/transport helper.'),
+    KingProtocolAdapterDescriptor(id:KingProtocolAdapterId.xray,name:'Xray',kind:KingProtocolAdapterKind.fullTunnelCore,readiness:KingAdapterReadiness.integrated,priority:0,runtimeFamily:'xray',summary:'Current primary Android VPN core.',selectable:true),
+    KingProtocolAdapterDescriptor(id:KingProtocolAdapterId.amneziaWg,name:'AmneziaWG',kind:KingProtocolAdapterKind.fullTunnelCore,readiness:KingAdapterReadiness.adapterRequired,priority:10,runtimeFamily:'amneziaWgGo',summary:'Runs on the shared AmneziaWG Go userspace runtime; no separate tunnel owner.'),
+    KingProtocolAdapterDescriptor(id:KingProtocolAdapterId.wireGuard,name:'WireGuard',kind:KingProtocolAdapterKind.fullTunnelCore,readiness:KingAdapterReadiness.adapterRequired,priority:20,runtimeFamily:'amneziaWgGo',summary:'WireGuard-compatible mode of the shared AmneziaWG Go userspace runtime; not yet selectable.'),
+    KingProtocolAdapterDescriptor(id:KingProtocolAdapterId.singBox,name:'sing-box',kind:KingProtocolAdapterKind.fullTunnelCore,readiness:KingAdapterReadiness.adapterRequired,priority:30,runtimeFamily:'singBoxLibbox',summary:'Uses the shared sing-box/libbox Android runtime; not yet selectable.'),
+    KingProtocolAdapterDescriptor(id:KingProtocolAdapterId.hysteria2,name:'Hysteria 2',kind:KingProtocolAdapterKind.fullTunnelCore,readiness:KingAdapterReadiness.adapterRequired,priority:40,runtimeFamily:'singBoxLibbox',summary:'Hysteria 2 outbound on the shared sing-box/libbox Android runtime; not yet selectable.'),
+    KingProtocolAdapterDescriptor(id:KingProtocolAdapterId.shadowsocks,name:'Shadowsocks',kind:KingProtocolAdapterKind.fullTunnelCore,readiness:KingAdapterReadiness.adapterRequired,priority:50,runtimeFamily:'singBoxLibbox',summary:'Uses the shared sing-box/libbox Android runtime; not yet selectable.'),
+    KingProtocolAdapterDescriptor(id:KingProtocolAdapterId.openConnect,name:'OpenConnect',kind:KingProtocolAdapterKind.fullTunnelCore,readiness:KingAdapterReadiness.adapterRequired,priority:60,runtimeFamily:'openconnectNative',summary:'Requires a maintained Android VPN adapter.'),
+    KingProtocolAdapterDescriptor(id:KingProtocolAdapterId.nthLink,name:'nthLink',kind:KingProtocolAdapterKind.providerManaged,readiness:KingAdapterReadiness.adapterRequired,priority:80,runtimeFamily:'providerManaged',summary:'Provider-managed service; requires external service infrastructure.'),
+    KingProtocolAdapterDescriptor(id:KingProtocolAdapterId.shroudly,name:'Shroudly',kind:KingProtocolAdapterKind.localProxyTransport,readiness:KingAdapterReadiness.adapterRequired,priority:90,runtimeFamily:'shroudlyLocal',summary:'Local transport helper; never owns the device VPN.'),
+    KingProtocolAdapterDescriptor(id:KingProtocolAdapterId.byeDpi,name:'ByeDPI',kind:KingProtocolAdapterKind.localProxyTransport,readiness:KingAdapterReadiness.adapterRequired,priority:91,runtimeFamily:'byeDpiLocal',summary:'Local DPI transport helper.'),
+    KingProtocolAdapterDescriptor(id:KingProtocolAdapterId.powerTunnel,name:'PowerTunnel',kind:KingProtocolAdapterKind.localProxyTransport,readiness:KingAdapterReadiness.adapterRequired,priority:92,runtimeFamily:'powerTunnelLocal',summary:'Local proxy/transport helper.'),
   ];
   static KingProtocolAdapterDescriptor? find(String id){for(final item in all){if(item.id==id)return item;}return null;}
   static List<KingProtocolAdapterDescriptor> get selectable=>List.unmodifiable(all.where((entry)=>entry.selectable));
   static bool isLocalOnly(String id)=>KingProtocolAdapterId.localTransportIds.contains(id);
   static List<String> validate(){
     final ids=<String>{},errors=<String>[];
-    for(final entry in all){if(!ids.add(entry.id))errors.add('duplicate_adapter:'+entry.id);if(entry.id.trim().isEmpty||entry.name.trim().isEmpty)errors.add('invalid_adapter_descriptor');}
+    for(final entry in all){
+      if(!ids.add(entry.id))errors.add('duplicate_adapter:'+entry.id);
+      if(entry.id.trim().isEmpty||entry.name.trim().isEmpty||entry.runtimeFamily.trim().isEmpty){
+        errors.add('invalid_adapter_descriptor');
+      }
+      if(entry.selectable && entry.readiness != KingAdapterReadiness.integrated){
+        errors.add('selectable_adapter_not_integrated:'+entry.id);
+      }
+      if(!entry.selectable && entry.readiness == KingAdapterReadiness.integrated){
+        errors.add('integrated_adapter_not_selectable:'+entry.id);
+      }
+      if(entry.kind != KingProtocolAdapterKind.fullTunnelCore && entry.selectable){
+        errors.add('non_core_adapter_selectable:'+entry.id);
+      }
+    }
+
+    // The six-protocol scaffold and the wider adapter catalog describe the same
+    // six core IDs. Reject drift instead of letting readiness/runtime family
+    // silently diverge between UI selection, diagnostics and the native bridge.
+    for(final spec in KingSixProtocolCatalog.all){
+      final adapter=find(spec.id);
+      if(adapter==null){
+        errors.add('missing_six_protocol_adapter:'+spec.id);
+        continue;
+      }
+      if(adapter.runtimeFamily != spec.runtimeFamily.name){
+        errors.add('runtime_family_mismatch:'+spec.id);
+      }
+      final integrated = spec.readiness == KingSixProtocolReadiness.integrated;
+      if(integrated != (adapter.readiness == KingAdapterReadiness.integrated) ||
+          integrated != adapter.selectable){
+        errors.add('readiness_mismatch:'+spec.id);
+      }
+    }
     return List<String>.unmodifiable(errors);
   }
   static Map<String,Object?> snapshot()=> <String,Object?>{
@@ -50,7 +85,7 @@ class KingProtocolAdapterCatalog {
     'adapters':all.map((entry)=><String,Object?>{
       'id':entry.id,'name':entry.name,'kind':entry.kind.name,
       'readiness':entry.readiness.name,'priority':entry.priority,
-      'selectable':entry.selectable,
+      'runtimeFamily':entry.runtimeFamily,'selectable':entry.selectable,
     }).toList(growable:false),
   };
 }
