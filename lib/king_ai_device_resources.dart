@@ -100,12 +100,17 @@ class KingAiDeviceResources {
     }
   }
 
-  static Future<void> ensureModelLoadAllowed({required int minimumAvailableMemoryBytes}) async {
+  static Future<void> ensureModelLoadAllowed({
+    required int minimumAvailableMemoryBytes,
+    bool allowUnavailableSnapshot = false,
+  }) async {
     final snapshot = await read();
-    // Headless Android workers may not have the Activity-owned channel. In
-    // that case KingLocalAi must already have passed the native model-support
-    // gate; foreground storage admission remains fail-closed.
-    if (snapshot == null) return;
+    // Only the WorkManager headless path may rely on the inference plugin's
+    // own compatibility gate when the Activity-owned channel is unavailable.
+    if (snapshot == null) {
+      if (allowUnavailableSnapshot) return;
+      throw StateError('وضعیت حافظه دستگاه قابل بررسی نیست؛ بارگذاری مدل متوقف شد.');
+    }
     if (!canLoadModel(snapshot, minimumAvailableMemoryBytes: minimumAvailableMemoryBytes)) {
       throw StateError('حافظه آزاد یا وضعیت حرارتی دستگاه برای بارگذاری امن مدل مناسب نیست.');
     }
