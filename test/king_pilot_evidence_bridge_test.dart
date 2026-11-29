@@ -33,6 +33,7 @@ void main() {
       endpointSamples: List<PilotRouteEndpointSample>.unmodifiable(endpoints),
     );
     final fused = KingUniversalEngine.ingestPilotNetworkEvidence(evidence, now: now);
+    expect(KingUniversalEngine.capabilityIds, contains('pilot_endpoint_evidence_bridge'));
     expect(fused.domestic.state, KingEvidenceState.reachable);
     expect(fused.global.state, KingEvidenceState.unavailable);
     expect(fused.preferredRoute, KingEvidenceRoute.domestic);
