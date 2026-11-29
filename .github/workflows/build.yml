@@ -119,6 +119,12 @@ jobs:
           echo "APK build still blocked after three transient-resolution attempts."
           exit 1
 
+      - name: Validate source-language coverage and evidence
+        run: |
+          set -euo pipefail
+          python3 tools/validate_polyglot_ci.py
+          echo "Polyglot validation report generated; SKIPPED languages are listed explicitly." >> "$GITHUB_STEP_SUMMARY"
+
       - name: Report optimized APK size
         if: success()
         run: |
