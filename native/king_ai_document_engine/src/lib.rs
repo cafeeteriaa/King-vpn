@@ -356,7 +356,12 @@ fn read_document(path: &Path, limits: Limits) -> EngineResult<DocumentOutput> {
         if member.is_dir() { continue; }
         if member.encrypted() { return Err(EngineError::format("Encrypted Office/EPUB entries are not opened by this reader.")); }
         if member.enclosed_name().is_none() { return Err(EngineError::format("Archive entry attempted path traversal.")); }
-        if member.unix_mode().map(|m| m & 0o170000 == 0o120000).unwrap_or(false) { continue; }
+        if member.unix_mode().map(|mode| {
+            let file_type = mode & 0o170000;
+            file_type != 0 && file_type != 0o100000
+        }).unwrap_or(false) {
+            continue;
+        }
         let normalized = normalize_entry_name(member.name())?;
         if entries.contains_key(&normalized) { return Err(EngineError::format("Duplicate normalized document entry.")); }
         let size = member.size();
