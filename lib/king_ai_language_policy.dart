@@ -2,7 +2,7 @@
 enum KingAiSourceLanguage {
   dart, kotlin, java, rust, cpp, go, goModule, python, javascript, typescript,
   gradleKotlin, gradleGroovy, cmake, yaml, shell, xml, toml, json,
-  markdown, properties, unknown,
+  markdown, plainText, properties, unknown,
 }
 
 class KingAiLanguagePolicy {
@@ -60,7 +60,7 @@ class KingAiLanguagePolicy {
     if (name.endsWith('.xml')) return KingAiSourceLanguage.xml;
     if (name.endsWith('.toml')) return KingAiSourceLanguage.toml;
     if (name.endsWith('.json')) return KingAiSourceLanguage.json;
-    if (name.endsWith('.md')) return KingAiSourceLanguage.markdown;
+    if (name.endsWith('.md')) return KingAiSourceLanguage.markdown;\n    if (name.endsWith('.txt') || name.endsWith('.log')) return KingAiSourceLanguage.plainText;
     if (name.endsWith('.properties')) return KingAiSourceLanguage.properties;
     return KingAiSourceLanguage.unknown;
   }
