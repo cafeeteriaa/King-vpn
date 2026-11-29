@@ -85,7 +85,8 @@ void main() {
       var invocations = 0;
       KingUniversalEngine.registerCapabilityHandler(
         'connection_orchestrator',
-        (generation) {
+        (input, generation) {
+          expect(input, {'route': 'global'});
           invocations++;
           expect(
             KingUniversalEngine.isCapabilityRunCurrent(
@@ -100,10 +101,12 @@ void main() {
       final first = KingUniversalEngine.executeCapability<Object?>(
         capabilityId: 'connection_orchestrator',
         scope: 'runtime-test',
+        input: {'route': 'global'},
       );
       final second = KingUniversalEngine.executeCapability<Object?>(
         capabilityId: 'connection_orchestrator',
         scope: 'runtime-test',
+        input: {'route': 'global'},
       );
       expect(invocations, 1);
       expect(
@@ -129,6 +132,7 @@ void main() {
         () => KingUniversalEngine.executeCapability<Object?>(
           capabilityId: 'global_speed_scanner',
           scope: 'runtime-test',
+          input: null,
         ),
         throwsStateError,
       );
@@ -138,7 +142,7 @@ void main() {
       expect(
         () => KingUniversalEngine.registerCapabilityHandler(
           'not_a_real_capability',
-          (_) async => null,
+          (_, __) async => null,
         ),
         throwsArgumentError,
       );
@@ -159,11 +163,12 @@ void main() {
       final gate = Completer<Object?>();
       KingUniversalEngine.registerCapabilityHandler(
         'global_speed_scanner',
-        (_) => gate.future,
+        (_, __) => gate.future,
       );
       final running = KingUniversalEngine.executeCapability<Object?>(
         capabilityId: 'global_speed_scanner',
         scope: 'runtime-test',
+        input: null,
       );
       expect(
         KingUniversalEngine.unregisterCapabilityHandler('global_speed_scanner'),

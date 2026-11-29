@@ -235,7 +235,7 @@ class KingCapabilityRegistry {
 
 /// Runtime implementation contract for a registered capability.
 /// The handler is invoked only by KingUniversalEngine's shared flight scheduler.
-typedef KingCapabilityHandler = Future<Object?> Function(int generation);
+typedef KingCapabilityHandler = Future<Object?> Function(Object? input, int generation);
 
 /// Protocol connection operations are adapters; lifecycle and failover stay
 /// owned by KingUniversalEngine.
@@ -477,6 +477,7 @@ class KingUniversalEngine {
   static Future<T> executeCapability<T>({
     required String capabilityId,
     required String scope,
+    required Object? input,
   }) {
     final id = capabilityId.trim();
     final scopeKey = scope.trim();
@@ -497,7 +498,7 @@ class KingUniversalEngine {
     return runCapabilityFlight<T>(
       key: 'capability:$id',
       scope: 'capability:$id:$scopeKey',
-      run: (generation) async => await handler(generation) as T,
+      run: (generation) async => await handler(input, generation) as T,
     );
   }
 
