@@ -76,6 +76,9 @@ class KingAiOfficeDocumentReader {
       final entries = <String, dynamic>{};
       for (final entry in archive.entries) {
         if (!entry.isFile) continue;
+        if (entry.pathEscapedRoot) {
+          throw const FormatException('Archive entry attempted path traversal.');
+        }
         final normalized = _safeEntryName(entry.path);
         if (entries.containsKey(normalized)) {
           throw const FormatException('Duplicate normalized document entry.');
