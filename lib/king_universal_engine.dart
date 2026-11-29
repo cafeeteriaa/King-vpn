@@ -891,6 +891,33 @@ class KingUniversalEngine {
     return result;
   }
 
+  /// One trusted ranking entry point with genuinely separate route policies.
+  /// Global mode sorts by fresh RTT/throughput/loss/jitter; Net Melli keeps
+  /// the reliability-first adaptive comparator. Unknown/stale servers remain
+  /// as fallbacks after measured global endpoints rather than being discarded.
+  static List<Server> rankServersForPolicy(
+    Iterable<Server> servers, {
+    bool globalSpeedMode = false,
+    Server? active,
+    DateTime? now,
+  }) {
+    String identity(Server server) =>
+        server.link.trim().isNotEmpty ? server.link.trim() : server.key;
+    final unique = <String, Server>{};
+    for (final server in servers) {
+      final key = identity(server);
+      if (key.isNotEmpty) unique.putIfAbsent(key, () => server);
+    }
+    final result = unique.values.toList(growable: true);
+    result.sort((a, b) => globalSpeedMode
+        ? KingGlobalSpeedScannerCapability.compare(a, b, now: now)
+        : KingAdaptivePerformanceCapability.compare(a, b, now: now));
+    if (active != null) {
+      result.removeWhere((server) => identity(server) == identity(active));
+      result.insert(0, active);
+    }
+    return result;
+  }
   static List<Server> standbyServers(
     Iterable<Server> servers,
     Server? active, {
@@ -953,6 +980,7 @@ class KingUniversalEngine {
     Server? active,
     Iterable<String> alwaysAllowServerKeys = const <String>[],
     DateTime? now,
+    bool globalSpeedMode = false,
   }) async {
     final overrides = alwaysAllowServerKeys.toSet();
     late final KingServerTrustRepository repository;
@@ -963,14 +991,14 @@ class KingUniversalEngine {
       final explicit = servers.where((server) => overrides.contains(server.key));
       final explicitActive = active != null && overrides.contains(active.key)
           ? active : null;
-      return rankServers(explicit, active: explicitActive, now: now);
+      return rankServersForPolicy(explicit, active: explicitActive, now: now, globalSpeedMode: globalSpeedMode);
     }
     bool allowed(Server server) => overrides.contains(server.key) ||
       (repository.persistenceHealthy &&
        repository.ledger.isTrusted(serverTrustKey(server), now: now));
     final eligible = servers.where(allowed).toList();
     final trustedActive = active != null && allowed(active) ? active : null;
-    return rankServers(eligible, active: trustedActive, now: now);
+    return rankServersForPolicy(eligible, active: trustedActive, now: now, globalSpeedMode: globalSpeedMode);
   }
 
   static bool zeroLeakRoutesReady({
