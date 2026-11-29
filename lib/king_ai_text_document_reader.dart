@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 /// Bounded, non-executing text preview for source and structured text files.
 /// This reader never interprets HTML, scripts, macros, or embedded commands.
@@ -50,10 +51,16 @@ class KingAiTextDocumentReader {
         'Text preview limit exceeded: $length bytes; maximum is $maxBytes.',
       );
     }
-    final bytes = await file.readAsBytes();
-    if (bytes.length > maxBytes) {
-      throw StateError('File grew beyond the configured text preview limit.');
+    final builder = BytesBuilder(copy: false);
+    var receivedBytes = 0;
+    await for (final chunk in file.openRead()) {
+      receivedBytes += chunk.length;
+      if (receivedBytes > maxBytes) {
+        throw StateError('File grew beyond the configured text preview limit.');
+      }
+      builder.add(chunk);
     }
+    final bytes = builder.takeBytes();
     final text = decode(bytes);
     if (text.length > maxCharacters) {
       throw StateError(
