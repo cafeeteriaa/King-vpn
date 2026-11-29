@@ -71,10 +71,6 @@ object KingDiag {
         return application ?: context
     }
 
-    /**
-     * Installs one process-wide handler. The installed flag is set only after
-     * the handler is actually registered, so a transient failure can retry.
-     */
     @JvmStatic
     fun install(context: Context?) {
         synchronized(INSTALL_LOCK) {
@@ -88,12 +84,9 @@ object KingDiag {
                     } catch (_: Throwable) {
                         // Diagnostics must never hide the original crash.
                     }
-
                     if (previous != null) {
                         previous.uncaughtException(thread, error)
                     } else {
-                        // Preserve fatal process termination if Android has not
-                        // installed a previous default handler.
                         Process.killProcess(Process.myPid())
                         System.exit(10)
                     }
@@ -121,26 +114,16 @@ object KingDiag {
     private fun recordCrash(app: Context, thread: Thread?, error: Throwable) {
         val bounded = BoundedWriter(MAX_CRASH_CHARS)
         val writer = PrintWriter(bounded)
-        val timestamp = SimpleDateFormat(
-            "yyyy-MM-dd HH:mm:ss",
-            Locale.US
-        ).format(Date())
-
-        writer.println(
-            timestamp +
-                " proc=" + processName() +
-                " thread=" + (thread?.name ?: "?")
-        )
+        val timestamp = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date())
+        writer.println(timestamp + " proc=" + processName() + " thread=" + (thread?.name ?: "?"))
         error.printStackTrace(writer)
         writer.flush()
-
         val bytes = bounded.value().toByteArray(StandardCharsets.UTF_8)
         synchronized(CRASH_LOCK) {
             writeAtomic(AtomicFile(File(app.filesDir, CRASH_FILE)), bytes)
         }
     }
 
-    /** Writes a complete replacement atomically, including an fsync. */
     private fun writeAtomic(file: AtomicFile, bytes: ByteArray) {
         val output = file.startWrite()
         try {
@@ -175,10 +158,8 @@ object KingDiag {
         for (character in safe) {
             if (normalized.length >= maximum) break
             when {
-                character == '\n' || character == '\r' || character == '\t' ->
-                    normalized.append(' ')
-                character >= ' ' && character != '\u007f' ->
-                    normalized.append(character)
+                character == '\n' || character == '\r' || character == '\t' -> normalized.append(' ')
+                character >= ' ' && character != '\u007f' -> normalized.append(character)
             }
         }
         return normalized.toString().trim()
@@ -201,8 +182,7 @@ object KingDiag {
         return try {
             val file = AtomicFile(File(app.filesDir, SEEN_FILE))
             file.openRead().use { input ->
-                val value = String(readBounded(input, 64), StandardCharsets.UTF_8).trim()
-                value.toLongOrNull() ?: 0L
+                String(readBounded(input, 64), StandardCharsets.UTF_8).trim().toLongOrNull() ?: 0L
             }
         } catch (_: Throwable) {
             0L
@@ -211,17 +191,15 @@ object KingDiag {
 
     private fun writeSeen(app: Context, timestamp: Long) {
         try {
-            val file = AtomicFile(File(app.filesDir, SEEN_FILE))
-            writeAtomic(file, timestamp.toString().toByteArray(StandardCharsets.UTF_8))
+            writeAtomic(
+                AtomicFile(File(app.filesDir, SEEN_FILE)),
+                timestamp.toString().toByteArray(StandardCharsets.UTF_8)
+            )
         } catch (_: Throwable) {
             // If persistence fails, a duplicate diagnostic is safer than data loss.
         }
     }
 
-    /**
-     * Returns the previous Java crash once. The crash file is removed only
-     * after it has been read successfully.
-     */
     @JvmStatic
     fun takeLastCrash(context: Context?): String {
         val app = appContext(context) ?: return ""
@@ -240,18 +218,15 @@ object KingDiag {
         }
     }
 
-    /** First stack frames and a bounded "Caused by" chain. */
     private fun digest(text: String): String {
         val lines = mutableListOf<String>()
         val source = text.split(Regex("\\r?\\n"))
         var frames = 0
         var causes = 0
-
         for ((index, raw) in source.withIndex()) {
             if (lines.size >= 16) break
             val line = raw.trim()
             if (line.isEmpty()) continue
-
             if (index == 0) {
                 lines.add(line)
                 continue
@@ -274,14 +249,10 @@ object KingDiag {
             if (line.startsWith("...")) continue
             if (frames == 0 && causes == 0) lines.add(line)
         }
-
         return buildString {
             lines.forEachIndexed { index, line ->
-                append("CRASH-JAVA")
-                    .append(index + 1)
-                    .append(' ')
-                    .append(clip(line, 260))
-                    .append('\n')
+                append("CRASH-JAVA").append(index + 1).append(' ')
+                    .append(clip(line, 260)).append('\n')
             }
         }
     }
@@ -306,30 +277,22 @@ object KingDiag {
         else -> "UNKNOWN($reason)"
     }
 
-    /** Normal user exits and expected package transitions are intentionally ignored. */
     private fun interesting(reason: Int): Boolean = when (reason) {
         2, 3, 4, 5, 6, 7, 9, 12, 13, 14 -> true
         else -> false
     }
 
-    /**
-     * Returns recent abnormal process exits on Android 11+. All trace reads
-     * are byte-bounded, results are capped, and duplicate reads are serialized.
-     */
     @JvmStatic
     @TargetApi(30)
     fun lastExits(context: Context?): String {
         if (Build.VERSION.SDK_INT < 30) return ""
         val app = appContext(context) ?: return ""
-
         synchronized(EXIT_LOCK) {
             val output = StringBuilder()
             try {
-                val manager = app.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
-                    ?: return ""
+                val manager = app.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return ""
                 val records = manager.getHistoricalProcessExitReasons(null, 0, MAX_EXIT_RECORDS)
                 if (records.isNullOrEmpty()) return ""
-
                 val ordered = records.sortedByDescending { it.timestamp }
                 val seen = readSeen(app)
                 var newestProcessed = seen
@@ -339,9 +302,8 @@ object KingDiag {
                 for (info in ordered) {
                     val timestamp = info.timestamp
                     if (timestamp <= seen) continue
-                    // Do not advance the persistent cursor past records omitted by the cap.
+                    // Never advance the cursor past records omitted by the output cap.
                     if (shown >= MAX_REPORTED_EXITS) break
-
                     val reason = info.reason
                     val ageMinutes = ((now - timestamp) / 60000L).coerceAtLeast(0L)
                     if (ageMinutes > 24L * 60L || !interesting(reason)) {
@@ -358,31 +320,21 @@ object KingDiag {
                         .append(" • status=").append(info.status)
                         .append(" • imp=").append(info.importance)
                         .append(" • rss=").append(info.rss / (1024L * 1024L)).append("MB")
-
                     val description = info.description
-                    if (!description.isNullOrEmpty()) {
-                        line.append(" • ").append(clip(description, 100))
-                    }
+                    if (!description.isNullOrEmpty()) line.append(" • ").append(clip(description, 100))
                     output.append(clip(line.toString(), 280)).append('\n')
                     newestProcessed = maxOf(newestProcessed, timestamp)
-
-                    if (reason == 5) {
-                        nativeHints(output, info, shown)
-                    } else if (reason == 6) {
-                        anrHints(output, info, shown)
-                    }
+                    if (reason == 5) nativeHints(output, info, shown)
+                    else if (reason == 6) anrHints(output, info, shown)
                 }
-
                 if (newestProcessed > seen) writeSeen(app, newestProcessed)
             } catch (_: Throwable) {
-                // Do not leak exception messages or allow diagnostics to affect the app.
                 if (output.isEmpty()) output.append("PROC-EXIT0 diagnostics-unavailable\n")
             }
             return output.toString()
         }
     }
 
-    /** Extracts a few printable native-crash hints from a bounded tombstone. */
     @TargetApi(30)
     private fun nativeHints(output: StringBuilder, info: ApplicationExitInfo, index: Int) {
         try {
@@ -391,7 +343,6 @@ object KingDiag {
                 val bytes = readBounded(it, MAX_NATIVE_TRACE_BYTES)
                 val candidates = LinkedHashSet<String>()
                 val current = StringBuilder()
-
                 for (position in 0..bytes.size) {
                     if (candidates.size >= 24) break
                     val value = if (position < bytes.size) bytes[position].toInt() and 0xff else 0
@@ -399,7 +350,6 @@ object KingDiag {
                         if (current.length < 512) current.append(value.toChar())
                         continue
                     }
-
                     if (current.length >= 8) {
                         val candidate = current.toString()
                         val lower = candidate.lowercase(Locale.US)
@@ -407,17 +357,13 @@ object KingDiag {
                                 ".so", "panic", "fatal", "abort", "sig", "runtime",
                                 "goroutine", "gojni", "xray", "v2ray", "tun"
                             ).any { token -> lower.contains(token) }
-                        ) {
-                            candidates.add(candidate)
-                        }
+                        ) candidates.add(candidate)
                     }
                     current.setLength(0)
                 }
-
                 candidates.take(6).forEachIndexed { candidateIndex, candidate ->
-                    output.append("PROC-EXIT").append(index)
-                        .append("-NATIVE").append(candidateIndex + 1).append(' ')
-                        .append(clip(candidate, 180)).append('\n')
+                    output.append("PROC-EXIT").append(index).append("-NATIVE")
+                        .append(candidateIndex + 1).append(' ').append(clip(candidate, 180)).append('\n')
                 }
             }
         } catch (_: Throwable) {
@@ -425,7 +371,6 @@ object KingDiag {
         }
     }
 
-    /** Reads only a bounded prefix of an ANR trace and reports main-thread frames. */
     @TargetApi(30)
     private fun anrHints(output: StringBuilder, info: ApplicationExitInfo, index: Int) {
         try {
@@ -435,20 +380,17 @@ object KingDiag {
                 var inMain = false
                 var shown = 0
                 var inspected = 0
-
                 for (line in trace.split(Regex("\\r?\\n"))) {
                     if (inspected++ >= 6000 || shown >= 10) break
                     if (!inMain) {
                         if (line.startsWith("\"main\" prio=")) inMain = true
                         continue
                     }
-
                     val trimmed = line.trim()
                     if (trimmed.isEmpty()) break
                     shown++
-                    output.append("PROC-EXIT").append(index)
-                        .append("-ANR").append(shown).append(' ')
-                        .append(clip(trimmed, 180)).append('\n')
+                    output.append("PROC-EXIT").append(index).append("-ANR")
+                        .append(shown).append(' ').append(clip(trimmed, 180)).append('\n')
                 }
             }
         } catch (_: Throwable) {
@@ -456,7 +398,6 @@ object KingDiag {
         }
     }
 
-    /** Small writer that never retains more than the configured crash-text budget. */
     private class BoundedWriter(maximum: Int) : Writer() {
         private val limit = maximum.coerceAtLeast(1)
         private val buffer = StringBuilder(minOf(limit, 4096))
@@ -476,13 +417,8 @@ object KingDiag {
             if (accepted < length) truncated = true
         }
 
-        override fun flush() {
-            // In-memory bounded writer.
-        }
-
-        override fun close() {
-            // In-memory bounded writer.
-        }
+        override fun flush() = Unit
+        override fun close() = Unit
 
         fun value(): String {
             if (!truncated) return buffer.toString()
