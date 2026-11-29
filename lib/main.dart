@@ -9443,6 +9443,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       alwaysAllowServerKeys: list
           .where((server) => server.personal || favs.containsKey(server.key))
           .map((server) => server.key),
+      globalSpeedMode: !nationalMode && !scannerMode,
     );
     for (final s in orderedServers) {
       if (abort || !KingUniversalEngine.isCurrent(universalRun)) return false;
