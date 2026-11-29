@@ -58,6 +58,7 @@ class KingAiRustDocumentEngineTests(unittest.TestCase):
             "reads_complete_docx_package_and_preserves_original_bytes",
             "reads_xlsx_and_resolves_shared_string_indexes_end_to_end",
             "follows_epub_spine_order_and_ignores_navigation_page",
+            "selects_pptx_slides_in_numeric_order_and_ignores_unmatched_parts",
             "enforces_input_and_extracted_character_budgets",
         ):
             self.assertIn(marker, source)
