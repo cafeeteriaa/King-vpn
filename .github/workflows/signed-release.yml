@@ -203,7 +203,7 @@ jobs:
           keytool_list = "keytool -list -keystore"
           subprocess.run(
               keytool_list.split() + [str(keystore),
-               "-storepass", os.environ["ANDROID_KEYSTORE_PASSWORD"],
+               "-storepass:env", "ANDROID_KEYSTORE_PASSWORD",
                "-alias", os.environ["ANDROID_KEY_ALIAS"]],
               check=True,
               stdout=subprocess.DEVNULL,
@@ -279,7 +279,7 @@ jobs:
           APK_SIGNATURE_REPORT="$("$APKSIGNER" verify --verbose --print-certs "$APK")"
           printf '%s\n' "$APK_SIGNATURE_REPORT"
           APK_CERT_SHA256="$(printf '%s\n' "$APK_SIGNATURE_REPORT" | sed -n 's/.*certificate SHA-256 digest: //p' | head -n 1 | tr -d ':' | tr '[:upper:]' '[:lower:]')"
-          KEY_CERT_SHA256="$(keytool -exportcert -keystore android/app/king-release.jks -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" | sha256sum | awk '{print $1}')"
+          KEY_CERT_SHA256="$(keytool -exportcert -keystore android/app/king-release.jks -storepass:env ANDROID_KEYSTORE_PASSWORD -alias "$ANDROID_KEY_ALIAS" | sha256sum | awk '{print $1}')"
           if [ -z "$APK_CERT_SHA256" ] || [ "$APK_CERT_SHA256" != "$KEY_CERT_SHA256" ]; then
             echo "::error::APK signer certificate does not match the protected production keystore."
             exit 1
@@ -421,6 +421,8 @@ jobs:
           try:
               old_manifest = json.loads(old_text or "{}")
           except (TypeError, ValueError):
+              old_manifest = {}
+          if not isinstance(old_manifest, dict):
               old_manifest = {}
           heal = old_manifest.get("heal", {})
 
