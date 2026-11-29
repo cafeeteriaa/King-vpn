@@ -227,6 +227,42 @@ class KingAdaptivePerformanceCapability {
         at.difference(speedAt) <= speedEvidenceMaxAge;
   }
 
+  /// A recent failed throughput attempt is different from an old cached value.
+  /// This timestamp is used only to decide whether a zero/negative result is
+  /// actionable; it never upgrades a server to measured-throughput evidence.
+  static bool hasRecentThroughputAttempt(Server server, {DateTime? now}) {
+    final at = now ?? DateTime.now();
+    final measuredAt = server.speedAt;
+    return measuredAt != null &&
+        !at.isBefore(measuredAt) &&
+        at.difference(measuredAt) <= speedEvidenceMaxAge;
+  }
+
+  /// Throughput is a veto only when both sides have fresh, valid measurements.
+  /// A recent explicit zero result remains excluded; an expired zero/stale cache
+  /// is unknown and must not permanently block an otherwise healthy standby.
+  static bool shouldConsiderStandbyByThroughput(
+    Server candidate,
+    Server active, {
+    DateTime? now,
+    double minimumRatio = 0.70,
+  }) {
+    final at = now ?? DateTime.now();
+    final ratio = minimumRatio.clamp(0.0, 1.0).toDouble();
+    final candidateSpeed = candidate.speed;
+    if (hasRecentThroughputAttempt(candidate, now: at) &&
+        candidateSpeed != null &&
+        candidateSpeed.isFinite &&
+        candidateSpeed <= 0) {
+      return false;
+    }
+    if (!hasFreshEvidence(candidate, now: at) ||
+        !hasFreshEvidence(active, now: at)) {
+      return true;
+    }
+    return _speed(candidate)! >= _speed(active)! * ratio;
+  }
+
   /// Higher is better. Fresh measured throughput dominates; a ping-only
   /// standby remains eligible but receives a lower-confidence fallback score.
   static double score(Server server, {DateTime? now}) {

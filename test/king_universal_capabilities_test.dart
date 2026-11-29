@@ -260,6 +260,59 @@ void main() {
       );
     });
 
+    test('stale zero throughput does not permanently veto a standby', () {
+      final now = DateTime.now();
+      final active = measured('active-fresh', 4.0, 45, now);
+      final staleZero = Server('vless://stale-zero', 'stale-zero', 'stale-zero.example', 443)
+        ..ping = 50
+        ..checkedAt = now
+        ..speed = 0
+        ..speedAt = now.subtract(const Duration(minutes: 20));
+      expect(
+        KingAdaptivePerformanceCapability.shouldConsiderStandbyByThroughput(
+          staleZero, active, now: now,
+        ),
+        isTrue,
+      );
+    });
+
+    test('recent explicit zero throughput remains ineligible', () {
+      final now = DateTime.now();
+      final active = measured('active-zero-guard', 4.0, 45, now);
+      final zero = Server('vless://recent-zero', 'recent-zero', 'recent-zero.example', 443)
+        ..ping = 50
+        ..checkedAt = now
+        ..speed = 0
+        ..speedAt = now;
+      expect(
+        KingAdaptivePerformanceCapability.shouldConsiderStandbyByThroughput(
+          zero, active, now: now,
+        ),
+        isFalse,
+      );
+    });
+
+    test('fresh throughput comparison is used only when both measurements are fresh', () {
+      final now = DateTime.now();
+      final freshActive = measured('fresh-active', 4.0, 45, now);
+      final freshSlow = measured('fresh-slow', 2.0, 50, now);
+      final staleActive = measured(
+        'stale-active', 8.0, 45, now.subtract(const Duration(minutes: 20)),
+      );
+      expect(
+        KingAdaptivePerformanceCapability.shouldConsiderStandbyByThroughput(
+          freshSlow, freshActive, now: now,
+        ),
+        isFalse,
+      );
+      expect(
+        KingAdaptivePerformanceCapability.shouldConsiderStandbyByThroughput(
+          freshSlow, staleActive, now: now,
+        ),
+        isTrue,
+      );
+    });
+
     test('supports a measured tolerance for variable domestic payload samples', () {
       final now = DateTime.now();
       final previous = measured('domestic-previous', 2.0, 55, now);

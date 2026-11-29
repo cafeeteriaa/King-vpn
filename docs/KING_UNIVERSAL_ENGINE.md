@@ -37,6 +37,10 @@ Responsibilities:
   existing ping-based stable-switch policy remains available.
 - Recheck the new server after connection and roll back when its measured speed
   is materially worse than the previous server.
+- A standby is vetoed by throughput only when both its measurement and the
+  active route's comparison measurement are fresh. A recent explicit zero
+  result remains ineligible; an expired zero/stale cache is treated as unknown
+  and is remeasured after handover rather than blocking the server forever.
 
 This capability uses existing measured `Server.speed`, `speedHist`, `speedAt`,
 `ping` and `checkedAt` evidence. It does not infer throughput from ping,

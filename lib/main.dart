@@ -13447,16 +13447,17 @@ ListTile( // KINGEXTRAS row
     ];
   }
 
-  // SPEEDKEEP: a lower ping must not bring a slower server. A candidate whose
-  // real speed is known and clearly below the connected server's speed (or
-  // zero = no data) is not used for a ping swap.
+  // SPEEDKEEP: only fresh measured throughput may veto a standby. Stale
+  // cached speed is unknown, while a recent explicit zero result is rejected.
+  // The candidate is measured again through the active core after handover.
   bool _spSpeedOk(Server c) {
-    final cs = c.speed;
-    if (cs == null) return true; // unknown: allowed, checked after the swap
-    if (cs <= 0) return false;
-    final cur = current?.speed;
-    if (cur == null || cur < 0.3) return true;
-    return cs >= cur * 0.7;
+    final active = current;
+    if (active == null) return true;
+    return KingAdaptivePerformanceCapability.shouldConsiderStandbyByThroughput(
+      c,
+      active,
+      minimumRatio: 0.70,
+    );
   }
 
   // SPEEDKEEP: after a ping swap the real speed is measured (by
