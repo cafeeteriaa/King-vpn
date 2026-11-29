@@ -669,7 +669,7 @@ was tested unless supplied evidence proves it. Keep the answer concise and usefu
       final caseWatch = Stopwatch()..start();
       try {
         final output = await _generateWithSystemPrompt(
-          'BENCHMARK TASK (${benchmarkCase.language}):\\n'
+          'BENCHMARK TASK (${benchmarkCase.language}):\n'
           '${benchmarkCase.prompt}',
           KingAiCodingBenchmark.systemPrompt,
           maxTokens: 900,
