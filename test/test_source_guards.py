@@ -3303,6 +3303,28 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertIn('restart from the new head', writer)
 
 
+    def test_king_ai_network_access_is_free_only_and_allowlisted(self):
+        policy = (ROOT / "lib" / "king_ai_free_policy.dart").read_text(encoding="utf-8")
+        local_ai = (ROOT / "lib" / "king_local_ai.dart").read_text(encoding="utf-8")
+        owner_auth = (ROOT / "lib" / "king_ai_owner_auth.dart").read_text(encoding="utf-8")
+        self.assertIn("requireKingAiFreeRequest", local_ai)
+        self.assertIn("requireKingAiFreeRequest", owner_auth)
+        self.assertEqual(
+            local_ai.count("requireKingAiFreeRequest(uri, KingAiFreeNetworkPurpose.repositoryApi)"),
+            3,
+        )
+        self.assertIn("KingAiFreeNetworkPurpose.modelArtifact", local_ai)
+        self.assertIn("KingAiFreeNetworkPurpose.repositoryApi", local_ai)
+        self.assertIn("KingAiFreeNetworkPurpose.publicSearch", local_ai)
+        self.assertIn("KingAiFreeNetworkPurpose.officialResearch", local_ai)
+        for host in ("api.openai.com", "api.anthropic.com",
+                     "generativelanguage.googleapis.com", "api.groq.com",
+                     "openrouter.ai"):
+            self.assertNotIn(host, local_ai)
+        self.assertIn("switch (purpose)", policy)
+        self.assertIn("Unknown hosts and purposes are denied by default", policy)
+
+
 if __name__ == '__main__':
     unittest.main()
 
