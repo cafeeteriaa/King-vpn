@@ -1,6 +1,8 @@
 # KING VPN — Five Protocol Native Runtime Plan
 
-Status: implementation architecture and source audit; **no native core dependency is linked yet**.
+Status: architecture/source audit, updated 2026-11-29; **the existing Xray core is linked, but no additional sing-box/libbox or AmneziaWG Go runtime dependency is linked yet**.
+
+> **Readiness snapshot 2026-11-29:** `KingProtocolAdapterCatalog` currently contains 11 descriptors. Only Xray is integrated/selectable. Hysteria 2, sing-box, Shadowsocks, WireGuard and AmneziaWG remain scaffold-only/adapter-required; OpenConnect remains adapter-required; nthLink is provider-managed; Shroudly, ByeDPI and PowerTunnel are local transports, not TUN owners. Config parsing and UAPI serialization do not prove a native tunnel. Do not enable a new protocol until the pinned native bridge, exact TUN ownership, socket protection, start/stop, real payload traffic and device tests all pass.
 
 ## Runtime consolidation
 
