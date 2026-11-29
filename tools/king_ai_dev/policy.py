@@ -10,6 +10,12 @@ FREE_PROVIDER_IDS = frozenset({
     "cloudflare_workers_ai_free",
     "openrouter_free",
 })
+FREE_MODEL_IDS = {
+    "openrouter_free": frozenset({"openrouter/free"}),
+    "groq_free": frozenset(),
+    "cloudflare_workers_ai_free": frozenset(),
+    "android_llama_cpp": frozenset(),
+}
 PROTECTED_ROOTS = (
     "android/", "ios/", "pubspec.yaml", "pubspec.lock", "gradle/",
     ".github/workflows/", "android_src/",
@@ -40,6 +46,8 @@ def authorize_model(provider_id, model_id, declared_cost_usd, free_marker):
         return decision
     if not model_id or not isinstance(model_id, str):
         return ProviderDecision(False, "model identifier is missing")
+    if model_id not in FREE_MODEL_IDS.get(provider_id, frozenset()):
+        return ProviderDecision(False, "model ID is not in the exact verified-free registry")
     if free_marker is not True:
         return ProviderDecision(False, "model must be explicitly verified as free")
     try:
