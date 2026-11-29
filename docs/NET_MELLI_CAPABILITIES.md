@@ -1,5 +1,7 @@
 # KING Net Melli — 13 capability runtime
 
+> **Readiness snapshot 2026-11-29:** این ۱۳ شناسه، capability داخلی Net Melli هستند و نباید به ۱۳ موتور یا سرویس VPN مستقل تبدیل شوند. چرخه و scheduler مشترک را Universal Engine مالک است. رجیستری Adapter فعلی ۱۱ descriptor دارد و فقط Xray integrated/selectable است؛ پنج پروتکل Hysteria 2، sing-box، Shadowsocks، WireGuard و AmneziaWG هنوز scaffold-only هستند. `ai_repair_optimization` به معنی عامل خودمختار فعال نیست؛ پروژهٔ مستقل KING AI جدا و فعلاً متوقف است. وضعیت CI و تست دستگاه باید از `CONTINUATION.md` و `FINAL_HANDOFF_FA.md` خوانده شود.
+
 # KING Net Melli — 13 Internal Capabilities
 
 This document is the canonical, version-controlled reference for the 13 internal
