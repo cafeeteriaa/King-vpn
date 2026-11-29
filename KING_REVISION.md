@@ -248,3 +248,10 @@ Increment the revision number by exactly one for each substantial edit set. Reco
 - Security hardening during review: dependency and build manifests (npm/yarn/pnpm, Python, Rust, Go, TypeScript and Makefile) are now explicitly classified as privileged-review paths, including manifests whose extension alone previously mapped to a generic or unknown language.
 - Added manifest-specific engineering guidance covering provenance, lifecycle scripts, transitive dependencies, lockfile consistency, isolated Python validation and build-command review, plus regression tests for all newly classified manifest paths.
 - This remains a Draft PR; exact-head CI after the security hardening and physical Android validation are still pending.
+
+### Three-pass source review — Revision 72
+1. **Path and snapshot security:** checked traversal, unsupported/protected paths, truncated-tree refusal, exact pinned-base existence checks, and overwrite prevention. No new-file path bypass was found.
+2. **Stage aggregation and atomicity:** checked ordered stage execution, prior-output propagation, stale-input conflict rejection, per-stage/aggregate file and content budgets, pinned base SHA and Draft-PR-only creation. No partial-PR path was found.
+3. **Language and compatibility:** checked per-path language selection and manifest review classification. Found a remaining validation gap: Rust/C/C++/Go/JS/TS-specific compiler/test commands are described in guidance but are not yet wired into CI as conditional toolchain jobs. This is not a failure of the file-creation path, but it prevents claiming full polyglot validation. Next revision must add evidence-based toolchain CI without breaking the existing Android build.
+- These are three internal source-review passes, not three external reviewer approvals. GitHub PR review submissions remain empty.
+- Latest exact-head CI remains pending; no full Flutter test, Dart analysis, APK build or device test is claimed.
