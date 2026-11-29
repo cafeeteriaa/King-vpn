@@ -131,7 +131,7 @@ jobs:
               run_git(workspace, "push", "origin", f"HEAD:refs/heads/{branch_name}")
 
               try:
-                  pull = run_gh(GH_PR_CREATE.split() + [
+                  pull = run_gh(GH_PR_CREATE.split()[1:] + [
                       "--base", "main",
                       "--head", branch_name,
                       "--title", "King AI: add verified repair training data",
