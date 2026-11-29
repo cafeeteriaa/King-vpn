@@ -2791,7 +2791,7 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertLess(recovery.index('saveStateDurably()'), recovery.index('android.os.Process.killProcess'))
 
         save_start = native.index('private boolean saveStateDurably()')
-        save_end = native.index('private boolean loadState(int expectedAttempt, long requestGeneration)', save_start)
+        save_end = native.index('private boolean loadState(int expectedAttempt, long expectedGeneration)', save_start)
         save = native[save_start:save_end]
         self.assertIn('synchronized (lock)', save)
         self.assertIn('new ArrayList<>(servers)', save)
