@@ -83,7 +83,7 @@ jobs:
       - name: Resolve dependencies
         working-directory: build_app
         run: |
-          flutter pub add http webview_flutter flutter_v2ray_client:3.5.0 installed_apps:1.6.0 permission_handler workmanager url_launcher crypto:^3.0.3 flutter_secure_storage:^9.2.2 local_inference:0.1.1 local_inference_flutter:0.1.1 path_provider package_info_plus speech_to_text:^7.4.0 cryptography:^2.7.0 flutter_tts:^4.2.3
+          flutter pub add http webview_flutter flutter_v2ray_client:3.5.0 installed_apps:1.6.0 permission_handler workmanager url_launcher crypto:^3.0.3 flutter_secure_storage:^9.2.2 local_inference:0.1.1 local_inference_flutter:0.1.1 path_provider package_info_plus speech_to_text:^7.4.0 cryptography:^2.7.0 flutter_tts:^4.2.3 file_picker koni_archive:0.9.0 mime path share_plus
           flutter pub get
 
       - name: Patch V2Ray plugin
@@ -178,6 +178,19 @@ jobs:
             exit 1
           fi
 
+      - name: Verify 16 KiB ELF load-segment alignment
+        run: python3 tools/check_apk_elf_alignment.py build_app/build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
+
+      - name: Verify 16 KiB APK ZIP alignment
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-$HOME/Android/Sdk}}"
+          ZIPALIGN="$(find "$SDK_ROOT/build-tools" -type f -name zipalign -perm -u+x | sort -V | tail -n 1)"
+          test -n "$ZIPALIGN" || { echo "::error::Android zipalign tool not found."; exit 1; }
+          APK="build_app/build/app/outputs/flutter-apk/app-arm64-v8a-release.apk"
+          "$ZIPALIGN" -c -P 16 -v 4 "$APK"
+
       - name: Upload Dart obfuscation symbols
         if: success()
         uses: actions/upload-artifact@v4
@@ -231,7 +244,14 @@ jobs:
           GIST_RESPONSE="$(curl --fail --silent --show-error \
             -H "Authorization: Bearer $KING_UPDATE_GIST_TOKEN" \
             -H "Accept: application/vnd.github+json" \
-            "https://api.github.com/gists/$GIST_ID")"
+            "https://api.github.com/gists/$GIST_ID"
+
+      - name: Remove protected signing material
+        if: always()
+        shell: bash
+        run: |
+          set +e
+          rm -f -- build_app/android/app/king-release.jks build_app/android/key.properties)"
           OLD_CONTENT="$(printf "%s" "$GIST_RESPONSE" | jq -r '.files["update.json"].content // "{}"')"
           HEAL="$(printf "%s" "$OLD_CONTENT" | jq -c 'try (.heal // {}) catch {}')"
           SHA="$(sha256sum release/king-vpn.apk | awk '{print $1}')"
