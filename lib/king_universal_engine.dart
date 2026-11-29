@@ -271,6 +271,7 @@ class KingUniversalEngine {
   static const String hyperConnectKind = 'shared_capability';
   static KingEvidenceFusionDecision? _latestPilotRouteEvidence;
   static KingRouteStrategyPlan? _latestPilotRoutePlan;
+  static DateTime? _latestPilotRouteEvidenceAt;
 
   static KingEvidenceFusionDecision ingestPilotNetworkEvidence(
     NetworkEvidence evidence, {
@@ -295,8 +296,10 @@ class KingUniversalEngine {
           latencyMs: sample.latencyMs?.toDouble(),
         ))
         .toList(growable: false);
-    final decision = fuseRouteEvidence(samples, now: now);
+    final evaluatedAt = now ?? DateTime.now();
+    final decision = fuseRouteEvidence(samples, now: evaluatedAt);
     _latestPilotRouteEvidence = decision;
+    _latestPilotRouteEvidenceAt = evaluatedAt;
     // Until Android's active-TUN and leak-guard adapters provide a fresh
     // attestation, this plan is diagnostic only and cannot authorize connect.
     _latestPilotRoutePlan = planRouteStrategy(
@@ -308,10 +311,17 @@ class KingUniversalEngine {
     return decision;
   }
 
+  static bool get _pilotEvidenceFresh {
+    final sampledAt = _latestPilotRouteEvidenceAt;
+    if (sampledAt == null) return false;
+    final age = DateTime.now().difference(sampledAt);
+    return !age.isNegative && age <= KingEvidenceFusionEngine.maxEvidenceAge;
+  }
+
   static KingEvidenceFusionDecision? get latestPilotRouteEvidence =>
-      _latestPilotRouteEvidence;
+      _pilotEvidenceFresh ? _latestPilotRouteEvidence : null;
   static KingRouteStrategyPlan? get latestPilotRoutePlan =>
-      _latestPilotRoutePlan;
+      _pilotEvidenceFresh ? _latestPilotRoutePlan : null;
 
 
   /// The single arbitration entry point for independent domestic/global
@@ -342,8 +352,8 @@ class KingUniversalEngine {
         'engineCount': engineCount,
         'engineIds': engineIds,
         'capabilities': capabilityIds,
-        'pilotRouteEvidence': _latestPilotRouteEvidence?.toMap(),
-        'pilotRouteStrategy': _latestPilotRoutePlan?.toMap(),
+        'pilotRouteEvidence': latestPilotRouteEvidence?.toMap(),
+        'pilotRouteStrategy': latestPilotRoutePlan?.toMap(),
         'capabilityRegistry': KingCapabilityRegistry.snapshot(),
         'protocolAdapters': KingProtocolAdapterCatalog.snapshot(),
         'capabilityRunScopes': Map<String, int>.unmodifiable(_capabilityGenerations),
