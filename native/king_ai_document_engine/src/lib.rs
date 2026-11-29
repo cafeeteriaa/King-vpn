@@ -308,7 +308,12 @@ fn select_text_parts(format: &str, names: &[String]) -> Vec<String> {
             let preferred = ["word/document.xml", "word/footnotes.xml", "word/endnotes.xml", "word/comments.xml"];
             let mut out: Vec<String> = preferred.iter().filter(|p| sorted.iter().any(|n| n == **p)).map(|p| p.to_string()).collect();
             out.extend(sorted.iter().filter(|p| {
-                (p.starts_with("word/header") || p.starts_with("word/footer")) && p.ends_with(".xml")
+                let remainder = p.strip_prefix("word/header")
+                    .or_else(|| p.strip_prefix("word/footer"));
+                remainder
+                    .and_then(|value| value.strip_suffix(".xml"))
+                    .map(|digits| !digits.is_empty() && digits.chars().all(|c| c.is_ascii_digit()))
+                    .unwrap_or(false)
             }).cloned());
             out
         }
@@ -356,7 +361,8 @@ fn read_document(path: &Path, limits: Limits) -> EngineResult<DocumentOutput> {
         entries.insert(normalized, EntryInfo { index, size });
     }
 
-    let names: Vec<String> = entries.keys().cloned().collect();
+    let mut names: Vec<String> = entries.keys().cloned().collect();
+    names.sort();
     let name_set: HashSet<String> = names.iter().cloned().collect();
     let format = detect_format(&name_set, path.to_string_lossy().as_ref())
         .ok_or_else(|| EngineError::format("ZIP container is not a supported Office, OpenDocument or EPUB file."))?;
