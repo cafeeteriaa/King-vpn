@@ -158,6 +158,24 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+      - name: Record source and APK provenance
+        if: success()
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="build_app/build/app/outputs/flutter-apk/app-arm64-v8a-release.apk"
+          test -s "$APK"
+          APK_SHA256="$(sha256sum "$APK" | awk '{print $1}')"
+          cat > build_app/KING_BUILD_PROVENANCE.txt <<EOF
+          repository=$GITHUB_REPOSITORY
+          commit=$GITHUB_SHA
+          ref=$GITHUB_REF
+          event=$GITHUB_EVENT_NAME
+          workflow_run_id=$GITHUB_RUN_ID
+          workflow_run_number=$GITHUB_RUN_NUMBER
+          apk_sha256=$APK_SHA256
+          EOF
+
       - name: Package complete source and generated Flutter project
         if: success()
         run: |
@@ -168,12 +186,23 @@ jobs:
                'build_app/android/app/build/*' 'build_app/android/build/*' \
                'build_app/android/local.properties' 'build_app/.flutter-plugins*'
 
+      - name: Generate source ZIP checksum
+        if: success()
+        shell: bash
+        run: |
+          set -euo pipefail
+          ZIP="$RUNNER_TEMP/king-vpn-full-source-$GITHUB_RUN_NUMBER.zip"
+          test -s "$ZIP"
+          sha256sum "$ZIP" > "$ZIP.sha256"
+
       - name: Upload complete project ZIP
         if: success()
         uses: actions/upload-artifact@v4
         with:
           name: king-vpn-full-source-${{ github.run_number }}
-          path: ${{ runner.temp }}/king-vpn-full-source-${{ github.run_number }}.zip
+          path: |
+            ${{ runner.temp }}/king-vpn-full-source-${{ github.run_number }}.zip
+            ${{ runner.temp }}/king-vpn-full-source-${{ github.run_number }}.zip.sha256
           if-no-files-found: error
           retention-days: 14
 
