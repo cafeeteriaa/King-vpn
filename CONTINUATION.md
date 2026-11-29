@@ -2,10 +2,10 @@
 
 ## Source of truth
 - Repository: cafeeteriaa/King-vpn
-- Active branch: feat/king-ai-multistage-engineering-20261127
+- Active branch: feat/king-ai-polyglot-file-authoring-20261129
 - Parent branch: fix/personal-prep-cancellation-20261127
-- Revision: 68
-- Pull request: PR #72; parent PR #71; consolidated integration PR #66.
+- Revision: 72
+- Parent pull request: PR #72; revision 72 stacked Draft PR: pending; consolidated integration PR #66.
 - Default branch is untouched.
 
 ## Revision 61 changes
