@@ -11,6 +11,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
 import 'king_ai_media_format_registry.dart';
+import 'king_ai_pdf_reader.dart';
 import 'king_ai_text_document_reader.dart';
 
 /// Broad semantic routing categories. Unknown or unsupported formats remain
@@ -502,6 +503,28 @@ class KingAiFileVault {
       );
     }
     return KingAiTextDocumentReader.readFile(file.file, name: file.name);
+  }
+
+  /// Reads a PDF through the bounded, non-rendering local PDF adapter.
+  /// The managed source file remains unchanged; active content and embedded
+  /// attachments are never executed or opened.
+  Future<KingAiPdfDocument> readPdfFile(
+    KingAiManagedFile file, {
+    int maxBytes = KingAiPdfReader.defaultMaxBytes,
+    int maxCharacters = KingAiPdfReader.defaultMaxCharacters,
+    int maxDecodedStreamBytes =
+        KingAiPdfReader.defaultMaxDecodedStreamBytes,
+  }) async {
+    if (file.kind != KingAiFileKind.document ||
+        p.extension(file.name).toLowerCase() != '.pdf') {
+      throw StateError('The selected managed file is not a recognized PDF.');
+    }
+    return KingAiPdfReader.readFile(
+      file.file,
+      maxBytes: maxBytes,
+      maxCharacters: maxCharacters,
+      maxDecodedStreamBytes: maxDecodedStreamBytes,
+    );
   }
 
   static Future<KingAiArchiveReport> inspectArchivePath(
