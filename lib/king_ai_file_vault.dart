@@ -127,8 +127,15 @@ class KingAiFileVault {
     final signatureCategory = signature == null
         ? null
         : KingAiMediaFormatRegistry.categoryForSignature(signature);
+    final nameCategory = KingAiMediaFormatRegistry.categoryForName(name);
+    // Office and EPUB packages are ZIP containers. Their generic PK signature
+    // must not override the semantic document type selected by the extension.
+    final isOfficePackage =
+        signatureCategory == 'archive' &&
+        nameCategory == 'document' &&
+        KingAiOfficeDocumentReader.supportsName(name);
     final category =
-        signatureCategory ?? KingAiMediaFormatRegistry.categoryForName(name);
+        isOfficePackage ? 'document' : signatureCategory ?? nameCategory;
 
     switch (category) {
       case 'image':
