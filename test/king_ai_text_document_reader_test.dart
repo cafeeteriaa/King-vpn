@@ -23,6 +23,7 @@ void main() {
       expect(KingAiTextDocumentReader.supportsName('page.html'), isTrue);
       expect(KingAiTextDocumentReader.supportsName('captions.srt'), isTrue);
       expect(KingAiTextDocumentReader.supportsName('.gitignore'), isTrue);
+      expect(KingAiTextDocumentReader.supportsName('.env'), isTrue);
       expect(KingAiTextDocumentReader.supportsName('Dockerfile'), isTrue);
       expect(KingAiTextDocumentReader.supportsName('scan.pdf'), isFalse);
       expect(KingAiTextDocumentReader.supportsName('movie.mp4'), isFalse);
