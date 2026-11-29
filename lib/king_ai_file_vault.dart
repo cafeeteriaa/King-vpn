@@ -172,13 +172,33 @@ class KingAiFileVault {
 
   Future<List<KingAiManagedFile>> listFiles() async {
     final root=await _root,items=<KingAiManagedFile>[];
+    lastListingFailures.clear();
     await for(final entity in root.list(followLinks:false)) {
       if(entity is! File || p.basename(entity.path).startsWith('.')) continue;
+      final base=p.basename(entity.path);
+      final name=base.replaceFirst(RegExp(r'^\\d+-'),'');
       try {
-        final base=p.basename(entity.path);
-        final name=base.replaceFirst(RegExp(r'^\d+-'),'');
         items.add(await _describe(entity,name));
-      } catch (_) {}
+      } catch (error) {
+        // Keep a visible entry even if hashing/metadata inspection fails.
+        // Never silently hide an imported file because a reader failed.
+        lastListingFailures.add('$name: $error');
+        try {
+          final stat=await entity.stat();
+          items.add(KingAiManagedFile(
+            name:name,path:entity.path,sizeBytes:stat.size,
+            mimeType:'application/octet-stream',sha256:'unavailable',
+            kind:KingAiFileKind.binary,
+          ));
+        } catch (statError) {
+          lastListingFailures.add('$name metadata: $statError');
+          items.add(KingAiManagedFile(
+            name:name,path:entity.path,sizeBytes:0,
+            mimeType:'application/octet-stream',sha256:'unavailable',
+            kind:KingAiFileKind.binary,
+          ));
+        }
+      }
     }
     items.sort((a,b)=>b.path.compareTo(a.path));
     return items;
