@@ -330,21 +330,29 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         guard = ai[start:end]
         for path in (
             'lib/king_ai_owner_auth.dart',
-            'lib/king_local_ai.dart',
+            'lib/king_ai_console.dart',
             'lib/king_ai_background.dart',
             'lib/king_ai_ci_policy.dart',
             'lib/king_ai_research_policy.dart',
-            'lib/iran_ai_extras.dart',
-            'lib/main.dart',
+            'lib/king_ai_free_policy.dart',
+            'lib/king_ai_change_pipeline.dart',
             'lib/king_command_safety.dart',
+            'test/king_ai_change_pipeline_test.dart',
             'test/king_command_safety_test.dart',
+            'test/test_source_guards.py',
+        ):
+            self.assertIn(path, guard)
+        for editable_engine in (
+            'lib/king_local_ai.dart',
+            'lib/main.dart',
+            'lib/iran_ai_extras.dart',
             'lib/auto_scanners.dart',
             'lib/nat_ultra.dart',
             'lib/national_engine.dart',
             'lib/network_health.dart',
             'lib/nnie_core.dart',
         ):
-            self.assertIn(path, guard)
+            self.assertNotIn(editable_engine, guard)
         self.assertIn('return protectedPaths.contains(path)', guard)
         self.assertIn('_isProtectedGeneratedPath(path)', guard)
         context_start = ai.index('Future<Map<String, String>> readRepositoryContext(')
