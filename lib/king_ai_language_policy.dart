@@ -90,7 +90,16 @@ class KingAiLanguagePolicy {
 
   static bool requiresPrivilegedReview(String path) {
     final language = languageForPath(path);
-    return path.startsWith('android/') ||
+    return path == 'lib/king_local_ai.dart' ||
+        path == 'lib/main.dart' ||
+        path == 'lib/king_ai_background.dart' ||
+        path.startsWith('lib/auto_scanners') ||
+        path.startsWith('lib/nat_ultra') ||
+        path.startsWith('lib/national_engine') ||
+        path.startsWith('lib/network_health') ||
+        path.startsWith('lib/nnie_core') ||
+        path.startsWith('lib/iran_ai_extras') ||
+        path.startsWith('android/') ||
         path.startsWith('android_src/') ||
         path.startsWith('jni/') ||
         path.startsWith('native/') ||
