@@ -244,14 +244,7 @@ jobs:
           GIST_RESPONSE="$(curl --fail --silent --show-error \
             -H "Authorization: Bearer $KING_UPDATE_GIST_TOKEN" \
             -H "Accept: application/vnd.github+json" \
-            "https://api.github.com/gists/$GIST_ID"
-
-      - name: Remove protected signing material
-        if: always()
-        shell: bash
-        run: |
-          set +e
-          rm -f -- build_app/android/app/king-release.jks build_app/android/key.properties)"
+            "https://api.github.com/gists/$GIST_ID")"
           OLD_CONTENT="$(printf "%s" "$GIST_RESPONSE" | jq -r '.files["update.json"].content // "{}"')"
           HEAL="$(printf "%s" "$OLD_CONTENT" | jq -c 'try (.heal // {}) catch {}')"
           SHA="$(sha256sum release/king-vpn.apk | awk '{print $1}')"
@@ -273,3 +266,10 @@ jobs:
             -H "Content-Type: application/json" \
             --data "$PAYLOAD" \
             "https://api.github.com/gists/$GIST_ID"
+
+      - name: Remove protected signing material
+        if: always()
+        shell: bash
+        run: |
+          set +e
+          rm -f -- build_app/android/app/king-release.jks build_app/android/key.properties
