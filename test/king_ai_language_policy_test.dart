@@ -44,6 +44,25 @@ void main() {
       expect(KingAiLanguagePolicy.requiresPrivilegedReview('lib/network.dart'), isFalse);
     });
 
+    test('marks dependency and build manifests for privileged review', () {
+      for (final path in [
+        'package.json', 'package-lock.json', 'yarn.lock', 'pnpm-lock.yaml',
+        'requirements.txt', 'pyproject.toml', 'Makefile', 'Cargo.toml',
+        'Cargo.lock', 'go.mod', 'go.sum', 'go.work', 'go.work.sum',
+        'tsconfig.json',
+      ]) {
+        expect(KingAiLanguagePolicy.requiresPrivilegedReview(path), isTrue, reason: path);
+      }
+      expect(
+        KingAiLanguagePolicy.engineeringGuidance('package.json'),
+        contains('lifecycle scripts'),
+      );
+      expect(
+        KingAiLanguagePolicy.engineeringGuidance('requirements.txt'),
+        contains('isolated environment'),
+      );
+    });
+
     test('provides a concrete validator profile for each implementation language', () {
       expect(KingAiLanguagePolicy.engineeringGuidance('rust/src/lib.rs'), contains('cargo test'));
       expect(KingAiLanguagePolicy.engineeringGuidance('cpp/src/tunnel.cpp'), contains('NDK'));
