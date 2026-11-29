@@ -1,0 +1,37 @@
+/// Central fail-closed cost policy for every hosted KING AI inference route.
+///
+/// A provider name, API key, or successful model-list request does not prove
+/// that a particular model has a zero-cost entitlement. Only exact model IDs
+/// entered here after current official quota/pricing verification may run.
+/// An empty registry intentionally disables hosted inference rather than
+/// risking an unexpected charge. Official browser products remain available
+/// through their normal sign-in and account controls.
+class KingAiProviderCostPolicy {
+  KingAiProviderCostPolicy._();
+
+  /// Exact model IDs with verified, ongoing zero-cost access.
+  ///
+  /// Keep empty until a model's provider, endpoint, quota, billing behavior,
+  /// and current official terms have all been verified. Do not wildcard IDs.
+  static const Map<String, Set<String>> verifiedFreeModels = <String, Set<String>>{
+    'groq': <String>{},
+    'openrouter': <String>{},
+    'cloudflare_workers_ai': <String>{},
+  };
+
+  static bool isModelVerifiedFree(String providerId, String modelId) =>
+      verifiedFreeModels[providerId]?.contains(modelId) ?? false;
+
+  static bool isProviderEnabled(String providerId) =>
+      verifiedFreeModels[providerId]?.isNotEmpty ?? false;
+
+  static void requireVerifiedFreeModel(String providerId, String modelId) {
+    if (!isModelVerifiedFree(providerId, modelId)) {
+      throw StateError(
+        'درخواست متوقف شد: رایگان‌بودن دائمی و سهمیه بدون هزینه این مدل '
+        'به‌صورت رسمی تأیید نشده است. هیچ درخواست تولیدی ارسال نشد و '
+        'هیچ هزینه‌ای نباید ایجاد شود.',
+      );
+    }
+  }
+}
