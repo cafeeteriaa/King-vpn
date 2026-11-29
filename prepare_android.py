@@ -333,7 +333,10 @@ if os.path.exists(old_java_main):
 ka = os.path.join(APP, 'android/app/src/main/kotlin/com/kingvpn/king_vpn')
 os.makedirs(ka, exist_ok=True)
 shutil.copy('android_src/MainActivity.kt', os.path.join(ka, 'MainActivity.kt'))
-shutil.copy('android_src/KingDiag.kt', os.path.join(ka, 'KingDiag.kt'))
+king_diag_source = 'android_src/KingDiag.kt'
+if not os.path.isfile(king_diag_source):
+    raise SystemExit('Required Kotlin process-diagnostics source is missing.')
+shutil.copy(king_diag_source, os.path.join(ka, 'KingDiag.kt'))
 xml_dir = os.path.join(APP, 'android/app/src/main/res/xml')
 os.makedirs(xml_dir, exist_ok=True)
 shutil.copy('android_src/king_file_paths.xml', os.path.join(xml_dir, 'king_file_paths.xml'))
