@@ -11,11 +11,14 @@ class KingAiProviderCostPolicy {
 
   /// Exact model IDs with verified, ongoing zero-cost access.
   ///
-  /// Keep empty until a model's provider, endpoint, quota, billing behavior,
-  /// and current official terms have all been verified. Do not wildcard IDs.
+  /// OpenRouter's official free-model collection documents `openrouter/free`
+  /// as a router that selects only a free model; the no-credit free variant
+  /// has a 50-request/day baseline. Do not add any paid fallback or wildcard.
+  /// Other providers remain empty until their exact route and ongoing quota
+  /// are verified from current official terms.
   static const Map<String, Set<String>> verifiedFreeModels = <String, Set<String>>{
     'groq': <String>{},
-    'openrouter': <String>{},
+    'openrouter': <String>{'openrouter/free'},
     'cloudflare_workers_ai': <String>{},
   };
 
