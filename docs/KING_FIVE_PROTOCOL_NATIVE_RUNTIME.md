@@ -77,3 +77,16 @@ At Android source commit `ff15093bf3856fea0947923474870b86efb682f0`:
 - The Android backend protects both returned IPv4 and IPv6 UDP socket FDs with the owning VpnService. KING must preserve this step or it risks routing the encrypted outer transport back into its own TUN.
 - The Android integration repository is Apache-2.0; the `amneziawg-go/v3` core is MIT. Keep both sets of copyright/license notices and audit the pinned transitive modules before distribution.
 - TUN descriptor ownership must be explicit: after a successful handoff, only the Go tunnel handle owns/closes the native TUN wrapper; KING must not close or reuse that descriptor until `awgTurnOff(handle)` has completed. On native start failure, the bridge must report whether the FD was consumed so cleanup cannot double-close it.
+
+## WireGuard / AmneziaWG profile normalization contract
+
+The Dart scaffold now parses the standard profile structure rather than forwarding raw .conf text:
+
+- Requires exactly one [Interface], at least one [Peer], valid 32-byte base64 keys, peer endpoint, non-empty CIDR allow-list, and valid interface addresses.
+- Carries interface addresses, DNS and MTU separately for the existing Android VpnService TUN builder.
+- Converts private/public/preshared keys to hexadecimal and emits the Go userspace IPC fields for peers, endpoints, allowed IPs and persistent keepalive.
+- AmneziaWG extension fields (Jc/Jmin/Jmax/S1-S4/H1-H4) are preserved in the IPC payload; malformed ranges and inconsistent Jmin/Jmax pairs are rejected.
+- Shell hooks and unknown profile directives are rejected, never executed or silently ignored.
+- The resulting king_amneziawg_profile_v1 JSON envelope is a bridge contract, not yet a callable native API. JNI must validate the envelope again, apply interface metadata to the shared TUN, pass the IPC string to the pinned Go backend, protect both socket FDs, and implement exact handle-based stop.
+
+The Dart serializer is an implementation scaffold and still requires a compatibility test against the exact pinned AmneziaWG Go IPC parser before runtime integration. It is not evidence of a working WireGuard tunnel.
