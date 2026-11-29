@@ -352,6 +352,18 @@ class _KingAiConsolePageState extends State<KingAiConsolePage> {
     });
   }
 
+  Future<void> _runCodingBenchmark() async {
+    if (!await _requireOwnerSession('اجرای آزمون کیفیت کدنویسی')) return;
+    if (!_ai.isLoaded) {
+      if (mounted) setState(() => _output = 'ابتدا مدل کدنویسی محلی را بارگذاری کن.');
+      return;
+    }
+    await _run(
+      'اجرای آزمون محلی چندزبانه؛ بدون اینترنت و بدون تغییر مخزن',
+      () => _ai.runCodingBenchmark(),
+    );
+  }
+
   Future<void> _loadModel() async {
     await _run('دانلود/بارگذاری مدل محلی', () async {
       await _ai.loadModel(onProgress: (value) {
@@ -489,6 +501,19 @@ class _KingAiConsolePageState extends State<KingAiConsolePage> {
                   onPressed: _busy ? null : _loadModel,
                   child: const Text('دانلود و بارگذاری مدل محلی (حدود ۱٫۱ گیگابایت)'),
                 )),
+                const SizedBox(height: 8),
+                SizedBox(width: double.infinity, child: OutlinedButton.icon(
+                  onPressed: _busy || !_ownerUnlocked || !_ai.isLoaded
+                      ? null
+                      : _runCodingBenchmark,
+                  icon: const Icon(Icons.speed),
+                  label: const Text('آزمون پایهٔ پیروی از دستور کدنویسی'),
+                )),
+                const SizedBox(height: 4),
+                Text(
+                  'سه وظیفه Dart، Kotlin و Python را اجرا می‌کند. این آزمون آفلاین است و فایل مخزن را تغییر نمی‌دهد؛ فعلاً قالب خروجی و اجزای الزامی کد را می‌سنجد، نه اجرای کامپایلر.',
+                  style: theme.textTheme.bodySmall,
+                ),
               ]),
             )),
             const SizedBox(height: 10),

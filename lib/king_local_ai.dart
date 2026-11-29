@@ -16,6 +16,9 @@ import 'king_ai_change_pipeline.dart';
 import 'king_ai_free_policy.dart';
 import 'king_ai_language_policy.dart';
 import 'king_ai_file_delivery.dart';
+import 'king_ai_patch_review.dart';
+import 'king_ai_context_budget.dart';
+import 'king_ai_coding_benchmark.dart';
 
 /// On-device coding model and a guarded GitHub pull-request writer.
 ///
@@ -29,8 +32,10 @@ class KingLocalAi {
   static const String _repositoryName = 'King-vpn';
   // Owner feature work and autonomous maintenance target the active development
   // integration branch. The protected default/main branch is never a write base.
-  static const String _integrationBranch = 'fix/personal-prep-cancellation-20261127';
+  static const String _integrationBranch = 'feat/king-ai-free-multi-provider-hub-20261129';
 
+  // Legacy on-disk catalog ID; the actual model is 1.5B, not 15B. Renaming
+  // this ID can invalidate the existing install and trigger a full re-download.
   static const String modelId = 'qwen25-coder-15b-q4km-v1';
   static const String modelUrl =
       'https://huggingface.co/Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF/resolve/f86cb2c1fa58255f8052cc32aeede1b7482d4361/qwen2.5-coder-1.5b-instruct-q4_k_m.gguf';
@@ -649,29 +654,112 @@ was tested unless supplied evidence proves it. Keep the answer concise and usefu
     );
   }
 
+  /// Runs a small owner-only, offline multilingual instruction-adherence
+  /// benchmark. It never writes repository files or creates GitHub branches.
+  /// The report explicitly states that generated code was not compiled/run.
+  Future<Map<String, Object?>> runCodingBenchmark() async {
+    if (!KingAiOwnerAuth.instance.hasActiveSession) {
+      throw StateError('Owner authentication is required to run the coding benchmark.');
+    }
+    if (!isLoaded) {
+      throw StateError('Load the local coding model before running its benchmark.');
+    }
+
+    final totalWatch = Stopwatch()..start();
+    final results = <KingAiCodingBenchmarkCaseResult>[];
+    for (final benchmarkCase in KingAiCodingBenchmark.cases) {
+      final caseWatch = Stopwatch()..start();
+      try {
+        final output = await _generateWithSystemPrompt(
+          'BENCHMARK TASK (${benchmarkCase.language}):\n'
+          '${benchmarkCase.prompt}',
+          KingAiCodingBenchmark.systemPrompt,
+          maxTokens: 900,
+          allowExpandedCodingContext: true,
+        );
+        caseWatch.stop();
+        results.add(KingAiCodingBenchmark.evaluate(
+          benchmarkCase: benchmarkCase,
+          output: output,
+          elapsedMs: caseWatch.elapsedMilliseconds,
+        ));
+      } catch (error) {
+        caseWatch.stop();
+        final detail = error.toString();
+        results.add(KingAiCodingBenchmarkCaseResult(
+          id: benchmarkCase.id,
+          language: benchmarkCase.language,
+          passed: false,
+          elapsedMs: caseWatch.elapsedMilliseconds,
+          schemaValid: false,
+          missingFragments: benchmarkCase.requiredFragments,
+          error: detail.substring(0, detail.length.clamp(0, 180).toInt()),
+        ));
+      }
+    }
+    totalWatch.stop();
+    final report = KingAiCodingBenchmark.buildReport(
+      results: results,
+      totalElapsedMs: totalWatch.elapsedMilliseconds,
+      modelId: 'Qwen2.5-Coder-1.5B-Instruct-Q4_K_M',
+      contextTokens: _engine?.info?.contextTokens ?? 4096,
+    );
+    final root = await getApplicationSupportDirectory();
+    final reportFile = File('${root.path}/king_ai_coding_benchmark_latest.json');
+    await reportFile.writeAsString(jsonEncode(report), flush: true);
+    return <String, Object?>{
+      ...report,
+      'reportPath': reportFile.path,
+      'networkRequests': 0,
+      'repositoryWrites': 0,
+    };
+  }
   Future<String> _askCoding(String prompt, {int maxTokens = 768}) =>
-      _generateWithSystemPrompt(prompt, _systemPrompt, maxTokens: maxTokens);
+      _generateWithSystemPrompt(
+        prompt,
+        _systemPrompt,
+        maxTokens: maxTokens,
+        allowExpandedCodingContext: true,
+      );
 
   Future<String> _generateWithSystemPrompt(
     String prompt,
     String systemPrompt, {
     int maxTokens = 768,
+    bool allowExpandedCodingContext = false,
   }) async {
     if (maxTokens < 1 || maxTokens > 2048) {
       throw ArgumentError.value(maxTokens, 'maxTokens', 'Must be between 1 and 2048');
     }
-    final safePrompt = prompt.length > 18000
-        ? prompt.substring(0, 18000)
-        : prompt;
+    final safePrompt = allowExpandedCodingContext
+        ? KingAiContextBudget.boundCodingPrompt(prompt)
+        : KingAiContextBudget.boundConversationPrompt(prompt);
     return _runSerializedGeneration(() async {
       final engine = _engine;
       if (engine == null) {
         throw StateError('مدل هوش مصنوعی داخلی هنوز آماده نیست؛ ابتدا آن را از تنظیمات دانلود و بارگذاری کن.');
       }
+      final renderedPrompt =
+          '<|im_start|>system\n$systemPrompt<|im_end|>\n'
+          '<|im_start|>user\n$safePrompt<|im_end|>\n'
+          '<|im_start|>assistant\n';
+      final contextTokens = engine.info?.contextTokens ?? 4096;
+      final promptTokens = await engine.countTokens(renderedPrompt);
+      if (!KingAiContextBudget.fitsTokenBudget(
+        promptTokens: promptTokens,
+        outputTokens: maxTokens,
+        contextTokens: contextTokens,
+      )) {
+        throw StateError(
+          'درخواست در پنجرهٔ واقعی مدل جا نمی‌شود: '
+          '$promptTokens توکن ورودی + $maxTokens توکن خروجی، '
+          'در برابر ظرفیت $contextTokens. '
+          'هیچ بخشی از سورس بی‌صدا حذف یا کوتاه نشده است؛ '
+          'درخواست باید به مرحله‌های کوچک‌تر تقسیم شود.',
+        );
+      }
       final generation = engine.generate(
-        '<|im_start|>system\n$systemPrompt<|im_end|>\n'
-        '<|im_start|>user\n$safePrompt<|im_end|>\n'
-        '<|im_start|>assistant\n',
+        renderedPrompt,
         GenerationOptions(
           sampling: SamplingOptions(maxTokens: maxTokens),
           stop: const ['<|im_end|>'],
@@ -715,15 +803,35 @@ was tested unless supplied evidence proves it. Keep the answer concise and usefu
     var total = 0;
     for (final entry in sourceFiles.entries) {
       _validatePath(entry.key);
-      if (entry.value.length > 4000) {
-        throw ArgumentError('Source file too large for local context: ${entry.key}');
+      if (entry.value.isNotEmpty &&
+          !KingAiContextBudget.acceptsRepositoryFile(entry.value)) {
+        throw ArgumentError('Source file exceeds the safe mobile context budget: ${entry.key}');
+      }
+      if (!KingAiContextBudget.acceptsRepositoryTotal(total, entry.value.length)) {
+        throw ArgumentError('Combined source context exceeds the safe mobile context budget');
       }
       total += entry.value.length;
       safeFiles[entry.key] = entry.value;
     }
-    if (total > 7500) throw ArgumentError('Source context exceeds 7.5 KB');
     final memory = await _relevantResearchMemory(task);
-    final allResearch = [...memory, ...researchNotes];
+    // Keep research compact: the 1.5B model has a 4096-token context by
+    // default, and source code plus the requested completion take priority.
+    final allResearch = <Map<String, String>>[
+      ...memory.take(1).map((note) => <String, String>{
+        'title': note['title'] ?? '',
+        'url': note['url'] ?? '',
+        'excerpt': (note['excerpt'] ?? '').substring(
+          0, (note['excerpt'] ?? '').length.clamp(0, 320).toInt(),
+        ),
+      }),
+      ...researchNotes.take(1).map((note) => <String, String>{
+        'title': note['title'] ?? '',
+        'url': note['url'] ?? '',
+        'excerpt': (note['excerpt'] ?? '').substring(
+          0, (note['excerpt'] ?? '').length.clamp(0, 320).toInt(),
+        ),
+      }),
+    ];
     final raw = await _askCoding(
       'TASK:\n$task\n\nSOURCE FILES (JSON):\n'
       '${jsonEncode(safeFiles)}\n\n'
@@ -1833,7 +1941,7 @@ was tested unless supplied evidence proves it. Keep the answer concise and usefu
     }
     entries.sort((a, b) => relevance(b).compareTo(relevance(a)));
     final shortlist = entries.take(40).toList();
-    final existingFileBudget = 6 - newPaths.length;
+    final existingFileBudget = KingAiContextBudget.maxRepositoryFiles - newPaths.length;
     final selectedPaths = existingFileBudget <= 0
         ? <String>[]
         : (await _selectRelevantPaths(task, shortlist))
@@ -1843,12 +1951,21 @@ was tested unless supplied evidence proves it. Keep the answer concise and usefu
     final files = <String, String>{};
     var total = 0;
     for (final path in selectedPaths) {
-      if (files.length >= 6) break;
+      if (files.length + newPaths.length >= KingAiContextBudget.maxRepositoryFiles) break;
       final entry = byPath[path]!;
       final blob = await _github('GET', '/repos/$repo/git/blobs/${entry['sha']}');
       final bytes = base64.decode((blob['content'] as String).replaceAll('\n', ''));
       final content = utf8.decode(bytes, allowMalformed: false);
-      if (content.length > 4000 || total + content.length > 7500) continue;
+      if (!KingAiContextBudget.acceptsRepositoryFile(content)) {
+        throw StateError(
+          'Selected source file exceeds the safe mobile context budget: $path',
+        );
+      }
+      if (!KingAiContextBudget.acceptsRepositoryTotal(total, content.length)) {
+        throw StateError(
+          'Selected source files exceed the combined mobile context budget at: $path',
+        );
+      }
       files[path] = content;
       total += content.length;
     }
@@ -2014,6 +2131,10 @@ was tested unless supplied evidence proves it. Keep the answer concise and usefu
     }
     final bundle = KingAiPatchBundle();
     final stageSummaries = <String>[];
+    // Preserve the first source snapshot for each path before later stages
+    // overlay earlier generated outputs. This pins the final review to the
+    // exact repository base rather than reviewing a model output against itself.
+    final originalSources = <String, String>{};
 
     for (var index = 0; index < plan.stages.length; index++) {
       final stage = plan.stages[index];
@@ -2041,6 +2162,9 @@ was tested unless supplied evidence proves it. Keep the answer concise and usefu
           'failedStage': stage.id,
           'changes': bundle.changedFileCount,
         };
+      }
+      for (final entry in context.entries) {
+        originalSources.putIfAbsent(entry.key, () => entry.value);
       }
 
       // If a later stage touches a file already changed by an earlier stage,
@@ -2079,6 +2203,24 @@ was tested unless supplied evidence proves it. Keep the answer concise and usefu
       };
     }
 
+    // Three separate deterministic gates run before any Git branch or PR is
+    // written: source/path integrity, secret/TLS safety, and regression coverage.
+    // This is not a semantic proof; exact-head CI remains mandatory.
+    final patchReview = KingAiPatchReview.runThreePasses(
+      originalSources: originalSources,
+      proposedChanges: bundle.changes,
+    );
+    if (!patchReview.canSubmit) {
+      return {
+        'status': 'patch_review_blocked',
+        'summary': plan.summary,
+        'stagesCompleted': bundle.completedStages,
+        'changedFiles': bundle.changes.keys.toList()..sort(),
+        'review': patchReview.toJson(),
+        'mergePolicy': 'no PR created because a blocking review finding exists',
+      };
+    }
+
     final url = await _createRepairPullRequest(
       owner: owner,
       repository: repository,
@@ -2088,7 +2230,9 @@ was tested unless supplied evidence proves it. Keep the answer concise and usefu
       summary: '${plan.summary}\n\n'
           'Implementation stages completed: ${bundle.completedStages}.\n'
           '${stageSummaries.join('\n')}\n\n'
+          'AUTOMATED THREE-PASS PATCH REVIEW: ${jsonEncode(patchReview.toJson())}\n\n'
           'All stage outputs were combined into one atomic commit and one draft PR. '
+          'The deterministic review is a guardrail, not a substitute for semantic review or CI. '
           'Review the complete diff and require exact-head CI before merging. '
           'No automatic merge, APK publication, or release is performed.',
       changes: bundle.changes,
@@ -2099,6 +2243,7 @@ was tested unless supplied evidence proves it. Keep the answer concise and usefu
       'summary': plan.summary,
       'stagesCompleted': bundle.completedStages,
       'changedFiles': bundle.changes.keys.toList()..sort(),
+      'review': patchReview.toJson(),
       'mergePolicy': 'manual review and green exact-head CI required',
     };
   }
