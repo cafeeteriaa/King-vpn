@@ -217,6 +217,8 @@ class KingCapabilityRegistry {
     }
     if (item.state == KingCapabilityState.unavailable) {
       reasons.add('Capability is marked unavailable');
+    } else if (item.state.index < KingCapabilityState.runtimeReady.index) {
+      reasons.add('Capability has not reached runtime-ready maturity');
     }
 
     return KingCapabilityDecision(
@@ -256,10 +258,24 @@ class KingCapabilityRegistry {
     bool has(KingEvidenceKind kind) =>
         evidence.any((item) => item.kind == kind && item.isTraceable);
 
+    if (target.index >= KingCapabilityState.runtimeReady.index &&
+        !(has(KingEvidenceKind.sourceAudit) &&
+            has(KingEvidenceKind.integrationTest))) {
+      throw StateError(
+        'Runtime-ready requires source-audit and integration-test evidence',
+      );
+    }
     if (target.index >= KingCapabilityState.tested.index &&
         !(has(KingEvidenceKind.unitTest) ||
             has(KingEvidenceKind.integrationTest))) {
       throw StateError('Test evidence is required before marking tested');
+    }
+    if (target.index >= KingCapabilityState.runtimeReady.index &&
+        current.securityCritical &&
+        !has(KingEvidenceKind.securityReview)) {
+      throw StateError(
+        'Security-critical capability requires security-review evidence',
+      );
     }
     if (target == KingCapabilityState.deviceVerified &&
         !(has(KingEvidenceKind.realDevice) &&
