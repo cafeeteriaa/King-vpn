@@ -137,3 +137,10 @@
 - Existing Qwen2.5-Coder 1.5B GGUF model and local inference engine are retained. This revision does not switch models or claim device performance.
 - Three source review passes completed at source level. Flutter tests, Python guards, Dart analysis, ARM64 build and real-device validation are pending exact-head CI/device execution.
 - No paid AI API provider was added. Third-party free-tier quotas and GitHub Actions billing remain governed by their providers; no claim is made that external platform usage is unlimited or always free.
+
+
+## Revision 70 — Smart Pilot Dart type correction
+- CI showed that `PilotNetworkProbe.refresh()` was inferred as dynamic at the `_pilotDetectNetworkMode` boundary, causing Dart's exhaustive switch checks on `evidence.mode` to fail.
+- The result is now explicitly typed as `NetworkEvidence`; existing timeout fallback, classification, and pinned user-mode behavior are unchanged.
+- Added a source guard for the explicit type.
+- Previous run: 193 tests passed, 4 failed due to the compile issue. The final revision's new CI run is queued; no success is claimed until it completes.
