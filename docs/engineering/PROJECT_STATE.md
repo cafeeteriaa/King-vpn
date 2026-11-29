@@ -214,3 +214,12 @@ Implementation commit: pending below.
 - Android CI now cancels an older run for the same branch when a newer commit is pushed.
 - This prevents stale APK builds from occupying the single branch concurrency slot while newer code waits; the newest branch head remains the build target.
 - Separate branches retain separate concurrency groups.
+
+## Source-guard correction for extracted cancellation helper — 2026-11-29
+
+Implementation commit: pending below.
+
+- Run `46243665711` for `ee55e93c4df085568acf12cd01888b8860862091` failed in Python source guard only (295 passed, 1 failed).
+- The implementation had moved independent tag cancellation into `_cancelScheduledAiWork()`, but the test still searched for the old inline catch/comment inside `setVpnCriticalActivity`.
+- Updated the test to assert that the gate calls the helper and that the helper independently attempts all tags and records per-tag failures.
+- No Dart analysis or APK build ran in that failed job.

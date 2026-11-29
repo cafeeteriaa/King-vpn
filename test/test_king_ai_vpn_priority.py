@@ -62,8 +62,10 @@ class KingAiVpnPriorityTests(unittest.TestCase):
         source = (ROOT / 'lib' / 'king_ai_background.dart').read_text(encoding='utf-8')
         method = source[source.index('static Future<void> setVpnCriticalActivity'):source.index('static Future<bool> isVpnCriticalActivity')]
         self.assertIn('for (final tag in const <String>[_researchTag, _auditTag, _tag])', method)
-        self.assertIn('await Workmanager().cancelByTag(tag);', method)
-        self.assertIn('} catch (_) {\n          // The worker still has its fail-closed persisted-state check.', method)
+        self.assertIn('await _cancelScheduledAiWork();', method)
+        cancel = source[source.index('static Future<bool> _cancelScheduledAiWork'):source.index('static Future<void> _resumeScheduledAiWork')]
+        self.assertIn('await Workmanager().cancelByTag(tag);', cancel)
+        self.assertIn('} catch (_) {\n        allCancelled = false;', cancel)
 
     def test_vpn_activation_cancels_work_and_disconnect_resumes_only_opted_in_jobs(self):
         source = (ROOT / 'lib' / 'king_ai_background.dart').read_text(encoding='utf-8')
