@@ -657,12 +657,14 @@ Future<NetworkEvidence> refreshPilotNetworkEvidence({bool force = false}) async 
   ]);
   final route = samples[0] as NetworkEvidence;
   final ipv6 = samples[1] as PilotIpv6Evidence;
-  return route.withIpv6Evidence(
+  final merged = route.withIpv6Evidence(
     domesticIpv6Successes: ipv6.domesticIpv6Successes,
     globalIpv6Successes: ipv6.globalIpv6Successes,
     domesticIpv6LatencyMs: ipv6.domesticIpv6LatencyMs,
     globalIpv6LatencyMs: ipv6.globalIpv6LatencyMs,
   );
+  KingUniversalEngine.ingestPilotNetworkEvidence(merged);
+  return merged;
 }
 
 String natNetworkClassLabel(NatNetworkClass value) => switch (value) {
