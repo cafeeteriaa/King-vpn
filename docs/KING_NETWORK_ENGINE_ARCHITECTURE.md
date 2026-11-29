@@ -22,7 +22,7 @@ File: `lib/king_evidence_fusion_engine.dart`
 
 KEF is the new shared decision capability. It:
 - filters malformed, future-dated and stale samples;
-- requires a quorum of independent TLS/transport observations before declaring
+- requires distinct stable endpoint identities and a quorum of independent TLS/transport observations before declaring
   a route reachable or unavailable;
 - preserves domestic and global summaries separately;
 - chooses a route classification without blending their performance scores;
