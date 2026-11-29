@@ -361,6 +361,7 @@ class KingUniversalEngine {
         'capabilityRegistry': KingCapabilityRegistry.snapshot(),
         'capabilityRuntime': capabilityRuntimeSnapshot(),
         'protocolAdapters': KingProtocolAdapterCatalog.snapshot(),
+        'sixProtocolScaffold': KingSixProtocolCatalog.snapshot(),
         'capabilityRunScopes': Map<String, int>.unmodifiable(_capabilityGenerations),
         'activeCapabilityFlights': Map<String, int>.unmodifiable(_capabilityFlightTokens),
         'activeCapabilityFlightScopes': Map<String, String>.unmodifiable(_capabilityFlightScopes),

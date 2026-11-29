@@ -218,3 +218,12 @@ production verification is made.
 ## Capability runtime execution contract
 
 The catalog is descriptive, not proof of implementation. Runtime handlers must be explicitly registered against an existing capability ID and execute through `KingUniversalEngine.executeCapability`, which passes a typed input payload and generation token through the engine's shared single-flight scheduler and generation scopes. Unknown IDs and `research_only` entries fail closed; an `adapter_required` entry remains unavailable until its real adapter registers. Runtime snapshots distinguish catalog readiness, registered handlers and active flights. A handler must check its supplied generation before committing asynchronous results. This contract does not automatically make every catalog entry operational.
+
+
+## Six-protocol scaffold (2026-11-29)
+
+The selected protocol set is Xray, Hysteria 2, sing-box, Shadowsocks, WireGuard and AmneziaWG. The new lib/king_six_protocol_scaffold.dart defines the six-entry catalog, protocol-specific configuration-shape validation, an injected native-driver contract, a fail-closed runtime adapter shell, and credential-safe diagnostics.
+
+Readiness is explicit: Xray remains the existing integrated Android core. Hysteria 2, sing-box, Shadowsocks, WireGuard and AmneziaWG are scaffold-only; this change does not claim their native runtimes are integrated. A missing native driver returns unavailable. Even after native start, explicit real-tunnel-traffic verification is required; failed verification triggers stop and cannot promote the adapter. The scaffold creates no independent TUN, scheduler, retry loop, background worker or connection lifecycle. Native implementations must be injected under KingUniversalEngine.
+
+This is the structural foundation only. Dependency pinning, license review, Android ABI packaging, native start/stop integration, shared-TUN compatibility, source quality verification, and physical-device traffic/leak tests remain follow-up gates.

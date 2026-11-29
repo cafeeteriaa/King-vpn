@@ -1,0 +1,86 @@
+import 'dart:convert';
+import 'package:flutter_test/flutter_test.dart';
+import '../lib/king_six_protocol_scaffold.dart';
+
+class _FakeDriver implements KingProtocolNativeDriver {
+  _FakeDriver({this.startResult = true, this.trafficResult = true});
+  final bool startResult, trafficResult;
+  int starts = 0, verifications = 0, stops = 0;
+  @override Future<bool> start(String configuration) async { starts++; return startResult; }
+  @override Future<bool> verifyTunnelTraffic() async { verifications++; return trafficResult; }
+  @override Future<void> stop() async { stops++; }
+}
+
+void main() {
+  test('catalog contains exactly the six selected protocol families', () {
+    expect(KingSixProtocolCatalog.all, hasLength(6));
+    expect(KingSixProtocolCatalog.all.map((e) => e.id).toSet(),
+      {'xray', 'hysteria2', 'singbox', 'shadowsocks', 'wireguard', 'amneziawg'});
+    expect(KingSixProtocolCatalog.find('openvpn'), isNull);
+    expect(KingSixProtocolCatalog.find('xray')?.readiness, KingSixProtocolReadiness.integrated);
+    expect(KingSixProtocolCatalog.snapshot()['protocolCount'], 6);
+  });
+  test('Hysteria 2 and Shadowsocks accept only their own share URI schemes', () {
+    expect(KingSixProtocolConfigValidator.validate(KingSixProtocol.hysteria2, 'hy2://secret@example.org:443'), isTrue);
+    expect(KingSixProtocolConfigValidator.validate(KingSixProtocol.hysteria2, 'ss://secret@example.org:443'), isFalse);
+    expect(KingSixProtocolConfigValidator.validate(KingSixProtocol.shadowsocks, 'ss://secret@example.org:8388'), isTrue);
+    expect(KingSixProtocolConfigValidator.validate(KingSixProtocol.shadowsocks, 'hy2://secret@example.org:443'), isFalse);
+  });
+  test('sing-box JSON requires a usable outbound endpoint', () {
+    expect(KingSixProtocolConfigValidator.validate(KingSixProtocol.singBox, '{"outbounds":[{"type":"hysteria2"}]}'), isFalse);
+    expect(KingSixProtocolConfigValidator.validate(KingSixProtocol.singBox,
+      '{"outbounds":[{"type":"hysteria2","server":"vpn.example.org","server_port":443}]}'), isTrue);
+  });
+  test('WireGuard and AmneziaWG validate distinct profile shapes', () {
+    final privateKey = base64Encode(List<int>.filled(32, 7));
+    final publicKey = base64Encode(List<int>.filled(32, 9));
+    final wg = '[Interface]\nPrivateKey = $privateKey\n[Peer]\nPublicKey = $publicKey\nAllowedIPs = 0.0.0.0/0\nEndpoint = vpn.example.org:51820\n';
+    final awg = '[Interface]\nPrivateKey = $privateKey\nJc = 4\nS1 = 20\n[Peer]\nPublicKey = $publicKey\nAllowedIPs = 0.0.0.0/0\nEndpoint = vpn.example.org:51820\n';
+    expect(KingSixProtocolConfigValidator.validate(KingSixProtocol.wireGuard, wg), isTrue);
+    expect(KingSixProtocolConfigValidator.validate(KingSixProtocol.amneziaWg, wg), isFalse);
+    expect(KingSixProtocolConfigValidator.validate(KingSixProtocol.amneziaWg, awg), isTrue);
+  });
+  test('missing native driver fails closed', () async {
+    final adapter = KingSixProtocolRuntimeAdapter(protocol: KingSixProtocol.hysteria2,
+      configuration: 'hy2://secret@example.org:443');
+    final result = await adapter.connect();
+    expect(result.started, isFalse);
+    expect(result.trafficVerified, isFalse);
+    expect(result.state, KingProtocolRuntimeState.unavailable);
+  });
+  test('adapter requires actual tunnel traffic evidence after native start', () async {
+    final driver = _FakeDriver(trafficResult: false);
+    final adapter = KingSixProtocolRuntimeAdapter(protocol: KingSixProtocol.shadowsocks,
+      configuration: 'ss://secret@example.org:8388', driver: driver);
+    final result = await adapter.connect();
+    expect(result.started, isTrue);
+    expect(result.trafficVerified, isFalse);
+    expect(result.state, KingProtocolRuntimeState.failed);
+    expect(driver.starts, 1);
+    expect(driver.verifications, 1);
+    expect(driver.stops, 1);
+  });
+  test('verified start and disconnect delegate to injected native driver', () async {
+    final driver = _FakeDriver();
+    final adapter = KingSixProtocolRuntimeAdapter(protocol: KingSixProtocol.hysteria2,
+      configuration: 'hy2://secret@example.org:443', driver: driver);
+    final result = await adapter.connect();
+    expect(result.trafficVerified, isTrue);
+    expect(adapter.state, KingProtocolRuntimeState.verified);
+    await adapter.disconnect();
+    expect(adapter.state, KingProtocolRuntimeState.stopped);
+    expect(driver.stops, 1);
+  });
+  test('diagnostics never expose credentials or private keys', () {
+    final adapter = KingSixProtocolRuntimeAdapter(protocol: KingSixProtocol.hysteria2,
+      configuration: 'hy2://very-secret-token@example.org:443');
+    final diagnostic = adapter.diagnosticSnapshot().toString();
+    expect(diagnostic, isNot(contains('very-secret-token')));
+    expect(diagnostic, contains('nativeDriverAttached'));
+  });
+  test('adapter diagnostic assigns lifecycle ownership to the universal engine', () {
+    final adapter = KingSixProtocolRuntimeAdapter(protocol: KingSixProtocol.xray,
+      configuration: 'vless://uuid@example.org:443');
+    expect(adapter.diagnosticSnapshot()['lifecycleOwner'], 'king_universal');
+  });
+}
