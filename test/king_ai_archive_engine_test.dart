@@ -258,6 +258,35 @@ void main() {
       expect(await source.exists(), isTrue);
     });
 
+    test('rejects duplicate paths after separator and dot normalization', () async {
+      final source = await _writeZip(
+        temp,
+        'normalized-duplicate.zip',
+        [
+          MapEntry('folder//same.txt', 'first'.codeUnits),
+          MapEntry('folder/./same.txt', 'second'.codeUnits),
+        ],
+      );
+
+      await expectLater(
+        KingAiFileVault.extractArchivePath(
+          source.path,
+          temp,
+          outputName: 'normalized-duplicate-out',
+        ),
+        throwsFormatException,
+      );
+      expect(
+        await Directory('\${temp.path}/normalized-duplicate-out').exists(),
+        isFalse,
+      );
+      expect(
+        await Directory('\${temp.path}/normalized-duplicate-out.staging').exists(),
+        isFalse,
+      );
+      expect(await source.exists(), isTrue);
+    });
+
     test('archive limits reject invalid configuration', () {
       expect(
         () => const KingAiArchiveLimits(maxEntryCount: 0).validate(),
