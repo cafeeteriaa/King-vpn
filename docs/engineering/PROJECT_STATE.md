@@ -235,3 +235,18 @@ Implementation commit: pending below.
 - Added Dart unit tests for dynamic resource decisions, including RAM values above 128 GiB. Tests have not yet been run.
 - iOS/Windows/macOS/Linux adapters, alternative model manifests and device-lab measurements remain pending.
 - No production APK, real-device validation, PR merge or release is claimed.
+
+## KING AI hosted-inference cost guard — 2026-11-29
+
+- Follow-up branch: `feat/king-ai-zero-cost-provider-guard-20261129`, based on adaptive-device runtime head `427ca8ce4135825a3a94117906abdfbb6f2e3f0c`.
+- Restored the strict zero-cost policy in the repository-side coordinator: provider allowlist, explicit free-tier marker, exact model ID, and declared price exactly zero are all required.
+- Added a central Android/Dart fail-closed model registry. It is intentionally empty until an exact provider/model route has current official evidence for ongoing zero-cost access.
+- Hosted text, image, video and music generation now check the central policy before sending generation requests. DeepSeek/Gemini file upload checks the policy before transmitting file bytes.
+- Provider UI disables hosted generation and cloud-file actions when no verified-free model exists. Model-list authentication probes remain distinct from inference and do not certify a model as free.
+- No provider key, free account label, trial credit, paid entitlement or model-list response authorizes paid inference. No purchase, top-up, subscription or paid fallback is permitted.
+- Added Dart tests for exact-model denial and pre-upload/pre-inference blocking; restored Python coordinator tests for strict free-only provider and model authorization.
+- Review pass 1 — functional: checked all hosted generation and file-upload entry points for policy calls before network transmission; local inference path is unchanged.
+- Review pass 2 — security/cost: empty-by-default exact model registry; unknown/paid/ambiguous routes fail closed; keys remain in secure storage; no file bytes are sent by blocked routes.
+- Review pass 3 — integration/regression: Python policy/catalog/tests and engineering documentation aligned; VPN/native service, model manifest and local inference are untouched.
+- VALIDATION: source committed; exact-head CI is pending. No new test, analyzer, APK or device result is claimed for this branch yet.
+- LIMITATION: no hosted provider is currently certified in the exact-model free registry, so hosted generation and cloud file analysis remain disabled until a provider/model is independently verified. Official web links remain available.
