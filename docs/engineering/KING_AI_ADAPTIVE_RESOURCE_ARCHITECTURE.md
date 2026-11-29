@@ -37,7 +37,7 @@ Future adapters:
 - Pause local inference during OS low-memory state, insufficient available
   memory or severe thermal pressure.
 - Compute storage reserve from actual volume capacity: max(768 MiB,
-  approximately 1/12 of total storage). Model installation is admitted only
+  approximately 1/64 of total storage). Model installation is admitted only
   when the complete model size fits after that reserve.
 - Never delete user files to make room. Only future explicit cache/model
   lifecycle policies may remove KING AI-owned, reproducible files.
