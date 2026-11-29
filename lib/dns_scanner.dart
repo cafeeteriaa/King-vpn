@@ -306,6 +306,8 @@ bool _dnsxAutoBusy = false;
 /// اسکن دستی در حال اجراست؛ تا تمام نشده، اسکن خودکار شروع نمی‌شود
 bool dnsxManualBusy = false;
 
+
+extension DnsxExt on _HomePageState {
 /// اسکن خودکار در حالت شبکهٔ فعلی و فقط وقتی VPN/Proxy قطع است. هر ۲۴ ساعت
 /// (یا ۶ ساعت اگر DNS سالمی نبود) یک batch چرخشی از کل pool بررسی می‌شود؛ cursor
 /// فقط پس از ذخیرهٔ نتیجه جلو می‌رود تا IPهای بعدی در اجراهای بعدی نوبت بگیرند.
@@ -401,7 +403,7 @@ Future<void> dnsxAutoPick({bool Function()? stop}) async {
   }
 }
 
-extension DnsxExt on _HomePageState {
+
   void dnsxSheet(BuildContext ctx0) {
     var running = false;
     var stopFlag = false;
