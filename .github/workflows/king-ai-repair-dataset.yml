@@ -74,7 +74,7 @@ jobs:
                   ) from error
               return result.stdout.strip()
 
-          def run_gh(arguments: list[str], token: str) -> subprocess.CompletedProcess:
+          def run_gh(workspace: Path, arguments: list[str], token: str) -> subprocess.CompletedProcess:
               environment = os.environ.copy()
               environment["GH_TOKEN"] = token
               try:
@@ -85,6 +85,7 @@ jobs:
                       text=True,
                       encoding="utf-8",
                       env=environment,
+                      cwd=workspace,
                   )
               except subprocess.CalledProcessError as error:
                   raise RuntimeError(
@@ -102,6 +103,8 @@ jobs:
 
               dataset = (workspace / DATASET_RELATIVE).resolve(strict=False)
               data_root = (workspace / "data").resolve(strict=True)
+              if data_root.parent != workspace:
+                  raise RuntimeError("Repository data directory must not resolve outside the checkout.")
               if dataset.parent != data_root or not dataset.is_file():
                   raise RuntimeError("Verified dataset must remain a regular file directly under repository data/.")
               if dataset.stat().st_size == 0:
@@ -131,7 +134,7 @@ jobs:
               run_git(workspace, "push", "origin", f"HEAD:refs/heads/{branch_name}")
 
               try:
-                  pull = run_gh(GH_PR_CREATE.split()[1:] + [
+                  pull = run_gh(workspace, GH_PR_CREATE.split()[1:] + [
                       "--base", "main",
                       "--head", branch_name,
                       "--title", "King AI: add verified repair training data",
@@ -140,7 +143,7 @@ jobs:
                   print(pull.stdout.strip() or "Created data-only review PR.")
               except RuntimeError as create_error:
                   try:
-                      existing = run_gh([
+                      existing = run_gh(workspace, [
                           "pr", "list",
                           "--state", "open",
                           "--head", branch_name,
