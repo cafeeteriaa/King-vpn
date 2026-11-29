@@ -129,6 +129,7 @@ class KingEvidenceFusionEngine {
     final samples = input.where((sample) =>
       sample.countersValid &&
       sample.sourceId.trim().isNotEmpty &&
+      sample.sourceId.trim().length <= 256 &&
       !sample.sampledAt.isAfter(at) &&
       at.difference(sample.sampledAt) <= maxEvidenceAge
     ).toList(growable: false);
@@ -173,7 +174,7 @@ class KingEvidenceFusionEngine {
       confidence: confidence.clamp(0.0, 1.0).toDouble(),
       canClaimTunnelHealth: preferred != null && samples.where((sample) =>
         sample.tunnelTrafficVerified && sample.route == preferred).map((sample) =>
-          sample.sourceId).toSet().length >= minimumIndependentSamples,
+          sample.sourceId.trim()).toSet().length >= minimumIndependentSamples,
     );
   }
 
@@ -183,9 +184,11 @@ class KingEvidenceFusionEngine {
   ) {
     final bySource = <String, KingRouteEvidenceSample>{};
     for (final sample in all.where((sample) => sample.route == route)) {
-      final existing = bySource[sample.sourceId];
+      final sourceId = sample.sourceId.trim();
+      if (sourceId.isEmpty || sourceId.length > 256) continue;
+      final existing = bySource[sourceId];
       if (existing == null || sample.sampledAt.isAfter(existing.sampledAt)) {
-        bySource[sample.sourceId] = sample;
+        bySource[sourceId] = sample;
       }
     }
     final routeSamples = bySource.values.toList(growable: false);
