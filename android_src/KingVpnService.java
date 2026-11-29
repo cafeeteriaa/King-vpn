@@ -140,7 +140,9 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
     private final Object lock = new Object();
     private final List<Srv> servers = new ArrayList<>();
     /** Accessed only while holding lock; persisted with the active server snapshot. */
-    private final List<String> bypassApplications = new ArrayList<>();
+    private volatile List<String> bypassApplications = Collections.emptyList();
+    private volatile RoutingProfile routingProfile =
+            new RoutingProfile(false, Collections.<String>emptyList());
     private ParcelFileDescriptor tun = null;
     // جدید: ONE scheduler for the whole service (was a new executor per tick, never closed)
     private volatile ScheduledExecutorService scheduler = null;
@@ -205,6 +207,10 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
     private volatile ExecutorService worker = null;
     /** Serializes worker submission with onDestroy() detaching and shutting it down. */
     private final Object workerLock = new Object();
+    /** Serializes watchdog creation/cancellation with service destruction. */
+    private final Object schedulerLock = new Object();
+    private volatile boolean serviceDestroyed = false;
+    private final AtomicInteger forcedStopGeneration = new AtomicInteger(Integer.MIN_VALUE);
     /** Serializes the tiny stop-vs-connected state transition, never network/native work. */
     private final Object lifecycleLock = new Object();
 
@@ -258,14 +264,34 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
         }
     }
 
+    /** One immutable routing snapshot; readers never take the lifecycle/server lock. */
+    private static final class RoutingProfile {
+        final boolean national;
+        final List<String> bypassApps;
+
+        RoutingProfile(boolean national, List<String> bypassApps) {
+            this.national = national;
+            List<String> copy = bypassApps == null
+                    ? Collections.<String>emptyList()
+                    : new ArrayList<>(bypassApps);
+            this.bypassApps = Collections.unmodifiableList(copy);
+        }
+    }
+
     private enum ProbeResult { OK, SOFT_FAIL, HARD_FAIL }
 
     @Override
     public void onCreate() {
         super.onCreate();
         worker = Executors.newSingleThreadExecutor();
-        instance = this; // جدید
-        wireCoreOnce(); // جدید: was setUpListener() on every start
+        serviceDestroyed = false;
+        instance = this;
+        try {
+            wireCoreOnce();
+        } catch (Throwable error) {
+            lastError = "V2Ray listener setup failed: " + error.getMessage();
+            Log.e(TAG, lastError, error);
+        }
     }
 
     @Override
@@ -405,13 +431,15 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
             submit(this::stopEverything);
             return START_NOT_STICKY;
         }
-        synchronized (lock) {
-            // Persisted snapshots read these fields under the same lock; publish
-            // this request's routing policy atomically with its network mode.
-            nationalMode = intent.getBooleanExtra(EXTRA_NATIONAL, false);
-            bypassApplications.clear();
-            bypassApplications.addAll(requestedBypassApplications);
-        }
+        // Publish one immutable profile atomically. The service worker may be
+        // inside a bounded/native startup while this command arrives; the Android
+        // main thread must never wait for that worker's long critical section.
+        final RoutingProfile requestedProfile = new RoutingProfile(
+                intent.getBooleanExtra(EXTRA_NATIONAL, false),
+                requestedBypassApplications);
+        routingProfile = requestedProfile;
+        nationalMode = requestedProfile.national;
+        bypassApplications = requestedProfile.bypassApps;
 
         // A concurrent Stop/revocation may have arrived while commit() was running.
         // Only the exact generation that installed the latch may activate this Start.
@@ -474,147 +502,127 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
         t.start();
     }
 
-    /** Worker side of ACTION_START: builds the list and connects. */
+    /** Worker side of ACTION_START: publish state briefly, then perform native work unlocked. */
     private void startFlow(Srv first, List<Srv> backups, int attempt, long requestGeneration) {
+        if (!isRequestCurrent(attempt, requestGeneration)) return;
+
+        if (VpnService.prepare(this) != null) {
+            if (!requestStopIfCurrent(attempt, requestGeneration)) return;
+            lastError = "VPN permission not granted";
+            Log.e(TAG, lastError);
+            invalidateRecoveryAfterStartFailure(lastError);
+            emit("FAILED", lastError, attempt);
+            stopEverything();
+            return;
+        }
+
         synchronized (lock) {
-            if (stopping || attempt != activeAttemptId
-                    || requestGeneration != activeRequestGeneration) return; // a stop request arrived first
-            // جدید: without the user's VPN consent, establish() fails for every server one by one.
-            // Check once here and report a single clear error instead.
-            if (VpnService.prepare(this) != null) {
-                if (!requestStopIfCurrent(attempt, requestGeneration)) return;
-                lastError = "VPN permission not granted";
-                Log.e(TAG, lastError);
-                invalidateRecoveryAfterStartFailure(lastError);
-                emit("FAILED", lastError, attempt);
-                stopEverything();
-                return;
-            }
+            if (!isRequestCurrent(attempt, requestGeneration)) return;
             stopWatchdog();
             listExhaustedStreak = 0;
             healthyStreak = 0;
             servers.clear();
             servers.add(first);
-            for (Srv b : backups) {
-                if (servers.size() > MAX_BACKUPS) break;
-                if (!b.config.equals(first.config)) servers.add(b);
+            for (Srv backup : backups) {
+                if (servers.size() >= MAX_BACKUPS + 1) break;
+                if (!backup.config.equals(first.config)) servers.add(backup);
             }
-            currentIdx = 0; // جدید: new list starts at 0; a stale index from the last session was saved before
-            fails = 0;      // جدید
-            if (!saveStateDurably()) {
-                if (!requestStopIfCurrent(attempt, requestGeneration)) return;
-                invalidateRecoveryAfterStartFailure("Unable to durably save the new VPN server list");
-                emit("FAILED", lastError, attempt);
-                stopEverything();
-                return;
-            }
-            // Only the newly committed server list may be restored after process death.
-            // Serialize latch release with Stop/revoke so an old start cannot overwrite
-            // a newer stop request after its durable config write completes.
-            boolean recoveryEnabled = false;
-            synchronized (lifecycleLock) {
-                if (!stopping && !userStopped && attempt == activeAttemptId
-                        && requestGeneration == activeRequestGeneration) {
-                    recoveryEnabled = persistUserStopMarker(false);
-                }
-            }
-            if (!recoveryEnabled) {
-                if (!requestStopIfCurrent(attempt, requestGeneration)) return;
-                invalidateRecoveryAfterStartFailure("Unable to enable recovery for the current committed VPN server list");
-                emit("FAILED", lastError, attempt);
-                stopEverything();
-                return;
-            }
-            if (connectFrom(0, attempt, requestGeneration)) {
-                synchronized (lifecycleLock) {
-                    // Stop or a newer start can arrive after native startup but before
-                    // publication. Never publish a stale CONNECTED event.
-                    if (stopping || userStopped || attempt != activeAttemptId
-                            || requestGeneration != activeRequestGeneration) return;
-                    if (!saveStateDurably()) {
-                        Log.e(TAG, "could not durably persist selected server after connection");
-                    }
-                    startWatchdog(CHECK_EVERY_SEC);
-                    emit("CONNECTED", "", attempt); // جدید
-                }
-            } else {
-                // A newer request owns the service now. The old worker must not fail
-                // or stop that newer request merely because it was superseded.
-                if (!requestStopIfCurrent(attempt, requestGeneration)) return;
-                lastError = "no server could be started";
-                Log.e(TAG, lastError);
-                emit("FAILED", lastError, attempt);
-                if (!persistStopStateIfCurrent("all servers failed")) {
-                    Log.e(TAG, "could not persist stop intent after all servers failed");
-                }
-                stopEverything();
+            currentIdx = 0;
+            fails = 0;
+        }
+
+        if (!saveStateDurably()) {
+            if (!requestStopIfCurrent(attempt, requestGeneration)) return;
+            lastError = "Unable to durably save the new VPN server list";
+            invalidateRecoveryAfterStartFailure(lastError);
+            emit("FAILED", lastError, attempt);
+            stopEverything();
+            return;
+        }
+
+        boolean recoveryEnabled = false;
+        synchronized (lifecycleLock) {
+            if (isRequestCurrentLocked(attempt, requestGeneration)) {
+                recoveryEnabled = persistUserStopMarker(false);
             }
         }
-    }
+        if (!recoveryEnabled) {
+            if (!requestStopIfCurrent(attempt, requestGeneration)) return;
+            lastError = "Unable to enable recovery for the current committed VPN server list";
+            invalidateRecoveryAfterStartFailure(lastError);
+            emit("FAILED", lastError, attempt);
+            stopEverything();
+            return;
+        }
 
-    private void resumeSaved(int recoveryAttempt, long requestGeneration) {
-        synchronized (lock) {
-            // Sticky recovery is lower priority than any explicit Start/Stop received
-            // after Android queued this restore operation.
-            if (stopping || activeAttemptId != recoveryAttempt
-                    || activeRequestGeneration != requestGeneration) return;
-            if (!loadState()) {
+        // Never hold the server lock while a bring-up thread waits for coreLock/native work.
+        // recoverWedgedCore() must be able to persist state and terminate a wedged process.
+        if (connectFrom(0, attempt, requestGeneration)) {
+            boolean publishConnected = false;
+            synchronized (lock) {
                 synchronized (lifecycleLock) {
-                    if (activeAttemptId == recoveryAttempt && !stopping
-                            && activeRequestGeneration == requestGeneration) {
-                        lastError = "No valid saved VPN state is available for sticky recovery";
-                        Log.w(TAG, lastError);
-                        // A failed restore must not leave an idle foreground service or
-                        // allow Android to retry the same corrupt/incomplete state forever.
-                        userStopped = true;
-                        stopping = true;
-                        active = false;
-                        retryWaiting = false;
-                        attemptSeq.incrementAndGet();
-                        if (!persistUserStopMarker(true)) {
-                            Log.e(TAG, "could not persist stop marker after invalid recovery state");
+                    if (isRequestCurrentLocked(attempt, requestGeneration)) {
+                        if (!saveStateDurably()) {
+                            Log.e(TAG, "could not durably persist selected server after connection");
                         }
-                        if (!clearStateDurably()) {
-                            Log.e(TAG, "could not clear invalid recovery state durably");
-                        }
-                        stopWatchdog();
-                        try {
-                            stopForeground(true);
-                        } catch (Throwable stopError) {
-                            Log.w(TAG, "could not remove foreground notification after failed recovery",
-                                    stopError);
-                        }
-                        stopSelfResult(latestStartId);
+                        startWatchdog(CHECK_EVERY_SEC);
+                        publishConnected = true;
                     }
                 }
-                return;
             }
-            // onStartCommand already promoted this sticky restart before queuing recovery.
-            // Do not silently attempt a second promotion here; connectFrom checks the
-            // foreground update after native startup and tears the tunnel down on failure.
-            if (connectFrom(currentIdx, recoveryAttempt, requestGeneration)) {
-                synchronized (lifecycleLock) {
-                    if (stopping || activeAttemptId != recoveryAttempt
-                            || activeRequestGeneration != requestGeneration) return;
-                    if (!saveStateDurably()) {
-                        Log.e(TAG, "could not durably persist restored server index");
-                    }
-                    startWatchdog(CHECK_EVERY_SEC);
-                }
-                return;
+            if (publishConnected) emit("CONNECTED", "", attempt);
+        } else {
+            if (!requestStopIfCurrent(attempt, requestGeneration)) return;
+            lastError = "no server could be started";
+            Log.e(TAG, lastError);
+            emit("FAILED", lastError, attempt);
+            if (!persistStopStateIfCurrent("all servers failed")) {
+                Log.e(TAG, "could not persist stop intent after all servers failed");
             }
-            // A failed sticky recovery may only stop the exact recovery request.
-            // Dart attempt ids can be reused by a newer engine/session, so ownership
-            // must include the native generation and be checked atomically with Stop.
-            if (!requestStopIfCurrent(recoveryAttempt, requestGeneration)) return;
             stopEverything();
         }
     }
 
-    /**
-     * Non-blocking half of a stop. Safe to call on the main thread: it only sets
-     * flags and cancels the running attempt. The real work runs on the worker.
-     */
+    private void resumeSaved(int recoveryAttempt, long requestGeneration) {
+        if (!isRequestCurrent(recoveryAttempt, requestGeneration)) return;
+
+        final boolean loaded;
+        final int restoreIndex;
+        synchronized (lock) {
+            if (!isRequestCurrent(recoveryAttempt, requestGeneration)) return;
+            loaded = loadState();
+            restoreIndex = loaded ? currentIdx : 0;
+        }
+        if (!loaded) {
+            if (!requestStopIfCurrent(recoveryAttempt, requestGeneration)) return;
+            lastError = "No valid saved VPN state is available for sticky recovery";
+            Log.w(TAG, lastError);
+            invalidateRecoveryAfterStartFailure(lastError);
+            emit("FAILED", lastError, recoveryAttempt);
+            stopEverything();
+            return;
+        }
+
+        if (connectFrom(restoreIndex, recoveryAttempt, requestGeneration)) {
+            synchronized (lock) {
+                synchronized (lifecycleLock) {
+                    if (isRequestCurrentLocked(recoveryAttempt, requestGeneration)) {
+                        if (!saveStateDurably()) {
+                            Log.e(TAG, "could not durably persist restored server index");
+                        }
+                        startWatchdog(CHECK_EVERY_SEC);
+                    }
+                }
+            }
+            return;
+        }
+
+        if (!requestStopIfCurrent(recoveryAttempt, requestGeneration)) return;
+        lastError = "Saved VPN state could not be restored";
+        emit("FAILED", lastError, recoveryAttempt);
+        stopEverything();
+    }
+
     private boolean persistUserStopMarker(boolean stoppedByUser) {
         try {
             boolean saved = getSharedPreferences(CONTROL_PREFS, MODE_PRIVATE)
@@ -724,58 +732,72 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
     }
 
     /** Request-scoped variant used by explicit starts; stale requests cannot keep failing over. */
+    private boolean isRequestCurrentLocked(int attempt, long requestGeneration) {
+        return !stopping && !userStopped
+                && attempt == activeAttemptId
+                && requestGeneration == activeRequestGeneration;
+    }
+
+    private boolean isRequestCurrent(int attempt, long requestGeneration) {
+        synchronized (lifecycleLock) {
+            return isRequestCurrentLocked(attempt, requestGeneration);
+        }
+    }
+
+    /** Request-scoped failover uses an immutable server snapshot and no long-held lock. */
     private boolean connectFrom(int first, int requestAttempt, long requestGeneration) {
-        int n = servers.size();
-        for (int k = 0; k < n; k++) {
-            if (stopping || requestAttempt != activeAttemptId
-                    || requestGeneration != activeRequestGeneration) {
-                return false;
-            }
-            int idx = (first + k) % n;
-            Srv s = servers.get(idx);
-            Log.i(TAG, "starting server " + idx + "/" + n + " " + s.remark);
-            if (bringUpWithTimeout(s)) {
-                synchronized (lifecycleLock) {
-                    // Stop or a newer explicit start may supersede this native result.
-                    if (stopping || userStopped
-                            || requestAttempt != activeAttemptId
-                            || requestGeneration != activeRequestGeneration) return false;
-                    currentIdx = idx;
-                    fails = 0;
-                    healthyStreak = 0;
-                    active = true;
+        final List<Srv> serverSnapshot;
+        synchronized (lock) {
+            if (!isRequestCurrent(requestAttempt, requestGeneration)) return false;
+            serverSnapshot = new ArrayList<>(servers);
+        }
+        final int count = serverSnapshot.size();
+        if (count == 0) return false;
+
+        for (int offset = 0; offset < count; offset++) {
+            if (!isRequestCurrent(requestAttempt, requestGeneration)) return false;
+            int index = (first + offset) % count;
+            Srv server = serverSnapshot.get(index);
+            Log.i(TAG, "starting server " + index + "/" + count + " " + server.remark);
+
+            if (bringUpWithTimeout(server, requestAttempt, requestGeneration)) {
+                synchronized (lock) {
+                    synchronized (lifecycleLock) {
+                        if (!isRequestCurrentLocked(requestAttempt, requestGeneration)) return false;
+                        currentIdx = index;
+                        fails = 0;
+                        healthyStreak = 0;
+                        retryWaiting = false;
+                        active = true;
+                    }
                 }
-                if (!startForegroundSafe(s.remark)) {
+
+                if (!startForegroundSafe(server.remark)) {
                     lastError = "VPN core started but foreground notification update failed";
                     Log.e(TAG, lastError);
-                    // A VPN must not remain active after losing its foreground contract.
-                    // Only the still-current request may stop the service; an older
-                    // bring-up must not cancel a newer explicit Start.
-                    final boolean ownsStop =
-                            requestStopIfCurrent(requestAttempt, requestGeneration);
-                    if (!ownsStop) return false;
+                    if (!requestStopIfCurrent(requestAttempt, requestGeneration)) return false;
                     if (!persistStopStateIfCurrent("foreground update failure")) {
                         Log.e(TAG, "foreground failure could not persist stop intent or clear recovery state");
                     }
                     stopEverything();
                     return false;
                 }
-                cancelPluginNotification(); // جدید
+                cancelPluginNotification();
                 return true;
             }
-            Log.w(TAG, "server failed to start: " + s.remark);
+            Log.w(TAG, "server failed to start: " + server.remark);
         }
         return false;
     }
 
-    /**
-     * Runs bringUp() on its own thread with a hard timeout. A timed-out attempt is
-     * superseded at once (attemptSeq is bumped), so it can never act on the core
-     * afterwards. There is no join-and-continue: the next attempt does not start
-     * the core until it holds coreLock, which the orphan releases only when it is done.
-     */
-    private boolean bringUpWithTimeout(Srv s) {
-        final int myAttempt = attemptSeq.incrementAndGet();
+    private boolean bringUpWithTimeout(
+            Srv server, int requestAttempt, long requestGeneration) {
+        final int myAttempt;
+        synchronized (lifecycleLock) {
+            if (!isRequestCurrentLocked(requestAttempt, requestGeneration)) return false;
+            myAttempt = attemptSeq.incrementAndGet();
+        }
+
         final boolean[] result = {false};
         final Object waitLock = new Object();
         final boolean[] done = {false};
@@ -783,10 +805,12 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
         Thread attemptThread = new Thread(() -> {
             boolean ok = false;
             try {
-                ok = bringUp(s, myAttempt);
-            } catch (Throwable t) {
-                Log.e(TAG, "bringUp threw", t);
-                lastError = "bringUp: " + t.getMessage();
+                ok = bringUp(server, myAttempt, requestAttempt, requestGeneration);
+            } catch (Throwable error) {
+                Log.e(TAG, "bringUp threw", error);
+                if (isRequestCurrent(requestAttempt, requestGeneration)) {
+                    lastError = "bringUp: " + error.getMessage();
+                }
             } finally {
                 synchronized (waitLock) {
                     result[0] = ok;
@@ -794,39 +818,40 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
                     waitLock.notifyAll();
                 }
             }
-        });
+        }, "KingVpnBringUp");
         attemptThread.setDaemon(true);
         attemptThread.start();
 
         synchronized (waitLock) {
             long deadline = System.currentTimeMillis() + BRING_UP_TIMEOUT_MS;
             while (!done[0]) {
-                if (stopping) break; // جدید: a Stop cancels this wait at once instead of up to 20 s
+                if (!isRequestCurrent(requestAttempt, requestGeneration)) break;
                 long remaining = deadline - System.currentTimeMillis();
                 if (remaining <= 0) break;
                 try {
-                    waitLock.wait(Math.min(remaining, 100L)); // جدید: short slices so Stop is seen quickly
-                } catch (InterruptedException e) {
+                    waitLock.wait(Math.min(remaining, 100L));
+                } catch (InterruptedException interrupted) {
                     Thread.currentThread().interrupt();
                     break;
                 }
             }
             if (done[0]) return result[0];
         }
-        // Not finished: either a Stop arrived or the timeout expired. Supersede this attempt
-        // BEFORE reporting, so that if it returns later from startCore it sees it is stale.
+
+        boolean stillCurrent;
         synchronized (lifecycleLock) {
-            // requestStop() already invalidated this token. Incrementing the shared
-            // sequence again here would make stopEverything reject its own cleanup.
-            if (!stopping) attemptSeq.incrementAndGet();
+            stillCurrent = isRequestCurrentLocked(requestAttempt, requestGeneration);
+            // A stop/new start already invalidated this attempt. Do not increment
+            // attemptSeq again or steal the stop generation from stopEverything().
+            if (stillCurrent) attemptSeq.incrementAndGet();
         }
-        if (stopping) {
-            lastError = "stopped by user"; // جدید
-            Log.i(TAG, lastError + " for " + s.remark);
-        } else {
-            lastError = "bringUp timed out after " + (BRING_UP_TIMEOUT_MS / 1000) + "s";
-            Log.e(TAG, lastError + " for " + s.remark);
+        if (!stillCurrent) {
+            Log.i(TAG, "bringUp wait ended after stop or request supersession: " + server.remark);
+            return false;
         }
+
+        lastError = "bringUp timed out after " + (BRING_UP_TIMEOUT_MS / 1000) + "s";
+        Log.e(TAG, lastError + " for " + server.remark);
         return false;
     }
 
@@ -836,11 +861,15 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
     }
 
     /** True only for the newest attempt, while no stop is in progress. */
-    private boolean isCurrent(int myAttempt) {
-        return myAttempt == attemptSeq.get() && !stopping;
+    /** True only while both the native attempt token and its owning request remain current. */
+    private boolean isCurrent(
+            int myAttempt, int requestAttempt, long requestGeneration) {
+        synchronized (lifecycleLock) {
+            return myAttempt == attemptSeq.get()
+                    && isRequestCurrentLocked(requestAttempt, requestGeneration);
+        }
     }
 
-    /** True while any bringUp thread (including an orphan) is still inside the core path. */
     private boolean isStarting() {
         return inFlight.get() > 0;
     }
@@ -1000,40 +1029,39 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
      * Worker-side start of one attempt. Everything that touches the shared core or the
      * TUN happens here, under coreLock, and only while this attempt is current.
      */
-    private boolean bringUp(Srv s, int myAttempt) {
+    private boolean bringUp(
+            Srv server, int myAttempt, int requestAttempt, long requestGeneration) {
         inFlight.incrementAndGet();
         coreLock.lock();
         try {
-            // A newer attempt, a stop, or a timeout may have superseded us while we waited.
-            if (!isCurrent(myAttempt)) return false;
+            if (!isCurrent(myAttempt, requestAttempt, requestGeneration)) return false;
 
-            V2rayConfig cfg = new V2rayConfig();
-            cfg.V2RAY_FULL_JSON_CONFIG = s.config;
-            cfg.REMARK = s.remark;
-            cfg.CONNECTED_V2RAY_SERVER_ADDRESS = s.addr;
-            cfg.CONNECTED_V2RAY_SERVER_PORT = s.port;
-            cfg.APPLICATION_NAME = "King VPN";
-            cfg.NOTIFICATION_DISCONNECT_BUTTON_NAME = "قطع";
-            cfg.ENABLE_TRAFFIC_STATICS = true;
+            V2rayConfig config = new V2rayConfig();
+            config.V2RAY_FULL_JSON_CONFIG = server.config;
+            config.REMARK = server.remark;
+            config.CONNECTED_V2RAY_SERVER_ADDRESS = server.addr;
+            config.CONNECTED_V2RAY_SERVER_PORT = server.port;
+            config.APPLICATION_NAME = "King VPN";
+            config.NOTIFICATION_DISCONNECT_BUTTON_NAME = "قطع";
+            config.ENABLE_TRAFFIC_STATICS = true;
 
             V2rayCoreManager core = V2rayCoreManager.getInstance();
-            // جدید: setUpListener() here rebuilt the CoreController, so the running core was
-            // orphaned (isV2rayCoreRunning() read false on the new one, ports stayed bound).
-            // Only the listener reference is updated now; the controller is never replaced.
+            // Rebind only the listener reference. Never rebuild the native controller.
             core.v2rayServicesListener = this;
+
             if (core.isV2rayCoreRunning()) {
                 stopCoreNow();
-                // Poll briefly until the core reports stopped (its flag may lag the call).
-                long until = System.currentTimeMillis() + 1500L;
+                long deadline = System.currentTimeMillis() + 1500L;
                 while (core.isV2rayCoreRunning() && !coreStopping
-                        && System.currentTimeMillis() < until) {
-                    try { Thread.sleep(50); } catch (InterruptedException ie) {
+                        && System.currentTimeMillis() < deadline) {
+                    try {
+                        Thread.sleep(50L);
+                    } catch (InterruptedException interrupted) {
                         Thread.currentThread().interrupt();
                         break;
                     }
                 }
             }
-            // Refuse to start on a core that is still shutting down or still running.
             if (coreStopping || core.isV2rayCoreRunning()) {
                 lastError = "core still busy from a previous attempt";
                 Log.e(TAG, lastError);
@@ -1041,52 +1069,46 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
             }
 
             closeTun();
-            ParcelFileDescriptor fd = establish(cfg);
-            if (fd == null) {
+            ParcelFileDescriptor descriptor = establish(config);
+            if (descriptor == null) {
                 lastError = "VPN interface not established (permission missing?)";
                 Log.e(TAG, lastError);
                 return false;
             }
+
             synchronized (tunLock) {
-                if (!isCurrent(myAttempt)) {
-                    closeQuietly(fd);
+                if (!isCurrent(myAttempt, requestAttempt, requestGeneration)) {
+                    closeQuietly(descriptor);
                     return false;
                 }
-                tun = fd;
+                tun = descriptor;
             }
 
-            // SOCKETPROTECT: the service's own sockets must bypass the tunnel.
-            try {
-                protect((int) fd.getFd());
-            } catch (Throwable t) {
-                // Non-fatal; the core will still call onProtect() per socket
-                Log.w(TAG, "protect(tun fd) failed", t);
-            }
-
-            boolean ok;
+            // The TUN descriptor is not an outbound socket; protect() remains
+            // responsible for every core-owned socket through V2rayServicesListener.
+            boolean started;
             try {
                 beginNative("startCore");
-                ok = core.startCore(cfg, fd.getFd());
-            } catch (Throwable t) {
-                Log.e(TAG, "startCore threw", t);
-                lastError = "startCore: " + t.getMessage();
-                ok = false;
+                started = core.startCore(config, descriptor.getFd());
+            } catch (Throwable error) {
+                Log.e(TAG, "startCore threw", error);
+                lastError = "startCore: " + error.getMessage();
+                started = false;
             } finally {
                 endNative();
             }
-            if (!isCurrent(myAttempt)) {
-                // Superseded while startCore ran. We still hold coreLock, so no other
-                // attempt has touched the core; undo our own start and leave.
+
+            if (!isCurrent(myAttempt, requestAttempt, requestGeneration)) {
                 boolean stopped = stopCoreNow();
                 if (stopped) closeTun();
                 return false;
             }
-            if (!ok) {
+            if (!started) {
                 lastError = "core startCore returned false";
                 boolean stopped = stopCoreNow();
                 if (stopped) closeTun();
             }
-            return ok;
+            return started;
         } finally {
             coreLock.unlock();
             inFlight.decrementAndGet();
@@ -1102,20 +1124,37 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
 
     /** جدید: schedules one task on the single shared scheduler, replacing any pending tick. */
     private void scheduleTask(Runnable task, int delaySec) {
-        stopWatchdog();
-        ScheduledExecutorService s = scheduler;
-        if (s == null || s.isShutdown()) {
-            s = Executors.newSingleThreadScheduledExecutor();
-            scheduler = s;
+        synchronized (schedulerLock) {
+            if (serviceDestroyed || stopping) return;
+
+            ScheduledFuture<?> previous = watchdogTask;
+            watchdogTask = null;
+            if (previous != null) previous.cancel(false);
+
+            ScheduledExecutorService executor = scheduler;
+            if (executor == null || executor.isShutdown()) {
+                executor = Executors.newSingleThreadScheduledExecutor(runnable -> {
+                    Thread thread = new Thread(runnable, "KingVpnWatchdog");
+                    thread.setDaemon(true);
+                    return thread;
+                });
+                scheduler = executor;
+            }
+            try {
+                watchdogTask = executor.schedule(
+                        task, Math.max(1, delaySec), TimeUnit.SECONDS);
+            } catch (java.util.concurrent.RejectedExecutionException rejected) {
+                Log.w(TAG, "watchdog scheduler rejected a task during shutdown", rejected);
+            }
         }
-        watchdogTask = s.schedule(task, delaySec, TimeUnit.SECONDS);
     }
 
-    /** جدید: cancels the pending tick. The scheduler thread is reused, never leaked. */
     private void stopWatchdog() {
-        ScheduledFuture<?> f = watchdogTask;
-        watchdogTask = null;
-        if (f != null) f.cancel(false);
+        synchronized (schedulerLock) {
+            ScheduledFuture<?> pending = watchdogTask;
+            watchdogTask = null;
+            if (pending != null) pending.cancel(false);
+        }
     }
 
     /**
@@ -1129,10 +1168,8 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
         final int probeAttempt;
         final Srv probeServer;
         synchronized (lock) {
-            if (!active || stopping || requestAttempt != activeAttemptId
-                    || requestGeneration != activeRequestGeneration) return;
+            if (!active || !isRequestCurrent(requestAttempt, requestGeneration)) return;
             if (isStarting()) {
-                // A server is starting right now; skip the probe but keep alive.
                 rescheduleNormal();
                 return;
             }
@@ -1140,34 +1177,28 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
                 rescheduleNormal();
                 return;
             }
-            // Bind this network probe to the exact connection generation/server.
-            // A newer start or failover invalidates its result while I/O is outside lock.
             probeAttempt = attemptSeq.get();
             probeServer = servers.get(currentIdx);
         }
-        // The probe does network I/O (several seconds at worst). It runs OUTSIDE the
-        // lock, so a stop request or a server switch is never blocked behind it.
+
         V2rayCoreManager core = V2rayCoreManager.getInstance();
         final boolean coreUp;
         try {
             coreUp = core.isV2rayCoreRunning();
         } catch (Throwable stateError) {
-            // A transient JNI/state-query failure must not kill the scheduled watchdog.
-            // Keep the current TUN and retry on the next tick; never fail over on unknown state.
             Log.e(TAG, "watchdog could not read core state; retaining current tunnel", stateError);
             synchronized (lock) {
-                if (active && !stopping && requestAttempt == activeAttemptId
-                        && requestGeneration == activeRequestGeneration) rescheduleNormal();
+                if (active && isRequestCurrent(requestAttempt, requestGeneration)) {
+                    rescheduleNormal();
+                }
             }
             return;
         }
-        ProbeResult pr = coreUp ? probeResult() : ProbeResult.HARD_FAIL;
 
+        ProbeResult result = coreUp ? probeResult() : ProbeResult.HARD_FAIL;
+        final int nextIndex;
         synchronized (lock) {
-            if (!active || stopping || requestAttempt != activeAttemptId
-                    || requestGeneration != activeRequestGeneration) return;
-            // Discard stale probe results: never let a previous server/session trigger
-            // a score change or failover on a newer connection.
+            if (!active || !isRequestCurrent(requestAttempt, requestGeneration)) return;
             if (probeAttempt != attemptSeq.get() || servers.isEmpty()
                     || currentIdx < 0 || currentIdx >= servers.size()
                     || servers.get(currentIdx) != probeServer) {
@@ -1179,7 +1210,7 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
                 return;
             }
 
-            if (pr == ProbeResult.OK) {
+            if (result == ProbeResult.OK) {
                 fails = 0;
                 listExhaustedStreak = 0;
                 healthyStreak++;
@@ -1191,7 +1222,7 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
             }
 
             healthyStreak = 0;
-            if (coreUp && pr == ProbeResult.SOFT_FAIL) {
+            if (coreUp && result == ProbeResult.SOFT_FAIL) {
                 fails++;
                 Log.w(TAG, "soft health-check failure (" + fails + "/" + FAILS_BEFORE_SWITCH + ")");
                 if (fails < FAILS_BEFORE_SWITCH) {
@@ -1205,16 +1236,20 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
             fails = 0;
             if (coreUp) bumpScore(servers.get(currentIdx), -2);
             if (servers.size() < 2) {
-                if (!coreUp) {
-                    retryWholeListLater();
-                } else {
-                    rescheduleNormal();
-                }
+                if (!coreUp) retryWholeListLater();
+                else rescheduleNormal();
                 return;
             }
+            nextIndex = (currentIdx + 1) % servers.size();
             Log.w(TAG, "switching to next server");
-            int next = (currentIdx + 1) % servers.size();
-            if (connectFrom(next, requestAttempt, requestGeneration)) {
+        }
+
+        // A failover can wait for native startup. Do not hold the server lock while it
+        // runs: stop requests, recovery persistence and the watchdog must stay responsive.
+        boolean connected = connectFrom(nextIndex, requestAttempt, requestGeneration);
+        synchronized (lock) {
+            if (!isRequestCurrent(requestAttempt, requestGeneration)) return;
+            if (connected) {
                 if (!saveStateDurably()) {
                     Log.e(TAG, "could not durably persist server index after watchdog failover");
                 }
@@ -1250,12 +1285,16 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
 
     private void retryWholeListNow(int retryAttempt, long retryGeneration) {
         synchronized (lock) {
-            if (stopping || retryAttempt != activeAttemptId
-                    || retryGeneration != activeRequestGeneration) return;
+            if (!isRequestCurrent(retryAttempt, retryGeneration)) return;
             retryWaiting = false;
             if (servers.isEmpty()) return;
             Log.i(TAG, "retrying full server list after backoff");
-            if (connectFrom(0, retryAttempt, retryGeneration)) {
+        }
+
+        boolean connected = connectFrom(0, retryAttempt, retryGeneration);
+        synchronized (lock) {
+            if (!isRequestCurrent(retryAttempt, retryGeneration)) return;
+            if (connected) {
                 if (!saveStateDurably()) {
                     Log.e(TAG, "could not durably persist server index after full-list retry");
                 }
@@ -1266,14 +1305,10 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
         }
     }
 
-    /**
-     * OK if any probe gets an HTTP answer through the tunnel. In national mode the
-     * international probe is skipped: it always fails there, which used to make the
-     * watchdog punish good national servers and switch between them forever.
-     */
     private ProbeResult probeResult() {
         ProbeResult worst = ProbeResult.HARD_FAIL;
-        String[] urls = nationalMode ? DOMESTIC_PROBE_URLS : INTERNATIONAL_PROBE_URLS;
+        RoutingProfile profile = routingProfile;
+        String[] urls = profile.national ? DOMESTIC_PROBE_URLS : INTERNATIONAL_PROBE_URLS;
         for (String u : urls) {
             ProbeResult r = probeOne(u);
             if (r == ProbeResult.OK) return ProbeResult.OK;
@@ -1329,10 +1364,7 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
 
             // Apply the same user-selected app exclusions as the plugin-managed path.
             // Keep King VPN itself in the tunnel; only core sockets are exempted via protect().
-            final List<String> excludedApps;
-            synchronized (lock) {
-                excludedApps = new ArrayList<>(bypassApplications);
-            }
+            final List<String> excludedApps = routingProfile.bypassApps;
             int appliedExclusions = 0;
             int staleExclusions = 0;
             for (String packageName : excludedApps) {
@@ -1366,9 +1398,15 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
     /** جدید: wires libv2ray exactly once per process. */
     private void wireCoreOnce() {
         synchronized (KingVpnService.class) {
-            if (coreWired) return;
-            V2rayCoreManager.getInstance().setUpListener(this);
-            coreWired = true;
+            V2rayCoreManager core = V2rayCoreManager.getInstance();
+            if (!coreWired) {
+                core.setUpListener(this);
+                coreWired = true;
+            } else {
+                // A sticky service recreation creates a new Service instance. Rebind
+                // the listener reference, but never rebuild the process-wide controller.
+                core.v2rayServicesListener = this;
+            }
         }
     }
 
@@ -1428,48 +1466,62 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
     }
 
     private void stopEverything() {
-        synchronized (lock) {
-            // This cleanup belongs to the exact requestStop() generation. If a newer
-            // Start has arrived since it was queued, do not touch its core or state.
-            final int stopGeneration = requestedStopGeneration;
-            synchronized (lifecycleLock) {
-                if (attemptSeq.get() != stopGeneration || !stopping || !userStopped) {
-                    Log.i(TAG, "obsolete stop cleanup skipped before touching the core");
-                    return;
-                }
+        final int stopGeneration;
+        synchronized (lifecycleLock) {
+            stopGeneration = requestedStopGeneration;
+            if (attemptSeq.get() != stopGeneration || !stopping || !userStopped) {
+                Log.i(TAG, "obsolete stop cleanup skipped before touching the core");
+                return;
             }
+        }
+
+        synchronized (lock) {
             active = false;
             retryWaiting = false;
-            stopWatchdog(); // جدید: cancel only; the shared scheduler is closed in onDestroy
+            stopWatchdog();
+        }
 
-            boolean locked = false;
+        boolean locked = false;
+        boolean stopped = false;
+        try {
+            locked = coreLock.tryLock(STOP_LOCK_WAIT_MS, TimeUnit.MILLISECONDS);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+        }
+
+        if (locked) {
             try {
-                locked = coreLock.tryLock(STOP_LOCK_WAIT_MS, TimeUnit.MILLISECONDS);
-            } catch (InterruptedException ie) {
-                Thread.currentThread().interrupt();
+                stopped = stopCoreNow();
+                if (stopped) closeTun();
+            } catch (Throwable error) {
+                Log.e(TAG, "stopEverything core stop failed", error);
+            } finally {
+                coreLock.unlock();
             }
-            if (locked) {
-                try {
-                    boolean stopped = stopCoreNow();
-                    if (stopped) closeTun();
-                } catch (Exception e) {
-                    Log.e(TAG, "stopEverything core stop failed", e);
-                } finally {
-                    coreLock.unlock();
-                }
-            } else {
-                // An attempt is still inside a native call. Never touch the core or the
-                // TUN from here: that attempt is stale now and will stop the core and
-                // close its TUN itself as soon as it returns.
-                Log.w(TAG, "core busy in a previous attempt; leaving it to that attempt");
-                lastError = "core busy from a previous attempt";
-            }
+        } else {
+            Log.w(TAG, "core busy in a previous attempt; shutdown verification is deferred");
+        }
+
+        if (!stopped) {
+            lastError = "VPN core shutdown is not yet verified; retaining a safe stop latch";
+            if (!serviceDestroyed) updateNotification("در حال توقف امن اتصال…");
+            scheduleStopVerification(stopGeneration);
+            emit("FAILED", lastError, -1);
+            return;
+        }
+
+        finalizeStop(stopGeneration);
+    }
+
+    /** Final service teardown is allowed only after the native core is verified stopped. */
+    private void finalizeStop(int stopGeneration) {
+        boolean finalized = false;
+        synchronized (lock) {
             synchronized (lifecycleLock) {
-                // A newer Start/Stop owns the service now. Do not erase its persisted
-                // configuration, clear its in-memory server list, or stop its foreground
-                // notification/service as a side effect of this older cleanup.
-                if (attemptSeq.get() != stopGeneration) {
-                    Log.i(TAG, "stop cleanup superseded by a newer lifecycle request");
+                if (attemptSeq.get() != stopGeneration
+                        || requestedStopGeneration != stopGeneration
+                        || !stopping || !userStopped) {
+                    Log.i(TAG, "stop finalization superseded by a newer lifecycle request");
                     return;
                 }
                 if (!clearStateDurably()) {
@@ -1478,14 +1530,60 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
                 servers.clear();
                 try {
                     stopForeground(true);
-                } catch (Exception ignored) {
+                } catch (Throwable ignored) {
                 }
-                // Android refuses to stop the service for an obsolete start id.
                 stopSelfResult(latestStartId);
                 stopping = false;
+                finalized = true;
             }
-            emit("STOPPED", "", -1); // generic stop event; not tied to a start attempt
         }
+        if (finalized) emit("STOPPED", "", -1);
+    }
+
+    /**
+     * If stopCore returns while the core still reports running (or its state cannot
+     * be queried), verify again. A new Start invalidates this generation.
+     */
+    private void scheduleStopVerification(final int stopGeneration) {
+        if (forcedStopGeneration.getAndSet(stopGeneration) == stopGeneration) return;
+        Thread verifier = new Thread(() -> {
+            try {
+                Thread.sleep(STOP_CORE_WAIT_MS * 2L + 2000L);
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                return;
+            }
+
+            synchronized (lifecycleLock) {
+                if (attemptSeq.get() != stopGeneration
+                        || requestedStopGeneration != stopGeneration || !userStopped) return;
+            }
+
+            boolean running;
+            try {
+                running = V2rayCoreManager.getInstance().isV2rayCoreRunning();
+            } catch (Throwable stateError) {
+                Log.e(TAG, "unable to verify native core after stop; forcing process exit", stateError);
+                running = true;
+            }
+
+            if (!running) {
+                closeTun();
+                finalizeStop(stopGeneration);
+                return;
+            }
+
+            synchronized (lifecycleLock) {
+                if (attemptSeq.get() != stopGeneration
+                        || requestedStopGeneration != stopGeneration || !userStopped) return;
+                persistUserStopMarker(true);
+                clearStateDurably();
+                Log.e(TAG, "native core remained active after stop; terminating process to release TUN");
+                android.os.Process.killProcess(android.os.Process.myPid());
+            }
+        }, "KingVpnStopVerify");
+        verifier.setDaemon(true);
+        verifier.start();
     }
 
     private void closeTun() {
@@ -1504,9 +1602,10 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
             try {
                 final List<Srv> snapshot = new ArrayList<>(servers);
                 final int snapshotIndex = currentIdx;
-                final boolean snapshotNationalMode = nationalMode;
+                final RoutingProfile profile = routingProfile;
+                final boolean snapshotNationalMode = profile.national;
                 final List<String> snapshotBypassApplications =
-                        new ArrayList<>(bypassApplications);
+                        new ArrayList<>(profile.bypassApps);
                 if (snapshot.isEmpty()) return false;
 
                 JSONArray arr = new JSONArray();
@@ -1568,9 +1667,11 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
                 currentIdx = restoredIndex;
                 listExhaustedStreak = 0;
                 healthyStreak = 0;
-                nationalMode = restoredNationalMode;
-                bypassApplications.clear();
-                bypassApplications.addAll(restoredBypassApplications);
+                RoutingProfile restoredProfile =
+                        new RoutingProfile(restoredNationalMode, restoredBypassApplications);
+                routingProfile = restoredProfile;
+                nationalMode = restoredProfile.national;
+                bypassApplications = restoredProfile.bypassApps;
             }
             return true;
         } catch (Exception e) {
@@ -1704,27 +1805,34 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
 
     @Override
     public void onDestroy() {
-        if (instance == this) instance = null; // جدید
-        stopWatchdog();
-        requestStop();
-        ScheduledExecutorService sch = scheduler; // جدید: close the scheduler thread for good
-        scheduler = null;
-        if (sch != null) sch.shutdownNow();
-        // The core must stop so its local ports are released. Run it on the worker; shutdown()
-        // still runs queued tasks, so this does not block the main thread.
+        serviceDestroyed = true;
+        if (instance == this) instance = null;
+
+        synchronized (schedulerLock) {
+            ScheduledFuture<?> pending = watchdogTask;
+            watchdogTask = null;
+            if (pending != null) pending.cancel(false);
+            ScheduledExecutorService executor = scheduler;
+            scheduler = null;
+            if (executor != null) executor.shutdownNow();
+        }
+
+        // Persist stop intent before detaching the worker. A sticky restart must
+        // never revive the previous tunnel after service destruction.
+        requestStopAndPersist("service destroy");
+
         boolean fallbackStop = false;
         synchronized (workerLock) {
-            ExecutorService ex = worker;
+            ExecutorService executor = worker;
             worker = null;
-            if (ex != null) {
+            if (executor != null) {
                 try {
-                    // Queue cleanup before shutdown while submissions are excluded by workerLock.
-                    ex.execute(this::stopEverything);
-                } catch (java.util.concurrent.RejectedExecutionException e) {
-                    Log.w(TAG, "worker rejected final cleanup; using fallback", e);
+                    executor.execute(this::stopEverything);
+                } catch (java.util.concurrent.RejectedExecutionException rejected) {
+                    Log.w(TAG, "worker rejected final cleanup; using fallback", rejected);
                     fallbackStop = true;
                 } finally {
-                    ex.shutdown();
+                    executor.shutdown();
                 }
             } else {
                 fallbackStop = true;
