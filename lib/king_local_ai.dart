@@ -26,6 +26,9 @@ class KingLocalAi {
 
   static const String _repositoryOwner = 'cafeeteriaa';
   static const String _repositoryName = 'King-vpn';
+  // Owner feature work and autonomous maintenance target the active development
+  // integration branch. The protected default/main branch is never a write base.
+  static const String _integrationBranch = 'fix/personal-prep-cancellation-20261127';
 
   static const String modelId = 'qwen25-coder-15b-q4km-v1';
   static const String modelUrl =
@@ -1083,7 +1086,7 @@ was tested unless supplied evidence proves it. Keep the answer concise and usefu
           baseRepo is! Map ||
           headRepo['full_name'] != '$owner/$repository' ||
           baseRepo['full_name'] != '$owner/$repository' ||
-          !(baseBranch == 'main' || baseBranch.startsWith('king-ai/'))) {
+          !(baseBranch == _integrationBranch || baseBranch.startsWith('king-ai/'))) {
         continue;
       }
       final report = await inspectPullRequestCi(
@@ -1417,7 +1420,7 @@ was tested unless supplied evidence proves it. Keep the answer concise and usefu
     final context = await readRepositoryContext(
       owner: owner,
       repository: repository,
-      baseBranch: 'main',
+      baseBranch: _integrationBranch,
       task: task,
     );
     if (context.isEmpty) {
@@ -1475,7 +1478,7 @@ was tested unless supplied evidence proves it. Keep the answer concise and usefu
     final url = await _createRepairPullRequest(
       owner: owner,
       repository: repository,
-      baseBranch: 'main',
+      baseBranch: _integrationBranch,
       title: 'Iran network reliability maintenance candidate',
       summary: '${proposal['summary']}\n\n'
           'King AI autonomous audit. Evidence was limited to repository source; '
@@ -1719,7 +1722,7 @@ was tested unless supplied evidence proves it. Keep the answer concise and usefu
     return selected.isEmpty ? shortlist.take(6).toList() : selected;
   }
 
-  /// Reads a small, relevant Dart/Python source subset from GitHub.
+  /// Reads a small, relevant polyglot source subset from GitHub.
   Future<Map<String, String>> readRepositoryContext({
     required String owner,
     required String repository,
@@ -1906,10 +1909,10 @@ was tested unless supplied evidence proves it. Keep the answer concise and usefu
     final plan = await _planOwnerFeature(request);
     _rejectSecrets(plan.summary);
     final repoPath = '${Uri.encodeComponent(owner)}/${Uri.encodeComponent(repository)}';
-    final baseRef = await _github('GET', '/repos/$repoPath/git/ref/heads/main');
+    final baseRef = await _github('GET', '/repos/$repoPath/git/ref/heads/${Uri.encodeComponent(_integrationBranch)}');
     final baseCommitSha = (baseRef['object'] as Map)['sha'] as String;
     if (!RegExp(r'^[a-fA-F0-9]{40}$').hasMatch(baseCommitSha)) {
-      throw StateError('Could not pin the owner feature request to a valid main commit.');
+      throw StateError('Could not pin the owner feature request to a valid integration-branch commit.');
     }
     final bundle = KingAiPatchBundle();
     final stageSummaries = <String>[];
@@ -1926,7 +1929,7 @@ was tested unless supplied evidence proves it. Keep the answer concise and usefu
       final context = await readRepositoryContext(
         owner: owner,
         repository: repository,
-        baseBranch: 'main',
+        baseBranch: _integrationBranch,
         baseCommitSha: baseCommitSha,
         task: '${plan.summary}\n${stage.task}',
       );
@@ -1978,7 +1981,7 @@ was tested unless supplied evidence proves it. Keep the answer concise and usefu
     final url = await _createRepairPullRequest(
       owner: owner,
       repository: repository,
-      baseBranch: 'main',
+      baseBranch: _integrationBranch,
       expectedBaseSha: baseCommitSha,
       title: 'Owner feature request — staged implementation',
       summary: '${plan.summary}\n\n'
