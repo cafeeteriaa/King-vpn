@@ -277,11 +277,11 @@ void main() {
         throwsFormatException,
       );
       expect(
-        await Directory('\${temp.path}/normalized-duplicate-out').exists(),
+        await Directory('${temp.path}/normalized-duplicate-out').exists(),
         isFalse,
       );
       expect(
-        await Directory('\${temp.path}/normalized-duplicate-out.staging').exists(),
+        await Directory('${temp.path}/normalized-duplicate-out.staging').exists(),
         isFalse,
       );
       expect(await source.exists(), isTrue);
