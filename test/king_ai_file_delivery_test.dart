@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 
 import '../lib/king_ai_file_delivery.dart';
@@ -25,6 +27,33 @@ void main() {
       expect(
         () => KingAiFileDelivery.sanitizeFileName(''),
         throwsFormatException,
+      );
+    });
+
+    test('rejects private and local addresses returned by DNS', () {
+      expect(
+        isAllowedKingAiPublicAddress(InternetAddress.tryParse('8.8.8.8')!),
+        isTrue,
+      );
+      expect(
+        isAllowedKingAiPublicAddress(InternetAddress.tryParse('10.0.0.8')!),
+        isFalse,
+      );
+      expect(
+        isAllowedKingAiPublicAddress(InternetAddress.tryParse('127.0.0.1')!),
+        isFalse,
+      );
+      expect(
+        isAllowedKingAiPublicAddress(InternetAddress.tryParse('::1')!),
+        isFalse,
+      );
+      expect(
+        isAllowedKingAiPublicAddress(InternetAddress.tryParse('fd00::1')!),
+        isFalse,
+      );
+      expect(
+        isAllowedKingAiPublicAddress(InternetAddress.tryParse('fe80::1')!),
+        isFalse,
       );
     });
 
