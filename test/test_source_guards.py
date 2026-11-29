@@ -3257,6 +3257,13 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         create = ai[create_start:create_end]
         self.assertIn("import 'king_ai_change_pipeline.dart';", ai)
         self.assertIn('KingAiWorkPlan.parse(raw)', ai)
+        self.assertIn('newFiles: stage.newFiles', feature)
+        self.assertIn('newPaths: stage.newFiles', feature)
+        self.assertIn('treePaths.contains(path)', ai)
+        self.assertIn('files[path] = \'\'', ai)
+        self.assertIn('newFiles = const <String>[]', pipeline)
+        self.assertIn('unsafe new-file paths', tests)
+        self.assertIn('explicit empty-source placeholder', tests)
         self.assertIn('for (var index = 0; index < plan.stages.length; index++)', feature)
         self.assertIn('bundle.addStage(', feature)
         self.assertIn('changes: bundle.changes,', feature)
