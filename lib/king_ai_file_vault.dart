@@ -236,6 +236,7 @@ class KingAiFileVault {
     final maxEntryBytes = limits.maxEntryBytes;
     final maxContainerDecodeBytes = limits.maxContainerDecodeBytes;
     final maxTotalExtractedBytes = limits.maxTotalExtractedBytes;
+    final password = limits.password;
     return Isolate.run(
       () => inspectArchivePath(
         sourcePath,
@@ -244,6 +245,7 @@ class KingAiFileVault {
           maxEntryBytes: maxEntryBytes,
           maxContainerDecodeBytes: maxContainerDecodeBytes,
           maxTotalExtractedBytes: maxTotalExtractedBytes,
+          password: password,
         ),
       ),
     );
@@ -377,6 +379,7 @@ class KingAiFileVault {
     final maxEntryBytes = limits.maxEntryBytes;
     final maxContainerDecodeBytes = limits.maxContainerDecodeBytes;
     final maxTotalExtractedBytes = limits.maxTotalExtractedBytes;
+    final password = limits.password;
     final extractedPath = await Isolate.run(() async {
       final result = await extractArchivePath(
         sourcePath,
@@ -386,6 +389,7 @@ class KingAiFileVault {
           maxEntryBytes: maxEntryBytes,
           maxContainerDecodeBytes: maxContainerDecodeBytes,
           maxTotalExtractedBytes: maxTotalExtractedBytes,
+          password: password,
         ),
       );
       return result.path;
