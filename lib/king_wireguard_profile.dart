@@ -58,7 +58,9 @@ class KingWireGuardProfile {
     final listenPort = iface['listenport'] == null ? null : int.tryParse(iface['listenport']!);
     if (iface.containsKey('listenport') && (listenPort == null || listenPort < 0 || listenPort > 65535)) return null;
     final table = iface['table'];
-    if (table != null && table != 'auto' && table != 'off' && int.tryParse(table) == null) return null;
+    final numericTable = table == null || table == 'auto' || table == 'off' ? null : int.tryParse(table);
+    if (table != null && table != 'auto' && table != 'off' &&
+        (numericTable == null || numericTable < 0 || numericTable > 0xffffffff)) return null;
     final rawFwmark = iface['fwmark'];
     final fwmark = rawFwmark == null ? null : (rawFwmark.toLowerCase().startsWith('0x')
         ? int.tryParse(rawFwmark.substring(2), radix: 16)
@@ -161,7 +163,15 @@ class KingWireGuardProfile {
   static bool _validEndpoint(String value) {
     final match = RegExp(r'^(?:\[([0-9a-fA-F:]+)\]|([^\s:]+)):(\d+)$').firstMatch(value);
     if (match == null) return false;
+    final host = match.group(1) ?? match.group(2)!;
+    final parsedAddress = InternetAddress.tryParse(host);
+    final validHost = parsedAddress != null ||
+        (RegExp(r'^(?=.{1,253}$)[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?
+  }
+}
+).hasMatch(host) &&
+         !host.contains('..'));
     final port = int.tryParse(match.group(3)!);
-    return port != null && port > 0 && port <= 65535;
+    return validHost && port != null && port > 0 && port <= 65535;
   }
 }
