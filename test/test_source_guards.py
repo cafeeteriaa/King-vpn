@@ -3309,6 +3309,8 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertIn('String? expectedBaseSha', writer)
         self.assertIn('parentSha != expectedBaseSha', writer)
         self.assertIn('restart from the new head', writer)
+        self.assertIn("baseBranch == 'main'", writer)
+        self.assertIn("baseBranch: _integrationBranch", feature)
 
 
     def test_king_ai_network_access_is_free_only_and_allowlisted(self):
