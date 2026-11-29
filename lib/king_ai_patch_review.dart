@@ -246,8 +246,8 @@ class KingAiPatchReview {
       findings.add(const KingAiPatchReviewFinding(
         pass: pass,
         code: 'missing-regression-tests',
-        message: 'Implementation files changed without a corresponding test-file change. Exact-head CI and manual review are required.',
-        blocking: false,
+        message: 'Implementation files changed without a corresponding test-file change. Add regression tests before a review PR can be created.',
+        blocking: true,
       ));
     }
     for (final entry in changes.entries) {
