@@ -740,9 +740,9 @@ was tested unless supplied evidence proves it. Keep the answer concise and usefu
         throw StateError('مدل هوش مصنوعی داخلی هنوز آماده نیست؛ ابتدا آن را از تنظیمات دانلود و بارگذاری کن.');
       }
       final renderedPrompt =
-          '<|im_start|>system\\n$systemPrompt<|im_end|>\\n'
-          '<|im_start|>user\\n$safePrompt<|im_end|>\\n'
-          '<|im_start|>assistant\\n';
+          '<|im_start|>system\n$systemPrompt<|im_end|>\n'
+          '<|im_start|>user\n$safePrompt<|im_end|>\n'
+          '<|im_start|>assistant\n';
       final contextTokens = engine.info?.contextTokens ?? 4096;
       final promptTokens = await engine.countTokens(renderedPrompt);
       if (!KingAiContextBudget.fitsTokenBudget(
