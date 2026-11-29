@@ -240,7 +240,7 @@ Endpoint = vpn.example.org:51820
     expect(ipc, contains('max_handshake_attempts=3-5'));
     expect(ipc, contains('random_trailers=true'));
     expect(ipc, contains('disable_cookies=false'));
-    expect(ipc.indexOf('i1=') < ipc.indexOf('public_key='));
+    expect(ipc.indexOf('i1=') < ipc.indexOf('public_key='), isTrue);
   });
   test('AmneziaWG 3.x rejects malformed signature chains and header protection prerequisites', () {
     final privateKey = base64Encode(List<int>.filled(32, 7));
