@@ -104,6 +104,29 @@ void main() {
       expect(result.text, contains('Notes'));
     });
 
+    test('extracts ODS spreadsheet and ODP presentation text', () async {
+      final sheet = File('${temp.path}/data.ods');
+      await _writeZip(sheet.path, <String, String>{
+        'mimetype': 'application/vnd.oasis.opendocument.spreadsheet',
+        'content.xml':
+            '<office:document-content><office:body><office:spreadsheet><table:table><table:table-row><table:table-cell><text:p>ODS cell</text:p></table:table-cell></table:table-row></table:table></office:spreadsheet></office:body></office:document-content>',
+      });
+      final sheetResult = await KingAiOfficeDocumentReader.readFile(sheet);
+      expect(sheetResult.format, 'ODS');
+      expect(sheetResult.text, contains('ODS cell'));
+
+      final presentation = File('${temp.path}/deck.odp');
+      await _writeZip(presentation.path, <String, String>{
+        'mimetype': 'application/vnd.oasis.opendocument.presentation',
+        'content.xml':
+            '<office:document-content><office:body><office:presentation><draw:page><text:p>ODP slide</text:p></draw:page></office:presentation></office:body></office:document-content>',
+      });
+      final presentationResult =
+          await KingAiOfficeDocumentReader.readFile(presentation);
+      expect(presentationResult.format, 'ODP');
+      expect(presentationResult.text, contains('ODP slide'));
+    });
+
     test('extracts EPUB XHTML and ignores navigation documents', () async {
       final file = File('${temp.path}/book.epub');
       await _writeZip(file.path, <String, String>{
