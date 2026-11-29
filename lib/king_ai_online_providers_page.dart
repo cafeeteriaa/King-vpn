@@ -88,7 +88,7 @@ class _KingAiOnlineProvidersPageState extends State<KingAiOnlineProvidersPage>{
     const SizedBox(height:8),
     const Text('کلید API به‌تنهایی مجوز هزینه‌کرد نیست. تولید متن/رسانه و ارسال فایل فقط برای مدل‌هایی فعال می‌شود که سهمیه رایگانِ دائمی و قیمت صفر آن‌ها از منبع رسمی تأیید شده باشد. مدل‌های تأییدنشده پیش از ارسال درخواست مسدود می‌شوند.'),
     const SizedBox(height:8),
-    Text('در این نسخه فهرست مدل و آزمایش احراز هویت قابل مشاهده است؛ اما تا ثبت مدل دقیق در فهرست رایگانِ تأییدشده، هیچ درخواست تولید یا بارگذاری ابری اجرا نمی‌شود. نسخه وب رسمی هر سرویس جداگانه قابل بازکردن است.',style:Theme.of(context).textTheme.bodySmall),
+    Text('در حال حاضر فقط مسیر openrouter/free به‌عنوان مسیر رایگانِ تأییدشده برای تولید متن فعال است. سایر مدل‌ها، تولید تصویر/ویدئو/موسیقی و ارسال ابری فایل تا تأیید رایگان‌بودن دقیق غیرفعال‌اند. نسخه وب رسمی هر سرویس جداگانه قابل بازکردن است.',style:Theme.of(context).textTheme.bodySmall),
    ]))),
    for(final p in kingAiOnlineProviders) Card(child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
     Row(children:[Expanded(child:Text(p.name,style:const TextStyle(fontWeight:FontWeight.bold,fontSize:16))),if(_hasKeys[p.id]==true)const Chip(label:Text('کلید ذخیره است'))]),
