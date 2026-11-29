@@ -52,6 +52,7 @@ Future<bool> ownVpnStart({
   String port = '',
   String backups = '', // KINGFAILOVER: JSON list of backup servers
   bool national = false, // NATPROBE: national mode skips the international health probe
+  List<String> blockedApps = const <String>[],
 }) async {
   _ensureStatusHandler();
 
@@ -74,6 +75,8 @@ Future<bool> ownVpnStart({
       'port': port,
       'backups': backups,
       'national': national,
+      // Same exclusions already supplied to the plugin-managed V2Ray path.
+      'blockedApps': List<String>.unmodifiable(blockedApps),
       'attempt': attemptId,
     });
     if (ok != true) {
