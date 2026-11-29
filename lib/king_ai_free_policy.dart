@@ -69,7 +69,8 @@ bool _isSafePublicArtifactUri(Uri uri) {
   final host = uri.host.toLowerCase();
   const blockedAiApiHosts = <String>{
     'api.openai.com', 'generativelanguage.googleapis.com', 'api.anthropic.com',
-    'api.groq.com', 'openrouter.ai', 'api.mistral.ai', 'api.cohere.ai',
+    'api.groq.com', 'openrouter.ai', 'api.together.xyz', 'api.fireworks.ai',
+    'api.mistral.ai', 'api.cohere.ai',
     'api.deepseek.com', 'api.x.ai', 'api.perplexity.ai',
   };
   if (blockedAiApiHosts.any((blocked) => host == blocked || host.endsWith('.' + blocked))) return false;
