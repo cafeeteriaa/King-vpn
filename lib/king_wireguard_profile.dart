@@ -296,95 +296,10 @@ class KingWireGuardProfile {
     return labels.every((label) =>
         label.isNotEmpty &&
         label.length <= 63 &&
-        RegExp(r'^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?
-    final match = RegExp(r'^(?:\[([0-9a-fA-F:]+)\]|([^\s:]+)):(\d+)$')
-        .firstMatch(value);
-    if (match == null) return false;
-    final host = match.group(1) ?? match.group(2)!;
-    final parsedAddress = InternetAddress.tryParse(host);
-    final validHost = parsedAddress != null || _validHostname(host);
-    final port = int.tryParse(match.group(3)!);
-    return validHost && port != null && port > 0 && port <= 65535;
-  }
-}
-)
+        RegExp(r'^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?$')
             .hasMatch(label));
-  }
-  static bool _validEndpoint(String value) {
-    final match = RegExp(r'^(?:\[([0-9a-fA-F:]+)\]|([^\s:]+)):(\d+)$')
-        .firstMatch(value);
-    if (match == null) return false;
-    final host = match.group(1) ?? match.group(2)!;
-    final parsedAddress = InternetAddress.tryParse(host);
-    final validHost = parsedAddress != null || _validHostname(host);
-    final port = int.tryParse(match.group(3)!);
-    return validHost && port != null && port > 0 && port <= 65535;
-  }
-}
-).hasMatch(bytes)) {
-            return false;
-          }
-          break;
-        case 't':
-        case 'd':
-        case 'ds':
-          if (parts.length != 1) return false;
-          break;
-        case 'r':
-        case 'rc':
-        case 'rd':
-        case 'dz':
-          if (parts.length != 2) return false;
-          final length = int.tryParse(argument);
-          if (length == null || length < 0 || length > 65507) return false;
-          break;
-        default:
-          return false;
-      }
-    }
-    return true;
   }
 
-  static List<String> _csv(String? value) => value == null ? <String>[] :
-      value.split(',').map((v) => v.trim()).where((v) => v.isNotEmpty).toList();
-  static String? _decodeKey(String? value) {
-    if (value == null) return null;
-    try {
-      final bytes = base64.decode(base64.normalize(value));
-      return bytes.length == 32 ? base64Encode(bytes) : null;
-    } catch (_) { return null; }
-  }
-  static String _hex(String key) => base64.decode(base64.normalize(key))
-      .map((b) => b.toRadixString(16).padLeft(2, '0')).join();
-  static bool _validCidr(String value) {
-    final parts = value.split('/');
-    if (parts.length != 2) return false;
-    final ip = InternetAddress.tryParse(parts[0]);
-    final prefix = int.tryParse(parts[1]);
-    return ip != null && prefix != null &&
-        (ip.type == InternetAddressType.IPv4 ? prefix >= 0 && prefix <= 32 : prefix >= 0 && prefix <= 128);
-  }
-  static bool _validHostname(String value) {
-    final host = value.endsWith('.') ? value.substring(0, value.length - 1) : value;
-    if (host.isEmpty || host.length > 253) return false;
-    final labels = host.split('.');
-    return labels.every((label) =>
-        label.isNotEmpty &&
-        label.length <= 63 &&
-        RegExp(r'^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?
-    final match = RegExp(r'^(?:\[([0-9a-fA-F:]+)\]|([^\s:]+)):(\d+)$')
-        .firstMatch(value);
-    if (match == null) return false;
-    final host = match.group(1) ?? match.group(2)!;
-    final parsedAddress = InternetAddress.tryParse(host);
-    final validHost = parsedAddress != null || _validHostname(host);
-    final port = int.tryParse(match.group(3)!);
-    return validHost && port != null && port > 0 && port <= 65535;
-  }
-}
-)
-            .hasMatch(label));
-  }
   static bool _validEndpoint(String value) {
     final match = RegExp(r'^(?:\[([0-9a-fA-F:]+)\]|([^\s:]+)):(\d+)$')
         .firstMatch(value);
