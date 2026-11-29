@@ -31,8 +31,8 @@ CATALOG = (
         "Free allowance only; paid models/routes are forbidden.",
     ),
     Provider(
-        "openrouter_free", "free", "free_only", "not_connected",
-        "Only explicitly free model IDs; paid model routes are forbidden.",
+        "openrouter_free", "free", "free_only", "free_route_verified",
+        "Exact route openrouter/free; no-credit 50 requests/day ceiling.",
     ),
 )
 
