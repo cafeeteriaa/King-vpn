@@ -99,3 +99,13 @@ not an Android daemon.
 - RAR is currently inspect-only. The upstream RAR solid-folder decoder does
   not yet expose the same caller-controlled aggregate decode ceiling as 7z;
   extraction remains disabled until this resource-safety gap is closed.
+
+### Archive dependency provenance
+
+- `koni_archive:0.9.0` is MIT-licensed and pure Dart, but pub.dev lists its
+  publisher as unverified and the corresponding upstream Git tag is unsigned.
+- Its source and read-side resource controls were inspected, and the exact
+  version is pinned rather than tracking a moving release. Upstream CI covers
+  VM and browser targets, not Android; KING VPN Android CI remains mandatory.
+- Do not automatically upgrade this dependency. Any version change requires
+  a fresh source/license/provenance audit and archive regression tests.
