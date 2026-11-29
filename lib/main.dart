@@ -5463,7 +5463,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     v2ray = V2ray(onStatusChanged: (st) {
       // RAW-STATUS: every real change of the core/VPN state goes into the report
       // (the live-stats ticks are skipped), so the report shows where it stops
-      if (st.state != lastState) {
+      final stateChanged = st.state != lastState;
+      if (stateChanged) {
         dbg('V2RAY-STATE ${st.state}');
       }
       // DROP-REASON: مشخص کن قطع از کدام طرف بود (کد ما یا هسته/اندروید)
@@ -5473,11 +5474,15 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             'بعد از آخرین تعویض=${DateTime.now().difference(lastSwitch).inSeconds}s');
       }
       lastState = st.state;
-      // A VPN transition, active tunnel, or requested recovery pauses all
-      // autonomous AI work in the separate WorkManager isolate.
-      unawaited(KingAiBackgroundSupervisor.setVpnCriticalActivity(
-        st.state != 'DISCONNECTED' || wantVpn || switching,
-      ).catchError((e) => logError(e)));
+      // Only persist on actual state transitions; live-stat callbacks can be
+      // frequent and must not trigger repeated synchronous preference writes.
+      if (stateChanged) {
+        // A VPN transition, active tunnel, or requested recovery pauses all
+        // autonomous AI work in the separate WorkManager isolate.
+        unawaited(KingAiBackgroundSupervisor.setVpnCriticalActivity(
+          st.state != 'DISCONNECTED' || wantVpn || switching,
+        ).catchError((e) => logError(e)));
+      }
       try {
         final d = st as dynamic; // LIVESTATS
         liveDown = (d.downloadSpeed as num?)?.toInt() ?? liveDown;
