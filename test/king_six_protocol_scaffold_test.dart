@@ -471,7 +471,7 @@ Endpoint = vpn.example.org:51820
   test('WireGuard rejects empty list members and malformed dotted numeric hosts', () {
     final privateKey = base64Encode(List<int>.filled(32, 7));
     final publicKey = base64Encode(List<int>.filled(32, 9));
-    final base = '[Interface]\\nPrivateKey = $privateKey\\nAddress = 10.0.0.2/32\\nDNS = 1.1.1.1\\n[Peer]\\nPublicKey = $publicKey\\nAllowedIPs = 0.0.0.0/0\\nEndpoint = vpn.example.org:51820\\n';
+    final base = '[Interface]\nPrivateKey = $privateKey\nAddress = 10.0.0.2/32\nDNS = 1.1.1.1\n[Peer]\nPublicKey = $publicKey\nAllowedIPs = 0.0.0.0/0\nEndpoint = vpn.example.org:51820\n';
     expect(KingSixProtocolConfigNormalizer.normalize(KingSixProtocol.wireGuard,
       base.replaceFirst('Address = 10.0.0.2/32', 'Address = 10.0.0.2/32,,fd00::2/128')), isNull);
     expect(KingSixProtocolConfigNormalizer.normalize(KingSixProtocol.wireGuard,
