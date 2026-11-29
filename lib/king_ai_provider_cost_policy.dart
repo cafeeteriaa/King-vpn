@@ -4,24 +4,12 @@ import 'dart:convert';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 /// Central fail-closed cost policy for every hosted KING AI inference route.
-///
-/// A provider name, API key, or successful model-list request does not prove
-/// that a particular model has a zero-cost entitlement. Only exact model IDs
-/// entered here after current official quota/pricing verification may run.
-/// An empty registry intentionally disables hosted inference rather than
-/// risking an unexpected charge. Official browser products remain available
-/// through their normal sign-in and account controls.
 class KingAiProviderCostPolicy {
   KingAiProviderCostPolicy._();
 
   /// Exact model IDs with verified, ongoing zero-cost access.
-  ///
-  /// OpenRouter's official free-model collection documents `openrouter/free`
-  /// as a router that selects only a free model; the no-credit free variant
-  /// has a 50-request/day baseline. Do not add any paid fallback or wildcard.
-  /// Other providers remain empty until their exact route and ongoing quota
-  /// are verified from current official terms.
-  static const Map<String, Set<String>> verifiedFreeModels = <String, Set<String>>{
+  static const Map<String, Set<String>> verifiedFreeModels =
+      <String, Set<String>>{
     'groq': <String>{},
     'openrouter': <String>{'openrouter/free'},
     'cloudflare_workers_ai': <String>{},
@@ -35,6 +23,8 @@ class KingAiProviderCostPolicy {
   );
   static Future<void> _budgetTail = Future<void>.value();
 
+  /// Uses a rolling 60-second window, not a calendar-minute bucket.
+  /// Future timestamps are retained so a backwards clock jump fails closed.
   static List<int> recentOpenRouterRequestTimestamps({
     required List<int> requestTimestampsMs,
     required int nowEpochMs,
@@ -55,9 +45,8 @@ class KingAiProviderCostPolicy {
           ).length <
           openRouterFreeRequestsPerMinute;
 
-  /// Persist a local hard ceiling matching OpenRouter's documented no-credit
-  /// free-variant limits. Reserve before the HTTP request so failures count.
-  /// A storage error fails closed; no network request is sent.
+  /// Reserves the request in encrypted storage before network transmission.
+  /// Failed HTTP attempts count. Corrupt storage and clock rollback fail closed.
   static Future<void> reserveOpenRouterFreeRequest() {
     final completer = Completer<void>();
     final previous = _budgetTail;
@@ -72,6 +61,7 @@ class KingAiProviderCostPolicy {
         var oldDay = '';
         var dayCount = 0;
         var timestamps = <int>[];
+
         if (encoded != null && encoded.isNotEmpty) {
           final decoded = jsonDecode(encoded);
           if (decoded is! Map ||
@@ -79,8 +69,14 @@ class KingAiProviderCostPolicy {
               decoded['dayCount'] is! int) {
             throw const FormatException('Corrupt OpenRouter free-budget record');
           }
+
           oldDay = decoded['day'] as String;
           dayCount = decoded['dayCount'] as int;
+          if (oldDay.isNotEmpty &&
+              !RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(oldDay)) {
+            throw const FormatException('Invalid OpenRouter budget day');
+          }
+
           final savedTimestamps = decoded['requestTimestampsMs'];
           if (savedTimestamps is List &&
               savedTimestamps.every((value) => value is int)) {
@@ -104,83 +100,12 @@ class KingAiProviderCostPolicy {
           } else {
             throw const FormatException('Missing OpenRouter request history');
           }
-          if (oldDay.isNotEmpty &&
-              !RegExp(r'^\\d{4}-\\d{2}-\\d{2}
-        }
-        if (dayCount < 0 || timestamps.any((value) => value < 0)) {
-          throw const FormatException('Negative OpenRouter free-budget counter');
-        }
-        // A backwards device-clock jump must never reset the daily allowance.
-        if (oldDay.isNotEmpty && day.compareTo(oldDay) < 0) {
-          throw StateError(
-            'ساعت دستگاه به عقب برگشته است؛ برای جلوگیری از دورزدن سهمیه رایگان، درخواست ابری موقتاً متوقف شد.',
-          );
-        }
-        if (oldDay != day) {
-          dayCount = 0;
-          timestamps = <int>[];
-        }
-        timestamps = recentOpenRouterRequestTimestamps(
-          requestTimestampsMs: timestamps,
-          nowEpochMs: nowEpochMs,
-        );
-        if (!canReserveOpenRouterRequest(
-          requestsToday: dayCount,
-          requestTimestampsMs: timestamps,
-          nowEpochMs: nowEpochMs,
-        )) {
-          throw StateError(
-            'سهمیه رایگان محلی OpenRouter به سقف ۵۰ درخواست روزانه یا ۲۰ درخواست در بازه شناور ۶۰ ثانیه رسیده است. خرید اعتبار یا مسیر پولی فعال نمی‌شود.',
-          );
-        }
-        timestamps.add(nowEpochMs);
-        await _secureStorage.write(
-          key: _budgetStorageKey,
-          value: jsonEncode(<String, Object>{
-            'day': day,
-            'dayCount': dayCount + 1,
-            'requestTimestampsMs': timestamps,
-          }),
-        );
-      } finally {
-        completer.complete();
-      }
-    }();
-  }
 
-  static bool isModelVerifiedFree(String providerId, String modelId) =>
-      verifiedFreeModels[providerId]?.contains(modelId) ?? false;
-
-  static bool isProviderEnabled(String providerId) =>
-      verifiedFreeModels[providerId]?.isNotEmpty ?? false;
-
-  static void requireProviderHasVerifiedFreeModel(String providerId) {
-    final models = verifiedFreeModels[providerId];
-    if (models == null || models.isEmpty) {
-      throw StateError(
-        'بارگذاری فایل متوقف شد: برای این ارائه‌دهنده هیچ مدل با سهمیه '
-        'رایگانِ رسمی و تأییدشده ثبت نشده است. فایل به اینترنت ارسال نشد.',
-      );
-    }
-  }
-
-  static void requireVerifiedFreeModel(String providerId, String modelId) {
-    if (!isModelVerifiedFree(providerId, modelId)) {
-      throw StateError(
-        'درخواست متوقف شد: رایگان‌بودن دائمی و سهمیه بدون هزینه این مدل '
-        'به‌صورت رسمی تأیید نشده است. هیچ درخواست تولیدی ارسال نشد و '
-        'هیچ هزینه‌ای نباید ایجاد شود.',
-      );
-    }
-  }
-}
-).hasMatch(oldDay)) {
-            throw const FormatException('Invalid OpenRouter budget day');
-          }
           if (timestamps.length > openRouterFreeRequestsPerDay) {
             throw const FormatException('Oversized OpenRouter request history');
           }
         }
+
         if (dayCount < 0 || timestamps.any((value) => value < 0)) {
           throw const FormatException('Negative OpenRouter free-budget counter');
         }
@@ -194,6 +119,7 @@ class KingAiProviderCostPolicy {
           dayCount = 0;
           timestamps = <int>[];
         }
+
         timestamps = recentOpenRouterRequestTimestamps(
           requestTimestampsMs: timestamps,
           nowEpochMs: nowEpochMs,
@@ -207,6 +133,7 @@ class KingAiProviderCostPolicy {
             'سهمیه رایگان محلی OpenRouter به سقف ۵۰ درخواست روزانه یا ۲۰ درخواست در بازه شناور ۶۰ ثانیه رسیده است. خرید اعتبار یا مسیر پولی فعال نمی‌شود.',
           );
         }
+
         timestamps.add(nowEpochMs);
         await _secureStorage.write(
           key: _budgetStorageKey,
