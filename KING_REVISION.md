@@ -1,7 +1,7 @@
 # KING VPN Revision Ledger
 
-Current revision: 68
-Next revision: 69
+Current revision: 69
+Next revision: 70
 Repository: cafeeteriaa/King-vpn
 Revision branch: feat/king-ai-multistage-engineering-20261127
 Parent revision branch: fix/personal-prep-cancellation-20261127
@@ -200,3 +200,15 @@ Increment the revision number by exactly one for each substantial edit set. Reco
 - Review pass 2: path validation, stale-stage conflict handling, aggregate file/content budgets, secret checks and no-partial-PR behavior.
 - Review pass 3: tests/source guards, compatibility with the existing local model context limits, and exact-head CI/build review.
 - First exact-head CI run 45973769538 failed in the inherited PersonalFolderStore source guard before Flutter setup; the existing codec call was aligned without changing behavior. A rerun is pending. Flutter tests, Dart analysis, Android arm64 build and device validation are not yet verified. No merge or release is authorized by this revision.
+
+
+### 69 — KING AI Android free-only network enforcement
+- Added a default-deny network-purpose policy for the Android local AI path.
+- The model downloader is restricted to the exact pinned public Qwen2.5-Coder 1.5B GGUF artifact on Hugging Face; arbitrary model hosts and alternate artifact URLs are rejected before download.
+- KING AI repository operations and owner identity verification are restricted to the owner's GitHub API endpoints. Public discovery is restricted to Google's public search endpoint, and retrieved research pages must pass the existing HTTPS official-domain allowlist.
+- Known paid LLM API hosts (OpenAI, Anthropic, Gemini, Groq, OpenRouter, Together and Fireworks) have explicit regression coverage and remain outside the allowlist. Unknown hosts are denied by default.
+- Added focused Dart policy tests and a Python source guard verifying policy wiring in model, research and GitHub request paths.
+- Preserved the existing local model, owner authentication, GitHub draft-PR workflow, research memory and multi-stage patch pipeline. No paid model/API provider was added.
+- Three source review passes: (1) endpoint and purpose allowlist review; (2) model-download, owner-auth, research and GitHub request-path integration review; (3) regression-test and source-guard placement review.
+- Exact-head Flutter tests, Python source guards, Dart analysis, Android ARM64 build, and physical-device validation are pending. No test or build success is claimed.
+- Free-only scope: the AI inference engine remains on-device; the allowlist does not promise third-party platform quotas (e.g. GitHub Actions) can never change. KING AI must not invoke a paid AI inference endpoint.
