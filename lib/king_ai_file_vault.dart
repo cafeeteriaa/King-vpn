@@ -10,6 +10,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'king_ai_media_format_registry.dart';
+import 'king_ai_text_document_reader.dart';
 
 enum KingAiFileKind { image, audio, video, document, archive, code, text, binary }
 
@@ -205,9 +206,14 @@ class KingAiFileVault {
   }
 
   Future<String> readTextFile(KingAiManagedFile file) async {
-    if(file.kind!=KingAiFileKind.text && file.kind!=KingAiFileKind.code) throw StateError('A format-specific reader or remote file API is required.');
-    final bytes=await file.file.readAsBytes();
-    try { return utf8.decode(bytes); } on FormatException { return latin1.decode(bytes); }
+    if (file.kind != KingAiFileKind.text && file.kind != KingAiFileKind.code) {
+      throw StateError('A format-specific reader or remote file API is required.');
+    }
+    if (file.kind == KingAiFileKind.text &&
+        !KingAiTextDocumentReader.supportsName(file.name)) {
+      throw StateError('No safe text preview adapter is registered for this file.');
+    }
+    return KingAiTextDocumentReader.readFile(file.file, name: file.name);
   }
 
   static Future<KingAiArchiveReport> inspectArchivePath(
