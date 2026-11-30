@@ -15,7 +15,7 @@ Future<List<String>> nipIranCidrs() async {
   final cacheFresh = cachedAsns.isNotEmpty && fetchedAt > 0 &&
       DateTime.now().millisecondsSinceEpoch - fetchedAt <
           const Duration(hours: 12).inMilliseconds;
-  if (cached.isNotEmpty && cacheFresh) return cached;
+  if (cached.isNotEmpty && (cacheFresh || NatNetworkDiagnosis.preferDomestic)) return cached;
 
   final client = HttpClient()
     ..connectionTimeout = const Duration(seconds: 10);
