@@ -358,7 +358,7 @@ extension IpAutoExt on _HomePageState {
     if (ports.isEmpty) ports.add(443);
 
     // مرحله‌ی ۱: TCP روی همه‌ی آدرس‌ها
-    final candidates = <String>{}
+    final candidates = <String>{};
     for (final port in ports) {
       if (halted()) break;
       say('بررسی TCP روی پورت $port (${addrs.length} آدرس)...');
