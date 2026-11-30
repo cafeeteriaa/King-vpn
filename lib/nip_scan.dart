@@ -35,7 +35,7 @@ Future<List<String>> nipIranCidrs() async {
     final rawAsns = (resources['asn'] as List?) ?? const [];
     final asns = rawAsns
         .map((value) => '$value'.trim().replaceFirst(RegExp(r'^AS', caseSensitive: false), ''))
-        .where((value) => RegExp(r'^\d+
+        .where((value) => RegExp(r'^\d+$').hasMatch(value))
         .toSet()
         .toList(growable: false);
     if (asns.isNotEmpty) {
