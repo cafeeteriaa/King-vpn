@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:king_vpn/main.dart';
@@ -11,6 +12,8 @@ void main() {
   });
 
   tearDown(() async {
+    await resetGoldInventoryForTesting();
+    clearGoldLegacyPreferencesForTesting();
     if (await root.exists()) await root.delete(recursive: true);
   });
 
@@ -81,4 +84,30 @@ void main() {
       throwsArgumentError,
     );
   });
+
+  test('gold inventories migrate legacy preferences to durable unbounded shards', () async {
+    final goldRoot = Directory('${root.path}/gold');
+    await goldRoot.create(recursive: true);
+    seedGoldLegacyPreferencesForTesting(jsonEncode({
+        'ips': [['192.0.2.10', 18, 443, 1, 1]],
+        'srv': [['vless://00000000-0000-0000-0000-000000000000@example.org:443', 25, 1, 1]],
+        'dns': [['1.1.1.1', 10]],
+        'scan': {'sni': ['example.org']},
+        'day': '2026-11-30',
+        'cnt': 7,
+      }));
+
+    await resetGoldInventoryForTesting(root: goldRoot);
+    await goldLoad();
+    expect(goldInfo(), contains('IP تمیز: 1'));
+    expect(goldInfo(), contains('سرور سالم: 1'));
+    expect(await goldDnsList(), contains('1.1.1.1'));
+    await goldSave();
+    await resetGoldInventoryForTesting(root: goldRoot);
+    await goldLoad();
+    expect(goldInfo(), contains('IP تمیز: 1'));
+    expect(goldInfo(), contains('سرور سالم: 1'));
+    expect(await goldDnsList(), contains('1.1.1.1'));
+  });
+
 }

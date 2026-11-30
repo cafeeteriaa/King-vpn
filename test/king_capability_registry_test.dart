@@ -14,7 +14,7 @@ void main() {
 
   test('core feature families are reserved inside the universal engine', () {
     expect(KingCapabilityRegistry.ids, containsAll([
-      'xray_core_adapter', 'sing_box_core_adapter', 'wireguard_core_adapter',
+      'runtime_capability_negotiation', 'xray_core_adapter', 'sing_box_core_adapter', 'wireguard_core_adapter',
       'amneziawg_adapter', 'shadowsocks_adapter', 'hysteria2_adapter',
       'openconnect_adapter', 'dns_over_https', 'dns_over_tls', 'dns_over_quic',
       'ipv6_path_selection', 'dual_stack_route_policy', 'nat_traversal',

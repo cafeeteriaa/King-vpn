@@ -131,6 +131,8 @@ class MainActivity : FlutterActivity() {
                         "alive" -> result.success(
                             engineAttached && !isFinishing && !isDestroyed
                         )
+                        "kingVpnTunnelActive" -> result.success(KingVpnService.tunnelConnected)
+                        "kingVpnServiceRunning" -> result.success(KingVpnService.instance != null)
                         "vpnTransportActive" -> {
                             val connectivityManager =
                                 getSystemService(CONNECTIVITY_SERVICE) as ConnectivityManager

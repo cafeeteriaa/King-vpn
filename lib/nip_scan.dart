@@ -1,6 +1,70 @@
 part of 'main.dart';
 
 // NIP SCAN ===================================================================
+const Set<String> kResearchedIranianSeedAsns = <String>{
+  '43754',  // Asiatech
+  '62229',  // Fars News Agency
+  '48159',  // TIC backbone
+  '12880',  // Information Technology Company
+  '16322',  // Pars Online
+  '44244',  // Irancell
+  '58224',  // TCI / MCI
+  '24631',  // Fanava
+  '25184',  // Afranet
+  '31549',  // Aria Shatel
+  '197207', // Mobile Telecommunications Company of Iran
+  '205585', // ArvanCloud
+  '56402',  // Chapar Khane Pardazesh Dadeh
+  '42337',  // Respina Networks
+  '47262',  // Iran Internet Exchange
+  '49666',  // Mobin Net
+  '51695',  // Pishgaman
+  '57218',  // RighTel
+  '59587',  // Shatel Mobile
+  '39501',  // Shabakeh Gostar Mehr
+  // Additional Iranian-origin networks documented in Internet Society Pulse
+  // route observations. These remain discovery seeds; current BGP is rechecked.
+  '6736',   // IRANET / IPM
+  '39200',  // IRNIC Anycast
+  '35285',  // IRNIC
+  '60423',  // Derak Cloud
+  '58192',  // DDoS Protection / Gajnet
+  '201691', // WEIDE
+  '205415', // Iranian-origin network
+  '216110', // Soren
+  '215154', // Fardin Network
+  '212248', // AB network
+  '200436', // TehranGaming
+  // Curated Iranian operator and ISP directory (cross-checked against
+  // independent provider/ASN inventories; dynamic RIR/BGP feeds remain primary).
+  '50810',
+  '34369',
+  '49100',
+  '41881',
+  '25124',
+  '51074',
+  '39074',
+  '56548',
+  '206065',
+  '50749',
+  '59882',
+  '201150',
+  '39650',
+  '59573',
+  '48944',
+  '48359',
+  '60631',
+  '59441',
+  '48147',
+  '49556',
+  '202468',
+  '61173',
+  '48715',
+  '202391',
+  '56503',
+  '44208',
+};
+
 // پیدا کردن IP های باز در ایران با TCP (بدون دانلود، حجم تقریباً صفر)،
 // و امتحان کانفیگ‌های خود کاربر روی آن IP ها (روش IP تمیز).
 
@@ -11,14 +75,20 @@ Future<List<String>> nipIranCidrs() async {
   const cacheKey = 'plus_ir_cidr';
   const fetchedAtKey = 'plus_ir_cidr_fetched_at';
   final cached = prefs.getStringList(cacheKey) ?? const <String>[];
-  final cachedAsns = prefs.getStringList('king_ir_asns_v1') ?? const <String>[];
+  // Independently researched Iranian networks supplement (never replace) the
+  // live RIR country inventory. These are ASN discovery seeds, not VPN servers.
+  final knownAsns = <String>{
+    ...(prefs.getStringList('king_ir_asns_v1') ?? const <String>[]),
+    ...kResearchedIranianSeedAsns,
+  };
+  await prefs.setStringList('king_ir_asns_v1', knownAsns.toList(growable: false));
   final fetchedAt = prefs.getInt(fetchedAtKey) ?? 0;
-  final cacheFresh = cachedAsns.isNotEmpty && fetchedAt > 0 &&
+  final cacheFresh = cached.isNotEmpty && fetchedAt > 0 &&
       DateTime.now().millisecondsSinceEpoch - fetchedAt <
           const Duration(hours: 12).inMilliseconds;
-  if (cached.isNotEmpty && (cacheFresh || NatNetworkDiagnosis.preferDomestic)) {
-    return cached;
-  }
+  // Domestic routing preference changes probe order only; it must not freeze
+  // the registry/ASN inventory or keep stale allocations indefinitely.
+  if (cacheFresh) return cached;
   final client = HttpClient()..connectionTimeout = const Duration(seconds: 10);
   try {
     final request = await client.getUrl(Uri.parse(
@@ -32,12 +102,10 @@ Future<List<String>> nipIranCidrs() async {
     final resources = (decoded['data'] as Map)['resources'];
     if (resources is! Map) return cached;
     final rawAsns = (resources['asn'] as List?) ?? const <Object?>[];
-    final asns = rawAsns
+    knownAsns.addAll(rawAsns
         .map((value) => '$value'.trim().replaceFirst(RegExp(r'^AS', caseSensitive: false), ''))
-        .where((value) => int.tryParse(value) != null)
-        .toSet()
-        .toList(growable: false);
-    if (asns.isNotEmpty) await prefs.setStringList('king_ir_asns_v1', asns);
+        .where((value) => int.tryParse(value) != null));
+    await prefs.setStringList('king_ir_asns_v1', knownAsns.toList(growable: false));
     final raw = <Object?>[
       ...((resources['ipv4'] as List?) ?? const <Object?>[]),
       ...((resources['ipv6'] as List?) ?? const <Object?>[]),
@@ -80,8 +148,10 @@ Future<List<String>> nipIranAllAnnouncedPrefixes() async {
     final fetchedAt = prefs.getInt('${cacheKey}_fetched_at') ?? 0;
     allPrefixes.addAll(cached);
     final fresh = fetchedAt > 0 && now - fetchedAt < ttl.inMilliseconds;
-    if (fresh || NatNetworkDiagnosis.preferDomestic ||
-        (index < cursor && !failedAsns.contains(asn))) {
+    // Domestic preference must never suppress source refresh. It controls scan
+    // ordering, not whether new announced routes are ingested. Resume completed
+    // ASN work from the durable cursor while always retrying failed entries.
+    if (fresh || (index < cursor && !failedAsns.contains(asn))) {
       continue;
     }
     try {
@@ -233,10 +303,9 @@ Future<List<String>> nipAsnPrefixes(String ip) async {
   final fresh = fetchedAt > 0 &&
       DateTime.now().millisecondsSinceEpoch - fetchedAt <
           const Duration(hours: 12).inMilliseconds;
-  if (cached.isNotEmpty && (fresh || NatNetworkDiagnosis.preferDomestic)) {
-    return cached;
-  }
-  if (NatNetworkDiagnosis.preferDomestic) return cached;
+  // Domestic preference is not a source-access policy. Always refresh stale
+  // origin-ASN metadata when possible, while retaining cache on transient errors.
+  if (cached.isNotEmpty && fresh) return cached;
   try {
     final response = await http.get(Uri.parse(
       'https://stat.ripe.net/data/network-info/data.json?resource=$ip&sourceapp=king-vpn',

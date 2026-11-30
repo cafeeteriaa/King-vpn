@@ -1,6 +1,6 @@
 # KING VPN — Unified network engines and evidence arbitration
 
-> **Readiness snapshot 2026-11-29:** `KingUniversalEngine` is the single lifecycle facade. `KingLegacyEngineCapabilityMap` is a migration/compatibility map only, not 15 executable engines. The adapter catalog contains 11 descriptors and only Xray is integrated/selectable. Hysteria 2, sing-box, Shadowsocks, WireGuard and AmneziaWG remain scaffold-only/adapter-required. Smart Pilot TLS samples provide endpoint reachability evidence only; they do not prove tunnel traffic. KURSE must remain diagnostic/blocked for connection authorization until a fresh Android TUN and zero-leak attestation is available. Physical-device/carrier verification is still outstanding.
+> **Readiness snapshot 2026-11-30:** `KingUniversalEngine` is the single lifecycle facade. `KingLegacyEngineCapabilityMap` is a migration/compatibility map only, not 15 executable engines. The adapter catalog contains 11 descriptors and only Xray is integrated/selectable. Hysteria 2, sing-box, Shadowsocks, WireGuard and AmneziaWG remain scaffold-only/adapter-required. Smart Pilot TLS samples provide endpoint reachability evidence only; they do not prove tunnel traffic. KURSE must remain diagnostic/blocked for connection authorization until a fresh Android TUN and zero-leak attestation is available. Physical-device/carrier verification is still outstanding.
 
 ## Ownership
 
@@ -126,3 +126,61 @@ loss and jitter); Net Melli retains the adaptive reliability comparator.
 Unknown/stale servers remain fallback entries rather than being discarded.
 This preserves the existing trust/quarantine filter before either ranking
 policy runs.
+
+
+## Runtime adapter capability negotiation
+
+The shared protocol runtime shell now supports an optional live capability probe
+through `KingProtocolCapabilityDriver`. Before a caller builds a profile that
+depends on a transport feature, it can compare required and optional feature IDs
+against the native runtime's actual report. Missing required capabilities block
+the plan; unavailable optional capabilities are returned explicitly rather than
+silently dropped. A driver that has not implemented capability reporting claims
+no optional features. This is a negotiation contract only: it does not install
+or activate sing-box/libbox, AmneziaWG Go, OpenConnect, or local transport
+binaries. The adapter catalog therefore remains truthful: Xray is the only
+currently integrated/selectable full-tunnel core until native drivers and
+Android TUN integration are added and tested.
+
+## Evidence inventory retention
+
+The route evidence fusion input and adaptive-performance server cache no longer
+truncate active evidence at the former fixed 4,096-item inventory ceiling.
+Recent per-server RTT history is retained for the existing time-based evidence
+window instead of being clipped to a fixed 20 samples. Subscription import no
+longer truncates the fetched server list at 300 entries. Time-based freshness,
+input validation, cancellation, and shared scheduling remain in place; these
+are correctness and stability controls, not silent inventory ceilings.
+
+
+## Android Xray tunnel-evidence bridge (2026-11-30)
+
+The Xray lifecycle path now has a concrete Android evidence bridge:
+`KingAndroidXrayNativeDriver` invokes the existing `king/vpn` service
+channel, reads the service-owned `CONNECTED` state through
+`kingVpnTunnelActive`, and requires an HTTPS response over the Android VPN
+route before the existing TUN/latency checks can report success. The service
+state is cleared before a replacement start, on failure/revoke, and on
+destruction. Raw share URIs are rejected by this driver; it accepts complete
+Xray JSON only.
+
+This strengthens the existing Xray adapter's real-traffic gate. It does not
+add another TUN service and does not claim that sing-box, Hysteria 2,
+Shadowsocks, WireGuard or AmneziaWG native runtimes are integrated. Those
+adapters remain non-selectable until their actual shared-TUN native bridges
+and ABI builds exist.
+
+
+## Inventory expansion and persistence update (2026-11-30)
+
+The scanner's saved hot-endpoint traversal no longer truncates at 4,096
+records. CDN prefix ingestion keeps every valid published prefix instead of
+per-provider fixed counts. The former 100,000-IP and 20,000-server in-memory
+gold-folder ceilings and the 20-server-per-retest ceiling have been removed.
+Gold IP/server/DNS/scanner inventories now migrate from the legacy
+`gold_v1` SharedPreferences snapshot into sharded `KingDiskInventory`
+records, with streaming reads and per-shard atomic upserts. A server is no
+longer discarded after one failed retest; a server is marked inactive only after three separately
+scheduled failed confirmations, but its record is retained so it can recover on a later successful retest. Bounded pages, cancellation, per-request
+timeouts, and memory-safe streaming remain as stability controls, not total
+inventory ceilings.

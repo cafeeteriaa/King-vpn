@@ -650,7 +650,7 @@ const badFor = Duration(minutes: 10);
 // than a standby it moves up in the standby ranking (failover uses the order)
 const upgradeEvery = Duration(seconds: 30); // min gap between two trials
 const upgradeGain = 1.5; // باید حداقل ۵۰٪ سریع‌تر باشد (هماهنگ با قانون تعویض)
-const manualSpeedMax = 1000; // no real limit: all healthy servers are tested
+const manualSpeedMax = 0x7fffffff; // enumerate the complete healthy-server inventory
 const speedBatch = 1; // servers speed-tested per trial
 const speedFresh = Duration(minutes: 15); // older than this -> test again
 // V2RAYNG: same test URL as v2rayNG's real ping (set back to gstatic if needed)
@@ -8487,6 +8487,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     // implementation unchanged; only orchestration/ownership is centralized.
     return _coreStartMutex.run(() async {
       KingUniversalEngine.beginRun();
+      final xrayTrafficDriver = KingAndroidXrayNativeDriver();
       final adapter = _XrayLifecycleAdapter(
         connect: () async {
           final started = await _startLocked(s, variant: variant);
@@ -8498,6 +8499,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         },
         verifyTraffic: () async {
           if (abort || !wantVpn) return false;
+          // Require this service's own CONNECTED state and a real HTTPS
+          // response routed through Android VPN before the legacy latency
+          // probe is allowed to contribute any additional evidence.
+          if (!await xrayTrafficDriver.verifyTunnelTraffic()) return false;
           if (await tunUp() != true) return false;
           return await pingAny(
             total: const Duration(seconds: 5),

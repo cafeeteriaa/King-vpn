@@ -19,21 +19,29 @@ const List<String> kAutoFallbackIps = [
 bool _autoScanRunning = false;
 bool _autoScanStop = false;
 
-/// Re-iterable lazy source: all saved clean IPs, or every address in every
-/// configured CDN range. Each consumer gets a fresh cursor traversal.
+/// Re-iterable lazy union of saved clean endpoints and every configured
+/// CDN range. Saved endpoints are emitted first; the range walk skips those
+/// already emitted without retaining the expanded range inventory in memory.
 Iterable<String> _autoScannerIps() sync* {
-  if (_goldIps.isNotEmpty) {
-    for (final entry in _goldIps.values) {
-      yield entry.ip;
-    }
-    return;
-  }
-  var yielded = false;
-  for (final ip in natIterateAddressRanges(_cfRanges)) {
-    yielded = true;
+  final savedIps = <String>{};
+  for (final entry in _goldIps.values) {
+    final ip = entry.ip.trim();
+    if (ip.isEmpty || !savedIps.add(ip)) continue;
     yield ip;
   }
-  if (!yielded) yield* kAutoFallbackIps;
+
+  var rangeHasAddresses = false;
+  for (final ip in natIterateAddressRanges(_cfRanges.toSet())) {
+    rangeHasAddresses = true;
+    if (savedIps.contains(ip)) continue;
+    yield ip;
+  }
+
+  // Static fallback seeds are used only when both durable and configured
+  // inventories are empty; they never replace or suppress a real inventory.
+  if (savedIps.isEmpty && !rangeHasAddresses) {
+    yield* kAutoFallbackIps;
+  }
 }
 
 // TLS با SNI مشخص: اگر هندشیک کامل شود، SNI برای آن IP قابل استفاده است

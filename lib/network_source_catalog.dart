@@ -51,6 +51,66 @@ class KingNetworkSource {
   }
 }
 
+
+/// A named Iranian network operator/provider. ASNs are discovery seeds only;
+/// the live country registry and current BGP announcements are authoritative.
+class KingIranProvider {
+  final String asn;
+  final String name;
+  final String networkType;
+  const KingIranProvider(this.asn, this.name, this.networkType);
+}
+
+/// Curated, named provider inventory. This is intentionally separate from
+/// measurement feeds and includes mobile, fixed ISP, backbone and hosting
+/// networks; it is not a claim that every network carries VPN traffic.
+const List<KingIranProvider> kingIranProviderDirectory = [
+  KingIranProvider('58224', 'Iran Telecommunication Company (TCI)', 'fixed-access/backbone'),
+  KingIranProvider('197207', 'Mobile Communication Company of Iran (MCI)', 'mobile'),
+  KingIranProvider('44244', 'Iran Cell Service and Communication Company (Irancell)', 'mobile'),
+  KingIranProvider('57218', 'Rightel Communication Service Company', 'mobile'),
+  KingIranProvider('50810', 'Mobin Net Communication Company', 'wireless/fixed-access'),
+  KingIranProvider('31549', 'Aria Shatel / RASANA', 'fixed-access'),
+  KingIranProvider('34369', 'Shatel Mobile', 'mobile'),
+  KingIranProvider('43754', 'Asiatech Data Transmission', 'fixed-access'),
+  KingIranProvider('42337', 'Respina Networks & Beyond', 'ISP/transit'),
+  KingIranProvider('49100', 'Pishgaman Toseeh Ertebatat', 'fixed-access'),
+  KingIranProvider('51695', 'Pishgaman', 'ISP'),
+  KingIranProvider('39501', 'NedaGostarSaba / Parvaresh Dadeha', 'ISP'),
+  KingIranProvider('16322', 'Pars Online', 'ISP'),
+  KingIranProvider('25184', 'Afranet', 'ISP/transit'),
+  KingIranProvider('24631', 'Fanava Telecom', 'fixed-access'),
+  KingIranProvider('41881', 'Fanava', 'ISP'),
+  KingIranProvider('49666', 'Telecommunication Infrastructure Company (TIC)', 'backbone'),
+  KingIranProvider('12880', 'Iran Information Technology Company (ITC/DCI)', 'backbone'),
+  KingIranProvider('6736', 'IRANET / IPM', 'backbone/research'),
+  KingIranProvider('25124', 'DATAK', 'ISP'),
+  KingIranProvider('51074', 'Gostareh Ertebatat-e Mabna', 'ISP'),
+  KingIranProvider('39074', 'Sepanta Communication Development', 'ISP'),
+  KingIranProvider('56548', 'Negin Ertebatate Ava', 'ISP'),
+  KingIranProvider('206065', 'Fanap Telecom / FDI', 'fixed-access'),
+  KingIranProvider('50749', 'Yaghoot Pars Asia', 'ISP'),
+  KingIranProvider('59882', 'Persia System Kashan / ByteISP', 'ISP'),
+  KingIranProvider('201150', 'Didehban Net', 'ISP'),
+  KingIranProvider('39650', 'Atrin ICT', 'ISP'),
+  KingIranProvider('47262', 'Hamara System Tabriz', 'ISP'),
+  KingIranProvider('59573', 'Sari System Bandar Abbas', 'ISP'),
+  KingIranProvider('48944', 'Khalij Fars Ettela Resan', 'ISP'),
+  KingIranProvider('48359', 'Hesabgar Pardaz Gharb / Taknet', 'ISP'),
+  KingIranProvider('60631', 'Parva System', 'ISP/hosting'),
+  KingIranProvider('59441', 'Hostiran DC Network', 'hosting/datacenter'),
+  KingIranProvider('48147', 'Amin IDC', 'hosting/datacenter'),
+  KingIranProvider('49556', 'Webdade', 'hosting/datacenter'),
+  KingIranProvider('202468', 'AbrArvan / ArvanCloud', 'cloud/CDN'),
+  KingIranProvider('60423', 'Derak Cloud', 'cloud/CDN'),
+  KingIranProvider('61173', 'Green Web Samaneh Novin', 'hosting/ISP'),
+  KingIranProvider('48715', 'Sefroyek Pardaz Engineering', 'ISP/hosting'),
+  KingIranProvider('202391', 'AfraRasa', 'fixed-access/ISP'),
+  KingIranProvider('56503', 'Badr Rayan Jonoob', 'ISP'),
+  KingIranProvider('44208', 'Farahoosh', 'ISP'),
+  KingIranProvider('39074', 'Sepanta Communication Development', 'ISP'),
+];
+
 // Iran: country/network registries and independent routing-data views.
 // These are discovery sources, not a hard-coded list of Iranian operators.
 const List<KingNetworkSource> kingIranNetworkSources = [
@@ -119,6 +179,69 @@ const List<KingNetworkSource> kingIranNetworkSources = [
     access: KingSourceAccess.publicApi,
     dataKinds: {'routing-metadata', 'ipv4', 'ipv6', 'announced-prefixes'},
     notes: 'Resolve for every discovered Iranian ASN; retain every announced prefix. This is routing evidence, not proof of endpoint service or tunnel traffic.',
+  ),
+  KingNetworkSource(
+    id: 'ir-routable-asn-research',
+    name: 'Routable Iranian ASNs — BGP ground-truth research',
+    uriTemplate: 'https://github.com/mmbateni/routable_Iranian_ASNs',
+    scope: KingSourceScope.iran,
+    access: KingSourceAccess.publicCatalog,
+    dataKinds: {'asn', 'bgp', 'routing-metadata', 'announced-prefixes'},
+    notes: 'Research workflow using RIPEstat and Team Cymru to discover and cross-check Iranian ASNs and announced prefixes. BGP visibility is not proof of endpoint service or VPN tunnel traffic.',
+  ),
+  KingNetworkSource(
+    id: 'ir-inetintel-networks',
+    name: 'Georgia Tech Internet Intelligence Lab — Iranian Networks',
+    uriTemplate: 'https://inetintel.cc.gatech.edu/networks/iran',
+    scope: KingSourceScope.iran,
+    access: KingSourceAccess.publicCatalog,
+    dataKinds: {'asn', 'network-identity', 'isp-classification', 'country-connectivity'},
+    notes: 'Research-maintained Iranian ASN inventory. Use as a secondary ASN seed and reconcile every entry against current BGP observations; it is not a list of working VPN endpoints.',
+  ),
+  KingNetworkSource(
+    id: 'ir-internet-monitor',
+    name: 'Iran Internet Monitor — ISP and domestic-service measurements',
+    uriTemplate: 'https://github.com/Danialsamadi/iran-internet-monitor',
+    scope: KingSourceScope.iran,
+    access: KingSourceAccess.publicCatalog,
+    dataKinds: {'isp-measurement', 'domestic-service-reachability', 'foreign-service-reachability', 'dns-measurement', 'country-connectivity'},
+    notes: 'Published monitoring inventory for Iranian ISP gateways, DNS resolvers and domestic/foreign services. These are reachability test destinations, not proxy servers or proof of VPN tunnel traffic.',
+  ),
+  KingNetworkSource(
+    id: 'ir-isoc-pulse-stable-prefixes',
+    name: 'Internet Society Pulse — Iranian BGP route observations',
+    uriTemplate: 'https://pulse.internetsociety.org/en/blog/2024/05/understanding-the-sudden-drop-in-ipv6-adoption-in-iran/',
+    scope: KingSourceScope.iran,
+    access: KingSourceAccess.publicCatalog,
+    dataKinds: {'asn', 'ipv6', 'announced-prefixes', 'routing-metadata'},
+    notes: 'Published examples of Iranian-origin IPv6 routes and ASNs. Historical corroboration only; refresh current route state from RIPE RIS before scanning.',
+  ),
+  KingNetworkSource(
+    id: 'ir-httpsmonitor-asn-inventory',
+    name: 'HTTPS Monitor — Iran ASN and routed-prefix inventory',
+    uriTemplate: 'https://httpsmonitor.com/asn/country/ir',
+    scope: KingSourceScope.iran,
+    access: KingSourceAccess.publicCatalog,
+    dataKinds: {'asn', 'ipv4', 'ipv6', 'announced-prefixes', 'routing-metadata'},
+    notes: 'Independent current country ASN/routing index. Cross-check origin country and current RIPE RIS visibility; not endpoint or tunnel proof.',
+  ),
+  KingNetworkSource(
+    id: 'ir-geomyip-provider-directory',
+    name: 'GeoMyIP — Iranian Internet Provider Directory',
+    uriTemplate: 'https://geomyip.com/providers/country/ir',
+    scope: KingSourceScope.iran,
+    access: KingSourceAccess.publicCatalog,
+    dataKinds: {'asn', 'network-identity', 'isp-classification', 'provider-directory'},
+    notes: 'Directory lists 24 provider entries across 25 cities. Deduplicate organizations and ASNs; cross-check against RIPE registration and current BGP before using prefixes.',
+  ),
+  KingNetworkSource(
+    id: 'ir-iranblock-measurements',
+    name: 'IranBlock — inside-Iran network measurements',
+    uriTemplate: 'https://iranblock.com/data',
+    scope: KingSourceScope.iran,
+    access: KingSourceAccess.publicCatalog,
+    dataKinds: {'isp-measurement', 'domestic-service-reachability', 'country-connectivity', 'outage-signals'},
+    notes: 'Aggregated OONI, RIPE Atlas, IODA and Cloudflare Radar measurements. Use for route confidence and domestic/global diagnosis, never as an endpoint inventory.',
   ),
 
 ];
@@ -206,6 +329,33 @@ const List<KingNetworkSource> kingGlobalNetworkSources = [
     access: KingSourceAccess.publicApi,
     dataKinds: {'asn', 'routing-metadata', 'rir-allocation', 'measurement'},
     notes: 'Multiple independent datasets and query endpoints.',
+  ),
+  KingNetworkSource(
+    id: 'team-cymru-ip-to-asn',
+    name: 'Team Cymru IP-to-ASN and BGP WHOIS',
+    uriTemplate: 'https://www.team-cymru.com/ip-asn-mapping',
+    scope: KingSourceScope.global,
+    access: KingSourceAccess.publicCatalog,
+    dataKinds: {'asn', 'network-identity', 'routing-metadata'},
+    notes: 'Independent ASN attribution and routing lookup. Treat as corroborating metadata; it does not certify endpoint reachability.',
+  ),
+  KingNetworkSource(
+    id: 'ripe-ris-prefixes',
+    name: 'RIPE RIS Prefixes API',
+    uriTemplate: 'https://stat.ripe.net/data/ris-prefixes/data.json?resource=AS{asn}',
+    scope: KingSourceScope.global,
+    access: KingSourceAccess.publicApi,
+    dataKinds: {'asn', 'bgp', 'routing-metadata', 'announced-prefixes'},
+    notes: 'Independent RIS view of originated/transited prefixes; reconcile origin and visibility before active probing.',
+  ),
+  KingNetworkSource(
+    id: 'ripe-routing-status',
+    name: 'RIPEstat Routing Status API',
+    uriTemplate: 'https://stat.ripe.net/data/routing-status/data.json?resource={asn}',
+    scope: KingSourceScope.global,
+    access: KingSourceAccess.publicApi,
+    dataKinds: {'asn', 'bgp', 'routing-metadata', 'route-visibility'},
+    notes: 'Current and historical BGP route visibility; routing visibility is not endpoint or tunnel health.',
   ),
   KingNetworkSource(
     id: 'ripe-ris',

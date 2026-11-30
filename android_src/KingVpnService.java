@@ -206,9 +206,12 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
     public static volatile StatusSink statusSink = null;
     /** جدید: the running instance, so the app can stop it directly (no background startService). */
     public static volatile KingVpnService instance = null;
+    /** True only after this service emitted CONNECTED; cleared on every terminal transition. */
+    public static volatile boolean tunnelConnected = false;
 
     /** جدید: sends a status to Dart if a sink is registered. Never throws. */
     private void emit(String state, String error, int attempt) {
+        tunnelConnected = "CONNECTED".equals(state);
         StatusSink s = statusSink;
         if (s == null) return;
         try {
@@ -295,6 +298,7 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
             return START_NOT_STICKY;
         }
 
+        tunnelConnected = false;
         Srv first = new Srv(
                 json,
                 orEmpty(intent.getStringExtra(EXTRA_REMARK)),
@@ -1225,6 +1229,7 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
 
     @Override
     public void onRevoke() {
+        tunnelConnected = false;
         // Another VPN took over: stop our core and free the TUN, without blocking the main thread.
         requestStop();
         submit(this::stopEverything);
@@ -1232,6 +1237,7 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
 
     @Override
     public void onDestroy() {
+        tunnelConnected = false;
         if (instance == this) instance = null; // جدید
         stopWatchdog();
         requestStop();

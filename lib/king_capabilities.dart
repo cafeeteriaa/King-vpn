@@ -19,7 +19,6 @@ class KingAdaptivePerformanceCapability {
   static const Duration speedEvidenceMaxAge = Duration(minutes: 10);
   static const Duration pingEvidenceMaxAge = Duration(minutes: 5);
   static const Duration evidenceRetention = Duration(minutes: 15);
-  static const int maxTrackedServers = 4096;
   static const double replacementGain = 1.20;
   static const double severeDropRatio = 0.65;
 
@@ -70,9 +69,8 @@ class KingAdaptivePerformanceCapability {
       _lastTouchedAt.remove(key);
     }
     _lastTouchedAt[key] = at;
-    while (_lastTouchedAt.length > maxTrackedServers) {
-      _removeEvidence(_lastTouchedAt.keys.first);
-    }
+    // Do not discard active-server evidence at an arbitrary inventory count.
+    // Time-based expiry and the shared device resource scheduler govern retention.
   }
 
   /// Drop measurements when the physical network/carrier identity changes.
@@ -111,7 +109,8 @@ class KingAdaptivePerformanceCapability {
       at,
       pingMs != null && pingMs > 0 && pingMs <= 600000 ? pingMs : null,
     ));
-    if (writable.length > 20) writable.removeRange(0, writable.length - 20);
+    // Retain every sample within the existing evidence time window; do not
+    // silently truncate a server's recent measurement history by sample count.
   }
 
   static double packetLossRatio(Server server, {DateTime? now}) {

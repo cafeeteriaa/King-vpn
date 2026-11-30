@@ -1,6 +1,6 @@
 # KING VPN — Five Protocol Native Runtime Plan
 
-Status: architecture/source audit, updated 2026-11-29; **the existing Xray core is linked, but no additional sing-box/libbox or AmneziaWG Go runtime dependency is linked yet**.
+Status: architecture/source audit, updated 2026-11-30; **the existing Xray core is linked, but no additional sing-box/libbox or AmneziaWG Go runtime dependency is linked yet**.
 
 > **Readiness snapshot 2026-11-29:** `KingProtocolAdapterCatalog` currently contains 11 descriptors. Only Xray is integrated/selectable. Hysteria 2, sing-box, Shadowsocks, WireGuard and AmneziaWG remain scaffold-only/adapter-required; OpenConnect remains adapter-required; nthLink is provider-managed; Shroudly, ByeDPI and PowerTunnel are local transports, not TUN owners. Config parsing and UAPI serialization do not prove a native tunnel. Do not enable a new protocol until the pinned native bridge, exact TUN ownership, socket protection, start/stop, real payload traffic and device tests all pass.
 
@@ -127,3 +127,20 @@ The parser now treats validation as an immutable snapshot boundary:
 - Interface lists, peer maps, peer allowed-IP lists and extension maps are defensively copied and made unmodifiable.
 - The serialized native bridge envelope and nested interface metadata are also immutable, preventing callers from changing validated values between parsing and native handoff.
 - JSON serialization remains supported; native UAPI compatibility and the actual Go runtime remain separate verification gates.
+
+
+## Xray adapter evidence bridge update (2026-11-30)
+
+The existing Android Xray service now exposes an authoritative
+`KingVpnService.tunnelConnected` state to Dart. The universal Xray
+lifecycle gate requires that service-owned state and a real HTTPS response
+through the OS VPN route, in addition to the existing TUN and latency checks.
+The new `KingAndroidXrayNativeDriver` controls the existing service
+channel and rejects raw share URIs where the native service requires complete
+Xray JSON. This is an adapter/evidence integration for the already-linked
+Xray core, not a new native core.
+
+The other protocol families remain adapter-required. No sing-box/libbox or
+AmneziaWG Go binary has been linked or built in this change set; their
+selectability must remain disabled until the single-TUN descriptor bridge,
+socket protection, ABI packaging, and real-device traffic tests are complete.

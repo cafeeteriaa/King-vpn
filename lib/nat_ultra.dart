@@ -64,6 +64,26 @@ List<List<String>> _natBuildFrags() {
   return out;
 }
 
+// Fingerprint identifiers shared by deterministic and adaptive generators.
+const List<String> _natFingerprints = <String>[
+    'chrome', 'firefox', 'safari', 'ios', 'android', 'edge', '360', 'qq',
+    'random', 'randomized', 'randomizednoalpn',
+    'hellogolang', 'hellorandomized', 'hellorandomizedalpn',
+    'hellorandomizednoalpn',
+    'hellochrome_auto', 'hellochrome_120', 'hellochrome_131',
+    'hellochrome_133', 'hellochrome_155',
+    'hellofirefox_auto', 'hellofirefox_120', 'hellofirefox_148',
+    'hellosafari_auto', 'hellosafari_26_3',
+    'helloios_auto', 'helloios_13', 'helloios_14',
+    'helloandroid_11_okhttp',
+    'helloedge_auto', 'helloedge_106',
+    'hello360_auto', 'hello360_11_0',
+    'helloqq_auto', 'helloqq_11_1',
+    'hellochrome_100_psk', 'hellochrome_112_psk_shuf',
+    'hellochrome_114_padding_psk_shuf', 'hellochrome_115_pq',
+    'hellochrome_115_pq_psk', 'hellochrome_120_pq',
+  ];
+
 const List<List<String>> _natNoises = [
   ['10-20', '10-16'],
   ['5-10', '5-10'],
@@ -198,6 +218,9 @@ const List<_NatSpec> _natBase = [
 ];
 
 final List<_NatSpec> _natSpecs = [..._natBase, ..._natGenerate(), ..._natExtra];
+
+// Compatibility shim for legacy callers; no fingerprint or Fragment profile is retired.
+bool natRetired(int v) => false;
 
 final int _natInitialSpecCount = _natSpecs.length;
 int _natDynamicPersistedCount = 0;
@@ -354,28 +377,12 @@ List<_NatSpec> _natGenerate() {
     if (seen.add(_natSig(x))) out.add(x);
   }
 
-  const fps = [
-    'chrome', 'firefox', 'randomized', 'ios', 'android', 'safari', 'edge',
-    'random', 'qq', '360',
-    'hellogolang', 'hellochrome', 'hellofirefox', 'hellosafari', 'helloios',
-    'helloandroid', 'helloedge', 'hello360', 'helloqq', 'hellorandomized',
-    'hellorandomizedalpn', 'hellorandomizednoalpn',
-  ];
   const alpns = ['h2', 'http/1.1', 'h2,http/1.1'];
 
-  final top = <int>[for (var i = 0; i < _natFragBase.length; i++) i];
-  for (var i = _natFragBase.length; i < _natFrags.length; i++) {
-    final f = _natFrags[i];
-    if (f[2] == 'tlshello' &&
-        (f[1] == '1-2' || f[1] == '5-10' || f[1] == '10-20')) {
-      top.add(i);
-    }
-  }
-  final topSet = top.toSet();
-  final rest = <int>[
-    for (var i = _natFragBase.length; i < _natFrags.length; i++)
-      if (!topSet.contains(i)) i
-  ];
+  // No preferred-subset gate: every generated Fragment profile participates
+  // in the same complete, cursor-drained compatibility matrix.
+  final top = <int>[for (var i = 0; i < _natFrags.length; i++) i];
+  const rest = <int>[];
 
   // V13: SNI-swap x fragment combos (bypass SNI + DPI in one shot).
   for (var sniIdx = 0; sniIdx < 4; sniIdx++) {
@@ -385,7 +392,7 @@ List<_NatSpec> _natGenerate() {
     }
   }
 
-  for (final p in fps) {
+  for (final p in _natFingerprints) {
     add(_natMk(fp: p));
   }
   for (final a in alpns) {
@@ -395,7 +402,7 @@ List<_NatSpec> _natGenerate() {
     add(_natMk(frag: g));
   }
   for (final g in top) {
-    for (final p in fps) {
+    for (final p in _natFingerprints) {
       add(_natMk(frag: g, fp: p));
     }
   }
@@ -404,7 +411,7 @@ List<_NatSpec> _natGenerate() {
       add(_natMk(frag: g, alpn: a));
     }
   }
-  for (final p in fps) {
+  for (final p in _natFingerprints) {
     for (final a in alpns) {
       add(_natMk(fp: p, alpn: a));
     }
@@ -449,7 +456,7 @@ List<_NatSpec> _natGenerate() {
     }
   }
   for (final g in top) {
-    for (final p in fps) {
+    for (final p in _natFingerprints) {
       for (final a in alpns) {
         add(_natMk(frag: g, fp: p, alpn: a));
       }
@@ -471,10 +478,10 @@ int _natGrowCounter = 0;
 int natGrow(int n) {
   final rnd = Random(DateTime.now().millisecondsSinceEpoch + _natGrowCounter++);
   var added = 0;
-  const fps = ['chrome', 'firefox', 'randomized', 'ios', 'android', 'safari', 'edge', 'random', 'qq', '360', 'hellogolang', 'hellochrome', 'hellofirefox', 'hellosafari', 'helloios', 'helloandroid', 'helloedge', 'hello360', 'helloqq', 'hellorandomized', 'hellorandomizedalpn', 'hellorandomizednoalpn'];
+
   const alpns = <String?>[null, 'h2', 'http/1.1', 'h2,http/1.1'];
   for (var i = 0; i < n; i++) {
-    final fp = fps[rnd.nextInt(fps.length)];
+    final fp = _natFingerprints[rnd.nextInt(_natFingerprints.length)];
     final alpn = alpns[rnd.nextInt(alpns.length)];
     final frag = rnd.nextInt(_natFrags.length);
     final port = rnd.nextBool();
@@ -626,67 +633,29 @@ class _NatFacts {
         port = s.port;
 }
 
-const Set<String> _natRetiredNames = {
-  'Fragment ریز و کند',
-  'fp=android',
-};
-
-bool natRetired(int v) =>
-    v > 0 && v < _natSpecs.length && _natRetiredNames.contains(_natSpecs[v].name);
-
-// VARCB: circuit breaker برای variantها (فقط نت ملی)
-// هر variant بعد از ۲۰ شکست پشت‌سرهم، یک ساعت غیرفعال می‌شود
-const int _varcbLimit = 20;
-const Duration _varcbCooldown = Duration(hours: 1);
-// Circuit-breaker evidence is scoped to the current ISP/network mode AND
-// normalized server profile. A failing profile on one carrier must not disable
-// the same useful strategy for another profile or another network.
-final Map<String, int> _variantFailStreak = {};
-final Map<String, DateTime> _variantCooldown = {};
-
-String _natVariantCircuitKey(int variant, String? profile) =>
-    '$natOpKey|${nationalMode ? 'national' : 'global'}|${profile?.trim() ?? ''}|$variant';
-
+// Variant outcomes are evidence, not a permanent exclusion policy.
+// Every compatible strategy remains eligible for later trials; a failed trial
+// is recorded by the national scanner and may influence ranking, but never
+// places a profile behind a fixed 20-failure / one-hour lockout.
 void natVariantResult(int v, bool ok, {String? profile, int? latencyMs, int? runToken}) {
   if (v < 0) return;
-  // KNS: this hook is called only after the real tunnel data-plane probe.
-  KingNationalScannerCapability.recordVariantOutcome(v, ok, profile: profile, latencyMs: latencyMs, runToken: runToken);
-  if (v == 0) return;
-  final key = _natVariantCircuitKey(v, profile);
-  final cd = _variantCooldown[key];
-  if (cd != null && DateTime.now().isBefore(cd)) return;
-  if (cd != null) _variantCooldown.remove(key);
-  if (ok) {
-    _variantFailStreak.remove(key);
-    _variantCooldown.remove(key);
-    return;
-  }
-  final n = (_variantFailStreak[key] ?? 0) + 1;
-  if (n >= _varcbLimit) {
-    _variantFailStreak.remove(key);
-    _variantCooldown[key] = DateTime.now().add(_varcbCooldown);
-    dbg('VARCB: حالت #$v برای پروفایل فعلی پس از $n شکست پیاپی، یک ساعت موقتاً متوقف شد');
-  } else {
-    _variantFailStreak[key] = n;
-  }
+  KingNationalScannerCapability.recordVariantOutcome(
+    v,
+    ok,
+    profile: profile,
+    latencyMs: latencyMs,
+    runToken: runToken,
+  );
 }
 
-bool natVariantCooling(int v, {String? profile}) {
-  final key = _natVariantCircuitKey(v, profile);
-  final cd = _variantCooldown[key];
-  if (cd == null) return false;
-  if (DateTime.now().isBefore(cd)) return true;
-  _variantCooldown.remove(key);
-  _variantFailStreak.remove(key);
-  return false;
-}
+// Compatibility shim for older call sites. Failure history must not suppress
+// a strategy; endpoint/Core compatibility is evaluated independently below.
+bool natVariantCooling(int v, {String? profile}) => false;
 
 bool _natAppliesF(_NatFacts f, int v) {
   if (v < 0 || v >= _natSpecs.length) return false;
   if (v == 0) return true;
   if (natDisabled.contains(v)) return false;
-  if (natVariantCooling(v, profile: f.profileKey)) return false; // profile/network-scoped VARCB
-  if (natRetired(v)) return false;
   final x = _natSpecs[v];
   if (x.sniSwap != null) {
     final index = x.sniSwap!;
@@ -708,8 +677,8 @@ bool _natAppliesF(_NatFacts f, int v) {
   if (x.clean && !(f.sec && !f.reality && f.hasClean && f.cdnLike)) {
     return false;
   }
-  if (x.mux) return false;
-  if (x.noise) return false;
+  // Mux and Xray fragment-noise strategies remain in the full matrix.
+  // Their adapters apply endpoint-specific compatibility checks at build time.
   if (x.mode != null && (!x.mode!.startsWith('kcp:') || f.reality)) return false;
   if (x.doh != null && f.isIp) return false;
   // V13: SNI swap only makes sense for CDN configs with TLS (not reality).
@@ -756,24 +725,12 @@ List<String> _natDims(_NatSpec x) {
 
 List<int> _natGenRank = [];
 String _natGenRankKey = '';
-DateTime? _natGenLastSortAt; // GENTHROTTLE
 
 List<int> _natGenRanked() {
   final hb = DateTime.now().hour ~/ 3; // V13: 3-hour bucket
   final key = '$natOpKey|$_natLearnVer|${_natSpecs.length}|h$hb';
   if (key == _natGenRankKey) return _natGenRank;
-  // GENTHROTTLE: اگر کمتر از ۳۰ ثانیه از sort قبلی گذشته و تعداد specها
-  // تغییر نکرده، cache را برگردان (natVarSet پشت‌سرهم می‌آید)
-  final now = DateTime.now();
-  final parts = _natGenRankKey.split('|');
-  if (_natGenRank.isNotEmpty &&
-      _natGenLastSortAt != null &&
-      now.difference(_natGenLastSortAt!) < const Duration(seconds: 30) &&
-      parts.length > 2 &&
-      parts[2] == '${_natSpecs.length}') {
-    _natGenRankKey = key;
-    return _natGenRank;
-  }
+  // Rebuild immediately when learning/spec inventory changes; no stale 30s gate.
   final idx = <int>[for (var i = _natBaseCount; i < _natSpecs.length; i++) i];
   final sc = <int, int>{};
   for (final i in idx) {
@@ -790,7 +747,6 @@ List<int> _natGenRanked() {
   });
   _natGenRank = idx;
   _natGenRankKey = key;
-  _natGenLastSortAt = now; // GENTHROTTLE
   return idx;
 }
 
@@ -2275,15 +2231,18 @@ Future<bool> natRefreshIranRangeInventory({bool force = false}) async {
     final country = NatCountryPrefixSnapshot.parseCountryResources(
       jsonDecode(countryResponse.body),
     );
-    if (country == null || country.asns.isEmpty) return false;
+    if (country == null) return false;
 
-    // Registry records discover the ASN population; only actively announced
-    // BGP prefixes enter the live IPv4 scan inventory.
-    final iranAsns = country.asns
-        .map((value) => value.replaceFirst(RegExp(r'^AS', caseSensitive: false), ''))
-        .where((value) => int.tryParse(value) != null)
-        .toSet()
-        .toList(growable: false);
+    // Registry records plus independently researched Iranian seed networks
+    // form an additive ASN inventory. Never overwrite seeds with an incomplete
+    // country response; all distinct ASNs are drained by the prefix cursor.
+    final iranAsns = <String>{
+      ...(prefs.getStringList('king_ir_asns_v1') ?? const <String>[]),
+      ...kResearchedIranianSeedAsns,
+      ...country.asns
+          .map((value) => value.replaceFirst(RegExp(r'^AS', caseSensitive: false), ''))
+          .where((value) => int.tryParse(value) != null),
+    }.toList(growable: false);
     if (iranAsns.isNotEmpty) {
       await prefs.setStringList('king_ir_asns_v1', iranAsns);
     }
@@ -2296,7 +2255,7 @@ Future<bool> natRefreshIranRangeInventory({bool force = false}) async {
       activeAsn = _natAsnByType[networkType] ?? '';
     }
     if (activeAsn.isNotEmpty &&
-        (!country.asns.contains('AS' + activeAsn) || int.tryParse(activeAsn) == null)) {
+        (!country.asns.contains('AS' + activeAsn) && !kResearchedIranianSeedAsns.contains(activeAsn) || int.tryParse(activeAsn) == null)) {
       activeAsn = '';
     }
 
@@ -2510,6 +2469,13 @@ const List<String> natIrDomains = [
   'drtandorosti.blog.ir', 'drmortezaheidari.blog.ir', 'downloadicon.blog.ir',
   'downloadfile98.blog.ir', 'downloadbookpdfketab2.blog.ir', 'time.ir',
   'imna.ir',
+  // Independent Iranian BGP-research seed domains; DNS answers are discovery
+  // inputs only and are never treated as proof of Iranian ownership or VPN use.
+  'telewebion.ir', 'farsnews.ir', 'tasnimnews.ir', 'sepehrtv.ir',
+  'parsatv.com', 'aparatchi.com', 'imvbox.com', 'irna.ir', 'isna.ir',
+  'mehrnews.com', 'iribnews.ir', 'varzesh3.com', 'namasha.com',
+  'filimo.com', 'aparat.com', 'digikala.com', 'snapp.ir',
+  'irancell.ir', 'mci.ir', 'tic.ir',
 ];
 
 Future<List<String>> _natDomainFirst(List<Server> known,
@@ -2807,7 +2773,7 @@ Future<List<String>> _natRangeScanStepBody({
   try {
     final hotCount = (await _hotLoad())?.lineCount ?? 0;
     final hotSeeds = hotCount > 0
-        ? await natHotNext(min(hotCount, 4096).toInt(), fetch: false)
+        ? await natHotNext(hotCount, fetch: false)
         : <Server>[];
     if (shouldAbort()) return const <String>[];
     seeds = [...known, ...hotSeeds];
