@@ -118,6 +118,7 @@ class KingEvidenceFusionEngine {
 
   static const Duration maxEvidenceAge = Duration(minutes: 5);
   static const int minimumIndependentSamples = 2;
+  static const int maximumInputSamples = 4096;
   static const double reachableQuorum = 0.60;
   static const double unavailableCeiling = 0.10;
 
@@ -126,13 +127,23 @@ class KingEvidenceFusionEngine {
     DateTime? now,
   }) {
     final at = now ?? DateTime.now();
-    final samples = input.where((sample) =>
-      sample.countersValid &&
-      sample.sourceId.trim().isNotEmpty &&
-      sample.sourceId.trim().length <= 256 &&
-      !sample.sampledAt.isAfter(at) &&
-      at.difference(sample.sampledAt) <= maxEvidenceAge
-    ).toList(growable: false);
+    // Bound work even if a caller accidentally supplies a huge or unbounded
+    // iterable. Count inspected entries, not only accepted entries, so invalid
+    // input cannot force an unbounded filtering pass.
+    final samples = <KingRouteEvidenceSample>[];
+    var inspected = 0;
+    for (final sample in input) {
+      if (inspected++ >= maximumInputSamples) break;
+      final sourceId = sample.sourceId.trim();
+      if (!sample.countersValid ||
+          sourceId.isEmpty ||
+          sourceId.length > 256 ||
+          sample.sampledAt.isAfter(at) ||
+          at.difference(sample.sampledAt) > maxEvidenceAge) {
+        continue;
+      }
+      samples.add(sample);
+    }
 
     final domestic = _summarize(samples, KingEvidenceRoute.domestic);
     final global = _summarize(samples, KingEvidenceRoute.global);
