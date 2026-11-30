@@ -2693,7 +2693,7 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertNotIn('known.take(100)', ports_body)
 
         domain_start = nat.index('Future<List<String>> _natDomainFirst(')
-        domain_end = nat.index('Future<void> natDeviceHosts()', domain_start)
+        domain_end = nat.index('Future<List<String>> natDeviceHosts()', domain_start)
         domain_body = nat[domain_start:domain_end]
         self.assertIn('for (final server in known)', domain_body)
         self.assertNotIn('known.take(1200)', domain_body)
