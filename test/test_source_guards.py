@@ -2910,7 +2910,7 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         guard = body.index('if (nationalMode != modeSnapshot || (shouldAbort?.call() ?? false))')
         generated = body.index("final generatedCursors = Map<String, int>.from(gen['cursors'] as Map);")
         stage = body.index('_ipAutoPendingCursors = generatedCursors;')
-        update_pos = body.index('ipAutoPos = 0;')
+        cursor_lookup = body.index('await cursorInventory.get(block)')
         self.assertLess(mode, compute)
         self.assertLess(cursors, compute)
         self.assertLess(compute, guard)
@@ -2919,7 +2919,8 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertIn("'nationalMode': modeSnapshot", body)
         self.assertIn("'outputLimit': _ipAutoBatch", body)
         self.assertIn('return all;', body)
-        self.assertLess(stage, update_pos)
+        self.assertLess(mode, cursor_lookup)
+        self.assertLess(cursor_lookup, compute)
 
 
 
