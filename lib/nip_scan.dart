@@ -6,26 +6,50 @@ part of 'main.dart';
 
 /// فهرست بلوک‌های IPv4 ایران از RIPE (یک بار دانلود و بعد کش).
 Future<List<String>> nipIranCidrs() async {
-  final p = await SharedPreferences.getInstance();
-  final cached = p.getStringList('plus_ir_cidr');
-  if (cached != null && cached.isNotEmpty) return cached;
-  final c = HttpClient()..connectionTimeout = const Duration(seconds: 10);
+  final prefs = await SharedPreferences.getInstance();
+  const cacheKey = 'plus_ir_cidr';
+  const fetchedAtKey = 'plus_ir_cidr_fetched_at';
+  final cached = prefs.getStringList(cacheKey) ?? const <String>[];
+  final fetchedAt = prefs.getInt(fetchedAtKey) ?? 0;
+  final cacheFresh = fetchedAt > 0 &&
+      DateTime.now().millisecondsSinceEpoch - fetchedAt <
+          const Duration(hours: 12).inMilliseconds;
+  if (cached.isNotEmpty && cacheFresh) return cached;
+
+  final client = HttpClient()
+    ..connectionTimeout = const Duration(seconds: 10);
   try {
-    final req = await c
+    final request = await client
         .getUrl(Uri.parse(
             'https://stat.ripe.net/data/country-resource-list/data.json?resource=IR'))
         .timeout(const Duration(seconds: 15));
-    final res = await req.close().timeout(const Duration(seconds: 20));
-    final body = await res.transform(utf8.decoder).join();
-    final j = jsonDecode(body);
-    final raw = (j['data']['resources']['ipv4'] as List?) ?? const [];
-    final list = raw.map((e) => '$e').where((e) => e.contains('/')).toList();
-    if (list.isNotEmpty) await p.setStringList('plus_ir_cidr', list);
-    return list;
+    final response = await request.close().timeout(const Duration(seconds: 20));
+    if (response.statusCode != HttpStatus.ok) {
+      return cached;
+    }
+    final body = await response.transform(utf8.decoder).join();
+    final decoded = jsonDecode(body);
+    if (decoded is! Map || decoded['data'] is! Map) return cached;
+    final resources = (decoded['data'] as Map)['resources'];
+    if (resources is! Map) return cached;
+    final raw = <Object?>[
+      ...((resources['ipv4'] as List?) ?? const []),
+      ...((resources['ipv6'] as List?) ?? const []),
+    ];
+    final inventory = raw
+        .map((value) => '$value'.trim())
+        .where((value) => value.contains('/'))
+        .toSet()
+        .toList(growable: false);
+    if (inventory.isEmpty) return cached;
+    await prefs.setStringList(cacheKey, inventory);
+    await prefs.setInt(fetchedAtKey, DateTime.now().millisecondsSinceEpoch);
+    return inventory;
   } catch (_) {
-    return const [];
+    // Preserve stale data and retry on the next scheduled pass.
+    return cached;
   } finally {
-    c.close(force: true);
+    client.close(force: true);
   }
 }
 
@@ -112,18 +136,20 @@ Future<void> natPrefetchAsn(List<Server> list) async {
 Future<List<String>> nipAsnPrefixes(String ip) async {
   final prefs = await SharedPreferences.getInstance();
   final cacheKey = 'nip_asn_v1_$ip';
-  final cached = prefs.getStringList(cacheKey);
-  if (cached != null && cached.isNotEmpty) return cached;
+  final cached = prefs.getStringList(cacheKey) ?? const <String>[];
+  final fetchedAt = prefs.getInt('${cacheKey}_fetched_at') ?? 0;
+  final cacheFresh = fetchedAt > 0 &&
+      DateTime.now().millisecondsSinceEpoch - fetchedAt <
+          const Duration(hours: 12).inMilliseconds;
+  if (cached.isNotEmpty && cacheFresh) return cached;
   // NATOPT: RIPE خارج از کشور است. وقتی جهانی قطع است فقط کش معتبر است؛ شبکه نمی‌زنیم.
-  if (NatNetworkDiagnosis.preferDomestic) return const [];
+  if (NatNetworkDiagnosis.preferDomestic) return cached;
   // A transient source failure never removes this ASN/IP from future passes.
   try {
     final r = await http
         .get(Uri.parse('https://stat.ripe.net/data/network-info/data.json?resource=$ip'))
         .timeout(const Duration(seconds: 12));
-    if (r.statusCode != 200) {
-      return const [];
-    }
+    if (r.statusCode != 200) return cached;
     final asns = ((jsonDecode(r.body)['data']?['asns']) as List?) ?? const [];
     final out = <String>[];
     for (final a in asns) {
@@ -139,11 +165,12 @@ Future<List<String>> nipAsnPrefixes(String ip) async {
     }
     if (out.isNotEmpty) {
       await prefs.setStringList(cacheKey, out);
-    } else {
+      await prefs.setInt('${cacheKey}_fetched_at', DateTime.now().millisecondsSinceEpoch);
+      return out;
     }
-    return out;
+    return cached;
   } catch (_) {
-    return const [];
+    return cached;
   }
 }
 
