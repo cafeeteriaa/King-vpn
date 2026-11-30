@@ -183,9 +183,14 @@ class KingEvidenceFusionEngine {
       preferredRoute: preferred,
       classification: classification,
       confidence: confidence.clamp(0.0, 1.0).toDouble(),
-      canClaimTunnelHealth: preferred != null && samples.where((sample) =>
-        sample.tunnelTrafficVerified && sample.route == preferred).map((sample) =>
-          sample.sourceId.trim()).toSet().length >= minimumIndependentSamples,
+      // Use the deduplicated, freshest per-source summaries. Counting raw
+      // inputs here could let conflicting duplicates from one endpoint retain
+      // a stale positive tunnel flag.
+      canClaimTunnelHealth: preferred == KingEvidenceRoute.global
+          ? global.tunnelVerifiedSamples >= minimumIndependentSamples
+          : preferred == KingEvidenceRoute.domestic
+              ? domestic.tunnelVerifiedSamples >= minimumIndependentSamples
+              : false,
     );
   }
 
@@ -200,6 +205,21 @@ class KingEvidenceFusionEngine {
       final existing = bySource[sourceId];
       if (existing == null || sample.sampledAt.isAfter(existing.sampledAt)) {
         bySource[sourceId] = sample;
+      } else if (sample.sampledAt.isAtSameMomentAs(existing.sampledAt)) {
+        final existingRatio = existing.tlsAttempts == 0
+            ? 0.0
+            : existing.tlsSuccesses / existing.tlsAttempts;
+        final sampleRatio = sample.tlsAttempts == 0
+            ? 0.0
+            : sample.tlsSuccesses / sample.tlsAttempts;
+        // Same-source, same-time conflicts resolve conservatively and
+        // independently of input order. A positive tunnel flag never wins a tie.
+        if (sampleRatio < existingRatio ||
+            (sampleRatio == existingRatio &&
+                existing.tunnelTrafficVerified &&
+                !sample.tunnelTrafficVerified)) {
+          bySource[sourceId] = sample;
+        }
       }
     }
     final routeSamples = bySource.values.toList(growable: false);
