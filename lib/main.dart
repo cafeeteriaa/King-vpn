@@ -12753,7 +12753,7 @@ ListTile( // KINGEXTRAS row
     final folderCount = personalFolderCache.length;
     final seen = <String>{};
     final list = <Server>[
-      for (final s in personalFolderServers(max: kPersonalShowCap))
+      for (final s in personalFolderServers())
         if (seen.add(s.link)) s,
     ];
     _personalTotalInFolder = folderCount;
@@ -13270,9 +13270,9 @@ ListTile( // KINGEXTRAS row
             : (row == 'f:mine')
                 // "my configs" row: they are connected directly, no search
                 ? await _connectLoop(_mineList())
-                // پوشه‌ی «سرورهای شخصی»: حداکثر ۵۰ سرور، با ترتیب پوشه و آخرین سرور موفق در اولویت
+                // پوشه‌ی «سرورهای شخصی»: تمام سرورهای ذخیره‌شده با ترتیب پوشه و آخرین سرور موفق در اولویت
                 : (row == 'f:pfolder')
-                    ? await _connectLoop(personalFolderServers(max: kPersonalShowCap))
+                    ? await _connectLoop(personalFolderServers())
                 // DSGETTER: از مقدار مؤثر
                 : await _acquire(strictRow: row != null, speed: effAutoSpeed);
         // AUTONET: the tapped mode found nothing -> the app picks the best
