@@ -173,3 +173,4 @@ This historical section is retained for traceability. Its branch, PR, and test s
 - The standalone `nipExpandCidr` helper remains a bounded preview/list materializer; automatic NIP discovery no longer uses it to enumerate CIDR inventories.
 - Retained adaptive device-aware worker scheduling, bounded cursor slices, socket timeouts, user cancellation, network-mode checks and failed-source backoff. These protect the device/network and do not reduce total address coverage.
 - Review passes: (1) coverage/cursor correctness; (2) resource, cancellation and stale-network safety; (3) API call-site consistency and regression-test alignment. CI remains the required validation gate.
+- Follow-up hardening: the streaming NIP scan now also cancels immediately when the app switches away from Net Melli mode; cursor writes use a null-safe persistence helper and remain committed only after a complete slice.

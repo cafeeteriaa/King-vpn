@@ -431,6 +431,24 @@ extension NipHunt on _HomePageState {
     }
     var connectedSuccessfully = false;
     var processedHits = 0;
+    final modeSnapshot = nationalMode;
+    bool shouldStop() => abort || connectedSuccessfully || nationalMode != modeSnapshot;
+    Future<void> persistCursor(int rangeIndex, int nextOffset) async {
+      final store = prefs;
+      if (store == null) return;
+      var nextRange = rangeIndex;
+      var offset = nextOffset;
+      if (offset < 0) {
+        nextRange++;
+        offset = 0;
+      }
+      if (nextRange >= normalizedRanges.length) {
+        nextRange = 0;
+        offset = 0;
+      }
+      await store.setInt('${cursorKey}_range', nextRange);
+      await store.setInt('${cursorKey}_offset', offset);
+    }
     _set('نت ملی: پیمایش کامل $label؛ ${normalizedRanges.length} بازه و ${additionalAddresses.length} آدرس…');
 
     await natScanAddressRanges(
@@ -439,25 +457,12 @@ extension NipHunt on _HomePageState {
       port: port,
       concurrency: natAdaptiveConcurrency(0),
       timeout: const Duration(milliseconds: 1500),
-      cancelled: () => abort || connectedSuccessfully,
+      cancelled: shouldStop,
       startRangeIndex: startRange,
       startOffset: startOffset,
       randomizeWithinSlice: true,
       collectHits: false,
-      onCursor: prefs == null ? null : (rangeIndex, nextOffset) async {
-        var nextRange = rangeIndex;
-        var offset = nextOffset;
-        if (offset < 0) {
-          nextRange++;
-          offset = 0;
-        }
-        if (nextRange >= normalizedRanges.length) {
-          nextRange = 0;
-          offset = 0;
-        }
-        await prefs.setInt('${cursorKey}_range', nextRange);
-        await prefs.setInt('${cursorKey}_offset', offset);
-      },
+      onCursor: prefs == null ? null : persistCursor,
       onHits: (batch) async {
         if (abort || connectedSuccessfully || batch.isEmpty) return;
         final candidates = <Server>[];
