@@ -466,7 +466,7 @@ class KingHttpSourceFetcher {
       final response = await request.close().timeout(const Duration(seconds: 30));
       final status = response.statusCode;
       if (status >= 300 && status < 400) {
-        final location = response.headers.value(HttpHeaders.location);
+        final location = response.headers.value(HttpHeaders.locationHeader);
         await response.timeout(const Duration(seconds: 30)).drain<void>();
         if (location == null || redirects == maxRedirects) {
           throw HttpException('Source redirect is missing a location or exceeds the redirect limit.', uri: uri);
