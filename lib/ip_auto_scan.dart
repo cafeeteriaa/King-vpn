@@ -166,8 +166,9 @@ Future<void> _ipAutoSave() async {
       entry.key.trim().isNotEmpty &&
       entry.key.length <= 128 &&
       entry.value >= -1 &&
-      entry.value <= 0x100000000),
-  ).take(_ipAutoMaxCursorEntries));
+      entry.value <= 0x100000000,
+    ).take(_ipAutoMaxCursorEntries),
+  );
   final position = ipAutoPos.clamp(0, _ipAutoBatch).toInt();
   final hitsKey = saveNationalMode ? _ipAutoKeyNat : _ipAutoKeyGlob;
   final suffix = saveNationalMode ? 'nat' : 'glob';
