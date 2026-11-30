@@ -3944,6 +3944,8 @@ class KingVpnManualScannerRegressionTests(unittest.TestCase):
         self.assertIn('if (File(oldPath).existsSync()) oldPath', hot)
         self.assertIn('newPath,', hot)
         self.assertIn('final backupPath =', hot)
+        self.assertIn('nat_hot_cursor_file_length_v1', hot)
+        self.assertIn("nat_hot_cursor_v1', 0", hot)
         self.assertIn('await backupFile.rename(oldPath)', hot)
         self.assertNotIn('oldTotal', hot)
         self.assertNotIn('total < oldTotal', hot)
