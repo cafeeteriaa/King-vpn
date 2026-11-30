@@ -2413,7 +2413,7 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertIn('if (nationalMode != loadNationalMode) return false;', load)
         self.assertIn('_ipAutoNormalizeHit(rawHit)', load)
         self.assertIn('value is! int', load)
-        self.assertIn('ipAutoCursors\\n      ..clear()\\n      ..addAll(loadedCursors);', load)
+        self.assertIn('ipAutoCursors' + chr(10) + '      ..clear()' + chr(10) + '      ..addAll(loadedCursors);', load)
         self.assertLess(save.index('final saveNationalMode = nationalMode;'),
                         save.index('await SharedPreferences.getInstance();'))
         self.assertIn('final hitsKey = saveNationalMode ? _ipAutoKeyNat : _ipAutoKeyGlob;', save)
