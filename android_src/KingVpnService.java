@@ -298,6 +298,7 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
             return START_NOT_STICKY;
         }
 
+        tunnelConnected = false;
         Srv first = new Srv(
                 json,
                 orEmpty(intent.getStringExtra(EXTRA_REMARK)),
