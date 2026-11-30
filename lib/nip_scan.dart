@@ -425,9 +425,11 @@ extension NipHunt on _HomePageState {
       for (final template in templates)
         if (!template.isIp) template.host,
     };
+    // Refresh the registry ASN list, but do not actively probe unannounced
+    // allocation-only address space.
+    await nipIranCidrs();
     final iranRanges = <String>{
       ...kIrIspRanges,
-      ...await nipIranCidrs(),
       ...await nipIranAllAnnouncedPrefixes(),
       ...await nipResolveIpv6Inventory(knownHosts),
     }.toList(growable: false);
