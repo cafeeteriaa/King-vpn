@@ -131,7 +131,11 @@ class KingProtocolServerSourceCatalog {
         KingServerConfigFormat.hysteria2Uri,
         KingServerConfigFormat.shadowsocksUri,
       },
-      adapterIds: const {KingProtocolAdapterId.xray},
+      adapterIds: const {
+        KingProtocolAdapterId.xray,
+        KingProtocolAdapterId.hysteria2,
+        KingProtocolAdapterId.shadowsocks,
+      },
     )),
   );
 
