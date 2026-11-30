@@ -223,6 +223,59 @@ void main() {
       expect(report['alpnProfileKeysOpaque'], isTrue);
     });
 
+    test('stale scan generations cannot mutate SNI or ALPN learning', () async {
+      await KingNationalScannerCapability.resetForTesting();
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+
+      KingNetMelliCapabilityRuntime.beginRun(
+        nationalMode: true,
+        sliceBudgetMs: 1000,
+      );
+      final staleToken = KingNetMelliCapabilityRuntime.runToken;
+
+      KingNetMelliCapabilityRuntime.beginRun(
+        nationalMode: true,
+        sliceBudgetMs: 1000,
+      );
+      final currentToken = KingNetMelliCapabilityRuntime.runToken;
+      expect(currentToken, isNot(staleToken));
+
+      final before = KingNationalScannerCapability.diagnostics();
+      KingNationalScannerCapability.recordSniProbe(
+        'stale-sni-profile',
+        0,
+        runToken: staleToken,
+      );
+      KingNationalScannerCapability.recordAlpnProbe(
+        'stale-alpn-profile',
+        'h2',
+        runToken: staleToken,
+      );
+      final afterStale = KingNationalScannerCapability.diagnostics();
+
+      expect(afterStale['sniProbeEvidence'], before['sniProbeEvidence']);
+      expect(afterStale['alpnProbeEvidence'], before['alpnProbeEvidence']);
+      expect(afterStale['sniPreferenceProfiles'], 0);
+      expect(afterStale['alpnPreferenceProfiles'], 0);
+
+      KingNationalScannerCapability.recordSniProbe(
+        'current-sni-profile',
+        0,
+        runToken: currentToken,
+      );
+      KingNationalScannerCapability.recordAlpnProbe(
+        'current-alpn-profile',
+        'h2',
+        runToken: currentToken,
+      );
+      final afterCurrent = KingNationalScannerCapability.diagnostics();
+
+      expect(afterCurrent['sniProbeEvidence'], 1);
+      expect(afterCurrent['alpnProbeEvidence'], 1);
+      expect(afterCurrent['sniPreferenceProfiles'], 1);
+      expect(afterCurrent['alpnPreferenceProfiles'], 1);
+    });
+
     test('new variant, SNI and ALPN learning never stores raw profile identifiers', () async {
       await KingNationalScannerCapability.resetForTesting();
       SharedPreferences.setMockInitialValues(<String, Object>{});
