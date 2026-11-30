@@ -309,9 +309,9 @@ String? nipSwapSni(Server t, String ip, String sni) {
 extension NipHunt on _HomePageState {
   static DateTime? _nipLastHunt;
 
-  /// نت ملی: وقتی سرورهای شناخته‌شده جواب ندادند، IP های باز ایران را پیدا
-  /// می‌کند و کانفیگ‌های خود کاربر را روی آن‌ها امتحان می‌کند.
-  /// موفق‌ها ذخیره می‌شوند تا دفعه‌ی بعد اول امتحان شوند.
+  /// Net Melli discovery traverses every configured CDN and ASN prefix lazily.
+  /// A small in-memory page controls instantaneous device load; no address,
+  /// prefix, source, or result-count ceiling is applied.
   Future<bool> _natIpHunt() async {
     if (!nationalMode || connected || abort || KingNationalScannerCapability.isScanning) return false;
     final last = _nipLastHunt;
@@ -326,154 +326,163 @@ extension NipHunt on _HomePageState {
     final pool = <Server>[];
     pool.addAll(good);
     pool.addAll(pending);
-    for (final e in _resMap.values) {
-      if (!pool.any((x) => x.link == e.link)) pool.add(e.s);
+    for (final entry in _resMap.values) {
+      if (!pool.any((server) => server.link == entry.link)) pool.add(entry.s);
     }
-    for (final s in pool) {
-      if (s.link.toLowerCase().startsWith('ss://')) continue;
-      if (!seen.add(s.host)) continue;
-      templates.add(s);
-      if (templates.length >= 40) break;
+    for (final server in pool) {
+      if (server.link.toLowerCase().startsWith('ss://')) continue;
+      if (seen.add(server.host)) templates.add(server);
     }
     if (templates.isEmpty) {
       _set('برای جستجوی IP سرور نمونه نداریم؛ یک بار با سرورهای پوشه وصل شو');
       return false;
     }
-    final cdnT = templates.where((s) => s.cdn).toList();
-    final direct = templates.where((s) => !s.cdn).toList();
 
-    // مرحله ۱: کانفیگ‌های CDN (SNI/Host) ← لبه‌های باز چند CDN
-    // CDNDIV: Cloudflare + Fastly + AWS CloudFront + Google، نه فقط Cloudflare
-    if (cdnT.isNotEmpty) {
-      final cfSet = _cfRanges.toSet();
-      final cfIps = <String>[];
-      final otherIps = <String>[];
-      for (final c in _liveCdnRanges) {
-        if (cfSet.contains(c)) cfIps.addAll(nipExpandCidr(c, maxPerBlock: 512));
-      }
-      // PERFFIX: بقیه‌ی CDNها را فقط تا سقف هم‌اندازه‌ی Cloudflare بساز. قبلاً
-      // همه‌ی بلوک‌های زنده (صدها بلوک × ۵۱۲) روی UI ساخته و بعد کوتاه می‌شد
-      // که باعث قفل شدن اپ می‌شد.
-      final cap = cfIps.isEmpty ? 6000 : cfIps.length;
-      final rnd = Random();
-      final others = _liveCdnRanges.where((c) => !cfSet.contains(c)).toList()
-        ..shuffle(rnd);
-      for (final c in others) {
-        if (otherIps.length >= cap) break;
-        otherIps.addAll(nipExpandCidr(c, maxPerBlock: 32));
-      }
-      if (otherIps.length > cap) otherIps.removeRange(cap, otherIps.length);
-      final ips = <String>[...cfIps, ...otherIps];
-      ips.shuffle(rnd);
-      if (await _natTryScan(cdnT, ips,
-          port: cdnT.first.port, label: 'لبه‌ی CDN', front: true)) {
-        return true;
-      }
+    final cdnTemplates = templates.where((server) => server.cdn).toList();
+    final directTemplates = templates.where((server) => !server.cdn).toList();
+
+    // Traverse every configured CDN range without eager CIDR expansion.
+    if (cdnTemplates.isNotEmpty && _liveCdnRanges.isNotEmpty) {
+      if (await _natTryScan(
+        cdnTemplates,
+        List<String>.of(_liveCdnRanges),
+        port: cdnTemplates.first.port,
+        label: 'تمام بازه‌های CDN',
+        front: true,
+      )) return true;
       if (abort) return false;
     }
-    if (direct.isEmpty) return false;
 
-    // مرحله ۲: واسط‌های تعریف‌شده (natRelayHosts) — مستقیم امتحان می‌شوند
+    if (directTemplates.isEmpty) return false;
+
+    // Relay endpoints are all examined; no fixed top-N selection.
     if (natRelayHosts.isNotEmpty) {
-      final cands = <Server>[];
+      final relayCandidates = <Server>[];
       for (final ip in natRelayHosts) {
-        final link = nipSwapLink(direct[cands.length % direct.length], ip);
-        if (link == null) continue;
-        final c = Server.parse(link);
-        if (c != null) cands.add(c);
-        if (cands.length >= 8) break;
+        for (final template in directTemplates) {
+          final link = nipSwapLink(template, ip);
+          if (link == null) continue;
+          final candidate = Server.parse(link);
+          if (candidate != null) relayCandidates.add(candidate);
+        }
       }
-      if (cands.isNotEmpty) {
-        _set('نت ملی: امتحان ${cands.length} واسط…');
-        if (await _connectLoop(cands, trust: false)) {
-          final w = current;
-          if (w != null) _natAdd(w);
+      if (relayCandidates.isNotEmpty) {
+        _set('نت ملی: امتحان ${relayCandidates.length} واسط…');
+        if (await _connectLoop(relayCandidates, trust: false)) {
+          final working = current;
+          if (working != null) _natAdd(working);
           return true;
         }
         if (abort) return false;
       }
     }
 
-    // مرحله ۳: IP های همان شرکت هاست سرور (ASN) روی همان پورت
-    final t0 = direct.first;
-    final sIp = t0.isIp ? t0.host : await nipResolve(t0.host);
-    if (sIp != null) {
-      final prefixes = await nipAsnPrefixes(sIp);
-      if (prefixes.isNotEmpty) {
-        final ips = <String>[];
-        for (final p in prefixes.take(80)) {
-          ips.addAll(nipExpandCidr(p, maxPerBlock: 256));
-        }
-        ips.shuffle(Random());
-        if (ips.isNotEmpty &&
-            await _natTryScan(direct, ips,
-                port: t0.port, label: 'IP هم‌شرکت سرور')) {
-          return true;
-        }
+    // Discover every ASN associated with each available server template,
+    // then traverse every announced prefix.
+    final discoveredPrefixes = <String>{};
+    for (final template in directTemplates) {
+      if (abort) return false;
+      final serverIp = template.isIp ? template.host : await nipResolve(template.host);
+      if (serverIp == null) continue;
+      discoveredPrefixes.addAll(await nipAsnPrefixes(serverIp));
+    }
+    if (discoveredPrefixes.isNotEmpty) {
+      final ranges = discoveredPrefixes.toList(growable: false);
+      for (final template in directTemplates) {
         if (abort) return false;
+        if (await _natTryScan(
+          <Server>[template],
+          ranges,
+          port: template.port,
+          label: 'تمام prefixهای ASN سرور',
+        )) return true;
       }
     }
 
-    // مرحله ۴ (IP های باز ایران) حذف شد: یک IP باز ایران فوروارد نمی‌کند،
-    // پس برای REALITY/TCP وقت تلف می‌کرد و هیچ‌وقت وصل نمی‌شد.
-    _set('نت ملی: واسط یا IP هم‌شرکت سالم پیدا نشد');
+    _set('نت ملی: پیمایش منابع و بازه‌های موجود انجام شد؛ endpoint عبوردهنده پیدا نشد');
     return false;
   }
 
-  /// اسکن IP ها و امتحان نتیجه‌ها با همان کانفیگ‌ها (فقط IP عوض می‌شود).
-  /// front = true (CDN): برای IP های باز، SNI دامنه‌ی باز هم امتحان می‌شود.
-  Future<bool> _natTryScan(List<Server> tpls, List<String> ips,
-      {required int port, required String label, bool front = false}) async {
-    if (ips.isEmpty) return false;
-    _set('نت ملی: جستجوی $label (${ips.length} آدرس)…');
-    final hits = await nipScan(ips,
-        port: port,
-        want: 12,
-        budget: const Duration(minutes: 2),
-        cancelled: () => abort);
-    if (abort) return false;
-    if (hits.isEmpty) {
-      _set('نت ملی: هیچ $label بازی پیدا نشد');
+  /// Page-based, resumable endpoint discovery. TCP reachability only creates
+  /// a test input; acceptance still requires the existing VPN connection flow.
+  Future<bool> _natTryScan(
+    List<Server> templates,
+    List<String> ranges, {
+    required int port,
+    required String label,
+    bool front = false,
+  }) async {
+    if (ranges.isEmpty || templates.isEmpty || port < 1 || port > 65535) {
       return false;
     }
-    final top = hits.take(8).toList(); // CHOP: قبلاً ۱۲ بود ولی فقط ۸ تا استفاده می‌شد
-    // BATCHSNI: ۴ تا ۴ تا (نه همه با هم که SYN flood می‌کند، نه تک‌تک)
-    final snis = <String?>[];
-    if (front) {
-      for (var i = 0; i < top.length; i += 4) {
-        final batch = top.skip(i).take(4).toList();
-        snis.addAll(await Future.wait(
-            batch.map((h) => nipFindFrontSni(h.ip, port))));
-      }
-    }
-    final cands = <Server>[];
-    for (var i = 0; i < top.length && cands.length < 8; i++) {
-      final t = tpls[i % tpls.length];
-      final link = nipSwapLink(t, top[i].ip);
-      if (link != null) {
-        final c = Server.parse(link);
-        if (c != null) cands.add(c);
-      }
-      final sni = i < snis.length ? snis[i] : null;
-      if (sni != null && cands.length < 8) {
-        final fl = nipSwapSni(t, top[i].ip, sni);
-        if (fl != null) {
-          final c = Server.parse(fl);
-          if (c != null) cands.add(c);
+    final inventoryKey = sha256
+        .convert(utf8.encode('${label}|${port}|${ranges.join('|')}'))
+        .toString();
+    final cursorKey = 'king_netmelli_cursor_$inventoryKey';
+    final prefs = await SharedPreferences.getInstance();
+    final startRange = prefs.getInt('${cursorKey}_range') ?? 0;
+    final startOffset = prefs.getInt('${cursorKey}_offset') ?? 0;
+    _set('نت ملی: پیمایش دسته‌ای $label؛ ادامه از موقعیت ذخیره‌شده');
+
+    var connectedCandidate = false;
+    final scanned = await natScanAddressRanges(
+      ranges,
+      port: port,
+      // Batch size affects transient memory/socket pressure, never coverage.
+      sliceSize: max(64, natAdaptiveConcurrency(16) * 8),
+      cancelled: () => abort || connectedCandidate,
+      collectHits: false,
+      startRangeIndex: startRange,
+      startOffset: startOffset,
+      randomizeWithinSlice: false,
+      onCursor: (rangeIndex, nextOffset) async {
+        final nextRange = nextOffset < 0 ? rangeIndex + 1 : rangeIndex;
+        final safeOffset = nextOffset < 0 ? 0 : nextOffset;
+        await prefs.setInt('${cursorKey}_range', nextRange);
+        await prefs.setInt('${cursorKey}_offset', safeOffset);
+      },
+      onHits: (hits) async {
+        if (abort || connectedCandidate || hits.isEmpty) return;
+        final candidates = <Server>[];
+        for (var index = 0; index < hits.length; index++) {
+          final hit = hits[index];
+          final template = templates[index % templates.length];
+          final link = nipSwapLink(template, hit.ip);
+          if (link != null) {
+            final parsed = Server.parse(link);
+            if (parsed != null) candidates.add(parsed);
+          }
+          if (front) {
+            final sni = await nipFindFrontSni(hit.ip, port);
+            if (sni != null) {
+              final frontLink = nipSwapSni(template, hit.ip, sni);
+              if (frontLink != null) {
+                final parsed = Server.parse(frontLink);
+                if (parsed != null) candidates.add(parsed);
+              }
+            }
+          }
         }
+        if (candidates.isEmpty || abort) return;
+        _set('نت ملی: بررسی واقعی تونل برای ${candidates.length} endpoint از $label…');
+        if (await _connectLoop(candidates, trust: false)) {
+          connectedCandidate = true;
+          final working = current;
+          if (working != null) _natAdd(working);
+        }
+      },
+    );
+
+    if (abort) return false;
+    if (connectedCandidate) return true;
+    if (scanned.isEmpty) {
+      final savedRange = prefs.getInt('${cursorKey}_range') ?? 0;
+      if (savedRange >= ranges.length) {
+        await prefs.remove('${cursorKey}_range');
+        await prefs.remove('${cursorKey}_offset');
       }
     }
-    if (cands.isEmpty) {
-      _set('نت ملی: IP باز پیدا شد ولی هیچ SNI باز نگرفت ($label)');
-      return false;
-    }
-    _set('نت ملی: امتحان ${cands.length} آدرس ($label)…');
-    final ok = await _connectLoop(cands, trust: false);
-    if (ok) {
-      final w = current;
-      if (w != null) _natAdd(w);
-    }
-    return ok;
+    return false;
   }
 }
 
