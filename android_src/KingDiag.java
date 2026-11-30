@@ -109,14 +109,21 @@ public final class KingDiag {
 
         // Redact before truncation and persistence so raw credentials never enter the crash file.
         String body = redactSensitive(writer.toString());
-        if (body.length() > MAX_CRASH_BYTES) body = body.substring(0, MAX_CRASH_BYTES);
+        byte[] bodyBytes = body.getBytes("UTF-8");
+        int boundedLength = Math.min(bodyBytes.length, MAX_CRASH_BYTES);
+        // Keep the persisted limit in bytes (not UTF-16 chars) and never split a
+        // multi-byte UTF-8 code point at the truncation boundary.
+        while (boundedLength < bodyBytes.length && boundedLength > 0
+                && (bodyBytes[boundedLength] & 0xc0) == 0x80) {
+            boundedLength--;
+        }
 
         // AtomicFile prevents a torn report if the process dies while the snapshot is written.
         AtomicFile atomic = new AtomicFile(new File(app.getFilesDir(), CRASH_FILE));
         FileOutputStream output = null;
         try {
             output = atomic.startWrite();
-            output.write(body.getBytes("UTF-8"));
+            output.write(bodyBytes, 0, boundedLength);
             output.getFD().sync();
             atomic.finishWrite(output);
             output = null;
