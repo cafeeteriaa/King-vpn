@@ -29,18 +29,16 @@ void main() {
       throughputMbps: speed,
     );
 
-    test('caps inspected evidence entries before aggregation', () {
+    test('aggregates the complete evidence inventory without a fixed sample ceiling', () {
+      const total = 5000;
       final result = KingEvidenceFusionEngine.evaluate(
         Iterable<KingRouteEvidenceSample>.generate(
-          KingEvidenceFusionEngine.maximumInputSamples + 100,
+          total,
           (_) => sample(KingEvidenceRoute.global),
         ),
         now: now,
       );
-      expect(
-        result.global.samples,
-        KingEvidenceFusionEngine.maximumInputSamples,
-      );
+      expect(result.global.samples, total);
       expect(result.global.state, KingEvidenceState.reachable);
     });
 
