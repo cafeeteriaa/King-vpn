@@ -76,7 +76,7 @@ AllowedIPs = $allowedIps
       );
     });
 
-    test('rejects a Peer section before the Interface section', () {
+    test('accepts a Peer section before Interface without merging sections', () {
       final reordered = '''
 [Peer]
 PublicKey = $publicKey
@@ -87,10 +87,10 @@ AllowedIPs = 0.0.0.0/0
 PrivateKey = $privateKey
 Address = 10.0.0.2/32
 ''';
-      expect(
-        KingWireGuardProfile.parse(reordered, amnezia: false),
-        isNull,
-      );
+      final parsed = KingWireGuardProfile.parse(reordered, amnezia: false);
+      expect(parsed, isNotNull);
+      expect(parsed!.addresses, ['10.0.0.2/32']);
+      expect(parsed.toNativeBundle()['protocol'], 'wireguard');
     });
 
     test('rejects duplicate Interface sections instead of merging them', () {
