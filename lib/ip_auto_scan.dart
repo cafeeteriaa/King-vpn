@@ -135,7 +135,7 @@ Future<bool> _ipAutoLoadInternal(bool loadNationalMode) async {
 Future<void> _ipAutoSave() async {
   // Persist a bounded, validated immutable snapshot under its captured mode.
   final saveNationalMode = nationalMode;
-  if (_ipAutoLoadedNat != null && _ipAutoLoadedNat != saveNationalMode) return;
+  if (_ipAutoLoadedNat != saveNationalMode) return;
   final hits = ipAutoHits
       .map(_ipAutoNormalizeHit)
       .whereType<String>()
@@ -156,8 +156,7 @@ Future<void> _ipAutoSave() async {
   final posKey = _ipAutoPosKey + '_' + suffix;
   try {
     final p = await SharedPreferences.getInstance();
-    if (nationalMode != saveNationalMode ||
-        (_ipAutoLoadedNat != null && _ipAutoLoadedNat != saveNationalMode)) {
+    if (nationalMode != saveNationalMode || _ipAutoLoadedNat != saveNationalMode) {
       return;
     }
     await p.setString(hitsKey, hits.join('\n'));
@@ -299,6 +298,10 @@ extension IpAutoExt on _HomePageState {
     final runNationalMode = nationalMode;
     bool halted() => _ipAutoHalt(modeSnapshot: runNationalMode);
     if (halted()) return false;
+    if (_ipAutoLoadedNat != runNationalMode) {
+      say('ذخیره‌سازی نتایج آماده نیست؛ بارگذاری داده‌ها ناموفق بود.');
+      return false;
+    }
 
     // A national scan uses the national hot-source/template pipeline; it must
     // not fetch or fall back to the global discovered-server pool.
