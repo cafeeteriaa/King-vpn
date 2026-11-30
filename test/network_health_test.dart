@@ -149,6 +149,46 @@ void main() {
       expect(evidence.confidence, 1.0);
     });
 
+    test('healthy routes require verified TLS and malformed aggregate evidence is rejected', () {
+      const unverifiedHealthy = NetworkEvidence(
+        domestic: LinkHealth.healthy,
+        global: LinkHealth.unreachable,
+        domesticSamples: 5,
+        globalSamples: 5,
+        domesticSuccesses: 3,
+      );
+      expect(unverifiedHealthy.mode, DetectedNetworkMode.unknown);
+      expect(unverifiedHealthy.classificationVerified, isFalse);
+      expect(choosePilotNetworkStrategy(unverifiedHealthy),
+          PilotNetworkStrategy.preserve);
+
+      const impossibleIpv6 = NetworkEvidence(
+        domestic: LinkHealth.unreachable,
+        global: LinkHealth.unreachable,
+        domesticSamples: 5,
+        globalSamples: 5,
+        domesticIpv6Successes: 6,
+      );
+      expect(impossibleIpv6.hasValidCounters, isFalse);
+      expect(choosePilotNetworkStrategy(impossibleIpv6),
+          PilotNetworkStrategy.preserve);
+
+      const invalidLatency = NetworkEvidence(
+        domestic: LinkHealth.healthy,
+        global: LinkHealth.healthy,
+        domesticSamples: 5,
+        globalSamples: 5,
+        domesticSuccesses: 5,
+        globalSuccesses: 5,
+        domesticLatencyMs: -1,
+        domesticTlsReachabilityVerified: true,
+        globalTlsReachabilityVerified: true,
+      );
+      expect(invalidLatency.mode, DetectedNetworkMode.unknown);
+      expect(choosePilotNetworkStrategy(invalidLatency),
+          PilotNetworkStrategy.preserve);
+    });
+
     test('confidence remains bounded and lower when probe coverage is partial', () {
       const evidence = NetworkEvidence(
         domestic: LinkHealth.degraded,
@@ -823,6 +863,85 @@ void main() {
             overrideDomesticCount: 4), now: at),
         KingNetworkState.unknown,
       );
+    });
+
+    test('rejects malformed endpoint latency, duplicate cross-route IDs and mixed-time snapshots', () {
+      final valid = evidence(domesticSuccesses: 3, globalSuccesses: 0);
+
+      final missingSuccessLatency = List<PilotRouteEndpointSample>.from(
+        valid.endpointSamples,
+      );
+      final first = missingSuccessLatency.first;
+      missingSuccessLatency[0] = PilotRouteEndpointSample(
+        route: first.route,
+        sourceId: first.sourceId,
+        sampledAt: first.sampledAt,
+        attempted: first.attempted,
+        tlsSucceeded: first.tlsSucceeded,
+        latencyMs: null,
+      );
+      final missingLatency = NetworkEvidence(
+        domestic: valid.domestic,
+        global: valid.global,
+        domesticSamples: valid.domesticSamples,
+        globalSamples: valid.globalSamples,
+        domesticSuccesses: valid.domesticSuccesses,
+        globalSuccesses: valid.globalSuccesses,
+        domesticTlsReachabilityVerified: true,
+        endpointSamples: missingSuccessLatency,
+      );
+      expect(KingNetworkStateClassifier.classify(missingLatency, now: at),
+          KingNetworkState.unknown);
+
+      final duplicateAcrossRoutes = List<PilotRouteEndpointSample>.from(
+        valid.endpointSamples,
+      );
+      final globalSample = duplicateAcrossRoutes[5];
+      duplicateAcrossRoutes[5] = PilotRouteEndpointSample(
+        route: globalSample.route,
+        sourceId: duplicateAcrossRoutes.first.sourceId,
+        sampledAt: globalSample.sampledAt,
+        attempted: globalSample.attempted,
+        tlsSucceeded: globalSample.tlsSucceeded,
+        latencyMs: globalSample.latencyMs,
+      );
+      final duplicate = NetworkEvidence(
+        domestic: valid.domestic,
+        global: valid.global,
+        domesticSamples: valid.domesticSamples,
+        globalSamples: valid.globalSamples,
+        domesticSuccesses: valid.domesticSuccesses,
+        globalSuccesses: valid.globalSuccesses,
+        domesticTlsReachabilityVerified: true,
+        endpointSamples: duplicateAcrossRoutes,
+      );
+      expect(KingNetworkStateClassifier.classify(duplicate, now: at),
+          KingNetworkState.unknown);
+
+      final spreadSamples = List<PilotRouteEndpointSample>.from(
+        valid.endpointSamples,
+      );
+      final old = spreadSamples.first;
+      spreadSamples[0] = PilotRouteEndpointSample(
+        route: old.route,
+        sourceId: old.sourceId,
+        sampledAt: old.sampledAt.subtract(const Duration(seconds: 31)),
+        attempted: old.attempted,
+        tlsSucceeded: old.tlsSucceeded,
+        latencyMs: old.latencyMs,
+      );
+      final mixedTime = NetworkEvidence(
+        domestic: valid.domestic,
+        global: valid.global,
+        domesticSamples: valid.domesticSamples,
+        globalSamples: valid.globalSamples,
+        domesticSuccesses: valid.domesticSuccesses,
+        globalSuccesses: valid.globalSuccesses,
+        domesticTlsReachabilityVerified: true,
+        endpointSamples: spreadSamples,
+      );
+      expect(KingNetworkStateClassifier.classify(mixedTime, now: at),
+          KingNetworkState.unknown);
     });
 
     test('IPv6 path hints veto false domestic-only and offline labels', () {
