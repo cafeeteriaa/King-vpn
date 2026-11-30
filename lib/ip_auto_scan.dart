@@ -11,28 +11,22 @@ part of 'main.dart';
 const String _ipAutoKeyNat = 'ipauto_nat_v1';
 const String _ipAutoKeyGlob = 'ipauto_glob_v1';
 const String _ipAutoCursorKey = 'ipauto_cursor_v1';
-const String _ipAutoPosKey = 'ipauto_pos_v1'; // جای فعلی در فهرست آدرس‌ها
-const int _ipAutoBatch = 6000; // آدرس در هر اجرا
-const String _ipAutoAtKey = 'ipauto_at_v1'; // زمان آخرین اسکن خودکار نت ملی
-const int _ipAutoConc = 48; // اتصال TCP همزمان
-const int _ipAutoMaxStoredHits = 50000;
-const int _ipAutoMaxStoredTextLength = 4 * 1024 * 1024;
-const int _ipAutoMaxCursorTextLength = 16 * 1024 * 1024;
-const int _ipAutoMaxCursorEntries = 100000;
-const int _ipAutoMaxInspectedHitLines = 100000;
+const String _ipAutoPosKey = 'ipauto_pos_v1';
+const int _ipAutoBatch = 6000; // فقط اندازه‌ی قطعه‌ی هر اجرا؛ سقف کل کشف نیست
+const int _ipAutoPageSize = 100; // صفحه‌ی رابط کاربری؛ سقف ذخیره‌سازی نیست
+const String _ipAutoAtKey = 'ipauto_at_v1';
 
 bool ipAutoBusy = false;
 bool ipAutoStopFlag = false;
 String ipAutoStatus = '';
-final List<String> ipAutoHits = []; // به شکل «ip|port»
-final Map<String, int> ipAutoCursors = {};
+final List<String> ipAutoHits = []; // فقط صفحه‌ی نمایشی؛ کل موجودی روی دیسک است
+final Map<String, int> ipAutoCursors = {}; // فقط cursorهای بلوک‌های همین اجرا
 Map<String, int>? _ipAutoPendingCursors;
-int ipAutoPos = 0;
+int ipAutoPageOffset = 0;
+int ipAutoHitCount = 0;
+KingDiskInventory? _ipAutoHitInventory;
+KingDiskInventory? _ipAutoCursorInventory;
 
-String _ipAutoKeyNow() => nationalMode ? _ipAutoKeyNat : _ipAutoKeyGlob;
-// IPAUTO-MODE: کرسر و جای فعلی هم برای هر حالت جدا هستند (فهرست بلوک‌ها در دو حالت فرق دارد)
-String _ipAutoPosKeyNow() => '${_ipAutoPosKey}_${nationalMode ? 'nat' : 'glob'}';
-String _ipAutoCursorKeyNow() => '${_ipAutoCursorKey}_${nationalMode ? 'nat' : 'glob'}';
 // حالتی که فهرست IP در حافظه متعلق به آن است (null = هنوز بارگذاری نشده)
 bool? _ipAutoLoadedNat;
 Future<bool>? _ipAutoLoadFlight;
@@ -50,11 +44,11 @@ String? _ipAutoNormalizeHit(String raw) {
 }
 
 Future<void> ipAutoLoad() async {
-  // Coalesce overlapping sheet/background loads. A mode switch during I/O
-  // causes the waiter to load the newly selected mode after the old flight ends.
   while (true) {
     final requestedMode = nationalMode;
-    if (_ipAutoLoadedNat == requestedMode) return;
+    if (_ipAutoLoadedNat == requestedMode &&
+        _ipAutoHitInventory != null &&
+        _ipAutoCursorInventory != null) return;
     final active = _ipAutoLoadFlight;
     if (active != null) {
       final loaded = await active;
@@ -74,75 +68,96 @@ Future<void> ipAutoLoad() async {
   }
 }
 
+Future<void> _ipAutoMigrateLegacy({
+  required SharedPreferences prefs,
+  required String hitsKey,
+  required String cursorKey,
+  required KingDiskInventory hitInventory,
+  required KingDiskInventory cursorInventory,
+  required bool loadNationalMode,
+}) async {
+  // Migrate every legacy hit line in streaming batches. No substring, line,
+  // count, or byte ceiling is applied; the legacy key is removed only after
+  // all records have been durably appended.
+  final savedHits = prefs.getString(hitsKey);
+  if (savedHits != null && savedHits.isNotEmpty) {
+    final batch = <Map<String, Object?>>[];
+    var offset = 0;
+    while (offset < savedHits.length) {
+      final newline = savedHits.indexOf('\n', offset);
+      final end = newline < 0 ? savedHits.length : newline;
+      final normalized = _ipAutoNormalizeHit(savedHits.substring(offset, end));
+      if (normalized != null) {
+        batch.add(<String, Object?>{'key': normalized, 'hit': normalized});
+      }
+      if (batch.length >= 256) {
+        await hitInventory.appendBatch(batch);
+        batch.clear();
+        if (nationalMode != loadNationalMode) return;
+      }
+      if (newline < 0) break;
+      offset = newline + 1;
+    }
+    if (batch.isNotEmpty) await hitInventory.appendBatch(batch);
+    if (nationalMode != loadNationalMode) return;
+    await prefs.remove(hitsKey);
+  }
+
+  final rawCursors = prefs.getString(cursorKey);
+  if (rawCursors != null && rawCursors.isNotEmpty) {
+    final decoded = jsonDecode(rawCursors);
+    if (decoded is Map) {
+      final batch = <Map<String, Object?>>[];
+      for (final entry in decoded.entries) {
+        final key = entry.key;
+        final value = entry.value;
+        if (key is! String || key.trim().isEmpty || value is! int || value < -1) {
+          continue;
+        }
+        batch.add(<String, Object?>{'key': key, 'offset': value});
+        if (batch.length >= 256) {
+          await cursorInventory.upsertBatch(batch);
+          batch.clear();
+          if (nationalMode != loadNationalMode) return;
+        }
+      }
+      if (batch.isNotEmpty) await cursorInventory.upsertBatch(batch);
+    }
+    if (nationalMode != loadNationalMode) return;
+    await prefs.remove(cursorKey);
+  }
+  // Old position key was only an in-memory batch offset and is not a durable
+  // source cursor. Removing it prevents the obsolete bounded state returning.
+  await prefs.remove(_ipAutoPosKey + '_' + (loadNationalMode ? 'nat' : 'glob'));
+}
+
 Future<bool> _ipAutoLoadInternal(bool loadNationalMode) async {
   final hitsKey = loadNationalMode ? _ipAutoKeyNat : _ipAutoKeyGlob;
   final suffix = loadNationalMode ? 'nat' : 'glob';
-  final posKey = _ipAutoPosKey + '_' + suffix;
   final cursorKey = _ipAutoCursorKey + '_' + suffix;
   try {
-    final p = await SharedPreferences.getInstance();
+    final prefs = await SharedPreferences.getInstance();
+    final hitInventory = await KingDiskInventory.open(name: 'ip_auto_hits_$suffix');
+    final cursorInventory = await KingDiskInventory.open(name: 'ip_auto_cursors_$suffix');
     if (nationalMode != loadNationalMode) return false;
-    final savedHits = p.getString(hitsKey) ?? '';
-    final boundedHits = savedHits.length > _ipAutoMaxStoredTextLength
-        ? savedHits.substring(0, _ipAutoMaxStoredTextLength)
-        : savedHits;
-    final restoredHits = <String>{};
-    var hitLineStart = 0;
-    var inspectedHitLines = 0;
-    while (hitLineStart < boundedHits.length &&
-        inspectedHitLines < _ipAutoMaxInspectedHitLines &&
-        restoredHits.length < _ipAutoMaxStoredHits) {
-      final newline = boundedHits.indexOf('\n', hitLineStart);
-      final hitLineEnd = newline < 0 ? boundedHits.length : newline;
-      if (hitLineEnd - hitLineStart <= 128) {
-        final hit = _ipAutoNormalizeHit(
-          boundedHits.substring(hitLineStart, hitLineEnd),
-        );
-        if (hit != null) restoredHits.add(hit);
-      }
-      inspectedHitLines++;
-      if (newline < 0) break;
-      hitLineStart = newline + 1;
-    }
-    final savedPos = (int.tryParse(p.getString(posKey) ?? '') ?? 0)
-        .clamp(0, _ipAutoBatch)
-        .toInt();
-    final loadedCursors = <String, int>{};
-    final rawCursors = p.getString(cursorKey);
-    if (rawCursors != null &&
-        rawCursors.isNotEmpty &&
-        rawCursors.length <= _ipAutoMaxCursorTextLength) {
-      try {
-        final decoded = jsonDecode(rawCursors);
-        if (decoded is Map) {
-          var inspectedCursorEntries = 0;
-          for (final entry in decoded.entries) {
-            if (inspectedCursorEntries++ >= _ipAutoMaxCursorEntries) break;
-            final key = entry.key;
-            final value = entry.value;
-            if (key is! String ||
-                key.trim().isEmpty ||
-                key.length > 128 ||
-                value is! int ||
-                value < -1 ||
-                value > 0x100000000) {
-              continue;
-            }
-            loadedCursors[key] = value;
-          }
-        }
-      } catch (e, stk) {
-        logError(e, stk);
-      }
-    }
+    await _ipAutoMigrateLegacy(
+      prefs: prefs,
+      hitsKey: hitsKey,
+      cursorKey: cursorKey,
+      hitInventory: hitInventory,
+      cursorInventory: cursorInventory,
+      loadNationalMode: loadNationalMode,
+    );
+    if (nationalMode != loadNationalMode) return false;
+    _ipAutoHitInventory = hitInventory;
+    _ipAutoCursorInventory = cursorInventory;
+    ipAutoHitCount = await hitInventory.count();
+    final page = await hitInventory.page(offset: ipAutoPageOffset, length: _ipAutoPageSize);
     if (nationalMode != loadNationalMode) return false;
     ipAutoHits
       ..clear()
-      ..addAll(restoredHits);
-    ipAutoCursors
-      ..clear()
-      ..addAll(loadedCursors);
-    ipAutoPos = savedPos;
+      ..addAll(page.map((record) => record['hit']).whereType<String>());
+    ipAutoCursors.clear();
     _ipAutoLoadedNat = loadNationalMode;
     return true;
   } catch (e, stk) {
@@ -151,40 +166,32 @@ Future<bool> _ipAutoLoadInternal(bool loadNationalMode) async {
   }
 }
 
+Future<void> _ipAutoRefreshPage() async {
+  final inventory = _ipAutoHitInventory;
+  if (inventory == null) return;
+  ipAutoHitCount = await inventory.count();
+  final page = await inventory.page(
+    offset: ipAutoPageOffset,
+    length: _ipAutoPageSize,
+  );
+  ipAutoHits
+    ..clear()
+    ..addAll(page.map((record) => record['hit']).whereType<String>());
+}
+
 Future<void> _ipAutoSave() async {
-  // Persist a bounded, validated immutable snapshot under its captured mode.
   final saveNationalMode = nationalMode;
   if (_ipAutoLoadedNat != saveNationalMode) return;
-  final hits = ipAutoHits
-      .map(_ipAutoNormalizeHit)
-      .whereType<String>()
-      .toSet()
-      .take(_ipAutoMaxStoredHits)
-      .toList(growable: false);
-  final cursors = Map<String, int>.fromEntries(
-    ipAutoCursors.entries.where((entry) =>
-      entry.key.trim().isNotEmpty &&
-      entry.key.length <= 128 &&
-      entry.value >= -1 &&
-      entry.value <= 0x100000000,
-    ).take(_ipAutoMaxCursorEntries),
-  );
-  final position = ipAutoPos.clamp(0, _ipAutoBatch).toInt();
-  final hitsKey = saveNationalMode ? _ipAutoKeyNat : _ipAutoKeyGlob;
-  final suffix = saveNationalMode ? 'nat' : 'glob';
-  final cursorKey = _ipAutoCursorKey + '_' + suffix;
-  final posKey = _ipAutoPosKey + '_' + suffix;
-  try {
-    final p = await SharedPreferences.getInstance();
-    if (nationalMode != saveNationalMode || _ipAutoLoadedNat != saveNationalMode) {
-      return;
-    }
-    await p.setString(hitsKey, hits.join('\n'));
-    await p.setString(cursorKey, jsonEncode(cursors));
-    await p.setString(posKey, position.toString());
-  } catch (e, stk) {
-    logError(e, stk);
+  final cursorInventory = _ipAutoCursorInventory;
+  if (cursorInventory != null && ipAutoCursors.isNotEmpty) {
+    final records = ipAutoCursors.entries.map((entry) => <String, Object?>{
+      'key': entry.key,
+      'offset': entry.value,
+    });
+    await cursorInventory.upsertBatch(records);
   }
+  if (nationalMode != saveNationalMode || _ipAutoLoadedNat != saveNationalMode) return;
+  await _ipAutoRefreshPage();
 }
 
 /// خودکار فقط IPهای دقیقِ کانفیگ‌های موجود و سرورهای قبلاً موفق را بررسی می‌کند.
@@ -209,10 +216,19 @@ Future<List<String>> _ipAutoNextAddrs(Iterable<Server> knownServers, {bool Funct
   // A mode switch while compute() is running must not apply stale cursors
   // or a stale batch position to the newly selected network mode.
   final modeSnapshot = nationalMode;
-  final cursorSnapshot = Map<String, int>.of(ipAutoCursors);
+  final blocks = _ipAutoBlocks(knownServers);
+  final cursorSnapshot = <String, int>{};
+  final cursorInventory = _ipAutoCursorInventory;
+  if (cursorInventory != null) {
+    for (final block in blocks) {
+      final saved = await cursorInventory.get(block);
+      final offset = saved?['offset'];
+      if (offset is int && offset >= -1) cursorSnapshot[block] = offset;
+    }
+  }
   final args = <String, dynamic>{
     'cfIpsBatch': 0, // exact known endpoints only; no broad public CIDR scan
-    'blocks': _ipAutoBlocks(knownServers),
+    'blocks': blocks,
     'nationalMode': modeSnapshot,
     'liveRanges': <String>[],
     'cursors': cursorSnapshot,
@@ -329,10 +345,11 @@ extension IpAutoExt on _HomePageState {
     if (runNationalMode) {
       say('دریافت الگوهای مستقل نت ملی...');
       try {
-        final nationalSeeds = await natHotNext(50, fetch: false);
+        final hotCache = await _hotLoad();
+      final nationalSeeds = await natHotNext(hotCache?.lineCount ?? 0, fetch: false);
         if (halted()) return false;
         if (nationalSeeds.isNotEmpty) {
-          natTemplateSeeds = nationalSeeds.take(2).toList();
+          natTemplateSeeds = nationalSeeds;
           pool = [...nationalSeeds, ...good, ...pending];
         } else {
           pool = <Server>[...natTemplateSeeds, ...good, ...pending];
@@ -345,7 +362,7 @@ extension IpAutoExt on _HomePageState {
     } else {
       say('دریافت سرور نمونه از منابع جهانی...');
       try {
-        pool = await fetchServers(stop: () => halted(), quickCap: 200);
+        pool = await fetchServers(stop: () => halted());
       } catch (e, stk) {
         logError(e, stk);
         if (halted()) return false;
@@ -359,7 +376,7 @@ extension IpAutoExt on _HomePageState {
       say('دریافت لیست سرورها ناموفق بود. اینترنت را بررسی کنید و دوباره اجرا کنید.');
       return false;
     }
-    final tpl = pool.take(2).toList();
+    final tpl = pool;
     say('ساخت آدرس‌ها...');
     _ipAutoPendingCursors = null;
     final addrs = await _ipAutoNextAddrs(
@@ -402,8 +419,9 @@ extension IpAutoExt on _HomePageState {
 
     // مرحله‌ی ۲: تست واقعی با هسته‌ی VPN، دو بار پشت سر هم
     final url = runNationalMode ? _natTestUrls.first : delayTestUrl;
-    final seen = ipAutoHits.toSet();
-    final tplSrv = tpl.first;
+    final hitInventory = _ipAutoHitInventory;
+    if (hitInventory == null) return false;
+    final newHitRecords = <Map<String, Object?>>[];
     var found = 0;
     var checked = 0;
     // Test every discovered open endpoint in this resumable batch.
@@ -412,10 +430,11 @@ extension IpAutoExt on _HomePageState {
     for (final c in toTest) {
       if (halted()) break;
       checked++;
-      if (seen.contains(c)) continue;
+      if (await hitInventory.contains(c)) continue;
       final parts = c.split('|');
       final ip = parts[0];
       final port = int.tryParse(parts[1]) ?? 443;
+      final tplSrv = tpl[(checked - 1) % tpl.length];
       final ipLink = _natSetPort(_natSetHost(tplSrv.link, ip, tplSrv.host), port);
       final s = Server(ipLink, tplSrv.name, ip, port);
       final firstOk = await _ipAutoCoreOk(s, url);
@@ -430,11 +449,9 @@ extension IpAutoExt on _HomePageState {
         say('تست $checked/${toTest.length} • جواب‌داده: $found');
         continue;
       }
-      if (ipAutoHits.length >= _ipAutoMaxStoredHits) ipAutoHits.removeLast();
-      ipAutoHits.insert(0, c);
+      newHitRecords.add(<String, Object?>{'key': c, 'hit': c, 'port': port});
       // Core outbound delay is not proof of a clean IP or Android TUN health.
       // Keep it as a candidate only; promotion requires a real user tunnel test.
-      seen.add(c);
       found++;
       say('تست $checked/${toTest.length} • جواب‌داده: $found');
     }
@@ -442,6 +459,10 @@ extension IpAutoExt on _HomePageState {
       say('متوقف شد؛ نتایج این اجرا کامل نیستند.');
       return false;
     }
+    if (newHitRecords.isNotEmpty) {
+      await hitInventory.appendBatch(newHitRecords);
+    }
+    await _ipAutoRefreshPage();
     final completedCursors = _ipAutoPendingCursors;
     if (completedCursors != null) {
       ipAutoCursors
@@ -449,7 +470,7 @@ extension IpAutoExt on _HomePageState {
         ..addAll(completedCursors);
       _ipAutoPendingCursors = null;
     }
-    say('تمام شد: $found IP جدید در حالت ${runNationalMode ? 'نت ملی' : 'جهانی'}.');
+    say('تمام شد: $found IP جدید؛ مجموع ذخیره‌شده: $ipAutoHitCount در حالت ${runNationalMode ? 'نت ملی' : 'جهانی'}.');
     return true;
   }
 
@@ -543,6 +564,7 @@ extension IpAutoExt on _HomePageState {
                     ),
                   ]),
                   const Divider(height: 20),
+                  Text('کل نتایج ذخیره‌شده: $ipAutoHitCount'),
                   if (ipAutoHits.isNotEmpty)
                     OutlinedButton(
                       onPressed: () async {
@@ -550,12 +572,37 @@ extension IpAutoExt on _HomePageState {
                         await Clipboard.setData(ClipboardData(text: txt));
                         if (!ctx0.mounted) return;
                         ScaffoldMessenger.maybeOf(ctx0)?.showSnackBar(SnackBar(
-                            content: Text('${ipAutoHits.length} IP کپی شد')));
+                          content: Text('${ipAutoHits.length} نتیجه از این صفحه کپی شد'),
+                        ));
                       },
-                      child: Text('کپی همه‌ی ${ipAutoHits.length} IP (${_ipAutoModeName()})'),
+                      child: Text('کپی این صفحه • ${ipAutoHits.length} نتیجه'),
                     ),
                   if (ipAutoHits.isEmpty)
-                    Text('هنوز endpoint پاسخ‌گوی هسته برای حالت ${_ipAutoModeName()} پیدا نشده است.'),
+                    Text('در این صفحه نتیجه‌ای نیست؛ کل ذخیره‌شده: $ipAutoHitCount'),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      TextButton(
+                        onPressed: ipAutoPageOffset <= 0 ? null : () async {
+                          ipAutoPageOffset = ipAutoPageOffset >= _ipAutoPageSize
+                              ? ipAutoPageOffset - _ipAutoPageSize : 0;
+                          await _ipAutoRefreshPage();
+                          upd(() {});
+                        },
+                        child: const Text('صفحهٔ قبل'),
+                      ),
+                      Text('${ipAutoPageOffset ~/ _ipAutoPageSize + 1}'),
+                      TextButton(
+                        onPressed: ipAutoPageOffset + ipAutoHits.length >= ipAutoHitCount
+                            ? null : () async {
+                                ipAutoPageOffset += _ipAutoPageSize;
+                                await _ipAutoRefreshPage();
+                                upd(() {});
+                              },
+                        child: const Text('صفحهٔ بعد'),
+                      ),
+                    ],
+                  ),
                   for (final h in ipAutoHits)
                     ListTile(
                       dense: true,
