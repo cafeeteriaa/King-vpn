@@ -1342,8 +1342,13 @@ class KingVpnSourceGuardTests(unittest.TestCase):
 
     def test_nat_variant_circuit_breaker_is_scoped_to_network_and_profile(self):
         source = (ROOT / 'lib' / 'nat_ultra.dart').read_text(encoding='utf-8')
-        self.assertIn('final Map<String, int> _variantFailStreak = {};', source)
-        self.assertIn('final Map<String, DateTime> _variantCooldown = {};', source)
+        self.assertIn('const int _varcbMaxTrackedKeys = 4096;', source)
+        self.assertIn('const Duration _varcbFailureTtl = Duration(hours: 24);', source)
+        self.assertIn('final Map<String, _VariantCircuitState> _variantCircuitStates = {};', source)
+        self.assertIn('void _natMaintainVariantCircuitCache(DateTime now)', source)
+        self.assertIn('if (evictKey == null) return null;', source)
+        self.assertIn('if (entry.value.cooldownUntil == null)', source)
+        self.assertIn('Map<String, int> natVariantCircuitCacheDiagnostics()', source)
         key_start = source.index('String _natVariantCircuitKey(')
         key_end = source.index('void natVariantResult(', key_start)
         key_builder = source[key_start:key_end]
