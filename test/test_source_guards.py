@@ -3095,7 +3095,7 @@ class KingVpnSourceGuardTests(unittest.TestCase):
     def test_gold_write_serializes_shared_state_once_and_reuses_preferences(self):
         extras = (ROOT / 'lib' / 'npv_am_extras.dart').read_text(encoding='utf-8')
         start = extras.index('String _goldEncode()')
-        end = extras.index('void _goldTrimIps()', start)
+        end = extras.index('List<CleanIp>? _goldTop;', start)
         persistence = extras[start:end]
         self.assertIn('Future<bool> _goldWrite(SharedPreferences p)', persistence)
         self.assertIn("p.setString('gold_v1', _goldEncode())", persistence)
