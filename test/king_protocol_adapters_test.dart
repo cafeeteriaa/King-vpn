@@ -42,6 +42,16 @@ void main() {
     );
   });
 
+  test('adapter registry covers every declared identity exactly once', () {
+    final ids = KingProtocolAdapterCatalog.all.map((entry) => entry.id).toSet();
+    expect(ids, KingProtocolAdapterId.all);
+    expect(KingProtocolAdapterCatalog.all, hasLength(KingProtocolAdapterId.all.length));
+    expect(KingProtocolAdapterCatalog.validate(), isEmpty);
+    final snapshot = KingProtocolAdapterCatalog.snapshot();
+    expect(snapshot['adapterCount'], KingProtocolAdapterId.all.length);
+    expect(snapshot['catalogValid'], isTrue);
+  });
+
   test('six core adapters share canonical native runtime families and readiness', () {
     expect(
       KingProtocolAdapterCatalog.find(KingProtocolAdapterId.xray)?.runtimeFamily,
