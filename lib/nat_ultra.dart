@@ -3243,6 +3243,8 @@ Future<void> _natHotEnsureImpl({bool force = false}) async {
         }
 
         final backupPath = '$oldPath.previous';
+        final backupFile = File(backupPath);
+        if (backupFile.existsSync()) await backupFile.delete();
         final oldFile = File(oldPath);
         if (oldFile.existsSync()) await oldFile.rename(backupPath);
         try {
@@ -3257,6 +3259,9 @@ Future<void> _natHotEnsureImpl({bool force = false}) async {
           final backup = File(backupPath);
           if (backup.existsSync()) await backup.delete();
         }
+        try {
+          await File(newPath).delete();
+        } catch (_) {}
         _hot = _HotIdx(oldPath, mergedOffsets, mergedTotal, mergedPosition);
         _hotCursor = 0;
         if (mergedTotal < natHotMin) {
