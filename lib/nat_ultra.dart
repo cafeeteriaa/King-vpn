@@ -2822,7 +2822,7 @@ Future<List<String>> _natRangeScanStepBody({
   try {
     final hotCount = (await _hotLoad())?.lineCount ?? 0;
     final hotSeeds = hotCount > 0
-        ? await natHotNext(min(hotCount, 4096), fetch: false)
+        ? await natHotNext(min(hotCount, 4096).toInt(), fetch: false)
         : <Server>[];
     if (shouldAbort()) return const <String>[];
     seeds = [...known, ...hotSeeds];
