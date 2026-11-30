@@ -3913,5 +3913,22 @@ class KingVpnManualScannerRegressionTests(unittest.TestCase):
         self.assertIn('ipverse-as-ip-blocks', catalog)
         self.assertIn('isTunnelTrafficEvidenceSource => false', catalog)
 
+    def test_iran_active_inventory_excludes_registry_only_prefixes_and_drains_all_sources(self):
+        nat = (ROOT / 'lib' / 'nat_ultra.dart').read_text(encoding='utf-8')
+        start = nat.index('Future<bool> natRefreshIranRangeInventory(')
+        end = nat.index('const List<int> natCommonPorts', start)
+        inventory = nat[start:end]
+        self.assertIn('...allIranAnnouncedPrefixes', inventory)
+        self.assertNotIn('...country.ipv4', inventory)
+        self.assertIn('registryIpv4AllocationCountNotScanned', inventory)
+        self.assertIn('king_ir_asns_v1', inventory)
+        self.assertNotIn('natHotFetchDeadline', nat)
+        self.assertNotIn('sw.elapsed', nat)
+        hot_start = nat.index('Future<void> _natHotEnsureImpl(')
+        hot_end = nat.index('bool natHotReady()', hot_start)
+        hot = nat[hot_start:hot_end]
+        self.assertNotIn('minutes: 30', hot)
+        self.assertIn('for (var i = 0; i < urls.length; i++) i', hot)
+
 if __name__ == '__main__':
     unittest.main()
