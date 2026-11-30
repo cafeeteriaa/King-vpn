@@ -321,10 +321,6 @@ class KingServerTrustLedger {
       }
     }
 
-    final allKeys = <String>{
-      ...nextFailures.keys, ...nextQuarantine.keys, ...nextRevoked,
-    };
-
     final at = now ?? DateTime.now().toUtc();
     nextQuarantine.removeWhere((_, until) => !until.isAfter(at));
     _failures
