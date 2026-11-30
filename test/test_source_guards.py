@@ -3844,8 +3844,7 @@ class KingVpnSourceGuardTests(unittest.TestCase):
     def test_manual_range_scanner_is_independent_and_copy_only(self):
         manual = (ROOT / 'lib' / 'npv_am_extras.dart').read_text(encoding='utf-8')
         start = manual.index('Future<void> manualRangeScan(')
-        end = manual.index('Timer? _goldSaveT', start)
-        body = manual[start:end]
+        body = manual[start:]
         self.assertIn('natScanAddressRangesForPorts(', body)
         self.assertNotIn('goldLoad()', body)
         self.assertNotIn('goldIpList()', body)
@@ -3881,8 +3880,7 @@ class KingVpnManualScannerRegressionTests(unittest.TestCase):
         self.assertIn('port >= 1 && port <= 65535', scanner)
         self.assertIn('first < 1 || last > 65535', extras)
         start = extras.index('Future<void> manualRangeScan(')
-        end = extras.index('Timer? _goldSaveT', start)
-        body = extras[start:end]
+        body = extras[start:]
         self.assertIn('cancelled: () => cancelled || !open', body)
         self.assertIn("'\\n'", body)
         self.assertNotIn('goldMergeIps(', body)
