@@ -210,12 +210,12 @@ Future<bool> _runKingNationalScannerBackgroundTask() async {
 
     await natLoadPersisted();
     if (guard.shouldCancel) return false;
-    final detectedMode = await KingNationalScannerEngine.detectNationalMode();
+    final detectedMode = await KingNationalScannerCapability.detectNationalMode();
     // Ambiguous evidence is not a completed scan; let WorkManager retry.
     if (detectedMode == null) return false;
     nationalMode = detectedMode;
     final seeds = await natHotNext(80, fetch: false);
-    final report = await KingNationalScannerEngine.runPreflight(
+    final report = await KingNationalScannerCapability.runPreflight(
       knownServers: seeds,
       onStatus: (_) {},
       sliceBudget: const Duration(minutes: 8),

@@ -98,7 +98,6 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
     private static final int CHECK_TIMEOUT_MS = 8000;
     /** Soft failures in a row before we switch servers. */
     private static final int FAILS_BEFORE_SWITCH = 2;
-    private static final int MAX_BACKUPS = 8;
     /** Hard cap on a single bringUp() call; stuck servers are skipped. */
     private static final long BRING_UP_TIMEOUT_MS = 20_000L;
 
@@ -284,9 +283,10 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
         }
 
         String json = intent.getStringExtra(EXTRA_CONFIG);
-        if (json == null || json.isEmpty()) {
+        if (json == null || json.trim().isEmpty()) {
             Log.e(TAG, "start without config");
             lastError = "start called with empty config";
+            emit("FAILED", lastError, intent.getIntExtra(EXTRA_ATTEMPT, 0));
             // جدید: startForegroundService requires startForeground() within 5 s, or Android
             // kills the process with ForegroundServiceDidNotStartInTimeException.
             updateNotification("خطا: تنظیمات سرور خالی است");
@@ -365,13 +365,16 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
             servers.clear();
             servers.add(first);
             for (Srv b : backups) {
-                if (servers.size() > MAX_BACKUPS) break;
                 if (!b.config.equals(first.config)) servers.add(b);
             }
             currentIdx = 0; // جدید: new list starts at 0; a stale index from the last session was saved before
             fails = 0;      // جدید
             saveState(); // persist the pending list first, so a restart mid-connect can resume it
             if (connectFrom(0)) {
+                if (stopping) {
+                    stopEverything();
+                    return;
+                }
                 saveState();
                 startWatchdog(CHECK_EVERY_SEC);
                 emit("CONNECTED", "", attempt); // جدید
@@ -391,8 +394,23 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
                 stopSelf();
                 return;
             }
-            startForegroundSafe(servers.get(currentIdx).remark);
+            if (!startForegroundSafe(servers.get(currentIdx).remark)) {
+                lastError = "Unable to restore foreground notification for saved VPN session";
+                Log.e(TAG, lastError);
+                stopEverything();
+                return;
+            }
+            if (VpnService.prepare(this) != null) {
+                lastError = "VPN permission is no longer available after service restart";
+                Log.e(TAG, lastError);
+                stopEverything();
+                return;
+            }
             if (connectFrom(currentIdx)) {
+                if (stopping) {
+                    stopEverything();
+                    return;
+                }
                 saveState();
                 startWatchdog(CHECK_EVERY_SEC);
                 return;
@@ -539,10 +557,15 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
         Log.e(TAG, what + " has not returned after " + (HUNG_NATIVE_MS / 1000)
                 + "s; restarting the VPN process");
         try {
-            if (userStopped) clearState();
-            else saveState();
+            if (userStopped) {
+                clearState();
+            }
+            // The last known-good server list/index is committed before each connection
+            // transition. Do not call saveState() here: this watchdog runs outside lock,
+            // and waiting for the worker's monitor while it is blocked in JNI would prevent
+            // the very process restart needed to recover that hung native call.
         } catch (Throwable t) {
-            Log.w(TAG, "state save before restart failed", t);
+            Log.w(TAG, "state cleanup before restart failed", t);
         }
         android.os.Process.killProcess(android.os.Process.myPid());
     }
@@ -710,13 +733,9 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
                 tun = fd;
             }
 
-            // SOCKETPROTECT: the service's own sockets must bypass the tunnel.
-            try {
-                protect((int) fd.getFd());
-            } catch (Throwable t) {
-                // Non-fatal; the core will still call onProtect() per socket
-                Log.w(TAG, "protect(tun fd) failed", t);
-            }
+            // The TUN descriptor is not an outbound socket and must not be passed to
+            // VpnService.protect(). The core protects each real outbound socket through
+            // onProtect() before connecting, which is the only supported bypass path.
 
             boolean ok;
             try {
@@ -933,14 +952,14 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
     }
 
     /**
-     * KING Zero-Leak Security Engine (#15).
+     * KING Zero-Leak Security capability.
      *
      * Both address families must be captured by default routes. A partial route
      * setup is rejected instead of bringing up an IPv4-only tunnel that can leak
      * IPv6 traffic. Android Always-on VPN / lockdown remains an OS-owned setting.
      */
-    private static final class KingZeroLeakSecurityEngine {
-        private KingZeroLeakSecurityEngine() {}
+    private static final class KingZeroLeakSecurityCapability {
+        private KingZeroLeakSecurityCapability() {}
 
         static void configureFullTunnel(VpnService.Builder builder) {
             boolean ipv4DefaultRoute = false;
@@ -963,7 +982,7 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
             b.addAddress("26.26.26.1", 30);
             // Fail closed: an IPv6 address or default-route failure rejects the TUN.
             b.addAddress("fd00:1:fd00:1:fd00:1:fd00:1", 126);
-            KingZeroLeakSecurityEngine.configureFullTunnel(b);
+            KingZeroLeakSecurityCapability.configureFullTunnel(b);
             // FIX #49: the app is NOT excluded from the tunnel. Its own requests must
             // go through the VPN; only core outbound sockets are exempt via protect().
             return b.establish();
@@ -1100,10 +1119,17 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
                 arr.put(o);
             }
             SharedPreferences sp = getSharedPreferences(PREFS, MODE_PRIVATE);
-            sp.edit().putString("list", arr.toString())
+            // This method is called from serialized state transitions while holding
+            // lock. Commit synchronously: an immediate process restart must not lose
+            // the only resumable server list or its selected index.
+            boolean persisted = sp.edit().putString("list", arr.toString())
                     .putInt("idx", currentIdx)
                     .putBoolean("national", nationalMode)
-                    .apply();
+                    .commit();
+            if (!persisted) {
+                lastError = "VPN recovery state could not be persisted";
+                Log.e(TAG, lastError);
+            }
         } catch (Exception e) {
             Log.w(TAG, "saveState failed", e);
         }
@@ -1134,7 +1160,10 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
 
     private void clearState() {
         try {
-            getSharedPreferences(PREFS, MODE_PRIVATE).edit().clear().apply();
+            // A user stop must survive an immediate process death; apply() is
+            // asynchronous and could otherwise leave stale auto-resume state behind.
+            boolean cleared = getSharedPreferences(PREFS, MODE_PRIVATE).edit().clear().commit();
+            if (!cleared) Log.e(TAG, "VPN recovery state could not be cleared durably");
         } catch (Exception ignored) {
         }
     }
@@ -1180,7 +1209,7 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
         if (raw == null || raw.isEmpty()) return out;
         try {
             JSONArray arr = new JSONArray(raw);
-            for (int i = 0; i < arr.length() && out.size() < MAX_BACKUPS; i++) {
+            for (int i = 0; i < arr.length(); i++) {
                 JSONObject o = arr.getJSONObject(i);
                 String cfg = o.optString("config", "");
                 if (!cfg.isEmpty()) {

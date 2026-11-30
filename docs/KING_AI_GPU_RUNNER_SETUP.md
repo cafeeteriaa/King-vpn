@@ -1,6 +1,8 @@
-# King AI local QLoRA runner setup
+# KING AI local QLoRA runner — setup reference (paused)
 
 The training workflow does not call a hosted AI API and does not train on the Android phone. It creates a review-only adapter candidate on a dedicated machine that you control.
+
+> **وضعیت 2026-11-29:** این سند فقط راهنمای تاریخی/طراحی برای پروژهٔ مستقل KING AI است. توسعه و راه‌اندازی runner آموزشی فعلاً متوقف است؛ در این مرحله runner جدید نسازید، متغیر/secret جدید تنظیم نکنید و workflow آموزش را dispatch نکنید. این قابلیت بخشی از data-plane اتصال VPN نیست و نباید با پروژهٔ VPN ادغام شود.
 
 ## One-time GitHub runner setup
 
@@ -14,7 +16,7 @@ The training workflow does not call a hosted AI API and does not train on the An
 
 ## Run and verify
 
-- Once the runner and variable exist, the dataset workflow can dispatch QLoRA training after the accepted dataset reaches five examples.
+- If this workflow is ever re-enabled, a push to main after the accepted dataset reaches five examples can trigger the training workflow when the repository variable is configured; manual dispatch is restricted to main.
 - You can also start **Actions → King AI Local QLoRA Training → Run workflow** and provide the local model path, dataset path, and bounded step count.
 - The workflow prepares deterministic train/evaluation splits, performs a CUDA/model/dataset preflight, trains an isolated adapter, verifies its SHA-256 manifest, and uploads a candidate artifact.
 - The artifact is not installed in King VPN. Conversion to the app's GGUF format, held-out repair benchmarks, security review, signature verification, device testing, and rollback validation remain mandatory before a model update.

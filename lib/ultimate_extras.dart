@@ -6,6 +6,8 @@ part of 'main.dart';
 
 bool offlineOnly = false; // فقط سرورهای سالم ذخیره‌شده — بدون دانلود لیست
 bool dataSaver = false; // workers کمتر، بدون تست سرعت سنگین
+// Metered-network discovery is opt-in; VPN traffic and essential recovery remain available.
+bool allowMeteredBackgroundScan = false;
 // DSGETTER: مقادیر مؤثر — تنظیمات اصلی کاربر دست‌نخورده می‌ماند
 int get effFastWorkers => dataSaver ? min(fastWorkers, 3) : fastWorkers;
 int get effBgWorkers => dataSaver ? 1 : bgWorkers;
@@ -29,6 +31,7 @@ void applyDataSaver(bool on) {
 Future<void> ultimateLoad(SharedPreferences p) async {
   offlineOnly = p.getBool('ult_off') ?? offlineOnly;
   dataSaver = p.getBool('ult_ds') ?? dataSaver;
+  allowMeteredBackgroundScan = p.getBool('ult_metered_scan') ?? false;
   autoNetReconnect = p.getBool('ult_anr') ?? autoNetReconnect;
   preflightOn = p.getBool('ult_pf') ?? preflightOn;
   // DSGETTER: dataSaver از prefs می‌آید و getterها مقدار مؤثر را می‌سازند؛
@@ -40,6 +43,7 @@ Future<void> ultimateSave() async {
     final p = await SharedPreferences.getInstance();
     await p.setBool('ult_off', offlineOnly);
     await p.setBool('ult_ds', dataSaver);
+    await p.setBool('ult_metered_scan', allowMeteredBackgroundScan);
     await p.setBool('ult_anr', autoNetReconnect);
     await p.setBool('ult_pf', preflightOn);
   } catch (e, stk) {
@@ -99,7 +103,10 @@ extension UltimateExt on _HomePageState {
     startGoldLoop(this); // GOLD: پوشه‌ی IP و سرور سالم، وقتی وصلیم هر چند دقیقه به‌روز می‌شود
     if (!autoNetReconnect) return;
     _netWatchTimer = Timer.periodic(const Duration(seconds: 30), (_) async {
-      if (!mounted || !wantVpn || busy || switching) return;
+      if (!mounted) return;
+      // Refresh metered, battery and thermal signals even when DNS fingerprints stay unchanged.
+      await refreshKingResourceSnapshot();
+      if (!wantVpn || busy || switching) return;
       try {
         final fp = await _netFingerprint();
         if (_lastNetFp.isEmpty) {
@@ -265,6 +272,10 @@ extension UltimateExt on _HomePageState {
         applyDataSaver(v);
         ultimateSave();
       }, sub: 'workers کمتر و بدون تست سرعت سنگین'),
+      sw('اجازه اسکن پس‌زمینه با اینترنت حجمی', allowMeteredBackgroundScan, (v) {
+        allowMeteredBackgroundScan = v;
+        ultimateSave();
+      }, sub: 'فقط اسکن‌های اختیاری؛ ممکن است دیتای موبایل مصرف شود. اتصال VPN و بازیابی ضروری مستقل می‌مانند.'),
       sw('وصل مجدد خودکار بعد از تغییر شبکه', autoNetReconnect, (v) {
         autoNetReconnect = v;
         ultimateSave();

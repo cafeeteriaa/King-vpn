@@ -1021,7 +1021,7 @@ extension HomeExtras on _HomePageState {
     _pendingNet = null;
     if (pn != null) await _applyNetPick(pn, po);
     if (scannerMode) {
-      final report = await KingNationalScannerEngine.runPreflight(
+      final report = await KingNationalScannerCapability.runPreflight(
         knownServers: <Server>[...pending, ...good, ...natRestPending, for (final entry in _resMap.values) entry.s],
         onStatus: (message) => _set(message),
         cancelled: () => !mounted || connected || appGone || !scannerMode,
@@ -1052,7 +1052,7 @@ extension HomeExtras on _HomePageState {
       scannerMode = true;
       offlineOnly = false;
       userOfflineChoice = false;
-      _scannerTargetNationalMode = await KingNationalScannerEngine.detectNationalMode();
+      _scannerTargetNationalMode = await KingNationalScannerCapability.detectNationalMode();
       if (_scannerTargetNationalMode == null) {
         _set('اسکنر: شواهد شبکه قطعی نیست؛ حالت شبکه فعلی حفظ می‌شود');
       } else {

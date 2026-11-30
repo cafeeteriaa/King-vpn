@@ -7,6 +7,16 @@ enum DetectedNetworkMode { unknown, domesticOnly, globalOnly, dualStack, offline
 /// Internal route selected by the single Smart Pilot controller.
 enum PilotNetworkStrategy { domestic, global, preserve, offline }
 
+class PilotRouteEndpointSample {
+  const PilotRouteEndpointSample({required this.route, required this.sourceId, required this.sampledAt, required this.attempted, required this.tlsSucceeded, this.latencyMs});
+  final String route;
+  final String sourceId;
+  final DateTime sampledAt;
+  final bool attempted;
+  final bool tlsSucceeded;
+  final int? latencyMs;
+}
+
 class NetworkEvidence {
   const NetworkEvidence({
     required this.domestic,
@@ -23,6 +33,7 @@ class NetworkEvidence {
     this.globalIpv6Successes = 0,
     this.domesticIpv6LatencyMs,
     this.globalIpv6LatencyMs,
+    this.endpointSamples = const <PilotRouteEndpointSample>[],
   });
 
   final LinkHealth domestic;
@@ -40,6 +51,37 @@ class NetworkEvidence {
   final int globalIpv6Successes;
   final int? domesticIpv6LatencyMs;
   final int? globalIpv6LatencyMs;
+  final List<PilotRouteEndpointSample> endpointSamples;
+
+  static const int maximumProbeLatencyMs = 600000;
+  static const int maximumIpv6ProbeSamples = 5;
+
+  bool _validLatency(int? value) =>
+      value == null || (value >= 0 && value <= maximumProbeLatencyMs);
+
+  /// Validates aggregate values before they can influence routing. IPv6
+  /// counters describe five fixed independent targets and are never TLS proof.
+  bool get hasValidCounters =>
+      domesticSamples >= 0 &&
+      globalSamples >= 0 &&
+      domesticSuccesses >= 0 &&
+      globalSuccesses >= 0 &&
+      domesticSuccesses <= domesticSamples &&
+      globalSuccesses <= globalSamples &&
+      domesticIpv6Successes >= 0 &&
+      domesticIpv6Successes <= maximumIpv6ProbeSamples &&
+      globalIpv6Successes >= 0 &&
+      globalIpv6Successes <= maximumIpv6ProbeSamples &&
+      _validLatency(domesticLatencyMs) &&
+      _validLatency(globalLatencyMs) &&
+      _validLatency(domesticIpv6LatencyMs) &&
+      _validLatency(globalIpv6LatencyMs) &&
+      (!domesticTlsReachabilityVerified ||
+          (domestic == LinkHealth.healthy &&
+              domesticSamples >= 3 && domesticSuccesses >= 3)) &&
+      (!globalTlsReachabilityVerified ||
+          (global == LinkHealth.healthy &&
+              globalSamples >= 3 && globalSuccesses >= 3));
 
   Map<String, Object?> toMap() => <String, Object?>{
     'domestic': domestic.name,
@@ -48,6 +90,8 @@ class NetworkEvidence {
     'globalSamples': globalSamples,
     'domesticSuccesses': domesticSuccesses,
     'globalSuccesses': globalSuccesses,
+    'domesticTlsReachabilityVerified': domesticTlsReachabilityVerified,
+    'globalTlsReachabilityVerified': globalTlsReachabilityVerified,
     'domesticLatencyMs': domesticLatencyMs,
     'globalLatencyMs': globalLatencyMs,
     'domesticIpv6Successes': domesticIpv6Successes,
@@ -57,6 +101,7 @@ class NetworkEvidence {
     'confidence': confidence,
     'mode': mode.name,
     'classificationVerified': classificationVerified,
+    'endpointEvidenceCount': endpointSamples.length,
   };
 
   NetworkEvidence withIpv6Evidence({
@@ -79,9 +124,22 @@ class NetworkEvidence {
     globalIpv6Successes: globalIpv6Successes,
     domesticIpv6LatencyMs: domesticIpv6LatencyMs,
     globalIpv6LatencyMs: globalIpv6LatencyMs,
+    endpointSamples: endpointSamples,
   );
 
   DetectedNetworkMode get mode {
+    if (!hasValidCounters ||
+        domesticSamples < 3 || globalSamples < 3 ||
+        (domestic == LinkHealth.healthy &&
+            (domesticSuccesses < 3 || !domesticTlsReachabilityVerified)) ||
+        (global == LinkHealth.healthy &&
+            (globalSuccesses < 3 || !globalTlsReachabilityVerified)) ||
+        (domestic == LinkHealth.unreachable && domesticSuccesses != 0) ||
+        (global == LinkHealth.unreachable && globalSuccesses != 0) ||
+        (domesticTlsReachabilityVerified && domestic != LinkHealth.healthy) ||
+        (globalTlsReachabilityVerified && global != LinkHealth.healthy)) {
+      return DetectedNetworkMode.unknown;
+    }
     if (domestic == LinkHealth.unknown && global == LinkHealth.unknown) {
       return DetectedNetworkMode.unknown;
     }
@@ -120,28 +178,62 @@ class NetworkEvidence {
 
   /// TLS reachability is not proof that VPN tunnel traffic is passing.
   /// This helper reports only the matching endpoint group's TLS evidence.
-  bool acceptsTlsReachability({required bool nationalOnly}) =>
-      nationalOnly ? domesticTlsReachabilityVerified : globalTlsReachabilityVerified;
+  bool acceptsTlsReachability({required bool nationalOnly}) {
+    if (nationalOnly) {
+      return domestic == LinkHealth.healthy &&
+          domesticSamples >= 3 &&
+          domesticSuccesses >= 3 &&
+          domesticTlsReachabilityVerified;
+    }
+    return global == LinkHealth.healthy &&
+        globalSamples >= 3 &&
+        globalSuccesses >= 3 &&
+        globalTlsReachabilityVerified;
+  }
 
   /// A route class is verified only when both endpoint groups were sampled
   /// sufficiently and the resulting mode is decisive. This is distinct from
   /// the successful-handshake ratio: a confirmed domestic-only or offline
   /// network can be correctly classified even though few/no routes succeed.
   bool get classificationVerified =>
-      domesticSamples >= 3 && globalSamples >= 3 &&
+      hasValidCounters &&
+      domesticSamples >= 3 &&
+      globalSamples >= 3 &&
+      (domestic == LinkHealth.healthy
+          ? domesticSuccesses >= 3 && domesticTlsReachabilityVerified
+          : domestic == LinkHealth.unreachable && domesticSuccesses == 0) &&
+      (global == LinkHealth.healthy
+          ? globalSuccesses >= 3 && globalTlsReachabilityVerified
+          : global == LinkHealth.unreachable && globalSuccesses == 0) &&
       mode != DetectedNetworkMode.unknown;
 
   double get confidence {
-    // Count actual successful TLS handshakes, not attempts. Confidence scales
-    // with the number of endpoints actually sampled, so adding independent
-    // probes does not silently cap the evidence at the old six-target matrix.
+    // Invalid counters are not evidence. In particular, successes greater
+    // than attempts must never create confidence through a clamped ratio.
+    if (domesticSamples < 0 ||
+        globalSamples < 0 ||
+        domesticSuccesses < 0 ||
+        globalSuccesses < 0 ||
+        domesticSuccesses > domesticSamples ||
+        globalSuccesses > globalSamples) {
+      return 0;
+    }
     final successfulSamples = domesticSuccesses + globalSuccesses;
     final attemptedSamples = domesticSamples + globalSamples;
     if (successfulSamples <= 0 || attemptedSamples <= 0) return 0;
-    final coverage =
-        (successfulSamples / attemptedSamples).clamp(0, 1).toDouble();
-    final verified = (domesticTlsReachabilityVerified ? 1 : 0) +
-        (globalTlsReachabilityVerified ? 1 : 0);
+    final coverage = (successfulSamples / attemptedSamples).clamp(0, 1).toDouble();
+    final verified = (domestic == LinkHealth.healthy &&
+                domesticSamples >= 3 &&
+                domesticSuccesses >= 3 &&
+                domesticTlsReachabilityVerified
+            ? 1
+            : 0) +
+        (global == LinkHealth.healthy &&
+                globalSamples >= 3 &&
+                globalSuccesses >= 3 &&
+                globalTlsReachabilityVerified
+            ? 1
+            : 0);
     return (coverage * (0.55 + verified * 0.225)).clamp(0, 1).toDouble();
   }
 }
@@ -152,17 +244,22 @@ class NetworkEvidence {
 PilotNetworkStrategy choosePilotNetworkStrategy(NetworkEvidence evidence) {
   // A single successful endpoint is only a hint (degraded), not enough to
   // change the active route. Require the scanner's >=2/3 quorum on each side.
+  if (!evidence.hasValidCounters) return PilotNetworkStrategy.preserve;
+
   final domesticConfirmed = evidence.domestic == LinkHealth.healthy &&
-      evidence.domesticSamples >= 3;
+      evidence.domesticSamples >= 3 &&
+      evidence.domesticSuccesses >= 3 &&
+      evidence.domesticTlsReachabilityVerified;
   final globalConfirmed = evidence.global == LinkHealth.healthy &&
-      evidence.globalSamples >= 3;
-  // Two independent failed probes remain the minimum failure quorum. The
-  // production probe itself attempts all five targets before emitting an
-  // unreachable group; this also preserves compatibility with older callers.
+      evidence.globalSamples >= 3 &&
+      evidence.globalSuccesses >= 3 &&
+      evidence.globalTlsReachabilityVerified;
+  // Require at least three independently attempted failures before selecting
+  // a fallback route. Production samples five targets per route group.
   final domesticFailed = evidence.domestic == LinkHealth.unreachable &&
-      evidence.domesticSamples >= 2;
+      evidence.domesticSamples >= 3 && evidence.domesticSuccesses == 0;
   final globalFailed = evidence.global == LinkHealth.unreachable &&
-      evidence.globalSamples >= 2;
+      evidence.globalSamples >= 3 && evidence.globalSuccesses == 0;
 
   // A contradictory IPv6 path is a reason to preserve the current route,
   // not proof that HTTPS works over IPv6. Do not label the opposite family cut.
@@ -175,7 +272,9 @@ PilotNetworkStrategy choosePilotNetworkStrategy(NetworkEvidence evidence) {
   if (domesticConfirmed && globalConfirmed) {
     final domesticMs = evidence.domesticLatencyMs;
     final globalMs = evidence.globalLatencyMs;
-    if (domesticMs != null && globalMs != null) {
+    if (domesticMs != null && globalMs != null &&
+        domesticMs >= 0 && globalMs >= 0 &&
+        domesticMs <= 600000 && globalMs <= 600000) {
       // Switch only for a material gain; avoid oscillation on tiny variations.
       if (domesticMs <= globalMs * 0.80 && globalMs - domesticMs >= 80) {
         return PilotNetworkStrategy.domestic;
@@ -219,13 +318,25 @@ class KingNetworkInterfaceSnapshot {
 class KingNetworkFingerprint {
   KingNetworkFingerprint._();
 
-  static final RegExp _vpnInterfaceName =
-      RegExp(r'^(tun|tap|ppp|wg|utun|vpn|ipsec|xfrm|tailscale|wireguard)[0-9]*', caseSensitive: false);
+  static final RegExp _vpnInterfaceName = RegExp(
+    r'^(?:tun|tap|ppp|wg|awg|utun|vpn|ipsec|xfrm|tailscale|wireguard|xray|v2ray|zerotier|zt|warp|amnezia|singbox|mihomo|clash|tunl|ip6tnl|sit|gre|gretap|ipip|vti|vti6)[0-9]*$',
+    caseSensitive: false,
+  );
 
   /// Shared Android/Linux VPN-interface classifier used by fingerprints and
   /// the background scanner's fail-closed guard.
   static bool isVpnInterfaceName(String value) =>
       _vpnInterfaceName.hasMatch(value.trim());
+  // Narrower allowlist for proving that the app's VPN runtime installed a
+  // service-style tunnel. Generic kernel tunnels and third-party overlays are
+  // excluded from physical fingerprints but cannot certify KING VPN startup.
+  static final RegExp _activeVpnServiceInterfaceName = RegExp(
+    r'^(?:tun|tap|utun|vpn|ppp|wg|awg|wireguard|xray|v2ray|amnezia|singbox|mihomo|clash|ipsec|xfrm)[0-9]*$',
+    caseSensitive: false,
+  );
+
+  static bool isActiveVpnServiceInterfaceName(String value) =>
+      _activeVpnServiceInterfaceName.hasMatch(value.trim());
 
   static String fromInterfaces(
     Iterable<KingNetworkInterfaceSnapshot> interfaces,

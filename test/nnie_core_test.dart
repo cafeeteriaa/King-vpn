@@ -36,6 +36,25 @@ List<int> _response({
   return out;
 }
 
+List<int> _cnameResponse({required int rdlength, required List<int> rdata}) {
+  final out = <int>[
+    ..._u16(0x1234), ..._u16(0x8180),
+    ..._u16(1), ..._u16(1), ..._u16(0), ..._u16(0),
+  ];
+  for (final label in 'google.com'.split('.')) {
+    out..add(label.length)..addAll(label.codeUnits);
+  }
+  out.addAll([0, 0, 1, 0, 1]);
+  out.addAll([
+    0xc0, 0x0c,
+    ..._u16(5), ..._u16(1),
+    0, 0, 0, 60,
+    ..._u16(rdlength),
+    ...rdata,
+  ]);
+  return out;
+}
+
 void main() {
   stableSortTests();
   group('NatSingleFlight', () {
@@ -190,6 +209,23 @@ void main() {
     test('accepts a valid public A answer', () {
       final bytes = _response(id: 0x1234, rdata: [8, 8, 8, 8]);
       expect(NatDnsWireProbe.parseResponse(bytes, 0x1234, 'google.com'), ['8.8.8.8']);
+      expect(NatDnsWireProbe.parseResponse(bytes, 0x1234, 'google.com.'), ['8.8.8.8']);
+      expect(
+        () => NatDnsWireProbe.parseResponse(bytes, 0x10000, 'google.com'),
+        throwsArgumentError,
+      );
+    });
+
+    test('rejects CNAME RDATA that overruns or leaves trailing bytes', () {
+      for (final malformed in [
+        _cnameResponse(rdlength: 1, rdata: [0xc0, 0x0c]),
+        _cnameResponse(rdlength: 3, rdata: [0xc0, 0x0c, 0]),
+      ]) {
+        expect(
+          () => NatDnsWireProbe.parseResponse(malformed, 0x1234, 'google.com'),
+          throwsA(isA<FormatException>()),
+        );
+      }
     });
 
     test('rejects forward and out-of-range DNS compression pointers', () {
@@ -213,6 +249,39 @@ void main() {
           reason: 'pointer=0x${pointer.toRadixString(16)}',
         );
       }
+    });
+
+    test('buildQuery validates DNS hostname labels and wire-length limits', () {
+      expect(
+        () => NatDnsWireProbe.buildQuery('bad_label.example', 1),
+        throwsA(isA<FormatException>()),
+      );
+      final tooLongLabel = List<String>.filled(64, 'a').join() + '.com';
+      expect(
+        () => NatDnsWireProbe.buildQuery(tooLongLabel, 1),
+        throwsA(isA<FormatException>()),
+      );
+      final maxName = [
+        List<String>.filled(63, 'a').join(),
+        List<String>.filled(63, 'b').join(),
+        List<String>.filled(63, 'c').join(),
+        List<String>.filled(61, 'd').join(),
+      ].join('.');
+      expect(NatDnsWireProbe.buildQuery(maxName, 1), isNotEmpty);
+      final tooLongName = [
+        List<String>.filled(63, 'a').join(),
+        List<String>.filled(63, 'b').join(),
+        List<String>.filled(63, 'c').join(),
+        List<String>.filled(62, 'd').join(),
+      ].join('.');
+      expect(
+        () => NatDnsWireProbe.buildQuery(tooLongName, 1),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => NatDnsWireProbe.buildQuery('example.com', 0x10000),
+        throwsArgumentError,
+      );
     });
 
     test('buildQuery supports AAAA without changing the A default', () {
@@ -254,6 +323,9 @@ void main() {
         [0x20, 0x01, 0x0d, 0xb8, ...List<int>.filled(12, 1)], // documentation
         [0xfe, 0xc0, ...List<int>.filled(14, 1)], // deprecated site-local
         [0x20, 0x01, 0x00, 0x10, ...List<int>.filled(12, 1)], // ORCHID
+        [0x20, 0x01, 0x00, 0x20, ...List<int>.filled(12, 1)], // ORCHIDv2
+        [0x20, 0x02, ...List<int>.filled(14, 1)], // 6to4 transition
+        [0x20, 0x01, 0x00, 0x02, ...List<int>.filled(12, 1)], // benchmarking
         [0x20, 0x01, 0x00, 0x00, ...List<int>.filled(12, 1)], // IETF protocol assignments
         [0x3f, 0xff, 0x00, 0x00, ...List<int>.filled(12, 1)], // documentation
         [0x00, 0x64, 0xff, 0x9b, ...List<int>.filled(12, 1)], // translation
@@ -323,9 +395,42 @@ void main() {
           throwsA(isA<FormatException>()));
     });
 
+    test('rejects out-of-range packet bytes and invalid address offsets', () {
+      expect(
+        () => NatDnsWireProbe.parseResponse(
+          [0x1234, 0x100, 2],
+          1,
+          'google.com',
+        ),
+        throwsA(isA<FormatException>()),
+      );
+      expect(NatDnsWireProbe.publicV4([8, 8, 8, 8], -1), isFalse);
+      expect(
+        NatDnsWireProbe.publicV6(List<int>.filled(16, 0x20), -1),
+        isFalse,
+      );
+    });
+
     test('rejects a truncated packet instead of crashing', () {
       expect(() => NatDnsWireProbe.parseResponse([0, 1, 2], 1, 'google.com'),
           throwsA(isA<FormatException>()));
+    });
+
+    test('invalid DNS query input is rejected before resolver socket setup', () async {
+      final invalidDomain = await NatDnsWireProbe.probe(
+        '127.0.0.1',
+        'bad_label.example',
+      );
+      expect(invalidDomain.ok, isFalse);
+      expect(invalidDomain.error, contains('Invalid DNS hostname label'));
+
+      final invalidType = await NatDnsWireProbe.probe(
+        '127.0.0.1',
+        'example.com',
+        queryType: 15,
+      );
+      expect(invalidType.ok, isFalse);
+      expect(invalidType.error, contains('Only A(1) and AAAA(28)'));
     });
 
     test('pre-cancelled DNS probes return without opening a socket', () async {
@@ -360,6 +465,38 @@ void main() {
       expect(m.ewmaConnectMs, 0);
     });
 
+    test('fractional and extreme numeric history is not truncated into trusted evidence', () {
+      final fractional = NatEndpointMemory.fromJson({
+        'a': 4.5,
+        's': 3.5,
+        'f': 2.5,
+        'e': 1200.5,
+        't': 1700000000000.5,
+        'v': 3.5,
+      });
+      expect(fractional.attempts, 0);
+      expect(fractional.successes, 0);
+      expect(fractional.failStreak, 0);
+      expect(fractional.ewmaConnectMs, 1200.5);
+      expect(fractional.lastSuccessMs, 0);
+      expect(fractional.stableSuccesses, 0);
+
+      final extreme = NatEndpointMemory.fromJson({
+        'a': 1e300,
+        's': 1e300,
+        'f': 1e300,
+        'e': 1e300,
+        't': 1e300,
+        'v': 1e300,
+      });
+      expect(extreme.attempts, 0);
+      expect(extreme.successes, 0);
+      expect(extreme.failStreak, 0);
+      expect(extreme.ewmaConnectMs, 0);
+      expect(extreme.lastSuccessMs, 0);
+      expect(extreme.stableSuccesses, 0);
+    });
+
     test('success count is clamped to attempts for corrupted history', () {
       final overReported = NatEndpointMemory.fromJson({'a': 4, 's': 99});
       expect(overReported.attempts, 4);
@@ -375,6 +512,20 @@ void main() {
         ewmaConnectMs: 1000, lastSuccessMs: 1, stableSuccesses: 1,
       );
       expect(invalidDirectValue.reliability, 1.0);
+    });
+
+    test('future success timestamps cannot manufacture fresh history', () {
+      final future = NatEndpointMemory.fromJson({
+        'a': 1,
+        's': 1,
+        'e': 100,
+        't': DateTime.now().add(const Duration(days: 365)).millisecondsSinceEpoch,
+        'v': 1,
+      });
+      expect(
+        future.lastSuccessMs,
+        lessThanOrEqualTo(DateTime.now().millisecondsSinceEpoch),
+      );
     });
 
     test('toJson and fromJson round-trip', () {

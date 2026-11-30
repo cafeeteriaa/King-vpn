@@ -4,10 +4,11 @@ import android.app.ActivityManager;
 import android.app.ApplicationExitInfo;
 import android.content.Context;
 import android.os.Build;
+import android.os.Process;
+import android.util.AtomicFile;
 
 import java.io.BufferedReader;
 import java.io.File;
-import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.FileReader;
 import java.io.InputStream;
@@ -22,130 +23,201 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * KINGDIAG: records WHY the app process died, so the next in-app error report can show it.
+ * KINGDIAG: records why the app process died, so the next in-app error report can show it.
  *
- * The user's phone (Samsung One UI) showed "king_vpn was closed because this app has a problem /
- * clear cache?" while connecting. That dialog means the process crashed, but nothing in the old
- * report said how. Two sources are used:
- *  1) Java crash: a default UncaughtExceptionHandler writes the stack to files/king_last_crash.txt
- *     and then hands over to the previous handler, so Android's own crash behaviour is unchanged.
- *  2) Any kind of process death (Java crash, native/Go crash, ANR, low memory, killed by the
- *     system): ApplicationExitInfo (Android 11+) is read at the next start.
+ * Sources:
+ *  1) Java crash: a default UncaughtExceptionHandler writes a bounded stack report and delegates
+ *     to the previous handler, preserving Android's normal crash handling.
+ *  2) Process death: ApplicationExitInfo (Android 11+) reports Java/native crashes, ANRs,
+ *     low-memory kills, and other abnormal exits on the next app start.
  *
- * Everything here is wrapped in try/catch: diagnostics must never be the reason for a crash.
+ * Diagnostics are best-effort and must never become a reason for a crash. All exported text is
+ * bounded and passed through credential/config redaction before it leaves this class.
  */
 public final class KingDiag {
     private static final String CRASH_FILE = "king_last_crash.txt";
-    // time of the newest process exit that was already reported (each death is reported once)
     private static final String SEEN_FILE = "king_diag_seen.txt";
+    private static final int MAX_CRASH_BYTES = 8000;
+    private static final int MAX_NATIVE_TRACE_BYTES = 160 * 1024;
     private static volatile boolean installed = false;
 
     private KingDiag() {
     }
 
-    private static Context appCtx(Context c) {
-        Context a = c.getApplicationContext();
-        return a != null ? a : c;
+    private static Context appCtx(Context context) {
+        Context app = context.getApplicationContext();
+        return app != null ? app : context;
     }
 
-    /** Safe to call many times; never throws. */
-    public static void install(Context ctx) {
+    /** Safe to call many times; never throws and installs at most one handler. */
+    public static synchronized void install(Context context) {
         try {
-            if (installed) return;
-            installed = true;
-            final Context app = appCtx(ctx);
-            final Thread.UncaughtExceptionHandler prev = Thread.getDefaultUncaughtExceptionHandler();
+            if (installed || context == null) return;
+            final Context app = appCtx(context);
+            final Thread.UncaughtExceptionHandler previous =
+                    Thread.getDefaultUncaughtExceptionHandler();
             Thread.setDefaultUncaughtExceptionHandler(new Thread.UncaughtExceptionHandler() {
                 @Override
-                public void uncaughtException(Thread t, Throwable e) {
+                public void uncaughtException(Thread thread, Throwable error) {
                     try {
-                        recordCrash(app, t, e);
+                        recordCrash(app, thread, error);
                     } catch (Throwable ignored) {
-                        // the recorder must never hide the real crash
+                        // The recorder must never hide the original crash.
                     }
-                    if (prev != null) prev.uncaughtException(t, e);
+                    try {
+                        if (previous != null) previous.uncaughtException(thread, error);
+                    } catch (Throwable ignored) {
+                        // A broken previous handler must not leave the crashed process alive.
+                    }
+                    try {
+                        Process.killProcess(Process.myPid());
+                    } catch (Throwable ignored) {
+                        // The runtime still terminates the uncaught thread.
+                    }
                 }
             });
+            installed = true;
         } catch (Throwable ignored) {
-            // nothing to do
+            // Diagnostics must never prevent application startup.
         }
     }
 
     private static String procName() {
-        BufferedReader r = null;
+        BufferedReader reader = null;
         try {
-            r = new BufferedReader(new FileReader("/proc/self/cmdline"));
-            String s = r.readLine();
-            if (s != null) {
-                int z = s.indexOf('\0');
-                return z >= 0 ? s.substring(0, z) : s;
+            reader = new BufferedReader(new FileReader("/proc/self/cmdline"));
+            String value = reader.readLine();
+            if (value != null) {
+                int terminator = value.indexOf('\0');
+                return terminator >= 0 ? value.substring(0, terminator) : value;
             }
         } catch (Throwable ignored) {
-            // fall through
+            // Fall through to the unknown process name.
         } finally {
-            closeQuietly(r);
+            closeQuietly(reader);
         }
         return "?";
     }
 
-    private static void recordCrash(Context app, Thread t, Throwable e) throws Exception {
-        StringWriter sw = new StringWriter();
-        PrintWriter pw = new PrintWriter(sw);
-        pw.println(new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(new Date())
-                + " proc=" + procName() + " thread=" + (t == null ? "?" : t.getName()));
-        e.printStackTrace(pw);
-        pw.flush();
-        String body = sw.toString();
-        if (body.length() > 8000) body = body.substring(0, 8000);
-        File f = new File(app.getFilesDir(), CRASH_FILE);
-        // only the newest crash is kept: a crash loop must not fill the disk
-        FileOutputStream o = new FileOutputStream(f, false);
+    private static void recordCrash(Context app, Thread thread, Throwable error) throws Exception {
+        StringWriter writer = new StringWriter();
+        PrintWriter printer = new PrintWriter(writer);
+        printer.println(new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(new Date())
+                + " proc=" + procName() + " thread=" + (thread == null ? "?" : thread.getName()));
+        if (error != null) error.printStackTrace(printer);
+        printer.flush();
+
+        // Redact before truncation and persistence so raw credentials never enter the crash file.
+        String body = redactSensitive(writer.toString());
+        byte[] bodyBytes = body.getBytes("UTF-8");
+        int boundedLength = Math.min(bodyBytes.length, MAX_CRASH_BYTES);
+        // Keep the persisted limit in bytes (not UTF-16 chars) and never split a
+        // multi-byte UTF-8 code point at the truncation boundary.
+        while (boundedLength < bodyBytes.length && boundedLength > 0
+                && (bodyBytes[boundedLength] & 0xc0) == 0x80) {
+            boundedLength--;
+        }
+
+        // AtomicFile prevents a torn report if the process dies while the snapshot is written.
+        AtomicFile atomic = new AtomicFile(new File(app.getFilesDir(), CRASH_FILE));
+        FileOutputStream output = null;
         try {
-            o.write(body.getBytes("UTF-8"));
-            o.getFD().sync();
-        } finally {
-            o.close();
+            output = atomic.startWrite();
+            output.write(bodyBytes, 0, boundedLength);
+            output.getFD().sync();
+            atomic.finishWrite(output);
+            output = null;
+        } catch (Exception failure) {
+            if (output != null) {
+                try {
+                    atomic.failWrite(output);
+                } catch (Throwable ignored) {
+                    // Preserve the original recorder failure.
+                }
+            }
+            throw failure;
         }
     }
 
-    private static String clip(String s, int max) {
-        if (s == null) return "";
-        s = s.replace('\n', ' ').replace('\r', ' ').trim();
-        return s.length() > max ? s.substring(0, max) : s;
+    /**
+     * Remove credential-bearing material from crash strings, tombstone fragments and ANR frames.
+     * Keep exception classes, method names and safe diagnostic context.
+     */
+    private static String redactSensitive(String input) {
+        if (input == null || input.length() == 0) return "";
+        String value = input;
+        value = value.replaceAll(
+                "(?is)-----BEGIN [^-]*PRIVATE KEY-----.*?-----END [^-]*PRIVATE KEY-----",
+                "[PRIVATE_KEY_REDACTED]");
+        value = value.replaceAll(
+                "(?i)([a-z][a-z0-9+.-]*://)[^/@\\s]+@",
+                "$1[REDACTED]@");
+        value = value.replaceAll(
+                "(?i)\\b(?:vmess|vless|trojan|ss|socks5?|hysteria2|tuic|wireguard)://\\S+",
+                "[CONFIG_REDACTED]");
+        value = value.replaceAll(
+                "(?i)(\\x22?(?:api[_-]?key|access[_-]?token|refresh[_-]?token|session[_-]?token|client[_-]?secret|private[_-]?key|token|secret|password|uuid|authorization|cookie)\\x22?\\s*[:=]\\s*)(?:\\x22[^\\x22]*\\x22|'[^']*'|Bearer\\s+[A-Za-z0-9._~+/=-]+|[^\\s,;}\\]]+)",
+                "$1[REDACTED]");
+        value = value.replaceAll(
+                "(?i)\\bBearer\\s+[A-Za-z0-9._~+/=-]+",
+                "Bearer [REDACTED]");
+        value = value.replaceAll(
+                "\\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})\\b",
+                "[TOKEN_REDACTED]");
+        value = value.replaceAll(
+                "(?i)([?&](?:key|token|auth|password|uuid)=)[^&#\\s]+",
+                "$1[REDACTED]");
+        value = value.replaceAll(
+                "(?i)\\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\b",
+                "[ID_REDACTED]");
+        return value;
     }
 
-    private static void closeQuietly(java.io.Closeable c) {
+    private static String clip(String value, int maximum) {
+        if (value == null) return "";
+        String safe = redactSensitive(value).replace('\n', ' ').replace('\r', ' ').trim();
+        return safe.length() > maximum ? safe.substring(0, maximum) : safe;
+    }
+
+    private static void closeQuietly(java.io.Closeable closeable) {
         try {
-            if (c != null) c.close();
+            if (closeable != null) closeable.close();
         } catch (Throwable ignored) {
-            // nothing to do
+            // Best-effort cleanup.
         }
     }
 
     private static long readSeen(Context app) {
-        BufferedReader r = null;
+        BufferedReader reader = null;
         try {
-            File f = new File(app.getFilesDir(), SEEN_FILE);
-            if (!f.exists()) return 0L;
-            r = new BufferedReader(new FileReader(f));
-            String s = r.readLine();
-            return s == null ? 0L : Long.parseLong(s.trim());
+            AtomicFile atomic = new AtomicFile(new File(app.getFilesDir(), SEEN_FILE));
+            reader = new BufferedReader(new InputStreamReader(atomic.openRead(), "UTF-8"));
+            String value = reader.readLine();
+            return value == null ? 0L : Long.parseLong(value.trim());
         } catch (Throwable ignored) {
             return 0L;
         } finally {
-            closeQuietly(r);
+            closeQuietly(reader);
         }
     }
 
-    private static void writeSeen(Context app, long ts) {
-        FileOutputStream o = null;
+    private static void writeSeen(Context app, long timestamp) {
+        AtomicFile atomic = new AtomicFile(new File(app.getFilesDir(), SEEN_FILE));
+        FileOutputStream output = null;
         try {
-            o = new FileOutputStream(new File(app.getFilesDir(), SEEN_FILE), false);
-            o.write(String.valueOf(ts).getBytes("UTF-8"));
+            output = atomic.startWrite();
+            output.write(String.valueOf(timestamp).getBytes("UTF-8"));
+            output.getFD().sync();
+            atomic.finishWrite(output);
+            output = null;
         } catch (Throwable ignored) {
-            // worst case: the same exit is reported again
-        } finally {
-            closeQuietly(o);
+            if (output != null) {
+                try {
+                    atomic.failWrite(output);
+                } catch (Throwable ignoredAgain) {
+                    // A failed cursor write may cause a duplicate report, never a lost crash.
+                }
+            }
         }
     }
 
@@ -153,119 +225,98 @@ public final class KingDiag {
      * The Java crash recorded by the previous run, as report lines (CRASH-JAVA1 ...), or "".
      * The file is deleted once read, so each crash is reported once.
      */
-    public static String takeLastCrash(Context ctx) {
+    public static synchronized String takeLastCrash(Context context) {
         try {
-            File f = new File(appCtx(ctx).getFilesDir(), CRASH_FILE);
-            if (!f.exists()) return "";
+            AtomicFile atomic = new AtomicFile(new File(appCtx(context).getFilesDir(), CRASH_FILE));
             StringBuilder raw = new StringBuilder();
-            BufferedReader r = null;
+            BufferedReader reader = null;
             try {
-                r = new BufferedReader(new InputStreamReader(new FileInputStream(f), "UTF-8"));
-                String ln;
-                int guard = 0;
-                while ((ln = r.readLine()) != null && guard++ < 400) {
-                    raw.append(ln).append('\n');
+                reader = new BufferedReader(new InputStreamReader(atomic.openRead(), "UTF-8"));
+                String line;
+                int count = 0;
+                while ((line = reader.readLine()) != null && count++ < 400) {
+                    raw.append(line).append('\n');
                 }
             } finally {
-                closeQuietly(r);
+                closeQuietly(reader);
             }
-            //noinspection ResultOfMethodCallIgnored
-            f.delete();
+            atomic.delete();
             return digest(raw.toString());
-        } catch (Throwable t) {
+        } catch (Throwable ignored) {
             return "";
         }
     }
 
-    /** First lines of the stack + the "Caused by" chain, one report line each (max 16). */
-    private static String digest(String txt) {
-        List<String> out = new ArrayList<String>();
-        String[] ls = txt.split("\n");
+    /** First stack frames and the "Caused by" chain, one report line each (maximum 16). */
+    private static String digest(String text) {
+        List<String> output = new ArrayList<String>();
+        String[] lines = text.split("\\n");
         int frames = 0;
         int caused = 0;
-        for (int k = 0; k < ls.length && out.size() < 16; k++) {
-            String t = ls[k].trim();
-            if (t.length() == 0) continue;
-            if (k == 0) {
-                out.add(t);
+        for (int index = 0; index < lines.length && output.size() < 16; index++) {
+            String line = lines[index].trim();
+            if (line.length() == 0) continue;
+            if (index == 0) {
+                output.add(line);
                 continue;
             }
-            if (t.startsWith("at ")) {
+            if (line.startsWith("at ")) {
                 if (frames < (caused == 0 ? 6 : 4)) {
-                    out.add(t);
+                    output.add(line);
                     frames++;
                 }
                 continue;
             }
-            if (t.startsWith("Caused by:")) {
+            if (line.startsWith("Caused by:")) {
                 if (caused >= 3) continue;
                 caused++;
                 frames = 0;
-                out.add(t);
+                output.add(line);
                 continue;
             }
-            if (t.startsWith("...")) continue;
-            // the first non-"at" line after the header is the exception itself
-            if (frames == 0 && caused == 0) {
-                out.add(t);
-            }
+            if (line.startsWith("...")) continue;
+            if (frames == 0 && caused == 0) output.add(line);
         }
-        StringBuilder sb = new StringBuilder();
-        for (int i = 0; i < out.size(); i++) {
-            sb.append("CRASH-JAVA").append(i + 1).append(' ').append(clip(out.get(i), 260)).append('\n');
+        StringBuilder report = new StringBuilder();
+        for (int index = 0; index < output.size(); index++) {
+            report.append("CRASH-JAVA").append(index + 1).append(' ')
+                    .append(clip(output.get(index), 260)).append('\n');
         }
-        return sb.toString();
+        return report.toString();
     }
 
-    private static String reasonName(int r) {
-        switch (r) {
-            case 1:
-                return "EXIT_SELF";
-            case 2:
-                return "SIGNALED";
-            case 3:
-                return "LOW_MEMORY";
-            case 4:
-                return "CRASH";
-            case 5:
-                return "CRASH_NATIVE";
-            case 6:
-                return "ANR";
-            case 7:
-                return "INITIALIZATION_FAILURE";
-            case 8:
-                return "PERMISSION_CHANGE";
-            case 9:
-                return "EXCESSIVE_RESOURCE_USAGE";
-            case 10:
-                return "USER_REQUESTED";
-            case 11:
-                return "USER_STOPPED";
-            case 12:
-                return "DEPENDENCY_DIED";
-            case 13:
-                return "OTHER";
-            case 14:
-                return "FREEZER";
-            case 15:
-                return "PACKAGE_STATE_CHANGE";
-            case 16:
-                return "PACKAGE_UPDATED";
-            default:
-                return "UNKNOWN(" + r + ")";
+    private static String reasonName(int reason) {
+        switch (reason) {
+            case 1: return "EXIT_SELF";
+            case 2: return "SIGNALED";
+            case 3: return "LOW_MEMORY";
+            case 4: return "CRASH";
+            case 5: return "CRASH_NATIVE";
+            case 6: return "ANR";
+            case 7: return "INITIALIZATION_FAILURE";
+            case 8: return "PERMISSION_CHANGE";
+            case 9: return "EXCESSIVE_RESOURCE_USAGE";
+            case 10: return "USER_REQUESTED";
+            case 11: return "USER_STOPPED";
+            case 12: return "DEPENDENCY_DIED";
+            case 13: return "OTHER";
+            case 14: return "FREEZER";
+            case 15: return "PACKAGE_STATE_CHANGE";
+            case 16: return "PACKAGE_UPDATED";
+            default: return "UNKNOWN(" + reason + ")";
         }
     }
 
-    /** Normal ends (the user swiped the app away, the app updated itself...) are not interesting. */
-    private static boolean interesting(int r) {
-        switch (r) {
-            case 2: // SIGNALED
-            case 3: // LOW_MEMORY
-            case 4: // CRASH
-            case 5: // CRASH_NATIVE
-            case 6: // ANR
-            case 7: // INITIALIZATION_FAILURE
-            case 9: // EXCESSIVE_RESOURCE_USAGE
+    /** Normal ends (user swiped the app away, app updated itself) are not interesting. */
+    private static boolean interesting(int reason) {
+        switch (reason) {
+            case 2:  // SIGNALED
+            case 3:  // LOW_MEMORY
+            case 4:  // CRASH
+            case 5:  // CRASH_NATIVE
+            case 6:  // ANR
+            case 7:  // INITIALIZATION_FAILURE
+            case 9:  // EXCESSIVE_RESOURCE_USAGE
             case 12: // DEPENDENCY_DIED
             case 13: // OTHER
             case 14: // FREEZER
@@ -277,132 +328,145 @@ public final class KingDiag {
 
     /**
      * Why did the app's recent processes die? (Android 11+) Report lines "PROC-EXIT1 ...", or "".
-     * Only the last 24 hours and only abnormal reasons are returned (max 5 processes).
+     * All records still retained by Android's bounded history ring are examined; only the newest
+     * five abnormal exits are expanded into report lines.
      */
     @android.annotation.TargetApi(30)
-    public static String lastExits(Context ctx) {
-        if (Build.VERSION.SDK_INT < 30) return "";
-        StringBuilder sb = new StringBuilder();
+    public static synchronized String lastExits(Context context) {
+        if (Build.VERSION.SDK_INT < 30 || context == null) return "";
+        StringBuilder report = new StringBuilder();
         try {
-            ActivityManager am = (ActivityManager) appCtx(ctx).getSystemService(Context.ACTIVITY_SERVICE);
-            if (am == null) return "";
-            List<ApplicationExitInfo> l = am.getHistoricalProcessExitReasons(null, 0, 12);
-            if (l == null) return "";
-            Context app = appCtx(ctx);
+            ActivityManager manager = (ActivityManager) appCtx(context)
+                    .getSystemService(Context.ACTIVITY_SERVICE);
+            if (manager == null) return "";
+            List<ApplicationExitInfo> exits =
+                    manager.getHistoricalProcessExitReasons(null, 0, 0);
+            if (exits == null || exits.isEmpty()) return "";
+
+            Context app = appCtx(context);
             long seen = readSeen(app);
             long newest = seen;
             long now = System.currentTimeMillis();
             int shown = 0;
-            for (ApplicationExitInfo i : l) {
-                long ts = i.getTimestamp();
-                if (ts > newest) newest = ts;
-                if (shown >= 5) continue; // keep looking only to find the newest timestamp
-                if (ts <= seen) continue; // already reported by an earlier start
-                int r = i.getReason();
-                long ageMin = (now - ts) / 60000L;
-                if (ageMin > 24 * 60) continue;
-                if (!interesting(r)) continue;
+
+            for (ApplicationExitInfo exit : exits) {
+                long timestamp = exit.getTimestamp();
+                if (timestamp > newest) newest = timestamp;
+                if (shown >= 5 || timestamp <= seen) continue;
+
+                int reason = exit.getReason();
+                long ageMinutes = Math.max(0L, (now - timestamp) / 60000L);
+                if (ageMinutes > 24 * 60 || !interesting(reason)) continue;
+
                 shown++;
                 StringBuilder line = new StringBuilder();
-                line.append("PROC-EXIT").append(shown).append(' ').append(reasonName(r))
-                        .append(" \u2022 ").append(ageMin).append(" min ago \u2022 proc=").append(i.getProcessName())
-                        .append(" \u2022 status=").append(i.getStatus())
-                        .append(" \u2022 imp=").append(i.getImportance())
-                        .append(" \u2022 rss=").append(i.getRss() / 1024L).append("MB");
-                String desc = i.getDescription();
-                if (desc != null && desc.length() > 0) line.append(" \u2022 ").append(desc);
-                sb.append(clip(line.toString(), 280)).append('\n');
-                if (r == 5) {
-                    nativeHints(sb, i, shown);
-                } else if (r == 6) {
-                    anrHints(sb, i, shown);
+                line.append("PROC-EXIT").append(shown).append(' ').append(reasonName(reason))
+                        .append(" • ").append(ageMinutes).append(" min ago • proc=")
+                        .append(exit.getProcessName())
+                        .append(" • status=").append(exit.getStatus())
+                        .append(" • imp=").append(exit.getImportance())
+                        .append(" • rss=").append(exit.getRss() / 1024L).append("MB");
+                String description = exit.getDescription();
+                if (description != null && description.length() > 0) {
+                    line.append(" • ").append(description);
+                }
+                report.append(clip(line.toString(), 280)).append('\n');
+
+                if (reason == 5) {
+                    nativeHints(report, exit, shown);
+                } else if (reason == 6) {
+                    anrHints(report, exit, shown);
                 }
             }
             if (newest > seen) writeSeen(app, newest);
-        } catch (Throwable t) {
-            sb.append("PROC-EXIT0 ").append(clip(String.valueOf(t), 200)).append('\n');
+        } catch (Throwable error) {
+            report.append("PROC-EXIT0 ").append(clip(String.valueOf(error), 200)).append('\n');
         }
-        return sb.toString();
+        return report.toString();
     }
 
     /**
-     * Native crash: the trace is a binary tombstone (protobuf). The readable parts (library paths,
-     * abort message, symbol names) are enough to see which library crashed.
+     * Native crash traces are binary tombstones. Only a bounded set of readable diagnostic
+     * fragments is returned, and every fragment is redacted by clip().
      */
     @android.annotation.TargetApi(30)
-    private static void nativeHints(StringBuilder sb, ApplicationExitInfo info, int idx) {
-        InputStream in = null;
+    private static void nativeHints(StringBuilder report, ApplicationExitInfo info, int index) {
+        InputStream input = null;
         try {
-            in = info.getTraceInputStream();
-            if (in == null) return;
-            byte[] buf = new byte[160 * 1024];
-            int n = 0;
-            int k;
-            while (n < buf.length && (k = in.read(buf, n, buf.length - n)) > 0) {
-                n += k;
+            input = info.getTraceInputStream();
+            if (input == null) return;
+            byte[] buffer = new byte[MAX_NATIVE_TRACE_BYTES];
+            int length = 0;
+            int read;
+            while (length < buffer.length
+                    && (read = input.read(buffer, length, buffer.length - length)) > 0) {
+                length += read;
             }
-            LinkedHashSet<String> seen = new LinkedHashSet<String>();
-            StringBuilder cur = new StringBuilder();
-            for (int p = 0; p <= n && seen.size() < 40; p++) {
-                int c = p < n ? (buf[p] & 0xff) : 0;
-                if (c >= 32 && c < 127) {
-                    cur.append((char) c);
+
+            LinkedHashSet<String> fragments = new LinkedHashSet<String>();
+            StringBuilder current = new StringBuilder();
+            for (int position = 0; position <= length && fragments.size() < 40; position++) {
+                int value = position < length ? (buffer[position] & 0xff) : 0;
+                if (value >= 32 && value < 127) {
+                    current.append((char) value);
                     continue;
                 }
-                if (cur.length() >= 8) {
-                    String t = cur.toString();
-                    String low = t.toLowerCase(Locale.US);
-                    if (low.contains(".so") || low.contains("panic") || low.contains("fatal")
-                            || low.contains("abort") || low.contains("sig") || low.contains("runtime")
-                            || low.contains("goroutine") || low.contains("gojni") || low.contains("xray")
-                            || low.contains("v2ray") || low.contains("tun")) {
-                        seen.add(t);
+                if (current.length() >= 8) {
+                    String fragment = current.toString();
+                    String lower = fragment.toLowerCase(Locale.US);
+                    if (lower.contains(".so") || lower.contains("panic") || lower.contains("fatal")
+                            || lower.contains("abort") || lower.contains("sig")
+                            || lower.contains("runtime") || lower.contains("goroutine")
+                            || lower.contains("gojni") || lower.contains("xray")
+                            || lower.contains("v2ray") || lower.contains("tun")) {
+                        fragments.add(fragment);
                     }
                 }
-                cur.setLength(0);
+                current.setLength(0);
             }
-            int num = 0;
-            for (String t : seen) {
-                if (num >= 8) break;
-                num++;
-                sb.append("PROC-EXIT").append(idx).append("-NATIVE").append(num).append(' ')
-                        .append(clip(t, 220)).append('\n');
+
+            int count = 0;
+            for (String fragment : fragments) {
+                if (count >= 8) break;
+                count++;
+                report.append("PROC-EXIT").append(index).append("-NATIVE").append(count).append(' ')
+                        .append(clip(fragment, 220)).append('\n');
             }
         } catch (Throwable ignored) {
-            // the main line was already written
+            // The main exit line was already recorded.
         } finally {
-            closeQuietly(in);
+            closeQuietly(input);
         }
     }
 
-    /** ANR: the trace is text; the "main" thread stack shows what the app was stuck on. */
+    /** ANR traces are text; the main-thread stack shows what the app was waiting on. */
     @android.annotation.TargetApi(30)
-    private static void anrHints(StringBuilder sb, ApplicationExitInfo info, int idx) {
-        BufferedReader r = null;
+    private static void anrHints(StringBuilder report, ApplicationExitInfo info, int index) {
+        BufferedReader reader = null;
         try {
-            InputStream in = info.getTraceInputStream();
-            if (in == null) return;
-            r = new BufferedReader(new InputStreamReader(in, "UTF-8"));
-            String ln;
+            InputStream input = info.getTraceInputStream();
+            if (input == null) return;
+            reader = new BufferedReader(new InputStreamReader(input, "UTF-8"));
+            String line;
             int lines = 0;
             int shown = 0;
             boolean inMain = false;
-            while ((ln = r.readLine()) != null && lines++ < 6000) {
+            while ((line = reader.readLine()) != null && lines++ < 6000) {
                 if (!inMain) {
-                    if (ln.startsWith("\"main\" prio=")) inMain = true;
+                    if (line.startsWith("\"main\" prio=")) inMain = true;
                     continue;
                 }
-                String t = ln.trim();
-                if (t.length() == 0) break;
+                String value = line.trim();
+                if (value.length() == 0) break;
                 shown++;
-                sb.append("PROC-EXIT").append(idx).append("-ANR").append(shown).append(' ')
-                        .append(clip(t, 220)).append('\n');
+                report.append("PROC-EXIT").append(index).append("-ANR").append(shown).append(' ')
+                        .append(clip(value, 220)).append('\n');
                 if (shown >= 10) break;
             }
         } catch (Throwable ignored) {
-            // the main line was already written
+            // The main exit line was already recorded.
         } finally {
-            closeQuietly(r);
+            closeQuietly(reader);
         }
     }
 }

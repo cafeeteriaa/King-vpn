@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:convert';
 
@@ -463,6 +464,42 @@ void main() {
                 RegExp(r'^[0-9a-f]{2}\.jsonl$').hasMatch(entity.uri.pathSegments.last))
             .toList();
         expect(shards, isEmpty);
+      } finally {
+        await root.delete(recursive: true);
+      }
+    });
+
+    test('clear waits for active stream readers before deleting shards', () async {
+      final root = await Directory.systemTemp.createTemp('king-offline-clear-stream-');
+      try {
+        await FreshResourceStore.merge(
+          <String>[
+            'vless://clear-stream-one@example.test:443',
+            'vless://clear-stream-two@example.test:443',
+          ],
+          root: root,
+        );
+        final firstRecord = Completer<void>();
+        late StreamSubscription<String> subscription;
+        subscription = FreshResourceStore.streamLinks(root: root).listen((_) {
+          if (!firstRecord.isCompleted) {
+            firstRecord.complete();
+            subscription.pause();
+          }
+        });
+        await firstRecord.future;
+
+        var clearCompleted = false;
+        final clearing = FreshResourceStore.clear(root: root).then((_) {
+          clearCompleted = true;
+        });
+        await Future<void>.delayed(const Duration(milliseconds: 30));
+        expect(clearCompleted, isFalse);
+
+        await subscription.cancel();
+        await clearing;
+        expect(clearCompleted, isTrue);
+        expect(await FreshResourceStore.count(root: root), 0);
       } finally {
         await root.delete(recursive: true);
       }

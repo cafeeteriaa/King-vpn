@@ -2,15 +2,29 @@
 /// runtime diagnostics are sent to any optional AI/provider or support flow.
 String redactSensitiveDiagnostic(String input) {
   var value = input;
+  // Scrub PEM private-key material before any diagnostic leaves memory.
   value = value.replaceAll(
-    RegExp(r'(?:vmess|vless|trojan|ss|socks5?|hysteria2|tuic|wireguard)://\S+', caseSensitive: false),
+    RegExp(r'-----BEGIN [^-]*PRIVATE KEY-----[\s\S]*?-----END [^-]*PRIVATE KEY-----'),
+    '[PRIVATE_KEY_REDACTED]',
+  );
+  // Cover credentials embedded in non-VPN URI schemes as well as VPN links.
+  value = value.replaceAllMapped(
+    RegExp(r'([a-zA-Z][a-zA-Z0-9+.-]*://)[^/@\s]+@'),
+    (match) => '${match.group(1)}[REDACTED]@',
+  );
+  value = value.replaceAll(
+    RegExp(
+      r'(?:vmess|vless|trojan|ss|shadowsocks|socks4a?|socks5?|hysteria2?|hy2|tuic|'
+      r'wireguard|wg|awg|amneziawg|openconnect|psiphon|anytls|ssh)://\S+',
+      caseSensitive: false,
+    ),
     '[CONFIG_REDACTED]',
   );
   // Support plain key=value logs and JSON/YAML-style quoted keys/values.
   // Retain the key prefix so the sanitized diagnostic remains structurally useful.
   value = value.replaceAllMapped(
     RegExp(
-      r'''(["']?(?:api[_-]?key|access[_-]?token|refresh[_-]?token|session[_-]?token|client[_-]?secret|private[_-]?key|token|secret|password|uuid|authorization|cookie)["']?\s*[:=]\s*)(?:"[^"]*"|'[^']*'|Bearer\s+[A-Za-z0-9._~+/=-]+|[^\s,;}\]]+)''',
+      r'''(["']?(?:api[_-]?key|access[_-]?token|refresh[_-]?token|session[_-]?token|client[_-]?secret|private[_-]?key|privatekey|preshared[_-]?key|presharedkey|token|secret|password|uuid|authorization|cookie)["']?\s*[:=]\s*)(?:"[^"]*"|'[^']*'|Bearer\s+[A-Za-z0-9._~+/=-]+|[^\s,;}\]]+)''',
       caseSensitive: false,
     ),
     (match) => '${match.group(1)}"[REDACTED]"',
@@ -24,6 +38,11 @@ String redactSensitiveDiagnostic(String input) {
   value = value.replaceAll(
     RegExp(r'\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})\b'),
     '[TOKEN_REDACTED]',
+  );
+  // Compact JWTs can appear in exception text without an Authorization label.
+  value = value.replaceAll(
+    RegExp(r'\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b'),
+    '[JWT_REDACTED]',
   );
   value = value.replaceAllMapped(
     RegExp(r'([?&](?:key|token|auth|password|uuid)=)[^&#\s]+', caseSensitive: false),
@@ -167,6 +186,7 @@ bool isAllowedSourcePatchPath(String path) {
 
 PatchGateResult validateSourcePatch(PatchGateInput input) {
   final reasons = <String>[];
+  if (input.changedFiles.isEmpty) reasons.add('هیچ فایل تغییریافته‌ای برای Patch مشخص نشده است');
   if (!input.signedByTrustedKey) reasons.add('امضای معتبر وجود ندارد');
   if (!input.testsPassed) reasons.add('تست‌ها موفق نشده‌اند');
   if (!input.staticAnalysisPassed) reasons.add('تحلیل ایستا موفق نشده است');

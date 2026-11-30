@@ -34,10 +34,31 @@ Uri? parseConfigUri(String raw) {
 
 String _dec(String s) {
   var t = s.replaceAll('-', '+').replaceAll('_', '/').trim();
+  t = t.replaceAll(RegExp(r'\s+'), '');
+  if (t.isEmpty || t.length % 4 == 1) {
+    throw const FormatException('Invalid base64 payload');
+  }
   while (t.length % 4 != 0) {
     t += '=';
   }
   return utf8.decode(base64.decode(t));
+}
+
+String _decodeComponentSafely(String value) {
+  try {
+    return Uri.decodeComponent(value);
+  } on FormatException {
+    return value;
+  }
+}
+
+String _normalizedUriHost(Uri uri) {
+  final host = uri.host;
+  // Keep IPv6 literals bracket-free for DNS/IP utilities and diagnostics.
+  if (host.length > 2 && host.startsWith('[') && host.endsWith(']')) {
+    return host.substring(1, host.length - 1);
+  }
+  return host;
 }
 
 class ConfigSpec {
@@ -161,20 +182,31 @@ ConfigSpec describeConfig(String link, {String? knownIp}) {
     }
 
     if (scheme == 'ss') {
-      var b = rest;
-      final q = b.indexOf('?');
-      if (q >= 0) b = b.substring(0, q);
-      if (!b.contains('@')) b = _dec(b);
-      final at = b.lastIndexOf('@');
-      final info = b.substring(0, at);
-      final method = info.contains(':') ? info : _dec(info);
-      final colon = method.indexOf(':');
-      c.encryption = colon > 0 ? method.substring(0, colon) : method;
-      c.user = maskSecret(colon > 0 ? method.substring(colon + 1) : '');
-      final hp = b.substring(at + 1);
-      final pc = hp.lastIndexOf(':');
-      c.host = pc > 0 ? hp.substring(0, pc) : hp;
-      c.port = pc > 0 ? hp.substring(pc + 1) : '-';
+      // SIP002 supports both a fully base64-encoded authority and encoded
+      // user-info followed by a plain endpoint.
+      var payload = rest.split('?').first;
+      if (!payload.contains('@')) payload = _dec(payload);
+
+      final at = payload.lastIndexOf('@');
+      if (at <= 0 || at == payload.length - 1) {
+        throw const FormatException('Invalid Shadowsocks authority');
+      }
+      var info = payload.substring(0, at);
+      final authority = payload.substring(at + 1);
+      if (!info.contains(':')) info = _dec(info);
+      final colon = info.indexOf(':');
+      if (colon <= 0) {
+        throw const FormatException('Missing Shadowsocks method');
+      }
+      c.encryption = _decodeComponentSafely(info.substring(0, colon));
+      c.user = maskSecret(
+        _decodeComponentSafely(info.substring(colon + 1)),
+      );
+
+      // Uri handles bracketed IPv6 literals; last-colon splitting does not.
+      final endpoint = Uri.parse('ss://$authority');
+      c.host = _s(_normalizedUriHost(endpoint));
+      c.port = endpoint.hasPort ? '${endpoint.port}' : '-';
       return c;
     }
 
@@ -182,7 +214,7 @@ ConfigSpec describeConfig(String link, {String? knownIp}) {
     if (u == null) return c;
     final qp = u.queryParameters;
     final ui = u.userInfo;
-    c.host = _s(u.host);
+    c.host = _s(_normalizedUriHost(u));
     c.port = u.hasPort ? '${u.port}' : '-';
     c.user = maskSecret(ui.split(':').first);
     c.network = _s(qp['type']);
@@ -214,10 +246,18 @@ ConfigSpec describeConfig(String link, {String? knownIp}) {
       'key'
     ]) {
       final v = qp[k];
-      if (v != null && v.isNotEmpty) extras.add('$k=$v');
+      if (v != null && v.isNotEmpty) {
+        // Private key and seed values must never enter diagnostic reports.
+        final safeValue =
+            (k == 'key' || k == 'seed') ? maskSecret(v) : v;
+        extras.add('$k=$safeValue');
+      }
     }
     if (extras.isNotEmpty) c.extra = extras.join(', ');
-  } catch (e, jstk) { errJournalAdd(e, st: jstk); debugPrint("catch: $e"); }
+  } catch (e, jstk) {
+    errJournalAdd(e, st: jstk);
+    debugPrint('Config specification parse failed: ${e.runtimeType}');
+  }
   return c;
 }
 

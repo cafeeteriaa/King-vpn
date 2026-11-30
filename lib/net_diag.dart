@@ -26,7 +26,7 @@ Future<void> autoNetSave() async {
 class _NetVerdict {
   final bool tcp, tls, web, home, dnsPoison, dohOk, srcRaw, srcMir;
   final String op;
-  // V7-LAYERS: which filter layer this network uses (0 = none, 1..4)
+  // V7-LAYERS: -1 = insufficient/conflicting evidence, 0 = no filter, 1..4 = layer.
   final int filterLayer;
   final DateTime at;
   _NetVerdict(this.tcp, this.tls, this.web, this.home, this.dnsPoison,
@@ -41,6 +41,51 @@ class _DiagItem {
   final bool ok;
   final int ms;
   const _DiagItem(this.label, this.ok, this.ms);
+}
+
+// Keep diagnostic traffic bounded and ordered. A burst of every probe at once
+// competes with the VPN engine and can distort the measurements themselves.
+Future<List<_DiagItem>> _runDiagProbes(
+    List<Future<_DiagItem> Function()> probes,
+    {int maxConcurrent = 5}) async {
+  if (probes.isEmpty) return const <_DiagItem>[];
+  final results = List<_DiagItem?>.filled(probes.length, null);
+  var cursor = 0;
+
+  Future<void> worker() async {
+    while (true) {
+      final index = cursor++;
+      if (index >= probes.length) return;
+      try {
+        results[index] = await probes[index]();
+      } catch (e, st) {
+        logError(e, st);
+        results[index] = _DiagItem('Probe ${index + 1}', false, 0);
+      }
+    }
+  }
+
+  final safeConcurrency = maxConcurrent < 1 ? 1 : maxConcurrent;
+  final workers =
+      safeConcurrency < probes.length ? safeConcurrency : probes.length;
+  await Future.wait(List<Future<void>>.generate(workers, (_) => worker()));
+  return results.cast<_DiagItem>();
+}
+
+Future<String>? _netDiagnoseInFlight;
+
+Future<String> netDiagnose() {
+  final active = _netDiagnoseInFlight;
+  if (active != null) return active;
+
+  late final Future<String> run;
+  run = _netDiagnoseImpl().whenComplete(() {
+    if (identical(_netDiagnoseInFlight, run)) {
+      _netDiagnoseInFlight = null;
+    }
+  });
+  _netDiagnoseInFlight = run;
+  return run;
 }
 
 Future<_DiagItem> _diagTcp(String label, String host, int port) async {
@@ -66,8 +111,8 @@ Future<_DiagItem> _diagHttp(String label, String url) async {
   try {
     final req =
         await c.getUrl(Uri.parse(url)).timeout(const Duration(seconds: 5));
-    final res = await req.close().timeout(const Duration(seconds: 5));
-    await res.drain<void>().timeout(const Duration(seconds: 5));
+    final res = await req.close().timeout(const Duration(seconds: 4));
+    await res.drain<void>().timeout(const Duration(seconds: 2));
     return _DiagItem(label, res.statusCode > 0, sw.elapsedMilliseconds);
   } catch (e, stk) {
     logError(e, stk);
@@ -97,41 +142,41 @@ Future<_DiagItem> _diagTls(String label, String ip, String sni) async {
   }
 }
 
-Future<String> netDiagnose() async {
+Future<String> _netDiagnoseImpl() async {
   final b = StringBuffer();
   String line(_DiagItem x) =>
       '${x.ok ? '✅' : '❌'} ${x.label}${x.ok ? ' (${x.ms}ms)' : ''}\n';
 
-  final r = await Future.wait<_DiagItem>([
+  final r = await _runDiagProbes(<Future<_DiagItem> Function()>[
     // 0..4 TCP to well-known foreign IPs
-    _diagTcp('TCP 1.1.1.1:443', '1.1.1.1', 443),
-    _diagTcp('TCP 8.8.8.8:443', '8.8.8.8', 443),
-    _diagTcp('TCP 9.9.9.9:443', '9.9.9.9', 443),
-    _diagTcp('TCP تلگرام 149.154.167.50:443', '149.154.167.50', 443),
-    _diagTcp('TCP 104.16.0.1:443 (Cloudflare)', '104.16.0.1', 443),
+    () => _diagTcp('TCP 1.1.1.1:443', '1.1.1.1', 443),
+    () => _diagTcp('TCP 8.8.8.8:443', '8.8.8.8', 443),
+    () => _diagTcp('TCP 9.9.9.9:443', '9.9.9.9', 443),
+    () => _diagTcp('TCP تلگرام 149.154.167.50:443', '149.154.167.50', 443),
+    () => _diagTcp('TCP 104.16.0.1:443 (Cloudflare)', '104.16.0.1', 443),
     // 5..8 TLS with different SNI (SNI filtering test)
-    _diagTls('TLS 1.1.1.1 با SNI=cloudflare-dns.com', '1.1.1.1',
+    () => _diagTls('TLS 1.1.1.1 با SNI=cloudflare-dns.com', '1.1.1.1',
         'cloudflare-dns.com'),
-    _diagTls('TLS 1.1.1.1 با SNI=www.google.com', '1.1.1.1', 'www.google.com'),
-    _diagTls('TLS 1.1.1.1 با SNI=www.speedtest.net', '1.1.1.1',
+    () => _diagTls('TLS 1.1.1.1 با SNI=www.google.com', '1.1.1.1', 'www.google.com'),
+    () => _diagTls('TLS 1.1.1.1 با SNI=www.speedtest.net', '1.1.1.1',
         'www.speedtest.net'),
-    _diagTls('TLS 104.16.0.1 با SNI=www.cloudflare.com', '104.16.0.1',
+    () => _diagTls('TLS 104.16.0.1 با SNI=www.cloudflare.com', '104.16.0.1',
         'www.cloudflare.com'),
     // 9..13 foreign sites
-    _diagHttp('gstatic (generate_204)', 'https://www.gstatic.com/generate_204'),
-    _diagHttp('Cloudflare', 'https://cp.cloudflare.com/generate_204'),
-    _diagHttp('Google', 'https://www.google.com/generate_204'),
-    _diagHttp('Apple', 'https://www.apple.com/library/test/success.html'),
-    _diagHttp('Telegram', 'https://web.telegram.org/'),
+    () => _diagHttp('gstatic (generate_204)', 'https://www.gstatic.com/generate_204'),
+    () => _diagHttp('Cloudflare', 'https://cp.cloudflare.com/generate_204'),
+    () => _diagHttp('Google', 'https://www.google.com/generate_204'),
+    () => _diagHttp('Apple', 'https://www.apple.com/library/test/success.html'),
+    () => _diagHttp('Telegram', 'https://web.telegram.org/'),
     // 14..17 list sources
-    _diagHttp('GitHub raw', 'https://raw.githubusercontent.com/'),
-    _diagHttp('jsDelivr', 'https://cdn.jsdelivr.net/'),
-    _diagHttp('GitHack', 'https://raw.githack.com/'),
-    _diagHttp('ghproxy', 'https://ghproxy.net/'),
+    () => _diagHttp('GitHub raw', 'https://raw.githubusercontent.com/'),
+    () => _diagHttp('jsDelivr', 'https://cdn.jsdelivr.net/'),
+    () => _diagHttp('GitHack', 'https://raw.githack.com/'),
+    () => _diagHttp('ghproxy', 'https://ghproxy.net/'),
     // 18..20 national network
-    _diagHttp('آپارات', 'https://www.aparat.com/'),
-    _diagHttp('دیجی‌کالا', 'https://www.digikala.com/'),
-    _diagHttp('دیوار', 'https://divar.ir/'),
+    () => _diagHttp('آپارات', 'https://www.aparat.com/'),
+    () => _diagHttp('دیجی‌کالا', 'https://www.digikala.com/'),
+    () => _diagHttp('دیوار', 'https://divar.ir/'),
   ]);
 
   // DNS: system resolver vs DNS-over-HTTPS
@@ -144,14 +189,25 @@ Future<String> netDiagnose() async {
       dnsSys = l.first.address;
       dnsPoison = l.any((a) => _privateIp(a)) || dnsSys.startsWith('10.');
     }
-  } catch (e, stk) { logError(e, stk); }
-  final dnsDoh = await dohResolve('www.google.com');
+  } catch (e, stk) {
+    logError(e, stk);
+  }
+  String? dnsDoh;
+  try {
+    dnsDoh = await dohResolve('www.google.com')
+        .timeout(const Duration(seconds: 5));
+  } catch (e, stk) {
+    logError(e, stk);
+  }
 
   void sec(String t, int a, int z) {
     b.writeln(t);
+    var successes = 0;
     for (var i = a; i <= z; i++) {
+      if (r[i].ok) successes++;
       b.write(line(r[i]));
     }
+    b.writeln('پاسخ موفق: $successes/${z - a + 1}');
     b.writeln();
   }
 
@@ -173,27 +229,32 @@ Future<String> netDiagnose() async {
   }
   b.writeln();
 
-  bool any(int a, int z) {
+  int successful(int a, int z) {
+    var count = 0;
     for (var i = a; i <= z; i++) {
-      if (r[i].ok) return true;
+      if (r[i].ok) count++;
     }
-    return false;
+    return count;
   }
 
-  final tcp = any(0, 4);
-  final tls = any(5, 8);
-  final web = any(9, 13);
+  // A single transient response must not classify an entire network. Require
+  // a strict majority in each independent probe family before changing modes.
+  bool majority(int a, int z) {
+    final samples = z - a + 1;
+    return successful(a, z) * 2 > samples;
+  }
+
+  final tcp = majority(0, 4);
+  final tls = majority(5, 8);
+  final web = majority(9, 13);
   final srcRaw = r[14].ok;
-  final srcMir = any(15, 17);
-  final home = any(18, 20);
+  final srcMir = majority(15, 17);
+  final home = majority(18, 20);
 
   // ===== V7-LAYERS: تشخیص لایه‌ی فیلترینگ =====
-  // Layer 1 (IP/Port): TCP به IP خارجی بسته ولی نت ملی باز → فیلتر در سطح IP
-  // Layer 2 (SNI/DPI): TCP باز است ولی TLS با هر SNI بسته → DPI روی SNI
-  // Layer 3 (Domain/DNS): TCP و TLS باز است ولی سایت‌ها نه → DNS poisoning
-  // Layer 4 (Sources): سایت باز است ولی منابع لیست بسته → فیلتر منابع
-  // Layer 0: هیچ فیلتری نیست
-  int filterLayer = 0;
+  // A layer is named only when the corresponding independent probe families
+  // have a strict majority. Fully offline or contradictory results stay unknown.
+  int filterLayer = -1;
   if (!tcp && home) {
     filterLayer = 1;
   } else if (tcp && !tls) {
@@ -202,6 +263,8 @@ Future<String> netDiagnose() async {
     filterLayer = 3;
   } else if (web && !srcRaw && !srcMir) {
     filterLayer = 4;
+  } else if (tcp && tls && web && (srcRaw || srcMir)) {
+    filterLayer = 0;
   }
 
   lastNetVerdict = _NetVerdict(
@@ -305,9 +368,16 @@ Future<String> netDiagnose() async {
       b.writeln('  • از پوشه‌ی سرورهای سالم (natres2) به‌عنوان منبع اولیه استفاده کن.');
       b.writeln('  • جستجوهای قبلی خوب هستند — فقط اتصال عادی بزن.');
       break;
-    default:
-      b.writeln('✅ لایه فیلتر مشخصی شناسایی نشد — اینترنت آزاد است.');
+    case -1:
+      b.writeln('⚠️ شواهد کافی یا سازگار برای تعیین لایه فیلترینگ وجود ندارد.');
+      b.writeln('ممکن است شبکه آفلاین یا پاسخ‌ها ناپایدار باشند؛ راهبرد اتصال تغییر نمی‌کند.');
+      break;
+    case 0:
+      b.writeln('✅ شواهد چندگانه، دسترسی عادی اینترنت را تأیید می‌کنند.');
       b.writeln('تنظیمات v7 همه در حالت «خودکار» می‌مانند.');
+      break;
+    default:
+      b.writeln('⚠️ وضعیت شبکه قابل طبقه‌بندی نیست؛ تنظیمات را خودکار تغییر نمی‌دهیم.');
   }
   b.writeln();
   b.writeln('(v7: Port Hopping · Dynamic DNS Fallback · Aggressive TLS Fragment · IP-Scan=ON)');
@@ -359,10 +429,12 @@ extension NetDiagExt on _HomePageState {
       _set('برای تشخیص درست، اول VPN را قطع کن');
       return;
     }
-    final out = ValueNotifier<String>('در حال تست... (حدود ۱۰ ثانیه)');
+    final out = ValueNotifier<String>(
+      'در حال تست... (زمان اجرا به پاسخ شبکه بستگی دارد؛ ممکن است تا یک دقیقه طول بکشد)',
+    );
     var dialogOpen = true;
     unawaited(netDiagnose().then((t) async {
-      if (!mounted) return;
+      if (!mounted || !dialogOpen) return;
       var res = t;
       final v = lastNetVerdict;
       if (autoNetOn && v != null) {

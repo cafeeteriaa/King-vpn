@@ -8,7 +8,10 @@ void main() {
         domestic: LinkHealth.healthy,
         global: LinkHealth.unreachable,
         domesticSamples: 3,
-        globalSamples: 2,
+        globalSamples: 3,
+        domesticSuccesses: 3,
+        globalSuccesses: 0,
+        domesticTlsReachabilityVerified: true,
       );
       expect(choosePilotNetworkStrategy(evidence), PilotNetworkStrategy.domestic);
     });
@@ -25,8 +28,11 @@ void main() {
       const evidence = NetworkEvidence(
         domestic: LinkHealth.unreachable,
         global: LinkHealth.healthy,
-        domesticSamples: 2,
+        domesticSamples: 3,
         globalSamples: 3,
+        domesticSuccesses: 0,
+        globalSuccesses: 3,
+        globalTlsReachabilityVerified: true,
       );
       expect(choosePilotNetworkStrategy(evidence), PilotNetworkStrategy.global);
     });

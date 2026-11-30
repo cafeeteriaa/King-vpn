@@ -2,14 +2,14 @@ name: King VPN Android CI
 
 on:
   push:
-    branches: [main, master, feat/net-melli-runtime-hardening-20261128]
+    branches: [main, master, feat/net-melli-runtime-hardening-20261128, feat/king-universal-engine-runtime-v3-20261128]
   pull_request:
   workflow_dispatch:
 
 concurrency:
-  group: android-${{ github.ref }}
-  # New commits supersede stale runs on the same branch; the newest head gets the full blocking test/build pipeline.
-  cancel-in-progress: true
+  # Keep every validation run: a newer push must not cancel an in-flight test/build result.
+  group: android-${{ github.run_id }}
+  cancel-in-progress: false
 
 permissions:
   contents: read
@@ -56,7 +56,7 @@ jobs:
           rm -f build_app/test/widget_test.dart
           cp -R lib/. build_app/lib/
           cp -R test/. build_app/test/
-          grep -q 'bool requireRewardedAd = true;' build_app/lib/main.dart || { echo 'Required source guard missing'; exit 1; }
+          grep -q 'bool requireRewardedAd = false;' build_app/lib/main.dart || { echo 'Optional ad gate must remain disabled by default'; exit 1; }
           python3 prepare_android.py
           python3 tools/configure_local_ai_host.py build_app/pubspec.yaml
 
@@ -99,7 +99,7 @@ jobs:
           flutter test 2>&1 | tee test.log
 
       - name: Run four-million offline resource soak
-        if: github.event_name == 'pull_request' && contains(fromJSON('[88,89,91]'), github.event.pull_request.number)
+        if: github.event_name == 'pull_request' && contains(fromJSON('[88,89,91,94]'), github.event.pull_request.number)
         timeout-minutes: 60
         working-directory: build_app
         run: |
@@ -118,7 +118,7 @@ jobs:
         working-directory: build_app
         run: |
           set -o pipefail
-          flutter analyze lib test/king_national_scanner_test.dart test/king_scan_memory_test.dart test/king_disk_inventory_test.dart test/network_health_test.dart test/nat_ip_scan_test.dart test/nat_ipv6_seed_test.dart --no-fatal-warnings --no-fatal-infos 2>&1 | tee analyze.log
+          flutter analyze lib test --no-fatal-warnings --no-fatal-infos 2>&1 | tee analyze.log
 
       - name: Build optimized Android release-mode APK (arm64)
         working-directory: build_app
@@ -202,7 +202,7 @@ jobs:
           mkdir -p repair-evidence/lint
           if [ -f build_app/build.log ]; then tail -n 350 build_app/build.log > repair-evidence/gradle-build-tail.txt; fi
           if [ -f build_app/analyze.log ]; then tail -n 120 build_app/analyze.log > repair-evidence/dart-analyze-tail.txt; fi
-          find build_app/build_app build_app/android build_app/build -type f \( -iname '*lint*' -o -path '*/reports/*' \) -size -5M -print 2>/dev/null | head -n 80 | while IFS= read -r report; do
+          find build_app/android build_app/build -type f \( -iname '*lint*' -o -path '*/reports/*' \) -size -5M -print 2>/dev/null | head -n 80 | while IFS= read -r report; do
             safe_name="$(printf '%s' "$report" | tr '/ ' '__')"
             cp "$report" "repair-evidence/lint/$safe_name" 2>/dev/null || true
           done

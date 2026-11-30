@@ -1,16 +1,18 @@
-# KING Net Melli — 13 Internal Engine Architecture
+# KING Net Melli — 13 capability runtime
+
+> **Readiness snapshot 2026-11-29:** این ۱۳ شناسه، capability داخلی Net Melli هستند و نباید به ۱۳ موتور یا سرویس VPN مستقل تبدیل شوند. چرخه و scheduler مشترک را Universal Engine مالک است. رجیستری Adapter فعلی ۱۱ descriptor دارد و فقط Xray integrated/selectable است؛ پنج پروتکل Hysteria 2، sing-box، Shadowsocks، WireGuard و AmneziaWG هنوز scaffold-only هستند. `ai_repair_optimization` به معنی عامل خودمختار فعال نیست؛ پروژهٔ مستقل KING AI جدا و فعلاً متوقف است. وضعیت CI و تست دستگاه باید از `CONTINUATION.md` و `FINAL_HANDOFF_FA.md` خوانده شود.
+
+# KING Net Melli — 13 Internal Capabilities
 
 This document is the canonical, version-controlled reference for the 13 internal
-Net Melli subsystem engines discovered during the 11 architecture review rounds.
-These are **not external VPN protocol cores**. They coordinate and implement the
-Net Melli diagnosis, discovery, scanning, compatibility, configuration, DPI,
-validation, recovery, learning, and resource lifecycle.
+Net Melli subsystem capabilities discovered during the 11 architecture review rounds.
+These are **not separate engines or external VPN protocol cores**. They describe the Net Melli diagnosis, discovery, scanning, compatibility, configuration, DPI, validation, recovery, learning, and resource capabilities; the Universal Engine owns their lifecycle generations and shared scheduling policy.
 
-## Canonical engine list
+## Canonical capability list
 
-| # | Engine ID | Engine name | Responsibility |
+| # | Capability ID | Capability name | Responsibility |
 |---:|---|---|---|
-| 1 | `connection_orchestrator` | Connection Orchestrator | Owns the ordered Net Melli pipeline, cancellation, continuation, and recovery decisions. |
+| 1 | `connection_orchestrator` | Connection Orchestrator | Describes the ordered Net Melli pipeline; cancellation, continuation, and recovery generations are owned by `KingUniversalEngine`. |
 | 2 | `network_intelligence` | Network Intelligence | Classifies domestic/global/unknown reachability from independent TLS, DNS, IPv4, and IPv6 evidence with confidence. |
 | 3 | `discovery` | Discovery | Maintains source-attributed Iranian IP/ASN/BGP inventory and discovers DNS, domains, and endpoints. |
 | 4 | `scanner` | Scanner | Coordinates DNS, domain, IPv4/IPv6 endpoint, TCP-port, SNI, ALPN, and future UDP/CDN scan adapters. |
@@ -20,21 +22,21 @@ validation, recovery, learning, and resource lifecycle.
 | 8 | `network_identity` | Network Identity | Tracks physical network type, carrier/ISP and ASN identity without treating VPN interfaces as the physical network. |
 | 9 | `dpi_traffic_transformation` | DPI & Traffic Transformation | Selects only transformations supported by the active runtime and records evidence; research-only packet forgery is never reported as implemented. |
 | 10 | `capability_orchestrator` | Capability Orchestrator | Resolves capability availability, dependencies, compatibility, and fallback choices. |
-| 11 | `multi_engine_connector` | Multi-Engine Connector | Connects internal diagnosis, discovery, DNS, IP, SNI/ALPN and validation adapters under one scheduler/lease. It does not imply additional VPN cores are installed. |
+| 11 | `multi_capability_connector` | Multi-Capability Connector | Connects internal diagnosis, discovery, DNS, IP, SNI/ALPN and validation adapters under the scanner's single-flight lease. It does not imply additional VPN cores are installed. |
 | 12 | `ai_repair_optimization` | AI Repair & Optimization | Uses failure/success evidence to rank repairs and strategy variants; model-driven autonomous repair remains a separate capability until wired and tested. |
-| 13 | `resource_health_manager` | Resource & Health Manager | Adapts workers and batch sizes, enforces slice budgets, controls RAM/CPU pressure, persists cursors, and yields safely. |
+| 13 | `resource_health_manager` | Resource & Health Manager | Reports resource pressure and adapts batch sizes; the Universal Engine supplies the shared worker budget and owns cancellation/yield generations. |
 
 ## Execution order
 
-1. Connection Orchestrator starts one scan flight and acquires the shared scanner lease.
+1. The Universal Engine allocates a scoped scan generation; the Scanner capability obtains its single-flight lease through the Universal Engine scheduler.
 2. Network Intelligence and Network Identity collect independent route and operator evidence.
 3. Discovery refreshes source-attributed Iranian IPv4 and IPv6 prefix inventory, preserving last-known-good data on failure.
 4. Scanner runs DNS, domain, IP/port, and SNI/ALPN phases serially with durable cursors.
 5. Compatibility and Capability Orchestrator evaluate applicable transformations and supported configuration variants.
 6. Config Intelligence compiles/ranks variants. DPI & Traffic Transformation may only claim runtime support when an actual adapter exists.
-7. Multi-Engine Connector shares the lease and evidence between internal scanners and probes.
+7. Multi-Capability Connector shares the lease and evidence between internal scanners and probes.
 8. Real Traffic Validator confirms the selected route only after a real request through the active core/TUN.
-9. AI Repair & Optimization uses verified outcomes; Resource & Health Manager controls continuation and recovery.
+9. AI Repair & Optimization uses verified outcomes; the Universal Engine enforces shared resource budgets, cancellation, continuation, and recovery.
 
 ## Evidence and status rules
 
@@ -53,8 +55,8 @@ validation, recovery, learning, and resource lifecycle.
 
 ## Current implementation boundary
 
-The runtime coordinator is in `lib/king_national_scanner.dart` as
-`KingNatSubsystemEngine`. It exposes all 13 engine states and connects them to
+The capability-state aggregator is in `lib/king_national_scanner.dart` as
+`KingNetMelliCapabilityRuntime`. It exposes all 13 capability states; generation and single-flight scheduling are owned by `KingUniversalEngine`. The runtime connects these states to
 the current scanner phases, route evidence, operator identity, configuration
 planning, resource budgets, and actual tunnel-traffic checks in `lib/main.dart`.
 
@@ -68,15 +70,15 @@ states partial/deferred until the implementation and tests exist.
 
 - A successful request to one destination is recorded as connectivity probe evidence only.
 - The validator becomes `completed` only after the stable-check path reports at least two successful destinations through the active core/TUN.
-- The Connection Orchestrator cannot become `completed` from finishing the preflight scan; it waits for stable multi-destination tunnel proof.
-- The Multi-Engine Connector additionally requires every durable scan phase, the complete IP inventory pass, restored phase-adapter edges, and stable tunnel proof. A successful individual adapter or a caller-provided aggregate boolean is insufficient.
+- The Connection capability cannot become `completed` from finishing the preflight scan; it waits for stable multi-destination tunnel proof.
+- The Capability Connector additionally requires every durable scan phase, the complete IP inventory pass, restored phase-adapter edges, and stable tunnel proof. A successful individual adapter or a caller-provided aggregate boolean is insufficient.
 - Failed stable checks and stable checks with fewer than two destinations remain non-complete.
 - Diagnostics expose probe totals separately from stable pass/failure totals; route classification, DNS, SNI/ALPN, and config parsing cannot promote tunnel validation.
 
 ## Permanent acceptance criteria
 
-- Preserve the 13 engine IDs and responsibilities above.
-- Do not replace these internal engines with the external VPN core catalog.
+- Preserve the 13 capability IDs and responsibilities above.
+- Do not replace these internal capabilities with the external VPN core catalog.
 - Keep one central scanner scheduler; do not create competing parallel scanners.
 - Maintain durable cursor, deduplication, cancellation, and last-known-good inventory.
 - Require end-to-end traffic evidence before marking a route/config healthy.
@@ -84,7 +86,7 @@ states partial/deferred until the implementation and tests exist.
 
 ## Runtime completion and adaptive resource contract (2026-11-28)
 
-- Completing DNS, domain, IP, or SNI work in one invocation records phase-local evidence only. The Scanner engine remains partial/deferred until the complete required phase set has run and the durable IP inventory pass is complete.
+- Completing DNS, domain, IP, or SNI work in one invocation records phase-local evidence only. The Scanner capability remains partial/deferred until the complete required phase set has run and the durable IP inventory pass is complete.
 - Discovery remains partial/deferred while any configured range cursor is pending. A non-empty prefix inventory is not equivalent to a completed traversal.
 - recordResourceBudget is a diagnostics boundary, not a policy layer: it preserves the scheduler's positive worker, slice-duration, and port-batch values without applying secondary fixed ceilings. Resource policy is calculated by the adaptive scheduler from device capacity.
 - Endpoint probe concurrency reuses natAdaptiveConcurrency; the prior independent 32-connection clamp has been removed.
@@ -127,7 +129,7 @@ states partial/deferred until the implementation and tests exist.
 - An unresolved target no longer breaks the scan loop or starves later targets. The scanner continues through other eligible endpoints while retaining the unresolved retry set.
 - The SNI phase remains deferred until the unresolved set is empty. The journal validates and deduplicates every stored hash before persistence/recovery.
 
-## Engine evidence accounting across resumable slices (2026-11-28)
+## Capability evidence accounting across resumable slices (2026-11-28)
 
 - The capability catalog is classified once per scanner run; per-server configuration planning no longer inflates the resolved-capability counter.
 - UDP and CDN adapter counters are restored cumulative journal snapshots. They replace the current run's snapshot instead of being added again on every resumed slice.
@@ -136,7 +138,7 @@ states partial/deferred until the implementation and tests exist.
 
 ## Decisive route classification versus reachability ratio (2026-11-28)
 
-- Network Intelligence now tracks a verified route class separately from the successful-TLS ratio. A fully sampled domestic-only, global-only, dual-stack, or offline classification can complete its classification engine even when the unavailable route contributes zero successful handshakes.
+- Network Intelligence now tracks a verified route class separately from the successful-TLS ratio. A fully sampled domestic-only, global-only, dual-stack, or offline classification can complete its classification capability even when the unavailable route contributes zero successful handshakes.
 - Partial/degraded groups and incomplete sample sets remain unverified. This does not upgrade DNS, IPv6 hints, TLS probes, or config checks into proof of VPN tunnel traffic.
 
 
@@ -160,9 +162,9 @@ states partial/deferred until the implementation and tests exist.
 ## Stale asynchronous adapter evidence isolation (2026-11-28)
 
 - The monotonic run generation now guards UDP discovery snapshots, CDN validation snapshots, compatibility evaluation, and adapter-invocation evidence in addition to tunnel and repair proof.
-- The active scanner captures its generation immediately after starting a run and passes it through each asynchronous phase callback. Results from a prior scan are discarded before counters, adapter state, or engine state can be mutated.
+- The active scanner captures its generation immediately after starting a run and passes it through each asynchronous phase callback. Results from a prior scan are discarded before counters, adapter state, or capability state can be mutated.
 - Callers that are synchronous and not tied to a scan generation may omit the optional token; asynchronous scanner callbacks must supply it.
-- Regression coverage starts a newer run, submits stale UDP/CDN/compatibility/adapter callbacks, and verifies that the new run's counters and engine states remain untouched.
+- Regression coverage starts a newer run, submits stale UDP/CDN/compatibility/adapter callbacks, and verifies that the new run's counters and capability states remain untouched.
 
 
 - The same generation guard now covers phase start/completion, configuration-plan accounting, and end-of-run aggregation. A late-finishing scan cannot complete, defer, or otherwise overwrite the state of a newer run.
@@ -178,7 +180,7 @@ states partial/deferred until the implementation and tests exist.
 
 - Every direct phase transition in the asynchronous preflight body, including early cancellation and exception exits, uses the same generation ownership check. A stale completion path cannot overwrite the visible phase even when it exits before the normal finalizer.
 
-- Scan-flight coalescing is generation-aware. New callers join an active scan only while it owns the current engine generation; after supersession they wait for the stale flight to unwind and then start/join the replacement. This prevents a cancelled old future from being returned as if it represented the current scan.
+- Scan-flight coalescing is generation-aware. New callers join an active scan only while it owns the current capability generation; after supersession they wait for the stale flight to unwind and then start/join the replacement. This prevents a cancelled old future from being returned as if it represented the current scan.
 
 
 ### Generation fencing for network identity and inventory evidence

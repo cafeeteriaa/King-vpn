@@ -461,7 +461,7 @@ for svc_path, svc_name in ((vpn, 'VPN'), (proxy_svc, 'ProxyOnly')):
             V2rayCoreManager.getInstance().stopCore();''', f'V3 #86 {svc_name} STOP promotes')
 
 
-# KING Zero-Leak Security Engine (#15): do not swallow an IPv6 route failure.
+# KING Zero-Leak Security capability: do not swallow an IPv6 route failure.
 # If the IPv6 default route cannot be configured, reject TUN establishment rather
 # than allowing an IPv6 bypass outside the VPN.
 exact_replace(vpn, '''        // Force IPv4 path: sinkhole IPv6 so apps don't bypass a broken dual-stack route.
@@ -470,7 +470,7 @@ exact_replace(vpn, '''        // Force IPv4 path: sinkhole IPv6 so apps don't by
             builder.addRoute("::", 0);
         } catch (Exception e) {
             Log.w("V2rayVPNService", "IPv6 sinkhole not supported", e);
-        }''', '''        // KING Zero-Leak Security Engine: both address families are mandatory.
+        }''', '''        // KING Zero-Leak Security capability: both address families are mandatory.
         // Never establish an IPv4-only TUN when IPv6 route installation fails.
         try {
             builder.addAddress("fd00:1:fd00:1:fd00:1:fd00:1", 126);

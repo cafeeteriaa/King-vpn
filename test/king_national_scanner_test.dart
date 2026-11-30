@@ -7,8 +7,48 @@ import 'package:king_vpn/prefs_store.dart';
 
 void main() {
   group('KING National Scanner Engine capability registry', () {
+    test('TLS reachability flags use the same strict-majority quorum as route health', () {
+      expect(
+        PilotNetworkProbe.tlsReachabilityVerified([12, 14, null, null, null]),
+        isFalse,
+      );
+      expect(
+        PilotNetworkProbe.tlsReachabilityVerified([12, 14, 16, null, null]),
+        isTrue,
+      );
+      expect(
+        PilotNetworkProbe.tlsReachabilityVerified([null, null, null, null, null]),
+        isFalse,
+      );
+    });
+
+    test('network intelligence rejects raw endpoint identifiers before persistence', () async {
+      final key = NationalNetworkIntelligence.keyFor(
+        'vless://user-secret@example.org:443',
+        'xray',
+      );
+      expect(RegExp(r'^[0-9a-f]{64}$').hasMatch(key), isTrue);
+      expect(
+        NationalNetworkIntelligence.memoryFor('vless://user-secret@example.org:443').attempts,
+        0,
+      );
+      await expectLater(
+        NationalNetworkIntelligence.record(
+          endpointKey: 'vless://user-secret@example.org:443',
+          success: true,
+          elapsedMs: 120,
+          stableForFiveMinutes: false,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => NationalNetworkIntelligence.keyFor('', 'xray'),
+        throwsArgumentError,
+      );
+    });
+
     test('registers existing SNI, fragmentation and DNS adapters', () {
-      final ids = KingNationalScannerEngine.registry.map((e) => e.id).toSet();
+      final ids = KingNationalScannerCapability.registry.map((e) => e.id).toSet();
       expect(ids, contains('sni_override'));
       expect(ids, contains('tls_hello_fragmentation'));
       expect(ids, contains('doh_resolver'));
@@ -17,7 +57,7 @@ void main() {
 
     test('keeps fake packet techniques explicit and does not mislabel them as implemented', () {
       final rows = {
-        for (final row in KingNationalScannerEngine.registry) row.id: row,
+        for (final row in KingNationalScannerCapability.registry) row.id: row,
       };
       expect(rows, contains('fake_tcp_packet'));
       expect(rows['fake_tcp_packet']!.status,
@@ -30,7 +70,7 @@ void main() {
 
     test('distinguishes bridge-dependent transports from client adapters', () {
       final rows = {
-        for (final row in KingNationalScannerEngine.registry) row.id: row,
+        for (final row in KingNationalScannerCapability.registry) row.id: row,
       };
       expect(rows['transport_obfs4']!.status,
           KingNatCapabilityStatus.requiresServerInfrastructure);
@@ -39,27 +79,27 @@ void main() {
     });
 
     test('scanner mode uses independent network evidence and preserves unknown state', () {
-      expect(KingNationalScannerEngine.chooseNationalMode(
+      expect(KingNationalScannerCapability.chooseNationalMode(
         diagnosis: NatNetworkClass.domesticOnlyLikely,
         domesticTlsSuccesses: 2,
         globalTlsSuccesses: 0,
       ), isTrue);
-      expect(KingNationalScannerEngine.chooseNationalMode(
+      expect(KingNationalScannerCapability.chooseNationalMode(
         diagnosis: NatNetworkClass.globalReachable,
         domesticTlsSuccesses: 0,
         globalTlsSuccesses: 2,
       ), isFalse);
-      expect(KingNationalScannerEngine.chooseNationalMode(
+      expect(KingNationalScannerCapability.chooseNationalMode(
         diagnosis: NatNetworkClass.unknown,
         domesticTlsSuccesses: 0,
         globalTlsSuccesses: 0,
       ), isNull);
-      expect(KingNationalScannerEngine.chooseNationalMode(
+      expect(KingNationalScannerCapability.chooseNationalMode(
         diagnosis: NatNetworkClass.domesticOnlyLikely,
         domesticTlsSuccesses: 1,
         globalTlsSuccesses: 0,
       ), isNull);
-      expect(KingNationalScannerEngine.chooseNationalMode(
+      expect(KingNationalScannerCapability.chooseNationalMode(
         diagnosis: NatNetworkClass.globalReachable,
         domesticTlsSuccesses: 2,
         globalTlsSuccesses: 2,
@@ -102,7 +142,7 @@ void main() {
 
     test('disabled padding noise and unsupported fake packets are not claimed as ready', () {
       final rows = {
-        for (final row in KingNationalScannerEngine.registry) row.id: row,
+        for (final row in KingNationalScannerCapability.registry) row.id: row,
       };
       expect(rows['padding_noise']!.status, KingNatCapabilityStatus.incompatible);
       expect(rows['fake_tcp_packet']!.status, KingNatCapabilityStatus.researchOnly);
@@ -110,7 +150,7 @@ void main() {
     });
 
     test('restores baseline variant zero and bounds corrupted evidence', () async {
-      await KingNationalScannerEngine.resetForTesting();
+      await KingNationalScannerCapability.resetForTesting();
       SharedPreferences.setMockInitialValues(<String, Object>{
         'king_nat_strategy_memory_v1': jsonEncode(<String, Object?>{
           'version': 3,
@@ -126,8 +166,8 @@ void main() {
           'alpnEvidence': 9,
         }),
       });
-      await KingNationalScannerEngine.load();
-      final report = KingNationalScannerEngine.diagnostics();
+      await KingNationalScannerCapability.load();
+      final report = KingNationalScannerCapability.diagnostics();
       expect(report['attempts'], 6);
       expect(report['realTrafficSuccesses'], 4);
       expect(report['realTrafficFailures'], 2);
@@ -135,15 +175,82 @@ void main() {
       expect(report['alpnProbeEvidence'], 9);
     });
 
+    test('strategy profiles are opaque hashes and never expose server credentials', () {
+      final server = Server(
+        'vless://uuid-secret:password@example.com:443',
+        'profile-test',
+        'example.com',
+        443,
+      );
+      final key = KingNationalScannerCapability.profileKey(server);
+      expect(RegExp(r'^[0-9a-f]{64}$').hasMatch(key), isTrue);
+      expect(key.contains('example.com'), isFalse);
+      expect(key.contains('uuid-secret'), isFalse);
+      expect(key.contains('password'), isFalse);
+    });
+
+    test('legacy strategy keys migrate to opaque IDs and corrupted metrics are bounded', () async {
+      await KingNationalScannerCapability.resetForTesting();
+      SharedPreferences.setMockInitialValues(<String, Object>{
+        'king_nat_strategy_memory_v1': jsonEncode(<String, Object?>{
+          'version': 4,
+          'profiles': <String, Object?>{
+            'vless://uuid-secret:password@example.com:443': <String, Object?>{
+              '0': <String, Object?>{
+                'a': 1e300, 's': 1e300, 'f': 1e300, 'l': 1e300, 't': 1e300,
+              },
+              '1': <String, Object?>{
+                'a': 2, 's': 1, 'f': 1, 'l': 1e300, 't': 1e300,
+              },
+            },
+          },
+          'sni': <String, Object?>{'legacy-profile-key': 0},
+          'alpn': <String, Object?>{'legacy-profile-key': 'h2'},
+          'sniEvidence': 1e300,
+          'alpnEvidence': 1e300,
+        }),
+      });
+      await KingNationalScannerCapability.load();
+      final report = KingNationalScannerCapability.diagnostics();
+      expect(report['profileCount'], 1);
+      expect(report['attempts'], 2);
+      expect(report['realTrafficSuccesses'], 1);
+      expect(report['realTrafficFailures'], 1);
+      expect(report['sniProbeEvidence'], 0);
+      expect(report['alpnProbeEvidence'], 0);
+      expect(report['profileKeysOpaque'], isTrue);
+      expect(report['sniProfileKeysOpaque'], isTrue);
+      expect(report['alpnProfileKeysOpaque'], isTrue);
+    });
+
+    test('new variant, SNI and ALPN learning never stores raw profile identifiers', () async {
+      await KingNationalScannerCapability.resetForTesting();
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+      KingNationalScannerCapability.recordVariantOutcome(
+        0,
+        true,
+        profile: 'vless://uuid-secret:password@example.com:443',
+      );
+      KingNationalScannerCapability.recordSniProbe('example.com', 0);
+      KingNationalScannerCapability.recordAlpnProbe(
+        'vless://uuid-secret:password@example.com:443',
+        'h2',
+      );
+      final report = KingNationalScannerCapability.diagnostics();
+      expect(report['profileKeysOpaque'], isTrue);
+      expect(report['sniProfileKeysOpaque'], isTrue);
+      expect(report['alpnProfileKeysOpaque'], isTrue);
+    });
+
     test('records baseline variant zero in real-traffic learning', () {
-      final before = KingNationalScannerEngine.diagnostics();
-      KingNationalScannerEngine.recordVariantOutcome(
+      final before = KingNationalScannerCapability.diagnostics();
+      KingNationalScannerCapability.recordVariantOutcome(
         0,
         true,
         profile: 'unit-test-baseline-profile',
         latencyMs: 120,
       );
-      final after = KingNationalScannerEngine.diagnostics();
+      final after = KingNationalScannerCapability.diagnostics();
 
       expect(after['attempts'], (before['attempts'] as int) + 1);
       expect(after['realTrafficSuccesses'],
@@ -151,18 +258,18 @@ void main() {
     });
 
     test('rejects invalid variant outcomes without changing learning counters', () {
-      final before = KingNationalScannerEngine.diagnostics();
-      KingNationalScannerEngine.recordVariantOutcome(
+      final before = KingNationalScannerCapability.diagnostics();
+      KingNationalScannerCapability.recordVariantOutcome(
         -1,
         true,
         profile: 'invalid-negative',
       );
-      KingNationalScannerEngine.recordVariantOutcome(
+      KingNationalScannerCapability.recordVariantOutcome(
         1 << 30,
         false,
         profile: 'invalid-large',
       );
-      final after = KingNationalScannerEngine.diagnostics();
+      final after = KingNationalScannerCapability.diagnostics();
 
       expect(after['attempts'], before['attempts']);
       expect(after['realTrafficSuccesses'], before['realTrafficSuccesses']);
@@ -179,21 +286,21 @@ void main() {
         'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaag',
       ];
 
-      KingNatSubsystemEngine.beginRun(nationalMode: true, sliceBudgetMs: 1000);
-      KingNatSubsystemEngine.recordNetworkIdentity(
+      KingNetMelliCapabilityRuntime.beginRun(nationalMode: true, sliceBudgetMs: 1000);
+      KingNetMelliCapabilityRuntime.recordNetworkIdentity(
         fingerprintHash: valid.toUpperCase(),
         operatorIdentity: 'mci',
       );
-      expect(KingNatSubsystemEngine.diagnostics()['networkFingerprintHash'], valid);
+      expect(KingNetMelliCapabilityRuntime.diagnostics()['networkFingerprintHash'], valid);
 
       for (final fingerprint in invalid) {
-        KingNatSubsystemEngine.beginRun(nationalMode: true, sliceBudgetMs: 1000);
-        KingNatSubsystemEngine.recordNetworkIdentity(
+        KingNetMelliCapabilityRuntime.beginRun(nationalMode: true, sliceBudgetMs: 1000);
+        KingNetMelliCapabilityRuntime.recordNetworkIdentity(
           fingerprintHash: fingerprint,
           operatorIdentity: 'mci',
         );
         expect(
-          KingNatSubsystemEngine.diagnostics()['networkFingerprintHash'],
+          KingNetMelliCapabilityRuntime.diagnostics()['networkFingerprintHash'],
           isEmpty,
           reason: 'Rejected malformed fingerprint: $fingerprint',
         );
@@ -201,7 +308,7 @@ void main() {
     });
 
     test('diagnostics never expose raw endpoints or credentials', () {
-      final report = KingNationalScannerEngine.diagnostics();
+      final report = KingNationalScannerCapability.diagnostics();
       expect(report, contains('variantCatalogSize'));
       expect(report, contains('realTrafficSuccesses'));
       expect(report, contains('routeEvidence'));

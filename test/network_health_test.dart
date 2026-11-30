@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:king_vpn/main.dart' show corroboratePilotStrategy, PilotNetworkProbe, NatNetworkDiagnosis;
+import 'package:king_vpn/main.dart' show corroboratePilotStrategy, PilotNetworkProbe, NatNetworkDiagnosis, KingNetworkState, KingNetworkStateClassifier;
 import 'package:king_vpn/nnie_core.dart' show NatNetworkClass;
 import 'package:king_vpn/network_health.dart';
 
@@ -78,7 +78,7 @@ void main() {
     });
 
     test('expanded route confidence scales to the actual ten-probe sample set', () {
-      const evidence = NetworkEvidence(
+      final evidence = NetworkEvidence(
         domestic: LinkHealth.healthy,
         global: LinkHealth.unreachable,
         domesticSamples: 5,
@@ -106,6 +106,35 @@ void main() {
     });
 
 
+    test('TLS acceptance and confidence require valid majority-sized evidence', () {
+      const insufficient = NetworkEvidence(
+        domestic: LinkHealth.healthy,
+        global: LinkHealth.healthy,
+        domesticSamples: 2,
+        globalSamples: 2,
+        domesticSuccesses: 2,
+        globalSuccesses: 2,
+        domesticTlsReachabilityVerified: true,
+        globalTlsReachabilityVerified: true,
+      );
+      expect(insufficient.acceptsTlsReachability(nationalOnly: true), isFalse);
+      expect(insufficient.acceptsTlsReachability(nationalOnly: false), isFalse);
+      expect(insufficient.confidence, closeTo(0.55, 0.0001));
+
+      const impossibleCounters = NetworkEvidence(
+        domestic: LinkHealth.healthy,
+        global: LinkHealth.healthy,
+        domesticSamples: 3,
+        globalSamples: 3,
+        domesticSuccesses: 4,
+        globalSuccesses: 3,
+        domesticTlsReachabilityVerified: true,
+        globalTlsReachabilityVerified: true,
+      );
+      expect(impossibleCounters.confidence, 0);
+      expect(impossibleCounters.classificationVerified, isFalse);
+    });
+
     test('confidence reaches 1.0 when all six dedicated probes are verified', () {
       const evidence = NetworkEvidence(
         domestic: LinkHealth.healthy,
@@ -118,6 +147,46 @@ void main() {
         globalTlsReachabilityVerified: true,
       );
       expect(evidence.confidence, 1.0);
+    });
+
+    test('healthy routes require verified TLS and malformed aggregate evidence is rejected', () {
+      const unverifiedHealthy = NetworkEvidence(
+        domestic: LinkHealth.healthy,
+        global: LinkHealth.unreachable,
+        domesticSamples: 5,
+        globalSamples: 5,
+        domesticSuccesses: 3,
+      );
+      expect(unverifiedHealthy.mode, DetectedNetworkMode.unknown);
+      expect(unverifiedHealthy.classificationVerified, isFalse);
+      expect(choosePilotNetworkStrategy(unverifiedHealthy),
+          PilotNetworkStrategy.preserve);
+
+      const impossibleIpv6 = NetworkEvidence(
+        domestic: LinkHealth.unreachable,
+        global: LinkHealth.unreachable,
+        domesticSamples: 5,
+        globalSamples: 5,
+        domesticIpv6Successes: 6,
+      );
+      expect(impossibleIpv6.hasValidCounters, isFalse);
+      expect(choosePilotNetworkStrategy(impossibleIpv6),
+          PilotNetworkStrategy.preserve);
+
+      const invalidLatency = NetworkEvidence(
+        domestic: LinkHealth.healthy,
+        global: LinkHealth.healthy,
+        domesticSamples: 5,
+        globalSamples: 5,
+        domesticSuccesses: 5,
+        globalSuccesses: 5,
+        domesticLatencyMs: -1,
+        domesticTlsReachabilityVerified: true,
+        globalTlsReachabilityVerified: true,
+      );
+      expect(invalidLatency.mode, DetectedNetworkMode.unknown);
+      expect(choosePilotNetworkStrategy(invalidLatency),
+          PilotNetworkStrategy.preserve);
     });
 
     test('confidence remains bounded and lower when probe coverage is partial', () {
@@ -184,6 +253,8 @@ void main() {
         global: LinkHealth.unreachable,
         domesticSamples: 3,
         globalSamples: 3,
+        domesticSuccesses: 3,
+        globalSuccesses: 0,
         domesticLatencyMs: 140,
         domesticTlsReachabilityVerified: true,
       );
@@ -196,6 +267,8 @@ void main() {
         global: LinkHealth.healthy,
         domesticSamples: 3,
         globalSamples: 3,
+        domesticSuccesses: 0,
+        globalSuccesses: 3,
         globalLatencyMs: 190,
         globalTlsReachabilityVerified: true,
       );
@@ -208,6 +281,8 @@ void main() {
         global: LinkHealth.healthy,
         domesticSamples: 3,
         globalSamples: 3,
+        domesticSuccesses: 3,
+        globalSuccesses: 3,
         domesticLatencyMs: 120,
         globalLatencyMs: 280,
         domesticTlsReachabilityVerified: true,
@@ -222,12 +297,40 @@ void main() {
         global: LinkHealth.healthy,
         domesticSamples: 3,
         globalSamples: 3,
+        domesticSuccesses: 3,
+        globalSuccesses: 3,
         domesticLatencyMs: 180,
         globalLatencyMs: 200,
       );
       expect(choosePilotNetworkStrategy(evidence), PilotNetworkStrategy.preserve);
     });
 
+
+    test('invalid latency and contradictory counters never select a faster route', () {
+      const evidence = NetworkEvidence(
+        domestic: LinkHealth.healthy,
+        global: LinkHealth.healthy,
+        domesticSamples: 3,
+        globalSamples: 3,
+        domesticSuccesses: 3,
+        globalSuccesses: 3,
+        domesticLatencyMs: -10,
+        globalLatencyMs: 200,
+      );
+      expect(choosePilotNetworkStrategy(evidence), PilotNetworkStrategy.preserve);
+
+      const contradictory = NetworkEvidence(
+        domestic: LinkHealth.healthy,
+        global: LinkHealth.unreachable,
+        domesticSamples: 3,
+        globalSamples: 3,
+        domesticSuccesses: 1,
+        globalSuccesses: 0,
+      );
+      expect(contradictory.mode, DetectedNetworkMode.unknown);
+      expect(contradictory.classificationVerified, isFalse);
+      expect(choosePilotNetworkStrategy(contradictory), PilotNetworkStrategy.preserve);
+    });
 
     test('reports unknown mode when only one domestic endpoint responds', () {
       const evidence = NetworkEvidence(
@@ -265,6 +368,33 @@ void main() {
       expect(choosePilotNetworkStrategy(evidence), PilotNetworkStrategy.preserve);
     });
 
+    test('endpoint-level TLS evidence survives IPv6 enrichment without aggregation', () {
+      final at = DateTime.utc(2026, 11, 29, 9);
+      final sample = PilotRouteEndpointSample(
+        route: 'domestic',
+        sourceId: 'pilot_tls:domestic:example.test',
+        sampledAt: at,
+        attempted: true,
+        tlsSucceeded: true,
+        latencyMs: 42,
+      );
+      final evidence = NetworkEvidence(
+        domestic: LinkHealth.healthy,
+        global: LinkHealth.unreachable,
+        domesticSamples: 5,
+        globalSamples: 5,
+        domesticSuccesses: 3,
+        endpointSamples: <PilotRouteEndpointSample>[sample],
+      );
+      final enriched = evidence.withIpv6Evidence(
+        domesticIpv6Successes: 1,
+        globalIpv6Successes: 0,
+      );
+      expect(enriched.endpointSamples, hasLength(1));
+      expect(enriched.endpointSamples.single.sourceId, sample.sourceId);
+      expect(enriched.endpointSamples.single.latencyMs, 42);
+      expect(enriched.toMap()['endpointEvidenceCount'], 1);
+    });
     test('merges independent IPv6 hints before Smart Pilot route selection', () {
       const tlsOnly = NetworkEvidence(
         domestic: LinkHealth.healthy,
@@ -438,6 +568,9 @@ void main() {
         const <KingNetworkInterfaceSnapshot>[
           KingNetworkInterfaceSnapshot(name: 'wlan0', addresses: <String>['192.168.1.10']),
           KingNetworkInterfaceSnapshot(name: 'tun0', addresses: <String>['10.8.0.2']),
+          KingNetworkInterfaceSnapshot(name: 'xray0', addresses: <String>['10.8.0.3']),
+          KingNetworkInterfaceSnapshot(name: 'v2ray0', addresses: <String>['10.8.0.4']),
+          KingNetworkInterfaceSnapshot(name: 'wg0', addresses: <String>['10.8.0.5']),
         ],
       );
       expect(withTunnel, physical);
@@ -447,6 +580,19 @@ void main() {
       expect(KingNetworkFingerprint.isVpnInterfaceName('ipsec0'), isTrue);
       expect(KingNetworkFingerprint.isVpnInterfaceName('xfrm0'), isTrue);
       expect(KingNetworkFingerprint.isVpnInterfaceName('tailscale0'), isTrue);
+      expect(KingNetworkFingerprint.isVpnInterfaceName('xray0'), isTrue);
+      expect(KingNetworkFingerprint.isVpnInterfaceName('v2ray0'), isTrue);
+      expect(KingNetworkFingerprint.isVpnInterfaceName('wg0'), isTrue);
+      expect(KingNetworkFingerprint.isVpnInterfaceName('awg0'), isTrue);
+      expect(KingNetworkFingerprint.isActiveVpnServiceInterfaceName('awg0'), isTrue);
+      expect(KingNetworkFingerprint.isVpnInterfaceName('tunnel0'), isFalse);
+      expect(KingNetworkFingerprint.isVpnInterfaceName('vpn-helper'), isFalse);
+      expect(KingNetworkFingerprint.isVpnInterfaceName('gre0'), isTrue);
+      expect(KingNetworkFingerprint.isVpnInterfaceName('warp0'), isTrue);
+      expect(KingNetworkFingerprint.isActiveVpnServiceInterfaceName('tun0'), isTrue);
+      expect(KingNetworkFingerprint.isActiveVpnServiceInterfaceName('wg0'), isTrue);
+      expect(KingNetworkFingerprint.isActiveVpnServiceInterfaceName('gre0'), isFalse);
+      expect(KingNetworkFingerprint.isActiveVpnServiceInterfaceName('warp0'), isFalse);
       expect(KingNetworkFingerprint.isVpnInterfaceName('rmnet_data0'), isFalse);
       final physical = KingNetworkFingerprint.fromInterfaces(
         const <KingNetworkInterfaceSnapshot>[
@@ -581,6 +727,246 @@ void main() {
       expect(guard.shouldCancel, isTrue);
       final unknown = KingNetworkScanGuard(initialFingerprint: '');
       expect(unknown.shouldCancel, isTrue);
+    });
+  });
+
+
+  group('KING evidence-backed network state classifier', () {
+    final at = DateTime.utc(2026, 11, 30, 12);
+    NetworkEvidence evidence({
+      required int domesticSuccesses,
+      required int globalSuccesses,
+      Duration age = Duration.zero,
+      int? overrideDomesticCount,
+    }) {
+      final samples = <PilotRouteEndpointSample>[
+        for (var i = 0; i < 5; i++)
+          PilotRouteEndpointSample(
+            route: 'domestic',
+            sourceId: 'pilot_tls:domestic:host-$i',
+            sampledAt: at.subtract(age),
+            attempted: true,
+            tlsSucceeded: i < domesticSuccesses,
+            latencyMs: i < domesticSuccesses ? 35 + i : null,
+          ),
+        for (var i = 0; i < 5; i++)
+          PilotRouteEndpointSample(
+            route: 'global',
+            sourceId: 'pilot_tls:global:host-$i',
+            sampledAt: at.subtract(age),
+            attempted: true,
+            tlsSucceeded: i < globalSuccesses,
+            latencyMs: i < globalSuccesses ? 45 + i : null,
+          ),
+      ];
+      LinkHealth health(int successes) => successes >= 3
+          ? LinkHealth.healthy
+          : successes == 0
+              ? LinkHealth.unreachable
+              : LinkHealth.degraded;
+      return NetworkEvidence(
+        domestic: health(domesticSuccesses),
+        global: health(globalSuccesses),
+        domesticSamples: overrideDomesticCount ?? 5,
+        globalSamples: 5,
+        domesticSuccesses: domesticSuccesses,
+        globalSuccesses: globalSuccesses,
+        domesticTlsReachabilityVerified: domesticSuccesses >= 3,
+        globalTlsReachabilityVerified: globalSuccesses >= 3,
+        endpointSamples: samples,
+      );
+    }
+
+    test('requires independent fresh TLS endpoint quorum on both routes', () {
+      expect(
+        KingNetworkStateClassifier.classify(
+          evidence(domesticSuccesses: 3, globalSuccesses: 0), now: at),
+        KingNetworkState.domesticOnly,
+      );
+      expect(
+        KingNetworkStateClassifier.classify(
+          evidence(domesticSuccesses: 0, globalSuccesses: 3), now: at),
+        KingNetworkState.globalOnly,
+      );
+      expect(
+        KingNetworkStateClassifier.classify(
+          evidence(domesticSuccesses: 3, globalSuccesses: 3), now: at),
+        KingNetworkState.dualStack,
+      );
+      expect(
+        KingNetworkStateClassifier.classify(
+          evidence(domesticSuccesses: 0, globalSuccesses: 0), now: at),
+        KingNetworkState.chaos,
+      );
+    });
+
+    test('degraded, stale, future and missing endpoint evidence remain unknown', () {
+      expect(
+        KingNetworkStateClassifier.classify(
+          evidence(domesticSuccesses: 2, globalSuccesses: 0), now: at),
+        KingNetworkState.unknown,
+      );
+      expect(
+        KingNetworkStateClassifier.classify(
+          evidence(domesticSuccesses: 3, globalSuccesses: 0,
+            age: const Duration(minutes: 3)), now: at),
+        KingNetworkState.unknown,
+      );
+      expect(
+        KingNetworkStateClassifier.classify(
+          evidence(domesticSuccesses: 3, globalSuccesses: 0,
+            age: const Duration(seconds: -1)), now: at),
+        KingNetworkState.unknown,
+      );
+      const noSamples = NetworkEvidence(
+        domestic: LinkHealth.healthy,
+        global: LinkHealth.unreachable,
+        domesticSamples: 5,
+        globalSamples: 5,
+        domesticSuccesses: 3,
+        domesticTlsReachabilityVerified: true,
+      );
+      expect(KingNetworkStateClassifier.classify(noSamples, now: at),
+          KingNetworkState.unknown);
+    });
+
+    test('rejects duplicate source identities and aggregate counter mismatch', () {
+      final valid = evidence(domesticSuccesses: 3, globalSuccesses: 0);
+      final duplicated = NetworkEvidence(
+        domestic: valid.domestic,
+        global: valid.global,
+        domesticSamples: valid.domesticSamples,
+        globalSamples: valid.globalSamples,
+        domesticSuccesses: valid.domesticSuccesses,
+        globalSuccesses: valid.globalSuccesses,
+        domesticTlsReachabilityVerified: true,
+        endpointSamples: <PilotRouteEndpointSample>[
+          ...valid.endpointSamples,
+          valid.endpointSamples.first,
+        ],
+      );
+      expect(KingNetworkStateClassifier.classify(duplicated, now: at),
+          KingNetworkState.unknown);
+      final missingTlsFlag = NetworkEvidence(
+        domestic: valid.domestic,
+        global: valid.global,
+        domesticSamples: valid.domesticSamples,
+        globalSamples: valid.globalSamples,
+        domesticSuccesses: valid.domesticSuccesses,
+        globalSuccesses: valid.globalSuccesses,
+        domesticTlsReachabilityVerified: false,
+        endpointSamples: valid.endpointSamples,
+      );
+      expect(KingNetworkStateClassifier.classify(missingTlsFlag, now: at),
+          KingNetworkState.unknown);
+      expect(
+        KingNetworkStateClassifier.classify(
+          evidence(domesticSuccesses: 3, globalSuccesses: 0,
+            overrideDomesticCount: 4), now: at),
+        KingNetworkState.unknown,
+      );
+    });
+
+    test('rejects malformed endpoint latency, duplicate cross-route IDs and mixed-time snapshots', () {
+      final valid = evidence(domesticSuccesses: 3, globalSuccesses: 0);
+
+      final missingSuccessLatency = List<PilotRouteEndpointSample>.from(
+        valid.endpointSamples,
+      );
+      final first = missingSuccessLatency.first;
+      missingSuccessLatency[0] = PilotRouteEndpointSample(
+        route: first.route,
+        sourceId: first.sourceId,
+        sampledAt: first.sampledAt,
+        attempted: first.attempted,
+        tlsSucceeded: first.tlsSucceeded,
+        latencyMs: null,
+      );
+      final missingLatency = NetworkEvidence(
+        domestic: valid.domestic,
+        global: valid.global,
+        domesticSamples: valid.domesticSamples,
+        globalSamples: valid.globalSamples,
+        domesticSuccesses: valid.domesticSuccesses,
+        globalSuccesses: valid.globalSuccesses,
+        domesticTlsReachabilityVerified: true,
+        endpointSamples: missingSuccessLatency,
+      );
+      expect(KingNetworkStateClassifier.classify(missingLatency, now: at),
+          KingNetworkState.unknown);
+
+      final duplicateAcrossRoutes = List<PilotRouteEndpointSample>.from(
+        valid.endpointSamples,
+      );
+      final globalSample = duplicateAcrossRoutes[5];
+      duplicateAcrossRoutes[5] = PilotRouteEndpointSample(
+        route: globalSample.route,
+        sourceId: duplicateAcrossRoutes.first.sourceId,
+        sampledAt: globalSample.sampledAt,
+        attempted: globalSample.attempted,
+        tlsSucceeded: globalSample.tlsSucceeded,
+        latencyMs: globalSample.latencyMs,
+      );
+      final duplicate = NetworkEvidence(
+        domestic: valid.domestic,
+        global: valid.global,
+        domesticSamples: valid.domesticSamples,
+        globalSamples: valid.globalSamples,
+        domesticSuccesses: valid.domesticSuccesses,
+        globalSuccesses: valid.globalSuccesses,
+        domesticTlsReachabilityVerified: true,
+        endpointSamples: duplicateAcrossRoutes,
+      );
+      expect(KingNetworkStateClassifier.classify(duplicate, now: at),
+          KingNetworkState.unknown);
+
+      final spreadSamples = List<PilotRouteEndpointSample>.from(
+        valid.endpointSamples,
+      );
+      final old = spreadSamples.first;
+      spreadSamples[0] = PilotRouteEndpointSample(
+        route: old.route,
+        sourceId: old.sourceId,
+        sampledAt: old.sampledAt.subtract(const Duration(seconds: 31)),
+        attempted: old.attempted,
+        tlsSucceeded: old.tlsSucceeded,
+        latencyMs: old.latencyMs,
+      );
+      final mixedTime = NetworkEvidence(
+        domestic: valid.domestic,
+        global: valid.global,
+        domesticSamples: valid.domesticSamples,
+        globalSamples: valid.globalSamples,
+        domesticSuccesses: valid.domesticSuccesses,
+        globalSuccesses: valid.globalSuccesses,
+        domesticTlsReachabilityVerified: true,
+        endpointSamples: spreadSamples,
+      );
+      expect(KingNetworkStateClassifier.classify(mixedTime, now: at),
+          KingNetworkState.unknown);
+    });
+
+    test('IPv6 path hints veto false domestic-only and offline labels', () {
+      final domestic = evidence(domesticSuccesses: 3, globalSuccesses: 0);
+      final withGlobalIpv6 = domestic.withIpv6Evidence(
+        domesticIpv6Successes: 0, globalIpv6Successes: 2);
+      expect(KingNetworkStateClassifier.classify(withGlobalIpv6, now: at),
+          KingNetworkState.unknown);
+      final offline = evidence(domesticSuccesses: 0, globalSuccesses: 0)
+          .withIpv6Evidence(domesticIpv6Successes: 0, globalIpv6Successes: 2);
+      expect(KingNetworkStateClassifier.classify(offline, now: at),
+          KingNetworkState.unknown);
+    });
+
+    test('unknown evidence is not converted into protocol-filtered or offline state', () {
+      const unknown = NetworkEvidence(
+        domestic: LinkHealth.unknown,
+        global: LinkHealth.unknown,
+      );
+      expect(KingNetworkStateClassifier.classify(unknown, now: at),
+          KingNetworkState.unknown);
+      expect(KingNetworkStateClassifier.label(KingNetworkState.unknown),
+          contains('شواهد کافی نیست'));
     });
   });
 

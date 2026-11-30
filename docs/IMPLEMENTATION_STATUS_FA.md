@@ -1,6 +1,59 @@
-# وضعیت پیاده‌سازی King VPN — به‌روزرسانی 2026-11-20
+# وضعیت پیاده‌سازی KING VPN — وضعیت جاری و سابقهٔ ممیزی
 
-## معماری فعلی
+
+## وضعیت جاری — 2026-11-29
+
+### مخزن و شاخه
+- مخزن: `cafeeteriaa/King-vpn`
+- شاخهٔ توسعه: `feat/king-universal-engine-runtime-v3-20261128`
+- SHA مبنای این snapshot: `334463d14af24b45e64f2498756d9ad2f0c45ae9`
+- PR #94 باز و Draft است؛ ادغام نشده است.
+- `main` روی `9b36ae7dd9ac0379a3b3b84091752f9322bb649d` باقی مانده است.
+- `kOwnVpnService = false` حفظ شده؛ سرویس سفارشی `KingVpnService` تا پایان تست واقعی دستگاه فعال نمی‌شود.
+
+### وضعیت معماری و پروتکل‌ها
+- هدف فعلی یک مالک lifecycle و TUN برای اتصال VPN است؛ Adapterها نباید سرویس/TUN مستقل ایجاد کنند.
+- رجیستری `KingProtocolAdapterCatalog` شامل ۱۱ Adapter توصیفی است؛ فقط Xray در وضعیت integrated/selectable قرار دارد.
+- Hysteria 2، sing-box، Shadowsocks، WireGuard و AmneziaWG در کاتالوگ شش‌پروتکلی scaffold-only هستند. Parser/normalizer کانفیگ به‌معنی اتصال native runtime نیست.
+- OpenConnect هنوز adapter-required است؛ nthLink provider-managed و Shroudly/ByeDPI/PowerTunnel local transport هستند و مالک TUN نیستند.
+- معیار سلامت تونل باید عبور واقعی ترافیک از مسیر core/TUN باشد؛ DNS، ping، TLS handshake یا وضعیت CONNECTED به‌تنهایی کافی نیست.
+
+### وضعیت فایل‌های Android که در این مرحله بازبینی شدند
+- `KingDiag.java`: ذخیرهٔ crash و cursor با AtomicFile، بررسی کل تاریخچهٔ در دسترس `ApplicationExitInfo` و redaction قبل از خروج/ذخیرهٔ متن تشخیصی انجام شده است. Build commit دقیق فعلی هنوز در run #5674 در مرحله APK است؛ بنابراین compile نهایی همین SHA تا پایان آن run تأیید نشده است.
+- `KingVpnService.java`: بدون تغییر نگه داشته شد؛ این مسیر اختیاری و فعلاً غیرفعال است و فعال‌سازی آن بدون تست واقعی گوشی مجاز نیست.
+- `MainActivity.kt`: کانال‌های Flutter، سنجش منابع، نصب APK از مسیر cache محدودشده و گزارش diagnostics بازبینی شدند؛ در این نوبت تغییری لازم تشخیص داده نشد.
+- فایل‌های backup و FileProvider: backup ابری/device-transfer مستثنا شده و FileProvider فقط `cache/king_updates/` را افشا می‌کند.
+
+### CI جدیدتر
+| Run | Commit | رویداد | نتیجهٔ آخرین مشاهده |
+|---|---|---|---|
+| [#5672](https://github.com/cafeeteriaa/King-vpn/actions/runs/46296479415) | `655eda7961ef42029e90f85958889d288415d9df` | push | **SUCCESS**؛ source guard، تست‌های متمرکز، unit tests، analyze کل `lib/test` و APK arm64 موفق؛ soak چهارمیلیونی در push skip شد |
+| [#5674](https://github.com/cafeeteriaa/King-vpn/actions/runs/46296535861) | `334463d14af24b45e64f2498756d9ad2f0c45ae9` | push | source guard، تست‌های متمرکز، unit tests و Dart analysis موفق؛ APK build در آخرین مشاهده در حال اجرا |
+| [#5675](https://github.com/cafeeteriaa/King-vpn/actions/runs/46296540924) | `334463d14af24b45e64f2498756d9ad2f0c45ae9` | PR #94 | source guard، تست‌های متمرکز و unit tests موفق؛ soak چهارمیلیونی در آخرین مشاهده در حال اجرا |
+
+- Run #5672 مربوط به commit قبلی است و موفقیت آن را نباید به SHA فعلی تعمیم داد.
+- Run #5674 باید ساخت APK را با موفقیت تمام کند تا تغییر نهایی `KingDiag.java` نیز از مسیر build Android تأیید شود.
+- هیچ‌یک از این موارد تست واقعی دستگاه، تونل واقعی، اپراتورهای ایران یا production verification نیستند.
+
+### وضعیت Artifact
+- Run [#5658](https://github.com/cafeeteriaa/King-vpn/actions/runs/46295110401) روی commit `2635a1f50602d8d9fcd56bc6a085413062db24d3` موفق شد و APK، سورس و symbols تولید کرد.
+- APK دانلودشدهٔ آن run: 123,361,542 بایت (117.65 MiB)، SHA-256 برابر `ba90579c0c7c5666fcae12659c04ca687e27cde51be8a49c7809ace4b97beec0`.
+- ZIP بیرونی Artifactها و ZIP داخلی سورس بررسی شدند؛ hash چند فایل workflow کلیدی با Git blobهای همان commit تطبیق داشت.
+- این Artifactها متعلق به commit `2635a1f...` هستند و خروجی HEAD فعلی نیستند. امضای APK معمولی CI با debug key است، نه production key.
+
+### برچسب‌های وضعیت
+- **IMPLEMENTED:** تغییرات workflow و hardening فایل‌های Android که در سورس فعلی ثبت شده‌اند.
+- **TESTED:** فقط مراحل مشخص‌شدهٔ موفق در runهای بالا و آزمون مستقل الگوهای regex مربوط به redaction روی نمونه‌های config/token.
+- **VERIFIED:** Artifactهای run #5658 از نظر ZIP integrity و hash APK بررسی شده‌اند.
+- **NOT VERIFIED:** build APK برای SHA فعلی، تونل واقعی، نصب روی گوشی، DNS leak، IPv4/IPv6 در شبکه‌های واقعی و تست اپراتورهای ایران.
+- **NOT DEPLOYED:** هیچ release یا مدل جدیدی منتشر نشده است.
+
+> ادامهٔ وضعیت CI، خطاهای dependency، و تصمیم‌های باز در `CONTINUATION.md` و `FINAL_HANDOFF_FA.md` ثبت می‌شود. بخش‌های بعدی این سند snapshotهای تاریخی‌اند و باید با سورس فعلی تطبیق داده شوند.
+
+---
+
+
+## snapshot تاریخی 2026-11-20 — معماری آن زمان
 - مسیر تونل فعال پروژه از طریق `flutter_v2ray_client 3.5.0` و هستهٔ Xray/V2Ray اجرا می‌شود. NNIE و National Engine اجزای خلبان، تحلیل شواهد و انتخاب مسیرند، نه موتورهای تونل مستقل.
 - رابط اصلی از یک کنترل اتصال خلبان برای شروع/توقف استفاده می‌کند؛ ابزارهای پروتکل و صفحات کمکی حذف نشده‌اند.
 - سلامت مسیر داخلی و جهانی جداگانه ارزیابی می‌شود. شکست probe جهانی به‌تنهایی نباید مسیر داخلی سالم را رد کند.
@@ -10,7 +63,7 @@
 - parserهای پلاگین در مرحلهٔ ساخت برای WS، VMess، VLESS، Trojan و Shadowsocks سخت‌سازی می‌شوند.
 - ابزارهای Patch Gate و repair orchestrator برای آزمایش تغییرات در کپی ایزوله وجود دارند؛ این چارچوب به‌تنهایی به معنی تولید خودکار patch معتبر توسط مدل AI یا انتشار خودکار production نیست.
 
-## آخرین اعتبارسنجی CI
+## آخرین اعتبارسنجی CI در snapshot 2026-11-20
 - GitHub Actions run **#1259** با commit `5989d42f9954f6ee324f3b617423e3ba3dc4d98a` با نتیجهٔ موفق پایان یافت.
 - تست‌های Python/source guard: **137 تست موفق**؛ `flutter test` و `flutter analyze --no-fatal-warnings --no-fatal-infos` نیز موفق شدند.
 - ساخت APK اندروید Release-mode برای `arm64-v8a` موفق شد.

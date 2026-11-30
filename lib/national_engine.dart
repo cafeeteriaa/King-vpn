@@ -4,14 +4,70 @@ part of 'main.dart';
 // This module is deliberately additive: it records evidence and ranks candidates;
 // it does not rewrite a V2Ray URI or claim that a probe proves tunnel reachability.
 
+/// One process-wide budget for all network-intelligence probes.
+/// Smart Pilot, IPv6 and the legacy diagnosis share this FIFO gate so their
+/// concurrent refreshes cannot multiply socket bursts on mobile devices.
+class NatProbeScheduler {
+  NatProbeScheduler._();
+
+  static const int maxConcurrent = 8;
+  static int _active = 0;
+  static final List<Completer<void>> _waiters = <Completer<void>>[];
+
+  static int get activeCount => _active;
+  static int get queuedCount => _waiters.length;
+
+  static Future<void> _acquire() async {
+    if (_active < maxConcurrent && _waiters.isEmpty) {
+      _active++;
+      return;
+    }
+    final waiter = Completer<void>();
+    _waiters.add(waiter);
+    await waiter.future;
+  }
+
+  static void _release() {
+    if (_waiters.isNotEmpty) {
+      _waiters.removeAt(0).complete();
+    } else if (_active > 0) {
+      _active--;
+    }
+  }
+
+  static Future<T> run<T>(Future<T> Function() operation) async {
+    await _acquire();
+    try {
+      return await operation();
+    } finally {
+      _release();
+    }
+  }
+}
+
 /// Complete, privacy-preserving history. Only a SHA-256 key is persisted, never
 /// the raw V2Ray link, UUID, password, server name, or full endpoint string.
 class NationalNetworkIntelligence {
   static const String _prefsKey = 'nnie_profiles_v2'; // Legacy migration source; new writes use the disk snapshot.
+  static const int _maxPersistedEvidenceBytes = 16 * 1024 * 1024;
+  static const int _maxPersistedEvidenceEntries = 50000;
   static Future<void> _saveTail = Future<void>.value();
   static Map<String, NatEndpointMemory> _memory = <String, NatEndpointMemory>{};
   static bool _loaded = false;
   static Future<void>? _loading;
+  static final RegExp _endpointKeyPattern = RegExp(r'^[0-9a-f]{64}$');
+  static bool _isSafeEndpointKey(String value) =>
+      _endpointKeyPattern.hasMatch(value);
+
+  /// Entries are insertion ordered. Touching a key moves it to the tail so
+  /// bounded snapshots retain the most recently observed endpoint history.
+  static void _remember(String key, NatEndpointMemory value) {
+    _memory.remove(key);
+    _memory[key] = value;
+    while (_memory.length > _maxPersistedEvidenceEntries) {
+      _memory.remove(_memory.keys.first);
+    }
+  }
 
   static Future<void> load() async {
     if (_loaded) return;
@@ -24,33 +80,94 @@ class NationalNetworkIntelligence {
     return File('${directory.path}/king_nat_strategy_evidence_v1.json');
   }
 
+  static bool _restoreMemory(String raw) {
+    final decoded = jsonDecode(raw);
+    if (decoded is! Map) {
+      throw const FormatException('Invalid endpoint evidence map.');
+    }
+    _memory = <String, NatEndpointMemory>{};
+    var sanitized = false;
+    var restored = 0;
+    for (final entry in decoded.entries) {
+      if (restored >= _maxPersistedEvidenceEntries) {
+        sanitized = true;
+        break;
+      }
+      final key = entry.key;
+      if (key is! String || !_isSafeEndpointKey(key)) {
+        // Never keep a raw endpoint, URI, UUID or credential-bearing key.
+        sanitized = true;
+        continue;
+      }
+      try {
+        _memory[key] = NatEndpointMemory.fromJson(entry.value);
+        restored++;
+      } catch (entryError, entryStack) {
+        logError(entryError, entryStack);
+        sanitized = true;
+      }
+    }
+    return sanitized;
+  }
+
   static Future<void> _loadImpl() async {
+    var rewriteSnapshot = false;
     try {
       File? file;
       String? raw;
       try {
         file = await _evidenceFile();
-        if (await file.exists()) raw = await file.readAsString();
+        if (await file.exists()) {
+          final length = await file.length();
+          if (length <= _maxPersistedEvidenceBytes) {
+            raw = await file.readAsString();
+          } else {
+            // An oversized or corrupted snapshot must not consume unbounded
+            // memory; recover from the legacy preferences copy if available.
+            rewriteSnapshot = true;
+          }
+        }
       } catch (e, st) {
-        // Preserve the legacy preferences fallback if path-provider is
-        // temporarily unavailable (e.g. during early Android startup).
+        rewriteSnapshot = true;
         logError(e, st);
       }
-      if (raw == null || raw.isEmpty) {
-        final prefs = await SharedPreferences.getInstance();
-        raw = prefs.getString(_prefsKey);
-      }
+
       if (raw != null && raw.isNotEmpty) {
-        final decoded = jsonDecode(raw);
-        if (decoded is Map) {
-          _memory = <String, NatEndpointMemory>{};
-          for (final e in decoded.entries) {
-            if (e.key is String) {
-              _memory[e.key as String] = NatEndpointMemory.fromJson(e.value);
-            }
-          }
-          if (file != null && !await file.exists()) await _save();
+        try {
+          rewriteSnapshot = _restoreMemory(raw) || rewriteSnapshot;
+        } catch (e, st) {
+          logError(e, st);
+          raw = null;
+          rewriteSnapshot = true;
         }
+      }
+
+      if (raw == null || raw.isEmpty) {
+        try {
+          final prefs = await SharedPreferences.getInstance();
+          final legacy = prefs.getString(_prefsKey);
+          if (legacy != null && legacy.isNotEmpty &&
+              legacy.length <= _maxPersistedEvidenceBytes) {
+            try {
+              _restoreMemory(legacy);
+              rewriteSnapshot = true;
+            } catch (e, st) {
+              logError(e, st);
+              _memory = <String, NatEndpointMemory>{};
+              rewriteSnapshot = true;
+            }
+          } else if (legacy != null && legacy.isNotEmpty) {
+            // Do not decode an unbounded legacy preference blob.
+            rewriteSnapshot = true;
+          }
+        } catch (e, st) {
+          logError(e, st);
+        }
+      }
+
+      if (file != null &&
+          (rewriteSnapshot || !await file.exists())) {
+        await _save();
       }
     } catch (e, st) {
       logError(e, st);
@@ -65,12 +182,15 @@ class NationalNetworkIntelligence {
       keyFor(s.key, '${s.net}|${s.tls ? 'tls' : 'plain'}');
 
   static String keyFor(String canonicalEndpoint, String transport) {
+    if (canonicalEndpoint.trim().isEmpty || transport.trim().isEmpty) {
+      throw ArgumentError('Transport and canonical endpoint must not be empty.');
+    }
     final raw = '${transport.toLowerCase()}|${canonicalEndpoint.trim().toLowerCase()}';
     return sha256.convert(utf8.encode(raw)).toString();
   }
 
   static NatEndpointMemory memoryFor(String endpointKey) =>
-      _memory[endpointKey] ?? const NatEndpointMemory(
+      (_isSafeEndpointKey(endpointKey) ? _memory[endpointKey] : null) ?? const NatEndpointMemory(
         attempts: 0, successes: 0, failStreak: 0,
         ewmaConnectMs: 0, lastSuccessMs: 0, stableSuccesses: 0,
       );
@@ -83,6 +203,12 @@ class NationalNetworkIntelligence {
     required int elapsedMs,
     required bool stableForFiveMinutes,
   }) async {
+    if (!_isSafeEndpointKey(endpointKey)) {
+      throw ArgumentError.value(endpointKey, 'endpointKey', 'Expected a SHA-256 endpoint key.');
+    }
+    if (elapsedMs < 0) {
+      throw ArgumentError.value(elapsedMs, 'elapsedMs', 'Elapsed time must not be negative.');
+    }
     await load();
     final old = memoryFor(endpointKey);
     final attempts = old.attempts + 1;
@@ -90,14 +216,16 @@ class NationalNetworkIntelligence {
     final ewma = success
         ? (old.ewmaConnectMs <= 0 ? elapsedMs.toDouble() : old.ewmaConnectMs * 0.75 + elapsedMs * 0.25)
         : old.ewmaConnectMs;
-    _memory[endpointKey] = NatEndpointMemory(
+    _remember(endpointKey, NatEndpointMemory(
       attempts: attempts,
       successes: successes,
       failStreak: success ? 0 : old.failStreak + 1,
       ewmaConnectMs: ewma,
       lastSuccessMs: success ? DateTime.now().millisecondsSinceEpoch : old.lastSuccessMs,
-      stableSuccesses: stableForFiveMinutes ? old.stableSuccesses + 1 : old.stableSuccesses,
-    );
+      stableSuccesses: success && stableForFiveMinutes
+          ? old.stableSuccesses + 1
+          : old.stableSuccesses,
+    ));
     await _save();
   }
 
@@ -109,6 +237,7 @@ class NationalNetworkIntelligence {
     String endpointKey,
     Future<bool> Function() verifyStableTraffic,
   ) {
+    if (!_isSafeEndpointKey(endpointKey)) return;
     _stableTimer?.cancel();
     _stableTimer = Timer(const Duration(minutes: 5), () {
       _stableTimer = null;
@@ -123,14 +252,15 @@ class NationalNetworkIntelligence {
   }
 
   static Future<void> recordStable(String endpointKey) async {
+    if (!_isSafeEndpointKey(endpointKey)) return;
     await load();
     final old = _memory[endpointKey];
     if (old == null) return; // only extend entries that already have a real success
-    _memory[endpointKey] = NatEndpointMemory(
+    _remember(endpointKey, NatEndpointMemory(
       attempts: old.attempts, successes: old.successes, failStreak: old.failStreak,
       ewmaConnectMs: old.ewmaConnectMs, lastSuccessMs: old.lastSuccessMs,
       stableSuccesses: old.stableSuccesses + 1,
-    );
+    ));
     await _save();
   }
 
@@ -138,9 +268,27 @@ class NationalNetworkIntelligence {
     final next = _saveTail.then((_) async {
       final file = await _evidenceFile();
       final temporary = File('${file.path}.tmp');
-      final snapshot = jsonEncode(
+      var snapshot = jsonEncode(
         _memory.map((key, value) => MapEntry(key, value.toJson())),
       );
+      // The write path enforces the same hard bounds as restore. Remove the
+      // oldest observations in a batch if a future schema expands per-entry
+      // metadata, rather than producing an unreadable oversized snapshot.
+      while (snapshot.length > _maxPersistedEvidenceBytes &&
+          _memory.isNotEmpty) {
+        final excessRatio = (snapshot.length - _maxPersistedEvidenceBytes) /
+            snapshot.length;
+        final removeCount = max(
+          1,
+          (_memory.length * excessRatio).ceil(),
+        );
+        for (var i = 0; i < removeCount && _memory.isNotEmpty; i++) {
+          _memory.remove(_memory.keys.first);
+        }
+        snapshot = jsonEncode(
+          _memory.map((key, value) => MapEntry(key, value.toJson())),
+        );
+      }
       await temporary.writeAsString(snapshot, flush: true);
       await temporary.rename(file.path);
     });
@@ -227,7 +375,8 @@ class NatNetworkDiagnosis {
 
   /// A TCP SYN/ACK is not enough to call a route reachable. Complete a
   /// certificate-validated TLS handshake against the intended hostname.
-  static Future<bool> _tlsOk(String host) async {
+  static Future<bool> _tlsOk(String host) =>
+      NatProbeScheduler.run(() async {
     SecureSocket? socket;
     try {
       socket = await SecureSocket.connect(
@@ -241,11 +390,12 @@ class NatNetworkDiagnosis {
     } finally {
       socket?.destroy();
     }
-  }
+  });
 
   /// Used only as a secondary DNS-answer diagnostic. It is deliberately not
   /// treated as proof that the hostname's HTTPS service is healthy.
-  static Future<bool> _tcpOpen(String host) async {
+  static Future<bool> _tcpOpen(String host) =>
+      NatProbeScheduler.run(() async {
     Socket? socket;
     try {
       socket = await Socket.connect(
@@ -259,7 +409,7 @@ class NatNetworkDiagnosis {
     } finally {
       socket?.destroy();
     }
-  }
+  });
 
   /// True when the national network is up but the international one is cut.
   /// Read by the search ordering (main.dart): Iran-hosted sources go first.
@@ -298,11 +448,11 @@ class NatNetworkDiagnosis {
       final domesticF = Future.wait(_domesticHosts.map(_tlsOk));
       final globalF = Future.wait(_globalHosts.map(_tlsOk));
       final globalDnsF = Future.wait(
-          _globalResolvers.map((r) => NatDnsWireProbe.probe(r, 'google.com')));
+          _globalResolvers.map((r) => NatProbeScheduler.run(() => NatDnsWireProbe.probe(r, 'google.com'))));
       final domesticDnsF = Future.wait([
         for (final resolver in _domesticResolvers)
           for (final domain in _domesticDnsNames)
-            NatDnsWireProbe.probe(resolver, domain),
+            NatProbeScheduler.run(() => NatDnsWireProbe.probe(resolver, domain)),
       ]);
       final domesticTcp = await domesticF;
       final globalTcp = await globalF;
@@ -319,12 +469,29 @@ class NatNetworkDiagnosis {
       // domestic route has a majority. Two partial global successes must not
       // be mistaken for zero live targets merely because they missed quorum.
       var poison = false;
-      if (globalDnsOk && globalTlsSuccesses == 0 && domesticTcpOk) {
+      final independentGlobalDnsResponders =
+          globalDnsRes.where((result) => result.ok)
+              .map((result) => result.server).toSet().length;
+      if (independentGlobalDnsResponders >= 2 &&
+          globalTlsSuccesses == 0 && domesticTcpOk) {
         final answered = [
-          for (final r in globalDnsRes) if (r.ok) ...r.addresses,
-        ].toSet().take(2).toList();
+          for (final result in globalDnsRes)
+            if (result.ok) ...result.addresses,
+        ].toSet().take(4).toList();
         final reach = await Future.wait(answered.map(_tcpOpen));
-        poison = reach.isNotEmpty && !reach.any((x) => x);
+        // A single resolver or one unresponsive CDN address is not enough to
+        // claim poisoning. Require multiple independent resolver answers and
+        // at least two separately checked destination IPs.
+        poison = reach.length >= 2 && !reach.any((value) => value);
+      }
+      final afterIdentity = await _identityHash();
+      if (id != afterIdentity && (id.isNotEmpty || afterIdentity.isNotEmpty)) {
+        // The probe set crossed a Wi-Fi/cellular/default-route transition.
+        // Discard the mixed snapshot; the next refresh samples the new path.
+        current = NatNetworkClass.unknown;
+        _checkedAt = null;
+        _identityAtCheck = null;
+        return current;
       }
       final ev = NatProbeEvidence(
         domesticDnsOk: domesticDnsOk,
@@ -388,6 +555,15 @@ class PilotNetworkProbe {
   static Future<NetworkEvidence>? _flight;
   static NetworkEvidence get current => _last;
 
+  static void invalidate() {
+    _last = const NetworkEvidence(
+      domestic: LinkHealth.unknown,
+      global: LinkHealth.unknown,
+    );
+    _lastAt = null;
+    _lastIdentity = null;
+  }
+
   static Future<NetworkEvidence> refresh({bool force = false}) async {
     final active = _flight;
     if (active != null) return active;
@@ -412,6 +588,11 @@ class PilotNetworkProbe {
     return LinkHealth.unreachable;
   }
 
+  /// The same strict-majority rule drives both LinkHealth and the exported
+  /// TLS verification flags. Two of five successes remain degraded evidence.
+  static bool tlsReachabilityVerified(List<int?> samples) =>
+      classifySamples(samples) == LinkHealth.healthy;
+
   static Future<NetworkEvidence> _refresh({required bool force}) async {
     final identity = await _networkIdentity();
     final lastAt = _lastAt;
@@ -427,7 +608,39 @@ class PilotNetworkProbe {
     // IPv6 path probes are independent of the TLS quorum. They can veto a
     // false "offline/domestic-only" inference, but never count as TLS success.
     final ipv6 = await PilotIpv6Probe.refresh(force: force);
+    final afterIdentity = await _networkIdentity();
+    if (identity != afterIdentity &&
+        (identity.isNotEmpty || afterIdentity.isNotEmpty)) {
+      _last = const NetworkEvidence(
+        domestic: LinkHealth.unknown,
+        global: LinkHealth.unknown,
+      );
+      _lastAt = null;
+      _lastIdentity = null;
+      return _last;
+    }
     LinkHealth health(List<int?> samples) => classifySamples(samples);
+    final sampledAt = DateTime.now();
+    final endpointSamples = <PilotRouteEndpointSample>[
+      for (var i = 0; i < domesticTargets.length; i++)
+        PilotRouteEndpointSample(
+          route: 'domestic',
+          sourceId: 'pilot_tls:domestic:' + domesticTargets[i].toLowerCase(),
+          sampledAt: sampledAt,
+          attempted: true,
+          tlsSucceeded: domestic[i] != null,
+          latencyMs: domestic[i],
+        ),
+      for (var i = 0; i < globalTargets.length; i++)
+        PilotRouteEndpointSample(
+          route: 'global',
+          sourceId: 'pilot_tls:global:' + globalTargets[i].toLowerCase(),
+          sampledAt: sampledAt,
+          attempted: true,
+          tlsSucceeded: global[i] != null,
+          latencyMs: global[i],
+        ),
+    ];
     _last = NetworkEvidence(
       domestic: health(domestic),
       global: health(global),
@@ -437,12 +650,13 @@ class PilotNetworkProbe {
       globalSuccesses: global.whereType<int>().length,
       domesticLatencyMs: _median(domestic),
       globalLatencyMs: _median(global),
-      domesticTlsReachabilityVerified: domestic.whereType<int>().length >= 2,
-      globalTlsReachabilityVerified: global.whereType<int>().length >= 2,
+      domesticTlsReachabilityVerified: tlsReachabilityVerified(domestic),
+      globalTlsReachabilityVerified: tlsReachabilityVerified(global),
       domesticIpv6Successes: ipv6.domesticIpv6Successes,
       globalIpv6Successes: ipv6.globalIpv6Successes,
       domesticIpv6LatencyMs: ipv6.domesticIpv6LatencyMs,
       globalIpv6LatencyMs: ipv6.globalIpv6LatencyMs,
+      endpointSamples: List<PilotRouteEndpointSample>.unmodifiable(endpointSamples),
     );
     _lastAt = DateTime.now();
     _lastIdentity = identity;
@@ -453,7 +667,8 @@ class PilotNetworkProbe {
     return _last;
   }
 
-  static Future<int?> _probeHttps(String host) async {
+  static Future<int?> _probeHttps(String host) =>
+      NatProbeScheduler.run(() async {
     final watch = Stopwatch()..start();
     SecureSocket? socket;
     try {
@@ -465,7 +680,7 @@ class PilotNetworkProbe {
     } finally {
       socket?.destroy();
     }
-  }
+  });
 
   static int? _median(List<int?> values) {
     final sorted = values.whereType<int>().toList()..sort();
@@ -478,6 +693,7 @@ class PilotNetworkProbe {
       // cached TLS/IPv6 evidence expires immediately after default-egress
       // changes even when Wi-Fi and cellular interfaces are both still up.
       final fingerprint = await KingNetworkFingerprint.capture();
+      if (fingerprint.trim().isEmpty) return '';
       return sha256.convert(utf8.encode(fingerprint)).toString();
     } catch (_) {
       return '';
@@ -518,6 +734,12 @@ class PilotIpv6Probe {
 
   static PilotIpv6Evidence get current => _last;
 
+  static void invalidate() {
+    _last = const PilotIpv6Evidence();
+    _lastAt = null;
+    _lastIdentity = null;
+  }
+
   static Future<PilotIpv6Evidence> refresh({bool force = false}) async {
     final active = _flight;
     if (active != null) return active;
@@ -546,6 +768,14 @@ class PilotIpv6Probe {
     );
     final domestic = await domesticFuture;
     final global = await globalFuture;
+    final afterIdentity = await PilotNetworkProbe._networkIdentity();
+    if (identity != afterIdentity &&
+        (identity.isNotEmpty || afterIdentity.isNotEmpty)) {
+      _last = const PilotIpv6Evidence();
+      _lastAt = null;
+      _lastIdentity = null;
+      return _last;
+    }
     _last = PilotIpv6Evidence(
       domesticIpv6Successes: domestic.whereType<int>().length,
       globalIpv6Successes: global.whereType<int>().length,
@@ -561,7 +791,8 @@ class PilotIpv6Probe {
     return _last;
   }
 
-  static Future<int?> _probeIpv6(String host) async {
+  static Future<int?> _probeIpv6(String host) =>
+      NatProbeScheduler.run(() async {
     final watch = Stopwatch()..start();
     try {
       final addresses = await InternetAddress.lookup(
@@ -585,7 +816,7 @@ class PilotIpv6Probe {
     } catch (_) {
       return null;
     }
-  }
+  });
 
   static int? _median(List<int?> values) {
     final sorted = values.whereType<int>().toList()..sort();
@@ -620,27 +851,88 @@ PilotNetworkStrategy corroboratePilotStrategy(
   return pilot;
 }
 
-NetworkEvidence currentPilotNetworkEvidence() =>
-    PilotNetworkProbe.current.withIpv6Evidence(
-      domesticIpv6Successes: PilotIpv6Probe.current.domesticIpv6Successes,
-      globalIpv6Successes: PilotIpv6Probe.current.globalIpv6Successes,
-      domesticIpv6LatencyMs: PilotIpv6Probe.current.domesticIpv6LatencyMs,
-      globalIpv6LatencyMs: PilotIpv6Probe.current.globalIpv6LatencyMs,
+bool _pilotEvidenceTimesMatch(
+  DateTime? routeAt,
+  DateTime? ipv6At, {
+  DateTime? now,
+}) {
+  final at = now ?? DateTime.now();
+  if (routeAt == null || ipv6At == null ||
+      routeAt.isAfter(at) || ipv6At.isAfter(at) ||
+      at.difference(routeAt) > const Duration(minutes: 2) ||
+      at.difference(ipv6At) > const Duration(minutes: 2)) {
+    return false;
+  }
+  final spread = routeAt.isAfter(ipv6At)
+      ? routeAt.difference(ipv6At)
+      : ipv6At.difference(routeAt);
+  return spread <= const Duration(seconds: 30);
+}
+
+NetworkEvidence currentPilotNetworkEvidence() {
+  final routeIdentity = PilotNetworkProbe._lastIdentity;
+  final ipv6Identity = PilotIpv6Probe._lastIdentity;
+  final routeAt = PilotNetworkProbe._lastAt;
+  final ipv6At = PilotIpv6Probe._lastAt;
+  if (routeIdentity == null ||
+      routeIdentity.isEmpty ||
+      routeIdentity != ipv6Identity ||
+      !_pilotEvidenceTimesMatch(routeAt, ipv6At)) {
+    return const NetworkEvidence(
+      domestic: LinkHealth.unknown,
+      global: LinkHealth.unknown,
     );
+  }
+  return PilotNetworkProbe.current.withIpv6Evidence(
+    domesticIpv6Successes: PilotIpv6Probe.current.domesticIpv6Successes,
+    globalIpv6Successes: PilotIpv6Probe.current.globalIpv6Successes,
+    domesticIpv6LatencyMs: PilotIpv6Probe.current.domesticIpv6LatencyMs,
+    globalIpv6LatencyMs: PilotIpv6Probe.current.globalIpv6LatencyMs,
+  );
+}
 
 Future<NetworkEvidence> refreshPilotNetworkEvidence({bool force = false}) async {
+  final identityBefore = await PilotNetworkProbe._networkIdentity();
+  if (identityBefore.isEmpty) {
+    PilotNetworkProbe.invalidate();
+    PilotIpv6Probe.invalidate();
+    return const NetworkEvidence(
+      domestic: LinkHealth.unknown,
+      global: LinkHealth.unknown,
+    );
+  }
   final samples = await Future.wait<Object>(<Future<Object>>[
     PilotNetworkProbe.refresh(force: force),
     PilotIpv6Probe.refresh(force: force),
   ]);
+  final identityAfter = await PilotNetworkProbe._networkIdentity();
+  if (identityAfter.isEmpty ||
+      identityBefore != identityAfter ||
+      PilotNetworkProbe._lastIdentity != identityBefore ||
+      PilotIpv6Probe._lastIdentity != identityBefore ||
+      !_pilotEvidenceTimesMatch(
+        PilotNetworkProbe._lastAt,
+        PilotIpv6Probe._lastAt,
+      )) {
+    // The TLS and IPv6 passes must belong to one physical egress snapshot.
+    // Never combine results collected across Wi-Fi/cellular handover.
+    PilotNetworkProbe.invalidate();
+    PilotIpv6Probe.invalidate();
+    return const NetworkEvidence(
+      domestic: LinkHealth.unknown,
+      global: LinkHealth.unknown,
+    );
+  }
   final route = samples[0] as NetworkEvidence;
   final ipv6 = samples[1] as PilotIpv6Evidence;
-  return route.withIpv6Evidence(
+  final merged = route.withIpv6Evidence(
     domesticIpv6Successes: ipv6.domesticIpv6Successes,
     globalIpv6Successes: ipv6.globalIpv6Successes,
     domesticIpv6LatencyMs: ipv6.domesticIpv6LatencyMs,
     globalIpv6LatencyMs: ipv6.globalIpv6LatencyMs,
   );
+  KingUniversalEngine.ingestPilotNetworkEvidence(merged);
+  return merged;
 }
 
 String natNetworkClassLabel(NatNetworkClass value) => switch (value) {

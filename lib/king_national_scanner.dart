@@ -142,8 +142,38 @@ class KingNatScanReport {
   };
 }
 
-class KingNationalScannerEngine {
-  KingNationalScannerEngine._();
+class KingNationalScannerCapability {
+  KingNationalScannerCapability._();
+
+  static const int _maxStrategyStoreBytes = 32 * 1024 * 1024;
+  static const int _maxStrategyProfiles = 50000;
+  static const int _maxStrategyCount = 1000000000;
+  static final RegExp _sha256ProfilePattern = RegExp(r'^[0-9a-fA-F]{64}$');
+
+  static int? _parsePersistedInt(
+    Object? raw, {
+    int min = 0,
+    int max = _maxStrategyCount,
+  }) {
+    if (raw is! num ||
+        !raw.isFinite ||
+        raw < min ||
+        raw > max ||
+        raw != raw.toInt()) {
+      return null;
+    }
+    return raw.toInt();
+  }
+
+  /// Profile identifiers are opaque digests. Legacy plaintext profile keys
+  /// are hashed during migration and are never written back in raw form.
+  static String _opaqueProfileKey(String raw) {
+    final value = raw.trim();
+    if (value.isEmpty) return 'default';
+    if (_sha256ProfilePattern.hasMatch(value)) return value.toLowerCase();
+    return sha256.convert(utf8.encode(value)).toString();
+  }
+
 
   static const String _prefsKey = 'king_nat_strategy_memory_v1';
   static final Map<String, Map<int, _KingNatVariantStats>> _history =
@@ -155,11 +185,11 @@ class KingNationalScannerEngine {
   static int _recordCount = 0;
   static KingNatScanPhase _scanPhase = KingNatScanPhase.idle;
   static KingNatScanReport? _lastScanReport;
-  static Future<KingNatScanReport>? _scanFlight;
-  static int? _scanFlightRunToken;
   static String _lastPlanKey = '';
   static bool _loaded = false;
   static bool _persistDirty = false;
+  static Object? _persistFailure;
+  static StackTrace? _persistFailureStack;
   static Future<void>? _loadFlight;
   static Future<void>? _persistFlight;
 
@@ -174,9 +204,9 @@ class KingNationalScannerEngine {
     final security = s.reality ? 'reality' : (s.cdn ? 'cdn-tls' : 'direct');
     final hostHash =
         sha256.convert(utf8.encode(s.host.toLowerCase())).toString().substring(0, 16);
-    return <String>[
-      network, protocol, transport, security, s.port.toString(), hostHash
-    ].join('|');
+    return _opaqueProfileKey(<String>[
+      network, protocol, transport, security, s.port.toString(), hostHash,
+    ].join('|'));
   }
 
   /// Privacy-preserving strategy profile. Raw host, UUID, credentials, and
@@ -188,18 +218,18 @@ class KingNationalScannerEngine {
         : 'unknown';
     final network = nationalMode ? 'national' : 'global';
     final operator = natOpKey.trim().replaceAll(
-      RegExp(r'[^a-zA-Z0-9_|:-]'), '',
+      RegExp(r'[^a-zA-Z0-9_:-]'), '',
     );
     final operatorKey = operator.isEmpty || operator == 'x'
         ? 'unknown'
-        : operator;
+        : (operator.length > 64 ? operator.substring(0, 64) : operator);
     final transport = s.net.toLowerCase();
     final security = s.reality ? 'reality' : (s.cdn ? 'cdn-tls' : 'direct');
     final hostHash =
         sha256.convert(utf8.encode(s.host.toLowerCase())).toString().substring(0, 16);
-    return <String>[
-      network, operatorKey, protocol, transport, security, s.port.toString(), hostHash
-    ].join('|');
+    return _opaqueProfileKey(<String>[
+      network, operatorKey, protocol, transport, security, s.port.toString(), hostHash,
+    ].join('|'));
   }
 
   static Future<void> load() async {
@@ -234,6 +264,8 @@ class KingNationalScannerEngine {
     _lastPlanKey = '';
     _loaded = false;
     _persistDirty = false;
+    _persistFailure = null;
+    _persistFailureStack = null;
     _loadFlight = null;
     _persistFlight = null;
     // Unit tests may run without a platform path-provider binding. Resetting
@@ -248,117 +280,181 @@ class KingNationalScannerEngine {
   static Future<void> _loadFromPreferences() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      var hasDiskStore = false;
-      String? raw;
+      String? diskRaw;
+      String? preferenceRaw = prefs.getString(_prefsKey);
       try {
         final storeFile = await _strategyStoreFile();
-        hasDiskStore = await storeFile.exists();
-        if (hasDiskStore) raw = await storeFile.readAsString();
+        if (await storeFile.exists() &&
+            await storeFile.length() <= _maxStrategyStoreBytes) {
+          diskRaw = await storeFile.readAsString();
+        }
       } catch (_) {
-        // Platform storage may be unavailable in pure unit tests or during
-        // transient Android storage failures. Fall back to preferences.
+        // Platform storage may be unavailable in tests or during transient
+        // Android storage failures; the bounded preference snapshot is fallback.
       }
-      raw ??= prefs.getString(_prefsKey);
-      if (raw == null || raw.isEmpty) return;
-      final decoded = jsonDecode(raw);
-      if (decoded is! Map || (decoded['version'] != 1 && decoded['version'] != 2 && decoded['version'] != 3 && decoded['version'] != 4)) return;
-      final profiles = decoded['profiles'];
-      if (profiles is! Map) return;
+
+      Map? decoded;
+      var loadedFromDisk = false;
+      for (final candidate in <({String? raw, bool disk})>[
+        (raw: diskRaw, disk: true),
+        (raw: preferenceRaw, disk: false),
+      ]) {
+        final raw = candidate.raw;
+        if (raw == null || raw.isEmpty || raw.length > _maxStrategyStoreBytes) {
+          continue;
+        }
+        try {
+          final value = jsonDecode(raw);
+          if (value is Map &&
+              <int>[1, 2, 3, 4].contains(value['version']) &&
+              value['profiles'] is Map) {
+            decoded = value;
+            loadedFromDisk = candidate.disk;
+            break;
+          }
+        } catch (e, st) {
+          logError(e, st);
+        }
+      }
+      if (decoded == null) return;
+      final profiles = decoded['profiles'] as Map;
+      if (!loadedFromDisk) _persistDirty = true;
+
       final rawSni = decoded['sni'];
       if (rawSni is Map) {
-        for (final entry in rawSni.entries) {
-          final key = entry.key.toString();
-          final index = entry.value;
-          if (key.isNotEmpty && key.length <= 256 && index is num &&
-              index.toInt() >= 0 && index.toInt() < natFrontSnis.length &&
-              InternetAddress.tryParse(natFrontSnis[index.toInt()]) == null) {
-            _sniPreferences[key] = index.toInt();
+        if (rawSni.length > _maxStrategyProfiles) _persistDirty = true;
+        for (final entry in rawSni.entries.take(_maxStrategyProfiles)) {
+          final rawKey = entry.key.toString();
+          if (rawKey.isEmpty || rawKey.length > 256) continue;
+          final key = _opaqueProfileKey(rawKey);
+          if (key != rawKey) _persistDirty = true;
+          final index = _parsePersistedInt(
+            entry.value,
+            max: natFrontSnis.length - 1,
+          );
+          if (index != null &&
+              InternetAddress.tryParse(natFrontSnis[index]) == null) {
+            _sniPreferences[key] = index;
           }
         }
       }
-      final rawSniEvidence = decoded['sniEvidence'];
-      if (rawSniEvidence is num && rawSniEvidence >= 0) {
-        _sniProbeEvidence = rawSniEvidence.toInt();
-      }
+
+      _sniProbeEvidence =
+          _parsePersistedInt(decoded['sniEvidence']) ?? 0;
       final rawAlpn = decoded['alpn'];
       if (rawAlpn is Map) {
-        for (final entry in rawAlpn.entries) {
-          final key = entry.key.toString();
+        if (rawAlpn.length > _maxStrategyProfiles) _persistDirty = true;
+        for (final entry in rawAlpn.entries.take(_maxStrategyProfiles)) {
+          final rawKey = entry.key.toString();
           final value = entry.value?.toString() ?? '';
-          if (key.isNotEmpty && key.length <= 256 &&
-              (value == 'h2' || value == 'http/1.1')) {
-            _alpnPreferences[key] = value;
+          if (rawKey.isEmpty ||
+              rawKey.length > 256 ||
+              (value != 'h2' && value != 'http/1.1')) {
+            continue;
           }
+          final key = _opaqueProfileKey(rawKey);
+          if (key != rawKey) _persistDirty = true;
+          _alpnPreferences[key] = value;
         }
       }
-      final rawAlpnEvidence = decoded['alpnEvidence'];
-      if (rawAlpnEvidence is num && rawAlpnEvidence >= 0) {
-        _alpnProbeEvidence = rawAlpnEvidence.toInt();
-      }
-      final orderedProfiles = profiles.entries.where((entry) =>
-          entry.key.toString().isNotEmpty && entry.key.toString().length <= 256 &&
-          entry.value is Map).toList()
-        ..sort((a, b) {
-          DateTime newest(Object? raw) {
-            var result = DateTime.fromMillisecondsSinceEpoch(0);
-            if (raw is Map) {
-              for (final value in raw.values) {
-                if (value is Map && value['t'] is num) {
-                  final stamp = (value['t'] as num).toInt();
-                  if (stamp > result.millisecondsSinceEpoch) {
-                    result = DateTime.fromMillisecondsSinceEpoch(stamp);
-                  }
-                }
-              }
-            }
-            return result;
+      _alpnProbeEvidence =
+          _parsePersistedInt(decoded['alpnEvidence']) ?? 0;
+
+      final nowMs = DateTime.now().millisecondsSinceEpoch;
+      int newestTimestamp(Object? rawProfile) {
+        var newest = 0;
+        if (rawProfile is Map) {
+          for (final value in rawProfile.values) {
+            if (value is! Map) continue;
+            final stamp = _parsePersistedInt(
+              value['t'],
+              min: 1,
+              max: nowMs,
+            );
+            if (stamp != null && stamp > newest) newest = stamp;
           }
-          return newest(b.value).compareTo(newest(a.value));
-        });
-      for (final profileEntry in orderedProfiles) {
+        }
+        return newest;
+      }
+
+      final orderedProfiles = profiles.entries
+          .where((entry) =>
+              entry.key.toString().isNotEmpty &&
+              entry.key.toString().length <= 256 &&
+              entry.value is Map)
+          .toList()
+        ..sort((a, b) => newestTimestamp(a.value).compareTo(newestTimestamp(b.value)));
+      if (orderedProfiles.length > _maxStrategyProfiles) {
+        _persistDirty = true;
+      }
+
+      // Oldest profiles are inserted first so the insertion-ordered map can
+      // evict least-recently-used learning when a new profile is recorded.
+      final profilesToRestore = orderedProfiles.length > _maxStrategyProfiles
+          ? orderedProfiles.skip(orderedProfiles.length - _maxStrategyProfiles)
+          : orderedProfiles;
+      for (final profileEntry in profilesToRestore) {
+        final rawProfileKey = profileEntry.key.toString();
+        final profileKey = _opaqueProfileKey(rawProfileKey);
+        if (profileKey != rawProfileKey) _persistDirty = true;
         final rawVariants = profileEntry.value;
         if (rawVariants is! Map) continue;
         final variants = <int, _KingNatVariantStats>{};
-        for (final variantEntry
-            in rawVariants.entries) {
+        for (final variantEntry in rawVariants.entries.take(_natSpecs.length)) {
           final variant = int.tryParse(variantEntry.key.toString());
           final values = variantEntry.value;
           if (variant == null ||
               variant < 0 ||
               variant >= _natSpecs.length ||
-              values is! Map) continue;
-          final attempts = values['a'];
-          final successes = values['s'];
-          final failures = values['f'];
-          if (attempts is! num || successes is! num || failures is! num) continue;
-          final safeAttempts = attempts.toInt().clamp(0, 0x7fffffffffffffff).toInt();
-          final safeSuccesses = successes.toInt().clamp(0, safeAttempts).toInt();
-          final safeFailures = failures.toInt()
-              .clamp(0, safeAttempts - safeSuccesses).toInt();
+              values is! Map) {
+            continue;
+          }
+          final attempts = _parsePersistedInt(values['a']);
+          final successes = _parsePersistedInt(values['s']);
+          final failures = _parsePersistedInt(values['f']);
+          if (attempts == null || successes == null || failures == null) {
+            _persistDirty = true;
+            continue;
+          }
+          final safeSuccesses = successes.clamp(0, attempts).toInt();
+          final safeFailures =
+              failures.clamp(0, attempts - safeSuccesses).toInt();
+          if (safeSuccesses != successes || safeFailures != failures) {
+            _persistDirty = true;
+          }
           final stat = _KingNatVariantStats()
-            ..attempts = safeAttempts
+            ..attempts = attempts
             ..successes = safeSuccesses
             ..failures = safeFailures;
           final latency = values['l'];
-          if (latency is num && latency > 0) stat.latencyEwmaMs = latency.toDouble();
-          final stamp = values['t'];
-          if (stamp is num && stamp > 0) {
-            stat.lastAt = DateTime.fromMillisecondsSinceEpoch(stamp.toInt());
+          if (latency is num &&
+              latency.isFinite &&
+              latency > 0 &&
+              latency <= 600000) {
+            stat.latencyEwmaMs = latency.toDouble();
+          } else if (latency != null) {
+            _persistDirty = true;
+          }
+          final stamp = _parsePersistedInt(
+            values['t'],
+            min: 1,
+            max: nowMs,
+          );
+          if (stamp != null) {
+            stat.lastAt = DateTime.fromMillisecondsSinceEpoch(stamp);
+          } else if (values['t'] != null && values['t'] != 0) {
+            _persistDirty = true;
           }
           variants[variant] = stat;
-          if (stat.successes > 0) {
-            for (final id in _featuresFor(_natSpecs[variant])) {
-              _featureEvidence[id] = (_featureEvidence[id] ?? 0) + stat.successes;
-            }
-          }
         }
         if (variants.isNotEmpty) {
-          _history[profileEntry.key.toString()] = variants;
+          _history[profileKey] = variants;
         }
       }
       _rebuildLearningTotals();
-      if (!hasDiskStore && raw != null && raw.isNotEmpty) {
-        _persistDirty = true;
+      if (_persistDirty) {
+        // A later flush rewrites legacy plaintext keys and sanitized metrics
+        // into the opaque, bounded snapshot format.
       }
     } catch (e, st) {
       logError(e, st);
@@ -369,6 +465,8 @@ class KingNationalScannerEngine {
 
   static void _schedulePersist() {
     _persistDirty = true;
+    _persistFailure = null;
+    _persistFailureStack = null;
     if (_persistFlight != null) return;
     final future = _persistLoop();
     _persistFlight = future;
@@ -384,40 +482,67 @@ class KingNationalScannerEngine {
   }
 
   static Future<void> _persistLoop() async {
+    Map<String, Object?> buildSnapshot() {
+      final profiles = <String, Object?>{};
+      for (final profileEntry in _history.entries) {
+        final variants = <String, Object?>{};
+        for (final variantEntry in profileEntry.value.entries) {
+          final stat = variantEntry.value;
+          variants[variantEntry.key.toString()] = <String, Object?>{
+            'a': stat.attempts,
+            's': stat.successes,
+            'f': stat.failures,
+            'l': stat.latencyEwmaMs,
+            't': stat.lastAt?.millisecondsSinceEpoch ?? 0,
+          };
+        }
+        profiles[profileEntry.key] = variants;
+      }
+      return <String, Object?>{
+        'version': 4,
+        'profiles': profiles,
+        'sni': _sniPreferences,
+        'alpn': _alpnPreferences,
+        'sniEvidence': _sniProbeEvidence,
+        'alpnEvidence': _alpnProbeEvidence,
+      };
+    }
+
     while (_persistDirty) {
       _persistDirty = false;
+      _persistFailure = null;
+      _persistFailureStack = null;
       try {
-        final profiles = <String, Object?>{};
-        for (final profileEntry in _history.entries) {
-          final variants = <String, Object?>{};
-          for (final variantEntry in profileEntry.value.entries) {
-            final stat = variantEntry.value;
-            variants[variantEntry.key.toString()] = <String, Object?>{
-              'a': stat.attempts,
-              's': stat.successes,
-              'f': stat.failures,
-              'l': stat.latencyEwmaMs,
-              't': stat.lastAt?.millisecondsSinceEpoch ?? 0,
-            };
+        var snapshot = buildSnapshot();
+        var encoded = jsonEncode(snapshot);
+        // Keep the durable learning snapshot bounded. The insertion-ordered
+        // profile map is LRU: evict oldest profiles first, never current ones.
+        var evictedProfiles = false;
+        while (encoded.length > _maxStrategyStoreBytes &&
+            _history.isNotEmpty) {
+          final removeCount = max(1, _history.length ~/ 20).toInt();
+          for (var i = 0; i < removeCount && _history.isNotEmpty; i++) {
+            final oldest = _history.keys.first;
+            _history.remove(oldest);
+            evictedProfiles = true;
+            _sniPreferences.remove(oldest);
+            _alpnPreferences.remove(oldest);
           }
-          profiles[profileEntry.key] = variants;
+          snapshot = buildSnapshot();
+          encoded = jsonEncode(snapshot);
+        }
+        if (evictedProfiles) _rebuildLearningTotals();
+        if (encoded.length > _maxStrategyStoreBytes) {
+          throw StateError('National scanner strategy snapshot exceeds storage budget.');
         }
         final file = await _strategyStoreFile();
-        final temporary = File('${file.path}.tmp');
-        await temporary.writeAsString(
-          jsonEncode(<String, Object?>{
-            'version': 4,
-            'profiles': profiles,
-            'sni': _sniPreferences,
-            'alpn': _alpnPreferences,
-            'sniEvidence': _sniProbeEvidence,
-            'alpnEvidence': _alpnProbeEvidence,
-          }),
-          flush: true,
-        );
+        final temporary = File(file.path + '.tmp');
+        await temporary.writeAsString(encoded, flush: true);
         // Same-directory rename replaces the previous snapshot atomically on Android.
         await temporary.rename(file.path);
       } catch (e, st) {
+        _persistFailure = e;
+        _persistFailureStack = st;
         logError(e, st);
       }
     }
@@ -472,7 +597,9 @@ class KingNationalScannerEngine {
     final activeProfileKey = profileKey(server);
     final legacyProfileKey = _legacyProfileKey(server);
     final profile = _history[activeProfileKey];
+    if (profile != null) _touchProfile(activeProfileKey);
     final legacyProfile = _history[legacyProfileKey];
+    if (legacyProfile != null) _touchProfile(legacyProfileKey);
     if (((profile?.isNotEmpty ?? false) ||
             (legacyProfile?.isNotEmpty ?? false)) &&
         result.length > 3) {
@@ -528,6 +655,38 @@ class KingNationalScannerEngine {
   /// Returns true only when its measured tunnel latency beats the best previously
   /// successful alternative for the same profile by at least five percent.
   /// A first success is useful connectivity evidence, not proof of repair.
+  static void _touchProfile(String key) {
+    final existing = _history.remove(key);
+    if (existing != null) _history[key] = existing;
+  }
+
+  static void _ensureProfileCapacity(String key) {
+    if (_history.containsKey(key)) {
+      _touchProfile(key);
+      return;
+    }
+    if (_history.length >= _maxStrategyProfiles && _history.isNotEmpty) {
+      final oldest = _history.keys.first;
+      _history.remove(oldest);
+      _sniPreferences.remove(oldest);
+      _alpnPreferences.remove(oldest);
+    }
+  }
+
+  static void _putBoundedPreference<T>(
+    Map<String, T> target,
+    String key,
+    T value,
+  ) {
+    if (!target.containsKey(key) &&
+        target.length >= _maxStrategyProfiles &&
+        target.isNotEmpty) {
+      target.remove(target.keys.first);
+    }
+    target.remove(key);
+    target[key] = value;
+  }
+
   static bool recordVariantOutcome(
     int variant,
     bool success, {
@@ -535,11 +694,14 @@ class KingNationalScannerEngine {
     int? latencyMs,
     int? runToken,
   }) {
-    if (!KingNatSubsystemEngine._acceptRunToken(runToken)) return false;
+    if (!KingNetMelliCapabilityRuntime._acceptRunToken(runToken)) return false;
     if (variant < 0 || variant >= _natSpecs.length) return false;
-    final key = (profile == null || profile.isEmpty) ? 'default' : profile;
-    final profiles =
-        _history.putIfAbsent(key, () => <int, _KingNatVariantStats>{});
+    if (profile != null && profile.length > 1024) return false;
+    final rawProfile = (profile == null || profile.isEmpty) ? 'default' : profile;
+    final key = _opaqueProfileKey(rawProfile);
+    _ensureProfileCapacity(key);
+    final profiles = _history.remove(key) ?? <int, _KingNatVariantStats>{};
+    _history[key] = profiles;
     final baselineLatencies = profiles.entries
         .where((entry) =>
             entry.key != variant &&
@@ -557,20 +719,20 @@ class KingNationalScannerEngine {
         baselineLatency != null &&
         latencyMs <= baselineLatency * 0.95;
     final stats = profiles.putIfAbsent(variant, _KingNatVariantStats.new);
-    stats.attempts++;
-    KingNatSubsystemEngine.recordCompatibilityEvaluation(
+    if (stats.attempts < _maxStrategyCount) stats.attempts++;
+    KingNetMelliCapabilityRuntime.recordCompatibilityEvaluation(
       evaluated: 1,
       accepted: success ? 1 : 0,
       allResolved: false,
       runToken: runToken,
     );
     if (success) {
-      stats.successes++;
+      if (stats.successes < _maxStrategyCount) stats.successes++;
       for (final id in _featuresFor(_natSpecs[variant])) {
         _featureEvidence[id] = (_featureEvidence[id] ?? 0) + 1;
         if (id == 'tls_hello_fragmentation') {
           // The exact transformation is credited only after real TUN traffic.
-          KingNatSubsystemEngine.recordTransformationExecution(
+          KingNetMelliCapabilityRuntime.recordTransformationExecution(
             adapterId: 'xray_freedom_tls_fragment',
             applied: true,
             tunnelTrafficPassed: true,
@@ -580,9 +742,9 @@ class KingNationalScannerEngine {
         }
       }
     } else {
-      stats.failures++;
+      if (stats.failures < _maxStrategyCount) stats.failures++;
     }
-    if (latencyMs != null && latencyMs > 0) {
+    if (latencyMs != null && latencyMs > 0 && latencyMs <= 600000) {
       final oldLatency = stats.latencyEwmaMs;
       stats.latencyEwmaMs = oldLatency == null
           ? latencyMs.toDouble()
@@ -913,20 +1075,22 @@ class KingNationalScannerEngine {
 
   static KingNatScanPhase get scanPhase => _scanPhase;
   static KingNatScanReport? get lastScanReport => _lastScanReport;
-  static bool get isScanning => _scanFlight != null;
+  static bool get isScanning => KingUniversalEngine.hasCapabilityFlight(KingUniversalEngine.netMelliScanScope);
 
   static void recordSniProbe(String profile, int index) {
-    if (profile.isEmpty || index < 0 || index >= natFrontSnis.length ||
+    if (profile.isEmpty || profile.length > 1024 || index < 0 || index >= natFrontSnis.length ||
         InternetAddress.tryParse(natFrontSnis[index]) != null) return;
-    _sniPreferences[profile] = index;
-    _sniProbeEvidence++;
+    final key = _opaqueProfileKey(profile);
+    _putBoundedPreference(_sniPreferences, key, index);
+    if (_sniProbeEvidence < _maxStrategyCount) _sniProbeEvidence++;
     _schedulePersist();
   }
 
   static void recordAlpnProbe(String profile, String alpn) {
-    if (profile.isEmpty || (alpn != 'h2' && alpn != 'http/1.1')) return;
-    _alpnPreferences[profile] = alpn;
-    _alpnProbeEvidence++;
+    if (profile.isEmpty || profile.length > 1024 || (alpn != 'h2' && alpn != 'http/1.1')) return;
+    final key = _opaqueProfileKey(profile);
+    _putBoundedPreference(_alpnPreferences, key, alpn);
+    if (_alpnProbeEvidence < _maxStrategyCount) _alpnProbeEvidence++;
     _schedulePersist();
   }
 
@@ -937,6 +1101,13 @@ class KingNationalScannerEngine {
       if (_persistFlight == null) _schedulePersist();
       final pending = _persistFlight;
       if (pending != null) await pending;
+    }
+    final failure = _persistFailure;
+    if (failure != null) {
+      Error.throwWithStackTrace(
+        StateError('National scanner learning could not be persisted: $failure'),
+        _persistFailureStack ?? StackTrace.current,
+      );
     }
   }
 
@@ -955,10 +1126,9 @@ class KingNationalScannerEngine {
       return address != null &&
           (address.type == InternetAddressType.IPv4 ||
               address.type == InternetAddressType.IPv6);
-    }).map((value) => value.trim()).toList(growable: false);
-    // Keep domestic and global DNS evidence independent. These are real,
-    // independently administered destinations; a resolver response is still
-    // corroboration only and never proves that a VPN tunnel carries traffic.
+    }).map((value) => value.trim()).toList()
+      ..sort();
+
     const domesticDomains = <String>[
       'www.irancell.ir',
       'www.mci.ir',
@@ -974,18 +1144,11 @@ class KingNationalScannerEngine {
       'www.github.com',
     ];
     const queryTypes = <int>[1, 28];
+    const jobsPerGroup = 10;
+    const jobsPerResolver = 20;
+    final expected = resolvers.length * jobsPerResolver;
     final inventoryFingerprint = _udpDnsInventoryFingerprint(resolvers);
-    final jobs = <({String resolver, String domain, int type, String targetGroup})>[
-      for (final resolver in resolvers)
-        for (final domain in domesticDomains)
-          for (final type in queryTypes)
-            (resolver: resolver, domain: domain, type: type, targetGroup: 'domestic'),
-      for (final resolver in resolvers)
-        for (final domain in globalDomains)
-          for (final type in queryTypes)
-            (resolver: resolver, domain: domain, type: type, targetGroup: 'global'),
-    ];
-    var next = startIndex.clamp(0, jobs.length).toInt();
+    var next = startIndex.clamp(0, expected).toInt();
     var contiguous = next;
     final finished = <int>{};
     var probes = 0;
@@ -993,24 +1156,36 @@ class KingNationalScannerEngine {
     var domesticProbes = 0, domesticResponses = 0;
     var globalProbes = 0, globalResponses = 0;
     final workerCount = min(
-      jobs.length,
+      expected,
       max(1, concurrency ?? natAdaptiveWorkers()),
     ).toInt();
+
     Future<void> worker() async {
       while (!cancelled()) {
-        if (next >= jobs.length) return;
+        if (next >= expected) return;
         final jobIndex = next++;
-        final job = jobs[jobIndex];
+        final resolverIndex = jobIndex ~/ jobsPerResolver;
+        final withinResolver = jobIndex % jobsPerResolver;
+        final isDomestic = withinResolver < jobsPerGroup;
+        final groupIndex =
+            isDomestic ? withinResolver : withinResolver - jobsPerGroup;
+        final domainIndex = groupIndex ~/ queryTypes.length;
+        final queryType = queryTypes[groupIndex % queryTypes.length];
+        final domain = isDomestic
+            ? domesticDomains[domainIndex]
+            : globalDomains[domainIndex];
+        final resolver = resolvers[resolverIndex];
+
         probes++;
-        if (job.targetGroup == 'domestic') {
+        if (isDomestic) {
           domesticProbes++;
         } else {
           globalProbes++;
         }
         final result = await NatDnsWireProbe.probe(
-          job.resolver,
-          job.domain,
-          queryType: job.type,
+          resolver,
+          domain,
+          queryType: queryType,
           timeout: const Duration(milliseconds: 1800),
           cancelled: cancelled,
         );
@@ -1022,7 +1197,7 @@ class KingNationalScannerEngine {
         }
         if (result.ok) {
           responses++;
-          if (job.targetGroup == 'domestic') {
+          if (isDomestic) {
             domesticResponses++;
           } else {
             globalResponses++;
@@ -1030,14 +1205,17 @@ class KingNationalScannerEngine {
         }
       }
     }
-    await Future.wait(List<Future<void>>.generate(workerCount, (_) => worker()));
+
+    await Future.wait(
+      List<Future<void>>.generate(workerCount, (_) => worker()),
+    );
     return (
       probes: probes,
       responses: responses,
-      expected: jobs.length,
+      expected: expected,
       nextIndex: contiguous,
       fingerprint: inventoryFingerprint,
-      complete: contiguous >= jobs.length,
+      complete: contiguous >= expected,
       resolvers: resolvers.length,
       domesticProbes: domesticProbes,
       domesticResponses: domesticResponses,
@@ -1054,7 +1232,7 @@ class KingNationalScannerEngine {
               address.type == InternetAddressType.IPv6);
     }).toSet().toList()..sort();
     return sha256.convert(utf8.encode(
-      '${normalizedResolvers.join('|')}|www.irancell.ir,www.mci.ir,www.digikala.com,www.snapp.ir,www.aparat.com|www.microsoft.com,www.wikipedia.org,www.google.com,www.cloudflare.com,www.github.com|1,28',
+      'kns-dns-inventory-v2|${normalizedResolvers.join('|')}|www.irancell.ir,www.mci.ir,www.digikala.com,www.snapp.ir,www.aparat.com|www.microsoft.com,www.wikipedia.org,www.google.com,www.cloudflare.com,www.github.com|1,28',
     )).toString();
   }
 
@@ -1154,72 +1332,43 @@ class KingNationalScannerEngine {
     required Future<void> Function(List<String>) addDiscovered,
     Duration sliceBudget = const Duration(seconds: 60),
     bool scheduleContinuation = true,
-  }) async {
-    final active = _scanFlight;
-    if (active != null) {
-      // Coalesce callers only while the active flight still owns the current
-      // generation. If a newer run superseded it, let that cancelled flight
-      // unwind before admitting the replacement scan.
-      if (_scanFlightRunToken == KingNatSubsystemEngine.runToken) {
-        return active;
-      }
-      try {
-        await active;
-      } catch (_) {
-        // The replacement scan gets its own fresh result and diagnostics.
-      }
-      // _scanFlight points at the inner preflight future. Its awaiters can
-      // resume before this wrapper's finally block, so retire the stale slot
-      // here when it is still the exact future we awaited.
-      if (identical(_scanFlight, active)) {
-        _scanFlight = null;
-        _scanFlightRunToken = null;
-      }
-      final replacement = _scanFlight;
-      if (replacement != null) return replacement;
-    }
-    final future = _runPreflight(
-      knownServers: knownServers, onStatus: onStatus,
-      cancelled: cancelled, addDiscovered: addDiscovered,
-      sliceBudget: sliceBudget,
-    );
-    // _runPreflight enters synchronously until its first await, so beginRun
-    // has already advanced the generation when this token is captured.
-    final flightRunToken = KingNatSubsystemEngine.runToken;
-    bool ownsGeneration() => flightRunToken == KingNatSubsystemEngine.runToken;
-    _scanFlight = future;
-    _scanFlightRunToken = flightRunToken;
-    try {
-      final report = await future;
-      if (ownsGeneration()) _lastScanReport = report;
-      var cancellationRequested = false;
-      try {
-        cancellationRequested = cancelled();
-      } catch (_) {
-        cancellationRequested = true;
-      }
-      if (!ownsGeneration()) cancellationRequested = true;
-      if (scheduleContinuation && !cancellationRequested &&
-          (report.sliceYielded ||
-           report.warnings.contains('ip_inventory_cursor_preserved_for_next_slice'))) {
-        try {
-          await KingAiBackgroundSupervisor.scheduleNationalScannerContinuation(
-            cancelled: () => !ownsGeneration() || cancelled(),
-          );
-        } catch (e, st) {
-          logError(e, st);
+  }) {
+    return KingUniversalEngine.runCapabilityFlight<KingNatScanReport>(
+      key: KingUniversalEngine.netMelliScanScope,
+      scope: KingUniversalEngine.netMelliScanScope,
+      run: (generation) async {
+        final report = await _runPreflight(
+          knownServers: knownServers,
+          onStatus: onStatus,
+          cancelled: cancelled,
+          addDiscovered: addDiscovered,
+          sliceBudget: sliceBudget,
+          runToken: generation,
+        );
+        bool ownsGeneration() => KingUniversalEngine.isCapabilityRunCurrent(
+          KingUniversalEngine.netMelliScanScope, generation,
+        );
+        if (ownsGeneration()) _lastScanReport = report;
+        var cancellationRequested = false;
+        try { cancellationRequested = cancelled(); } catch (_) { cancellationRequested = true; }
+        if (!ownsGeneration()) cancellationRequested = true;
+        if (scheduleContinuation && !cancellationRequested &&
+            (report.sliceYielded ||
+             report.warnings.contains('ip_inventory_cursor_preserved_for_next_slice'))) {
+          try {
+            await KingAiBackgroundSupervisor.scheduleNationalScannerContinuation(
+              cancelled: () => !ownsGeneration() || cancelled(),
+            );
+          } catch (e, st) {
+            logError(e, st);
+          }
         }
-      }
-      return report;
-    } finally {
-      if (identical(_scanFlight, future)) {
-        _scanFlight = null;
-        _scanFlightRunToken = null;
-      }
-      if (ownsGeneration() && _scanPhase != KingNatScanPhase.cancelled) {
-        _scanPhase = KingNatScanPhase.complete;
-      }
-    }
+        if (ownsGeneration() && _scanPhase != KingNatScanPhase.cancelled) {
+          _scanPhase = KingNatScanPhase.complete;
+        }
+        return report;
+      },
+    );
   }
 
   static Future<KingNatScanReport> _runPreflight({
@@ -1228,17 +1377,18 @@ class KingNationalScannerEngine {
     required bool Function() cancelled,
     required Future<void> Function(List<String>) addDiscovered,
     required Duration sliceBudget,
+    required int runToken,
   }) async {
     final clock = Stopwatch()..start();
     final modeSnapshot = nationalMode;
-    int? scanRunToken;
+    int? scanRunToken = runToken;
     // Each call is a resumable slice; the total inventory has no pass ceiling.
     bool expired() => clock.elapsed >= sliceBudget;
     bool stopped() => cancelled() || nationalMode != modeSnapshot ||
-        (scanRunToken != null && scanRunToken != KingNatSubsystemEngine.runToken);
+        (scanRunToken != null && scanRunToken != KingNetMelliCapabilityRuntime.runToken);
     void setPhaseIfCurrent(KingNatScanPhase phase) {
       if (scanRunToken == null ||
-          scanRunToken == KingNatSubsystemEngine.runToken) {
+          scanRunToken == KingNetMelliCapabilityRuntime.runToken) {
         _scanPhase = phase;
       }
     }
@@ -1298,7 +1448,7 @@ class KingNationalScannerEngine {
       }
     }
     Future<void> beginPhase(String phase) async {
-      KingNatSubsystemEngine.phaseStarted(phase, runToken: scanRunToken);
+      KingNetMelliCapabilityRuntime.phaseStarted(phase, runToken: scanRunToken);
       await persistPhase(
         phase,
         completed: false,
@@ -1307,7 +1457,7 @@ class KingNationalScannerEngine {
     }
     Future<void> completePhase(String phase) async {
       await persistPhase(phase, completed: true);
-      KingNatSubsystemEngine.phaseCompleted(
+      KingNetMelliCapabilityRuntime.phaseCompleted(
         phase,
         evidence: switch (phase) {
           'dns' => dnsCount,
@@ -1319,7 +1469,7 @@ class KingNationalScannerEngine {
         },
         runToken: scanRunToken,
       );
-      KingNatSubsystemEngine.recordAdapterInvocation(
+      KingNetMelliCapabilityRuntime.recordAdapterInvocation(
         adapterId: 'net_melli_scan_phase_$phase',
         succeeded: true,
         allRequiredAdaptersConnected: false,
@@ -1333,11 +1483,11 @@ class KingNationalScannerEngine {
     }
 
     try {
-      KingNatSubsystemEngine.beginRun(
+      KingNetMelliCapabilityRuntime.beginRun(
         nationalMode: modeSnapshot,
         sliceBudgetMs: sliceBudget.inMilliseconds,
+        runToken: runToken,
       );
-      scanRunToken = KingNatSubsystemEngine.runToken;
       await load();
       await NationalNetworkIntelligence.load();
       try {
@@ -1353,7 +1503,7 @@ class KingNationalScannerEngine {
         // enter engine diagnostics or persistent strategy state.
         final networkIdentity = await NatNetworkDiagnosis._identityHash()
             .timeout(const Duration(seconds: 2), onTimeout: () => '');
-        KingNatSubsystemEngine.recordNetworkIdentity(
+        KingNetMelliCapabilityRuntime.recordNetworkIdentity(
           fingerprintHash: networkIdentity,
           operatorIdentity: natOpKey,
           runToken: scanRunToken,
@@ -1361,7 +1511,7 @@ class KingNationalScannerEngine {
         if (networkIdentity.isEmpty) {
           warnings.add('network_identity_unavailable');
         }
-        KingNatSubsystemEngine.recordNetworkEvidence(
+        KingNetMelliCapabilityRuntime.recordNetworkEvidence(
           domesticTls: networkEvidence.domesticSuccesses,
           globalTls: networkEvidence.globalSuccesses,
           domesticIpv6: ipv6Evidence.domesticIpv6Successes,
@@ -1422,7 +1572,7 @@ class KingNationalScannerEngine {
           final nextRank = previousRank < 0 ? 0 : previousRank + (wasCompleted ? 1 : 0);
           resumePhase = nextRank >= 0 && nextRank < phaseOrder.length
               ? phaseOrder[nextRank] : '';
-          KingNatSubsystemEngine.restoreCompletedPhases(
+          KingNetMelliCapabilityRuntime.restoreCompletedPhases(
             phaseOrder.take(nextRank.clamp(0, phaseOrder.length).toInt()),
             runToken: scanRunToken,
           );
@@ -1635,7 +1785,7 @@ class KingNationalScannerEngine {
           // A failed refresh preserves the last known-good disk inventory.
           if (!stopped() && !shouldYield()) {
             await natRefreshIranRangeInventory();
-            KingNatSubsystemEngine.recordDiscoveryInventory(
+            KingNetMelliCapabilityRuntime.recordDiscoveryInventory(
               ipv4Resources: natRanges.length,
               ipv6Resources: natIranIpv6Prefixes.length,
               runToken: scanRunToken,
@@ -1650,7 +1800,7 @@ class KingNationalScannerEngine {
           if (!phaseDeferred) await natRangeStartNextPass();
           final workers = max(1, natAdaptiveWorkers()).toInt();
           final portCount = max(1, natAutoPorts(seeds).length).toInt();
-          KingNatSubsystemEngine.recordResourceBudget(
+          KingNetMelliCapabilityRuntime.recordResourceBudget(
             workers: workers,
             sliceBudgetMs: sliceBudget.inMilliseconds,
             batchPorts: portCount,
@@ -1856,7 +2006,7 @@ class KingNationalScannerEngine {
               targets.isNotEmpty &&
               candidates.isNotEmpty &&
               cdnCandidateAttempts > 0;
-          KingNatSubsystemEngine.recordCdnValidation(
+          KingNetMelliCapabilityRuntime.recordCdnValidation(
             candidates: cdnCandidateAttempts,
             successfulHandshakes: sniHits,
             tunnelPasses: 0,
@@ -1918,7 +2068,7 @@ class KingNationalScannerEngine {
           if (serverIndex < resumeServer || unsupportedReason != null) continue;
           // Count the planned variant set once. Duplicate accounting here
           // inflated config/capability evidence without creating extra work.
-          KingNatSubsystemEngine.recordConfigPlan(variants.length, runToken: scanRunToken);
+          KingNetMelliCapabilityRuntime.recordConfigPlan(variants.length, runToken: scanRunToken);
           final resumeVariant = serverIndex == resumeServer && resumeVariantCode != null
               ? variants.indexOf(resumeVariantCode) : -1;
           for (var variantIndex = 0; variantIndex < variants.length; variantIndex++) {
@@ -1960,7 +2110,7 @@ class KingNationalScannerEngine {
           }
         }
         if (!stopped() && !shouldYield()) {
-          KingNatSubsystemEngine.recordCompatibilityEvaluation(
+          KingNetMelliCapabilityRuntime.recordCompatibilityEvaluation(
             evaluated: compatibilityEvaluated,
             accepted: compatibilityAccepted,
             allResolved: compatibilityAllResolved &&
@@ -1982,7 +2132,7 @@ class KingNationalScannerEngine {
       }
 
       if (udpProbes > 0) {
-        KingNatSubsystemEngine.recordUdpDiscovery(
+        KingNetMelliCapabilityRuntime.recordUdpDiscovery(
           probes: udpProbes,
           responses: udpResponses,
           rangeComplete: udpProbes == udpExpected,
@@ -1998,7 +2148,7 @@ class KingNationalScannerEngine {
         await beginPhase('complete');
         await completePhase('complete');
       }
-      KingNatSubsystemEngine.finishRun(
+      KingNetMelliCapabilityRuntime.finishRun(
         cancelled: didCancel,
         yielded: didYield,
         deferred: phaseDeferred,
@@ -2036,7 +2186,7 @@ class KingNationalScannerEngine {
       logError(e, st);
       warnings.add('scanner_exception');
       if (!stopped()) {
-        KingNatSubsystemEngine.recordFailure('scanner_exception', runToken: scanRunToken);
+        KingNetMelliCapabilityRuntime.recordFailure('scanner_exception', runToken: scanRunToken);
       }
       setPhaseIfCurrent(KingNatScanPhase.complete);
       return KingNatScanReport(
@@ -2086,8 +2236,8 @@ class KingNationalScannerEngine {
       }
     }
     return <String, Object?>{
-      'engine': 'KING National Scanner Engine',
-      'vpnEngineCatalog': KingVpnEngineCatalog.snapshot(),
+      'capability': 'KING National Scanner',
+      'universalEngine': KingUniversalEngine.snapshot(),
       'version': 2,
       'networkClass': natNetworkClassLabel(NatNetworkDiagnosis.current),
       'routeEvidence': <String, Object?>{
@@ -2097,6 +2247,9 @@ class KingNationalScannerEngine {
       'nationalMode': nationalMode,
       'variantCatalogSize': _natSpecs.length,
       'profileCount': _history.length,
+      'profileKeysOpaque': _history.keys.every(_sha256ProfilePattern.hasMatch),
+      'sniProfileKeysOpaque': _sniPreferences.keys.every(_sha256ProfilePattern.hasMatch),
+      'alpnProfileKeysOpaque': _alpnPreferences.keys.every(_sha256ProfilePattern.hasMatch),
       'recordCount': _recordCount,
       'scanPhase': _scanPhase.name,
       'lastScan': _lastScanReport?.toMap(),
@@ -2108,32 +2261,32 @@ class KingNationalScannerEngine {
       'realTrafficSuccesses': successes,
       'realTrafficFailures': failures,
       'capabilityStatusCounts': counts,
-      'subsystemEngines': KingNatSubsystemEngine.diagnostics(),
+      'capabilityRuntime': KingNetMelliCapabilityRuntime.diagnostics(),
       'registry': registry.map((e) => e.toMap()).toList(growable: false),
     };
   }
 }
 
-/// Runtime coordinator for the 13 internal KING Net Melli engines.
-/// These are subsystem engines, not external VPN protocol cores. Existing
+/// Runtime state aggregator for KING Net Melli capabilities.
+/// These are capability records, not independent engines or protocol cores. Existing
 /// DNS/IP/SNI scanners, route probes, config compiler and connection traffic
-/// checks remain the actual workers; this coordinator gives them one lifecycle,
-/// dependency map and diagnostics surface.
-enum KingNatSubsystemState { idle, running, completed, partial, failed, deferred }
+/// checks remain the actual workers; their generations are owned by KingUniversalEngine,
+/// while this runtime aggregates capability evidence and diagnostics.
+enum KingCapabilityRuntimeState { idle, running, completed, partial, failed, deferred }
 
-class _KingNatSubsystemRuntime {
-  _KingNatSubsystemRuntime(this.id, this.name, this.role);
+class _KingCapabilityRuntime {
+  _KingCapabilityRuntime(this.id, this.name, this.role);
   final String id;
   final String name;
   final String role;
-  KingNatSubsystemState state = KingNatSubsystemState.idle;
+  KingCapabilityRuntimeState state = KingCapabilityRuntimeState.idle;
   int runs = 0;
   int evidence = 0;
   String detail = 'not_started';
   DateTime? lastAt;
 
   void start([String value = 'running']) {
-    state = KingNatSubsystemState.running;
+    state = KingCapabilityRuntimeState.running;
     detail = value;
     runs++;
     lastAt = DateTime.now();
@@ -2141,7 +2294,7 @@ class _KingNatSubsystemRuntime {
 
   void record(int count, String value, {bool complete = true}) {
     evidence += count < 0 ? 0 : count;
-    state = complete ? KingNatSubsystemState.completed : KingNatSubsystemState.partial;
+    state = complete ? KingCapabilityRuntimeState.completed : KingCapabilityRuntimeState.partial;
     detail = value;
     lastAt = DateTime.now();
   }
@@ -2153,29 +2306,28 @@ class _KingNatSubsystemRuntime {
   };
 }
 
-class KingNatSubsystemEngine {
-  KingNatSubsystemEngine._();
+class KingNetMelliCapabilityRuntime {
+  KingNetMelliCapabilityRuntime._();
 
-  static final List<_KingNatSubsystemRuntime> _engines = <_KingNatSubsystemRuntime>[
-    _KingNatSubsystemRuntime('connection_orchestrator', 'Connection Orchestrator', 'pipeline_and_recovery'),
-    _KingNatSubsystemRuntime('network_intelligence', 'Network Intelligence', 'domestic_global_and_ipv6_evidence'),
-    _KingNatSubsystemRuntime('discovery', 'Discovery', 'iran_ip_dns_domain_and_endpoint_inventory'),
-    _KingNatSubsystemRuntime('scanner', 'Scanner', 'dns_ip_sni_alpn_and_port_scans'),
-    _KingNatSubsystemRuntime('compatibility', 'Compatibility', 'operator_and_transport_compatibility'),
-    _KingNatSubsystemRuntime('real_traffic_validator', 'Real Traffic Validator', 'connected_tun_end_to_end_evidence'),
-    _KingNatSubsystemRuntime('config_intelligence', 'Config Intelligence', 'config_compile_and_variant_planning'),
-    _KingNatSubsystemRuntime('network_identity', 'Network Identity', 'network_type_and_operator_asn'),
-    _KingNatSubsystemRuntime('dpi_traffic_transformation', 'DPI & Traffic Transformation', 'supported_transformations_and_evidence'),
-    _KingNatSubsystemRuntime('capability_orchestrator', 'Capability Orchestrator', 'capability_registry_and_dependency_selection'),
-    _KingNatSubsystemRuntime('multi_engine_connector', 'Multi-Engine Connector', 'internal_scanner_and_probe_adapters'),
-    _KingNatSubsystemRuntime('ai_repair_optimization', 'AI Repair & Optimization', 'evidence_ranked_strategy_learning'),
-    _KingNatSubsystemRuntime('resource_health_manager', 'Resource & Health Manager', 'adaptive_workers_slices_and_cancellation'),
+  static final List<_KingCapabilityRuntime> _capabilities = <_KingCapabilityRuntime>[
+    _KingCapabilityRuntime('connection_orchestrator', 'Connection Orchestrator', 'pipeline_and_recovery'),
+    _KingCapabilityRuntime('network_intelligence', 'Network Intelligence', 'domestic_global_and_ipv6_evidence'),
+    _KingCapabilityRuntime('discovery', 'Discovery', 'iran_ip_dns_domain_and_endpoint_inventory'),
+    _KingCapabilityRuntime('scanner', 'Scanner', 'dns_ip_sni_alpn_and_port_scans'),
+    _KingCapabilityRuntime('compatibility', 'Compatibility', 'operator_and_transport_compatibility'),
+    _KingCapabilityRuntime('real_traffic_validator', 'Real Traffic Validator', 'connected_tun_end_to_end_evidence'),
+    _KingCapabilityRuntime('config_intelligence', 'Config Intelligence', 'config_compile_and_variant_planning'),
+    _KingCapabilityRuntime('network_identity', 'Network Identity', 'network_type_and_operator_asn'),
+    _KingCapabilityRuntime('dpi_traffic_transformation', 'DPI & Traffic Transformation', 'supported_transformations_and_evidence'),
+    _KingCapabilityRuntime('capability_orchestrator', 'Capability Orchestrator', 'capability_registry_and_dependency_selection'),
+    _KingCapabilityRuntime('multi_capability_connector', 'Multi-Capability Connector', 'internal_scanner_and_probe_adapters'),
+    _KingCapabilityRuntime('ai_repair_optimization', 'AI Repair & Optimization', 'evidence_ranked_strategy_learning'),
+    _KingCapabilityRuntime('resource_health_manager', 'Resource & Health Manager', 'adaptive_workers_slices_and_cancellation'),
   ];
 
-  static int _run = 0;
   static int _staleEvidenceRejected = 0;
-  /// Monotonic generation used to reject tunnel evidence returned by stale async work.
-  static int get runToken => _run;
+  /// Generation is allocated and validated by the universal engine.
+  static int get runToken => KingUniversalEngine.capabilityRunToken(KingUniversalEngine.netMelliScanScope);
   static bool _nationalMode = false;
   static int _sliceBudgetMs = 0;
   static int _workers = 0;
@@ -2200,19 +2352,26 @@ class KingNatSubsystemEngine {
   static bool _lastScanPipelineComplete = false;
   static final Set<String> _completedPhases = <String>{};
 
-  static _KingNatSubsystemRuntime _get(String id) =>
-      _engines.firstWhere((engine) => engine.id == id);
+  static _KingCapabilityRuntime _get(String id) =>
+      _capabilities.firstWhere((item) => item.id == id);
 
   /// One generation gate for every asynchronous subsystem callback. A stale
   /// callback is observable in diagnostics but can never mutate the new run.
   static bool _acceptRunToken(int? token) {
-    if (token == null || token == _run) return true;
+    if (token == null || KingUniversalEngine.isCapabilityRunCurrent(KingUniversalEngine.netMelliScanScope, token)) return true;
     _staleEvidenceRejected++;
     return false;
   }
 
-  static void beginRun({required bool nationalMode, required int sliceBudgetMs}) {
-    _run++;
+  static void beginRun({required bool nationalMode, required int sliceBudgetMs, int? runToken}) {
+    if (runToken == null) {
+      KingUniversalEngine.beginCapabilityRun(KingUniversalEngine.netMelliScanScope);
+    } else if (!KingUniversalEngine.isCapabilityRunCurrent(
+      KingUniversalEngine.netMelliScanScope, runToken,
+    )) {
+      _staleEvidenceRejected++;
+      return;
+    }
     _staleEvidenceRejected = 0;
     _nationalMode = nationalMode;
     _sliceBudgetMs = sliceBudgetMs;
@@ -2243,20 +2402,20 @@ class KingNatSubsystemEngine {
     _activeAdapters.clear();
     _validatedTransformations.clear();
     _validatedRepairs.clear();
-    for (final engine in _engines) {
-      engine.state = KingNatSubsystemState.idle;
-      engine.evidence = 0;
-      engine.detail = 'waiting_for_dependency';
-      engine.lastAt = null;
+    for (final capability in _capabilities) {
+      capability.state = KingCapabilityRuntimeState.idle;
+      capability.evidence = 0;
+      capability.detail = 'waiting_for_dependency';
+      capability.lastAt = null;
     }
     _get('connection_orchestrator').start('preflight_started');
     _get('resource_health_manager').start('slice_budget_initialized');
-    _get('multi_engine_connector').start('shared_scanner_lease_initialized');
+    _get('multi_capability_connector').start('shared_scanner_lease_initialized');
     // Resolve the static capability catalog once per run. A catalog entry is
     // resolved when its support state is explicitly classified (including
     // research-only/infrastructure-dependent states), not when it is active.
     recordCapabilityResolution(
-      resolved: KingNationalScannerEngine.registry.length,
+      resolved: KingNationalScannerCapability.registry.length,
       unresolved: 0,
     );
   }
@@ -2285,7 +2444,7 @@ class KingNatSubsystemEngine {
     if (!_acceptRunToken(runToken)) return;
     final ids = switch (phase) {
       'dns' => const ['discovery', 'scanner'],
-      'domain' => const ['discovery', 'scanner', 'multi_engine_connector'],
+      'domain' => const ['discovery', 'scanner', 'multi_capability_connector'],
       'ip' => const ['discovery', 'scanner', 'resource_health_manager'],
       'sni' => const ['scanner', 'compatibility', 'dpi_traffic_transformation'],
       'config' => const ['config_intelligence', 'compatibility', 'capability_orchestrator', 'dpi_traffic_transformation', 'ai_repair_optimization'],
@@ -2293,8 +2452,8 @@ class KingNatSubsystemEngine {
       _ => const <String>[],
     };
     for (final id in ids) {
-      final engine = _get(id);
-      if (engine.state != KingNatSubsystemState.completed) engine.start('phase_$phase');
+      final capability = _get(id);
+      if (capability.state != KingCapabilityRuntimeState.completed) capability.start('phase_$phase');
     }
   }
 
@@ -2305,7 +2464,7 @@ class KingNatSubsystemEngine {
     // prove the complete discovery inventory or the whole scanner pipeline.
     final ids = switch (phase) {
       'dns' => const ['discovery', 'scanner'],
-      'domain' => const ['discovery', 'scanner', 'multi_engine_connector'],
+      'domain' => const ['discovery', 'scanner', 'multi_capability_connector'],
       'ip' => const ['discovery', 'scanner', 'resource_health_manager'],
       'sni' => const ['scanner'],
       'config' => const ['config_intelligence', 'capability_orchestrator'],
@@ -2313,12 +2472,12 @@ class KingNatSubsystemEngine {
       _ => const <String>[],
     };
     for (final id in ids) {
-      final engine = _get(id);
+      final capability = _get(id);
       final isPhaseLocalCompletion = phase == 'config';
       final detail = phase == 'complete'
           ? 'preflight_pipeline_completed_waiting_for_stable_tunnel_proof'
           : 'phase_$phase completed${isPhaseLocalCompletion ? '' : '_slice_only'}';
-      engine.record(
+      capability.record(
         evidence,
         detail,
         complete: isPhaseLocalCompletion,
@@ -2326,9 +2485,9 @@ class KingNatSubsystemEngine {
     }
     if (phase == 'sni' || phase == 'config') {
       for (final id in const ['compatibility', 'dpi_traffic_transformation', 'ai_repair_optimization']) {
-        final engine = _get(id);
-        if (engine.state != KingNatSubsystemState.completed) {
-          engine.record(
+        final capability = _get(id);
+        if (capability.state != KingCapabilityRuntimeState.completed) {
+          capability.record(
             evidence,
             'structural_or_handshake_evidence_only_not_end_to_end_verified',
             complete: false,
@@ -2528,7 +2687,7 @@ class KingNatSubsystemEngine {
         _lastScanPipelineComplete &&
         _completedPhases.containsAll(requiredPhases) &&
         _activeAdapters.containsAll(requiredAdapters)) {
-      _get('multi_engine_connector').record(
+      _get('multi_capability_connector').record(
         _adapterEvidence['adapterInvocations'] ?? 0,
         'all_scan_adapters_and_stable_tunnel_validation_completed',
         complete: true,
@@ -2577,16 +2736,16 @@ class KingNatSubsystemEngine {
     _adapterEvidence['udpDomesticResponses'] = _nonNegative(domesticResponses);
     _adapterEvidence['udpGlobalResponses'] = _nonNegative(globalResponses);
     final valid = safeProbes > 0 && safeResponses > 0;
-    final engine = _get('scanner');
-    engine.record(
+    final capability = _get('scanner');
+    capability.record(
       safeResponses,
       'udp_responses_${safeResponses}_probes_${safeProbes}',
       complete: rangeComplete && fullInventoryComplete && valid &&
           _completedPhases.containsAll(const {'dns','domain','ip','sni'}),
     );
     if (!rangeComplete || safeResponses != responses) {
-      engine.state = KingNatSubsystemState.partial;
-      engine.detail = 'udp_evidence_inconsistent_or_range_incomplete';
+      capability.state = KingCapabilityRuntimeState.partial;
+      capability.detail = 'udp_evidence_inconsistent_or_range_incomplete';
     }
   }
 
@@ -2607,8 +2766,8 @@ class KingNatSubsystemEngine {
     _adapterEvidence['cdnCandidates'] = safeCandidates;
     _adapterEvidence['cdnHandshakes'] = safeHandshakes;
     _adapterEvidence['cdnTunnelPasses'] = safeTunnelPasses;
-    final engine = _get('compatibility');
-    engine.record(
+    final capability = _get('compatibility');
+    capability.record(
       safeTunnelPasses,
       'cdn_candidates_${safeCandidates}_tls_${safeHandshakes}_tun_${safeTunnelPasses}_inventory_complete_${inventoryComplete}',
       complete: false,
@@ -2631,8 +2790,8 @@ class KingNatSubsystemEngine {
       _incrementEvidence('transformTunnelPasses', 1);
       _validatedTransformations.add(id);
     }
-    final engine = _get('dpi_traffic_transformation');
-    engine.record(_validatedTransformations.length,
+    final capability = _get('dpi_traffic_transformation');
+    capability.record(_validatedTransformations.length,
       'runtime_adapters_${_activeAdapters.length}_tunnel_validated_${_validatedTransformations.length}',
       complete: coverageComplete && _validatedTransformations.isNotEmpty);
   }
@@ -2656,8 +2815,8 @@ class KingNatSubsystemEngine {
         changed && tunnelImproved ? id : null;
     _pendingRepairCoverageComplete =
         _pendingRepairStrategyId != null && coverageComplete;
-    final engine = _get('ai_repair_optimization');
-    engine.record(_validatedRepairs.length,
+    final capability = _get('ai_repair_optimization');
+    capability.record(_validatedRepairs.length,
       'evaluated_${_adapterEvidence['repairEvaluations']}_validated_improvements_${_validatedRepairs.length}_awaiting_fresh_tunnel_proof',
       // Only recordTrafficValidation may promote this engine after consuming
       // the exact pending strategy with a fresh stable multi-destination pass.
@@ -2705,7 +2864,7 @@ class KingNatSubsystemEngine {
     if (id.isEmpty) return;
     _incrementEvidence('adapterInvocations', 1);
     if (succeeded) _activeAdapters.add(id);
-    _get('multi_engine_connector').record(
+    _get('multi_capability_connector').record(
       _adapterEvidence['adapterInvocations'] ?? 0,
       'adapter_${id}_${succeeded ? 'invoked' : 'failed'}_aggregate_proof_pending_${allRequiredAdaptersConnected}',
       complete: false,
@@ -2734,7 +2893,7 @@ class KingNatSubsystemEngine {
     final partial = cancelled || yielded || deferred;
     final resource = _get('resource_health_manager');
     if (yielded || deferred || cancelled) {
-      resource.state = KingNatSubsystemState.deferred;
+      resource.state = KingCapabilityRuntimeState.deferred;
       resource.detail = 'yielded_with_cursor_preserved';
     } else if (inventoryComplete && _workers > 0 && _sliceBudgetMs > 0 && _batchPorts > 0) {
       resource.record(
@@ -2743,7 +2902,7 @@ class KingNatSubsystemEngine {
         complete: true,
       );
     } else {
-      resource.state = KingNatSubsystemState.partial;
+      resource.state = KingCapabilityRuntimeState.partial;
       resource.detail = 'resource_budget_applied_inventory_or_phase_work_remains';
     }
     final discovery = _get('discovery');
@@ -2755,8 +2914,8 @@ class KingNatSubsystemEngine {
       );
     } else {
       discovery.state = partial
-          ? KingNatSubsystemState.deferred
-          : KingNatSubsystemState.partial;
+          ? KingCapabilityRuntimeState.deferred
+          : KingCapabilityRuntimeState.partial;
       discovery.detail = 'inventory_continues_from_durable_cursor';
     }
     final scanner = _get('scanner');
@@ -2767,18 +2926,18 @@ class KingNatSubsystemEngine {
         'all_required_scan_phases_completed',
         complete: true,
       );
-    } else if (scanner.state != KingNatSubsystemState.failed) {
+    } else if (scanner.state != KingCapabilityRuntimeState.failed) {
       scanner.state = partial
-          ? KingNatSubsystemState.deferred
-          : KingNatSubsystemState.partial;
+          ? KingCapabilityRuntimeState.deferred
+          : KingCapabilityRuntimeState.partial;
       scanner.detail = 'scan_pipeline_incomplete_or_resumable';
     }
     final validator = _get('real_traffic_validator');
-    if (validator.state == KingNatSubsystemState.idle) {
-      validator.state = KingNatSubsystemState.deferred;
+    if (validator.state == KingCapabilityRuntimeState.idle) {
+      validator.state = KingCapabilityRuntimeState.deferred;
       validator.detail = 'requires_connected_tunnel_probe';
     }
-    final connector = _get('multi_engine_connector');
+    final connector = _get('multi_capability_connector');
     const requiredScanAdapters = <String>{
       'net_melli_scan_phase_dns',
       'net_melli_scan_phase_domain',
@@ -2794,52 +2953,52 @@ class KingNatSubsystemEngine {
           'dns', 'domain', 'ip', 'sni', 'config', 'complete',
         }) &&
         _activeAdapters.containsAll(requiredScanAdapters);
-    if (connector.state != KingNatSubsystemState.failed) {
+    if (connector.state != KingCapabilityRuntimeState.failed) {
       connector.state = partial
-          ? KingNatSubsystemState.deferred
-          : KingNatSubsystemState.partial;
+          ? KingCapabilityRuntimeState.deferred
+          : KingCapabilityRuntimeState.partial;
       connector.detail = 'adapter_coverage_or_stable_tunnel_validation_pending';
     }
     final orchestrator = _get('connection_orchestrator');
     if (_stableTrafficPasses > 0) {
       _promoteStableTunnelDependents();
-    } else if (orchestrator.state != KingNatSubsystemState.failed) {
+    } else if (orchestrator.state != KingCapabilityRuntimeState.failed) {
       orchestrator.state = partial
-          ? KingNatSubsystemState.deferred
-          : KingNatSubsystemState.partial;
+          ? KingCapabilityRuntimeState.deferred
+          : KingCapabilityRuntimeState.partial;
       orchestrator.detail = partial
           ? 'preflight_slice_preserved_waiting_for_stable_tunnel_proof'
           : 'preflight_completed_waiting_for_stable_tunnel_proof';
     }
     final identity = _get('network_identity');
-    if (identity.state == KingNatSubsystemState.idle) {
-      identity.state = KingNatSubsystemState.deferred;
+    if (identity.state == KingCapabilityRuntimeState.idle) {
+      identity.state = KingCapabilityRuntimeState.deferred;
       identity.detail = 'operator_identity_not_refreshed_in_preflight';
     }
     final intelligence = _get('network_intelligence');
-    if (intelligence.state == KingNatSubsystemState.idle) {
-      intelligence.state = KingNatSubsystemState.deferred;
+    if (intelligence.state == KingCapabilityRuntimeState.idle) {
+      intelligence.state = KingCapabilityRuntimeState.deferred;
       intelligence.detail = 'route_evidence_unavailable';
     }
-    for (final engine in _engines.where((item) => item.state == KingNatSubsystemState.running)) {
-      engine.state = partial ? KingNatSubsystemState.deferred : KingNatSubsystemState.partial;
-      engine.detail = partial ? 'not_run_in_yielded_slice' : 'phase_not_executed_in_this_preflight';
+    for (final capability in _capabilities.where((item) => item.state == KingCapabilityRuntimeState.running)) {
+      capability.state = partial ? KingCapabilityRuntimeState.deferred : KingCapabilityRuntimeState.partial;
+      capability.detail = partial ? 'not_run_in_yielded_slice' : 'phase_not_executed_in_this_preflight';
     }
   }
 
   static void recordFailure(String reason, {int? runToken}) {
     if (!_acceptRunToken(runToken)) return;
     _lastFailure = reason;
-    for (final engine in _engines.where((item) => item.state == KingNatSubsystemState.running)) {
-      engine.state = KingNatSubsystemState.failed;
-      engine.detail = reason;
+    for (final capability in _capabilities.where((item) => item.state == KingCapabilityRuntimeState.running)) {
+      capability.state = KingCapabilityRuntimeState.failed;
+      capability.detail = reason;
     }
   }
 
   static Map<String, Object?> diagnostics() => <String, Object?>{
     'version': 1,
-    'run': _run,
-    'runToken': _run,
+    'run': runToken,
+    'runToken': runToken,
     'staleEvidenceRejected': _staleEvidenceRejected,
     'nationalMode': _nationalMode,
     'sliceBudgetMs': _sliceBudgetMs,
@@ -2862,6 +3021,6 @@ class KingNatSubsystemEngine {
     'completedPhases': _completedPhases.toList()..sort(),
     'lastFailure': _lastFailure,
     'adapterEvidence': adapterEvidence(),
-    'engines': _engines.map((engine) => engine.toMap()).toList(growable: false),
+    'capabilities': _capabilities.map((engine) => engine.toMap()).toList(growable: false),
   };
 }

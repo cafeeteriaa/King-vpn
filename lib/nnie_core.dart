@@ -151,30 +151,51 @@ class _NatDnsProbeCancelled implements Exception {
 }
 
 class NatDnsWireProbe {
+  static String _normalizeDomain(String domain) {
+    final normalized = domain.trim().toLowerCase().replaceAll(RegExp(r'\.$'), '');
+    if (normalized.isEmpty || normalized.length > 253) {
+      throw const FormatException('Invalid DNS name length');
+    }
+    final labels = normalized.split('.');
+    var wireLength = 1; // terminating root label
+    final labelPattern = RegExp(r'^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$');
+    for (final label in labels) {
+      if (!labelPattern.hasMatch(label)) {
+        throw const FormatException('Invalid DNS hostname label');
+      }
+      wireLength += label.length + 1;
+      if (wireLength > 255) {
+        throw const FormatException('DNS wire name exceeds 255 bytes');
+      }
+    }
+    return normalized;
+  }
+
   static List<int> buildQuery(String domain, int id, {int queryType = 1}) {
     if (queryType != 1 && queryType != 28) {
       throw ArgumentError.value(queryType, 'queryType', 'Only A(1) and AAAA(28) are supported');
     }
-    final labels = domain.toLowerCase().replaceAll(RegExp(r'\.$'), '').split('.');
+    if (id < 0 || id > 0xffff) {
+      throw ArgumentError.value(id, 'id', 'DNS transaction ID must be uint16.');
+    }
+    final normalized = _normalizeDomain(domain);
+    final labels = normalized.split('.');
     final out = <int>[
       (id >> 8) & 255, id & 255,
-      0x01, 0x00, // RD=1
-      0x00, 0x01, // QDCOUNT=1
+      0x01, 0x00,
+      0x00, 0x01,
       0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
     ];
     for (final label in labels) {
       final bytes = ascii.encode(label);
-      if (bytes.isEmpty || bytes.length > 63) {
-        throw FormatException('Invalid DNS label');
-      }
       out..add(bytes.length)..addAll(bytes);
     }
-    out.addAll(<int>[0, (queryType >> 8) & 255, queryType & 255, 0, 1]); // root, QTYPE, IN
+    out.addAll(<int>[0, (queryType >> 8) & 255, queryType & 255, 0, 1]);
     return out;
   }
 
   static bool publicV4(List<int> b, int p) {
-    if (p + 4 > b.length) return false;
+    if (p < 0 || p + 4 > b.length) return false;
     final a = b[p], c = b[p + 1], d = b[p + 2], e = b[p + 3];
     if (a == 0 || a == 10 || a == 127 || a >= 224) return false;
     if (a == 100 && c >= 64 && c <= 127) return false; // 100.64/10
@@ -194,7 +215,7 @@ class NatDnsWireProbe {
   /// Reject non-global IPv6 ranges while retaining normal global unicast,
   /// including current public CDN and resolver addresses.
   static bool publicV6(List<int> b, int p) {
-    if (p + 16 > b.length) return false;
+    if (p < 0 || p + 16 > b.length) return false;
     final address = b.sublist(p, p + 16);
     // Only the currently allocated global-unicast block 2000::/3 is
     // acceptable as a public Internet answer. This rejects translation,
@@ -220,6 +241,17 @@ class NatDnsWireProbe {
     if (address[0] == 0x20 && address[1] == 0x01 &&
         address[2] == 0x00 && (address[3] & 0xf0) == 0x10) {
       return false; // ORCHID special-purpose range
+    }
+    if (address[0] == 0x20 && address[1] == 0x01 &&
+        address[2] == 0x00 && (address[3] & 0xf0) == 0x20) {
+      return false; // ORCHIDv2 special-purpose range
+    }
+    if (address[0] == 0x20 && address[1] == 0x02) {
+      return false; // 6to4 transition prefix
+    }
+    if (address[0] == 0x20 && address[1] == 0x01 &&
+        address[2] == 0x00 && address[3] == 0x02) {
+      return false; // 2001:2::/48 benchmarking
     }
     if (address[0] == 0x20 && address[1] == 0x01 &&
         address[2] == 0x00 && (address[3] & 0xfe) == 0x00) {
@@ -266,6 +298,7 @@ class NatDnsWireProbe {
     var p = start;
     var resume = -1;
     var hops = 0;
+    var expandedLength = 1;
     while (p < b.length && hops++ < 128) {
       final n = b[p];
       if (n == 0) {
@@ -286,6 +319,8 @@ class NatDnsWireProbe {
         continue;
       }
       if (n > 63 || p + 1 + n > b.length) throw const FormatException('Bad label');
+      expandedLength += n + 1;
+      if (expandedLength > 255) throw const FormatException('DNS name exceeds 255 bytes');
       labels.add(ascii.decode(b.sublist(p + 1, p + 1 + n), allowInvalid: false).toLowerCase());
       p += n + 1;
     }
@@ -297,6 +332,13 @@ class NatDnsWireProbe {
       {int queryType = 1}) {
     if (queryType != 1 && queryType != 28) {
       throw ArgumentError.value(queryType, 'queryType', 'Only A(1) and AAAA(28) are supported');
+    }
+    final expectedDomain = _normalizeDomain(domain);
+    if (b.length > 65535 || b.any((byte) => byte < 0 || byte > 255)) {
+      throw const FormatException('Invalid DNS packet byte range or length');
+    }
+    if (id < 0 || id > 0xffff) {
+      throw ArgumentError.value(id, 'id', 'DNS transaction ID must be uint16.');
     }
     if (b.length < 17) throw const FormatException('Short DNS response');
     final rid = (b[0] << 8) | b[1];
@@ -316,7 +358,7 @@ class NatDnsWireProbe {
     final qtype = (b[p] << 8) | b[p + 1];
     final qclass = (b[p + 2] << 8) | b[p + 3];
     p += 4;
-    if (qname != domain.toLowerCase() || qtype != queryType || qclass != 1) {
+    if (qname != expectedDomain || qtype != queryType || qclass != 1) {
       throw const FormatException('Question mismatch');
     }
     final records = <({String owner, int type, int cls, int rd, int rdlen})>[];
@@ -332,14 +374,23 @@ class NatDnsWireProbe {
       if (rd + rdlen > b.length) throw const FormatException('Bad RDATA length');
       records.add((owner: owner, type: type, cls: cls, rd: rd, rdlen: rdlen));
       if (type == 5 && cls == 1 && rdlen > 0) {
-        cnameTargets[owner] = _readName(b, rd);
+        final cnameEnd = _skipName(b, rd);
+        if (cnameEnd != rd + rdlen) {
+          throw const FormatException('CNAME target does not match RDATA boundary');
+        }
+        final target = _normalizeDomain(_readName(b, rd));
+        final previousTarget = cnameTargets[owner];
+        if (previousTarget != null && previousTarget != target) {
+          throw const FormatException('Conflicting CNAME targets');
+        }
+        cnameTargets[owner] = target;
       }
       p = rd + rdlen;
     }
     // Only accept A records owned by the queried QNAME or its validated CNAME
     // chain. An unrelated A record elsewhere in the answer section is ignored.
-    final allowedOwners = <String>{domain.toLowerCase()};
-    var owner = domain.toLowerCase();
+    final allowedOwners = <String>{expectedDomain};
+    var owner = expectedDomain;
     for (var hop = 0; hop < 16; hop++) {
       final target = cnameTargets[owner];
       if (target == null || !allowedOwners.add(target)) break;
@@ -378,6 +429,10 @@ class NatDnsWireProbe {
       if (cancelled?.call() ?? false) {
         return NatDnsProbeResult(server, domain, null, error: 'cancelled');
       }
+      final normalizedDomain = _normalizeDomain(domain);
+      if (queryType != 1 && queryType != 28) {
+        throw ArgumentError.value(queryType, 'queryType', 'Only A(1) and AAAA(28) are supported');
+      }
       final target = InternetAddress.tryParse(server);
       if (target == null ||
           (target.type != InternetAddressType.IPv4 &&
@@ -390,7 +445,7 @@ class NatDnsWireProbe {
       final s = await RawDatagramSocket.bind(bindAddress, 0).timeout(timeout);
       socket = s;
       final id = Random.secure().nextInt(0x10000);
-      final packet = buildQuery(domain, id, queryType: queryType);
+      final packet = buildQuery(normalizedDomain, id, queryType: queryType);
       final sw = Stopwatch()..start();
       final completer = Completer<List<String>>();
       subscription = s.listen((event) {
@@ -406,7 +461,7 @@ class NatDnsWireProbe {
           if (sourceBytes[index] != targetBytes[index]) return;
         }
         try {
-          completer.complete(parseResponse(dg.data, id, domain, queryType: queryType));
+          completer.complete(parseResponse(dg.data, id, normalizedDomain, queryType: queryType));
         } catch (_) {
           // Ignore unrelated/malformed datagrams until timeout.
         }
@@ -484,22 +539,39 @@ class NatEndpointMemory {
 
   // Tolerant of corrupted or wrongly typed stored values: anything that is not a
   // finite number becomes 0, so one bad field can never crash the loader.
-  static int _i(dynamic v) => v is num && v.isFinite ? v.toInt() : 0;
-  static double _d(dynamic v) => v is num && v.isFinite ? v.toDouble() : 0.0;
+  static int _i(dynamic v) {
+    if (v is! num ||
+        !v.isFinite ||
+        v < -0x7fffffffffffffff - 1 ||
+        v > 0x7fffffffffffffff ||
+        v != v.toInt()) {
+      return 0;
+    }
+    return v.toInt();
+  }
+
+  static double _d(dynamic v) {
+    if (v is! num || !v.isFinite) return 0.0;
+    final value = v.toDouble();
+    // A connect-time EWMA above ten minutes is corrupted/stale telemetry,
+    // not useful ranking evidence.
+    if (value < 0 || value > 600000) return 0.0;
+    return value;
+  }
 
   factory NatEndpointMemory.fromJson(dynamic value) {
     final m = value is Map ? value : const <dynamic, dynamic>{};
-    final attempts = max(0, _i(m['a']));
+    final attempts = max(0, _i(m['a'])).clamp(0, 1000000000).toInt();
     // Stored data can be corrupted or edited. A success count greater than
     // attempts would produce reliability above 100% and distort pilot ranking.
     final successes = max(0, _i(m['s'])).clamp(0, attempts).toInt();
     return NatEndpointMemory(
       attempts: attempts,
       successes: successes,
-      failStreak: max(0, _i(m['f'])),
+      failStreak: max(0, _i(m['f'])).clamp(0, 1000000).toInt(),
       ewmaConnectMs: max(0.0, _d(m['e'])),
-      lastSuccessMs: max(0, _i(m['t'])),
-      stableSuccesses: max(0, _i(m['v'])),
+      lastSuccessMs: min(max(0, _i(m['t'])), DateTime.now().millisecondsSinceEpoch),
+      stableSuccesses: max(0, _i(m['v'])).clamp(0, 1000000).toInt(),
     );
   }
 }

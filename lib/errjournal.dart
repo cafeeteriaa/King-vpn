@@ -1,5 +1,7 @@
-import 'dart:io';
+import 'dart:async';
+import 'dart:collection';
 import 'dart:convert';
+import 'dart:io';
 import 'self_repair_policy.dart';
 
 // ERRJOURNAL (مستقل از main تا فایل‌های جدا هم بتوانند ثبت کنند): دفتر خطاها برای تست ۶۰ دقیقه‌ای.
@@ -43,8 +45,53 @@ const String kErrJournalPath =
 String errTag = ''; // نام بخش فعلی تست، تا معلوم شود خطا در کدام بخش افتاده
 
 final Map<String, int> _journalKindCount = {};
-// FREEZEFIX: writes are queued one after another (never blocking the UI)
-Future<void> _journalWrite = Future<void>.value();
+// A single asynchronous drain replaces one Future-chain node per error. Keep
+// the pending disk backlog bounded by the same budget as the in-memory ring;
+// otherwise a slow/full filesystem could retain an unbounded chain of closures.
+final Queue<String> _journalPendingLines = Queue<String>();
+bool _journalDrainRunning = false;
+int _journalDroppedWrites = 0;
+const int kErrJournalPendingMax = kErrJournalMax;
+
+int get errJournalDroppedWriteCount => _journalDroppedWrites;
+
+void _enqueueJournalWrite(String line) {
+  if (_journalPendingLines.length >= kErrJournalPendingMax) {
+    _journalPendingLines.removeFirst();
+    _journalDroppedWrites++;
+  }
+  _journalPendingLines.addLast(line);
+  if (_journalDrainRunning) return;
+  _journalDrainRunning = true;
+  unawaited(_drainJournalWrites());
+}
+
+Future<void> _drainJournalWrites() async {
+  try {
+    while (_journalPendingLines.isNotEmpty) {
+      final line = _journalPendingLines.removeFirst();
+      try {
+        final file = File(kErrJournalPath);
+        if (await file.exists() && await file.length() > 16 * 1024 * 1024) {
+          final previous = File('$kErrJournalPath.old');
+          if (await previous.exists()) await previous.delete();
+          await file.rename(previous.path);
+        }
+        await file.writeAsString(line, mode: FileMode.append, flush: false);
+      } catch (_) {
+        _journalDroppedWrites++;
+      }
+    }
+  } finally {
+    _journalDrainRunning = false;
+    // A synchronous caller may have queued another line while the previous
+    // write was awaiting I/O. Restart the drain without creating parallel IO.
+    if (_journalPendingLines.isNotEmpty) {
+      _journalDrainRunning = true;
+      _drainJournalWrites();
+    }
+  }
+}
 
 // ERRFIX: تشخیص خطاهای شبکه‌ای عادی از روی متن خطا
 String netNoiseKind(Object e) {
@@ -155,17 +202,7 @@ void errJournalAdd(Object e, {String kind = '', StackTrace? st}) {
     // strings or configuration/credential material to the journal file.
     final line =
         '${now.toIso8601String()} | $k | بخش: $safeTag\nجای خطا: $where\n$safeMessage\n\n';
-    _journalWrite = _journalWrite.then((_) async {
-      try {
-        final f = File(kErrJournalPath);
-        if (await f.exists() && await f.length() > 16 * 1024 * 1024) {
-          final old = File('$kErrJournalPath.old');
-          if (await old.exists()) await old.delete();
-          await f.rename(old.path);
-        }
-        await f.writeAsString(line, mode: FileMode.append, flush: false);
-      } catch (_) {}
-    });
+    _enqueueJournalWrite(line);
   } catch (_) {}
 }
 
@@ -180,13 +217,15 @@ String buildRepairDiagnosticJson({int maxEntries = 300}) {
           !e.type.startsWith('INFO-') &&
           !e.type.startsWith('SUBST-NODEAD'))
       .toList(growable: false);
-  final selected = relevant.length > maxEntries
-      ? relevant.sublist(relevant.length - maxEntries)
+  final entryLimit = maxEntries.clamp(0, kErrJournalMax).toInt();
+  final selected = relevant.length > entryLimit
+      ? relevant.sublist(relevant.length - entryLimit)
       : relevant;
   final payload = <String, Object?>{
     'schema': 'kingvpn.runtime-repair-diagnostics.v1',
     'generated_at': DateTime.now().toUtc().toIso8601String(),
     'entry_count': selected.length,
+    'persistence_dropped_count': _journalDroppedWrites,
     'entries': <Map<String, Object?>>[
       for (final e in selected)
         <String, Object?>{

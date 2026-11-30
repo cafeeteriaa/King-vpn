@@ -8,6 +8,7 @@ const String updateConfigUrl =
 const MethodChannel _kingUpdateChannel = MethodChannel('king/update');
 bool _updateChecked = false;
 String? _pendingUpdateApkPath;
+String? _pendingUpdateApkSha256;
 Map<String, dynamic> _remoteHeal = {};
 bool _updateDownloadBusy = false;
 bool _updateInstallBusy = false;
@@ -264,6 +265,7 @@ extension UpdateCheck on _HomePageState {
       }
 
       _pendingUpdateApkPath = file.path;
+      _pendingUpdateApkSha256 = sha256Expected;
       _set('✅ فایل دریافت و اصالت آن تأیید شد؛ در حال بازکردن نصب‌کننده اندروید...');
       kingHealText.value = 'APK تأیید شد — نصب‌کننده اندروید';
       await _continuePendingUpdateInstall();
@@ -271,6 +273,8 @@ extension UpdateCheck on _HomePageState {
       logError(error, stack);
       _set('❌ دریافت یا بررسی آپدیت ناموفق بود؛ نصب انجام نشد');
       kingHealText.value = 'خطا در دریافت یا بررسی آپدیت';
+      _pendingUpdateApkPath = null;
+      _pendingUpdateApkSha256 = null;
       if (file != null) {
         try {
           if (await file.exists()) await file.delete();
@@ -287,12 +291,18 @@ extension UpdateCheck on _HomePageState {
   Future<void> _continuePendingUpdateInstall() async {
     if (_updateInstallBusy) return;
     final path = _pendingUpdateApkPath;
-    if (path == null) return;
+    final expectedSha256 = _pendingUpdateApkSha256;
+    if (path == null ||
+        expectedSha256 == null ||
+        !RegExp(r'^[0-9a-f]{64}$').hasMatch(expectedSha256)) {
+      _set('هش معتبر فایل آپدیت در دسترس نیست؛ نصب لغو شد.');
+      return;
+    }
     _updateInstallBusy = true;
     try {
       final result = await _kingUpdateChannel.invokeMethod<String>(
         'installApk',
-        {'path': path},
+        {'path': path, 'sha256': expectedSha256},
       );
       if (result == 'permission_required') {
         _updateChecked = false;
