@@ -30,7 +30,7 @@ class NatTransportMetadataSourceTests(unittest.TestCase):
         ):
             self.assertIn(field, helper)
         self.assertIn("RegExp(r'^[0-9a-fA-F]{64}$')", helper)
-        self.assertIn("!RegExp(r'[\\\\r\\\\n\\\\x00]')", helper)
+        self.assertIn("!RegExp(r'[\\r\\n\\x00]')", helper)
 
     def test_transport_specific_settings_are_not_written_to_unrelated_transports(self):
         helper_start = self.nat.index('String _natApplyTransportMetadata(')
@@ -38,7 +38,8 @@ class NatTransportMetadataSourceTests(unittest.TestCase):
         helper = self.nat[helper_start:helper_end]
         for network in ('ws', 'http', 'httpupgrade', 'xhttp', 'grpc', 'tcp'):
             self.assertIn("network == '" + network + "'", helper)
-        self.assertIn("settings['serviceName']", helper)
+        self.assertIn("['serviceName'] = x.serviceName", helper)
+        self.assertIn("stream['grpcSettings']", helper)
         self.assertIn("settings['headers']", helper)
         self.assertIn("settings['path']", helper)
         self.assertIn("settings['host']", helper)
