@@ -10,6 +10,7 @@ void main() {
       expect(KingProtocolServerSourceCatalog.xrayFeeds(), hasLength(50));
       expect(KingProxySourceCatalog.forXray(), hasLength(50));
       expect(KingProxySourceCatalog.online.map((s) => s.url).toSet(), hasLength(50));
+      expect(identical(KingProxySourceCatalog.online, KingProxySourceCatalog.forXray()), isTrue);
     });
 
     test('uses only sources that declare compatible formats for each adapter', () {
