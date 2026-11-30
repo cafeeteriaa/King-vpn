@@ -444,27 +444,6 @@ extension NipHunt on _HomePageState {
       )) return true;
     }
 
-    // Expand the search to every ASN attached to every known server template.
-    final discoveredPrefixes = <String>{};
-    for (final template in directTemplates) {
-      if (abort) return false;
-      final serverIp = template.isIp ? template.host : await nipResolve(template.host);
-      if (serverIp == null) continue;
-      discoveredPrefixes.addAll(await nipAsnPrefixes(serverIp));
-    }
-    if (discoveredPrefixes.isNotEmpty) {
-      final ranges = discoveredPrefixes.toList(growable: false);
-      for (final template in directTemplates) {
-        if (abort) return false;
-        if (await _natTryScan(
-          <Server>[template],
-          ranges,
-          port: template.port,
-          label: 'تمام prefixهای ASN برای ${template.host}',
-        )) return true;
-      }
-    }
-
     _set('نت ملی: پیمایش منابع و بازه‌های موجود انجام شد؛ endpoint عبوردهنده پیدا نشد');
     return false;
   }
