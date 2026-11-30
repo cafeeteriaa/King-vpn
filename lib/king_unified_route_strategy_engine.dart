@@ -70,10 +70,27 @@ class KingLegacyEngineCapabilityMap {
   static List<String> validate() {
     final errors = <String>[];
     final ids = <String>{};
+    final capabilityIds = <String>{};
+    final idPattern = RegExp(r'^[a-z][a-z0-9_]*$');
     for (final item in all) {
-      if (!ids.add(item.id)) errors.add('duplicate_legacy_engine:${item.id}');
+      if (!ids.add(item.id)) {
+        errors.add('duplicate_legacy_engine:' + item.id);
+      }
+      if (!capabilityIds.add(item.capabilityId)) {
+        errors.add('duplicate_capability_mapping:' + item.capabilityId);
+      }
+      if (!idPattern.hasMatch(item.id) ||
+          !idPattern.hasMatch(item.capabilityId)) {
+        errors.add('invalid_legacy_engine_identity:' + item.id);
+      }
+      if (item.id != item.capabilityId) {
+        errors.add('legacy_engine_identity_mismatch:' + item.id);
+      }
+      if (item.responsibility.trim().isEmpty) {
+        errors.add('missing_legacy_engine_responsibility:' + item.id);
+      }
       if (KingCapabilityRegistry.find(item.capabilityId) == null) {
-        errors.add('missing_capability:${item.capabilityId}');
+        errors.add('missing_capability:' + item.capabilityId);
       }
     }
     return List<String>.unmodifiable(errors);
