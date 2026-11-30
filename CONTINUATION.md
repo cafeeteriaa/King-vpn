@@ -238,3 +238,4 @@ This historical section is retained for traceability. Its branch, PR, and test s
 - Added source guards to prevent reintroduction of fixed strategy-history caps and random-pick eviction.
 - Serialized Gold inventory snapshot writes through a single future tail. This prevents concurrent scanner/health updates from racing over the same temporary file or publishing stale snapshots out of order.
 - Updated Gold persistence source guard to validate the serialized writer signature and future-tail ordering rather than the earlier non-serialized async function form.
+- Removed the now-unused SharedPreferences parameter from the Gold disk writer and eliminated redundant preference lookups from save/update paths; SharedPreferences remains only for one-time legacy migration.
