@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'king_protocol_adapters.dart';
+import 'king_wireguard_profile.dart';
 
 enum KingServerSourceKind { publicSubscription, providerManaged }
 enum KingServerConfigFormat {
@@ -207,7 +208,7 @@ class KingServerPayloadParser {
     String? sourceId,
   }) {
     var text = payload.trim().replaceAll(r'\n', '\n').replaceAll(r'\r', '\r');
-    if (text.isEmpty) return const [];
+    if (text.isEmpty || text.length > 1024 * 1024) return const [];
     final direct = _parseText(adapterId, text, sourceId);
     if (direct.isNotEmpty) return direct;
     if (!text.contains('://') && !text.startsWith('{') && !text.startsWith('[')) {
@@ -275,7 +276,7 @@ class KingServerPayloadParser {
         final port = item['server_port'];
         final type = item['type']?.toString();
         return server is String && server.trim().isNotEmpty &&
-            port is num && port > 0 && port <= 65535 &&
+            port is int && port > 0 && port <= 65535 &&
             type != null && type.isNotEmpty;
       });
       return valid ? KingServerProfile(raw: value, format: KingServerConfigFormat.singBoxJson, sourceId: sourceId) : null;
@@ -288,7 +289,8 @@ class KingServerPayloadParser {
     try {
       final uri = Uri.parse(value);
       return schemes.contains(uri.scheme.toLowerCase()) &&
-          uri.host.isNotEmpty && (uri.hasPort ? uri.port > 0 && uri.port <= 65535 : true);
+          uri.host.isNotEmpty && uri.hasPort &&
+          uri.port > 0 && uri.port <= 65535;
     } catch (_) { return false; }
   }
 
@@ -304,29 +306,21 @@ class KingServerPayloadParser {
   }
 
   bool _validWireGuard(String value, {bool amnezia = false}) {
+    // Preserve the legacy URI import form with strict host, credential and port checks.
     if (value.startsWith('wireguard://')) {
       final uri = Uri.tryParse(value);
-      return uri != null && uri.host.isNotEmpty && uri.hasPort && uri.port > 0 && uri.port <= 65535;
+      return uri != null &&
+          uri.scheme == 'wireguard' &&
+          uri.host.isNotEmpty &&
+          uri.userInfo.isNotEmpty &&
+          uri.hasPort &&
+          uri.port > 0 &&
+          uri.port <= 65535;
     }
-    final sections = RegExp(r'^\[(Interface|Peer)\]\s*$', multiLine: true);
-    if (!sections.hasMatch(value) ||
-        !RegExp(r'^PrivateKey\s*=\s*\S+', multiLine: true).hasMatch(value) ||
-        !RegExp(r'^PublicKey\s*=\s*\S+', multiLine: true).hasMatch(value) ||
-        !RegExp(r'^Endpoint\s*=\s*\S+:\d+', multiLine: true).hasMatch(value) ||
-        !RegExp(r'^AllowedIPs\s*=\s*\S+', multiLine: true).hasMatch(value)) return false;
-    final privateKey = RegExp(r'^PrivateKey\s*=\s*(\S+)', multiLine: true).firstMatch(value)?.group(1);
-    final publicKey = RegExp(r'^PublicKey\s*=\s*(\S+)', multiLine: true).firstMatch(value)?.group(1);
-    if (!_validKey(privateKey) || !_validKey(publicKey)) return false;
-    final allowed = RegExp(r'^AllowedIPs\s*=\s*(.+)$', multiLine: true).firstMatch(value)?.group(1) ?? '';
-    for (final item in allowed.split(',')) {
-      final pair = item.trim().split('/');
-      final address = pair.isEmpty ? null : InternetAddress.tryParse(pair.first.trim());
-      final prefix = pair.length == 2 ? int.tryParse(pair[1].trim()) : null;
-      if (address == null || prefix == null ||
-          (address.type == InternetAddressType.IPv4 ? prefix < 0 || prefix > 32 : prefix < 0 || prefix > 128)) return false;
-    }
-    if (amnezia && !RegExp(r'^S\d+\s*=', multiLine: true).hasMatch(value)) return false;
-    return true;
+
+    // Reuse the canonical parser so imports and native normalization enforce
+    // identical section placement, key, route, DNS, endpoint and AWG rules.
+    return KingWireGuardProfile.parse(value, amnezia: amnezia) != null;
   }
 
   bool _validKey(String? value) {
