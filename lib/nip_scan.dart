@@ -22,6 +22,19 @@ const Set<String> kResearchedIranianSeedAsns = <String>{
   '57218',  // RighTel
   '59587',  // Shatel Mobile
   '39501',  // Shabakeh Gostar Mehr
+  // Additional Iranian-origin networks documented in Internet Society Pulse
+  // route observations. These remain discovery seeds; current BGP is rechecked.
+  '6736',   // IRANET / IPM
+  '39200',  // IRNIC Anycast
+  '35285',  // IRNIC
+  '60423',  // Derak Cloud
+  '58192',  // DDoS Protection / Gajnet
+  '201691', // WEIDE
+  '205415', // Iranian-origin network
+  '216110', // Soren
+  '215154', // Fardin Network
+  '212248', // AB network
+  '200436', // TehranGaming
 };
 
 // پیدا کردن IP های باز در ایران با TCP (بدون دانلود، حجم تقریباً صفر)،
