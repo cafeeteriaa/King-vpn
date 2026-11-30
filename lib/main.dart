@@ -14145,75 +14145,61 @@ ListTile( // KINGEXTRAS row
 
   bool _personalConfigBuildBusy = false;
 
-  /// Checks the saved personal endpoint, rebuilds its canonical share link,
-  /// and copies it. It does not create/deploy a Cloudflare Worker.
+  /// Validates the configured personal endpoint over real HTTPS (DNS + TCP +
+  /// TLS + HTTP response), validates the share URI with the connection parser,
+  /// then copies the canonical saved configuration. Worker deployment is not
+  /// faked: it requires an authenticated Cloudflare account action.
   Future<void> _personalBuildScanAndCopy() async {
     if (_personalConfigBuildBusy) return;
     final server = personal;
     if (server == null) {
-      _set('ابتدا آدرس ورکر و UUID را در تنظیمات سرور شخصی وارد کن');
       _personalSheet();
+      _set('ابتدا آدرس Worker و UUID یا لینک کامل سرور شخصی را ثبت کن');
       return;
     }
     final expiry = personalExpiry;
-    if (expiry != null && expiry.isBefore(DateTime.now())) {
+    if (expiry != null && !expiry.isAfter(DateTime.now())) {
       _set('اعتبار سرور شخصی تمام شده است؛ ابتدا آن را تمدید یا جایگزین کن');
       return;
     }
+
+    final sourceLink = server.link.trim();
+    final parsed = Server.parse(sourceLink);
+    final host = server.host.trim();
+    if (host.isEmpty || parsed == null || server.port < 1 || server.port > 65535) {
+      _set('تنظیمات سرور شخصی معتبر نیست؛ آدرس، پورت و لینک را اصلاح کن');
+      _personalSheet();
+      return;
+    }
+
     if (mounted) setState(() => _personalConfigBuildBusy = true);
-    Socket? socket;
-    SecureSocket? tls;
     try {
-      final host = server.host.trim();
-      final parsed = Server.parse(server.link);
-      if (host.isEmpty || parsed == null || server.port < 0 || server.port > 65535) {
-        throw const FormatException('Personal server configuration is invalid');
-      }
-      socket = await Socket.connect(
-        host,
-        server.port,
-        timeout: const Duration(seconds: 6),
-      );
-      final uri = Uri.tryParse(server.link);
-      final usesTls = uri?.queryParameters['security']?.toLowerCase() == 'tls' ||
-          host.toLowerCase().endsWith('.workers.dev');
-      if (usesTls) {
-        tls = await SecureSocket.secure(socket, host: host)
-            .timeout(const Duration(seconds: 7));
-      }
+      // _diagnosePersonal performs DNS resolution and a bounded HTTPS request.
+      // This verifies a real Worker response, unlike a bare TCP connect.
       final diagnosis = await _diagnosePersonal();
-      if (!diagnosis.startsWith('✅')) {
-        throw StateError(diagnosis);
-      }
-      final canonicalLink = server.link.trim();
-      if (Server.parse(canonicalLink) == null) {
-        throw const FormatException('Generated personal link is invalid');
+      personalMsg = diagnosis;
+      if (!diagnosis.startsWith('✅')) throw StateError(diagnosis);
+
+      // Preserve the original protocol, transport, path, SNI and security.
+      final canonicalLink = parsed.useLink.trim();
+      if (canonicalLink.isEmpty || Server.parse(canonicalLink) == null) {
+        throw const FormatException('Personal server share link is invalid');
       }
       await Clipboard.setData(ClipboardData(text: canonicalLink));
-      personalMsg = 'TCP/TLS و پاسخ ورکر تأیید شد؛ کانفیگ کپی شد';
+      personalMsg = 'مسیر HTTPS و پاسخ سرور تأیید شد؛ کانفیگ کپی شد';
       if (mounted) {
         setState(() {});
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('TCP/TLS و پاسخ ورکر بررسی شد؛ لینک کانفیگ کپی شد')),
+          const SnackBar(content: Text('سرور پاسخ داد؛ لینک کانفیگ معتبر کپی شد')),
         );
       }
-      _set('کانفیگ سرور شخصی آماده و کپی شد');
+      _set('بررسی سرور شخصی موفق بود؛ کانفیگ آماده و کپی شد');
     } catch (error, stack) {
       logError(error, stack);
-      personalMsg = 'بررسی مقصد ناموفق بود';
-      _set('بررسی کانفیگ ناموفق بود؛ آدرس ورکر، پورت و UUID را بررسی کن');
+      personalMsg = 'بررسی سرور یا ساخت لینک ناموفق بود';
+      _set('ساخت/بررسی کانفیگ ناموفق بود: ${error is StateError ? error.message : 'آدرس، DNS یا تنظیمات سرور را بررسی کن'}');
       if (mounted) setState(() {});
     } finally {
-      try {
-        tls?.destroy();
-      } catch (error, stack) {
-        logError(error, stack);
-      }
-      try {
-        socket?.destroy();
-      } catch (error, stack) {
-        logError(error, stack);
-      }
       if (mounted) setState(() => _personalConfigBuildBusy = false);
     }
   }
@@ -14409,7 +14395,7 @@ ListTile( // KINGEXTRAS row
                       maxLines: 4,
                       style: const TextStyle(fontWeight: FontWeight.bold))),
               IconButton(
-                tooltip: 'بررسی مسیر و ساخت کانفیگ',
+                tooltip: 'بررسی واقعی سرور و ساخت/کپی کانفیگ',
                 icon: const Icon(Icons.auto_awesome, size: 20),
                 onPressed: _personalConfigBuildBusy ? null : _personalBuildScanAndCopy,
               ),
