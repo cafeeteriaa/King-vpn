@@ -145,6 +145,38 @@ class KingNatScanReport {
 class KingNationalScannerCapability {
   KingNationalScannerCapability._();
 
+  static const int _maxStrategyStoreBytes = 32 * 1024 * 1024;
+  static const int _maxStrategyProfiles = 50000;
+  static const int _maxStrategyCount = 1000000000;
+  static final RegExp _sha256ProfilePattern = RegExp(r'^[0-9a-fA-F]{64}$');
+
+  static int? _parsePersistedInt(
+    Object? raw, {
+    int min = 0,
+    int max = _maxStrategyCount,
+  }) {
+    if (raw is! num ||
+        !raw.isFinite ||
+        raw < min ||
+        raw > max ||
+        raw != raw.toInt()) {
+      return null;
+    }
+    return raw.toInt();
+  }
+
+  /// Profile identifiers are opaque digests. Legacy plaintext profile keys
+  /// are hashed during migration and are never written back in raw form.
+  static String _opaqueProfileKey(String raw) {
+    final value = raw.trim();
+    if (value.isEmpty) return 'default';
+    if (_sha256ProfilePattern.hasMatch(value)) return value.toLowerCase();
+    return sha256.convert(utf8.encode(value)).toString();
+  }
+
+
+  KingNationalScannerCapability._();
+
   static const String _prefsKey = 'king_nat_strategy_memory_v1';
   static final Map<String, Map<int, _KingNatVariantStats>> _history =
       <String, Map<int, _KingNatVariantStats>>{};
@@ -172,9 +204,9 @@ class KingNationalScannerCapability {
     final security = s.reality ? 'reality' : (s.cdn ? 'cdn-tls' : 'direct');
     final hostHash =
         sha256.convert(utf8.encode(s.host.toLowerCase())).toString().substring(0, 16);
-    return <String>[
-      network, protocol, transport, security, s.port.toString(), hostHash
-    ].join('|');
+    return _opaqueProfileKey(<String>[
+      network, protocol, transport, security, s.port.toString(), hostHash,
+    ].join('|'));
   }
 
   /// Privacy-preserving strategy profile. Raw host, UUID, credentials, and
@@ -186,18 +218,18 @@ class KingNationalScannerCapability {
         : 'unknown';
     final network = nationalMode ? 'national' : 'global';
     final operator = natOpKey.trim().replaceAll(
-      RegExp(r'[^a-zA-Z0-9_|:-]'), '',
+      RegExp(r'[^a-zA-Z0-9_:-]'), '',
     );
     final operatorKey = operator.isEmpty || operator == 'x'
         ? 'unknown'
-        : operator;
+        : (operator.length > 64 ? operator.substring(0, 64) : operator);
     final transport = s.net.toLowerCase();
     final security = s.reality ? 'reality' : (s.cdn ? 'cdn-tls' : 'direct');
     final hostHash =
         sha256.convert(utf8.encode(s.host.toLowerCase())).toString().substring(0, 16);
-    return <String>[
-      network, operatorKey, protocol, transport, security, s.port.toString(), hostHash
-    ].join('|');
+    return _opaqueProfileKey(<String>[
+      network, operatorKey, protocol, transport, security, s.port.toString(), hostHash,
+    ].join('|'));
   }
 
   static Future<void> load() async {
