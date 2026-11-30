@@ -3878,7 +3878,7 @@ class KingVpnManualScannerRegressionTests(unittest.TestCase):
         start = main.index('Future<void> _personalBuildScanAndCopy()')
         end = main.index('Future<String> _checkPersonal(', start)
         body = main[start:end]
-        self.assertIn('final diagnosis = await _diagnosePersonal();', body)
+        self.assertIn('var diagnosis = await _diagnosePersonal();', body)
         self.assertIn('final canonicalLink = parsed.useLink.trim();', body)
         self.assertIn('Clipboard.setData(ClipboardData(text: canonicalLink))', body)
         self.assertNotIn('Socket.connect(', body)
