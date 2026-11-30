@@ -477,7 +477,7 @@ void main() {
       expect(fractional.attempts, 0);
       expect(fractional.successes, 0);
       expect(fractional.failStreak, 0);
-      expect(fractional.ewmaConnectMs, 0);
+      expect(fractional.ewmaConnectMs, 1200.5);
       expect(fractional.lastSuccessMs, 0);
       expect(fractional.stableSuccesses, 0);
 
