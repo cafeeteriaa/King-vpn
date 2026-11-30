@@ -222,3 +222,10 @@ This historical section is retained for traceability. Its branch, PR, and test s
 - Removed the fixed 20-clean-IP shortlist from `goldIpList()`. Net Melli preparation can now consume the complete persisted clean-IP inventory; ranking remains ordered by measured latency without truncating the source list.
 - Global folder UI now paginates through every healthy server, clean IP, DNS, SNI, port and TLS result. The 200-row page size is a view chunk only; next/previous navigation exposes the complete stored inventory.
 - Test-guard boundary correction: the global-folder dialog is followed by the Gold save timer declaration, not `_goldTick` (which is defined earlier in the file).
+
+## Remaining intentional scope and physical-resource safeguards
+
+- The global automatic CDN discovery path still samples a small number of addresses per public Cloudflare CIDR, and the clean-IP fallback samples each public CDN range. These are deliberate third-party scan-scope protections, not result-retention limits. Removing them would turn a consumer VPN scanner into an indiscriminate scan of infrastructure the user has not shown authorization to test. Explicit user-supplied/authorized IPv4 ranges continue to be fully enumerated with durable cursors.
+- IPv6 range expansion is restricted to exact endpoints (/128). Exhaustively enumerating a broad IPv6 prefix such as /64 is computationally infeasible and would be an unsafe mass scan; IPv6 connectivity and exact-address probing remain supported.
+- Device-derived concurrency, per-socket timeouts, user cancellation, generation/mode fencing, disk-full error handling and UI pagination are safeguards or processing mechanics, not fixed ceilings on the total result inventory.
+- No claim is made that the entire repository is now free of every legacy cap. The audit is ongoing; remaining bounds must be classified by whether they truncate user-owned inventory, restrict authorized scan coverage, or protect device/third-party safety before changing them.
