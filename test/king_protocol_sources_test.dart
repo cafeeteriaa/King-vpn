@@ -165,6 +165,61 @@ void main() {
       fetcher.close(force: true);
     });
 
+    test('rejects protocol links with missing or out-of-range ports', () {
+      expect(
+        parser.parse(
+          adapterId: KingProtocolAdapterId.hysteria2,
+          payload: 'hy2://token@example.org',
+        ),
+        isEmpty,
+      );
+      expect(
+        parser.parse(
+          adapterId: KingProtocolAdapterId.shadowsocks,
+          payload: 'ss://YWVzLTI1Ni1nY206cGFzcw@example.org',
+        ),
+        isEmpty,
+      );
+    });
+
+    test('rejects fractional sing-box ports', () {
+      const fractional =
+          '{"outbounds":[{"type":"hysteria2","server":"vpn.example.org","server_port":443.5}]}';
+      expect(
+        parser.parse(
+          adapterId: KingProtocolAdapterId.singBox,
+          payload: fractional,
+        ),
+        isEmpty,
+      );
+    });
+
+    test('uses the canonical WireGuard parser for structural validation', () {
+      final privateKey = base64Encode(List<int>.filled(32, 7));
+      final publicKey = base64Encode(List<int>.filled(32, 9));
+      const malformedSectionPlacement =
+          '[Interface]\\nPrivateKey = PRIVATE\\nAllowedIPs = 0.0.0.0/0\\nEndpoint = vpn.example.org:51820\\n[Peer]\\nPublicKey = PUBLIC\\n';
+      final malformed = malformedSectionPlacement
+          .replaceAll('PRIVATE', privateKey)
+          .replaceAll('PUBLIC', publicKey);
+      expect(
+        parser.parse(
+          adapterId: KingProtocolAdapterId.wireGuard,
+          payload: malformed,
+        ),
+        isEmpty,
+      );
+      final invalidPort =
+          '[Interface]\\nPrivateKey = $privateKey\\n[Peer]\\nPublicKey = $publicKey\\nAllowedIPs = 0.0.0.0/0\\nEndpoint = vpn.example.org:70000\\n';
+      expect(
+        parser.parse(
+          adapterId: KingProtocolAdapterId.wireGuard,
+          payload: invalidPort,
+        ),
+        isEmpty,
+      );
+    });
+
     test('coalesces concurrent refreshes for the same adapter', () async {
       final gate = Completer<String>();
       var calls = 0;
