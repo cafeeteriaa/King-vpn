@@ -1077,10 +1077,13 @@ class KingNationalScannerCapability {
   static KingNatScanReport? get lastScanReport => _lastScanReport;
   static bool get isScanning => KingUniversalEngine.hasCapabilityFlight(KingUniversalEngine.netMelliScanScope);
 
-  /// Records a verified SNI probe only while its originating scan generation
-  /// is still current. The optional token preserves compatibility for trusted
-  /// synchronous callers and existing migration/tests.
-  static void recordSniProbe(String profile, int index, {int? runToken}) {
+  /// Records SNI evidence only for the exact scan generation that produced it.
+  /// A token is mandatory so delayed callbacks cannot bypass the lifecycle fence.
+  static void recordSniProbe(
+    String profile,
+    int index, {
+    required int runToken,
+  }) {
     if (!KingNetMelliCapabilityRuntime._acceptRunToken(runToken)) return;
     if (profile.isEmpty || profile.length > 1024 || index < 0 || index >= natFrontSnis.length ||
         InternetAddress.tryParse(natFrontSnis[index]) != null) return;
@@ -1090,8 +1093,12 @@ class KingNationalScannerCapability {
     _schedulePersist();
   }
 
-  /// ALPN preference writes share the same generation fence as SNI evidence.
-  static void recordAlpnProbe(String profile, String alpn, {int? runToken}) {
+  /// ALPN evidence is bound to the scan generation that performed the probe.
+  static void recordAlpnProbe(
+    String profile,
+    String alpn, {
+    required int runToken,
+  }) {
     if (!KingNetMelliCapabilityRuntime._acceptRunToken(runToken)) return;
     if (profile.isEmpty || profile.length > 1024 || (alpn != 'h2' && alpn != 'http/1.1')) return;
     final key = _opaqueProfileKey(profile);

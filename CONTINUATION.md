@@ -155,3 +155,12 @@ The previous checkpoint recorded:
 - The prior checkpoint's next action was to inspect CI for its resulting commit and not merge to main.
 
 This historical section is retained for traceability. Its branch, PR, and test status are superseded by the current state above.
+
+## Follow-up scanner generation-fence audit (2026-11-30)
+
+- `recordSniProbe` and `recordAlpnProbe` now require a non-null `runToken`; the previous optional-token form allowed tokenless callers to bypass stale-generation rejection.
+- The production preflight scanner already passes its originating generation to both methods. The scanner regression test now establishes and supplies a current generation for direct learning calls.
+- Review pass 1: traced the scanner entry point through `_runPreflight` and confirmed both asynchronous probe writes carry the same generation returned by the universal flight scheduler.
+- Review pass 2: checked in-repository production call sites in the adjacent scanner, NAT, DNS, global-speed and route-strategy modules; no other production call sites were found.
+- Review pass 3: checked stale/current-generation regression coverage and API call-site consistency. CI must still validate the full repository after this commit.
+- No scan inventory, ranges, cursors, protocols, endpoints or useful scanner capability were removed.

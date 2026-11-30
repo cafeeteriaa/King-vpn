@@ -279,15 +279,25 @@ void main() {
     test('new variant, SNI and ALPN learning never stores raw profile identifiers', () async {
       await KingNationalScannerCapability.resetForTesting();
       SharedPreferences.setMockInitialValues(<String, Object>{});
+      KingNetMelliCapabilityRuntime.beginRun(
+        nationalMode: true,
+        sliceBudgetMs: 1000,
+      );
+      final runToken = KingNetMelliCapabilityRuntime.runToken;
       KingNationalScannerCapability.recordVariantOutcome(
         0,
         true,
         profile: 'vless://uuid-secret:password@example.com:443',
       );
-      KingNationalScannerCapability.recordSniProbe('example.com', 0);
+      KingNationalScannerCapability.recordSniProbe(
+        'example.com',
+        0,
+        runToken: runToken,
+      );
       KingNationalScannerCapability.recordAlpnProbe(
         'vless://uuid-secret:password@example.com:443',
         'h2',
+        runToken: runToken,
       );
       final report = KingNationalScannerCapability.diagnostics();
       expect(report['profileKeysOpaque'], isTrue);
