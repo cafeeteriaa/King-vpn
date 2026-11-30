@@ -3149,6 +3149,16 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertIn('return await write;', helper)
         self.assertIn('return false;', helper[helper.index('catch (e, stk)'):])
 
+    def test_gold_ip_inventory_is_not_reduced_to_a_fixed_connection_shortlist(self):
+        extras = (ROOT / 'lib' / 'npv_am_extras.dart').read_text(encoding='utf-8')
+        start = extras.index('List<CleanIp> goldIpList()')
+        end = extras.index('// NATHELP:', start)
+        body = extras[start:end]
+        self.assertIn('final all = _goldIps.values.toList()', body)
+        self.assertIn('for (final value in all)', body)
+        self.assertNotIn('best.length < 20', body)
+        self.assertNotIn('return _goldTop!.take(20)', body)
+
     def test_gold_write_serializes_shared_state_once_and_reuses_preferences(self):
         extras = (ROOT / 'lib' / 'npv_am_extras.dart').read_text(encoding='utf-8')
         start = extras.index('String _goldEncode()')
