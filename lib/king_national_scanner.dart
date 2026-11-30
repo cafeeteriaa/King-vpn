@@ -1608,7 +1608,10 @@ class KingNationalScannerCapability {
       var seeds = unique.values.toList(growable: false);
       if (seeds.length < 8 && !stopped()) {
         try {
-          final cached = await natHotNext(80, fetch: false);
+          final hotCount = (await _hotLoad())?.lineCount ?? 0;
+          final cached = hotCount > 0
+              ? await natHotNext(hotCount, fetch: false)
+              : <Server>[];
           if (!stopped()) {
             for (final server in cached) unique.putIfAbsent(server.key, () => server);
             seeds = unique.values.toList(growable: false);
