@@ -247,7 +247,6 @@ Future<List<String>> _ipAutoNextAddrs(Iterable<Server> knownServers, {bool Funct
   if (all.isEmpty) return const <String>[];
   // The generator already advanced durable per-block cursors for exactly this
   // batch. Do not slice it again: doing so silently discarded generated items.
-  ipAutoPos = 0;
   return all;
 }
 
@@ -280,7 +279,7 @@ extension IpAutoExt on _HomePageState {
       final last = int.tryParse(p.getString(_ipAutoAtKey) ?? '') ?? 0;
       final now = DateTime.now().millisecondsSinceEpoch;
       // اگر هنوز IP سالمی پیدا نشده، زودتر دوباره امتحان می‌شود (۶ ساعت)؛ وگرنه هر ۲۴ ساعت
-      final gapMs = ipAutoHits.isEmpty ? 6 * 3600 * 1000 : 24 * 3600 * 1000;
+      final gapMs = ipAutoHitCount == 0 ? 6 * 3600 * 1000 : 24 * 3600 * 1000;
       if (now - last < gapMs) return;
 
       final completed = await _ipAutoRunOnce((s) => ipAutoStatus = s);
@@ -345,8 +344,8 @@ extension IpAutoExt on _HomePageState {
     if (runNationalMode) {
       say('دریافت الگوهای مستقل نت ملی...');
       try {
-        final hotCache = await _hotLoad();
-      final nationalSeeds = await natHotNext(hotCache?.lineCount ?? 0, fetch: false);
+          final hotCache = await _hotLoad();
+        final nationalSeeds = await natHotNext(hotCache?.lineCount ?? 0, fetch: false);
         if (halted()) return false;
         if (nationalSeeds.isNotEmpty) {
           natTemplateSeeds = nationalSeeds;
