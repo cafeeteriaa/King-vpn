@@ -747,6 +747,7 @@ void main() {
             sampledAt: at.subtract(age),
             attempted: true,
             tlsSucceeded: i < domesticSuccesses,
+            latencyMs: i < domesticSuccesses ? 35 + i : null,
           ),
         for (var i = 0; i < 5; i++)
           PilotRouteEndpointSample(
@@ -755,6 +756,7 @@ void main() {
             sampledAt: at.subtract(age),
             attempted: true,
             tlsSucceeded: i < globalSuccesses,
+            latencyMs: i < globalSuccesses ? 45 + i : null,
           ),
       ];
       LinkHealth health(int successes) => successes >= 3
