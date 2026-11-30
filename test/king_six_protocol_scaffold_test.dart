@@ -181,6 +181,23 @@ void main() {
     expect(KingSixProtocolConfigValidator.validate(KingSixProtocol.amneziaWg, wg), isFalse);
     expect(KingSixProtocolConfigValidator.validate(KingSixProtocol.amneziaWg, awg), isTrue);
   });
+  test('protocol normalizer rejects oversized raw input before parsing', () {
+    final oversized = ' ' * (1024 * 1024 + 1);
+    expect(
+      KingSixProtocolConfigNormalizer.normalize(
+        KingSixProtocol.wireGuard,
+        oversized,
+      ),
+      isNull,
+    );
+    expect(
+      KingSixProtocolConfigValidator.validate(
+        KingSixProtocol.hysteria2,
+        oversized,
+      ),
+      isFalse,
+    );
+  });
   test('WireGuard profile becomes native IPC with hex keys and interface metadata', () {
     final privateKey = base64Encode(List<int>.generate(32, (i) => i));
     final publicKey = base64Encode(List<int>.filled(32, 9));
