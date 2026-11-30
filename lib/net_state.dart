@@ -23,6 +23,7 @@ class KingNetworkStateClassifier {
 
   static const Duration maximumEvidenceAge = Duration(minutes: 2);
   static const int minimumIndependentEndpointsPerRoute = 3;
+  static const Duration maximumEndpointSampleSpread = Duration(seconds: 30);
 
   /// Classifies only a complete, fresh, independently sampled route snapshot.
   ///
@@ -40,23 +41,39 @@ class KingNetworkStateClassifier {
     final domestic = <PilotRouteEndpointSample>[];
     final global = <PilotRouteEndpointSample>[];
     final seen = <String>{};
+    DateTime? earliestSample;
+    DateTime? latestSample;
 
     for (final sample in evidence.endpointSamples) {
       final route = sample.route.trim().toLowerCase();
       final source = sample.sourceId.trim();
+      final latency = sample.latencyMs;
+      final validLatency = latency != null &&
+          latency >= 0 &&
+          latency <= NetworkEvidence.maximumProbeLatencyMs;
       if (!sample.attempted ||
           (route != 'domestic' && route != 'global') ||
           source.isEmpty ||
           source.length > 256 ||
-          !seen.add('$route|$source') ||
+          RegExp(r'[\\x00-\\x1F\\x7F]').hasMatch(source) ||
+          !seen.add(source) ||
           sample.sampledAt.isAfter(at) ||
-          at.difference(sample.sampledAt) > maximumEvidenceAge) {
+          at.difference(sample.sampledAt) > maximumEvidenceAge ||
+          (sample.tlsSucceeded ? !validLatency : latency != null)) {
         return KingNetworkState.unknown;
+      }
+      if (earliestSample == null || sample.sampledAt.isBefore(earliestSample)) {
+        earliestSample = sample.sampledAt;
+      }
+      if (latestSample == null || sample.sampledAt.isAfter(latestSample)) {
+        latestSample = sample.sampledAt;
       }
       (route == 'domestic' ? domestic : global).add(sample);
     }
 
-    if (domestic.length < minimumIndependentEndpointsPerRoute ||
+    if (earliestSample == null || latestSample == null ||
+        latestSample.difference(earliestSample) > maximumEndpointSampleSpread ||
+        domestic.length < minimumIndependentEndpointsPerRoute ||
         global.length < minimumIndependentEndpointsPerRoute ||
         domestic.length != evidence.domesticSamples ||
         global.length != evidence.globalSamples) {
