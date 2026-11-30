@@ -360,6 +360,38 @@ void main() {
       expect(m.ewmaConnectMs, 0);
     });
 
+    test('fractional and extreme numeric history is not truncated into trusted evidence', () {
+      final fractional = NatEndpointMemory.fromJson({
+        'a': 4.5,
+        's': 3.5,
+        'f': 2.5,
+        'e': 1200.5,
+        't': 1700000000000.5,
+        'v': 3.5,
+      });
+      expect(fractional.attempts, 0);
+      expect(fractional.successes, 0);
+      expect(fractional.failStreak, 0);
+      expect(fractional.ewmaConnectMs, 0);
+      expect(fractional.lastSuccessMs, 0);
+      expect(fractional.stableSuccesses, 0);
+
+      final extreme = NatEndpointMemory.fromJson({
+        'a': 1e300,
+        's': 1e300,
+        'f': 1e300,
+        'e': 1e300,
+        't': 1e300,
+        'v': 1e300,
+      });
+      expect(extreme.attempts, 0);
+      expect(extreme.successes, 0);
+      expect(extreme.failStreak, 0);
+      expect(extreme.ewmaConnectMs, 0);
+      expect(extreme.lastSuccessMs, 0);
+      expect(extreme.stableSuccesses, 0);
+    });
+
     test('success count is clamped to attempts for corrupted history', () {
       final overReported = NatEndpointMemory.fromJson({'a': 4, 's': 99});
       expect(overReported.attempts, 4);
