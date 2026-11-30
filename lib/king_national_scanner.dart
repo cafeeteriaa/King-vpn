@@ -188,6 +188,8 @@ class KingNationalScannerCapability {
   static String _lastPlanKey = '';
   static bool _loaded = false;
   static bool _persistDirty = false;
+  static Object? _persistFailure;
+  static StackTrace? _persistFailureStack;
   static Future<void>? _loadFlight;
   static Future<void>? _persistFlight;
 

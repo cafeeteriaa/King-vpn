@@ -3506,6 +3506,16 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertNotIn('out.length >=', body)
         self.assertNotIn('break;', body)
 
+    def test_strategy_persistence_failure_state_is_declared_and_propagated(self):
+        source = (ROOT / 'lib' / 'king_national_scanner.dart').read_text(encoding='utf-8')
+        self.assertIn('static Object? _persistFailure;', source)
+        self.assertIn('static StackTrace? _persistFailureStack;', source)
+        start = source.index('static Future<void> flushLearning() async {')
+        end = source.index('/// Validates configured DNS resolvers', start)
+        flush = source[start:end]
+        self.assertIn('final failure = _persistFailure;', flush)
+        self.assertIn('Error.throwWithStackTrace(', flush)
+
 
 if __name__ == '__main__':
     unittest.main()
