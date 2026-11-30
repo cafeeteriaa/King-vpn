@@ -3272,6 +3272,9 @@ Future<void> _natHotEnsureImpl({bool force = false}) async {
         _hotFailAt = null;
         _hot = _HotIdx(oldPath, mergedOffsets, mergedTotal, mergedPosition);
         _hotCursor = 0;
+        final cursorPrefs = await SharedPreferences.getInstance();
+        await cursorPrefs.setInt('nat_hot_cursor_file_length_v1', mergedPosition);
+        await cursorPrefs.setInt('nat_hot_cursor_v1', 0);
         if (mergedTotal < natHotMin) {
           dbg('پوشه‌ی منابع تازه: $mergedTotal کانفیگ (کمتر از $natHotMin)');
         }
