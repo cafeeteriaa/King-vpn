@@ -13,6 +13,8 @@ import android.provider.Settings
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import java.io.File
+import java.security.MessageDigest
+import java.util.Locale
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -252,9 +254,11 @@ class MainActivity : FlutterActivity() {
                             val apk = File(path).canonicalFile
                             val expectedUpdateDir = File(cacheDir, "king_updates").canonicalFile
                             val apkSize = apk.length()
-                            // The method channel is an internal trust boundary: only accept the
-                            // exact app-private cache asset that Dart just SHA-256 verified.
-                            // Never let an arbitrary local path be handed to Android's installer.
+                            val expectedSha256 = call.argument<String>("sha256")
+                                ?.trim()?.lowercase(Locale.ROOT).orEmpty()
+                            // Validate both the private cache location and the digest supplied
+                            // by Dart. The native boundary independently hashes the exact file
+                            // immediately before handing it to Package Installer.
                             if (!apk.isFile ||
                                 apk.parentFile != expectedUpdateDir ||
                                 apk.name != "king-vpn-update.apk" ||
@@ -262,28 +266,11 @@ class MainActivity : FlutterActivity() {
                                 result.error("UPDATE_APK_INVALID", "Verified APK file is missing or invalid", null)
                                 return@setMethodCallHandler
                             }
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
-                                !packageManager.canRequestPackageInstalls()) {
-                                val settingsIntent = Intent(
-                                    Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                                    Uri.parse("package:$packageName")
-                                )
-                                startActivity(settingsIntent)
-                                result.success("permission_required")
+                            if (!Regex("^[0-9a-f]{64}$").matches(expectedSha256)) {
+                                result.error("UPDATE_APK_HASH_INVALID", "A valid SHA-256 digest is required", null)
                                 return@setMethodCallHandler
                             }
-                            val contentUri = FileProvider.getUriForFile(
-                                this,
-                                "$packageName.fileprovider",
-                                apk
-                            )
-                            val installIntent = Intent(Intent.ACTION_VIEW).apply {
-                                setDataAndType(contentUri, "application/vnd.android.package-archive")
-                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                            }
-                            startActivity(installIntent)
-                            result.success("installer_opened")
+                            verifyAndInstallApk(apk, expectedSha256, result)
                         }
                         else -> result.notImplemented()
                     }
@@ -323,4 +310,80 @@ class MainActivity : FlutterActivity() {
                 }
             }
     }
+
+
+    /**
+     * Re-check the APK at the native trust boundary. Dart's verification is useful,
+     * but a file can be replaced between verification and installer handoff.
+     * Hashing runs off the UI thread so a large APK cannot freeze the Activity.
+     */
+    private fun verifyAndInstallApk(
+        apk: File,
+        expectedSha256: String,
+        result: MethodChannel.Result
+    ) {
+        Thread({
+            val actualSha256 = try {
+                val digest = MessageDigest.getInstance("SHA-256")
+                apk.inputStream().buffered().use { input ->
+                    val buffer = ByteArray(64 * 1024)
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        if (count > 0) digest.update(buffer, 0, count)
+                    }
+                }
+                digest.digest().joinToString("") { byte ->
+                    "%02x".format(byte.toInt() and 0xff)
+                }
+            } catch (error: Throwable) {
+                runOnUiThread {
+                    result.error("UPDATE_APK_HASH_FAILED", error.message, error.stackTraceToString())
+                }
+                return@Thread
+            }
+
+            runOnUiThread {
+                if (!MessageDigest.isEqual(
+                        actualSha256.toByteArray(Charsets.US_ASCII),
+                        expectedSha256.toByteArray(Charsets.US_ASCII)
+                    )
+                ) {
+                    result.error("UPDATE_APK_HASH_MISMATCH", "APK changed after SHA-256 verification; installation blocked", null)
+                    return@runOnUiThread
+                }
+                try {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+                        !packageManager.canRequestPackageInstalls()
+                    ) {
+                        val settingsIntent = Intent(
+                            Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                            Uri.parse("package:$packageName")
+                        )
+                        startActivity(settingsIntent)
+                        result.success("permission_required")
+                        return@runOnUiThread
+                    }
+                    val contentUri = FileProvider.getUriForFile(
+                        this,
+                        "$packageName.fileprovider",
+                        apk
+                    )
+                    val installIntent = Intent(Intent.ACTION_VIEW).apply {
+                        setDataAndType(contentUri, "application/vnd.android.package-archive")
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                    startActivity(installIntent)
+                    result.success("installer_opened")
+                } catch (error: Throwable) {
+                    result.error("UPDATE_INSTALL_FAILED", error.message, error.stackTraceToString())
+                }
+            }
+        }, "KingApkIntegrityCheck").apply {
+            isDaemon = true
+            start()
+        }
+    }
+
 }
