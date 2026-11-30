@@ -700,6 +700,13 @@ void main() {
         }),
         isNull,
       );
+      expect(
+        KingDeviceResourceSnapshot.tryParse(<String, dynamic>{
+          'memoryClassMb': 512,
+          'availableMemoryMb': 1e300,
+        })!.availableMemoryMb,
+        0,
+      );
 
       final snapshot = KingDeviceResourceSnapshot.tryParse(<String, dynamic>{
         'memoryClassMb': 512,
