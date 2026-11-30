@@ -249,6 +249,71 @@ void main() {
       );
     });
 
+    test('fresh zero throughput counts as active degradation after two new samples', () {
+      final now = DateTime.now();
+      final active = Server(
+        'vless://active-zero-throughput',
+        'active-zero-throughput',
+        'active-zero-throughput.example',
+        443,
+      )
+        ..speed = 5.0
+        ..speedAt = now;
+
+      expect(
+        KingAdaptivePerformanceCapability.observeActiveSpeed(active, now: now),
+        isFalse,
+      );
+
+      active
+        ..speed = 0
+        ..speedAt = now.add(const Duration(seconds: 1));
+      expect(
+        KingAdaptivePerformanceCapability.observeActiveSpeed(
+          active,
+          now: now.add(const Duration(seconds: 1)),
+        ),
+        isFalse,
+      );
+      active.speedAt = now.add(const Duration(seconds: 2));
+      expect(
+        KingAdaptivePerformanceCapability.observeActiveSpeed(
+          active,
+          now: now.add(const Duration(seconds: 2)),
+        ),
+        isTrue,
+      );
+      expect(
+        KingAdaptivePerformanceCapability.activeThroughputCollapsed(
+          active,
+          5.0,
+          now: now.add(const Duration(seconds: 2)),
+        ),
+        isTrue,
+      );
+      expect(
+        KingAdaptivePerformanceCapability.activeThroughputCollapsed(
+          active,
+          5.0,
+          now: now.add(const Duration(minutes: 20)),
+        ),
+        isFalse,
+      );
+    });
+
+    test('unbounded throughput values are not trusted as measured evidence', () {
+      final now = DateTime.now();
+      final extreme = measured('extreme-throughput', 1e300, 30, now);
+      expect(
+        KingAdaptivePerformanceCapability.hasFreshEvidence(extreme, now: now),
+        isFalse,
+      );
+      expect(
+        KingAdaptivePerformanceCapability.score(extreme, now: now).isFinite,
+        isTrue,
+      );
+    });
+
     test('uses rolling packet loss and jitter in active-path degradation', () {
       final now = DateTime.now();
       final active = measured('quality-history', 4.0, 40, now);
