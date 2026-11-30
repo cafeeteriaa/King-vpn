@@ -2969,7 +2969,7 @@ Future<void> userListsSave(String text) async {
   }
 }
 
-// HOTCAP: کاهش از ۲ میلیون برای جلوگیری از OOM روی گوشی ضعیف
+// Diagnostic threshold only; it never rejects or caps fetched records.
 const int natHotMin = 30000;
 const int _hotIndexStride = 1024;
 List<Server> Function()? natExtraSource;
