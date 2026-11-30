@@ -4344,6 +4344,17 @@ bool lastStartNoTunnel = false; // last _start failed because Android built no t
 String tunNames = ''; // interface names seen by the last tunUp() (diagnostics)
 Future<bool?> tunUp({int attempts = 5}) async {
   final attemptLimit = attempts.clamp(1, 5).toInt();
+
+  Future<bool?> checkAndroidVpnTransport() async {
+    if (lastState != 'CONNECTED') return false;
+    try {
+      return await bgChannel.invokeMethod<bool>('vpnTransportActive');
+    } catch (_swE) {
+      _swl('tunUp#2', _swE);
+      return null;
+    }
+  }
+
   try {
     for (var attempt = 0; attempt < attemptLimit; attempt++) {
       final interfaces = await NetworkInterface.list(includeLoopback: false);
@@ -4358,13 +4369,14 @@ Future<bool?> tunUp({int attempts = 5}) async {
       }
     }
 
-    // A CONNECTED callback only proves that the core started. It is not proof
-    // that Android installed a system VPN interface, so fail closed here.
-    return false;
+    // If Android hides the interface name, require BOTH the core's CONNECTED
+    // state and ConnectivityManager's active TRANSPORT_VPN capability.
+    return checkAndroidVpnTransport();
   } catch (_swE) {
     _swl('tunUp#1', _swE);
-    // Interface inspection failure is unknown, never infer a TUN from core state.
-    return null;
+    // Interface inspection failure is unknown; query Android's independent VPN
+    // transport signal only when the core also reports CONNECTED.
+    return checkAndroidVpnTransport();
   }
 }
 
