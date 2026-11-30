@@ -1486,10 +1486,28 @@ Future<void> goldLoad() => _goldLoadF ??= _goldLoadOnce();
 final Map<String, Future<KingDiskInventory>> _goldDiskStores =
     <String, Future<KingDiskInventory>>{};
 
+Directory? _goldDiskRootForTesting;
+
+/// Resets only the in-memory gold inventory handles. Disk contents are kept,
+/// allowing deterministic migration/reopen tests without touching user data.
+@visibleForTesting
+Future<void> resetGoldInventoryForTesting({Directory? root}) async {
+  _goldDiskRootForTesting = root;
+  _goldDiskStores.clear();
+  _goldLoadF = null;
+  _goldIps.clear();
+  _goldSrv.clear();
+  _goldDns.clear();
+  _goldScan.clear();
+  _goldTop = null;
+  _goldDay = '';
+  _goldCnt = 0;
+}
+
 Future<KingDiskInventory> _goldDiskStore(String name) async {
   final existing = _goldDiskStores[name];
   if (existing != null) return existing;
-  final pending = KingDiskInventory.open(name: 'gold_$name');
+  final pending = KingDiskInventory.open(name: 'gold_$name', root: _goldDiskRootForTesting);
   _goldDiskStores[name] = pending;
   try {
     return await pending;
