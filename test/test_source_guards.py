@@ -3894,7 +3894,7 @@ class KingVpnManualScannerRegressionTests(unittest.TestCase):
         self.assertIn('onCursor:', scanner)
         self.assertIn("resources['asn']", scanner)
         self.assertIn('nipIranAllAnnouncedPrefixes()', scanner)
-        self.assertIn('for (final a in asns)', scanner)
+        self.assertIn('for (var index = 0; index < asns.length; index++)', scanner)
         self.assertIn('king_ir_asn_prefix_cursor_v1', scanner)
         self.assertIn('king_ir_asn_prefix_retry_v1', scanner)
         self.assertIn('v4_format=prefix', scanner)
