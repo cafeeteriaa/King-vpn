@@ -1346,6 +1346,7 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertIn("const int kErrJournalPendingMax = kErrJournalMax;", source)
         self.assertIn("_journalPendingLines.removeFirst();", source)
         self.assertIn("Future<void> _drainJournalWrites() async", source)
+        self.assertIn("unawaited(_drainJournalWrites());", source)
         self.assertIn("_enqueueJournalWrite(line);", source)
         self.assertNotIn("_journalWrite = _journalWrite.then", source)
         self.assertIn("maxEntries.clamp(0, kErrJournalMax).toInt()", source)
