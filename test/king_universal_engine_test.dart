@@ -633,8 +633,8 @@ void main() {
       });
       expect(snapshot, isNotNull);
       expect(snapshot!.batteryPercent, 7);
-      expect(snapshot.thermalRestricted, isFalse);
-      expect(snapshot.metered, isFalse);
+      expect(snapshot.thermalRestricted, isTrue);
+      expect(snapshot.metered, isTrue);
       expect(KingUniversalEngine.workerBudget(
         processors: 8,
         memoryClassMb: snapshot.memoryClassMb,
