@@ -726,6 +726,12 @@ class KingUniversalEngine {
   /// Protocol adapters are ordered here; they never create independent connection owners.
   static List<KingProtocolAdapterDescriptor> selectProtocolAdapters(
     Iterable<String> requestedIds, {Iterable<String>? availableIds}) {
+    // A catalog/runtime-family/readiness mismatch must never leak a selectable
+    // descriptor into connection orchestration. Fail closed until the registry
+    // and six-protocol scaffold agree again.
+    if (KingProtocolAdapterCatalog.validate().isNotEmpty) {
+      return const <KingProtocolAdapterDescriptor>[];
+    }
     final requested = requestedIds.toSet();
     final available = (availableIds ?? requested).toSet();
     final selected = KingProtocolAdapterCatalog.selectable.where((adapter) =>
