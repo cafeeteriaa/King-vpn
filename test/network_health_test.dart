@@ -266,6 +266,32 @@ void main() {
     });
 
 
+    test('invalid latency and contradictory counters never select a faster route', () {
+      const evidence = NetworkEvidence(
+        domestic: LinkHealth.healthy,
+        global: LinkHealth.healthy,
+        domesticSamples: 3,
+        globalSamples: 3,
+        domesticSuccesses: 3,
+        globalSuccesses: 3,
+        domesticLatencyMs: -10,
+        globalLatencyMs: 200,
+      );
+      expect(choosePilotNetworkStrategy(evidence), PilotNetworkStrategy.preserve);
+
+      const contradictory = NetworkEvidence(
+        domestic: LinkHealth.healthy,
+        global: LinkHealth.unreachable,
+        domesticSamples: 3,
+        globalSamples: 3,
+        domesticSuccesses: 1,
+        globalSuccesses: 0,
+      );
+      expect(contradictory.mode, DetectedNetworkMode.unknown);
+      expect(contradictory.classificationVerified, isFalse);
+      expect(choosePilotNetworkStrategy(contradictory), PilotNetworkStrategy.preserve);
+    });
+
     test('reports unknown mode when only one domestic endpoint responds', () {
       const evidence = NetworkEvidence(
         domestic: LinkHealth.degraded,
