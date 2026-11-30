@@ -36,6 +36,25 @@ List<int> _response({
   return out;
 }
 
+List<int> _cnameResponse({required int rdlength, required List<int> rdata}) {
+  final out = <int>[
+    ..._u16(0x1234), ..._u16(0x8180),
+    ..._u16(1), ..._u16(1), ..._u16(0), ..._u16(0),
+  ];
+  for (final label in 'google.com'.split('.')) {
+    out..add(label.length)..addAll(label.codeUnits);
+  }
+  out.addAll([0, 0, 1, 0, 1]);
+  out.addAll([
+    0xc0, 0x0c,
+    ..._u16(5), ..._u16(1),
+    0, 0, 0, 60,
+    ..._u16(rdlength),
+    ...rdata,
+  ]);
+  return out;
+}
+
 void main() {
   stableSortTests();
   group('NatSingleFlight', () {
@@ -195,6 +214,18 @@ void main() {
         () => NatDnsWireProbe.parseResponse(bytes, 0x10000, 'google.com'),
         throwsArgumentError,
       );
+    });
+
+    test('rejects CNAME RDATA that overruns or leaves trailing bytes', () {
+      for (final malformed in [
+        _cnameResponse(rdlength: 1, rdata: [0xc0, 0x0c]),
+        _cnameResponse(rdlength: 3, rdata: [0xc0, 0x0c, 0]),
+      ]) {
+        expect(
+          () => NatDnsWireProbe.parseResponse(malformed, 0x1234, 'google.com'),
+          throwsA(isA<FormatException>()),
+        );
+      }
     });
 
     test('rejects forward and out-of-range DNS compression pointers', () {
