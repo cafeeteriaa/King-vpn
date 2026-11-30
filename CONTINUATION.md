@@ -203,3 +203,4 @@ This historical section is retained for traceability. Its branch, PR, and test s
 - Moved the global clean-IP/server/DNS/scanner result snapshot from SharedPreferences to an atomically replaced app-support file. Existing `gold_v1` data is migrated in full and removed from preferences only after the disk write succeeds.
 - Manual scans no longer abandon their priority wait after an arbitrary three-minute timer; they remain cancellable and yield until the higher-priority national scan releases its slot.
 - The 20-item `goldIpList` remains a connection-ranking shortlist only; it does not truncate the stored inventory. The UI's 200-row presentation window is likewise a view, not a retention policy.
+- Follow-up correction: removed remaining calls to the deleted Gold inventory eviction helpers and stopped truncating the clean-IP result list to 20 entries. The ranking helper still returns its explicit top-20 connection shortlist without deleting stored records.

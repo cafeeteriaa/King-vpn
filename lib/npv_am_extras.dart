@@ -868,7 +868,7 @@ Future<void> _doRefreshClean() async {
       await Future.delayed(const Duration(milliseconds: 20));
     }).timeout(const Duration(seconds: 40), onTimeout: () {});
     res.sort((a, b) => a.ms.compareTo(b.ms));
-    cleanIps = res.take(20).toList();
+    cleanIps = res.toList();
     cleanIpsAt = DateTime.now();
     cleanIpStatus = '${cleanIps.length} IP سالم از ${c.length} تست';
     await _saveCleanIps();
@@ -1689,7 +1689,6 @@ Future<void> _goldIpStep() async {
     }
   }
   _goldCnt += batch.length;
-  _goldTrimIps();
   _goldTop = null;
   dbg('گلد: IP تازه $found از ${batch.length} • پوشه ${_goldIps.length} • probes=$_goldCnt');
 }
@@ -1958,7 +1957,6 @@ void goldNoteServer(Server srv) {
     ex.okAt = now;
     ex.testAt = now;
   }
-  _goldTrimSrv();
   _goldSaveT ??= Timer(const Duration(seconds: 20), () {
     _goldSaveT = null;
     unawaited(goldSave());

@@ -3118,10 +3118,18 @@ class KingVpnSourceGuardTests(unittest.TestCase):
     def test_gold_write_serializes_shared_state_once_and_reuses_preferences(self):
         extras = (ROOT / 'lib' / 'npv_am_extras.dart').read_text(encoding='utf-8')
         start = extras.index('String _goldEncode()')
-        end = extras.index('void _goldTrimIps()', start)
+        end = extras.index('List<CleanIp>? _goldTop;', start)
         persistence = extras[start:end]
-        self.assertIn('Future<bool> _goldWrite(SharedPreferences p)', persistence)
-        self.assertIn("p.setString('gold_v1', _goldEncode())", persistence)
+        self.assertIn('Future<bool> _goldWrite(SharedPreferences p) async', persistence)
+        self.assertIn('final file = await _goldInventoryFile();', persistence)
+        self.assertIn('await temporary.writeAsString(_goldEncode(), flush: true);', persistence)
+        self.assertNotIn("p.setString('gold_v1', _goldEncode())", persistence)
+        self.assertNotIn('kGoldIpCap', extras)
+        self.assertNotIn('kGoldSrvCap', extras)
+        self.assertNotIn('kGoldDailyProbes', extras)
+        self.assertNotIn('kGoldRetestBatch', extras)
+        self.assertNotIn('_goldTrimIps()', extras)
+        self.assertNotIn('_goldTrimSrv()', extras)
         save = persistence[persistence.index('Future<void> goldSave()'):]
         self.assertIn('final p = await SharedPreferences.getInstance();', save)
         self.assertIn('await _goldWrite(p);', save)
