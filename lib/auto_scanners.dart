@@ -10,7 +10,6 @@ const List<String> kAutoSniDomains = [
   'www.spotify.com', 'www.github.com',
 ];
 const List<int> kAutoPorts = [443, 8443, 2053, 2083, 2087, 2096];
-const int kAutoIpLimit = 40;
 // AUTOFALLBACK: IPهای داخلی برای وقتی پوشه‌ی جهانی هنوز IP تمیز ندارد
 const List<String> kAutoFallbackIps = [
   '104.16.0.1', '104.17.0.1', '104.18.0.1', '104.19.0.1', '104.20.0.1',
