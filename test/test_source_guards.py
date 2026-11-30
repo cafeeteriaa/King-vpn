@@ -3131,6 +3131,7 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertIn('natAdaptiveWorkers()', dns)
         self.assertIn('if (stop != null && stop()) break;', dns)
         self.assertNotIn('kNatYieldCap', yield_body)
+        self.assertNotIn('kNatManualConc', extras)
 
 
     def test_manual_range_scan_honors_cancel_during_national_yield(self):
@@ -3728,6 +3729,17 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertNotIn('\n,\n    caseSensitive: false', source)
 
 
+
+    def test_ip_auto_has_no_fixed_retry_cooldown_or_result_ceiling(self):
+        source = (ROOT / 'lib' / 'ip_auto_scan.dart').read_text(encoding='utf-8')
+        start = source.index('Future<void> ipAutoBackground() async {')
+        end = source.index('/// دلیل رد شدن شروع اسکن', start)
+        background = source[start:end]
+        self.assertNotIn('gapMs', background)
+        self.assertNotIn('Duration(hours: 6)', background)
+        self.assertNotIn('Duration(hours: 24)', background)
+        self.assertIn('natAdaptiveWorkers()', source)
+        self.assertIn('while (!halted())', source)
 
     def test_sni_port_and_range_iterators_do_not_sample_fixed_ip_subsets(self):
         auto = (ROOT / 'lib' / 'auto_scanners.dart').read_text(encoding='utf-8')
