@@ -1340,6 +1340,19 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertIn('(bodyBytes[boundedLength] & 0xc0) == 0x80', diagnostic)
         self.assertIn('output.write(bodyBytes, 0, boundedLength);', diagnostic)
 
+    def test_manual_network_diagnosis_requires_probe_majorities_and_preserves_unknown(self):
+        source = (ROOT / 'lib' / 'net_diag.dart').read_text(encoding='utf-8')
+        self.assertIn('bool majority(int a, int z)', source)
+        self.assertIn('successful(a, z) * 2 > samples', source)
+        self.assertIn('final tcp = majority(0, 4);', source)
+        self.assertIn('final tls = majority(5, 8);', source)
+        self.assertIn('final web = majority(9, 13);', source)
+        self.assertIn('final home = majority(18, 20);', source)
+        self.assertIn('int filterLayer = -1;', source)
+        self.assertIn("case -1:", source)
+        self.assertNotIn('bool any(int a, int z)', source)
+        self.assertNotIn('لایه فیلتر مشخصی شناسایی نشد — اینترنت آزاد است.', source)
+
     def test_error_journal_uses_one_bounded_async_disk_writer(self):
         source = (ROOT / 'lib' / 'errjournal.dart').read_text(encoding='utf-8')
         self.assertIn("final Queue<String> _journalPendingLines = Queue<String>();", source)
