@@ -1522,8 +1522,7 @@ Future<bool> _goldWrite() {
 Future<void> goldSave() async {
   await goldLoad();
   try {
-    final p = await SharedPreferences.getInstance();
-    await _goldWrite(p);
+    await _goldWrite();
   } catch (e, stk) {
     logError(e, stk);
   }
@@ -1585,7 +1584,7 @@ Future<bool> goldAddScans(
       _goldScan[entry.key] = merged.toList();
     }
     // Start persistence immediately after the synchronous cache update.
-    final write = _goldWrite(p);
+    final write = _goldWrite();
     return await write;
   } catch (e, stk) {
     logError(e, stk);
@@ -1636,7 +1635,7 @@ Future<void> goldMergeIps(
     _goldIps[c.ip] = _GoldIp(c.ip, c.ms, c.port, now, now);
   }
   _goldTop = null;
-  await _goldWrite(p);
+  await _goldWrite();
 }
 
 Future<Map<String, int?>> _goldProbe(List<String> ips) async {
