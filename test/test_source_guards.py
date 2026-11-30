@@ -1340,6 +1340,17 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertIn('(bodyBytes[boundedLength] & 0xc0) == 0x80', diagnostic)
         self.assertIn('output.write(bodyBytes, 0, boundedLength);', diagnostic)
 
+    def test_error_journal_uses_one_bounded_async_disk_writer(self):
+        source = (ROOT / 'lib' / 'errjournal.dart').read_text(encoding='utf-8')
+        self.assertIn("final Queue<String> _journalPendingLines = Queue<String>();", source)
+        self.assertIn("const int kErrJournalPendingMax = kErrJournalMax;", source)
+        self.assertIn("_journalPendingLines.removeFirst();", source)
+        self.assertIn("Future<void> _drainJournalWrites() async", source)
+        self.assertIn("_enqueueJournalWrite(line);", source)
+        self.assertNotIn("_journalWrite = _journalWrite.then", source)
+        self.assertIn("maxEntries.clamp(0, kErrJournalMax).toInt()", source)
+        self.assertIn("'persistence_dropped_count': _journalDroppedWrites", source)
+
     def test_own_vpn_wait_deadline_scales_with_the_full_failover_inventory(self):
         source = (ROOT / 'lib' / 'own_vpn.dart').read_text(encoding='utf-8')
         helper_start = source.index('int _ownVpnConnectTimeoutSeconds(')
