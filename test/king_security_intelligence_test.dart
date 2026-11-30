@@ -147,6 +147,8 @@ secret-material
     final ledger = KingServerTrustLedger();
     expect(ledger.isTrusted(raw), isFalse);
     expect(ledger.recordFailure(raw), 0);
+    expect(ledger.isTrusted('server.example'), isFalse);
+    expect(ledger.recordFailure('server.example'), 0);
     ledger.revoke(raw);
     expect(ledger.toPersistedMap()['failures'], isEmpty);
     expect(
