@@ -7039,13 +7039,26 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       if (!natHotReady()) {
         _set('پوشه‌ی منابع تازه هنوز ساخته نشده: روی «پوشه منابع تازه» بزن و حدود ۱۰ دقیقه صبر کن');
       }
-      final hotOff = await natHotNext(0x7fffffff, fetch: false); // همهٔ موجودی ذخیره‌شده
-      // FRESH-DISK: منابع تازه‌ی ذخیره‌شده روی گوشی در اتصال آفلاین هم قابل استفاده‌اند.
-      final diskLinks = await FreshResourceStore.readLinks();
+      // Read the complete hot-cache inventory in resumable pages; the page
+      // size never limits how many stored profiles are visited.
+      final hotCount = (await _hotLoad())?.lineCount ?? 0;
+      final hotOff = <Server>[];
+      var hotRead = 0;
+      while (hotRead < hotCount) {
+        final pageSize = min(4096, hotCount - hotRead);
+        final page = await natHotNext(pageSize, fetch: false);
+        if (page.isNotEmpty) hotOff.addAll(page);
+        hotRead += pageSize;
+      }
+      // FRESH-DISK: drain every shard page until the durable cursor reaches EOF.
       final diskOff = <Server>[];
-      for (final link in diskLinks) {
-        final parsed = Server.parse(link);
-        if (parsed != null) diskOff.add(parsed);
+      while (true) {
+        final diskLinks = await FreshResourceStore.readBatch(limit: 300);
+        if (diskLinks.isEmpty) break;
+        for (final link in diskLinks) {
+          final parsed = Server.parse(link);
+          if (parsed != null) diskOff.add(parsed);
+        }
       }
       // OFFLINE-SRC: صف قبلی (آنلاین) کنار گذاشته می‌شود؛ فقط منابع تازه‌ی محلی تست می‌شوند.
       // پوشه‌ی سرورهای شخصی و بانک IP نت ملی عمداً جدا می‌مانند.
