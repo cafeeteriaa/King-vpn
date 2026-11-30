@@ -3098,7 +3098,7 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         start = extras.index('Future<void> _goldLoadOnce() async {')
         end = extras.index('List<CleanIp>? _goldTop;', start)
         persistence = extras[start:end]
-        self.assertIn("KingDiskInventory.open(name: 'gold_$name')", extras)
+        self.assertIn("KingDiskInventory.open(name: 'gold_$name', root:", extras)
         self.assertIn("upsertBatch(ipRecords)", persistence)
         self.assertIn("upsertBatch(serverRecords)", persistence)
         self.assertIn("upsertBatch(dnsRecords)", persistence)
