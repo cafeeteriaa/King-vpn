@@ -221,9 +221,15 @@ Future<List<String>> _ipAutoNextAddrs(Iterable<Server> knownServers, {bool Funct
   final cursorInventory = _ipAutoCursorInventory;
   if (cursorInventory != null) {
     for (final block in blocks) {
-      final saved = await cursorInventory.get(block);
+      final saved = await cursorInventory.get('block:$block');
       final offset = saved?['offset'];
-      if (offset is int && offset >= -1) cursorSnapshot[block] = offset;
+      if (offset is int && offset >= -1) cursorSnapshot['block:$block'] = offset;
+    }
+    final blockCursor = await cursorInventory.get('__block_cursor');
+    final blockOffset = blockCursor?['offset'];
+    if (blockOffset is int && blockOffset >= 0) {
+      cursorSnapshot['__block_cursor'] = blockOffset;
+    }
     }
   }
   final args = <String, dynamic>{

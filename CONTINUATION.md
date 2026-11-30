@@ -213,3 +213,4 @@ This historical section is retained for traceability. Its branch, PR, and test s
 - Existing variant identity deduplication remains in place, so removing sample ceilings does not create duplicate configurations.
 - Added source-guard coverage to prevent the fixed `top.take(...)`, `fps.take(...)` and winner-cache truncation from returning.
 - Removed the fixed three-worker manual Net Melli concurrency setting. Manual scanner batches and clean-IP probes now use the same processor-derived adaptive worker policy; priority yielding and cancellation remain intact.
+- Cursor integrity fix: IP-auto now restores the generator's exact `block:<CIDR>` cursor identities and the collection-level `__block_cursor`. The previous disk migration had persisted these keys correctly but looked them up without the `block:` prefix, which could restart completed endpoint blocks after process restart.
