@@ -48,8 +48,7 @@ const List<String> kDnsxNationalProbeDomains = <String>[
 ];
 
 /// دامنه‌های اسکن خودکار پس‌زمینه (کوچک، تا نت ملی بی‌جهت بار نشود)
-List<String> dnsxAutoDomains() =>
-    nationalMode ? kDnsxNationalProbeDomains : const ['google.com'];
+List<String> dnsxAutoDomains() => dnsxFullDomains();
 
 String? _dnsxNormalizeHost(String value) {
   final host = value.trim().toLowerCase().replaceAll(RegExp(r'\.$'), '');
@@ -254,7 +253,9 @@ Future<DnsxHit?> dnsxProbe(String server,
   var ipv6Hits = 0;
   // Two families are queried per name; half the old name batch preserves
   // approximately the same socket fan-out as the former A-only scanner.
-  const chunk = 4;
+  // The domain page follows the shared adaptive worker budget. This is
+  // a transient fan-out window, never a ceiling on the number of domains.
+  final chunk = max(1, natAdaptiveWorkers()).toInt();
   for (var i = 0; i < list.length; i += chunk) {
     if (stop != null && stop()) break;
     if (i > 0 && gap > Duration.zero) await Future.delayed(gap);
@@ -322,15 +323,12 @@ Future<List<DnsxHit>> dnsxScan(List<String> list,
     bool manual = false}) async {
   final results = <DnsxHit>[];
   var done = 0;
-  // NATQUOTA: اسکن دستی در نت ملی سهمیه‌ی کم دارد و منتظر جستجوی نت ملی می‌ماند
-  final limited = manual && nationalMode;
-  final dnsBatch = limited ? kNatManualConc : 12; // DNS در هر دسته‌ی همزمان
+  // Manual and automatic DNS scans share the adaptive scheduler; manual
+  // scans are not assigned a smaller quota or forced to yield to another scan.
+  // This bounds only concurrent sockets, not the resolver inventory size.
+  final dnsBatch = max(1, natAdaptiveWorkers()).toInt();
   for (var i = 0; i < list.length; i += dnsBatch) {
     if (stop != null && stop()) break;
-    if (limited) {
-      await natManualYield(shouldAbort: stop);
-      if (stop != null && stop()) break;
-    }
     final batch = list.sublist(i, min(i + dnsBatch, list.length));
     await Future.wait(batch.map((server) async {
       final hit =

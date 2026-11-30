@@ -395,7 +395,7 @@ List<_NatSpec> _natGenerate() {
     add(_natMk(frag: g));
   }
   for (final g in top) {
-    for (final p in fps.take(7)) {
+    for (final p in fps) {
       add(_natMk(frag: g, fp: p));
     }
   }
@@ -432,7 +432,7 @@ List<_NatSpec> _natGenerate() {
     add(m(null, null));
   }
   for (final m in mods) {
-    for (final g in top.take(12)) {
+    for (final g in top) {
       add(m(g, null));
     }
   }
@@ -442,14 +442,14 @@ List<_NatSpec> _natGenerate() {
     }
   }
   for (final m in mods) {
-    for (final g in top.take(6)) {
+    for (final g in top) {
       for (final p in const ['chrome', 'firefox', 'randomized']) {
         add(m(g, p));
       }
     }
   }
-  for (final g in top.take(20)) {
-    for (final p in fps.take(5)) {
+  for (final g in top) {
+    for (final p in fps) {
       for (final a in alpns) {
         add(_natMk(frag: g, fp: p, alpn: a));
       }
@@ -568,7 +568,7 @@ String _natPickOf(String k, bool reuse, String Function() gen) {
     if (old != null) return old;
   }
   final v = gen();
-  if (_natPick.length > 3000) _natPick.remove(_natPick.keys.first);
+  // Keep the complete learned NAT selection cache; do not evict by count.
   _natPick[k] = v;
   return v;
 }
@@ -810,7 +810,7 @@ List<int> _natTopWinners(int n) {
       if (v != null && v > 0 && v < _natSpecs.length) rows.add(MapEntry(v, c));
     });
     rows.sort((a, b) => b.value.compareTo(a.value));
-    _topWinCache = [for (final r in rows.take(30)) r.key];
+    _topWinCache = [for (final r in rows) r.key];
     _topWinKey = key;
   }
   return _topWinCache!.take(n).toList();
@@ -843,10 +843,7 @@ Duration natBudget({bool full = false}) {
   return const Duration(seconds: 240);
 }
 
-// فیکس ۱۷: سقف‌ها کاهش یافت (قبلاً: 0, 0, 200, 1200, 6000, 15000, 30000, 60000, 100000, 150000, 200000)
-const List<int> _natGenCap = [
-  0, 0, 100, 500, 1500, 4000, 8000, 15000, 20000, 30000, 40000
-];
+// Variant generation is cursor-driven; no fixed per-round variant-count ceiling.
 
 // فقط mKCP (UDP) «سنگین و کند» حساب می‌شود؛ Fragment و بقیه در اتصال عادی مجازند
 bool _natIsSlowHeavy(int v) {
@@ -948,43 +945,39 @@ List<int> _natOrder(Server s, {bool full = false}) {
   }
 
   final gens = <int>[];
-  final cap = _natGenCap[lvl];
-  if (cap > 0) {
-    final app = <int>[];
+  final app = <int>[];
+  for (final v in _natGenRanked()) {
+    if (_natAppliesF(f, v)) app.add(v);
+  }
+  // Keep the full compatible variant inventory. The durable per-server
+  // cursor, not an arbitrary candidate cap, controls continuation.
+  natStableSort(app, (a, b) {
+    final sa = NationalNetworkIntelligence.stageFor(
+      variantIndex: a % _natCodeBase,
+      isKcp: _natIsSlowHeavy(a),
+      isKnownWinner: knownOk && a == known,
+      isCdnCompatible: f.cdnLike,
+    ).index;
+    final sb = NationalNetworkIntelligence.stageFor(
+      variantIndex: b % _natCodeBase,
+      isKcp: _natIsSlowHeavy(b),
+      isKnownWinner: knownOk && b == known,
+      isCdnCompatible: f.cdnLike,
+    ).index;
+    return sa.compareTo(sb);
+  });
+  if (cursor >= app.length && lvl >= 2) {
+    natGrow(1000);
+    app.clear();
     for (final v in _natGenRanked()) {
       if (_natAppliesF(f, v)) app.add(v);
     }
-    // NNIE staged scheduler: retain every compatible variant, but try cheap
-    // options before expensive KCP unless a real winner was learned earlier.
-    natStableSort(app, (a, b) {
-      final sa = NationalNetworkIntelligence.stageFor(
-        variantIndex: a % _natCodeBase,
-        isKcp: _natIsSlowHeavy(a),
-        isKnownWinner: knownOk && a == known,
-        isCdnCompatible: f.cdnLike,
-      ).index;
-      final sb = NationalNetworkIntelligence.stageFor(
-        variantIndex: b % _natCodeBase,
-        isKcp: _natIsSlowHeavy(b),
-        isKnownWinner: knownOk && b == known,
-        isCdnCompatible: f.cdnLike,
-      ).index;
-      return sa.compareTo(sb);
-    });
-    if (cursor >= app.length && lvl >= 2) {
-      natGrow(1000);
-      app.clear();
-      for (final v in _natGenRanked()) {
-        if (_natAppliesF(f, v)) app.add(v);
-      }
-    }
-    if (app.isNotEmpty && cursor < app.length) {
-      final end = min(app.length, cursor + cap);
-      for (var k = cursor; k < end; k++) {
-        final gv = app[k];
-        if (skipHeavy && _natIsSlowHeavy(gv)) continue;
-        gens.add(gv);
-      }
+  }
+  if (app.isNotEmpty && cursor < app.length) {
+    for (var k = cursor; k < app.length; k++) {
+      final gv = app[k];
+      if (skipHeavy && _natIsSlowHeavy(gv)) continue;
+      gens.add(gv);
     }
   }
   final head = gens.length < 30 ? gens.length : 30;
@@ -2792,7 +2785,7 @@ bool _natRangeScanBusy = false;
 
 Future<List<String>> natRangeScanStep({
   required List<Server> known,
-  int maxAddrs = 256,
+  required int maxAddrs,
   int conc = 4,
   bool Function()? stop,
   bool coordinatorOwned = false,
@@ -2811,7 +2804,7 @@ Future<List<String>> natRangeScanStep({
 
 Future<List<String>> _natRangeScanStepBody({
   required List<Server> known,
-  int maxAddrs = 256,
+  required int maxAddrs,
   int conc = 4,
   bool Function()? stop,
 }) async {
@@ -2823,15 +2816,19 @@ Future<List<String>> _natRangeScanStepBody({
   if (!kNatIpScanOn || shouldAbort()) return const <String>[];
 
   var seeds = known;
-  if (seeds.length < 50) {
-    try {
-      final hotSeeds = await natHotNext(800, fetch: false);
-      if (shouldAbort()) return const <String>[];
-      seeds = [...known, ...hotSeeds];
-    } catch (e, stk) {
-      logError(e, stk);
-      if (shouldAbort()) return const <String>[];
-    }
+  // Always merge the complete saved configuration inventory. The previous
+  // 50-seed gate silently skipped cached IP endpoints when the live queue was
+  // already large, leaving part of the range inventory undiscovered.
+  try {
+    final hotCount = (await _hotLoad())?.lineCount ?? 0;
+    final hotSeeds = hotCount > 0
+        ? await natHotNext(min(hotCount, 4096).toInt(), fetch: false)
+        : <Server>[];
+    if (shouldAbort()) return const <String>[];
+    seeds = [...known, ...hotSeeds];
+  } catch (e, stk) {
+    logError(e, stk);
+    if (shouldAbort()) return const <String>[];
   }
   if (shouldAbort()) return const <String>[];
 
@@ -2887,8 +2884,14 @@ Future<List<String>> _natRangeScanStepBody({
 
   final generatedCursors = Map<String, int>.from(gen['cursors'] as Map);
   final nextBlockCursor = (generatedCursors['__block_cursor'] ?? blockStart);
+  // A full round-robin over blocks is not a completed range pass.
+  // Every block cursor must reach its terminal state before the inventory
+  // pass can advance; otherwise large ranges were silently revisited/reset
+  // after only their first 256-address slice.
   final endpointPassComplete = batchBlocks.isEmpty ||
-      (outputLimit > 0 && nextBlockCursor == blockPassStart);
+      batchBlocks.every(
+        (range) => (generatedCursors['block:$range'] ?? 0) < 0,
+      );
   generatedCursors['__block_pass_start'] =
       endpointPassComplete ? nextBlockCursor : blockPassStart;
   if (endpointPassComplete) {
@@ -3301,7 +3304,16 @@ Future<_HotIdx?> _hotLoad() async {
   try {
     if (!await f.exists() || await f.length() == 0) return null;
     _hot = await _hotBuildOffsets(f.path);
-    _hotCursor = 0;
+    final prefs = await SharedPreferences.getInstance();
+    final savedLength = prefs.getInt('nat_hot_cursor_file_length_v1');
+    if (savedLength != _hot!.fileLength) {
+      _hotCursor = 0;
+      await prefs.setInt('nat_hot_cursor_file_length_v1', _hot!.fileLength);
+      await prefs.setInt('nat_hot_cursor_v1', 0);
+    } else {
+      _hotCursor = (prefs.getInt('nat_hot_cursor_v1') ?? 0)
+          .clamp(0, max(0, _hot!.lineCount - 1)).toInt();
+    }
     return _hot;
   } catch (e, stk) {
     logError(e, stk);
@@ -3363,6 +3375,9 @@ Future<List<Server>> natHotNext(int n,
     final wrappedCount = linesToRead - firstCount;
     if (wrappedCount > 0) await readRange(0, wrappedCount);
     _hotCursor = (_hotCursor + linesToRead) % h.lineCount;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setInt('nat_hot_cursor_v1', _hotCursor);
+    await prefs.setInt('nat_hot_cursor_file_length_v1', h.fileLength);
     return out;
   } catch (e, stk) {
     logError(e, stk);

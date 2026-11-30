@@ -145,15 +145,12 @@ class KingNatScanReport {
 class KingNationalScannerCapability {
   KingNationalScannerCapability._();
 
-  static const int _maxStrategyStoreBytes = 32 * 1024 * 1024;
-  static const int _maxStrategyProfiles = 50000;
-  static const int _maxStrategyCount = 1000000000;
   static final RegExp _sha256ProfilePattern = RegExp(r'^[0-9a-fA-F]{64}$');
 
   static int? _parsePersistedInt(
     Object? raw, {
     int min = 0,
-    int max = _maxStrategyCount,
+    int max = 0x7fffffffffffffff,
   }) {
     if (raw is! num ||
         !raw.isFinite ||
@@ -284,13 +281,12 @@ class KingNationalScannerCapability {
       String? preferenceRaw = prefs.getString(_prefsKey);
       try {
         final storeFile = await _strategyStoreFile();
-        if (await storeFile.exists() &&
-            await storeFile.length() <= _maxStrategyStoreBytes) {
+        if (await storeFile.exists()) {
           diskRaw = await storeFile.readAsString();
         }
       } catch (_) {
         // Platform storage may be unavailable in tests or during transient
-        // Android storage failures; the bounded preference snapshot is fallback.
+        // Android storage failures; the preference snapshot is fallback.
       }
 
       Map? decoded;
@@ -300,7 +296,7 @@ class KingNationalScannerCapability {
         (raw: preferenceRaw, disk: false),
       ]) {
         final raw = candidate.raw;
-        if (raw == null || raw.isEmpty || raw.length > _maxStrategyStoreBytes) {
+        if (raw == null || raw.isEmpty) {
           continue;
         }
         try {
@@ -322,10 +318,9 @@ class KingNationalScannerCapability {
 
       final rawSni = decoded['sni'];
       if (rawSni is Map) {
-        if (rawSni.length > _maxStrategyProfiles) _persistDirty = true;
-        for (final entry in rawSni.entries.take(_maxStrategyProfiles)) {
+        for (final entry in rawSni.entries) {
           final rawKey = entry.key.toString();
-          if (rawKey.isEmpty || rawKey.length > 256) continue;
+          if (rawKey.isEmpty) continue;
           final key = _opaqueProfileKey(rawKey);
           if (key != rawKey) _persistDirty = true;
           final index = _parsePersistedInt(
@@ -343,12 +338,10 @@ class KingNationalScannerCapability {
           _parsePersistedInt(decoded['sniEvidence']) ?? 0;
       final rawAlpn = decoded['alpn'];
       if (rawAlpn is Map) {
-        if (rawAlpn.length > _maxStrategyProfiles) _persistDirty = true;
-        for (final entry in rawAlpn.entries.take(_maxStrategyProfiles)) {
+        for (final entry in rawAlpn.entries) {
           final rawKey = entry.key.toString();
           final value = entry.value?.toString() ?? '';
           if (rawKey.isEmpty ||
-              rawKey.length > 256 ||
               (value != 'h2' && value != 'http/1.1')) {
             continue;
           }
@@ -380,27 +373,18 @@ class KingNationalScannerCapability {
       final orderedProfiles = profiles.entries
           .where((entry) =>
               entry.key.toString().isNotEmpty &&
-              entry.key.toString().length <= 256 &&
               entry.value is Map)
           .toList()
         ..sort((a, b) => newestTimestamp(a.value).compareTo(newestTimestamp(b.value)));
-      if (orderedProfiles.length > _maxStrategyProfiles) {
-        _persistDirty = true;
-      }
-
-      // Oldest profiles are inserted first so the insertion-ordered map can
-      // evict least-recently-used learning when a new profile is recorded.
-      final profilesToRestore = orderedProfiles.length > _maxStrategyProfiles
-          ? orderedProfiles.skip(orderedProfiles.length - _maxStrategyProfiles)
-          : orderedProfiles;
-      for (final profileEntry in profilesToRestore) {
+      // Restore every profile in age order; no profile-count eviction is used.
+      for (final profileEntry in orderedProfiles) {
         final rawProfileKey = profileEntry.key.toString();
         final profileKey = _opaqueProfileKey(rawProfileKey);
         if (profileKey != rawProfileKey) _persistDirty = true;
         final rawVariants = profileEntry.value;
         if (rawVariants is! Map) continue;
         final variants = <int, _KingNatVariantStats>{};
-        for (final variantEntry in rawVariants.entries.take(_natSpecs.length)) {
+        for (final variantEntry in rawVariants.entries) {
           final variant = int.tryParse(variantEntry.key.toString());
           final values = variantEntry.value;
           if (variant == null ||
@@ -513,28 +497,8 @@ class KingNationalScannerCapability {
       _persistFailure = null;
       _persistFailureStack = null;
       try {
-        var snapshot = buildSnapshot();
-        var encoded = jsonEncode(snapshot);
-        // Keep the durable learning snapshot bounded. The insertion-ordered
-        // profile map is LRU: evict oldest profiles first, never current ones.
-        var evictedProfiles = false;
-        while (encoded.length > _maxStrategyStoreBytes &&
-            _history.isNotEmpty) {
-          final removeCount = max(1, _history.length ~/ 20).toInt();
-          for (var i = 0; i < removeCount && _history.isNotEmpty; i++) {
-            final oldest = _history.keys.first;
-            _history.remove(oldest);
-            evictedProfiles = true;
-            _sniPreferences.remove(oldest);
-            _alpnPreferences.remove(oldest);
-          }
-          snapshot = buildSnapshot();
-          encoded = jsonEncode(snapshot);
-        }
-        if (evictedProfiles) _rebuildLearningTotals();
-        if (encoded.length > _maxStrategyStoreBytes) {
-          throw StateError('National scanner strategy snapshot exceeds storage budget.');
-        }
+        final snapshot = buildSnapshot();
+        final encoded = jsonEncode(snapshot);
         final file = await _strategyStoreFile();
         final temporary = File(file.path + '.tmp');
         await temporary.writeAsString(encoded, flush: true);
@@ -661,28 +625,15 @@ class KingNationalScannerCapability {
   }
 
   static void _ensureProfileCapacity(String key) {
-    if (_history.containsKey(key)) {
-      _touchProfile(key);
-      return;
-    }
-    if (_history.length >= _maxStrategyProfiles && _history.isNotEmpty) {
-      final oldest = _history.keys.first;
-      _history.remove(oldest);
-      _sniPreferences.remove(oldest);
-      _alpnPreferences.remove(oldest);
-    }
+    // Touch existing profiles for ordering; never evict a learned profile.
+    if (_history.containsKey(key)) _touchProfile(key);
   }
 
-  static void _putBoundedPreference<T>(
+  static void _putPreference<T>(
     Map<String, T> target,
     String key,
     T value,
   ) {
-    if (!target.containsKey(key) &&
-        target.length >= _maxStrategyProfiles &&
-        target.isNotEmpty) {
-      target.remove(target.keys.first);
-    }
     target.remove(key);
     target[key] = value;
   }
@@ -696,7 +647,6 @@ class KingNationalScannerCapability {
   }) {
     if (!KingNetMelliCapabilityRuntime._acceptRunToken(runToken)) return false;
     if (variant < 0 || variant >= _natSpecs.length) return false;
-    if (profile != null && profile.length > 1024) return false;
     final rawProfile = (profile == null || profile.isEmpty) ? 'default' : profile;
     final key = _opaqueProfileKey(rawProfile);
     _ensureProfileCapacity(key);
@@ -719,7 +669,7 @@ class KingNationalScannerCapability {
         baselineLatency != null &&
         latencyMs <= baselineLatency * 0.95;
     final stats = profiles.putIfAbsent(variant, _KingNatVariantStats.new);
-    if (stats.attempts < _maxStrategyCount) stats.attempts++;
+    stats.attempts++;
     KingNetMelliCapabilityRuntime.recordCompatibilityEvaluation(
       evaluated: 1,
       accepted: success ? 1 : 0,
@@ -727,7 +677,7 @@ class KingNationalScannerCapability {
       runToken: runToken,
     );
     if (success) {
-      if (stats.successes < _maxStrategyCount) stats.successes++;
+      stats.successes++;
       for (final id in _featuresFor(_natSpecs[variant])) {
         _featureEvidence[id] = (_featureEvidence[id] ?? 0) + 1;
         if (id == 'tls_hello_fragmentation') {
@@ -742,7 +692,7 @@ class KingNationalScannerCapability {
         }
       }
     } else {
-      if (stats.failures < _maxStrategyCount) stats.failures++;
+      stats.failures++;
     }
     if (latencyMs != null && latencyMs > 0 && latencyMs <= 600000) {
       final oldLatency = stats.latencyEwmaMs;
@@ -1078,19 +1028,19 @@ class KingNationalScannerCapability {
   static bool get isScanning => KingUniversalEngine.hasCapabilityFlight(KingUniversalEngine.netMelliScanScope);
 
   static void recordSniProbe(String profile, int index) {
-    if (profile.isEmpty || profile.length > 1024 || index < 0 || index >= natFrontSnis.length ||
+    if (profile.isEmpty || index < 0 || index >= natFrontSnis.length ||
         InternetAddress.tryParse(natFrontSnis[index]) != null) return;
     final key = _opaqueProfileKey(profile);
-    _putBoundedPreference(_sniPreferences, key, index);
-    if (_sniProbeEvidence < _maxStrategyCount) _sniProbeEvidence++;
+    _putPreference(_sniPreferences, key, index);
+    _sniProbeEvidence++;
     _schedulePersist();
   }
 
   static void recordAlpnProbe(String profile, String alpn) {
-    if (profile.isEmpty || profile.length > 1024 || (alpn != 'h2' && alpn != 'http/1.1')) return;
+    if (profile.isEmpty || (alpn != 'h2' && alpn != 'http/1.1')) return;
     final key = _opaqueProfileKey(profile);
-    _putBoundedPreference(_alpnPreferences, key, alpn);
-    if (_alpnProbeEvidence < _maxStrategyCount) _alpnProbeEvidence++;
+    _putPreference(_alpnPreferences, key, alpn);
+    _alpnProbeEvidence++;
     _schedulePersist();
   }
 
@@ -1656,9 +1606,14 @@ class KingNationalScannerCapability {
         unique.putIfAbsent(server.key, () => server);
       }
       var seeds = unique.values.toList(growable: false);
-      if (seeds.length < 8 && !stopped()) {
+      // The local archive is a full scanner source, not a fallback that is
+      // skipped once eight live seeds exist.
+      if (!stopped()) {
         try {
-          final cached = await natHotNext(80, fetch: false);
+          final hotCount = (await _hotLoad())?.lineCount ?? 0;
+          final cached = hotCount > 0
+              ? await natHotNext(min(hotCount, 4096).toInt(), fetch: false)
+              : <Server>[];
           if (!stopped()) {
             for (final server in cached) unique.putIfAbsent(server.key, () => server);
             seeds = unique.values.toList(growable: false);

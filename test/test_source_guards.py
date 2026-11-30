@@ -142,7 +142,7 @@ class KingVpnSourceGuardTests(unittest.TestCase):
     def test_nnie_probes_share_bounded_scheduler_and_reject_mixed_network_snapshots(self):
         source = (ROOT / 'lib' / 'national_engine.dart').read_text(encoding='utf-8')
         self.assertIn('class NatProbeScheduler', source)
-        self.assertIn('static const int maxConcurrent = 8;', source)
+        self.assertIn('static int get maxConcurrent => max(1, natAdaptiveWorkers()).toInt();', source)
         self.assertIn('static Future<T> run<T>(Future<T> Function() operation)', source)
         self.assertIn('finally {\n      _release();', source)
         self.assertIn('NatProbeScheduler.run(() async {', source)
@@ -1933,7 +1933,7 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         body = nat[start:end]
         self.assertIn('final modeSnapshot = nationalMode;', body)
         self.assertIn('bool shouldAbort() =>', body)
-        hot = body.index('await natHotNext(800, fetch: false)')
+        hot = body.index('await natHotNext(min(hotCount, 4096).toInt(), fetch: false)')
         hot_guard = body.index('if (shouldAbort()) return const <String>[];', hot)
         compute = body.index('await compute(_genAddrsIso, args)')
         compute_guard = body.index('if (shouldAbort()) return const <String>[];', compute)
@@ -2624,14 +2624,14 @@ class KingVpnSourceGuardTests(unittest.TestCase):
                         load.index('await SharedPreferences.getInstance();'))
         self.assertIn('if (nationalMode != loadNationalMode) return false;', load)
         self.assertIn('_ipAutoNormalizeHit(', load)
-        self.assertIn('boundedHits.substring(hitLineStart, hitLineEnd)', load)
+        self.assertIn('savedHits.substring(hitLineStart, hitLineEnd)', load)
         self.assertIn('value is! int', load)
         self.assertIn('ipAutoCursors' + chr(10) + '      ..clear()' + chr(10) + '      ..addAll(loadedCursors);', load)
         self.assertLess(save.index('final saveNationalMode = nationalMode;'),
                         save.index('await SharedPreferences.getInstance();'))
         self.assertIn('final hitsKey = saveNationalMode ? _ipAutoKeyNat : _ipAutoKeyGlob;', save)
         self.assertIn('if (nationalMode != saveNationalMode || _ipAutoLoadedNat != saveNationalMode)', save)
-        self.assertIn('_ipAutoMaxStoredHits', save)
+        self.assertNotIn('_ipAutoMaxStoredHits', save)
 
     def test_ip_auto_background_acquires_shared_locks_before_async_work(self):
         source = (ROOT / 'lib' / 'ip_auto_scan.dart').read_text(encoding='utf-8')
@@ -3124,11 +3124,14 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         yield_body = extras[start:end]
         self.assertIn('bool Function()? shouldAbort', yield_body)
         self.assertIn('!(shouldAbort?.call() ?? false)', yield_body)
-        self.assertEqual(auto.count('natManualYield(shouldAbort: () => cancelled())'), 2)
+        self.assertNotIn('natManualYield', auto)
         self.assertIn('if (cancelled()) break sniLoop;', auto)
         self.assertIn('if (cancelled()) break portLoop;', auto)
-        self.assertIn('await natManualYield(shouldAbort: stop);', dns)
+        self.assertNotIn('natManualYield', dns)
+        self.assertIn('natAdaptiveWorkers()', dns)
         self.assertIn('if (stop != null && stop()) break;', dns)
+        self.assertNotIn('kNatYieldCap', yield_body)
+        self.assertNotIn('kNatManualConc', extras)
 
 
     def test_manual_range_scan_honors_cancel_during_national_yield(self):
@@ -3176,7 +3179,7 @@ class KingVpnSourceGuardTests(unittest.TestCase):
     def test_gold_merge_ips_checks_abort_after_preferences_before_cache_mutation(self):
         source = (ROOT / 'lib' / 'npv_am_extras.dart').read_text(encoding='utf-8')
         start = source.index('Future<void> goldMergeIps(')
-        end = source.index('\nFuture<Map<String, int?>> _goldProbe', start)
+        end = source.index('\nFuture<void> _goldIpStep()', start)
         body = source[start:end]
         load = body.index('await goldLoad();')
         prefs = body.index('await SharedPreferences.getInstance();')
@@ -3725,6 +3728,117 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertIn('static Future<String> capture() async', source)
         self.assertNotIn('\n,\n    caseSensitive: false', source)
 
+
+
+    def test_legacy_scan_limit_controls_are_removed_from_pilot_settings(self):
+        extras = (ROOT / 'lib' / 'iran_ai_extras.dart').read_text(encoding='utf-8')
+        main = (ROOT / 'lib' / 'main.dart').read_text(encoding='utf-8')
+        self.assertNotIn('maxBatches', extras)
+        self.assertNotIn('maxPerSource', extras)
+        self.assertNotIn('_cleanCandidates', main)
+        self.assertIn('final fallbackRanges = await _cleanRangeInventory();', main)
+        self.assertIn('onHits: (batch) => validateHits(batch, 443)', main)
+
+    def test_hot_config_inventory_is_paged_persistently_without_seed_thresholds(self):
+        nat = (ROOT / 'lib' / 'nat_ultra.dart').read_text(encoding='utf-8')
+        national = (ROOT / 'lib' / 'king_national_scanner.dart').read_text(encoding='utf-8')
+        engine = (ROOT / 'lib' / 'national_engine.dart').read_text(encoding='utf-8')
+        self.assertIn("nat_hot_cursor_v1", nat)
+        self.assertIn("nat_hot_cursor_file_length_v1", nat)
+        self.assertIn("natHotNext(min(hotCount, 4096).toInt(), fetch: false)", nat)
+        self.assertIn("natHotNext(min(hotCount, 4096).toInt(), fetch: false)", national)
+        self.assertNotIn("seeds.length < 50", nat)
+        self.assertNotIn("seeds.length < 8", national)
+        self.assertIn("static int get maxConcurrent => max(1, natAdaptiveWorkers()).toInt();", engine)
+
+    def test_clean_ip_scanner_traverses_full_ranges_with_durable_cursor(self):
+        extras = (ROOT / 'lib' / 'npv_am_extras.dart').read_text(encoding='utf-8')
+        start = extras.index('Future<void> _doRefreshClean() async {')
+        end = extras.index('Future<void> refreshCleanIps()', start)
+        scan = extras[start:end]
+        self.assertIn('natScanAddressRanges(', scan)
+        self.assertIn('collectHits: false', scan)
+        self.assertIn('onCursor:', scan)
+        self.assertIn('clean_scan_range_index_v1', scan)
+        self.assertIn('clean_scan_range_offset_v1', scan)
+        self.assertIn('clean_scan_range_inventory_v1', scan)
+        self.assertNotIn('.timeout(const Duration(seconds: 40)', scan)
+        self.assertNotIn('res.take(20)', scan)
+        self.assertNotIn('res.length >= 20', scan)
+        self.assertNotIn('_cleanCandidates', extras)
+        self.assertNotIn('_cidrSample(', extras)
+        self.assertNotIn('kGoldDailyProbes', extras)
+
+    def test_ip_auto_has_no_fixed_retry_cooldown_or_result_ceiling(self):
+        source = (ROOT / 'lib' / 'ip_auto_scan.dart').read_text(encoding='utf-8')
+        start = source.index('Future<void> ipAutoBackground() async {')
+        end = source.index('/// دلیل رد شدن شروع اسکن', start)
+        background = source[start:end]
+        self.assertNotIn('gapMs', background)
+        self.assertNotIn('Duration(hours: 6)', background)
+        self.assertNotIn('Duration(hours: 24)', background)
+        self.assertIn('natAdaptiveWorkers()', source)
+        self.assertIn('while (!halted())', source)
+
+    def test_sni_port_and_range_iterators_do_not_sample_fixed_ip_subsets(self):
+        auto = (ROOT / 'lib' / 'auto_scanners.dart').read_text(encoding='utf-8')
+        ranges = (ROOT / 'lib' / 'nat_ip_scan.dart').read_text(encoding='utf-8')
+        self.assertIn('Iterable<String> _autoScannerIps() sync*', auto)
+        self.assertIn('natIterateAddressRanges(_cfRanges)', auto)
+        self.assertNotIn('maxPerBlock: 3', auto)
+        self.assertNotIn('_cfRanges.take(', auto)
+        self.assertIn('Iterable<String> natIterateAddressRanges(', ranges)
+        self.assertIn('yield* page.$1', ranges)
+        self.assertIn('while (offset >= 0)', ranges)
+
+    def test_all_scanners_drain_inventory_without_total_scan_ceilings(self):
+        main = (ROOT / 'lib' / 'main.dart').read_text(encoding='utf-8')
+        self.assertNotIn('final maxB = bg ? standbyBatches : 1000000', main)
+        self.assertNotIn('difference(bgStart) > const Duration(minutes: 20)', main)
+        self.assertIn('if (bg) return false;', main)
+        self.assertIn('if (explore) return false;', main)
+        self.assertIn('if (upServer != null && !bg) break;', main)
+        self.assertIn('List<Server> personalFolderServers()', main)
+        personal = main[main.index('List<Server> personalFolderServers()'):
+                        main.index('List<Server> _mineList()', main.index('List<Server> personalFolderServers()'))]
+        self.assertNotIn('out.length >=', personal)
+
+        dns = (ROOT / 'lib' / 'dns_scanner.dart').read_text(encoding='utf-8')
+        self.assertIn('natAdaptiveWorkers()', dns)
+        self.assertNotIn('natManualYield', dns)
+        self.assertNotIn('kNatManualConc', dns)
+
+        nat = (ROOT / 'lib' / 'nat_ultra.dart').read_text(encoding='utf-8')
+        self.assertIn('_natConfiguredRangeBatch(maxAddrs)', nat)
+        self.assertIn('nextRangeCursors: staged', nat)
+        self.assertIn('await _natRangeStateSave(', nat)
+        self.assertIn('natRangeInventoryPassComplete = passComplete', nat)
+
+    def test_ip_auto_inventory_is_mode_scoped_and_dual_stack_exact(self):
+        source = (ROOT / 'lib' / 'ip_auto_scan.dart').read_text(encoding='utf-8')
+        start = source.index('List<String> _ipAutoBlocks(')
+        end = source.index('Future<List<String>> _ipAutoNextAddrs(', start)
+        body = source[start:end]
+        self.assertIn('if (nationalMode) ...natIpMemHosts()', body)
+        self.assertIn('if (nationalMode) ...natScanHits', body)
+        self.assertNotIn('natRanges', body)
+        self.assertIn('InternetAddress.tryParse(raw.trim())', body)
+        self.assertIn('IPv4 ? 32 : 128', body)
+
+
+
+    def test_auto_dns_fallback_is_mode_specific_and_cloudflare_optional(self):
+        source = (ROOT / 'lib' / 'npv_am_extras.dart').read_text(encoding='utf-8')
+        self.assertIn("String dnsProvActive = 'google';", source)
+        self.assertIn("String _dnsFallbackProvider() => nationalMode ? 'shecan' : 'google';", source)
+        self.assertIn('String best = _dnsFallbackProvider();', source)
+        self.assertNotIn("'cloudflare': 'https://1.1.1.1/dns-query?name=google.com&type=A'", source)
+        self.assertIn('dnsProvActive = best;', source)
+        self.assertIn("_dnsUrls[_dnsFallbackProvider()]!", source)
+        self.assertIn('bool _dnsPickValidated = false;', source)
+        self.assertIn('final cacheTtl = _dnsPickValidated', source)
+        self.assertIn('const Duration(seconds: 30)', source)
+        self.assertIn('_dnsPickValidated = foundValidResolver;', source)
 
 if __name__ == '__main__':
     unittest.main()

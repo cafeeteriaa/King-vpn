@@ -248,10 +248,7 @@ int standbyGoal() => kStandbyPause; // ۵ سالم، همیشه
 const int kStandbyResume = 5; // RESUME5: وقتی سالم‌ها زیر ۵ آمد جستجو دوباره روشن می‌شود
 // FG-TARGET: جستجوی اصلی (غیر ملی) تا این تعداد سرور سالم تست می‌کند
 const int kFgSearchTarget = 1; // V13: connect immediately on first healthy // FG5: تست سریع با ۵ سالم تمام می‌شود و وصل می‌شود
-// FASTONE: تست سریع (جستجوی اصلی) فقط یک دسته را کامل تست می‌کند. اگر آن دسته
-// حداقل یک سرور سالم داد، همان‌جا می‌ایستد. اگر نداد، دسته‌ی بعدی تا سقف «حداکثر
-// تعداد دسته در هر جستجو» (maxBatches) می‌آید. برای برگشت به رفتار قبلی عدد را بزرگ کن.
-const int kFastBatchesPerSearch = 1;
+// اتصال با اولین سرور سالم انجام می‌شود؛ جستجوی باقی منابع در پس‌زمینه ادامه دارد.
 bool standbyPaused = false;
 // FAST SEARCH: parallel ping tests (core delay test, no VPN toggling) used
 // when looking for the first healthy server (settings 1..8).
@@ -608,8 +605,6 @@ bool speedTestBusy = false;
 int listRefreshMin = 180;
 int failMin = 90; // minutes a failed server is not tested again
 int recheckMin = 20; // minutes before a healthy server is pinged again
-int maxBatches = 8; // safety limit per search
-const standbyBatches = 12; // batches per standby search cycle
 const bgSearchOff = false; // RETRYPATCH // SPEEDSWITCHPATCH: no search while connected
 // while connected the tunnel is shared with the tests, so the batch is bigger
 // and the timeout longer (fewer false "dead" results). The healthy servers
@@ -620,7 +615,6 @@ int firstBatchSize = 100; // FAST100: دسته اول هم ۱۰۰تایی
 int fetchWorkers = 16;
 Duration fetchDeadline = const Duration(seconds: 60);
 int tcpWorkers = 20;
-int maxPerSource = 120;
 Duration tcpTimeout = const Duration(milliseconds: 3500);
 // TLS handshakes in the prefilter leaked sockets (crash, instant failures)
 const probeTls = false;
@@ -4930,17 +4924,14 @@ bool _looksBase64(String body) {
   return lines.every((l) => re.hasMatch(l)) && lines.join().length >= 16;
 }
 
-Future<List<Server>> fetchServers({bool Function()? stop, int? quickCap}) async {
-  // QUICKLIST: quickCap = دریافت سریع؛ به ~۲۰۰ سرور که رسید بقیه‌ی منابع رها می‌شوند
-  // و بعد از اتصال، لیست کامل در پس‌زمینه دریافت می‌شود
+Future<List<Server>> fetchServers({bool Function()? stop}) async {
+  // Fetch every configured source and parse every profile returned by it.
   srcFetchState.clear();
   srcFetchCount.clear();
   final all = <String, Server>{};
-  final sw = Stopwatch()..start();
-  final dl = quickCap != null ? const Duration(seconds: 12) : fetchDeadline;
   // لینک‌های اضافه‌ی کاربر اول دریافت می‌شوند
   await pool<String>([...userListUrls, ...listUrls], fetchWorkers, (u) async {
-    if ((stop?.call() ?? false) || sw.elapsed > dl || (quickCap != null && all.length >= quickCap)) {
+    if (stop?.call() ?? false) {
       srcFetchState[u] = 'skip';
       return;
     }
@@ -4985,7 +4976,7 @@ Future<List<Server>> fetchServers({bool Function()? stop, int? quickCap}) async 
         ..shuffle();
       var pn = 0;
       var okN = 0;
-      for (final l in lines.take(quickCap != null ? 30 : maxPerSource)) {
+      for (final l in lines) {
         final s = Server.parse(l);
         if (s != null) {
           s.src = u;
@@ -5473,11 +5464,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
   // the pinned / manually added configs as server objects (the same object
   // that is in the healthy list or in the queue when there is one)
-  /// سرورهای پوشه‌ی «سرورهای شخصی» (حداکثر [max] تا، از اول پوشه)
-  List<Server> personalFolderServers({int max = 50}) {
+  /// تمام سرورهای پوشه‌ی شخصی؛ هیچ سقف تعدادی روی موجودی ذخیره‌شده اعمال نمی‌شود.
+  List<Server> personalFolderServers() {
     final out = <Server>[];
     for (final l in personalFolderCache) {
-      if (out.length >= max) break;
       final s = Server.parse(l);
       if (s != null) {
         s.personal = true; // ONLYFOLDER: تعویض خودکار هرگز به سرور بیرون از پوشه نمی‌رود
@@ -5876,29 +5866,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
   // CACHEGC: سقف cacheهای کوچک؛ هر ۱۰ ثانیه از tick صدا زده می‌شود
   void _gcCaches() {
-    _capMap(natTryCount, 2000);
-    _capMap(natWinCount, 2000);
-    _capMap(slowStrikes, 500);
     _capMap(_cfgDumpAt, 3000);
-    while (natScanHits.length > 20000) {
-      natScanHits.remove(natScanHits.first);
-    }
-    while (natGood.length > 50000) {
-      natGood.remove(natGood.first);
-    }
-    while (natSubstSearched.length > 5000) {
-      natSubstSearched.remove(natSubstSearched.first);
-    }
-    while (natIpDeadRun.length > 10000) {
-      natIpDeadRun.remove(natIpDeadRun.first);
-    }
-    if (_dohCache.length > 5000) {
-      final keys = _dohCache.keys.take(1000).toList();
-      for (final k in keys) {
-        _dohCache.remove(k);
-        _dohCacheAt.remove(k);
-      }
-    }
   }
 
   Future<void> _init() async {
@@ -6391,13 +6359,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         failMin = 120;
         recheckMin = 30;
         tcpWorkers = 50;
-        maxPerSource = 100;
-        fetchWorkers = 4;
+                fetchWorkers = 4;
         fetchDeadline = const Duration(seconds: 20);
         firstBatchSize = 100;
         standbyBatchSize = 30;
-        maxBatches = 5;
-        watchFailLimit = 3;
+                watchFailLimit = 3;
         badPingLimit = 3;
         missLimit = 3;
         watchEvery = const Duration(seconds: 60);
@@ -6617,7 +6583,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           .where((e) => now.difference(e.value) < failWindow)
           .toList()
         ..sort((a, b) => b.value.compareTo(a.value));
-      if (fl.length > 4000) fl = fl.take(4000).toList();
       await p.setString('failed2',
           await _shJson({for (final e in fl) e.key: e.value.millisecondsSinceEpoch}));
       final keep = good.where((s) => s.miss < missLimit).toList()
@@ -6679,7 +6644,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         final keepList = <Server>[
           if (cur != null && !cur.personal) cur,
           ..._usable().where((x) => !identical(x, cur) && !x.personal),
-        ].take(60).toList();
+        ];
         await p.setString(
             'screen_good_v1',
             jsonEncode([
@@ -6748,7 +6713,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       await p.setStringList(
           'list_cache',
           (fetchedAll.toList()..shuffle())
-              .take(3000)
               .map((s) => '${s.src ?? ''}\t${s.link}')
               .toList());
       await p.setInt('list_time', DateTime.now().millisecondsSinceEpoch);
@@ -7039,13 +7003,26 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       if (!natHotReady()) {
         _set('پوشه‌ی منابع تازه هنوز ساخته نشده: روی «پوشه منابع تازه» بزن و حدود ۱۰ دقیقه صبر کن');
       }
-      final hotOff = await natHotNext(300, fetch: false); // هر دور ۳۰۰ تا؛ اگر پیدا نشد دور بعد ادامه می‌دهد
-      // FRESH-DISK: منابع تازه‌ی ذخیره‌شده روی گوشی در اتصال آفلاین هم قابل استفاده‌اند.
-      final diskLinks = await FreshResourceStore.readBatch(limit: 300);
+      // Read the complete hot-cache inventory in resumable pages; the page
+      // size never limits how many stored profiles are visited.
+      final hotCount = (await _hotLoad())?.lineCount ?? 0;
+      final hotOff = <Server>[];
+      var hotRead = 0;
+      while (hotRead < hotCount) {
+        final pageSize = min(4096, hotCount - hotRead);
+        final page = await natHotNext(pageSize, fetch: false);
+        if (page.isNotEmpty) hotOff.addAll(page);
+        hotRead += pageSize;
+      }
+      // FRESH-DISK: drain every shard page until the durable cursor reaches EOF.
       final diskOff = <Server>[];
-      for (final link in diskLinks) {
-        final parsed = Server.parse(link);
-        if (parsed != null) diskOff.add(parsed);
+      while (true) {
+        final diskLinks = await FreshResourceStore.readBatch(limit: 300);
+        if (diskLinks.isEmpty) break;
+        for (final link in diskLinks) {
+          final parsed = Server.parse(link);
+          if (parsed != null) diskOff.add(parsed);
+        }
       }
       // OFFLINE-SRC: صف قبلی (آنلاین) کنار گذاشته می‌شود؛ فقط منابع تازه‌ی محلی تست می‌شوند.
       // پوشه‌ی سرورهای شخصی و بانک IP نت ملی عمداً جدا می‌مانند.
@@ -7077,7 +7054,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         // QUICKLIST: اولین دریافت (و نه بعد از اتصال) فقط ~۲۰۰ سرور؛ لیست کامل بعد از اتصال می‌آید
         // FASTLIST: اتصال عادی هم مثل خلبان با ~۲۰۰ سرور اول شروع می‌کند و سقف ۲۵ ثانیه‌ای دارد
         final quick = !bg && !connected && !nationalMode && !offlineOnly;
-        final f = await fetchServers(stop: () => abort, quickCap: quick ? 200 : null)
+        final f = await fetchServers(stop: () => abort)
             .timeout(const Duration(seconds: 25), onTimeout: () => <Server>[]);
         _listPartial = quick && f.isNotEmpty;
         if (f.isNotEmpty) {
@@ -7276,63 +7253,20 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         if (!searchSw!.isRunning) searchSw!.start();
       }
       upServer = null;
-      // enough = the wanted number of healthy servers, or (foreground only)
-      // at least one after 90 s so the user is not kept waiting
-      var fgBatchesDone = 0; // FASTONE: دسته‌های کامل‌شده‌ی تست سریع در این جستجو
+      // Foreground connection selection may finish once a usable route exists.
+      // Background discovery is deliberately not capped by a healthy-server
+      // target: it keeps draining and refreshing the complete source inventory.
+      var fgBatchesDone = 0;
       bool enough() {
-        // FG-NAT: نت ملی در جستجوی اصلی با اولین ۱ تا ۲ سرور سالم وصل می‌شود؛
-        // بقیه‌ی سرورها را جستجوی پس‌زمینه دانه‌دانه پیدا می‌کند
-        if (!bg && nationalMode) {
-          if (upServer != null) return true;
-          return _ready(row) >= 1;
-        }
-        // FG-BATCH: سایر اتصال‌ها تا بالای ۱۵ سرور سالم دسته‌ها را تست می‌کنند؛
-        // اگر فهرست تمام شد و حداقل ۱ سالم هست، همان را برای اتصال برمی‌دارند
-        if (!bg) {
-          if (upServer != null) return true;
-          final rdyFg = _ready(row);
-          if (rdyFg >= kFgSearchTarget) return true;
-          if (fastDelay) {
-            // FASTONE: یک دسته کامل، و اگر سرور سالم داد همین‌جا تمام
-            if (rdyFg >= 1 && fgBatchesDone >= kFastBatchesPerSearch) return true;
-            // سقف ایمنی: «حداکثر تعداد دسته در هر جستجو» واقعاً اعمال شود
-            if (fgBatchesDone >= maxBatches) return true;
-          }
-          return rdyFg >= 1 && pending.isEmpty;
-        }
-        // STANDBY20: جستجوی پس‌زمینه وقتی وصل است در ۲۰ سرور سالم می‌ایستد
-        // STANDBY20 برای همه‌ی مسیرهای غیر ملی (جستجوی اول و پس‌زمینه): به ۲۰ سرور سالم که رسید ایست
-        if (!nationalMode &&
-            _usable().where((s) => !identical(s, current)).length >= standbyGoal()) {
-          return true;
-        }
+        if (bg) return false;
+        if (upServer != null) return true;
         if (explore) return false;
         final ready = _ready(row);
-        if (upServer != null) return true;
-        // NAT-NEWFIRST: نت ملی: تا کاندید تازه‌ی تست‌نشده هست (حداکثر ۲ دقیقه)، سرور ذخیره‌شده کافی نیست
-        if (natNewFirstRun &&
-            !bg &&
-            (searchSw?.elapsed ?? Duration.zero) < const Duration(minutes: 2) &&
-            pending.any((s) => s.checkedAt == null && !_bad(s) && !_recentFail(s))) {
-          return false;
-        }
-        // MIN3: همه‌ی مسیرها (عادی، خلبان، نت ملی) قبل از وصل شدن ۳ سرور سالم جمع می‌کنند
-        // تا بعد از قطع، سرور جایگزین آماده باشد. بعد از ۳ دقیقه با هر تعدادی وصل می‌شود.
-        if (!bg) {
-          // FIRSTCONNECT: آنلاین/آفلاین/عادی به محض پیدا شدن اولین سرور سالم وصل می‌شوند (مثل سرور شخصی)؛
-          // نت ملی و شکست‌ناپذیر همان رفتار قبلی را دارند
-          if (!nationalMode && !indestructibleMode && ready >= 1) return true;
-          if (ready >= kFgSearchTarget) return true;
-          // FAST100: تا ۲۰ سرور سالم یا پایان مهلت ۳۰ثانیه‌ای، دسته را غربال کن.
-          // اگر کمتر از ۲۰ سرور پیدا شد، بعد از ۳۰ ثانیه با بهترین‌های موجود ادامه بده.
-          final elapsed = searchSw?.elapsed ?? Duration.zero;
-          if (ready > 0 && elapsed >= const Duration(seconds: 30)) return true;
-          if (pending.isEmpty && ready > 0) return true;
-        }
-        // NATBG-ALWAYS: نت ملی در پس‌زمینه همیشه می‌گردد؛ با داشتن سرورهای ذخیره‌شده
-        // دیگر بلافاصله (۰ ثانیه) خاتمه نمی‌یابد
-        if (ready >= want && !(bg && nationalMode)) return true;
-        return false;
+        if (!nationalMode && !indestructibleMode && ready >= 1) return true;
+        if (ready >= kFgSearchTarget) return true;
+        final elapsed = searchSw?.elapsed ?? Duration.zero;
+        if (ready > 0 && elapsed >= const Duration(seconds: 30)) return true;
+        return pending.isEmpty && ready > 0;
       }
 
       // RESFOLDER-FIX: پوشه‌ی سرورهای سالم (natres2) در مسیر اصلی جستجو هیچ‌وقت
@@ -7366,16 +7300,12 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       var batches = 0;
       var reloaded = false;
       var stallBatches = 0; // FREEZEFIX
-      final bgStart = DateTime.now(); // BGCAP: هر دور جستجوی پس‌زمینه حداکثر ۲۰ دقیقه
-      // standby search: bigger batches (the tunnel is shared), the healthy
-      // servers are re-checked every 25 tests and after every batch
-      final maxB = bg ? standbyBatches : 1000000; // RETRYPATCH
+      // Batch boundaries are scheduling points, not a total scan ceiling.
+      // The durable queue/source cursors allow the scan to continue indefinitely.
       while (!abort &&
           !(bg && (!connected || appGone)) &&
           !(bg && _bgYield) &&
-          !enough() &&
-          !(bg && DateTime.now().difference(bgStart) > const Duration(minutes: 20)) &&
-          batches < maxB) {
+          !enough()) {
         // the whole list was tested: download a new one and go on (endless)
         if (pending.isEmpty && folderQ.isEmpty) {
           // V12: in national mode, two-pass search. When the queue empties,
@@ -7410,10 +7340,17 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
               continue;
             }
           }
-          if (!autoCycle || reloaded) break;
+          if ((!autoCycle && !bg) || reloaded) break;
           reloaded = true;
           await _loadPending(bg: bg, exhausted: true);
-          if (pending.isEmpty) break;
+          if (pending.isEmpty) {
+            if (!bg) break;
+            // Keep the background worker alive without hammering sources when
+            // every source is temporarily empty or unreachable.
+            await Future<void>.delayed(const Duration(seconds: 30));
+            reloaded = false;
+            continue;
+          }
         }
         batches++;
         batchNo = batches;
@@ -7543,14 +7480,19 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           await _testBatchSeq(batch, enough, keepUp: keepUp, row: row);
           if (selCountry != null) await _geoFill();
         }
-        if (upServer != null) break;
-        // FREEZEFIX: a batch that tested nothing counts as a stall; after 3 in a
-        // row we stop instead of spinning (the spin was what froze the UI).
+        if (upServer != null && !bg) break;
+        // A no-progress streak is not proof that the inventory is exhausted.
+        // Foreground may return control; background backs off and resumes.
         if (fastTested + bgTested + totalTested == progressBefore) {
           stallBatches++;
           if (stallBatches >= 3) {
-            dbg('جستجو: ${stallBatches} دور بدون تست پشت‌سرهم؛ توقف امن');
-            break;
+            if (!bg) {
+              dbg('جستجو: سه دور بدون پیشرفت؛ توقف جستجوی پیش‌زمینه');
+              break;
+            }
+            await Future<void>.delayed(Duration(seconds: min(30, 5 * stallBatches)));
+            await _loadPending(bg: true, exhausted: true);
+            stallBatches = 0;
           }
         } else {
           stallBatches = 0;
@@ -7707,7 +7649,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     if (ipMode && !abort) {
       final top = (alive.toList()..sort(_cmpAlive))
           .where((s) => s.ipLink == null && !s.ipTried)
-          .take(40)
           .toList();
       await pool<Server>(top, 24, (s) async {
         s.ipTried = true;
@@ -8323,7 +8264,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             .compareTo(b.checkedAt?.millisecondsSinceEpoch ?? 0));
       // FIX-RECHECK: یک سقف سخت برای کل بازبینی. قبلاً اگر یکی از تست‌ها گیر می‌کرد
       // pool تمام نمی‌شد و rechecking=true برای همیشه می‌ماند (E-RECHECK).
-      await pool<Server>(list.take(6).toList(), _bgPar(), (s) async {
+      await pool<Server>(list, _bgPar(), (s) async {
         if (!connected || abort || !wantVpn) return;
         final d = await _delayOf(s, t: _bgTimeout);
         s.checkedAt = DateTime.now();
@@ -9253,9 +9194,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           natVarSet(s, v);
         } else {
           // NORMALCACHE: برای اتصال بعدی هم به خاطر بسپار
-          if (natVarNormal.length > 3000) {
-            natVarNormal.remove(natVarNormal.keys.first);
-          }
           // NORMALKEY: keyed by s.key only so the cache survives operator
           // changes and restarts (natOpKey is 'x' at startup).
           natVarNormal[s.key] = v;
@@ -10342,7 +10280,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           DateTime.now().difference(stamp.toLocal()) < const Duration(hours: 48)) {
         return;
       }
-      final downloaded = await fetchServers(stop: () => false, quickCap: null)
+      final downloaded = await fetchServers(stop: () => false)
           .timeout(const Duration(minutes: 8), onTimeout: () => <Server>[]);
       if (downloaded.isEmpty) {
         throw StateError('Online source refresh returned no usable profiles; old inventory retained.');
@@ -10870,7 +10808,15 @@ ListTile( // KINGEXTRAS row
             natRangeLast = DateTime.now();
             unawaited(() async {
               await natRangeStartNextPass();
-              final ips = await natRangeScanStep(
+              while (mounted &&
+                  connected &&
+                  wantVpn &&
+                  nationalMode &&
+                  localPilotOn &&
+                  !appGone &&
+                  !abort &&
+                  !natRangeInventoryPassComplete) {
+                final ips = await natRangeScanStep(
                   known: [...pending, ...natRestPending],
                   maxAddrs: 8192,
                   conc: min(2, natAdaptiveWorkers()),
@@ -10880,16 +10826,20 @@ ListTile( // KINGEXTRAS row
                       !nationalMode ||
                       !localPilotOn ||
                       appGone ||
-                      abort );
-              // Do not publish stale discoveries after the tunnel/pilot stops.
-              if (mounted &&
-                  connected &&
-                  wantVpn &&
-                  nationalMode &&
-                  localPilotOn &&
-                  !appGone &&
-                  !abort) {
-                await _natRangeAdd(ips);
+                      abort,
+                );
+                // Do not publish stale discoveries after the tunnel/pilot stops.
+                // Publish each completed page before requesting the next one.
+                if (ips.isNotEmpty &&
+                    mounted &&
+                    connected &&
+                    wantVpn &&
+                    nationalMode &&
+                    localPilotOn &&
+                    !appGone &&
+                    !abort) {
+                  await _natRangeAdd(ips);
+                }
               }
             }());
           }
@@ -11107,7 +11057,7 @@ ListTile( // KINGEXTRAS row
       final r = _natRank(b) - _natRank(a); // NATIONALPATCH
       return r != 0 ? r : bySpeedThenPing(a, b);
     });
-    final run = l.take(80).toList();
+    final run = l.toList(growable: false);
     // NATFIRST: نت ملی همان لحظه‌ی اولین سرور سالم را وصل می‌کند؛ بقیه در پس‌زمینه گشته می‌شوند
     final need = nationalMode ? 1 : max(fastPickN, 6);
     final fsw = Stopwatch()..start();
@@ -11174,11 +11124,9 @@ ListTile( // KINGEXTRAS row
   Future<void> _natMergeCache() async {
     // NATIONAL-MERGE: در nationalMode، منابع تازه (natHotNext) + پوشه‌ی
     // سرورهای سالم (_resMap) با نسبت ثابت به صف اضافه می‌شوند
-    // (منابع تازه ۴۰۰، پوشه ۳۰۰ با چرخش _resMergeCursor).
+    // همهٔ منابع تازه و تمام پوشهٔ سرورهای سالم وارد صف می‌شوند.
     if (!nationalMode || !kNatMergeCache) return;
-    // FOLDERS: سهم ثابت در هر دور. منابع تازه ۴۰۰ کانفیگ، سرورهای سالم ۳۰۰ تا
-    // (با چرخش، تا همه‌ی پوشه نوبت بگیرد). سرورهایی که همین الان در صف یا در
-    // لیست سالم هستند دوباره اضافه نمی‌شوند.
+    // FOLDERS: کل منابع تازه و کل پوشهٔ سالم پردازش می‌شوند؛ موارد موجود در صف دوباره اضافه نمی‌شوند.
     final queued = {for (final s in [...pending, ...natRestPending]) s.link};
     final goodLinks = {for (final g in good) g.link};
     final rest = <Server>[];
@@ -11186,31 +11134,22 @@ ListTile( // KINGEXTRAS row
       final hs = Server.parse(e.link);
       if (hs != null && !goodLinks.contains(hs.link)) rest.add(hs);
     }
-    final fromHealthy = <Server>[];
-    if (rest.isNotEmpty) {
-      final st = _resMergeCursor % rest.length;
-      final take = min(300, rest.length);
-      for (var i = 0; i < take; i++) {
-        fromHealthy.add(rest[(st + i) % rest.length]);
-      }
-      _resMergeCursor = (st + take) % rest.length;
-    }
-    final fromFresh = await natHotNext(400);
+    final fromHealthy = <Server>[...rest];
+    _resMergeCursor = 0;
+    final hotCount = (await _hotLoad())?.lineCount ?? 0;
+    final fromFresh = hotCount > 0
+        ? await natHotNext(hotCount)
+        : <Server>[];
     final c = [...fromFresh, ...fromHealthy];
     if (c.isEmpty) return;
     final add = [for (final s in c) if (queued.add(s.link)) s];
     if (add.isEmpty) return;
     // فیکس ۱۶: درج درجا و حذف انتهای لیست (بدون ساخت دو لیست تازه)
     pending.insertAll(0, add);
-    if (pending.length > 1200) {
-      pending.removeRange(1200, pending.length); // بدون allocation
-    }
     _set('نت ملی: ${add.length} کانفیگ از پوشه‌ها به صف اضافه شد');
   }
 
-  // NATSCAN: IP و دامنه‌ی سرورها در دسته‌های ۲۰تایی با TCP سبک بررسی می‌شوند.
-  // IPهای حافظه اول. به محض پیدا شدن اولین دسته‌ی باز، همان‌ها تست کانفیگ می‌شوند.
-  // بقیه‌ی سرورها در natRestPending می‌مانند و در دور بعد بررسی می‌شوند.
+  // NATSCAN: تمام IP و دامنه‌های صف با TCP سبک بررسی می‌شوند؛ پردازش دسته‌ای فقط برای کنترل همزمانی است.
   Future<void> _natPrescan() async {
     if (!kNatIpScanOn) return; // IPOFF: بررسی IP سرورها خاموش است
     try {
@@ -11224,10 +11163,6 @@ ListTile( // KINGEXTRAS row
       cands.sort((a, b) =>
           (memHosts.contains(a.host) ? 0 : 1) -
           (memHosts.contains(b.host) ? 0 : 1));
-      // سقف بررسی در هر دور: بقیه برای دور بعد نگه داشته می‌شوند
-      const checkCap = 400; // فیکس ۱۹: قبلاً ۳۰۰۰؛ بقیه در overflow می‌روند و دور بعد بررسی می‌شوند
-      final overflow = cands.length > checkCap ? cands.sublist(checkCap) : <Server>[];
-      if (cands.length > checkCap) cands.removeRange(checkCap, cands.length);
       final ipOf = <String, String>{};
       for (final h in {for (final s in cands) if (s.host.isNotEmpty) s.host}) {
         if (InternetAddress.tryParse(h) != null) {
@@ -11240,10 +11175,7 @@ ListTile( // KINGEXTRAS row
       final targets = [for (final s in cands) if (ipOf.containsKey(s.host)) s];
       final ok = <Server>[];
       const batch = 20;
-      final deadline = DateTime.now().add(const Duration(seconds: 90));
-      for (var i = 0;
-          i < targets.length && !abort && DateTime.now().isBefore(deadline);
-          i += batch) {
+      for (var i = 0; i < targets.length && !abort; i += batch) {
         final chunk = targets.sublist(i, min(i + batch, targets.length));
         _set('نت ملی: بررسی IP ${i + chunk.length}/${targets.length}...');
         final res = await Future.wait(chunk.map((s) => natTcpProbe(
@@ -11258,13 +11190,12 @@ ListTile( // KINGEXTRAS row
             natIpFound++;
           }
         }
-        if (ok.isNotEmpty) break; // اولین دسته‌ی باز را فوراً تست می‌کنیم
       }
       if (ok.isEmpty) {
         // هیچ IP ای باز نشد: همه‌ی سرورها تست می‌شوند (چیزی حذف نمی‌شود)
         // DEADSKIP: فقط سرورهایی که اخیراً شکست نخورده‌اند دوباره به صف می‌روند
         pending = [
-          for (final s in [...cands, ...overflow])
+          for (final s in cands)
             if (!_recentFail(s) && !_bad(s)) s
         ];
         natRestPending = [];
@@ -11283,8 +11214,6 @@ ListTile( // KINGEXTRAS row
       natRestPending = [
         for (final s in cands)
           if (!okLinks.contains(s.link) && !_recentFail(s) && !_bad(s)) s,
-        for (final s in overflow)
-          if (!_recentFail(s) && !_bad(s)) s,
       ];
       _set('نت ملی: ${ok.length} سرور با IP باز پیدا شد، تست می‌شود');
     } catch (e, stk) {
@@ -11300,7 +11229,7 @@ ListTile( // KINGEXTRAS row
         for (final s in [...pending, ...natRestPending]) '${s.host}|${s.port}'
       };
       final items = <String>[];
-      for (final e in natIpMem.take(40)) {
+      for (final e in natIpMem) {
         final ip = '${e['ip']}';
         final port = (e['port'] as num?)?.toInt() ?? 0;
         if (InternetAddress.tryParse(ip) == null || port <= 0) continue;
@@ -11310,7 +11239,10 @@ ListTile( // KINGEXTRAS row
       }
       if (items.isEmpty) return;
       if (natTemplateSeeds.isEmpty) {
-        natTemplateSeeds = await natHotNext(2, fetch: false);
+        final hotCount = (await _hotLoad())?.lineCount ?? 0;
+        natTemplateSeeds = hotCount > 0
+            ? await natHotNext(hotCount, fetch: false)
+            : <Server>[];
       }
       final before = pending.length;
       await _natRangeAdd(items, count: false);
@@ -11321,13 +11253,13 @@ ListTile( // KINGEXTRAS row
     }
   }
 
-  // IPهای بازِ پیداشده در بازه‌ها: با دو سرور نمونه کانفیگ ساخته و جلوی صف گذاشته می‌شود
+  // IPهای بازِ پیداشده در بازه‌ها: با تمام الگوهای موجود کانفیگ ساخته و جلوی صف گذاشته می‌شود
     Future<void> _natRangeAdd(List<String> items, {bool count = true}) async {
     if (items.isEmpty) return;
     for (final it in items) {
       natScanHits.add(it.split('|')[0]);
     }
-    final tpl = [...pending, ...natRestPending, ...natTemplateSeeds, ...good].take(2).toList();
+    final tpl = [...pending, ...natRestPending, ...natTemplateSeeds, ...good];
     if (tpl.isEmpty) {
       dbg('V8: no template - skipping');
       return;
@@ -11354,8 +11286,6 @@ ListTile( // KINGEXTRAS row
     if (made.isEmpty) return;
     if (count) natIpFound += items.length;
     pending = [...made, ...pending];
-    // NATPENDCAP: pending بیش از ۳۰۰۰ نشود (حافظه و زمان دسته‌بندی)؛ انتهای صف حذف می‌شود
-    if (pending.length > 3000) pending.removeRange(3000, pending.length);
     natRangeCursor = 0;
   }
 
@@ -11705,19 +11635,18 @@ ListTile( // KINGEXTRAS row
       if (cidr != null) {
         final base = _pilotIpNumber(cidr.group(1)!);
         final prefix = int.tryParse(cidr.group(2)!);
-        if (base == null || prefix == null || prefix < 24 || prefix > 32) continue;
+        if (base == null || prefix == null || prefix < 0 || prefix > 32) continue;
         final mask = (0xffffffff << (32 - prefix)) & 0xffffffff;
         final network = base & mask;
         final count = 1 << (32 - prefix);
-        for (var i = 0; i < count && out.length < 256; i++) {
+        for (var i = 0; i < count; i++) {
           out.add(_pilotIpText(network + i));
         }
       } else if (_pilotIpNumber(line) != null) {
         out.add(line);
       }
-      if (out.length >= 256) break;
     }
-    return out.take(256).toList();
+    return out.toList(growable: false);
   }
 
   bool _pilotRangesValid(String raw) {
@@ -11732,7 +11661,7 @@ ListTile( // KINGEXTRAS row
       }
       final base = _pilotIpNumber(cidr.group(1)!);
       final prefix = int.tryParse(cidr.group(2)!);
-      if (base == null || prefix == null || prefix < 24 || prefix > 32) {
+      if (base == null || prefix == null || prefix < 0 || prefix > 32) {
         return false;
       }
     }
@@ -11747,18 +11676,18 @@ ListTile( // KINGEXTRAS row
     await showDialog<void>(context: context, builder: (ctx) => AlertDialog(
       title: const Text('بازه‌های مستقل IP خلبان'),
       content: TextField(controller: c, minLines: 3, maxLines: 8,
-        decoration: const InputDecoration(hintText: 'هر خط یک IPv4 یا CIDR از /24 تا /32؛ نمونه: 1.2.3.0/24')),
+        decoration: const InputDecoration(hintText: 'هر خط یک IPv4 یا CIDR از /0 تا /32؛ نمونه: 1.2.3.0/24')),
       actions: [
         TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('بستن')),
         FilledButton(onPressed: () async {
           if (!_pilotRangesValid(c.text)) {
-            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('یکی از بازه‌ها نامعتبر است؛ هر خط باید IPv4 یا CIDR معتبر /24 تا /32 باشد.')));
+            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('یکی از بازه‌ها نامعتبر است؛ هر خط باید IPv4 یا CIDR معتبر /0 تا /32 باشد.')));
             return;
           }
           _pilotRanges = c.text.split(String.fromCharCode(10)).map((v) => v.trim()).where((v) => v.isNotEmpty).toList();
           await prefs.setStringList('king_pilot_ip_ranges_v1', _pilotRanges);
           if (ctx.mounted) Navigator.pop(ctx);
-          _set('بازه‌های مستقل خلبان ذخیره شد؛ حداکثر ۲۵۶ IP در هر اجرا.');
+          _set('همهٔ بازه‌های مستقل خلبان ذخیره شد و در اسکن کامل پیمایش می‌شوند.');
         }, child: const Text('ذخیره')),
       ],
     ));
@@ -12336,10 +12265,10 @@ ListTile( // KINGEXTRAS row
           if (pending.isEmpty) {
             try {
               final goldIps = goldIpList();
-              final tpl = [...good, ...natTemplateSeeds].take(2).toList();
+              final tpl = [...good, ...natTemplateSeeds];
               if (goldIps.isNotEmpty && tpl.isNotEmpty) {
                 final made = <Server>[];
-                for (final gip in goldIps.take(20)) {
+                for (final gip in goldIps) {
                   for (final t in tpl) {
                     try {
                       made.add(Server(
@@ -12795,13 +12724,14 @@ ListTile( // KINGEXTRAS row
           _set('پینگ سرورهای شخصی: $doneCount/${list.length} • سالم: ${ok.length}');
         }
       }
-      // مشکل ۷: تعداد کارگرها با سقف گیت هماهنگ است
-      final nW = min(8, max(1, _delayGate.max));
+      // Worker count follows the shared live resource gate; no separate
+      // personal-folder concurrency ceiling is imposed.
+      final nW = min(max(1, _delayGate.max), max(1, list.length));
       await Future.wait([for (var k = 0; k < nW; k++) worker()]);
     }
     await pass([for (var i = 0; i < list.length; i++) i]);
     final failed = [for (var i = 0; i < list.length; i++) if (!ok.containsKey(list[i].link)) i];
-    if (failed.isNotEmpty && failed.length < list.length) {
+    if (failed.isNotEmpty) {
       await Future<void>.delayed(const Duration(seconds: 2));
       doneCount = list.length - failed.length;
       await pass(failed);
@@ -12811,7 +12741,7 @@ ListTile( // KINGEXTRAS row
   }
 
   /// PERSNOPING (قدیمی): تست پینگ سرورهای شخصی قبلاً حذف شده بود.
-  /// فقط لیست پوشه (تا ۵۰ تای اول) روی صفحه می‌آید و ترتیب اتصال همان ترتیب پوشه است
+  /// تمام لیست پوشه روی صفحه می‌آید و ترتیب اتصال همان ترتیب پوشه است
   /// (آخرین سرور سالم اول). هر سرور با تست واقعی هسته امتحان می‌شود؛ اگر خراب بود، بعدی.
   Future<void> _personalPrepWork() async {
     if (busy || searching || _natKeepOn || _natRangeScanBusy) {
@@ -12824,7 +12754,7 @@ ListTile( // KINGEXTRAS row
     final folderCount = personalFolderCache.length;
     final seen = <String>{};
     final list = <Server>[
-      for (final s in personalFolderServers(max: kPersonalShowCap))
+      for (final s in personalFolderServers())
         if (seen.add(s.link)) s,
     ];
     _personalTotalInFolder = folderCount;
@@ -12836,7 +12766,7 @@ ListTile( // KINGEXTRAS row
       final i = order.indexWhere((x) => x.link == lg);
       if (i > 0) order.insert(0, order.removeAt(i));
     }
-    // PERSPING: پینگ واقعی همین ۱۰۰ سرور؛ فقط سالم‌ها وارد ترتیب اتصال می‌شوند
+    // PERSPING: پینگ واقعی تمام سرورهای پوشه؛ فقط سالم‌ها وارد ترتیب اتصال می‌شوند
     final okMap = await _personalPingAll(list);
     final okList = [for (final s in order) if (okMap.containsKey(s.link)) s];
     // PERSLOWEST: فقط کمترین پینگ تعیین‌کننده است؛ آخرین سرور موفق فقط در برابر پینگ مساوی جلو می‌افتد
@@ -13341,9 +13271,9 @@ ListTile( // KINGEXTRAS row
             : (row == 'f:mine')
                 // "my configs" row: they are connected directly, no search
                 ? await _connectLoop(_mineList())
-                // پوشه‌ی «سرورهای شخصی»: حداکثر ۵۰ سرور، با ترتیب پوشه و آخرین سرور موفق در اولویت
+                // پوشه‌ی «سرورهای شخصی»: تمام سرورهای ذخیره‌شده با ترتیب پوشه و آخرین سرور موفق در اولویت
                 : (row == 'f:pfolder')
-                    ? await _connectLoop(personalFolderServers(max: kPersonalShowCap))
+                    ? await _connectLoop(personalFolderServers())
                 // DSGETTER: از مقدار مؤثر
                 : await _acquire(strictRow: row != null, speed: effAutoSpeed);
         // AUTONET: the tapped mode found nothing -> the app picks the best
@@ -15397,17 +15327,6 @@ ListTile( // KINGEXTRAS row
         siteNever = 0;
       }
       // سیاه‌لیست خیلی بزرگ → پاک‌سازی نرم خودکار (جلوگیری از قفل شدن سرورهای خوب)
-      if (failed.length > 80) {
-        final cut = now.subtract(const Duration(minutes: 15));
-        failed.removeWhere((_, t) => t.isBefore(cut));
-        if (failed.length > 120) {
-          final keys = failed.keys.toList();
-          final n = (keys.length * 0.4).round();
-          for (var i = 0; i < n && i < keys.length; i++) {
-            failed.remove(keys[i]);
-          }
-        }
-      }
       dbg('♥ متصل ${up}s • ${current?.name ?? '-'} • پینگ ${current?.ping ?? '-'}'
           ' • سرعت ${current?.speed == null ? '-' : current!.speed!.toStringAsFixed(2)} • سالم ${good.length}'
           ' (آماده ${_ready()}) • صف ${pending.length}'
@@ -18351,10 +18270,16 @@ extension ProjectNatSweep on _HomePageState {
       // Keep the existing saved-clean-IP fallback, but validate it through the
       // same real tunnel path only after the configured range inventory finishes.
       if (winners.isEmpty && !sweepWasCancelled) {
-        final fallback = await _cleanCandidates();
-        await validateHits(
-          <NatIpHit>[for (final ip in fallback) NatIpHit(ip, 0)],
-          443,
+        final fallbackRanges = await _cleanRangeInventory();
+        await natScanAddressRanges(
+          fallbackRanges,
+          port: 443,
+          concurrency: natAdaptiveWorkers(),
+          sliceSize: max(256, natAdaptiveWorkers() * 64).toInt(),
+          timeout: const Duration(milliseconds: 1500),
+          cancelled: shouldStopSweep,
+          collectHits: false,
+          onHits: (batch) => validateHits(batch, 443),
         );
       }
     } finally {
