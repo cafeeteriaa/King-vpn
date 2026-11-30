@@ -66,7 +66,7 @@ void main() {
       final laterPage = await inventory.page(offset: 1100, length: 100);
       expect(firstPage, hasLength(100));
       expect(laterPage, hasLength(100));
-      expect(laterPage.last['latencyMs'], 1199);
+      expect((await inventory.get('198.51.4.175|443'))?['latencyMs'], 1199);
       expect(await inventory.contains('198.51.4.175|443'), isTrue);
       expect(await inventory.appendBatch(records), 0);
       expect(await inventory.count(), 1200);

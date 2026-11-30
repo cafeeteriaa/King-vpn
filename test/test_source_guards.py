@@ -2628,15 +2628,20 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertLess(load.index('final hitsKey = loadNationalMode ? _ipAutoKeyNat : _ipAutoKeyGlob;'),
                         load.index('await SharedPreferences.getInstance();'))
         self.assertIn('if (nationalMode != loadNationalMode) return false;', load)
-        self.assertIn('_ipAutoNormalizeHit(', load)
-        self.assertIn('boundedHits.substring(hitLineStart, hitLineEnd)', load)
-        self.assertIn('value is! int', load)
-        self.assertIn('ipAutoCursors' + chr(10) + '      ..clear()' + chr(10) + '      ..addAll(loadedCursors);', load)
+        self.assertIn('_ipAutoMigrateLegacy(', load)
+        self.assertIn('KingDiskInventory.open(name: \'ip_auto_hits_$suffix\')', load)
+        self.assertIn('KingDiskInventory.open(name: \'ip_auto_cursors_$suffix\')', load)
+        self.assertIn('if (nationalMode != loadNationalMode) return false;', load)
+        self.assertIn('await hitInventory.count()', load)
+        self.assertIn('hitInventory.page(', load)
+        self.assertNotIn('_ipAutoMaxStoredHits', source)
+        self.assertNotIn('_ipAutoMaxStoredTextLength', source)
+        self.assertNotIn('_ipAutoMaxCursorEntries', source)
         self.assertLess(save.index('final saveNationalMode = nationalMode;'),
-                        save.index('await SharedPreferences.getInstance();'))
-        self.assertIn('final hitsKey = saveNationalMode ? _ipAutoKeyNat : _ipAutoKeyGlob;', save)
+                        save.index('await cursorInventory.upsertBatch(records);'))
+        self.assertIn('await cursorInventory.upsertBatch(records);', save)
+        self.assertIn('await _ipAutoRefreshPage();', save)
         self.assertIn('if (nationalMode != saveNationalMode || _ipAutoLoadedNat != saveNationalMode)', save)
-        self.assertIn('_ipAutoMaxStoredHits', save)
 
     def test_ip_auto_background_acquires_shared_locks_before_async_work(self):
         source = (ROOT / 'lib' / 'ip_auto_scan.dart').read_text(encoding='utf-8')
@@ -2900,7 +2905,7 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         end = source.index('extension IpAutoExt', start)
         body = source[start:end]
         mode = body.index('final modeSnapshot = nationalMode;')
-        cursors = body.index('final cursorSnapshot = Map<String, int>.of(ipAutoCursors);')
+        cursors = body.index('final cursorSnapshot = <String, int>{};')
         compute = body.index('await compute(_genAddrsIso, args)')
         guard = body.index('if (nationalMode != modeSnapshot || (shouldAbort?.call() ?? false))')
         generated = body.index("final generatedCursors = Map<String, int>.from(gen['cursors'] as Map);")
