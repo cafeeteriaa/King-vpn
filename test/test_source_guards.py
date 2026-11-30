@@ -141,6 +141,8 @@ class KingVpnSourceGuardTests(unittest.TestCase):
 
     def test_self_heal_requires_verified_traffic_and_preserves_recent_failures(self):
         heal = (ROOT / 'lib' / 'king_heal.dart').read_text(encoding='utf-8')
+        main = (ROOT / 'lib' / 'main.dart').read_text(encoding='utf-8')
+        self.assertIn("import 'self_repair_policy.dart';", main)
         start = heal.index('Future<void> kingSelfHeal(')
         end = heal.index('Future<List<_HealSignal>> _healSense()', start)
         cycle = heal[start:end]
