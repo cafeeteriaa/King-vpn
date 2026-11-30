@@ -10,7 +10,7 @@ part of 'main.dart';
 class NatProbeScheduler {
   NatProbeScheduler._();
 
-  static const int maxConcurrent = 8;
+  static int get maxConcurrent => max(1, natAdaptiveWorkers());
   static int _active = 0;
   static final List<Completer<void>> _waiters = <Completer<void>>[];
 
