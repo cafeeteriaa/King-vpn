@@ -137,7 +137,7 @@ class KingAndroidXrayNativeDriver
 
   static Future<bool> _defaultVpnActive() async {
     try {
-      return await _backgroundChannel.invokeMethod<bool>('vpnTransportActive') ??
+      return await _backgroundChannel.invokeMethod<bool>('kingVpnTunnelActive') ??
           false;
     } catch (_) {
       return false;
@@ -201,6 +201,17 @@ class KingAndroidXrayNativeDriver
   @override
   Future<bool> start(String configuration) async {
     if (configuration.trim().isEmpty) return false;
+    try {
+      final decoded = jsonDecode(configuration);
+      if (decoded is! Map || decoded['outbounds'] is! List ||
+          (decoded['outbounds'] as List).isEmpty) {
+        return false;
+      }
+    } catch (_) {
+      // The Android Xray service accepts a complete Xray JSON config, not a
+      // share URI. URI parsing belongs to the upstream config compiler.
+      return false;
+    }
     final accepted = await _invokeVpn('start', <String, Object?>{
       'config': configuration,
       'remark': 'KING VPN',
