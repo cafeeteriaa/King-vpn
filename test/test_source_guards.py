@@ -4072,6 +4072,18 @@ class KingVpnManualScannerRegressionTests(unittest.TestCase):
         self.assertIn('not proxy servers or proof of VPN tunnel traffic', catalog)
 
 
+    def test_nat_variant_failures_never_trigger_fixed_profile_lockouts_or_stale_rank_cache(self):
+        nat = (ROOT / 'lib' / 'nat_ultra.dart').read_text(encoding='utf-8')
+        self.assertIn('KingNationalScannerCapability.recordVariantOutcome(', nat)
+        self.assertIn('bool natVariantCooling(int v, {String? profile}) => false;', nat)
+        self.assertNotIn('_varcbLimit', nat)
+        self.assertNotIn('_varcbCooldown', nat)
+        self.assertNotIn('_variantCooldown', nat)
+        self.assertNotIn('Duration(hours: 1)', nat)
+        self.assertNotIn('_natGenLastSortAt', nat)
+        self.assertNotIn('GENTHROTTLE', nat)
+        self.assertIn('Rebuild immediately when learning/spec inventory changes', nat)
+
     def test_nat_fragment_and_tls_fingerprint_matrix_has_no_retired_subset_gates(self):
         nat = (ROOT / 'lib' / 'nat_ultra.dart').read_text(encoding='utf-8')
         self.assertNotIn('_natRetiredNames', nat)
