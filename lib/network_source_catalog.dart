@@ -121,6 +121,15 @@ const List<KingNetworkSource> kingIranNetworkSources = [
     notes: 'Resolve for every discovered Iranian ASN; retain every announced prefix. This is routing evidence, not proof of endpoint service or tunnel traffic.',
   ),
   KingNetworkSource(
+    id: 'ir-routable-asn-research',
+    name: 'Routable Iranian ASNs — BGP ground-truth research',
+    uriTemplate: 'https://github.com/mmbateni/routable_Iranian_ASNs',
+    scope: KingSourceScope.iran,
+    access: KingSourceAccess.publicCatalog,
+    dataKinds: {'asn', 'bgp', 'routing-metadata', 'announced-prefixes'},
+    notes: 'Research workflow using RIPEstat and Team Cymru to discover and cross-check Iranian ASNs and announced prefixes. BGP visibility is not proof of endpoint service or VPN tunnel traffic.',
+  ),
+  KingNetworkSource(
     id: 'ir-inetintel-networks',
     name: 'Georgia Tech Internet Intelligence Lab — Iranian Networks',
     uriTemplate: 'https://inetintel.cc.gatech.edu/networks/iran',
