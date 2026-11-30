@@ -219,6 +219,9 @@ const List<_NatSpec> _natBase = [
 
 final List<_NatSpec> _natSpecs = [..._natBase, ..._natGenerate(), ..._natExtra];
 
+// Compatibility shim for legacy callers; no fingerprint or Fragment profile is retired.
+bool natRetired(int v) => false;
+
 final int _natInitialSpecCount = _natSpecs.length;
 int _natDynamicPersistedCount = 0;
 
@@ -399,7 +402,7 @@ List<_NatSpec> _natGenerate() {
     add(_natMk(frag: g));
   }
   for (final g in top) {
-    for (final p in fps) {
+    for (final p in _natFingerprints) {
       add(_natMk(frag: g, fp: p));
     }
   }
@@ -408,7 +411,7 @@ List<_NatSpec> _natGenerate() {
       add(_natMk(frag: g, alpn: a));
     }
   }
-  for (final p in fps) {
+  for (final p in _natFingerprints) {
     for (final a in alpns) {
       add(_natMk(fp: p, alpn: a));
     }
@@ -453,7 +456,7 @@ List<_NatSpec> _natGenerate() {
     }
   }
   for (final g in top) {
-    for (final p in fps) {
+    for (final p in _natFingerprints) {
       for (final a in alpns) {
         add(_natMk(frag: g, fp: p, alpn: a));
       }
