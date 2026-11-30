@@ -1496,6 +1496,16 @@ Directory? _goldDiskRootForTesting;
 /// Resets only the in-memory gold inventory handles. Disk contents are kept,
 /// allowing deterministic migration/reopen tests without touching user data.
 @visibleForTesting
+void seedGoldLegacyPreferencesForTesting(String raw) {
+  SharedPreferences.setMockInitialValues(<String, dynamic>{'gold_v1': raw});
+}
+
+@visibleForTesting
+void clearGoldLegacyPreferencesForTesting() {
+  SharedPreferences.setMockInitialValues(<String, dynamic>{});
+}
+
+@visibleForTesting
 Future<void> resetGoldInventoryForTesting({Directory? root}) async {
   _goldDiskRootForTesting = root;
   _goldDiskStores.clear();
