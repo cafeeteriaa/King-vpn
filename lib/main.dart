@@ -18357,16 +18357,21 @@ extension ProjectNatSweep on _HomePageState {
       // same real tunnel path only after the configured range inventory finishes.
       if (winners.isEmpty && !sweepWasCancelled) {
         final fallbackRanges = await _cleanRangeInventory();
-        await natScanAddressRanges(
-          fallbackRanges,
-          port: 443,
-          concurrency: natAdaptiveWorkers(),
-          sliceSize: max(256, natAdaptiveWorkers() * 64).toInt(),
-          timeout: const Duration(milliseconds: 1500),
-          cancelled: shouldStopSweep,
-          collectHits: false,
-          onHits: (batch) => validateHits(batch, 443),
-        );
+        // Reuse the complete configured Cloudflare port inventory; do not
+        // silently fall back to a single hard-coded 443-only pass.
+        for (final fallbackPort in _natCfPorts) {
+          if (shouldStopSweep()) break;
+          await natScanAddressRanges(
+            fallbackRanges,
+            port: fallbackPort,
+            concurrency: natAdaptiveWorkers(),
+            sliceSize: max(256, natAdaptiveWorkers() * 64).toInt(),
+            timeout: const Duration(milliseconds: 1500),
+            cancelled: shouldStopSweep,
+            collectHits: false,
+            onHits: (batch) => validateHits(batch, fallbackPort),
+          );
+        }
       }
     } finally {
       wantVpn = prevWant && !abort;
