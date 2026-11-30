@@ -400,7 +400,8 @@ extension NipHunt on _HomePageState {
     }
 
     // Refresh ASN metadata, but never probe registry-only allocations.
-    await nipIranCidrs();
+    final registryOnlyRanges = (await nipIranCidrs()).toSet();
+    final activeIranPrefixes = (await nipIranAllAnnouncedPrefixes()).toSet();
     final knownHosts = <String>{
       ...kAutoSniDomains,
       ...natFrontSnis,
@@ -408,9 +409,12 @@ extension NipHunt on _HomePageState {
         if (!template.isIp) template.host,
     };
     final iranRanges = <String>{
-      ...natRanges,
+      ...natRanges.where((range) =>
+          !registryOnlyRanges.contains(range) ||
+          activeIranPrefixes.contains(range) ||
+          kIrIspRanges.contains(range)),
       ...kIrIspRanges,
-      ...await nipIranAllAnnouncedPrefixes(),
+      ...activeIranPrefixes,
       ...await nipResolveIpv6Inventory(knownHosts),
     }.toList(growable: false);
 
