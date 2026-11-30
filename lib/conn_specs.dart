@@ -34,7 +34,7 @@ Uri? parseConfigUri(String raw) {
 
 String _dec(String s) {
   var t = s.replaceAll('-', '+').replaceAll('_', '/').trim();
-  t = t.replaceAll(RegExp(r'\\s+'), '');
+  t = t.replaceAll(RegExp(r'\s+'), '');
   if (t.isEmpty || t.length % 4 == 1) {
     throw const FormatException('Invalid base64 payload');
   }
@@ -245,7 +245,10 @@ ConfigSpec describeConfig(String link, {String? knownIp}) {
       }
     }
     if (extras.isNotEmpty) c.extra = extras.join(', ');
-  } catch (e, jstk) { errJournalAdd(e, st: jstk); debugPrint('Config specification parse failed: ${e.runtimeType}'); }
+  } catch (e, jstk) {
+    errJournalAdd(e, st: jstk);
+    debugPrint('Config specification parse failed: ${e.runtimeType}');
+  }
   return c;
 }
 
