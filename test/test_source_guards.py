@@ -4123,5 +4123,21 @@ class KingVpnManualScannerRegressionTests(unittest.TestCase):
         self.assertIn("The Android Xray service accepts a complete Xray JSON config", scaffold)
 
 
+    def test_resource_inventories_keep_all_published_ranges_and_gold_records(self):
+        extras = (ROOT / 'lib' / 'npv_am_extras.dart').read_text(encoding='utf-8')
+        start = extras.index('Future<void> refreshCdnRanges()')
+        end = extras.index('// ECH:', start)
+        cdn = extras[start:end]
+        self.assertIn('merged.addAll(got);', cdn)
+        self.assertNotIn('got.take(cap)', cdn)
+        self.assertNotIn('int cap,', cdn)
+        self.assertNotIn('kGoldIpCap', extras)
+        self.assertNotIn('kGoldSrvCap', extras)
+        self.assertNotIn('_goldTrimIps', extras)
+        self.assertNotIn('_goldTrimSrv', extras)
+        gold = extras[extras.index('Future<void> _goldSrvStep('):extras.index('Future<void> _goldMergeGood(', extras.index('Future<void> _goldSrvStep('))]
+        self.assertNotIn('.take(20)', gold)
+
+
 if __name__ == '__main__':
     unittest.main()
