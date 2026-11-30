@@ -7056,7 +7056,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         // QUICKLIST: اولین دریافت (و نه بعد از اتصال) فقط ~۲۰۰ سرور؛ لیست کامل بعد از اتصال می‌آید
         // FASTLIST: اتصال عادی هم مثل خلبان با ~۲۰۰ سرور اول شروع می‌کند و سقف ۲۵ ثانیه‌ای دارد
         final quick = !bg && !connected && !nationalMode && !offlineOnly;
-        final f = await fetchServers(stop: () => abort, )
+        final f = await fetchServers(stop: () => abort)
             .timeout(const Duration(seconds: 25), onTimeout: () => <Server>[]);
         _listPartial = quick && f.isNotEmpty;
         if (f.isNotEmpty) {
@@ -10314,7 +10314,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           DateTime.now().difference(stamp.toLocal()) < const Duration(hours: 48)) {
         return;
       }
-      final downloaded = await fetchServers(stop: () => false, )
+      final downloaded = await fetchServers(stop: () => false)
           .timeout(const Duration(minutes: 8), onTimeout: () => <Server>[]);
       if (downloaded.isEmpty) {
         throw StateError('Online source refresh returned no usable profiles; old inventory retained.');
@@ -11090,7 +11090,7 @@ ListTile( // KINGEXTRAS row
       final r = _natRank(b) - _natRank(a); // NATIONALPATCH
       return r != 0 ? r : bySpeedThenPing(a, b);
     });
-    final run = l.take(80).toList();
+    final run = l.toList(growable: false);
     // NATFIRST: نت ملی همان لحظه‌ی اولین سرور سالم را وصل می‌کند؛ بقیه در پس‌زمینه گشته می‌شوند
     final need = nationalMode ? 1 : max(fastPickN, 6);
     final fsw = Stopwatch()..start();
