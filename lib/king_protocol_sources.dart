@@ -217,14 +217,14 @@ class KingServerPayloadParser {
     final direct = _parseText(adapterId, text, sourceId);
     if (direct.isNotEmpty) return direct;
     if (!text.contains('://') && !text.startsWith('{') && !text.startsWith('[')) {
-      final compact = text.replaceAll(RegExp(r'\\s+'), '');
+      final compact = text.replaceAll(RegExp(r'\s+'), '');
       try {
         final bytes = base64.decode(base64.normalize(compact));
         final decoded = utf8.decode(bytes);
         if (decoded.length <= 1024 * 1024) {
           final normalized = decoded.trim()
-              .replaceAll(r'\\n', '\\n')
-              .replaceAll(r'\\r', '\\r');
+              .replaceAll(r'\n', '\n')
+              .replaceAll(r'\r', '\r');
           return _parseText(adapterId, normalized, sourceId);
         }
       } catch (_) {
@@ -233,8 +233,8 @@ class KingServerPayloadParser {
           final decoded = utf8.decode(bytes);
           if (decoded.length <= 1024 * 1024) {
             final normalized = decoded.trim()
-                .replaceAll(r'\\n', '\\n')
-                .replaceAll(r'\\r', '\\r');
+                .replaceAll(r'\n', '\n')
+                .replaceAll(r'\r', '\r');
             return _parseText(adapterId, normalized, sourceId);
           }
         } catch (_) {
