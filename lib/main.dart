@@ -11162,11 +11162,9 @@ ListTile( // KINGEXTRAS row
   Future<void> _natMergeCache() async {
     // NATIONAL-MERGE: در nationalMode، منابع تازه (natHotNext) + پوشه‌ی
     // سرورهای سالم (_resMap) با نسبت ثابت به صف اضافه می‌شوند
-    // (منابع تازه ۴۰۰، پوشه ۳۰۰ با چرخش _resMergeCursor).
+    // همهٔ منابع تازه و تمام پوشهٔ سرورهای سالم وارد صف می‌شوند.
     if (!nationalMode || !kNatMergeCache) return;
-    // FOLDERS: سهم ثابت در هر دور. منابع تازه ۴۰۰ کانفیگ، سرورهای سالم ۳۰۰ تا
-    // (با چرخش، تا همه‌ی پوشه نوبت بگیرد). سرورهایی که همین الان در صف یا در
-    // لیست سالم هستند دوباره اضافه نمی‌شوند.
+    // FOLDERS: کل منابع تازه و کل پوشهٔ سالم پردازش می‌شوند؛ موارد موجود در صف دوباره اضافه نمی‌شوند.
     final queued = {for (final s in [...pending, ...natRestPending]) s.link};
     final goodLinks = {for (final g in good) g.link};
     final rest = <Server>[];
@@ -11189,9 +11187,7 @@ ListTile( // KINGEXTRAS row
     _set('نت ملی: ${add.length} کانفیگ از پوشه‌ها به صف اضافه شد');
   }
 
-  // NATSCAN: IP و دامنه‌ی سرورها در دسته‌های ۲۰تایی با TCP سبک بررسی می‌شوند.
-  // IPهای حافظه اول. به محض پیدا شدن اولین دسته‌ی باز، همان‌ها تست کانفیگ می‌شوند.
-  // بقیه‌ی سرورها در natRestPending می‌مانند و در دور بعد بررسی می‌شوند.
+  // NATSCAN: تمام IP و دامنه‌های صف با TCP سبک بررسی می‌شوند؛ پردازش دسته‌ای فقط برای کنترل همزمانی است.
   Future<void> _natPrescan() async {
     if (!kNatIpScanOn) return; // IPOFF: بررسی IP سرورها خاموش است
     try {
@@ -11295,7 +11291,7 @@ ListTile( // KINGEXTRAS row
     }
   }
 
-  // IPهای بازِ پیداشده در بازه‌ها: با دو سرور نمونه کانفیگ ساخته و جلوی صف گذاشته می‌شود
+  // IPهای بازِ پیداشده در بازه‌ها: با تمام الگوهای موجود کانفیگ ساخته و جلوی صف گذاشته می‌شود
     Future<void> _natRangeAdd(List<String> items, {bool count = true}) async {
     if (items.isEmpty) return;
     for (final it in items) {
