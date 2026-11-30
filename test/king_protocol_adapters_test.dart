@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import '../lib/king_protocol_adapters.dart';
+import '../lib/king_six_protocol_scaffold.dart';
 import '../lib/king_protocol_sources.dart';
 
 
