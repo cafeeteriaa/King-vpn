@@ -368,7 +368,15 @@ Endpoint = vpn.example.org:51820
   test('failed cleanup is not duplicated and can be retried by disconnect', () async {
     final privateKey = base64Encode(List<int>.filled(32, 7));
     final publicKey = base64Encode(List<int>.filled(32, 9));
-    final profile = '[Interface]\\nPrivateKey = $privateKey\\nAddress = 10.0.0.2/32\\n[Peer]\\nPublicKey = $publicKey\\nAllowedIPs = 0.0.0.0/0\\nEndpoint = vpn.example.org:51820\\n';
+    final profile = '''
+[Interface]
+PrivateKey = $privateKey
+Address = 10.0.0.2/32
+[Peer]
+PublicKey = $publicKey
+AllowedIPs = 0.0.0.0/0
+Endpoint = vpn.example.org:51820
+''';
     final driver = _StopFailOnceDriver();
     final adapter = KingSixProtocolRuntimeAdapter(
       protocol: KingSixProtocol.wireGuard,
