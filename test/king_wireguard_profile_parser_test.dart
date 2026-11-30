@@ -76,6 +76,66 @@ AllowedIPs = $allowedIps
       );
     });
 
+    test('rejects a Peer section before the Interface section', () {
+      final reordered = '''
+[Peer]
+PublicKey = $publicKey
+Endpoint = vpn.example.com:51820
+AllowedIPs = 0.0.0.0/0
+
+[Interface]
+PrivateKey = $privateKey
+Address = 10.0.0.2/32
+''';
+      expect(
+        KingWireGuardProfile.parse(reordered, amnezia: false),
+        isNull,
+      );
+    });
+
+    test('rejects duplicate Interface sections instead of merging them', () {
+      final duplicateInterface = '''
+${profile()}
+[Interface]
+PrivateKey = $privateKey
+Address = 10.0.0.3/32
+''';
+      expect(
+        KingWireGuardProfile.parse(duplicateInterface, amnezia: false),
+        isNull,
+      );
+    });
+
+    test('bounds peer count before native bundle construction', () {
+      final peers = List<String>.generate(
+        257,
+        (index) => '''
+[Peer]
+PublicKey = ${base64Encode(List<int>.filled(32, index + 1))}
+Endpoint = peer$index.example.com:51820
+AllowedIPs = 10.$index.0.0/16
+''',
+      ).join();
+      expect(
+        KingWireGuardProfile.parse('${profile()}$peers', amnezia: false),
+        isNull,
+      );
+    });
+
+    test('rejects excessive route fan-out in a single peer', () {
+      final routes = List<String>.generate(
+        257,
+        (index) => '10.${index ~/ 256}.${index % 256}.0/24',
+      ).join(',');
+      expect(
+        KingWireGuardProfile.parse(
+          profile(allowedIps: routes),
+          amnezia: false,
+        ),
+        isNull,
+      );
+    });
+
     test('rejects duplicate peer public keys', () {
       final duplicatePeer = '''
 [Peer]
