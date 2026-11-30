@@ -3853,7 +3853,7 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertIn("hit.ip}:${hit.port}", body)
         self.assertIn('parseManualPortSelection', manual)
         scanner = (ROOT / 'lib' / 'nat_ip_scan.dart').read_text(encoding='utf-8')
-        self.assertIn('required int port,', scanner)
+        self.assertIn('int port = 443,', scanner)
         self.assertIn('NatIpHit(ip, ms, port: port)', scanner)
         self.assertIn('natScanAddressRangesForPorts(', scanner)
 
