@@ -4341,7 +4341,6 @@ Future<bool> waitProxyPort(
 // normally), so without this check the app can say "connected" while the
 // phone has no VPN key and other apps get nothing.
 bool lastStartNoTunnel = false; // last _start failed because Android built no tunnel
-String kVpnLastStateTop = ''; // TUNSTATE-FIX: آینه‌ی سراسری lastState برای tunUp()
 String tunNames = ''; // interface names seen by the last tunUp() (diagnostics)
 Future<bool?> tunUp({int attempts = 5}) async {
   final attemptLimit = attempts.clamp(1, 5).toInt();
@@ -5657,7 +5656,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             'بعد از آخرین تعویض=${DateTime.now().difference(lastSwitch).inSeconds}s');
       }
       lastState = st.state;
-      kVpnLastStateTop = st.state; // mirror for top-level tunUp()
       try {
         final d = st as dynamic; // LIVESTATS
         liveDown = (d.downloadSpeed as num?)?.toInt() ?? liveDown;
