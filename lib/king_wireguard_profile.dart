@@ -58,8 +58,17 @@ class KingWireGuardProfile {
       if (line.isEmpty || line.startsWith('#') || line.startsWith(';')) continue;
       final section = RegExp(r'^\[(Interface|Peer)\]$', caseSensitive: false).firstMatch(line);
       if (section != null) {
+        final sectionName = section.group(1)!.toLowerCase();
+        // WireGuard grammar has one Interface section followed by Peer sections.
+        // Reject reordering/duplicate interfaces rather than merging ambiguous metadata.
+        if (sections.length >= 257 ||
+            (sectionName == 'interface' && sections.isNotEmpty) ||
+            (sectionName == 'peer' &&
+                (sections.isEmpty || sections.first['name'] != 'interface'))) {
+          return null;
+        }
         current = <String, String>{};
-        sections.add(<String, Object?>{'name': section.group(1)!.toLowerCase(), 'values': current});
+        sections.add(<String, Object?>{'name': sectionName, 'values': current});
         continue;
       }
       if (current == null) return null;
@@ -80,7 +89,9 @@ class KingWireGuardProfile {
         .map((s) => s['values'] as Map<String, String>).toList();
     final peerSections = sections.where((s) => s['name'] == 'peer')
         .map((s) => s['values'] as Map<String, String>).toList();
-    if (interfaces.length != 1 || peerSections.isEmpty) return null;
+    if (interfaces.length != 1 ||
+        peerSections.isEmpty ||
+        peerSections.length > 256) return null;
     final iface = interfaces.single;
     const interfaceKeys = <String>{
       'privatekey','address','dns','mtu','listenport','table','fwmark',
@@ -92,9 +103,9 @@ class KingWireGuardProfile {
     };
     if (iface.keys.any((key) => !interfaceKeys.contains(key))) return null;
     final privateKey = _decodeKey(iface['privatekey']);
-    final addresses = _csv(iface['address']);
+    final addresses = _csv(iface['address'], maxEntries: 64);
     if (privateKey == null || addresses.isEmpty || addresses.any((v) => !_validCidr(v))) return null;
-    final dns = _csv(iface['dns']);
+    final dns = _csv(iface['dns'], maxEntries: 32);
     // A missing DNS directive is optional; a present directive containing an
     // empty list member (for example `DNS = 1.1.1.1,,8.8.8.8`) is malformed.
     if (iface.containsKey('dns') && dns.isEmpty) return null;
@@ -184,7 +195,7 @@ class KingWireGuardProfile {
       final publicKey = _decodeKey(peer['publickey']);
       final psk = peer['presharedkey'] == null ? null : _decodeKey(peer['presharedkey']);
       final endpoint = peer['endpoint'];
-      final allowed = _csv(peer['allowedips']);
+      final allowed = _csv(peer['allowedips'], maxEntries: 256);
       final rawKeepalive = peer['persistentkeepalive'];
       final keepalive = rawKeepalive == null ? null : (rawKeepalive.toLowerCase() == 'off' ? 0 : int.tryParse(rawKeepalive));
       if (publicKey == null || !seenPublicKeys.add(publicKey) ||
@@ -347,11 +358,16 @@ class KingWireGuardProfile {
     return true;
   }
 
-  static List<String> _csv(String? value) {
+  static List<String> _csv(String? value, {int maxEntries = 256}) {
     if (value == null) return <String>[];
-    final entries = value.split(',').map((entry) => entry.trim()).toList();
+    // Bound per-directive fan-out as well as total input size. A hostile
+    // profile must not turn a single list directive into unbounded native
+    // route/DNS allocation.
+    final rawEntries = value.split(',');
+    if (rawEntries.isEmpty || rawEntries.length > maxEntries) return <String>[];
+    final entries = rawEntries.map((entry) => entry.trim()).toList();
     // Never silently discard malformed empty addresses, DNS entries or routes.
-    if (entries.isEmpty || entries.any((entry) => entry.isEmpty)) return <String>[];
+    if (entries.any((entry) => entry.isEmpty)) return <String>[];
     return entries;
   }
 
