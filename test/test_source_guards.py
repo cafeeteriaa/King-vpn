@@ -3609,6 +3609,26 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertIn('final failure = _persistFailure;', flush)
         self.assertIn('Error.throwWithStackTrace(', flush)
 
+    def test_smart_pilot_evidence_requires_tls_quorum_and_one_network_snapshot(self):
+        health = (ROOT / 'lib' / 'network_health.dart').read_text(encoding='utf-8')
+        state = (ROOT / 'lib' / 'net_state.dart').read_text(encoding='utf-8')
+        engine = (ROOT / 'lib' / 'national_engine.dart').read_text(encoding='utf-8')
+        self.assertIn('bool get hasValidCounters', health)
+        self.assertIn('domesticTlsReachabilityVerified', health)
+        self.assertIn('globalTlsReachabilityVerified', health)
+        self.assertIn('evidence.domesticTlsReachabilityVerified', health)
+        self.assertIn('evidence.globalTlsReachabilityVerified', health)
+        self.assertIn('maximumIpv6ProbeSamples = 5', health)
+        self.assertIn('maximumEndpointSampleSpread = Duration(seconds: 30)', state)
+        self.assertIn('RegExp(r\'[\\x00-\\x1F\\x7F]\')', state)
+        self.assertIn('!seen.add(source)', state)
+        self.assertIn('(sample.tlsSucceeded ? !validLatency : latency != null)', state)
+        self.assertIn('static void invalidate()', engine)
+        self.assertIn('identityBefore != identityAfter', engine)
+        self.assertIn('identity != afterIdentity &&', engine)
+        self.assertIn('PilotNetworkProbe.invalidate();', engine)
+        self.assertIn('PilotIpv6Probe.invalidate();', engine)
+
     def test_network_fingerprint_and_scan_guard_are_declared_once(self):
         source = (ROOT / 'lib' / 'network_health.dart').read_text(encoding='utf-8')
         self.assertEqual(source.count('class KingNetworkFingerprint {'), 1)
