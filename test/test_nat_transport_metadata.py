@@ -73,7 +73,7 @@ class NatTransportMetadataSourceTests(unittest.TestCase):
 
     def test_transport_metadata_survives_dynamic_spec_persistence(self):
         encode_start = self.nat.index('Map<String, Object?> _natSpecToJson')
-        encode_end = self.nat.index('\\n_NatSpec _natSpecFromJson', encode_start)
+        encode_end = self.nat.index('\n_NatSpec _natSpecFromJson', encode_start)
         encode = self.nat[encode_start:encode_end]
         decode_start = encode_end + 1
         decode_end = self.nat.index('\\nconst List<_NatSpec> _natExtra', decode_start)
