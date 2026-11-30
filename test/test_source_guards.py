@@ -2674,5 +2674,46 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertLess(guard, save)
 
 
+    def test_network_discovery_uses_full_configured_input_inventories(self):
+        nat = (ROOT / 'lib' / 'nat_ultra.dart').read_text(encoding='utf-8')
+        auto = (ROOT / 'lib' / 'auto_scanners.dart').read_text(encoding='utf-8')
+        dns = (ROOT / 'lib' / 'dns_scanner.dart').read_text(encoding='utf-8')
+
+        range_start = nat.index('({List<String> addresses, int nextCursor}) _natConfiguredRangeBatch(')
+        range_end = nat.index('Future<void> natRangesSave(', range_start)
+        range_body = nat[range_start:range_end]
+        self.assertIn('for (final range in natRanges)', range_body)
+        self.assertNotIn('natRanges.take(128)', range_body)
+        self.assertIn('final remaining = limit * 4 - candidates.length;', range_body)
+
+        ports_start = nat.index('List<int> natAutoPorts(')
+        ports_end = nat.index('List<int>? _ipTriple(', ports_start)
+        ports_body = nat[ports_start:ports_end]
+        self.assertIn('for (final s in known)', ports_body)
+        self.assertNotIn('known.take(100)', ports_body)
+
+        domain_start = nat.index('Future<List<String>> _natDomainFirst(')
+        domain_end = nat.index('Future<List<String>> natDeviceHosts()', domain_start)
+        domain_body = nat[domain_start:domain_end]
+        self.assertIn('for (final server in known)', domain_body)
+        self.assertNotIn('known.take(1200)', domain_body)
+        self.assertIn('const scanBudget = Duration(seconds: 45);', domain_body)
+        self.assertIn('bool cancelled() => (stop != null && stop()) || expired();', domain_body)
+
+        auto_start = auto.index('Future<void> autoScanRun(')
+        auto_end = auto.index('Future<void> autoScanSheet(', auto_start)
+        auto_body = auto[auto_start:auto_end]
+        self.assertIn('for (final r in _cfRanges)', auto_body)
+        self.assertNotIn('_cfRanges.take(8)', auto_body)
+        self.assertIn('const scanBudget = Duration(minutes: 3);', auto_body)
+
+        dns_start = dns.index('Future<void> dnsxAutoPick(')
+        dns_end = dns.index('extension DnsxExt', dns_start)
+        dns_body = dns[dns_start:dns_end]
+        self.assertIn('final list = {...savedDns,', dns_body)
+        self.assertNotIn('savedDns.take(40)', dns_body)
+        self.assertIn('stop: () => nationalMode != scanNationalMode', dns_body)
+
+
 if __name__ == '__main__':
     unittest.main()

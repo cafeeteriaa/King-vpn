@@ -111,7 +111,7 @@ Future<void> autoScanRun(void Function(String) say,
     final base = [for (final entry in _goldIps.values.take(kAutoIpLimit)) entry.ip];
     final cdnSample = <String>[];
     if (base.isEmpty) {
-      for (final r in _cfRanges.take(8)) {
+      for (final r in _cfRanges) {
         cdnSample.addAll(natExpandCidr(r, maxPerBlock: 3));
         if (cdnSample.length >= 20) break;
       }
