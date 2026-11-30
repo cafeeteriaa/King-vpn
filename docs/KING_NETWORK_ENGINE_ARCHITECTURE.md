@@ -1,6 +1,6 @@
 # KING VPN — Unified network engines and evidence arbitration
 
-> **Readiness snapshot 2026-11-29:** `KingUniversalEngine` is the single lifecycle facade. `KingLegacyEngineCapabilityMap` is a migration/compatibility map only, not 15 executable engines. The adapter catalog contains 11 descriptors and only Xray is integrated/selectable. Hysteria 2, sing-box, Shadowsocks, WireGuard and AmneziaWG remain scaffold-only/adapter-required. Smart Pilot TLS samples provide endpoint reachability evidence only; they do not prove tunnel traffic. KURSE must remain diagnostic/blocked for connection authorization until a fresh Android TUN and zero-leak attestation is available. Physical-device/carrier verification is still outstanding.
+> **Readiness snapshot 2026-11-30:** `KingUniversalEngine` is the single lifecycle facade. `KingLegacyEngineCapabilityMap` is a migration/compatibility map only, not 15 executable engines. The adapter catalog contains 11 descriptors and only Xray is integrated/selectable. Hysteria 2, sing-box, Shadowsocks, WireGuard and AmneziaWG remain scaffold-only/adapter-required. Smart Pilot TLS samples provide endpoint reachability evidence only; they do not prove tunnel traffic. KURSE must remain diagnostic/blocked for connection authorization until a fresh Android TUN and zero-leak attestation is available. Physical-device/carrier verification is still outstanding.
 
 ## Ownership
 
@@ -151,3 +151,21 @@ window instead of being clipped to a fixed 20 samples. Subscription import no
 longer truncates the fetched server list at 300 entries. Time-based freshness,
 input validation, cancellation, and shared scheduling remain in place; these
 are correctness and stability controls, not silent inventory ceilings.
+
+
+## Android Xray tunnel-evidence bridge (2026-11-30)
+
+The Xray lifecycle path now has a concrete Android evidence bridge:
+`KingAndroidXrayNativeDriver` invokes the existing `king/vpn` service
+channel, reads the service-owned `CONNECTED` state through
+`kingVpnTunnelActive`, and requires an HTTPS response over the Android VPN
+route before the existing TUN/latency checks can report success. The service
+state is cleared before a replacement start, on failure/revoke, and on
+destruction. Raw share URIs are rejected by this driver; it accepts complete
+Xray JSON only.
+
+This strengthens the existing Xray adapter's real-traffic gate. It does not
+add another TUN service and does not claim that sing-box, Hysteria 2,
+Shadowsocks, WireGuard or AmneziaWG native runtimes are integrated. Those
+adapters remain non-selectable until their actual shared-TUN native bridges
+and ABI builds exist.
