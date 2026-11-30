@@ -3216,14 +3216,14 @@ class KingVpnSourceGuardTests(unittest.TestCase):
     def test_manual_range_scan_has_no_fixed_result_or_time_ceiling(self):
         source = (ROOT / 'lib' / 'npv_am_extras.dart').read_text(encoding='utf-8')
         start = source.index('Future<void> manualRangeScan(')
-        end = source.index('\n}', start)
-        body = source[start:end]
-        self.assertIn('result = await natScanAddressRanges(', body)
+        body = source[start:]
+        self.assertIn('result = await natScanAddressRangesForPorts(', body)
         self.assertIn('validRanges,', body)
-        self.assertIn('additionalAddresses: savedGoldIps,', body)
-        self.assertIn('size bounds temporary RAM only; it never truncates total coverage', body)
+        self.assertIn('selectedPorts,', body)
+        self.assertIn('cancelled: () => cancelled || !open,', body)
         self.assertNotIn('want: 1000', body)
         self.assertNotIn('Duration(minutes: userRanges.length', body)
+        self.assertNotIn('goldMergeIps(', body)
 
     def test_manual_range_ui_preserves_lazy_ranges_instead_of_sampling_ip_lists(self):
         main = (ROOT / 'lib' / 'main.dart').read_text(encoding='utf-8')
@@ -3231,7 +3231,8 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         end = main.index("final TextEditingController _smartCommandController", start)
         dialog = main[start:end]
         self.assertIn('NatAddressRangeCursor.parse(line) != null', dialog)
-        self.assertIn('manualRangeScan(context, ranges)', dialog)
+        self.assertIn('manualRangeScan(context, ranges, ports: selectedPorts)', dialog)
+        self.assertIn('parseManualPortSelection(ports.text)', dialog)
         self.assertNotIn('natExpandCidr(', dialog)
         self.assertNotIn('natExpandDash(', dialog)
 
@@ -3851,7 +3852,7 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertIn('final diagnosis = await _diagnosePersonal();', body)
         self.assertIn('final canonicalLink = parsed.useLink.trim();', body)
         self.assertIn('if (!diagnosis.startsWith(\'✅\'))', body)
-        self.assertIn('Worker deployment is not', body)
+        self.assertIn('Worker deployment is not faked', main)
         self.assertIn('Clipboard.setData(ClipboardData(text: canonicalLink))', body)
 
 
