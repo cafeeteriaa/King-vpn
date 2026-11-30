@@ -691,6 +691,7 @@ class KingNationalScannerCapability {
   }) {
     if (!KingNetMelliCapabilityRuntime._acceptRunToken(runToken)) return false;
     if (variant < 0 || variant >= _natSpecs.length) return false;
+    if (profile != null && profile.length > 1024) return false;
     final rawProfile = (profile == null || profile.isEmpty) ? 'default' : profile;
     final key = _opaqueProfileKey(rawProfile);
     _ensureProfileCapacity(key);
@@ -1072,7 +1073,7 @@ class KingNationalScannerCapability {
   static bool get isScanning => KingUniversalEngine.hasCapabilityFlight(KingUniversalEngine.netMelliScanScope);
 
   static void recordSniProbe(String profile, int index) {
-    if (profile.isEmpty || index < 0 || index >= natFrontSnis.length ||
+    if (profile.isEmpty || profile.length > 1024 || index < 0 || index >= natFrontSnis.length ||
         InternetAddress.tryParse(natFrontSnis[index]) != null) return;
     final key = _opaqueProfileKey(profile);
     _putBoundedPreference(_sniPreferences, key, index);
@@ -1081,7 +1082,7 @@ class KingNationalScannerCapability {
   }
 
   static void recordAlpnProbe(String profile, String alpn) {
-    if (profile.isEmpty || (alpn != 'h2' && alpn != 'http/1.1')) return;
+    if (profile.isEmpty || profile.length > 1024 || (alpn != 'h2' && alpn != 'http/1.1')) return;
     final key = _opaqueProfileKey(profile);
     _putBoundedPreference(_alpnPreferences, key, alpn);
     if (_alpnProbeEvidence < _maxStrategyCount) _alpnProbeEvidence++;
