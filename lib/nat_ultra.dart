@@ -649,6 +649,9 @@ String _natVariantCircuitKey(int variant, String? profile) =>
 
 void natVariantResult(int v, bool ok, {String? profile, int? latencyMs, int? runToken}) {
   if (v < 0) return;
+  // Reject stale asynchronous callbacks before they can mutate either the
+  // durable strategy history or the in-memory profile/network circuit breaker.
+  if (!KingNetMelliCapabilityRuntime._acceptRunToken(runToken)) return;
   // KNS: this hook is called only after the real tunnel data-plane probe.
   KingNationalScannerCapability.recordVariantOutcome(v, ok, profile: profile, latencyMs: latencyMs, runToken: runToken);
   if (v == 0) return;

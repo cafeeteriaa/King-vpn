@@ -1,5 +1,59 @@
 # KING VPN continuation checkpoint
 
+Updated: 2026-11-30 10:02 Europe/Rome
+
+## Current repository state
+
+- Repository: `cafeeteriaa/King-vpn`
+- Working fix branch: `fix/stale-net-melli-variant-evidence-20261130`
+- Base development branch: `feat/king-universal-engine-runtime-v3-20261128`
+- Parent SHA before this change: `fea6140fb6c4ef2d9da8472f63732b6bb1ddc34f`
+- Default branch `main`: `9b36ae7dd9ac0379a3b3b84091752f9322bb649d`; unchanged.
+- Development PR #94 remains Draft and unmerged.
+- No changes were made to IP Clean sources, ranges, ports, cursors, or inventory.
+
+## Current change
+
+- `lib/nat_ultra.dart`: `natVariantResult` now validates the Universal Engine run generation before it updates either durable strategy-learning history or the profile/network-scoped in-memory circuit breaker. Previously, `recordVariantOutcome` rejected a stale token, but the caller ignored that rejection and still incremented the circuit-breaker failure streak.
+- `test/king_net_melli_capability_runtime_test.dart`: added a regression test proving that a stale callback cannot consume one of the 20 active-run failures, and that profile, network mode, and operator cooldown scopes remain isolated.
+- This is a VPN runtime correctness fix; no protocol, endpoint, source inventory, port, or scanner range was removed or capped.
+
+## Three independent review passes
+
+1. **Lifecycle/architecture:** stale-generation rejection now occurs before either state store is mutated; accepted null/current-token behavior remains unchanged.
+2. **Failure behavior and isolation:** the regression covers the 19+1 threshold, another profile, global-vs-national mode, and another operator identity.
+3. **Compatibility/regression:** the public function signature is unchanged; the new test uses the existing runtime test library and resets scanner learning around the case. Full CI is still required.
+
+## CI evidence before this fix
+
+- Current development HEAD before this fix: `fea6140fb6c4ef2d9da8472f63732b6bb1ddc34f`.
+- [Run #6333](https://github.com/cafeeteriaa/King-vpn/actions/runs/46385928970) completed successfully on this exact HEAD and uploaded ARM64 APK and full-source artifacts.
+- [Run #6334](https://github.com/cafeeteriaa/King-vpn/actions/runs/46385937589) was observed on this exact HEAD; at the last detailed step inspection it had completed focused scanner tests, durable journal tests, IPv4/IPv6 tests, full Flutter tests, the four-million offline-resource soak, and `flutter analyze`, with optimized ARM64 APK build in progress.
+- Two additional active historical runs were observed on the same development branch at earlier commits `ae68f7f` and `c747c82`; no run was cancelled. A later status refresh showed no active runs.
+- These are CI results, not physical-device or Iranian-carrier validation.
+
+## Current fix validation
+
+- Local Flutter/Dart execution: not available in this GitHub-only editing session; do not claim local test success.
+- New branch CI: expected after this commit; record the actual run URL and status after GitHub reports it.
+- APK for this fix commit: not yet built or verified.
+- No physical-device, carrier, DNS-leak, or seamless-handover claim is made.
+
+## Open engineering issues
+
+1. The native runtime integration for sing-box/Hysteria2/Shadowsocks and AmneziaWG/WireGuard remains incomplete; Xray is the only selectable integrated core.
+2. Android service lifecycle, real TUN traffic, DNS leak, dual-stack routing and failover still require device-level evidence.
+3. Circuit-breaker cache lifecycle and bounded-memory behavior require continued audit; this change fixes stale-generation poisoning but does not claim that all cache-retention concerns are resolved.
+4. The current development branch's older `CONTINUATION.md` checkpoint was stale at commit `2635a1f`; this fix branch records the actual parent HEAD and exact validation status.
+
+## Exact first next action
+
+Inspect the CI run for the resulting fix-branch HEAD. Confirm the new regression test, full `flutter analyze`, ARM64 build, and matching artifact. If any stage fails, inspect the exact job log and correct the root cause without weakening the test. Then update this checkpoint with the final HEAD SHA, CI URL/status, and artifact digest. Keep PR #94 Draft and do not merge to `main`.
+
+---
+
+# KING VPN continuation checkpoint
+
 Updated: 2026-11-29 (Europe/Rome)
 
 ## Current repository state

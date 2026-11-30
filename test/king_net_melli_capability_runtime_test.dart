@@ -817,6 +817,85 @@ void main() {
       expect(notImproved, isFalse, reason: 'a slower alternative is not a repair');
     });
 
+    test('stale variant outcomes cannot trip the active profile circuit breaker', () async {
+      await KingNationalScannerCapability.resetForTesting();
+      final previousNationalMode = nationalMode;
+      final previousNetworkKey = natOpKey;
+      const profile = 'stale-variant-run-profile';
+      try {
+        nationalMode = true;
+        natOpKey = 'wifi|AS64599';
+        KingNetMelliCapabilityRuntime.beginRun(
+          nationalMode: true,
+          sliceBudgetMs: 30000,
+        );
+        final staleToken = KingNetMelliCapabilityRuntime.runToken;
+
+        KingNetMelliCapabilityRuntime.beginRun(
+          nationalMode: true,
+          sliceBudgetMs: 30000,
+        );
+        final activeToken = KingNetMelliCapabilityRuntime.runToken;
+
+        // A callback from the previous generation must not consume one of the
+        // twenty consecutive failures required to cool this profile's variant.
+        natVariantResult(
+          1,
+          false,
+          profile: profile,
+          runToken: staleToken,
+        );
+        for (var attempt = 0; attempt < 19; attempt++) {
+          natVariantResult(
+            1,
+            false,
+            profile: profile,
+            runToken: activeToken,
+          );
+        }
+        expect(
+          natVariantCooling(1, profile: profile),
+          isFalse,
+          reason: 'stale evidence must not contribute to the active failure streak',
+        );
+
+        natVariantResult(
+          1,
+          false,
+          profile: profile,
+          runToken: activeToken,
+        );
+        expect(natVariantCooling(1, profile: profile), isTrue);
+        expect(
+          natVariantCooling(1, profile: 'another-profile'),
+          isFalse,
+          reason: 'a profile circuit breaker must not cool another profile',
+        );
+
+        nationalMode = false;
+        expect(
+          natVariantCooling(1, profile: profile),
+          isFalse,
+          reason: 'national-mode cooldown must not leak into global mode',
+        );
+        nationalMode = true;
+        natOpKey = 'mob|AS12345';
+        expect(
+          natVariantCooling(1, profile: profile),
+          isFalse,
+          reason: 'one operator cooldown must not leak into another operator',
+        );
+      } finally {
+        nationalMode = previousNationalMode;
+        natOpKey = previousNetworkKey;
+        await KingNationalScannerCapability.resetForTesting();
+        KingNetMelliCapabilityRuntime.beginRun(
+          nationalMode: previousNationalMode,
+          sliceBudgetMs: 30000,
+        );
+      }
+    });
+
     test('generation-fences transformation and strategy-learning callbacks', () async {
       await KingNationalScannerCapability.resetForTesting();
       KingNetMelliCapabilityRuntime.beginRun(nationalMode: true, sliceBudgetMs: 30000);
