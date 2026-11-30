@@ -1964,7 +1964,7 @@ List<int> parseManualPortSelection(String input) {
   for (final raw in input.split(RegExp(r'[\s,;]+'))) {
     final token = raw.trim();
     if (token.isEmpty) continue;
-    final range = RegExp(r'^(\d+)-(\d+)).firstMatch(token);
+    final range = RegExp(r'^(\d+)-(\d+)$').firstMatch(token);
     if (range != null) {
       final first = int.tryParse(range.group(1)!);
       final last = int.tryParse(range.group(2)!);
