@@ -23,6 +23,7 @@ class KingGlobalSpeedScannerCapability {
         server.miss == 0 &&
         server.ping != null &&
         server.ping! > 0 &&
+        server.ping! <= maxPingMs &&
         checkedAt != null &&
         !at.isBefore(checkedAt) &&
         at.difference(checkedAt) <= pingMaxAge;
