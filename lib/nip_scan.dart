@@ -258,7 +258,7 @@ extension NipHunt on _HomePageState {
     }
     for (final server in pool) {
       if (server.link.toLowerCase().startsWith('ss://')) continue;
-      if (seen.add(server.host)) templates.add(server);
+      if (seen.add(server.link)) templates.add(server);
     }
     if (templates.isEmpty) {
       _set('برای جستجوی IP سرور نمونه نداریم؛ یک بار با سرورهای پوشه وصل شو');
