@@ -88,6 +88,42 @@ abstract class KingProtocolNativeDriver {
   Future<void> stop();
 }
 
+/// Optional runtime capability probe. Native integrations implement this
+/// alongside KingProtocolNativeDriver; capability claims are never inferred
+/// from protocol names or configuration syntax.
+abstract class KingProtocolCapabilityDriver {
+  Future<Set<String>> supportedCapabilities();
+}
+
+/// Result of negotiating requested features against the live native runtime.
+/// Unsupported optional features remain visible; required features fail closed.
+class KingProtocolCapabilityNegotiation {
+  KingProtocolCapabilityNegotiation({
+    required Set<String> supported,
+    required Set<String> accepted,
+    required Set<String> missingRequired,
+    required Set<String> unavailableOptional,
+  })  : supported = Set<String>.unmodifiable(supported),
+        accepted = Set<String>.unmodifiable(accepted),
+        missingRequired = Set<String>.unmodifiable(missingRequired),
+        unavailableOptional = Set<String>.unmodifiable(unavailableOptional);
+
+  final Set<String> supported;
+  final Set<String> accepted;
+  final Set<String> missingRequired;
+  final Set<String> unavailableOptional;
+
+  bool get canProceed => missingRequired.isEmpty;
+
+  Map<String, Object?> toMap() => <String, Object?>{
+        'canProceed': canProceed,
+        'supported': supported.toList()..sort(),
+        'accepted': accepted.toList()..sort(),
+        'missingRequired': missingRequired.toList()..sort(),
+        'unavailableOptional': unavailableOptional.toList()..sort(),
+      };
+}
+
 class KingProtocolAdapterResult {
   const KingProtocolAdapterResult({
     required this.started, required this.trafficVerified,
@@ -125,6 +161,43 @@ class KingSixProtocolRuntimeAdapter {
       }
     });
     return completer.future;
+  }
+
+  /// Negotiate against the attached native runtime before compiling or
+  /// starting a connection. A driver without an explicit capability probe is
+  /// treated as supporting no optional transformation, never as supporting all.
+  Future<KingProtocolCapabilityNegotiation> negotiateCapabilities({
+    Set<String> required = const <String>{},
+    Set<String> optional = const <String>{},
+  }) async {
+    final normalizedRequired = required.map((value) => value.trim())
+        .where((value) => value.isNotEmpty).toSet();
+    final normalizedOptional = optional.map((value) => value.trim())
+        .where((value) => value.isNotEmpty)
+        .where((value) => !normalizedRequired.contains(value)).toSet();
+    final native = driver;
+    Set<String> supported = <String>{};
+    if (native is KingProtocolCapabilityDriver) {
+      try {
+        supported = (await native.supportedCapabilities())
+            .map((value) => value.trim())
+            .where((value) => value.isNotEmpty)
+            .toSet();
+      } catch (_) {
+        // A failed probe is an unavailable capability report, not permission
+        // to optimistically pass unsupported settings to the native core.
+        supported = <String>{};
+      }
+    }
+    return KingProtocolCapabilityNegotiation(
+      supported: supported,
+      accepted: <String>{
+        ...normalizedRequired.where(supported.contains),
+        ...normalizedOptional.where(supported.contains),
+      },
+      missingRequired: normalizedRequired.difference(supported),
+      unavailableOptional: normalizedOptional.difference(supported),
+    );
   }
 
   Future<KingProtocolAdapterResult> connect() => _enqueue(_connectLocked);
