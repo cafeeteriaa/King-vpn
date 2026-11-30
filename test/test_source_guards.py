@@ -157,6 +157,9 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertIn('static void _remember(String key, NatEndpointMemory value)', source)
         self.assertIn('while (_memory.length > _maxPersistedEvidenceEntries)', source)
         self.assertIn('while (snapshot.length > _maxPersistedEvidenceBytes', source)
+        self.assertIn('legacy.length <= _maxPersistedEvidenceBytes', source)
+        self.assertIn('independentGlobalDnsResponders >= 2', source)
+        self.assertIn('poison = reach.length >= 2 && !reach.any((value) => value)', source)
 
     def test_network_state_labels_require_fresh_independent_domestic_global_tls_evidence(self):
         state = (ROOT / 'lib' / 'net_state.dart').read_text(encoding='utf-8')
