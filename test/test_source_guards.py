@@ -3149,6 +3149,19 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertIn('return await write;', helper)
         self.assertIn('return false;', helper[helper.index('catch (e, stk)'):])
 
+    def test_gold_folder_uses_pagination_for_the_complete_inventory(self):
+        extras = (ROOT / 'lib' / 'npv_am_extras.dart').read_text(encoding='utf-8')
+        start = extras.index('Future<void> goldShowList(')
+        end = extras.index('Future<void> _goldTick(', start)
+        body = extras[start:end]
+        self.assertIn('final maxPage = maxRows == 0 ? 0 : (maxRows - 1) ~/ folderPageSize;', body)
+        self.assertIn('srvL.skip(pageStart).take(folderPageSize)', body)
+        self.assertIn('ipL.skip(pageStart).take(folderPageSize)', body)
+        self.assertIn('dnsL.skip(pageStart).take(folderPageSize)', body)
+        self.assertNotIn('srvL.take(200)', body)
+        self.assertNotIn('ipL.take(200)', body)
+        self.assertNotIn('dnsL.take(200)', body)
+
     def test_gold_ip_inventory_is_not_reduced_to_a_fixed_connection_shortlist(self):
         extras = (ROOT / 'lib' / 'npv_am_extras.dart').read_text(encoding='utf-8')
         start = extras.index('List<CleanIp> goldIpList()')

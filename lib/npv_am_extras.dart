@@ -1790,6 +1790,8 @@ Future<void> goldShowList(BuildContext context) async {
   var cancelled = false;
   var dnsBusy = false;
   var dnsStatus = '';
+  var folderPage = 0;
+  const folderPageSize = 200;
   await showDialog<void>(
     context: context,
     builder: (ctx) {
@@ -1802,6 +1804,18 @@ Future<void> goldShowList(BuildContext context) async {
         final ipL = _goldIps.values.toList()..sort((a, b) => a.ms.compareTo(b.ms));
         final srvL = _goldSrv.values.toList()..sort((a, b) => a.ping.compareTo(b.ping));
         final dnsL = _goldDns.entries.toList()..sort((a, b) => a.value.compareTo(b.value));
+        final maxRows = [
+          srvL.length,
+          ipL.length,
+          dnsL.length,
+          for (final kind in const ['sni', 'port', 'tls'])
+            (_goldScan[kind] ?? const <String>[]).length,
+        ].reduce((a, b) => a > b ? a : b);
+        final maxPage = maxRows == 0 ? 0 : (maxRows - 1) ~/ folderPageSize;
+        final pageStart = folderPage * folderPageSize;
+        final srvPage = srvL.skip(pageStart).take(folderPageSize).toList();
+        final ipPage = ipL.skip(pageStart).take(folderPageSize).toList();
+        final dnsPage = dnsL.skip(pageStart).take(folderPageSize).toList();
         return AlertDialog(
           title: const Text('پوشه‌ی جهانی'),
           content: SizedBox(
@@ -1816,19 +1830,19 @@ Future<void> goldShowList(BuildContext context) async {
                 const Divider(),
                 const Text('سرورهای سالم (سریع → کند):',
                     style: TextStyle(fontWeight: FontWeight.bold)),
-                for (final v in srvL.take(200))
+                for (final v in srvPage)
                   Text('${v.ping} ms  •  ${Server.parse(v.link)?.name ?? v.link}',
                       style: const TextStyle(fontSize: 12)),
                 const Divider(),
                 const Text('IP تمیز (سریع → کند):',
                     style: TextStyle(fontWeight: FontWeight.bold)),
-                for (final v in ipL.take(200))
+                for (final v in ipPage)
                   Text('${v.ms} ms  •  ${v.ip}:${v.port}',
                       style: const TextStyle(fontSize: 12, fontFamily: 'monospace')),
                 const Divider(),
                 const Text('DNS سالم (سریع → کند):',
                     style: TextStyle(fontWeight: FontWeight.bold)),
-                for (final e in dnsL.take(200))
+                for (final e in dnsPage)
                   Text('${e.value} ms  •  ${e.key}',
                       style: const TextStyle(fontSize: 12, fontFamily: 'monospace')),
                 for (final k in const ['sni', 'port', 'tls']) ...[
@@ -1837,9 +1851,28 @@ Future<void> goldShowList(BuildContext context) async {
                       {'sni': 'SNI سالم', 'port': 'پورت سالم', 'tls': 'پروتکل TLS سالم'}[k]! +
                           ' (${(_goldScan[k] ?? const []).length}):',
                       style: const TextStyle(fontWeight: FontWeight.bold)),
-                  for (final x in (_goldScan[k] ?? const <String>[]).take(200))
+                  for (final x in (_goldScan[k] ?? const <String>[]).skip(pageStart).take(folderPageSize))
                     Text(x, style: const TextStyle(fontSize: 12, fontFamily: 'monospace')),
                 ],
+                const Divider(),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    TextButton(
+                      onPressed: folderPage <= 0
+                          ? null
+                          : () => upd(() => folderPage--),
+                      child: const Text('صفحهٔ قبل'),
+                    ),
+                    Text('صفحه ${folderPage + 1} از ${maxPage + 1}'),
+                    TextButton(
+                      onPressed: folderPage >= maxPage
+                          ? null
+                          : () => upd(() => folderPage++),
+                      child: const Text('صفحهٔ بعد'),
+                    ),
+                  ],
+                ),
               ],
             ),
           ),
