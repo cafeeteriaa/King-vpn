@@ -236,3 +236,4 @@ This historical section is retained for traceability. Its branch, PR, and test s
 - Removed LRU eviction from strategy profile and preference maps. Valid profile IDs remain SHA-256 digests, raw profile inputs still undergo length validation, and variant indices remain validated against the actual variant catalog.
 - Removed the 3,000-entry random variant-pick cache eviction so previously selected random parameters remain stable for the lifetime of the process.
 - Added source guards to prevent reintroduction of fixed strategy-history caps and random-pick eviction.
+- Serialized Gold inventory snapshot writes through a single future tail. This prevents concurrent scanner/health updates from racing over the same temporary file or publishing stale snapshots out of order.

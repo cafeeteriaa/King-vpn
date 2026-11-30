@@ -1501,12 +1501,22 @@ String _goldEncode() => jsonEncode({
       'cnt': _goldCnt,
     });
 
-Future<bool> _goldWrite(SharedPreferences p) async {
-  final file = await _goldInventoryFile();
-  final temporary = File('${file.path}.tmp');
-  await temporary.writeAsString(_goldEncode(), flush: true);
-  await temporary.rename(file.path);
-  return true;
+Future<void> _goldWriteTail = Future<void>.value();
+
+Future<bool> _goldWrite(SharedPreferences p) {
+  final next = _goldWriteTail.then((_) async {
+    final file = await _goldInventoryFile();
+    final temporary = File('${file.path}.tmp');
+    // Serialize atomic snapshot replacements; overlapping writers must never
+    // race over the same temporary path or publish stale snapshots out of order.
+    await temporary.writeAsString(_goldEncode(), flush: true);
+    await temporary.rename(file.path);
+    return true;
+  });
+  _goldWriteTail = next.then<void>((_) {}, onError: (Object error, StackTrace stack) {
+    logError(error, stack);
+  });
+  return next;
 }
 
 Future<void> goldSave() async {

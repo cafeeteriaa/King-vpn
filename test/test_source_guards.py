@@ -3180,6 +3180,8 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertIn('Future<bool> _goldWrite(SharedPreferences p) async', persistence)
         self.assertIn('final file = await _goldInventoryFile();', persistence)
         self.assertIn('await temporary.writeAsString(_goldEncode(), flush: true);', persistence)
+        self.assertIn('Future<void> _goldWriteTail = Future<void>.value();', extras)
+        self.assertIn('_goldWriteTail = next.then<void>', persistence)
         self.assertNotIn("p.setString('gold_v1', _goldEncode())", persistence)
         self.assertNotIn('kGoldIpCap', extras)
         self.assertNotIn('kGoldSrvCap', extras)
