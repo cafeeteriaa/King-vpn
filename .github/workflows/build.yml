@@ -56,7 +56,7 @@ jobs:
           rm -f build_app/test/widget_test.dart
           cp -R lib/. build_app/lib/
           cp -R test/. build_app/test/
-          grep -q 'bool requireRewardedAd = true;' build_app/lib/main.dart || { echo 'Required source guard missing'; exit 1; }
+          grep -q 'bool requireRewardedAd = false;' build_app/lib/main.dart || { echo 'Optional ad gate must remain disabled by default'; exit 1; }
           python3 prepare_android.py
           python3 tools/configure_local_ai_host.py build_app/pubspec.yaml
 
