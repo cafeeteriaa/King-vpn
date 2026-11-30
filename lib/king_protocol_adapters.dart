@@ -20,6 +20,21 @@ class KingProtocolAdapterId {
     byeDpi,
     powerTunnel,
   };
+
+  /// Canonical adapter identity set used to detect catalog drift.
+  static const all = <String>{
+    xray,
+    hysteria2,
+    singBox,
+    nthLink,
+    shroudly,
+    byeDpi,
+    powerTunnel,
+    amneziaWg,
+    shadowsocks,
+    openConnect,
+    wireGuard,
+  };
 }
 
 enum KingProtocolAdapterKind {
@@ -194,6 +209,9 @@ class KingProtocolAdapterCatalog {
       if (!ids.add(entry.id)) {
         errors.add('duplicate_adapter:${entry.id}');
       }
+      if (!KingProtocolAdapterId.all.contains(entry.id)) {
+        errors.add('unknown_adapter_id:${entry.id}');
+      }
       if (entry.id.trim().isEmpty ||
           entry.id != entry.id.trim() ||
           entry.name.trim().isEmpty ||
@@ -210,6 +228,14 @@ class KingProtocolAdapterCatalog {
       if (declaredLocal != isLocalTransport) {
         errors.add('local_transport_classification_mismatch:${entry.id}');
       }
+      final providerManaged = entry.id == KingProtocolAdapterId.nthLink;
+      if ((entry.kind == KingProtocolAdapterKind.providerManaged) != providerManaged) {
+        errors.add('provider_classification_mismatch:${entry.id}');
+      }
+      if (entry.kind == KingProtocolAdapterKind.fullTunnelCore &&
+          (declaredLocal || providerManaged)) {
+        errors.add('invalid_full_tunnel_classification:${entry.id}');
+      }
 
       if (entry.selectable &&
           entry.readiness != KingAdapterReadiness.integrated) {
@@ -223,6 +249,11 @@ class KingProtocolAdapterCatalog {
           entry.selectable) {
         errors.add('non_core_adapter_selectable:${entry.id}');
       }
+    }
+
+    if (ids.length != KingProtocolAdapterId.all.length ||
+        !ids.containsAll(KingProtocolAdapterId.all)) {
+      errors.add('adapter_id_catalog_drift');
     }
 
     // The six-protocol scaffold and the wider adapter catalog describe the same
