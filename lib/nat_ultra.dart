@@ -2275,15 +2275,18 @@ Future<bool> natRefreshIranRangeInventory({bool force = false}) async {
     final country = NatCountryPrefixSnapshot.parseCountryResources(
       jsonDecode(countryResponse.body),
     );
-    if (country == null || country.asns.isEmpty) return false;
+    if (country == null) return false;
 
-    // Registry records discover the ASN population; only actively announced
-    // BGP prefixes enter the live IPv4 scan inventory.
-    final iranAsns = country.asns
-        .map((value) => value.replaceFirst(RegExp(r'^AS', caseSensitive: false), ''))
-        .where((value) => int.tryParse(value) != null)
-        .toSet()
-        .toList(growable: false);
+    // Registry records plus independently researched Iranian seed networks
+    // form an additive ASN inventory. Never overwrite seeds with an incomplete
+    // country response; all distinct ASNs are drained by the prefix cursor.
+    final iranAsns = <String>{
+      ...(prefs.getStringList('king_ir_asns_v1') ?? const <String>[]),
+      ...kResearchedIranianSeedAsns,
+      ...country.asns
+          .map((value) => value.replaceFirst(RegExp(r'^AS', caseSensitive: false), ''))
+          .where((value) => int.tryParse(value) != null),
+    }.toList(growable: false);
     if (iranAsns.isNotEmpty) {
       await prefs.setStringList('king_ir_asns_v1', iranAsns);
     }
@@ -2296,7 +2299,7 @@ Future<bool> natRefreshIranRangeInventory({bool force = false}) async {
       activeAsn = _natAsnByType[networkType] ?? '';
     }
     if (activeAsn.isNotEmpty &&
-        (!country.asns.contains('AS' + activeAsn) || int.tryParse(activeAsn) == null)) {
+        (!country.asns.contains('AS' + activeAsn) && !kResearchedIranianSeedAsns.contains(activeAsn) || int.tryParse(activeAsn) == null)) {
       activeAsn = '';
     }
 
