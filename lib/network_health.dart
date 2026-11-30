@@ -53,6 +53,36 @@ class NetworkEvidence {
   final int? globalIpv6LatencyMs;
   final List<PilotRouteEndpointSample> endpointSamples;
 
+  static const int maximumProbeLatencyMs = 600000;
+  static const int maximumIpv6ProbeSamples = 5;
+
+  bool _validLatency(int? value) =>
+      value == null || (value >= 0 && value <= maximumProbeLatencyMs);
+
+  /// Validates aggregate values before they can influence routing. IPv6
+  /// counters describe five fixed independent targets and are never TLS proof.
+  bool get hasValidCounters =>
+      domesticSamples >= 0 &&
+      globalSamples >= 0 &&
+      domesticSuccesses >= 0 &&
+      globalSuccesses >= 0 &&
+      domesticSuccesses <= domesticSamples &&
+      globalSuccesses <= globalSamples &&
+      domesticIpv6Successes >= 0 &&
+      domesticIpv6Successes <= maximumIpv6ProbeSamples &&
+      globalIpv6Successes >= 0 &&
+      globalIpv6Successes <= maximumIpv6ProbeSamples &&
+      _validLatency(domesticLatencyMs) &&
+      _validLatency(globalLatencyMs) &&
+      _validLatency(domesticIpv6LatencyMs) &&
+      _validLatency(globalIpv6LatencyMs) &&
+      (!domesticTlsReachabilityVerified ||
+          (domestic == LinkHealth.healthy &&
+              domesticSamples >= 3 && domesticSuccesses >= 3)) &&
+      (!globalTlsReachabilityVerified ||
+          (global == LinkHealth.healthy &&
+              globalSamples >= 3 && globalSuccesses >= 3));
+
   Map<String, Object?> toMap() => <String, Object?>{
     'domestic': domestic.name,
     'global': global.name,
@@ -96,13 +126,16 @@ class NetworkEvidence {
   );
 
   DetectedNetworkMode get mode {
-    if (domesticSamples < 3 || globalSamples < 3 ||
-        domesticSuccesses < 0 || globalSuccesses < 0 ||
-        domesticSuccesses > domesticSamples || globalSuccesses > globalSamples ||
-        (domestic == LinkHealth.healthy && domesticSuccesses < 3) ||
-        (global == LinkHealth.healthy && globalSuccesses < 3) ||
+    if (!hasValidCounters ||
+        domesticSamples < 3 || globalSamples < 3 ||
+        (domestic == LinkHealth.healthy &&
+            (domesticSuccesses < 3 || !domesticTlsReachabilityVerified)) ||
+        (global == LinkHealth.healthy &&
+            (globalSuccesses < 3 || !globalTlsReachabilityVerified)) ||
         (domestic == LinkHealth.unreachable && domesticSuccesses != 0) ||
-        (global == LinkHealth.unreachable && globalSuccesses != 0)) {
+        (global == LinkHealth.unreachable && globalSuccesses != 0) ||
+        (domesticTlsReachabilityVerified && domestic != LinkHealth.healthy) ||
+        (globalTlsReachabilityVerified && global != LinkHealth.healthy)) {
       return DetectedNetworkMode.unknown;
     }
     if (domestic == LinkHealth.unknown && global == LinkHealth.unknown) {
@@ -161,17 +194,14 @@ class NetworkEvidence {
   /// the successful-handshake ratio: a confirmed domestic-only or offline
   /// network can be correctly classified even though few/no routes succeed.
   bool get classificationVerified =>
+      hasValidCounters &&
       domesticSamples >= 3 &&
       globalSamples >= 3 &&
-      domesticSuccesses >= 0 &&
-      domesticSuccesses <= domesticSamples &&
-      globalSuccesses >= 0 &&
-      globalSuccesses <= globalSamples &&
       (domestic == LinkHealth.healthy
-          ? domesticSuccesses >= 3
+          ? domesticSuccesses >= 3 && domesticTlsReachabilityVerified
           : domestic == LinkHealth.unreachable && domesticSuccesses == 0) &&
       (global == LinkHealth.healthy
-          ? globalSuccesses >= 3
+          ? globalSuccesses >= 3 && globalTlsReachabilityVerified
           : global == LinkHealth.unreachable && globalSuccesses == 0) &&
       mode != DetectedNetworkMode.unknown;
 
@@ -212,27 +242,23 @@ class NetworkEvidence {
 PilotNetworkStrategy choosePilotNetworkStrategy(NetworkEvidence evidence) {
   // A single successful endpoint is only a hint (degraded), not enough to
   // change the active route. Require the scanner's >=2/3 quorum on each side.
-  final countersValid = evidence.domesticSamples >= 0 &&
-      evidence.globalSamples >= 0 &&
-      evidence.domesticSuccesses >= 0 &&
-      evidence.globalSuccesses >= 0 &&
-      evidence.domesticSuccesses <= evidence.domesticSamples &&
-      evidence.globalSuccesses <= evidence.globalSamples;
-  if (!countersValid) return PilotNetworkStrategy.preserve;
+  if (!evidence.hasValidCounters) return PilotNetworkStrategy.preserve;
 
   final domesticConfirmed = evidence.domestic == LinkHealth.healthy &&
       evidence.domesticSamples >= 3 &&
-      evidence.domesticSuccesses >= 3;
+      evidence.domesticSuccesses >= 3 &&
+      evidence.domesticTlsReachabilityVerified;
   final globalConfirmed = evidence.global == LinkHealth.healthy &&
       evidence.globalSamples >= 3 &&
-      evidence.globalSuccesses >= 3;
+      evidence.globalSuccesses >= 3 &&
+      evidence.globalTlsReachabilityVerified;
   // Two independent failed probes remain the minimum failure quorum. The
   // production probe itself attempts all five targets before emitting an
   // unreachable group; this also preserves compatibility with older callers.
   final domesticFailed = evidence.domestic == LinkHealth.unreachable &&
-      evidence.domesticSamples >= 2 && evidence.domesticSuccesses == 0;
+      evidence.domesticSamples >= 3 && evidence.domesticSuccesses == 0;
   final globalFailed = evidence.global == LinkHealth.unreachable &&
-      evidence.globalSamples >= 2 && evidence.globalSuccesses == 0;
+      evidence.globalSamples >= 3 && evidence.globalSuccesses == 0;
 
   // A contradictory IPv6 path is a reason to preserve the current route,
   // not proof that HTTPS works over IPv6. Do not label the opposite family cut.
