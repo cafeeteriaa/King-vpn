@@ -2399,18 +2399,26 @@ class KingVpnSourceGuardTests(unittest.TestCase):
     def test_ip_auto_storage_load_and_save_are_mode_isolated_across_awaits(self):
         source = (ROOT / 'lib' / 'ip_auto_scan.dart').read_text(encoding='utf-8')
         load_start = source.index('Future<void> ipAutoLoad() async {')
-        save_start = source.index('Future<void> _ipAutoSave() async {', load_start)
-        load = source[load_start:save_start]
+        internal_start = source.index('Future<bool> _ipAutoLoadInternal(bool loadNationalMode) async {')
+        save_start = source.index('Future<void> _ipAutoSave() async {', internal_start)
+        wrapper = source[load_start:internal_start]
+        load = source[internal_start:save_start]
         save_end = source.index('/// خودکار فقط IPهای دقیق', save_start)
         save = source[save_start:save_end]
-        self.assertLess(load.index('final loadNationalMode = nationalMode;'),
+        self.assertIn('final requestedMode = nationalMode;', wrapper)
+        self.assertIn('final active = _ipAutoLoadFlight;', wrapper)
+        self.assertIn('_ipAutoLoadInternal(requestedMode)', wrapper)
+        self.assertLess(load.index('final hitsKey = loadNationalMode ? _ipAutoKeyNat : _ipAutoKeyGlob;'),
                         load.index('await SharedPreferences.getInstance();'))
-        self.assertIn('if (nationalMode != loadNationalMode) return;', load)
-        self.assertIn('ipAutoCursors\n      ..clear()\n      ..addAll(loadedCursors);', load)
+        self.assertIn('if (nationalMode != loadNationalMode) return false;', load)
+        self.assertIn('_ipAutoNormalizeHit(rawHit)', load)
+        self.assertIn('value is! int', load)
+        self.assertIn('ipAutoCursors\\n      ..clear()\\n      ..addAll(loadedCursors);', load)
         self.assertLess(save.index('final saveNationalMode = nationalMode;'),
                         save.index('await SharedPreferences.getInstance();'))
         self.assertIn('final hitsKey = saveNationalMode ? _ipAutoKeyNat : _ipAutoKeyGlob;', save)
-        self.assertIn('if (nationalMode != saveNationalMode ||', save)
+        self.assertIn('if (nationalMode != saveNationalMode || _ipAutoLoadedNat != saveNationalMode)', save)
+        self.assertIn('_ipAutoMaxStoredHits', save)
 
     def test_ip_auto_background_acquires_shared_locks_before_async_work(self):
         source = (ROOT / 'lib' / 'ip_auto_scan.dart').read_text(encoding='utf-8')
