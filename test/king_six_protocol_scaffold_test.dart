@@ -3,13 +3,38 @@ import 'package:flutter_test/flutter_test.dart';
 import '../lib/king_six_protocol_scaffold.dart';
 
 class _FakeDriver implements KingProtocolNativeDriver {
-  _FakeDriver({this.startResult = true, this.trafficResult = true});
+  _FakeDriver({
+    this.startResult = true,
+    this.trafficResult = true,
+    List<bool>? verificationSequence,
+  }) : verificationSequence = verificationSequence ?? const <bool>[];
+
   final bool startResult, trafficResult;
+  final List<bool> verificationSequence;
+  int _verificationIndex = 0;
   int starts = 0, verifications = 0, stops = 0;
   String? lastConfiguration;
-  @override Future<bool> start(String configuration) async { starts++; lastConfiguration = configuration; return startResult; }
-  @override Future<bool> verifyTunnelTraffic() async { verifications++; return trafficResult; }
-  @override Future<void> stop() async { stops++; }
+
+  @override
+  Future<bool> start(String configuration) async {
+    starts++;
+    lastConfiguration = configuration;
+    return startResult;
+  }
+
+  @override
+  Future<bool> verifyTunnelTraffic() async {
+    verifications++;
+    if (_verificationIndex < verificationSequence.length) {
+      return verificationSequence[_verificationIndex++];
+    }
+    return trafficResult;
+  }
+
+  @override
+  Future<void> stop() async {
+    stops++;
+  }
 }
 
 class _StopFailOnceDriver extends _FakeDriver {
@@ -464,16 +489,20 @@ Endpoint = vpn.example.org:51820
     expect(adapter.state, KingProtocolRuntimeState.stopped);
     expect(driver.stops, 1);
   });
-  test('a verified adapter cannot start a second native session', () async {
-    final driver = _FakeDriver();
+  test('a verified adapter rechecks live traffic before reusing its native session', () async {
+    final driver = _FakeDriver(
+      verificationSequence: <bool>[true, false, true],
+    );
     final adapter = KingSixProtocolRuntimeAdapter(protocol: KingSixProtocol.shadowsocks,
       configuration: 'ss://YWVzLTI1Ni1nY206c2VjcmV0@example.org:8388', driver: driver);
     expect((await adapter.connect()).trafficVerified, isTrue);
     final second = await adapter.connect();
-    expect(second.detail, 'already_connected_and_traffic_verified');
+    expect(second.detail, 'real_tunnel_traffic_verified');
     expect(second.started, isTrue);
     expect(second.trafficVerified, isTrue);
-    expect(driver.starts, 1);
+    expect(driver.verifications, 3);
+    expect(driver.starts, 2);
+    expect(driver.stops, 1);
   });
   test('diagnostics never expose credentials or private keys', () {
     final adapter = KingSixProtocolRuntimeAdapter(protocol: KingSixProtocol.hysteria2,
