@@ -1463,8 +1463,8 @@ class _GoldIp {
 
 class _GoldSrv {
   final String link;
-  int ping, okAt, testAt;
-  _GoldSrv(this.link, this.ping, this.okAt, this.testAt);
+  int ping, okAt, testAt, failures;
+  _GoldSrv(this.link, this.ping, this.okAt, this.testAt, {this.failures = 0});
 }
 
 final Map<String, _GoldIp> _goldIps = {};
@@ -1555,6 +1555,7 @@ Future<void> _goldLoadOnce() async {
         (row['port'] as num? ?? 443).toInt(),
         (row['okAt'] as num? ?? 0).toInt(),
         (row['testAt'] as num? ?? 0).toInt(),
+        failures: (row['failures'] as num? ?? 0).toInt(),
       );
     }
 
@@ -1621,6 +1622,7 @@ Future<bool> _goldWrite() async {
       'ping': v.ping,
       'okAt': v.okAt,
       'testAt': v.testAt,
+      'failures': v.failures,
     }).toList(growable: false);
     final dnsRecords = _goldDns.entries.map((e) => <String, Object?>{
       'key': _goldDiskKey(e.key),
@@ -1799,6 +1801,7 @@ Future<void> _goldSrvStep(_HomePageState h) async {
       ex.ping = p;
       ex.okAt = nowMs;
       ex.testAt = nowMs;
+      ex.failures = 0;
     }
     changed = true;
   }
@@ -1815,17 +1818,23 @@ Future<void> _goldSrvStep(_HomePageState h) async {
       if (!h.mounted || !h.connected || h.busy || h.switching) break;
       final sv = Server.parse(v.link);
       if (sv == null) {
-        _goldSrv.remove(v.link);
+        v.failures++;
+        v.testAt = nowMs;
+        if (v.failures >= 3) _goldSrv.remove(v.link);
         changed = true;
         continue;
       }
       final ms = await h._delayOf(sv);
       if (ms == null || ms <= 0) {
-        _goldSrv.remove(v.link);
+        // A single missed retest is transient evidence, not deletion authority.
+        v.failures++;
+        v.testAt = nowMs;
+        if (v.failures >= 3) _goldSrv.remove(v.link);
       } else {
         v.ping = ms;
         v.okAt = nowMs;
         v.testAt = nowMs;
+        v.failures = 0;
       }
       changed = true;
     }
@@ -2047,6 +2056,7 @@ void goldNoteServer(Server srv) {
     ex.ping = p;
     ex.okAt = now;
     ex.testAt = now;
+    ex.failures = 0;
   }
   _goldSaveT ??= Timer(const Duration(seconds: 20), () {
     _goldSaveT = null;
