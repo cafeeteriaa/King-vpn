@@ -98,7 +98,11 @@ class NetworkEvidence {
   DetectedNetworkMode get mode {
     if (domesticSamples < 3 || globalSamples < 3 ||
         domesticSuccesses < 0 || globalSuccesses < 0 ||
-        domesticSuccesses > domesticSamples || globalSuccesses > globalSamples) {
+        domesticSuccesses > domesticSamples || globalSuccesses > globalSamples ||
+        (domestic == LinkHealth.healthy && domesticSuccesses < 3) ||
+        (global == LinkHealth.healthy && globalSuccesses < 3) ||
+        (domestic == LinkHealth.unreachable && domesticSuccesses != 0) ||
+        (global == LinkHealth.unreachable && globalSuccesses != 0)) {
       return DetectedNetworkMode.unknown;
     }
     if (domestic == LinkHealth.unknown && global == LinkHealth.unknown) {
@@ -163,6 +167,12 @@ class NetworkEvidence {
       domesticSuccesses <= domesticSamples &&
       globalSuccesses >= 0 &&
       globalSuccesses <= globalSamples &&
+      (domestic == LinkHealth.healthy
+          ? domesticSuccesses >= 3
+          : domestic == LinkHealth.unreachable && domesticSuccesses == 0) &&
+      (global == LinkHealth.healthy
+          ? globalSuccesses >= 3
+          : global == LinkHealth.unreachable && globalSuccesses == 0) &&
       mode != DetectedNetworkMode.unknown;
 
   double get confidence {
