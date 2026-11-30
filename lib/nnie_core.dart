@@ -372,8 +372,8 @@ class NatDnsWireProbe {
       records.add((owner: owner, type: type, cls: cls, rd: rd, rdlen: rdlen));
       if (type == 5 && cls == 1 && rdlen > 0) {
         final cnameEnd = _skipName(b, rd);
-        if (cnameEnd > rd + rdlen) {
-          throw const FormatException('CNAME target exceeds RDATA boundary');
+        if (cnameEnd != rd + rdlen) {
+          throw const FormatException('CNAME target does not match RDATA boundary');
         }
         final target = _normalizeDomain(_readName(b, rd));
         final previousTarget = cnameTargets[owner];
