@@ -1318,7 +1318,6 @@ Future<bool> natDohUsable(int v) async {
 
 String _natApplyTweaks(String link, _NatSpec x, Server s) {
   if (x.fp != null) link = _natSetParam(link, 'fp', x.fp!);
-  if (x.realityFp != null) link = _natSetParam(link, 'fp', x.realityFp!);
   if (x.alpn != null) link = _natSetParam(link, 'alpn', x.alpn!);
   // A transport change is expressed through the native share-link parameter so
   // the existing parser builds the matching Xray transport settings.
@@ -1413,7 +1412,7 @@ String _natApplyTransportMetadata(String cfg, _NatSpec x) {
     var changed = false;
 
     bool safeText(String value) =>
-        value.isNotEmpty && !RegExp(r'[\\r\\n\\x00]').hasMatch(value);
+        value.isNotEmpty && !RegExp(r'[\r\n\x00]').hasMatch(value);
 
     if (x.sni != null && safeText(x.sni!)) {
       if (tls != null) {
@@ -6037,7 +6036,7 @@ bool _isWorkerOutbound(Map o) {
   }
 }
 ).hasMatch(entry.key) &&
-              !RegExp(r'[\\r\\n\\x00]').hasMatch(entry.value)) {
+              !RegExp(r'[\r\n\x00]').hasMatch(entry.value)) {
             current[entry.key] = entry.value;
           }
         }
@@ -8362,7 +8361,7 @@ bool _isWorkerOutbound(Map o) {
   }
 }
 ).hasMatch(entry.key) &&
-                  !RegExp(r'[\\r\\n\\x00]').hasMatch(entry.value)) {
+                  !RegExp(r'[\r\n\x00]').hasMatch(entry.value)) {
                 current[entry.key] = [entry.value];
               }
             }
