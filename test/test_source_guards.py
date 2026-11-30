@@ -4109,5 +4109,19 @@ class KingVpnManualScannerRegressionTests(unittest.TestCase):
         self.assertNotIn('min(hotCount, 4096)', scanner)
 
 
+    def test_xray_lifecycle_requires_owned_service_state_and_real_https_tunnel_traffic(self):
+        java = (ROOT / 'android_src' / 'KingVpnService.java').read_text(encoding='utf-8')
+        kotlin = (ROOT / 'android_src' / 'MainActivity.kt').read_text(encoding='utf-8')
+        scaffold = (ROOT / 'lib' / 'king_six_protocol_scaffold.dart').read_text(encoding='utf-8')
+        main = (ROOT / 'lib' / 'main.dart').read_text(encoding='utf-8')
+        self.assertIn('tunnelConnected = "CONNECTED".equals(state);', java)
+        self.assertIn('"kingVpnTunnelActive" -> result.success(KingVpnService.tunnelConnected)', kotlin)
+        self.assertIn("invokeMethod<bool>('kingVpnTunnelActive')", scaffold)
+        self.assertIn('xrayTrafficDriver.verifyTunnelTraffic()', main)
+        self.assertIn("https://connectivitycheck.gstatic.com/generate_204", scaffold)
+        self.assertIn("https://www.cloudflare.com/cdn-cgi/trace", scaffold)
+        self.assertIn("The Android Xray service accepts a complete Xray JSON config", scaffold)
+
+
 if __name__ == '__main__':
     unittest.main()
