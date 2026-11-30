@@ -190,6 +190,15 @@ const List<KingNetworkSource> kingGlobalNetworkSources = [
     notes: 'Global allocation reference.',
   ),
   KingNetworkSource(
+    id: 'ipverse-as-ip-blocks',
+    name: 'ipverse Active BGP Prefix Dataset',
+    uriTemplate: 'https://github.com/ipverse/as-ip-blocks',
+    scope: KingSourceScope.global,
+    access: KingSourceAccess.publicDataset,
+    dataKinds: {'asn', 'announced-prefixes', 'ipv4', 'ipv6'},
+    notes: 'Daily refreshed ASN prefix inventory containing ASNs with active BGP announcements in the last 90 days; allocation-only records are not treated as active endpoints.',
+  ),
+  KingNetworkSource(
     id: 'ripestat-global',
     name: 'RIPEstat Data API',
     uriTemplate: 'https://stat.ripe.net/data/',
