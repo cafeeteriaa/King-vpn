@@ -706,8 +706,9 @@ void natVariantResult(int v, bool ok, {String? profile, int? latencyMs, int? run
   _natMaintainVariantCircuitCache(now);
   final key = _natVariantCircuitKey(v, profile);
   var state = _variantCircuitStates[key];
-  if (state?.cooldownUntil case final until? when now.isBefore(until)) return;
-  if (state?.cooldownUntil != null) {
+  final existingCooldown = state?.cooldownUntil;
+  if (existingCooldown != null && now.isBefore(existingCooldown)) return;
+  if (existingCooldown != null) {
     _variantCircuitStates.remove(key);
     state = null;
   }
