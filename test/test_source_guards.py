@@ -148,6 +148,8 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertIn('sample.attempted', state)
         self.assertIn('sample.sampledAt.isAfter(at)', state)
         self.assertIn('sample.tlsSucceeded', state)
+        self.assertIn('evidence.domesticTlsReachabilityVerified', state)
+        self.assertIn('evidence.globalTlsReachabilityVerified', state)
         self.assertIn('domestic.length != evidence.domesticSamples', state)
         self.assertIn('global.length != evidence.globalSamples', state)
         self.assertIn('DetectedNetworkMode.domesticOnly', state)
