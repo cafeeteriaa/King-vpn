@@ -633,58 +633,29 @@ class _NatFacts {
         port = s.port;
 }
 
-// VARCB: circuit breaker برای variantها (فقط نت ملی)
-// هر variant بعد از ۲۰ شکست پشت‌سرهم، یک ساعت غیرفعال می‌شود
-const int _varcbLimit = 20;
-const Duration _varcbCooldown = Duration(hours: 1);
-// Circuit-breaker evidence is scoped to the current ISP/network mode AND
-// normalized server profile. A failing profile on one carrier must not disable
-// the same useful strategy for another profile or another network.
-final Map<String, int> _variantFailStreak = {};
-final Map<String, DateTime> _variantCooldown = {};
-
-String _natVariantCircuitKey(int variant, String? profile) =>
-    '$natOpKey|${nationalMode ? 'national' : 'global'}|${profile?.trim() ?? ''}|$variant';
-
+// Variant outcomes are evidence, not a permanent exclusion policy.
+// Every compatible strategy remains eligible for later trials; a failed trial
+// is recorded by the national scanner and may influence ranking, but never
+// places a profile behind a fixed 20-failure / one-hour lockout.
 void natVariantResult(int v, bool ok, {String? profile, int? latencyMs, int? runToken}) {
   if (v < 0) return;
-  // KNS: this hook is called only after the real tunnel data-plane probe.
-  KingNationalScannerCapability.recordVariantOutcome(v, ok, profile: profile, latencyMs: latencyMs, runToken: runToken);
-  if (v == 0) return;
-  final key = _natVariantCircuitKey(v, profile);
-  final cd = _variantCooldown[key];
-  if (cd != null && DateTime.now().isBefore(cd)) return;
-  if (cd != null) _variantCooldown.remove(key);
-  if (ok) {
-    _variantFailStreak.remove(key);
-    _variantCooldown.remove(key);
-    return;
-  }
-  final n = (_variantFailStreak[key] ?? 0) + 1;
-  if (n >= _varcbLimit) {
-    _variantFailStreak.remove(key);
-    _variantCooldown[key] = DateTime.now().add(_varcbCooldown);
-    dbg('VARCB: حالت #$v برای پروفایل فعلی پس از $n شکست پیاپی، یک ساعت موقتاً متوقف شد');
-  } else {
-    _variantFailStreak[key] = n;
-  }
+  KingNationalScannerCapability.recordVariantOutcome(
+    v,
+    ok,
+    profile: profile,
+    latencyMs: latencyMs,
+    runToken: runToken,
+  );
 }
 
-bool natVariantCooling(int v, {String? profile}) {
-  final key = _natVariantCircuitKey(v, profile);
-  final cd = _variantCooldown[key];
-  if (cd == null) return false;
-  if (DateTime.now().isBefore(cd)) return true;
-  _variantCooldown.remove(key);
-  _variantFailStreak.remove(key);
-  return false;
-}
+// Compatibility shim for older call sites. Failure history must not suppress
+// a strategy; endpoint/Core compatibility is evaluated independently below.
+bool natVariantCooling(int v, {String? profile}) => false;
 
 bool _natAppliesF(_NatFacts f, int v) {
   if (v < 0 || v >= _natSpecs.length) return false;
   if (v == 0) return true;
   if (natDisabled.contains(v)) return false;
-  if (natVariantCooling(v, profile: f.profileKey)) return false; // profile/network-scoped VARCB
   final x = _natSpecs[v];
   if (x.sniSwap != null) {
     final index = x.sniSwap!;
@@ -754,24 +725,12 @@ List<String> _natDims(_NatSpec x) {
 
 List<int> _natGenRank = [];
 String _natGenRankKey = '';
-DateTime? _natGenLastSortAt; // GENTHROTTLE
 
 List<int> _natGenRanked() {
   final hb = DateTime.now().hour ~/ 3; // V13: 3-hour bucket
   final key = '$natOpKey|$_natLearnVer|${_natSpecs.length}|h$hb';
   if (key == _natGenRankKey) return _natGenRank;
-  // GENTHROTTLE: اگر کمتر از ۳۰ ثانیه از sort قبلی گذشته و تعداد specها
-  // تغییر نکرده، cache را برگردان (natVarSet پشت‌سرهم می‌آید)
-  final now = DateTime.now();
-  final parts = _natGenRankKey.split('|');
-  if (_natGenRank.isNotEmpty &&
-      _natGenLastSortAt != null &&
-      now.difference(_natGenLastSortAt!) < const Duration(seconds: 30) &&
-      parts.length > 2 &&
-      parts[2] == '${_natSpecs.length}') {
-    _natGenRankKey = key;
-    return _natGenRank;
-  }
+  // Rebuild immediately when learning/spec inventory changes; no stale 30s gate.
   final idx = <int>[for (var i = _natBaseCount; i < _natSpecs.length; i++) i];
   final sc = <int, int>{};
   for (final i in idx) {
