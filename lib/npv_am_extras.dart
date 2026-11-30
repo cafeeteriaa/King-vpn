@@ -745,35 +745,7 @@ bool _cleanOk(String ip) {
   return a != null && a.type == InternetAddressType.IPv4 && !_privateIp(a);
 }
 
-List<String> _cidrSample(String cidr, int n, Random r) {
-  final p = cidr.split('/');
-  if (p.length != 2) return const [];
-  final a = InternetAddress.tryParse(p[0]);
-  final bits = int.tryParse(p[1]);
-  if (a == null ||
-      a.type != InternetAddressType.IPv4 ||
-      bits == null ||
-      bits < 8 ||
-      bits > 32) {
-    return const [];
-  }
-  final b = a.rawAddress;
-  final base = (b[0] << 24) | (b[1] << 16) | (b[2] << 8) | b[3];
-  final span = 1 << (32 - bits);
-  final mask = (0xFFFFFFFF << (32 - bits)) & 0xFFFFFFFF;
-  final net = base & mask;
-  final out = <String>[];
-  for (var i = 0; i < n; i++) {
-    final off = span <= 2 ? 0 : 1 + r.nextInt(span - 2);
-    final v = net + off;
-    out.add('${(v >> 24) & 255}.${(v >> 16) & 255}.${(v >> 8) & 255}.${v & 255}');
-  }
-  return out;
-}
-
-Future<List<String>> _cleanCandidates() async {
-  final r = Random();
-  final set = <String>{};
+Future<List<String>> _cleanRangeInventory() async {
   var ranges = List<String>.of(_cfRanges);
   try {
     final res = await http
@@ -787,12 +759,10 @@ Future<List<String>> _cleanCandidates() async {
           .toList();
       if (live.length >= 5) ranges = live;
     }
-  } catch (e, stk) { logError(e, stk); }
-  for (final c in ranges) {
-    set.addAll(_cidrSample(c, 28, r).where(_cleanOk));
+  } catch (e, stk) {
+    logError(e, stk);
   }
-  final l = set.toList()..shuffle(r);
-  return l.take(240).toList();
+  return ranges;
 }
 
 Future<String> _cfRead(Socket k, Duration t) async {
@@ -851,31 +821,80 @@ final ValueNotifier<int> cleanTick = ValueNotifier<int>(0);
 
 Future<void> _doRefreshClean() async {
   try {
-    cleanIpStatus = 'در حال جمع‌آوری IP...';
+    cleanIpStatus = 'در حال پیمایش کامل بازه‌های Cloudflare...';
     cleanTick.value++;
-    final c = await _cleanCandidates();
-    final res = <CleanIp>[];
-    var done = 0;
-    await pool<String>(c, 20, (ip) async {
-      if (res.length >= 20) return;
-      final ms = await _cfProbeMs(ip, const Duration(milliseconds: 3500));
-      done++;
-      if (ms != null) res.add(CleanIp(ip, ms));
-      if (done % 5 == 0) {
-        cleanIpStatus = 'در حال تست... $done از ${c.length} • ${res.length} سالم';
+    final ranges = await _cleanRangeInventory();
+    if (ranges.isEmpty) {
+      cleanIpStatus = 'بازه‌ای برای اسکن دریافت نشد';
+      return;
+    }
+    final prefs = await SharedPreferences.getInstance();
+    var startRange = (prefs.getInt('clean_scan_range_index_v1') ?? 0)
+        .clamp(0, ranges.length - 1).toInt();
+    var startOffset = max(0, prefs.getInt('clean_scan_range_offset_v1') ?? 0);
+    var completedPass = false;
+    var verifiedTotal = 0;
+    var progressDone = 0;
+    var progressTotal = ranges.fold<int>(
+      0,
+      (sum, raw) => sum + (NatAddressRangeCursor.parse(raw)?.addressCount ?? 0),
+    );
+
+    await natScanAddressRanges(
+      ranges,
+      port: 443,
+      concurrency: natAdaptiveWorkers(),
+      sliceSize: max(256, natAdaptiveWorkers() * 64),
+      timeout: const Duration(milliseconds: 1500),
+      startRangeIndex: startRange,
+      startOffset: startOffset,
+      collectHits: false,
+      cancelled: () => false,
+      onCursor: (rangeIndex, nextOffset) async {
+        var nextRange = rangeIndex;
+        var offset = nextOffset;
+        if (offset < 0) {
+          nextRange++;
+          offset = 0;
+        }
+        if (nextRange >= ranges.length) {
+          nextRange = 0;
+          offset = 0;
+          completedPass = true;
+        }
+        await prefs.setInt('clean_scan_range_index_v1', nextRange);
+        await prefs.setInt('clean_scan_range_offset_v1', offset);
+      },
+      onHits: (hits) async {
+        final verified = <CleanIp>[];
+        await pool<NatIpHit>(hits, natAdaptiveWorkers(), (hit) async {
+          if (!_cleanOk(hit.ip)) return;
+          final ms = await _cfProbeMs(hit.ip, const Duration(milliseconds: 3500));
+          if (ms != null) verified.add(CleanIp(hit.ip, ms));
+        });
+        if (verified.isNotEmpty) {
+          verifiedTotal += verified.length;
+          await goldMergeIps(verified);
+        }
+      },
+      onProgress: (done, total, hits) {
+        progressDone = done;
+        progressTotal = total;
+        cleanIpStatus =
+            'پیمایش بازه‌ها: $progressDone از $progressTotal • IP سالم این اجرا: $verifiedTotal';
         cleanTick.value++;
-      }
-      await Future.delayed(const Duration(milliseconds: 20));
-    }).timeout(const Duration(seconds: 40), onTimeout: () {});
-    res.sort((a, b) => a.ms.compareTo(b.ms));
-    cleanIps = res.take(20).toList();
-    cleanIpsAt = DateTime.now();
-    cleanIpStatus = '${cleanIps.length} IP سالم از ${c.length} تست';
-    await _saveCleanIps();
-    await goldMergeIps(res);
+      },
+    );
+
+    cleanIps = goldIpList();
+    if (completedPass) cleanIpsAt = DateTime.now();
+    cleanIpStatus = completedPass
+        ? 'پیمایش کامل شد • IP سالم جدید: $verifiedTotal • موجودی: ${_goldIps.length}'
+        : 'این بخش تکمیل شد • ادامه از کرسر ذخیره‌شده • IP سالم جدید: $verifiedTotal';
+    await _saveCleanIps(updateTimestamp: completedPass);
   } catch (e, stk) {
     logError(e, stk);
-    cleanIpStatus = 'خطا در دریافت IP';
+    cleanIpStatus = 'خطا در اسکن بازه‌های IP';
   }
   cleanTick.value++;
 }
@@ -891,12 +910,14 @@ Future<void> refreshCleanIps() {
   return f;
 }
 
-Future<void> _saveCleanIps() async {
+Future<void> _saveCleanIps({bool updateTimestamp = true}) async {
   try {
     final p = await SharedPreferences.getInstance();
     await p.setString(
         'cip_list_$natOpKey', jsonEncode(cleanIps.map((e) => [e.ip, e.ms, e.port]).toList()));
-    await p.setInt('cip_at_$natOpKey', DateTime.now().millisecondsSinceEpoch);
+    if (updateTimestamp) {
+      await p.setInt('cip_at_$natOpKey', DateTime.now().millisecondsSinceEpoch);
+    }
   } catch (e, stk) {
     logError(e, stk);
   }
@@ -1408,8 +1429,6 @@ extension NpvAmExtras on _HomePageState {
 
 const int kGoldIpCap = 100000;
 const int kGoldSrvCap = 20000;
-const int kGoldDailyProbes = 250000;
-const int kGoldRetestBatch = 500;
 const int kGoldEveryMin = 5;
 const int kGoldRetestHours = 24;
 
@@ -1439,15 +1458,6 @@ int _goldCnt = 0;
 String _goldToday() {
   final n = DateTime.now();
   return '${n.year}-${n.month}-${n.day}';
-}
-
-int _goldBudgetLeft() {
-  final d = _goldToday();
-  if (_goldDay != d) {
-    _goldDay = d;
-    _goldCnt = 0;
-  }
-  return kGoldDailyProbes - _goldCnt;
 }
 
 Future<void>? _goldLoadF;
@@ -1655,64 +1665,18 @@ Future<void> goldMergeIps(
 Future<Map<String, int?>> _goldProbe(List<String> ips) async {
   final out = <String, int?>{};
   if (ips.isEmpty) return out;
-  await pool<String>(ips, 20, (ip) async {
+  await pool<String>(ips, natAdaptiveWorkers(), (ip) async {
     out[ip] = await _cfProbeMs(ip, const Duration(milliseconds: 3500));
-    await Future.delayed(const Duration(milliseconds: 20));
-  }).timeout(const Duration(minutes: 2), onTimeout: () {});
+  });
   return out;
 }
 
 Future<void> _goldIpStep() async {
   if (nationalMode) return;
-  final nowMs = DateTime.now().millisecondsSinceEpoch;
-  var left = _goldBudgetLeft();
-  if (left <= 0) return;
-  final retestMs = kGoldRetestHours * 3600 * 1000;
-
-  final due = _goldIps.values
-      .where((v) => nowMs - v.testAt >= retestMs)
-      .take(left < kGoldRetestBatch ? left : kGoldRetestBatch)
-      .map((v) => v.ip)
-      .toList();
-  if (due.isNotEmpty) {
-    final r = await _goldProbe(due);
-    for (final ip in due) {
-      final v = _goldIps[ip];
-      if (v == null) continue;
-      final ms = r[ip];
-      if (ms == null) {
-        _goldIps.remove(ip);
-      } else {
-        v.ms = ms;
-        v.okAt = nowMs;
-        v.testAt = nowMs;
-      }
-    }
-    _goldCnt += due.length;
-    left -= due.length;
-    _goldTop = null;
-  }
-
-  if (left <= 0) return;
-  final cands = await _cleanCandidates();
-  final batch = cands
-      .where((ip) => !_goldIps.containsKey(ip))
-      .take(left < 240 ? left : 240)
-      .toList();
-  if (batch.isEmpty) return;
-  final r = await _goldProbe(batch);
-  var found = 0;
-  for (final ip in batch) {
-    final ms = r[ip];
-    if (ms != null) {
-      _goldIps[ip] = _GoldIp(ip, ms, 443, nowMs, nowMs);
-      found++;
-    }
-  }
-  _goldCnt += batch.length;
-  _goldTrimIps();
-  _goldTop = null;
-  dbg('گلد: IP تازه $found از ${batch.length} • پوشه ${_goldIps.length} • امروز $_goldCnt/$kGoldDailyProbes');
+  final now = DateTime.now();
+  final stale = cleanIpsAt == null ||
+      now.difference(cleanIpsAt!) >= const Duration(hours: 6);
+  if (stale) await refreshCleanIps();
 }
 
 Future<void> _goldSrvStep(_HomePageState h) async {
