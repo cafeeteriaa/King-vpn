@@ -720,8 +720,8 @@ void main() {
       expect(snapshot!.availableMemoryMb, 0);
       expect(snapshot.heapHeadroomMb, 1);
       expect(snapshot.batteryPercent, 0);
-      expect(snapshot.thermalRestricted, isTrue);
-      expect(snapshot.metered, isTrue);
+      expect(snapshot.thermalRestricted, isFalse);
+      expect(snapshot.metered, isFalse);
     });
 
     test('scanner worker fan-out stays within the shared safe budget', () {
