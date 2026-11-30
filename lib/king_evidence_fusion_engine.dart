@@ -41,7 +41,9 @@ class KingRouteEvidenceSample {
   bool get countersValid =>
       _validCount(dnsSuccesses, dnsAttempts) &&
       _validCount(transportSuccesses, transportAttempts) &&
-      _validCount(tlsSuccesses, tlsAttempts);
+      _validCount(tlsSuccesses, tlsAttempts) &&
+      tlsAttempts <= transportAttempts &&
+      tlsSuccesses <= transportSuccesses;
 
   static bool _validCount(int success, int attempts) =>
       attempts >= 0 && success >= 0 && success <= attempts;
@@ -194,6 +196,77 @@ class KingEvidenceFusionEngine {
     );
   }
 
+  static double _ratio(int successes, int attempts) =>
+      attempts <= 0 ? 0.0 : successes / attempts;
+
+  static bool _isMoreConservative(
+    KingRouteEvidenceSample candidate,
+    KingRouteEvidenceSample current,
+  ) {
+    final candidateTls = _ratio(candidate.tlsSuccesses, candidate.tlsAttempts);
+    final currentTls = _ratio(current.tlsSuccesses, current.tlsAttempts);
+    if (candidateTls != currentTls) return candidateTls < currentTls;
+
+    final candidateTransport =
+        _ratio(candidate.transportSuccesses, candidate.transportAttempts);
+    final currentTransport =
+        _ratio(current.transportSuccesses, current.transportAttempts);
+    if (candidateTransport != currentTransport) {
+      return candidateTransport < currentTransport;
+    }
+    if (candidate.tunnelTrafficVerified != current.tunnelTrafficVerified) {
+      return !candidate.tunnelTrafficVerified;
+    }
+
+    final candidateLatency =
+        candidate.latencyMs == null || !candidate.latencyMs!.isFinite
+            ? double.infinity
+            : candidate.latencyMs!;
+    final currentLatency =
+        current.latencyMs == null || !current.latencyMs!.isFinite
+            ? double.infinity
+            : current.latencyMs!;
+    if (candidateLatency != currentLatency) {
+      return candidateLatency > currentLatency;
+    }
+
+    final candidateThroughput =
+        candidate.throughputMbps == null ||
+                !candidate.throughputMbps!.isFinite
+            ? 0.0
+            : candidate.throughputMbps!;
+    final currentThroughput =
+        current.throughputMbps == null || !current.throughputMbps!.isFinite
+            ? 0.0
+            : current.throughputMbps!;
+    if (candidateThroughput != currentThroughput) {
+      return candidateThroughput < currentThroughput;
+    }
+
+    final candidateJitter =
+        candidate.jitterMs == null || !candidate.jitterMs!.isFinite
+            ? double.infinity
+            : candidate.jitterMs!;
+    final currentJitter =
+        current.jitterMs == null || !current.jitterMs!.isFinite
+            ? double.infinity
+            : current.jitterMs!;
+    if (candidateJitter != currentJitter) {
+      return candidateJitter > currentJitter;
+    }
+
+    final candidateLoss =
+        candidate.packetLossRatio == null ||
+                !candidate.packetLossRatio!.isFinite
+            ? 1.0
+            : candidate.packetLossRatio!;
+    final currentLoss =
+        current.packetLossRatio == null || !current.packetLossRatio!.isFinite
+            ? 1.0
+            : current.packetLossRatio!;
+    return candidateLoss > currentLoss;
+  }
+
   static KingRouteEvidenceSummary _summarize(
     List<KingRouteEvidenceSample> all,
     KingEvidenceRoute route,
@@ -206,18 +279,9 @@ class KingEvidenceFusionEngine {
       if (existing == null || sample.sampledAt.isAfter(existing.sampledAt)) {
         bySource[sourceId] = sample;
       } else if (sample.sampledAt.isAtSameMomentAs(existing.sampledAt)) {
-        final existingRatio = existing.tlsAttempts == 0
-            ? 0.0
-            : existing.tlsSuccesses / existing.tlsAttempts;
-        final sampleRatio = sample.tlsAttempts == 0
-            ? 0.0
-            : sample.tlsSuccesses / sample.tlsAttempts;
         // Same-source, same-time conflicts resolve conservatively and
-        // independently of input order. A positive tunnel flag never wins a tie.
-        if (sampleRatio < existingRatio ||
-            (sampleRatio == existingRatio &&
-                existing.tunnelTrafficVerified &&
-                !sample.tunnelTrafficVerified)) {
+        // deterministically across TLS, transport and performance evidence.
+        if (_isMoreConservative(sample, existing)) {
           bySource[sourceId] = sample;
         }
       }
@@ -225,6 +289,8 @@ class KingEvidenceFusionEngine {
     final routeSamples = bySource.values.toList(growable: false);
     final count = routeSamples.length;
     final verified = routeSamples.where((sample) =>
+      sample.transportAttempts > 0 &&
+      sample.transportSuccesses / sample.transportAttempts >= reachableQuorum &&
       sample.tlsAttempts > 0 &&
       sample.tlsSuccesses / sample.tlsAttempts >= reachableQuorum
     ).length;
@@ -251,13 +317,17 @@ class KingEvidenceFusionEngine {
     final latency = _median(routeSamples
         .map((sample) => sample.latencyMs)
         .whereType<double>()
-        .where((value) => value.isFinite && value > 0)
+        .where((value) => value.isFinite && value > 0 && value <= 600000)
         .toList());
     final throughput = _median(routeSamples
-        .where((sample) => sample.tunnelTrafficVerified)
+        .where((sample) => sample.tunnelTrafficVerified &&
+            sample.transportAttempts > 0 &&
+            sample.transportSuccesses / sample.transportAttempts >= reachableQuorum &&
+            sample.tlsAttempts > 0 &&
+            sample.tlsSuccesses / sample.tlsAttempts >= reachableQuorum)
         .map((sample) => sample.throughputMbps)
         .whereType<double>()
-        .where((value) => value.isFinite && value > 0)
+        .where((value) => value.isFinite && value > 0 && value <= 100000)
         .toList());
 
     return KingRouteEvidenceSummary(
@@ -267,7 +337,11 @@ class KingEvidenceFusionEngine {
       samples: count,
       freshSamples: count,
       tunnelVerifiedSamples: routeSamples.where((sample) =>
-        sample.tunnelTrafficVerified).length,
+        sample.tunnelTrafficVerified &&
+        sample.transportAttempts > 0 &&
+        sample.transportSuccesses / sample.transportAttempts >= reachableQuorum &&
+        sample.tlsAttempts > 0 &&
+        sample.tlsSuccesses / sample.tlsAttempts >= reachableQuorum).length,
       medianLatencyMs: latency,
       medianThroughputMbps: throughput,
       reason: count < minimumIndependentSamples
