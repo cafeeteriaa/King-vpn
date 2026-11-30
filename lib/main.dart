@@ -14133,8 +14133,17 @@ ListTile( // KINGEXTRAS row
         return '🚫 مسدود شده: Cloudflare دسترسی را بسته است. ورکر جدید با '
             'اسم دیگر بساز.';
       }
-      return '✅ ورکر سالم است (کد $code). اگر وصل نمی‌شود، UUID داخل '
-          'برنامه را با UUID داخل ورکر یکی کن.';
+      // A generic HTTP 200 page is not proof that this is a VLESS Worker.
+      // Accept only the app's own deployment marker or the expected WebSocket
+      // upgrade response used by compatible VLESS Workers.
+      final knownRoot = code == 200 && b.contains('king vpn auto server');
+      final websocketEndpoint = code == 426 &&
+          (b.contains('expected websocket') || b.contains('websocket'));
+      if (!knownRoot && !websocketEndpoint) {
+        return '⚠️ پاسخ HTTPS دریافت شد اما سرویس VLESS/Worker قابل‌شناسایی نیست '
+            '(کد $code). مسیر و اسکریپت Worker را بررسی کن.';
+      }
+      return '✅ Worker پاسخ معتبر داد (کد $code). مرحلهٔ بعدی، آزمون واقعی تونل با هستهٔ VPN است.';
     } catch (_swE) { _swl('_diagnosePersonal#3', _swE);
       return '🌐 اتصال به ورکر برقرار نشد: اینترنت قطع است، آدرس فیلتر شده '
           'یا ورکر خراب است.';
@@ -14151,55 +14160,108 @@ ListTile( // KINGEXTRAS row
   /// faked: it requires an authenticated Cloudflare account action.
   Future<void> _personalBuildScanAndCopy() async {
     if (_personalConfigBuildBusy) return;
-    final server = personal;
-    if (server == null) {
-      _personalSheet();
-      _set('ابتدا آدرس Worker و UUID یا لینک کامل سرور شخصی را ثبت کن');
-      return;
-    }
-    final expiry = personalExpiry;
-    if (expiry != null && !expiry.isAfter(DateTime.now())) {
-      _set('اعتبار سرور شخصی تمام شده است؛ ابتدا آن را تمدید یا جایگزین کن');
-      return;
-    }
-
-    final sourceLink = server.link.trim();
-    final parsed = Server.parse(sourceLink);
-    final host = server.host.trim();
-    if (host.isEmpty || parsed == null || server.port < 1 || server.port > 65535) {
-      _set('تنظیمات سرور شخصی معتبر نیست؛ آدرس، پورت و لینک را اصلاح کن');
-      _personalSheet();
-      return;
-    }
-
     if (mounted) setState(() => _personalConfigBuildBusy = true);
     try {
-      // This validates/copies an existing Worker configuration; deploying a new Worker
-      // requires an authenticated Cloudflare account action and is not simulated here.
-      // _diagnosePersonal performs DNS resolution and a bounded HTTPS request.
-      // This verifies a real Worker response, unlike a bare TCP connect.
-      final diagnosis = await _diagnosePersonal();
-      personalMsg = diagnosis;
-      if (!diagnosis.startsWith('✅')) throw StateError(diagnosis);
+      // If no server has been configured, deploy directly with the securely
+      // saved Cloudflare token. If no token exists, open the credential/deploy
+      // page and resume automatically after it returns.
+      if (personal == null) {
+        final deployed = await cloudflareAutoDeployFromSavedToken();
+        if (deployed != null) {
+          final created = Server.parse(deployed.link);
+          if (created == null) {
+            throw const FormatException('Cloudflare returned an invalid VLESS URI');
+          }
+          created.personal = true;
+          personal = created;
+          personalExpiry = null;
+          _personalSecLast = deployed.link;
+          await _savePersonal();
+        } else {
+          await Navigator.of(context).push<void>(
+            MaterialPageRoute<void>(
+              builder: (_) => const CloudflareAutoDeployPage(),
+            ),
+          );
+          if (!mounted) return;
+          final saved = await _secReadMany(const ['personal_link', 'personal_exp']);
+          final link = _nz(saved['personal_link']);
+          if (link != null) {
+            final created = Server.parse(link);
+            if (created == null) {
+              throw const FormatException('Cloudflare deployment saved an invalid VLESS URI');
+            }
+            created.personal = true;
+            personal = created;
+            final expiryRaw = _nz(saved['personal_exp']);
+            final expiryMs = expiryRaw == null ? null : int.tryParse(expiryRaw);
+            personalExpiry = expiryMs == null
+                ? null
+                : DateTime.fromMillisecondsSinceEpoch(expiryMs);
+            _personalSecLast = link;
+          }
+        }
+      }
 
-      // Preserve the original protocol, transport, path, SNI and security.
-      final canonicalLink = parsed.useLink.trim();
+      var server = personal;
+      if (server == null) {
+        _set('ساخت سرور انجام نشد؛ توکن Cloudflare و مجوز Workers Scripts (Edit) را بررسی کن');
+        return;
+      }
+      final expiry = personalExpiry;
+      if (expiry != null && !expiry.isAfter(DateTime.now())) {
+        _set('اعتبار سرور شخصی تمام شده است؛ ابتدا آن را تمدید یا جایگزین کن');
+        return;
+      }
+
+      var diagnosis = await _diagnosePersonal();
+      personalMsg = diagnosis;
+
+      // If the current Worker is genuinely broken and a saved deployment token
+      // exists, replace it once and validate the newly-created endpoint. A
+      // network-only failure is not treated as proof that the Worker is dead.
+      final replaceableFailure = diagnosis.startsWith('🗑') ||
+          diagnosis.startsWith('🛠') ||
+          diagnosis.startsWith('⚠️');
+      if (!diagnosis.startsWith('✅') && replaceableFailure) {
+        final replacement = await cloudflareAutoDeployFromSavedToken();
+        if (replacement != null) {
+          final created = Server.parse(replacement.link);
+          if (created == null) {
+            throw const FormatException('Replacement Worker returned an invalid VLESS URI');
+          }
+          created.personal = true;
+          personal = created;
+          personalExpiry = null;
+          _personalSecLast = replacement.link;
+          await _savePersonal();
+          server = created;
+          diagnosis = await _diagnosePersonal();
+          personalMsg = diagnosis;
+        }
+      }
+      if (!diagnosis.startsWith('✅')) {
+        throw StateError(diagnosis);
+      }
+
+      final parsed = Server.parse(server.link.trim());
+      final canonicalLink = parsed?.useLink.trim() ?? '';
       if (canonicalLink.isEmpty || Server.parse(canonicalLink) == null) {
         throw const FormatException('Personal server share link is invalid');
       }
       await Clipboard.setData(ClipboardData(text: canonicalLink));
-      personalMsg = 'مسیر HTTPS و پاسخ سرور تأیید شد؛ کانفیگ کپی شد';
+      personalMsg = 'Worker بررسی شد؛ کانفیگ VLESS ساخته و کپی شد';
       if (mounted) {
         setState(() {});
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('سرور پاسخ داد؛ لینک کانفیگ معتبر کپی شد')),
+          const SnackBar(content: Text('سرور شخصی آماده است؛ کانفیگ VLESS کپی شد')),
         );
       }
-      _set('بررسی سرور شخصی موفق بود؛ کانفیگ آماده و کپی شد');
+      _set('ساخت، بررسی و کپی کانفیگ سرور شخصی موفق بود');
     } catch (error, stack) {
       logError(error, stack);
-      personalMsg = 'بررسی سرور یا ساخت لینک ناموفق بود';
-      _set('ساخت/بررسی کانفیگ ناموفق بود: ${error is StateError ? error.message : 'آدرس، DNS یا تنظیمات سرور را بررسی کن'}');
+      personalMsg = 'ساخت یا بررسی سرور شخصی ناموفق بود';
+      _set('خطا در ساخت/بررسی سرور: ${error is StateError ? error.message : 'تنظیمات، توکن یا دسترسی شبکه را بررسی کن'}');
       if (mounted) setState(() {});
     } finally {
       if (mounted) setState(() => _personalConfigBuildBusy = false);
