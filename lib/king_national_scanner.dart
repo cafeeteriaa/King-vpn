@@ -386,8 +386,10 @@ class KingNationalScannerCapability {
 
       // Oldest profiles are inserted first so the insertion-ordered map can
       // evict least-recently-used learning when a new profile is recorded.
-      for (final profileEntry
-          in orderedProfiles.take(_maxStrategyProfiles)) {
+      final profilesToRestore = orderedProfiles.length > _maxStrategyProfiles
+          ? orderedProfiles.skip(orderedProfiles.length - _maxStrategyProfiles)
+          : orderedProfiles;
+      for (final profileEntry in profilesToRestore) {
         final rawProfileKey = profileEntry.key.toString();
         final profileKey = _opaqueProfileKey(rawProfileKey);
         if (profileKey != rawProfileKey) _persistDirty = true;
@@ -474,37 +476,57 @@ class KingNationalScannerCapability {
   }
 
   static Future<void> _persistLoop() async {
+    Map<String, Object?> buildSnapshot() {
+      final profiles = <String, Object?>{};
+      for (final profileEntry in _history.entries) {
+        final variants = <String, Object?>{};
+        for (final variantEntry in profileEntry.value.entries) {
+          final stat = variantEntry.value;
+          variants[variantEntry.key.toString()] = <String, Object?>{
+            'a': stat.attempts,
+            's': stat.successes,
+            'f': stat.failures,
+            'l': stat.latencyEwmaMs,
+            't': stat.lastAt?.millisecondsSinceEpoch ?? 0,
+          };
+        }
+        profiles[profileEntry.key] = variants;
+      }
+      return <String, Object?>{
+        'version': 4,
+        'profiles': profiles,
+        'sni': _sniPreferences,
+        'alpn': _alpnPreferences,
+        'sniEvidence': _sniProbeEvidence,
+        'alpnEvidence': _alpnProbeEvidence,
+      };
+    }
+
     while (_persistDirty) {
       _persistDirty = false;
       try {
-        final profiles = <String, Object?>{};
-        for (final profileEntry in _history.entries) {
-          final variants = <String, Object?>{};
-          for (final variantEntry in profileEntry.value.entries) {
-            final stat = variantEntry.value;
-            variants[variantEntry.key.toString()] = <String, Object?>{
-              'a': stat.attempts,
-              's': stat.successes,
-              'f': stat.failures,
-              'l': stat.latencyEwmaMs,
-              't': stat.lastAt?.millisecondsSinceEpoch ?? 0,
-            };
+        var snapshot = buildSnapshot();
+        var encoded = jsonEncode(snapshot);
+        // Keep the durable learning snapshot bounded. The insertion-ordered
+        // profile map is LRU: evict oldest profiles first, never current ones.
+        while (encoded.length > _maxStrategyStoreBytes &&
+            _history.isNotEmpty) {
+          final removeCount = max(1, _history.length ~/ 20).toInt();
+          for (var i = 0; i < removeCount && _history.isNotEmpty; i++) {
+            final oldest = _history.keys.first;
+            _history.remove(oldest);
+            _sniPreferences.remove(oldest);
+            _alpnPreferences.remove(oldest);
           }
-          profiles[profileEntry.key] = variants;
+          snapshot = buildSnapshot();
+          encoded = jsonEncode(snapshot);
+        }
+        if (encoded.length > _maxStrategyStoreBytes) {
+          throw StateError('National scanner strategy snapshot exceeds storage budget.');
         }
         final file = await _strategyStoreFile();
-        final temporary = File('${file.path}.tmp');
-        await temporary.writeAsString(
-          jsonEncode(<String, Object?>{
-            'version': 4,
-            'profiles': profiles,
-            'sni': _sniPreferences,
-            'alpn': _alpnPreferences,
-            'sniEvidence': _sniProbeEvidence,
-            'alpnEvidence': _alpnProbeEvidence,
-          }),
-          flush: true,
-        );
+        final temporary = File(file.path + '.tmp');
+        await temporary.writeAsString(encoded, flush: true);
         // Same-directory rename replaces the previous snapshot atomically on Android.
         await temporary.rename(file.path);
       } catch (e, st) {
