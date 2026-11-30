@@ -1077,7 +1077,11 @@ class KingNationalScannerCapability {
   static KingNatScanReport? get lastScanReport => _lastScanReport;
   static bool get isScanning => KingUniversalEngine.hasCapabilityFlight(KingUniversalEngine.netMelliScanScope);
 
-  static void recordSniProbe(String profile, int index) {
+  /// Records a verified SNI probe only while its originating scan generation
+  /// is still current. The optional token preserves compatibility for trusted
+  /// synchronous callers and existing migration/tests.
+  static void recordSniProbe(String profile, int index, {int? runToken}) {
+    if (!KingNetMelliCapabilityRuntime._acceptRunToken(runToken)) return;
     if (profile.isEmpty || profile.length > 1024 || index < 0 || index >= natFrontSnis.length ||
         InternetAddress.tryParse(natFrontSnis[index]) != null) return;
     final key = _opaqueProfileKey(profile);
@@ -1086,7 +1090,9 @@ class KingNationalScannerCapability {
     _schedulePersist();
   }
 
-  static void recordAlpnProbe(String profile, String alpn) {
+  /// ALPN preference writes share the same generation fence as SNI evidence.
+  static void recordAlpnProbe(String profile, String alpn, {int? runToken}) {
+    if (!KingNetMelliCapabilityRuntime._acceptRunToken(runToken)) return;
     if (profile.isEmpty || profile.length > 1024 || (alpn != 'h2' && alpn != 'http/1.1')) return;
     final key = _opaqueProfileKey(profile);
     _putBoundedPreference(_alpnPreferences, key, alpn);
@@ -1967,10 +1973,18 @@ class KingNationalScannerCapability {
               );
               if (stopped()) break;
               if (alpn != null) {
-                recordSniProbe(profileKey(server), candidate.key);
+                recordSniProbe(
+                  profileKey(server),
+                  candidate.key,
+                  runToken: scanRunToken,
+                );
                 sniHits++;
                 if (alpn.isNotEmpty) {
-                  recordAlpnProbe(profileKey(server), alpn);
+                  recordAlpnProbe(
+                    profileKey(server),
+                    alpn,
+                    runToken: scanRunToken,
+                  );
                   alpnHits++;
                 }
                 await flushLearning();
