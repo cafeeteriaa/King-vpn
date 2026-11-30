@@ -14154,17 +14154,74 @@ ListTile( // KINGEXTRAS row
 
   bool _personalConfigBuildBusy = false;
 
-  /// Validates the configured personal endpoint over real HTTPS (DNS + TCP +
-  /// TLS + HTTP response), validates the share URI with the connection parser,
-  /// then copies the canonical saved configuration. Worker deployment is not
-  /// faked: it requires an authenticated Cloudflare account action.
+  /// Validates the actual VLESS/WebSocket route from the saved URI. A generic
+  /// HTTP 200 on the Worker root does not prove that the configured WS path works.
+  Future<bool> _probePersonalWebSocket(Server server) async {
+    final linkUri = Uri.tryParse(server.link);
+    if (linkUri == null) return false;
+    final query = linkUri.queryParameters;
+    final rawPath = (query['path'] ?? '/').trim();
+    final pathUri = Uri.tryParse(rawPath);
+    if (pathUri == null || pathUri.hasScheme || pathUri.hasAuthority) return false;
+    final hostHeader = (query['host'] ?? server.host).trim();
+    if (!RegExp(r'^[A-Za-z0-9.-]+(?::[0-9]{1,5})?$').hasMatch(hostHeader)) {
+      return false;
+    }
+    final target = Uri(
+      scheme: 'https',
+      host: server.host,
+      port: server.port,
+      path: pathUri.path.isEmpty ? '/' : pathUri.path,
+      query: pathUri.hasQuery ? pathUri.query : null,
+    );
+
+    for (var attempt = 0; attempt < 3; attempt++) {
+      final client = HttpClient()
+        ..connectionTimeout = const Duration(seconds: 6);
+      try {
+        final request = await client.openUrl('GET', target)
+            .timeout(const Duration(seconds: 8));
+        request.followRedirects = false;
+        request.headers
+          ..set(HttpHeaders.connectionHeader, 'Upgrade')
+          ..set(HttpHeaders.upgradeHeader, 'websocket')
+          ..set('Sec-WebSocket-Version', '13')
+          ..set(
+            'Sec-WebSocket-Key',
+            base64.encode(List<int>.generate(
+              16,
+              (_) => Random.secure().nextInt(256),
+              growable: false,
+            )),
+          )
+          ..set(HttpHeaders.hostHeader, hostHeader);
+        final response = await request.close()
+            .timeout(const Duration(seconds: 8));
+        if (response.statusCode == HttpStatus.switchingProtocols) {
+          final upgraded = await response.detachSocket()
+              .timeout(const Duration(seconds: 3));
+          upgraded.destroy();
+          return true;
+        }
+        await response.drain<void>().timeout(const Duration(seconds: 2));
+      } catch (error, stack) {
+        if (attempt == 2) logError(error, stack);
+      } finally {
+        client.close(force: true);
+      }
+      if (attempt < 2) {
+        await Future<void>.delayed(const Duration(seconds: 2));
+      }
+    }
+    return false;
+  }
+
+  /// Deploys a Worker with the user's encrypted Cloudflare token when needed,
+  /// validates its endpoint/WS path, and copies only a parser-valid VLESS link.
   Future<void> _personalBuildScanAndCopy() async {
     if (_personalConfigBuildBusy) return;
     if (mounted) setState(() => _personalConfigBuildBusy = true);
     try {
-      // If no server has been configured, deploy directly with the securely
-      // saved Cloudflare token. If no token exists, open the credential/deploy
-      // page and resume automatically after it returns.
       if (personal == null) {
         final deployed = await cloudflareAutoDeployFromSavedToken();
         if (deployed != null) {
@@ -14216,14 +14273,22 @@ ListTile( // KINGEXTRAS row
 
       var diagnosis = await _diagnosePersonal();
       personalMsg = diagnosis;
+      var serverUri = Uri.tryParse(server.link);
+      var requiresWebSocket = (serverUri?.queryParameters['type'] ?? '')
+          .toLowerCase() == 'ws';
+      var webSocketOk = !requiresWebSocket ||
+          await _probePersonalWebSocket(server);
 
-      // If the current Worker is genuinely broken and a saved deployment token
-      // exists, replace it once and validate the newly-created endpoint. A
-      // network-only failure is not treated as proof that the Worker is dead.
+      // Replace a demonstrably broken Cloudflare Worker once. A transient
+      // DNS/network failure is not treated as proof that the Worker is dead.
+      final isWorkersDev = server.host.toLowerCase().endsWith('.workers.dev');
       final replaceableFailure = diagnosis.startsWith('🗑') ||
           diagnosis.startsWith('🛠') ||
-          diagnosis.startsWith('⚠️');
-      if (!diagnosis.startsWith('✅') && replaceableFailure) {
+          diagnosis.startsWith('⚠️') ||
+          (diagnosis.startsWith('🚫') && isWorkersDev);
+      if (isWorkersDev &&
+          ((!diagnosis.startsWith('✅') && replaceableFailure) ||
+              (diagnosis.startsWith('✅') && requiresWebSocket && !webSocketOk))) {
         final replacement = await cloudflareAutoDeployFromSavedToken();
         if (replacement != null) {
           final created = Server.parse(replacement.link);
@@ -14238,10 +14303,16 @@ ListTile( // KINGEXTRAS row
           server = created;
           diagnosis = await _diagnosePersonal();
           personalMsg = diagnosis;
+          serverUri = Uri.tryParse(server.link);
+          requiresWebSocket = (serverUri?.queryParameters['type'] ?? '')
+              .toLowerCase() == 'ws';
+          webSocketOk = !requiresWebSocket ||
+              await _probePersonalWebSocket(server);
         }
       }
-      if (!diagnosis.startsWith('✅')) {
-        throw StateError(diagnosis);
+      if (!diagnosis.startsWith('✅')) throw StateError(diagnosis);
+      if (requiresWebSocket && !webSocketOk) {
+        throw StateError('Worker پاسخ HTTPS می‌دهد اما مسیر WebSocket کانفیگ را Upgrade نمی‌کند');
       }
 
       final parsed = Server.parse(server.link.trim());
@@ -14250,14 +14321,16 @@ ListTile( // KINGEXTRAS row
         throw const FormatException('Personal server share link is invalid');
       }
       await Clipboard.setData(ClipboardData(text: canonicalLink));
-      personalMsg = 'Worker بررسی شد؛ کانفیگ VLESS ساخته و کپی شد';
+      personalMsg = requiresWebSocket
+          ? 'HTTPS و مسیر WebSocket تأیید شد؛ کانفیگ کپی شد'
+          : 'پاسخ سرور تأیید شد؛ کانفیگ کپی شد';
       if (mounted) {
         setState(() {});
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('سرور شخصی آماده است؛ کانفیگ VLESS کپی شد')),
+          const SnackBar(content: Text('سرور بررسی شد؛ لینک کانفیگ معتبر کپی شد')),
         );
       }
-      _set('ساخت، بررسی و کپی کانفیگ سرور شخصی موفق بود');
+      _set('ساخت/بررسی و کپی کانفیگ سرور شخصی موفق بود');
     } catch (error, stack) {
       logError(error, stack);
       personalMsg = 'ساخت یا بررسی سرور شخصی ناموفق بود';
