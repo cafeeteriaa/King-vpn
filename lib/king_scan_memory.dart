@@ -290,6 +290,64 @@ class KingDiskInventory {
     return sha256.convert(utf8.encode(normalized)).toString();
   }
 
+  /// Reads one identity without hydrating the complete inventory.
+  Future<Map<String, Object?>?> get(String key) async {
+    await _writeTail;
+    final identity = _identity(key);
+    final file = File(_directory.path + '/' + identity.substring(0, 2) + '.jsonl');
+    if (!await file.exists()) return null;
+    await for (final line in file.openRead()
+        .transform(utf8.decoder)
+        .transform(const LineSplitter())) {
+      if (line.trim().isEmpty) continue;
+      try {
+        final decoded = jsonDecode(line);
+        if (decoded is Map && decoded['version'] == 1 &&
+            decoded['id'] == identity && decoded['payload'] is Map) {
+          return <String, Object?>{
+            'id': identity,
+            ...Map<String, Object?>.from(decoded['payload'] as Map),
+          };
+        }
+      } catch (_) {
+        // Continue after a damaged record; later valid records remain readable.
+      }
+    }
+    return null;
+  }
+
+  Future<bool> contains(String key) async => await get(key) != null;
+
+  /// Counts the complete on-disk inventory by streaming every shard.
+  Future<int> count() async {
+    var total = 0;
+    await for (final _ in records()) {
+      total++;
+    }
+    return total;
+  }
+
+  /// Loads a presentation page; offset/length never affect stored inventory.
+  Future<List<Map<String, Object?>>> page({
+    required int offset,
+    required int length,
+  }) async {
+    if (offset < 0 || length < 1) {
+      throw ArgumentError('Page offset must be non-negative and length positive.');
+    }
+    final result = <Map<String, Object?>>[];
+    var skipped = 0;
+    await for (final record in records()) {
+      if (skipped < offset) {
+        skipped++;
+        continue;
+      }
+      result.add(record);
+      if (result.length >= length) break;
+    }
+    return result;
+  }
+
   /// Adds only previously unseen identities. The existing shard is streamed
   /// and only incoming identities are retained in memory for deduplication.
   Future<int> appendBatch(Iterable<Map<String, Object?>> records) {
