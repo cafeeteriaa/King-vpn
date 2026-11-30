@@ -177,10 +177,14 @@ class KingAdaptivePerformanceCapability {
   static bool observeActiveSpeed(Server active, {DateTime? now}) {
     final at = now ?? DateTime.now();
     final measuredAt = active.speedAt;
-    final speed = _speed(active);
+    // Active degradation must inspect the latest sample, not the rolling
+    // median: a fresh zero can otherwise be hidden by older successful tests.
+    final speed = active.speed;
     if (measuredAt == null ||
         speed == null ||
+        !speed.isFinite ||
         speed < 0 ||
+        speed > 100000 ||
         at.isBefore(measuredAt) ||
         at.difference(measuredAt) > speedEvidenceMaxAge) {
       return false;
@@ -264,10 +268,10 @@ class KingAdaptivePerformanceCapability {
   }) {
     final at = now ?? DateTime.now();
     final ratio = minimumRatio.clamp(0.0, 1.0).toDouble();
-    final candidateSpeed = _speed(candidate);
+    final candidateSpeed = candidate.speed;
     if (hasRecentThroughputAttempt(candidate, now: at) &&
         candidateSpeed != null &&
-        candidateSpeed <= 0) {
+        (!candidateSpeed.isFinite || candidateSpeed <= 0)) {
       return false;
     }
     if (!hasFreshEvidence(candidate, now: at) ||
@@ -281,6 +285,12 @@ class KingAdaptivePerformanceCapability {
   /// standby remains eligible but receives a lower-confidence fallback score.
   static double score(Server server, {DateTime? now}) {
     if (!hasFreshPingEvidence(server, now: now)) {
+      return double.negativeInfinity;
+    }
+    final at = now ?? DateTime.now();
+    if (hasRecentThroughputAttempt(server, now: at) &&
+        server.speed != null &&
+        (!server.speed!.isFinite || server.speed! <= 0)) {
       return double.negativeInfinity;
     }
     final ping = server.ping!.toDouble();
@@ -334,12 +344,14 @@ class KingAdaptivePerformanceCapability {
   }) {
     final at = now ?? DateTime.now();
     final measuredAt = active.speedAt;
-    final currentSpeed = _speed(active);
+    final currentSpeed = active.speed;
     return measuredAt != null &&
         !at.isBefore(measuredAt) &&
         at.difference(measuredAt) <= speedEvidenceMaxAge &&
         currentSpeed != null &&
+        currentSpeed.isFinite &&
         currentSpeed >= 0 &&
+        currentSpeed <= 100000 &&
         previousStableSpeed > 0 &&
         previousStableSpeed.isFinite &&
         currentSpeed <= previousStableSpeed * severeDropRatio;
@@ -380,7 +392,10 @@ class KingHyperConnect {
           : (active.link.trim().isNotEmpty ? active.link.trim() : active.key);
       if ((activeIdentity != null && identity == activeIdentity) ||
           identical(server, active) ||
-          !KingAdaptivePerformanceCapability.hasFreshPingEvidence(server, now: now)) {
+          !KingAdaptivePerformanceCapability.hasFreshPingEvidence(server, now: now) ||
+          (KingAdaptivePerformanceCapability.hasRecentThroughputAttempt(server, now: now) &&
+              server.speed != null &&
+              (!server.speed!.isFinite || server.speed! <= 0))) {
         return false;
       }
       return seen.add(identity);
