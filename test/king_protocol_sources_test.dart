@@ -89,6 +89,70 @@ void main() {
           hasLength(1));
     });
 
+    test('parses multiple concatenated WireGuard profiles from one feed', () {
+      final firstPrivate = base64Encode(List<int>.filled(32, 7));
+      final firstPublic = base64Encode(List<int>.filled(32, 9));
+      final secondPrivate = base64Encode(List<int>.filled(32, 8));
+      final secondPublic = base64Encode(List<int>.filled(32, 10));
+      final first = '''
+[Interface]
+PrivateKey = $firstPrivate
+Address = 10.0.0.2/32
+[Peer]
+PublicKey = $firstPublic
+AllowedIPs = 0.0.0.0/0
+Endpoint = first.example.org:51820
+''';
+      final second = '''
+[Interface]
+PrivateKey = $secondPrivate
+Address = 10.0.1.2/32
+[Peer]
+PublicKey = $secondPublic
+AllowedIPs = ::/0
+Endpoint = second.example.org:51820
+''';
+      final profiles = parser.parse(
+        adapterId: KingProtocolAdapterId.wireGuard,
+        payload: '$first\\n$second',
+        sourceId: 'multi-wireguard',
+      );
+      expect(profiles, hasLength(2));
+      expect(profiles.map((profile) => profile.sourceId).toSet(),
+          {'multi-wireguard'});
+      expect(profiles.map((profile) => profile.raw).toSet(),
+          {first.trim(), second.trim()});
+    });
+
+    test('keeps valid WireGuard profiles when a neighboring feed entry is malformed', () {
+      final privateKey = base64Encode(List<int>.filled(32, 7));
+      final publicKey = base64Encode(List<int>.filled(32, 9));
+      final valid = '''
+[Interface]
+PrivateKey = $privateKey
+Address = 10.0.0.2/32
+[Peer]
+PublicKey = $publicKey
+AllowedIPs = 0.0.0.0/0
+Endpoint = vpn.example.org:51820
+''';
+      const invalid = '''
+[Interface]
+PrivateKey = invalid
+Address = 10.0.1.2/32
+[Peer]
+PublicKey = invalid
+AllowedIPs = ::/0
+Endpoint = bad.example.org:51820
+''';
+      final profiles = parser.parse(
+        adapterId: KingProtocolAdapterId.wireGuard,
+        payload: '$valid\\n$invalid',
+      );
+      expect(profiles, hasLength(1));
+      expect(profiles.single.raw, valid.trim());
+    });
+
     test('rejects malformed WireGuard key material and invalid AllowedIPs', () {
       const invalidKey = '[Interface]\nPrivateKey = key\n[Peer]\nPublicKey = key\nAllowedIPs = 0.0.0.0/0\nEndpoint = vpn.example.org:51820\n';
       final privateKey = base64Encode(List<int>.filled(32, 7));
