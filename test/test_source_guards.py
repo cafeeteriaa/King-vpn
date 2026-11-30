@@ -3852,7 +3852,7 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertIn('final diagnosis = await _diagnosePersonal();', body)
         self.assertIn('final canonicalLink = parsed.useLink.trim();', body)
         self.assertIn('if (!diagnosis.startsWith(\'✅\'))', body)
-        self.assertIn('Worker deployment is not faked', main)
+        self.assertIn('authenticated Cloudflare account action', body)
         self.assertIn('Clipboard.setData(ClipboardData(text: canonicalLink))', body)
 
 
