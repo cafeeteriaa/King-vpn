@@ -144,6 +144,33 @@ void main() {
       expect(result.canClaimTunnelHealth, isFalse);
     });
 
+    test('conflicting duplicate source observations cannot preserve positive tunnel proof', () {
+      final positive = sample(KingEvidenceRoute.global, tunnel: true);
+      final conflicting = KingRouteEvidenceSample(
+        route: positive.route,
+        sourceId: positive.sourceId,
+        sampledAt: positive.sampledAt,
+        dnsSuccesses: positive.dnsSuccesses,
+        dnsAttempts: positive.dnsAttempts,
+        transportSuccesses: positive.transportSuccesses,
+        transportAttempts: positive.transportAttempts,
+        tlsSuccesses: 0,
+        tlsAttempts: 2,
+        tunnelTrafficVerified: false,
+      );
+      final independent = sample(KingEvidenceRoute.global, tunnel: true);
+
+      for (final input in [
+        [positive, conflicting, independent],
+        [conflicting, positive, independent],
+      ]) {
+        final result = KingEvidenceFusionEngine.evaluate(input, now: now);
+        expect(result.global.tunnelVerifiedSamples, 1);
+        expect(result.global.state, KingEvidenceState.degraded);
+        expect(result.canClaimTunnelHealth, isFalse);
+      }
+    });
+
     test('tunnel health requires explicit real tunnel traffic evidence', () {
       final result = KingEvidenceFusionEngine.evaluate([
         sample(KingEvidenceRoute.global),
