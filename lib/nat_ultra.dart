@@ -64,6 +64,26 @@ List<List<String>> _natBuildFrags() {
   return out;
 }
 
+// Fingerprint identifiers shared by deterministic and adaptive generators.
+const List<String> _natFingerprints = <String>[
+    'chrome', 'firefox', 'safari', 'ios', 'android', 'edge', '360', 'qq',
+    'random', 'randomized', 'randomizednoalpn',
+    'hellogolang', 'hellorandomized', 'hellorandomizedalpn',
+    'hellorandomizednoalpn',
+    'hellochrome_auto', 'hellochrome_120', 'hellochrome_131',
+    'hellochrome_133', 'hellochrome_155',
+    'hellofirefox_auto', 'hellofirefox_120', 'hellofirefox_148',
+    'hellosafari_auto', 'hellosafari_26_3',
+    'helloios_auto', 'helloios_13', 'helloios_14',
+    'helloandroid_11_okhttp',
+    'helloedge_auto', 'helloedge_106',
+    'hello360_auto', 'hello360_11_0',
+    'helloqq_auto', 'helloqq_11_1',
+    'hellochrome_100_psk', 'hellochrome_112_psk_shuf',
+    'hellochrome_114_padding_psk_shuf', 'hellochrome_115_pq',
+    'hellochrome_115_pq_psk', 'hellochrome_120_pq',
+  ];
+
 const List<List<String>> _natNoises = [
   ['10-20', '10-16'],
   ['5-10', '5-10'],
@@ -354,26 +374,6 @@ List<_NatSpec> _natGenerate() {
     if (seen.add(_natSig(x))) out.add(x);
   }
 
-  // Names mirror the Xray-core uTLS fingerprint registry. Avoid aliases
-  // that the Core does not recognize (they silently fall back to its default).
-  const fps = [
-    'chrome', 'firefox', 'safari', 'ios', 'android', 'edge', '360', 'qq',
-    'random', 'randomized', 'randomizednoalpn',
-    'hellogolang', 'hellorandomized', 'hellorandomizedalpn',
-    'hellorandomizednoalpn',
-    'hellochrome_auto', 'hellochrome_120', 'hellochrome_131',
-    'hellochrome_133', 'hellochrome_155',
-    'hellofirefox_auto', 'hellofirefox_120', 'hellofirefox_148',
-    'hellosafari_auto', 'hellosafari_26_3',
-    'helloios_auto', 'helloios_13', 'helloios_14',
-    'helloandroid_11_okhttp',
-    'helloedge_auto', 'helloedge_106',
-    'hello360_auto', 'hello360_11_0',
-    'helloqq_auto', 'helloqq_11_1',
-    'hellochrome_100_psk', 'hellochrome_112_psk_shuf',
-    'hellochrome_114_padding_psk_shuf', 'hellochrome_115_pq',
-    'hellochrome_115_pq_psk', 'hellochrome_120_pq',
-  ];
   const alpns = ['h2', 'http/1.1', 'h2,http/1.1'];
 
   // No preferred-subset gate: every generated Fragment profile participates
@@ -389,7 +389,7 @@ List<_NatSpec> _natGenerate() {
     }
   }
 
-  for (final p in fps) {
+  for (final p in _natFingerprints) {
     add(_natMk(fp: p));
   }
   for (final a in alpns) {
@@ -475,10 +475,10 @@ int _natGrowCounter = 0;
 int natGrow(int n) {
   final rnd = Random(DateTime.now().millisecondsSinceEpoch + _natGrowCounter++);
   var added = 0;
-  const fps = ['chrome', 'firefox', 'randomized', 'ios', 'android', 'safari', 'edge', 'random', 'qq', '360', 'hellogolang', 'hellochrome', 'hellofirefox', 'hellosafari', 'helloios', 'helloandroid', 'helloedge', 'hello360', 'helloqq', 'hellorandomized', 'hellorandomizedalpn', 'hellorandomizednoalpn'];
+
   const alpns = <String?>[null, 'h2', 'http/1.1', 'h2,http/1.1'];
   for (var i = 0; i < n; i++) {
-    final fp = fps[rnd.nextInt(fps.length)];
+    final fp = _natFingerprints[rnd.nextInt(_natFingerprints.length)];
     final alpn = alpns[rnd.nextInt(alpns.length)];
     final frag = rnd.nextInt(_natFrags.length);
     final port = rnd.nextBool();
