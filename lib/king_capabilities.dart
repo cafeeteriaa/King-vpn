@@ -288,7 +288,7 @@ class KingAdaptivePerformanceCapability {
     final qualityPenalty = jitterMs(server, now: now) * 0.15 +
         packetLossRatio(server, now: now) * 60.0;
     if (!hasFreshEvidence(server, now: now)) {
-      final storedScore = server.score.isFinite ? server.score.clamp(-10, 10) : 0.0;
+      final storedScore = server.score.isFinite ? server.score.clamp(-10, 10).toDouble() : 0.0;
       return latency - qualityPenalty + storedScore * 0.2;
     }
     final speed = _speed(server)!;
