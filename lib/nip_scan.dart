@@ -14,8 +14,26 @@ Future<List<String>> nipIranCidrs() async {
   // Independently researched Iranian networks supplement (never replace) the
   // live RIR country inventory. These are ASN discovery seeds, not VPN servers.
   const verifiedIranianSeedAsns = <String>{
-    '43754', '62229', '48159', '12880', '16322', '44244',
-    '58224', '197207', '205585', '49666', '57218',
+    '43754',  // Asiatech
+    '62229',  // Fars News Agency
+    '48159',  // TIC backbone
+    '12880',  // Information Technology Company
+    '16322',  // Pars Online
+    '44244',  // Irancell
+    '58224',  // TCI / MCI
+    '24631',  // Fanava
+    '25184',  // Afranet
+    '31549',  // Aria Shatel
+    '197207', // Mobile Telecommunications Company of Iran
+    '205585', // ArvanCloud
+    '56402',  // Chapar Khane Pardazesh Dadeh
+    '42337',  // Respina Networks
+    '47262',  // Iran Internet Exchange
+    '49666',  // Mobin Net
+    '51695',  // Pishgaman
+    '57218',  // RighTel
+    '59587',  // Shatel Mobile
+    '39501',  // Shabakeh Gostar Mehr
   };
   final knownAsns = <String>{
     ...(prefs.getStringList('king_ir_asns_v1') ?? const <String>[]),
