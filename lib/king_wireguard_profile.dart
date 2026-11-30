@@ -5,16 +5,39 @@ import 'dart:io';
 /// Unknown directives and shell hooks are rejected, never executed.
 class KingWireGuardProfile {
   KingWireGuardProfile._({
-    required this.addresses, required this.dns, required this.mtu,
-    required this.listenPort, required this.table, required this.fwmark,
-    required this.peers, required this.extensions, required this.privateKey,
-  });
+    required List<String> addresses,
+    required List<String> dns,
+    required this.mtu,
+    required this.listenPort,
+    required this.table,
+    required this.fwmark,
+    required List<Map<String, Object?>> peers,
+    required Map<String, String> extensions,
+    required String privateKey,
+  })  : addresses = List<String>.unmodifiable(addresses),
+        dns = List<String>.unmodifiable(dns),
+        _peers = List<Map<String, Object?>>.unmodifiable(
+          peers.map((peer) {
+            final snapshot = Map<String, Object?>.of(peer);
+            final allowedIps = snapshot['allowedIps'];
+            if (allowedIps is List<String>) {
+              snapshot['allowedIps'] = List<String>.unmodifiable(allowedIps);
+            }
+            return Map<String, Object?>.unmodifiable(snapshot);
+          }),
+        ),
+        extensions = Map<String, String>.unmodifiable(extensions),
+        _privateKey = privateKey;
+
+  /// Validated interface metadata is exposed as immutable snapshots.
   final List<String> addresses, dns;
   final int? mtu, listenPort, fwmark;
   final String? table;
-  final List<Map<String, Object?>> peers;
+  final List<Map<String, Object?>> _peers;
   final Map<String, String> extensions;
-  final String privateKey;
+
+  // Secret key material stays private to this library and out of diagnostics.
+  final String _privateKey;
 
   static KingWireGuardProfile? parse(String raw, {required bool amnezia}) {
     // Match the protocol normalizer's input ceiling before allocating section maps.
@@ -184,7 +207,7 @@ class KingWireGuardProfile {
 
   Map<String, Object?> toNativeBundle() {
     final ipc = StringBuffer()
-      ..writeln('private_key=' + _hex(privateKey))
+      ..writeln('private_key=' + _hex(_privateKey))
       ..writeln('replace_peers=true');
     if (listenPort != null) ipc.writeln('listen_port=' + listenPort.toString());
     if (fwmark != null) ipc.writeln('fwmark=' + fwmark.toString());
@@ -199,7 +222,7 @@ class KingWireGuardProfile {
     for (final entry in extensions.entries) {
       ipc.writeln((ipcNames[entry.key] ?? entry.key) + '=' + entry.value);
     }
-    for (final peer in peers) {
+    for (final peer in _peers) {
       ipc
         ..writeln('public_key=' + _hex(peer['publicKey'] as String))
         ..writeln('replace_allowed_ips=true');
@@ -212,15 +235,18 @@ class KingWireGuardProfile {
       final keepalive = peer['persistentKeepalive'];
       if (keepalive is int) ipc.writeln('persistent_keepalive_interval=' + keepalive.toString());
     }
-    return <String, Object?>{
+    return Map<String, Object?>.unmodifiable(<String, Object?>{
       'format': 'king_amneziawg_profile_v1',
       'protocol': extensions.isEmpty ? 'wireguard' : 'amneziawg',
-      'interface': <String, Object?>{
-        'addresses': addresses, 'dns': dns, if (mtu != null) 'mtu': mtu,
-        if (table != null) 'table': table, if (fwmark != null) 'fwmark': fwmark,
-      },
+      'interface': Map<String, Object?>.unmodifiable(<String, Object?>{
+        'addresses': addresses,
+        'dns': dns,
+        if (mtu != null) 'mtu': mtu,
+        if (table != null) 'table': table,
+        if (fwmark != null) 'fwmark': fwmark,
+      }),
       'ipc': ipc.toString(),
-    };
+    });
   }
 
 

@@ -188,21 +188,13 @@ void main() {
         final mobileProfile = KingNationalScannerCapability.profileKey(server);
         expect(wifiProfile, isNot(mobileProfile));
         expect(wifiProfile.length, 64);
-        expect(
-          wifiProfile.split('').every(
-            (character) => '0123456789abcdef'.contains(character),
-          ),
-          isTrue,
-        );
         expect(mobileProfile.length, 64);
-        expect(
-          mobileProfile.split('').every(
-            (character) => '0123456789abcdef'.contains(character),
-          ),
-          isTrue,
-        );
-        expect(wifiProfile, isNot(contains('wifi|AS12880')));
-        expect(mobileProfile, isNot(contains('mob|AS12345')));
+        expect(wifiProfile, matches(RegExp(r'^[a-f0-9]+$')));
+        expect(mobileProfile, matches(RegExp(r'^[a-f0-9]+$')));
+        expect(wifiProfile, isNot(contains('wifi')));
+        expect(wifiProfile, isNot(contains('AS12880')));
+        expect(mobileProfile, isNot(contains('mob')));
+        expect(mobileProfile, isNot(contains('AS12345')));
         expect(wifiProfile, isNot(contains('example.com')));
       } finally {
         natOpKey = previous;

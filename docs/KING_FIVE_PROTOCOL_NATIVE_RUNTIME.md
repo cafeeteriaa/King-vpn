@@ -116,3 +116,14 @@ The parser/serializer now targets the current AmneziaWG Go UAPI feature surface 
 - Device-level fields are emitted before peer blocks, and profile names are mapped to the exact snake_case UAPI keys.
 
 The upstream UAPI source confirms the accepted keys and the Android bridge entry points. This remains a Dart-side compatibility layer; the final native bridge must be pinned to an exact AmneziaWG Go tag and run parser/round-trip tests against that version before being enabled.
+
+
+## Language and validated-profile ownership decision (2026-11-30)
+
+The WireGuard/AmneziaWG profile parser remains in Dart for this stage. It processes a bounded, user-supplied configuration once per import/connection attempt; it is not a throughput-critical packet path. Moving this small parser behind Rust FFI would add a native ABI, secret-material copies, packaging and fallback complexity without a demonstrated performance or memory-safety gain over Dart's managed runtime. Rust remains appropriate for the separately measured CPU-heavy scanner and archive-processing components.
+
+The parser now treats validation as an immutable snapshot boundary:
+- Private and preshared key material is not exposed as public profile fields.
+- Interface lists, peer maps, peer allowed-IP lists and extension maps are defensively copied and made unmodifiable.
+- The serialized native bridge envelope and nested interface metadata are also immutable, preventing callers from changing validated values between parsing and native handoff.
+- JSON serialization remains supported; native UAPI compatibility and the actual Go runtime remain separate verification gates.

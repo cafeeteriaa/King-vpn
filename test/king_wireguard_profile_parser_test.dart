@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import '../lib/king_wireguard_profile.dart';
 
@@ -136,6 +138,38 @@ AllowedIPs = 10.0.0.0/8
         KingWireGuardProfile.parse(oversizedLineCount, amnezia: false),
         isNull,
       );
+    });
+
+    test('validated profile metadata is immutable after parsing', () {
+      final parsed = KingWireGuardProfile.parse(
+        profile(dns: '1.1.1.1,8.8.8.8'),
+        amnezia: false,
+      )!;
+      expect(
+        () => parsed.addresses.add('192.0.2.2/32'),
+        throwsUnsupportedError,
+      );
+      expect(
+        () => parsed.dns.add('9.9.9.9'),
+        throwsUnsupportedError,
+      );
+      expect(
+        () => parsed.extensions['jc'] = '1',
+        throwsUnsupportedError,
+      );
+    });
+
+    test('native bridge bundle is deeply immutable and JSON serializable', () {
+      final parsed = KingWireGuardProfile.parse(profile(), amnezia: false)!;
+      final bundle = parsed.toNativeBundle();
+      final interface = bundle['interface'] as Map<String, Object?>;
+      expect(() => bundle['protocol'] = 'amneziawg', throwsUnsupportedError);
+      expect(() => interface['mtu'] = 9000, throwsUnsupportedError);
+      expect(
+        () => (interface['addresses'] as List<String>).add('192.0.2.2/32'),
+        throwsUnsupportedError,
+      );
+      expect(() => jsonEncode(bundle), returnsNormally);
     });
   });
 }

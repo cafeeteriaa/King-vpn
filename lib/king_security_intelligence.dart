@@ -23,6 +23,24 @@ class KingUntrustedConfigGuard {
   KingUntrustedConfigGuard._();
   static const int maxConfigBytes = 1024 * 1024;
   static const int maxLineLength = 16 * 1024;
+
+  /// Dart's UTF-8 encoder replaces malformed UTF-16 by default; reject
+  /// unpaired surrogates explicitly before encoding so invalid text cannot
+  /// silently become a different configuration document.
+  static bool _hasUnpairedSurrogate(String value) {
+    for (var index = 0; index < value.length; index++) {
+      final unit = value.codeUnitAt(index);
+      if (unit >= 0xD800 && unit <= 0xDBFF) {
+        if (index + 1 >= value.length) return true;
+        final next = value.codeUnitAt(index + 1);
+        if (next < 0xDC00 || next > 0xDFFF) return true;
+        index++;
+      } else if (unit >= 0xDC00 && unit <= 0xDFFF) {
+        return true;
+      }
+    }
+    return false;
+  }
   static const Set<String> supportedUriSchemes = <String>{
     'vless', 'vmess', 'trojan', 'ss', 'ssr', 'socks', 'http',
     'https', 'hysteria2', 'hy2', 'tuic', 'wireguard',
@@ -120,48 +138,20 @@ class KingUntrustedConfigGuard {
           'Configuration exceeds the 1 MiB import limit.'));
       return List.unmodifiable(findings);
     }
-    // Dart strings are UTF-16. utf8.encode may replace an unpaired surrogate
-    // instead of throwing, so reject malformed code-unit sequences explicitly.
-    for (var index = 0; index < raw.length; index++) {
-      final codeUnit = raw.codeUnitAt(index);
-      if (codeUnit >= 0xD800 && codeUnit <= 0xDBFF) {
-        if (index + 1 >= raw.length) {
-          findings.add(const KingPolicyFinding(
-            'config_text_encoding_invalid',
-            KingPolicySeverity.block,
-            'Configuration contains invalid Unicode text.',
-          ));
-          return List.unmodifiable(findings);
-        }
-        final lowSurrogate = raw.codeUnitAt(index + 1);
-        if (lowSurrogate < 0xDC00 || lowSurrogate > 0xDFFF) {
-          findings.add(const KingPolicyFinding(
-            'config_text_encoding_invalid',
-            KingPolicySeverity.block,
-            'Configuration contains invalid Unicode text.',
-          ));
-          return List.unmodifiable(findings);
-        }
-        index++;
-      } else if (codeUnit >= 0xDC00 && codeUnit <= 0xDFFF) {
-        findings.add(const KingPolicyFinding(
-          'config_text_encoding_invalid',
-          KingPolicySeverity.block,
-          'Configuration contains invalid Unicode text.',
-        ));
-        return List.unmodifiable(findings);
-      }
-    }
-
-    int byteLength;
-    try {
-      byteLength = utf8.encode(raw).length;
-    } catch (_) {
+    if (_hasUnpairedSurrogate(raw)) {
       findings.add(const KingPolicyFinding(
         'config_text_encoding_invalid',
         KingPolicySeverity.block,
         'Configuration contains invalid Unicode text.',
       ));
+      return List.unmodifiable(findings);
+    }
+    int byteLength;
+    try {
+      byteLength = utf8.encode(raw).length;
+    } catch (_) {
+      findings.add(const KingPolicyFinding('config_text_encoding_invalid', KingPolicySeverity.block,
+          'Configuration contains invalid Unicode text.'));
       return List.unmodifiable(findings);
     }
     if (byteLength > maxConfigBytes) {
