@@ -1340,6 +1340,16 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertIn('(bodyBytes[boundedLength] & 0xc0) == 0x80', diagnostic)
         self.assertIn('output.write(bodyBytes, 0, boundedLength);', diagnostic)
 
+    def test_dns_scanner_normalizes_and_deduplicates_probe_domains(self):
+        source = (ROOT / 'lib' / 'dns_scanner.dart').read_text(encoding='utf-8')
+        self.assertIn('String? _dnsxNormalizeHost(String value)', source)
+        self.assertIn('host.length > 253', source)
+        self.assertIn('wireLength > 255', source)
+        self.assertIn('final uniqueDomains = <String>{};', source)
+        self.assertIn('_dnsxNormalizeHost(rawDomain)', source)
+        self.assertIn('uniqueDomains.toList(growable: false)', source)
+        self.assertIn('DNS دلخواه (IPv4 و IPv6، با فاصله یا کاما)', source)
+
     def test_manual_network_diagnosis_requires_probe_majorities_and_preserves_unknown(self):
         source = (ROOT / 'lib' / 'net_diag.dart').read_text(encoding='utf-8')
         self.assertIn('bool majority(int a, int z)', source)
