@@ -3842,3 +3842,31 @@ class KingVpnSourceGuardTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+    def test_manual_range_scanner_is_independent_and_copy_only(self):
+        manual = (ROOT / 'lib' / 'npv_am_extras.dart').read_text(encoding='utf-8')
+        start = manual.index('Future<void> manualRangeScan(')
+        end = manual.index('Timer? _goldSaveT', start)
+        body = manual[start:end]
+        self.assertIn('natScanAddressRangesForPorts(', body)
+        self.assertNotIn('goldLoad()', body)
+        self.assertNotIn('goldIpList()', body)
+        self.assertNotIn('goldMergeIps(', body)
+        self.assertNotIn('natManualYield(', body)
+        self.assertIn("hit.ip}:${hit.port}", body)
+        self.assertIn('parseManualPortSelection', manual)
+        scanner = (ROOT / 'lib' / 'nat_ip_scan.dart').read_text(encoding='utf-8')
+        self.assertIn('required int port,', scanner)
+        self.assertIn('NatIpHit(ip, ms, port: port)', scanner)
+        self.assertIn('natScanAddressRangesForPorts(', scanner)
+
+    def test_personal_worker_action_checks_endpoint_before_copying_config(self):
+        main = (ROOT / 'lib' / 'main.dart').read_text(encoding='utf-8')
+        self.assertIn("tooltip: 'بررسی مسیر و ساخت کانفیگ'", main)
+        start = main.index('Future<void> _personalBuildScanAndCopy()')
+        end = main.index('Future<String> _checkPersonal(', start)
+        body = main[start:end]
+        self.assertIn('Socket.connect(', body)
+        self.assertIn('SecureSocket.secure(', body)
+        self.assertIn('final diagnosis = await _diagnosePersonal();', body)
+        self.assertIn('Clipboard.setData(ClipboardData(text: canonicalLink))', body)
