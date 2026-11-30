@@ -169,3 +169,18 @@ add another TUN service and does not claim that sing-box, Hysteria 2,
 Shadowsocks, WireGuard or AmneziaWG native runtimes are integrated. Those
 adapters remain non-selectable until their actual shared-TUN native bridges
 and ABI builds exist.
+
+
+## Inventory expansion and persistence update (2026-11-30)
+
+The scanner's saved hot-endpoint traversal no longer truncates at 4,096
+records. CDN prefix ingestion keeps every valid published prefix instead of
+per-provider fixed counts. The former 100,000-IP and 20,000-server in-memory
+gold-folder ceilings and the 20-server-per-retest ceiling have been removed.
+Gold IP/server/DNS/scanner inventories now migrate from the legacy
+`gold_v1` SharedPreferences snapshot into sharded `KingDiskInventory`
+records, with streaming reads and per-shard atomic upserts. A server is no
+longer discarded after one failed retest; removal requires three separately
+scheduled failed confirmations. Bounded pages, cancellation, per-request
+timeouts, and memory-safe streaming remain as stability controls, not total
+inventory ceilings.
