@@ -3840,8 +3840,6 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertIn('const Duration(seconds: 30)', source)
         self.assertIn('_dnsPickValidated = foundValidResolver;', source)
 
-if __name__ == '__main__':
-    unittest.main()
 
     def test_manual_range_scanner_is_independent_and_copy_only(self):
         manual = (ROOT / 'lib' / 'npv_am_extras.dart').read_text(encoding='utf-8')
@@ -3862,11 +3860,43 @@ if __name__ == '__main__':
 
     def test_personal_worker_action_checks_endpoint_before_copying_config(self):
         main = (ROOT / 'lib' / 'main.dart').read_text(encoding='utf-8')
-        self.assertIn("tooltip: 'بررسی مسیر و ساخت کانفیگ'", main)
+        self.assertIn("tooltip: 'بررسی واقعی سرور و ساخت/کپی کانفیگ'", main)
         start = main.index('Future<void> _personalBuildScanAndCopy()')
         end = main.index('Future<String> _checkPersonal(', start)
         body = main[start:end]
-        self.assertIn('Socket.connect(', body)
-        self.assertIn('SecureSocket.secure(', body)
+        self.assertNotIn('Socket.connect(', body)
+        self.assertNotIn('SecureSocket.secure(', body)
         self.assertIn('final diagnosis = await _diagnosePersonal();', body)
+        self.assertIn('final canonicalLink = parsed.useLink.trim();', body)
+        self.assertIn('if (!diagnosis.startsWith(\'✅\'))', body)
+        self.assertIn('Worker deployment is not', body)
         self.assertIn('Clipboard.setData(ClipboardData(text: canonicalLink))', body)
+
+
+class KingVpnManualScannerRegressionTests(unittest.TestCase):
+    def test_manual_scanner_rejects_reserved_port_zero_and_keeps_user_scope(self):
+        scanner = (ROOT / 'lib' / 'nat_ip_scan.dart').read_text(encoding='utf-8')
+        extras = (ROOT / 'lib' / 'npv_am_extras.dart').read_text(encoding='utf-8')
+        self.assertIn('port < 1 || port > 65535', scanner)
+        self.assertIn('port >= 1 && port <= 65535', scanner)
+        self.assertIn('first < 1 || last > 65535', extras)
+        start = extras.index('Future<void> manualRangeScan(')
+        end = extras.index('Timer? _goldSaveT', start)
+        body = extras[start:end]
+        self.assertIn('cancelled: () => cancelled || !open', body)
+        self.assertIn("'\\n'", body)
+        self.assertNotIn('goldMergeIps(', body)
+
+    def test_personal_button_uses_one_real_https_diagnosis_and_preserves_protocol(self):
+        main = (ROOT / 'lib' / 'main.dart').read_text(encoding='utf-8')
+        start = main.index('Future<void> _personalBuildScanAndCopy()')
+        end = main.index('Future<String> _checkPersonal(', start)
+        body = main[start:end]
+        self.assertIn('final diagnosis = await _diagnosePersonal();', body)
+        self.assertIn('final canonicalLink = parsed.useLink.trim();', body)
+        self.assertIn('Clipboard.setData(ClipboardData(text: canonicalLink))', body)
+        self.assertNotIn('Socket.connect(', body)
+        self.assertNotIn('SecureSocket.secure(', body)
+
+if __name__ == '__main__':
+    unittest.main()
