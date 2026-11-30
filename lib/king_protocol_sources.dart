@@ -428,28 +428,85 @@ class KingServerPayloadParser {
 typedef KingSourceFetchText = Future<String> Function(String url);
 
 class KingServerSourceSync {
-  KingServerSourceSync({required this.fetchText, KingServerPayloadParser parser = const KingServerPayloadParser()})
-      : parser = parser;
+  KingServerSourceSync({
+    required this.fetchText,
+    KingServerPayloadParser parser = const KingServerPayloadParser(),
+    this.maxConcurrentFetches = 4,
+    this.sourceTimeout = const Duration(seconds: 35),
+  }) : parser = parser {
+    if (maxConcurrentFetches < 1) {
+      throw ArgumentError.value(maxConcurrentFetches, 'maxConcurrentFetches');
+    }
+    if (sourceTimeout <= Duration.zero) {
+      throw ArgumentError.value(sourceTimeout, 'sourceTimeout');
+    }
+  }
+
   final KingSourceFetchText fetchText;
   final KingServerPayloadParser parser;
 
+  /// Bounds concurrent publisher requests so a large catalog does not create
+  /// an unbounded socket/task burst on mobile networks.
+  final int maxConcurrentFetches;
+
+  /// A stalled publisher must not hold the complete adapter refresh forever.
+  final Duration sourceTimeout;
+
   Future<KingServerSourceRefreshResult> refresh(String adapterId) async {
+    final sources = KingProtocolServerSourceCatalog.forAdapter(adapterId);
+    final parsedBySource = List<List<KingServerProfile>>.generate(
+      sources.length,
+      (_) => const <KingServerProfile>[],
+    );
+    final failuresBySource = List<KingServerSourceFailure?>.filled(
+      sources.length,
+      null,
+    );
+    var nextIndex = 0;
+
+    Future<void> worker() async {
+      while (true) {
+        // Dart executes this index reservation synchronously on the current
+        // isolate, so workers cannot claim the same source.
+        final index = nextIndex++;
+        if (index >= sources.length) return;
+        final source = sources[index];
+        try {
+          final body = await fetchText(source.url).timeout(sourceTimeout);
+          parsedBySource[index] = parser.parse(
+            adapterId: adapterId,
+            payload: body,
+            sourceId: source.id,
+          );
+        } catch (error) {
+          failuresBySource[index] = KingServerSourceFailure(
+            sourceId: source.id,
+            message: error.toString(),
+          );
+        }
+      }
+    }
+
+    final workerCount = sources.length < maxConcurrentFetches
+        ? sources.length
+        : maxConcurrentFetches;
+    await Future.wait(List<Future<void>>.generate(workerCount, (_) => worker()));
+
+    // Merge in catalog order, not response-completion order. This keeps
+    // refresh output reproducible while still allowing bounded parallel I/O.
     final profiles = <KingServerProfile>[];
     final failures = <KingServerSourceFailure>[];
     final seen = <String>{};
-    for (final source in KingProtocolServerSourceCatalog.forAdapter(adapterId)) {
-      try {
-        final body = await fetchText(source.url);
-        for (final profile in parser.parse(adapterId: adapterId, payload: body, sourceId: source.id)) {
-          if (seen.add(profile.raw)) profiles.add(profile);
-        }
-      } catch (error) {
-        failures.add(KingServerSourceFailure(sourceId: source.id, message: error.toString()));
+    for (var index = 0; index < sources.length; index++) {
+      for (final profile in parsedBySource[index]) {
+        if (seen.add(profile.raw)) profiles.add(profile);
       }
+      final failure = failuresBySource[index];
+      if (failure != null) failures.add(failure);
     }
     return KingServerSourceRefreshResult(
-      profiles: List.unmodifiable(profiles),
-      failures: List.unmodifiable(failures),
+      profiles: List<KingServerProfile>.unmodifiable(profiles),
+      failures: List<KingServerSourceFailure>.unmodifiable(failures),
     );
   }
 }
