@@ -3092,17 +3092,23 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertIn('return await write;', helper)
         self.assertIn('return false;', helper[helper.index('catch (e, stk)'):])
 
-    def test_gold_write_serializes_shared_state_once_and_reuses_preferences(self):
+
+    def test_gold_inventory_uses_sharded_disk_storage_and_migrates_legacy_preferences(self):
         extras = (ROOT / 'lib' / 'npv_am_extras.dart').read_text(encoding='utf-8')
-        start = extras.index('String _goldEncode()')
+        start = extras.index('Future<void> _goldLoadOnce() async {')
         end = extras.index('List<CleanIp>? _goldTop;', start)
         persistence = extras[start:end]
-        self.assertIn('Future<bool> _goldWrite(SharedPreferences p)', persistence)
-        self.assertIn("p.setString('gold_v1', _goldEncode())", persistence)
-        save = persistence[persistence.index('Future<void> goldSave()'):]
-        self.assertIn('final p = await SharedPreferences.getInstance();', save)
-        self.assertIn('await _goldWrite(p);', save)
-        self.assertNotIn("await p.setString(", save)
+        self.assertIn("KingDiskInventory.open(name: 'gold_$name')", persistence)
+        self.assertIn("upsertBatch(ipRecords)", persistence)
+        self.assertIn("upsertBatch(serverRecords)", persistence)
+        self.assertIn("upsertBatch(dnsRecords)", persistence)
+        self.assertIn("upsertBatch(scanRecords)", persistence)
+        self.assertIn("legacyPrefs.remove('gold_v1')", persistence)
+        self.assertNotIn("setString('gold_v1'", persistence)
+        self.assertNotIn('_goldEncode()', extras)
+        self.assertNotIn('kGoldIpCap', extras)
+        self.assertNotIn('kGoldSrvCap', extras)
+        self.assertIn('if (v.failures >= 3)', extras)
 
 
     def test_national_yield_wait_is_cancellable_for_manual_scans(self):
