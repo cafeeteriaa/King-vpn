@@ -658,6 +658,30 @@ Future<CfDeployResult> cloudflareAutoDeploy(
   return CfDeployResult(link, workerName);
 }
 
+// Shared secure credential access for the main personal-server action.
+// The API token is never copied into preferences, logs, links, or UI status.
+const FlutterSecureStorage _cfDeploymentStorage = FlutterSecureStorage(
+  aOptions: AndroidOptions(encryptedSharedPreferences: true),
+);
+
+/// Deploys a fresh Worker with the user's previously saved token, then commits
+/// its exact generated link to secure storage and the personal-server folder.
+/// Returns null only when no token has been configured yet.
+Future<CfDeployResult?> cloudflareAutoDeployFromSavedToken() async {
+  final token = (await _cfDeploymentStorage.read(key: 'cf_api_token') ?? '').trim();
+  if (token.isEmpty) return null;
+  if (token.length < 20) {
+    throw StateError('توکن ذخیره‌شده معتبر به نظر نمی‌رسد؛ دوباره آن را ثبت کن.');
+  }
+  final deployed = await cloudflareAutoDeploy(token);
+  await _cfDeploymentStorage.write(key: 'personal_link', value: deployed.link)
+      .timeout(const Duration(seconds: 8));
+  await _cfDeploymentStorage.delete(key: 'personal_exp')
+      .timeout(const Duration(seconds: 8));
+  await addToPersonalFolder([deployed.link]);
+  return deployed;
+}
+
 class CfBatchDeployResult {
   final List<CfDeployResult> created;
   final String? error;
