@@ -2975,6 +2975,7 @@ const int _hotIndexStride = 1024;
 List<Server> Function()? natExtraSource;
 const Duration natHotTtl = Duration(hours: 24);
 bool _hotBusy = false;
+DateTime? _hotFailAt;
 int _hotCursor = 0;
 Map<String, double> natSrcRates = {};
 
@@ -3262,12 +3263,14 @@ Future<void> _natHotEnsureImpl({bool force = false}) async {
         try {
           await File(newPath).delete();
         } catch (_) {}
+        _hotFailAt = null;
         _hot = _HotIdx(oldPath, mergedOffsets, mergedTotal, mergedPosition);
         _hotCursor = 0;
         if (mergedTotal < natHotMin) {
           dbg('پوشه‌ی منابع تازه: $mergedTotal کانفیگ (کمتر از $natHotMin)');
         }
       } else {
+        _hotFailAt = DateTime.now();
         // An empty/failed refresh never clears the last known-good source file.
         try {
           await File(newPath).delete();
@@ -3288,6 +3291,7 @@ Future<void> _natHotEnsureImpl({bool force = false}) async {
       }
     }
   } catch (e) {
+    _hotFailAt = DateTime.now();
     logError(e);
   } finally {
     _hotBusy = false;
