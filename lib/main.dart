@@ -61,6 +61,7 @@ part 'king_scan_memory.dart'; // KSM: durable append-only scanner checkpoints an
 part 'net_diag.dart';
 part 'extras_plus.dart';
 part 'nip_scan.dart';
+part 'network_source_catalog.dart'; // Expandable Iranian and global passive network-source catalog
 part 'donate.dart';
 part 'ads_remote.dart';
 part 'king_heal.dart';
