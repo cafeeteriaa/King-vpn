@@ -14181,16 +14181,20 @@ ListTile( // KINGEXTRAS row
         tls = await SecureSocket.secure(socket, host: host)
             .timeout(const Duration(seconds: 7));
       }
+      final diagnosis = await _diagnosePersonal();
+      if (!diagnosis.startsWith('✅')) {
+        throw StateError(diagnosis);
+      }
       final canonicalLink = server.link.trim();
       if (Server.parse(canonicalLink) == null) {
         throw const FormatException('Generated personal link is invalid');
       }
       await Clipboard.setData(ClipboardData(text: canonicalLink));
-      personalMsg = 'مسیر بررسی شد؛ کانفیگ کپی شد';
+      personalMsg = 'TCP/TLS و پاسخ ورکر تأیید شد؛ کانفیگ کپی شد';
       if (mounted) {
         setState(() {});
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('مقصد بررسی شد و لینک کانفیگ کپی شد')),
+          const SnackBar(content: Text('TCP/TLS و پاسخ ورکر بررسی شد؛ لینک کانفیگ کپی شد')),
         );
       }
       _set('کانفیگ سرور شخصی آماده و کپی شد');
