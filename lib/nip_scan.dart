@@ -13,7 +13,7 @@ Future<List<String>> nipIranCidrs() async {
   final cached = prefs.getStringList(cacheKey) ?? const <String>[];
   // Independently researched Iranian networks supplement (never replace) the
   // live RIR country inventory. These are ASN discovery seeds, not VPN servers.
-  const verifiedIranianSeedAsns = <String>{
+  const researchedIranianSeedAsns = <String>{
     '43754',  // Asiatech
     '62229',  // Fars News Agency
     '48159',  // TIC backbone
@@ -37,7 +37,7 @@ Future<List<String>> nipIranCidrs() async {
   };
   final knownAsns = <String>{
     ...(prefs.getStringList('king_ir_asns_v1') ?? const <String>[]),
-    ...verifiedIranianSeedAsns,
+    ...researchedIranianSeedAsns,
   };
   await prefs.setStringList('king_ir_asns_v1', knownAsns.toList(growable: false));
   final fetchedAt = prefs.getInt(fetchedAtKey) ?? 0;
