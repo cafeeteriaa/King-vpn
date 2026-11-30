@@ -657,7 +657,7 @@ Endpoint = vpn.example.org:51820
 
   test('Android Xray runtime factory binds the real Android driver', () {
     final adapter = KingProtocolRuntimeFactory.androidXray(
-      configuration: 'vless://uuid@example.org:443',
+      configuration: 'vless://00000000-0000-0000-0000-000000000000@example.org:443',
     );
     expect(adapter.id, 'xray');
     expect(adapter.configurationValid, isTrue);
