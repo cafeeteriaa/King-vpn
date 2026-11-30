@@ -21,7 +21,7 @@ Future<List<String>> nipIranCidrs() async {
   try {
     final request = await client
         .getUrl(Uri.parse(
-            'https://stat.ripe.net/data/country-resource-list/data.json?resource=IR'))
+            'https://stat.ripe.net/data/country-resource-list/data.json?resource=IR&sourceapp=king-vpn'))
         .timeout(const Duration(seconds: 15));
     final response = await request.close().timeout(const Duration(seconds: 20));
     if (response.statusCode != HttpStatus.ok) {
@@ -76,7 +76,9 @@ Future<List<String>> nipIranAllAnnouncedPrefixes() async {
   final cursor = (prefs.getInt(cursorKey) ?? 0).clamp(0, asns.length).toInt();
   final now = DateTime.now().millisecondsSinceEpoch;
   final allPrefixes = <String>{};
-  final failedAsns = <String>[];
+  final failedAsns = <String>{
+    ...(prefs.getStringList(retryKey) ?? const <String>[]),
+  };
 
   for (var index = 0; index < asns.length; index++) {
     final asn = asns[index].replaceFirst(RegExp(r'^AS', caseSensitive: false), '');
@@ -86,14 +88,15 @@ Future<List<String>> nipIranAllAnnouncedPrefixes() async {
     allPrefixes.addAll(cached);
 
     final fresh = fetchedAt > 0 && now - fetchedAt < ttl.inMilliseconds;
-    if (fresh || NatNetworkDiagnosis.preferDomestic || index < cursor) {
+    if (fresh || NatNetworkDiagnosis.preferDomestic ||
+        (index < cursor && !failedAsns.contains(asn))) {
       continue;
     }
 
     try {
       final response = await http
           .get(Uri.parse(
-              'https://stat.ripe.net/data/announced-prefixes/data.json?resource=AS$asn'))
+              'https://stat.ripe.net/data/announced-prefixes/data.json?resource=AS$asn&sourceapp=king-vpn'))
           .timeout(const Duration(seconds: 20));
       if (response.statusCode != HttpStatus.ok) {
         failedAsns.add(asn);
@@ -110,6 +113,7 @@ Future<List<String>> nipIranAllAnnouncedPrefixes() async {
         if (prefixes.isNotEmpty) {
           await prefs.setStringList(cacheKey, prefixes);
           await prefs.setInt('${cacheKey}_fetched_at', now);
+          failedAsns.remove(asn);
           allPrefixes.addAll(prefixes);
         } else if (cached.isEmpty) {
           failedAsns.add(asn);
@@ -120,11 +124,12 @@ Future<List<String>> nipIranAllAnnouncedPrefixes() async {
     }
 
     // Commit progress only after this ASN's response/cache has been handled.
+    await prefs.setStringList(retryKey, failedAsns.toList(growable: false));
     await prefs.setInt(cursorKey, index + 1);
   }
 
   await prefs.setInt(cursorKey, 0);
-  await prefs.setStringList(retryKey, failedAsns);
+  await prefs.setStringList(retryKey, failedAsns.toList(growable: false));
   return allPrefixes.toList(growable: false);
 }
 
@@ -222,14 +227,14 @@ Future<List<String>> nipAsnPrefixes(String ip) async {
   // A transient source failure never removes this ASN/IP from future passes.
   try {
     final r = await http
-        .get(Uri.parse('https://stat.ripe.net/data/network-info/data.json?resource=$ip'))
+        .get(Uri.parse('https://stat.ripe.net/data/network-info/data.json?resource=$ip&sourceapp=king-vpn'))
         .timeout(const Duration(seconds: 12));
     if (r.statusCode != 200) return cached;
     final asns = ((jsonDecode(r.body)['data']?['asns']) as List?) ?? const [];
     final out = <String>[];
     for (final a in asns) {
       final rr = await http
-          .get(Uri.parse('https://stat.ripe.net/data/announced-prefixes/data.json?resource=AS$a'))
+          .get(Uri.parse('https://stat.ripe.net/data/announced-prefixes/data.json?resource=AS$a&sourceapp=king-vpn'))
           .timeout(const Duration(seconds: 12));
       if (rr.statusCode != 200) continue;
       final prefixes = ((jsonDecode(rr.body)['data']?['prefixes']) as List?) ?? const [];
