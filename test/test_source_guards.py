@@ -3849,13 +3849,14 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         body = main[start:end]
         self.assertNotIn('Socket.connect(', body)
         self.assertNotIn('SecureSocket.secure(', body)
-        self.assertIn('final diagnosis = await _diagnosePersonal();', body)
+        self.assertIn('var diagnosis = await _diagnosePersonal();', body)
         self.assertIn('final canonicalLink = parsed.useLink.trim();', body)
         self.assertIn('if (!diagnosis.startsWith(\'✅\'))', body)
         self.assertIn('cloudflareAutoDeployFromSavedToken()', body)
         self.assertIn('CloudflareAutoDeployPage()', body)
         self.assertIn('await _probePersonalWebSocket(server)', body)
-        self.assertIn('HttpStatus.switchingProtocols', body)
+        self.assertIn('HttpStatus.switchingProtocols', main)
+        self.assertIn('receivedHttpResponse ? false : null', main)
         self.assertIn('Clipboard.setData(ClipboardData(text: canonicalLink))', body)
 
 
