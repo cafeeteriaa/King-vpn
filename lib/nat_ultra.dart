@@ -2822,7 +2822,7 @@ Future<List<String>> _natRangeScanStepBody({
   try {
     final hotCount = (await _hotLoad())?.lineCount ?? 0;
     final hotSeeds = hotCount > 0
-        ? await natHotNext(hotCount, fetch: false)
+        ? await natHotNext(min(hotCount, 4096), fetch: false)
         : <Server>[];
     if (shouldAbort()) return const <String>[];
     seeds = [...known, ...hotSeeds];
@@ -3304,7 +3304,16 @@ Future<_HotIdx?> _hotLoad() async {
   try {
     if (!await f.exists() || await f.length() == 0) return null;
     _hot = await _hotBuildOffsets(f.path);
-    _hotCursor = 0;
+    final prefs = await SharedPreferences.getInstance();
+    final savedLength = prefs.getInt('nat_hot_cursor_file_length_v1');
+    if (savedLength != _hot!.fileLength) {
+      _hotCursor = 0;
+      await prefs.setInt('nat_hot_cursor_file_length_v1', _hot!.fileLength);
+      await prefs.setInt('nat_hot_cursor_v1', 0);
+    } else {
+      _hotCursor = (prefs.getInt('nat_hot_cursor_v1') ?? 0)
+          .clamp(0, max(0, _hot!.lineCount - 1)).toInt();
+    }
     return _hot;
   } catch (e, stk) {
     logError(e, stk);
@@ -3366,6 +3375,9 @@ Future<List<Server>> natHotNext(int n,
     final wrappedCount = linesToRead - firstCount;
     if (wrappedCount > 0) await readRange(0, wrappedCount);
     _hotCursor = (_hotCursor + linesToRead) % h.lineCount;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setInt('nat_hot_cursor_v1', _hotCursor);
+    await prefs.setInt('nat_hot_cursor_file_length_v1', h.fileLength);
     return out;
   } catch (e, stk) {
     logError(e, stk);
