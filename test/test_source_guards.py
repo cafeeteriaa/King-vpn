@@ -2674,5 +2674,17 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertLess(guard, save)
 
 
+    def test_nat_mux_noise_and_legacy_variants_are_not_permanently_gated(self):
+        nat = (ROOT / 'lib' / 'nat_ultra.dart').read_text(encoding='utf-8')
+        start = nat.index('bool _natAppliesF(')
+        end = nat.index('bool _natChangesAddr(', start)
+        applicability = nat[start:end]
+        self.assertNotIn('if (x.mux) return false;', applicability)
+        self.assertNotIn('if (x.noise) return false;', applicability)
+        self.assertNotIn('_natRetiredNames', nat)
+        self.assertIn('cfg = _natMux(cfg, x.muxN);', nat)
+        self.assertIn('noise: x.noise, noiseK: x.noiseK', nat)
+
+
 if __name__ == '__main__':
     unittest.main()
