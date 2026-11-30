@@ -168,7 +168,8 @@ class KingServerTrustLedger {
   KingServerTrustLedger({
     this.quarantineThreshold = 3,
     this.quarantineDuration = const Duration(minutes: 30),
-  }) : assert(quarantineThreshold > 0);
+  }) : assert(quarantineThreshold > 0 && quarantineThreshold <= 100000),
+       assert(quarantineDuration > Duration.zero);
 
   final int quarantineThreshold;
   final Duration quarantineDuration;
@@ -389,19 +390,19 @@ class KingServerTrustRepository {
   }
 
   Future<bool> recordSuccess(String key) async {
-    if (key.isEmpty || key.length > 512) return false;
+    if (!KingServerTrustLedger._validKey(key)) return false;
     ledger.recordSuccess(key);
     return _persist();
   }
 
   Future<bool> revoke(String key) async {
-    if (key.isEmpty || key.length > 512) return false;
+    if (!KingServerTrustLedger._validKey(key)) return false;
     ledger.revoke(key);
     return _persist();
   }
 
   Future<bool> restoreTrust(String key) async {
-    if (key.isEmpty || key.length > 512) return false;
+    if (!KingServerTrustLedger._validKey(key)) return false;
     ledger.restoreTrust(key);
     return _persist();
   }
