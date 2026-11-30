@@ -163,6 +163,10 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertNotIn("if (kVpnLastStateTop == 'CONNECTED') return true;", tun)
         self.assertIn('return null;', tun)
         self.assertIn('Future<bool?> tunUp({int attempts = 5})', main)
+        self.assertIn("bgChannel.invokeMethod<bool>('vpnTransportActive')", tun)
+        native = (ROOT / 'android_src' / 'MainActivity.kt').read_text(encoding='utf-8')
+        self.assertIn('"vpnTransportActive" ->', native)
+        self.assertIn('NetworkCapabilities.TRANSPORT_VPN', native)
 
         start = main.index('Future<bool> _tunnelTrafficOk() async {')
         end = main.index('Future<void> _verifyPendingConnect(', start)
