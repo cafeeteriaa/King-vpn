@@ -3730,6 +3730,23 @@ class KingVpnSourceGuardTests(unittest.TestCase):
 
 
 
+    def test_clean_ip_scanner_traverses_full_ranges_with_durable_cursor(self):
+        extras = (ROOT / 'lib' / 'npv_am_extras.dart').read_text(encoding='utf-8')
+        start = extras.index('Future<void> _doRefreshClean() async {')
+        end = extras.index('Future<void> refreshCleanIps()', start)
+        scan = extras[start:end]
+        self.assertIn('natScanAddressRanges(', scan)
+        self.assertIn('collectHits: false', scan)
+        self.assertIn('onCursor:', scan)
+        self.assertIn('clean_scan_range_index_v1', scan)
+        self.assertIn('clean_scan_range_offset_v1', scan)
+        self.assertNotIn('.timeout(const Duration(seconds: 40)', scan)
+        self.assertNotIn('res.take(20)', scan)
+        self.assertNotIn('res.length >= 20', scan)
+        self.assertNotIn('_cleanCandidates', extras)
+        self.assertNotIn('_cidrSample(', extras)
+        self.assertNotIn('kGoldDailyProbes', extras)
+
     def test_ip_auto_has_no_fixed_retry_cooldown_or_result_ceiling(self):
         source = (ROOT / 'lib' / 'ip_auto_scan.dart').read_text(encoding='utf-8')
         start = source.index('Future<void> ipAutoBackground() async {')
