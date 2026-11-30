@@ -1968,7 +1968,7 @@ List<int> parseManualPortSelection(String input) {
     if (range != null) {
       final first = int.tryParse(range.group(1)!);
       final last = int.tryParse(range.group(2)!);
-      if (first == null || last == null || first > last || first < 0 || last > 65535) {
+      if (first == null || last == null || first > last || first < 1 || last > 65535) {
         continue;
       }
       for (var port = first; port <= last; port++) {
@@ -1977,7 +1977,7 @@ List<int> parseManualPortSelection(String input) {
       continue;
     }
     final port = int.tryParse(token);
-    if (port != null && port >= 0 && port <= 65535) ports.add(port);
+    if (port != null && port >= 1 && port <= 65535) ports.add(port);
   }
   return ports.toList()..sort();
 }
@@ -1994,7 +1994,7 @@ Future<void> manualRangeScan(
       .where((range) => range.isNotEmpty &&
           NatAddressRangeCursor.parse(range) != null)
       .toList(growable: false);
-  final selectedPorts = ports.where((port) => port >= 0 && port <= 65535).toList();
+  final selectedPorts = ports.where((port) => port >= 1 && port <= 65535).toList();
   final addressesPerPort = validRanges.fold<int>(
     0,
     (sum, range) => sum + NatAddressRangeCursor.parse(range)!.addressCount,
@@ -2121,7 +2121,7 @@ Future<void> manualRangeScan(
     if (range != null) {
       final first = int.tryParse(range.group(1)!);
       final last = int.tryParse(range.group(2)!);
-      if (first == null || last == null || first > last || first < 0 || last > 65535) {
+      if (first == null || last == null || first > last || first < 1 || last > 65535) {
         continue;
       }
       for (var port = first; port <= last; port++) {
@@ -2130,7 +2130,7 @@ Future<void> manualRangeScan(
       continue;
     }
     final port = int.tryParse(token);
-    if (port != null && port >= 0 && port <= 65535) ports.add(port);
+    if (port != null && port >= 1 && port <= 65535) ports.add(port);
   }
   return ports.toList()..sort();
 }
@@ -2147,7 +2147,7 @@ Future<void> manualRangeScan(
       .where((range) => range.isNotEmpty &&
           NatAddressRangeCursor.parse(range) != null)
       .toList(growable: false);
-  final selectedPorts = ports.where((port) => port >= 0 && port <= 65535).toList();
+  final selectedPorts = ports.where((port) => port >= 1 && port <= 65535).toList();
   final addressesPerPort = validRanges.fold<int>(
     0,
     (sum, range) => sum + NatAddressRangeCursor.parse(range)!.addressCount,
