@@ -19,6 +19,7 @@ int muxConc = 32; // default Mux concurrency = 32 (۱۲۸ باعث HOL blocking 
 String dnsProv = 'auto';
 String dnsProvActive = 'google';
 DateTime? _dnsPickAt;
+bool _dnsPickValidated = false;
 String? _dnsPickNetworkKey;
 
 Future<String> _dnsNetworkKey() async {
@@ -165,11 +166,15 @@ Future<String> pickBestDns({bool force = false}) async {
   final networkKey = await _dnsNetworkKey();
   if (_dnsPickNetworkKey != networkKey) {
     _dnsPickAt = null;
+    _dnsPickValidated = false;
     _dnsPickNetworkKey = networkKey;
   }
+  final cacheTtl = _dnsPickValidated
+      ? const Duration(minutes: 10)
+      : const Duration(seconds: 30);
   if (!force &&
       _dnsPickAt != null &&
-      DateTime.now().difference(_dnsPickAt!) < const Duration(minutes: 10)) {
+      DateTime.now().difference(_dnsPickAt!) < cacheTtl) {
     return dnsProvActive;
   }
 
@@ -226,6 +231,7 @@ Future<String> pickBestDns({bool force = false}) async {
   ]);
 
   dnsProvActive = best;
+  _dnsPickValidated = foundValidResolver;
   if (!foundValidResolver) {
     dbg('DNS auto: no resolver returned a validated answer; using mode-specific fallback=$dnsProvActive');
   }
