@@ -224,7 +224,16 @@ class KingCapabilityRegistry {
   static List<String> validate(){
     final errors=<String>[],seen=<String>{};
     const readinessValues=<String>{'foundation','adapter_required','research_only'};
-    final idPattern=RegExp(r'^[a-z][a-z0-9_]*
+    final idPattern=RegExp(r'^[a-z][a-z0-9_]*$');
+    for(final s in specs){
+      if(!seen.add(s.id))errors.add('duplicate:'+s.id);
+      if(!idPattern.hasMatch(s.id))errors.add('invalid_id:'+s.id);
+      if(!idPattern.hasMatch(s.family))errors.add('invalid_family:'+s.id);
+      if(!readinessValues.contains(s.readiness))errors.add('invalid_readiness:'+s.id);
+      if(s.description.trim().isEmpty)errors.add('missing_description:'+s.id);
+    }
+    return List<String>.unmodifiable(errors);
+  }
   static Map<String,Object?> snapshot(){
     final counts=<String,int>{'foundation':0,'adapter_required':0,'research_only':0};
     for(final s in specs){counts[s.readiness]=(counts[s.readiness]??0)+1;}
