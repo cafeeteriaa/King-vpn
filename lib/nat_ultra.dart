@@ -593,6 +593,7 @@ bool _natIsSecure(Server s) {
 }
 
 class _NatFacts {
+  final String profileKey;
   final bool sec,
       ss,
       hasOther,
@@ -608,7 +609,8 @@ class _NatFacts {
       hasClean;
   final int port;
   _NatFacts(Server s)
-      : sec = _natIsSecure(s),
+      : profileKey = KingNationalScannerCapability.profileKey(s),
+        sec = _natIsSecure(s),
         ss = s.link.toLowerCase().startsWith('ss://'),
         hasOther = s.ipLink != null && s.ipLink != s.link,
         reality = s.reality,
@@ -636,41 +638,54 @@ bool natRetired(int v) =>
 // هر variant بعد از ۲۰ شکست پشت‌سرهم، یک ساعت غیرفعال می‌شود
 const int _varcbLimit = 20;
 const Duration _varcbCooldown = Duration(hours: 1);
-final Map<int, int> _variantFailStreak = {};
-final Map<int, DateTime> _variantCooldown = {};
+// Circuit-breaker evidence is scoped to the current ISP/network mode AND
+// normalized server profile. A failing profile on one carrier must not disable
+// the same useful strategy for another profile or another network.
+final Map<String, int> _variantFailStreak = {};
+final Map<String, DateTime> _variantCooldown = {};
+
+String _natVariantCircuitKey(int variant, String? profile) =>
+    '$natOpKey|${nationalMode ? 'national' : 'global'}|${profile?.trim() ?? ''}|$variant';
 
 void natVariantResult(int v, bool ok, {String? profile, int? latencyMs, int? runToken}) {
   if (v < 0) return;
   // KNS: this hook is called only after the real tunnel data-plane probe.
   KingNationalScannerCapability.recordVariantOutcome(v, ok, profile: profile, latencyMs: latencyMs, runToken: runToken);
   if (v == 0) return;
-  final cd = _variantCooldown[v];
+  final key = _natVariantCircuitKey(v, profile);
+  final cd = _variantCooldown[key];
   if (cd != null && DateTime.now().isBefore(cd)) return;
+  if (cd != null) _variantCooldown.remove(key);
   if (ok) {
-    _variantFailStreak.remove(v);
-    _variantCooldown.remove(v);
+    _variantFailStreak.remove(key);
+    _variantCooldown.remove(key);
     return;
   }
-  final n = (_variantFailStreak[v] ?? 0) + 1;
+  final n = (_variantFailStreak[key] ?? 0) + 1;
   if (n >= _varcbLimit) {
-    _variantFailStreak.remove(v);
-    _variantCooldown[v] = DateTime.now().add(_varcbCooldown);
-    dbg('VARCB: حالت #$v بعد از $n شکست پیاپی، یک ساعت غیرفعال شد');
+    _variantFailStreak.remove(key);
+    _variantCooldown[key] = DateTime.now().add(_varcbCooldown);
+    dbg('VARCB: حالت #$v برای پروفایل فعلی پس از $n شکست پیاپی، یک ساعت موقتاً متوقف شد');
   } else {
-    _variantFailStreak[v] = n;
+    _variantFailStreak[key] = n;
   }
 }
 
-bool natVariantCooling(int v) {
-  final cd = _variantCooldown[v];
-  return cd != null && DateTime.now().isBefore(cd);
+bool natVariantCooling(int v, {String? profile}) {
+  final key = _natVariantCircuitKey(v, profile);
+  final cd = _variantCooldown[key];
+  if (cd == null) return false;
+  if (DateTime.now().isBefore(cd)) return true;
+  _variantCooldown.remove(key);
+  _variantFailStreak.remove(key);
+  return false;
 }
 
 bool _natAppliesF(_NatFacts f, int v) {
   if (v < 0 || v >= _natSpecs.length) return false;
   if (v == 0) return true;
   if (natDisabled.contains(v)) return false;
-  if (natVariantCooling(v)) return false; // VARCB
+  if (natVariantCooling(v, profile: f.profileKey)) return false; // profile/network-scoped VARCB
   if (natRetired(v)) return false;
   final x = _natSpecs[v];
   if (x.sniSwap != null) {
