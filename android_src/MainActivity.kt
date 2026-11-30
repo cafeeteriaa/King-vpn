@@ -129,6 +129,21 @@ class MainActivity : FlutterActivity() {
                         "alive" -> result.success(
                             engineAttached && !isFinishing && !isDestroyed
                         )
+                        "vpnTransportActive" -> {
+                            val connectivityManager =
+                                getSystemService(CONNECTIVITY_SERVICE) as ConnectivityManager
+                            val activeNetwork = connectivityManager.activeNetwork
+                            val capabilities = if (activeNetwork != null) {
+                                connectivityManager.getNetworkCapabilities(activeNetwork)
+                            } else {
+                                null
+                            }
+                            result.success(
+                                capabilities?.hasTransport(
+                                    android.net.NetworkCapabilities.TRANSPORT_VPN
+                                ) == true
+                            )
+                        }
                         "resourceSnapshot" -> {
                             val manager = getSystemService(ACTIVITY_SERVICE) as ActivityManager
                             val memory = ActivityManager.MemoryInfo()
