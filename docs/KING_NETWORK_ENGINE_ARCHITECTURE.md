@@ -180,7 +180,7 @@ gold-folder ceilings and the 20-server-per-retest ceiling have been removed.
 Gold IP/server/DNS/scanner inventories now migrate from the legacy
 `gold_v1` SharedPreferences snapshot into sharded `KingDiskInventory`
 records, with streaming reads and per-shard atomic upserts. A server is no
-longer discarded after one failed retest; removal requires three separately
-scheduled failed confirmations. Bounded pages, cancellation, per-request
+longer discarded after one failed retest; a server is marked inactive only after three separately
+scheduled failed confirmations, but its record is retained so it can recover on a later successful retest. Bounded pages, cancellation, per-request
 timeouts, and memory-safe streaming remain as stability controls, not total
 inventory ceilings.
