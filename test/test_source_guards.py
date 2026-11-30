@@ -3850,7 +3850,7 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertNotIn('Socket.connect(', body)
         self.assertNotIn('SecureSocket.secure(', body)
         self.assertIn('var diagnosis = await _diagnosePersonal();', body)
-        self.assertIn('final canonicalLink = parsed.useLink.trim();', body)
+        self.assertIn("final canonicalLink = parsed?.useLink.trim() ?? '';", body)
         self.assertIn('if (!diagnosis.startsWith(\'✅\'))', body)
         self.assertIn('cloudflareAutoDeployFromSavedToken()', body)
         self.assertIn('CloudflareAutoDeployPage()', body)
@@ -3879,7 +3879,7 @@ class KingVpnManualScannerRegressionTests(unittest.TestCase):
         end = main.index('Future<String> _checkPersonal(', start)
         body = main[start:end]
         self.assertIn('var diagnosis = await _diagnosePersonal();', body)
-        self.assertIn('final canonicalLink = parsed.useLink.trim();', body)
+        self.assertIn("final canonicalLink = parsed?.useLink.trim() ?? '';", body)
         self.assertIn('Clipboard.setData(ClipboardData(text: canonicalLink))', body)
         self.assertNotIn('Socket.connect(', body)
         self.assertNotIn('SecureSocket.secure(', body)
