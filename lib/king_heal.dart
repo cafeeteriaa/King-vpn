@@ -144,9 +144,8 @@ extension KingHealEngine on _HomePageState {
       final stillBad = await _healSense();
       if (!mounted || nationalMode != modeAtStart ||
           proxyMode != proxyAtStart || wantVpn != intentAtStart) return;
-      // Core CONNECTED is not proof of repair. Require traffic through the
-      // active tunnel, using domestic endpoints in nationalMode and global
-      // endpoints otherwise. Proxy-only mode has no TUN data-plane to verify.
+      // Core CONNECTED is not proof of repair. _tunnelTrafficOk performs
+      // mode-aware probes through the active TUN or core proxy data plane.
       final bool dataPlaneOk;
       if (!intentAtStart) {
         dataPlaneOk = !connected;
