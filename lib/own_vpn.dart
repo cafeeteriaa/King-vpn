@@ -3,84 +3,192 @@ import 'dart:async';
 import 'errjournal.dart';
 import 'package:flutter/services.dart';
 
-// KINGVPN: اتصال VPN با سرویس خود برنامه (کانال king/vpn)
-// پیش‌فرض خاموش است. وقتی kOwnVpnService = true باشد، حالت VPN از سرویس خودمان استفاده می‌کند
-// و سرویس پلاگین کنار گذاشته می‌شود. تا زمانی که روی گوشی تست نشده، false بماند.
+// KINGVPN: اتصال VPN با سرویس خود برنامه (کانال king/vpn).
+// این مسیر تا وقتی روی دستگاه واقعی اعتبارسنجی نشده فعال نمی‌شود.
 const bool kOwnVpnService = false;
 
 const MethodChannel _kingVpnChannel = MethodChannel('king/vpn');
 
-// جدید: the native service reports the real outcome of a start through the 'status' call:
-// 'CONNECTED', 'FAILED' or 'STOPPED'. The plugin's status events are not used for this path.
 Completer<String>? _startWaiter;
 bool _handlerSet = false;
-// FIX #83: each start gets an id. The native service echoes it in every status message,
-// so a late CONNECTED/FAILED from an earlier attempt cannot complete the current waiter.
-// Id 0 (service restart/resume) and -1 (stop) never complete a waiter (مشکل ۹).
 int _ownAttemptSeq = 0;
 int _ownAttemptCurrent = 0;
 
+// Native start/stop requests are dispatched in order. Waiting for CONNECTED is
+// deliberately outside this queue so a later request can supersede it.
+Future<void> _ownVpnDispatchQueue = Future<void>.value();
+
+void _completeWaiter(Completer<String>? waiter, String state) {
+  if (waiter != null && !waiter.isCompleted) {
+    waiter.complete(state);
+  }
+}
+
 void _ensureStatusHandler() {
   if (_handlerSet) return;
-  _handlerSet = true;
   _kingVpnChannel.setMethodCallHandler((call) async {
     if (call.method != 'status') return null;
     final args = call.arguments;
-    final state = args is Map ? '${args['state'] ?? ''}' : '';
-    final err = args is Map ? '${args['error'] ?? ''}' : '';
-    final attemptRaw = args is Map ? args['attempt'] : null;
-    final attempt = attemptRaw is int ? attemptRaw : 0;
-    // مشکل ۹: فقط شناسه‌ی همین تلاش؛ شناسه‌ی ۰ یا STOP (-1) هیچ waiterی را کامل نمی‌کند.
-    if (attempt != _ownAttemptCurrent) {
+    if (args is! Map) return null;
+
+    final rawState = args['state'];
+    final state = rawState is String ? rawState.trim().toUpperCase() : '';
+    final rawError = args['error'];
+    final error = rawError is String ? rawError : '';
+    final rawAttempt = args['attempt'];
+    final attempt = rawAttempt is int ? rawAttempt : 0;
+
+    // Ignore service-resume and stop notifications, as well as late outcomes
+    // from a superseded connection attempt.
+    if (attempt != _ownAttemptCurrent || attempt <= 0) return null;
+    if (state != 'CONNECTED' && state != 'FAILED' && state != 'STOPPED') {
+      errJournalAdd(
+        StateError('king/vpn received unknown status "$state": $error'),
+        kind: 'OWNVPN',
+      );
+      _completeWaiter(_startWaiter, 'FAILED');
       return null;
     }
+
     if (state != 'CONNECTED') {
-      errJournalAdd(StateError('king/vpn status $state: $err'), kind: 'OWNVPN');
+      errJournalAdd(StateError('king/vpn status $state: $error'), kind: 'OWNVPN');
     }
-    final w = _startWaiter;
-    if (w != null && !w.isCompleted) w.complete(state);
+    _completeWaiter(_startWaiter, state);
     return null;
   });
+  _handlerSet = true;
 }
 
-/// Returns true only when the native service reports CONNECTED.
-/// Returns false on FAILED, STOPPED, a platform error, or after 190 s without an answer.
+Future<bool> _dispatchOwnVpnStart({
+  required int attemptId,
+  required bool stopPrevious,
+  required Map<String, Object> arguments,
+}) async {
+  final result = Completer<bool>();
+
+  final queued = _ownVpnDispatchQueue.then((_) async {
+    if (attemptId != _ownAttemptCurrent) {
+      if (!result.isCompleted) result.complete(false);
+      return;
+    }
+
+    try {
+      if (stopPrevious) {
+        // requestStop() fences the old native attempt immediately; the native
+        // single-worker queue completes shutdown before processing this start.
+        await _kingVpnChannel
+            .invokeMethod<bool>('stop')
+            .timeout(const Duration(seconds: 8));
+      }
+      if (attemptId != _ownAttemptCurrent) {
+        if (!result.isCompleted) result.complete(false);
+        return;
+      }
+
+      final ok = await _kingVpnChannel
+          .invokeMethod<bool>('start', arguments)
+          .timeout(const Duration(seconds: 15));
+      if (!result.isCompleted) result.complete(ok == true);
+    } catch (e, st) {
+      errJournalAdd(e, kind: 'OWNVPN', st: st);
+      if (!result.isCompleted) result.completeError(e, st);
+    }
+  });
+
+  // Keep the dispatch chain usable after an individual platform failure.
+  _ownVpnDispatchQueue = queued.then<void>(
+    (_) {},
+    onError: (Object error, StackTrace stack) {
+      errJournalAdd(error, kind: 'OWNVPN', st: stack);
+    },
+  );
+  return result.future;
+}
+
+Future<void> _stopOwnVpnForAttempt(int attemptId) async {
+  if (_ownAttemptCurrent != attemptId) return;
+
+  // Invalidate before invoking native code so a late CONNECTED cannot revive
+  // a caller that has already timed out or failed.
+  _ownAttemptCurrent = ++_ownAttemptSeq;
+  final waiter = _startWaiter;
+  _completeWaiter(waiter, 'STOPPED');
+
+  try {
+    await _kingVpnChannel.invokeMethod<bool>('stop');
+  } catch (e, st) {
+    errJournalAdd(e, kind: 'OWNVPN', st: st);
+  }
+}
+
+/// Returns true only after the native service reports CONNECTED.
+/// A newer start or explicit stop immediately supersedes the pending waiter.
 Future<bool> ownVpnStart({
   required String config,
   required String remark,
   String addr = '',
   String port = '',
-  String backups = '', // KINGFAILOVER: JSON list of backup servers
-  bool national = false, // NATPROBE: national mode skips the international health probe
+  String backups = '',
+  bool national = false,
 }) async {
   _ensureStatusHandler();
+
+  final previousAttempt = _ownAttemptCurrent;
+  final previousWaiter = _startWaiter;
+  _completeWaiter(previousWaiter, 'SUPERSEDED');
+
   final waiter = Completer<String>();
-  _startWaiter = waiter;
   final attemptId = ++_ownAttemptSeq;
   _ownAttemptCurrent = attemptId;
+  _startWaiter = waiter;
+
   try {
-    final ok = await _kingVpnChannel.invokeMethod<bool>('start', {
-      'config': config,
-      'remark': remark,
-      'addr': addr,
-      'port': port,
-      'backups': backups,
-      'national': national,
-      'attempt': attemptId,
-    });
-    if (ok != true) {
-      errJournalAdd(StateError('king/vpn start returned ${ok ?? 'null'}'), kind: 'OWNVPN');
+    final ok = await _dispatchOwnVpnStart(
+      attemptId: attemptId,
+      stopPrevious: previousAttempt != 0,
+      arguments: <String, Object>{
+        'config': config,
+        'remark': remark,
+        'addr': addr,
+        'port': port,
+        'backups': backups,
+        'national': national,
+        'attempt': attemptId,
+      },
+    );
+    if (!ok) {
+      if (_ownAttemptCurrent == attemptId) {
+        errJournalAdd(
+          StateError('king/vpn start was not accepted by the platform'),
+          kind: 'OWNVPN',
+        );
+        await _stopOwnVpnForAttempt(attemptId);
+      }
       return false;
     }
-    // جدید: wait for the real result. 190 s covers up to 9 servers at the native 20 s cap.
-    final state = await waiter.future
-        .timeout(const Duration(seconds: 190), onTimeout: () => 'TIMEOUT');
+
+    final state = await waiter.future.timeout(
+      const Duration(seconds: 190),
+      onTimeout: () => 'TIMEOUT',
+    );
     if (state == 'CONNECTED') return true;
-    errJournalAdd(StateError('king/vpn start ended with $state'), kind: 'OWNVPN');
-    if (state == 'TIMEOUT') await ownVpnStop();
+
+    if (state == 'TIMEOUT') {
+      errJournalAdd(
+        StateError('king/vpn start timed out waiting for native CONNECTED'),
+        kind: 'OWNVPN',
+      );
+      await _stopOwnVpnForAttempt(attemptId);
+    } else if (state != 'SUPERSEDED' && state != 'STOPPED') {
+      errJournalAdd(
+        StateError('king/vpn start ended with $state'),
+        kind: 'OWNVPN',
+      );
+    }
     return false;
   } catch (e, st) {
     errJournalAdd(e, kind: 'OWNVPN', st: st);
+    await _stopOwnVpnForAttempt(attemptId);
     return false;
   } finally {
     if (identical(_startWaiter, waiter)) _startWaiter = null;
@@ -88,12 +196,13 @@ Future<bool> ownVpnStart({
 }
 
 Future<void> ownVpnStop() async {
-  // جدید: release a start that is still waiting for its result
-  final w = _startWaiter;
-  if (w != null && !w.isCompleted) w.complete('STOPPED');
+  // Invalidate synchronously, before the asynchronous platform round trip.
+  _ownAttemptCurrent = ++_ownAttemptSeq;
+  _completeWaiter(_startWaiter, 'STOPPED');
+
   try {
     await _kingVpnChannel.invokeMethod<bool>('stop');
   } catch (e, st) {
-    errJournalAdd(e, kind: 'OWNVPN', st: st); // جدید: was SILENT-LIB, now carries the stack
+    errJournalAdd(e, kind: 'OWNVPN', st: st);
   }
 }
