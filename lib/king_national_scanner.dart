@@ -670,6 +670,7 @@ class KingNationalScannerCapability {
         target.isNotEmpty) {
       target.remove(target.keys.first);
     }
+    target.remove(key);
     target[key] = value;
   }
 
@@ -2218,6 +2219,9 @@ class KingNationalScannerCapability {
       'nationalMode': nationalMode,
       'variantCatalogSize': _natSpecs.length,
       'profileCount': _history.length,
+      'profileKeysOpaque': _history.keys.every(_sha256ProfilePattern.hasMatch),
+      'sniProfileKeysOpaque': _sniPreferences.keys.every(_sha256ProfilePattern.hasMatch),
+      'alpnProfileKeysOpaque': _alpnPreferences.keys.every(_sha256ProfilePattern.hasMatch),
       'recordCount': _recordCount,
       'scanPhase': _scanPhase.name,
       'lastScan': _lastScanReport?.toMap(),
