@@ -1,5 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
+import 'package:flutter/services.dart';
 import 'king_wireguard_profile.dart';
 
 /// The six protocol families selected for the KING VPN shared runtime.
@@ -93,6 +95,162 @@ abstract class KingProtocolNativeDriver {
 /// from protocol names or configuration syntax.
 abstract class KingProtocolCapabilityDriver {
   Future<Set<String>> supportedCapabilities();
+}
+
+
+/// Concrete bridge to the existing Android KingVpnService/Xray core.
+/// The service remains the single Android TUN owner; this driver only controls
+/// its existing MethodChannel and verifies traffic through the OS VPN route.
+typedef KingVpnMethodInvoker = Future<bool?> Function(
+  String method,
+  Map<String, Object?> arguments,
+);
+typedef KingVpnActiveProbe = Future<bool> Function();
+typedef KingTunnelTrafficProbe = Future<bool> Function();
+
+class KingAndroidXrayNativeDriver
+    implements KingProtocolNativeDriver, KingProtocolCapabilityDriver {
+  KingAndroidXrayNativeDriver({
+    KingVpnMethodInvoker? invokeVpn,
+    KingVpnActiveProbe? vpnActive,
+    KingTunnelTrafficProbe? trafficProbe,
+    this.startupTimeout = const Duration(seconds: 20),
+    this.probeTimeout = const Duration(seconds: 8),
+  })  : _invokeVpn = invokeVpn ?? _invokeDefaultVpn,
+        _vpnActive = vpnActive ?? _defaultVpnActive,
+        _trafficProbe = trafficProbe ?? _defaultTrafficProbe;
+
+  static const MethodChannel _vpnChannel = MethodChannel('king/vpn');
+  static const MethodChannel _backgroundChannel = MethodChannel('vpn/bg');
+
+  final KingVpnMethodInvoker _invokeVpn;
+  final KingVpnActiveProbe _vpnActive;
+  final KingTunnelTrafficProbe _trafficProbe;
+  final Duration startupTimeout;
+  final Duration probeTimeout;
+  int _attempt = 0;
+
+  static Future<bool?> _invokeDefaultVpn(
+    String method,
+    Map<String, Object?> arguments,
+  ) => _vpnChannel.invokeMethod<bool>(method, arguments);
+
+  static Future<bool> _defaultVpnActive() async {
+    try {
+      return await _backgroundChannel.invokeMethod<bool>('vpnTransportActive') ??
+          false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Future<bool> _defaultTrafficProbe() async {
+    const targets = <String>[
+      'https://connectivitycheck.gstatic.com/generate_204',
+      'https://www.google.com/generate_204',
+      'https://www.cloudflare.com/cdn-cgi/trace',
+    ];
+    final client = HttpClient()
+      ..connectionTimeout = const Duration(seconds: 6)
+      ..idleTimeout = const Duration(seconds: 6)
+      ..userAgent = 'KING-VPN-Tunnel-Verification/1';
+    try {
+      for (final target in targets) {
+        try {
+          final request = await client
+              .getUrl(Uri.parse(target))
+              .timeout(const Duration(seconds: 6));
+          request.followRedirects = false;
+          request.headers.set(HttpHeaders.cacheControlHeader, 'no-cache');
+          final response = await request.close().timeout(
+                const Duration(seconds: 6),
+              );
+          if (response.statusCode == HttpStatus.noContent) {
+            await response.drain<void>();
+            return true;
+          }
+          if (response.statusCode == HttpStatus.ok &&
+              Uri.parse(target).host == 'www.cloudflare.com') {
+            final body = await response
+                .transform(utf8.decoder)
+                .take(8)
+                .join()
+                .timeout(const Duration(seconds: 6));
+            if (body.contains('ip=')) return true;
+          } else {
+            await response.drain<void>();
+          }
+        } catch (_) {
+          // A single blocked probe target must not hide another reachable one.
+        }
+      }
+      return false;
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  @override
+  Future<Set<String>> supportedCapabilities() async => const <String>{
+        'xray_core',
+        'android_vpn_service',
+        'protected_core_egress',
+        'http_tunnel_traffic_probe',
+      };
+
+  @override
+  Future<bool> start(String configuration) async {
+    if (configuration.trim().isEmpty) return false;
+    final accepted = await _invokeVpn('start', <String, Object?>{
+      'config': configuration,
+      'remark': 'KING VPN',
+      'addr': '',
+      'port': '',
+      'backups': '',
+      'national': false,
+      'attempt': ++_attempt,
+    });
+    return accepted == true;
+  }
+
+  @override
+  Future<bool> verifyTunnelTraffic() async {
+    final deadline = DateTime.now().add(startupTimeout);
+    while (DateTime.now().isBefore(deadline)) {
+      if (await _vpnActive()) {
+        try {
+          return await _trafficProbe().timeout(probeTimeout);
+        } catch (_) {
+          return false;
+        }
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 250));
+    }
+    return false;
+  }
+
+  @override
+  Future<void> stop() async {
+    final stopped = await _invokeVpn('stop', const <String, Object?>{});
+    if (stopped == false) {
+      throw StateError('Android KingVpnService refused the stop request');
+    }
+  }
+}
+
+/// Explicit factory: only Xray has a concrete Android driver today. Other
+/// protocol descriptors stay non-selectable until their native bridges exist.
+class KingProtocolRuntimeFactory {
+  KingProtocolRuntimeFactory._();
+
+  static KingSixProtocolRuntimeAdapter androidXray({
+    required String configuration,
+  }) =>
+      KingSixProtocolRuntimeAdapter(
+        protocol: KingSixProtocol.xray,
+        configuration: configuration,
+        driver: KingAndroidXrayNativeDriver(),
+      );
 }
 
 /// Result of negotiating requested features against the live native runtime.
