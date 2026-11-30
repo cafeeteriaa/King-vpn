@@ -3975,10 +3975,15 @@ class KingVpnManualScannerRegressionTests(unittest.TestCase):
         cidrs = scanner[cidrs_start:cidrs_end]
         self.assertIn('if (cacheFresh) return cached;', cidrs)
         self.assertNotIn('NatNetworkDiagnosis.preferDomestic', cidrs)
-        self.assertIn('verifiedIranianSeedAsns', cidrs)
+        self.assertIn('researchedIranianSeedAsns', cidrs)
         self.assertIn("'43754'", cidrs)
         self.assertIn("'44244'", cidrs)
         self.assertIn("'197207'", cidrs)
+        for asn in (
+            '24631', '25184', '31549', '56402', '42337', '47262',
+            '51695', '59587', '39501',
+        ):
+            self.assertIn("'" + asn + "'", cidrs)
         origin_start = scanner.index('Future<List<String>> nipAsnPrefixes(')
         origin_end = scanner.index('// FRONTSNI:', origin_start)
         origin = scanner[origin_start:origin_end]
