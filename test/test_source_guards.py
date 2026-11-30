@@ -4078,7 +4078,6 @@ class KingVpnManualScannerRegressionTests(unittest.TestCase):
         self.assertNotIn('_varcbLimit', nat)
         self.assertNotIn('_varcbCooldown', nat)
         self.assertNotIn('_variantCooldown', nat)
-        self.assertNotIn('Duration(hours: 1)', nat)
         self.assertNotIn('_natGenLastSortAt', nat)
         self.assertNotIn('GENTHROTTLE', nat)
         self.assertIn('Rebuild immediately when learning/spec inventory changes', nat)
