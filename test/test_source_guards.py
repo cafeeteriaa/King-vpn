@@ -1622,8 +1622,9 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertIn('Future<void>? _hotEnsureFuture;', source)
         self.assertIn('await active;', source)
         self.assertIn('Future<void> _natHotEnsureImpl({bool force = false}) async', source)
-        self.assertIn('final seenKeys = <String>{};', source)
-        self.assertIn('if (!seenKeys.add(cfg)) continue;', source)
+        self.assertIn('final seenSourceConfigs = <String>{};', source)
+        self.assertIn('final seenConfigs = <String>{};', source)
+        self.assertIn('if (!seenConfigs.add(config)) continue;', source)
         fill_start = source.index('Future<void> hotAutoFill() async')
         fill_end = source.index('Future<void> hotAutoStart()', fill_start)
         self.assertNotIn('manageExternalStorage', source[fill_start:fill_end])
@@ -3479,7 +3480,7 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertIn('const int _hotIndexStride = 1024;', source)
         self.assertIn('final int lineCount;', source)
         self.assertIn('openRead(byteOffset)', source)
-        self.assertIn('total % _hotIndexStride == 0', source)
+        self.assertIn('mergedTotal % _hotIndexStride == 0', source)
 
 
     def test_net_melli_engine_completion_requires_stable_tunnel_and_restores_phase_adapters(self):
@@ -3900,7 +3901,7 @@ class KingVpnManualScannerRegressionTests(unittest.TestCase):
         self.assertIn('king_ir_asn_prefix_retry_v1', scanner)
         self.assertIn('v4_format=prefix', scanner)
         self.assertIn('nipResolveIpv6Inventory(knownHosts)', scanner)
-        self.assertIn('await nipIranCidrs();', scanner)
+        self.assertIn('(await nipIranCidrs()).toSet()', scanner)
         active_ranges = scanner[scanner.index('final iranRanges = <String>{'):
                                scanner.index('}.toList(growable: false);', scanner.index('final iranRanges = <String>{'))]
         self.assertNotIn('...await nipIranCidrs()', active_ranges)
@@ -3921,7 +3922,8 @@ class KingVpnManualScannerRegressionTests(unittest.TestCase):
         start = nat.index('Future<bool> natRefreshIranRangeInventory(')
         end = nat.index('const List<int> natCommonPorts', start)
         inventory = nat[start:end]
-        self.assertIn('...allIranAnnouncedPrefixes', inventory)
+        self.assertIn('allIranAnnouncedPrefixes.toSet()', inventory)
+        self.assertIn('...activeIranPrefixSet', inventory)
         self.assertNotIn('...country.ipv4', inventory)
         self.assertIn('registryIpv4AllocationCountNotScanned', inventory)
         self.assertIn('king_ir_asns_v1', inventory)
