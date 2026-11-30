@@ -2816,18 +2816,19 @@ Future<List<String>> _natRangeScanStepBody({
   if (!kNatIpScanOn || shouldAbort()) return const <String>[];
 
   var seeds = known;
-  if (seeds.length < 50) {
-    try {
-      final hotCount = (await _hotLoad())?.lineCount ?? 0;
-      final hotSeeds = hotCount > 0
-          ? await natHotNext(hotCount, fetch: false)
-          : <Server>[];
-      if (shouldAbort()) return const <String>[];
-      seeds = [...known, ...hotSeeds];
-    } catch (e, stk) {
-      logError(e, stk);
-      if (shouldAbort()) return const <String>[];
-    }
+  // Always merge the complete saved configuration inventory. The previous
+  // 50-seed gate silently skipped cached IP endpoints when the live queue was
+  // already large, leaving part of the range inventory undiscovered.
+  try {
+    final hotCount = (await _hotLoad())?.lineCount ?? 0;
+    final hotSeeds = hotCount > 0
+        ? await natHotNext(hotCount, fetch: false)
+        : <Server>[];
+    if (shouldAbort()) return const <String>[];
+    seeds = [...known, ...hotSeeds];
+  } catch (e, stk) {
+    logError(e, stk);
+    if (shouldAbort()) return const <String>[];
   }
   if (shouldAbort()) return const <String>[];
 
