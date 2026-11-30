@@ -175,8 +175,6 @@ class KingNationalScannerCapability {
   }
 
 
-  KingNationalScannerCapability._();
-
   static const String _prefsKey = 'king_nat_strategy_memory_v1';
   static final Map<String, Map<int, _KingNatVariantStats>> _history =
       <String, Map<int, _KingNatVariantStats>>{};
