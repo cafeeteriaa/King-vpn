@@ -555,6 +555,15 @@ class PilotNetworkProbe {
   static Future<NetworkEvidence>? _flight;
   static NetworkEvidence get current => _last;
 
+  static void invalidate() {
+    _last = const NetworkEvidence(
+      domestic: LinkHealth.unknown,
+      global: LinkHealth.unknown,
+    );
+    _lastAt = null;
+    _lastIdentity = null;
+  }
+
   static Future<NetworkEvidence> refresh({bool force = false}) async {
     final active = _flight;
     if (active != null) return active;
@@ -725,6 +734,12 @@ class PilotIpv6Probe {
 
   static PilotIpv6Evidence get current => _last;
 
+  static void invalidate() {
+    _last = const PilotIpv6Evidence();
+    _lastAt = null;
+    _lastIdentity = null;
+  }
+
   static Future<PilotIpv6Evidence> refresh({bool force = false}) async {
     final active = _flight;
     if (active != null) return active;
@@ -754,8 +769,8 @@ class PilotIpv6Probe {
     final domestic = await domesticFuture;
     final global = await globalFuture;
     final afterIdentity = await PilotNetworkProbe._networkIdentity();
-    if (identity.isNotEmpty && afterIdentity.isNotEmpty &&
-        identity != afterIdentity) {
+    if (identity != afterIdentity &&
+        (identity.isNotEmpty || afterIdentity.isNotEmpty)) {
       _last = const PilotIpv6Evidence();
       _lastAt = null;
       _lastIdentity = null;
@@ -845,10 +860,30 @@ NetworkEvidence currentPilotNetworkEvidence() =>
     );
 
 Future<NetworkEvidence> refreshPilotNetworkEvidence({bool force = false}) async {
+  final identityBefore = await PilotNetworkProbe._networkIdentity();
+  if (identityBefore.isEmpty) {
+    PilotNetworkProbe.invalidate();
+    PilotIpv6Probe.invalidate();
+    return const NetworkEvidence(
+      domestic: LinkHealth.unknown,
+      global: LinkHealth.unknown,
+    );
+  }
   final samples = await Future.wait<Object>(<Future<Object>>[
     PilotNetworkProbe.refresh(force: force),
     PilotIpv6Probe.refresh(force: force),
   ]);
+  final identityAfter = await PilotNetworkProbe._networkIdentity();
+  if (identityAfter.isEmpty || identityBefore != identityAfter) {
+    // The TLS and IPv6 passes must belong to one physical egress snapshot.
+    // Never combine results collected across Wi-Fi/cellular handover.
+    PilotNetworkProbe.invalidate();
+    PilotIpv6Probe.invalidate();
+    return const NetworkEvidence(
+      domestic: LinkHealth.unknown,
+      global: LinkHealth.unknown,
+    );
+  }
   final route = samples[0] as NetworkEvidence;
   final ipv6 = samples[1] as PilotIpv6Evidence;
   final merged = route.withIpv6Evidence(
