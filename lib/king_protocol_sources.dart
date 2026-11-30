@@ -181,10 +181,22 @@ class KingProtocolServerSourceCatalog {
   ];
 
   static List<KingProtocolServerSource> get all => List.unmodifiable([...xrayFeeds(), ..._sources]);
-  static List<KingProtocolServerSource> forAdapter(String adapterId) =>
-      List.unmodifiable(adapterId == KingProtocolAdapterId.xray
-          ? xrayFeeds()
-          : _sources.where((source) => source.adapterIds.contains(adapterId)));
+  static List<KingProtocolServerSource> forAdapter(String adapterId) {
+    // Shared public feeds can carry multiple wire formats. Include them for
+    // every adapter explicitly declared by the feed, rather than treating the
+    // legacy Xray list as Xray-exclusive. Keep adapter-specific feeds alongside
+    // the shared catalog and preserve deterministic ordering.
+    final shared = xrayFeeds().where(
+      (source) => source.adapterIds.contains(adapterId),
+    );
+    final dedicated = _sources.where(
+      (source) => source.adapterIds.contains(adapterId),
+    );
+    return List<KingProtocolServerSource>.unmodifiable([
+      ...shared,
+      ...dedicated,
+    ]);
+  }
 
   static List<KingOfflineImportKind> get offline => const [
     KingOfflineImportKind.androidDocumentPicker,
