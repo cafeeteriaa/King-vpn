@@ -411,7 +411,7 @@ extension IpAutoExt on _HomePageState {
         say('تست $checked/${toTest.length} • جواب‌داده: $found');
         continue;
       }
-      if (ipAutoHits.length >= _ipAutoMaxStoredHits) ipAutoHits.removeLast();
+      // Preserve every successful IP result; no count-based eviction.
       ipAutoHits.insert(0, c);
       // Core outbound delay is not proof of a clean IP or Android TUN health.
       // Keep it as a candidate only; promotion requires a real user tunnel test.
