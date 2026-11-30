@@ -3454,6 +3454,7 @@ Iterable<String> _allTouchKeys() => <String>[
       'tcpTimeout', 'batchSize', 'badPingMs', 'watchFailLimit', 'speedTopN',
       'muxConc', 'ultraMode', 'indestructibleMode', 'fragEnabled', 'proxyMode',
       'turboSpeed', 'muxEnabled', 'autoSpeed', 'autoCycle', 'savedFirst',
+      'offlineOnly', 'minSpeedKB', 'firstBatchSize',
       'iranRoute', 'autoUpgrade', 'fastDelay', 'badPingSwitch', 'cleanIpMode',
       'smartOrder', 'protoSel', 'numValues',
       ...numOpts.map((o) => _numVarName(o.id)),
