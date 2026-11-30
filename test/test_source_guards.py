@@ -3835,6 +3835,10 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertNotIn("'cloudflare': 'https://1.1.1.1/dns-query?name=google.com&type=A'", source)
         self.assertIn('dnsProvActive = best;', source)
         self.assertIn("_dnsUrls[_dnsFallbackProvider()]!", source)
+        self.assertIn('bool _dnsPickValidated = false;', source)
+        self.assertIn('final cacheTtl = _dnsPickValidated', source)
+        self.assertIn('const Duration(seconds: 30)', source)
+        self.assertIn('_dnsPickValidated = foundValidResolver;', source)
 
 if __name__ == '__main__':
     unittest.main()
