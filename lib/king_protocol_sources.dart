@@ -413,19 +413,66 @@ class KingHttpSourceFetcher {
   KingHttpSourceFetcher({HttpClient? client}) : _client = client ?? HttpClient();
   final HttpClient _client;
 
+  static const int maxResponseBytes = 1024 * 1024;
+  static const int maxRedirects = 5;
+
   Future<String> fetch(String value) async {
-    final uri = Uri.tryParse(value);
-    if (uri == null || uri.scheme != 'https' || uri.host.isEmpty || uri.userInfo.isNotEmpty) {
+    var uri = Uri.tryParse(value);
+    if (!_isSafeSourceUri(uri)) {
       throw const FormatException('Only credential-free HTTPS source URLs are accepted.');
     }
-    final request = await _client.getUrl(uri).timeout(const Duration(seconds: 20));
-    final response = await request.close().timeout(const Duration(seconds: 30));
-    if (response.statusCode < 200 || response.statusCode >= 300) {
-      await response.drain<void>();
-      throw HttpException('Source returned HTTP ${response.statusCode}', uri: uri);
+    final visited = <String>{};
+    for (var redirects = 0; redirects <= maxRedirects; redirects++) {
+      if (!visited.add(uri.toString())) {
+        throw HttpException('Source redirect loop detected.', uri: uri);
+      }
+      final request = await _client.getUrl(uri).timeout(const Duration(seconds: 20));
+      // Never let HttpClient follow an HTTPS-to-HTTP downgrade implicitly.
+      request.followRedirects = false;
+      final response = await request.close().timeout(const Duration(seconds: 30));
+      final status = response.statusCode;
+      if (status >= 300 && status < 400) {
+        final location = response.headers.value(HttpHeaders.location);
+        await response.drain<void>();
+        if (location == null || redirects == maxRedirects) {
+          throw HttpException('Source redirect is missing a location or exceeds the redirect limit.', uri: uri);
+        }
+        final next = uri.resolve(location);
+        if (!_isSafeSourceUri(next)) {
+          throw HttpException('Source redirect must remain credential-free HTTPS.', uri: next);
+        }
+        uri = next;
+        continue;
+      }
+      if (status < 200 || status >= 300) {
+        await response.drain<void>();
+        throw HttpException('Source returned HTTP $status', uri: uri);
+      }
+      if (response.contentLength > maxResponseBytes) {
+        await response.drain<void>();
+        throw HttpException('Source response exceeds the 1 MiB import limit.', uri: uri);
+      }
+      final bytes = <int>[];
+      await for (final chunk in response) {
+        if (bytes.length + chunk.length > maxResponseBytes) {
+          throw HttpException('Source response exceeds the 1 MiB import limit.', uri: uri);
+        }
+        bytes.addAll(chunk);
+      }
+      try {
+        return utf8.decode(bytes);
+      } on FormatException {
+        throw const FormatException('Source response is not valid UTF-8.');
+      }
     }
-    return response.transform(utf8.decoder).join();
+    throw HttpException('Source exceeded the redirect limit.', uri: uri);
   }
+
+  static bool _isSafeSourceUri(Uri? uri) =>
+      uri != null &&
+      uri.scheme == 'https' &&
+      uri.host.isNotEmpty &&
+      uri.userInfo.isEmpty;
 
   void close({bool force = false}) => _client.close(force: force);
 }
