@@ -1,4 +1,6 @@
 import 'dart:io';
+import 'dart:convert';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:king_vpn/main.dart';
@@ -81,4 +83,35 @@ void main() {
       throwsArgumentError,
     );
   });
+
+  test('gold inventories migrate legacy preferences to durable unbounded shards', () async {
+    final goldRoot = Directory('${root.path}/gold');
+    await goldRoot.create(recursive: true);
+    SharedPreferences.setMockInitialValues({
+      'gold_v1': jsonEncode({
+        'ips': [['192.0.2.10', 18, 443, 1, 1]],
+        'srv': [['vless://00000000-0000-0000-0000-000000000000@example.org:443', 25, 1, 1]],
+        'dns': [['1.1.1.1', 10]],
+        'scan': {'sni': ['example.org']},
+        'day': '2026-11-30',
+        'cnt': 7,
+      }),
+    });
+
+    await resetGoldInventoryForTesting(root: goldRoot);
+    await goldLoad();
+    expect(goldInfo(), contains('IP تمیز: 1'));
+    expect(goldInfo(), contains('سرور سالم: 1'));
+    expect(await goldDnsList(), contains('1.1.1.1'));
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString('gold_v1'), isNull);
+
+    await goldSave();
+    await resetGoldInventoryForTesting(root: goldRoot);
+    await goldLoad();
+    expect(goldInfo(), contains('IP تمیز: 1'));
+    expect(goldInfo(), contains('سرور سالم: 1'));
+    expect(await goldDnsList(), contains('1.1.1.1'));
+  });
+
 }
