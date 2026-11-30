@@ -10883,7 +10883,15 @@ ListTile( // KINGEXTRAS row
             natRangeLast = DateTime.now();
             unawaited(() async {
               await natRangeStartNextPass();
-              final ips = await natRangeScanStep(
+              while (mounted &&
+                  connected &&
+                  wantVpn &&
+                  nationalMode &&
+                  localPilotOn &&
+                  !appGone &&
+                  !abort &&
+                  !natRangeInventoryPassComplete) {
+                final ips = await natRangeScanStep(
                   known: [...pending, ...natRestPending],
                   maxAddrs: 8192,
                   conc: min(2, natAdaptiveWorkers()),
@@ -10893,16 +10901,19 @@ ListTile( // KINGEXTRAS row
                       !nationalMode ||
                       !localPilotOn ||
                       appGone ||
-                      abort );
-              // Do not publish stale discoveries after the tunnel/pilot stops.
-              if (mounted &&
-                  connected &&
-                  wantVpn &&
-                  nationalMode &&
-                  localPilotOn &&
-                  !appGone &&
-                  !abort) {
-                await _natRangeAdd(ips);
+                      abort,
+                );
+                // Publish each completed page before requesting the next one.
+                if (ips.isNotEmpty &&
+                    mounted &&
+                    connected &&
+                    wantVpn &&
+                    nationalMode &&
+                    localPilotOn &&
+                    !appGone &&
+                    !abort) {
+                  await _natRangeAdd(ips);
+                }
               }
             }());
           }
