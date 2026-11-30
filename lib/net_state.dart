@@ -55,7 +55,7 @@ class KingNetworkStateClassifier {
           (route != 'domestic' && route != 'global') ||
           source.isEmpty ||
           source.length > 256 ||
-          RegExp(r'[\\x00-\\x1F\\x7F]').hasMatch(source) ||
+          RegExp(String.raw`[\x00-\x1F\x7F]`).hasMatch(source) ||
           !seen.add(source) ||
           sample.sampledAt.isAfter(at) ||
           at.difference(sample.sampledAt) > maximumEvidenceAge ||
