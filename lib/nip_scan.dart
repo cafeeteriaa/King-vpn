@@ -11,14 +11,24 @@ Future<List<String>> nipIranCidrs() async {
   const cacheKey = 'plus_ir_cidr';
   const fetchedAtKey = 'plus_ir_cidr_fetched_at';
   final cached = prefs.getStringList(cacheKey) ?? const <String>[];
-  final cachedAsns = prefs.getStringList('king_ir_asns_v1') ?? const <String>[];
+  // Independently researched Iranian networks supplement (never replace) the
+  // live RIR country inventory. These are ASN discovery seeds, not VPN servers.
+  const verifiedIranianSeedAsns = <String>{
+    '43754', '62229', '48159', '12880', '16322', '44244',
+    '58224', '197207', '205585', '49666', '57218',
+  };
+  final knownAsns = <String>{
+    ...(prefs.getStringList('king_ir_asns_v1') ?? const <String>[]),
+    ...verifiedIranianSeedAsns,
+  };
+  await prefs.setStringList('king_ir_asns_v1', knownAsns.toList(growable: false));
   final fetchedAt = prefs.getInt(fetchedAtKey) ?? 0;
-  final cacheFresh = cachedAsns.isNotEmpty && fetchedAt > 0 &&
+  final cacheFresh = cached.isNotEmpty && fetchedAt > 0 &&
       DateTime.now().millisecondsSinceEpoch - fetchedAt <
           const Duration(hours: 12).inMilliseconds;
-  if (cached.isNotEmpty && (cacheFresh || NatNetworkDiagnosis.preferDomestic)) {
-    return cached;
-  }
+  // Domestic routing preference changes probe order only; it must not freeze
+  // the registry/ASN inventory or keep stale allocations indefinitely.
+  if (cacheFresh) return cached;
   final client = HttpClient()..connectionTimeout = const Duration(seconds: 10);
   try {
     final request = await client.getUrl(Uri.parse(
@@ -32,12 +42,10 @@ Future<List<String>> nipIranCidrs() async {
     final resources = (decoded['data'] as Map)['resources'];
     if (resources is! Map) return cached;
     final rawAsns = (resources['asn'] as List?) ?? const <Object?>[];
-    final asns = rawAsns
+    knownAsns.addAll(rawAsns
         .map((value) => '$value'.trim().replaceFirst(RegExp(r'^AS', caseSensitive: false), ''))
-        .where((value) => int.tryParse(value) != null)
-        .toSet()
-        .toList(growable: false);
-    if (asns.isNotEmpty) await prefs.setStringList('king_ir_asns_v1', asns);
+        .where((value) => int.tryParse(value) != null));
+    await prefs.setStringList('king_ir_asns_v1', knownAsns.toList(growable: false));
     final raw = <Object?>[
       ...((resources['ipv4'] as List?) ?? const <Object?>[]),
       ...((resources['ipv6'] as List?) ?? const <Object?>[]),
@@ -235,10 +243,9 @@ Future<List<String>> nipAsnPrefixes(String ip) async {
   final fresh = fetchedAt > 0 &&
       DateTime.now().millisecondsSinceEpoch - fetchedAt <
           const Duration(hours: 12).inMilliseconds;
-  if (cached.isNotEmpty && (fresh || NatNetworkDiagnosis.preferDomestic)) {
-    return cached;
-  }
-  if (NatNetworkDiagnosis.preferDomestic) return cached;
+  // Domestic preference is not a source-access policy. Always refresh stale
+  // origin-ASN metadata when possible, while retaining cache on transient errors.
+  if (cached.isNotEmpty && fresh) return cached;
   try {
     final response = await http.get(Uri.parse(
       'https://stat.ripe.net/data/network-info/data.json?resource=$ip&sourceapp=king-vpn',
