@@ -543,6 +543,8 @@ void main() {
       expect(KingNetworkFingerprint.isVpnInterfaceName('xray0'), isTrue);
       expect(KingNetworkFingerprint.isVpnInterfaceName('v2ray0'), isTrue);
       expect(KingNetworkFingerprint.isVpnInterfaceName('wg0'), isTrue);
+      expect(KingNetworkFingerprint.isVpnInterfaceName('awg0'), isTrue);
+      expect(KingNetworkFingerprint.isActiveVpnServiceInterfaceName('awg0'), isTrue);
       expect(KingNetworkFingerprint.isVpnInterfaceName('tunnel0'), isFalse);
       expect(KingNetworkFingerprint.isVpnInterfaceName('vpn-helper'), isFalse);
       expect(KingNetworkFingerprint.isVpnInterfaceName('gre0'), isTrue);
