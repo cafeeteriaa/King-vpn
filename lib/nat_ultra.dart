@@ -2232,11 +2232,7 @@ Future<bool> natRefreshIranRangeInventory({bool force = false}) async {
   _natIranRangeRefreshBusy = true;
   try {
     final prefs = await SharedPreferences.getInstance();
-
-    // Seed Net Melli from the maintained Iranian ISP inventory even when
-    // external registry services are unreachable.
-    final seedRanges = <String>{...natRanges, ...kIrIspRanges}
-        .toList(growable: false);
+    final seedRanges = <String>{...natRanges, ...kIrIspRanges}.toList(growable: false);
     if (seedRanges.length != natRanges.length) {
       final seedSet = seedRanges.toSet();
       final seedCursors = Map<String, int>.of(_natConfiguredRangeCursors)
@@ -2244,10 +2240,7 @@ Future<bool> natRefreshIranRangeInventory({bool force = false}) async {
       for (final range in seedRanges) {
         seedCursors.putIfAbsent(range, () => 0);
       }
-      await _natWriteJsonSnapshot(
-        'king_nat_configured_ranges.json',
-        seedRanges,
-      );
+      await _natWriteJsonSnapshot('king_nat_configured_ranges.json', seedRanges);
       natRanges = seedRanges;
       _natConfiguredRangeCursors
         ..clear()
@@ -2262,8 +2255,7 @@ Future<bool> natRefreshIranRangeInventory({bool force = false}) async {
     final lastSuccess = DateTime.fromMillisecondsSinceEpoch(
       prefs.getInt('natIranRangeRefreshSuccessMs') ?? 0,
     );
-    if (!force &&
-        natRanges.isNotEmpty &&
+    if (!force && natRanges.isNotEmpty &&
         now.difference(lastSuccess) < const Duration(hours: 24)) {
       return false;
     }
@@ -2279,17 +2271,23 @@ Future<bool> natRefreshIranRangeInventory({bool force = false}) async {
     );
     final countryResponse = await http.get(countryUri)
         .timeout(const Duration(seconds: 15));
-    if (countryResponse.statusCode != 200) return false;
+    if (countryResponse.statusCode != HttpStatus.ok) return false;
     final country = NatCountryPrefixSnapshot.parseCountryResources(
       jsonDecode(countryResponse.body),
     );
     if (country == null || country.asns.isEmpty) return false;
 
-    // Keep every registered Iranian ASN, then fetch all of its currently
-    // announced BGP prefixes. Registry-only IPv4 allocations are not probed.
+    // Registry records discover the ASN population; only actively announced
+    // BGP prefixes enter the live IPv4 scan inventory.
     final iranAsns = country.asns
         .map((value) => value.replaceFirst(RegExp(r'^AS', caseSensitive: false), ''))
-        .where((value) => RegExp(r'^\\d+
+        .where((value) => int.tryParse(value) != null)
+        .toSet()
+        .toList(growable: false);
+    if (iranAsns.isNotEmpty) {
+      await prefs.setStringList('king_ir_asns_v1', iranAsns);
+    }
+    final allIranAnnouncedPrefixes = await nipIranAllAnnouncedPrefixes();
 
     final networkType = await _natNetType();
     var activeAsn = _natAsnByType[networkType] ?? '';
@@ -2297,10 +2295,8 @@ Future<bool> natRefreshIranRangeInventory({bool force = false}) async {
       await natDetectOperator();
       activeAsn = _natAsnByType[networkType] ?? '';
     }
-    // Never mix a foreign roaming/current ISP into Iran's inventory.
     if (activeAsn.isNotEmpty &&
-        (!country.asns.contains('AS' + activeAsn) ||
-            int.tryParse(activeAsn) == null)) {
+        (!country.asns.contains('AS' + activeAsn) || int.tryParse(activeAsn) == null)) {
       activeAsn = '';
     }
 
@@ -2319,17 +2315,12 @@ Future<bool> natRefreshIranRangeInventory({bool force = false}) async {
       try {
         final response = await http.get(announcedUri)
             .timeout(const Duration(seconds: 15));
-        if (response.statusCode == 200) {
+        if (response.statusCode == HttpStatus.ok) {
           final payload = jsonDecode(response.body);
-          announcedIpv4.addAll(
-            NatCountryPrefixSnapshot.parseAnnouncedIpv4(payload),
-          );
-          announcedIpv6.addAll(
-            NatCountryPrefixSnapshot.parseAnnouncedIpv6(payload),
-          );
+          announcedIpv4.addAll(NatCountryPrefixSnapshot.parseAnnouncedIpv4(payload));
+          announcedIpv6.addAll(NatCountryPrefixSnapshot.parseAnnouncedIpv6(payload));
         }
       } catch (e, stk) {
-        // Registry resources remain useful if the live BGP endpoint fails.
         logError(e, stk);
       }
     }
@@ -2357,12 +2348,7 @@ Future<bool> natRefreshIranRangeInventory({bool force = false}) async {
         ? 0
         : _natConfiguredRangeCursor.clamp(0, merged.length - 1).toInt();
 
-    // Commit the inventory before its cursors. A failed fetch/write never
-    // clears the previous usable inventory.
-    await _natWriteJsonSnapshot(
-      'king_nat_configured_ranges.json',
-      merged,
-    );
+    await _natWriteJsonSnapshot('king_nat_configured_ranges.json', merged);
     natRanges = merged;
     natIranIpv6Prefixes = ipv6Merged;
     _natConfiguredRangeCursors
@@ -2374,24 +2360,23 @@ Future<bool> natRefreshIranRangeInventory({bool force = false}) async {
     await _natWriteJsonSnapshot(
       'king_nat_country_prefix_sources.json',
       <String, Object?>{
-        'schema': 1,
+        'schema': 2,
         'country': 'IR',
-        'source': 'RIPEstat country-resource-list + announced-prefixes',
+        'source': 'RIPEstat announced-prefixes + ipverse active BGP inventory',
         'fetchedAt': now.toUtc().toIso8601String(),
         'registryAsns': country.asns,
+        'registryIpv4AllocationCountNotScanned': country.ipv4.length,
         'registryIpv6Prefixes': country.ipv6,
         'activeAsnAnnouncedIpv6Prefixes': announcedIpv6,
         'ipv6Prefixes': ipv6Merged,
         'activeNetworkType': networkType,
         'activeAsn': activeAsn.isEmpty ? null : 'AS' + activeAsn,
+        'allIranAnnouncedPrefixCount': allIranAnnouncedPrefixes.length,
         'activeAsnAnnouncedIpv4Count': announcedIpv4.length,
         'ipv4InventoryCount': merged.length,
       },
     );
-    await prefs.setInt(
-      'natIranRangeRefreshSuccessMs',
-      now.millisecondsSinceEpoch,
-    );
+    await prefs.setInt('natIranRangeRefreshSuccessMs', now.millisecondsSinceEpoch);
     return true;
   } catch (e, stk) {
     logError(e, stk);
@@ -2400,7 +2385,6 @@ Future<bool> natRefreshIranRangeInventory({bool force = false}) async {
     _natIranRangeRefreshBusy = false;
   }
 }
-
 const List<int> natCommonPorts = [
   443, 2053, 2083, 2087, 2096, 8443, 80, 8080, 8880, 2052, 2082, 2086, 2095,
   8444, 9443, 4443, 5443, 6443, 7443, 10443, 2222, 8000, 8008, 8888, 3128, 1080,
@@ -4344,18 +4328,14 @@ Future<void> _natHotEnsureImpl({bool force = false}) async {
         ? DateTime.now().difference(f.lastModifiedSync())
         : const Duration(days: 365);
     if (!force && exists && age < natHotTtl) return;
-    if (!force && _hotFailAt != null &&
-        DateTime.now().difference(_hotFailAt!) < const Duration(minutes: 30)) return;
     _hotBusy = true;
     final urls = natHotUrls();
     final dir = '/data/data/com.kingvpn.king_vpn/files';
     final parts = [for (var i = 0; i < urls.length; i++) '$dir/hot_part_$i.txt'];
     final extraPath = '$dir/hot_part_extra.txt';
-    final sw = Stopwatch()..start();
     try {
       await pool<int>([for (var i = 0; i < urls.length; i++) i], fetchWorkers,
           (i) async {
-        if (sw.elapsed > natHotFetchDeadline) return;
         final lines = await _hotFetchOne(urls[i]);
         if (lines.isEmpty) return;
         await File(parts[i]).writeAsString(lines.join('\n'), flush: true);
