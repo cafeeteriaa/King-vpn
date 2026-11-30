@@ -90,6 +90,8 @@ class NetworkEvidence {
     'globalSamples': globalSamples,
     'domesticSuccesses': domesticSuccesses,
     'globalSuccesses': globalSuccesses,
+    'domesticTlsReachabilityVerified': domesticTlsReachabilityVerified,
+    'globalTlsReachabilityVerified': globalTlsReachabilityVerified,
     'domesticLatencyMs': domesticLatencyMs,
     'globalLatencyMs': globalLatencyMs,
     'domesticIpv6Successes': domesticIpv6Successes,
@@ -252,9 +254,8 @@ PilotNetworkStrategy choosePilotNetworkStrategy(NetworkEvidence evidence) {
       evidence.globalSamples >= 3 &&
       evidence.globalSuccesses >= 3 &&
       evidence.globalTlsReachabilityVerified;
-  // Two independent failed probes remain the minimum failure quorum. The
-  // production probe itself attempts all five targets before emitting an
-  // unreachable group; this also preserves compatibility with older callers.
+  // Require at least three independently attempted failures before selecting
+  // a fallback route. Production samples five targets per route group.
   final domesticFailed = evidence.domestic == LinkHealth.unreachable &&
       evidence.domesticSamples >= 3 && evidence.domesticSuccesses == 0;
   final globalFailed = evidence.global == LinkHealth.unreachable &&
