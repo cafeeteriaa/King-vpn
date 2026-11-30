@@ -69,5 +69,40 @@ AllowedIPs = $allowedIps
         isNull,
       );
     });
+
+    test('rejects duplicate peer public keys', () {
+      final duplicatePeer = '''
+[Peer]
+PublicKey = $publicKey
+Endpoint = vpn2.example.com:51820
+AllowedIPs = 10.0.0.0/8
+''';
+      expect(
+        KingWireGuardProfile.parse(
+          '${profile()}$duplicatePeer',
+          amnezia: false,
+        ),
+        isNull,
+      );
+    });
+
+    test('rejects control characters in configuration lines', () {
+      final malformed = profile().replaceFirst(
+        'Address = 10.0.0.2/32',
+        'Address = 10.0.0.2/32\\u0000',
+      );
+      expect(
+        KingWireGuardProfile.parse(malformed, amnezia: false),
+        isNull,
+      );
+    });
+
+    test('rejects excessive line counts before section allocation', () {
+      final oversizedLineCount = '${profile()}# padding\\n' * 700;
+      expect(
+        KingWireGuardProfile.parse(oversizedLineCount, amnezia: false),
+        isNull,
+      );
+    });
   });
 }
