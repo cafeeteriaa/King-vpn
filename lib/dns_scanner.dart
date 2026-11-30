@@ -48,8 +48,7 @@ const List<String> kDnsxNationalProbeDomains = <String>[
 ];
 
 /// دامنه‌های اسکن خودکار پس‌زمینه (کوچک، تا نت ملی بی‌جهت بار نشود)
-List<String> dnsxAutoDomains() =>
-    nationalMode ? kDnsxNationalProbeDomains : const ['google.com'];
+List<String> dnsxAutoDomains() => dnsxFullDomains();
 
 String? _dnsxNormalizeHost(String value) {
   final host = value.trim().toLowerCase().replaceAll(RegExp(r'\.$'), '');
