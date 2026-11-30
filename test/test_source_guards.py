@@ -3978,13 +3978,16 @@ class KingVpnManualScannerRegressionTests(unittest.TestCase):
         self.assertIn('if (cacheFresh) return cached;', cidrs)
         self.assertNotIn('NatNetworkDiagnosis.preferDomestic', cidrs)
         self.assertIn('kResearchedIranianSeedAsns', cidrs)
+        seed_start = scanner.index('const Set<String> kResearchedIranianSeedAsns')
+        seed_end = scanner.index('};', seed_start)
+        seed_block = scanner[seed_start:seed_end]
         for asn in (
             '43754', '62229', '48159', '12880', '16322', '44244',
             '58224', '24631', '25184', '31549', '197207', '205585',
             '56402', '42337', '47262', '49666', '51695', '57218',
             '59587', '39501',
         ):
-            self.assertIn("'" + asn + "'", cidrs)
+            self.assertIn("'" + asn + "'", seed_block)
         nat = (ROOT / 'lib' / 'nat_ultra.dart').read_text(encoding='utf-8')
         domains_start = nat.index('const List<String> natIrDomains = [')
         domains_end = nat.index('];', domains_start)
