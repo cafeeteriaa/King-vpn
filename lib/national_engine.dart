@@ -146,7 +146,8 @@ class NationalNetworkIntelligence {
         try {
           final prefs = await SharedPreferences.getInstance();
           final legacy = prefs.getString(_prefsKey);
-          if (legacy != null && legacy.isNotEmpty) {
+          if (legacy != null && legacy.isNotEmpty &&
+              legacy.length <= _maxPersistedEvidenceBytes) {
             try {
               _restoreMemory(legacy);
               rewriteSnapshot = true;
@@ -155,6 +156,9 @@ class NationalNetworkIntelligence {
               _memory = <String, NatEndpointMemory>{};
               rewriteSnapshot = true;
             }
+          } else if (legacy != null && legacy.isNotEmpty) {
+            // Do not decode an unbounded legacy preference blob.
+            rewriteSnapshot = true;
           }
         } catch (e, st) {
           logError(e, st);
@@ -465,12 +469,20 @@ class NatNetworkDiagnosis {
       // domestic route has a majority. Two partial global successes must not
       // be mistaken for zero live targets merely because they missed quorum.
       var poison = false;
-      if (globalDnsOk && globalTlsSuccesses == 0 && domesticTcpOk) {
+      final independentGlobalDnsResponders =
+          globalDnsRes.where((result) => result.ok)
+              .map((result) => result.server).toSet().length;
+      if (independentGlobalDnsResponders >= 2 &&
+          globalTlsSuccesses == 0 && domesticTcpOk) {
         final answered = [
-          for (final r in globalDnsRes) if (r.ok) ...r.addresses,
-        ].toSet().take(2).toList();
+          for (final result in globalDnsRes)
+            if (result.ok) ...result.addresses,
+        ].toSet().take(4).toList();
         final reach = await Future.wait(answered.map(_tcpOpen));
-        poison = reach.isNotEmpty && !reach.any((x) => x);
+        // A single resolver or one unresponsive CDN address is not enough to
+        // claim poisoning. Require multiple independent resolver answers and
+        // at least two separately checked destination IPs.
+        poison = reach.length >= 2 && !reach.any((value) => value);
       }
       final afterIdentity = await _identityHash();
       if (id != afterIdentity && (id.isNotEmpty || afterIdentity.isNotEmpty)) {
