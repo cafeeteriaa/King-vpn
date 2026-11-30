@@ -17,7 +17,7 @@ const String _ipAutoAtKey = 'ipauto_at_v1'; // زمان آخرین اسکن خو
 const int _ipAutoConc = 48; // اتصال TCP همزمان
 const int _ipAutoMaxStoredHits = 50000;
 const int _ipAutoMaxStoredTextLength = 4 * 1024 * 1024;
-const int _ipAutoMaxCursorTextLength = 1024 * 1024;
+const int _ipAutoMaxCursorTextLength = 16 * 1024 * 1024;
 const int _ipAutoMaxCursorEntries = 100000;
 const int _ipAutoMaxInspectedHitLines = 100000;
 
@@ -122,7 +122,7 @@ Future<bool> _ipAutoLoadInternal(bool loadNationalMode) async {
             final value = entry.value;
             if (key is! String ||
                 key.trim().isEmpty ||
-                key.length > 512 ||
+                key.length > 128 ||
                 value is! int ||
                 value < -1 ||
                 value > 0x100000000) {
@@ -164,10 +164,10 @@ Future<void> _ipAutoSave() async {
   final cursors = Map<String, int>.fromEntries(
     ipAutoCursors.entries.where((entry) =>
       entry.key.trim().isNotEmpty &&
-      entry.key.length <= 512 &&
+      entry.key.length <= 128 &&
       entry.value >= -1 &&
       entry.value <= 0x100000000),
-  );
+  ).take(_ipAutoMaxCursorEntries));
   final position = ipAutoPos.clamp(0, _ipAutoBatch).toInt();
   final hitsKey = saveNationalMode ? _ipAutoKeyNat : _ipAutoKeyGlob;
   final suffix = saveNationalMode ? 'nat' : 'glob';
