@@ -330,6 +330,18 @@ class NatNetworkDiagnosis {
     'www.time.ir',
     'www.varzesh3.com',
     'www.zoomit.ir',
+    'www.filimo.com',
+    'www.tapsi.ir',
+    'www.rubika.ir',
+    'eitaa.com',
+    'balad.ir',
+    'www.samanbank.ir',
+    'www.farsnews.ir',
+    'www.mehrnews.com',
+    'www.khabaronline.ir',
+    'www.shaparak.ir',
+    'www.irib.ir',
+    'www.technolife.ir',
   ];
   static const List<String> _globalHosts = <String>[
     'www.google.com',
@@ -342,6 +354,15 @@ class NatNetworkDiagnosis {
     'www.amazon.com',
     'www.fastly.com',
     'www.digitalocean.com',
+    'www.youtube.com',
+    'www.telegram.org',
+    'www.reddit.com',
+    'www.oracle.com',
+    'www.debian.org',
+    'www.kernel.org',
+    'www.python.org',
+    'www.npmjs.com',
+    'www.docker.com',
   ];
   static const List<String> _globalResolvers = <String>[
     '8.8.8.8',
@@ -542,24 +563,11 @@ class NatNetworkDiagnosis {
 /// fixed HTTPS targets and combines an independent IPv6 path probe. Its target
 /// inventory is separate from general DNS/IP/SNI scanners; it never sweeps subnets.
 class PilotNetworkProbe {
-  // Keep the route decision independent from any single provider/CDN. Five
-  // separately administered destinations per route group make the majority
-  // resilient to one or two host outages without treating DNS or IPv6 hints as
-  // authenticated TLS reachability.
-  static const List<String> domesticTargets = <String>[
-    'www.aparat.com',
-    'www.digikala.com',
-    'divar.ir',
-    'www.irancell.ir',
-    'www.mci.ir',
-  ];
-  static const List<String> globalTargets = <String>[
-    'www.cloudflare.com',
-    'www.google.com',
-    'github.com',
-    'www.microsoft.com',
-    'www.wikipedia.org',
-  ];
+  // Reuse the complete independently curated route inventories. The route
+  // quorum is computed from the actual number of destinations, so adding a
+  // source never requires changing a hidden sample-count constant.
+  static const List<String> domesticTargets = NatNetworkDiagnosis._domesticHosts;
+  static const List<String> globalTargets = NatNetworkDiagnosis._globalHosts;
   static const Duration _timeout = Duration(milliseconds: 2600);
   static DateTime? _lastAt;
   static String? _lastIdentity;
