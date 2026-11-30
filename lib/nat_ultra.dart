@@ -2975,7 +2975,6 @@ const int _hotIndexStride = 1024;
 List<Server> Function()? natExtraSource;
 const Duration natHotTtl = Duration(hours: 24);
 bool _hotBusy = false;
-DateTime? _hotFailAt;
 int _hotCursor = 0;
 Map<String, double> natSrcRates = {};
 
@@ -3205,12 +3204,10 @@ Future<void> _natHotEnsureImpl({bool force = false}) async {
       final oldTotal = oldIdx?.lineCount ?? 0;
       if (total > 0 && oldTotal > 0 && total < oldTotal ~/ 2) {
         dbg('پوشه‌ی منابع تازه: ساخت جدید فقط $total کانفیگ داشت (قبلی $oldTotal)؛ پوشه‌ی قبلی نگه داشته شد');
-        _hotFailAt = DateTime.now();
         try {
           await File(newPath).delete();
         } catch (e) { errJournalAdd(e, kind: 'SILENT-FILE'); }
       } else if (total > 0) {
-        _hotFailAt = null;
         await File(newPath).rename(_hotPath());
         _hot = _HotIdx(_hotPath(), offsets, total, pos);
         _hotCursor = 0;
@@ -3218,7 +3215,6 @@ Future<void> _natHotEnsureImpl({bool force = false}) async {
           dbg('پوشه‌ی منابع تازه: $total کانفیگ (کمتر از $natHotMin)');
         }
       } else {
-        _hotFailAt = DateTime.now();
         try {
           await File(newPath).delete();
         } catch (e) { errJournalAdd(e, kind: 'SILENT-FILE'); }
@@ -3231,7 +3227,6 @@ Future<void> _natHotEnsureImpl({bool force = false}) async {
       }
     }
   } catch (e) {
-    _hotFailAt = DateTime.now();
     logError(e);
   } finally {
     _hotBusy = false;
