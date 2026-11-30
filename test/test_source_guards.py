@@ -3520,6 +3520,14 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertIn('final failure = _persistFailure;', flush)
         self.assertIn('Error.throwWithStackTrace(', flush)
 
+    def test_network_fingerprint_and_scan_guard_are_declared_once(self):
+        source = (ROOT / 'lib' / 'network_health.dart').read_text(encoding='utf-8')
+        self.assertEqual(source.count('class KingNetworkFingerprint {'), 1)
+        self.assertEqual(source.count('class KingNetworkScanGuard {'), 1)
+        self.assertIn('static bool isActiveVpnServiceInterfaceName(String value)', source)
+        self.assertIn('static Future<String> capture() async', source)
+        self.assertNotIn('\n,\n    caseSensitive: false', source)
+
 
 if __name__ == '__main__':
     unittest.main()
