@@ -434,7 +434,7 @@ class KingHttpSourceFetcher {
       final status = response.statusCode;
       if (status >= 300 && status < 400) {
         final location = response.headers.value(HttpHeaders.location);
-        await response.drain<void>();
+        await response.timeout(const Duration(seconds: 30)).drain<void>();
         if (location == null || redirects == maxRedirects) {
           throw HttpException('Source redirect is missing a location or exceeds the redirect limit.', uri: uri);
         }
@@ -454,7 +454,7 @@ class KingHttpSourceFetcher {
         throw HttpException('Source response exceeds the 1 MiB import limit.', uri: uri);
       }
       final bytes = <int>[];
-      await for (final chunk in response) {
+      await for (final chunk in response.timeout(const Duration(seconds: 30))) {
         if (bytes.length + chunk.length > maxResponseBytes) {
           throw HttpException('Source response exceeds the 1 MiB import limit.', uri: uri);
         }
