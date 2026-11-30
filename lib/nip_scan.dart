@@ -80,8 +80,10 @@ Future<List<String>> nipIranAllAnnouncedPrefixes() async {
     final fetchedAt = prefs.getInt('${cacheKey}_fetched_at') ?? 0;
     allPrefixes.addAll(cached);
     final fresh = fetchedAt > 0 && now - fetchedAt < ttl.inMilliseconds;
-    if (fresh || NatNetworkDiagnosis.preferDomestic ||
-        (index < cursor && !failedAsns.contains(asn))) {
+    // Domestic preference must never suppress source refresh. It controls scan
+    // ordering, not whether new announced routes are ingested. Resume completed
+    // ASN work from the durable cursor while always retrying failed entries.
+    if (fresh || (index < cursor && !failedAsns.contains(asn))) {
       continue;
     }
     try {
