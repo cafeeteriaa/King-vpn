@@ -139,6 +139,28 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertNotIn('natIrDomains', domain_scan)
         self.assertNotIn('for (var p = 1; p < 65536; p++)', domain_scan)
 
+    def test_self_heal_requires_verified_traffic_and_preserves_recent_failures(self):
+        heal = (ROOT / 'lib' / 'king_heal.dart').read_text(encoding='utf-8')
+        start = heal.index('Future<void> kingSelfHeal(')
+        end = heal.index('Future<List<_HealSignal>> _healSense()', start)
+        cycle = heal[start:end]
+        self.assertIn('final modeAtStart = nationalMode;', cycle)
+        self.assertIn('final proxyAtStart = proxyMode;', cycle)
+        self.assertIn('final intentAtStart = wantVpn;', cycle)
+        self.assertIn('if (!mounted || nationalMode != modeAtStart', cycle)
+        self.assertIn('dataPlaneOk = connected &&', cycle)
+        self.assertIn('await _tunnelTrafficOk().timeout(', cycle)
+        self.assertNotIn("lastState == 'CONNECTED'", cycle)
+        self.assertIn('final fixed = actionAccepted && dataPlaneOk &&', cycle)
+        self.assertIn('_healMem.remember(plan.$1, fixed);', cycle)
+        self.assertIn('redactSensitiveDiagnostic(e.toString())', cycle)
+        act_start = heal.index('Future<bool> _healAct(')
+        act_end = heal.index('Future<void> _healOfferUpdate(', act_start)
+        actions = heal[act_start:act_end]
+        self.assertIn('failed.removeWhere((_, t) => t.isBefore(cut));', actions)
+        self.assertNotIn('removeCount', actions)
+        self.assertNotIn('failed.clear()', actions)
+
     def test_own_vpn_lifecycle_fences_overlapping_starts_and_late_status(self):
         own = (ROOT / 'lib' / 'own_vpn.dart').read_text(encoding='utf-8')
         native = (ROOT / 'android_src' / 'KingVpnService.java').read_text(encoding='utf-8')
