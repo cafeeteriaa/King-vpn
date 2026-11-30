@@ -395,6 +395,22 @@ void main() {
           throwsA(isA<FormatException>()));
     });
 
+    test('rejects out-of-range packet bytes and invalid address offsets', () {
+      expect(
+        () => NatDnsWireProbe.parseResponse(
+          [0x1234, 0x100, 2],
+          1,
+          'google.com',
+        ),
+        throwsA(isA<FormatException>()),
+      );
+      expect(NatDnsWireProbe.publicV4([8, 8, 8, 8], -1), isFalse);
+      expect(
+        NatDnsWireProbe.publicV6(List<int>.filled(16, 0x20), -1),
+        isFalse,
+      );
+    });
+
     test('rejects a truncated packet instead of crashing', () {
       expect(() => NatDnsWireProbe.parseResponse([0, 1, 2], 1, 'google.com'),
           throwsA(isA<FormatException>()));
