@@ -111,7 +111,10 @@ Address = 10.0.0.3/32
         257,
         (index) => '''
 [Peer]
-PublicKey = ${base64Encode(List<int>.filled(32, index + 1))}
+PublicKey = ${base64Encode(List<int>.generate(
+          32,
+          (byte) => byte < 4 ? (index >> (byte * 8)) & 0xff : 1,
+        ))}
 Endpoint = peer$index.example.com:51820
 AllowedIPs = 10.$index.0.0/16
 ''',
