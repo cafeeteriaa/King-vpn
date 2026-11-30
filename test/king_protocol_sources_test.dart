@@ -177,9 +177,13 @@ Endpoint = bad.example.org:51820
       final first = '[Interface]\\nPrivateKey = $privateA\\nAddress = 10.0.0.2/32\\n[Peer]\\nPublicKey = $publicA\\nAllowedIPs = 0.0.0.0/0\\nEndpoint = a.example.org:51820\\n';
       final second = '[Interface]\\nPrivateKey = $privateB\\nAddress = 10.0.1.2/32\\n[Peer]\\nPublicKey = $publicB\\nAllowedIPs = ::/0\\nEndpoint = b.example.org:51820\\n';
       final encoded = base64Encode(utf8.encode('$first$second'));
+      final wrapped = encoded.replaceAllMapped(
+        RegExp(r'.{1,64}'),
+        (match) => '${match[0]}\\n',
+      );
       final profiles = parser.parse(
         adapterId: KingProtocolAdapterId.wireGuard,
-        payload: encoded,
+        payload: wrapped,
       );
       expect(profiles, hasLength(2));
       expect(profiles.first.format, KingServerConfigFormat.wireGuardConfig);
