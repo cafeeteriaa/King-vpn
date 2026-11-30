@@ -562,7 +562,9 @@ class KingNationalScannerCapability {
     final activeProfileKey = profileKey(server);
     final legacyProfileKey = _legacyProfileKey(server);
     final profile = _history[activeProfileKey];
+    if (profile != null) _touchProfile(activeProfileKey);
     final legacyProfile = _history[legacyProfileKey];
+    if (legacyProfile != null) _touchProfile(legacyProfileKey);
     if (((profile?.isNotEmpty ?? false) ||
             (legacyProfile?.isNotEmpty ?? false)) &&
         result.length > 3) {
@@ -618,6 +620,37 @@ class KingNationalScannerCapability {
   /// Returns true only when its measured tunnel latency beats the best previously
   /// successful alternative for the same profile by at least five percent.
   /// A first success is useful connectivity evidence, not proof of repair.
+  static void _touchProfile(String key) {
+    final existing = _history.remove(key);
+    if (existing != null) _history[key] = existing;
+  }
+
+  static void _ensureProfileCapacity(String key) {
+    if (_history.containsKey(key)) {
+      _touchProfile(key);
+      return;
+    }
+    if (_history.length >= _maxStrategyProfiles && _history.isNotEmpty) {
+      final oldest = _history.keys.first;
+      _history.remove(oldest);
+      _sniPreferences.remove(oldest);
+      _alpnPreferences.remove(oldest);
+    }
+  }
+
+  static void _putBoundedPreference<T>(
+    Map<String, T> target,
+    String key,
+    T value,
+  ) {
+    if (!target.containsKey(key) &&
+        target.length >= _maxStrategyProfiles &&
+        target.isNotEmpty) {
+      target.remove(target.keys.first);
+    }
+    target[key] = value;
+  }
+
   static bool recordVariantOutcome(
     int variant,
     bool success, {
@@ -627,9 +660,11 @@ class KingNationalScannerCapability {
   }) {
     if (!KingNetMelliCapabilityRuntime._acceptRunToken(runToken)) return false;
     if (variant < 0 || variant >= _natSpecs.length) return false;
-    final key = (profile == null || profile.isEmpty) ? 'default' : profile;
-    final profiles =
-        _history.putIfAbsent(key, () => <int, _KingNatVariantStats>{});
+    final rawProfile = (profile == null || profile.isEmpty) ? 'default' : profile;
+    final key = _opaqueProfileKey(rawProfile);
+    _ensureProfileCapacity(key);
+    final profiles = _history.remove(key) ?? <int, _KingNatVariantStats>{};
+    _history[key] = profiles;
     final baselineLatencies = profiles.entries
         .where((entry) =>
             entry.key != variant &&
@@ -647,7 +682,7 @@ class KingNationalScannerCapability {
         baselineLatency != null &&
         latencyMs <= baselineLatency * 0.95;
     final stats = profiles.putIfAbsent(variant, _KingNatVariantStats.new);
-    stats.attempts++;
+    if (stats.attempts < _maxStrategyCount) stats.attempts++;
     KingNetMelliCapabilityRuntime.recordCompatibilityEvaluation(
       evaluated: 1,
       accepted: success ? 1 : 0,
@@ -655,7 +690,7 @@ class KingNationalScannerCapability {
       runToken: runToken,
     );
     if (success) {
-      stats.successes++;
+      if (stats.successes < _maxStrategyCount) stats.successes++;
       for (final id in _featuresFor(_natSpecs[variant])) {
         _featureEvidence[id] = (_featureEvidence[id] ?? 0) + 1;
         if (id == 'tls_hello_fragmentation') {
@@ -670,9 +705,9 @@ class KingNationalScannerCapability {
         }
       }
     } else {
-      stats.failures++;
+      if (stats.failures < _maxStrategyCount) stats.failures++;
     }
-    if (latencyMs != null && latencyMs > 0) {
+    if (latencyMs != null && latencyMs > 0 && latencyMs <= 600000) {
       final oldLatency = stats.latencyEwmaMs;
       stats.latencyEwmaMs = oldLatency == null
           ? latencyMs.toDouble()
@@ -1008,15 +1043,17 @@ class KingNationalScannerCapability {
   static void recordSniProbe(String profile, int index) {
     if (profile.isEmpty || index < 0 || index >= natFrontSnis.length ||
         InternetAddress.tryParse(natFrontSnis[index]) != null) return;
-    _sniPreferences[profile] = index;
-    _sniProbeEvidence++;
+    final key = _opaqueProfileKey(profile);
+    _putBoundedPreference(_sniPreferences, key, index);
+    if (_sniProbeEvidence < _maxStrategyCount) _sniProbeEvidence++;
     _schedulePersist();
   }
 
   static void recordAlpnProbe(String profile, String alpn) {
     if (profile.isEmpty || (alpn != 'h2' && alpn != 'http/1.1')) return;
-    _alpnPreferences[profile] = alpn;
-    _alpnProbeEvidence++;
+    final key = _opaqueProfileKey(profile);
+    _putBoundedPreference(_alpnPreferences, key, alpn);
+    if (_alpnProbeEvidence < _maxStrategyCount) _alpnProbeEvidence++;
     _schedulePersist();
   }
 
