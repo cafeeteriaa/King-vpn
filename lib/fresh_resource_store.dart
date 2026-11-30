@@ -686,6 +686,9 @@ class FreshResourceStore {
       pendingWrite,
       pendingRead,
     ]).then((_) async {
+      // Snapshot replacement already drains streams; clear must do the same so
+      // readers never observe a partially deleted inventory.
+      await _waitForStreams();
       await File('${dir.path}/.migration_v2_done').writeAsString('v2', flush: true);
       await File('${dir.path}/$_dirtyFileName').writeAsString('1', flush: true);
       await for (final entity in dir.list(followLinks: false)) {
