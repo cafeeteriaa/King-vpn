@@ -287,6 +287,9 @@ void main() {
         [0x20, 0x01, 0x0d, 0xb8, ...List<int>.filled(12, 1)], // documentation
         [0xfe, 0xc0, ...List<int>.filled(14, 1)], // deprecated site-local
         [0x20, 0x01, 0x00, 0x10, ...List<int>.filled(12, 1)], // ORCHID
+        [0x20, 0x01, 0x00, 0x20, ...List<int>.filled(12, 1)], // ORCHIDv2
+        [0x20, 0x02, ...List<int>.filled(14, 1)], // 6to4 transition
+        [0x20, 0x01, 0x00, 0x02, ...List<int>.filled(12, 1)], // benchmarking
         [0x20, 0x01, 0x00, 0x00, ...List<int>.filled(12, 1)], // IETF protocol assignments
         [0x3f, 0xff, 0x00, 0x00, ...List<int>.filled(12, 1)], // documentation
         [0x00, 0x64, 0xff, 0x9b, ...List<int>.filled(12, 1)], // translation
