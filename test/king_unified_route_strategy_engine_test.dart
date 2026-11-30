@@ -119,6 +119,19 @@ void main() {
     expect(plan.policy, 'net_melli_reliability_first');
     expect(plan.canAttemptConnection, isTrue);
     expect(plan.canClaimTunnelHealth, isFalse);
+    expect(
+      plan.requiredCapabilities,
+      containsAll([
+        'tunnel_route_enforcement',
+        'dns_leak_guard',
+        'ipv6_leak_guard',
+        'network_change_leak_guard',
+        'secure_dns_control',
+        'privacy_dns_policy',
+        'kill_switch_policy',
+        'zero_leak_security',
+      ]),
+    );
   });
 
   test('manual Net Melli selection uses domestic tunnel proof even when global is preferred', () {
