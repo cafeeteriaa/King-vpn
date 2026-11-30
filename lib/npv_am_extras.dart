@@ -1455,11 +1455,6 @@ Timer? _goldTimer;
 String _goldDay = '';
 int _goldCnt = 0;
 
-String _goldToday() {
-  final n = DateTime.now();
-  return '${n.year}-${n.month}-${n.day}';
-}
-
 Future<void>? _goldLoadF;
 
 Future<void> goldLoad() => _goldLoadF ??= _goldLoadOnce();
@@ -1660,15 +1655,6 @@ Future<void> goldMergeIps(
   _goldTrimIps();
   _goldTop = null;
   await _goldWrite(p);
-}
-
-Future<Map<String, int?>> _goldProbe(List<String> ips) async {
-  final out = <String, int?>{};
-  if (ips.isEmpty) return out;
-  await pool<String>(ips, natAdaptiveWorkers(), (ip) async {
-    out[ip] = await _cfProbeMs(ip, const Duration(milliseconds: 3500));
-  });
-  return out;
 }
 
 Future<void> _goldIpStep() async {
