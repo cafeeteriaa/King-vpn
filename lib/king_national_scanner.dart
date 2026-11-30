@@ -320,7 +320,7 @@ class KingNationalScannerCapability {
       if (rawSni is Map) {
         for (final entry in rawSni.entries) {
           final rawKey = entry.key.toString();
-          if (rawKey.isEmpty || rawKey.length > 256) continue;
+          if (rawKey.isEmpty) continue;
           final key = _opaqueProfileKey(rawKey);
           if (key != rawKey) _persistDirty = true;
           final index = _parsePersistedInt(
@@ -342,7 +342,6 @@ class KingNationalScannerCapability {
           final rawKey = entry.key.toString();
           final value = entry.value?.toString() ?? '';
           if (rawKey.isEmpty ||
-              rawKey.length > 256 ||
               (value != 'h2' && value != 'http/1.1')) {
             continue;
           }
@@ -385,7 +384,7 @@ class KingNationalScannerCapability {
         final rawVariants = profileEntry.value;
         if (rawVariants is! Map) continue;
         final variants = <int, _KingNatVariantStats>{};
-        for (final variantEntry in rawVariants.entries.take(_natSpecs.length)) {
+        for (final variantEntry in rawVariants.entries) {
           final variant = int.tryParse(variantEntry.key.toString());
           final values = variantEntry.value;
           if (variant == null ||
@@ -648,7 +647,6 @@ class KingNationalScannerCapability {
   }) {
     if (!KingNetMelliCapabilityRuntime._acceptRunToken(runToken)) return false;
     if (variant < 0 || variant >= _natSpecs.length) return false;
-    if (profile != null && profile.length > 1024) return false;
     final rawProfile = (profile == null || profile.isEmpty) ? 'default' : profile;
     final key = _opaqueProfileKey(rawProfile);
     _ensureProfileCapacity(key);
@@ -1030,7 +1028,7 @@ class KingNationalScannerCapability {
   static bool get isScanning => KingUniversalEngine.hasCapabilityFlight(KingUniversalEngine.netMelliScanScope);
 
   static void recordSniProbe(String profile, int index) {
-    if (profile.isEmpty || profile.length > 1024 || index < 0 || index >= natFrontSnis.length ||
+    if (profile.isEmpty || index < 0 || index >= natFrontSnis.length ||
         InternetAddress.tryParse(natFrontSnis[index]) != null) return;
     final key = _opaqueProfileKey(profile);
     _putPreference(_sniPreferences, key, index);
@@ -1039,7 +1037,7 @@ class KingNationalScannerCapability {
   }
 
   static void recordAlpnProbe(String profile, String alpn) {
-    if (profile.isEmpty || profile.length > 1024 || (alpn != 'h2' && alpn != 'http/1.1')) return;
+    if (profile.isEmpty || (alpn != 'h2' && alpn != 'http/1.1')) return;
     final key = _opaqueProfileKey(profile);
     _putPreference(_alpnPreferences, key, alpn);
     _alpnProbeEvidence++;
