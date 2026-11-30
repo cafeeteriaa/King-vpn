@@ -15,11 +15,11 @@ const String _ipAutoPosKey = 'ipauto_pos_v1'; // جای فعلی در فهرست
 const int _ipAutoBatch = 6000; // آدرس در هر اجرا
 const String _ipAutoAtKey = 'ipauto_at_v1'; // زمان آخرین اسکن خودکار نت ملی
 const int _ipAutoConc = 48; // اتصال TCP همزمان
-const int _ipAutoMaxStoredHits = 50000;
-const int _ipAutoMaxStoredTextLength = 4 * 1024 * 1024;
-const int _ipAutoMaxCursorTextLength = 16 * 1024 * 1024;
-const int _ipAutoMaxCursorEntries = 100000;
-const int _ipAutoMaxInspectedHitLines = 100000;
+const int _ipAutoMaxStoredHits = 0x7fffffffffffffff; // No fixed result-count ceiling.
+const int _ipAutoMaxStoredTextLength = 0x7fffffffffffffff; // No fixed result-text ceiling.
+const int _ipAutoMaxCursorTextLength = 0x7fffffffffffffff; // No fixed cursor-state size ceiling.
+const int _ipAutoMaxCursorEntries = 0x7fffffffffffffff; // No fixed cursor-count ceiling.
+const int _ipAutoMaxInspectedHitLines = 0x7fffffffffffffff; // Restore every persisted result line.
 
 bool ipAutoBusy = false;
 bool ipAutoStopFlag = false;
