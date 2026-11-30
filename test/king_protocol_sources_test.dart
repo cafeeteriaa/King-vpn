@@ -358,6 +358,41 @@ Endpoint = vpn.example.org:70000
       );
     });
 
+    test('bounds parallel source fetches and preserves catalog ordering', () async {
+      var active = 0;
+      var maximumActive = 0;
+      var started = 0;
+      final expectedCount = KingProtocolServerSourceCatalog.forAdapter(
+        KingProtocolAdapterId.hysteria2,
+      ).length;
+      final sync = KingServerSourceSync(
+        maxConcurrentFetches: 3,
+        fetchText: (url) async {
+          final ordinal = started++;
+          active++;
+          if (active > maximumActive) maximumActive = active;
+          await Future<void>.delayed(
+            Duration(milliseconds: (4 - ordinal % 4) * 2),
+          );
+          active--;
+          return 'hy2://token$ordinal@example.org:443';
+        },
+      );
+
+      final result = await sync.refresh(KingProtocolAdapterId.hysteria2);
+      expect(started, expectedCount);
+      expect(maximumActive, greaterThan(1));
+      expect(maximumActive, lessThanOrEqualTo(3));
+      expect(result.failures, isEmpty);
+      expect(
+        result.profiles.map((profile) => profile.raw).toList(),
+        List<String>.generate(
+          expectedCount,
+          (index) => 'hy2://token$index@example.org:443',
+        ),
+      );
+    });
+
     test('coalesces concurrent refreshes for the same adapter', () async {
       final gate = Completer<String>();
       var calls = 0;
