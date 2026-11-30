@@ -515,18 +515,21 @@ class KingNationalScannerCapability {
         var encoded = jsonEncode(snapshot);
         // Keep the durable learning snapshot bounded. The insertion-ordered
         // profile map is LRU: evict oldest profiles first, never current ones.
+        var evictedProfiles = false;
         while (encoded.length > _maxStrategyStoreBytes &&
             _history.isNotEmpty) {
           final removeCount = max(1, _history.length ~/ 20).toInt();
           for (var i = 0; i < removeCount && _history.isNotEmpty; i++) {
             final oldest = _history.keys.first;
             _history.remove(oldest);
+            evictedProfiles = true;
             _sniPreferences.remove(oldest);
             _alpnPreferences.remove(oldest);
           }
           snapshot = buildSnapshot();
           encoded = jsonEncode(snapshot);
         }
+        if (evictedProfiles) _rebuildLearningTotals();
         if (encoded.length > _maxStrategyStoreBytes) {
           throw StateError('National scanner strategy snapshot exceeds storage budget.');
         }
