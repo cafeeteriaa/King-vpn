@@ -29,6 +29,8 @@ void main() {
         global: LinkHealth.healthy,
         domesticSamples: 2,
         globalSamples: 3,
+        domesticSuccesses: 0,
+        globalSuccesses: 3,
       );
       expect(choosePilotNetworkStrategy(evidence), PilotNetworkStrategy.global);
     });
