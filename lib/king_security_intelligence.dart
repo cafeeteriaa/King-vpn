@@ -115,26 +115,20 @@ class KingUntrustedConfigGuard {
   /// Bounded text preflight for non-URI formats; protocol-specific parsing is separate.
   static List<KingPolicyFinding> inspectText(String raw) {
     final findings = <KingPolicyFinding>[];
-    // String.length is a cheap lower bound for UTF-8 bytes. Reject before
-    // allocating an encoded copy of an arbitrarily large imported document.
-    if (raw.length > maxConfigBytes) {
+    // Reject oversized code-unit input before allocating its UTF-8 encoding.
+    if (raw.length > maxConfigBytes || utf8.encode(raw).length > maxConfigBytes) {
       findings.add(const KingPolicyFinding('config_document_too_large', KingPolicySeverity.block,
           'Configuration exceeds the 1 MiB import limit.'));
       return List.unmodifiable(findings);
     }
-    if (utf8.encode(raw).length > maxConfigBytes) {
-      findings.add(const KingPolicyFinding('config_document_too_large', KingPolicySeverity.block,
-          'Configuration exceeds the 1 MiB import limit.'));
-      return List.unmodifiable(findings);
-    }
-    if (raw.contains('\\u0000')) {
+    if (raw.contains(String.fromCharCode(0))) {
       findings.add(const KingPolicyFinding('config_nul_byte', KingPolicySeverity.block,
           'NUL bytes are not permitted in text configuration.'));
     }
     var start = 0;
     var hasLongLine = false;
     while (start <= raw.length) {
-      final newline = raw.indexOf('\\n', start);
+      final newline = raw.indexOf(String.fromCharCode(10), start);
       final end = newline < 0 ? raw.length : newline;
       if (end - start > maxLineLength) {
         hasLongLine = true;
@@ -181,7 +175,10 @@ class KingServerTrustLedger {
   final Map<String, int> _failures = <String, int>{};
   final Map<String, DateTime> _quarantinedUntil = <String, DateTime>{};
   final Set<String> _revoked = <String>{};
-  static final RegExp _opaqueKeyPattern = RegExp(r'^[A-Za-z0-9._:-]{1,128}
+  static final RegExp _opaqueKeyPattern =
+      RegExp(r'^[A-Za-z0-9._:-]{1,128}$');
+  static bool _validKey(Object? key) =>
+      key is String && _opaqueKeyPattern.hasMatch(key) && !key.contains('://');
 
   bool isTrusted(String key, {DateTime? now}) {
     if (!_validKey(key)) return false;
@@ -755,125 +752,5 @@ class KingServerTrustRepository {
     if (key.isEmpty || key.length > 512) return false;
     ledger.restoreTrust(key);
     return _persist();
-  }
-}
-
-class KingFailureModeRisk {
-  const KingFailureModeRisk({
-    required this.id,
-    required this.severity,
-    required this.likelihood,
-    required this.detectability,
-  })  : assert(severity >= 1 && severity <= 5),
-        assert(likelihood >= 1 && likelihood <= 5),
-        assert(detectability >= 1 && detectability <= 5);
-
-  final String id;
-  final int severity;
-  final int likelihood;
-  final int detectability;
-  int get riskPriorityNumber => severity * likelihood * detectability;
-}
-
-class KingAtomicConfigStore<T> {
-  KingAtomicConfigStore(this._current);
-  T _current;
-  int _revision = 0;
-  T get current => _current;
-  int get revision => _revision;
-
-  KingConfigTransaction<T> begin() =>
-      KingConfigTransaction<T>._(this, _revision, _current);
-
-  bool _commit(int expectedRevision, T next, bool Function(T) validate) {
-    if (expectedRevision != _revision || !validate(next)) return false;
-    _current = next;
-    _revision++;
-    return true;
-  }
-}
-
-class KingConfigTransaction<T> {
-  KingConfigTransaction._(this._store, this._baseRevision, this.original);
-  final KingAtomicConfigStore<T> _store;
-  final int _baseRevision;
-  final T original;
-  T? _staged;
-  bool _closed = false;
-
-  bool get isClosed => _closed;
-  void stage(T value) {
-    if (_closed) throw StateError('Configuration transaction is closed.');
-    _staged = value;
-  }
-
-  bool commit({required bool Function(T) validate}) {
-    if (_closed) return false;
-    final next = _staged;
-    if (next == null) return false;
-    final committed = _store._commit(_baseRevision, next, validate);
-    _closed = true;
-    return committed;
-  }
-
-  void rollback() {
-    _staged = null;
-    _closed = true;
-  }
-}
-
-/// One policy calculation for background work; the scheduler still enforces the lease.
-class KingResourceBudget {
-  const KingResourceBudget({
-    required this.maxWorkers,
-    required this.allowBackgroundScan,
-    required this.maxBatchSize,
-  });
-
-  final int maxWorkers;
-  final bool allowBackgroundScan;
-  final int maxBatchSize;
-
-  static KingResourceBudget calculate({
-    required int processors,
-    required int memoryClassMb,
-    required int batteryPercent,
-    required bool thermalRestricted,
-    required bool metered,
-    int availableMemoryMb = 0,
-    int heapHeadroomMb = 0,
-    bool userAllowedMeteredScan = false,
-  }) {
-    // Android memoryClass is the app heap ceiling. System available memory and
-    // remaining process heap further reduce concurrency when the device is under
-    // pressure; missing telemetry is not misinterpreted as zero available RAM.
-    final effectiveMemory = memoryClassMb < 128 ? 1 : (memoryClassMb < 256 ? 2 : 3);
-    final availableBudget = availableMemoryMb <= 0
-        ? 3
-        : (availableMemoryMb < 160 ? 1 : (availableMemoryMb < 384 ? 2 : 3));
-    final heapBudget = heapHeadroomMb <= 0
-        ? 3
-        : (heapHeadroomMb < 64 ? 1 : (heapHeadroomMb < 160 ? 2 : 3));
-    final lowMemory = memoryClassMb < 128 ||
-        (availableMemoryMb > 0 && availableMemoryMb < 160) ||
-        (heapHeadroomMb > 0 && heapHeadroomMb < 64);
-    final lowBattery = batteryPercent < 20;
-    // A nearly exhausted process heap is a hard background-work stop even
-    // when the device reports abundant system RAM. Keep foreground connection
-    // recovery available with one worker; defer optional scans until recovery.
-    final heapCritical = heapHeadroomMb > 0 && heapHeadroomMb < 64;
-    final blocked = thermalRestricted || lowBattery || heapCritical ||
-        (metered && !userAllowedMeteredScan);
-    final cpuBudget = processors.clamp(1, 4).toInt();
-    final memoryBudget = [effectiveMemory, availableBudget, heapBudget]
-        .reduce((a, b) => a < b ? a : b);
-    final workers = blocked
-        ? 1
-        : (cpuBudget < memoryBudget ? cpuBudget : memoryBudget);
-    return KingResourceBudget(
-      maxWorkers: workers,
-      allowBackgroundScan: !blocked,
-      maxBatchSize: blocked ? 8 : (lowMemory ? 8 : 64),
-    );
   }
 }
