@@ -1965,7 +1965,7 @@ String goldInfo() {
   final when = lastMs == 0
       ? 'هنوز تست نشده'
       : 'آخرین تست: ${DateTime.fromMillisecondsSinceEpoch(lastMs).toString().substring(0, 16)}';
-  return 'IP تمیز: ${_goldIps.length} • سرور سالم: ${_goldSrv.length} • DNS: ${_goldDns.length} • $when';
+  return 'IP تمیز: ${_goldIps.length} • سرور سالم: ${_goldSrv.values.where((v) => v.ping > 0).length} • DNS: ${_goldDns.length} • $when';
 }
 
 Future<void> goldShowList(BuildContext context) async {
