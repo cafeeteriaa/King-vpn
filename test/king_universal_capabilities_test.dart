@@ -258,7 +258,9 @@ void main() {
         443,
       )
         ..speed = 5.0
-        ..speedAt = now;
+        ..speedAt = now
+        ..ping = 40
+        ..checkedAt = now;
       active.remember(5.0);
       active.remember(5.0);
 
