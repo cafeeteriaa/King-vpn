@@ -2785,7 +2785,7 @@ bool _natRangeScanBusy = false;
 
 Future<List<String>> natRangeScanStep({
   required List<Server> known,
-  int maxAddrs = 256,
+  required int maxAddrs,
   int conc = 4,
   bool Function()? stop,
   bool coordinatorOwned = false,
@@ -2804,7 +2804,7 @@ Future<List<String>> natRangeScanStep({
 
 Future<List<String>> _natRangeScanStepBody({
   required List<Server> known,
-  int maxAddrs = 256,
+  required int maxAddrs,
   int conc = 4,
   bool Function()? stop,
 }) async {
@@ -2818,7 +2818,10 @@ Future<List<String>> _natRangeScanStepBody({
   var seeds = known;
   if (seeds.length < 50) {
     try {
-      final hotSeeds = await natHotNext(800, fetch: false);
+      final hotCount = (await _hotLoad())?.lineCount ?? 0;
+      final hotSeeds = hotCount > 0
+          ? await natHotNext(hotCount, fetch: false)
+          : <Server>[];
       if (shouldAbort()) return const <String>[];
       seeds = [...known, ...hotSeeds];
     } catch (e, stk) {
