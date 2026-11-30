@@ -528,6 +528,9 @@ void main() {
         const <KingNetworkInterfaceSnapshot>[
           KingNetworkInterfaceSnapshot(name: 'wlan0', addresses: <String>['192.168.1.10']),
           KingNetworkInterfaceSnapshot(name: 'tun0', addresses: <String>['10.8.0.2']),
+          KingNetworkInterfaceSnapshot(name: 'xray0', addresses: <String>['10.8.0.3']),
+          KingNetworkInterfaceSnapshot(name: 'v2ray0', addresses: <String>['10.8.0.4']),
+          KingNetworkInterfaceSnapshot(name: 'wg0', addresses: <String>['10.8.0.5']),
         ],
       );
       expect(withTunnel, physical);
