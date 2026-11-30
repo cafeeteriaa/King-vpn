@@ -687,6 +687,39 @@ void main() {
       expect(ranked, [fastLowPing, slowHighPing]);
     });
 
+    test('rejects fresh zero and implausible throughput despite a positive rolling median', () {
+      final now = DateTime.now();
+      final zero = globalServer('fresh-zero-throughput', 5.0, 40, now)
+        ..speed = 0
+        ..speedAt = now;
+      final extreme = globalServer('extreme-throughput', 1e300, 40, now);
+      final excessivePing = globalServer('excessive-ping', 2.0, 600001, now);
+
+      expect(
+        KingGlobalSpeedScannerCapability.hasFreshThroughput(zero, now: now),
+        isFalse,
+      );
+      expect(
+        KingGlobalSpeedScannerCapability.score(zero, now: now),
+        double.negativeInfinity,
+      );
+      expect(
+        KingGlobalSpeedScannerCapability.score(extreme, now: now),
+        double.negativeInfinity,
+      );
+      expect(
+        KingGlobalSpeedScannerCapability.score(excessivePing, now: now),
+        double.negativeInfinity,
+      );
+      expect(
+        KingGlobalSpeedScannerCapability.rankServers(
+          [zero, extreme, excessivePing],
+          now: now,
+        ),
+        isEmpty,
+      );
+    });
+
     test('expired throughput cache cannot break ties in global ranking', () {
       final now = DateTime.now();
       final staleFast = globalServer('same-stale-key', 20.0, 40, now)
