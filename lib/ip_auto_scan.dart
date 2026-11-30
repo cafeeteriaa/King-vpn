@@ -14,7 +14,6 @@ const String _ipAutoCursorKey = 'ipauto_cursor_v1';
 const String _ipAutoPosKey = 'ipauto_pos_v1'; // جای فعلی در فهرست آدرس‌ها
 const int _ipAutoBatch = 6000; // صفحهٔ پردازش؛ کل پیمایش با کرسر تا انتهای موجودی ادامه می‌یابد
 const String _ipAutoAtKey = 'ipauto_at_v1'; // زمان آخرین اسکن خودکار نت ملی
-const int _ipAutoConc = 48; // اتصال TCP همزمان
 
 bool ipAutoBusy = false;
 bool ipAutoStopFlag = false;
@@ -247,12 +246,9 @@ extension IpAutoExt on _HomePageState {
       final p = await SharedPreferences.getInstance();
       if (_ipAutoHalt(modeSnapshot: runNationalMode)) return;
 
-      final last = int.tryParse(p.getString(_ipAutoAtKey) ?? '') ?? 0;
       final now = DateTime.now().millisecondsSinceEpoch;
-      // اگر هنوز IP سالمی پیدا نشده، زودتر دوباره امتحان می‌شود (۶ ساعت)؛ وگرنه هر ۲۴ ساعت
-      final gapMs = ipAutoHits.isEmpty ? 6 * 3600 * 1000 : 24 * 3600 * 1000;
-      if (now - last < gapMs) return;
-
+      // No fixed 6h/24h cooldown: each scheduled invocation resumes the
+      // durable cursor and continues the remaining inventory.
       final completed = await _ipAutoRunOnce((s) => ipAutoStatus = s);
       // Failed, cancelled, or mode-switched scans must not consume the retry interval.
       if (completed && !_ipAutoHalt(modeSnapshot: runNationalMode)) {
@@ -384,7 +380,7 @@ extension IpAutoExt on _HomePageState {
         final hits = await natScanIps(
           addrs,
           port: port,
-          concurrency: (manual && runNationalMode) ? kNatManualConc : _ipAutoConc,
+          concurrency: natAdaptiveWorkers(),
           want: null,
           budget: null,
           timeout: const Duration(milliseconds: 1500),
