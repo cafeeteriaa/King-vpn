@@ -29,6 +29,21 @@ void main() {
       throughputMbps: speed,
     );
 
+    test('caps inspected evidence entries before aggregation', () {
+      final result = KingEvidenceFusionEngine.evaluate(
+        Iterable<KingRouteEvidenceSample>.generate(
+          KingEvidenceFusionEngine.maximumInputSamples + 100,
+          (_) => sample(KingEvidenceRoute.global),
+        ),
+        now: now,
+      );
+      expect(
+        result.global.samples,
+        KingEvidenceFusionEngine.maximumInputSamples,
+      );
+      expect(result.global.state, KingEvidenceState.reachable);
+    });
+
     test('global and domestic scores remain independent', () {
       final result = KingEvidenceFusionEngine.evaluate([
         sample(KingEvidenceRoute.global, latency: 18, tunnel: true, speed: 80),
