@@ -206,7 +206,7 @@ class KingServerTrustLedger {
   KingServerTrustLedger({
     this.quarantineThreshold = 3,
     this.quarantineDuration = const Duration(minutes: 30),
-  }) : assert(quarantineThreshold > 0 && quarantineThreshold <= 100000),
+  }) : assert(quarantineThreshold > 0),
        assert(quarantineDuration > Duration.zero);
 
   final int quarantineThreshold;
@@ -235,8 +235,7 @@ class KingServerTrustLedger {
 
   int recordFailure(String key, {DateTime? now}) {
     if (!_validKey(key)) return 0;
-    final previous = (_failures[key] ?? 0).clamp(0, 100000).toInt();
-    final count = previous >= 100000 ? 100000 : previous + 1;
+    final count = (_failures[key] ?? 0) + 1;
     _failures[key] = count;
     if (count >= quarantineThreshold) {
       _quarantinedUntil[key] = (now ?? DateTime.now()).add(quarantineDuration);
@@ -300,7 +299,7 @@ class KingServerTrustLedger {
     if (rawFailures is Map) {
       for (final entry in rawFailures.entries) {
         if (!validKey(entry.key) || entry.value is! int ||
-            (entry.value as int) < 1 || (entry.value as int) > 100000) {
+            (entry.value as int) < 1) {
           return false;
         }
         nextFailures[entry.key as String] = entry.value as int;
