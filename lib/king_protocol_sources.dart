@@ -207,6 +207,7 @@ class KingServerPayloadParser {
     required String payload,
     String? sourceId,
   }) {
+    if (payload.isEmpty || payload.length > 1024 * 1024) return const [];
     var text = payload.trim().replaceAll(r'\n', '\n').replaceAll(r'\r', '\r');
     if (text.isEmpty || text.length > 1024 * 1024) return const [];
     final direct = _parseText(adapterId, text, sourceId);
@@ -225,15 +226,23 @@ class KingServerPayloadParser {
     // Profile formats are multi-line documents. Validate the complete payload
     // before splitting feed lines; otherwise WireGuard sections are
     // fragmented and can never satisfy their structural validators.
-    if (adapterId == KingProtocolAdapterId.wireGuard && _validWireGuard(text)) {
-      return <KingServerProfile>[
-        KingServerProfile(raw: text.trim(), format: KingServerConfigFormat.wireGuardConfig, sourceId: sourceId),
-      ];
+    if (adapterId == KingProtocolAdapterId.wireGuard) {
+      if (_validWireGuard(text)) {
+        return <KingServerProfile>[
+          KingServerProfile(raw: text.trim(), format: KingServerConfigFormat.wireGuardConfig, sourceId: sourceId),
+        ];
+      }
+      final documents = _splitWireGuardDocuments(text, sourceId, amnezia: false);
+      if (documents.isNotEmpty) return documents;
     }
-    if (adapterId == KingProtocolAdapterId.amneziaWg && _validWireGuard(text, amnezia: true)) {
-      return <KingServerProfile>[
-        KingServerProfile(raw: text.trim(), format: KingServerConfigFormat.amneziaWgConfig, sourceId: sourceId),
-      ];
+    if (adapterId == KingProtocolAdapterId.amneziaWg) {
+      if (_validWireGuard(text, amnezia: true)) {
+        return <KingServerProfile>[
+          KingServerProfile(raw: text.trim(), format: KingServerConfigFormat.amneziaWgConfig, sourceId: sourceId),
+        ];
+      }
+      final documents = _splitWireGuardDocuments(text, sourceId, amnezia: true);
+      if (documents.isNotEmpty) return documents;
     }
     final seen = <String>{};
     for (final line in text.split(RegExp(r'[\r\n]+'))) {
@@ -262,6 +271,52 @@ class KingServerPayloadParser {
       }
     }
     return List.unmodifiable(out);
+  }
+
+  List<KingServerProfile> _splitWireGuardDocuments(
+    String text,
+    String? sourceId, {
+    required bool amnezia,
+  }) {
+    // A subscription may contain several concatenated .conf profiles. Keep
+    // leading Peer sections with the first Interface (the canonical parser
+    // accepts legal section reordering), then split only when a later
+    // Interface starts a new profile. Invalid documents do not poison valid
+    // neighboring entries from the same feed.
+    final documents = <String>[];
+    var current = StringBuffer();
+    var sawInterface = false;
+    for (final line in text.split(RegExp(r'\r?\n'))) {
+      final isInterface = line.trim().toLowerCase() == '[interface]';
+      if (isInterface && sawInterface) {
+        documents.add(current.toString());
+        current = StringBuffer();
+        sawInterface = false;
+      }
+      current.writeln(line);
+      if (isInterface) sawInterface = true;
+    }
+    if (current.isNotEmpty) documents.add(current.toString());
+
+    final format = amnezia
+        ? KingServerConfigFormat.amneziaWgConfig
+        : KingServerConfigFormat.wireGuardConfig;
+    final profiles = <KingServerProfile>[];
+    final seen = <String>{};
+    for (final document in documents) {
+      final normalized = document.trim();
+      if (normalized.isEmpty || normalized.length > 1024 * 1024 ||
+          !seen.add(normalized) ||
+          !_validWireGuard(normalized, amnezia: amnezia)) {
+        continue;
+      }
+      profiles.add(KingServerProfile(
+        raw: normalized,
+        format: format,
+        sourceId: sourceId,
+      ));
+    }
+    return List<KingServerProfile>.unmodifiable(profiles);
   }
 
   KingServerProfile? _parseSingBox(String value, String? sourceId) {
