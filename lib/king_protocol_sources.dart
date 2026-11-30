@@ -253,13 +253,13 @@ class KingServerPayloadParser {
       final value = line.trim();
       if (value.isEmpty || !seen.add(value)) continue;
       if (adapterId == KingProtocolAdapterId.hysteria2 &&
-          _validUri(value, const {'hy2', 'hysteria2'})) {
+          _validUri(value, const {'hy2', 'hysteria2'}, requireUserInfo: true)) {
         out.add(KingServerProfile(raw: value, format: KingServerConfigFormat.hysteria2Uri, sourceId: sourceId));
       } else if (adapterId == KingProtocolAdapterId.singBox) {
         final parsed = _parseSingBox(value, sourceId);
         if (parsed != null) out.add(parsed);
       } else if (adapterId == KingProtocolAdapterId.shadowsocks &&
-          _validUri(value, const {'ss'})) {
+          _validUri(value, const {'ss'}, requireUserInfo: true)) {
         out.add(KingServerProfile(raw: value, format: KingServerConfigFormat.shadowsocksUri, sourceId: sourceId));
       } else if (adapterId == KingProtocolAdapterId.wireGuard && _validWireGuard(value)) {
         out.add(KingServerProfile(raw: value, format: KingServerConfigFormat.wireGuardConfig, sourceId: sourceId));
@@ -344,13 +344,22 @@ class KingServerPayloadParser {
     }
   }
 
-  bool _validUri(String value, Set<String> schemes) {
+  bool _validUri(
+    String value,
+    Set<String> schemes, {
+    bool requireUserInfo = false,
+  }) {
     try {
       final uri = Uri.parse(value);
       return schemes.contains(uri.scheme.toLowerCase()) &&
-          uri.host.isNotEmpty && uri.hasPort &&
-          uri.port > 0 && uri.port <= 65535;
-    } catch (_) { return false; }
+          uri.host.isNotEmpty &&
+          (!requireUserInfo || uri.userInfo.isNotEmpty) &&
+          uri.hasPort &&
+          uri.port > 0 &&
+          uri.port <= 65535;
+    } catch (_) {
+      return false;
+    }
   }
 
   bool _validHttpsEndpoint(String value) {
