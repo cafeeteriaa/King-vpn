@@ -4364,7 +4364,7 @@ Future<bool?> tunUp({int attempts = 5}) async {
         (interface) =>
             KingNetworkFingerprint.isActiveVpnServiceInterfaceName(interface.name),
       );
-      if (hasTunnel) return true;
+      if (hasTunnel && kVpnLastStateTop == 'CONNECTED') return true;
       if (attempt + 1 < attemptLimit) {
         await Future.delayed(const Duration(milliseconds: 800));
       }
