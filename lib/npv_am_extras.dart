@@ -1555,7 +1555,6 @@ Future<void> _goldLoadOnce() async {
         (row['port'] as num? ?? 443).toInt(),
         (row['okAt'] as num? ?? 0).toInt(),
         (row['testAt'] as num? ?? 0).toInt(),
-        failures: (row['failures'] as num? ?? 0).toInt(),
       );
     }
 
@@ -1568,6 +1567,7 @@ Future<void> _goldLoadOnce() async {
         (row['ping'] as num? ?? 0).toInt(),
         (row['okAt'] as num? ?? 0).toInt(),
         (row['testAt'] as num? ?? 0).toInt(),
+        failures: (row['failures'] as num? ?? 0).toInt(),
       );
     }
 
