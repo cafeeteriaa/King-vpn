@@ -46,6 +46,13 @@ void main() {
     expect(KingLegacyEngineCapabilityMap.validate(), isEmpty);
     expect(KingLegacyEngineCapabilityMap.all.map((e) => e.capabilityId).toSet(),
         hasLength(15));
+    expect(
+      KingLegacyEngineCapabilityMap.all.every(
+        (entry) => entry.id == entry.capabilityId &&
+            entry.responsibility.trim().isNotEmpty,
+      ),
+      isTrue,
+    );
     expect(KingCapabilityRegistry.find('unified_route_strategy_engine'),
         isNotNull);
     expect(KingCapabilityRegistry.find('congestion_control')?.readiness,
