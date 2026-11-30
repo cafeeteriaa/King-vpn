@@ -379,13 +379,3 @@ class KingWireGuardProfile {
     return validHost && port != null && port > 0 && port <= 65535;
   }
 }
-)
-        .firstMatch(value);
-    if (match == null) return false;
-    final host = match.group(1) ?? match.group(2)!;
-    final parsedAddress = InternetAddress.tryParse(host);
-    final validHost = parsedAddress != null || _validHostname(host);
-    final port = int.tryParse(match.group(3)!);
-    return validHost && port != null && port > 0 && port <= 65535;
-  }
-}
