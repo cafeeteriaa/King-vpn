@@ -18271,10 +18271,16 @@ extension ProjectNatSweep on _HomePageState {
       // Keep the existing saved-clean-IP fallback, but validate it through the
       // same real tunnel path only after the configured range inventory finishes.
       if (winners.isEmpty && !sweepWasCancelled) {
-        final fallback = await _cleanCandidates();
-        await validateHits(
-          <NatIpHit>[for (final ip in fallback) NatIpHit(ip, 0)],
-          443,
+        final fallbackRanges = await _cleanRangeInventory();
+        await natScanAddressRanges(
+          fallbackRanges,
+          port: 443,
+          concurrency: natAdaptiveWorkers(),
+          sliceSize: max(256, natAdaptiveWorkers() * 64),
+          timeout: const Duration(milliseconds: 1500),
+          cancelled: shouldStopSweep,
+          collectHits: false,
+          onHits: (batch) => validateHits(batch, 443),
         );
       }
     } finally {
