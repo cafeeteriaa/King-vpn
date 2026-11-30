@@ -304,7 +304,13 @@ class KingNetworkFingerprint {
   // service-style tunnel. Generic kernel tunnels and third-party overlays are
   // excluded from physical fingerprints but cannot certify KING VPN startup.
   static final RegExp _activeVpnServiceInterfaceName = RegExp(
-    r'^(?:tun|tap|utun|vpn|ppp|wg|wireguard|xray|v2ray|amnezia|singbox|mihomo|clash|ipsec|xfrm)[0-9]*
+    r'^(?:tun|tap|utun|vpn|ppp|wg|wireguard|xray|v2ray|amnezia|singbox|mihomo|clash|ipsec|xfrm)[0-9]*$',
+    caseSensitive: false,
+  );
+
+  static bool isActiveVpnServiceInterfaceName(String value) =>
+      _activeVpnServiceInterfaceName.hasMatch(value.trim());
+
   static String fromInterfaces(
     Iterable<KingNetworkInterfaceSnapshot> interfaces,
   ) {
