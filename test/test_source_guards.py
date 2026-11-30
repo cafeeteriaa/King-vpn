@@ -4072,6 +4072,19 @@ class KingVpnManualScannerRegressionTests(unittest.TestCase):
         self.assertIn('not proxy servers or proof of VPN tunnel traffic', catalog)
 
 
+    def test_manual_upgrade_and_clean_ip_consumers_do_not_truncate_healthy_inventory(self):
+        main = (ROOT / 'lib' / 'main.dart').read_text(encoding='utf-8')
+        extras = (ROOT / 'lib' / 'npv_am_extras.dart').read_text(encoding='utf-8')
+        self.assertIn('const manualSpeedMax = 0x7fffffff;', main)
+        self.assertNotIn('const manualSpeedMax = 1000;', main)
+        start = extras.index('List<CleanIp> goldIpList()')
+        end = extras.index('// NATHELP:', start)
+        selector = extras[start:end]
+        self.assertIn('_goldIps.values.toList()', selector)
+        self.assertNotIn('best.length < 20', selector)
+        self.assertNotIn('best.removeLast()', selector)
+        self.assertNotIn('min(5, cleanIps.length)', extras)
+
     def test_nat_variant_failures_never_trigger_fixed_profile_lockouts_or_stale_rank_cache(self):
         nat = (ROOT / 'lib' / 'nat_ultra.dart').read_text(encoding='utf-8')
         self.assertIn('KingNationalScannerCapability.recordVariantOutcome(', nat)
