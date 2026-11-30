@@ -4349,15 +4349,10 @@ Future<bool?> tunUp({int attempts = 5}) async {
     for (var attempt = 0; attempt < attemptLimit; attempt++) {
       final interfaces = await NetworkInterface.list(includeLoopback: false);
       tunNames = interfaces.map((i) => i.name).join(',');
-      final hasTunnel = interfaces.any((interface) {
-        final name = interface.name.toLowerCase();
-        return name.startsWith('tun') ||
-            name.startsWith('ppp') ||
-            name.startsWith('vpn') ||
-            name.startsWith('utun') ||
-            name.contains('xray') ||
-            name.contains('v2ray');
-      });
+      final hasTunnel = interfaces.any(
+        (interface) =>
+            KingNetworkFingerprint.isVpnInterfaceName(interface.name),
+      );
       if (hasTunnel) return true;
       if (attempt + 1 < attemptLimit) {
         await Future.delayed(const Duration(milliseconds: 800));
