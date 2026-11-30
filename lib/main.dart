@@ -6364,13 +6364,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         failMin = 120;
         recheckMin = 30;
         tcpWorkers = 50;
-        maxPerSource = 100;
-        fetchWorkers = 4;
+                fetchWorkers = 4;
         fetchDeadline = const Duration(seconds: 20);
         firstBatchSize = 100;
         standbyBatchSize = 30;
-        maxBatches = 5;
-        watchFailLimit = 3;
+                watchFailLimit = 3;
         badPingLimit = 3;
         missLimit = 3;
         watchEvery = const Duration(seconds: 60);
@@ -7061,7 +7059,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         // QUICKLIST: اولین دریافت (و نه بعد از اتصال) فقط ~۲۰۰ سرور؛ لیست کامل بعد از اتصال می‌آید
         // FASTLIST: اتصال عادی هم مثل خلبان با ~۲۰۰ سرور اول شروع می‌کند و سقف ۲۵ ثانیه‌ای دارد
         final quick = !bg && !connected && !nationalMode && !offlineOnly;
-        final f = await fetchServers(stop: () => abort, quickCap: null)
+        final f = await fetchServers(stop: () => abort, )
             .timeout(const Duration(seconds: 25), onTimeout: () => <Server>[]);
         _listPartial = quick && f.isNotEmpty;
         if (f.isNotEmpty) {
