@@ -1715,7 +1715,6 @@ Future<bool> goldAddScans(
   await goldLoad();
   if (shouldAbort?.call() ?? false) return false;
   try {
-    final p = await SharedPreferences.getInstance();
     // Last cancellation boundary: no shared state is changed before this check.
     if (shouldAbort?.call() ?? false) return false;
     for (final entry in updates.entries) {
@@ -1743,7 +1742,6 @@ Future<bool> goldAddDns(List<DnsxHit> hits, {bool Function()? shouldAbort}) asyn
   await goldLoad();
   if (shouldAbort?.call() ?? false) return false;
   try {
-    final p = await SharedPreferences.getInstance();
     // Last cancellation check before mutating shared DNS state.
     if (shouldAbort?.call() ?? false) return false;
     var changed = false;
@@ -1753,7 +1751,7 @@ Future<bool> goldAddDns(List<DnsxHit> hits, {bool Function()? shouldAbort}) asyn
       changed = true;
     }
     if (!changed) return true;
-    return await _goldWrite(p);
+    return await _goldWrite();
   } catch (e, stk) {
     logError(e, stk);
     return false;
@@ -1767,16 +1765,15 @@ Future<void> goldMergeIps(
   if (res.isEmpty || (shouldAbort?.call() ?? false)) return;
   await goldLoad();
   if (shouldAbort?.call() ?? false) return;
-  final p = await SharedPreferences.getInstance();
-  // Check again after the asynchronous preferences lookup, immediately before
-  // mutating the shared cache so a closed dialog cannot persist stale results.
+  // Check immediately before mutating the shared cache so a closed dialog
+  // cannot persist stale results.
   if (shouldAbort?.call() ?? false) return;
   final now = DateTime.now().millisecondsSinceEpoch;
   for (final c in res) {
     _goldIps[c.ip] = _GoldIp(c.ip, c.ms, c.port, now, now);
   }
   _goldTop = null;
-  await _goldWrite(p);
+  await _goldWrite();
 }
 
 Future<void> _goldIpStep() async {
