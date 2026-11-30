@@ -134,28 +134,55 @@ class NetworkEvidence {
 
   /// TLS reachability is not proof that VPN tunnel traffic is passing.
   /// This helper reports only the matching endpoint group's TLS evidence.
-  bool acceptsTlsReachability({required bool nationalOnly}) =>
-      nationalOnly ? domesticTlsReachabilityVerified : globalTlsReachabilityVerified;
+  bool acceptsTlsReachability({required bool nationalOnly}) {
+    if (nationalOnly) {
+      return domestic == LinkHealth.healthy &&
+          domesticSamples >= 3 &&
+          domesticTlsReachabilityVerified;
+    }
+    return global == LinkHealth.healthy &&
+        globalSamples >= 3 &&
+        globalTlsReachabilityVerified;
+  }
 
   /// A route class is verified only when both endpoint groups were sampled
   /// sufficiently and the resulting mode is decisive. This is distinct from
   /// the successful-handshake ratio: a confirmed domestic-only or offline
   /// network can be correctly classified even though few/no routes succeed.
   bool get classificationVerified =>
-      domesticSamples >= 3 && globalSamples >= 3 &&
+      domesticSamples >= 3 &&
+      globalSamples >= 3 &&
+      domesticSuccesses >= 0 &&
+      domesticSuccesses <= domesticSamples &&
+      globalSuccesses >= 0 &&
+      globalSuccesses <= globalSamples &&
       mode != DetectedNetworkMode.unknown;
 
   double get confidence {
-    // Count actual successful TLS handshakes, not attempts. Confidence scales
-    // with the number of endpoints actually sampled, so adding independent
-    // probes does not silently cap the evidence at the old six-target matrix.
+    // Invalid counters are not evidence. In particular, successes greater
+    // than attempts must never create confidence through a clamped ratio.
+    if (domesticSamples < 0 ||
+        globalSamples < 0 ||
+        domesticSuccesses < 0 ||
+        globalSuccesses < 0 ||
+        domesticSuccesses > domesticSamples ||
+        globalSuccesses > globalSamples) {
+      return 0;
+    }
     final successfulSamples = domesticSuccesses + globalSuccesses;
     final attemptedSamples = domesticSamples + globalSamples;
     if (successfulSamples <= 0 || attemptedSamples <= 0) return 0;
-    final coverage =
-        (successfulSamples / attemptedSamples).clamp(0, 1).toDouble();
-    final verified = (domesticTlsReachabilityVerified ? 1 : 0) +
-        (globalTlsReachabilityVerified ? 1 : 0);
+    final coverage = (successfulSamples / attemptedSamples).clamp(0, 1).toDouble();
+    final verified = (domestic == LinkHealth.healthy &&
+                domesticSamples >= 3 &&
+                domesticTlsReachabilityVerified
+            ? 1
+            : 0) +
+        (global == LinkHealth.healthy &&
+                globalSamples >= 3 &&
+                globalTlsReachabilityVerified
+            ? 1
+            : 0);
     return (coverage * (0.55 + verified * 0.225)).clamp(0, 1).toDouble();
   }
 }
