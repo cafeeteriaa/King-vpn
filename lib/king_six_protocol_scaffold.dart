@@ -179,7 +179,7 @@ class KingSixProtocolRuntimeAdapter {
     Set<String> supported = <String>{};
     if (native is KingProtocolCapabilityDriver) {
       try {
-        supported = (await native.supportedCapabilities())
+        supported = (await (native as KingProtocolCapabilityDriver).supportedCapabilities())
             .map((value) => value.trim())
             .where((value) => value.isNotEmpty)
             .toSet();
