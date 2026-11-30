@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:collection';
 import 'dart:convert';
 import 'dart:io';
@@ -62,7 +63,7 @@ void _enqueueJournalWrite(String line) {
   _journalPendingLines.addLast(line);
   if (_journalDrainRunning) return;
   _journalDrainRunning = true;
-  _drainJournalWrites();
+  unawaited(_drainJournalWrites());
 }
 
 Future<void> _drainJournalWrites() async {
