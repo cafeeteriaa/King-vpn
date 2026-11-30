@@ -3158,6 +3158,560 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertNotIn('goldMergeIps(', body)
         self.assertNotIn('natManualYield(', body)
 
+    def test_gold_merge_ips_checks_abort_after_preferences_before_cache_mutation(self):
+        source = (ROOT / 'lib' / 'npv_am_extras.dart').read_text(encoding='utf-8')
+        start = source.index('Future<void> goldMergeIps(')
+        end = source.index('\nFuture<void> _goldIpStep()', start)
+        body = source[start:end]
+        load = body.index('await goldLoad();')
+        prefs = body.index('await SharedPreferences.getInstance();')
+        abort = body.index('if (shouldAbort?.call() ?? false) return;', prefs)
+        mutation = body.index('_goldIps[c.ip] =')
+        write = body.index('await _goldWrite(p);')
+        self.assertLess(load, prefs)
+        self.assertLess(prefs, abort)
+        self.assertLess(abort, mutation)
+        self.assertLess(mutation, write)
+
+    def test_global_folder_dns_scan_cancels_on_dialog_close_and_yields_to_national_mode(self):
+        source = (ROOT / 'lib' / 'npv_am_extras.dart').read_text(encoding='utf-8')
+        start = source.index('Future<void> goldShowList(BuildContext context) async {')
+        end = source.index('Timer? _goldSaveT;', start)
+        dialog = source[start:end]
+        scan = dialog.index('final r = await dnsxScan(')
+        manual = dialog.index('manual: true,', scan)
+        stop = dialog.index('stop: () => cancelled || !open,', manual)
+        guard = dialog.index('if (cancelled || !open)', stop)
+        save = dialog.index('shouldAbort: () => cancelled || !open,', guard)
+        close = dialog.index('cancelled = true;', save)
+        self.assertLess(scan, manual)
+        self.assertLess(manual, stop)
+        self.assertLess(stop, guard)
+        self.assertLess(guard, save)
+        self.assertLess(save, close)
+        self.assertIn('open = false;', dialog)
+
+
+    def test_manual_dns_scan_does_not_persist_cancelled_partial_results(self):
+        extras = (ROOT / 'lib' / 'npv_am_extras.dart').read_text(encoding='utf-8')
+        dns = (ROOT / 'lib' / 'dns_scanner.dart').read_text(encoding='utf-8')
+        helper_start = extras.index('Future<bool> goldAddDns(')
+        helper_end = extras.index('Future<void> goldMergeIps(', helper_start)
+        helper = extras[helper_start:helper_end]
+        prefs = helper.index('await SharedPreferences.getInstance();')
+        last_abort = helper.index('if (shouldAbort?.call() ?? false) return false;', prefs)
+        mutation = helper.index('_goldDns[h.ip] = h.avgMs;')
+        write = helper.index('return await _goldWrite(p);')
+        self.assertLess(prefs, last_abort)
+        self.assertLess(last_abort, mutation)
+        self.assertLess(mutation, write)
+        sheet = dns[dns.index('void dnsxSheet('):]
+        scan = sheet.index('r = await dnsxScan(')
+        guard = sheet.index('if (stopFlag || !sheetOpen)', scan)
+        save = sheet.index('goldAddDns(r, shouldAbort: () => stopFlag || !sheetOpen)', guard)
+        self.assertLess(scan, guard)
+        self.assertLess(guard, save)
+
+
+    def test_manual_range_scan_has_no_fixed_result_or_time_ceiling(self):
+        source = (ROOT / 'lib' / 'npv_am_extras.dart').read_text(encoding='utf-8')
+        start = source.index('Future<void> manualRangeScan(')
+        end = source.index('\n}', start)
+        body = source[start:end]
+        self.assertIn('result = await natScanAddressRanges(', body)
+        self.assertIn('validRanges,', body)
+        self.assertIn('additionalAddresses: savedGoldIps,', body)
+        self.assertIn('size bounds temporary RAM only; it never truncates total coverage', body)
+        self.assertNotIn('want: 1000', body)
+        self.assertNotIn('Duration(minutes: userRanges.length', body)
+
+    def test_manual_range_ui_preserves_lazy_ranges_instead_of_sampling_ip_lists(self):
+        main = (ROOT / 'lib' / 'main.dart').read_text(encoding='utf-8')
+        start = main.index("void _natRangesDialog(")
+        end = main.index("final TextEditingController _smartCommandController", start)
+        dialog = main[start:end]
+        self.assertIn('NatAddressRangeCursor.parse(line) != null', dialog)
+        self.assertIn('manualRangeScan(context, ranges)', dialog)
+        self.assertNotIn('natExpandCidr(', dialog)
+        self.assertNotIn('natExpandDash(', dialog)
+
+    def test_range_scanner_rejects_invalid_probe_settings_before_cursor_progress(self):
+        source = (ROOT / 'lib' / 'nat_ip_scan.dart').read_text(encoding='utf-8')
+        start = source.index('Future<List<NatIpHit>> natScanAddressRanges(')
+        end = source.index('/// Validated country-level registry/BGP prefix snapshot.', start)
+        scanner = source[start:end]
+        self.assertIn('if (port < 1 || port > 65535 || timeout <= Duration.zero)', scanner)
+        self.assertLess(scanner.index('if (port < 1'), scanner.index('final cursors ='))
+
+    def test_range_scanner_uses_bounded_slices_without_total_coverage_ceiling(self):
+        source = (ROOT / 'lib' / 'nat_ip_scan.dart').read_text(encoding='utf-8')
+        start = source.index('Future<List<NatIpHit>> natScanAddressRanges(')
+        end = source.index('/// Validated country-level registry/BGP prefix snapshot.', start)
+        scanner = source[start:end]
+        self.assertIn('cursor.read(offset, window)', scanner)
+        self.assertIn('while (offset >= 0 && !aborted())', scanner)
+        self.assertIn('want: null,', scanner)
+        self.assertIn('budget: null,', scanner)
+        self.assertIn('onCursor?.call(rangeIndex, offset)', scanner)
+
+    def test_sni_probe_uses_cancellable_dart_connection_task_api(self):
+        source = (ROOT / 'lib' / 'king_national_scanner.dart').read_text(encoding='utf-8')
+        start = source.index('static Future<String?> _probeSniAlpn')
+        end = source.index('\n  static Future<', start)
+        probe = source[start:end]
+        self.assertIn('Future<ConnectionTask<Socket>>? connectionFuture;', probe)
+        self.assertIn('connection = await Future.any<ConnectionTask<Socket>>(', probe)
+        self.assertIn('connection!.cancel();', probe)
+        self.assertNotIn('unawaited(pending.cancel())', probe)
+        self.assertNotIn('await connection!.cancel()', probe)
+        self.assertNotIn('onBadCertificate', probe)
+        self.assertIn('cancellation.future', probe)
+
+    def test_cloudflare_ip_sweep_streams_full_ranges_without_sample_or_winner_caps(self):
+        main = (ROOT / 'lib' / 'main.dart').read_text(encoding='utf-8')
+        start = main.index('Future<List<CleanIp>> _atIpSweep(')
+        end = main.index('\n  }', start)
+        sweep = main[start:end]
+        self.assertIn('natScanAddressRanges(', sweep)
+        self.assertIn('collectHits: false,', sweep)
+        self.assertIn('onHits: (batch) => validateHits(batch, port),', sweep)
+        self.assertNotIn('maxPerBlock:', sweep)
+        self.assertNotIn('want:', sweep)
+        self.assertNotIn('scanDeadline', sweep)
+        self.assertNotIn('winners.length >=', sweep)
+        self.assertNotIn('difference(t0) > budget', sweep)
+
+    def test_auto_test_ip_inventory_uses_resumable_slice_not_a_total_limit(self):
+        source = (ROOT / 'lib' / 'auto_test.dart').read_text(encoding='utf-8')
+        self.assertIn('_atIpSweep(healthy, timeSlice: const Duration(minutes: 30))', source)
+        self.assertNotIn('_atCap(const Duration(minutes: 30))', source)
+
+    def test_connection_ladder_uses_resumable_time_slice_without_total_scan_cutoff(self):
+        main = (ROOT / 'lib' / 'main.dart').read_text(encoding='utf-8')
+        start = main.index('Future<bool> _natLadder(')
+        end = main.index('\n    try {', start)
+        ladder = main[start:end]
+        self.assertIn('_atIpSweep(_usable(), timeSlice: const Duration(seconds: 45))', ladder)
+        sweep_start = main.index('Future<List<CleanIp>> _atIpSweep(')
+        sweep_end = main.index('\n  }', sweep_start)
+        sweep = main[sweep_start:sweep_end]
+        self.assertIn('final autoTestOwnsSweep = AutoTestEngine._phase == _AtPhase.running;', sweep)
+        self.assertIn('bool sliceExpired()', sweep)
+        self.assertIn('bool shouldStopSweep() => userCancelled() || sliceExpired();', sweep)
+        self.assertIn('king_cf_ip_sweep_cursor_v1', sweep)
+        self.assertNotIn('scanDeadline', sweep)
+        self.assertNotIn('winners.length >=', sweep)
+
+    def test_cloudflare_sweep_cursor_is_persisted_and_bound_to_inventory_identity(self):
+        main = (ROOT / 'lib' / 'main.dart').read_text(encoding='utf-8')
+        start = main.index('Future<List<CleanIp>> _atIpSweep(')
+        end = main.index('\n  }', start)
+        sweep = main[start:end]
+        self.assertIn("king_cf_ip_sweep_cursor_v1", sweep)
+        self.assertIn("'fingerprint': rangeFingerprint", sweep)
+        self.assertIn("'portIndex': nextPort", sweep)
+        self.assertIn("'rangeIndex': nextRange", sweep)
+        self.assertIn("'offset': nextAddress", sweep)
+        self.assertIn('offsetWithinRange', sweep)
+        self.assertIn('restoredOffset <=', sweep)
+        self.assertIn('startRangeIndex:', sweep)
+        self.assertIn('startOffset:', sweep)
+        self.assertIn('await preferences.remove(checkpointKey)', sweep)
+
+    def test_automatic_ip_range_inventory_has_no_fixed_range_count_ceiling(self):
+        main = (ROOT / 'lib' / 'main.dart').read_text(encoding='utf-8')
+        start = main.index('List<String> _atAutoRanges(')
+        end = main.index('\n  }', start)
+        inventory = main[start:end]
+        self.assertNotIn('blocks.length >=', inventory)
+        self.assertIn('blocks.add(', inventory)
+
+    def test_connection_strategy_matrix_has_no_global_variant_count_ceiling(self):
+        main = (ROOT / 'lib' / 'main.dart').read_text(encoding='utf-8')
+        nat = (ROOT / 'lib' / 'nat_ultra.dart').read_text(encoding='utf-8')
+        self.assertNotIn('natMaxVariants', main)
+        self.assertNotIn('natMaxVariants', nat)
+        self.assertIn('KingNationalScannerCapability.planVariants(s, full: fullMatrix).where((v) => v != 0)', main)
+
+    def test_nat_learning_maps_and_variant_cursors_are_not_retention_capped(self):
+        source = (ROOT / 'lib' / 'nat_ultra.dart').read_text(encoding='utf-8')
+        self.assertNotIn('natDimWins.length > 6000', source)
+        self.assertNotIn('natVar.length > 4000', source)
+        self.assertNotIn('_natCursor.length > 4000', source)
+        save_start = source.index('Future<void> natSavePersisted()')
+        save_end = source.index('// NATLOADED-ONCE:', save_start)
+        save = source[save_start:save_end]
+        self.assertIn("'c': _natCursor", save)
+        load_start = source.index('Future<void> natLoadPersisted()')
+        load_end = source.index('const String _ipMemKey', load_start)
+        load = source[load_start:load_end]
+        self.assertIn("j['c']", load)
+        cursor_start = source.index('void natCursorAdvance(')
+        cursor_end = source.index('Duration natBudget(', cursor_start)
+        self.assertIn('natSaveSoon();', source[cursor_start:cursor_end])
+
+    def test_dynamic_strategy_growth_has_no_global_variant_ceiling(self):
+        source = (ROOT / 'lib' / 'nat_ultra.dart').read_text(encoding='utf-8')
+        start = source.index('int natGrow(int n)')
+        end = source.index('List<String>? _natNamesC;', start)
+        growth = source[start:end]
+        self.assertNotIn('_natSpecs.length > 500000', growth)
+        self.assertIn('for (var i = 0; i < n; i++)', growth)
+        self.assertIn('_natSpecs.add(_natMk(', growth)
+
+    def test_dynamic_strategy_growth_is_persisted_before_learning_indices(self):
+        source = (ROOT / 'lib' / 'nat_ultra.dart').read_text(encoding='utf-8')
+        self.assertIn("king_nat_dynamic_specs.jsonl", source)
+        save_start = source.index('Future<void> natSavePersisted()')
+        save_end = source.index('// NATLOADED-ONCE:', save_start)
+        save = source[save_start:save_end]
+        self.assertIn('await _natAppendDynamicSpecs();', save)
+        self.assertIn('await file.length() == 0', source)
+        self.assertIn('header = null;', source)
+        load_start = source.index('Future<void> natLoadPersisted()')
+        load_end = source.index('const String _ipMemKey', load_start)
+        load = source[load_start:load_end]
+        self.assertIn('await _natDynamicSpecsLoad();', load)
+        self.assertLess(load.index('await _natDynamicSpecsLoad();'), load.index("(j['v'] as Map)"))
+
+    def test_national_scanner_journal_resumes_every_phase_without_advancing_partial_work(self):
+        source = (ROOT / 'lib' / 'king_national_scanner.dart').read_text(encoding='utf-8')
+        self.assertIn('KingScanJournal.open(', source)
+        self.assertIn("const phaseOrder = <String>['dns', 'domain', 'ip', 'sni', 'config', 'complete'];", source)
+        self.assertIn("resumeCursor['serverKeyHash']", source)
+        journal = (ROOT / 'lib' / 'king_scan_memory.dart').read_text(encoding='utf-8')
+        self.assertIn("'unresolvedServerHashes'", journal)
+        self.assertIn('Invalid unresolved server hash.', journal)
+        self.assertIn('pendingUnresolvedHashes', source)
+
+        self.assertIn('await flushLearning();', source)
+        self.assertIn("await persistPhase(\n              'ip',", source)
+        self.assertIn('king_national_scanner.lock', source)
+        self.assertIn('Duration sliceBudget = const Duration(seconds: 60)', source)
+        self.assertIn('if (!didCancel && !didYield && !phaseDeferred)', source)
+        udp_start = source.index('final udpEvidence = await probeUdpDnsInventory')
+        udp_end = source.index("await completePhase('dns');", udp_start)
+        udp_phase = source[udp_start:udp_end + len("await completePhase('dns');")]
+        self.assertIn('final udpCancelled = stopped();', udp_phase)
+        self.assertIn('final udpYielded = !udpCancelled && shouldYield();', udp_phase)
+        self.assertIn("await persistPhase(\n                    'dns',\n                    completed: false,\n                    cursor:", udp_phase)
+        self.assertIn('if (udpCancelled || udpYielded || !udpInventoryComplete)', udp_phase)
+
+    def test_national_scanner_background_schedule_reuses_the_single_workmanager_dispatcher(self):
+        main = (ROOT / 'lib' / 'main.dart').read_text(encoding='utf-8')
+        worker = (ROOT / 'lib' / 'king_ai_background.dart').read_text(encoding='utf-8')
+        scanner = (ROOT / 'lib' / 'king_national_scanner.dart').read_text(encoding='utf-8')
+        self.assertIn("part 'king_ai_background.dart';", main)
+        self.assertIn('Workmanager().initialize(kingAiBackgroundDispatcher)', worker)
+        self.assertIn("const String _nationalScannerTaskName = 'kingNationalNetworkScan';", worker)
+        self.assertIn('frequency: const Duration(hours: 24)', worker)
+        self.assertIn('registerOneOffTask(', worker)
+        self.assertIn('_runKingNationalScannerBackgroundTask()', worker)
+        self.assertIn('addDiscovered: natIpMemMergeHits', worker)
+        self.assertIn('final initialFingerprint = await KingNetworkFingerprint.capture();', worker)
+        self.assertIn('final guard = KingNetworkScanGuard(', worker)
+        self.assertIn('Timer.periodic(const Duration(seconds: 2)', worker)
+        self.assertIn('cancelled: () => guard.shouldCancel', worker)
+        self.assertIn('if (detectedMode == null) return false;', worker)
+        self.assertIn('return true;', worker[worker.index('Future<bool> _kingHasVpnInterface'):worker.index('Future<bool> _runKingNationalScannerBackgroundTask')])
+        self.assertNotIn('final vpnInterfaceActive = await _kingHasVpnInterface();', worker)
+        self.assertIn('requiresBatteryNotLow: true', worker)
+        self.assertIn('cancellationRequested = cancelled();', scanner)
+        self.assertIn('scheduleContinuation: false', worker)
+        self.assertIn('await observeNetwork();', worker)
+        self.assertIn('await Workmanager().cancelByUniqueName(continuationName);', worker)
+        self.assertIn('await observation;', worker)
+        self.assertIn('scheduledContinuationName != null', worker)
+        self.assertIn('if (scheduleContinuation && !cancellationRequested &&', scanner)
+
+    def test_foreground_scanner_slice_schedules_resume_without_blocking_vpn_start(self):
+        scanner = (ROOT / 'lib' / 'king_national_scanner.dart').read_text(encoding='utf-8')
+        background = (ROOT / 'lib' / 'king_ai_background.dart').read_text(encoding='utf-8')
+        caller = (ROOT / 'lib' / 'iran_ai_extras.dart').read_text(encoding='utf-8')
+        self.assertIn('scheduleNationalScannerContinuation(', scanner)
+        self.assertIn('cancelled: cancelled', scanner)
+        self.assertIn('static Future<void> scheduleNationalScannerContinuation({', background)
+        self.assertIn('await Workmanager().cancelByUniqueName(uniqueName);', background)
+        self.assertIn('return false;', background[background.index('Future<bool> _runKingNationalScannerBackgroundTask'):background.index('class KingAiBackgroundSupervisor')])
+        self.assertIn('!report.completed && !report.sliceYielded', caller)
+        self.assertIn('ادامهٔ موجودی با حافظهٔ پایدار در پس‌زمینه', caller)
+
+    def test_ipv6_reachability_remains_independent_from_tls_route_quorum(self):
+        engine = (ROOT / 'lib' / 'national_engine.dart').read_text(encoding='utf-8')
+        scanner = (ROOT / 'lib' / 'king_national_scanner.dart').read_text(encoding='utf-8')
+        diagnostics = (ROOT / 'lib' / 'net_diag.dart').read_text(encoding='utf-8')
+        self.assertIn('class PilotIpv6Probe', engine)
+        self.assertIn('InternetAddressType.IPv6', engine)
+        self.assertIn('Socket.connect(address, 443', engine)
+        self.assertIn('refreshPilotNetworkEvidence()', scanner)
+        self.assertIn('PilotIpv6Probe.current.toMap()', scanner)
+        self.assertIn('refreshPilotNetworkEvidence()', diagnostics)
+        self.assertIn('final ipv6 = PilotIpv6Probe.current;', diagnostics)
+        self.assertIn('Future<NetworkEvidence> refreshPilotNetworkEvidence', engine)
+
+    def test_offline_resource_store_has_no_fixed_capacity_and_is_disk_streamed(self):
+        store = (ROOT / 'lib' / 'fresh_resource_store.dart').read_text(encoding='utf-8')
+        page = (ROOT / 'lib' / 'fresh_resources_page.dart').read_text(encoding='utf-8')
+        self.assertIn('no configured profile-count ceiling', store)
+        self.assertNotIn('maxEntries', store)
+        self.assertNotIn('maxAdditions', store)
+        self.assertIn('static const int shardCount = 256;', store)
+        self.assertIn('static Stream<String> streamLinks({Directory? root})', store)
+        self.assertIn('openRead()', store)
+        self.assertIn('static Future<List<String>> readPreview({int limit = 100, Directory? root})', store)
+        self.assertIn('FreshResourceStore.readPreview(limit: 100)', page)
+        self.assertNotIn('FreshResourceStore.readLinks()', page)
+        self.assertIn('سقف عددی ثابتی', page)
+        self.assertNotIn('حداکثر ۴ میلیون کانفیگ', page)
+        main = (ROOT / 'lib' / 'main.dart').read_text(encoding='utf-8')
+        self.assertIn('FreshResourceStore.readBatch(limit: 300)', main)
+        self.assertNotIn('FreshResourceStore.readLinks()', main)
+        self.assertIn('کل بانک چندمیلیونی در کلیپ', page)
+
+    def test_online_resource_cache_has_no_fixed_configuration_ceiling(self):
+        source = (ROOT / 'lib' / 'nat_ultra.dart').read_text(encoding='utf-8')
+        self.assertNotIn('natHotMax', source)
+        self.assertNotIn('natHotPerSource', source)
+        self.assertIn('const int _hotIndexStride = 1024;', source)
+        self.assertIn('final int lineCount;', source)
+        self.assertIn('openRead(byteOffset)', source)
+        self.assertIn('total % _hotIndexStride == 0', source)
+
+
+    def test_net_melli_engine_completion_requires_stable_tunnel_and_restores_phase_adapters(self):
+        source = (ROOT / 'lib' / 'king_national_scanner.dart').read_text(encoding='utf-8')
+        restore_start = source.index('static void restoreCompletedPhases(')
+        restore_end = source.index('static void phaseStarted(', restore_start)
+        restore = source[restore_start:restore_end]
+        self.assertIn("_activeAdapters.add('net_melli_scan_phase_$phase');", restore)
+
+        phase_start = source.index('static void phaseCompleted(')
+        phase_end = source.index('static void recordNetworkEvidence(', phase_start)
+        phase = source[phase_start:phase_end]
+        self.assertIn("final isPhaseLocalCompletion = phase == 'config';", phase)
+        self.assertIn('preflight_pipeline_completed_waiting_for_stable_tunnel_proof', phase)
+        self.assertNotIn("phase == 'complete';", phase)
+
+        traffic_start = source.index('static bool recordTrafficValidation(')
+        traffic_end = source.index('// Adapter-level evidence counters.', traffic_start)
+        traffic = source[traffic_start:traffic_end]
+        self.assertIn('if (stableProof) _promoteStableTunnelDependents();', traffic)
+        self.assertIn('safeDestinations >= 2', traffic)
+        self.assertIn('connected_tunnel_verified_by_stable_multi_destination_traffic', traffic)
+
+        preflight_start = source.index('static Future<KingNatScanReport> _runPreflight(')
+        preflight_end = source.index('static Map<String, Object?> diagnostics()', preflight_start)
+        preflight = source[preflight_start:preflight_end]
+        self.assertIn('NatNetworkDiagnosis._identityHash()', preflight)
+        self.assertIn('natDetectOperator().then<Object>', preflight)
+        self.assertIn('fingerprintHash: networkIdentity', preflight)
+        self.assertIn('operatorIdentity: natOpKey', preflight)
+        self.assertIn('network_identity_unavailable', preflight)
+
+        self.assertIn('static String _legacyProfileKey(Server s)', source)
+        self.assertIn('profile?[variant] ?? legacyProfile?[variant]', source)
+        self.assertIn('_sniPreferences[legacyProfileKey]', source)
+        self.assertIn('_alpnPreferences[legacyProfileKey]', source)
+
+        finish_start = source.index('static void finishRun(')
+        finish_end = source.index('static void recordFailure(', finish_start)
+        finish = source[finish_start:finish_end]
+        self.assertIn('preflight_completed_waiting_for_stable_tunnel_proof', finish)
+        self.assertIn('_lastScanPipelineComplete', finish)
+        self.assertNotIn("complete: !partial", finish)
+
+    def test_config_phase_records_a_complete_compatibility_matrix(self):
+        source = (ROOT / 'lib' / 'king_national_scanner.dart').read_text(encoding='utf-8')
+        config_start = source.index("if (shouldRunPhase('config')")
+        config_end = source.index("if (udpProbes > 0)", config_start)
+        config = source[config_start:config_end]
+        self.assertIn('var compatibilityEvaluated = 0;', config)
+        self.assertIn('var compatibilityAccepted = 0;', config)
+        self.assertIn('var compatibilityAllResolved = true;', config)
+        self.assertIn('final unsupportedReason = coreUnsupportedReason(server.link);', config)
+        self.assertIn('variants = planVariants(server, full: true);', config)
+        self.assertIn('if (variants.isNotEmpty) compatibilityAccepted++;', config)
+        self.assertIn('KingNetMelliCapabilityRuntime.recordCompatibilityEvaluation(', config)
+        self.assertIn('evaluated: compatibilityEvaluated,', config)
+        self.assertIn('accepted: compatibilityAccepted,', config)
+        self.assertIn('compatibilityEvaluated == seeds.length', config)
+        self.assertLess(config.index('recordCompatibilityEvaluation('),
+                        config.index("await completePhase('config')"))
+
+        self.assertEqual(config.count('KingNetMelliCapabilityRuntime.recordConfigPlan(variants.length, runToken: scanRunToken);'), 1)
+
+    def test_smart_pilot_uses_expanded_independent_route_probe_quorum(self):
+        national = (ROOT / 'lib' / 'national_engine.dart').read_text(encoding='utf-8')
+        health = (ROOT / 'lib' / 'network_health.dart').read_text(encoding='utf-8')
+        scanner = (ROOT / 'lib' / 'king_national_scanner.dart').read_text(encoding='utf-8')
+        self.assertIn("'www.irancell.ir'", national)
+        self.assertIn("'www.mci.ir'", national)
+        self.assertIn("'www.microsoft.com'", national)
+        self.assertIn("'www.wikipedia.org'", national)
+        self.assertIn('final quorum = (samples.length ~/ 2) + 1;', national)
+        self.assertIn('(successfulSamples / attemptedSamples)', health)
+        self.assertIn('evidence.domesticSamples >= 3', health)
+        self.assertIn('evidence.globalSamples >= 3', health)
+        self.assertIn('routeClassificationVerified: networkEvidence.classificationVerified', scanner)
+        self.assertIn('complete: routeClassificationVerified,', scanner)
+        self.assertIn('bool get classificationVerified', health)
+        nnie = (ROOT / 'lib' / 'nnie_core.dart').read_text(encoding='utf-8')
+        self.assertIn('domesticTlsSuccesses', nnie)
+        self.assertIn('_NatTcpRouteEvidence.partial', nnie)
+        self.assertIn('globalTlsSuccesses: globalTlsSuccesses', national)
+        self.assertIn('globalTlsSuccesses == 0', national)
+        self.assertIn('hasRouteQuorum(globalTcp)', national)
+
+    def test_national_scanner_does_not_checkpoint_skipped_dns_or_discovery_as_complete(self):
+        source = (ROOT / 'lib' / 'king_national_scanner.dart').read_text(encoding='utf-8')
+        dns_start = source.index("if (shouldRunPhase('dns')")
+        domain_start = source.index("if (shouldRunPhase('domain')", dns_start)
+        ip_start = source.index("if (shouldRunPhase('ip')", domain_start)
+        dns = source[dns_start:domain_start]
+        domain = source[domain_start:ip_start]
+        ip_end = source.index("if (shouldRunPhase('sni')", ip_start)
+        ip = source[ip_start:ip_end]
+
+        self.assertIn("warnings.add('dns_scan_busy_deferred');", dns)
+        self.assertIn('phaseDeferred = true;', dns)
+        self.assertNotIn("if (!stopped() && !shouldYield()) await completePhase('dns');", dns)
+        self.assertIn('domain_scan_waiting_for_seed_configs', domain)
+        self.assertIn('domain_scan_waiting_for_ip_discovery_enabled', domain)
+        self.assertIn('phaseDeferred = true;', domain)
+        self.assertIn("warnings.add('ip_scan_disabled_by_policy');", ip)
+        self.assertIn('phaseDeferred = true;', ip)
+        self.assertNotIn("await completePhase('ip');", ip[ip.index("} else if (!kNatIpScanOn)"):])
+
+
+    def test_national_scanner_retires_stale_flight_before_replacement(self):
+        source = (ROOT / 'lib' / 'king_national_scanner.dart').read_text(encoding='utf-8')
+        start = source.index('static Future<KingNatScanReport> runPreflight(')
+        end = source.index('static Future<KingNatScanReport> _runPreflight(', start)
+        wrapper = source[start:end]
+        self.assertIn('KingUniversalEngine.runCapabilityFlight<KingNatScanReport>', wrapper)
+        self.assertIn('key: KingUniversalEngine.netMelliScanScope', wrapper)
+        self.assertIn('scope: KingUniversalEngine.netMelliScanScope', wrapper)
+        self.assertIn('run: (generation) async', wrapper)
+        self.assertIn('KingUniversalEngine.isCapabilityRunCurrent(', wrapper)
+        self.assertNotIn('_scanFlight', wrapper)
+        self.assertNotIn('_scanFlightRunToken', source)
+
+
+    def test_net_melli_completion_requires_verified_route_and_fingerprint_identity(self):
+        source = (ROOT / 'lib' / 'king_national_scanner.dart').read_text(encoding='utf-8')
+        evidence_start = source.index('static void recordNetworkEvidence(')
+        evidence_end = source.index('static void recordDiscoveryInventory(', evidence_start)
+        evidence = source[evidence_start:evidence_end]
+        self.assertIn('complete: routeClassificationVerified,', evidence)
+        self.assertNotIn('totalEvidence >= 2 &&', evidence)
+
+        identity_start = source.index('static void recordNetworkIdentity(')
+        identity_end = source.index('static void recordResourceBudget(', identity_start)
+        identity = source[identity_start:identity_end]
+        self.assertIn('final available = _networkFingerprintHash.isNotEmpty;', identity)
+        self.assertNotIn('_operatorIdentity != \'unknown\';', identity)
+
+
+    def test_udp_dns_inventory_uses_independent_domestic_and_global_dual_stack_targets(self):
+        source = (ROOT / 'lib' / 'king_national_scanner.dart').read_text(encoding='utf-8')
+        start = source.index('static Future<_UdpDnsInventoryEvidence> probeUdpDnsInventory(')
+        end = source.index('/// SNI/ALPN preflight', start)
+        inventory = source[start:end]
+        domestic = inventory[inventory.index('const domesticDomains'):inventory.index('const globalDomains')]
+        global_targets = inventory[inventory.index('const globalDomains'):inventory.index('const queryTypes')]
+        self.assertEqual(domestic.count("'www."), 5)
+        self.assertEqual(global_targets.count("'www."), 5)
+        self.assertIn('const queryTypes = <int>[1, 28];', inventory)
+        # Jobs are derived lazily from a stable resolver index; do not
+        # materialize resolver_count * 20 job records in memory.
+        self.assertIn('const jobsPerGroup = 10;', inventory)
+        self.assertIn('const jobsPerResolver = 20;', inventory)
+        self.assertIn('final expected = resolvers.length * jobsPerResolver;', inventory)
+        self.assertIn('final resolverIndex = jobIndex ~/ jobsPerResolver;', inventory)
+        self.assertIn('final isDomestic = withinResolver < jobsPerGroup;', inventory)
+        self.assertIn('final queryType = queryTypes[groupIndex % queryTypes.length];', inventory)
+        self.assertIn('domesticProbes++;', inventory)
+        self.assertIn('globalProbes++;', inventory)
+        self.assertNotIn('final jobs = <', inventory)
+        self.assertIn('domesticResponses: domesticResponses', inventory)
+        self.assertIn('globalResponses: globalResponses', inventory)
+        self.assertIn("'udpDomesticResponses'", source)
+        self.assertIn("'udpGlobalResponses'", source)
+        self.assertIn('NatDnsWireProbe.probe(', inventory)
+        self.assertIn('cancelled: cancelled,', inventory)
+        self.assertIn('int startIndex = 0', inventory)
+        self.assertIn('finished.remove(contiguous)', inventory)
+        self.assertIn('nextIndex: contiguous', inventory)
+        self.assertIn('_udpDnsInventoryFingerprint', inventory)
+        self.assertIn("'udpIndex': udpEvidence.nextIndex", source)
+        self.assertIn("'udpFingerprint': udpEvidence.fingerprint", source)
+        self.assertIn("udpDomesticResponses = restored('udpDomesticResponses')", source)
+        self.assertIn("udpGlobalResponses = restored('udpGlobalResponses')", source)
+
+
+    def test_vpn_backup_reserve_has_no_fixed_count_ceiling(self):
+        service = (ROOT / 'android_src' / 'KingVpnService.java').read_text(encoding='utf-8')
+        self.assertNotIn('MAX_BACKUPS', service)
+        self.assertIn('for (int i = 0; i < arr.length(); i++)', service)
+        self.assertIn('for (Srv b : backups)', service)
+
+        source = (ROOT / 'lib' / 'main.dart').read_text(encoding='utf-8')
+        start = source.index('String _backupsJson(Server cur)')
+        end = source.index('\n  }', start)
+        body = source[start:end]
+        self.assertIn('for (final x in ordered)', body)
+        self.assertNotIn('out.length >=', body)
+        self.assertNotIn('break;', body)
+
+    def test_strategy_persistence_failure_state_is_declared_and_propagated(self):
+        source = (ROOT / 'lib' / 'king_national_scanner.dart').read_text(encoding='utf-8')
+        self.assertIn('static Object? _persistFailure;', source)
+        self.assertIn('static StackTrace? _persistFailureStack;', source)
+        start = source.index('static Future<void> flushLearning() async {')
+        end = source.index('/// Validates configured DNS resolvers', start)
+        flush = source[start:end]
+        self.assertIn('final failure = _persistFailure;', flush)
+        self.assertIn('Error.throwWithStackTrace(', flush)
+
+    def test_smart_pilot_evidence_requires_tls_quorum_and_one_network_snapshot(self):
+        health = (ROOT / 'lib' / 'network_health.dart').read_text(encoding='utf-8')
+        state = (ROOT / 'lib' / 'net_state.dart').read_text(encoding='utf-8')
+        engine = (ROOT / 'lib' / 'national_engine.dart').read_text(encoding='utf-8')
+        self.assertIn('bool get hasValidCounters', health)
+        self.assertIn('domesticTlsReachabilityVerified', health)
+        self.assertIn('globalTlsReachabilityVerified', health)
+        self.assertIn('evidence.domesticTlsReachabilityVerified', health)
+        self.assertIn('evidence.globalTlsReachabilityVerified', health)
+        self.assertIn('maximumIpv6ProbeSamples = 5', health)
+        self.assertIn('maximumEndpointSampleSpread = Duration(seconds: 30)', state)
+        self.assertIn('RegExp(r\'[\\x00-\\x1F\\x7F]\')', state)
+        self.assertIn('!seen.add(source)', state)
+        self.assertIn('(sample.tlsSucceeded ? !validLatency : latency != null)', state)
+        self.assertIn('static void invalidate()', engine)
+        self.assertIn('identityBefore != identityAfter', engine)
+        self.assertIn('identity != afterIdentity &&', engine)
+        self.assertIn('PilotNetworkProbe.invalidate();', engine)
+        self.assertIn('PilotIpv6Probe.invalidate();', engine)
+        current = engine[engine.index('NetworkEvidence currentPilotNetworkEvidence()'):engine.index('Future<NetworkEvidence> refreshPilotNetworkEvidence')]
+        self.assertIn('routeIdentity != ipv6Identity', current)
+        self.assertIn('routeIdentity.isEmpty', current)
+        self.assertIn('_pilotEvidenceTimesMatch(routeAt, ipv6At)', current)
+        self.assertIn('return spread <= const Duration(seconds: 30)', engine)
+        self.assertIn('at.difference(routeAt) > const Duration(minutes: 2)', engine)
+        self.assertIn('PilotNetworkProbe._lastIdentity != identityBefore', engine)
+        self.assertIn('PilotIpv6Probe._lastIdentity != identityBefore', engine)
+        self.assertIn('_pilotEvidenceTimesMatch(\n        PilotNetworkProbe._lastAt,', engine)
+
+    def test_network_fingerprint_and_scan_guard_are_declared_once(self):
+        source = (ROOT / 'lib' / 'network_health.dart').read_text(encoding='utf-8')
+        self.assertEqual(source.count('class KingNetworkFingerprint {'), 1)
+        self.assertEqual(source.count('class KingNetworkScanGuard {'), 1)
+        self.assertIn('static bool isActiveVpnServiceInterfaceName(String value)', source)
+        self.assertIn('static Future<String> capture() async', source)
+        self.assertNotIn('\n,\n    caseSensitive: false', source)
+
+
+
     def test_legacy_scan_limit_controls_are_removed_from_pilot_settings(self):
         extras = (ROOT / 'lib' / 'iran_ai_extras.dart').read_text(encoding='utf-8')
         main = (ROOT / 'lib' / 'main.dart').read_text(encoding='utf-8')
