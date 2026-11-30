@@ -30,8 +30,8 @@ class NatProbeScheduler {
   static void _release() {
     if (_waiters.isNotEmpty) {
       _waiters.removeAt(0).complete();
-    } else {
-      _active = max(0, _active - 1);
+    } else if (_active > 0) {
+      _active--;
     }
   }
 
