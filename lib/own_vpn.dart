@@ -15,8 +15,8 @@ bool _handlerSet = false;
 int _ownAttemptSeq = 0;
 int _ownAttemptCurrent = 0;
 
-// Native start/stop requests are dispatched in order. Waiting for CONNECTED is
-// deliberately outside this queue so a later request can supersede it.
+// Every native start/stop request is serialized through one dispatch queue.
+// Waiting for CONNECTED stays outside the queue so a newer request can supersede it.
 Future<void> _ownVpnDispatchQueue = Future<void>.value();
 
 // Each native server attempt has a 20-second hard startup timeout. A fixed
@@ -127,20 +127,32 @@ Future<bool> _dispatchOwnVpnStart({
   return result.future;
 }
 
+Future<void> _dispatchOwnVpnStop() {
+  // Enqueue stop synchronously before returning. A subsequent start therefore
+  // cannot overtake this stop and then be killed by its late platform call.
+  final queued = _ownVpnDispatchQueue.then((_) async {
+    try {
+      await _kingVpnChannel
+          .invokeMethod<bool>('stop')
+          .timeout(const Duration(seconds: 8));
+    } catch (e, st) {
+      errJournalAdd(e, kind: 'OWNVPN', st: st);
+    }
+  });
+  _ownVpnDispatchQueue = queued;
+  return queued;
+}
+
 Future<void> _stopOwnVpnForAttempt(int attemptId) async {
   if (_ownAttemptCurrent != attemptId) return;
 
-  // Invalidate before invoking native code so a late CONNECTED cannot revive
+  // Invalidate before queueing native stop so a late CONNECTED cannot revive
   // a caller that has already timed out or failed.
   _ownAttemptCurrent = ++_ownAttemptSeq;
   final waiter = _startWaiter;
   _completeWaiter(waiter, 'STOPPED');
 
-  try {
-    await _kingVpnChannel.invokeMethod<bool>('stop');
-  } catch (e, st) {
-    errJournalAdd(e, kind: 'OWNVPN', st: st);
-  }
+  await _dispatchOwnVpnStop();
 }
 
 /// Returns true only after the native service reports CONNECTED.
@@ -230,9 +242,5 @@ Future<void> ownVpnStop() async {
   _ownAttemptCurrent = ++_ownAttemptSeq;
   _completeWaiter(_startWaiter, 'STOPPED');
 
-  try {
-    await _kingVpnChannel.invokeMethod<bool>('stop');
-  } catch (e, st) {
-    errJournalAdd(e, kind: 'OWNVPN', st: st);
-  }
+  await _dispatchOwnVpnStop();
 }
