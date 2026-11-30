@@ -235,7 +235,11 @@ class KingAdaptivePerformanceCapability {
     final at = now ?? DateTime.now();
     final speedAt = server.speedAt;
     final speed = _speed(server);
+    final latestSpeed = server.speed;
+    final latestSpeedValid = latestSpeed == null ||
+        (latestSpeed.isFinite && latestSpeed > 0 && latestSpeed <= 100000);
     return hasFreshPingEvidence(server, now: at) &&
+        latestSpeedValid &&
         speed != null &&
         speed.isFinite &&
         speed > 0 &&
