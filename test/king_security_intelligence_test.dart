@@ -110,6 +110,10 @@ void main() {
         ).single.code,
         'config_lines_too_long',
       );
+      expect(
+        KingUntrustedConfigGuard.inspectText(String.fromCharCodes([0xD800])).single.code,
+        'config_text_encoding_invalid',
+      );
     });
   });
 
