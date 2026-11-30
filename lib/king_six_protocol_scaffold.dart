@@ -156,8 +156,11 @@ class KingSixProtocolRuntimeAdapter {
       _state = KingProtocolRuntimeState.started;
       final verified = await native.verifyTunnelTraffic();
       if (!verified) {
-        await native.stop();
+        // Mark cleanup as owned before awaiting it. If stop throws, the catch
+        // path must not issue a second stop in the same connect operation;
+        // the caller can retry cleanup through disconnect().
         startAttempted = false;
+        await native.stop();
         _state = KingProtocolRuntimeState.failed;
         return _result(true, false, 'real_tunnel_traffic_not_verified');
       }
