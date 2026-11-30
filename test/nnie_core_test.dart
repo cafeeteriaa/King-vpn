@@ -220,22 +220,23 @@ void main() {
         () => NatDnsWireProbe.buildQuery('bad_label.example', 1),
         throwsA(isA<FormatException>()),
       );
+      final tooLongLabel = List<String>.filled(64, 'a').join() + '.com';
       expect(
-        () => NatDnsWireProbe.buildQuery('\${List<String>.filled(64, 'a').join()} .com', 1),
+        () => NatDnsWireProbe.buildQuery(tooLongLabel, 1),
         throwsA(isA<FormatException>()),
       );
       final maxName = [
-        'a' * 63,
-        'b' * 63,
-        'c' * 63,
-        'd' * 61,
+        List<String>.filled(63, 'a').join(),
+        List<String>.filled(63, 'b').join(),
+        List<String>.filled(63, 'c').join(),
+        List<String>.filled(61, 'd').join(),
       ].join('.');
       expect(NatDnsWireProbe.buildQuery(maxName, 1), isNotEmpty);
       final tooLongName = [
-        'a' * 63,
-        'b' * 63,
-        'c' * 63,
-        'd' * 62,
+        List<String>.filled(63, 'a').join(),
+        List<String>.filled(63, 'b').join(),
+        List<String>.filled(63, 'c').join(),
+        List<String>.filled(62, 'd').join(),
       ].join('.');
       expect(
         () => NatDnsWireProbe.buildQuery(tooLongName, 1),
