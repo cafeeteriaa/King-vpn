@@ -622,7 +622,7 @@ Endpoint = vpn.example.org:51820
       invokeVpn: (method, arguments) async {
         calls.add(method);
         if (method == 'start') {
-          expect(arguments['config'], '{"outbounds":[]}');
+          expect(arguments['config'], '{"outbounds":[{"protocol":"freedom"}]}');
           expect(arguments['attempt'], 1);
         }
         return true;
@@ -636,13 +636,31 @@ Endpoint = vpn.example.org:51820
     );
 
     expect(await driver.supportedCapabilities(), contains('xray_core'));
-    expect(await driver.start('{"outbounds":[]}'), isTrue);
+    expect(await driver.start('{"outbounds":[{"protocol":"freedom"}]}'), isTrue);
     expect(probed, isFalse);
     active = true;
     expect(await driver.verifyTunnelTraffic(), isTrue);
     expect(probed, isTrue);
     await driver.stop();
     expect(calls, ['start', 'stop']);
+  });
+
+
+  test('Android Xray driver rejects share links instead of passing them as native JSON', () async {
+    var starts = 0;
+    final driver = KingAndroidXrayNativeDriver(
+      invokeVpn: (method, arguments) async {
+        if (method == 'start') starts++;
+        return true;
+      },
+      vpnActive: () async => true,
+      trafficProbe: () async => true,
+    );
+    expect(
+      await driver.start('vless://00000000-0000-0000-0000-000000000000@example.org:443'),
+      isFalse,
+    );
+    expect(starts, 0);
   });
 
   test('Android Xray driver fails closed without an active VPN transport', () async {
@@ -657,7 +675,7 @@ Endpoint = vpn.example.org:51820
 
   test('Android Xray runtime factory binds the real Android driver', () {
     final adapter = KingProtocolRuntimeFactory.androidXray(
-      configuration: 'vless://00000000-0000-0000-0000-000000000000@example.org:443',
+      configuration: '{"outbounds":[{"protocol":"freedom"}]}',
     );
     expect(adapter.id, 'xray');
     expect(adapter.configurationValid, isTrue);
