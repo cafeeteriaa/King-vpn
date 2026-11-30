@@ -302,8 +302,11 @@ class KingUniversalEngine {
           sampledAt: sample.sampledAt,
           dnsSuccesses: 0,
           dnsAttempts: 0,
-          transportSuccesses: 0,
-          transportAttempts: 0,
+          // A successful TLS handshake necessarily proves transport success.
+          // A failed TLS observation is conservatively not counted as transport
+          // success because this sample does not expose a separate TCP result.
+          transportSuccesses: sample.tlsSucceeded ? 1 : 0,
+          transportAttempts: 1,
           tlsSuccesses: sample.tlsSucceeded ? 1 : 0,
           tlsAttempts: 1,
           tunnelTrafficVerified: false,
