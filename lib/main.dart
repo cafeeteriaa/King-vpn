@@ -9217,7 +9217,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             ? await socialGate()
             : await pingAny(
                     total: Duration(seconds: nationalMode ? 12 : 9),
-                    direct: true, networkAware: true) != null;
+                    direct: true, viaCore: proxyMode, networkAware: true) != null;
         if (!accepted) {
           KingNetMelliCapabilityRuntime.recordRepairEvaluation(
             strategyId: 'nat_ladder_variant_$v',
