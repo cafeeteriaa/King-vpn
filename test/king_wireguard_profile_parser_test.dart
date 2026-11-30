@@ -116,7 +116,7 @@ PublicKey = ${base64Encode(List<int>.generate(
           (byte) => byte < 4 ? (index >> (byte * 8)) & 0xff : 1,
         ))}
 Endpoint = peer$index.example.com:51820
-AllowedIPs = 10.$index.0.0/16
+AllowedIPs = 10.${index ~/ 256}.${index % 256}.0/24
 ''',
       ).join();
       expect(
