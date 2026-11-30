@@ -9319,10 +9319,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     }
   }
 
-  // TUNCHK: ترافیک واقعی از داخل تونل (VPN) باید به مقصد متناسب با حالت شبکه برسد.
-  // در حالت پروکسی تونلی وجود ندارد، پس بررسی انجام نمی‌شود.
-  // FIX #12: national mode tests domestic destinations (international traffic is cut there);
-  // global mode tests only international ones, so a domestic site cannot pass a dead tunnel.
+  // TUNCHK: VPN mode verifies requests routed by Android through the system TUN.
+  // Proxy mode has no system TUN and is verified through the selected local core inbound.
+  // National mode uses domestic destinations; global mode uses international ones.
   Future<bool> _tunnelTrafficOk() async {
     final validationRunToken = KingNetMelliCapabilityRuntime.runToken;
     final validationConnectionGeneration = _connGen;
@@ -9375,8 +9374,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     return false;
   }
 
-  // Stable history requires a fresh multi-destination check through the active core.
-  // This also covers proxy mode: the core's local proxy is the measured data path.
+  // Stable history requires fresh multi-destination traffic on the active path:
+  // Android's system TUN for VPN mode, or the local core proxy for proxy mode.
   Future<bool> _stableTunnelTrafficOk(Server server) async {
     final validationRunToken = KingNetMelliCapabilityRuntime.runToken;
     final validationConnectionGeneration = _connGen;
