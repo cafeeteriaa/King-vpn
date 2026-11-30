@@ -5,7 +5,11 @@ void main() {
   const privateKey = 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=';
   const publicKey = 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=';
 
-  String profile({String? dns, String allowedIps = '0.0.0.0/0'}) => '''
+  String profile({
+    String? dns,
+    String allowedIps = '0.0.0.0/0',
+    String endpoint = 'vpn.example.com:51820',
+  }) => '''
 [Interface]
 PrivateKey = $privateKey
 Address = 10.0.0.2/32
@@ -13,11 +17,11 @@ ${dns == null ? '' : 'DNS = $dns'}
 
 [Peer]
 PublicKey = $publicKey
-Endpoint = vpn.example.com:51820
+Endpoint = $endpoint
 AllowedIPs = $allowedIps
 ''';
 
-  group('KING WireGuard profile DNS validation', () {
+  group('KING WireGuard profile DNS and route validation', () {
     test('accepts an omitted optional DNS directive', () {
       final parsed = KingWireGuardProfile.parse(profile(), amnezia: false);
       expect(parsed, isNotNull);
@@ -86,6 +90,34 @@ AllowedIPs = 10.0.0.0/8
       );
     });
 
+    test('accepts a bracketed IPv6 endpoint', () {
+      final parsed = KingWireGuardProfile.parse(
+        profile(endpoint: '[2001:db8::1]:51820'),
+        amnezia: false,
+      );
+      expect(parsed, isNotNull);
+    });
+
+    test('rejects a bracketed DNS hostname endpoint', () {
+      expect(
+        KingWireGuardProfile.parse(
+          profile(endpoint: '[vpn.example.com]:51820'),
+          amnezia: false,
+        ),
+        isNull,
+      );
+    });
+
+    test('rejects a bracketed IPv4 endpoint', () {
+      expect(
+        KingWireGuardProfile.parse(
+          profile(endpoint: '[192.0.2.1]:51820'),
+          amnezia: false,
+        ),
+        isNull,
+      );
+    });
+
     test('rejects control characters in configuration lines', () {
       final malformed = profile().replaceFirst(
         'Address = 10.0.0.2/32',
@@ -98,7 +130,8 @@ AllowedIPs = 10.0.0.0/8
     });
 
     test('rejects excessive line counts before section allocation', () {
-      final oversizedLineCount = '${profile()}\\n' + List<String>.filled(4100, '# padding').join('\\n');
+      final oversizedLineCount =
+          '${profile()}\\n' + List<String>.filled(4100, '# padding').join('\\n');
       expect(
         KingWireGuardProfile.parse(oversizedLineCount, amnezia: false),
         isNull,
