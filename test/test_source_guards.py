@@ -1933,7 +1933,7 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         body = nat[start:end]
         self.assertIn('final modeSnapshot = nationalMode;', body)
         self.assertIn('bool shouldAbort() =>', body)
-        hot = body.index('await natHotNext(hotCount, fetch: false)')
+        hot = body.index('await natHotNext(min(hotCount, 4096), fetch: false)')
         hot_guard = body.index('if (shouldAbort()) return const <String>[];', hot)
         compute = body.index('await compute(_genAddrsIso, args)')
         compute_guard = body.index('if (shouldAbort()) return const <String>[];', compute)
