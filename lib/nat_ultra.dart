@@ -1320,7 +1320,7 @@ String _natApplyTweaks(String link, _NatSpec x, Server s) {
   bool safeLinkValue(String? value) =>
       value != null &&
       value.isNotEmpty &&
-      !RegExp(r'[\\r\\n\\x00]').hasMatch(value);
+      !RegExp(r'[\r\n\x00]').hasMatch(value);
   if (safeLinkValue(x.fp)) link = _natSetParam(link, 'fp', x.fp!);
   if (safeLinkValue(x.alpn)) link = _natSetParam(link, 'alpn', x.alpn!);
   // A transport change is expressed through the native share-link parameter so
