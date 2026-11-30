@@ -187,6 +187,30 @@ Endpoint = bad.example.org:51820
           KingServerConfigFormat.socksOrHttpProxy);
     });
 
+    test('requires authentication for Hysteria2 and Shadowsocks share links', () {
+      expect(
+        parser.parse(
+          adapterId: KingProtocolAdapterId.hysteria2,
+          payload: 'hy2://example.org:443',
+        ),
+        isEmpty,
+      );
+      expect(
+        parser.parse(
+          adapterId: KingProtocolAdapterId.shadowsocks,
+          payload: 'ss://example.org:8388',
+        ),
+        isEmpty,
+      );
+      expect(
+        parser.parse(
+          adapterId: KingProtocolAdapterId.hysteria2,
+          payload: 'hy2://token@example.org:443',
+        ),
+        hasLength(1),
+      );
+    });
+
     test('parses Hysteria 2 share links with auth, host and port', () {
       final profiles = parser.parse(
         adapterId: KingProtocolAdapterId.hysteria2,
