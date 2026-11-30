@@ -203,6 +203,37 @@ Future<String?> nipResolve(String host) async {
   }
 }
 
+/// Resolves every available AAAA address for the known Iranian/global
+/// service host inventory. Exact IPv6 endpoints are fed into the same
+/// protocol-specific tunnel validation path; broad IPv6 prefixes are retained
+/// in the source inventory rather than expanded into an impossible eager list.
+Future<List<String>> nipResolveIpv6Inventory(Iterable<String> hosts) async {
+  final endpoints = <String>{};
+  for (final rawHost in hosts) {
+    final host = rawHost.trim();
+    if (host.isEmpty) continue;
+    final parsed = InternetAddress.tryParse(host);
+    if (parsed != null) {
+      if (parsed.type == InternetAddressType.IPv6) endpoints.add(parsed.address);
+      continue;
+    }
+    try {
+      final addresses = await InternetAddress.lookup(
+        host,
+        type: InternetAddressType.IPv6,
+      ).timeout(const Duration(seconds: 6));
+      for (final address in addresses) {
+        if (address.type == InternetAddressType.IPv6) {
+          endpoints.add(address.address);
+        }
+      }
+    } catch (_) {
+      // A transient AAAA failure does not blacklist this hostname.
+    }
+  }
+  return endpoints.toList(growable: false);
+}
+
 /// بلوک‌های هاست یک IP را برای نت ملی ذخیره می‌کند (کلید: IP).
 Future<void> natPrefetchAsn(List<Server> list) async {
   for (final s in list) {
@@ -388,10 +419,17 @@ extension NipHunt on _HomePageState {
     // Iran's complete published IPv4 allocation inventory is a discovery
     // input, not a claim that every address is a VPN server. Every reachable
     // endpoint is subsequently tested with the user's real protocol config.
+    final knownHosts = <String>{
+      ...kAutoSniDomains,
+      ...natFrontSnis,
+      for (final template in templates)
+        if (!template.isIp) template.host,
+    };
     final iranRanges = <String>{
       ...kIrIspRanges,
       ...await nipIranCidrs(),
       ...await nipIranAllAnnouncedPrefixes(),
+      ...await nipResolveIpv6Inventory(knownHosts),
     }.toList(growable: false);
 
     // Per-template traversal prevents one protocol/port from suppressing
