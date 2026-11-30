@@ -168,22 +168,18 @@ Future<void> _ipAutoSave() async {
   }
 }
 
-/// خودکار فقط IPهای دقیقِ کانفیگ‌های موجود و سرورهای قبلاً موفق را بررسی می‌کند.
-/// پیمایش گسترده‌ی CIDRهای ISP/CDN برای اجرای خودکار مجاز نیست؛ اسکن دستی جداست.
+/// Build the complete address inventory from configured ranges and learned
+/// endpoints. Every configured range is traversed with its durable cursor.
 List<String> _ipAutoBlocks(Iterable<Server> knownServers) {
-  // Hard isolation: national candidates come only from the national scanner's
-  // verified memory/hits. Global candidates come only from the active global pool.
-  final ips = <String>{};
-  if (nationalMode) {
-    ips
-      ..addAll(natIpMemHosts())
-      ..addAll(natScanHits);
-  } else {
-    for (final server in knownServers) {
-      if (server.isIp) ips.add(server.host);
-    }
-  }
-  return ips.map((ip) => '$ip/32').toList(growable: false);
+  final blocks = <String>{...natRanges};
+  final ips = <String>{
+    ...natIpMemHosts(),
+    ...natScanHits,
+    for (final server in knownServers)
+      if (server.isIp) server.host,
+  };
+  blocks.addAll(ips.map((ip) => '$ip/32'));
+  return blocks.toList(growable: false);
 }
 
 Future<List<String>> _ipAutoNextAddrs(Iterable<Server> knownServers, {bool Function()? shouldAbort}) async {
@@ -340,97 +336,96 @@ extension IpAutoExt on _HomePageState {
       say('دریافت لیست سرورها ناموفق بود. اینترنت را بررسی کنید و دوباره اجرا کنید.');
       return false;
     }
-    final tpl = List<Server>.of(pool);
-    say('ساخت آدرس‌ها...');
-    _ipAutoPendingCursors = null;
-    final addrs = await _ipAutoNextAddrs(
-      runNationalMode ? const <Server>[] : [...good, ...pending, ...fetchedAll],
-      shouldAbort: halted,
-    );
-    if (halted()) return false;
-    if (addrs.isEmpty) {
-      if (!halted() && _ipAutoPendingCursors != null) {
-        ipAutoCursors
-          ..clear()
-          ..addAll(_ipAutoPendingCursors!);
-        _ipAutoPendingCursors = null;
-      }
-      say('آدرسی برای اسکن پیدا نشد.');
-      return false;
-    }
+    final tplSrv = pool.first;
+    say('ساخت آدرس‌ها و پیمایش کامل بازه‌ها...');
     final ports = natAutoPorts(pool).toSet().toList();
     if (ports.isEmpty) ports.add(443);
 
-    // مرحله‌ی ۱: TCP روی همه‌ی آدرس‌ها
-    final candidates = <String>{};
-    for (final port in ports) {
-      if (halted()) break;
-      say('بررسی TCP روی پورت $port (${addrs.length} آدرس)...');
-      final hits = await natScanIps(
-        addrs,
-        port: port,
-        concurrency: (manual && runNationalMode) ? kNatManualConc : _ipAutoConc,
-        want: null,
-        budget: null,
-        timeout: const Duration(milliseconds: 1500),
-        cancelled: halted,
-      );
-      if (halted()) return false;
-      for (final h in hits) {
-        candidates.add('${h.ip}|$port');
-      }
-    }
-
-    // مرحله‌ی ۲: تست واقعی با هسته‌ی VPN، دو بار پشت سر هم
-    final url = runNationalMode ? _natTestUrls.first : delayTestUrl;
-    final seen = ipAutoHits.toSet();
-    final tplSrv = tpl.first;
     var found = 0;
     var checked = 0;
-    // Test every discovered open endpoint in this resumable batch.
-    final toTest = candidates.toList(growable: false);
-    say('${candidates.length} پورت باز؛ تست همه با هسته‌ی VPN...');
-    for (final c in toTest) {
-      if (halted()) break;
-      checked++;
-      if (seen.contains(c)) continue;
-      final parts = c.split('|');
-      final ip = parts[0];
-      final port = int.tryParse(parts[1]) ?? 443;
-      final ipLink = _natSetPort(_natSetHost(tplSrv.link, ip, tplSrv.host), port);
-      final s = Server(ipLink, tplSrv.name, ip, port);
-      final firstOk = await _ipAutoCoreOk(s, url);
+    final seen = ipAutoHits.toSet();
+
+    // Continue through every cursor page in this run. The page size only
+    // controls transient work; it never ends the overall address inventory.
+    while (!halted()) {
+      _ipAutoPendingCursors = null;
+      final addrs = await _ipAutoNextAddrs(
+        runNationalMode ? const <Server>[] : [...good, ...pending, ...fetchedAll],
+        shouldAbort: halted,
+      );
       if (halted()) return false;
-      if (!firstOk) {
-        say('تست $checked/${toTest.length} • جواب‌داده: $found');
-        continue;
+      if (addrs.isEmpty) {
+        final completedCursors = _ipAutoPendingCursors;
+        if (completedCursors != null) {
+          ipAutoCursors
+            ..clear()
+            ..addAll(completedCursors);
+          _ipAutoPendingCursors = null;
+        }
+        break;
       }
-      final secondOk = await _ipAutoCoreOk(s, url);
-      if (halted()) return false;
-      if (!secondOk) {
-        say('تست $checked/${toTest.length} • جواب‌داده: $found');
-        continue;
+
+      final candidates = <String>{};
+      for (final port in ports) {
+        if (halted()) return false;
+        say('بررسی TCP روی پورت $port (\${addrs.length} آدرس)...');
+        final hits = await natScanIps(
+          addrs,
+          port: port,
+          concurrency: (manual && runNationalMode) ? kNatManualConc : _ipAutoConc,
+          want: null,
+          budget: null,
+          timeout: const Duration(milliseconds: 1500),
+          cancelled: halted,
+        );
+        if (halted()) return false;
+        for (final hit in hits) {
+          candidates.add('\${hit.ip}|$port');
+        }
       }
-      // Preserve every successful IP result; no count-based eviction.
-      ipAutoHits.insert(0, c);
-      // Core outbound delay is not proof of a clean IP or Android TUN health.
-      // Keep it as a candidate only; promotion requires a real user tunnel test.
-      seen.add(c);
-      found++;
-      say('تست $checked/${toTest.length} • جواب‌داده: $found');
+
+      // Every open endpoint in this page receives the full two-pass core test.
+      final url = runNationalMode ? _natTestUrls.first : delayTestUrl;
+      for (final candidate in candidates) {
+        if (halted()) return false;
+        checked++;
+        if (seen.contains(candidate)) continue;
+        final parts = candidate.split('|');
+        final ip = parts[0];
+        final port = int.tryParse(parts[1]) ?? 443;
+        final ipLink = _natSetPort(
+          _natSetHost(tplSrv.link, ip, tplSrv.host),
+          port,
+        );
+        final server = Server(ipLink, tplSrv.name, ip, port);
+        final firstOk = await _ipAutoCoreOk(server, url);
+        if (halted()) return false;
+        if (!firstOk) continue;
+        final secondOk = await _ipAutoCoreOk(server, url);
+        if (halted()) return false;
+        if (!secondOk) continue;
+        ipAutoHits.insert(0, candidate);
+        seen.add(candidate);
+        found++;
+      }
+
+      // Commit each completed page before asking the generator for the next.
+      final completedCursors = _ipAutoPendingCursors;
+      if (completedCursors != null) {
+        ipAutoCursors
+          ..clear()
+          ..addAll(completedCursors);
+        _ipAutoPendingCursors = null;
+      }
+      await _ipAutoSave();
+      say('پیمایش ادامه دارد • بررسی‌شده: $checked • پاسخ‌داده: $found');
     }
+
     if (halted()) {
       say('متوقف شد؛ نتایج این اجرا کامل نیستند.');
       return false;
     }
-    final completedCursors = _ipAutoPendingCursors;
-    if (completedCursors != null) {
-      ipAutoCursors
-        ..clear()
-        ..addAll(completedCursors);
-      _ipAutoPendingCursors = null;
-    }
-    say('تمام شد: $found IP جدید در حالت ${runNationalMode ? 'نت ملی' : 'جهانی'}.');
+    say('تمام شد: $found IP جدید از $checked endpoint در حالت \${runNationalMode ? 'نت ملی' : 'جهانی'}.');
     return true;
   }
 
