@@ -173,6 +173,14 @@ class KingUnifiedRouteStrategyEngine {
     'durable_scan_journal',
     'real_traffic_validator',
     'dual_stack_route_policy',
+    'tunnel_route_enforcement',
+    'dns_leak_guard',
+    'ipv6_leak_guard',
+    'network_change_leak_guard',
+    'secure_dns_control',
+    'privacy_dns_policy',
+    'kill_switch_policy',
+    'zero_leak_security',
     'leak_guard',
   ];
 
