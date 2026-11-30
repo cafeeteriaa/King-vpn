@@ -10862,6 +10862,7 @@ ListTile( // KINGEXTRAS row
                       appGone ||
                       abort,
                 );
+                // Do not publish stale discoveries after the tunnel/pilot stops.
                 // Publish each completed page before requesting the next one.
                 if (ips.isNotEmpty &&
                     mounted &&
