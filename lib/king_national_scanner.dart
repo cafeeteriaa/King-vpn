@@ -276,117 +276,179 @@ class KingNationalScannerCapability {
   static Future<void> _loadFromPreferences() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      var hasDiskStore = false;
-      String? raw;
+      String? diskRaw;
+      String? preferenceRaw = prefs.getString(_prefsKey);
       try {
         final storeFile = await _strategyStoreFile();
-        hasDiskStore = await storeFile.exists();
-        if (hasDiskStore) raw = await storeFile.readAsString();
+        if (await storeFile.exists() &&
+            await storeFile.length() <= _maxStrategyStoreBytes) {
+          diskRaw = await storeFile.readAsString();
+        }
       } catch (_) {
-        // Platform storage may be unavailable in pure unit tests or during
-        // transient Android storage failures. Fall back to preferences.
+        // Platform storage may be unavailable in tests or during transient
+        // Android storage failures; the bounded preference snapshot is fallback.
       }
-      raw ??= prefs.getString(_prefsKey);
-      if (raw == null || raw.isEmpty) return;
-      final decoded = jsonDecode(raw);
-      if (decoded is! Map || (decoded['version'] != 1 && decoded['version'] != 2 && decoded['version'] != 3 && decoded['version'] != 4)) return;
-      final profiles = decoded['profiles'];
-      if (profiles is! Map) return;
+
+      Map? decoded;
+      var loadedFromDisk = false;
+      for (final candidate in <({String? raw, bool disk})>[
+        (raw: diskRaw, disk: true),
+        (raw: preferenceRaw, disk: false),
+      ]) {
+        final raw = candidate.raw;
+        if (raw == null || raw.isEmpty || raw.length > _maxStrategyStoreBytes) {
+          continue;
+        }
+        try {
+          final value = jsonDecode(raw);
+          if (value is Map &&
+              <int>[1, 2, 3, 4].contains(value['version']) &&
+              value['profiles'] is Map) {
+            decoded = value;
+            loadedFromDisk = candidate.disk;
+            break;
+          }
+        } catch (e, st) {
+          logError(e, st);
+        }
+      }
+      if (decoded == null) return;
+      final profiles = decoded['profiles'] as Map;
+      if (!loadedFromDisk) _persistDirty = true;
+
       final rawSni = decoded['sni'];
       if (rawSni is Map) {
-        for (final entry in rawSni.entries) {
-          final key = entry.key.toString();
-          final index = entry.value;
-          if (key.isNotEmpty && key.length <= 256 && index is num &&
-              index.toInt() >= 0 && index.toInt() < natFrontSnis.length &&
-              InternetAddress.tryParse(natFrontSnis[index.toInt()]) == null) {
-            _sniPreferences[key] = index.toInt();
+        if (rawSni.length > _maxStrategyProfiles) _persistDirty = true;
+        for (final entry in rawSni.entries.take(_maxStrategyProfiles)) {
+          final rawKey = entry.key.toString();
+          if (rawKey.isEmpty || rawKey.length > 256) continue;
+          final key = _opaqueProfileKey(rawKey);
+          if (key != rawKey) _persistDirty = true;
+          final index = _parsePersistedInt(
+            entry.value,
+            max: natFrontSnis.length - 1,
+          );
+          if (index != null &&
+              InternetAddress.tryParse(natFrontSnis[index]) == null) {
+            _sniPreferences[key] = index;
           }
         }
       }
-      final rawSniEvidence = decoded['sniEvidence'];
-      if (rawSniEvidence is num && rawSniEvidence >= 0) {
-        _sniProbeEvidence = rawSniEvidence.toInt();
-      }
+
+      _sniProbeEvidence =
+          _parsePersistedInt(decoded['sniEvidence']) ?? 0;
       final rawAlpn = decoded['alpn'];
       if (rawAlpn is Map) {
-        for (final entry in rawAlpn.entries) {
-          final key = entry.key.toString();
+        if (rawAlpn.length > _maxStrategyProfiles) _persistDirty = true;
+        for (final entry in rawAlpn.entries.take(_maxStrategyProfiles)) {
+          final rawKey = entry.key.toString();
           final value = entry.value?.toString() ?? '';
-          if (key.isNotEmpty && key.length <= 256 &&
-              (value == 'h2' || value == 'http/1.1')) {
-            _alpnPreferences[key] = value;
+          if (rawKey.isEmpty ||
+              rawKey.length > 256 ||
+              (value != 'h2' && value != 'http/1.1')) {
+            continue;
           }
+          final key = _opaqueProfileKey(rawKey);
+          if (key != rawKey) _persistDirty = true;
+          _alpnPreferences[key] = value;
         }
       }
-      final rawAlpnEvidence = decoded['alpnEvidence'];
-      if (rawAlpnEvidence is num && rawAlpnEvidence >= 0) {
-        _alpnProbeEvidence = rawAlpnEvidence.toInt();
-      }
-      final orderedProfiles = profiles.entries.where((entry) =>
-          entry.key.toString().isNotEmpty && entry.key.toString().length <= 256 &&
-          entry.value is Map).toList()
-        ..sort((a, b) {
-          DateTime newest(Object? raw) {
-            var result = DateTime.fromMillisecondsSinceEpoch(0);
-            if (raw is Map) {
-              for (final value in raw.values) {
-                if (value is Map && value['t'] is num) {
-                  final stamp = (value['t'] as num).toInt();
-                  if (stamp > result.millisecondsSinceEpoch) {
-                    result = DateTime.fromMillisecondsSinceEpoch(stamp);
-                  }
-                }
-              }
-            }
-            return result;
+      _alpnProbeEvidence =
+          _parsePersistedInt(decoded['alpnEvidence']) ?? 0;
+
+      final nowMs = DateTime.now().millisecondsSinceEpoch;
+      int newestTimestamp(Object? rawProfile) {
+        var newest = 0;
+        if (rawProfile is Map) {
+          for (final value in rawProfile.values) {
+            if (value is! Map) continue;
+            final stamp = _parsePersistedInt(
+              value['t'],
+              min: 1,
+              max: nowMs,
+            );
+            if (stamp != null && stamp > newest) newest = stamp;
           }
-          return newest(b.value).compareTo(newest(a.value));
-        });
-      for (final profileEntry in orderedProfiles) {
+        }
+        return newest;
+      }
+
+      final orderedProfiles = profiles.entries
+          .where((entry) =>
+              entry.key.toString().isNotEmpty &&
+              entry.key.toString().length <= 256 &&
+              entry.value is Map)
+          .toList()
+        ..sort((a, b) => newestTimestamp(a.value).compareTo(newestTimestamp(b.value)));
+      if (orderedProfiles.length > _maxStrategyProfiles) {
+        _persistDirty = true;
+      }
+
+      // Oldest profiles are inserted first so the insertion-ordered map can
+      // evict least-recently-used learning when a new profile is recorded.
+      for (final profileEntry
+          in orderedProfiles.take(_maxStrategyProfiles)) {
+        final rawProfileKey = profileEntry.key.toString();
+        final profileKey = _opaqueProfileKey(rawProfileKey);
+        if (profileKey != rawProfileKey) _persistDirty = true;
         final rawVariants = profileEntry.value;
         if (rawVariants is! Map) continue;
         final variants = <int, _KingNatVariantStats>{};
-        for (final variantEntry
-            in rawVariants.entries) {
+        for (final variantEntry in rawVariants.entries.take(_natSpecs.length)) {
           final variant = int.tryParse(variantEntry.key.toString());
           final values = variantEntry.value;
           if (variant == null ||
               variant < 0 ||
               variant >= _natSpecs.length ||
-              values is! Map) continue;
-          final attempts = values['a'];
-          final successes = values['s'];
-          final failures = values['f'];
-          if (attempts is! num || successes is! num || failures is! num) continue;
-          final safeAttempts = attempts.toInt().clamp(0, 0x7fffffffffffffff).toInt();
-          final safeSuccesses = successes.toInt().clamp(0, safeAttempts).toInt();
-          final safeFailures = failures.toInt()
-              .clamp(0, safeAttempts - safeSuccesses).toInt();
+              values is! Map) {
+            continue;
+          }
+          final attempts = _parsePersistedInt(values['a']);
+          final successes = _parsePersistedInt(values['s']);
+          final failures = _parsePersistedInt(values['f']);
+          if (attempts == null || successes == null || failures == null) {
+            _persistDirty = true;
+            continue;
+          }
+          final safeSuccesses = successes.clamp(0, attempts).toInt();
+          final safeFailures =
+              failures.clamp(0, attempts - safeSuccesses).toInt();
+          if (safeSuccesses != successes || safeFailures != failures) {
+            _persistDirty = true;
+          }
           final stat = _KingNatVariantStats()
-            ..attempts = safeAttempts
+            ..attempts = attempts
             ..successes = safeSuccesses
             ..failures = safeFailures;
           final latency = values['l'];
-          if (latency is num && latency > 0) stat.latencyEwmaMs = latency.toDouble();
-          final stamp = values['t'];
-          if (stamp is num && stamp > 0) {
-            stat.lastAt = DateTime.fromMillisecondsSinceEpoch(stamp.toInt());
+          if (latency is num &&
+              latency.isFinite &&
+              latency > 0 &&
+              latency <= 600000) {
+            stat.latencyEwmaMs = latency.toDouble();
+          } else if (latency != null) {
+            _persistDirty = true;
+          }
+          final stamp = _parsePersistedInt(
+            values['t'],
+            min: 1,
+            max: nowMs,
+          );
+          if (stamp != null) {
+            stat.lastAt = DateTime.fromMillisecondsSinceEpoch(stamp);
+          } else if (values['t'] != null && values['t'] != 0) {
+            _persistDirty = true;
           }
           variants[variant] = stat;
-          if (stat.successes > 0) {
-            for (final id in _featuresFor(_natSpecs[variant])) {
-              _featureEvidence[id] = (_featureEvidence[id] ?? 0) + stat.successes;
-            }
-          }
         }
         if (variants.isNotEmpty) {
-          _history[profileEntry.key.toString()] = variants;
+          _history[profileKey] = variants;
         }
       }
       _rebuildLearningTotals();
-      if (!hasDiskStore && raw != null && raw.isNotEmpty) {
-        _persistDirty = true;
+      if (_persistDirty) {
+        // A later flush rewrites legacy plaintext keys and sanitized metrics
+        // into the opaque, bounded snapshot format.
       }
     } catch (e, st) {
       logError(e, st);
