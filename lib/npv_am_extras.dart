@@ -842,7 +842,7 @@ Future<void> _doRefreshClean() async {
       return;
     }
     final prefs = await SharedPreferences.getInstance();
-    final inventorySnapshot = ranges.join('\\n');
+    final inventorySnapshot = ranges.join('\n');
     final previousInventory = prefs.getString('clean_scan_range_inventory_v1');
     if (previousInventory != inventorySnapshot) {
       await prefs.setString('clean_scan_range_inventory_v1', inventorySnapshot);
@@ -1961,10 +1961,10 @@ void goldNoteServer(Server srv) {
 // MANUALSCAN: اسکن دستی بازه‌ها با پیشرفت و نتیجه داخل خود دیالوگ (نه پیام پشت دیالوگ)
 List<int> parseManualPortSelection(String input) {
   final ports = <int>{};
-  for (final raw in input.split(RegExp(r'[\\s,;]+'))) {
+  for (final raw in input.split(RegExp(r'[\s,;]+'))) {
     final token = raw.trim();
     if (token.isEmpty) continue;
-    final range = RegExp(r'^(\\d+)-(\\d+)$').firstMatch(token);
+    final range = RegExp(r'^(\d+)-(\d+)).firstMatch(token);
     if (range != null) {
       final first = int.tryParse(range.group(1)!);
       final last = int.tryParse(range.group(2)!);
@@ -2038,7 +2038,7 @@ Future<void> manualRangeScan(
               if (finished && result.isNotEmpty)
                 TextButton.icon(
                   onPressed: () => Clipboard.setData(ClipboardData(
-                    text: result.map((hit) => '${hit.ip}:${hit.port}').join('\\n'),
+                    text: result.map((hit) => '${hit.ip}:${hit.port}').join('\n'),
                   )),
                   icon: const Icon(Icons.copy, size: 16),
                   label: Text('کپی همهٔ نتایج (${result.length})'),
@@ -2069,7 +2069,160 @@ Future<void> manualRangeScan(
           if (finished && result.isNotEmpty)
             TextButton(
               onPressed: () async {
-                final text = result.map((hit) => '${hit.ip}:${hit.port}').join('\\n');
+                final text = result.map((hit) => '${hit.ip}:${hit.port}').join('\n');
+                await Clipboard.setData(ClipboardData(text: text));
+                if (ctx.mounted) {
+                  ScaffoldMessenger.of(ctx).showSnackBar(
+                    SnackBar(content: Text('${result.length} نتیجه کپی شد')),
+                  );
+                }
+              },
+              child: const Text('کپی نتایج'),
+            ),
+          TextButton(
+            onPressed: () {
+              cancelled = true;
+              Navigator.pop(ctx);
+            },
+            child: const Text('بستن'),
+          ),
+        ],
+      );
+    }),
+  ).then((_) {
+    open = false;
+    cancelled = true;
+  });
+
+  try {
+    if (!cancelled && selectedPorts.isNotEmpty) {
+      result = await natScanAddressRangesForPorts(
+        validRanges,
+        selectedPorts,
+        concurrency: natAdaptiveWorkers(),
+        timeout: const Duration(milliseconds: 1500),
+        cancelled: () => cancelled || !open,
+        randomizeWithinSlice: true,
+        onProgress: (completed, _, count) => upd(() {
+          done = completed;
+          hitsCount = count;
+        }),
+      );
+    }
+  } catch (error, stack) {
+    logError(error, stack);
+  }
+  upd(() {
+    finished = true;
+    hitsCount = result.length;
+  });
+}
+).firstMatch(token);
+    if (range != null) {
+      final first = int.tryParse(range.group(1)!);
+      final last = int.tryParse(range.group(2)!);
+      if (first == null || last == null || first > last || first < 0 || last > 65535) {
+        continue;
+      }
+      for (var port = first; port <= last; port++) {
+        ports.add(port);
+      }
+      continue;
+    }
+    final port = int.tryParse(token);
+    if (port != null && port >= 0 && port <= 65535) ports.add(port);
+  }
+  return ports.toList()..sort();
+}
+
+// MANUALSCAN: independent user-supplied ranges/ports; results stay in this
+// dialog and are never merged into automatic/national scanner storage.
+Future<void> manualRangeScan(
+  BuildContext context,
+  List<String> userRanges, {
+  required List<int> ports,
+}) async {
+  final validRanges = userRanges
+      .map((range) => range.trim())
+      .where((range) => range.isNotEmpty &&
+          NatAddressRangeCursor.parse(range) != null)
+      .toList(growable: false);
+  final selectedPorts = ports.where((port) => port >= 0 && port <= 65535).toList();
+  final addressesPerPort = validRanges.fold<int>(
+    0,
+    (sum, range) => sum + NatAddressRangeCursor.parse(range)!.addressCount,
+  );
+  final total = addressesPerPort * selectedPorts.length;
+  var cancelled = false;
+  var finished = false;
+  var done = 0;
+  var hitsCount = 0;
+  var result = <NatIpHit>[];
+  var open = true;
+  StateSetter? setS;
+
+  void upd(VoidCallback f) {
+    if (open && setS != null) setS!(f);
+  }
+
+  showDialog<void>(
+    context: context,
+    barrierDismissible: false,
+    builder: (ctx) => StatefulBuilder(builder: (ctx2, ss) {
+      setS = ss;
+      return AlertDialog(
+        title: Text(finished ? 'نتیجهٔ اسکن دستی' : 'در حال اسکن دستی...'),
+        content: SizedBox(
+          width: double.maxFinite,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('آدرس/پورت بررسی‌شده: $done / $total   •   نتیجه: $hitsCount'),
+              if (!finished) ...[
+                const SizedBox(height: 10),
+                const LinearProgressIndicator(),
+              ],
+              if (finished && result.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.only(top: 10),
+                  child: Text('نتیجه‌ای پیدا نشد.'),
+                ),
+              if (finished && result.isNotEmpty)
+                TextButton.icon(
+                  onPressed: () => Clipboard.setData(ClipboardData(
+                    text: result.map((hit) => '${hit.ip}:${hit.port}').join('\n'),
+                  )),
+                  icon: const Icon(Icons.copy, size: 16),
+                  label: Text('کپی همهٔ نتایج (${result.length})'),
+                ),
+              if (finished && result.isNotEmpty)
+                SizedBox(
+                  height: 260,
+                  child: ListView(
+                    children: [
+                      for (final hit in result)
+                        SelectableText(
+                          '${hit.ms} ms  •  ${hit.ip}:${hit.port}',
+                          textDirection: TextDirection.ltr,
+                          style: const TextStyle(fontSize: 12, fontFamily: 'monospace'),
+                        ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        ),
+        actions: [
+          if (!finished)
+            TextButton(
+              onPressed: () => cancelled = true,
+              child: const Text('توقف'),
+            ),
+          if (finished && result.isNotEmpty)
+            TextButton(
+              onPressed: () async {
+                final text = result.map((hit) => '${hit.ip}:${hit.port}').join('\n');
                 await Clipboard.setData(ClipboardData(text: text));
                 if (ctx.mounted) {
                   ScaffoldMessenger.of(ctx).showSnackBar(
