@@ -151,25 +151,43 @@ class _NatDnsProbeCancelled implements Exception {
 }
 
 class NatDnsWireProbe {
+  static String _normalizeDomain(String domain) {
+    final normalized = domain.trim().toLowerCase().replaceAll(RegExp(r'\.$'), '');
+    if (normalized.isEmpty || normalized.length > 253) {
+      throw const FormatException('Invalid DNS name length');
+    }
+    final labels = normalized.split('.');
+    var wireLength = 1; // terminating root label
+    final labelPattern = RegExp(r'^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$');
+    for (final label in labels) {
+      if (!labelPattern.hasMatch(label)) {
+        throw const FormatException('Invalid DNS hostname label');
+      }
+      wireLength += label.length + 1;
+      if (wireLength > 255) {
+        throw const FormatException('DNS wire name exceeds 255 bytes');
+      }
+    }
+    return normalized;
+  }
+
   static List<int> buildQuery(String domain, int id, {int queryType = 1}) {
     if (queryType != 1 && queryType != 28) {
       throw ArgumentError.value(queryType, 'queryType', 'Only A(1) and AAAA(28) are supported');
     }
-    final labels = domain.toLowerCase().replaceAll(RegExp(r'\.$'), '').split('.');
+    final normalized = _normalizeDomain(domain);
+    final labels = normalized.split('.');
     final out = <int>[
       (id >> 8) & 255, id & 255,
-      0x01, 0x00, // RD=1
-      0x00, 0x01, // QDCOUNT=1
+      0x01, 0x00,
+      0x00, 0x01,
       0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
     ];
     for (final label in labels) {
       final bytes = ascii.encode(label);
-      if (bytes.isEmpty || bytes.length > 63) {
-        throw FormatException('Invalid DNS label');
-      }
       out..add(bytes.length)..addAll(bytes);
     }
-    out.addAll(<int>[0, (queryType >> 8) & 255, queryType & 255, 0, 1]); // root, QTYPE, IN
+    out.addAll(<int>[0, (queryType >> 8) & 255, queryType & 255, 0, 1]);
     return out;
   }
 
@@ -266,6 +284,7 @@ class NatDnsWireProbe {
     var p = start;
     var resume = -1;
     var hops = 0;
+    var expandedLength = 1;
     while (p < b.length && hops++ < 128) {
       final n = b[p];
       if (n == 0) {
@@ -286,6 +305,8 @@ class NatDnsWireProbe {
         continue;
       }
       if (n > 63 || p + 1 + n > b.length) throw const FormatException('Bad label');
+      expandedLength += n + 1;
+      if (expandedLength > 255) throw const FormatException('DNS name exceeds 255 bytes');
       labels.add(ascii.decode(b.sublist(p + 1, p + 1 + n), allowInvalid: false).toLowerCase());
       p += n + 1;
     }
@@ -298,6 +319,7 @@ class NatDnsWireProbe {
     if (queryType != 1 && queryType != 28) {
       throw ArgumentError.value(queryType, 'queryType', 'Only A(1) and AAAA(28) are supported');
     }
+    final expectedDomain = _normalizeDomain(domain);
     if (b.length < 17) throw const FormatException('Short DNS response');
     final rid = (b[0] << 8) | b[1];
     final flags = (b[2] << 8) | b[3];
@@ -316,7 +338,7 @@ class NatDnsWireProbe {
     final qtype = (b[p] << 8) | b[p + 1];
     final qclass = (b[p + 2] << 8) | b[p + 3];
     p += 4;
-    if (qname != domain.toLowerCase() || qtype != queryType || qclass != 1) {
+    if (qname != expectedDomain || qtype != queryType || qclass != 1) {
       throw const FormatException('Question mismatch');
     }
     final records = <({String owner, int type, int cls, int rd, int rdlen})>[];
@@ -332,14 +354,23 @@ class NatDnsWireProbe {
       if (rd + rdlen > b.length) throw const FormatException('Bad RDATA length');
       records.add((owner: owner, type: type, cls: cls, rd: rd, rdlen: rdlen));
       if (type == 5 && cls == 1 && rdlen > 0) {
-        cnameTargets[owner] = _readName(b, rd);
+        final cnameEnd = _skipName(b, rd);
+        if (cnameEnd > rd + rdlen) {
+          throw const FormatException('CNAME target exceeds RDATA boundary');
+        }
+        final target = _normalizeDomain(_readName(b, rd));
+        final previousTarget = cnameTargets[owner];
+        if (previousTarget != null && previousTarget != target) {
+          throw const FormatException('Conflicting CNAME targets');
+        }
+        cnameTargets[owner] = target;
       }
       p = rd + rdlen;
     }
     // Only accept A records owned by the queried QNAME or its validated CNAME
     // chain. An unrelated A record elsewhere in the answer section is ignored.
-    final allowedOwners = <String>{domain.toLowerCase()};
-    var owner = domain.toLowerCase();
+    final allowedOwners = <String>{expectedDomain};
+    var owner = expectedDomain;
     for (var hop = 0; hop < 16; hop++) {
       final target = cnameTargets[owner];
       if (target == null || !allowedOwners.add(target)) break;
