@@ -838,7 +838,7 @@ Future<void> _doRefreshClean() async {
     }
     var startRange = (prefs.getInt('clean_scan_range_index_v1') ?? 0)
         .clamp(0, ranges.length - 1).toInt();
-    var startOffset = max(0, prefs.getInt('clean_scan_range_offset_v1') ?? 0);
+    var startOffset = max(0, prefs.getInt('clean_scan_range_offset_v1') ?? 0).toInt();
     var completedPass = false;
     var verifiedTotal = 0;
     var progressDone = 0;
