@@ -164,3 +164,12 @@ This historical section is retained for traceability. Its branch, PR, and test s
 - Review pass 2: checked in-repository production call sites in the adjacent scanner, NAT, DNS, global-speed and route-strategy modules; no other production call sites were found.
 - Review pass 3: checked stale/current-generation regression coverage and API call-site consistency. CI must still validate the full repository after this commit.
 - No scan inventory, ranges, cursors, protocols, endpoints or useful scanner capability were removed.
+
+## Scanner coverage and artificial-cap audit (2026-11-30)
+
+- Replaced the legacy NIP IP-list scan path with `natScanAddressRanges`, which walks every address in each supplied IPv4 CIDR/range using resumable cursor slices. Slice size and adaptive worker concurrency bound transient memory/socket fan-out; they do not truncate the address inventory.
+- Removed the NIP path's fixed 40-template limit, 20-host ASN prefetch limit, two-ASN query limit, 80-prefix limit, CDN sample ceilings, 12-hit/two-minute scan stop, and eight-result/eight-candidate truncations.
+- NIP now streams each completed hit slice into real tunnel connection validation and stops only on explicit cancellation or a verified connection. Range offsets are persisted by inventory fingerprint and resumed on later invocations.
+- The standalone `nipExpandCidr` helper remains a bounded preview/list materializer; automatic NIP discovery no longer uses it to enumerate CIDR inventories.
+- Retained adaptive device-aware worker scheduling, bounded cursor slices, socket timeouts, user cancellation, network-mode checks and failed-source backoff. These protect the device/network and do not reduce total address coverage.
+- Review passes: (1) coverage/cursor correctness; (2) resource, cancellation and stale-network safety; (3) API call-site consistency and regression-test alignment. CI remains the required validation gate.
