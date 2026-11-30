@@ -162,12 +162,14 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertNotIn("kVpnLastStateTop == 'CONNECTED' ? true", tun)
         self.assertNotIn("if (kVpnLastStateTop == 'CONNECTED') return true;", tun)
         self.assertIn('return null;', tun)
+        self.assertIn('Future<bool?> tunUp({int attempts = 5})', main)
 
         start = main.index('Future<bool> _tunnelTrafficOk() async {')
         end = main.index('Future<void> _verifyPendingConnect(', start)
         validation = main[start:end]
         self.assertIn('viaCore: validationProxyMode', validation)
         self.assertIn('cancelled: () => !isCurrent()', validation)
+        self.assertIn('tunUp(attempts: 1)', validation)
         self.assertIn('_connGen == validationConnectionGeneration', validation)
         self.assertIn('validationRunToken == KingNetMelliCapabilityRuntime.runToken', validation)
         self.assertIn('final stable = isCurrent() && passed >= 2;', validation)
