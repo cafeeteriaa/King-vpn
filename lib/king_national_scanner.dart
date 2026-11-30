@@ -1612,7 +1612,7 @@ class KingNationalScannerCapability {
         try {
           final hotCount = (await _hotLoad())?.lineCount ?? 0;
           final cached = hotCount > 0
-              ? await natHotNext(min(hotCount, 4096), fetch: false)
+              ? await natHotNext(min(hotCount, 4096).toInt(), fetch: false)
               : <Server>[];
           if (!stopped()) {
             for (final server in cached) unique.putIfAbsent(server.key, () => server);
