@@ -12,6 +12,16 @@ class _FakeDriver implements KingProtocolNativeDriver {
   @override Future<void> stop() async { stops++; }
 }
 
+class _StopFailOnceDriver extends _FakeDriver {
+  _StopFailOnceDriver() : super(trafficResult: false);
+
+  @override
+  Future<void> stop() async {
+    stops++;
+    if (stops == 1) throw StateError('simulated stop failure');
+  }
+}
+
 void main() {
   test('catalog contains exactly the six selected protocol families', () {
     expect(KingSixProtocolCatalog.all, hasLength(6));
@@ -355,6 +365,27 @@ Endpoint = vpn.example.org:51820
     expect(driver.verifications, 1);
     expect(driver.stops, 1);
   });
+  test('failed cleanup is not duplicated and can be retried by disconnect', () async {
+    final privateKey = base64Encode(List<int>.filled(32, 7));
+    final publicKey = base64Encode(List<int>.filled(32, 9));
+    final profile = '[Interface]\\nPrivateKey = $privateKey\\nAddress = 10.0.0.2/32\\n[Peer]\\nPublicKey = $publicKey\\nAllowedIPs = 0.0.0.0/0\\nEndpoint = vpn.example.org:51820\\n';
+    final driver = _StopFailOnceDriver();
+    final adapter = KingSixProtocolRuntimeAdapter(
+      protocol: KingSixProtocol.wireGuard,
+      configuration: profile,
+      driver: driver,
+    );
+
+    final result = await adapter.connect();
+    expect(result.trafficVerified, isFalse);
+    expect(adapter.state, KingProtocolRuntimeState.failed);
+    expect(driver.stops, 1, reason: 'connect must not retry a failed stop implicitly');
+
+    await adapter.disconnect();
+    expect(driver.stops, 2, reason: 'disconnect provides an explicit cleanup retry');
+    expect(adapter.state, KingProtocolRuntimeState.stopped);
+  });
+
   test('failed native start still attempts cleanup for partially allocated resources', () async {
     final privateKey = base64Encode(List<int>.filled(32, 7));
     final publicKey = base64Encode(List<int>.filled(32, 9));
