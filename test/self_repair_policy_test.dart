@@ -82,7 +82,16 @@ void main() {
     });
 
     test('rejects empty source patches even when every other gate passes', () {
-      final result = validateSourcePatch(safeInput(const <String>[]));
+      final result = validateSourcePatch(
+        const PatchGateInput(
+          signedByTrustedKey: true,
+          testsPassed: true,
+          staticAnalysisPassed: true,
+          rollbackSnapshotExists: true,
+          changedFiles: <String>[],
+          diffLines: 10,
+        ),
+      );
       expect(result.status, PatchGateStatus.rejected);
       expect(result.reasons, isNotEmpty);
     });
