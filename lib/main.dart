@@ -11350,40 +11350,58 @@ ListTile( // KINGEXTRAS row
   }
 
   void _natRangesDialog(BuildContext context) {
-    final c = TextEditingController(text: natRanges.join('\n'));
+    final c = TextEditingController(text: natRanges.join('\\n'));
+    final ports = TextEditingController();
     showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('بازه‌های IP برای جستجو'),
-        content: TextField(
-          controller: c,
-          maxLines: 8,
-          // نت ملی: بازه‌ی دستی غیرفعال است؛ جستجو کاملاً خودکار است و دخالتی نمی‌شود
-          readOnly: false, // RANGEOPEN: قفل بازه برداشته شد (در نت ملی هم قابل ویرایش)
-          decoration: InputDecoration(
-              hintText: 'هر بازه در یک خط: مثلاً 5.160.0.0/16 یا 5.160.0.0-5.160.3.255 (بدون فاصله)'),
+        title: const Text('اسکن دستی بازه و پورت'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: c,
+              maxLines: 6,
+              readOnly: false,
+              decoration: const InputDecoration(
+                hintText: 'هر بازه در یک خط: CIDR یا شروع-پایان',
+              ),
+            ),
+            TextField(
+              controller: ports,
+              textDirection: TextDirection.ltr,
+              decoration: const InputDecoration(
+                labelText: 'پورت‌های TCP (مقدار یا بازه)',
+                hintText: 'مثلاً 80,443 یا 1000-2000',
+              ),
+            ),
+          ],
         ),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(ctx), child: const Text('بستن')),
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('بستن'),
+          ),
           TextButton(
-            // MANUALSCAN: اسکن دستی بازه‌ها؛ نتیجه در پوشه‌ی جهانی ذخیره می‌شود (نت ملی را تغییر نمی‌دهد)
             onPressed: () {
               final ranges = c.text
-                  .split('\n')
+                  .split('\\n')
                   .map((line) => line.trim())
                   .where((line) => line.isNotEmpty &&
                       NatAddressRangeCursor.parse(line) != null)
                   .toList(growable: false);
+              final selectedPorts = parseManualPortSelection(ports.text);
               if (ranges.isEmpty) {
-                _set('بازه‌ی معتبر نیست؛ مثلاً 5.160.0.0/24 بنویس');
+                _set('بازهٔ IP را وارد کن');
                 return;
               }
-              // Pass compact range descriptors, not a sampled/materialized IP
-              // list. The scanner owns cursoring, cancellation and full coverage.
-              unawaited(manualRangeScan(context, ranges));
+              if (selectedPorts.isEmpty) {
+                _set('پورت یا بازهٔ پورت معتبر وارد کن');
+                return;
+              }
+              unawaited(manualRangeScan(context, ranges, ports: selectedPorts));
             },
-            child: const Text('اسکن بازه‌ها'),
+            child: const Text('شروع اسکن و نمایش نتایج'),
           ),
           TextButton(
             onPressed: () {
@@ -11393,12 +11411,11 @@ ListTile( // KINGEXTRAS row
             child: const Text('واسط‌ها (relay)'),
           ),
           TextButton(
-            // فقط خواندن: IPهای سالمی که قبلاً جواب داده‌اند را کپی می‌کند؛ چیزی را تغییر نمی‌دهد
             onPressed: () async {
               final lines = {
-                for (final e in natIpMem) '${e['ip']}:${e['port']}'
+                for (final entry in natIpMem) '${entry['ip']}:${entry['port']}'
               }.toList();
-              await Clipboard.setData(ClipboardData(text: lines.join('\n')));
+              await Clipboard.setData(ClipboardData(text: lines.join('\\n')));
               _set('${lines.length} IP سالم کپی شد');
             },
             child: const Text('کپی IPهای سالم'),
@@ -11406,18 +11423,21 @@ ListTile( // KINGEXTRAS row
           TextButton(
             onPressed: () async {
               if (nationalMode) {
-                _set('در نت ملی بازه‌ی دستی ذخیره نمی‌شود؛ جستجو خودکار است.');
+                _set('بازه‌های دستی مستقل‌اند و در منابع نت ملی ذخیره نمی‌شوند.');
                 return;
               }
               await natRangesSave(c.text);
               if (ctx.mounted) Navigator.pop(ctx);
               _set('بازه‌ها ذخیره شد (${natRanges.length} بازه)');
             },
-            child: const Text('ذخیره'),
+            child: const Text('ذخیرهٔ بازه‌ها'),
           ),
         ],
       ),
-    );
+    ).whenComplete(() {
+      c.dispose();
+      ports.dispose();
+    });
   }
 
 
@@ -14123,6 +14143,77 @@ ListTile( // KINGEXTRAS row
     }
   }
 
+  bool _personalConfigBuildBusy = false;
+
+  /// Checks the saved personal endpoint, rebuilds its canonical share link,
+  /// and copies it. It does not create/deploy a Cloudflare Worker.
+  Future<void> _personalBuildScanAndCopy() async {
+    if (_personalConfigBuildBusy) return;
+    final server = personal;
+    if (server == null) {
+      _set('ابتدا آدرس ورکر و UUID را در تنظیمات سرور شخصی وارد کن');
+      _personalSheet();
+      return;
+    }
+    final expiry = personalExpiry;
+    if (expiry != null && expiry.isBefore(DateTime.now())) {
+      _set('اعتبار سرور شخصی تمام شده است؛ ابتدا آن را تمدید یا جایگزین کن');
+      return;
+    }
+    if (mounted) setState(() => _personalConfigBuildBusy = true);
+    Socket? socket;
+    SecureSocket? tls;
+    try {
+      final host = server.host.trim();
+      final parsed = Server.parse(server.link);
+      if (host.isEmpty || parsed == null || server.port < 0 || server.port > 65535) {
+        throw const FormatException('Personal server configuration is invalid');
+      }
+      socket = await Socket.connect(
+        host,
+        server.port,
+        timeout: const Duration(seconds: 6),
+      );
+      final uri = Uri.tryParse(server.link);
+      final usesTls = uri?.queryParameters['security']?.toLowerCase() == 'tls' ||
+          host.toLowerCase().endsWith('.workers.dev');
+      if (usesTls) {
+        tls = await SecureSocket.secure(socket, host: host)
+            .timeout(const Duration(seconds: 7));
+      }
+      final canonicalLink = server.link.trim();
+      if (Server.parse(canonicalLink) == null) {
+        throw const FormatException('Generated personal link is invalid');
+      }
+      await Clipboard.setData(ClipboardData(text: canonicalLink));
+      personalMsg = 'مسیر بررسی شد؛ کانفیگ کپی شد';
+      if (mounted) {
+        setState(() {});
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('مقصد بررسی شد و لینک کانفیگ کپی شد')),
+        );
+      }
+      _set('کانفیگ سرور شخصی آماده و کپی شد');
+    } catch (error, stack) {
+      logError(error, stack);
+      personalMsg = 'بررسی مقصد ناموفق بود';
+      _set('بررسی کانفیگ ناموفق بود؛ آدرس ورکر، پورت و UUID را بررسی کن');
+      if (mounted) setState(() {});
+    } finally {
+      try {
+        tls?.destroy();
+      } catch (error, stack) {
+        logError(error, stack);
+      }
+      try {
+        socket?.destroy();
+      } catch (error, stack) {
+        logError(error, stack);
+      }
+      if (mounted) setState(() => _personalConfigBuildBusy = false);
+    }
+  }
+
   Future<String> _checkPersonal({bool force = false}) async {
     final msg = await _diagnosePersonal();
     personalMsg = msg;
@@ -14313,6 +14404,11 @@ ListTile( // KINGEXTRAS row
                               '${personalMsg.isEmpty ? '' : ' • $personalMsg'}',
                       maxLines: 4,
                       style: const TextStyle(fontWeight: FontWeight.bold))),
+              IconButton(
+                tooltip: 'بررسی مسیر و ساخت کانفیگ',
+                icon: const Icon(Icons.auto_awesome, size: 20),
+                onPressed: _personalConfigBuildBusy ? null : _personalBuildScanAndCopy,
+              ),
               IconButton(
                   icon: const Icon(Icons.settings, size: 20),
                   onPressed: _personalSheet),
