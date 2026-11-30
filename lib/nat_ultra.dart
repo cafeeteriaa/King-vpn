@@ -747,7 +747,6 @@ List<int> _natGenRanked() {
   });
   _natGenRank = idx;
   _natGenRankKey = key;
-  _natGenLastSortAt = now; // GENTHROTTLE
   return idx;
 }
 
