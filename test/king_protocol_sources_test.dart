@@ -197,11 +197,14 @@ void main() {
     test('uses the canonical WireGuard parser for structural validation', () {
       final privateKey = base64Encode(List<int>.filled(32, 7));
       final publicKey = base64Encode(List<int>.filled(32, 9));
-      const malformedSectionPlacement =
-          '[Interface]\\nPrivateKey = PRIVATE\\nAllowedIPs = 0.0.0.0/0\\nEndpoint = vpn.example.org:51820\\n[Peer]\\nPublicKey = PUBLIC\\n';
-      final malformed = malformedSectionPlacement
-          .replaceAll('PRIVATE', privateKey)
-          .replaceAll('PUBLIC', publicKey);
+      final malformed = '''
+[Interface]
+PrivateKey = $privateKey
+AllowedIPs = 0.0.0.0/0
+Endpoint = vpn.example.org:51820
+[Peer]
+PublicKey = $publicKey
+''';
       expect(
         parser.parse(
           adapterId: KingProtocolAdapterId.wireGuard,
@@ -209,8 +212,14 @@ void main() {
         ),
         isEmpty,
       );
-      final invalidPort =
-          '[Interface]\\nPrivateKey = $privateKey\\n[Peer]\\nPublicKey = $publicKey\\nAllowedIPs = 0.0.0.0/0\\nEndpoint = vpn.example.org:70000\\n';
+      final invalidPort = '''
+[Interface]
+PrivateKey = $privateKey
+[Peer]
+PublicKey = $publicKey
+AllowedIPs = 0.0.0.0/0
+Endpoint = vpn.example.org:70000
+''';
       expect(
         parser.parse(
           adapterId: KingProtocolAdapterId.wireGuard,
