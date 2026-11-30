@@ -139,6 +139,26 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertNotIn('natIrDomains', domain_scan)
         self.assertNotIn('for (var p = 1; p < 65536; p++)', domain_scan)
 
+    def test_network_state_labels_require_fresh_independent_domestic_global_tls_evidence(self):
+        state = (ROOT / 'lib' / 'net_state.dart').read_text(encoding='utf-8')
+        heal = (ROOT / 'lib' / 'king_heal.dart').read_text(encoding='utf-8')
+        self.assertIn('class KingNetworkStateClassifier', state)
+        self.assertIn('evidence.classificationVerified', state)
+        self.assertIn('maximumEvidenceAge = Duration(minutes: 2)', state)
+        self.assertIn('sample.attempted', state)
+        self.assertIn('sample.sampledAt.isAfter(at)', state)
+        self.assertIn('sample.tlsSucceeded', state)
+        self.assertIn('domestic.length != evidence.domesticSamples', state)
+        self.assertIn('global.length != evidence.globalSamples', state)
+        self.assertIn('DetectedNetworkMode.domesticOnly', state)
+        self.assertIn('DetectedNetworkMode.offline', state)
+        self.assertIn('KingNetworkState.unknown', state)
+        self.assertNotIn('connected && nationalMode', state)
+        self.assertNotIn('tunBadNow >=', state)
+        self.assertNotIn('pingRounds >=', state)
+        self.assertIn('KingNetworkStateClassifier.classify(PilotNetworkProbe.current)', heal)
+        self.assertNotIn('_netStateNow(', heal)
+
     def test_self_heal_requires_verified_traffic_and_preserves_recent_failures(self):
         heal = (ROOT / 'lib' / 'king_heal.dart').read_text(encoding='utf-8')
         main = (ROOT / 'lib' / 'main.dart').read_text(encoding='utf-8')
