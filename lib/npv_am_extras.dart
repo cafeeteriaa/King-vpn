@@ -1482,66 +1482,187 @@ Future<void>? _goldLoadF;
 
 Future<void> goldLoad() => _goldLoadF ??= _goldLoadOnce();
 
-Future<void> _goldLoadOnce() async {
+
+final Map<String, Future<KingDiskInventory>> _goldDiskStores =
+    <String, Future<KingDiskInventory>>{};
+
+Future<KingDiskInventory> _goldDiskStore(String name) async {
+  final existing = _goldDiskStores[name];
+  if (existing != null) return existing;
+  final pending = KingDiskInventory.open(name: 'gold_$name');
+  _goldDiskStores[name] = pending;
   try {
-    final p = await SharedPreferences.getInstance();
-    final s = p.getString('gold_v1');
-    if (s == null) return;
-    final m = jsonDecode(s) as Map;
-    for (final e in (m['ips'] as List? ?? const [])) {
-      final x = e as List;
-      final ip = x[0].toString();
-      _goldIps[ip] = _GoldIp(ip, (x[1] as num).toInt(), (x[2] as num).toInt(),
-          (x[3] as num).toInt(), (x[4] as num).toInt());
+    return await pending;
+  } catch (_) {
+    _goldDiskStores.remove(name);
+    rethrow;
+  }
+}
+
+String _goldDiskKey(String value) =>
+    sha256.convert(utf8.encode(value)).toString();
+
+Future<void> _goldLoadOnce() async {
+  SharedPreferences? legacyPrefs;
+  var legacyLoaded = false;
+  try {
+    legacyPrefs = await SharedPreferences.getInstance();
+    final raw = legacyPrefs.getString('gold_v1');
+    if (raw != null && raw.isNotEmpty) {
+      try {
+        final m = jsonDecode(raw) as Map;
+        for (final e in (m['ips'] as List? ?? const [])) {
+          final x = e as List;
+          final ip = x[0].toString();
+          _goldIps[ip] = _GoldIp(ip, (x[1] as num).toInt(),
+              (x[2] as num).toInt(), (x[3] as num).toInt(),
+              (x[4] as num).toInt());
+        }
+        for (final e in (m['srv'] as List? ?? const [])) {
+          final x = e as List;
+          final link = x[0].toString();
+          _goldSrv[link] = _GoldSrv(link, (x[1] as num).toInt(),
+              (x[2] as num).toInt(), (x[3] as num).toInt());
+        }
+        for (final e in (m['dns'] as List? ?? const [])) {
+          final x = e as List;
+          _goldDns[x[0].toString()] = (x[1] as num).toInt();
+        }
+        for (final e in (m['scan'] as Map? ?? const {}).entries) {
+          _goldScan[e.key.toString()] = [
+            for (final x in (e.value as List)) x.toString()
+          ];
+        }
+        _goldDay = (m['day'] ?? '').toString();
+        _goldCnt = (m['cnt'] as num? ?? 0).toInt();
+        legacyLoaded = true;
+      } catch (e, stk) {
+        logError(e, stk);
+      }
     }
-    for (final e in (m['srv'] as List? ?? const [])) {
-      final x = e as List;
-      final link = x[0].toString();
-      _goldSrv[link] = _GoldSrv(link, (x[1] as num).toInt(),
-          (x[2] as num).toInt(), (x[3] as num).toInt());
-    }
-    for (final e in (m['dns'] as List? ?? const [])) {
-      final x = e as List;
-      _goldDns[x[0].toString()] = (x[1] as num).toInt();
-    }
-    for (final e in (m['scan'] as Map? ?? const {}).entries) {
-      _goldScan[e.key.toString()] = [for (final x in (e.value as List)) x.toString()];
-    }
-    _goldDay = (m['day'] ?? '').toString();
-    _goldCnt = (m['cnt'] as num? ?? 0).toInt();
   } catch (e, stk) {
     logError(e, stk);
-    // GOLDRETRY: cache را پاک کن تا فراخوانی بعدی دوباره تلاش کند
+  }
+
+  try {
+    final ipStore = await _goldDiskStore('ips');
+    await for (final row in ipStore.records()) {
+      final ip = row['ip']?.toString() ?? '';
+      if (ip.isEmpty) continue;
+      _goldIps[ip] = _GoldIp(
+        ip,
+        (row['ms'] as num? ?? 0).toInt(),
+        (row['port'] as num? ?? 443).toInt(),
+        (row['okAt'] as num? ?? 0).toInt(),
+        (row['testAt'] as num? ?? 0).toInt(),
+      );
+    }
+
+    final serverStore = await _goldDiskStore('servers');
+    await for (final row in serverStore.records()) {
+      final link = row['link']?.toString() ?? '';
+      if (link.isEmpty) continue;
+      _goldSrv[link] = _GoldSrv(
+        link,
+        (row['ping'] as num? ?? 0).toInt(),
+        (row['okAt'] as num? ?? 0).toInt(),
+        (row['testAt'] as num? ?? 0).toInt(),
+      );
+    }
+
+    final dnsStore = await _goldDiskStore('dns');
+    await for (final row in dnsStore.records()) {
+      final ip = row['ip']?.toString() ?? '';
+      if (ip.isNotEmpty) _goldDns[ip] = (row['ms'] as num? ?? 0).toInt();
+    }
+
+    final scanStore = await _goldDiskStore('scans');
+    await for (final row in scanStore.records()) {
+      final kind = row['kind']?.toString() ?? '';
+      final values = row['items'];
+      if (kind.isEmpty || values is! List) continue;
+      _goldScan[kind] = [for (final value in values) value.toString()];
+    }
+
+    final metaStore = await _goldDiskStore('meta');
+    await for (final row in metaStore.records()) {
+      if (row['kind'] == 'state') {
+        _goldDay = (row['day'] ?? _goldDay).toString();
+        _goldCnt = (row['cnt'] as num? ?? _goldCnt).toInt();
+      }
+    }
+
+    if (legacyLoaded) {
+      final persisted = await _goldWrite();
+      if (persisted && legacyPrefs != null) {
+        await legacyPrefs.remove('gold_v1');
+      }
+    }
+    _goldTop = null;
+  } catch (e, stk) {
+    logError(e, stk);
     _goldLoadF = null;
   }
 }
 
-String _goldEncode() => jsonEncode({
-      'ips': [
-        for (final v in (_goldIps.values.toList()..sort((a, b) => a.ms.compareTo(b.ms))))
-          [v.ip, v.ms, v.port, v.okAt, v.testAt]
-      ],
-      'srv': [
-        for (final v in (_goldSrv.values.toList()..sort((a, b) => a.ping.compareTo(b.ping))))
-          [v.link, v.ping, v.okAt, v.testAt]
-      ],
-      'dns': [for (final e in _goldDns.entries) [e.key, e.value]],
-      'scan': _goldScan,
-      'day': _goldDay,
-      'cnt': _goldCnt,
-    });
-
-Future<bool> _goldWrite(SharedPreferences p) =>
-    p.setString('gold_v1', _goldEncode());
+Future<bool> _goldWrite() async {
+  try {
+    final ipRecords = _goldIps.values.map((v) => <String, Object?>{
+      'key': _goldDiskKey(v.ip),
+      'ip': v.ip,
+      'ms': v.ms,
+      'port': v.port,
+      'okAt': v.okAt,
+      'testAt': v.testAt,
+    }).toList(growable: false);
+    final serverRecords = _goldSrv.values.map((v) => <String, Object?>{
+      'key': _goldDiskKey(v.link),
+      'link': v.link,
+      'ping': v.ping,
+      'okAt': v.okAt,
+      'testAt': v.testAt,
+    }).toList(growable: false);
+    final dnsRecords = _goldDns.entries.map((e) => <String, Object?>{
+      'key': _goldDiskKey(e.key),
+      'ip': e.key,
+      'ms': e.value,
+    }).toList(growable: false);
+    final scanRecords = _goldScan.entries.map((e) => <String, Object?>{
+      'key': _goldDiskKey(e.key),
+      'kind': e.key,
+      'items': List<String>.of(e.value),
+    }).toList(growable: false);
+    final stores = await Future.wait<KingDiskInventory>([
+      _goldDiskStore('ips'),
+      _goldDiskStore('servers'),
+      _goldDiskStore('dns'),
+      _goldDiskStore('scans'),
+      _goldDiskStore('meta'),
+    ]);
+    await Future.wait<int>([
+      stores[0].upsertBatch(ipRecords),
+      stores[1].upsertBatch(serverRecords),
+      stores[2].upsertBatch(dnsRecords),
+      stores[3].upsertBatch(scanRecords),
+      stores[4].upsertBatch([
+        <String, Object?>{
+          'key': _goldDiskKey('state'),
+          'kind': 'state',
+          'day': _goldDay,
+          'cnt': _goldCnt,
+        },
+      ]),
+    ]);
+    return true;
+  } catch (e, stk) {
+    logError(e, stk);
+    return false;
+  }
+}
 
 Future<void> goldSave() async {
   await goldLoad();
-  try {
-    final p = await SharedPreferences.getInstance();
-    await _goldWrite(p);
-  } catch (e, stk) {
-    logError(e, stk);
-  }
+  await _goldWrite();
 }
 
 List<CleanIp>? _goldTop;
@@ -1602,7 +1723,7 @@ Future<bool> goldAddScans(
       _goldScan[entry.key] = merged.toList();
     }
     // Start persistence immediately after the synchronous cache update.
-    final write = _goldWrite(p);
+    final write = _goldWrite();
     return await write;
   } catch (e, stk) {
     logError(e, stk);
