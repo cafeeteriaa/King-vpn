@@ -4341,12 +4341,13 @@ Future<bool> waitProxyPort(
 // normally), so without this check the app can say "connected" while the
 // phone has no VPN key and other apps get nothing.
 bool lastStartNoTunnel = false; // last _start failed because Android built no tunnel
+String kVpnLastStateTop = ''; // core-state mirror used only with Android TRANSPORT_VPN evidence
 String tunNames = ''; // interface names seen by the last tunUp() (diagnostics)
 Future<bool?> tunUp({int attempts = 5}) async {
   final attemptLimit = attempts.clamp(1, 5).toInt();
 
   Future<bool?> checkAndroidVpnTransport() async {
-    if (lastState != 'CONNECTED') return false;
+    if (kVpnLastStateTop != 'CONNECTED') return false;
     try {
       return await bgChannel.invokeMethod<bool>('vpnTransportActive');
     } catch (_swE) {
@@ -5668,6 +5669,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             'بعد از آخرین تعویض=${DateTime.now().difference(lastSwitch).inSeconds}s');
       }
       lastState = st.state;
+      kVpnLastStateTop = st.state;
       try {
         final d = st as dynamic; // LIVESTATS
         liveDown = (d.downloadSpeed as num?)?.toInt() ?? liveDown;
@@ -6223,6 +6225,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     _staleCoreMayBeUp = !gotDown;
     // a stale CONNECTED must not stay behind after a stop
     lastState = 'DISCONNECTED';
+    kVpnLastStateTop = 'DISCONNECTED';
     // Android needs a moment to tear the old VPN service down, or the next
     // start can hang in CONNECTING and run without a tunnel (no key icon)
     await Future.delayed(Duration(milliseconds: gotDown ? 1200 : 2200));
