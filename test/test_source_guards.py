@@ -3985,7 +3985,9 @@ class KingVpnManualScannerRegressionTests(unittest.TestCase):
             '43754', '62229', '48159', '12880', '16322', '44244',
             '58224', '24631', '25184', '31549', '197207', '205585',
             '56402', '42337', '47262', '49666', '51695', '57218',
-            '59587', '39501',
+            '59587', '39501', '6736', '39200', '35285', '60423',
+            '58192', '201691', '205415', '216110', '215154', '212248',
+            '200436',
         ):
             self.assertIn("'" + asn + "'", seed_block)
         nat = (ROOT / 'lib' / 'nat_ultra.dart').read_text(encoding='utf-8')
@@ -4012,6 +4014,8 @@ class KingVpnManualScannerRegressionTests(unittest.TestCase):
             'ir-inetintel-networks',
             'ir-internet-monitor',
             'ir-iranblock-measurements',
+            'ir-isoc-pulse-stable-prefixes',
+            'ir-httpsmonitor-asn-inventory',
             'team-cymru-ip-to-asn',
             'ripe-ris-prefixes',
             'ripe-routing-status',
