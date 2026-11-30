@@ -8,6 +8,8 @@ class KingGlobalSpeedScannerCapability {
 
   static const Duration pingMaxAge = Duration(minutes: 5);
   static const Duration throughputMaxAge = Duration(minutes: 10);
+  static const int maxPingMs = 600000;
+  static const double maxThroughputMBps = 100000;
 
   static const double pingWeight = 0.42;
   static const double throughputWeight = 0.38;
@@ -29,10 +31,17 @@ class KingGlobalSpeedScannerCapability {
   static bool hasFreshThroughput(Server server, {DateTime? now}) {
     final at = now ?? DateTime.now();
     final measuredAt = server.speedAt;
+    final latestSpeed = server.speed;
+    final latestSpeedValid = latestSpeed == null ||
+        (latestSpeed.isFinite &&
+            latestSpeed > 0 &&
+            latestSpeed <= maxThroughputMBps);
     final speed = server.medianSpeed ?? server.speed;
-    return speed != null &&
+    return latestSpeedValid &&
+        speed != null &&
         speed.isFinite &&
         speed > 0 &&
+        speed <= maxThroughputMBps &&
         server.speedHist.length >= 2 &&
         measuredAt != null &&
         !at.isBefore(measuredAt) &&
@@ -44,6 +53,16 @@ class KingGlobalSpeedScannerCapability {
   static double score(Server server, {DateTime? now}) {
     final at = now ?? DateTime.now();
     if (!hasFreshPing(server, now: at)) return double.negativeInfinity;
+    if (KingAdaptivePerformanceCapability.hasRecentThroughputAttempt(
+          server,
+          now: at,
+        ) &&
+        server.speed != null &&
+        (!server.speed!.isFinite ||
+            server.speed! <= 0 ||
+            server.speed! > maxThroughputMBps)) {
+      return double.negativeInfinity;
+    }
 
     final ping = server.ping!.toDouble();
     final rttScore = 1.0 / (1.0 + ping / 80.0);
@@ -108,7 +127,8 @@ class KingGlobalSpeedScannerCapability {
   }) {
     final at = now ?? DateTime.now();
     final ranked = servers
-        .where((server) => hasFreshPing(server, now: at))
+        .where((server) => hasFreshPing(server, now: at) &&
+            score(server, now: at).isFinite)
         .toList(growable: true);
     ranked.sort((a, b) => compare(a, b, now: at));
     return List<Server>.unmodifiable(ranked);
