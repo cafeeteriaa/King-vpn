@@ -1338,6 +1338,19 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertIn('(bodyBytes[boundedLength] & 0xc0) == 0x80', diagnostic)
         self.assertIn('output.write(bodyBytes, 0, boundedLength);', diagnostic)
 
+    def test_own_vpn_wait_deadline_scales_with_the_full_failover_inventory(self):
+        source = (ROOT / 'lib' / 'own_vpn.dart').read_text(encoding='utf-8')
+        helper_start = source.index('int _ownVpnConnectTimeoutSeconds(')
+        helper_end = source.index('void _completeWaiter(', helper_start)
+        helper = source[helper_start:helper_end]
+        self.assertIn("final decoded = jsonDecode(backups);", helper)
+        self.assertIn("if (decoded is List) backupCount = decoded.length;", helper)
+        self.assertIn("(backupCount + 1) * 25 + 30", helper)
+        self.assertIn("return estimatedSeconds < 190 ? 190 : estimatedSeconds;", helper)
+        self.assertIn("seconds: _ownVpnConnectTimeoutSeconds(backups)", source)
+        self.assertNotIn("const Duration(seconds: 190)", source)
+        self.assertIn("TimeoutException(", source)
+
     def test_native_apk_installer_accepts_only_the_verified_private_cache_asset(self):
         native = (ROOT / 'android_src' / 'MainActivity.kt').read_text(encoding='utf-8')
         update = (ROOT / 'lib' / 'update_check.dart').read_text(encoding='utf-8')
