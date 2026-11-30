@@ -3884,5 +3884,22 @@ class KingVpnManualScannerRegressionTests(unittest.TestCase):
         self.assertNotIn('Socket.connect(', body)
         self.assertNotIn('SecureSocket.secure(', body)
 
+    def test_netmelli_hunt_uses_complete_resumable_prefix_batches(self):
+        scanner = (ROOT / 'lib' / 'nip_scan.dart').read_text(encoding='utf-8')
+        self.assertIn('natScanAddressRanges(', scanner)
+        self.assertIn('startRangeIndex: startRange', scanner)
+        self.assertIn('startOffset: startOffset', scanner)
+        self.assertIn('onCursor:', scanner)
+        self.assertIn('for (final a in asns)', scanner)
+        self.assertNotIn('asns.take(', scanner)
+        self.assertNotIn('prefixes.take(', scanner)
+        self.assertNotIn('nipExpandCidr', scanner)
+        self.assertNotIn('Future<List<NipHit>> nipScan', scanner)
+
+        catalog = (ROOT / 'lib' / 'network_source_catalog.dart').read_text(encoding='utf-8')
+        self.assertNotIn('bgpview', catalog.lower())
+        self.assertIn('ioda-public-api', catalog)
+        self.assertIn('isTunnelTrafficEvidenceSource => false', catalog)
+
 if __name__ == '__main__':
     unittest.main()
