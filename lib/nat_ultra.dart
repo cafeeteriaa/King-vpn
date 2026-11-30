@@ -356,26 +356,20 @@ List<_NatSpec> _natGenerate() {
 
   const fps = [
     'chrome', 'firefox', 'randomized', 'ios', 'android', 'safari', 'edge',
-    'random', 'qq', '360',
+    'random', 'randomizednoalpn', 'qq', '360',
     'hellogolang', 'hellochrome', 'hellofirefox', 'hellosafari', 'helloios',
     'helloandroid', 'helloedge', 'hello360', 'helloqq', 'hellorandomized',
     'hellorandomizedalpn', 'hellorandomizednoalpn',
+    'hellochrome_120', 'hellochrome_131', 'hellochrome_133',
+    'hellofirefox_120', 'hellosafari_26_3', 'helloedge_106',
+    'helloios_14', 'hello360_11_0', 'helloqq_11_1',
   ];
   const alpns = ['h2', 'http/1.1', 'h2,http/1.1'];
 
-  final top = <int>[for (var i = 0; i < _natFragBase.length; i++) i];
-  for (var i = _natFragBase.length; i < _natFrags.length; i++) {
-    final f = _natFrags[i];
-    if (f[2] == 'tlshello' &&
-        (f[1] == '1-2' || f[1] == '5-10' || f[1] == '10-20')) {
-      top.add(i);
-    }
-  }
-  final topSet = top.toSet();
-  final rest = <int>[
-    for (var i = _natFragBase.length; i < _natFrags.length; i++)
-      if (!topSet.contains(i)) i
-  ];
+  // No preferred-subset gate: every generated Fragment profile participates
+  // in the same complete, cursor-drained compatibility matrix.
+  final top = <int>[for (var i = 0; i < _natFrags.length; i++) i];
+  const rest = <int>[];
 
   // V13: SNI-swap x fragment combos (bypass SNI + DPI in one shot).
   for (var sniIdx = 0; sniIdx < 4; sniIdx++) {
@@ -626,14 +620,6 @@ class _NatFacts {
         port = s.port;
 }
 
-const Set<String> _natRetiredNames = {
-  'Fragment ریز و کند',
-  'fp=android',
-};
-
-bool natRetired(int v) =>
-    v > 0 && v < _natSpecs.length && _natRetiredNames.contains(_natSpecs[v].name);
-
 // VARCB: circuit breaker برای variantها (فقط نت ملی)
 // هر variant بعد از ۲۰ شکست پشت‌سرهم، یک ساعت غیرفعال می‌شود
 const int _varcbLimit = 20;
@@ -686,7 +672,6 @@ bool _natAppliesF(_NatFacts f, int v) {
   if (v == 0) return true;
   if (natDisabled.contains(v)) return false;
   if (natVariantCooling(v, profile: f.profileKey)) return false; // profile/network-scoped VARCB
-  if (natRetired(v)) return false;
   final x = _natSpecs[v];
   if (x.sniSwap != null) {
     final index = x.sniSwap!;
@@ -708,8 +693,8 @@ bool _natAppliesF(_NatFacts f, int v) {
   if (x.clean && !(f.sec && !f.reality && f.hasClean && f.cdnLike)) {
     return false;
   }
-  if (x.mux) return false;
-  if (x.noise) return false;
+  // Mux and Xray fragment-noise strategies remain in the full matrix.
+  // Their adapters apply endpoint-specific compatibility checks at build time.
   if (x.mode != null && (!x.mode!.startsWith('kcp:') || f.reality)) return false;
   if (x.doh != null && f.isIp) return false;
   // V13: SNI swap only makes sense for CDN configs with TLS (not reality).
