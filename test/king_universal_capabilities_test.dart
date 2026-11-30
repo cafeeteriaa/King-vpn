@@ -259,6 +259,8 @@ void main() {
       )
         ..speed = 5.0
         ..speedAt = now;
+      active.remember(5.0);
+      active.remember(5.0);
 
       expect(
         KingAdaptivePerformanceCapability.observeActiveSpeed(active, now: now),
@@ -539,6 +541,23 @@ void main() {
       final pool = KingHyperConnect.standbyPool([active, alternate], active, now: now);
       expect(pool, hasLength(1));
       expect(pool.single.link, alternate.link);
+    });
+
+    test('excludes a standby with a recent explicit zero-throughput result', () {
+      final now = DateTime.now();
+      final active = measured('active-with-data', 4.0, 40, now);
+      final zero = Server(
+        'vless://standby-zero',
+        'standby-zero',
+        'standby-zero.example',
+        443,
+      )
+        ..ping = 45
+        ..checkedAt = now
+        ..speed = 0
+        ..speedAt = now;
+      final pool = KingHyperConnect.standbyPool([active, zero], active, now: now);
+      expect(pool, isEmpty);
     });
 
     test('keeps ping-preflighted standbys when throughput is not yet known', () {
