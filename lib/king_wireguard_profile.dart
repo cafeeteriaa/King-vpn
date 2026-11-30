@@ -63,6 +63,9 @@ class KingWireGuardProfile {
     final addresses = _csv(iface['address']);
     if (privateKey == null || addresses.isEmpty || addresses.any((v) => !_validCidr(v))) return null;
     final dns = _csv(iface['dns']);
+    // A missing DNS directive is optional; a present directive containing an
+    // empty list member (for example `DNS = 1.1.1.1,,8.8.8.8`) is malformed.
+    if (iface.containsKey('dns') && dns.isEmpty) return null;
     if (dns.any((v) => InternetAddress.tryParse(v) == null && !_validHostname(v))) return null;
     final mtu = iface['mtu'] == null ? null : int.tryParse(iface['mtu']!);
     if (iface.containsKey('mtu') && (mtu == null || mtu < 576 || mtu > 9000)) return null;
