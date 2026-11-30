@@ -46,9 +46,18 @@ void main() {
   });
   test('Hysteria 2 and Shadowsocks accept only their own share URI schemes', () {
     expect(KingSixProtocolConfigValidator.validate(KingSixProtocol.hysteria2, 'hy2://secret@example.org:443'), isTrue);
+    expect(KingSixProtocolConfigValidator.validate(KingSixProtocol.hysteria2, 'hy2://example.org:443'), isFalse);
+    expect(KingSixProtocolConfigValidator.validate(KingSixProtocol.hysteria2, 'hy2://@example.org:443'), isFalse);
     expect(KingSixProtocolConfigValidator.validate(KingSixProtocol.hysteria2, 'ss://secret@example.org:443'), isFalse);
     expect(KingSixProtocolConfigValidator.validate(KingSixProtocol.shadowsocks, 'ss://YWVzLTI1Ni1nY206c2VjcmV0@example.org:8388'), isTrue);
     expect(KingSixProtocolConfigValidator.validate(KingSixProtocol.shadowsocks, 'hy2://secret@example.org:443'), isFalse);
+  });
+  test('Hysteria2 normalizer rejects missing authentication password', () {
+    expect(
+      KingSixProtocolConfigNormalizer.normalize(
+        KingSixProtocol.hysteria2, 'hy2://example.org:443'),
+      isNull,
+    );
   });
   test('Hysteria2 links normalize into sing-box outbounds without losing SNI', () {
     final normalized = KingSixProtocolConfigNormalizer.normalize(
