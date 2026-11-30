@@ -168,6 +168,7 @@ Future<void> _ipAutoSave() async {
   }
 }
 
+/// خودکار فقط IPهای دقیق و تمام بازه‌های پیکربندی‌شده را با کرسر پایدار می‌پیماید.
 /// Build the complete address inventory from configured ranges and learned
 /// endpoints. Every configured range is traversed with its durable cursor.
 List<String> _ipAutoBlocks(Iterable<Server> knownServers) {
