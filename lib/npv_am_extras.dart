@@ -624,7 +624,7 @@ Future<void> refreshCdnRanges() async {
     var liveOk = 0;
     // هر CDN جدا: اگر دریافتش شکست خورد، لیست استاتیک خودش جایگزین می‌شود
     // (قبلاً فقط CDNهای موفق می‌ماندند و بقیه از استخر حذف می‌شدند).
-    Future<void> pull(String label, List<String> fallback, int cap,
+    Future<void> pull(String label, List<String> fallback,
         Future<List<String>> Function() fetch) async {
       var got = const <String>[];
       try {
@@ -636,13 +636,13 @@ Future<void> refreshCdnRanges() async {
         merged.addAll(fallback);
         return;
       }
-      // رنج‌های استاتیک همیشه می‌مانند؛ رنج‌های زنده تا سقف cap اضافه می‌شوند
+      // Keep every published live prefix as well as the static recovery inventory.
       merged.addAll(fallback);
-      merged.addAll(got.take(cap));
+      merged.addAll(got);
       liveOk++;
     }
 
-    await pull('cloudflare', _cfRanges, 64, () async {
+    await pull('cloudflare', _cfRanges, () async {
       final res = await http.get(Uri.parse('https://www.cloudflare.com/ips-v4'));
       if (res.statusCode != 200) return const <String>[];
       return res.body
@@ -652,7 +652,7 @@ Future<void> refreshCdnRanges() async {
           .toList();
     });
 
-    await pull('fastly', _fastlyRanges, 48, () async {
+    await pull('fastly', _fastlyRanges, () async {
       final res = await http.get(Uri.parse('https://api.fastly.com/public-ip-list'));
       if (res.statusCode != 200) return const <String>[];
       final j = await compute(cdnJsonDecodeBg, res.body);
@@ -661,7 +661,7 @@ Future<void> refreshCdnRanges() async {
       return addrs.whereType<String>().toList();
     });
 
-    await pull('aws-cloudfront', _awsCfRanges, 96, () async {
+    await pull('aws-cloudfront', _awsCfRanges, () async {
       final res = await http.get(Uri.parse('https://ip-ranges.amazonaws.com/ip-ranges.json'));
       if (res.statusCode != 200) return const <String>[];
       final j = await compute(cdnJsonDecodeBg, res.body);
@@ -675,7 +675,7 @@ Future<void> refreshCdnRanges() async {
           .toList();
     });
 
-    await pull('google', _gcpCdnRanges, 48, () async {
+    await pull('google', _gcpCdnRanges, () async {
       final res = await http.get(Uri.parse('https://www.gstatic.com/ipranges/goog.json'));
       if (res.statusCode != 200) return const <String>[];
       final j = await compute(cdnJsonDecodeBg, res.body);
@@ -1452,8 +1452,6 @@ extension NpvAmExtras on _HomePageState {
   }
 }
 
-const int kGoldIpCap = 100000;
-const int kGoldSrvCap = 20000;
 const int kGoldEveryMin = 5;
 const int kGoldRetestHours = 24;
 
@@ -1543,23 +1541,6 @@ Future<void> goldSave() async {
     await _goldWrite(p);
   } catch (e, stk) {
     logError(e, stk);
-  }
-}
-
-void _goldTrimIps() {
-  if (_goldIps.length <= kGoldIpCap) return;
-  final keep = kGoldIpCap * 95 ~/ 100;
-  final l = _goldIps.values.toList()..sort((a, b) => a.ms.compareTo(b.ms));
-  for (final v in l.skip(keep)) {
-    _goldIps.remove(v.ip);
-  }
-}
-
-void _goldTrimSrv() {
-  if (_goldSrv.length <= kGoldSrvCap) return;
-  final l = _goldSrv.values.toList()..sort((a, b) => a.ping.compareTo(b.ping));
-  for (final v in l.skip(kGoldSrvCap)) {
-    _goldSrv.remove(v.link);
   }
 }
 
@@ -1673,7 +1654,6 @@ Future<void> goldMergeIps(
   for (final c in res) {
     _goldIps[c.ip] = _GoldIp(c.ip, c.ms, c.port, now, now);
   }
-  _goldTrimIps();
   _goldTop = null;
   await _goldWrite(p);
 }
@@ -1704,13 +1684,11 @@ Future<void> _goldSrvStep(_HomePageState h) async {
     }
     changed = true;
   }
-  _goldTrimSrv();
 
   if (!nationalMode) {
     final retestMs = kGoldRetestHours * 3600 * 1000;
     final due = _goldSrv.values
         .where((v) => nowMs - v.testAt >= retestMs)
-        .take(20)
         .toList();
     // GATEMAX: سقف گیت تست قبل از حلقه‌ی due
     // DSGETTER: از مقدار مؤثر
