@@ -1121,10 +1121,9 @@ class KingNationalScannerCapability {
       return address != null &&
           (address.type == InternetAddressType.IPv4 ||
               address.type == InternetAddressType.IPv6);
-    }).map((value) => value.trim()).toList(growable: false);
-    // Keep domestic and global DNS evidence independent. These are real,
-    // independently administered destinations; a resolver response is still
-    // corroboration only and never proves that a VPN tunnel carries traffic.
+    }).map((value) => value.trim()).toList()
+      ..sort();
+
     const domesticDomains = <String>[
       'www.irancell.ir',
       'www.mci.ir',
@@ -1140,18 +1139,11 @@ class KingNationalScannerCapability {
       'www.github.com',
     ];
     const queryTypes = <int>[1, 28];
+    const jobsPerGroup = 10;
+    const jobsPerResolver = 20;
+    final expected = resolvers.length * jobsPerResolver;
     final inventoryFingerprint = _udpDnsInventoryFingerprint(resolvers);
-    final jobs = <({String resolver, String domain, int type, String targetGroup})>[
-      for (final resolver in resolvers)
-        for (final domain in domesticDomains)
-          for (final type in queryTypes)
-            (resolver: resolver, domain: domain, type: type, targetGroup: 'domestic'),
-      for (final resolver in resolvers)
-        for (final domain in globalDomains)
-          for (final type in queryTypes)
-            (resolver: resolver, domain: domain, type: type, targetGroup: 'global'),
-    ];
-    var next = startIndex.clamp(0, jobs.length).toInt();
+    var next = startIndex.clamp(0, expected).toInt();
     var contiguous = next;
     final finished = <int>{};
     var probes = 0;
@@ -1159,24 +1151,36 @@ class KingNationalScannerCapability {
     var domesticProbes = 0, domesticResponses = 0;
     var globalProbes = 0, globalResponses = 0;
     final workerCount = min(
-      jobs.length,
+      expected,
       max(1, concurrency ?? natAdaptiveWorkers()),
     ).toInt();
+
     Future<void> worker() async {
       while (!cancelled()) {
-        if (next >= jobs.length) return;
+        if (next >= expected) return;
         final jobIndex = next++;
-        final job = jobs[jobIndex];
+        final resolverIndex = jobIndex ~/ jobsPerResolver;
+        final withinResolver = jobIndex % jobsPerResolver;
+        final isDomestic = withinResolver < jobsPerGroup;
+        final groupIndex =
+            isDomestic ? withinResolver : withinResolver - jobsPerGroup;
+        final domainIndex = groupIndex ~/ queryTypes.length;
+        final queryType = queryTypes[groupIndex % queryTypes.length];
+        final domain = isDomestic
+            ? domesticDomains[domainIndex]
+            : globalDomains[domainIndex];
+        final resolver = resolvers[resolverIndex];
+
         probes++;
-        if (job.targetGroup == 'domestic') {
+        if (isDomestic) {
           domesticProbes++;
         } else {
           globalProbes++;
         }
         final result = await NatDnsWireProbe.probe(
-          job.resolver,
-          job.domain,
-          queryType: job.type,
+          resolver,
+          domain,
+          queryType: queryType,
           timeout: const Duration(milliseconds: 1800),
           cancelled: cancelled,
         );
@@ -1188,7 +1192,7 @@ class KingNationalScannerCapability {
         }
         if (result.ok) {
           responses++;
-          if (job.targetGroup == 'domestic') {
+          if (isDomestic) {
             domesticResponses++;
           } else {
             globalResponses++;
@@ -1196,14 +1200,17 @@ class KingNationalScannerCapability {
         }
       }
     }
-    await Future.wait(List<Future<void>>.generate(workerCount, (_) => worker()));
+
+    await Future.wait(
+      List<Future<void>>.generate(workerCount, (_) => worker()),
+    );
     return (
       probes: probes,
       responses: responses,
-      expected: jobs.length,
+      expected: expected,
       nextIndex: contiguous,
       fingerprint: inventoryFingerprint,
-      complete: contiguous >= jobs.length,
+      complete: contiguous >= expected,
       resolvers: resolvers.length,
       domesticProbes: domesticProbes,
       domesticResponses: domesticResponses,
@@ -1220,7 +1227,7 @@ class KingNationalScannerCapability {
               address.type == InternetAddressType.IPv6);
     }).toSet().toList()..sort();
     return sha256.convert(utf8.encode(
-      '${normalizedResolvers.join('|')}|www.irancell.ir,www.mci.ir,www.digikala.com,www.snapp.ir,www.aparat.com|www.microsoft.com,www.wikipedia.org,www.google.com,www.cloudflare.com,www.github.com|1,28',
+      'kns-dns-inventory-v2|${normalizedResolvers.join('|')}|www.irancell.ir,www.mci.ir,www.digikala.com,www.snapp.ir,www.aparat.com|www.microsoft.com,www.wikipedia.org,www.google.com,www.cloudflare.com,www.github.com|1,28',
     )).toString();
   }
 
