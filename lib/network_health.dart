@@ -54,13 +54,12 @@ class NetworkEvidence {
   final List<PilotRouteEndpointSample> endpointSamples;
 
   static const int maximumProbeLatencyMs = 600000;
-  static const int maximumIpv6ProbeSamples = 5;
 
   bool _validLatency(int? value) =>
       value == null || (value >= 0 && value <= maximumProbeLatencyMs);
 
   /// Validates aggregate values before they can influence routing. IPv6
-  /// counters describe five fixed independent targets and are never TLS proof.
+  /// counters are non-negative observations, never a fixed-size inventory or TLS proof.
   bool get hasValidCounters =>
       domesticSamples >= 0 &&
       globalSamples >= 0 &&
@@ -69,9 +68,7 @@ class NetworkEvidence {
       domesticSuccesses <= domesticSamples &&
       globalSuccesses <= globalSamples &&
       domesticIpv6Successes >= 0 &&
-      domesticIpv6Successes <= maximumIpv6ProbeSamples &&
       globalIpv6Successes >= 0 &&
-      globalIpv6Successes <= maximumIpv6ProbeSamples &&
       _validLatency(domesticLatencyMs) &&
       _validLatency(globalLatencyMs) &&
       _validLatency(domesticIpv6LatencyMs) &&
