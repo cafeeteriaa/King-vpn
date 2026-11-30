@@ -106,6 +106,35 @@ void main() {
     });
 
 
+    test('TLS acceptance and confidence require valid majority-sized evidence', () {
+      const insufficient = NetworkEvidence(
+        domestic: LinkHealth.healthy,
+        global: LinkHealth.healthy,
+        domesticSamples: 2,
+        globalSamples: 2,
+        domesticSuccesses: 2,
+        globalSuccesses: 2,
+        domesticTlsReachabilityVerified: true,
+        globalTlsReachabilityVerified: true,
+      );
+      expect(insufficient.acceptsTlsReachability(nationalOnly: true), isFalse);
+      expect(insufficient.acceptsTlsReachability(nationalOnly: false), isFalse);
+      expect(insufficient.confidence, closeTo(0.55, 0.0001));
+
+      const impossibleCounters = NetworkEvidence(
+        domestic: LinkHealth.healthy,
+        global: LinkHealth.healthy,
+        domesticSamples: 3,
+        globalSamples: 3,
+        domesticSuccesses: 4,
+        globalSuccesses: 3,
+        domesticTlsReachabilityVerified: true,
+        globalTlsReachabilityVerified: true,
+      );
+      expect(impossibleCounters.confidence, 0);
+      expect(impossibleCounters.classificationVerified, isFalse);
+    });
+
     test('confidence reaches 1.0 when all six dedicated probes are verified', () {
       const evidence = NetworkEvidence(
         domestic: LinkHealth.healthy,
