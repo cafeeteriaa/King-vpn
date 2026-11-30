@@ -108,9 +108,6 @@ Future<void> natPrefetchAsn(List<Server> list) async {
   }
 }
 
-/// آخرین شکست RIPE برای هر IP (حافظه‌ی موقت، جدا از کش دائمی).
-final Map<String, DateTime> _asnFailAt = <String, DateTime>{};
-
 /// بلوک‌های IPv4 اعلام‌شده‌ی شرکت هاست همان IP (از RIPE Stat).
 Future<List<String>> nipAsnPrefixes(String ip) async {
   final prefs = await SharedPreferences.getInstance();
@@ -119,17 +116,12 @@ Future<List<String>> nipAsnPrefixes(String ip) async {
   if (cached != null && cached.isNotEmpty) return cached;
   // NATOPT: RIPE خارج از کشور است. وقتی جهانی قطع است فقط کش معتبر است؛ شبکه نمی‌زنیم.
   if (NatNetworkDiagnosis.preferDomestic) return const [];
-  // NATOPT: شکست اخیر را ۱۵ دقیقه به خاطر می‌سپاریم تا هر دور جستجو ۳ بار ۱۲ ثانیه تایم‌اوت نخورد.
-  final failAt = _asnFailAt[ip];
-  if (failAt != null && DateTime.now().difference(failAt) < const Duration(minutes: 15)) {
-    return const [];
-  }
+  // A transient source failure never removes this ASN/IP from future passes.
   try {
     final r = await http
         .get(Uri.parse('https://stat.ripe.net/data/network-info/data.json?resource=$ip'))
         .timeout(const Duration(seconds: 12));
     if (r.statusCode != 200) {
-      _asnFailAt[ip] = DateTime.now();
       return const [];
     }
     final asns = ((jsonDecode(r.body)['data']?['asns']) as List?) ?? const [];
@@ -148,11 +140,9 @@ Future<List<String>> nipAsnPrefixes(String ip) async {
     if (out.isNotEmpty) {
       await prefs.setStringList(cacheKey, out);
     } else {
-      _asnFailAt[ip] = DateTime.now();
     }
     return out;
   } catch (_) {
-    _asnFailAt[ip] = DateTime.now();
     return const [];
   }
 }
@@ -226,20 +216,11 @@ String? nipSwapSni(Server t, String ip, String sni) {
 }
 
 extension NipHunt on _HomePageState {
-  static DateTime? _nipLastHunt;
-
   /// Net Melli discovery traverses every configured CDN and ASN prefix lazily.
   /// A small in-memory page controls instantaneous device load; no address,
   /// prefix, source, or result-count ceiling is applied.
   Future<bool> _natIpHunt() async {
     if (!nationalMode || connected || abort || KingNationalScannerCapability.isScanning) return false;
-    final last = _nipLastHunt;
-    if (last != null &&
-        DateTime.now().difference(last) < const Duration(minutes: 4)) {
-      return false;
-    }
-    _nipLastHunt = DateTime.now();
-
     final templates = <Server>[];
     final seen = <String>{};
     final pool = <Server>[];
