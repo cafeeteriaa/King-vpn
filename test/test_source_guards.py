@@ -3082,11 +3082,11 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         helper_start = extras.index('Future<bool> goldAddScans(')
         helper_end = extras.index('Future<void> goldAddScan(', helper_start)
         helper = extras[helper_start:helper_end]
-        prefs = helper.index('final p = await SharedPreferences.getInstance();')
-        abort = helper.index('if (shouldAbort?.call() ?? false) return false;', prefs)
+        load = helper.index('await goldLoad();')
+        abort = helper.index('if (shouldAbort?.call() ?? false) return false;', load)
         mutation = helper.index('for (final entry in updates.entries)')
-        write = helper.index('final write = _goldWrite(p);')
-        self.assertLess(prefs, abort)
+        write = helper.index('final write = _goldWrite();')
+        self.assertLess(load, abort)
         self.assertLess(abort, mutation)
         self.assertLess(mutation, write)
         self.assertIn('return await write;', helper)
@@ -3154,20 +3154,19 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertNotIn('goldMergeIps(', body)
         self.assertNotIn('natManualYield(', body)
 
-    def test_gold_merge_ips_checks_abort_after_preferences_before_cache_mutation(self):
+    def test_gold_merge_ips_checks_abort_before_cache_mutation_and_disk_write(self):
         source = (ROOT / 'lib' / 'npv_am_extras.dart').read_text(encoding='utf-8')
         start = source.index('Future<void> goldMergeIps(')
         end = source.index('\nFuture<void> _goldIpStep()', start)
         body = source[start:end]
         load = body.index('await goldLoad();')
-        prefs = body.index('await SharedPreferences.getInstance();')
-        abort = body.index('if (shouldAbort?.call() ?? false) return;', prefs)
+        abort = body.index('if (shouldAbort?.call() ?? false) return;', load)
         mutation = body.index('_goldIps[c.ip] =')
-        write = body.index('await _goldWrite(p);')
-        self.assertLess(load, prefs)
-        self.assertLess(prefs, abort)
+        write = body.index('await _goldWrite();')
+        self.assertLess(load, abort)
         self.assertLess(abort, mutation)
         self.assertLess(mutation, write)
+
 
     def test_global_folder_dns_scan_cancels_on_dialog_close_and_yields_to_national_mode(self):
         source = (ROOT / 'lib' / 'npv_am_extras.dart').read_text(encoding='utf-8')
@@ -3194,11 +3193,11 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         helper_start = extras.index('Future<bool> goldAddDns(')
         helper_end = extras.index('Future<void> goldMergeIps(', helper_start)
         helper = extras[helper_start:helper_end]
-        prefs = helper.index('await SharedPreferences.getInstance();')
-        last_abort = helper.index('if (shouldAbort?.call() ?? false) return false;', prefs)
+        load = helper.index('await goldLoad();')
+        last_abort = helper.index('if (shouldAbort?.call() ?? false) return false;', load)
         mutation = helper.index('_goldDns[h.ip] = h.avgMs;')
-        write = helper.index('return await _goldWrite(p);')
-        self.assertLess(prefs, last_abort)
+        write = helper.index('return await _goldWrite();')
+        self.assertLess(load, last_abort)
         self.assertLess(last_abort, mutation)
         self.assertLess(mutation, write)
         sheet = dns[dns.index('void dnsxSheet('):]
