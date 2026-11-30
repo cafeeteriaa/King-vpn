@@ -3932,5 +3932,22 @@ class KingVpnManualScannerRegressionTests(unittest.TestCase):
         self.assertNotIn('minutes: 30', hot)
         self.assertIn('for (var i = 0; i < urls.length; i++) i', hot)
 
+    def test_hot_source_refresh_unions_old_and_new_without_global_caps(self):
+        nat = (ROOT / 'lib' / 'nat_ultra.dart').read_text(encoding='utf-8')
+        start = nat.index('Future<void> _natHotEnsureImpl(')
+        end = nat.index('bool natHotReady()', start)
+        hot = nat[start:end]
+        self.assertIn('for (final i in order) parts[i]', hot)
+        self.assertIn('if (File(oldPath).existsSync()) oldPath', hot)
+        self.assertIn('newPath,', hot)
+        self.assertIn('final backupPath =', hot)
+        self.assertIn('await backupFile.rename(oldPath)', hot)
+        self.assertNotIn('oldTotal', hot)
+        self.assertNotIn('total < oldTotal', hot)
+        self.assertNotIn('natHotFetchDeadline', nat)
+        self.assertNotIn('sw.elapsed', hot)
+        self.assertNotIn('minutes: 30', hot)
+        self.assertIn('natHotTtl = Duration(hours: 24)', nat)
+
 if __name__ == '__main__':
     unittest.main()
