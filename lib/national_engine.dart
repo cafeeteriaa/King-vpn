@@ -317,6 +317,18 @@ class NatNetworkDiagnosis {
     'divar.ir',
     'www.snapp.ir',
     'www.tsetmc.com',
+    'www.irna.ir',
+    'www.isna.ir',
+    'www.tasnimnews.com',
+    'www.cafebazaar.ir',
+    'www.irancell.ir',
+    'www.mci.ir',
+    'www.tci.ir',
+    'www.ito.gov.ir',
+    'www.shaparak.ir',
+    'www.time.ir',
+    'www.varzesh3.com',
+    'www.zoomit.ir',
   ];
   static const List<String> _globalHosts = <String>[
     'www.google.com',
@@ -324,19 +336,29 @@ class NatNetworkDiagnosis {
     'github.com',
     'www.wikipedia.org',
     'www.microsoft.com',
+    'www.apple.com',
+    'www.mozilla.org',
+    'www.amazon.com',
+    'www.fastly.com',
+    'www.digitalocean.com',
   ];
   static const List<String> _globalResolvers = <String>[
     '8.8.8.8',
     '1.1.1.1',
     '9.9.9.9',
+    '208.67.222.222',
+    '8.26.56.26',
+    '94.140.14.14',
   ];
   // Dedicated domestic DNS probes belong to this engine; they do not reuse
   // the general-purpose DNS scanner, its ranges, or its cached IP inventory.
   static const List<String> _domesticResolvers = <String>[
     '178.22.122.100', '185.51.200.2', '78.157.42.100',
+    '78.157.42.101', '10.202.10.10', '10.202.10.11',
   ];
   static const List<String> _domesticDnsNames = <String>[
-    'aparat.com', 'digikala.com',
+    'aparat.com', 'digikala.com', 'divar.ir', 'snapp.ir',
+    'irna.ir', 'isna.ir', 'tsetmc.com', 'cafebazaar.ir',
   ];
 
   static NatNetworkClass current = NatNetworkClass.unknown;
