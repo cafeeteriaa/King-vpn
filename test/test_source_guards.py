@@ -139,6 +139,20 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertNotIn('natIrDomains', domain_scan)
         self.assertNotIn('for (var p = 1; p < 65536; p++)', domain_scan)
 
+    def test_own_vpn_lifecycle_fences_overlapping_starts_and_late_status(self):
+        own = (ROOT / 'lib' / 'own_vpn.dart').read_text(encoding='utf-8')
+        native = (ROOT / 'android_src' / 'KingVpnService.java').read_text(encoding='utf-8')
+        self.assertIn("Future<void> _ownVpnDispatchQueue", own)
+        self.assertIn("_completeWaiter(previousWaiter, 'SUPERSEDED')", own)
+        self.assertIn("if (attempt != _ownAttemptCurrent || attempt <= 0) return null;", own)
+        self.assertIn("_ownAttemptCurrent = ++_ownAttemptSeq;", own)
+        self.assertIn("await _stopOwnVpnForAttempt(attemptId);", own)
+        self.assertIn("stopPrevious: previousAttempt != 0", own)
+        self.assertIn("const Duration(seconds: 190)", own)
+        self.assertIn("attemptSeq.incrementAndGet();", native)
+        self.assertIn("if (!isCurrent(myAttempt)) return false;", native)
+        self.assertIn('emit("CONNECTED", "", attempt)', native)
+
     def test_connect_path_uses_mode_aware_tunnel_probe(self):
         main = (ROOT / 'lib' / 'main.dart').read_text(encoding='utf-8')
         self.assertIn('networkAware: true', main)
