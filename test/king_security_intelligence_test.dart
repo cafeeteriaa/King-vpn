@@ -114,6 +114,10 @@ void main() {
         KingUntrustedConfigGuard.inspectText(String.fromCharCodes([0xD800])).single.code,
         'config_text_encoding_invalid',
       );
+      expect(
+        KingUntrustedConfigGuard.inspectText('valid 🚀 configuration'),
+        isEmpty,
+      );
     });
   });
 
