@@ -14,9 +14,25 @@ void main() {
     });
 
     test('uses only sources that declare compatible formats for each adapter', () {
-      expect(KingProtocolServerSourceCatalog.forAdapter(KingProtocolAdapterId.hysteria2), hasLength(4));
+      final hysteriaSources = KingProtocolServerSourceCatalog.forAdapter(
+        KingProtocolAdapterId.hysteria2,
+      );
+      final shadowsocksSources = KingProtocolServerSourceCatalog.forAdapter(
+        KingProtocolAdapterId.shadowsocks,
+      );
+      expect(hysteriaSources, hasLength(54));
+      expect(shadowsocksSources, hasLength(54));
+      expect(
+        hysteriaSources.every((source) =>
+            source.formats.contains(KingServerConfigFormat.hysteria2Uri)),
+        isTrue,
+      );
+      expect(
+        shadowsocksSources.every((source) =>
+            source.formats.contains(KingServerConfigFormat.shadowsocksUri)),
+        isTrue,
+      );
       expect(KingProtocolServerSourceCatalog.forAdapter(KingProtocolAdapterId.singBox), hasLength(10));
-      expect(KingProtocolServerSourceCatalog.forAdapter(KingProtocolAdapterId.shadowsocks), hasLength(4));
       expect(KingProtocolServerSourceCatalog.forAdapter(KingProtocolAdapterId.amneziaWg), isEmpty);
       expect(KingProtocolServerSourceCatalog.forAdapter(KingProtocolAdapterId.wireGuard), hasLength(1));
       expect(KingProtocolServerSourceCatalog.forAdapter(KingProtocolAdapterId.openConnect), isEmpty);
