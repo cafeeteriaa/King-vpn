@@ -25,6 +25,15 @@ class KingNetworkSource {
   final Set<String> dataKinds;
   final String notes;
 
+  /// Registry/BGP/measurement feeds only seed discovery or provide context.
+  /// None of them proves that a VPN tunnel can carry user traffic.
+  bool get isTunnelTrafficEvidenceSource => false;
+
+  /// Only explicit announced-prefix feeds may seed address-range traversal.
+  bool get canSeedAddressRanges =>
+      dataKinds.contains('announced-prefixes') ||
+      dataKinds.contains('routed-prefixes');
+
   const KingNetworkSource({
     required this.id,
     required this.name,
@@ -56,40 +65,16 @@ const List<KingNetworkSource> kingIranNetworkSources = [
   ),
   KingNetworkSource(
     id: 'ir-ripestat-country-asns',
-    name: 'RIPEstat Country ASNs — Iran',
+    name: 'RIPEstat Country ASNs — Iran (secondary discovery)',
     uriTemplate: 'https://stat.ripe.net/data/country-asns/data.json?resource={country}',
     scope: KingSourceScope.iran,
     access: KingSourceAccess.publicApi,
     dataKinds: {'asn', 'network-identity'},
-    notes: 'ASN discovery; consume the complete returned collection.',
+    notes: 'Secondary ASN discovery only; cross-check against the country resource list and routing observations because country-ASN results may be incomplete.',
   ),
-  KingNetworkSource(
-    id: 'ir-bgpview-asns',
-    name: 'BGPView Country ASNs — Iran',
-    uriTemplate: 'https://api.bgpview.io/country/{country}/asns',
-    scope: KingSourceScope.iran,
-    access: KingSourceAccess.publicApi,
-    dataKinds: {'asn', 'network-identity'},
-    notes: 'Independent country-to-ASN data view.',
-  ),
-  KingNetworkSource(
-    id: 'ir-bgpview-ipv4',
-    name: 'BGPView Country IPv4 — Iran',
-    uriTemplate: 'https://api.bgpview.io/country/{country}/ipv4',
-    scope: KingSourceScope.iran,
-    access: KingSourceAccess.publicApi,
-    dataKinds: {'ipv4', 'routing-metadata'},
-    notes: 'Country IPv4 routing inventory.',
-  ),
-  KingNetworkSource(
-    id: 'ir-bgpview-ipv6',
-    name: 'BGPView Country IPv6 — Iran',
-    uriTemplate: 'https://api.bgpview.io/country/{country}/ipv6',
-    scope: KingSourceScope.iran,
-    access: KingSourceAccess.publicApi,
-    dataKinds: {'ipv6', 'routing-metadata'},
-    notes: 'Country IPv6 routing inventory.',
-  ),
+
+
+
   KingNetworkSource(
     id: 'ir-peer-as',
     name: 'PEER.AS Iran Network Directory',
@@ -132,18 +117,10 @@ const List<KingNetworkSource> kingIranNetworkSources = [
     uriTemplate: 'https://stat.ripe.net/data/announced-prefixes/data.json?resource=AS{asn}',
     scope: KingSourceScope.iran,
     access: KingSourceAccess.publicApi,
-    dataKinds: {'routing-metadata', 'ipv4', 'ipv6'},
-    notes: 'Resolve once for every discovered Iranian ASN; retain IPv4 and IPv6.',
+    dataKinds: {'routing-metadata', 'ipv4', 'ipv6', 'announced-prefixes'},
+    notes: 'Resolve for every discovered Iranian ASN; retain every announced prefix. This is routing evidence, not proof of endpoint service or tunnel traffic.',
   ),
-  KingNetworkSource(
-    id: 'ir-bgpview-prefixes-by-asn',
-    name: 'BGPView Prefixes by ASN',
-    uriTemplate: 'https://api.bgpview.io/asn/{asn}/prefixes',
-    scope: KingSourceScope.iran,
-    access: KingSourceAccess.publicApi,
-    dataKinds: {'routing-metadata', 'ipv4', 'ipv6'},
-    notes: 'Independent per-ASN prefix view; do not truncate returned records.',
-  ),
+
 ];
 
 // Global: all five Regional Internet Registries, routing, peering, DNS,
@@ -239,15 +216,7 @@ const List<KingNetworkSource> kingGlobalNetworkSources = [
     dataKinds: {'bgp', 'as-path', 'routing-metadata'},
     notes: 'Independent global route-collector observations.',
   ),
-  KingNetworkSource(
-    id: 'bgpview-global',
-    name: 'BGPView API',
-    uriTemplate: 'https://api.bgpview.io/',
-    scope: KingSourceScope.global,
-    access: KingSourceAccess.publicApi,
-    dataKinds: {'asn', 'bgp', 'routing-metadata'},
-    notes: 'ASN, prefix, peer and routing lookups.',
-  ),
+
   KingNetworkSource(
     id: 'bgp-tools-global',
     name: 'BGP.tools',
@@ -330,6 +299,15 @@ const List<KingNetworkSource> kingGlobalNetworkSources = [
     notes: 'Published web crawl indexes.',
   ),
   KingNetworkSource(
+    id: 'ioda-public-api',
+    name: 'IODA Public Connectivity Signals API',
+    uriTemplate: 'https://api.ioda.inetintel.cc.gatech.edu/v2/',
+    scope: KingSourceScope.global,
+    access: KingSourceAccess.publicApi,
+    dataKinds: {'asn', 'country-connectivity', 'bgp-visibility', 'active-probing', 'outage-signals'},
+    notes: 'Independent country/ASN reachability context and outage signals. It does not expose a list of working VPN endpoints and must never be treated as tunnel-traffic proof.',
+  ),
+  KingNetworkSource(
     id: 'ripe-atlas',
     name: 'RIPE Atlas Public Measurements',
     uriTemplate: 'https://atlas.ripe.net/api/v2/',
@@ -384,5 +362,3 @@ List<KingNetworkSource> get kingAllNetworkSources => [
 Uri kingIranAsnPrefixesUri(String asn) =>
     Uri.parse('https://stat.ripe.net/data/announced-prefixes/data.json?resource=AS${Uri.encodeComponent(asn)}');
 
-Uri kingIranBgpViewAsnPrefixesUri(String asn) =>
-    Uri.parse('https://api.bgpview.io/asn/${Uri.encodeComponent(asn)}/prefixes');
