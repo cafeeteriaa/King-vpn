@@ -2325,10 +2325,16 @@ Future<bool> natRefreshIranRangeInventory({bool force = false}) async {
       }
     }
 
+    final activeIranPrefixSet = allIranAnnouncedPrefixes.toSet();
+    final registryOnlyIpv4 = country.ipv4.toSet();
+    final retainedConfiguredRanges = natRanges.where((range) =>
+        !registryOnlyIpv4.contains(range) ||
+        activeIranPrefixSet.contains(range) ||
+        kIrIspRanges.contains(range));
     final merged = <String>{
-      ...natRanges,
+      ...retainedConfiguredRanges,
       ...kIrIspRanges,
-      ...allIranAnnouncedPrefixes,
+      ...activeIranPrefixSet,
       ...announcedIpv4,
     }.toList(growable: false);
     if (merged.isEmpty) return false;
