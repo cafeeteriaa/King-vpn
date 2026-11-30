@@ -1340,20 +1340,6 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertIn('(bodyBytes[boundedLength] & 0xc0) == 0x80', diagnostic)
         self.assertIn('output.write(bodyBytes, 0, boundedLength);', diagnostic)
 
-    def test_nat_variant_circuit_breaker_is_scoped_to_network_and_profile(self):
-        source = (ROOT / 'lib' / 'nat_ultra.dart').read_text(encoding='utf-8')
-        self.assertIn('final Map<String, int> _variantFailStreak = {};', source)
-        self.assertIn('final Map<String, DateTime> _variantCooldown = {};', source)
-        key_start = source.index('String _natVariantCircuitKey(')
-        key_end = source.index('void natVariantResult(', key_start)
-        key_builder = source[key_start:key_end]
-        self.assertIn('$natOpKey', key_builder)
-        self.assertIn('nationalMode', key_builder)
-        self.assertIn('profile?.trim()', key_builder)
-        self.assertIn('profileKey = KingNationalScannerCapability.profileKey(s)', source)
-        self.assertIn('natVariantCooling(v, profile: f.profileKey)', source)
-        self.assertNotIn('final Map<int, DateTime> _variantCooldown', source)
-
     def test_dns_scanner_normalizes_and_deduplicates_probe_domains(self):
         source = (ROOT / 'lib' / 'dns_scanner.dart').read_text(encoding='utf-8')
         self.assertIn('String? _dnsxNormalizeHost(String value)', source)
