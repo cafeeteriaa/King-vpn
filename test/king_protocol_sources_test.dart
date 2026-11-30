@@ -179,7 +179,7 @@ Endpoint = bad.example.org:51820
       final encoded = base64Encode(utf8.encode('$first$second'));
       final wrapped = encoded.replaceAllMapped(
         RegExp(r'.{1,64}'),
-        (match) => '${match[0]}\\n',
+        (match) => '${match[0]}\n',
       );
       final profiles = parser.parse(
         adapterId: KingProtocolAdapterId.wireGuard,
