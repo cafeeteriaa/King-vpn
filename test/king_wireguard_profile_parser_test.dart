@@ -121,7 +121,7 @@ AllowedIPs = 10.0.0.0/8
     test('rejects control characters in configuration lines', () {
       final malformed = profile().replaceFirst(
         'Address = 10.0.0.2/32',
-        'Address = 10.0.0.2/32\\u0000',
+        'Address = 10.0.0.2/32\u0000',
       );
       expect(
         KingWireGuardProfile.parse(malformed, amnezia: false),
@@ -131,7 +131,7 @@ AllowedIPs = 10.0.0.0/8
 
     test('rejects excessive line counts before section allocation', () {
       final oversizedLineCount =
-          '${profile()}\\n' + List<String>.filled(4100, '# padding').join('\\n');
+          '${profile()}\n' + List<String>.filled(4100, '# padding').join('\n');
       expect(
         KingWireGuardProfile.parse(oversizedLineCount, amnezia: false),
         isNull,
