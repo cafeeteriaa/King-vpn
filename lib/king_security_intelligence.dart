@@ -115,8 +115,20 @@ class KingUntrustedConfigGuard {
   /// Bounded text preflight for non-URI formats; protocol-specific parsing is separate.
   static List<KingPolicyFinding> inspectText(String raw) {
     final findings = <KingPolicyFinding>[];
-    // Reject oversized code-unit input before allocating its UTF-8 encoding.
-    if (raw.length > maxConfigBytes || utf8.encode(raw).length > maxConfigBytes) {
+    if (raw.length > maxConfigBytes) {
+      findings.add(const KingPolicyFinding('config_document_too_large', KingPolicySeverity.block,
+          'Configuration exceeds the 1 MiB import limit.'));
+      return List.unmodifiable(findings);
+    }
+    int byteLength;
+    try {
+      byteLength = utf8.encode(raw).length;
+    } catch (_) {
+      findings.add(const KingPolicyFinding('config_text_encoding_invalid', KingPolicySeverity.block,
+          'Configuration contains invalid Unicode text.'));
+      return List.unmodifiable(findings);
+    }
+    if (byteLength > maxConfigBytes) {
       findings.add(const KingPolicyFinding('config_document_too_large', KingPolicySeverity.block,
           'Configuration exceeds the 1 MiB import limit.'));
       return List.unmodifiable(findings);
