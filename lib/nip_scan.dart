@@ -10,8 +10,9 @@ Future<List<String>> nipIranCidrs() async {
   const cacheKey = 'plus_ir_cidr';
   const fetchedAtKey = 'plus_ir_cidr_fetched_at';
   final cached = prefs.getStringList(cacheKey) ?? const <String>[];
+  final cachedAsns = prefs.getStringList('king_ir_asns_v1') ?? const <String>[];
   final fetchedAt = prefs.getInt(fetchedAtKey) ?? 0;
-  final cacheFresh = fetchedAt > 0 &&
+  final cacheFresh = cachedAsns.isNotEmpty && fetchedAt > 0 &&
       DateTime.now().millisecondsSinceEpoch - fetchedAt <
           const Duration(hours: 12).inMilliseconds;
   if (cached.isNotEmpty && cacheFresh) return cached;
@@ -21,7 +22,7 @@ Future<List<String>> nipIranCidrs() async {
   try {
     final request = await client
         .getUrl(Uri.parse(
-            'https://stat.ripe.net/data/country-resource-list/data.json?resource=IR&sourceapp=king-vpn'))
+            'https://stat.ripe.net/data/country-resource-list/data.json?resource=IR&v4_format=prefix&sourceapp=king-vpn'))
         .timeout(const Duration(seconds: 15));
     final response = await request.close().timeout(const Duration(seconds: 20));
     if (response.statusCode != HttpStatus.ok) {
