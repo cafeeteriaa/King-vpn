@@ -116,7 +116,7 @@ Iterable<String> natIterateAddressRanges(
   Iterable<String> ranges, {
   int sliceSize = 256,
 }) sync* {
-  final pageSize = max(1, sliceSize);
+  final pageSize = max(1, sliceSize).toInt();
   for (final raw in ranges) {
     final cursor = NatAddressRangeCursor.parse(raw);
     if (cursor == null) continue;
