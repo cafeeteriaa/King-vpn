@@ -180,7 +180,7 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertNotIn('connected && nationalMode', state)
         self.assertNotIn('tunBadNow >=', state)
         self.assertNotIn('pingRounds >=', state)
-        self.assertIn('KingNetworkStateClassifier.classify(PilotNetworkProbe.current)', heal)
+        self.assertIn('KingNetworkStateClassifier.classify(currentPilotNetworkEvidence())', heal)
         self.assertNotIn('_netStateNow(', heal)
 
     def test_self_heal_requires_verified_traffic_and_preserves_recent_failures(self):
