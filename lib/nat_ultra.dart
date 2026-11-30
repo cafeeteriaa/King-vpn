@@ -2513,6 +2513,13 @@ const List<String> natIrDomains = [
   'drtandorosti.blog.ir', 'drmortezaheidari.blog.ir', 'downloadicon.blog.ir',
   'downloadfile98.blog.ir', 'downloadbookpdfketab2.blog.ir', 'time.ir',
   'imna.ir',
+  // Independent Iranian BGP-research seed domains; DNS answers are discovery
+  // inputs only and are never treated as proof of Iranian ownership or VPN use.
+  'telewebion.ir', 'farsnews.ir', 'tasnimnews.ir', 'sepehrtv.ir',
+  'parsatv.com', 'aparatchi.com', 'imvbox.com', 'irna.ir', 'isna.ir',
+  'mehrnews.com', 'iribnews.ir', 'varzesh3.com', 'namasha.com',
+  'filimo.com', 'aparat.com', 'digikala.com', 'snapp.ir',
+  'irancell.ir', 'mci.ir', 'tic.ir',
 ];
 
 Future<List<String>> _natDomainFirst(List<Server> known,
