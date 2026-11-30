@@ -96,6 +96,11 @@ class NetworkEvidence {
   );
 
   DetectedNetworkMode get mode {
+    if (domesticSamples < 3 || globalSamples < 3 ||
+        domesticSuccesses < 0 || globalSuccesses < 0 ||
+        domesticSuccesses > domesticSamples || globalSuccesses > globalSamples) {
+      return DetectedNetworkMode.unknown;
+    }
     if (domestic == LinkHealth.unknown && global == LinkHealth.unknown) {
       return DetectedNetworkMode.unknown;
     }
@@ -138,10 +143,12 @@ class NetworkEvidence {
     if (nationalOnly) {
       return domestic == LinkHealth.healthy &&
           domesticSamples >= 3 &&
+          domesticSuccesses >= 3 &&
           domesticTlsReachabilityVerified;
     }
     return global == LinkHealth.healthy &&
         globalSamples >= 3 &&
+        globalSuccesses >= 3 &&
         globalTlsReachabilityVerified;
   }
 
@@ -175,11 +182,13 @@ class NetworkEvidence {
     final coverage = (successfulSamples / attemptedSamples).clamp(0, 1).toDouble();
     final verified = (domestic == LinkHealth.healthy &&
                 domesticSamples >= 3 &&
+                domesticSuccesses >= 3 &&
                 domesticTlsReachabilityVerified
             ? 1
             : 0) +
         (global == LinkHealth.healthy &&
                 globalSamples >= 3 &&
+                globalSuccesses >= 3 &&
                 globalTlsReachabilityVerified
             ? 1
             : 0);
@@ -193,17 +202,27 @@ class NetworkEvidence {
 PilotNetworkStrategy choosePilotNetworkStrategy(NetworkEvidence evidence) {
   // A single successful endpoint is only a hint (degraded), not enough to
   // change the active route. Require the scanner's >=2/3 quorum on each side.
+  final countersValid = evidence.domesticSamples >= 0 &&
+      evidence.globalSamples >= 0 &&
+      evidence.domesticSuccesses >= 0 &&
+      evidence.globalSuccesses >= 0 &&
+      evidence.domesticSuccesses <= evidence.domesticSamples &&
+      evidence.globalSuccesses <= evidence.globalSamples;
+  if (!countersValid) return PilotNetworkStrategy.preserve;
+
   final domesticConfirmed = evidence.domestic == LinkHealth.healthy &&
-      evidence.domesticSamples >= 3;
+      evidence.domesticSamples >= 3 &&
+      evidence.domesticSuccesses >= 3;
   final globalConfirmed = evidence.global == LinkHealth.healthy &&
-      evidence.globalSamples >= 3;
+      evidence.globalSamples >= 3 &&
+      evidence.globalSuccesses >= 3;
   // Two independent failed probes remain the minimum failure quorum. The
   // production probe itself attempts all five targets before emitting an
   // unreachable group; this also preserves compatibility with older callers.
   final domesticFailed = evidence.domestic == LinkHealth.unreachable &&
-      evidence.domesticSamples >= 2;
+      evidence.domesticSamples >= 2 && evidence.domesticSuccesses == 0;
   final globalFailed = evidence.global == LinkHealth.unreachable &&
-      evidence.globalSamples >= 2;
+      evidence.globalSamples >= 2 && evidence.globalSuccesses == 0;
 
   // A contradictory IPv6 path is a reason to preserve the current route,
   // not proof that HTTPS works over IPv6. Do not label the opposite family cut.
@@ -216,7 +235,9 @@ PilotNetworkStrategy choosePilotNetworkStrategy(NetworkEvidence evidence) {
   if (domesticConfirmed && globalConfirmed) {
     final domesticMs = evidence.domesticLatencyMs;
     final globalMs = evidence.globalLatencyMs;
-    if (domesticMs != null && globalMs != null) {
+    if (domesticMs != null && globalMs != null &&
+        domesticMs >= 0 && globalMs >= 0 &&
+        domesticMs <= 600000 && globalMs <= 600000) {
       // Switch only for a material gain; avoid oscillation on tiny variations.
       if (domesticMs <= globalMs * 0.80 && globalMs - domesticMs >= 80) {
         return PilotNetworkStrategy.domestic;
