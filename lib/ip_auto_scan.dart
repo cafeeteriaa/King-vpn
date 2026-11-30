@@ -166,10 +166,10 @@ Future<bool> _ipAutoLoadInternal(bool loadNationalMode) async {
   }
 }
 
-Future<void> _ipAutoRefreshPage() async {
+Future<void> _ipAutoRefreshPage({bool recount = true}) async {
   final inventory = _ipAutoHitInventory;
   if (inventory == null) return;
-  ipAutoHitCount = await inventory.count();
+  if (recount) ipAutoHitCount = await inventory.count();
   final page = await inventory.page(
     offset: ipAutoPageOffset,
     length: _ipAutoPageSize,
@@ -191,7 +191,7 @@ Future<void> _ipAutoSave() async {
     await cursorInventory.upsertBatch(records);
   }
   if (nationalMode != saveNationalMode || _ipAutoLoadedNat != saveNationalMode) return;
-  await _ipAutoRefreshPage();
+  await _ipAutoRefreshPage(recount: false);
 }
 
 /// خودکار فقط IPهای دقیقِ کانفیگ‌های موجود و سرورهای قبلاً موفق را بررسی می‌کند.
@@ -480,7 +480,7 @@ extension IpAutoExt on _HomePageState {
       }
       if (halted()) return false;
       if (newHitRecords.isNotEmpty) {
-        await hitInventory.appendBatch(newHitRecords);
+        ipAutoHitCount += await hitInventory.appendBatch(newHitRecords);
       }
 
       // Commit the source cursor only after every endpoint in this slice has
@@ -621,7 +621,7 @@ extension IpAutoExt on _HomePageState {
                         onPressed: ipAutoPageOffset <= 0 ? null : () async {
                           ipAutoPageOffset = ipAutoPageOffset >= _ipAutoPageSize
                               ? ipAutoPageOffset - _ipAutoPageSize : 0;
-                          await _ipAutoRefreshPage();
+                          await _ipAutoRefreshPage(recount: false);
                           upd(() {});
                         },
                         child: const Text('صفحهٔ قبل'),
@@ -631,7 +631,7 @@ extension IpAutoExt on _HomePageState {
                         onPressed: ipAutoPageOffset + ipAutoHits.length >= ipAutoHitCount
                             ? null : () async {
                                 ipAutoPageOffset += _ipAutoPageSize;
-                                await _ipAutoRefreshPage();
+                                await _ipAutoRefreshPage(recount: false);
                                 upd(() {});
                               },
                         child: const Text('صفحهٔ بعد'),

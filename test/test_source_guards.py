@@ -2914,6 +2914,8 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertLess(loop, batch)
         self.assertLess(batch, exhausted)
         self.assertIn('await _ipAutoSave();', body[loop:])
+        self.assertIn('ipAutoHitCount += await hitInventory.appendBatch(newHitRecords);', body)
+        self.assertIn('_ipAutoRefreshPage(recount: false)', source)
         self.assertIn('_ipAutoBatch is only a transient-memory slice size', body)
         self.assertNotIn('return true;', body[batch:exhausted])
 
