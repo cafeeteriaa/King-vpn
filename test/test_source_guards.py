@@ -3130,6 +3130,7 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertNotIn('kGoldRetestBatch', extras)
         self.assertNotIn('_goldTrimIps()', extras)
         self.assertNotIn('_goldTrimSrv()', extras)
+        self.assertNotIn('return l.take(240).toList();', extras)
         save = persistence[persistence.index('Future<void> goldSave()'):]
         self.assertIn('final p = await SharedPreferences.getInstance();', save)
         self.assertIn('await _goldWrite(p);', save)

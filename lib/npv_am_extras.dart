@@ -792,7 +792,7 @@ Future<List<String>> _cleanCandidates() async {
     set.addAll(_cidrSample(c, 28, r).where(_cleanOk));
   }
   final l = set.toList()..shuffle(r);
-  return l.take(240).toList();
+  return l;
 }
 
 Future<String> _cfRead(Socket k, Duration t) async {
