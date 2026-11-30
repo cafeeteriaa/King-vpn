@@ -267,9 +267,7 @@ class KingServerTrustLedger {
     _failures.remove(key);
   }
 
-  static const int maxEntries = 4096;
-
-  /// Bounded persistence representation. Keys are opaque identifiers; callers
+  /// Complete persistence representation. Keys are opaque identifiers; callers
   /// should pass a stable digest rather than a raw server URI or credential.
   Map<String, Object?> toPersistedMap() => <String, Object?>{
     'version': 1,
@@ -281,7 +279,7 @@ class KingServerTrustLedger {
     'revoked': _revoked.toList(growable: false),
   };
 
-  /// Strict, atomic restore: malformed nested values or aggregate overflow
+  /// Strict, atomic restore: malformed nested values
   /// reject the entire snapshot rather than silently accepting partial trust.
   bool restorePersistedMap(Map<dynamic, dynamic> raw, {DateTime? now}) {
     if (raw['version'] != 1) return false;
@@ -300,7 +298,6 @@ class KingServerTrustLedger {
     final nextRevoked = <String>{};
 
     if (rawFailures is Map) {
-      if (rawFailures.length > maxEntries) return false;
       for (final entry in rawFailures.entries) {
         if (!validKey(entry.key) || entry.value is! int ||
             (entry.value as int) < 1 || (entry.value as int) > 100000) {
@@ -310,7 +307,6 @@ class KingServerTrustLedger {
       }
     }
     if (rawQuarantine is Map) {
-      if (rawQuarantine.length > maxEntries) return false;
       for (final entry in rawQuarantine.entries) {
         if (!validKey(entry.key) || entry.value is! String) return false;
         final until = DateTime.tryParse(entry.value as String)?.toUtc();
@@ -319,7 +315,6 @@ class KingServerTrustLedger {
       }
     }
     if (rawRevoked is List) {
-      if (rawRevoked.length > maxEntries) return false;
       for (final key in rawRevoked) {
         if (!validKey(key)) return false;
         nextRevoked.add(key as String);
@@ -329,7 +324,6 @@ class KingServerTrustLedger {
     final allKeys = <String>{
       ...nextFailures.keys, ...nextQuarantine.keys, ...nextRevoked,
     };
-    if (allKeys.length > maxEntries) return false;
 
     final at = now ?? DateTime.now().toUtc();
     nextQuarantine.removeWhere((_, until) => !until.isAfter(at));
@@ -355,7 +349,6 @@ class KingServerTrustRepository {
   );
 
   static const String storageKey = 'king_server_trust_ledger_v1';
-  static const int maxSerializedBytes = 1024 * 1024;
 
   final KingServerTrustLedger ledger;
   final SharedPreferences _preferences;
@@ -372,24 +365,20 @@ class KingServerTrustRepository {
     var healthy = true;
     final encoded = prefs.getString(storageKey);
     if (encoded != null) {
-      if (encoded.length > maxSerializedBytes) {
-        healthy = false;
-      } else {
-        try {
-          final decoded = jsonDecode(encoded);
-          if (decoded is Map && !ledger.restorePersistedMap(decoded)) {
-            healthy = false;
-            errJournalAdd(
-              StateError('Trust ledger schema or entry bounds are invalid.'),
-              kind: 'TRUST-LEDGER-SCHEMA',
-            );
-          } else if (decoded is! Map) {
-            healthy = false;
-          }
-        } catch (error, stack) {
+      try {
+        final decoded = jsonDecode(encoded);
+        if (decoded is Map && !ledger.restorePersistedMap(decoded)) {
           healthy = false;
-          errJournalAdd(error, kind: 'TRUST-LEDGER-LOAD', st: stack);
+          errJournalAdd(
+            StateError('Trust ledger schema or entries are invalid.'),
+            kind: 'TRUST-LEDGER-SCHEMA',
+          );
+        } else if (decoded is! Map) {
+          healthy = false;
         }
+      } catch (error, stack) {
+        healthy = false;
+        errJournalAdd(error, kind: 'TRUST-LEDGER-LOAD', st: stack);
       }
     }
     return KingServerTrustRepository._(ledger, prefs, healthy, healthy);
@@ -402,9 +391,6 @@ class KingServerTrustRepository {
     _writeTail = _writeTail.then((_) async {
       try {
         final encoded = jsonEncode(ledger.toPersistedMap());
-        if (encoded.length > maxSerializedBytes) {
-          throw StateError('Trust ledger exceeds the bounded persistence size.');
-        }
         await _preferences.setString(storageKey, encoded);
         if (!await _preferences.flushVerified(storageKey)) {
           throw StateError('Trust ledger write could not be verified on disk.');
