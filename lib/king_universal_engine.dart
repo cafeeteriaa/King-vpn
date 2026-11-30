@@ -675,7 +675,7 @@ class KingUniversalEngine {
   }) {
     final generation = beginCapabilityRun(scope);
     final pendingKey = '$key\u0000$scope';
-    final completer = Completer<Object?>();
+    final completer = Completer<T>();
     final queued = _KingCapabilityQueuedFlight(
       scope: scope,
       generation: generation,
@@ -713,7 +713,7 @@ class KingUniversalEngine {
         }
       }
     });
-    return completer.future as Future<T>;
+    return completer.future;
   }
 
   static Future<T> _trackCapabilityFlight<T>(
