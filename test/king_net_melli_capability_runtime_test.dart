@@ -896,6 +896,59 @@ void main() {
       }
     });
 
+    test('variant circuit cache remains bounded without evicting active cooldowns', () async {
+      final previousNationalMode = nationalMode;
+      final previousNetworkKey = natOpKey;
+      const protectedProfile = 'varcb-protected-cooldown-profile';
+      try {
+        nationalMode = true;
+        natOpKey = 'test|AS64598';
+        KingNetMelliCapabilityRuntime.beginRun(
+          nationalMode: true,
+          sliceBudgetMs: 30000,
+        );
+        final token = KingNetMelliCapabilityRuntime.runToken;
+
+        for (var attempt = 0; attempt < 20; attempt++) {
+          natVariantResult(
+            1,
+            false,
+            profile: protectedProfile,
+            runToken: token,
+          );
+        }
+        expect(natVariantCooling(1, profile: protectedProfile), isTrue);
+
+        final capacity =
+            natVariantCircuitCacheDiagnostics()['capacity'] as int;
+        for (var index = 0; index < capacity + 32; index++) {
+          natVariantResult(
+            1,
+            false,
+            profile: 'varcb-churn-profile-$index',
+            runToken: token,
+          );
+        }
+
+        final diagnostics = natVariantCircuitCacheDiagnostics();
+        expect(diagnostics['entries'], lessThanOrEqualTo(capacity));
+        expect(
+          natVariantCooling(1, profile: protectedProfile),
+          isTrue,
+          reason: 'cache pressure must not evict an active cooldown',
+        );
+        expect(diagnostics['cooling'], greaterThanOrEqualTo(1));
+      } finally {
+        nationalMode = previousNationalMode;
+        natOpKey = previousNetworkKey;
+        await KingNationalScannerCapability.resetForTesting();
+        KingNetMelliCapabilityRuntime.beginRun(
+          nationalMode: previousNationalMode,
+          sliceBudgetMs: 30000,
+        );
+      }
+    });
+
     test('generation-fences transformation and strategy-learning callbacks', () async {
       await KingNationalScannerCapability.resetForTesting();
       KingNetMelliCapabilityRuntime.beginRun(nationalMode: true, sliceBudgetMs: 30000);
