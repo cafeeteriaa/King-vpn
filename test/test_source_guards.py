@@ -3730,6 +3730,18 @@ class KingVpnSourceGuardTests(unittest.TestCase):
 
 
 
+    def test_hot_config_inventory_is_paged_persistently_without_seed_thresholds(self):
+        nat = (ROOT / 'lib' / 'nat_ultra.dart').read_text(encoding='utf-8')
+        national = (ROOT / 'lib' / 'king_national_scanner.dart').read_text(encoding='utf-8')
+        engine = (ROOT / 'lib' / 'national_engine.dart').read_text(encoding='utf-8')
+        self.assertIn("nat_hot_cursor_v1", nat)
+        self.assertIn("nat_hot_cursor_file_length_v1", nat)
+        self.assertIn("natHotNext(min(hotCount, 4096), fetch: false)", nat)
+        self.assertIn("natHotNext(min(hotCount, 4096), fetch: false)", national)
+        self.assertNotIn("seeds.length < 50", nat)
+        self.assertNotIn("seeds.length < 8", national)
+        self.assertIn("static int get maxConcurrent => max(1, natAdaptiveWorkers());", engine)
+
     def test_clean_ip_scanner_traverses_full_ranges_with_durable_cursor(self):
         extras = (ROOT / 'lib' / 'npv_am_extras.dart').read_text(encoding='utf-8')
         start = extras.index('Future<void> _doRefreshClean() async {')
