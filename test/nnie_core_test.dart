@@ -215,6 +215,38 @@ void main() {
       }
     });
 
+    test('buildQuery validates DNS hostname labels and wire-length limits', () {
+      expect(
+        () => NatDnsWireProbe.buildQuery('bad_label.example', 1),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => NatDnsWireProbe.buildQuery('\${List<String>.filled(64, 'a').join()} .com', 1),
+        throwsA(isA<FormatException>()),
+      );
+      final maxName = [
+        'a' * 63,
+        'b' * 63,
+        'c' * 63,
+        'd' * 61,
+      ].join('.');
+      expect(NatDnsWireProbe.buildQuery(maxName, 1), isNotEmpty);
+      final tooLongName = [
+        'a' * 63,
+        'b' * 63,
+        'c' * 63,
+        'd' * 62,
+      ].join('.');
+      expect(
+        () => NatDnsWireProbe.buildQuery(tooLongName, 1),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => NatDnsWireProbe.buildQuery('example.com', 0x10000),
+        throwsArgumentError,
+      );
+    });
+
     test('buildQuery supports AAAA without changing the A default', () {
       final a = NatDnsWireProbe.buildQuery('example.com', 0x1234);
       final aaaa = NatDnsWireProbe.buildQuery(
