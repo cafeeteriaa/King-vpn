@@ -3730,6 +3730,15 @@ class KingVpnSourceGuardTests(unittest.TestCase):
 
 
 
+    def test_legacy_scan_limit_controls_are_removed_from_pilot_settings(self):
+        extras = (ROOT / 'lib' / 'iran_ai_extras.dart').read_text(encoding='utf-8')
+        main = (ROOT / 'lib' / 'main.dart').read_text(encoding='utf-8')
+        self.assertNotIn('maxBatches', extras)
+        self.assertNotIn('maxPerSource', extras)
+        self.assertNotIn('_cleanCandidates', main)
+        self.assertIn('final fallbackRanges = await _cleanRangeInventory();', main)
+        self.assertIn('onHits: (batch) => validateHits(batch, 443)', main)
+
     def test_hot_config_inventory_is_paged_persistently_without_seed_thresholds(self):
         nat = (ROOT / 'lib' / 'nat_ultra.dart').read_text(encoding='utf-8')
         national = (ROOT / 'lib' / 'king_national_scanner.dart').read_text(encoding='utf-8')
