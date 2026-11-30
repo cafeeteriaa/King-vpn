@@ -829,6 +829,13 @@ Future<void> _doRefreshClean() async {
       return;
     }
     final prefs = await SharedPreferences.getInstance();
+    final inventorySnapshot = ranges.join('\\n');
+    final previousInventory = prefs.getString('clean_scan_range_inventory_v1');
+    if (previousInventory != inventorySnapshot) {
+      await prefs.setString('clean_scan_range_inventory_v1', inventorySnapshot);
+      await prefs.setInt('clean_scan_range_index_v1', 0);
+      await prefs.setInt('clean_scan_range_offset_v1', 0);
+    }
     var startRange = (prefs.getInt('clean_scan_range_index_v1') ?? 0)
         .clamp(0, ranges.length - 1).toInt();
     var startOffset = max(0, prefs.getInt('clean_scan_range_offset_v1') ?? 0);
