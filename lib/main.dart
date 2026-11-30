@@ -10319,7 +10319,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           DateTime.now().difference(stamp.toLocal()) < const Duration(hours: 48)) {
         return;
       }
-      final downloaded = await fetchServers(stop: () => false, quickCap: null)
+      final downloaded = await fetchServers(stop: () => false, )
           .timeout(const Duration(minutes: 8), onTimeout: () => <Server>[]);
       if (downloaded.isEmpty) {
         throw StateError('Online source refresh returned no usable profiles; old inventory retained.');
