@@ -442,6 +442,20 @@ void main() {
       expect(invalidDirectValue.reliability, 1.0);
     });
 
+    test('future success timestamps cannot manufacture fresh history', () {
+      final future = NatEndpointMemory.fromJson({
+        'a': 1,
+        's': 1,
+        'e': 100,
+        't': DateTime.now().add(const Duration(days: 365)).millisecondsSinceEpoch,
+        'v': 1,
+      });
+      expect(
+        future.lastSuccessMs,
+        lessThanOrEqualTo(DateTime.now().millisecondsSinceEpoch),
+      );
+    });
+
     test('toJson and fromJson round-trip', () {
       const m = NatEndpointMemory(
         attempts: 7, successes: 5, failStreak: 1,
