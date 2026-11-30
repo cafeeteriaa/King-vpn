@@ -188,7 +188,7 @@ Future<List<String>> _ipAutoNextAddrs(Iterable<Server> knownServers, {bool Funct
   final modeSnapshot = nationalMode;
   final cursorSnapshot = Map<String, int>.of(ipAutoCursors);
   final args = <String, dynamic>{
-    'cfIpsBatch': 0, // exact known endpoints only; no broad public CIDR scan
+    'cfIpsBatch': 0, // Configured ranges and learned endpoints are supplied through blocks.
     'blocks': _ipAutoBlocks(knownServers),
     'nationalMode': modeSnapshot,
     'liveRanges': <String>[],
@@ -306,7 +306,10 @@ extension IpAutoExt on _HomePageState {
     if (runNationalMode) {
       say('دریافت الگوهای مستقل نت ملی...');
       try {
-        final nationalSeeds = await natHotNext(50, fetch: false);
+        final hotCount = (await _hotLoad())?.lineCount ?? 0;
+        final nationalSeeds = hotCount > 0
+            ? await natHotNext(hotCount, fetch: false)
+            : <Server>[];
         if (halted()) return false;
         if (nationalSeeds.isNotEmpty) {
           natTemplateSeeds = List<Server>.of(nationalSeeds);
