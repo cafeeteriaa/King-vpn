@@ -18275,7 +18275,7 @@ extension ProjectNatSweep on _HomePageState {
           fallbackRanges,
           port: 443,
           concurrency: natAdaptiveWorkers(),
-          sliceSize: max(256, natAdaptiveWorkers() * 64),
+          sliceSize: max(256, natAdaptiveWorkers() * 64).toInt(),
           timeout: const Duration(milliseconds: 1500),
           cancelled: shouldStopSweep,
           collectHits: false,
