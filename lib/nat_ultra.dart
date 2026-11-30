@@ -568,7 +568,7 @@ String _natPickOf(String k, bool reuse, String Function() gen) {
     if (old != null) return old;
   }
   final v = gen();
-  if (_natPick.length > 3000) _natPick.remove(_natPick.keys.first);
+  // Keep the complete learned NAT selection cache; do not evict by count.
   _natPick[k] = v;
   return v;
 }
