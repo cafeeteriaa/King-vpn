@@ -854,9 +854,24 @@ PilotNetworkStrategy corroboratePilotStrategy(
 NetworkEvidence currentPilotNetworkEvidence() {
   final routeIdentity = PilotNetworkProbe._lastIdentity;
   final ipv6Identity = PilotIpv6Probe._lastIdentity;
+  final routeAt = PilotNetworkProbe._lastAt;
+  final ipv6At = PilotIpv6Probe._lastAt;
+  final now = DateTime.now();
+  final sampleSpread = routeAt == null || ipv6At == null
+      ? const Duration(days: 1)
+      : (routeAt.isAfter(ipv6At)
+          ? routeAt.difference(ipv6At)
+          : ipv6At.difference(routeAt));
   if (routeIdentity == null ||
       routeIdentity.isEmpty ||
-      routeIdentity != ipv6Identity) {
+      routeIdentity != ipv6Identity ||
+      routeAt == null ||
+      ipv6At == null ||
+      routeAt.isAfter(now) ||
+      ipv6At.isAfter(now) ||
+      now.difference(routeAt) > const Duration(minutes: 2) ||
+      now.difference(ipv6At) > const Duration(minutes: 2) ||
+      sampleSpread > const Duration(seconds: 30)) {
     return const NetworkEvidence(
       domestic: LinkHealth.unknown,
       global: LinkHealth.unknown,
@@ -885,7 +900,10 @@ Future<NetworkEvidence> refreshPilotNetworkEvidence({bool force = false}) async 
     PilotIpv6Probe.refresh(force: force),
   ]);
   final identityAfter = await PilotNetworkProbe._networkIdentity();
-  if (identityAfter.isEmpty || identityBefore != identityAfter) {
+  if (identityAfter.isEmpty ||
+      identityBefore != identityAfter ||
+      PilotNetworkProbe._lastIdentity != identityBefore ||
+      PilotIpv6Probe._lastIdentity != identityBefore) {
     // The TLS and IPv6 passes must belong to one physical egress snapshot.
     // Never combine results collected across Wi-Fi/cellular handover.
     PilotNetworkProbe.invalidate();
