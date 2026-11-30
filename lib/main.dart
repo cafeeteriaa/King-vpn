@@ -7039,9 +7039,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       if (!natHotReady()) {
         _set('پوشه‌ی منابع تازه هنوز ساخته نشده: روی «پوشه منابع تازه» بزن و حدود ۱۰ دقیقه صبر کن');
       }
-      final hotOff = await natHotNext(300, fetch: false); // هر دور ۳۰۰ تا؛ اگر پیدا نشد دور بعد ادامه می‌دهد
+      final hotOff = await natHotNext(0x7fffffff, fetch: false); // همهٔ موجودی ذخیره‌شده
       // FRESH-DISK: منابع تازه‌ی ذخیره‌شده روی گوشی در اتصال آفلاین هم قابل استفاده‌اند.
-      final diskLinks = await FreshResourceStore.readBatch(limit: 300);
+      final diskLinks = await FreshResourceStore.readLinks();
       final diskOff = <Server>[];
       for (final link in diskLinks) {
         final parsed = Server.parse(link);
@@ -7077,7 +7077,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         // QUICKLIST: اولین دریافت (و نه بعد از اتصال) فقط ~۲۰۰ سرور؛ لیست کامل بعد از اتصال می‌آید
         // FASTLIST: اتصال عادی هم مثل خلبان با ~۲۰۰ سرور اول شروع می‌کند و سقف ۲۵ ثانیه‌ای دارد
         final quick = !bg && !connected && !nationalMode && !offlineOnly;
-        final f = await fetchServers(stop: () => abort, quickCap: quick ? 200 : null)
+        final f = await fetchServers(stop: () => abort, quickCap: null)
             .timeout(const Duration(seconds: 25), onTimeout: () => <Server>[]);
         _listPartial = quick && f.isNotEmpty;
         if (f.isNotEmpty) {
