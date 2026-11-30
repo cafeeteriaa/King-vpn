@@ -3244,21 +3244,21 @@ Future<void> _natHotEnsureImpl({bool force = false}) async {
 
         final backupPath = '$oldPath.previous';
         final backupFile = File(backupPath);
-        if (backupFile.existsSync()) await backupFile.delete();
         final oldFile = File(oldPath);
+        if (!oldFile.existsSync() && backupFile.existsSync()) {
+          await backupFile.rename(oldPath);
+        }
+        if (backupFile.existsSync()) await backupFile.delete();
         if (oldFile.existsSync()) await oldFile.rename(backupPath);
         try {
           await File(mergedPath).rename(oldPath);
         } catch (_) {
-          final backup = File(backupPath);
-          if (backup.existsSync() && !oldFile.existsSync()) {
-            await backup.rename(oldPath);
+          if (backupFile.existsSync() && !oldFile.existsSync()) {
+            await backupFile.rename(oldPath);
           }
           rethrow;
-        } finally {
-          final backup = File(backupPath);
-          if (backup.existsSync()) await backup.delete();
         }
+        if (backupFile.existsSync()) await backupFile.delete();
         try {
           await File(newPath).delete();
         } catch (_) {}
