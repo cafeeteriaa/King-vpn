@@ -65,13 +65,16 @@ extension KingHealEngine on _HomePageState {
   Future<void> kingSelfHeal({String reason = ''}) async {
     if (!mounted || kingHealBusy.value) return; // حقیقی: جلوگیری از هم‌پوشانی چرخه‌های ترمیم
     final now = DateTime.now();
+    final modeAtStart = nationalMode;
+    final proxyAtStart = proxyMode;
+    final intentAtStart = wantVpn;
     // فاصلهٔ بین چرخه‌ها کمتر شد (۸ → ۴ ثانیه)
     if (_healLastRun != null &&
         now.difference(_healLastRun!) < const Duration(seconds: 4)) {
       return;
     }
     // اگر مشغول یا در حال تعویض است، دخالت نکن (قبلاً فقط وقتی هر دو true بود)
-    if ((busy || switching) && reason != 'force') return;
+    if (busy || switching) return;
     _healLastRun = now;
     _healCycle++;
     kingHealBusy.value = true;
@@ -80,6 +83,8 @@ extension KingHealEngine on _HomePageState {
     try {
       // ----- ۱) حسگر -----
       final signals = await _healSense();
+      if (!mounted || nationalMode != modeAtStart ||
+          proxyMode != proxyAtStart || wantVpn != intentAtStart) return;
       if (signals.isEmpty) {
         _healPhase = _HealPhase.idle;
         if (connected) {
@@ -121,35 +126,45 @@ extension KingHealEngine on _HomePageState {
       _healLastAct = now;
       _healLastAction = plan.$1;
       healActive = true; // ADAUTO: کار خودکار خلبان، تبلیغ نشان نمی‌دهد
-      final bool ok;
+      final bool actionAccepted;
       try {
-        ok = await _healAct(plan.$1, plan.$3);
+        actionAccepted = await _healAct(plan.$1, plan.$3);
       } finally {
         healActive = false;
       }
-      _healMem.remember(plan.$1, ok);
-      _healActStreak = ok ? 0 : _healActStreak + 1;
+      _healLastAct = DateTime.now();
+      if (!mounted || nationalMode != modeAtStart ||
+          proxyMode != proxyAtStart || wantVpn != intentAtStart) return;
 
       // ----- ۴) تأیید -----
       _healPhase = _HealPhase.verify;
       await Future.delayed(const Duration(seconds: 2));
+      if (!mounted || nationalMode != modeAtStart ||
+          proxyMode != proxyAtStart || wantVpn != intentAtStart) return;
       final stillBad = await _healSense();
+      if (!mounted || nationalMode != modeAtStart ||
+          proxyMode != proxyAtStart || wantVpn != intentAtStart) return;
       // Core CONNECTED is not proof of repair. Require traffic through the
       // active tunnel, using domestic endpoints in nationalMode and global
       // endpoints otherwise. Proxy-only mode has no TUN data-plane to verify.
       final bool dataPlaneOk;
-      if (!wantVpn) {
-        dataPlaneOk = true;
-      } else if (proxyMode) {
-        dataPlaneOk = connected && lastState == 'CONNECTED';
+      if (!intentAtStart) {
+        dataPlaneOk = !connected;
       } else {
+        // Both TUN and proxy modes must prove real traffic through the active
+        // core. A CONNECTED status alone is not a data-plane health signal.
         dataPlaneOk = connected &&
             await _tunnelTrafficOk().timeout(
-              const Duration(seconds: 10),
+              const Duration(seconds: 12),
               onTimeout: () => false,
             );
       }
-      final fixed = dataPlaneOk && stillBad.every((s) => s.severity < 5);
+      if (!mounted || nationalMode != modeAtStart ||
+          proxyMode != proxyAtStart || wantVpn != intentAtStart) return;
+      final fixed = actionAccepted && dataPlaneOk &&
+          stillBad.every((s) => s.severity < 5);
+      _healMem.remember(plan.$1, fixed);
+      _healActStreak = fixed ? 0 : _healActStreak + 1;
 
       // ----- ۵) یادگیری + پیشنهاد آپدیت اگر ترمیم کافی نبود -----
       _healPhase = _HealPhase.learn;
@@ -178,7 +193,10 @@ extension KingHealEngine on _HomePageState {
       }
     } catch (e, stk) {
       logError(e, stk);
-      kingHealText.value = 'خطای موتور ترمیم: $e';
+      if (mounted) {
+        kingHealText.value =
+            'خطای موتور ترمیم: ${redactSensitiveDiagnostic(e.toString())}';
+      }
     } finally {
       _healPhase = _HealPhase.idle;
       kingHealBusy.value = false;
@@ -421,15 +439,9 @@ extension KingHealEngine on _HomePageState {
           final cut =
               DateTime.now().subtract(const Duration(minutes: 10));
           failed.removeWhere((_, t) => t.isBefore(cut));
-          // اگر هنوز شلوغ است، ۷۰٪ قدیمی‌ها را آزاد کن
-          if (failed.length > 60) {
-            final keys = failed.keys.toList();
-            final removeCount = (keys.length * 0.7).round();
-            for (var i = 0; i < removeCount && i < keys.length; i++) {
-              failed.remove(keys[i]);
-            }
-          }
-          dbg('خودترمیمی تهاجمی: سیاه‌لیست → ${failed.length}');
+          // Never bulk-delete recent failures: that can immediately recycle
+          // servers which have only just failed. Expire entries by age only.
+          dbg('خودترمیمی ایمن: موارد منقضی سیاه‌لیست پاک شد → ${failed.length}');
           if (action == 'soft_clear_and_search') {
             abort = false;
             wantVpn = true;
