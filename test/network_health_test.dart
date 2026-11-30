@@ -545,6 +545,12 @@ void main() {
       expect(KingNetworkFingerprint.isVpnInterfaceName('wg0'), isTrue);
       expect(KingNetworkFingerprint.isVpnInterfaceName('tunnel0'), isFalse);
       expect(KingNetworkFingerprint.isVpnInterfaceName('vpn-helper'), isFalse);
+      expect(KingNetworkFingerprint.isVpnInterfaceName('gre0'), isTrue);
+      expect(KingNetworkFingerprint.isVpnInterfaceName('warp0'), isTrue);
+      expect(KingNetworkFingerprint.isActiveVpnServiceInterfaceName('tun0'), isTrue);
+      expect(KingNetworkFingerprint.isActiveVpnServiceInterfaceName('wg0'), isTrue);
+      expect(KingNetworkFingerprint.isActiveVpnServiceInterfaceName('gre0'), isFalse);
+      expect(KingNetworkFingerprint.isActiveVpnServiceInterfaceName('warp0'), isFalse);
       expect(KingNetworkFingerprint.isVpnInterfaceName('rmnet_data0'), isFalse);
       final physical = KingNetworkFingerprint.fromInterfaces(
         const <KingNetworkInterfaceSnapshot>[
