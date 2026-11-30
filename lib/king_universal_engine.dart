@@ -23,7 +23,7 @@ class KingDeviceResourceSnapshot {
     if (value == null) return null;
     int? integerValue(String key) {
       final raw = value[key];
-      if (raw is! num || !raw.isFinite) return null;
+      if (raw is! num || !raw.isFinite || raw != raw.toInt()) return null;
       return raw.toInt();
     }
     final memoryClass = integerValue('memoryClassMb');
