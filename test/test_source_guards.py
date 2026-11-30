@@ -3450,6 +3450,28 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         cursor_end = source.index('Duration natBudget(', cursor_start)
         self.assertIn('natSaveSoon();', source[cursor_start:cursor_end])
 
+    def test_national_strategy_learning_has_no_profile_or_snapshot_ceiling(self):
+        source = (ROOT / 'lib' / 'king_national_scanner.dart').read_text(encoding='utf-8')
+        self.assertNotIn('_maxStrategyStoreBytes', source)
+        self.assertNotIn('_maxStrategyProfiles', source)
+        self.assertNotIn('_maxStrategyCount', source)
+        self.assertNotIn('take(_maxStrategyProfiles)', source)
+        self.assertNotIn('while (encoded.length >', source)
+        self.assertNotIn('_history.length >=', source)
+        self.assertIn('for (final entry in rawSni.entries)', source)
+        self.assertIn('for (final entry in rawAlpn.entries)', source)
+        self.assertIn('final profilesToRestore = orderedProfiles;', source)
+        self.assertIn('final encoded = jsonEncode(snapshot);', source)
+        self.assertIn('await temporary.writeAsString(encoded, flush: true);', source)
+
+    def test_nat_variant_pick_cache_does_not_evict_after_fixed_entry_count(self):
+        source = (ROOT / 'lib' / 'nat_ultra.dart').read_text(encoding='utf-8')
+        start = source.index('String _natPickOf(')
+        end = source.index('int _natNextPort(', start)
+        body = source[start:end]
+        self.assertNotIn('_natPick.length >', body)
+        self.assertNotIn('_natPick.remove(', body)
+
     def test_dynamic_strategy_growth_has_no_global_variant_ceiling(self):
         source = (ROOT / 'lib' / 'nat_ultra.dart').read_text(encoding='utf-8')
         start = source.index('int natGrow(int n)')

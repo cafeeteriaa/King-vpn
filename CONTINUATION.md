@@ -229,3 +229,10 @@ This historical section is retained for traceability. Its branch, PR, and test s
 - IPv6 range expansion is restricted to exact endpoints (/128). Exhaustively enumerating a broad IPv6 prefix such as /64 is computationally infeasible and would be an unsafe mass scan; IPv6 connectivity and exact-address probing remain supported.
 - Device-derived concurrency, per-socket timeouts, user cancellation, generation/mode fencing, disk-full error handling and UI pagination are safeguards or processing mechanics, not fixed ceilings on the total result inventory.
 - No claim is made that the entire repository is now free of every legacy cap. The audit is ongoing; remaining bounds must be classified by whether they truncate user-owned inventory, restrict authorized scan coverage, or protect device/third-party safety before changing them.
+
+## Strategy-learning inventory audit (2026-11-30)
+
+- Removed the 32 MiB strategy snapshot cap, 50,000-profile cap and 1-billion counter ceiling. All valid hashed strategy profiles, SNI preferences, ALPN preferences and outcome counters are restored and persisted; snapshot writes remain atomic.
+- Removed LRU eviction from strategy profile and preference maps. Valid profile IDs remain SHA-256 digests, raw profile inputs still undergo length validation, and variant indices remain validated against the actual variant catalog.
+- Removed the 3,000-entry random variant-pick cache eviction so previously selected random parameters remain stable for the lifetime of the process.
+- Added source guards to prevent reintroduction of fixed strategy-history caps and random-pick eviction.

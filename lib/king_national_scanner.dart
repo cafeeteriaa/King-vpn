@@ -145,20 +145,17 @@ class KingNatScanReport {
 class KingNationalScannerCapability {
   KingNationalScannerCapability._();
 
-  static const int _maxStrategyStoreBytes = 32 * 1024 * 1024;
-  static const int _maxStrategyProfiles = 50000;
-  static const int _maxStrategyCount = 1000000000;
   static final RegExp _sha256ProfilePattern = RegExp(r'^[0-9a-fA-F]{64}$');
 
   static int? _parsePersistedInt(
     Object? raw, {
     int min = 0,
-    int max = _maxStrategyCount,
+    int? max,
   }) {
     if (raw is! num ||
         !raw.isFinite ||
         raw < min ||
-        raw > max ||
+        (max != null && raw > max) ||
         raw != raw.toInt()) {
       return null;
     }
@@ -284,8 +281,8 @@ class KingNationalScannerCapability {
       String? preferenceRaw = prefs.getString(_prefsKey);
       try {
         final storeFile = await _strategyStoreFile();
-        if (await storeFile.exists() &&
-            await storeFile.length() <= _maxStrategyStoreBytes) {
+        if (await storeFile.exists()) {
+          // Restore the complete strategy history; do not truncate by bytes.
           diskRaw = await storeFile.readAsString();
         }
       } catch (_) {
@@ -300,7 +297,7 @@ class KingNationalScannerCapability {
         (raw: preferenceRaw, disk: false),
       ]) {
         final raw = candidate.raw;
-        if (raw == null || raw.isEmpty || raw.length > _maxStrategyStoreBytes) {
+        if (raw == null || raw.isEmpty) {
           continue;
         }
         try {
@@ -322,8 +319,7 @@ class KingNationalScannerCapability {
 
       final rawSni = decoded['sni'];
       if (rawSni is Map) {
-        if (rawSni.length > _maxStrategyProfiles) _persistDirty = true;
-        for (final entry in rawSni.entries.take(_maxStrategyProfiles)) {
+        for (final entry in rawSni.entries) {
           final rawKey = entry.key.toString();
           if (rawKey.isEmpty || rawKey.length > 256) continue;
           final key = _opaqueProfileKey(rawKey);
@@ -343,8 +339,7 @@ class KingNationalScannerCapability {
           _parsePersistedInt(decoded['sniEvidence']) ?? 0;
       final rawAlpn = decoded['alpn'];
       if (rawAlpn is Map) {
-        if (rawAlpn.length > _maxStrategyProfiles) _persistDirty = true;
-        for (final entry in rawAlpn.entries.take(_maxStrategyProfiles)) {
+        for (final entry in rawAlpn.entries) {
           final rawKey = entry.key.toString();
           final value = entry.value?.toString() ?? '';
           if (rawKey.isEmpty ||
@@ -384,15 +379,8 @@ class KingNationalScannerCapability {
               entry.value is Map)
           .toList()
         ..sort((a, b) => newestTimestamp(a.value).compareTo(newestTimestamp(b.value)));
-      if (orderedProfiles.length > _maxStrategyProfiles) {
-        _persistDirty = true;
-      }
-
-      // Oldest profiles are inserted first so the insertion-ordered map can
-      // evict least-recently-used learning when a new profile is recorded.
-      final profilesToRestore = orderedProfiles.length > _maxStrategyProfiles
-          ? orderedProfiles.skip(orderedProfiles.length - _maxStrategyProfiles)
-          : orderedProfiles;
+      // Restore every valid profile in timestamp order; no profile-count cap.
+      final profilesToRestore = orderedProfiles;
       for (final profileEntry in profilesToRestore) {
         final rawProfileKey = profileEntry.key.toString();
         final profileKey = _opaqueProfileKey(rawProfileKey);
@@ -513,28 +501,8 @@ class KingNationalScannerCapability {
       _persistFailure = null;
       _persistFailureStack = null;
       try {
-        var snapshot = buildSnapshot();
-        var encoded = jsonEncode(snapshot);
-        // Keep the durable learning snapshot bounded. The insertion-ordered
-        // profile map is LRU: evict oldest profiles first, never current ones.
-        var evictedProfiles = false;
-        while (encoded.length > _maxStrategyStoreBytes &&
-            _history.isNotEmpty) {
-          final removeCount = max(1, _history.length ~/ 20).toInt();
-          for (var i = 0; i < removeCount && _history.isNotEmpty; i++) {
-            final oldest = _history.keys.first;
-            _history.remove(oldest);
-            evictedProfiles = true;
-            _sniPreferences.remove(oldest);
-            _alpnPreferences.remove(oldest);
-          }
-          snapshot = buildSnapshot();
-          encoded = jsonEncode(snapshot);
-        }
-        if (evictedProfiles) _rebuildLearningTotals();
-        if (encoded.length > _maxStrategyStoreBytes) {
-          throw StateError('National scanner strategy snapshot exceeds storage budget.');
-        }
+        final snapshot = buildSnapshot();
+        final encoded = jsonEncode(snapshot);
         final file = await _strategyStoreFile();
         final temporary = File(file.path + '.tmp');
         await temporary.writeAsString(encoded, flush: true);
@@ -661,28 +629,15 @@ class KingNationalScannerCapability {
   }
 
   static void _ensureProfileCapacity(String key) {
-    if (_history.containsKey(key)) {
-      _touchProfile(key);
-      return;
-    }
-    if (_history.length >= _maxStrategyProfiles && _history.isNotEmpty) {
-      final oldest = _history.keys.first;
-      _history.remove(oldest);
-      _sniPreferences.remove(oldest);
-      _alpnPreferences.remove(oldest);
-    }
+    // Touch existing profiles for ranking locality; never evict history.
+    if (_history.containsKey(key)) _touchProfile(key);
   }
 
-  static void _putBoundedPreference<T>(
+  static void _putPreference<T>(
     Map<String, T> target,
     String key,
     T value,
   ) {
-    if (!target.containsKey(key) &&
-        target.length >= _maxStrategyProfiles &&
-        target.isNotEmpty) {
-      target.remove(target.keys.first);
-    }
     target.remove(key);
     target[key] = value;
   }
@@ -719,7 +674,7 @@ class KingNationalScannerCapability {
         baselineLatency != null &&
         latencyMs <= baselineLatency * 0.95;
     final stats = profiles.putIfAbsent(variant, _KingNatVariantStats.new);
-    if (stats.attempts < _maxStrategyCount) stats.attempts++;
+    stats.attempts++;
     KingNetMelliCapabilityRuntime.recordCompatibilityEvaluation(
       evaluated: 1,
       accepted: success ? 1 : 0,
@@ -727,7 +682,7 @@ class KingNationalScannerCapability {
       runToken: runToken,
     );
     if (success) {
-      if (stats.successes < _maxStrategyCount) stats.successes++;
+      stats.successes++;
       for (final id in _featuresFor(_natSpecs[variant])) {
         _featureEvidence[id] = (_featureEvidence[id] ?? 0) + 1;
         if (id == 'tls_hello_fragmentation') {
@@ -742,7 +697,7 @@ class KingNationalScannerCapability {
         }
       }
     } else {
-      if (stats.failures < _maxStrategyCount) stats.failures++;
+      stats.failures++;
     }
     if (latencyMs != null && latencyMs > 0 && latencyMs <= 600000) {
       final oldLatency = stats.latencyEwmaMs;
@@ -1088,8 +1043,8 @@ class KingNationalScannerCapability {
     if (profile.isEmpty || profile.length > 1024 || index < 0 || index >= natFrontSnis.length ||
         InternetAddress.tryParse(natFrontSnis[index]) != null) return;
     final key = _opaqueProfileKey(profile);
-    _putBoundedPreference(_sniPreferences, key, index);
-    if (_sniProbeEvidence < _maxStrategyCount) _sniProbeEvidence++;
+    _putPreference(_sniPreferences, key, index);
+    _sniProbeEvidence++;
     _schedulePersist();
   }
 
@@ -1102,8 +1057,8 @@ class KingNationalScannerCapability {
     if (!KingNetMelliCapabilityRuntime._acceptRunToken(runToken)) return;
     if (profile.isEmpty || profile.length > 1024 || (alpn != 'h2' && alpn != 'http/1.1')) return;
     final key = _opaqueProfileKey(profile);
-    _putBoundedPreference(_alpnPreferences, key, alpn);
-    if (_alpnProbeEvidence < _maxStrategyCount) _alpnProbeEvidence++;
+    _putPreference(_alpnPreferences, key, alpn);
+    _alpnProbeEvidence++;
     _schedulePersist();
   }
 
