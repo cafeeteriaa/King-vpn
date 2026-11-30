@@ -82,7 +82,7 @@ class KingUnifiedEngineArchitectureTests(unittest.TestCase):
         adapters = (ROOT / "lib" / "king_protocol_adapters.dart").read_text(encoding="utf-8")
         # Formatting is not an architectural contract. Normalize whitespace
         # while preserving exact checks for lifecycle ownership and readiness.
-        normalized_adapters = re.sub(r"\\s+", "", adapters)
+        normalized_adapters = "".join(adapters.split())
         self.assertIn("'lifecycleOwner':'king_universal'", normalized_adapters)
         self.assertIn("'independentEngineCount':0", normalized_adapters)
         self.assertIn("id:KingProtocolAdapterId.xray", normalized_adapters)
