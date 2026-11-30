@@ -76,7 +76,7 @@ class NatTransportMetadataSourceTests(unittest.TestCase):
         encode_end = self.nat.index('\n_NatSpec _natSpecFromJson', encode_start)
         encode = self.nat[encode_start:encode_end]
         decode_start = encode_end + 1
-        decode_end = self.nat.index('\\nconst List<_NatSpec> _natExtra', decode_start)
+        decode_end = self.nat.index('\nconst List<_NatSpec> _natExtra', decode_start)
         decode = self.nat[decode_start:decode_end]
         for field in (
             'tlsVersion', 'echConfigList', 'pinnedCertSha256', 'allowInsecure',
