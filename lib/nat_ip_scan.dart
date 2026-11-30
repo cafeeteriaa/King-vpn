@@ -138,7 +138,7 @@ Iterable<String> natIterateAddressRanges(
 Future<List<NatIpHit>> natScanAddressRanges(
   List<String> ranges, {
   List<String> additionalAddresses = const <String>[],
-  int port = 443,
+  required int port,
   int concurrency = 16,
   int? sliceSize,
   Duration timeout = const Duration(milliseconds: 1500),
@@ -437,7 +437,7 @@ class NatIpHit {
   final String ip;
   final int ms;
   final int port;
-  const NatIpHit(this.ip, this.ms, {this.port = 443});
+  const NatIpHit(this.ip, this.ms, {required this.port});
 
   @override
   String toString() => '$ip:$port ($ms ms)';
@@ -542,7 +542,7 @@ int natAdaptiveConcurrency(int requested) {
 ///   • No artificial caps on the caller's intent.
 Future<List<NatIpHit>> natScanIps(
   List<String> ips, {
-  int port = 443,
+  required int port,
   int concurrency = 16,
   int? want,
   Duration? budget,
