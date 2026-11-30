@@ -2926,6 +2926,20 @@ class KingVpnSourceGuardTests(unittest.TestCase):
 
 
 
+    def test_nat_variant_generation_has_no_fixed_top_or_fingerprint_sample_caps(self):
+        source = (ROOT / 'lib' / 'nat_ultra.dart').read_text(encoding='utf-8')
+        start = source.index('List<_NatSpec> _natGenerate()')
+        end = source.index('int _natGrowCounter', start)
+        generation = source[start:end]
+        for artificial_sample in ('top.take(12)', 'top.take(6)', 'top.take(20)',
+                                  'fps.take(7)', 'fps.take(5)'):
+            self.assertNotIn(artificial_sample, generation)
+        winner_start = source.index('List<int> _natTopWinners(int n)')
+        winner_end = source.index('final Map<String, int> _natCursor', winner_start)
+        winners = source[winner_start:winner_end]
+        self.assertNotIn('rows.take(30)', winners)
+        self.assertIn('return _topWinCache!.take(n).toList();', winners)
+
     def test_nat_range_batch_persists_hits_before_committing_cursors(self):
         source = (ROOT / 'lib' / 'nat_ultra.dart').read_text(encoding='utf-8')
         start = source.index('Future<List<String>> _natRangeScanStepBody(')

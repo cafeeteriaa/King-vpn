@@ -205,3 +205,10 @@ This historical section is retained for traceability. Its branch, PR, and test s
 - The 20-item `goldIpList` remains a connection-ranking shortlist only; it does not truncate the stored inventory. The UI's 200-row presentation window is likewise a view, not a retention policy.
 - Follow-up correction: removed remaining calls to the deleted Gold inventory eviction helpers and stopped truncating the clean-IP result list to 20 entries. The ranking helper still returns its explicit top-20 connection shortlist without deleting stored records.
 - Removed the remaining 240-address per-cycle truncation from the clean-IP candidate list. Candidate inventory now returns every address in its configured sample set; probe scheduling remains device-adaptive.
+
+## Protocol-variant matrix coverage audit (2026-11-30)
+
+- Removed fixed top-fragment and fingerprint sample cuts from `_natGenerate`: all eligible top fragments are combined with the complete configured fingerprint/ALPN sets across the existing modifier families.
+- Removed the 30-entry cap from the learned winner cache. The caller's requested shortlist length remains an explicit ranking/view choice; the cached learned winner inventory itself is no longer truncated.
+- Existing variant identity deduplication remains in place, so removing sample ceilings does not create duplicate configurations.
+- Added source-guard coverage to prevent the fixed `top.take(...)`, `fps.take(...)` and winner-cache truncation from returning.
