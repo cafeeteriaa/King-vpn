@@ -237,3 +237,4 @@ This historical section is retained for traceability. Its branch, PR, and test s
 - Removed the 3,000-entry random variant-pick cache eviction so previously selected random parameters remain stable for the lifetime of the process.
 - Added source guards to prevent reintroduction of fixed strategy-history caps and random-pick eviction.
 - Serialized Gold inventory snapshot writes through a single future tail. This prevents concurrent scanner/health updates from racing over the same temporary file or publishing stale snapshots out of order.
+- Updated Gold persistence source guard to validate the serialized writer signature and future-tail ordering rather than the earlier non-serialized async function form.
