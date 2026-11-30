@@ -141,7 +141,8 @@ class NationalNetworkIntelligence {
         rewriteSnapshot = await _restoreJournal(file);
       } else if (await legacyFile.exists()) {
         try {
-          rewriteSnapshot = _restoreMemory(await legacyFile.readAsString()) || true;
+          _restoreMemory(await legacyFile.readAsString());
+          rewriteSnapshot = true;
         } catch (e, st) {
           logError(e, st);
           _memory.clear();
@@ -166,7 +167,7 @@ class NationalNetworkIntelligence {
         }
       }
 
-      if (rewriteSnapshot || !await file.exists()) {
+      if (rewriteSnapshot || !(await file.exists())) {
         await _save();
       }
     } catch (e, st) {
