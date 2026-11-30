@@ -323,10 +323,6 @@ class KingServerPayloadParser {
     return KingWireGuardProfile.parse(value, amnezia: amnezia) != null;
   }
 
-  bool _validKey(String? value) {
-    if (value == null) return false;
-    try { return base64.decode(base64.normalize(value)).length == 32; } catch (_) { return false; }
-  }
 }
 
 typedef KingSourceFetchText = Future<String> Function(String url);
@@ -409,7 +405,9 @@ class KingServerSourceRefreshScheduler {
     if (existing != null) return existing;
     late final Future<KingServerSourceRefreshResult> operation;
     operation = sync.refresh(adapterId).then((result) async {
-      await onResult(result);
+      // A disposed scheduler may let an in-flight fetch finish, but must not
+      // publish stale results into a lifecycle that no longer owns the work.
+      if (!_disposed) await onResult(result);
       return result;
     }).whenComplete(() {
       if (identical(_inFlight[adapterId], operation)) _inFlight.remove(adapterId);
