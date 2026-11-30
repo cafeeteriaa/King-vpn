@@ -233,14 +233,12 @@ secret-material
     expect(ledger.isTrusted('valid-entry'), isTrue);
   });
 
-  test('trust-ledger restore enforces aggregate unique-key budget', () {
+  test('trust-ledger restore preserves every unique key without an aggregate cap', () {
     final ledger = KingServerTrustLedger();
     final failures = <String, int>{
-      for (var i = 0; i < KingServerTrustLedger.maxEntries; i++) 'failure-$i': 1,
+      for (var i = 0; i < 5000; i++) 'failure-$i': 1,
     };
-    final revoked = <String>[
-      for (var i = 0; i < 1; i++) 'extra-revoked-key',
-    ];
+    final revoked = <String>['extra-revoked-key'];
     expect(
       ledger.restorePersistedMap(<String, Object?>{
         'version': 1,
@@ -248,9 +246,11 @@ secret-material
         'quarantinedUntil': <String, String>{},
         'revoked': revoked,
       }),
-      isFalse,
+      isTrue,
     );
-    expect(ledger.isTrusted('extra-revoked-key'), isTrue);
+    expect(ledger.toPersistedMap()['failures'], hasLength(5000));
+    expect(ledger.isTrusted('failure-4999'), isTrue);
+    expect(ledger.isTrusted('extra-revoked-key'), isFalse);
   });
 
   test('nested corrupt trust ledger is fail-closed and original bytes are preserved', () async {
