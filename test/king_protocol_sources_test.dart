@@ -71,8 +71,12 @@ void main() {
     test('recognizes WireGuard and AmneziaWG profile files', () {
       final privateKey = base64Encode(List<int>.filled(32, 7));
       final publicKey = base64Encode(List<int>.filled(32, 9));
-      final wg = '[Interface]\nPrivateKey = $privateKey\n[Peer]\nPublicKey = $publicKey\nAllowedIPs = 0.0.0.0/0, ::/0\nEndpoint = vpn.example.org:51820\n';
-      final awg = '[Interface]\nPrivateKey = $privateKey\nS4 = 20\n[Peer]\nPublicKey = $publicKey\nAllowedIPs = 0.0.0.0/0\nEndpoint = vpn.example.org:51820\n';
+      final wg = '[Interface]\\nPrivateKey = ' + privateKey +
+          '\\nAddress = 10.0.0.2/32\\n[Peer]\\nPublicKey = ' + publicKey +
+          '\\nAllowedIPs = 0.0.0.0/0, ::/0\\nEndpoint = vpn.example.org:51820\\n';
+      final awg = '[Interface]\\nPrivateKey = ' + privateKey +
+          '\\nAddress = 10.0.0.2/32\\nS4 = 20\\n[Peer]\\nPublicKey = ' + publicKey +
+          '\\nAllowedIPs = 0.0.0.0/0\\nEndpoint = vpn.example.org:51820\\n';
       expect(parser.parse(adapterId: KingProtocolAdapterId.wireGuard, payload: wg).single.format,
           KingServerConfigFormat.wireGuardConfig);
       expect(parser.parse(adapterId: KingProtocolAdapterId.amneziaWg, payload: awg).single.format,
