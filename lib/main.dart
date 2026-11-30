@@ -77,10 +77,9 @@ part 'auto_test.dart';
 part 'net_state.dart';
 part 'national_engine.dart'; // NNIE: هوشمندسازی حالت موجود نت ملی، بدون دکمه جدید
 
-// One rewarded ad = one 4 hour session. When the 4 hours end the VPN is cut
-// and the next connect shows the ad again. Automatic server switches (bad
-// ping / low speed / dead server) never show an ad and never end the session.
-// Ad gate = the in-app AdPage (no AdMob). Set requireRewardedAd to false to remove it.
+// Optional rewarded-ad gate. It is disabled by default; an expired reward window
+// may affect only optional ad eligibility and must never disconnect VPN or Smart Pilot.
+
 bool requireRewardedAd = false; // تبلیغ اختیاری است و اتصال VPN را پیش‌فرض محدود نمی‌کند
 // JOINADS: عضو کانال = بدون تبلیغ. true وقتی کاربر کانال را باز کرد و به اپ برگشت.
 bool adFreeMember = false;
