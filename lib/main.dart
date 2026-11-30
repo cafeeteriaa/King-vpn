@@ -14174,6 +14174,8 @@ ListTile( // KINGEXTRAS row
 
     if (mounted) setState(() => _personalConfigBuildBusy = true);
     try {
+      // This validates/copies an existing Worker configuration; deploying a new Worker
+      // requires an authenticated Cloudflare account action and is not simulated here.
       // _diagnosePersonal performs DNS resolution and a bounded HTTPS request.
       // This verifies a real Worker response, unlike a bare TCP connect.
       final diagnosis = await _diagnosePersonal();
