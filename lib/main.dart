@@ -248,10 +248,7 @@ int standbyGoal() => kStandbyPause; // ۵ سالم، همیشه
 const int kStandbyResume = 5; // RESUME5: وقتی سالم‌ها زیر ۵ آمد جستجو دوباره روشن می‌شود
 // FG-TARGET: جستجوی اصلی (غیر ملی) تا این تعداد سرور سالم تست می‌کند
 const int kFgSearchTarget = 1; // V13: connect immediately on first healthy // FG5: تست سریع با ۵ سالم تمام می‌شود و وصل می‌شود
-// FASTONE: تست سریع (جستجوی اصلی) فقط یک دسته را کامل تست می‌کند. اگر آن دسته
-// حداقل یک سرور سالم داد، همان‌جا می‌ایستد. اگر نداد، دسته‌ی بعدی تا سقف «حداکثر
-// تعداد دسته در هر جستجو» (maxBatches) می‌آید. برای برگشت به رفتار قبلی عدد را بزرگ کن.
-const int kFastBatchesPerSearch = 1;
+// اتصال با اولین سرور سالم انجام می‌شود؛ جستجوی باقی منابع در پس‌زمینه ادامه دارد.
 bool standbyPaused = false;
 // FAST SEARCH: parallel ping tests (core delay test, no VPN toggling) used
 // when looking for the first healthy server (settings 1..8).
@@ -7275,8 +7272,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           final rdyFg = _ready(row);
           if (rdyFg >= kFgSearchTarget) return true;
           if (fastDelay) {
-            // FASTONE: یک دسته کامل، و اگر سرور سالم داد همین‌جا تمام
-            if (rdyFg >= 1 && fgBatchesDone >= kFastBatchesPerSearch) return true;
             // سقف ایمنی: «حداکثر تعداد دسته در هر جستجو» واقعاً اعمال شود
           }
           return rdyFg >= 1 && pending.isEmpty;
