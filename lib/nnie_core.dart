@@ -484,22 +484,39 @@ class NatEndpointMemory {
 
   // Tolerant of corrupted or wrongly typed stored values: anything that is not a
   // finite number becomes 0, so one bad field can never crash the loader.
-  static int _i(dynamic v) => v is num && v.isFinite ? v.toInt() : 0;
-  static double _d(dynamic v) => v is num && v.isFinite ? v.toDouble() : 0.0;
+  static int _i(dynamic v) {
+    if (v is! num ||
+        !v.isFinite ||
+        v < -0x7fffffffffffffff - 1 ||
+        v > 0x7fffffffffffffff ||
+        v != v.toInt()) {
+      return 0;
+    }
+    return v.toInt();
+  }
+
+  static double _d(dynamic v) {
+    if (v is! num || !v.isFinite) return 0.0;
+    final value = v.toDouble();
+    // A connect-time EWMA above ten minutes is corrupted/stale telemetry,
+    // not useful ranking evidence.
+    if (value < 0 || value > 600000) return 0.0;
+    return value;
+  }
 
   factory NatEndpointMemory.fromJson(dynamic value) {
     final m = value is Map ? value : const <dynamic, dynamic>{};
-    final attempts = max(0, _i(m['a']));
+    final attempts = max(0, _i(m['a'])).clamp(0, 1000000000).toInt();
     // Stored data can be corrupted or edited. A success count greater than
     // attempts would produce reliability above 100% and distort pilot ranking.
     final successes = max(0, _i(m['s'])).clamp(0, attempts).toInt();
     return NatEndpointMemory(
       attempts: attempts,
       successes: successes,
-      failStreak: max(0, _i(m['f'])),
+      failStreak: max(0, _i(m['f'])).clamp(0, 1000000).toInt(),
       ewmaConnectMs: max(0.0, _d(m['e'])),
       lastSuccessMs: max(0, _i(m['t'])),
-      stableSuccesses: max(0, _i(m['v'])),
+      stableSuccesses: max(0, _i(m['v'])).clamp(0, 1000000).toInt(),
     );
   }
 }
