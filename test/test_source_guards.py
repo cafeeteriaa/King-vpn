@@ -55,6 +55,18 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertIn('..clear()\n      ..addAll(nextFailures)', body)
         self.assertIn('!ledger.restorePersistedMap(decoded)', source)
 
+    def test_auto_scanner_unions_saved_ips_with_all_configured_cdn_ranges(self):
+        source = (ROOT / 'lib' / 'auto_scanners.dart').read_text(encoding='utf-8')
+        start = source.index('Iterable<String> _autoScannerIps()')
+        end = source.index('// TLS با SNI مشخص', start)
+        body = source[start:end]
+        self.assertIn('final savedIps = <String>{};', body)
+        self.assertIn('for (final entry in _goldIps.values)', body)
+        self.assertIn('natIterateAddressRanges(_cfRanges.toSet())', body)
+        self.assertIn('if (savedIps.contains(ip)) continue;', body)
+        self.assertNotIn('if (_goldIps.isNotEmpty)', body)
+        self.assertNotIn('return;', body)
+
     def test_auto_scan_sheet_forwards_live_vpn_guards(self):
         source = (ROOT / 'lib' / 'auto_scanners.dart').read_text(encoding='utf-8')
         start = source.index('Future<void> autoScanSheet(')
