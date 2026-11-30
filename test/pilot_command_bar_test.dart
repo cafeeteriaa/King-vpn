@@ -9,6 +9,8 @@ void main() {
         global: LinkHealth.unreachable,
         domesticSamples: 3,
         globalSamples: 2,
+        domesticSuccesses: 3,
+        globalSuccesses: 0,
       );
       expect(choosePilotNetworkStrategy(evidence), PilotNetworkStrategy.domestic);
     });
