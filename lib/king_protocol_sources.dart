@@ -417,10 +417,11 @@ class KingHttpSourceFetcher {
   static const int maxRedirects = 5;
 
   Future<String> fetch(String value) async {
-    var uri = Uri.tryParse(value);
-    if (!_isSafeSourceUri(uri)) {
+    final parsed = Uri.tryParse(value);
+    if (!_isSafeSourceUri(parsed)) {
       throw const FormatException('Only credential-free HTTPS source URLs are accepted.');
     }
+    var uri = parsed!;
     final visited = <String>{};
     for (var redirects = 0; redirects <= maxRedirects; redirects++) {
       if (!visited.add(uri.toString())) {
