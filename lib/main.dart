@@ -5465,11 +5465,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
   // the pinned / manually added configs as server objects (the same object
   // that is in the healthy list or in the queue when there is one)
-  /// سرورهای پوشه‌ی «سرورهای شخصی» (حداکثر [max] تا، از اول پوشه)
-  List<Server> personalFolderServers({int max = 50}) {
+  /// تمام سرورهای پوشه‌ی شخصی؛ هیچ سقف تعدادی روی موجودی ذخیره‌شده اعمال نمی‌شود.
+  List<Server> personalFolderServers() {
     final out = <Server>[];
     for (final l in personalFolderCache) {
-      if (out.length >= max) break;
       final s = Server.parse(l);
       if (s != null) {
         s.personal = true; // ONLYFOLDER: تعویض خودکار هرگز به سرور بیرون از پوشه نمی‌رود
@@ -7255,60 +7254,19 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         if (!searchSw!.isRunning) searchSw!.start();
       }
       upServer = null;
-      // enough = the wanted number of healthy servers, or (foreground only)
-      // at least one after 90 s so the user is not kept waiting
-      var fgBatchesDone = 0; // FASTONE: دسته‌های کامل‌شده‌ی تست سریع در این جستجو
+      // Foreground connection selection may finish once a usable route exists.
+      // Background discovery is deliberately not capped by a healthy-server
+      // target: it keeps draining and refreshing the complete source inventory.
+      var fgBatchesDone = 0;
       bool enough() {
-        // FG-NAT: نت ملی در جستجوی اصلی با اولین ۱ تا ۲ سرور سالم وصل می‌شود؛
-        // بقیه‌ی سرورها را جستجوی پس‌زمینه دانه‌دانه پیدا می‌کند
-        if (!bg && nationalMode) {
-          if (upServer != null) return true;
-          return _ready(row) >= 1;
-        }
-        // FG-BATCH: سایر اتصال‌ها تا بالای ۱۵ سرور سالم دسته‌ها را تست می‌کنند؛
-        // اگر فهرست تمام شد و حداقل ۱ سالم هست، همان را برای اتصال برمی‌دارند
-        if (!bg) {
-          if (upServer != null) return true;
-          final rdyFg = _ready(row);
-          if (rdyFg >= kFgSearchTarget) return true;
-          if (fastDelay) {
-            // سقف ایمنی: «حداکثر تعداد دسته در هر جستجو» واقعاً اعمال شود
-          }
-          return rdyFg >= 1 && pending.isEmpty;
-        }
-        // STANDBY20: جستجوی پس‌زمینه وقتی وصل است در ۲۰ سرور سالم می‌ایستد
-        // STANDBY20 برای همه‌ی مسیرهای غیر ملی (جستجوی اول و پس‌زمینه): به ۲۰ سرور سالم که رسید ایست
-        if (!nationalMode &&
-            _usable().where((s) => !identical(s, current)).length >= standbyGoal()) {
-          return true;
-        }
-        if (explore) return false;
-        final ready = _ready(row);
+        if (bg) return false;
         if (upServer != null) return true;
-        // NAT-NEWFIRST: نت ملی: تا کاندید تازه‌ی تست‌نشده هست (حداکثر ۲ دقیقه)، سرور ذخیره‌شده کافی نیست
-        if (natNewFirstRun &&
-            !bg &&
-            (searchSw?.elapsed ?? Duration.zero) < const Duration(minutes: 2) &&
-            pending.any((s) => s.checkedAt == null && !_bad(s) && !_recentFail(s))) {
-          return false;
-        }
-        // MIN3: همه‌ی مسیرها (عادی، خلبان، نت ملی) قبل از وصل شدن ۳ سرور سالم جمع می‌کنند
-        // تا بعد از قطع، سرور جایگزین آماده باشد. بعد از ۳ دقیقه با هر تعدادی وصل می‌شود.
-        if (!bg) {
-          // FIRSTCONNECT: آنلاین/آفلاین/عادی به محض پیدا شدن اولین سرور سالم وصل می‌شوند (مثل سرور شخصی)؛
-          // نت ملی و شکست‌ناپذیر همان رفتار قبلی را دارند
-          if (!nationalMode && !indestructibleMode && ready >= 1) return true;
-          if (ready >= kFgSearchTarget) return true;
-          // FAST100: تا ۲۰ سرور سالم یا پایان مهلت ۳۰ثانیه‌ای، دسته را غربال کن.
-          // اگر کمتر از ۲۰ سرور پیدا شد، بعد از ۳۰ ثانیه با بهترین‌های موجود ادامه بده.
-          final elapsed = searchSw?.elapsed ?? Duration.zero;
-          if (ready > 0 && elapsed >= const Duration(seconds: 30)) return true;
-          if (pending.isEmpty && ready > 0) return true;
-        }
-        // NATBG-ALWAYS: نت ملی در پس‌زمینه همیشه می‌گردد؛ با داشتن سرورهای ذخیره‌شده
-        // دیگر بلافاصله (۰ ثانیه) خاتمه نمی‌یابد
-        if (ready >= want && !(bg && nationalMode)) return true;
-        return false;
+        final ready = _ready(row);
+        if (!nationalMode && !indestructibleMode && ready >= 1) return true;
+        if (ready >= kFgSearchTarget) return true;
+        final elapsed = searchSw?.elapsed ?? Duration.zero;
+        if (ready > 0 && elapsed >= const Duration(seconds: 30)) return true;
+        return pending.isEmpty && ready > 0;
       }
 
       // RESFOLDER-FIX: پوشه‌ی سرورهای سالم (natres2) در مسیر اصلی جستجو هیچ‌وقت
@@ -7342,16 +7300,12 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       var batches = 0;
       var reloaded = false;
       var stallBatches = 0; // FREEZEFIX
-      final bgStart = DateTime.now(); // BGCAP: هر دور جستجوی پس‌زمینه حداکثر ۲۰ دقیقه
-      // standby search: bigger batches (the tunnel is shared), the healthy
-      // servers are re-checked every 25 tests and after every batch
-      final maxB = bg ? standbyBatches : 1000000; // RETRYPATCH
+      // Batch boundaries are scheduling points, not a total scan ceiling.
+      // The durable queue/source cursors allow the scan to continue indefinitely.
       while (!abort &&
           !(bg && (!connected || appGone)) &&
           !(bg && _bgYield) &&
-          !enough() &&
-          !(bg && DateTime.now().difference(bgStart) > const Duration(minutes: 20)) &&
-          batches < maxB) {
+          !enough()) {
         // the whole list was tested: download a new one and go on (endless)
         if (pending.isEmpty && folderQ.isEmpty) {
           // V12: in national mode, two-pass search. When the queue empties,
@@ -7386,10 +7340,17 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
               continue;
             }
           }
-          if (!autoCycle || reloaded) break;
+          if ((!autoCycle && !bg) || reloaded) break;
           reloaded = true;
           await _loadPending(bg: bg, exhausted: true);
-          if (pending.isEmpty) break;
+          if (pending.isEmpty) {
+            if (!bg) break;
+            // Keep the background worker alive without hammering sources when
+            // every source is temporarily empty or unreachable.
+            await Future<void>.delayed(const Duration(seconds: 30));
+            reloaded = false;
+            continue;
+          }
         }
         batches++;
         batchNo = batches;
@@ -7519,14 +7480,19 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           await _testBatchSeq(batch, enough, keepUp: keepUp, row: row);
           if (selCountry != null) await _geoFill();
         }
-        if (upServer != null) break;
-        // FREEZEFIX: a batch that tested nothing counts as a stall; after 3 in a
-        // row we stop instead of spinning (the spin was what froze the UI).
+        if (upServer != null && !bg) break;
+        // A no-progress streak is not proof that the inventory is exhausted.
+        // Foreground may return control; background backs off and resumes.
         if (fastTested + bgTested + totalTested == progressBefore) {
           stallBatches++;
           if (stallBatches >= 3) {
-            dbg('جستجو: ${stallBatches} دور بدون تست پشت‌سرهم؛ توقف امن');
-            break;
+            if (!bg) {
+              dbg('جستجو: سه دور بدون پیشرفت؛ توقف جستجوی پیش‌زمینه');
+              break;
+            }
+            await Future<void>.delayed(Duration(seconds: min(30, 5 * stallBatches)));
+            await _loadPending(bg: true, exhausted: true);
+            stallBatches = 0;
           }
         } else {
           stallBatches = 0;
