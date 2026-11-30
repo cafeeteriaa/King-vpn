@@ -1406,10 +1406,6 @@ extension NpvAmExtras on _HomePageState {
   }
 }
 
-const int kGoldIpCap = 100000;
-const int kGoldSrvCap = 20000;
-const int kGoldDailyProbes = 250000;
-const int kGoldRetestBatch = 500;
 const int kGoldEveryMin = 5;
 const int kGoldRetestHours = 24;
 
@@ -1441,24 +1437,22 @@ String _goldToday() {
   return '${n.year}-${n.month}-${n.day}';
 }
 
-int _goldBudgetLeft() {
-  final d = _goldToday();
-  if (_goldDay != d) {
-    _goldDay = d;
-    _goldCnt = 0;
-  }
-  return kGoldDailyProbes - _goldCnt;
-}
-
 Future<void>? _goldLoadF;
 
 Future<void> goldLoad() => _goldLoadF ??= _goldLoadOnce();
 
+Future<File> _goldInventoryFile() async {
+  final directory = await getApplicationSupportDirectory();
+  return File('${directory.path}/king_gold_inventory_v2.json');
+}
+
 Future<void> _goldLoadOnce() async {
   try {
     final p = await SharedPreferences.getInstance();
-    final s = p.getString('gold_v1');
-    if (s == null) return;
+    final file = await _goldInventoryFile();
+    final hasDiskInventory = await file.exists();
+    final s = hasDiskInventory ? await file.readAsString() : p.getString('gold_v1');
+    if (s == null || s.isEmpty) return;
     final m = jsonDecode(s) as Map;
     for (final e in (m['ips'] as List? ?? const [])) {
       final x = e as List;
@@ -1481,9 +1475,13 @@ Future<void> _goldLoadOnce() async {
     }
     _goldDay = (m['day'] ?? '').toString();
     _goldCnt = (m['cnt'] as num? ?? 0).toInt();
+    if (!hasDiskInventory) {
+      // Migrate the entire legacy preferences snapshot before retiring it.
+      await _goldWrite(p);
+      await p.remove('gold_v1');
+    }
   } catch (e, stk) {
     logError(e, stk);
-    // GOLDRETRY: cache را پاک کن تا فراخوانی بعدی دوباره تلاش کند
     _goldLoadF = null;
   }
 }
@@ -1503,8 +1501,13 @@ String _goldEncode() => jsonEncode({
       'cnt': _goldCnt,
     });
 
-Future<bool> _goldWrite(SharedPreferences p) =>
-    p.setString('gold_v1', _goldEncode());
+Future<bool> _goldWrite(SharedPreferences p) async {
+  final file = await _goldInventoryFile();
+  final temporary = File('${file.path}.tmp');
+  await temporary.writeAsString(_goldEncode(), flush: true);
+  await temporary.rename(file.path);
+  return true;
+}
 
 Future<void> goldSave() async {
   await goldLoad();
@@ -1513,23 +1516,6 @@ Future<void> goldSave() async {
     await _goldWrite(p);
   } catch (e, stk) {
     logError(e, stk);
-  }
-}
-
-void _goldTrimIps() {
-  if (_goldIps.length <= kGoldIpCap) return;
-  final keep = kGoldIpCap * 95 ~/ 100;
-  final l = _goldIps.values.toList()..sort((a, b) => a.ms.compareTo(b.ms));
-  for (final v in l.skip(keep)) {
-    _goldIps.remove(v.ip);
-  }
-}
-
-void _goldTrimSrv() {
-  if (_goldSrv.length <= kGoldSrvCap) return;
-  final l = _goldSrv.values.toList()..sort((a, b) => a.ping.compareTo(b.ping));
-  for (final v in l.skip(kGoldSrvCap)) {
-    _goldSrv.remove(v.link);
   }
 }
 
@@ -1563,13 +1549,12 @@ const int kNatManualConc = 3;
 // NATQUOTA-2: جستجوی عادی/آماده‌باش (busy/searching) هم اولویت دارد. _natKeep عمداً گوش داده نمی‌شود
 // چون در نت ملی ساعت‌ها اجرا می‌شود و اسکن دستی را گرسنه نگه می‌دارد.
 bool Function()? natSearchBusyProbe; // توسط State در initState تنظیم می‌شود
-const Duration kNatYieldCap = Duration(minutes: 3); // هیچ اسکن دستی بیش از این صبر نمی‌کند
 Future<void> natManualYield({bool Function()? shouldAbort}) async {
-  final sw = Stopwatch()..start();
+  // Wait until the higher-priority national range/search work releases its
+  // shared slot. There is no elapsed-time cutoff that silently jumps the queue.
   while (!(shouldAbort?.call() ?? false) &&
       nationalMode &&
       (_natRangeScanBusy || (natSearchBusyProbe?.call() ?? false))) {
-    if (sw.elapsed > kNatYieldCap) break;
     await Future.delayed(const Duration(milliseconds: 500));
   }
 }
@@ -1649,7 +1634,6 @@ Future<void> goldMergeIps(
   for (final c in res) {
     _goldIps[c.ip] = _GoldIp(c.ip, c.ms, c.port, now, now);
   }
-  _goldTrimIps();
   _goldTop = null;
   await _goldWrite(p);
 }
@@ -1657,23 +1641,20 @@ Future<void> goldMergeIps(
 Future<Map<String, int?>> _goldProbe(List<String> ips) async {
   final out = <String, int?>{};
   if (ips.isEmpty) return out;
-  await pool<String>(ips, 20, (ip) async {
+  await pool<String>(ips, natAdaptiveConcurrency(0), (ip) async {
     out[ip] = await _cfProbeMs(ip, const Duration(milliseconds: 3500));
     await Future.delayed(const Duration(milliseconds: 20));
-  }).timeout(const Duration(minutes: 2), onTimeout: () {});
+  });
   return out;
 }
 
 Future<void> _goldIpStep() async {
   if (nationalMode) return;
   final nowMs = DateTime.now().millisecondsSinceEpoch;
-  var left = _goldBudgetLeft();
-  if (left <= 0) return;
   final retestMs = kGoldRetestHours * 3600 * 1000;
 
   final due = _goldIps.values
       .where((v) => nowMs - v.testAt >= retestMs)
-      .take(left < kGoldRetestBatch ? left : kGoldRetestBatch)
       .map((v) => v.ip)
       .toList();
   if (due.isNotEmpty) {
@@ -1683,7 +1664,8 @@ Future<void> _goldIpStep() async {
       if (v == null) continue;
       final ms = r[ip];
       if (ms == null) {
-        _goldIps.remove(ip);
+        // A transient probe failure does not erase previously verified history.
+        v.testAt = nowMs;
       } else {
         v.ms = ms;
         v.okAt = nowMs;
@@ -1691,16 +1673,11 @@ Future<void> _goldIpStep() async {
       }
     }
     _goldCnt += due.length;
-    left -= due.length;
     _goldTop = null;
   }
 
-  if (left <= 0) return;
   final cands = await _cleanCandidates();
-  final batch = cands
-      .where((ip) => !_goldIps.containsKey(ip))
-      .take(left < 240 ? left : 240)
-      .toList();
+  final batch = cands.where((ip) => !_goldIps.containsKey(ip)).toList();
   if (batch.isEmpty) return;
   final r = await _goldProbe(batch);
   var found = 0;
@@ -1714,7 +1691,7 @@ Future<void> _goldIpStep() async {
   _goldCnt += batch.length;
   _goldTrimIps();
   _goldTop = null;
-  dbg('گلد: IP تازه $found از ${batch.length} • پوشه ${_goldIps.length} • امروز $_goldCnt/$kGoldDailyProbes');
+  dbg('گلد: IP تازه $found از ${batch.length} • پوشه ${_goldIps.length} • probes=$_goldCnt');
 }
 
 Future<void> _goldSrvStep(_HomePageState h) async {
@@ -1735,13 +1712,11 @@ Future<void> _goldSrvStep(_HomePageState h) async {
     }
     changed = true;
   }
-  _goldTrimSrv();
 
   if (!nationalMode) {
     final retestMs = kGoldRetestHours * 3600 * 1000;
     final due = _goldSrv.values
         .where((v) => nowMs - v.testAt >= retestMs)
-        .take(20)
         .toList();
     // GATEMAX: سقف گیت تست قبل از حلقه‌ی due
     // DSGETTER: از مقدار مؤثر

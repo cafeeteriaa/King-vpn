@@ -195,3 +195,11 @@ This historical section is retained for traceability. Its branch, PR, and test s
 - Security validation remains: only SHA-256 endpoint identities are persisted; malformed records are rejected, and raw links, UUIDs and credentials are never written.
 - Updated source guards to reject reintroduction of fixed evidence-count/byte eviction and fixed scheduler concurrency.
 - CI compile correction: IP-auto TCP workers now use the same processor-derived adaptive concurrency selector as the shared scanner runtime; the deleted fixed `_ipAutoConc` constant is no longer referenced.
+
+## Global clean-IP and healthy-server inventory audit (2026-11-30)
+
+- Removed fixed 100,000 clean-IP and 20,000 healthy-server retention ceilings and their eviction routines. A transient failed retest now preserves the last verified IP record rather than deleting it.
+- Removed the 250,000-probe daily quota, the 500-IP retest cap, the 240-new-IP per-cycle cap, the 20-server retest cap, and the two-minute aggregate probe timeout. Probe concurrency is device-derived and each socket retains its own timeout/cancellation behavior.
+- Moved the global clean-IP/server/DNS/scanner result snapshot from SharedPreferences to an atomically replaced app-support file. Existing `gold_v1` data is migrated in full and removed from preferences only after the disk write succeeds.
+- Manual scans no longer abandon their priority wait after an arbitrary three-minute timer; they remain cancellable and yield until the higher-priority national scan releases its slot.
+- The 20-item `goldIpList` remains a connection-ranking shortlist only; it does not truncate the stored inventory. The UI's 200-row presentation window is likewise a view, not a retention policy.
