@@ -4069,5 +4069,23 @@ class KingVpnManualScannerRegressionTests(unittest.TestCase):
         self.assertIn('bool get isTunnelTrafficEvidenceSource => false;', catalog)
         self.assertIn('not proxy servers or proof of VPN tunnel traffic', catalog)
 
+
+    def test_nat_fragment_and_tls_fingerprint_matrix_has_no_retired_subset_gates(self):
+        nat = (ROOT / 'lib' / 'nat_ultra.dart').read_text(encoding='utf-8')
+        self.assertNotIn('_natRetiredNames', nat)
+        self.assertNotIn('if (natRetired(v)) return false;', nat)
+        self.assertIn('for (var i = 0; i < _natFrags.length; i++) i', nat)
+        self.assertNotIn('if (x.mux) return false;', nat)
+        self.assertNotIn('if (x.noise) return false;', nat)
+        for fingerprint in (
+            'randomizednoalpn', 'hellochrome_120', 'hellochrome_131',
+            'hellochrome_133', 'hellofirefox_120', 'hellosafari_26_3',
+            'helloedge_106', 'helloios_14', 'hello360_11_0', 'helloqq_11_1',
+        ):
+            self.assertIn("'" + fingerprint + "'", nat)
+        ui = (ROOT / 'lib' / 'npv_am_extras.dart').read_text(encoding='utf-8')
+        self.assertIn('for (final profile in _natFrags) profile[0]', ui)
+        self.assertIn('for (final profile in _natFrags) profile[1]', ui)
+
 if __name__ == '__main__':
     unittest.main()
