@@ -3978,14 +3978,25 @@ class KingVpnManualScannerRegressionTests(unittest.TestCase):
         self.assertIn('if (cacheFresh) return cached;', cidrs)
         self.assertNotIn('NatNetworkDiagnosis.preferDomestic', cidrs)
         self.assertIn('kResearchedIranianSeedAsns', cidrs)
-        self.assertIn("'43754'", cidrs)
-        self.assertIn("'44244'", cidrs)
-        self.assertIn("'197207'", cidrs)
         for asn in (
-            '24631', '25184', '31549', '56402', '42337', '47262',
-            '51695', '59587', '39501',
+            '43754', '62229', '48159', '12880', '16322', '44244',
+            '58224', '24631', '25184', '31549', '197207', '205585',
+            '56402', '42337', '47262', '49666', '51695', '57218',
+            '59587', '39501',
         ):
             self.assertIn("'" + asn + "'", cidrs)
+        nat = (ROOT / 'lib' / 'nat_ultra.dart').read_text(encoding='utf-8')
+        domains_start = nat.index('const List<String> natIrDomains = [')
+        domains_end = nat.index('];', domains_start)
+        domains = nat[domains_start:domains_end]
+        for domain in (
+            'telewebion.ir', 'farsnews.ir', 'tasnimnews.ir', 'sepehrtv.ir',
+            'parsatv.com', 'aparatchi.com', 'imvbox.com', 'irna.ir',
+            'isna.ir', 'mehrnews.com', 'iribnews.ir', 'varzesh3.com',
+            'namasha.com', 'filimo.com', 'aparat.com', 'digikala.com',
+            'snapp.ir', 'irancell.ir', 'mci.ir', 'tic.ir',
+        ):
+            self.assertIn("'" + domain + "'", domains)
         origin_start = scanner.index('Future<List<String>> nipAsnPrefixes(')
         origin_end = scanner.index('// FRONTSNI:', origin_start)
         origin = scanner[origin_start:origin_end]
