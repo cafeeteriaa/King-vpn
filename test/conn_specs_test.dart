@@ -49,6 +49,16 @@ void main() {
     expect(spec.user, isNot('very-secret'));
   });
 
+  test('normalizes bracketed IPv6 hosts for VLESS and Shadowsocks', () {
+    final spec = describeConfig(
+      'vless://00000000-0000-4000-8000-000000000001@[2001:db8::2]:443'
+      '?security=tls&type=tcp',
+    );
+
+    expect(spec.host, '2001:db8::2');
+    expect(spec.port, '443');
+  });
+
   test('does not expose private key or seed query values in diagnostics', () {
     final spec = describeConfig(
       'vless://00000000-0000-4000-8000-000000000001@example.com:443'
