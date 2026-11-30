@@ -37,25 +37,10 @@ const Set<String> kResearchedIranianSeedAsns = <String>{
   '200436', // TehranGaming
   // Curated Iranian operator and ISP directory (cross-checked against
   // independent provider/ASN inventories; dynamic RIR/BGP feeds remain primary).
-  '58224',
-  '197207',
-  '44244',
-  '57218',
   '50810',
-  '31549',
   '34369',
-  '43754',
-  '42337',
   '49100',
-  '51695',
-  '39501',
-  '16322',
-  '25184',
-  '24631',
   '41881',
-  '49666',
-  '12880',
-  '6736',
   '25124',
   '51074',
   '39074',
@@ -65,7 +50,6 @@ const Set<String> kResearchedIranianSeedAsns = <String>{
   '59882',
   '201150',
   '39650',
-  '47262',
   '59573',
   '48944',
   '48359',
@@ -74,13 +58,11 @@ const Set<String> kResearchedIranianSeedAsns = <String>{
   '48147',
   '49556',
   '202468',
-  '60423',
   '61173',
   '48715',
   '202391',
   '56503',
   '44208',
-  '39074',
 };
 
 // پیدا کردن IP های باز در ایران با TCP (بدون دانلود، حجم تقریباً صفر)،
