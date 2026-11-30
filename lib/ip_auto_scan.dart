@@ -382,100 +382,130 @@ extension IpAutoExt on _HomePageState {
       return false;
     }
     final tpl = pool;
-    say('ساخت آدرس‌ها...');
-    _ipAutoPendingCursors = null;
-    final addrs = await _ipAutoNextAddrs(
-      runNationalMode ? const <Server>[] : [...good, ...pending, ...fetchedAll],
-      shouldAbort: halted,
-    );
-    if (halted()) return false;
-    if (addrs.isEmpty) {
-      if (!halted() && _ipAutoPendingCursors != null) {
-        ipAutoCursors
-          ..clear()
-          ..addAll(_ipAutoPendingCursors!);
-        _ipAutoPendingCursors = null;
-      }
-      say('آدرسی برای اسکن پیدا نشد.');
-      return false;
-    }
     final ports = natAutoPorts(pool).toSet().toList();
     if (ports.isEmpty) ports.add(443);
-
-    // مرحله‌ی ۱: TCP روی همه‌ی آدرس‌ها
-    final candidates = <String>{};
-    for (final port in ports) {
-      if (halted()) break;
-      say('بررسی TCP روی پورت $port (${addrs.length} آدرس)...');
-      final hits = await natScanIps(
-        addrs,
-        port: port,
-        concurrency: natAdaptiveConcurrency(0),
-        want: null,
-        budget: null,
-        timeout: const Duration(milliseconds: 1500),
-        cancelled: halted,
-      );
-      if (halted()) return false;
-      for (final h in hits) {
-        candidates.add('${h.ip}|$port');
-      }
-    }
-
-    // مرحله‌ی ۲: تست واقعی با هسته‌ی VPN، دو بار پشت سر هم
     final url = runNationalMode ? _natTestUrls.first : delayTestUrl;
     final hitInventory = _ipAutoHitInventory;
     if (hitInventory == null) return false;
-    final newHitRecords = <Map<String, Object?>>[];
-    var found = 0;
-    var checked = 0;
-    // Test every discovered open endpoint in this resumable batch.
-    final toTest = candidates.toList(growable: false);
-    say('${candidates.length} پورت باز؛ تست همه با هسته‌ی VPN...');
-    for (final c in toTest) {
-      if (halted()) break;
-      checked++;
-      if (await hitInventory.contains(c)) continue;
-      final parts = c.split('|');
-      final ip = parts[0];
-      final port = int.tryParse(parts[1]) ?? 443;
-      final tplSrv = tpl[(checked - 1) % tpl.length];
-      final ipLink = _natSetPort(_natSetHost(tplSrv.link, ip, tplSrv.host), port);
-      final s = Server(ipLink, tplSrv.name, ip, port);
-      final firstOk = await _ipAutoCoreOk(s, url);
+    var totalFound = 0;
+    var totalChecked = 0;
+    var completedAtLeastOneBatch = false;
+
+    // Run resumable slices until the complete current inventory is exhausted.
+    // _ipAutoBatch is only a transient-memory slice size, never a per-run or
+    // total scan ceiling. Each completed slice commits its durable cursor.
+    while (!halted()) {
+      say('ساخت آدرس‌ها؛ ادامه از cursor ذخیره‌شده...');
+      _ipAutoPendingCursors = null;
+      final addrs = await _ipAutoNextAddrs(
+        runNationalMode ? const <Server>[] : [...good, ...pending, ...fetchedAll],
+        shouldAbort: halted,
+      );
       if (halted()) return false;
-      if (!firstOk) {
-        say('تست $checked/${toTest.length} • جواب‌داده: $found');
-        continue;
+      if (addrs.isEmpty) {
+        final exhaustedCursors = _ipAutoPendingCursors;
+        if (exhaustedCursors != null) {
+          ipAutoCursors
+            ..clear()
+            ..addAll(exhaustedCursors);
+          _ipAutoPendingCursors = null;
+          await _ipAutoSave();
+        }
+        break;
       }
-      final secondOk = await _ipAutoCoreOk(s, url);
+      completedAtLeastOneBatch = true;
+
+      // Stage 1: every address in this memory slice is tested on every
+      // configured port. The next slice is not requested until this one ends.
+      final candidates = <String>{};
+      for (final port in ports) {
+        if (halted()) return false;
+        say('بررسی TCP روی پورت $port (${addrs.length} آدرس)...');
+        final hits = await natScanIps(
+          addrs,
+          port: port,
+          concurrency: natAdaptiveConcurrency(0),
+          want: null,
+          budget: null,
+          timeout: const Duration(milliseconds: 1500),
+          cancelled: halted,
+        );
+        if (halted()) return false;
+        for (final hit in hits) {
+          candidates.add('${hit.ip}|$port');
+        }
+      }
+
+      // Stage 2: every newly discovered open endpoint gets two independent
+      // core-delay validations before it is durably retained.
+      final newHitRecords = <Map<String, Object?>>[];
+      var batchFound = 0;
+      final toTest = candidates.toList(growable: false);
+      say('${candidates.length} پورت باز؛ تست همه با هسته‌ی VPN...');
+      for (final candidate in toTest) {
+        if (halted()) return false;
+        totalChecked++;
+        if (await hitInventory.contains(candidate)) continue;
+        final parts = candidate.split('|');
+        final ip = parts[0];
+        final port = int.tryParse(parts[1]) ?? 443;
+        final template = tpl[(totalChecked - 1) % tpl.length];
+        final link = _natSetPort(
+          _natSetHost(template.link, ip, template.host),
+          port,
+        );
+        final server = Server(link, template.name, ip, port);
+        final firstOk = await _ipAutoCoreOk(server, url);
+        if (halted()) return false;
+        if (!firstOk) {
+          say('تست $totalChecked/${totalChecked + toTest.length - 1} • جواب‌داده: $totalFound');
+          continue;
+        }
+        final secondOk = await _ipAutoCoreOk(server, url);
+        if (halted()) return false;
+        if (!secondOk) {
+          say('تست $totalChecked/${totalChecked + toTest.length - 1} • جواب‌داده: $totalFound');
+          continue;
+        }
+        newHitRecords.add(<String, Object?>{
+          'key': candidate,
+          'hit': candidate,
+          'port': port,
+        });
+        // Core outbound delay is not proof of clean IP or Android TUN health.
+        // Keep this evidence separate until a real user tunnel test promotes it.
+        batchFound++;
+        totalFound++;
+        say('تست $totalChecked • جواب‌داده: $totalFound');
+      }
       if (halted()) return false;
-      if (!secondOk) {
-        say('تست $checked/${toTest.length} • جواب‌داده: $found');
-        continue;
+      if (newHitRecords.isNotEmpty) {
+        await hitInventory.appendBatch(newHitRecords);
       }
-      newHitRecords.add(<String, Object?>{'key': c, 'hit': c, 'port': port});
-      // Core outbound delay is not proof of a clean IP or Android TUN health.
-      // Keep it as a candidate only; promotion requires a real user tunnel test.
-      found++;
-      say('تست $checked/${toTest.length} • جواب‌داده: $found');
+
+      // Commit the source cursor only after every endpoint in this slice has
+      // passed TCP and core validation. A crash retries, rather than skips, it.
+      final completedCursors = _ipAutoPendingCursors;
+      if (completedCursors != null) {
+        ipAutoCursors
+          ..clear()
+          ..addAll(completedCursors);
+        _ipAutoPendingCursors = null;
+      }
+      await _ipAutoSave();
+      say('این بخش تمام شد: $batchFound IP جدید • مجموع: $totalFound');
     }
+
     if (halted()) {
-      say('متوقف شد؛ نتایج این اجرا کامل نیستند.');
+      say('متوقف شد؛ بخش ناتمام دوباره از cursor قبلی اجرا می‌شود.');
       return false;
     }
-    if (newHitRecords.isNotEmpty) {
-      await hitInventory.appendBatch(newHitRecords);
-    }
     await _ipAutoRefreshPage();
-    final completedCursors = _ipAutoPendingCursors;
-    if (completedCursors != null) {
-      ipAutoCursors
-        ..clear()
-        ..addAll(completedCursors);
-      _ipAutoPendingCursors = null;
+    if (!completedAtLeastOneBatch) {
+      say('آدرسی برای اسکن پیدا نشد.');
+      return false;
     }
-    say('تمام شد: $found IP جدید؛ مجموع ذخیره‌شده: $ipAutoHitCount در حالت ${runNationalMode ? 'نت ملی' : 'جهانی'}.');
+    say('پیمایش کامل شد: $totalFound IP جدید؛ مجموع ذخیره‌شده: $ipAutoHitCount در حالت ${runNationalMode ? 'نت ملی' : 'جهانی'}.');
     return true;
   }
 

@@ -2901,6 +2901,22 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertNotIn("nationalMode ? 'nat' : 'glob'", body)
 
 
+    def test_ip_auto_scans_all_resumable_batches_before_completing(self):
+        source = (ROOT / 'lib' / 'ip_auto_scan.dart').read_text(encoding='utf-8')
+        start = source.index('Future<bool> _ipAutoRunOnce(')
+        end = source.index('Future<void> ipAutoSheet(', start)
+        body = source[start:end]
+        loop = body.index('while (!halted())')
+        batch = body.index('final addrs = await _ipAutoNextAddrs(', loop)
+        exhausted = body.index('if (addrs.isEmpty)', batch)
+        cursor_commit = body.index('final completedCursors = _ipAutoPendingCursors;', exhausted)
+        next_iteration = body.index('while (!halted())', loop + 1) if 'while (!halted())' in body[loop + 1:] else -1
+        self.assertLess(loop, batch)
+        self.assertLess(batch, exhausted)
+        self.assertIn('await _ipAutoSave();', body[loop:])
+        self.assertIn('_ipAutoBatch is only a transient-memory slice size', body)
+        self.assertNotIn('return true;', body[batch:exhausted])
+
     def test_ip_auto_address_generation_does_not_apply_stale_mode_cursors(self):
         source = (ROOT / 'lib' / 'ip_auto_scan.dart').read_text(encoding='utf-8')
         start = source.index('Future<List<String>> _ipAutoNextAddrs(')
