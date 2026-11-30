@@ -109,6 +109,27 @@ class NatAddressRangeCursor {
   }
 }
 
+/// Lazy, repeatable traversal of every address represented by the supplied
+/// ranges. Only one small page is materialized at a time; the iterable itself
+/// has no total-address ceiling and can be restarted for independent phases.
+Iterable<String> natIterateAddressRanges(
+  Iterable<String> ranges, {
+  int sliceSize = 256,
+}) sync* {
+  final pageSize = max(1, sliceSize);
+  for (final raw in ranges) {
+    final cursor = NatAddressRangeCursor.parse(raw);
+    if (cursor == null) continue;
+    var offset = 0;
+    while (offset >= 0) {
+      final page = cursor.read(offset, pageSize);
+      if (page.$1.isEmpty) break;
+      yield* page.$1;
+      offset = page.$2;
+    }
+  }
+}
+
 /// Full, resumable range scanner. Address ranges are expanded only into a
 /// bounded in-memory slice; the cursor advances until every address has been
 /// visited or the caller cancels. There is no total-address/result ceiling.
