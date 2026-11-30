@@ -19,9 +19,18 @@ class KingWireGuardProfile {
   static KingWireGuardProfile? parse(String raw, {required bool amnezia}) {
     // Match the protocol normalizer's input ceiling before allocating section maps.
     if (raw.isEmpty || raw.length > 1024 * 1024) return null;
+    final lines = raw.split(RegExp(r'\r?\n'));
+    // Bound parser work independently of byte length: a megabyte of tiny
+    // lines can otherwise allocate a disproportionately large section graph.
+    if (lines.length > 4096 || lines.any((line) => line.length > 16384)) {
+      return null;
+    }
     final sections = <Map<String, Object?>>[];
     Map<String, String>? current;
-    for (final rawLine in raw.split(RegExp(r'\r?\n'))) {
+    for (final rawLine in lines) {
+      if (RegExp(r'[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]').hasMatch(rawLine)) {
+        return null;
+      }
       final line = rawLine.trim();
       if (line.isEmpty || line.startsWith('#') || line.startsWith(';')) continue;
       final section = RegExp(r'^\[(Interface|Peer)\]$', caseSensitive: false).firstMatch(line);
@@ -146,6 +155,7 @@ class KingWireGuardProfile {
       'publickey','presharedkey','endpoint','allowedips','persistentkeepalive',
     };
     final peers = <Map<String, Object?>>[];
+    final seenPublicKeys = <String>{};
     for (final peer in peerSections) {
       if (peer.keys.any((key) => !peerKeys.contains(key))) return null;
       final publicKey = _decodeKey(peer['publickey']);
@@ -154,7 +164,8 @@ class KingWireGuardProfile {
       final allowed = _csv(peer['allowedips']);
       final rawKeepalive = peer['persistentkeepalive'];
       final keepalive = rawKeepalive == null ? null : (rawKeepalive.toLowerCase() == 'off' ? 0 : int.tryParse(rawKeepalive));
-      if (publicKey == null || (peer.containsKey('presharedkey') && psk == null) ||
+      if (publicKey == null || !seenPublicKeys.add(publicKey) ||
+          (peer.containsKey('presharedkey') && psk == null) ||
           endpoint == null || !_validEndpoint(endpoint) || allowed.isEmpty ||
           allowed.any((v) => !_validCidr(v)) ||
           (peer.containsKey('persistentkeepalive') && (keepalive == null || keepalive < 0 || keepalive > 65535))) return null;
@@ -358,7 +369,17 @@ class KingWireGuardProfile {
   }
 
   static bool _validEndpoint(String value) {
-    final match = RegExp(r'^(?:\[([0-9a-fA-F:]+)\]|([^\s:]+)):(\d+)$')
+    final match = RegExp(r'^(?:\[([^\[\]\s]+)\]|([^\s:]+)):(\d+)
+        .firstMatch(value);
+    if (match == null) return false;
+    final host = match.group(1) ?? match.group(2)!;
+    final parsedAddress = InternetAddress.tryParse(host);
+    final validHost = parsedAddress != null || _validHostname(host);
+    final port = int.tryParse(match.group(3)!);
+    return validHost && port != null && port > 0 && port <= 65535;
+  }
+}
+)
         .firstMatch(value);
     if (match == null) return false;
     final host = match.group(1) ?? match.group(2)!;
