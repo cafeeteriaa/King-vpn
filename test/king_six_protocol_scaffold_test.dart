@@ -182,7 +182,7 @@ void main() {
     expect(KingSixProtocolConfigValidator.validate(KingSixProtocol.amneziaWg, awg), isTrue);
   });
   test('protocol normalizer rejects oversized raw input before parsing', () {
-    final oversized = ' ' * (1024 * 1024 + 1);
+    final oversized = List<String>.filled(1024 * 1024 + 1, ' ').join();
     expect(
       KingSixProtocolConfigNormalizer.normalize(
         KingSixProtocol.wireGuard,
