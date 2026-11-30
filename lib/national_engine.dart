@@ -8,6 +8,8 @@ part of 'main.dart';
 /// the raw V2Ray link, UUID, password, server name, or full endpoint string.
 class NationalNetworkIntelligence {
   static const String _prefsKey = 'nnie_profiles_v2'; // Legacy migration source; new writes use the disk snapshot.
+  static const int _maxPersistedEvidenceBytes = 16 * 1024 * 1024;
+  static const int _maxPersistedEvidenceEntries = 50000;
   static Future<void> _saveTail = Future<void>.value();
   static Map<String, NatEndpointMemory> _memory = <String, NatEndpointMemory>{};
   static bool _loaded = false;
@@ -27,37 +29,90 @@ class NationalNetworkIntelligence {
     return File('${directory.path}/king_nat_strategy_evidence_v1.json');
   }
 
+  static bool _restoreMemory(String raw) {
+    final decoded = jsonDecode(raw);
+    if (decoded is! Map) {
+      throw const FormatException('Invalid endpoint evidence map.');
+    }
+    _memory = <String, NatEndpointMemory>{};
+    var sanitized = false;
+    var restored = 0;
+    for (final entry in decoded.entries) {
+      if (restored >= _maxPersistedEvidenceEntries) {
+        sanitized = true;
+        break;
+      }
+      final key = entry.key;
+      if (key is! String || !_isSafeEndpointKey(key)) {
+        // Never keep a raw endpoint, URI, UUID or credential-bearing key.
+        sanitized = true;
+        continue;
+      }
+      try {
+        _memory[key] = NatEndpointMemory.fromJson(entry.value);
+        restored++;
+      } catch (entryError, entryStack) {
+        logError(entryError, entryStack);
+        sanitized = true;
+      }
+    }
+    return sanitized;
+  }
+
   static Future<void> _loadImpl() async {
+    var rewriteSnapshot = false;
     try {
       File? file;
       String? raw;
       try {
         file = await _evidenceFile();
-        if (await file.exists()) raw = await file.readAsString();
+        if (await file.exists()) {
+          final length = await file.length();
+          if (length <= _maxPersistedEvidenceBytes) {
+            raw = await file.readAsString();
+          } else {
+            // An oversized or corrupted snapshot must not consume unbounded
+            // memory; recover from the legacy preferences copy if available.
+            rewriteSnapshot = true;
+          }
+        }
       } catch (e, st) {
-        // Preserve the legacy preferences fallback if path-provider is
-        // temporarily unavailable (e.g. during early Android startup).
+        rewriteSnapshot = true;
         logError(e, st);
       }
-      if (raw == null || raw.isEmpty) {
-        final prefs = await SharedPreferences.getInstance();
-        raw = prefs.getString(_prefsKey);
-      }
+
       if (raw != null && raw.isNotEmpty) {
-        final decoded = jsonDecode(raw);
-        if (decoded is Map) {
-          _memory = <String, NatEndpointMemory>{};
-          for (final e in decoded.entries) {
-            if (e.key is String && _isSafeEndpointKey(e.key as String)) {
-              try {
-                _memory[e.key as String] = NatEndpointMemory.fromJson(e.value);
-              } catch (entryError, entryStack) {
-                logError(entryError, entryStack);
-              }
+        try {
+          rewriteSnapshot = _restoreMemory(raw) || rewriteSnapshot;
+        } catch (e, st) {
+          logError(e, st);
+          raw = null;
+          rewriteSnapshot = true;
+        }
+      }
+
+      if (raw == null || raw.isEmpty) {
+        try {
+          final prefs = await SharedPreferences.getInstance();
+          final legacy = prefs.getString(_prefsKey);
+          if (legacy != null && legacy.isNotEmpty) {
+            try {
+              _restoreMemory(legacy);
+              rewriteSnapshot = true;
+            } catch (e, st) {
+              logError(e, st);
+              _memory = <String, NatEndpointMemory>{};
+              rewriteSnapshot = true;
             }
           }
-          if (file != null && !await file.exists()) await _save();
+        } catch (e, st) {
+          logError(e, st);
         }
+      }
+
+      if (file != null &&
+          (rewriteSnapshot || !await file.exists())) {
+        await _save();
       }
     } catch (e, st) {
       logError(e, st);
