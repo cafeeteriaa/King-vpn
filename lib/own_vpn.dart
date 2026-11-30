@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'errjournal.dart';
 import 'package:flutter/services.dart';
@@ -17,6 +18,27 @@ int _ownAttemptCurrent = 0;
 // Native start/stop requests are dispatched in order. Waiting for CONNECTED is
 // deliberately outside this queue so a later request can supersede it.
 Future<void> _ownVpnDispatchQueue = Future<void>.value();
+
+// Each native server attempt has a 20-second hard startup timeout. A fixed
+// 190-second Dart waiter silently cancelled failover lists longer than about
+// nine entries even though the native worker was still trying them. Derive
+// the caller deadline from the actual backup inventory instead of imposing a
+// hidden server-count ceiling.
+int _ownVpnConnectTimeoutSeconds(String backups) {
+  var backupCount = 0;
+  if (backups.trim().isNotEmpty) {
+    try {
+      final decoded = jsonDecode(backups);
+      if (decoded is List) backupCount = decoded.length;
+    } catch (_) {
+      // The native parser remains the authority for malformed backup payloads.
+      // Keep the conservative legacy timeout when the inventory cannot be read.
+    }
+  }
+
+  final estimatedSeconds = (backupCount + 1) * 25 + 30;
+  return estimatedSeconds < 190 ? 190 : estimatedSeconds;
+}
 
 void _completeWaiter(Completer<String>? waiter, String state) {
   if (waiter != null && !waiter.isCompleted) {
@@ -167,15 +189,23 @@ Future<bool> ownVpnStart({
       return false;
     }
 
+    final connectTimeout = Duration(
+      seconds: _ownVpnConnectTimeoutSeconds(backups),
+    );
     final state = await waiter.future.timeout(
-      const Duration(seconds: 190),
+      connectTimeout,
       onTimeout: () => 'TIMEOUT',
     );
     if (state == 'CONNECTED') return true;
 
     if (state == 'TIMEOUT') {
       errJournalAdd(
-        StateError('king/vpn start timed out waiting for native CONNECTED'),
+        TimeoutException(
+          'king/vpn start timed out waiting for native CONNECTED '
+          'after ${connectTimeout.inSeconds}s '
+          '(${_ownVpnConnectTimeoutSeconds(backups)}s inventory estimate)',
+          connectTimeout,
+        ),
         kind: 'OWNVPN',
       );
       await _stopOwnVpnForAttempt(attemptId);
