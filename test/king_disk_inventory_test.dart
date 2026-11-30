@@ -13,6 +13,8 @@ void main() {
   });
 
   tearDown(() async {
+    await resetGoldInventoryForTesting();
+    SharedPreferences.setMockInitialValues({});
     if (await root.exists()) await root.delete(recursive: true);
   });
 
