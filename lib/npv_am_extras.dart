@@ -2122,7 +2122,11 @@ Future<void> goldShowList(BuildContext context) async {
 Timer? _goldSaveT;
 
 void goldNoteServer(Server srv) {
-  unawaited(goldLoad());
+  unawaited(_goldNoteServerAsync(srv));
+}
+
+Future<void> _goldNoteServerAsync(Server srv) async {
+  await goldLoad();
   final p = srv.ping;
   if (p == null || p <= 0 || srv.personal) return;
   final link = srv.useLink;
