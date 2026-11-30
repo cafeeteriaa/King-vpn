@@ -151,7 +151,7 @@ Future<List<NatIpHit>> natScanAddressRanges(
   bool collectHits = true,
   FutureOr<void> Function(List<NatIpHit> hits)? onHits,
 }) async {
-  if (port < 0 || port > 65535 || timeout <= Duration.zero) {
+  if (port < 1 || port > 65535 || timeout <= Duration.zero) {
     return <NatIpHit>[];
   }
   final cursors = <NatAddressRangeCursor>[];
@@ -272,7 +272,7 @@ Future<List<NatIpHit>> natScanAddressRangesForPorts(
   void Function(int done, int total, int hits)? onProgress,
   bool randomizeWithinSlice = true,
 }) async {
-  final selectedPorts = ports.where((port) => port >= 0 && port <= 65535).toList();
+  final selectedPorts = ports.where((port) => port >= 1 && port <= 65535).toList();
   if (ranges.isEmpty || selectedPorts.isEmpty) return <NatIpHit>[];
   final addressTotal = ranges.fold<int>(0, (sum, range) {
     final cursor = NatAddressRangeCursor.parse(range);
@@ -554,7 +554,7 @@ Future<List<NatIpHit>> natScanIps(
   if (ips.isEmpty || (want != null && want <= 0)) return <NatIpHit>[];
 
   if ((budget != null && budget <= Duration.zero) ||
-      timeout <= Duration.zero || port < 0 || port > 65535) {
+      timeout <= Duration.zero || port < 1 || port > 65535) {
     return <NatIpHit>[];
   }
 
