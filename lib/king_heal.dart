@@ -531,7 +531,7 @@ extension KingHealEngine on _HomePageState {
   /// وضعیت انسانی برای UI
   String kingHealStatusLine() {
     final mem = _healMem.recent.reversed.take(5).join(' ');
-    final st = KingNetworkStateClassifier.classify(PilotNetworkProbe.current);
+    final st = KingNetworkStateClassifier.classify(currentPilotNetworkEvidence());
     return 'فاز: $_healPhase • چرخه: $_healCycle • شبکه: ${KingNetworkStateClassifier.label(st)} • اخیر: $mem';
   }
 }
