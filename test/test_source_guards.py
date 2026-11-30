@@ -3151,6 +3151,12 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertNotIn("await p.setString(", save)
 
 
+    def test_manual_scanner_concurrency_is_device_adaptive_not_fixed(self):
+        extras = (ROOT / 'lib' / 'npv_am_extras.dart').read_text(encoding='utf-8')
+        self.assertIn('int get kNatManualConc => natAdaptiveConcurrency(0);', extras)
+        self.assertNotIn('const int kNatManualConc = 3;', extras)
+        self.assertIn('concurrency: natAdaptiveConcurrency(0)', extras)
+
     def test_national_yield_wait_is_cancellable_for_manual_scans(self):
         extras = (ROOT / 'lib' / 'npv_am_extras.dart').read_text(encoding='utf-8')
         auto = (ROOT / 'lib' / 'auto_scanners.dart').read_text(encoding='utf-8')
