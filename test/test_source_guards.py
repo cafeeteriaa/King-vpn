@@ -172,6 +172,10 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertIn('validationRunToken == KingNetMelliCapabilityRuntime.runToken', validation)
         self.assertIn('final stable = isCurrent() && passed >= 2;', validation)
 
+        ladder_start = main.index('Future<bool> _natLadder(')
+        ladder_end = main.index('Future<bool?> _preSocialCheck(', ladder_start)
+        self.assertIn('viaCore: proxyMode', main[ladder_start:ladder_end])
+
     def test_rewarded_ads_never_cut_an_active_vpn_or_block_default_connect(self):
         main = (ROOT / 'lib' / 'main.dart').read_text(encoding='utf-8')
         self.assertIn('bool requireRewardedAd = false;', main)
