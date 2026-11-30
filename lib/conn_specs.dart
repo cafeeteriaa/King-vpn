@@ -52,6 +52,15 @@ String _decodeComponentSafely(String value) {
   }
 }
 
+String _normalizedUriHost(Uri uri) {
+  final host = uri.host;
+  // Keep IPv6 literals bracket-free for DNS/IP utilities and diagnostics.
+  if (host.length > 2 && host.startsWith('[') && host.endsWith(']')) {
+    return host.substring(1, host.length - 1);
+  }
+  return host;
+}
+
 class ConfigSpec {
   String protocol = '-', host = '-', port = '-', network = '-';
   String security = '-', sni = '-', fingerprint = '-', flow = '-';
@@ -196,7 +205,7 @@ ConfigSpec describeConfig(String link, {String? knownIp}) {
 
       // Uri handles bracketed IPv6 literals; last-colon splitting does not.
       final endpoint = Uri.parse('ss://$authority');
-      c.host = _s(endpoint.host);
+      c.host = _s(_normalizedUriHost(endpoint));
       c.port = endpoint.hasPort ? '${endpoint.port}' : '-';
       return c;
     }
@@ -205,7 +214,7 @@ ConfigSpec describeConfig(String link, {String? knownIp}) {
     if (u == null) return c;
     final qp = u.queryParameters;
     final ui = u.userInfo;
-    c.host = _s(u.host);
+    c.host = _s(_normalizedUriHost(u));
     c.port = u.hasPort ? '${u.port}' : '-';
     c.user = maskSecret(ui.split(':').first);
     c.network = _s(qp['type']);
