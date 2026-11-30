@@ -217,10 +217,30 @@ class KingServerPayloadParser {
     final direct = _parseText(adapterId, text, sourceId);
     if (direct.isNotEmpty) return direct;
     if (!text.contains('://') && !text.startsWith('{') && !text.startsWith('[')) {
+      final compact = text.replaceAll(RegExp(r'\\s+'), '');
       try {
-        final decoded = utf8.decode(base64.decode(base64.normalize(text)));
-        return _parseText(adapterId, decoded, sourceId);
-      } catch (_) {}
+        final bytes = base64.decode(base64.normalize(compact));
+        final decoded = utf8.decode(bytes);
+        if (decoded.length <= 1024 * 1024) {
+          final normalized = decoded.trim()
+              .replaceAll(r'\\n', '\\n')
+              .replaceAll(r'\\r', '\\r');
+          return _parseText(adapterId, normalized, sourceId);
+        }
+      } catch (_) {
+        try {
+          final bytes = base64Url.decode(base64Url.normalize(compact));
+          final decoded = utf8.decode(bytes);
+          if (decoded.length <= 1024 * 1024) {
+            final normalized = decoded.trim()
+                .replaceAll(r'\\n', '\\n')
+                .replaceAll(r'\\r', '\\r');
+            return _parseText(adapterId, normalized, sourceId);
+          }
+        } catch (_) {
+          // Invalid base64/UTF-8 is not a profile and must not escape parsing.
+        }
+      }
     }
     return const [];
   }
