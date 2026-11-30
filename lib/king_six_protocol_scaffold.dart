@@ -471,7 +471,7 @@ class KingSixProtocolConfigValidator {
       case KingSixProtocol.xray:
         return _uri(value, const {'vless', 'vmess', 'trojan', 'ss'}) || _jsonOutbounds(value, requireEndpoint: false);
       case KingSixProtocol.hysteria2:
-        return _uri(value, const {'hy2', 'hysteria2'}, requireUserInfo: false);
+        return _uri(value, const {'hy2', 'hysteria2'});
       case KingSixProtocol.singBox:
         return _jsonOutbounds(value, requireEndpoint: true);
       case KingSixProtocol.shadowsocks:
