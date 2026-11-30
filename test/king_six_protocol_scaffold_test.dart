@@ -625,9 +625,11 @@ Endpoint = vpn.example.org:51820
           expect(arguments['config'], '{"outbounds":[{"protocol":"freedom"}]}');
           expect(arguments['attempt'], 1);
         }
+        if (method == 'stop') active = false;
         return true;
       },
       vpnActive: () async => active,
+      serviceRunning: () async => active,
       trafficProbe: () async {
         probed = true;
         return true;
