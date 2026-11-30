@@ -549,7 +549,7 @@ int natAdaptiveConcurrency(int requested) {
 ///   • No artificial caps on the caller's intent.
 Future<List<NatIpHit>> natScanIps(
   List<String> ips, {
-  required int port,
+  int port = 443,
   int concurrency = 16,
   int? want,
   Duration? budget,
