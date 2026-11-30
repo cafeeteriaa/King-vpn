@@ -230,7 +230,6 @@ Future<List<String>> _ipAutoNextAddrs(Iterable<Server> knownServers, {bool Funct
     if (blockOffset is int && blockOffset >= 0) {
       cursorSnapshot['__block_cursor'] = blockOffset;
     }
-    }
   }
   final args = <String, dynamic>{
     'cfIpsBatch': 0, // exact known endpoints only; no broad public CIDR scan
