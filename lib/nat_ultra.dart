@@ -634,54 +634,129 @@ const Set<String> _natRetiredNames = {
 bool natRetired(int v) =>
     v > 0 && v < _natSpecs.length && _natRetiredNames.contains(_natSpecs[v].name);
 
-// VARCB: circuit breaker برای variantها (فقط نت ملی)
-// هر variant بعد از ۲۰ شکست پشت‌سرهم، یک ساعت غیرفعال می‌شود
+// VARCB: bounded, profile/network-scoped circuit breaker.
+// A strategy cools for one hour after twenty consecutive real-tunnel failures.
 const int _varcbLimit = 20;
+const int _varcbMaxTrackedKeys = 4096;
 const Duration _varcbCooldown = Duration(hours: 1);
-// Circuit-breaker evidence is scoped to the current ISP/network mode AND
-// normalized server profile. A failing profile on one carrier must not disable
-// the same useful strategy for another profile or another network.
-final Map<String, int> _variantFailStreak = {};
-final Map<String, DateTime> _variantCooldown = {};
+const Duration _varcbFailureTtl = Duration(hours: 24);
+const Duration _varcbSweepInterval = Duration(minutes: 5);
+
+class _VariantCircuitState {
+  int failureStreak = 0;
+  DateTime lastSeen;
+  DateTime? cooldownUntil;
+
+  _VariantCircuitState(this.lastSeen);
+}
+
+// Map insertion order is used as an inexpensive LRU queue. Reads that observe
+// a failure move the entry to the tail; active cooldowns are never evicted.
+final Map<String, _VariantCircuitState> _variantCircuitStates = {};
+DateTime _varcbLastSweepAt = DateTime.fromMillisecondsSinceEpoch(0);
 
 String _natVariantCircuitKey(int variant, String? profile) =>
     '$natOpKey|${nationalMode ? 'national' : 'global'}|${profile?.trim() ?? ''}|$variant';
 
+void _natMaintainVariantCircuitCache(DateTime now) {
+  if (now.difference(_varcbLastSweepAt) < _varcbSweepInterval) return;
+  _varcbLastSweepAt = now;
+  _variantCircuitStates.removeWhere((_, state) {
+    final cooldown = state.cooldownUntil;
+    if (cooldown != null) return !now.isBefore(cooldown);
+    return state.failureStreak <= 0 ||
+        now.difference(state.lastSeen) >= _varcbFailureTtl;
+  });
+}
+
+_VariantCircuitState? _natTouchVariantCircuitState(String key, DateTime now) {
+  final state = _variantCircuitStates.remove(key);
+  if (state == null) {
+    if (_variantCircuitStates.length >= _varcbMaxTrackedKeys) {
+      // Preserve every active cooldown. Under extreme profile churn, decline
+      // to cache a new streak rather than evict a live protection window.
+      String? evictKey;
+      for (final entry in _variantCircuitStates.entries) {
+        if (entry.value.cooldownUntil == null) {
+          evictKey = entry.key;
+          break;
+        }
+      }
+      if (evictKey == null) return null;
+      _variantCircuitStates.remove(evictKey);
+    }
+    final created = _VariantCircuitState(now);
+    _variantCircuitStates[key] = created;
+    return created;
+  }
+  state.lastSeen = now;
+  _variantCircuitStates[key] = state;
+  return state;
+}
+
 void natVariantResult(int v, bool ok, {String? profile, int? latencyMs, int? runToken}) {
   if (v < 0) return;
-  // Reject stale asynchronous callbacks before they can mutate either the
-  // durable strategy history or the in-memory profile/network circuit breaker.
+  // Fence delayed callbacks before either strategy history or breaker state changes.
   if (!KingNetMelliCapabilityRuntime._acceptRunToken(runToken)) return;
   // KNS: this hook is called only after the real tunnel data-plane probe.
   KingNationalScannerCapability.recordVariantOutcome(v, ok, profile: profile, latencyMs: latencyMs, runToken: runToken);
   if (v == 0) return;
+
+  final now = DateTime.now();
+  _natMaintainVariantCircuitCache(now);
   final key = _natVariantCircuitKey(v, profile);
-  final cd = _variantCooldown[key];
-  if (cd != null && DateTime.now().isBefore(cd)) return;
-  if (cd != null) _variantCooldown.remove(key);
+  var state = _variantCircuitStates[key];
+  if (state?.cooldownUntil case final until? when now.isBefore(until)) return;
+  if (state?.cooldownUntil != null) {
+    _variantCircuitStates.remove(key);
+    state = null;
+  }
   if (ok) {
-    _variantFailStreak.remove(key);
-    _variantCooldown.remove(key);
+    _variantCircuitStates.remove(key);
     return;
   }
-  final n = (_variantFailStreak[key] ?? 0) + 1;
-  if (n >= _varcbLimit) {
-    _variantFailStreak.remove(key);
-    _variantCooldown[key] = DateTime.now().add(_varcbCooldown);
-    dbg('VARCB: حالت #$v برای پروفایل فعلی پس از $n شکست پیاپی، یک ساعت موقتاً متوقف شد');
-  } else {
-    _variantFailStreak[key] = n;
+
+  state = _natTouchVariantCircuitState(key, now);
+  if (state == null) return;
+  state.failureStreak++;
+  state.lastSeen = now;
+  if (state.failureStreak >= _varcbLimit) {
+    state.failureStreak = 0;
+    state.cooldownUntil = now.add(_varcbCooldown);
+    dbg('VARCB: حالت #$v برای پروفایل فعلی پس از $_varcbLimit شکست پیاپی، یک ساعت موقتاً متوقف شد');
   }
 }
 
 bool natVariantCooling(int v, {String? profile}) {
+  final now = DateTime.now();
+  _natMaintainVariantCircuitCache(now);
   final key = _natVariantCircuitKey(v, profile);
-  final cd = _variantCooldown[key];
-  if (cd == null) return false;
-  if (DateTime.now().isBefore(cd)) return true;
-  _variantCooldown.remove(key);
-  _variantFailStreak.remove(key);
+  final state = _variantCircuitStates[key];
+  final cooldown = state?.cooldownUntil;
+  if (cooldown == null) return false;
+  if (now.isBefore(cooldown)) return true;
+  _variantCircuitStates.remove(key);
   return false;
+}
+
+// Aggregate-only diagnostics: no profile, operator, endpoint, or strategy key
+// is exposed across the runtime boundary.
+Map<String, int> natVariantCircuitCacheDiagnostics() {
+  var cooling = 0;
+  var streaks = 0;
+  for (final state in _variantCircuitStates.values) {
+    if (state.cooldownUntil != null) {
+      cooling++;
+    } else if (state.failureStreak > 0) {
+      streaks++;
+    }
+  }
+  return <String, int>{
+    'entries': _variantCircuitStates.length,
+    'cooling': cooling,
+    'failureStreaks': streaks,
+    'capacity': _varcbMaxTrackedKeys,
+  };
 }
 
 bool _natAppliesF(_NatFacts f, int v) {
