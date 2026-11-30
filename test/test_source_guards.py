@@ -3981,6 +3981,8 @@ class KingVpnManualScannerRegressionTests(unittest.TestCase):
         seed_start = scanner.index('const Set<String> kResearchedIranianSeedAsns')
         seed_end = scanner.index('};', seed_start)
         seed_block = scanner[seed_start:seed_end]
+        seed_values = [line.strip().split("'")[1] for line in seed_block.splitlines() if "'" in line]
+        self.assertEqual(len(seed_values), len(set(seed_values)))
         for asn in (
             '43754', '62229', '48159', '12880', '16322', '44244',
             '58224', '24631', '25184', '31549', '197207', '205585',
@@ -4073,6 +4075,7 @@ class KingVpnManualScannerRegressionTests(unittest.TestCase):
     def test_nat_fragment_and_tls_fingerprint_matrix_has_no_retired_subset_gates(self):
         nat = (ROOT / 'lib' / 'nat_ultra.dart').read_text(encoding='utf-8')
         self.assertNotIn('_natRetiredNames', nat)
+        self.assertIn('bool natRetired(int v) => false;', nat)
         self.assertNotIn('if (natRetired(v)) return false;', nat)
         self.assertIn('for (var i = 0; i < _natFrags.length; i++) i', nat)
         self.assertNotIn('if (x.mux) return false;', nat)
