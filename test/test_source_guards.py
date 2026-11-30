@@ -3726,5 +3726,26 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertNotIn('\n,\n    caseSensitive: false', source)
 
 
+
+    def test_own_vpn_stop_calls_share_the_serialized_dispatch_queue(self):
+        source = (ROOT / 'lib' / 'own_vpn.dart').read_text(encoding='utf-8')
+        helper_start = source.index('Future<void> _dispatchOwnVpnStop()')
+        helper_end = source.index('Future<void> _stopOwnVpnForAttempt(', helper_start)
+        helper = source[helper_start:helper_end]
+        self.assertIn('_ownVpnDispatchQueue.then((_) async {', helper)
+        self.assertIn('_ownVpnDispatchQueue = queued;', helper)
+        self.assertIn(".invokeMethod<bool>('stop')", helper)
+
+        attempt_start = helper_end
+        attempt_end = source.index('/// Returns true only after', attempt_start)
+        attempt_stop = source[attempt_start:attempt_end]
+        self.assertIn('await _dispatchOwnVpnStop();', attempt_stop)
+        self.assertNotIn("_kingVpnChannel.invokeMethod<bool>('stop')", attempt_stop)
+
+        explicit_start = source.index('Future<void> ownVpnStop()')
+        explicit_stop = source[explicit_start:]
+        self.assertIn('await _dispatchOwnVpnStop();', explicit_stop)
+        self.assertNotIn("_kingVpnChannel.invokeMethod<bool>('stop')", explicit_stop)
+
 if __name__ == '__main__':
     unittest.main()
