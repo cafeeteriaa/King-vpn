@@ -98,6 +98,7 @@ class KingCapabilityRegistry {
     KingCapabilitySpec(id:'secure_dns_control',family:'dns',readiness:'foundation',description:'Applies the selected resolver policy without silent public-DNS fallback.'),
     KingCapabilitySpec(id:'zero_leak_security',family:'security',readiness:'foundation',description:'Fail-closed dual-stack routing.'),
     KingCapabilitySpec(id:'network_transport_abstraction',family:'transport',readiness:'foundation',description:'Unified transport contract.'),
+    KingCapabilitySpec(id:'runtime_capability_negotiation',family:'protocol',readiness:'foundation',description:'Queries live native adapter capabilities and blocks unsupported required settings.'),
     KingCapabilitySpec(id:'protocol_adapter_registry',family:'protocol',readiness:'foundation',description:'Negotiated protocol-core adapters.'),
     KingCapabilitySpec(id:'xray_core_adapter',family:'protocol',readiness:'foundation',description:'Xray adapter under universal lifecycle.'),
     KingCapabilitySpec(id:'sing_box_core_adapter',family:'protocol',readiness:'adapter_required',description:'sing-box runtime adapter.'),
