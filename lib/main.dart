@@ -14091,8 +14091,8 @@ ListTile( // KINGEXTRAS row
     } catch (_swE) { _swl('_diagnosePersonal#1', _swE);}
     ip ??= await dohResolve(s.host);
     if (ip == null) {
-      return '🗑 خراب شده: آدرس ${s.host} پیدا نشد. ورکر حذف شده، '
-          'اسمش عوض شده یا آدرس اشتباه است. ورکر جدید بساز.';
+      return '🌐 پاسخ DNS برای ${s.host} دریافت نشد؛ ممکن است شبکه یا DNS محدود باشد. '
+          'برای جلوگیری از ساخت Worker تکراری، مقصد را حذف‌شده فرض نمی‌کنم.';
     }
     final c = HttpClient()
       ..findProxy = ((_) => 'DIRECT')
@@ -14156,7 +14156,7 @@ ListTile( // KINGEXTRAS row
 
   /// Validates the actual VLESS/WebSocket route from the saved URI. A generic
   /// HTTP 200 on the Worker root does not prove that the configured WS path works.
-  Future<bool> _probePersonalWebSocket(Server server) async {
+  Future<bool?> _probePersonalWebSocket(Server server) async {
     final linkUri = Uri.tryParse(server.link);
     if (linkUri == null) return false;
     final query = linkUri.queryParameters;
@@ -14175,6 +14175,7 @@ ListTile( // KINGEXTRAS row
       query: pathUri.hasQuery ? pathUri.query : null,
     );
 
+    var receivedHttpResponse = false;
     for (var attempt = 0; attempt < 3; attempt++) {
       final client = HttpClient()
         ..connectionTimeout = const Duration(seconds: 6);
@@ -14182,6 +14183,7 @@ ListTile( // KINGEXTRAS row
         final request = await client.openUrl('GET', target)
             .timeout(const Duration(seconds: 8));
         request.followRedirects = false;
+        final secureRandom = Random.secure();
         request.headers
           ..set(HttpHeaders.connectionHeader, 'Upgrade')
           ..set(HttpHeaders.upgradeHeader, 'websocket')
@@ -14190,13 +14192,14 @@ ListTile( // KINGEXTRAS row
             'Sec-WebSocket-Key',
             base64.encode(List<int>.generate(
               16,
-              (_) => Random.secure().nextInt(256),
+              (_) => secureRandom.nextInt(256),
               growable: false,
             )),
           )
           ..set(HttpHeaders.hostHeader, hostHeader);
         final response = await request.close()
             .timeout(const Duration(seconds: 8));
+        receivedHttpResponse = true;
         if (response.statusCode == HttpStatus.switchingProtocols) {
           final upgraded = await response.detachSocket()
               .timeout(const Duration(seconds: 3));
@@ -14213,7 +14216,7 @@ ListTile( // KINGEXTRAS row
         await Future<void>.delayed(const Duration(seconds: 2));
       }
     }
-    return false;
+    return receivedHttpResponse ? false : null;
   }
 
   /// Deploys a Worker with the user's encrypted Cloudflare token when needed,
@@ -14276,8 +14279,9 @@ ListTile( // KINGEXTRAS row
       var serverUri = Uri.tryParse(server.link);
       var requiresWebSocket = (serverUri?.queryParameters['type'] ?? '')
           .toLowerCase() == 'ws';
-      var webSocketOk = !requiresWebSocket ||
-          await _probePersonalWebSocket(server);
+      bool? webSocketOk = !requiresWebSocket
+          ? true
+          : await _probePersonalWebSocket(server);
 
       // Replace a demonstrably broken Cloudflare Worker once. A transient
       // DNS/network failure is not treated as proof that the Worker is dead.
@@ -14288,7 +14292,7 @@ ListTile( // KINGEXTRAS row
           (diagnosis.startsWith('🚫') && isWorkersDev);
       if (isWorkersDev &&
           ((!diagnosis.startsWith('✅') && replaceableFailure) ||
-              (diagnosis.startsWith('✅') && requiresWebSocket && !webSocketOk))) {
+              (diagnosis.startsWith('✅') && requiresWebSocket && webSocketOk == false))) {
         final replacement = await cloudflareAutoDeployFromSavedToken();
         if (replacement != null) {
           final created = Server.parse(replacement.link);
@@ -14306,12 +14310,13 @@ ListTile( // KINGEXTRAS row
           serverUri = Uri.tryParse(server.link);
           requiresWebSocket = (serverUri?.queryParameters['type'] ?? '')
               .toLowerCase() == 'ws';
-          webSocketOk = !requiresWebSocket ||
-              await _probePersonalWebSocket(server);
+          webSocketOk = !requiresWebSocket
+              ? true
+              : await _probePersonalWebSocket(server);
         }
       }
       if (!diagnosis.startsWith('✅')) throw StateError(diagnosis);
-      if (requiresWebSocket && !webSocketOk) {
+      if (requiresWebSocket && webSocketOk != true) {
         throw StateError('Worker پاسخ HTTPS می‌دهد اما مسیر WebSocket کانفیگ را Upgrade نمی‌کند');
       }
 
