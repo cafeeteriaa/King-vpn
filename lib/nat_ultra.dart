@@ -664,13 +664,10 @@ class _NatFacts {
         port = s.port;
 }
 
-const Set<String> _natRetiredNames = {
-  'Fragment ریز و کند',
-  'fp=android',
-};
-
-bool natRetired(int v) =>
-    v > 0 && v < _natSpecs.length && _natRetiredNames.contains(_natSpecs[v].name);
+// Variants are not permanently retired by name. Repeated failures are
+// handled by the bounded per-variant circuit breaker below, so previously
+// unavailable strategies remain eligible for later network conditions.
+bool natRetired(int v) => false;
 
 // VARCB: circuit breaker برای variantها (فقط نت ملی)
 // هر variant بعد از ۲۰ شکست پشت‌سرهم، یک ساعت غیرفعال می‌شود
@@ -725,8 +722,7 @@ bool _natAppliesF(_NatFacts f, int v) {
   if (x.clean && !(f.sec && !f.reality && f.hasClean && f.cdnLike)) {
     return false;
   }
-  if (x.mux) return false;
-  if (x.noise) return false;
+  // Mux and Noise have concrete config writers below; do not blanket-disable them.
   if (x.mode != null && (!x.mode!.startsWith('kcp:') || f.reality)) return false;
   if (x.doh != null && f.isIp) return false;
   // V13: SNI swap only makes sense for CDN configs with TLS (not reality).
