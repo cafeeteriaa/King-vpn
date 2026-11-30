@@ -3826,5 +3826,15 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertIn('IPv4 ? 32 : 128', body)
 
 
+
+    def test_auto_dns_fallback_is_mode_specific_and_cloudflare_optional(self):
+        source = (ROOT / 'lib' / 'npv_am_extras.dart').read_text(encoding='utf-8')
+        self.assertIn("String dnsProvActive = 'google';", source)
+        self.assertIn("String _dnsFallbackProvider() => nationalMode ? 'shecan' : 'google';", source)
+        self.assertIn('String best = _dnsFallbackProvider();', source)
+        self.assertNotIn("'cloudflare': 'https://1.1.1.1/dns-query?name=google.com&type=A'", source)
+        self.assertIn('dnsProvActive = best;', source)
+        self.assertIn("_dnsUrls[_dnsFallbackProvider()]!", source)
+
 if __name__ == '__main__':
     unittest.main()
