@@ -3179,7 +3179,7 @@ class KingVpnSourceGuardTests(unittest.TestCase):
     def test_gold_merge_ips_checks_abort_after_preferences_before_cache_mutation(self):
         source = (ROOT / 'lib' / 'npv_am_extras.dart').read_text(encoding='utf-8')
         start = source.index('Future<void> goldMergeIps(')
-        end = source.index('\nFuture<Map<String, int?>> _goldProbe', start)
+        end = source.index('\nFuture<void> _goldIpStep()', start)
         body = source[start:end]
         load = body.index('await goldLoad();')
         prefs = body.index('await SharedPreferences.getInstance();')
