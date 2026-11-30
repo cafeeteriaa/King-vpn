@@ -15,11 +15,6 @@ const String _ipAutoPosKey = 'ipauto_pos_v1'; // جای فعلی در فهرست
 const int _ipAutoBatch = 6000; // آدرس در هر اجرا
 const String _ipAutoAtKey = 'ipauto_at_v1'; // زمان آخرین اسکن خودکار نت ملی
 const int _ipAutoConc = 48; // اتصال TCP همزمان
-const int _ipAutoMaxStoredHits = 0x7fffffffffffffff; // No fixed result-count ceiling.
-const int _ipAutoMaxStoredTextLength = 0x7fffffffffffffff; // No fixed result-text ceiling.
-const int _ipAutoMaxCursorTextLength = 0x7fffffffffffffff; // No fixed cursor-state size ceiling.
-const int _ipAutoMaxCursorEntries = 0x7fffffffffffffff; // No fixed cursor-count ceiling.
-const int _ipAutoMaxInspectedHitLines = 0x7fffffffffffffff; // Restore every persisted result line.
 
 bool ipAutoBusy = false;
 bool ipAutoStopFlag = false;
@@ -83,24 +78,17 @@ Future<bool> _ipAutoLoadInternal(bool loadNationalMode) async {
     final p = await SharedPreferences.getInstance();
     if (nationalMode != loadNationalMode) return false;
     final savedHits = p.getString(hitsKey) ?? '';
-    final boundedHits = savedHits.length > _ipAutoMaxStoredTextLength
-        ? savedHits.substring(0, _ipAutoMaxStoredTextLength)
-        : savedHits;
     final restoredHits = <String>{};
     var hitLineStart = 0;
-    var inspectedHitLines = 0;
-    while (hitLineStart < boundedHits.length &&
-        inspectedHitLines < _ipAutoMaxInspectedHitLines &&
-        restoredHits.length < _ipAutoMaxStoredHits) {
-      final newline = boundedHits.indexOf('\n', hitLineStart);
-      final hitLineEnd = newline < 0 ? boundedHits.length : newline;
+    while (hitLineStart < savedHits.length) {
+      final newline = savedHits.indexOf('\n', hitLineStart);
+      final hitLineEnd = newline < 0 ? savedHits.length : newline;
       if (hitLineEnd - hitLineStart <= 128) {
         final hit = _ipAutoNormalizeHit(
-          boundedHits.substring(hitLineStart, hitLineEnd),
+          savedHits.substring(hitLineStart, hitLineEnd),
         );
         if (hit != null) restoredHits.add(hit);
       }
-      inspectedHitLines++;
       if (newline < 0) break;
       hitLineStart = newline + 1;
     }
@@ -109,23 +97,18 @@ Future<bool> _ipAutoLoadInternal(bool loadNationalMode) async {
         .toInt();
     final loadedCursors = <String, int>{};
     final rawCursors = p.getString(cursorKey);
-    if (rawCursors != null &&
-        rawCursors.isNotEmpty &&
-        rawCursors.length <= _ipAutoMaxCursorTextLength) {
+    if (rawCursors != null && rawCursors.isNotEmpty) {
       try {
         final decoded = jsonDecode(rawCursors);
         if (decoded is Map) {
-          var inspectedCursorEntries = 0;
           for (final entry in decoded.entries) {
-            if (inspectedCursorEntries++ >= _ipAutoMaxCursorEntries) break;
             final key = entry.key;
             final value = entry.value;
             if (key is! String ||
                 key.trim().isEmpty ||
                 key.length > 128 ||
                 value is! int ||
-                value < -1 ||
-                value > 0x100000000) {
+                value < -1) {
               continue;
             }
             loadedCursors[key] = value;
@@ -152,22 +135,20 @@ Future<bool> _ipAutoLoadInternal(bool loadNationalMode) async {
 }
 
 Future<void> _ipAutoSave() async {
-  // Persist a bounded, validated immutable snapshot under its captured mode.
+  // Persist the complete validated result and cursor snapshot for this mode.
   final saveNationalMode = nationalMode;
   if (_ipAutoLoadedNat != saveNationalMode) return;
   final hits = ipAutoHits
       .map(_ipAutoNormalizeHit)
       .whereType<String>()
       .toSet()
-      .take(_ipAutoMaxStoredHits)
       .toList(growable: false);
   final cursors = Map<String, int>.fromEntries(
     ipAutoCursors.entries.where((entry) =>
       entry.key.trim().isNotEmpty &&
       entry.key.length <= 128 &&
-      entry.value >= -1 &&
-      entry.value <= 0x100000000,
-    ).take(_ipAutoMaxCursorEntries),
+      entry.value >= -1,
+    ),
   );
   final position = ipAutoPos.clamp(0, _ipAutoBatch).toInt();
   final hitsKey = saveNationalMode ? _ipAutoKeyNat : _ipAutoKeyGlob;
