@@ -246,9 +246,28 @@ class KingSixProtocolConfigNormalizer {
   KingSixProtocolConfigNormalizer._();
 
   static KingNormalizedProtocolConfig? normalize(KingSixProtocol protocol, String raw) {
+    // Enforce the raw-input ceiling before trimming or invoking URI/JSON
+    // decoders. WireGuard profiles are parsed exactly once so validation and
+    // native serialization cannot diverge or double the parser's allocation.
+    if (raw.isEmpty || raw.length > 1024 * 1024) return null;
     final value = raw.trim();
-    if (!KingSixProtocolConfigValidator.validate(protocol, value)) return null;
+    if (value.isEmpty || value.length > 1024 * 1024) return null;
     final spec = KingSixProtocolCatalog.all.singleWhere((item) => item.protocol == protocol);
+    if (protocol == KingSixProtocol.wireGuard ||
+        protocol == KingSixProtocol.amneziaWg) {
+      final profile = KingWireGuardProfile.parse(
+        value,
+        amnezia: protocol == KingSixProtocol.amneziaWg,
+      );
+      if (profile == null) return null;
+      return KingNormalizedProtocolConfig(
+        protocol: protocol,
+        runtimeFamily: spec.runtimeFamily,
+        kind: 'amneziawg_go_profile_bundle',
+        payload: jsonEncode(profile.toNativeBundle()),
+      );
+    }
+    if (!KingSixProtocolConfigValidator.validate(protocol, value)) return null;
     switch (protocol) {
       case KingSixProtocol.xray:
         return KingNormalizedProtocolConfig(protocol: protocol,
@@ -258,12 +277,8 @@ class KingSixProtocolConfigNormalizer {
           runtimeFamily: spec.runtimeFamily, kind: 'singbox_full_config', payload: value);
       case KingSixProtocol.wireGuard:
       case KingSixProtocol.amneziaWg:
-        final profile = KingWireGuardProfile.parse(
-          value, amnezia: protocol == KingSixProtocol.amneziaWg);
-        if (profile == null) return null;
-        return KingNormalizedProtocolConfig(protocol: protocol,
-          runtimeFamily: spec.runtimeFamily, kind: 'amneziawg_go_profile_bundle',
-          payload: jsonEncode(profile.toNativeBundle()));
+        // Handled above through the single strict parse-and-serialize path.
+        return null;
       case KingSixProtocol.hysteria2:
         final uri = Uri.parse(value);
         final query = uri.queryParameters;
@@ -484,6 +499,7 @@ class KingSixProtocolConfigValidator {
   KingSixProtocolConfigValidator._();
 
   static bool validate(KingSixProtocol protocol, String raw) {
+    if (raw.isEmpty || raw.length > 1024 * 1024) return false;
     final value = raw.trim();
     if (value.isEmpty || value.length > 1024 * 1024) return false;
     switch (protocol) {
