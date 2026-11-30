@@ -58,6 +58,35 @@ void main() {
     });
   });
   group('Sensitive diagnostic redaction', () {
+    test('redacts additional VPN protocol URIs, WireGuard keys and compact JWTs', () {
+      final result = redactSensitiveDiagnostic(
+        'shadowsocks://secret@node.example:443 '
+        'hy2://password@node.example:443 '
+        'awg://private-material '
+        'openvpn://credential '
+        'anytls://credential '
+        'PrivateKey=wireguard-private-value '
+        'PresharedKey=wireguard-shared-value '
+        'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.signature12345678',
+      );
+      expect(result, isNot(contains('shadowsocks://')));
+      expect(result, isNot(contains('hy2://')));
+      expect(result, isNot(contains('awg://')));
+      expect(result, isNot(contains('openvpn://')));
+      expect(result, isNot(contains('anytls://')));
+      expect(result, isNot(contains('wireguard-private-value')));
+      expect(result, isNot(contains('wireguard-shared-value')));
+      expect(result, isNot(contains('eyJhbGciOiJIUzI1NiJ9')));
+      expect(result, contains('[CONFIG_REDACTED]'));
+      expect(result, contains('[JWT_REDACTED]'));
+    });
+
+    test('rejects empty source patches even when every other gate passes', () {
+      final result = validateSourcePatch(safeInput(const <String>[]));
+      expect(result.status, PatchGateStatus.rejected);
+      expect(result.reasons, isNotEmpty);
+    });
+
     test('redacts private key blocks and credentials in arbitrary URI schemes', () {
       final result = redactSensitiveDiagnostic(
         '''https://alice:secret@example.net/api
