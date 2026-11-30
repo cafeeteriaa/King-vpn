@@ -156,7 +156,7 @@ class KingVpnSourceGuardTests(unittest.TestCase):
 
     def test_real_vpn_traffic_evidence_uses_android_tun_not_only_core_proxy(self):
         main = (ROOT / 'lib' / 'main.dart').read_text(encoding='utf-8')
-        tun_start = main.index('Future<bool?> tunUp() async {')
+        tun_start = main.index('Future<bool?> tunUp({int attempts = 5}) async {')
         tun_end = main.index('// real ping:', tun_start)
         tun = main[tun_start:tun_end]
         self.assertNotIn("kVpnLastStateTop == 'CONNECTED' ? true", tun)
