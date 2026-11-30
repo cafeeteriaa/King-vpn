@@ -1994,7 +1994,11 @@ Future<void> manualRangeScan(
       .where((range) => range.isNotEmpty &&
           NatAddressRangeCursor.parse(range) != null)
       .toList(growable: false);
-  final selectedPorts = ports.where((port) => port >= 1 && port <= 65535).toList();
+  final selectedPorts = ports
+      .where((port) => port >= 1 && port <= 65535)
+      .toSet()
+      .toList()
+    ..sort();
   final addressesPerPort = validRanges.fold<int>(
     0,
     (sum, range) => sum + NatAddressRangeCursor.parse(range)!.addressCount,
