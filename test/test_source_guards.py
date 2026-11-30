@@ -142,7 +142,7 @@ class KingVpnSourceGuardTests(unittest.TestCase):
     def test_nnie_probes_share_bounded_scheduler_and_reject_mixed_network_snapshots(self):
         source = (ROOT / 'lib' / 'national_engine.dart').read_text(encoding='utf-8')
         self.assertIn('class NatProbeScheduler', source)
-        self.assertIn('static int get maxConcurrent => max(1, natAdaptiveWorkers());', source)
+        self.assertIn('static int get maxConcurrent => max(1, natAdaptiveWorkers()).toInt();', source)
         self.assertIn('static Future<T> run<T>(Future<T> Function() operation)', source)
         self.assertIn('finally {\n      _release();', source)
         self.assertIn('NatProbeScheduler.run(() async {', source)
@@ -1933,7 +1933,7 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         body = nat[start:end]
         self.assertIn('final modeSnapshot = nationalMode;', body)
         self.assertIn('bool shouldAbort() =>', body)
-        hot = body.index('await natHotNext(min(hotCount, 4096), fetch: false)')
+        hot = body.index('await natHotNext(min(hotCount, 4096).toInt(), fetch: false)')
         hot_guard = body.index('if (shouldAbort()) return const <String>[];', hot)
         compute = body.index('await compute(_genAddrsIso, args)')
         compute_guard = body.index('if (shouldAbort()) return const <String>[];', compute)
@@ -3745,11 +3745,11 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         engine = (ROOT / 'lib' / 'national_engine.dart').read_text(encoding='utf-8')
         self.assertIn("nat_hot_cursor_v1", nat)
         self.assertIn("nat_hot_cursor_file_length_v1", nat)
-        self.assertIn("natHotNext(min(hotCount, 4096), fetch: false)", nat)
-        self.assertIn("natHotNext(min(hotCount, 4096), fetch: false)", national)
+        self.assertIn("natHotNext(min(hotCount, 4096).toInt(), fetch: false)", nat)
+        self.assertIn("natHotNext(min(hotCount, 4096).toInt(), fetch: false)", national)
         self.assertNotIn("seeds.length < 50", nat)
         self.assertNotIn("seeds.length < 8", national)
-        self.assertIn("static int get maxConcurrent => max(1, natAdaptiveWorkers());", engine)
+        self.assertIn("static int get maxConcurrent => max(1, natAdaptiveWorkers()).toInt();", engine)
 
     def test_clean_ip_scanner_traverses_full_ranges_with_durable_cursor(self):
         extras = (ROOT / 'lib' / 'npv_am_extras.dart').read_text(encoding='utf-8')
