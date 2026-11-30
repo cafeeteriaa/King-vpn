@@ -1933,7 +1933,7 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         body = nat[start:end]
         self.assertIn('final modeSnapshot = nationalMode;', body)
         self.assertIn('bool shouldAbort() =>', body)
-        hot = body.index('await natHotNext(800, fetch: false)')
+        hot = body.index('await natHotNext(hotCount, fetch: false)')
         hot_guard = body.index('if (shouldAbort()) return const <String>[];', hot)
         compute = body.index('await compute(_genAddrsIso, args)')
         compute_guard = body.index('if (shouldAbort()) return const <String>[];', compute)
@@ -2624,14 +2624,14 @@ class KingVpnSourceGuardTests(unittest.TestCase):
                         load.index('await SharedPreferences.getInstance();'))
         self.assertIn('if (nationalMode != loadNationalMode) return false;', load)
         self.assertIn('_ipAutoNormalizeHit(', load)
-        self.assertIn('boundedHits.substring(hitLineStart, hitLineEnd)', load)
+        self.assertIn('savedHits.substring(hitLineStart, hitLineEnd)', load)
         self.assertIn('value is! int', load)
         self.assertIn('ipAutoCursors' + chr(10) + '      ..clear()' + chr(10) + '      ..addAll(loadedCursors);', load)
         self.assertLess(save.index('final saveNationalMode = nationalMode;'),
                         save.index('await SharedPreferences.getInstance();'))
         self.assertIn('final hitsKey = saveNationalMode ? _ipAutoKeyNat : _ipAutoKeyGlob;', save)
         self.assertIn('if (nationalMode != saveNationalMode || _ipAutoLoadedNat != saveNationalMode)', save)
-        self.assertIn('_ipAutoMaxStoredHits', save)
+        self.assertNotIn('_ipAutoMaxStoredHits', save)
 
     def test_ip_auto_background_acquires_shared_locks_before_async_work(self):
         source = (ROOT / 'lib' / 'ip_auto_scan.dart').read_text(encoding='utf-8')
