@@ -4100,5 +4100,14 @@ class KingVpnManualScannerRegressionTests(unittest.TestCase):
         self.assertIn('for (final profile in _natFrags) profile[0]', ui)
         self.assertIn('for (final profile in _natFrags) profile[1]', ui)
 
+    def test_national_scanners_do_not_truncate_saved_hot_inventory_at_4096(self):
+        nat = (ROOT / 'lib' / 'nat_ultra.dart').read_text(encoding='utf-8')
+        scanner = (ROOT / 'lib' / 'king_national_scanner.dart').read_text(encoding='utf-8')
+        self.assertIn('natHotNext(hotCount, fetch: false)', nat)
+        self.assertIn('natHotNext(hotCount, fetch: false)', scanner)
+        self.assertNotIn('min(hotCount, 4096)', nat)
+        self.assertNotIn('min(hotCount, 4096)', scanner)
+
+
 if __name__ == '__main__':
     unittest.main()
