@@ -151,6 +151,41 @@ void main() {
     expect(KingSixProtocolConfigNormalizer.normalize(KingSixProtocol.hysteria2,
       '${prefix}hop_interval=fast'), isNull);
   });
+  test('Hysteria2 rejects malformed SNI and empty ALPN list members', () {
+    expect(
+      KingSixProtocolConfigNormalizer.normalize(
+        KingSixProtocol.hysteria2,
+        'hy2://token@example.org:443?sni=bad..example',
+      ),
+      isNull,
+    );
+    expect(
+      KingSixProtocolConfigNormalizer.normalize(
+        KingSixProtocol.hysteria2,
+        'hy2://token@example.org:443?alpn=h3,,h2',
+      ),
+      isNull,
+    );
+    expect(
+      KingSixProtocolConfigNormalizer.normalize(
+        KingSixProtocol.hysteria2,
+        'hy2://token@example.org:443?sni=edge.example.org&alpn=h3,h2',
+      ),
+      isNotNull,
+    );
+  });
+
+  test('Shadowsocks rejects duplicate query keys', () {
+    final credentials = base64Encode(utf8.encode('aes-256-gcm:secret'));
+    expect(
+      KingSixProtocolConfigNormalizer.normalize(
+        KingSixProtocol.shadowsocks,
+        'ss://$credentials@example.org:8388?uot=1&uot=0',
+      ),
+      isNull,
+    );
+  });
+
   test('duplicate Hysteria2 query keys are rejected instead of silently overwritten', () {
     expect(KingSixProtocolConfigNormalizer.normalize(KingSixProtocol.hysteria2,
       'hy2://token@example.org:443?sni=one.example&sni=two.example'), isNull);
