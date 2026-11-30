@@ -51,19 +51,32 @@ const List<String> kDnsxNationalProbeDomains = <String>[
 List<String> dnsxAutoDomains() =>
     nationalMode ? kDnsxNationalProbeDomains : const ['google.com'];
 
-/// تبدیل فهرست‌های پروژه (مثل `domain:divar.ir`) به نام میزبان ساده
-List<String> _dnsxHostsFrom(Iterable<String> src) {
-  final out = <String>[];
-  final okChars = RegExp(r'^[a-z0-9.-]+$');
-  for (var s in src) {
-    s = s.trim().toLowerCase();
-    if (s.startsWith('domain:')) s = s.substring(7);
-    if (s.startsWith('full:')) s = s.substring(5);
-    // فقط نام دامنه‌ی واقعی؛ TLD تنها (مثل ir) و قانون‌های geoip و کلمه‌ی کلیدی کنار گذاشته می‌شوند
-    if (!s.contains('.') || !okChars.hasMatch(s)) continue;
-    out.add(s);
+String? _dnsxNormalizeHost(String value) {
+  final host = value.trim().toLowerCase().replaceAll(RegExp(r'\.$'), '');
+  if (host.isEmpty || host.length > 253) return null;
+  final labels = host.split('.');
+  if (labels.length < 2) return null;
+  final labelPattern = RegExp(r'^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$');
+  var wireLength = 1;
+  for (final label in labels) {
+    if (!labelPattern.hasMatch(label)) return null;
+    wireLength += label.length + 1;
+    if (wireLength > 255) return null;
   }
-  return out;
+  return host;
+}
+
+/// تبدیل فهرست‌های پروژه به نام میزبان ساده؛ نام‌های تکراری و malformed رد می‌شوند.
+List<String> _dnsxHostsFrom(Iterable<String> src) {
+  final out = <String>{};
+  for (var value in src) {
+    var host = value.trim().toLowerCase();
+    if (host.startsWith('domain:')) host = host.substring(7);
+    if (host.startsWith('full:')) host = host.substring(5);
+    final normalized = _dnsxNormalizeHost(host);
+    if (normalized != null) out.add(normalized);
+  }
+  return out.toList(growable: false);
 }
 
 /// سایت‌های خارجی پرکاربرد برای سنجیدن اینکه DNS بین‌المللی را درست جواب می‌دهد یا نه
@@ -226,7 +239,14 @@ Future<DnsxHit?> dnsxProbe(String server,
     Duration timeout = const Duration(seconds: 3),
     Duration gap = Duration.zero,
     bool Function()? stop}) async {
-  final list = domains ?? dnsxAutoDomains();
+  // Normalize and deduplicate before counting votes. Repeated or malformed
+  // names must not inflate a resolver's success ratio or trigger bad wire queries.
+  final uniqueDomains = <String>{};
+  for (final rawDomain in domains ?? dnsxAutoDomains()) {
+    final normalized = _dnsxNormalizeHost(rawDomain);
+    if (normalized != null) uniqueDomains.add(normalized);
+  }
+  final list = uniqueDomains.toList(growable: false);
   final times = <int>[];
   var tested = 0;
   var domainHits = 0;
@@ -530,7 +550,7 @@ extension DnsxExt on _HomePageState {
                     controller: extraC,
                     maxLines: 2,
                     decoration: const InputDecoration(
-                        labelText: 'DNS دلخواه (IPv4، با فاصله یا کاما)',
+                        labelText: 'DNS دلخواه (IPv4 و IPv6، با فاصله یا کاما)',
                         border: OutlineInputBorder()),
                   ),
                   const SizedBox(height: 8),
