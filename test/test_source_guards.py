@@ -3487,7 +3487,7 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertIn('final quorum = (samples.length ~/ 2) + 1;', national)
         self.assertIn('(successfulSamples / attemptedSamples)', health)
         self.assertIn('evidence.domesticSamples >= 3', health)
-        self.assertIn('evidence.globalSamples >= 2', health)
+        self.assertIn('evidence.globalSamples >= 3', health)
         self.assertIn('routeClassificationVerified: networkEvidence.classificationVerified', scanner)
         self.assertIn('complete: routeClassificationVerified,', scanner)
         self.assertIn('bool get classificationVerified', health)
