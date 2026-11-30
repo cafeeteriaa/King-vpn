@@ -684,6 +684,30 @@ void main() {
       expect(snapshot.metered, isTrue);
     });
 
+    test('fractional resource telemetry is rejected instead of truncated', () {
+      expect(
+        KingDeviceResourceSnapshot.tryParse(<String, dynamic>{
+          'memoryClassMb': 512.5,
+        }),
+        isNull,
+      );
+
+      final snapshot = KingDeviceResourceSnapshot.tryParse(<String, dynamic>{
+        'memoryClassMb': 512,
+        'availableMemoryMb': 900.5,
+        'heapHeadroomMb': 300.5,
+        'batteryPercent': 87.5,
+        'thermalRestricted': false,
+        'metered': false,
+      });
+      expect(snapshot, isNotNull);
+      expect(snapshot!.availableMemoryMb, 0);
+      expect(snapshot.heapHeadroomMb, 1);
+      expect(snapshot.batteryPercent, 0);
+      expect(snapshot.thermalRestricted, isTrue);
+      expect(snapshot.metered, isTrue);
+    });
+
     test('scanner worker fan-out stays within the shared safe budget', () {
       expect(natAdaptiveWorkers(), inInclusiveRange(1, 3));
     });
