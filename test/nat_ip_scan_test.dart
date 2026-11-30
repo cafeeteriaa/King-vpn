@@ -27,8 +27,8 @@ void main() {
     });
 
     test('NAT scan rejects invalid budgets, timeouts, and ports without probing', () async {
-      expect(await natScanIps(['127.0.0.1'], budget: Duration.zero), isEmpty);
-      expect(await natScanIps(['127.0.0.1'], timeout: Duration.zero), isEmpty);
+      expect(await natScanIps(['127.0.0.1'], port: 1, budget: Duration.zero), isEmpty);
+      expect(await natScanIps(['127.0.0.1'], port: 1, timeout: Duration.zero), isEmpty);
       expect(await natScanIps(['127.0.0.1'], port: 0), isEmpty);
       expect(await natScanIps(['127.0.0.1'], port: 65536), isEmpty);
     });
@@ -70,6 +70,7 @@ void main() {
     test('cancelled NAT scan exits without opening sockets', () async {
       final result = await natScanIps(
         ['127.0.0.1'],
+        port: 1,
         cancelled: () => true,
       );
       expect(result, isEmpty);
@@ -155,6 +156,7 @@ void main() {
       );
       final invalidTimeout = await natScanAddressRanges(
         ['127.0.0.1/32'],
+        port: 1,
         timeout: Duration.zero,
         onCursor: (_, __) => cursorCalls++,
       );
@@ -167,6 +169,7 @@ void main() {
       var cursorCalls = 0;
       final hits = await natScanAddressRanges(
         ['127.0.0.1/32'],
+        port: 1,
         cancelled: () => true,
         onCursor: (_, __) => cursorCalls++,
       );
