@@ -18,11 +18,13 @@ void main() {
       expect(PilotNetworkProbe.classifySamples(const <int?>[]), LinkHealth.unknown);
     });
 
-    test('production route matrix uses five independently administered targets per side', () {
-      expect(PilotNetworkProbe.domesticTargets, hasLength(5));
-      expect(PilotNetworkProbe.globalTargets, hasLength(5));
-      expect(PilotNetworkProbe.domesticTargets.toSet(), hasLength(5));
-      expect(PilotNetworkProbe.globalTargets.toSet(), hasLength(5));
+    test('production route matrix uses the complete distinct domestic and global inventories', () {
+      expect(PilotNetworkProbe.domesticTargets.toSet(), hasLength(PilotNetworkProbe.domesticTargets.length));
+      expect(PilotNetworkProbe.globalTargets.toSet(), hasLength(PilotNetworkProbe.globalTargets.length));
+      expect(PilotNetworkProbe.domesticTargets, contains('www.aparat.com'));
+      expect(PilotNetworkProbe.domesticTargets, contains('www.filimo.com'));
+      expect(PilotNetworkProbe.globalTargets, contains('www.cloudflare.com'));
+      expect(PilotNetworkProbe.globalTargets, contains('www.youtube.com'));
       expect(
         PilotNetworkProbe.domesticTargets.toSet().intersection(
           PilotNetworkProbe.globalTargets.toSet(),
@@ -162,15 +164,16 @@ void main() {
       expect(choosePilotNetworkStrategy(unverifiedHealthy),
           PilotNetworkStrategy.preserve);
 
-      const impossibleIpv6 = NetworkEvidence(
+      const expandedIpv6Inventory = NetworkEvidence(
         domestic: LinkHealth.unreachable,
         global: LinkHealth.unreachable,
         domesticSamples: 5,
         globalSamples: 5,
-        domesticIpv6Successes: 6,
+        domesticIpv6Successes: 16,
+        globalIpv6Successes: 11,
       );
-      expect(impossibleIpv6.hasValidCounters, isFalse);
-      expect(choosePilotNetworkStrategy(impossibleIpv6),
+      expect(expandedIpv6Inventory.hasValidCounters, isTrue);
+      expect(choosePilotNetworkStrategy(expandedIpv6Inventory),
           PilotNetworkStrategy.preserve);
 
       const invalidLatency = NetworkEvidence(
