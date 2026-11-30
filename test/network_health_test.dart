@@ -805,6 +805,18 @@ void main() {
       );
       expect(KingNetworkStateClassifier.classify(duplicated, now: at),
           KingNetworkState.unknown);
+      final missingTlsFlag = NetworkEvidence(
+        domestic: valid.domestic,
+        global: valid.global,
+        domesticSamples: valid.domesticSamples,
+        globalSamples: valid.globalSamples,
+        domesticSuccesses: valid.domesticSuccesses,
+        globalSuccesses: valid.globalSuccesses,
+        domesticTlsReachabilityVerified: false,
+        endpointSamples: valid.endpointSamples,
+      );
+      expect(KingNetworkStateClassifier.classify(missingTlsFlag, now: at),
+          KingNetworkState.unknown);
       expect(
         KingNetworkStateClassifier.classify(
           evidence(domesticSuccesses: 3, globalSuccesses: 0,
