@@ -3787,6 +3787,7 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertNotIn('final maxB = bg ? standbyBatches : 1000000', main)
         self.assertNotIn('difference(bgStart) > const Duration(minutes: 20)', main)
         self.assertIn('if (bg) return false;', main)
+        self.assertIn('if (explore) return false;', main)
         self.assertIn('if (upServer != null && !bg) break;', main)
         self.assertIn('List<Server> personalFolderServers()', main)
         personal = main[main.index('List<Server> personalFolderServers()'):
