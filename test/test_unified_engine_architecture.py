@@ -80,11 +80,13 @@ class KingUnifiedEngineArchitectureTests(unittest.TestCase):
         self.assertIn("disconnectProtocolAdapter", engine)
         self.assertIn("recoverProtocolAdapterFromTrafficFailure", engine)
         adapters = (ROOT / "lib" / "king_protocol_adapters.dart").read_text(encoding="utf-8")
-        self.assertIn("'lifecycleOwner':'king_universal'", adapters)
-        self.assertIn("'independentEngineCount':0", adapters)
-        self.assertIn("id:KingProtocolAdapterId.xray", adapters)
-        self.assertIn("readiness:KingAdapterReadiness.integrated", adapters)
-        self.assertIn("selectable:true", adapters)
+        # Formatting is not an architectural contract. Accept normal Dart
+        # whitespace while still requiring the exact ownership and readiness data.
+        self.assertRegex(adapters, r"'lifecycleOwner'\\s*:\\s*'king_universal'")
+        self.assertRegex(adapters, r"'independentEngineCount'\\s*:\\s*0")
+        self.assertRegex(adapters, r"id:\\s*KingProtocolAdapterId\\.xray")
+        self.assertRegex(adapters, r"readiness:\\s*KingAdapterReadiness\\.integrated")
+        self.assertRegex(adapters, r"selectable:\\s*true")
         self.assertNotIn("legacyImportOnly", adapters)
         self.assertNotIn("openVpn", adapters)
         protocol_sources = (ROOT / "lib" / "king_protocol_sources.dart").read_text(encoding="utf-8")
