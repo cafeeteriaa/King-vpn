@@ -2880,8 +2880,14 @@ Future<List<String>> _natRangeScanStepBody({
 
   final generatedCursors = Map<String, int>.from(gen['cursors'] as Map);
   final nextBlockCursor = (generatedCursors['__block_cursor'] ?? blockStart);
+  // A full round-robin over blocks is not a completed range pass.
+  // Every block cursor must reach its terminal state before the inventory
+  // pass can advance; otherwise large ranges were silently revisited/reset
+  // after only their first 256-address slice.
   final endpointPassComplete = batchBlocks.isEmpty ||
-      (outputLimit > 0 && nextBlockCursor == blockPassStart);
+      batchBlocks.every(
+        (range) => (generatedCursors['block:$range'] ?? 0) < 0,
+      );
   generatedCursors['__block_pass_start'] =
       endpointPassComplete ? nextBlockCursor : blockPassStart;
   if (endpointPassComplete) {
