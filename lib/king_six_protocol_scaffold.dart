@@ -141,7 +141,26 @@ class KingSixProtocolRuntimeAdapter {
       return _result(false, false, 'invalid_or_incompatible_configuration');
     }
     if (_state == KingProtocolRuntimeState.verified) {
-      return _result(true, true, 'already_connected_and_traffic_verified');
+      var stillVerified = false;
+      try {
+        stillVerified = await native.verifyTunnelTraffic();
+      } catch (_) {
+        stillVerified = false;
+      }
+      if (stillVerified) {
+        return _result(true, true, 'already_connected_and_traffic_verified');
+      }
+
+      // A cached VERIFIED state is not durable proof that the native tunnel is
+      // still passing traffic. Clean up the stale session before a fresh start.
+      _state = KingProtocolRuntimeState.stopping;
+      try {
+        await native.stop();
+      } catch (_) {
+        _state = KingProtocolRuntimeState.failed;
+        return _result(false, false, 'stale_runtime_cleanup_failed');
+      }
+      _state = KingProtocolRuntimeState.stopped;
     }
     _state = KingProtocolRuntimeState.starting;
     var startAttempted = false;
