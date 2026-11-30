@@ -15,7 +15,7 @@ String redactSensitiveDiagnostic(String input) {
   value = value.replaceAll(
     RegExp(
       r'(?:vmess|vless|trojan|ss|shadowsocks|socks4a?|socks5?|hysteria2?|hy2|tuic|'
-      r'wireguard|wg|awg|amneziawg|openvpn|openconnect|psiphon|anytls|ssh)://\S+',
+      r'wireguard|wg|awg|amneziawg|openconnect|psiphon|anytls|ssh)://\S+',
       caseSensitive: false,
     ),
     '[CONFIG_REDACTED]',
