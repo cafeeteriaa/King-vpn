@@ -221,3 +221,4 @@ This historical section is retained for traceability. Its branch, PR, and test s
 - Source-guard correction: the IP-auto save path refreshes the visible page without recounting the full disk inventory, matching the incremental count strategy.
 - Removed the fixed 20-clean-IP shortlist from `goldIpList()`. Net Melli preparation can now consume the complete persisted clean-IP inventory; ranking remains ordered by measured latency without truncating the source list.
 - Global folder UI now paginates through every healthy server, clean IP, DNS, SNI, port and TLS result. The 200-row page size is a view chunk only; next/previous navigation exposes the complete stored inventory.
+- Test-guard boundary correction: the global-folder dialog is followed by the Gold save timer declaration, not `_goldTick` (which is defined earlier in the file).

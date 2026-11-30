@@ -3152,7 +3152,7 @@ class KingVpnSourceGuardTests(unittest.TestCase):
     def test_gold_folder_uses_pagination_for_the_complete_inventory(self):
         extras = (ROOT / 'lib' / 'npv_am_extras.dart').read_text(encoding='utf-8')
         start = extras.index('Future<void> goldShowList(')
-        end = extras.index('Future<void> _goldTick(', start)
+        end = extras.index('Timer? _goldSaveT;', start)
         body = extras[start:end]
         self.assertIn('final maxPage = maxRows == 0 ? 0 : (maxRows - 1) ~/ folderPageSize;', body)
         self.assertIn('srvL.skip(pageStart).take(folderPageSize)', body)
