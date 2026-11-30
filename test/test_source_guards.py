@@ -139,6 +139,25 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertNotIn('natIrDomains', domain_scan)
         self.assertNotIn('for (var p = 1; p < 65536; p++)', domain_scan)
 
+    def test_nnie_probes_share_bounded_scheduler_and_reject_mixed_network_snapshots(self):
+        source = (ROOT / 'lib' / 'national_engine.dart').read_text(encoding='utf-8')
+        self.assertIn('class NatProbeScheduler', source)
+        self.assertIn('static const int maxConcurrent = 8;', source)
+        self.assertIn('static Future<T> run<T>(Future<T> Function() operation)', source)
+        self.assertIn('finally {\n      _release();', source)
+        self.assertIn('NatProbeScheduler.run(() async {', source)
+        self.assertIn('NatProbeScheduler.run(() => NatDnsWireProbe.probe(', source)
+        self.assertIn('NatProbeScheduler.run(() async {\n    final watch = Stopwatch()..start();', source)
+        self.assertIn('final afterIdentity = await _identityHash();', source)
+        self.assertIn('final afterIdentity = await _networkIdentity();', source)
+        self.assertIn('identity != afterIdentity', source)
+        self.assertIn('if (fingerprint.trim().isEmpty) return \'\';', source)
+        self.assertIn('_maxPersistedEvidenceEntries = 50000', source)
+        self.assertIn('_maxPersistedEvidenceBytes = 16 * 1024 * 1024', source)
+        self.assertIn('static void _remember(String key, NatEndpointMemory value)', source)
+        self.assertIn('while (_memory.length > _maxPersistedEvidenceEntries)', source)
+        self.assertIn('while (snapshot.length > _maxPersistedEvidenceBytes', source)
+
     def test_network_state_labels_require_fresh_independent_domestic_global_tls_evidence(self):
         state = (ROOT / 'lib' / 'net_state.dart').read_text(encoding='utf-8')
         heal = (ROOT / 'lib' / 'king_heal.dart').read_text(encoding='utf-8')
