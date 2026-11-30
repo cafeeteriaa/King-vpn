@@ -372,9 +372,17 @@ class KingWireGuardProfile {
     final match = RegExp(r'^(?:\[([^\[\]\s]+)\]|([^\s:]+)):(\d+)$')
         .firstMatch(value);
     if (match == null) return false;
-    final host = match.group(1) ?? match.group(2)!;
+
+    final bracketedHost = match.group(1);
+    final host = bracketedHost ?? match.group(2)!;
     final parsedAddress = InternetAddress.tryParse(host);
-    final validHost = parsedAddress != null || _validHostname(host);
+
+    // WireGuard endpoint syntax reserves brackets for IPv6 literals. Accepting
+    // bracketed DNS names or IPv4 addresses can pass a malformed profile into
+    // the native UAPI parser, where it fails later and less transparently.
+    final validHost = bracketedHost != null
+        ? parsedAddress?.type == InternetAddressType.IPv6
+        : parsedAddress != null || _validHostname(host);
     final port = int.tryParse(match.group(3)!);
     return validHost && port != null && port > 0 && port <= 65535;
   }
