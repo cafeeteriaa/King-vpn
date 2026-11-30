@@ -21,6 +21,41 @@ class SharedPreferences {
   // SECURITY: single-byte XOR mask to prevent casual reading of plain UUIDs/Keys
   static const int _xorKey = 0x5A;
 
+  /// Decode both the current XOR-obfuscated format and the legacy plain-JSON
+  /// format. A corrupt or partially written file is never accepted as state.
+  static Map<String, dynamic>? _decodeStoredMap(List<int> bytes) {
+    if (bytes.isEmpty) return null;
+    for (final candidate in <List<int>>[
+      bytes.map((byte) => byte ^ _xorKey).toList(growable: false),
+      bytes,
+    ]) {
+      try {
+        final decoded = jsonDecode(utf8.decode(candidate));
+        if (decoded is Map) return Map<String, dynamic>.from(decoded);
+      } catch (_) {
+        // Try the legacy representation before declaring the file invalid.
+      }
+    }
+    return null;
+  }
+
+  /// Recover a fully flushed atomic-write staging file left behind if Android
+  /// terminated the process between writing and renaming it into place.
+  static void _recoverAtomicFile(File target) {
+    final staged = File('${target.path}.tmp');
+    if (!staged.existsSync()) return;
+    try {
+      final recovered = _decodeStoredMap(staged.readAsBytesSync());
+      if (recovered == null) {
+        staged.deleteSync();
+        return;
+      }
+      staged.renameSync(target.path);
+    } catch (error, stack) {
+      errJournalAdd(error, kind: 'PREFS-ATOMIC-RECOVERY', st: stack);
+    }
+  }
+
   /// Test-only in-memory seed; production continues using the file-backed store.
   static void setMockInitialValues(Map<String, dynamic> values) {
     final path = '${Directory.systemTemp.path}/kingvpn-prefs-test-${DateTime.now().microsecondsSinceEpoch}.json';
@@ -56,27 +91,20 @@ class SharedPreferences {
     }
     Map<String, dynamic> data = <String, dynamic>{};
     try {
+      _recoverAtomicFile(f);
       if (f.existsSync()) {
-        final rawBytes = f.readAsBytesSync();
-        if (rawBytes.isNotEmpty) {
-          // SECURITY: Decode XOR mask
-          final decryptedBytes = rawBytes.map((b) => b ^ _xorKey).toList();
-          final m = jsonDecode(utf8.decode(decryptedBytes));
-          if (m is Map) data = Map<String, dynamic>.from(m);
+        final decoded = _decodeStoredMap(f.readAsBytesSync());
+        if (decoded != null) {
+          data = decoded;
+        } else if (f.lengthSync() > 0) {
+          errJournalAdd(
+            FormatException('Preferences file is not valid JSON'),
+            kind: 'PREFS-LOAD-CORRUPT',
+          );
         }
       }
-    } catch (jex, jstk) { errJournalAdd(jex, st: jstk);
-      // Migration fallback: if the old file was plain JSON, try reading it raw once
-      try {
-        final rawStr = f.readAsStringSync();
-        final m = jsonDecode(rawStr);
-        if (m is Map) {
-          data = Map<String, dynamic>.from(m);
-          // We'll save it back encrypted on the next _save() call
-        }
-      } catch (_) {
-        data = <String, dynamic>{};
-      }
+    } catch (jex, jstk) {
+      errJournalAdd(jex, kind: 'PREFS-LOAD', st: jstk);
     }
     // فیکس ۲: لود فایل‌های جانبی و merge در همان Map (جانبی‌ها بر کلید قدیمی در فایل اصلی غلبه دارند)
     bool needSplit = false;
@@ -84,17 +112,23 @@ class SharedPreferences {
       final dirPath = f.parent.path;
       for (final e in _sideFiles.entries) {
         final sf = File('$dirPath/${e.key}');
+        _recoverAtomicFile(sf);
         if (!sf.existsSync()) continue;
         try {
-          final b = sf.readAsBytesSync();
-          if (b.isEmpty) continue;
-          final m = jsonDecode(utf8.decode(b.map((x) => x ^ _xorKey).toList()));
-          if (m is Map) {
+          final m = _decodeStoredMap(sf.readAsBytesSync());
+          if (m != null) {
             for (final k in e.value) {
               if (m.containsKey(k)) data[k] = m[k];
             }
+          } else if (sf.lengthSync() > 0) {
+            errJournalAdd(
+              FormatException('Preferences sidecar ${e.key} is not valid JSON'),
+              kind: 'PREFS-SIDECAR-CORRUPT',
+            );
           }
-        } catch (jex, jstk) { errJournalAdd(jex, st: jstk); }
+        } catch (jex, jstk) {
+          errJournalAdd(jex, kind: 'PREFS-SIDECAR-LOAD', st: jstk);
+        }
       }
       // فایل اصلی بزرگ (>= 256KB) و هنوز تقسیم‌نشده: در اولین ذخیره‌ی debounce شده تقسیم می‌شود
       if (f.existsSync() && f.lengthSync() >= _splitMinBytes) needSplit = true;
