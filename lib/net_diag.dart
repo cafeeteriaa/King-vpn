@@ -56,11 +56,18 @@ Future<List<_DiagItem>> _runDiagProbes(
     while (true) {
       final index = cursor++;
       if (index >= probes.length) return;
-      results[index] = await probes[index]();
+      try {
+        results[index] = await probes[index]();
+      } catch (e, st) {
+        logError(e, st);
+        results[index] = _DiagItem('Probe ${index + 1}', false, 0);
+      }
     }
   }
 
-  final workers = maxConcurrent < probes.length ? maxConcurrent : probes.length;
+  final safeConcurrency = maxConcurrent < 1 ? 1 : maxConcurrent;
+  final workers =
+      safeConcurrency < probes.length ? safeConcurrency : probes.length;
   await Future.wait(List<Future<void>>.generate(workers, (_) => worker()));
   return results.cast<_DiagItem>();
 }
@@ -182,7 +189,9 @@ Future<String> _netDiagnoseImpl() async {
       dnsSys = l.first.address;
       dnsPoison = l.any((a) => _privateIp(a)) || dnsSys.startsWith('10.');
     }
-  } catch (e, stk) { logError(e, stk); }
+  } catch (e, stk) {
+    logError(e, stk);
+  }
   String? dnsDoh;
   try {
     dnsDoh = await dohResolve('www.google.com')
@@ -403,10 +412,12 @@ extension NetDiagExt on _HomePageState {
       _set('برای تشخیص درست، اول VPN را قطع کن');
       return;
     }
-    final out = ValueNotifier<String>('در حال تست... (حدود ۲۰ تا ۴۰ ثانیه، بسته به وضعیت شبکه)');
+    final out = ValueNotifier<String>(
+      'در حال تست... (حدود ۲۰ تا ۴۰ ثانیه، بسته به وضعیت شبکه)',
+    );
     var dialogOpen = true;
     unawaited(netDiagnose().then((t) async {
-      if (!mounted) return;
+      if (!mounted || !dialogOpen) return;
       var res = t;
       final v = lastNetVerdict;
       if (autoNetOn && v != null) {
