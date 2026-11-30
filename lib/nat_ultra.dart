@@ -2232,11 +2232,7 @@ Future<bool> natRefreshIranRangeInventory({bool force = false}) async {
   _natIranRangeRefreshBusy = true;
   try {
     final prefs = await SharedPreferences.getInstance();
-
-    // Seed Net Melli from the maintained Iranian ISP inventory even when
-    // external registry services are unreachable.
-    final seedRanges = <String>{...natRanges, ...kIrIspRanges}
-        .toList(growable: false);
+    final seedRanges = <String>{...natRanges, ...kIrIspRanges}.toList(growable: false);
     if (seedRanges.length != natRanges.length) {
       final seedSet = seedRanges.toSet();
       final seedCursors = Map<String, int>.of(_natConfiguredRangeCursors)
@@ -2244,10 +2240,7 @@ Future<bool> natRefreshIranRangeInventory({bool force = false}) async {
       for (final range in seedRanges) {
         seedCursors.putIfAbsent(range, () => 0);
       }
-      await _natWriteJsonSnapshot(
-        'king_nat_configured_ranges.json',
-        seedRanges,
-      );
+      await _natWriteJsonSnapshot('king_nat_configured_ranges.json', seedRanges);
       natRanges = seedRanges;
       _natConfiguredRangeCursors
         ..clear()
@@ -2262,22 +2255,10 @@ Future<bool> natRefreshIranRangeInventory({bool force = false}) async {
     final lastSuccess = DateTime.fromMillisecondsSinceEpoch(
       prefs.getInt('natIranRangeRefreshSuccessMs') ?? 0,
     );
-    final lastAttempt = DateTime.fromMillisecondsSinceEpoch(
-      prefs.getInt('natIranRangeRefreshAttemptMs') ?? 0,
-    );
-    if (!force &&
-        natRanges.isNotEmpty &&
+    if (!force && natRanges.isNotEmpty &&
         now.difference(lastSuccess) < const Duration(hours: 24)) {
       return false;
     }
-    if (!force &&
-        now.difference(lastAttempt) < const Duration(hours: 6)) {
-      return false;
-    }
-    await prefs.setInt(
-      'natIranRangeRefreshAttemptMs',
-      now.millisecondsSinceEpoch,
-    );
 
     final countryUri = Uri.https(
       'stat.ripe.net',
@@ -2290,11 +2271,23 @@ Future<bool> natRefreshIranRangeInventory({bool force = false}) async {
     );
     final countryResponse = await http.get(countryUri)
         .timeout(const Duration(seconds: 15));
-    if (countryResponse.statusCode != 200) return false;
+    if (countryResponse.statusCode != HttpStatus.ok) return false;
     final country = NatCountryPrefixSnapshot.parseCountryResources(
       jsonDecode(countryResponse.body),
     );
-    if (country == null || country.ipv4.isEmpty) return false;
+    if (country == null || country.asns.isEmpty) return false;
+
+    // Registry records discover the ASN population; only actively announced
+    // BGP prefixes enter the live IPv4 scan inventory.
+    final iranAsns = country.asns
+        .map((value) => value.replaceFirst(RegExp(r'^AS', caseSensitive: false), ''))
+        .where((value) => int.tryParse(value) != null)
+        .toSet()
+        .toList(growable: false);
+    if (iranAsns.isNotEmpty) {
+      await prefs.setStringList('king_ir_asns_v1', iranAsns);
+    }
+    final allIranAnnouncedPrefixes = await nipIranAllAnnouncedPrefixes();
 
     final networkType = await _natNetType();
     var activeAsn = _natAsnByType[networkType] ?? '';
@@ -2302,10 +2295,8 @@ Future<bool> natRefreshIranRangeInventory({bool force = false}) async {
       await natDetectOperator();
       activeAsn = _natAsnByType[networkType] ?? '';
     }
-    // Never mix a foreign roaming/current ISP into Iran's inventory.
     if (activeAsn.isNotEmpty &&
-        (!country.asns.contains('AS' + activeAsn) ||
-            int.tryParse(activeAsn) == null)) {
+        (!country.asns.contains('AS' + activeAsn) || int.tryParse(activeAsn) == null)) {
       activeAsn = '';
     }
 
@@ -2324,25 +2315,26 @@ Future<bool> natRefreshIranRangeInventory({bool force = false}) async {
       try {
         final response = await http.get(announcedUri)
             .timeout(const Duration(seconds: 15));
-        if (response.statusCode == 200) {
+        if (response.statusCode == HttpStatus.ok) {
           final payload = jsonDecode(response.body);
-          announcedIpv4.addAll(
-            NatCountryPrefixSnapshot.parseAnnouncedIpv4(payload),
-          );
-          announcedIpv6.addAll(
-            NatCountryPrefixSnapshot.parseAnnouncedIpv6(payload),
-          );
+          announcedIpv4.addAll(NatCountryPrefixSnapshot.parseAnnouncedIpv4(payload));
+          announcedIpv6.addAll(NatCountryPrefixSnapshot.parseAnnouncedIpv6(payload));
         }
       } catch (e, stk) {
-        // Registry resources remain useful if the live BGP endpoint fails.
         logError(e, stk);
       }
     }
 
+    final activeIranPrefixSet = allIranAnnouncedPrefixes.toSet();
+    final registryOnlyIpv4 = country.ipv4.toSet();
+    final retainedConfiguredRanges = natRanges.where((range) =>
+        !registryOnlyIpv4.contains(range) ||
+        activeIranPrefixSet.contains(range) ||
+        kIrIspRanges.contains(range));
     final merged = <String>{
-      ...natRanges,
+      ...retainedConfiguredRanges,
       ...kIrIspRanges,
-      ...country.ipv4,
+      ...activeIranPrefixSet,
       ...announcedIpv4,
     }.toList(growable: false);
     if (merged.isEmpty) return false;
@@ -2362,12 +2354,7 @@ Future<bool> natRefreshIranRangeInventory({bool force = false}) async {
         ? 0
         : _natConfiguredRangeCursor.clamp(0, merged.length - 1).toInt();
 
-    // Commit the inventory before its cursors. A failed fetch/write never
-    // clears the previous usable inventory.
-    await _natWriteJsonSnapshot(
-      'king_nat_configured_ranges.json',
-      merged,
-    );
+    await _natWriteJsonSnapshot('king_nat_configured_ranges.json', merged);
     natRanges = merged;
     natIranIpv6Prefixes = ipv6Merged;
     _natConfiguredRangeCursors
@@ -2379,24 +2366,23 @@ Future<bool> natRefreshIranRangeInventory({bool force = false}) async {
     await _natWriteJsonSnapshot(
       'king_nat_country_prefix_sources.json',
       <String, Object?>{
-        'schema': 1,
+        'schema': 2,
         'country': 'IR',
-        'source': 'RIPEstat country-resource-list + announced-prefixes',
+        'source': 'RIPEstat announced-prefixes + ipverse active BGP inventory',
         'fetchedAt': now.toUtc().toIso8601String(),
         'registryAsns': country.asns,
+        'registryIpv4AllocationCountNotScanned': country.ipv4.length,
         'registryIpv6Prefixes': country.ipv6,
         'activeAsnAnnouncedIpv6Prefixes': announcedIpv6,
         'ipv6Prefixes': ipv6Merged,
         'activeNetworkType': networkType,
         'activeAsn': activeAsn.isEmpty ? null : 'AS' + activeAsn,
+        'allIranAnnouncedPrefixCount': allIranAnnouncedPrefixes.length,
         'activeAsnAnnouncedIpv4Count': announcedIpv4.length,
         'ipv4InventoryCount': merged.length,
       },
     );
-    await prefs.setInt(
-      'natIranRangeRefreshSuccessMs',
-      now.millisecondsSinceEpoch,
-    );
+    await prefs.setInt('natIranRangeRefreshSuccessMs', now.millisecondsSinceEpoch);
     return true;
   } catch (e, stk) {
     logError(e, stk);
@@ -2405,7 +2391,6 @@ Future<bool> natRefreshIranRangeInventory({bool force = false}) async {
     _natIranRangeRefreshBusy = false;
   }
 }
-
 const List<int> natCommonPorts = [
   443, 2053, 2083, 2087, 2096, 8443, 80, 8080, 8880, 2052, 2082, 2086, 2095,
   8444, 9443, 4443, 5443, 6443, 7443, 10443, 2222, 8000, 8008, 8888, 3128, 1080,
@@ -2990,12 +2975,11 @@ Future<void> userListsSave(String text) async {
   }
 }
 
-// HOTCAP: کاهش از ۲ میلیون برای جلوگیری از OOM روی گوشی ضعیف
+// Diagnostic threshold only; it never rejects or caps fetched records.
 const int natHotMin = 30000;
 const int _hotIndexStride = 1024;
 List<Server> Function()? natExtraSource;
-const Duration natHotTtl = Duration(hours: 72);
-const Duration natHotFetchDeadline = Duration(seconds: 900);
+const Duration natHotTtl = Duration(hours: 24);
 bool _hotBusy = false;
 DateTime? _hotFailAt;
 int _hotCursor = 0;
@@ -3165,18 +3149,17 @@ Future<void> _natHotEnsureImpl({bool force = false}) async {
         ? DateTime.now().difference(f.lastModifiedSync())
         : const Duration(days: 365);
     if (!force && exists && age < natHotTtl) return;
-    if (!force && _hotFailAt != null &&
-        DateTime.now().difference(_hotFailAt!) < const Duration(minutes: 30)) return;
     _hotBusy = true;
     final urls = natHotUrls();
     final dir = '/data/data/com.kingvpn.king_vpn/files';
     final parts = [for (var i = 0; i < urls.length; i++) '$dir/hot_part_$i.txt'];
     final extraPath = '$dir/hot_part_extra.txt';
-    final sw = Stopwatch()..start();
     try {
+      // Drain every configured source. Per-request timeouts and the shared
+      // adaptive worker pool bound instantaneous load; no global deadline
+      // truncates the source inventory.
       await pool<int>([for (var i = 0; i < urls.length; i++) i], fetchWorkers,
           (i) async {
-        if (sw.elapsed > natHotFetchDeadline) return;
         final lines = await _hotFetchOne(urls[i]);
         if (lines.isEmpty) return;
         await File(parts[i]).writeAsString(lines.join('\n'), flush: true);
@@ -3193,67 +3176,127 @@ Future<void> _natHotEnsureImpl({bool force = false}) async {
           [for (var i = 0; i < urls.length; i++) i],
           (a, b) => (natSrcRates[urls[b]] ?? 0.3)
               .compareTo(natSrcRates[urls[a]] ?? 0.3));
-      final mixed = order;
       final newPath = '${_hotPath()}.new';
-      final offsets = <int>[0];
-      var pos = 0;
-      var total = 0;
-      final sink = File(newPath).openWrite();
+      var sourceTotal = 0;
+      final sourceSink = File(newPath).openWrite();
       try {
-        final seenKeys = <String>{};
+        final seenSourceConfigs = <String>{};
         final mergeFrom = <String>[
           if (File(extraPath).existsSync()) extraPath,
-          for (final i in mixed) parts[i],
+          for (final i in order) parts[i],
         ];
-        for (final pth in mergeFrom) {
-          final pf = File(pth);
-          if (!pf.existsSync()) continue;
-          await for (final line in pf
+        for (final path in mergeFrom) {
+          final sourceFile = File(path);
+          if (!sourceFile.existsSync()) continue;
+          await for (final line in sourceFile
               .openRead()
               .transform(utf8.decoder)
               .transform(const LineSplitter())) {
             if (line.isEmpty) continue;
             final tab = line.indexOf('\t');
-            final cfg = tab >= 0 ? line.substring(tab + 1) : line;
-            if (!seenKeys.add(cfg)) continue;
-            final b = utf8.encode(line);
-            sink.add(b);
-            sink.add(const [10]);
-            pos += b.length + 1;
-            total++;
-            if (total % _hotIndexStride == 0) offsets.add(pos);
+            final config = tab >= 0 ? line.substring(tab + 1) : line;
+            if (!seenSourceConfigs.add(config)) continue;
+            final bytes = utf8.encode(line);
+            sourceSink.add(bytes);
+            sourceSink.add(const [10]);
+            sourceTotal++;
           }
         }
       } finally {
-        await sink.close();
+        await sourceSink.flush();
+        await sourceSink.close();
       }
-      final oldIdx = await _hotLoad();
-      final oldTotal = oldIdx?.lineCount ?? 0;
-      if (total > 0 && oldTotal > 0 && total < oldTotal ~/ 2) {
-        dbg('پوشه‌ی منابع تازه: ساخت جدید فقط $total کانفیگ داشت (قبلی $oldTotal)؛ پوشه‌ی قبلی نگه داشته شد');
-        _hotFailAt = DateTime.now();
+
+      if (sourceTotal > 0) {
+        // Merge old and newly fetched records instead of discarding the new
+        // inventory when a transient source failure makes it look smaller.
+        // The merge is streamed; there is no total source/configuration cap.
+        final oldPath = _hotPath();
+        final mergedPath = '$newPath.merged';
+        final mergedOffsets = <int>[0];
+        var mergedPosition = 0;
+        var mergedTotal = 0;
+        final mergedSink = File(mergedPath).openWrite();
+        try {
+          final seenConfigs = <String>{};
+          final mergeInputs = <String>[
+            if (File(oldPath).existsSync()) oldPath,
+            newPath,
+          ];
+          for (final path in mergeInputs) {
+            final input = File(path);
+            if (!input.existsSync()) continue;
+            await for (final line in input
+                .openRead()
+                .transform(utf8.decoder)
+                .transform(const LineSplitter())) {
+              if (line.isEmpty) continue;
+              final tab = line.indexOf('\t');
+              final config = tab >= 0 ? line.substring(tab + 1) : line;
+              if (!seenConfigs.add(config)) continue;
+              final bytes = utf8.encode(line);
+              mergedSink.add(bytes);
+              mergedSink.add(const [10]);
+              mergedPosition += bytes.length + 1;
+              mergedTotal++;
+              if (mergedTotal % _hotIndexStride == 0) {
+                mergedOffsets.add(mergedPosition);
+              }
+            }
+          }
+        } finally {
+          await mergedSink.flush();
+          await mergedSink.close();
+        }
+
+        final backupPath = '$oldPath.previous';
+        final backupFile = File(backupPath);
+        final oldFile = File(oldPath);
+        if (!oldFile.existsSync() && backupFile.existsSync()) {
+          await backupFile.rename(oldPath);
+        }
+        if (backupFile.existsSync()) await backupFile.delete();
+        if (oldFile.existsSync()) await oldFile.rename(backupPath);
+        try {
+          await File(mergedPath).rename(oldPath);
+        } catch (_) {
+          if (backupFile.existsSync() && !oldFile.existsSync()) {
+            await backupFile.rename(oldPath);
+          }
+          rethrow;
+        }
+        if (backupFile.existsSync()) await backupFile.delete();
         try {
           await File(newPath).delete();
-        } catch (e) { errJournalAdd(e, kind: 'SILENT-FILE'); }
-      } else if (total > 0) {
+        } catch (_) {}
         _hotFailAt = null;
-        await File(newPath).rename(_hotPath());
-        _hot = _HotIdx(_hotPath(), offsets, total, pos);
+        _hot = _HotIdx(oldPath, mergedOffsets, mergedTotal, mergedPosition);
         _hotCursor = 0;
-        if (total < natHotMin) {
-          dbg('پوشه‌ی منابع تازه: $total کانفیگ (کمتر از $natHotMin)');
+        final cursorPrefs = await SharedPreferences.getInstance();
+        await cursorPrefs.setInt('nat_hot_cursor_file_length_v1', mergedPosition);
+        await cursorPrefs.setInt('nat_hot_cursor_v1', 0);
+        if (mergedTotal < natHotMin) {
+          dbg('پوشه‌ی منابع تازه: $mergedTotal کانفیگ (کمتر از $natHotMin)');
         }
       } else {
         _hotFailAt = DateTime.now();
+        // An empty/failed refresh never clears the last known-good source file.
         try {
           await File(newPath).delete();
-        } catch (e) { errJournalAdd(e, kind: 'SILENT-FILE'); }
+        } catch (e) {
+          errJournalAdd(e, kind: 'SILENT-FILE');
+        }
       }
+      try {
+        await File('$newPath.merged').delete();
+      } catch (_) {}
     } finally {
-      for (final p in [...parts, extraPath]) {
+      for (final path in [...parts, extraPath]) {
         try {
-          await File(p).delete();
-        } catch (e) { errJournalAdd(e, kind: 'SILENT-FILE'); }
+          await File(path).delete();
+        } catch (e) {
+          errJournalAdd(e, kind: 'SILENT-FILE');
+        }
       }
     }
   } catch (e) {
@@ -3263,7 +3306,6 @@ Future<void> _natHotEnsureImpl({bool force = false}) async {
     _hotBusy = false;
   }
 }
-
 bool natHotReady() {
   try {
     final f = File(_hotPath());

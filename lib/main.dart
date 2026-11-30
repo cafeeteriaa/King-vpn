@@ -61,6 +61,7 @@ part 'king_scan_memory.dart'; // KSM: durable append-only scanner checkpoints an
 part 'net_diag.dart';
 part 'extras_plus.dart';
 part 'nip_scan.dart';
+part 'network_source_catalog.dart'; // Expandable Iranian and global passive network-source catalog
 part 'donate.dart';
 part 'ads_remote.dart';
 part 'king_heal.dart';
@@ -11351,23 +11352,38 @@ ListTile( // KINGEXTRAS row
 
   void _natRangesDialog(BuildContext context) {
     final c = TextEditingController(text: natRanges.join('\n'));
+    final ports = TextEditingController();
     showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('بازه‌های IP برای جستجو'),
-        content: TextField(
-          controller: c,
-          maxLines: 8,
-          // نت ملی: بازه‌ی دستی غیرفعال است؛ جستجو کاملاً خودکار است و دخالتی نمی‌شود
-          readOnly: false, // RANGEOPEN: قفل بازه برداشته شد (در نت ملی هم قابل ویرایش)
-          decoration: InputDecoration(
-              hintText: 'هر بازه در یک خط: مثلاً 5.160.0.0/16 یا 5.160.0.0-5.160.3.255 (بدون فاصله)'),
+        title: const Text('اسکن دستی بازه و پورت'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: c,
+              maxLines: 6,
+              readOnly: false,
+              decoration: const InputDecoration(
+                hintText: 'هر بازه در یک خط: CIDR یا شروع-پایان',
+              ),
+            ),
+            TextField(
+              controller: ports,
+              textDirection: TextDirection.ltr,
+              decoration: const InputDecoration(
+                labelText: 'پورت‌های TCP (مقدار یا بازه)',
+                hintText: 'مثلاً 80,443 یا 1000-2000',
+              ),
+            ),
+          ],
         ),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(ctx), child: const Text('بستن')),
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('بستن'),
+          ),
           TextButton(
-            // MANUALSCAN: اسکن دستی بازه‌ها؛ نتیجه در پوشه‌ی جهانی ذخیره می‌شود (نت ملی را تغییر نمی‌دهد)
             onPressed: () {
               final ranges = c.text
                   .split('\n')
@@ -11375,15 +11391,18 @@ ListTile( // KINGEXTRAS row
                   .where((line) => line.isNotEmpty &&
                       NatAddressRangeCursor.parse(line) != null)
                   .toList(growable: false);
+              final selectedPorts = parseManualPortSelection(ports.text);
               if (ranges.isEmpty) {
-                _set('بازه‌ی معتبر نیست؛ مثلاً 5.160.0.0/24 بنویس');
+                _set('بازهٔ IP را وارد کن');
                 return;
               }
-              // Pass compact range descriptors, not a sampled/materialized IP
-              // list. The scanner owns cursoring, cancellation and full coverage.
-              unawaited(manualRangeScan(context, ranges));
+              if (selectedPorts.isEmpty) {
+                _set('پورت یا بازهٔ پورت معتبر وارد کن');
+                return;
+              }
+              unawaited(manualRangeScan(context, ranges, ports: selectedPorts));
             },
-            child: const Text('اسکن بازه‌ها'),
+            child: const Text('شروع اسکن و نمایش نتایج'),
           ),
           TextButton(
             onPressed: () {
@@ -11393,10 +11412,9 @@ ListTile( // KINGEXTRAS row
             child: const Text('واسط‌ها (relay)'),
           ),
           TextButton(
-            // فقط خواندن: IPهای سالمی که قبلاً جواب داده‌اند را کپی می‌کند؛ چیزی را تغییر نمی‌دهد
             onPressed: () async {
               final lines = {
-                for (final e in natIpMem) '${e['ip']}:${e['port']}'
+                for (final entry in natIpMem) '${entry['ip']}:${entry['port']}'
               }.toList();
               await Clipboard.setData(ClipboardData(text: lines.join('\n')));
               _set('${lines.length} IP سالم کپی شد');
@@ -11406,18 +11424,21 @@ ListTile( // KINGEXTRAS row
           TextButton(
             onPressed: () async {
               if (nationalMode) {
-                _set('در نت ملی بازه‌ی دستی ذخیره نمی‌شود؛ جستجو خودکار است.');
+                _set('بازه‌های دستی مستقل‌اند و در منابع نت ملی ذخیره نمی‌شوند.');
                 return;
               }
               await natRangesSave(c.text);
               if (ctx.mounted) Navigator.pop(ctx);
               _set('بازه‌ها ذخیره شد (${natRanges.length} بازه)');
             },
-            child: const Text('ذخیره'),
+            child: const Text('ذخیرهٔ بازه‌ها'),
           ),
         ],
       ),
-    );
+    ).whenComplete(() {
+      c.dispose();
+      ports.dispose();
+    });
   }
 
 
@@ -14071,8 +14092,8 @@ ListTile( // KINGEXTRAS row
     } catch (_swE) { _swl('_diagnosePersonal#1', _swE);}
     ip ??= await dohResolve(s.host);
     if (ip == null) {
-      return '🗑 خراب شده: آدرس ${s.host} پیدا نشد. ورکر حذف شده، '
-          'اسمش عوض شده یا آدرس اشتباه است. ورکر جدید بساز.';
+      return '🌐 پاسخ DNS برای ${s.host} دریافت نشد؛ ممکن است شبکه یا DNS محدود باشد. '
+          'برای جلوگیری از ساخت Worker تکراری، مقصد را حذف‌شده فرض نمی‌کنم.';
     }
     final c = HttpClient()
       ..findProxy = ((_) => 'DIRECT')
@@ -14113,13 +14134,216 @@ ListTile( // KINGEXTRAS row
         return '🚫 مسدود شده: Cloudflare دسترسی را بسته است. ورکر جدید با '
             'اسم دیگر بساز.';
       }
-      return '✅ ورکر سالم است (کد $code). اگر وصل نمی‌شود، UUID داخل '
-          'برنامه را با UUID داخل ورکر یکی کن.';
+      // A generic HTTP 200 page is not proof that this is a VLESS Worker.
+      // Accept only the app's own deployment marker or the expected WebSocket
+      // upgrade response used by compatible VLESS Workers.
+      final knownRoot = code == 200 && b.contains('king vpn auto server');
+      final websocketEndpoint = code == 426 &&
+          (b.contains('expected websocket') || b.contains('websocket'));
+      if (!knownRoot && !websocketEndpoint) {
+        return '⚠️ پاسخ HTTPS دریافت شد اما سرویس VLESS/Worker قابل‌شناسایی نیست '
+            '(کد $code). مسیر و اسکریپت Worker را بررسی کن.';
+      }
+      return '✅ Worker پاسخ معتبر داد (کد $code). مرحلهٔ بعدی، آزمون واقعی تونل با هستهٔ VPN است.';
     } catch (_swE) { _swl('_diagnosePersonal#3', _swE);
       return '🌐 اتصال به ورکر برقرار نشد: اینترنت قطع است، آدرس فیلتر شده '
           'یا ورکر خراب است.';
     } finally {
       c.close(force: true);
+    }
+  }
+
+  bool _personalConfigBuildBusy = false;
+
+  /// Validates the actual VLESS/WebSocket route from the saved URI. A generic
+  /// HTTP 200 on the Worker root does not prove that the configured WS path works.
+  Future<bool?> _probePersonalWebSocket(Server server) async {
+    final linkUri = Uri.tryParse(server.link);
+    if (linkUri == null) return false;
+    final query = linkUri.queryParameters;
+    final rawPath = (query['path'] ?? '/').trim();
+    final pathUri = Uri.tryParse(rawPath);
+    if (pathUri == null || pathUri.hasScheme || pathUri.hasAuthority) return false;
+    final hostHeader = (query['host'] ?? server.host).trim();
+    if (!RegExp(r'^[A-Za-z0-9.-]+(?::[0-9]{1,5})?$').hasMatch(hostHeader)) {
+      return false;
+    }
+    final target = Uri(
+      scheme: 'https',
+      host: server.host,
+      port: server.port,
+      path: pathUri.path.isEmpty ? '/' : pathUri.path,
+      query: pathUri.hasQuery ? pathUri.query : null,
+    );
+
+    var receivedHttpResponse = false;
+    for (var attempt = 0; attempt < 3; attempt++) {
+      final client = HttpClient()
+        ..connectionTimeout = const Duration(seconds: 6);
+      try {
+        final request = await client.openUrl('GET', target)
+            .timeout(const Duration(seconds: 8));
+        request.followRedirects = false;
+        final secureRandom = Random.secure();
+        request.headers
+          ..set(HttpHeaders.connectionHeader, 'Upgrade')
+          ..set(HttpHeaders.upgradeHeader, 'websocket')
+          ..set('Sec-WebSocket-Version', '13')
+          ..set(
+            'Sec-WebSocket-Key',
+            base64.encode(List<int>.generate(
+              16,
+              (_) => secureRandom.nextInt(256),
+              growable: false,
+            )),
+          )
+          ..set(HttpHeaders.hostHeader, hostHeader);
+        final response = await request.close()
+            .timeout(const Duration(seconds: 8));
+        receivedHttpResponse = true;
+        if (response.statusCode == HttpStatus.switchingProtocols) {
+          final upgraded = await response.detachSocket()
+              .timeout(const Duration(seconds: 3));
+          upgraded.destroy();
+          return true;
+        }
+        await response.drain<void>().timeout(const Duration(seconds: 2));
+      } catch (error, stack) {
+        if (attempt == 2) logError(error, stack);
+      } finally {
+        client.close(force: true);
+      }
+      if (attempt < 2) {
+        await Future<void>.delayed(const Duration(seconds: 2));
+      }
+    }
+    return receivedHttpResponse ? false : null;
+  }
+
+  /// Deploys a Worker with the user's encrypted Cloudflare token when needed,
+  /// validates its endpoint/WS path, and copies only a parser-valid VLESS link.
+  Future<void> _personalBuildScanAndCopy() async {
+    if (_personalConfigBuildBusy) return;
+    if (mounted) setState(() => _personalConfigBuildBusy = true);
+    try {
+      if (personal == null) {
+        final deployed = await cloudflareAutoDeployFromSavedToken();
+        if (deployed != null) {
+          final created = Server.parse(deployed.link);
+          if (created == null) {
+            throw const FormatException('Cloudflare returned an invalid VLESS URI');
+          }
+          created.personal = true;
+          personal = created;
+          personalExpiry = null;
+          _personalSecLast = deployed.link;
+          await _savePersonal();
+        } else {
+          await Navigator.of(context).push<void>(
+            MaterialPageRoute<void>(
+              builder: (_) => const CloudflareAutoDeployPage(),
+            ),
+          );
+          if (!mounted) return;
+          final saved = await _secReadMany(const ['personal_link', 'personal_exp']);
+          final link = _nz(saved['personal_link']);
+          if (link != null) {
+            final created = Server.parse(link);
+            if (created == null) {
+              throw const FormatException('Cloudflare deployment saved an invalid VLESS URI');
+            }
+            created.personal = true;
+            personal = created;
+            final expiryRaw = _nz(saved['personal_exp']);
+            final expiryMs = expiryRaw == null ? null : int.tryParse(expiryRaw);
+            personalExpiry = expiryMs == null
+                ? null
+                : DateTime.fromMillisecondsSinceEpoch(expiryMs);
+            _personalSecLast = link;
+          }
+        }
+      }
+
+      var server = personal;
+      if (server == null) {
+        _set('ساخت سرور انجام نشد؛ توکن Cloudflare و مجوز Workers Scripts (Edit) را بررسی کن');
+        return;
+      }
+      final expiry = personalExpiry;
+      if (expiry != null && !expiry.isAfter(DateTime.now())) {
+        _set('اعتبار سرور شخصی تمام شده است؛ ابتدا آن را تمدید یا جایگزین کن');
+        return;
+      }
+
+      var diagnosis = await _diagnosePersonal();
+      personalMsg = diagnosis;
+      var serverUri = Uri.tryParse(server.link);
+      var requiresWebSocket = (serverUri?.queryParameters['type'] ?? '')
+          .toLowerCase() == 'ws';
+      bool? webSocketOk = !requiresWebSocket
+          ? true
+          : await _probePersonalWebSocket(server);
+
+      // Replace a demonstrably broken Cloudflare Worker once. A transient
+      // DNS/network failure is not treated as proof that the Worker is dead.
+      final isWorkersDev = server.host.toLowerCase().endsWith('.workers.dev');
+      final replaceableFailure = diagnosis.startsWith('🗑') ||
+          diagnosis.startsWith('🛠') ||
+          diagnosis.startsWith('⚠️') ||
+          (diagnosis.startsWith('🚫') && isWorkersDev);
+      if (isWorkersDev &&
+          ((!diagnosis.startsWith('✅') && replaceableFailure) ||
+              (diagnosis.startsWith('✅') && requiresWebSocket && webSocketOk == false))) {
+        final replacement = await cloudflareAutoDeployFromSavedToken();
+        if (replacement != null) {
+          final created = Server.parse(replacement.link);
+          if (created == null) {
+            throw const FormatException('Replacement Worker returned an invalid VLESS URI');
+          }
+          created.personal = true;
+          personal = created;
+          personalExpiry = null;
+          _personalSecLast = replacement.link;
+          await _savePersonal();
+          server = created;
+          diagnosis = await _diagnosePersonal();
+          personalMsg = diagnosis;
+          serverUri = Uri.tryParse(server.link);
+          requiresWebSocket = (serverUri?.queryParameters['type'] ?? '')
+              .toLowerCase() == 'ws';
+          webSocketOk = !requiresWebSocket
+              ? true
+              : await _probePersonalWebSocket(server);
+        }
+      }
+      if (!diagnosis.startsWith('✅')) throw StateError(diagnosis);
+      if (requiresWebSocket && webSocketOk != true) {
+        throw StateError('Worker پاسخ HTTPS می‌دهد اما مسیر WebSocket کانفیگ را Upgrade نمی‌کند');
+      }
+
+      final parsed = Server.parse(server.link.trim());
+      final canonicalLink = parsed?.useLink.trim() ?? '';
+      if (canonicalLink.isEmpty || Server.parse(canonicalLink) == null) {
+        throw const FormatException('Personal server share link is invalid');
+      }
+      await Clipboard.setData(ClipboardData(text: canonicalLink));
+      personalMsg = requiresWebSocket
+          ? 'HTTPS و مسیر WebSocket تأیید شد؛ کانفیگ کپی شد'
+          : 'پاسخ سرور تأیید شد؛ کانفیگ کپی شد';
+      if (mounted) {
+        setState(() {});
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('سرور بررسی شد؛ لینک کانفیگ معتبر کپی شد')),
+        );
+      }
+      _set('ساخت/بررسی و کپی کانفیگ سرور شخصی موفق بود');
+    } catch (error, stack) {
+      logError(error, stack);
+      personalMsg = 'ساخت یا بررسی سرور شخصی ناموفق بود';
+      _set('خطا در ساخت/بررسی سرور: ${error is StateError ? error.message : 'تنظیمات، توکن یا دسترسی شبکه را بررسی کن'}');
+      if (mounted) setState(() {});
+    } finally {
+      if (mounted) setState(() => _personalConfigBuildBusy = false);
     }
   }
 
@@ -14313,6 +14537,11 @@ ListTile( // KINGEXTRAS row
                               '${personalMsg.isEmpty ? '' : ' • $personalMsg'}',
                       maxLines: 4,
                       style: const TextStyle(fontWeight: FontWeight.bold))),
+              IconButton(
+                tooltip: 'بررسی واقعی سرور و ساخت/کپی کانفیگ',
+                icon: const Icon(Icons.auto_awesome, size: 20),
+                onPressed: _personalConfigBuildBusy ? null : _personalBuildScanAndCopy,
+              ),
               IconButton(
                   icon: const Icon(Icons.settings, size: 20),
                   onPressed: _personalSheet),
@@ -18129,7 +18358,7 @@ extension ProjectNatSweep on _HomePageState {
 
     final ranges = <String>{..._cfRanges, ..._atAutoRanges(good)}.toList()..sort();
     final rangeFingerprint =
-        sha256.convert(utf8.encode('${sv.key}|ranges=${ranges.join('\\n')}|ports=${_natCfPorts.join(',')}')).toString();
+        sha256.convert(utf8.encode('${sv.key}|ranges=${ranges.join('\n')}|ports=${_natCfPorts.join(',')}')).toString();
     const checkpointKey = 'king_cf_ip_sweep_cursor_v1';
     final preferences = await SharedPreferences.getInstance();
     var startPortIndex = 0;
@@ -18271,16 +18500,21 @@ extension ProjectNatSweep on _HomePageState {
       // same real tunnel path only after the configured range inventory finishes.
       if (winners.isEmpty && !sweepWasCancelled) {
         final fallbackRanges = await _cleanRangeInventory();
-        await natScanAddressRanges(
-          fallbackRanges,
-          port: 443,
-          concurrency: natAdaptiveWorkers(),
-          sliceSize: max(256, natAdaptiveWorkers() * 64).toInt(),
-          timeout: const Duration(milliseconds: 1500),
-          cancelled: shouldStopSweep,
-          collectHits: false,
-          onHits: (batch) => validateHits(batch, 443),
-        );
+        // Reuse the complete configured Cloudflare port inventory; do not
+        // silently fall back to a single hard-coded 443-only pass.
+        for (final fallbackPort in _natCfPorts) {
+          if (shouldStopSweep()) break;
+          await natScanAddressRanges(
+            fallbackRanges,
+            port: fallbackPort,
+            concurrency: natAdaptiveWorkers(),
+            sliceSize: max(256, natAdaptiveWorkers() * 64).toInt(),
+            timeout: const Duration(milliseconds: 1500),
+            cancelled: shouldStopSweep,
+            collectHits: false,
+            onHits: (batch) => validateHits(batch, fallbackPort),
+          );
+        }
       }
     } finally {
       wantVpn = prevWant && !abort;

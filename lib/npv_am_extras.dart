@@ -842,7 +842,7 @@ Future<void> _doRefreshClean() async {
       return;
     }
     final prefs = await SharedPreferences.getInstance();
-    final inventorySnapshot = ranges.join('\\n');
+    final inventorySnapshot = ranges.join('\n');
     final previousInventory = prefs.getString('clean_scan_range_inventory_v1');
     if (previousInventory != inventorySnapshot) {
       await prefs.setString('clean_scan_range_inventory_v1', inventorySnapshot);
@@ -1959,21 +1959,51 @@ void goldNoteServer(Server srv) {
 }
 
 // MANUALSCAN: اسکن دستی بازه‌ها با پیشرفت و نتیجه داخل خود دیالوگ (نه پیام پشت دیالوگ)
-Future<void> manualRangeScan(BuildContext context, List<String> userRanges) async {
-  // FOLDERHELP: IPهای تمیز پوشه اول تست می‌شوند (کمک پوشه به اسکن بازه، در نت ملی و عادی)
-  await goldLoad();
-  // Keep the user's ranges lazy: a /8 or /0 must not be sampled or
-  // expanded into a giant List before the scanner even starts.
-  final savedGoldIps = goldIpList().map((entry) => entry.ip).toList(growable: false);
+List<int> parseManualPortSelection(String input) {
+  final ports = <int>{};
+  for (final raw in input.split(RegExp(r'[\s,;]+'))) {
+    final token = raw.trim();
+    if (token.isEmpty) continue;
+    final range = RegExp(r'^(\d+)-(\d+)$').firstMatch(token);
+    if (range != null) {
+      final first = int.tryParse(range.group(1)!);
+      final last = int.tryParse(range.group(2)!);
+      if (first == null || last == null || first > last || first < 1 || last > 65535) {
+        continue;
+      }
+      for (var port = first; port <= last; port++) {
+        ports.add(port);
+      }
+      continue;
+    }
+    final port = int.tryParse(token);
+    if (port != null && port >= 1 && port <= 65535) ports.add(port);
+  }
+  return ports.toList()..sort();
+}
+
+// MANUALSCAN: independent user-supplied ranges/ports; results stay in this
+// dialog and are never merged into automatic/national scanner storage.
+Future<void> manualRangeScan(
+  BuildContext context,
+  List<String> userRanges, {
+  required List<int> ports,
+}) async {
   final validRanges = userRanges
       .map((range) => range.trim())
       .where((range) => range.isNotEmpty &&
           NatAddressRangeCursor.parse(range) != null)
       .toList(growable: false);
-  final total = validRanges.fold<int>(
-        savedGoldIps.length,
-        (sum, range) => sum + NatAddressRangeCursor.parse(range)!.addressCount,
-      );
+  final selectedPorts = ports
+      .where((port) => port >= 1 && port <= 65535)
+      .toSet()
+      .toList()
+    ..sort();
+  final addressesPerPort = validRanges.fold<int>(
+    0,
+    (sum, range) => sum + NatAddressRangeCursor.parse(range)!.addressCount,
+  );
+  final total = addressesPerPort * selectedPorts.length;
   var cancelled = false;
   var finished = false;
   var done = 0;
@@ -1986,21 +2016,20 @@ Future<void> manualRangeScan(BuildContext context, List<String> userRanges) asyn
     if (open && setS != null) setS!(f);
   }
 
-  // ignore: unawaited_futures
   showDialog<void>(
     context: context,
     barrierDismissible: false,
     builder: (ctx) => StatefulBuilder(builder: (ctx2, ss) {
       setS = ss;
       return AlertDialog(
-        title: Text(finished ? 'نتیجه‌ی اسکن بازه' : 'در حال اسکن بازه...'),
+        title: Text(finished ? 'نتیجهٔ اسکن دستی' : 'در حال اسکن دستی...'),
         content: SizedBox(
           width: double.maxFinite,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('آدرس‌ها: $done / $total   •   IP سالم: $hitsCount'),
+              Text('آدرس/پورت بررسی‌شده: $done / $total   •   نتیجه: $hitsCount'),
               if (!finished) ...[
                 const SizedBox(height: 10),
                 const LinearProgressIndicator(),
@@ -2008,24 +2037,27 @@ Future<void> manualRangeScan(BuildContext context, List<String> userRanges) asyn
               if (finished && result.isEmpty)
                 const Padding(
                   padding: EdgeInsets.only(top: 10),
-                  child: Text('هیچ IP سالمی پیدا نشد.'),
+                  child: Text('نتیجه‌ای پیدا نشد.'),
                 ),
               if (finished && result.isNotEmpty)
                 TextButton.icon(
                   onPressed: () => Clipboard.setData(ClipboardData(
-                      text: result.map((h) => '${h.ip}:443').join('\n'))),
+                    text: result.map((hit) => '${hit.ip}:${hit.port}').join('\n'),
+                  )),
                   icon: const Icon(Icons.copy, size: 16),
-                  label: Text('کپی ${result.length} IP'),
+                  label: Text('کپی همهٔ نتایج (${result.length})'),
                 ),
               if (finished && result.isNotEmpty)
                 SizedBox(
                   height: 260,
                   child: ListView(
                     children: [
-                      for (final h in result)
-                        Text('${h.ms} ms  •  ${h.ip}:443',
-                            style: const TextStyle(
-                                fontSize: 12, fontFamily: 'monospace')),
+                      for (final hit in result)
+                        SelectableText(
+                          '${hit.ms} ms  •  ${hit.ip}:${hit.port}',
+                          textDirection: TextDirection.ltr,
+                          style: const TextStyle(fontSize: 12, fontFamily: 'monospace'),
+                        ),
                     ],
                   ),
                 ),
@@ -2041,14 +2073,15 @@ Future<void> manualRangeScan(BuildContext context, List<String> userRanges) asyn
           if (finished && result.isNotEmpty)
             TextButton(
               onPressed: () async {
-                final t = result.map((h) => '${h.ip}:443').join('\n');
-                await Clipboard.setData(ClipboardData(text: t));
+                final text = result.map((hit) => '${hit.ip}:${hit.port}').join('\n');
+                await Clipboard.setData(ClipboardData(text: text));
                 if (ctx.mounted) {
                   ScaffoldMessenger.of(ctx).showSnackBar(
-                      SnackBar(content: Text('${result.length} IP کپی شد')));
+                    SnackBar(content: Text('${result.length} نتیجه کپی شد')),
+                  );
                 }
               },
-              child: const Text('کپی IPها'),
+              child: const Text('کپی نتایج'),
             ),
           TextButton(
             onPressed: () {
@@ -2066,35 +2099,22 @@ Future<void> manualRangeScan(BuildContext context, List<String> userRanges) asyn
   });
 
   try {
-    if (nationalMode) {
-      await natManualYield(shouldAbort: () => cancelled || !open);
-    }
-    // Do not start a scan if the user cancelled while waiting for the national scan.
-    if (!cancelled) {
-      result = await natScanAddressRanges(
+    if (!cancelled && selectedPorts.isNotEmpty) {
+      result = await natScanAddressRangesForPorts(
         validRanges,
-        additionalAddresses: savedGoldIps,
-        // The range cursor walks every address in every supplied range. Slice
-        // size bounds temporary RAM only; it never truncates total coverage.
+        selectedPorts,
         concurrency: natAdaptiveWorkers(),
         timeout: const Duration(milliseconds: 1500),
         cancelled: () => cancelled || !open,
         randomizeWithinSlice: true,
-        onProgress: (d, _, h) => upd(() {
-          done = d;
-          hitsCount = h;
+        onProgress: (completed, _, count) => upd(() {
+          done = completed;
+          hitsCount = count;
         }),
       );
-      // Partial results remain visible, but a cancelled scan must not enter shared storage.
-      if (!cancelled && open) {
-        await goldMergeIps(
-          [for (final h in result) CleanIp(h.ip, h.ms, 443)],
-          shouldAbort: () => cancelled || !open,
-        );
-      }
     }
-  } catch (e, stk) {
-    logError(e, stk);
+  } catch (error, stack) {
+    logError(error, stack);
   }
   upd(() {
     finished = true;

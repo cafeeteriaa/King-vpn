@@ -49,8 +49,8 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         start = source.index('bool restorePersistedMap(')
         end = source.index('/// Durable facade for the trust ledger.', start)
         body = source[start:end]
-        self.assertIn('static const int maxEntries = 4096;', source)
-        self.assertIn('if (allKeys.length > maxEntries) return false;', body)
+        self.assertNotIn('maxEntries', source)
+        self.assertNotIn('maxSerializedBytes', source)
         self.assertIn('if (!validKey(entry.key)', body)
         self.assertIn('..clear()\n      ..addAll(nextFailures)', body)
         self.assertIn('!ledger.restorePersistedMap(decoded)', source)
@@ -152,12 +152,12 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertIn('final afterIdentity = await _networkIdentity();', source)
         self.assertIn('identity != afterIdentity', source)
         self.assertIn('if (fingerprint.trim().isEmpty) return \'\';', source)
-        self.assertIn('_maxPersistedEvidenceEntries = 50000', source)
-        self.assertIn('_maxPersistedEvidenceBytes = 16 * 1024 * 1024', source)
         self.assertIn('static void _remember(String key, NatEndpointMemory value)', source)
-        self.assertIn('while (_memory.length > _maxPersistedEvidenceEntries)', source)
-        self.assertIn('while (snapshot.length > _maxPersistedEvidenceBytes', source)
-        self.assertIn('legacy.length <= _maxPersistedEvidenceBytes', source)
+        self.assertIn('king_nat_strategy_evidence_v2.jsonl', source)
+        self.assertIn('transform(const LineSplitter())', source)
+        self.assertIn('sink.writeln(jsonEncode', source)
+        self.assertNotIn('_maxPersistedEvidenceEntries', source)
+        self.assertNotIn('_maxPersistedEvidenceBytes', source)
         self.assertIn('independentGlobalDnsResponders >= 2', source)
         self.assertIn('poison = reach.length >= 2 && !reach.any((value) => value)', source)
 
@@ -1622,8 +1622,9 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertIn('Future<void>? _hotEnsureFuture;', source)
         self.assertIn('await active;', source)
         self.assertIn('Future<void> _natHotEnsureImpl({bool force = false}) async', source)
-        self.assertIn('final seenKeys = <String>{};', source)
-        self.assertIn('if (!seenKeys.add(cfg)) continue;', source)
+        self.assertIn('final seenSourceConfigs = <String>{};', source)
+        self.assertIn('final seenConfigs = <String>{};', source)
+        self.assertIn('if (!seenConfigs.add(config)) continue;', source)
         fill_start = source.index('Future<void> hotAutoFill() async')
         fill_end = source.index('Future<void> hotAutoStart()', fill_start)
         self.assertNotIn('manageExternalStorage', source[fill_start:fill_end])
@@ -2975,7 +2976,10 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertIn('announced-prefixes/data.json', body)
         self.assertIn("country.asns.contains('AS' + activeAsn)", body)
         self.assertIn('...kIrIspRanges', body)
-        self.assertIn('...country.ipv4', body)
+        self.assertIn('allIranAnnouncedPrefixes.toSet()', body)
+        self.assertIn('...activeIranPrefixSet', body)
+        self.assertNotIn('...country.ipv4', body)
+        self.assertIn('registryIpv4AllocationCountNotScanned', body)
         self.assertIn('...announced', body)
         self.assertIn('country.ipv6', body)
         self.assertIn('king_nat_country_prefix_sources.json', body)
@@ -2985,7 +2989,7 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertEqual(nat.count('bool _natIranRangeRefreshBusy = false;'), 1)
         self.assertEqual(nat.count('Future<bool> natRefreshIranRangeInventory('), 1)
         self.assertLess(
-            body.index("      'king_nat_configured_ranges.json',\n      merged,"),
+            body.index("_natWriteJsonSnapshot('king_nat_configured_ranges.json', merged);"),
             body.index('natRanges = merged;'),
         )
         self.assertIn('...natRanges', body)
@@ -3134,47 +3138,29 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertNotIn('kNatManualConc', extras)
 
 
-    def test_manual_range_scan_honors_cancel_during_national_yield(self):
+    def test_manual_range_scan_uses_user_ports_and_cancellable_cursor(self):
         source = (ROOT / 'lib' / 'npv_am_extras.dart').read_text(encoding='utf-8')
         start = source.index('Future<void> manualRangeScan(')
-        end = source.index('\n}', start)
-        body = source[start:end]
-        wait = body.index('await natManualYield(shouldAbort: () => cancelled || !open);')
-        before_scan = body.index('if (!cancelled) {', wait)
-        scan = body.index('result = await natScanAddressRanges(', before_scan)
-        after_scan = body.index('if (!cancelled && open)', scan)
-        persist = body.index('await goldMergeIps(', after_scan)
-        self.assertLess(wait, before_scan)
-        self.assertLess(before_scan, scan)
-        self.assertLess(scan, after_scan)
-        self.assertLess(after_scan, persist)
-        self.assertIn('validRanges', body)
-        self.assertIn('NatAddressRangeCursor.parse(range)', body)
+        body = source[start:]
+        self.assertIn('required List<int> ports,', body)
+        self.assertIn('natScanAddressRangesForPorts(', body)
         self.assertIn('cancelled: () => cancelled || !open,', body)
-        self.assertIn('shouldAbort: () => cancelled || !open,', body)
-        self.assertNotIn('result = await natScanIps(', body)
+        self.assertIn('parseManualPortSelection', source)
+        self.assertNotIn('natManualYield(', body)
+        self.assertNotIn('goldMergeIps(', body)
+        self.assertNotIn('natScanIps(', body)
 
-
-    def test_manual_range_scan_close_cancels_scan_and_blocks_late_persistence(self):
+    def test_manual_range_scan_close_cancels_scan_without_shared_persistence(self):
         source = (ROOT / 'lib' / 'npv_am_extras.dart').read_text(encoding='utf-8')
         start = source.index('Future<void> manualRangeScan(')
-        end = source.index('\n}', start)
-        body = source[start:end]
-        close = body.index('cancelled = true;', body.index("child: const Text('کپی IPها')"))
-        close_pop = body.index('Navigator.pop(ctx);', close)
-        completion = body.index('open = false;', body.index(').then((_) {'))
-        completion_cancel = body.index('cancelled = true;', completion)
-        scan = body.index('result = await natScanAddressRanges(')
-        stop = body.index('cancelled: () => cancelled || !open,', scan)
-        persist_guard = body.index('if (!cancelled && open)', scan)
-        persist = body.index('await goldMergeIps(', persist_guard)
-        abort = body.index('shouldAbort: () => cancelled || !open,', persist)
-        self.assertLess(close, close_pop)
-        self.assertLess(completion, completion_cancel)
-        self.assertLess(scan, stop)
-        self.assertLess(stop, persist_guard)
-        self.assertLess(persist_guard, persist)
-        self.assertLess(persist, abort)
+        body = source[start:]
+        self.assertIn("child: const Text('بستن')", body)
+        self.assertIn('Navigator.pop(ctx);', body)
+        self.assertIn('open = false;', body)
+        self.assertIn('cancelled = true;', body)
+        self.assertIn('cancelled: () => cancelled || !open,', body)
+        self.assertNotIn('goldMergeIps(', body)
+        self.assertNotIn('natManualYield(', body)
 
     def test_gold_merge_ips_checks_abort_after_preferences_before_cache_mutation(self):
         source = (ROOT / 'lib' / 'npv_am_extras.dart').read_text(encoding='utf-8')
@@ -3234,14 +3220,14 @@ class KingVpnSourceGuardTests(unittest.TestCase):
     def test_manual_range_scan_has_no_fixed_result_or_time_ceiling(self):
         source = (ROOT / 'lib' / 'npv_am_extras.dart').read_text(encoding='utf-8')
         start = source.index('Future<void> manualRangeScan(')
-        end = source.index('\n}', start)
-        body = source[start:end]
-        self.assertIn('result = await natScanAddressRanges(', body)
+        body = source[start:]
+        self.assertIn('result = await natScanAddressRangesForPorts(', body)
         self.assertIn('validRanges,', body)
-        self.assertIn('additionalAddresses: savedGoldIps,', body)
-        self.assertIn('size bounds temporary RAM only; it never truncates total coverage', body)
+        self.assertIn('selectedPorts,', body)
+        self.assertIn('cancelled: () => cancelled || !open,', body)
         self.assertNotIn('want: 1000', body)
         self.assertNotIn('Duration(minutes: userRanges.length', body)
+        self.assertNotIn('goldMergeIps(', body)
 
     def test_manual_range_ui_preserves_lazy_ranges_instead_of_sampling_ip_lists(self):
         main = (ROOT / 'lib' / 'main.dart').read_text(encoding='utf-8')
@@ -3249,7 +3235,8 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         end = main.index("final TextEditingController _smartCommandController", start)
         dialog = main[start:end]
         self.assertIn('NatAddressRangeCursor.parse(line) != null', dialog)
-        self.assertIn('manualRangeScan(context, ranges)', dialog)
+        self.assertIn('manualRangeScan(context, ranges, ports: selectedPorts)', dialog)
+        self.assertIn('parseManualPortSelection(ports.text)', dialog)
         self.assertNotIn('natExpandCidr(', dialog)
         self.assertNotIn('natExpandDash(', dialog)
 
@@ -3493,7 +3480,7 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertIn('const int _hotIndexStride = 1024;', source)
         self.assertIn('final int lineCount;', source)
         self.assertIn('openRead(byteOffset)', source)
-        self.assertIn('total % _hotIndexStride == 0', source)
+        self.assertIn('mergedTotal % _hotIndexStride == 0', source)
 
 
     def test_net_melli_engine_completion_requires_stable_tunnel_and_restores_phase_adapters(self):
@@ -3737,7 +3724,8 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertNotIn('maxPerSource', extras)
         self.assertNotIn('_cleanCandidates', main)
         self.assertIn('final fallbackRanges = await _cleanRangeInventory();', main)
-        self.assertIn('onHits: (batch) => validateHits(batch, 443)', main)
+        self.assertIn('for (final fallbackPort in _natCfPorts)', main)
+        self.assertIn('onHits: (batch) => validateHits(batch, fallbackPort)', main)
 
     def test_hot_config_inventory_is_paged_persistently_without_seed_thresholds(self):
         nat = (ROOT / 'lib' / 'nat_ultra.dart').read_text(encoding='utf-8')
@@ -3839,6 +3827,132 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertIn('final cacheTtl = _dnsPickValidated', source)
         self.assertIn('const Duration(seconds: 30)', source)
         self.assertIn('_dnsPickValidated = foundValidResolver;', source)
+
+
+    def test_manual_range_scanner_is_independent_and_copy_only(self):
+        manual = (ROOT / 'lib' / 'npv_am_extras.dart').read_text(encoding='utf-8')
+        start = manual.index('Future<void> manualRangeScan(')
+        body = manual[start:]
+        self.assertIn('natScanAddressRangesForPorts(', body)
+        self.assertNotIn('goldLoad()', body)
+        self.assertNotIn('goldIpList()', body)
+        self.assertNotIn('goldMergeIps(', body)
+        self.assertNotIn('natManualYield(', body)
+        self.assertIn("hit.ip}:${hit.port}", body)
+        self.assertIn('parseManualPortSelection', manual)
+        scanner = (ROOT / 'lib' / 'nat_ip_scan.dart').read_text(encoding='utf-8')
+        self.assertIn('int port = 443,', scanner)
+        self.assertIn('NatIpHit(ip, ms, port: port)', scanner)
+        self.assertIn('natScanAddressRangesForPorts(', scanner)
+
+    def test_personal_worker_action_checks_endpoint_before_copying_config(self):
+        main = (ROOT / 'lib' / 'main.dart').read_text(encoding='utf-8')
+        self.assertIn("tooltip: 'بررسی واقعی سرور و ساخت/کپی کانفیگ'", main)
+        start = main.index('Future<void> _personalBuildScanAndCopy()')
+        end = main.index('Future<String> _checkPersonal(', start)
+        body = main[start:end]
+        self.assertNotIn('Socket.connect(', body)
+        self.assertNotIn('SecureSocket.secure(', body)
+        self.assertIn('var diagnosis = await _diagnosePersonal();', body)
+        self.assertIn("final canonicalLink = parsed?.useLink.trim() ?? '';", body)
+        self.assertIn('if (!diagnosis.startsWith(\'✅\'))', body)
+        self.assertIn('cloudflareAutoDeployFromSavedToken()', body)
+        self.assertIn('CloudflareAutoDeployPage()', body)
+        self.assertIn('await _probePersonalWebSocket(server)', body)
+        self.assertIn('HttpStatus.switchingProtocols', main)
+        self.assertIn('receivedHttpResponse ? false : null', main)
+        self.assertIn('Clipboard.setData(ClipboardData(text: canonicalLink))', body)
+
+
+class KingVpnManualScannerRegressionTests(unittest.TestCase):
+    def test_manual_scanner_rejects_reserved_port_zero_and_keeps_user_scope(self):
+        scanner = (ROOT / 'lib' / 'nat_ip_scan.dart').read_text(encoding='utf-8')
+        extras = (ROOT / 'lib' / 'npv_am_extras.dart').read_text(encoding='utf-8')
+        self.assertIn('port < 1 || port > 65535', scanner)
+        self.assertIn('port >= 1 && port <= 65535', scanner)
+        self.assertIn('first < 1 || last > 65535', extras)
+        start = extras.index('Future<void> manualRangeScan(')
+        body = extras[start:]
+        self.assertIn('cancelled: () => cancelled || !open', body)
+        self.assertIn("'\\n'", body)
+        self.assertNotIn('goldMergeIps(', body)
+
+    def test_personal_button_uses_one_real_https_diagnosis_and_preserves_protocol(self):
+        main = (ROOT / 'lib' / 'main.dart').read_text(encoding='utf-8')
+        start = main.index('Future<void> _personalBuildScanAndCopy()')
+        end = main.index('Future<String> _checkPersonal(', start)
+        body = main[start:end]
+        self.assertIn('var diagnosis = await _diagnosePersonal();', body)
+        self.assertIn("final canonicalLink = parsed?.useLink.trim() ?? '';", body)
+        self.assertIn('Clipboard.setData(ClipboardData(text: canonicalLink))', body)
+        self.assertNotIn('Socket.connect(', body)
+        self.assertNotIn('SecureSocket.secure(', body)
+
+    def test_netmelli_hunt_uses_complete_resumable_prefix_batches(self):
+        scanner = (ROOT / 'lib' / 'nip_scan.dart').read_text(encoding='utf-8')
+        self.assertIn('natScanAddressRanges(', scanner)
+        self.assertIn('startRangeIndex: startRange', scanner)
+        self.assertIn('startOffset: startOffset', scanner)
+        self.assertIn('onCursor:', scanner)
+        self.assertIn("resources['asn']", scanner)
+        self.assertIn('nipIranAllAnnouncedPrefixes()', scanner)
+        self.assertIn('for (var index = 0; index < asns.length; index++)', scanner)
+        self.assertIn('king_ir_asn_prefix_cursor_v1', scanner)
+        self.assertIn('king_ir_asn_prefix_retry_v1', scanner)
+        self.assertIn('v4_format=prefix', scanner)
+        self.assertIn('nipResolveIpv6Inventory(knownHosts)', scanner)
+        self.assertIn('(await nipIranCidrs()).toSet()', scanner)
+        active_ranges = scanner[scanner.index('final iranRanges = <String>{'):
+                               scanner.index('}.toList(growable: false);', scanner.index('final iranRanges = <String>{'))]
+        self.assertNotIn('...await nipIranCidrs()', active_ranges)
+        self.assertIn('sourceapp=king-vpn', scanner)
+        self.assertNotIn('asns.take(', scanner)
+        self.assertNotIn('prefixes.take(', scanner)
+        self.assertNotIn('nipExpandCidr', scanner)
+        self.assertNotIn('Future<List<NipHit>> nipScan', scanner)
+
+        catalog = (ROOT / 'lib' / 'network_source_catalog.dart').read_text(encoding='utf-8')
+        self.assertNotIn('bgpview', catalog.lower())
+        self.assertIn('ioda-public-api', catalog)
+        self.assertIn('ipverse-as-ip-blocks', catalog)
+        self.assertIn('isTunnelTrafficEvidenceSource => false', catalog)
+
+    def test_iran_active_inventory_excludes_registry_only_prefixes_and_drains_all_sources(self):
+        nat = (ROOT / 'lib' / 'nat_ultra.dart').read_text(encoding='utf-8')
+        start = nat.index('Future<bool> natRefreshIranRangeInventory(')
+        end = nat.index('const List<int> natCommonPorts', start)
+        inventory = nat[start:end]
+        self.assertIn('allIranAnnouncedPrefixes.toSet()', inventory)
+        self.assertIn('...activeIranPrefixSet', inventory)
+        self.assertNotIn('...country.ipv4', inventory)
+        self.assertIn('registryIpv4AllocationCountNotScanned', inventory)
+        self.assertIn('king_ir_asns_v1', inventory)
+        self.assertNotIn('natHotFetchDeadline', nat)
+        self.assertNotIn('sw.elapsed', nat)
+        hot_start = nat.index('Future<void> _natHotEnsureImpl(')
+        hot_end = nat.index('bool natHotReady()', hot_start)
+        hot = nat[hot_start:hot_end]
+        self.assertNotIn('minutes: 30', hot)
+        self.assertIn('for (var i = 0; i < urls.length; i++) i', hot)
+
+    def test_hot_source_refresh_unions_old_and_new_without_global_caps(self):
+        nat = (ROOT / 'lib' / 'nat_ultra.dart').read_text(encoding='utf-8')
+        start = nat.index('Future<void> _natHotEnsureImpl(')
+        end = nat.index('bool natHotReady()', start)
+        hot = nat[start:end]
+        self.assertIn('for (final i in order) parts[i]', hot)
+        self.assertIn('if (File(oldPath).existsSync()) oldPath', hot)
+        self.assertIn('newPath,', hot)
+        self.assertIn('final backupPath =', hot)
+        self.assertIn('nat_hot_cursor_file_length_v1', hot)
+        self.assertIn("nat_hot_cursor_v1', 0", hot)
+        self.assertIn('await backupFile.rename(oldPath)', hot)
+        self.assertNotIn('oldTotal', hot)
+        self.assertNotIn('total < oldTotal', hot)
+        self.assertNotIn('natHotFetchDeadline', nat)
+        self.assertNotIn('sw.elapsed', hot)
+        self.assertNotIn('minutes: 30', hot)
+        self.assertIn('natHotTtl = Duration(hours: 24)', nat)
 
 if __name__ == '__main__':
     unittest.main()
