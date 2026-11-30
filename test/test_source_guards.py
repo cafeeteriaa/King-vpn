@@ -3726,5 +3726,17 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertNotIn('\n,\n    caseSensitive: false', source)
 
 
+    def test_ip_auto_inventory_is_mode_scoped_and_dual_stack_exact(self):
+        source = (ROOT / 'lib' / 'ip_auto_scan.dart').read_text(encoding='utf-8')
+        start = source.index('List<String> _ipAutoBlocks(')
+        end = source.index('Future<List<String>> _ipAutoNextAddrs(', start)
+        body = source[start:end]
+        self.assertIn('if (nationalMode) ...natIpMemHosts()', body)
+        self.assertIn('if (nationalMode) ...natScanHits', body)
+        self.assertNotIn('natRanges', body)
+        self.assertIn('InternetAddress.tryParse(raw.trim())', body)
+        self.assertIn('IPv4 ? 32 : 128', body)
+
+
 if __name__ == '__main__':
     unittest.main()
