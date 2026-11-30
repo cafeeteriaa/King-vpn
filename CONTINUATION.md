@@ -187,3 +187,10 @@ This historical section is retained for traceability. Its branch, PR, and test s
 - Follow-up review corrected the empty-inventory retry decision to use the disk inventory count rather than the current UI page, and removed the obsolete in-memory position reference after the SharedPreferences migration.
 - CI regression corrections: updated source guards to assert the disk-backed migration and per-block cursor lookup rather than the removed SharedPreferences truncation implementation. The disk-inventory test now verifies a deterministic identity lookup instead of assuming filesystem shard enumeration order defines page order.
 - Updated the remaining IP-auto generation source guard: per-block cursor state is now loaded from the disk inventory, so the former in-memory `ipAutoPos` variable and its ordering assertion no longer apply.
+
+## NNIE evidence-retention and probe scheduling audit (2026-11-30)
+
+- Removed the fixed 50,000-entry and 16 MiB truncation policies from National Network Intelligence evidence. Restore, in-memory history and atomic snapshots now retain all valid hashed endpoint records rather than silently dropping the oldest entries.
+- Replaced the fixed eight-probe scheduler ceiling with the existing processor-derived adaptive concurrency policy. The FIFO scheduler still serializes pressure and every probe remains cancellation/network-generation aware.
+- Security validation remains: only SHA-256 endpoint identities are persisted; malformed records are rejected, and raw links, UUIDs and credentials are never written.
+- Updated source guards to reject reintroduction of fixed evidence-count/byte eviction and fixed scheduler concurrency.

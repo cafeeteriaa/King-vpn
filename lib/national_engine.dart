@@ -10,7 +10,8 @@ part of 'main.dart';
 class NatProbeScheduler {
   NatProbeScheduler._();
 
-  static const int maxConcurrent = 8;
+  // Device-derived concurrency: no fixed application-wide worker ceiling.
+  static int get maxConcurrent => natAdaptiveConcurrency(0);
   static int _active = 0;
   static final List<Completer<void>> _waiters = <Completer<void>>[];
 
@@ -49,8 +50,6 @@ class NatProbeScheduler {
 /// the raw V2Ray link, UUID, password, server name, or full endpoint string.
 class NationalNetworkIntelligence {
   static const String _prefsKey = 'nnie_profiles_v2'; // Legacy migration source; new writes use the disk snapshot.
-  static const int _maxPersistedEvidenceBytes = 16 * 1024 * 1024;
-  static const int _maxPersistedEvidenceEntries = 50000;
   static Future<void> _saveTail = Future<void>.value();
   static Map<String, NatEndpointMemory> _memory = <String, NatEndpointMemory>{};
   static bool _loaded = false;
@@ -59,14 +58,11 @@ class NationalNetworkIntelligence {
   static bool _isSafeEndpointKey(String value) =>
       _endpointKeyPattern.hasMatch(value);
 
-  /// Entries are insertion ordered. Touching a key moves it to the tail so
-  /// bounded snapshots retain the most recently observed endpoint history.
+  /// Entries are insertion ordered. Touching a key moves it to the tail;
+  /// historical evidence is never evicted by a fixed record-count policy.
   static void _remember(String key, NatEndpointMemory value) {
     _memory.remove(key);
     _memory[key] = value;
-    while (_memory.length > _maxPersistedEvidenceEntries) {
-      _memory.remove(_memory.keys.first);
-    }
   }
 
   static Future<void> load() async {
@@ -87,12 +83,7 @@ class NationalNetworkIntelligence {
     }
     _memory = <String, NatEndpointMemory>{};
     var sanitized = false;
-    var restored = 0;
     for (final entry in decoded.entries) {
-      if (restored >= _maxPersistedEvidenceEntries) {
-        sanitized = true;
-        break;
-      }
       final key = entry.key;
       if (key is! String || !_isSafeEndpointKey(key)) {
         // Never keep a raw endpoint, URI, UUID or credential-bearing key.
@@ -101,7 +92,6 @@ class NationalNetworkIntelligence {
       }
       try {
         _memory[key] = NatEndpointMemory.fromJson(entry.value);
-        restored++;
       } catch (entryError, entryStack) {
         logError(entryError, entryStack);
         sanitized = true;
@@ -118,14 +108,9 @@ class NationalNetworkIntelligence {
       try {
         file = await _evidenceFile();
         if (await file.exists()) {
-          final length = await file.length();
-          if (length <= _maxPersistedEvidenceBytes) {
-            raw = await file.readAsString();
-          } else {
-            // An oversized or corrupted snapshot must not consume unbounded
-            // memory; recover from the legacy preferences copy if available.
-            rewriteSnapshot = true;
-          }
+          // Read the complete durable history. No byte threshold silently
+          // discards old evidence; the snapshot is atomically replaced on save.
+          raw = await file.readAsString();
         }
       } catch (e, st) {
         rewriteSnapshot = true;
@@ -146,8 +131,7 @@ class NationalNetworkIntelligence {
         try {
           final prefs = await SharedPreferences.getInstance();
           final legacy = prefs.getString(_prefsKey);
-          if (legacy != null && legacy.isNotEmpty &&
-              legacy.length <= _maxPersistedEvidenceBytes) {
+          if (legacy != null && legacy.isNotEmpty) {
             try {
               _restoreMemory(legacy);
               rewriteSnapshot = true;
@@ -156,9 +140,6 @@ class NationalNetworkIntelligence {
               _memory = <String, NatEndpointMemory>{};
               rewriteSnapshot = true;
             }
-          } else if (legacy != null && legacy.isNotEmpty) {
-            // Do not decode an unbounded legacy preference blob.
-            rewriteSnapshot = true;
           }
         } catch (e, st) {
           logError(e, st);
@@ -268,27 +249,11 @@ class NationalNetworkIntelligence {
     final next = _saveTail.then((_) async {
       final file = await _evidenceFile();
       final temporary = File('${file.path}.tmp');
-      var snapshot = jsonEncode(
+      // Serialize the complete evidence map. No record-count or byte-size
+      // eviction is allowed; atomic rename protects the previous snapshot.
+      final snapshot = jsonEncode(
         _memory.map((key, value) => MapEntry(key, value.toJson())),
       );
-      // The write path enforces the same hard bounds as restore. Remove the
-      // oldest observations in a batch if a future schema expands per-entry
-      // metadata, rather than producing an unreadable oversized snapshot.
-      while (snapshot.length > _maxPersistedEvidenceBytes &&
-          _memory.isNotEmpty) {
-        final excessRatio = (snapshot.length - _maxPersistedEvidenceBytes) /
-            snapshot.length;
-        final removeCount = max(
-          1,
-          (_memory.length * excessRatio).ceil(),
-        );
-        for (var i = 0; i < removeCount && _memory.isNotEmpty; i++) {
-          _memory.remove(_memory.keys.first);
-        }
-        snapshot = jsonEncode(
-          _memory.map((key, value) => MapEntry(key, value.toJson())),
-        );
-      }
       await temporary.writeAsString(snapshot, flush: true);
       await temporary.rename(file.path);
     });
