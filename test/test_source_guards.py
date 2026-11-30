@@ -49,8 +49,8 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         start = source.index('bool restorePersistedMap(')
         end = source.index('/// Durable facade for the trust ledger.', start)
         body = source[start:end]
-        self.assertIn('static const int maxEntries = 4096;', source)
-        self.assertIn('if (allKeys.length > maxEntries) return false;', body)
+        self.assertNotIn('maxEntries', source)
+        self.assertNotIn('maxSerializedBytes', source)
         self.assertIn('if (!validKey(entry.key)', body)
         self.assertIn('..clear()\n      ..addAll(nextFailures)', body)
         self.assertIn('!ledger.restorePersistedMap(decoded)', source)
