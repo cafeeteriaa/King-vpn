@@ -1,6 +1,6 @@
 import 'dart:io';
 import 'dart:convert';
-import '../lib/prefs_store.dart';
+import 'package:king_vpn/prefs_store.dart';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:king_vpn/main.dart';
