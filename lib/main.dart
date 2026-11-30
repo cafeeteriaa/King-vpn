@@ -8487,6 +8487,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     // implementation unchanged; only orchestration/ownership is centralized.
     return _coreStartMutex.run(() async {
       KingUniversalEngine.beginRun();
+      final xrayTrafficDriver = KingAndroidXrayNativeDriver();
       final adapter = _XrayLifecycleAdapter(
         connect: () async {
           final started = await _startLocked(s, variant: variant);
@@ -8498,6 +8499,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         },
         verifyTraffic: () async {
           if (abort || !wantVpn) return false;
+          // Require this service's own CONNECTED state and a real HTTPS
+          // response routed through Android VPN before the legacy latency
+          // probe is allowed to contribute any additional evidence.
+          if (!await xrayTrafficDriver.verifyTunnelTraffic()) return false;
           if (await tunUp() != true) return false;
           return await pingAny(
             total: const Duration(seconds: 5),
