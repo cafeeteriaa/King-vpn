@@ -175,6 +175,9 @@ class NatDnsWireProbe {
     if (queryType != 1 && queryType != 28) {
       throw ArgumentError.value(queryType, 'queryType', 'Only A(1) and AAAA(28) are supported');
     }
+    if (id < 0 || id > 0xffff) {
+      throw ArgumentError.value(id, 'id', 'DNS transaction ID must be uint16.');
+    }
     final normalized = _normalizeDomain(domain);
     final labels = normalized.split('.');
     final out = <int>[
@@ -320,6 +323,9 @@ class NatDnsWireProbe {
       throw ArgumentError.value(queryType, 'queryType', 'Only A(1) and AAAA(28) are supported');
     }
     final expectedDomain = _normalizeDomain(domain);
+    if (id < 0 || id > 0xffff) {
+      throw ArgumentError.value(id, 'id', 'DNS transaction ID must be uint16.');
+    }
     if (b.length < 17) throw const FormatException('Short DNS response');
     final rid = (b[0] << 8) | b[1];
     final flags = (b[2] << 8) | b[3];
