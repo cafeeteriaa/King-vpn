@@ -3631,10 +3631,12 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         current = engine[engine.index('NetworkEvidence currentPilotNetworkEvidence()'):engine.index('Future<NetworkEvidence> refreshPilotNetworkEvidence')]
         self.assertIn('routeIdentity != ipv6Identity', current)
         self.assertIn('routeIdentity.isEmpty', current)
-        self.assertIn('sampleSpread > const Duration(seconds: 30)', current)
-        self.assertIn('now.difference(routeAt) > const Duration(minutes: 2)', current)
+        self.assertIn('_pilotEvidenceTimesMatch(routeAt, ipv6At)', current)
+        self.assertIn('return spread <= const Duration(seconds: 30)', engine)
+        self.assertIn('at.difference(routeAt) > const Duration(minutes: 2)', engine)
         self.assertIn('PilotNetworkProbe._lastIdentity != identityBefore', engine)
         self.assertIn('PilotIpv6Probe._lastIdentity != identityBefore', engine)
+        self.assertIn('_pilotEvidenceTimesMatch(\n        PilotNetworkProbe._lastAt,', engine)
 
     def test_network_fingerprint_and_scan_guard_are_declared_once(self):
         source = (ROOT / 'lib' / 'network_health.dart').read_text(encoding='utf-8')
