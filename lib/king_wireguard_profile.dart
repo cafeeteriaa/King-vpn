@@ -369,7 +369,7 @@ class KingWireGuardProfile {
   }
 
   static bool _validEndpoint(String value) {
-    final match = RegExp(r'^(?:\[([^\[\]\s]+)\]|([^\s:]+)):(\d+)
+    final match = RegExp(r'^(?:\[([^\[\]\s]+)\]|([^\s:]+)):(\d+)$')
         .firstMatch(value);
     if (match == null) return false;
     final host = match.group(1) ?? match.group(2)!;
