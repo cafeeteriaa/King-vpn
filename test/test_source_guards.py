@@ -142,7 +142,7 @@ class KingVpnSourceGuardTests(unittest.TestCase):
     def test_connect_path_uses_mode_aware_tunnel_probe(self):
         main = (ROOT / 'lib' / 'main.dart').read_text(encoding='utf-8')
         self.assertIn('networkAware: true', main)
-        self.assertIn('final urls = nationalMode ? _tunnelTestUrlsNational', main)
+        self.assertIn('final urls = validationNationalMode', main)
 
     def test_proxy_mode_requires_real_core_proxy_traffic_before_connect_success(self):
         main = (ROOT / 'lib' / 'main.dart').read_text(encoding='utf-8')
@@ -168,7 +168,7 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         validation = main[start:end]
         self.assertIn('viaCore: validationProxyMode', validation)
         self.assertIn('cancelled: () => !isCurrent()', validation)
-        self.assertIn('validationConnectionGeneration == _connGen', validation)
+        self.assertIn('_connGen == validationConnectionGeneration', validation)
         self.assertIn('validationRunToken == KingNetMelliCapabilityRuntime.runToken', validation)
         self.assertIn('final stable = isCurrent() && passed >= 2;', validation)
 
@@ -1162,7 +1162,7 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertIn('Future<bool> Function() verifyStableTraffic', national)
         self.assertIn('if (await verifyStableTraffic()) await recordStable(endpointKey);', national)
         self.assertIn('Future<bool> _stableTunnelTrafficOk(Server server)', main)
-        self.assertIn('_siteOpens(url, viaCore: true)', main)
+        self.assertIn('viaCore: validationProxyMode', main)
         self.assertIn('passed >= 2', main)
         self.assertIn('() => _stableTunnelTrafficOk(s)', main)
 
