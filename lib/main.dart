@@ -6748,7 +6748,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       await p.setStringList(
           'list_cache',
           (fetchedAll.toList()..shuffle())
-              .take(3000)
               .map((s) => '${s.src ?? ''}\t${s.link}')
               .toList());
       await p.setInt('list_time', DateTime.now().millisecondsSinceEpoch);
@@ -11210,25 +11209,18 @@ ListTile( // KINGEXTRAS row
       final hs = Server.parse(e.link);
       if (hs != null && !goodLinks.contains(hs.link)) rest.add(hs);
     }
-    final fromHealthy = <Server>[];
-    if (rest.isNotEmpty) {
-      final st = _resMergeCursor % rest.length;
-      final take = min(300, rest.length);
-      for (var i = 0; i < take; i++) {
-        fromHealthy.add(rest[(st + i) % rest.length]);
-      }
-      _resMergeCursor = (st + take) % rest.length;
-    }
-    final fromFresh = await natHotNext(400);
+    final fromHealthy = <Server>[...rest];
+    _resMergeCursor = 0;
+    final hotCount = (await _hotLoad())?.lineCount ?? 0;
+    final fromFresh = hotCount > 0
+        ? await natHotNext(hotCount)
+        : <Server>[];
     final c = [...fromFresh, ...fromHealthy];
     if (c.isEmpty) return;
     final add = [for (final s in c) if (queued.add(s.link)) s];
     if (add.isEmpty) return;
     // فیکس ۱۶: درج درجا و حذف انتهای لیست (بدون ساخت دو لیست تازه)
     pending.insertAll(0, add);
-    if (pending.length > 1200) {
-      pending.removeRange(1200, pending.length); // بدون allocation
-    }
     _set('نت ملی: ${add.length} کانفیگ از پوشه‌ها به صف اضافه شد');
   }
 
@@ -11248,10 +11240,6 @@ ListTile( // KINGEXTRAS row
       cands.sort((a, b) =>
           (memHosts.contains(a.host) ? 0 : 1) -
           (memHosts.contains(b.host) ? 0 : 1));
-      // سقف بررسی در هر دور: بقیه برای دور بعد نگه داشته می‌شوند
-      const checkCap = 400; // فیکس ۱۹: قبلاً ۳۰۰۰؛ بقیه در overflow می‌روند و دور بعد بررسی می‌شوند
-      final overflow = cands.length > checkCap ? cands.sublist(checkCap) : <Server>[];
-      if (cands.length > checkCap) cands.removeRange(checkCap, cands.length);
       final ipOf = <String, String>{};
       for (final h in {for (final s in cands) if (s.host.isNotEmpty) s.host}) {
         if (InternetAddress.tryParse(h) != null) {
@@ -11264,10 +11252,7 @@ ListTile( // KINGEXTRAS row
       final targets = [for (final s in cands) if (ipOf.containsKey(s.host)) s];
       final ok = <Server>[];
       const batch = 20;
-      final deadline = DateTime.now().add(const Duration(seconds: 90));
-      for (var i = 0;
-          i < targets.length && !abort && DateTime.now().isBefore(deadline);
-          i += batch) {
+      for (var i = 0; i < targets.length && !abort; i += batch) {
         final chunk = targets.sublist(i, min(i + batch, targets.length));
         _set('نت ملی: بررسی IP ${i + chunk.length}/${targets.length}...');
         final res = await Future.wait(chunk.map((s) => natTcpProbe(
@@ -11282,13 +11267,12 @@ ListTile( // KINGEXTRAS row
             natIpFound++;
           }
         }
-        if (ok.isNotEmpty) break; // اولین دسته‌ی باز را فوراً تست می‌کنیم
       }
       if (ok.isEmpty) {
         // هیچ IP ای باز نشد: همه‌ی سرورها تست می‌شوند (چیزی حذف نمی‌شود)
         // DEADSKIP: فقط سرورهایی که اخیراً شکست نخورده‌اند دوباره به صف می‌روند
         pending = [
-          for (final s in [...cands, ...overflow])
+          for (final s in cands)
             if (!_recentFail(s) && !_bad(s)) s
         ];
         natRestPending = [];
@@ -11307,8 +11291,6 @@ ListTile( // KINGEXTRAS row
       natRestPending = [
         for (final s in cands)
           if (!okLinks.contains(s.link) && !_recentFail(s) && !_bad(s)) s,
-        for (final s in overflow)
-          if (!_recentFail(s) && !_bad(s)) s,
       ];
       _set('نت ملی: ${ok.length} سرور با IP باز پیدا شد، تست می‌شود');
     } catch (e, stk) {
@@ -11324,7 +11306,7 @@ ListTile( // KINGEXTRAS row
         for (final s in [...pending, ...natRestPending]) '${s.host}|${s.port}'
       };
       final items = <String>[];
-      for (final e in natIpMem.take(40)) {
+      for (final e in natIpMem) {
         final ip = '${e['ip']}';
         final port = (e['port'] as num?)?.toInt() ?? 0;
         if (InternetAddress.tryParse(ip) == null || port <= 0) continue;
@@ -11334,7 +11316,10 @@ ListTile( // KINGEXTRAS row
       }
       if (items.isEmpty) return;
       if (natTemplateSeeds.isEmpty) {
-        natTemplateSeeds = await natHotNext(2, fetch: false);
+        final hotCount = (await _hotLoad())?.lineCount ?? 0;
+        natTemplateSeeds = hotCount > 0
+            ? await natHotNext(hotCount, fetch: false)
+            : <Server>[];
       }
       final before = pending.length;
       await _natRangeAdd(items, count: false);
@@ -11351,7 +11336,7 @@ ListTile( // KINGEXTRAS row
     for (final it in items) {
       natScanHits.add(it.split('|')[0]);
     }
-    final tpl = [...pending, ...natRestPending, ...natTemplateSeeds, ...good].take(2).toList();
+    final tpl = [...pending, ...natRestPending, ...natTemplateSeeds, ...good];
     if (tpl.isEmpty) {
       dbg('V8: no template - skipping');
       return;
@@ -11378,8 +11363,6 @@ ListTile( // KINGEXTRAS row
     if (made.isEmpty) return;
     if (count) natIpFound += items.length;
     pending = [...made, ...pending];
-    // NATPENDCAP: pending بیش از ۳۰۰۰ نشود (حافظه و زمان دسته‌بندی)؛ انتهای صف حذف می‌شود
-    if (pending.length > 3000) pending.removeRange(3000, pending.length);
     natRangeCursor = 0;
   }
 
@@ -12360,10 +12343,10 @@ ListTile( // KINGEXTRAS row
           if (pending.isEmpty) {
             try {
               final goldIps = goldIpList();
-              final tpl = [...good, ...natTemplateSeeds].take(2).toList();
+              final tpl = [...good, ...natTemplateSeeds];
               if (goldIps.isNotEmpty && tpl.isNotEmpty) {
                 final made = <Server>[];
-                for (final gip in goldIps.take(20)) {
+                for (final gip in goldIps) {
                   for (final t in tpl) {
                     try {
                       made.add(Server(
