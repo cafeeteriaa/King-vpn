@@ -3148,6 +3148,9 @@ Future<void> _natHotEnsureImpl({bool force = false}) async {
     final parts = [for (var i = 0; i < urls.length; i++) '$dir/hot_part_$i.txt'];
     final extraPath = '$dir/hot_part_extra.txt';
     try {
+      // Drain every configured source. Per-request timeouts and the shared
+      // adaptive worker pool bound instantaneous load; no global deadline
+      // truncates the source inventory.
       await pool<int>([for (var i = 0; i < urls.length; i++) i], fetchWorkers,
           (i) async {
         final lines = await _hotFetchOne(urls[i]);
@@ -3166,64 +3169,117 @@ Future<void> _natHotEnsureImpl({bool force = false}) async {
           [for (var i = 0; i < urls.length; i++) i],
           (a, b) => (natSrcRates[urls[b]] ?? 0.3)
               .compareTo(natSrcRates[urls[a]] ?? 0.3));
-      final mixed = order;
       final newPath = '${_hotPath()}.new';
-      final offsets = <int>[0];
-      var pos = 0;
-      var total = 0;
-      final sink = File(newPath).openWrite();
+      var sourceTotal = 0;
+      final sourceSink = File(newPath).openWrite();
       try {
-        final seenKeys = <String>{};
+        final seenSourceConfigs = <String>{};
         final mergeFrom = <String>[
           if (File(extraPath).existsSync()) extraPath,
-          for (final i in mixed) parts[i],
+          for (final i in order) parts[i],
         ];
-        for (final pth in mergeFrom) {
-          final pf = File(pth);
-          if (!pf.existsSync()) continue;
-          await for (final line in pf
+        for (final path in mergeFrom) {
+          final sourceFile = File(path);
+          if (!sourceFile.existsSync()) continue;
+          await for (final line in sourceFile
               .openRead()
               .transform(utf8.decoder)
               .transform(const LineSplitter())) {
             if (line.isEmpty) continue;
             final tab = line.indexOf('\t');
-            final cfg = tab >= 0 ? line.substring(tab + 1) : line;
-            if (!seenKeys.add(cfg)) continue;
-            final b = utf8.encode(line);
-            sink.add(b);
-            sink.add(const [10]);
-            pos += b.length + 1;
-            total++;
-            if (total % _hotIndexStride == 0) offsets.add(pos);
+            final config = tab >= 0 ? line.substring(tab + 1) : line;
+            if (!seenSourceConfigs.add(config)) continue;
+            final bytes = utf8.encode(line);
+            sourceSink.add(bytes);
+            sourceSink.add(const [10]);
+            sourceTotal++;
           }
         }
       } finally {
-        await sink.close();
+        await sourceSink.flush();
+        await sourceSink.close();
       }
-      final oldIdx = await _hotLoad();
-      final oldTotal = oldIdx?.lineCount ?? 0;
-      if (total > 0 && oldTotal > 0 && total < oldTotal ~/ 2) {
-        dbg('پوشه‌ی منابع تازه: ساخت جدید فقط $total کانفیگ داشت (قبلی $oldTotal)؛ پوشه‌ی قبلی نگه داشته شد');
+
+      if (sourceTotal > 0) {
+        // Merge old and newly fetched records instead of discarding the new
+        // inventory when a transient source failure makes it look smaller.
+        // The merge is streamed; there is no total source/configuration cap.
+        final oldPath = _hotPath();
+        final mergedPath = '$newPath.merged';
+        final mergedOffsets = <int>[0];
+        var mergedPosition = 0;
+        var mergedTotal = 0;
+        final mergedSink = File(mergedPath).openWrite();
         try {
-          await File(newPath).delete();
-        } catch (e) { errJournalAdd(e, kind: 'SILENT-FILE'); }
-      } else if (total > 0) {
-        await File(newPath).rename(_hotPath());
-        _hot = _HotIdx(_hotPath(), offsets, total, pos);
+          final seenConfigs = <String>{};
+          final mergeInputs = <String>[
+            if (File(oldPath).existsSync()) oldPath,
+            newPath,
+          ];
+          for (final path in mergeInputs) {
+            final input = File(path);
+            if (!input.existsSync()) continue;
+            await for (final line in input
+                .openRead()
+                .transform(utf8.decoder)
+                .transform(const LineSplitter())) {
+              if (line.isEmpty) continue;
+              final tab = line.indexOf('\t');
+              final config = tab >= 0 ? line.substring(tab + 1) : line;
+              if (!seenConfigs.add(config)) continue;
+              final bytes = utf8.encode(line);
+              mergedSink.add(bytes);
+              mergedSink.add(const [10]);
+              mergedPosition += bytes.length + 1;
+              mergedTotal++;
+              if (mergedTotal % _hotIndexStride == 0) {
+                mergedOffsets.add(mergedPosition);
+              }
+            }
+          }
+        } finally {
+          await mergedSink.flush();
+          await mergedSink.close();
+        }
+
+        final backupPath = '$oldPath.previous';
+        final oldFile = File(oldPath);
+        if (oldFile.existsSync()) await oldFile.rename(backupPath);
+        try {
+          await File(mergedPath).rename(oldPath);
+        } catch (_) {
+          final backup = File(backupPath);
+          if (backup.existsSync() && !oldFile.existsSync()) {
+            await backup.rename(oldPath);
+          }
+          rethrow;
+        } finally {
+          final backup = File(backupPath);
+          if (backup.existsSync()) await backup.delete();
+        }
+        _hot = _HotIdx(oldPath, mergedOffsets, mergedTotal, mergedPosition);
         _hotCursor = 0;
-        if (total < natHotMin) {
-          dbg('پوشه‌ی منابع تازه: $total کانفیگ (کمتر از $natHotMin)');
+        if (mergedTotal < natHotMin) {
+          dbg('پوشه‌ی منابع تازه: $mergedTotal کانفیگ (کمتر از $natHotMin)');
         }
       } else {
+        // An empty/failed refresh never clears the last known-good source file.
         try {
           await File(newPath).delete();
-        } catch (e) { errJournalAdd(e, kind: 'SILENT-FILE'); }
+        } catch (e) {
+          errJournalAdd(e, kind: 'SILENT-FILE');
+        }
       }
+      try {
+        await File('$newPath.merged').delete();
+      } catch (_) {}
     } finally {
-      for (final p in [...parts, extraPath]) {
+      for (final path in [...parts, extraPath]) {
         try {
-          await File(p).delete();
-        } catch (e) { errJournalAdd(e, kind: 'SILENT-FILE'); }
+          await File(path).delete();
+        } catch (e) {
+          errJournalAdd(e, kind: 'SILENT-FILE');
+        }
       }
     }
   } catch (e) {
@@ -3232,7 +3288,6 @@ Future<void> _natHotEnsureImpl({bool force = false}) async {
     _hotBusy = false;
   }
 }
-
 bool natHotReady() {
   try {
     final f = File(_hotPath());
