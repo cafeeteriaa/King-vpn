@@ -15,6 +15,8 @@ const String _ipAutoPosKey = 'ipauto_pos_v1'; // جای فعلی در فهرست
 const int _ipAutoBatch = 6000; // آدرس در هر اجرا
 const String _ipAutoAtKey = 'ipauto_at_v1'; // زمان آخرین اسکن خودکار نت ملی
 const int _ipAutoConc = 48; // اتصال TCP همزمان
+const int _ipAutoMaxStoredHits = 50000;
+const int _ipAutoMaxStoredTextLength = 4 * 1024 * 1024;
 
 bool ipAutoBusy = false;
 bool ipAutoStopFlag = false;
@@ -30,30 +32,79 @@ String _ipAutoPosKeyNow() => '${_ipAutoPosKey}_${nationalMode ? 'nat' : 'glob'}'
 String _ipAutoCursorKeyNow() => '${_ipAutoCursorKey}_${nationalMode ? 'nat' : 'glob'}';
 // حالتی که فهرست IP در حافظه متعلق به آن است (null = هنوز بارگذاری نشده)
 bool? _ipAutoLoadedNat;
+Future<void>? _ipAutoLoadFlight;
 String _ipAutoModeName() => nationalMode ? 'نت ملی' : 'جهانی';
 
+String? _ipAutoNormalizeHit(String raw) {
+  final parts = raw.split('|');
+  if (parts.length != 2) return null;
+  final address = InternetAddress.tryParse(parts[0].trim());
+  final port = int.tryParse(parts[1].trim());
+  if (address == null || port == null || port < 1 || port > 65535) {
+    return null;
+  }
+  return '\${address.address}|$port';
+}
+
 Future<void> ipAutoLoad() async {
-  // Capture the mode and its storage keys before the first await. A mode
-  // switch during preference I/O must never mix the two independent datasets.
-  final loadNationalMode = nationalMode;
+  // Coalesce overlapping sheet/background loads. A mode switch during I/O
+  // causes the waiter to load the newly selected mode after the old flight ends.
+  while (true) {
+    final requestedMode = nationalMode;
+    if (_ipAutoLoadedNat == requestedMode) return;
+    final active = _ipAutoLoadFlight;
+    if (active != null) {
+      await active;
+      continue;
+    }
+    late final Future<void> flight;
+    flight = _ipAutoLoadInternal(requestedMode).whenComplete(() {
+      if (identical(_ipAutoLoadFlight, flight)) _ipAutoLoadFlight = null;
+    });
+    _ipAutoLoadFlight = flight;
+    await flight;
+    if (_ipAutoLoadedNat == nationalMode) return;
+  }
+}
+
+Future<void> _ipAutoLoadInternal(bool loadNationalMode) async {
   final hitsKey = loadNationalMode ? _ipAutoKeyNat : _ipAutoKeyGlob;
-  final posKey = '${_ipAutoPosKey}_${loadNationalMode ? 'nat' : 'glob'}';
-  final cursorKey = '${_ipAutoCursorKey}_${loadNationalMode ? 'nat' : 'glob'}';
+  final posKey = '\${_ipAutoPosKey}_\${loadNationalMode ? 'nat' : 'glob'}';
+  final cursorKey = '\${_ipAutoCursorKey}_\${loadNationalMode ? 'nat' : 'glob'}';
   try {
     final p = await SharedPreferences.getInstance();
     if (nationalMode != loadNationalMode) return;
     final savedHits = p.getString(hitsKey) ?? '';
-    final savedPos = int.tryParse(p.getString(posKey) ?? '') ?? 0;
+    final boundedHits = savedHits.length > _ipAutoMaxStoredTextLength
+        ? savedHits.substring(0, _ipAutoMaxStoredTextLength)
+        : savedHits;
+    final restoredHits = <String>{};
+    for (final rawHit in boundedHits.split('\n')) {
+      final hit = _ipAutoNormalizeHit(rawHit);
+      if (hit != null) restoredHits.add(hit);
+      if (restoredHits.length >= _ipAutoMaxStoredHits) break;
+    }
+    final savedPos = (int.tryParse(p.getString(posKey) ?? '') ?? 0)
+        .clamp(0, _ipAutoBatch)
+        .toInt();
     final loadedCursors = <String, int>{};
-    final c = p.getString(cursorKey);
-    if (c != null && c.isNotEmpty) {
+    final rawCursors = p.getString(cursorKey);
+    if (rawCursors != null && rawCursors.isNotEmpty) {
       try {
-        final decoded = jsonDecode(c);
+        final decoded = jsonDecode(rawCursors);
         if (decoded is Map) {
           for (final entry in decoded.entries) {
-            if (entry.value is num) {
-              loadedCursors['${entry.key}'] = (entry.value as num).toInt();
+            final key = entry.key;
+            final value = entry.value;
+            if (key is! String ||
+                key.trim().isEmpty ||
+                key.length > 512 ||
+                value is! int ||
+                value < -1 ||
+                value > 0x100000000) {
+              continue;
             }
+            loadedCursors[key] = value;
           }
         }
       } catch (e, stk) {
@@ -63,7 +114,7 @@ Future<void> ipAutoLoad() async {
     if (nationalMode != loadNationalMode) return;
     ipAutoHits
       ..clear()
-      ..addAll(savedHits.split('\n').where((x) => x.contains('|')));
+      ..addAll(restoredHits);
     ipAutoCursors
       ..clear()
       ..addAll(loadedCursors);
@@ -75,15 +126,26 @@ Future<void> ipAutoLoad() async {
 }
 
 Future<void> _ipAutoSave() async {
-  // Persist an immutable snapshot under the keys belonging to its captured mode.
+  // Persist a bounded, validated immutable snapshot under its captured mode.
   final saveNationalMode = nationalMode;
   if (_ipAutoLoadedNat != null && _ipAutoLoadedNat != saveNationalMode) return;
-  final hits = List<String>.of(ipAutoHits);
-  final cursors = Map<String, int>.of(ipAutoCursors);
-  final position = ipAutoPos;
+  final hits = ipAutoHits
+      .map(_ipAutoNormalizeHit)
+      .whereType<String>()
+      .toSet()
+      .take(_ipAutoMaxStoredHits)
+      .toList(growable: false);
+  final cursors = Map<String, int>.fromEntries(
+    ipAutoCursors.entries.where((entry) =>
+      entry.key.trim().isNotEmpty &&
+      entry.key.length <= 512 &&
+      entry.value >= -1 &&
+      entry.value <= 0x100000000),
+  );
+  final position = ipAutoPos.clamp(0, _ipAutoBatch).toInt();
   final hitsKey = saveNationalMode ? _ipAutoKeyNat : _ipAutoKeyGlob;
-  final cursorKey = '${_ipAutoCursorKey}_${saveNationalMode ? 'nat' : 'glob'}';
-  final posKey = '${_ipAutoPosKey}_${saveNationalMode ? 'nat' : 'glob'}';
+  final cursorKey = '\${_ipAutoCursorKey}_\${saveNationalMode ? 'nat' : 'glob'}';
+  final posKey = '\${_ipAutoPosKey}_\${saveNationalMode ? 'nat' : 'glob'}';
   try {
     final p = await SharedPreferences.getInstance();
     if (nationalMode != saveNationalMode ||
@@ -284,11 +346,11 @@ extension IpAutoExt on _HomePageState {
       say('آدرسی برای اسکن پیدا نشد.');
       return false;
     }
-    final ports = natAutoPorts(pool).toList();
+    final ports = natAutoPorts(pool).toSet().toList();
     if (ports.isEmpty) ports.add(443);
 
     // مرحله‌ی ۱: TCP روی همه‌ی آدرس‌ها
-    final candidates = <String>[];
+    final candidates = <String>{}
     for (final port in ports) {
       if (halted()) break;
       say('بررسی TCP روی پورت $port (${addrs.length} آدرس)...');
@@ -314,7 +376,7 @@ extension IpAutoExt on _HomePageState {
     var found = 0;
     var checked = 0;
     // Test every discovered open endpoint in this resumable batch.
-    final toTest = candidates;
+    final toTest = candidates.toList(growable: false);
     say('${candidates.length} پورت باز؛ تست همه با هسته‌ی VPN...');
     for (final c in toTest) {
       if (halted()) break;
@@ -337,6 +399,7 @@ extension IpAutoExt on _HomePageState {
         say('تست $checked/${toTest.length} • جواب‌داده: $found');
         continue;
       }
+      if (ipAutoHits.length >= _ipAutoMaxStoredHits) ipAutoHits.removeLast();
       ipAutoHits.insert(0, c);
       // Core outbound delay is not proof of a clean IP or Android TUN health.
       // Keep it as a candidate only; promotion requires a real user tunnel test.
