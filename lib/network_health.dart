@@ -292,7 +292,7 @@ class KingNetworkFingerprint {
   KingNetworkFingerprint._();
 
   static final RegExp _vpnInterfaceName = RegExp(
-    r'^(?:tun|tap|ppp|wg|utun|vpn|ipsec|xfrm|tailscale|wireguard|xray|v2ray|zerotier|zt|warp|amnezia|singbox|mihomo|clash|tunl|ip6tnl|sit|gre|gretap|ipip|vti|vti6)[0-9]*$',
+    r'^(?:tun|tap|ppp|wg|awg|utun|vpn|ipsec|xfrm|tailscale|wireguard|xray|v2ray|zerotier|zt|warp|amnezia|singbox|mihomo|clash|tunl|ip6tnl|sit|gre|gretap|ipip|vti|vti6)[0-9]*$',
     caseSensitive: false,
   );
 
@@ -304,7 +304,7 @@ class KingNetworkFingerprint {
   // service-style tunnel. Generic kernel tunnels and third-party overlays are
   // excluded from physical fingerprints but cannot certify KING VPN startup.
   static final RegExp _activeVpnServiceInterfaceName = RegExp(
-    r'^(?:tun|tap|utun|vpn|ppp|wg|wireguard|xray|v2ray|amnezia|singbox|mihomo|clash|ipsec|xfrm)[0-9]*$',
+    r'^(?:tun|tap|utun|vpn|ppp|wg|awg|wireguard|xray|v2ray|amnezia|singbox|mihomo|clash|ipsec|xfrm)[0-9]*$',
     caseSensitive: false,
   );
 
