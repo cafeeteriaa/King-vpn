@@ -426,6 +426,10 @@ class NatDnsWireProbe {
       if (cancelled?.call() ?? false) {
         return NatDnsProbeResult(server, domain, null, error: 'cancelled');
       }
+      final normalizedDomain = _normalizeDomain(domain);
+      if (queryType != 1 && queryType != 28) {
+        throw ArgumentError.value(queryType, 'queryType', 'Only A(1) and AAAA(28) are supported');
+      }
       final target = InternetAddress.tryParse(server);
       if (target == null ||
           (target.type != InternetAddressType.IPv4 &&
@@ -438,7 +442,7 @@ class NatDnsWireProbe {
       final s = await RawDatagramSocket.bind(bindAddress, 0).timeout(timeout);
       socket = s;
       final id = Random.secure().nextInt(0x10000);
-      final packet = buildQuery(domain, id, queryType: queryType);
+      final packet = buildQuery(normalizedDomain, id, queryType: queryType);
       final sw = Stopwatch()..start();
       final completer = Completer<List<String>>();
       subscription = s.listen((event) {
@@ -454,7 +458,7 @@ class NatDnsWireProbe {
           if (sourceBytes[index] != targetBytes[index]) return;
         }
         try {
-          completer.complete(parseResponse(dg.data, id, domain, queryType: queryType));
+          completer.complete(parseResponse(dg.data, id, normalizedDomain, queryType: queryType));
         } catch (_) {
           // Ignore unrelated/malformed datagrams until timeout.
         }
