@@ -3726,6 +3726,29 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertNotIn('\n,\n    caseSensitive: false', source)
 
 
+
+    def test_all_scanners_drain_inventory_without_total_scan_ceilings(self):
+        main = (ROOT / 'lib' / 'main.dart').read_text(encoding='utf-8')
+        self.assertNotIn('final maxB = bg ? standbyBatches : 1000000', main)
+        self.assertNotIn('difference(bgStart) > const Duration(minutes: 20)', main)
+        self.assertIn('if (bg) return false;', main)
+        self.assertIn('if (upServer != null && !bg) break;', main)
+        self.assertIn('List<Server> personalFolderServers()', main)
+        personal = main[main.index('List<Server> personalFolderServers()'):
+                        main.index('List<Server> _mineList()', main.index('List<Server> personalFolderServers()'))]
+        self.assertNotIn('out.length >=', personal)
+
+        dns = (ROOT / 'lib' / 'dns_scanner.dart').read_text(encoding='utf-8')
+        self.assertIn('natAdaptiveWorkers()', dns)
+        self.assertNotIn('natManualYield', dns)
+        self.assertNotIn('kNatManualConc', dns)
+
+        nat = (ROOT / 'lib' / 'nat_ultra.dart').read_text(encoding='utf-8')
+        self.assertIn('_natConfiguredRangeBatch(maxAddrs)', nat)
+        self.assertIn('nextRangeCursors: staged', nat)
+        self.assertIn('await _natRangeStateSave(', nat)
+        self.assertIn('natRangeInventoryPassComplete = passComplete', nat)
+
     def test_ip_auto_inventory_is_mode_scoped_and_dual_stack_exact(self):
         source = (ROOT / 'lib' / 'ip_auto_scan.dart').read_text(encoding='utf-8')
         start = source.index('List<String> _ipAutoBlocks(')
