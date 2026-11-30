@@ -3954,5 +3954,31 @@ class KingVpnManualScannerRegressionTests(unittest.TestCase):
         self.assertNotIn('minutes: 30', hot)
         self.assertIn('natHotTtl = Duration(hours: 24)', nat)
 
+
+    def test_domestic_mode_never_suppresses_iranian_asn_prefix_refresh(self):
+        source = (ROOT / 'lib' / 'nip_scan.dart').read_text(encoding='utf-8')
+        start = source.index('Future<List<String>> nipIranAllAnnouncedPrefixes()')
+        end = source.index('Future<List<String>> nipResolveIpv6Inventory(', start)
+        body = source[start:end]
+        self.assertIn('if (fresh || (index < cursor && !failedAsns.contains(asn)))', body)
+        self.assertNotIn('NatNetworkDiagnosis.preferDomestic', body)
+        self.assertIn("king_ir_asn_prefix_cursor_v1", body)
+        self.assertIn("king_ir_asn_prefix_retry_v1", body)
+        self.assertIn('for (var index = 0; index < asns.length; index++)', body)
+
+    def test_iranian_and_global_measurement_sources_are_not_mislabeled_as_tunnel_endpoints(self):
+        catalog = (ROOT / 'lib' / 'network_source_catalog.dart').read_text(encoding='utf-8')
+        for source_id in (
+            'ir-inetintel-networks',
+            'ir-internet-monitor',
+            'ir-iranblock-measurements',
+            'team-cymru-ip-to-asn',
+            'ripe-ris-prefixes',
+            'ripe-routing-status',
+        ):
+            self.assertIn("id: '" + source_id + "'", catalog)
+        self.assertIn('bool get isTunnelTrafficEvidenceSource => false;', catalog)
+        self.assertIn('not proxy servers or proof of VPN tunnel traffic', catalog)
+
 if __name__ == '__main__':
     unittest.main()
