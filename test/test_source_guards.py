@@ -3124,11 +3124,13 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         yield_body = extras[start:end]
         self.assertIn('bool Function()? shouldAbort', yield_body)
         self.assertIn('!(shouldAbort?.call() ?? false)', yield_body)
-        self.assertEqual(auto.count('natManualYield(shouldAbort: () => cancelled())'), 2)
+        self.assertNotIn('natManualYield', auto)
         self.assertIn('if (cancelled()) break sniLoop;', auto)
         self.assertIn('if (cancelled()) break portLoop;', auto)
-        self.assertIn('await natManualYield(shouldAbort: stop);', dns)
+        self.assertNotIn('natManualYield', dns)
+        self.assertIn('natAdaptiveWorkers()', dns)
         self.assertIn('if (stop != null && stop()) break;', dns)
+        self.assertNotIn('kNatYieldCap', yield_body)
 
 
     def test_manual_range_scan_honors_cancel_during_national_yield(self):
@@ -3726,6 +3728,17 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertNotIn('\n,\n    caseSensitive: false', source)
 
 
+
+    def test_sni_port_and_range_iterators_do_not_sample_fixed_ip_subsets(self):
+        auto = (ROOT / 'lib' / 'auto_scanners.dart').read_text(encoding='utf-8')
+        ranges = (ROOT / 'lib' / 'nat_ip_scan.dart').read_text(encoding='utf-8')
+        self.assertIn('Iterable<String> _autoScannerIps() sync*', auto)
+        self.assertIn('natIterateAddressRanges(_cfRanges)', auto)
+        self.assertNotIn('maxPerBlock: 3', auto)
+        self.assertNotIn('_cfRanges.take(', auto)
+        self.assertIn('Iterable<String> natIterateAddressRanges(', ranges)
+        self.assertIn('yield* page.$1', ranges)
+        self.assertIn('while (offset >= 0)', ranges)
 
     def test_all_scanners_drain_inventory_without_total_scan_ceilings(self):
         main = (ROOT / 'lib' / 'main.dart').read_text(encoding='utf-8')
