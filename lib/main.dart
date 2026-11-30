@@ -608,7 +608,6 @@ bool speedTestBusy = false;
 int listRefreshMin = 180;
 int failMin = 90; // minutes a failed server is not tested again
 int recheckMin = 20; // minutes before a healthy server is pinged again
-int maxBatches = 8; // safety limit per search
 const standbyBatches = 12; // batches per standby search cycle
 const bgSearchOff = false; // RETRYPATCH // SPEEDSWITCHPATCH: no search while connected
 // while connected the tunnel is shared with the tests, so the batch is bigger
@@ -620,7 +619,6 @@ int firstBatchSize = 100; // FAST100: دسته اول هم ۱۰۰تایی
 int fetchWorkers = 16;
 Duration fetchDeadline = const Duration(seconds: 60);
 int tcpWorkers = 20;
-int maxPerSource = 120;
 Duration tcpTimeout = const Duration(milliseconds: 3500);
 // TLS handshakes in the prefilter leaked sockets (crash, instant failures)
 const probeTls = false;
@@ -4930,17 +4928,14 @@ bool _looksBase64(String body) {
   return lines.every((l) => re.hasMatch(l)) && lines.join().length >= 16;
 }
 
-Future<List<Server>> fetchServers({bool Function()? stop, int? quickCap}) async {
-  // QUICKLIST: quickCap = دریافت سریع؛ به ~۲۰۰ سرور که رسید بقیه‌ی منابع رها می‌شوند
-  // و بعد از اتصال، لیست کامل در پس‌زمینه دریافت می‌شود
+Future<List<Server>> fetchServers({bool Function()? stop}) async {
+  // Fetch every configured source and parse every profile returned by it.
   srcFetchState.clear();
   srcFetchCount.clear();
   final all = <String, Server>{};
-  final sw = Stopwatch()..start();
-  final dl = quickCap != null ? const Duration(seconds: 12) : fetchDeadline;
   // لینک‌های اضافه‌ی کاربر اول دریافت می‌شوند
   await pool<String>([...userListUrls, ...listUrls], fetchWorkers, (u) async {
-    if ((stop?.call() ?? false) || sw.elapsed > dl || (quickCap != null && all.length >= quickCap)) {
+    if (stop?.call() ?? false) {
       srcFetchState[u] = 'skip';
       return;
     }
@@ -4985,7 +4980,7 @@ Future<List<Server>> fetchServers({bool Function()? stop, int? quickCap}) async 
         ..shuffle();
       var pn = 0;
       var okN = 0;
-      for (final l in lines.take(quickCap != null ? 30 : maxPerSource)) {
+      for (final l in lines) {
         final s = Server.parse(l);
         if (s != null) {
           s.src = u;
@@ -5876,29 +5871,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
   // CACHEGC: سقف cacheهای کوچک؛ هر ۱۰ ثانیه از tick صدا زده می‌شود
   void _gcCaches() {
-    _capMap(natTryCount, 2000);
-    _capMap(natWinCount, 2000);
-    _capMap(slowStrikes, 500);
     _capMap(_cfgDumpAt, 3000);
-    while (natScanHits.length > 20000) {
-      natScanHits.remove(natScanHits.first);
-    }
-    while (natGood.length > 50000) {
-      natGood.remove(natGood.first);
-    }
-    while (natSubstSearched.length > 5000) {
-      natSubstSearched.remove(natSubstSearched.first);
-    }
-    while (natIpDeadRun.length > 10000) {
-      natIpDeadRun.remove(natIpDeadRun.first);
-    }
-    if (_dohCache.length > 5000) {
-      final keys = _dohCache.keys.take(1000).toList();
-      for (final k in keys) {
-        _dohCache.remove(k);
-        _dohCacheAt.remove(k);
-      }
-    }
   }
 
   Future<void> _init() async {
@@ -6617,7 +6590,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           .where((e) => now.difference(e.value) < failWindow)
           .toList()
         ..sort((a, b) => b.value.compareTo(a.value));
-      if (fl.length > 4000) fl = fl.take(4000).toList();
       await p.setString('failed2',
           await _shJson({for (final e in fl) e.key: e.value.millisecondsSinceEpoch}));
       final keep = good.where((s) => s.miss < missLimit).toList()
@@ -6679,7 +6651,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         final keepList = <Server>[
           if (cur != null && !cur.personal) cur,
           ..._usable().where((x) => !identical(x, cur) && !x.personal),
-        ].take(60).toList();
+        ];
         await p.setString(
             'screen_good_v1',
             jsonEncode([
@@ -7308,7 +7280,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             // FASTONE: یک دسته کامل، و اگر سرور سالم داد همین‌جا تمام
             if (rdyFg >= 1 && fgBatchesDone >= kFastBatchesPerSearch) return true;
             // سقف ایمنی: «حداکثر تعداد دسته در هر جستجو» واقعاً اعمال شود
-            if (fgBatchesDone >= maxBatches) return true;
           }
           return rdyFg >= 1 && pending.isEmpty;
         }
@@ -7719,7 +7690,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     if (ipMode && !abort) {
       final top = (alive.toList()..sort(_cmpAlive))
           .where((s) => s.ipLink == null && !s.ipTried)
-          .take(40)
           .toList();
       await pool<Server>(top, 24, (s) async {
         s.ipTried = true;
@@ -8335,7 +8305,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             .compareTo(b.checkedAt?.millisecondsSinceEpoch ?? 0));
       // FIX-RECHECK: یک سقف سخت برای کل بازبینی. قبلاً اگر یکی از تست‌ها گیر می‌کرد
       // pool تمام نمی‌شد و rechecking=true برای همیشه می‌ماند (E-RECHECK).
-      await pool<Server>(list.take(6).toList(), _bgPar(), (s) async {
+      await pool<Server>(list, _bgPar(), (s) async {
         if (!connected || abort || !wantVpn) return;
         final d = await _delayOf(s, t: _bgTimeout);
         s.checkedAt = DateTime.now();
@@ -9265,9 +9235,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           natVarSet(s, v);
         } else {
           // NORMALCACHE: برای اتصال بعدی هم به خاطر بسپار
-          if (natVarNormal.length > 3000) {
-            natVarNormal.remove(natVarNormal.keys.first);
-          }
           // NORMALKEY: keyed by s.key only so the cache survives operator
           // changes and restarts (natOpKey is 'x' at startup).
           natVarNormal[s.key] = v;
@@ -15403,17 +15370,6 @@ ListTile( // KINGEXTRAS row
         siteNever = 0;
       }
       // سیاه‌لیست خیلی بزرگ → پاک‌سازی نرم خودکار (جلوگیری از قفل شدن سرورهای خوب)
-      if (failed.length > 80) {
-        final cut = now.subtract(const Duration(minutes: 15));
-        failed.removeWhere((_, t) => t.isBefore(cut));
-        if (failed.length > 120) {
-          final keys = failed.keys.toList();
-          final n = (keys.length * 0.4).round();
-          for (var i = 0; i < n && i < keys.length; i++) {
-            failed.remove(keys[i]);
-          }
-        }
-      }
       dbg('♥ متصل ${up}s • ${current?.name ?? '-'} • پینگ ${current?.ping ?? '-'}'
           ' • سرعت ${current?.speed == null ? '-' : current!.speed!.toStringAsFixed(2)} • سالم ${good.length}'
           ' (آماده ${_ready()}) • صف ${pending.length}'
