@@ -1317,8 +1317,12 @@ Future<bool> natDohUsable(int v) async {
 }
 
 String _natApplyTweaks(String link, _NatSpec x, Server s) {
-  if (x.fp != null) link = _natSetParam(link, 'fp', x.fp!);
-  if (x.alpn != null) link = _natSetParam(link, 'alpn', x.alpn!);
+  bool safeLinkValue(String? value) =>
+      value != null &&
+      value.isNotEmpty &&
+      !RegExp(r'[\\r\\n\\x00]').hasMatch(value);
+  if (safeLinkValue(x.fp)) link = _natSetParam(link, 'fp', x.fp!);
+  if (safeLinkValue(x.alpn)) link = _natSetParam(link, 'alpn', x.alpn!);
   // A transport change is expressed through the native share-link parameter so
   // the existing parser builds the matching Xray transport settings.
   const transports = {
@@ -1329,22 +1333,22 @@ String _natApplyTweaks(String link, _NatSpec x, Server s) {
     final key = link.toLowerCase().startsWith('vmess://') ? 'net' : 'type';
     link = _natSetParam(link, key, x.network!.toLowerCase());
   }
-  if (x.path != null && x.path!.isNotEmpty) {
+  if (safeLinkValue(x.path)) {
     link = _natSetParam(link, 'path', x.path!);
   }
-  if (x.host != null && x.host!.isNotEmpty) {
+  if (safeLinkValue(x.host)) {
     link = _natSetParam(link, 'host', x.host!);
   }
-  if (x.sni != null && x.sni!.isNotEmpty) {
+  if (safeLinkValue(x.sni)) {
     link = _natSetParam(link, 'sni', x.sni!);
   }
-  if (x.pbk != null && x.pbk!.isNotEmpty) {
+  if (safeLinkValue(x.pbk)) {
     link = _natSetParam(link, 'pbk', x.pbk!);
   }
-  if (x.sid != null && x.sid!.isNotEmpty) {
+  if (safeLinkValue(x.sid)) {
     link = _natSetParam(link, 'sid', x.sid!);
   }
-  if (x.spx != null && x.spx!.isNotEmpty) {
+  if (safeLinkValue(x.spx)) {
     link = _natSetParam(link, 'spx', x.spx!);
   }
   final md = x.mode;
