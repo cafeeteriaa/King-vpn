@@ -473,7 +473,7 @@ class NatNetworkDiagnosis {
         poison = reach.isNotEmpty && !reach.any((x) => x);
       }
       final afterIdentity = await _identityHash();
-      if (id.isNotEmpty && afterIdentity.isNotEmpty && id != afterIdentity) {
+      if (id != afterIdentity && (id.isNotEmpty || afterIdentity.isNotEmpty)) {
         // The probe set crossed a Wi-Fi/cellular/default-route transition.
         // Discard the mixed snapshot; the next refresh samples the new path.
         current = NatNetworkClass.unknown;
@@ -588,8 +588,8 @@ class PilotNetworkProbe {
     // false "offline/domestic-only" inference, but never count as TLS success.
     final ipv6 = await PilotIpv6Probe.refresh(force: force);
     final afterIdentity = await _networkIdentity();
-    if (identity.isNotEmpty && afterIdentity.isNotEmpty &&
-        identity != afterIdentity) {
+    if (identity != afterIdentity &&
+        (identity.isNotEmpty || afterIdentity.isNotEmpty)) {
       _last = const NetworkEvidence(
         domestic: LinkHealth.unknown,
         global: LinkHealth.unknown,
@@ -672,6 +672,7 @@ class PilotNetworkProbe {
       // cached TLS/IPv6 evidence expires immediately after default-egress
       // changes even when Wi-Fi and cellular interfaces are both still up.
       final fingerprint = await KingNetworkFingerprint.capture();
+      if (fingerprint.trim().isEmpty) return '';
       return sha256.convert(utf8.encode(fingerprint)).toString();
     } catch (_) {
       return '';
