@@ -145,9 +145,9 @@ class KingNatScanReport {
 class KingNationalScannerCapability {
   KingNationalScannerCapability._();
 
-  static const int _maxStrategyStoreBytes = 32 * 1024 * 1024;
-  static const int _maxStrategyProfiles = 50000;
-  static const int _maxStrategyCount = 1000000000;
+  static const int _maxStrategyStoreBytes = 0x7fffffffffffffff; // No application-imposed storage ceiling.
+  static const int _maxStrategyProfiles = 0x7fffffffffffffff; // No fixed profile-count ceiling.
+  static const int _maxStrategyCount = 0x7fffffffffffffff; // Full signed 64-bit counter range.
   static final RegExp _sha256ProfilePattern = RegExp(r'^[0-9a-fA-F]{64}$');
 
   static int? _parsePersistedInt(
