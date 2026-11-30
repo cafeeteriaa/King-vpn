@@ -151,6 +151,7 @@ Future<bool> _ipAutoLoadInternal(bool loadNationalMode) async {
     if (nationalMode != loadNationalMode) return false;
     _ipAutoHitInventory = hitInventory;
     _ipAutoCursorInventory = cursorInventory;
+    ipAutoPageOffset = 0;
     ipAutoHitCount = await hitInventory.count();
     final page = await hitInventory.page(offset: ipAutoPageOffset, length: _ipAutoPageSize);
     if (nationalMode != loadNationalMode) return false;

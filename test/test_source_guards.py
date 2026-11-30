@@ -2634,6 +2634,7 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertIn('KingDiskInventory.open(name: \'ip_auto_cursors_$suffix\')', load)
         self.assertIn('if (nationalMode != loadNationalMode) return false;', load)
         self.assertIn('await hitInventory.count()', load)
+        self.assertIn('ipAutoPageOffset = 0;', load)
         self.assertIn('hitInventory.page(', load)
         self.assertNotIn('_ipAutoMaxStoredHits', source)
         self.assertNotIn('_ipAutoMaxStoredTextLength', source)

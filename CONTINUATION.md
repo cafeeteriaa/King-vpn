@@ -217,3 +217,4 @@ This historical section is retained for traceability. Its branch, PR, and test s
 - IP-auto now repeatedly consumes resumable memory slices until the complete current endpoint inventory is exhausted or the user/network lifecycle cancels it. The 6,000-address slice is no longer a per-run stopping point; each slice persists its cursor only after all TCP and core-validation work completes.
 - IP-auto inventory count is now updated from each durable append result; it no longer rescans the entire disk inventory after every 6,000-address slice. Full count is read on initial load, while page navigation streams only the requested page.
 - Compile fix: corrected the closing-brace structure around disk-backed per-block and collection-level cursor restoration.
+- UI mode-switch correction: reset the presentation page offset when switching between national and global IP-auto inventories, so a high page number from one mode cannot hide records in the other mode.
