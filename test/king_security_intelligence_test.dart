@@ -253,6 +253,20 @@ secret-material
     expect(ledger.isTrusted('extra-revoked-key'), isFalse);
   });
 
+  test('trust-ledger per-key failure history has no artificial numeric ceiling', () {
+    final ledger = KingServerTrustLedger(quarantineThreshold: 200000);
+    expect(
+      ledger.restorePersistedMap(<String, Object?>{
+        'version': 1,
+        'failures': <String, int>{'long-failure-streak': 100001},
+        'quarantinedUntil': <String, String>{},
+        'revoked': <String>[],
+      }),
+      isTrue,
+    );
+    expect(ledger.recordFailure('long-failure-streak'), 100002);
+  });
+
   test('nested corrupt trust ledger is fail-closed and original bytes are preserved', () async {
     const corrupt = '{"version":1,"failures":{"valid-entry":2,"bad-entry":"oops"}}';
     SharedPreferences.setMockInitialValues(<String, dynamic>{
