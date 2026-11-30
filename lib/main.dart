@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'network_health.dart';
+import 'self_repair_policy.dart'; // shared diagnostic redaction and repair policy
 import 'king_local_ai.dart';
 import 'king_ai_autonomy_policy.dart';
 import 'package:workmanager/workmanager.dart';
