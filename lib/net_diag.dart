@@ -413,7 +413,7 @@ extension NetDiagExt on _HomePageState {
       return;
     }
     final out = ValueNotifier<String>(
-      'در حال تست... (حدود ۲۰ تا ۴۰ ثانیه، بسته به وضعیت شبکه)',
+      'در حال تست... (زمان اجرا به پاسخ شبکه بستگی دارد؛ ممکن است تا یک دقیقه طول بکشد)',
     );
     var dialogOpen = true;
     unawaited(netDiagnose().then((t) async {
