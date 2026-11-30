@@ -1331,6 +1331,13 @@ class KingVpnSourceGuardTests(unittest.TestCase):
                         audit.index('loadInstalledModelForBackground()'))
 
 
+    def test_native_crash_report_limit_is_utf8_byte_safe(self):
+        diagnostic = (ROOT / 'android_src' / 'KingDiag.java').read_text(encoding='utf-8')
+        self.assertIn('byte[] bodyBytes = body.getBytes("UTF-8");', diagnostic)
+        self.assertIn('Math.min(bodyBytes.length, MAX_CRASH_BYTES)', diagnostic)
+        self.assertIn('(bodyBytes[boundedLength] & 0xc0) == 0x80', diagnostic)
+        self.assertIn('output.write(bodyBytes, 0, boundedLength);', diagnostic)
+
     def test_native_apk_installer_accepts_only_the_verified_private_cache_asset(self):
         native = (ROOT / 'android_src' / 'MainActivity.kt').read_text(encoding='utf-8')
         update = (ROOT / 'lib' / 'update_check.dart').read_text(encoding='utf-8')
