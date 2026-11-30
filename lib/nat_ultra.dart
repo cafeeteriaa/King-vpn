@@ -324,17 +324,6 @@ _NatSpec _natSpecFromJson(Object? raw) {
 }
 
 const List<_NatSpec> _natExtra = [
-  // TLS version negotiation and DNS address-family policies are tested as
-  // independent strategies; they never weaken certificate verification.
-  _NatSpec('TLS 1.2', tlsVersion: '1.2'),
-  _NatSpec('TLS 1.3', tlsVersion: '1.3'),
-  _NatSpec('TLS 1.2–1.3', tlsVersion: '1.2-1.3'),
-  _NatSpec('DNS query UseIP', queryStrategy: 'UseIP'),
-  _NatSpec('DNS query IPv4', queryStrategy: 'UseIPv4'),
-  _NatSpec('DNS query IPv6', queryStrategy: 'UseIPv6'),
-  _NatSpec('DNS query AsIs', queryStrategy: 'AsIs'),
-  _NatSpec('TLS 1.2 + Fragment', tlsVersion: '1.2', frag: 0),
-  _NatSpec('TLS 1.3 + Fragment', tlsVersion: '1.3', frag: 0),
   _NatSpec('MTU 1280 (MSS 1240)', mss: 1240),
   _NatSpec('MTU 1320 (MSS 1280)', mss: 1280),
   _NatSpec('MTU 1360 (MSS 1320)', mss: 1320),
@@ -350,6 +339,17 @@ const List<_NatSpec> _natExtra = [
   _NatSpec('mKCP (UDP)', mode: 'kcp:none'),
   _NatSpec('fp=360', fp: '360'),
   _NatSpec('fp=qq', fp: 'qq'),
+  // TLS version negotiation and DNS address-family policies are tested as
+  // independent strategies; they never weaken certificate verification.
+  _NatSpec('TLS 1.2', tlsVersion: '1.2'),
+  _NatSpec('TLS 1.3', tlsVersion: '1.3'),
+  _NatSpec('TLS 1.2–1.3', tlsVersion: '1.2-1.3'),
+  _NatSpec('DNS query UseIP', queryStrategy: 'UseIP'),
+  _NatSpec('DNS query IPv4', queryStrategy: 'UseIPv4'),
+  _NatSpec('DNS query IPv6', queryStrategy: 'UseIPv6'),
+  _NatSpec('DNS query AsIs', queryStrategy: 'AsIs'),
+  _NatSpec('TLS 1.2 + Fragment', tlsVersion: '1.2', frag: 0),
+  _NatSpec('TLS 1.3 + Fragment', tlsVersion: '1.3', frag: 0),
 ];
 
 String _natSig(_NatSpec x) {
