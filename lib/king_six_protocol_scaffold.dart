@@ -161,10 +161,27 @@ class KingAndroidXrayNativeDriver
 
   static Future<bool> _defaultTrafficProbe() async {
     const targets = <String>[
+      // Generic independent tunnel witnesses.
       'https://connectivitycheck.gstatic.com/generate_204',
       'https://www.google.com/generate_204',
       'https://www.cloudflare.com/cdn-cgi/trace',
+      // Real service endpoints: national-mode success must include actual
+      // international social-platform reachability, not only DNS/TCP/TLS.
+      'https://www.instagram.com/robots.txt',
+      'https://web.telegram.org/',
+      'https://www.whatsapp.com/',
+      'https://x.com/robots.txt',
+      'https://www.youtube.com/generate_204',
+      'https://www.tiktok.com/robots.txt',
     ];
+    const socialHosts = <String>{
+      'www.instagram.com',
+      'web.telegram.org',
+      'www.whatsapp.com',
+      'x.com',
+      'www.youtube.com',
+      'www.tiktok.com',
+    };
     final client = HttpClient()
       ..connectionTimeout = const Duration(seconds: 6)
       ..idleTimeout = const Duration(seconds: 6)
@@ -184,8 +201,18 @@ class KingAndroidXrayNativeDriver
             await response.drain<void>();
             return true;
           }
+          final targetHost = Uri.parse(target).host.toLowerCase();
+          if (socialHosts.contains(targetHost) &&
+              response.statusCode >= HttpStatus.ok &&
+              response.statusCode < HttpStatus.badRequest) {
+            // A successful HTTP response/redirect from a social platform is
+            // end-to-end service evidence. DNS, socket connect and TLS alone
+            // are deliberately insufficient.
+            await response.drain<void>();
+            return true;
+          }
           if (response.statusCode == HttpStatus.ok &&
-              Uri.parse(target).host == 'www.cloudflare.com') {
+              targetHost == 'www.cloudflare.com') {
             final body = await response
                 .transform(utf8.decoder)
                 .take(8)
