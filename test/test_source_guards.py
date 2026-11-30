@@ -3139,11 +3139,9 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         helper_start = extras.index('Future<bool> goldAddScans(')
         helper_end = extras.index('Future<void> goldAddScan(', helper_start)
         helper = extras[helper_start:helper_end]
-        prefs = helper.index('final p = await SharedPreferences.getInstance();')
-        abort = helper.index('if (shouldAbort?.call() ?? false) return false;', prefs)
+        abort = helper.index('if (shouldAbort?.call() ?? false) return false;')
         mutation = helper.index('for (final entry in updates.entries)')
-        write = helper.index('final write = _goldWrite(p);')
-        self.assertLess(prefs, abort)
+        write = helper.index('final write = _goldWrite();')
         self.assertLess(abort, mutation)
         self.assertLess(mutation, write)
         self.assertIn('return await write;', helper)
@@ -3267,12 +3265,10 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         end = source.index('\nFuture<Map<String, int?>> _goldProbe', start)
         body = source[start:end]
         load = body.index('await goldLoad();')
-        prefs = body.index('await SharedPreferences.getInstance();')
-        abort = body.index('if (shouldAbort?.call() ?? false) return;', prefs)
+        abort = body.index('if (shouldAbort?.call() ?? false) return;', load)
         mutation = body.index('_goldIps[c.ip] =')
-        write = body.index('await _goldWrite(p);')
-        self.assertLess(load, prefs)
-        self.assertLess(prefs, abort)
+        write = body.index('await _goldWrite();')
+        self.assertLess(load, abort)
         self.assertLess(abort, mutation)
         self.assertLess(mutation, write)
 
@@ -3301,11 +3297,9 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         helper_start = extras.index('Future<bool> goldAddDns(')
         helper_end = extras.index('Future<void> goldMergeIps(', helper_start)
         helper = extras[helper_start:helper_end]
-        prefs = helper.index('await SharedPreferences.getInstance();')
-        last_abort = helper.index('if (shouldAbort?.call() ?? false) return false;', prefs)
+        last_abort = helper.index('if (shouldAbort?.call() ?? false) return false;')
         mutation = helper.index('_goldDns[h.ip] = h.avgMs;')
-        write = helper.index('return await _goldWrite(p);')
-        self.assertLess(prefs, last_abort)
+        write = helper.index('return await _goldWrite();')
         self.assertLess(last_abort, mutation)
         self.assertLess(mutation, write)
         sheet = dns[dns.index('void dnsxSheet('):]

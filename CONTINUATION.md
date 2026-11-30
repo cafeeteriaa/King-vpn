@@ -240,3 +240,4 @@ This historical section is retained for traceability. Its branch, PR, and test s
 - Updated Gold persistence source guard to validate the serialized writer signature and future-tail ordering rather than the earlier non-serialized async function form.
 - Removed the now-unused SharedPreferences parameter from the Gold disk writer and eliminated redundant preference lookups from save/update paths; SharedPreferences remains only for one-time legacy migration.
 - Completed Gold writer call-site migration: save, scan-result, DNS and clean-IP updates now call the serialized disk writer directly. SharedPreferences is touched only by the one-time legacy `gold_v1` migration.
+- Updated cancellation source guards for the Gold disk migration: abort checks remain immediately before shared-cache mutation, while preference reads are no longer required between cancellation and atomic file persistence.
