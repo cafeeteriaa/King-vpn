@@ -17,6 +17,9 @@ const String _ipAutoAtKey = 'ipauto_at_v1'; // زمان آخرین اسکن خو
 const int _ipAutoConc = 48; // اتصال TCP همزمان
 const int _ipAutoMaxStoredHits = 50000;
 const int _ipAutoMaxStoredTextLength = 4 * 1024 * 1024;
+const int _ipAutoMaxCursorTextLength = 1024 * 1024;
+const int _ipAutoMaxCursorEntries = 100000;
+const int _ipAutoMaxInspectedHitLines = 100000;
 
 bool ipAutoBusy = false;
 bool ipAutoStopFlag = false;
@@ -84,21 +87,37 @@ Future<bool> _ipAutoLoadInternal(bool loadNationalMode) async {
         ? savedHits.substring(0, _ipAutoMaxStoredTextLength)
         : savedHits;
     final restoredHits = <String>{};
-    for (final rawHit in boundedHits.split('\n')) {
-      final hit = _ipAutoNormalizeHit(rawHit);
-      if (hit != null) restoredHits.add(hit);
-      if (restoredHits.length >= _ipAutoMaxStoredHits) break;
+    var hitLineStart = 0;
+    var inspectedHitLines = 0;
+    while (hitLineStart < boundedHits.length &&
+        inspectedHitLines < _ipAutoMaxInspectedHitLines &&
+        restoredHits.length < _ipAutoMaxStoredHits) {
+      final newline = boundedHits.indexOf('\n', hitLineStart);
+      final hitLineEnd = newline < 0 ? boundedHits.length : newline;
+      if (hitLineEnd - hitLineStart <= 128) {
+        final hit = _ipAutoNormalizeHit(
+          boundedHits.substring(hitLineStart, hitLineEnd),
+        );
+        if (hit != null) restoredHits.add(hit);
+      }
+      inspectedHitLines++;
+      if (newline < 0) break;
+      hitLineStart = newline + 1;
     }
     final savedPos = (int.tryParse(p.getString(posKey) ?? '') ?? 0)
         .clamp(0, _ipAutoBatch)
         .toInt();
     final loadedCursors = <String, int>{};
     final rawCursors = p.getString(cursorKey);
-    if (rawCursors != null && rawCursors.isNotEmpty) {
+    if (rawCursors != null &&
+        rawCursors.isNotEmpty &&
+        rawCursors.length <= _ipAutoMaxCursorTextLength) {
       try {
         final decoded = jsonDecode(rawCursors);
         if (decoded is Map) {
+          var inspectedCursorEntries = 0;
           for (final entry in decoded.entries) {
+            if (inspectedCursorEntries++ >= _ipAutoMaxCursorEntries) break;
             final key = entry.key;
             final value = entry.value;
             if (key is! String ||
@@ -422,7 +441,6 @@ extension IpAutoExt on _HomePageState {
       say('متوقف شد؛ نتایج این اجرا کامل نیستند.');
       return false;
     }
-    if (halted()) return false;
     final completedCursors = _ipAutoPendingCursors;
     if (completedCursors != null) {
       ipAutoCursors
