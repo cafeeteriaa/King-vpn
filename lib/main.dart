@@ -81,7 +81,7 @@ part 'national_engine.dart'; // NNIE: هوشمندسازی حالت موجود �
 // and the next connect shows the ad again. Automatic server switches (bad
 // ping / low speed / dead server) never show an ad and never end the session.
 // Ad gate = the in-app AdPage (no AdMob). Set requireRewardedAd to false to remove it.
-bool requireRewardedAd = true; // تبلیغ فعال؛ اعضای کانال تلگرام (adFreeMember) تبلیغ نمی‌بینند
+bool requireRewardedAd = false; // تبلیغ اختیاری است و اتصال VPN را پیش‌فرض محدود نمی‌کند
 // JOINADS: عضو کانال = بدون تبلیغ. true وقتی کاربر کانال را باز کرد و به اپ برگشت.
 bool adFreeMember = false;
 bool _joinPending = false; // کانال باز شد؛ با برگشت به اپ عضویت ثبت می‌شود
@@ -4246,23 +4246,45 @@ String lastPingErr = '';
 
 // SPEEDSWITCHPATCH: does a real site answer through the tunnel?
 // (only the headers are read, then the connection is closed)
-Future<bool> _siteOpens(String url, {bool viaCore = true}) async {
-  // Default viaCore=true: verify through the core proxy (real tunnel path)
-  final useProxy = await _useCoreProxy(viaCore);
-  final c = HttpClient()
+Future<bool> _siteOpens(
+  String url, {
+  bool viaCore = true,
+  bool Function()? cancelled,
+}) async {
+  if (cancelled?.call() ?? false) return false;
+  final useProxy = await _useCoreProxy(viaCore, cancelled: cancelled);
+  if (cancelled?.call() ?? false) return false;
+
+  final client = HttpClient()
     ..findProxy = ((_) =>
         useProxy ? 'PROXY 127.0.0.1:$httpProxyPort' : 'DIRECT')
     ..connectionTimeout = const Duration(seconds: 6);
+  Timer? cancelWatcher;
+  if (cancelled != null) {
+    cancelWatcher = Timer.periodic(const Duration(milliseconds: 100), (timer) {
+      if (cancelled()) {
+        timer.cancel();
+        client.close(force: true);
+      }
+    });
+  }
+
   try {
-    final req =
-        await c.getUrl(Uri.parse(url)).timeout(const Duration(seconds: 7));
-    final res = await req.close().timeout(const Duration(seconds: 7));
-    // STATUSFIX: DPI ایرانی 403 برمی‌گرداند؛ هر status>0 را قبول نکن
-    return res.statusCode >= 200 && res.statusCode < 400;
-  } catch (_swE) { _swl('_siteOpens#1', _swE);
+    if (cancelled?.call() ?? false) return false;
+    final request =
+        await client.getUrl(Uri.parse(url)).timeout(const Duration(seconds: 7));
+    if (cancelled?.call() ?? false) return false;
+    final response =
+        await request.close().timeout(const Duration(seconds: 7));
+    if (cancelled?.call() ?? false) return false;
+    // DPI responses such as 403 are not evidence of usable tunnel traffic.
+    return response.statusCode >= 200 && response.statusCode < 400;
+  } catch (_swE) {
+    _swl('_siteOpens#1', _swE);
     return false;
   } finally {
-    c.close(force: true);
+    cancelWatcher?.cancel();
+    client.close(force: true);
   }
 }
 
@@ -4325,26 +4347,30 @@ String tunNames = ''; // interface names seen by the last tunUp() (diagnostics)
 Future<bool?> tunUp() async {
   try {
     for (var attempt = 0; attempt < 5; attempt++) {
-      final l = await NetworkInterface.list(includeLoopback: false);
-      tunNames = l.map((i) => i.name).join(',');
-      final hasTunnel = l.any((i) {
-        final n = i.name.toLowerCase();
-        return n.startsWith('tun') ||
-            n.startsWith('ppp') ||
-            n.startsWith('vpn') ||
-            n.startsWith('utun') ||
-            n.contains('xray') ||
-            n.contains('v2ray');
+      final interfaces = await NetworkInterface.list(includeLoopback: false);
+      tunNames = interfaces.map((i) => i.name).join(',');
+      final hasTunnel = interfaces.any((interface) {
+        final name = interface.name.toLowerCase();
+        return name.startsWith('tun') ||
+            name.startsWith('ppp') ||
+            name.startsWith('vpn') ||
+            name.startsWith('utun') ||
+            name.contains('xray') ||
+            name.contains('v2ray');
       });
       if (hasTunnel) return true;
-      if (attempt < 4) await Future.delayed(const Duration(milliseconds: 800));
+      if (attempt < 4) {
+        await Future.delayed(const Duration(milliseconds: 800));
+      }
     }
-    // kVpnLastStateTop آینه‌ی lastState است (tunUp سراسری است و به فیلد کلاس دسترسی ندارد)
-    if (kVpnLastStateTop == 'CONNECTED') return true;
+
+    // A CONNECTED callback only proves that the core started. It is not proof
+    // that Android installed a system VPN interface, so fail closed here.
     return false;
   } catch (_swE) {
     _swl('tunUp#1', _swE);
-    return kVpnLastStateTop == 'CONNECTED' ? true : null;
+    // Interface inspection failure is unknown, never infer a TUN from core state.
+    return null;
   }
 }
 
@@ -6849,18 +6875,14 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       if (sessionEnd == null || _sessionValid) return;
       sessionEnd = null;
       try {
-        final p = await SharedPreferences.getInstance();
-        await p.remove('sessionEnd');
-      } catch (_swE) { _swl('_startSessionTimer#1', _swE);}
-      // نت ملی: بدون محدودیت زمانی؛ تا وقتی کاربر خودش قطع کند وصل می‌ماند
-      if (nationalMode) return;
-      // بقیه‌ی اتصال‌ها و خلبان‌ها: بعد از ۴ ساعت هر دو قطع می‌شوند
-      if (localPilotOn) stopLocalPilot();
-      if (aiSession) stopAiSession();
-      if (connected || wantVpn || localPilotOn || aiSession) {
-        await disconnect(keepPilot: false);
-        _set('⏱ ۴ ساعت گذشت؛ اتصال و خلبان قطع شدند. برای ادامه دوباره «اتصال» را بزن (تبلیغ نمایش داده می‌شود)');
+        final preferences = await SharedPreferences.getInstance();
+        await preferences.remove('sessionEnd');
+      } catch (_swE) {
+        _swl('_startSessionTimer#1', _swE);
       }
+      // An optional ad reward window may expire, but it must never terminate
+      // an active VPN tunnel, stop Smart Pilot, or interrupt recovery.
+      dbg('KING-ADS: optional reward window expired; active connection preserved');
     });
   }
 
@@ -8529,6 +8551,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           return await pingAny(
             total: const Duration(seconds: 5),
             direct: true,
+            viaCore: proxyMode,
             tries: 3,
             networkAware: true,
           ) != null;
@@ -8872,7 +8895,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       // تست ترافیک سریع ۵ ثانیه‌ای؛ اگر ترافیک نبود، فوراً سرور بعدی
       if (ready && t == true && (_personalFast || (!nationalMode && !indestructibleMode))) {
         // سرور شخصی: یک تست ۳ ثانیه‌ای کافی است؛ بدون زنجیره‌ی تأخیر و بدون کانفیگ جایگزین
-        final pp = await pingAny(total: const Duration(seconds: 5), direct: true, tries: 3, networkAware: true); // PERSMUX: ۶ ثانیه برای شروع کند
+        final pp = await pingAny(total: const Duration(seconds: 5), direct: true, viaCore: proxyMode, tries: 3, networkAware: true); // PERSMUX: ۶ ثانیه برای شروع کند
         if (!wantVpn || abort) {
           lastFail = 'لغو توسط کاربر';
           await _stopCore();
@@ -8893,16 +8916,16 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       if (ready && t == true) {
         await Future.delayed(const Duration(milliseconds: 600));
         var earlyPing = await pingAny(
-            total: const Duration(seconds: 5), direct: true, tries: 3, networkAware: true);
+            total: const Duration(seconds: 5), direct: true, viaCore: proxyMode, tries: 3, networkAware: true);
         if (earlyPing == null && !abort && wantVpn) {
           await Future.delayed(const Duration(milliseconds: 900));
           earlyPing = await pingAny(
-              total: const Duration(seconds: 5), direct: true, tries: 3, networkAware: true);
+              total: const Duration(seconds: 5), direct: true, viaCore: proxyMode, tries: 3, networkAware: true);
         }
         if (earlyPing == null && !abort && wantVpn) {
           await Future.delayed(const Duration(milliseconds: 2500));
           earlyPing = await pingAny(
-              total: const Duration(seconds: 6), direct: true, tries: 3, networkAware: true);
+              total: const Duration(seconds: 6), direct: true, viaCore: proxyMode, tries: 3, networkAware: true);
         }
         if (!wantVpn || abort) {
           lastFail = 'لغو توسط کاربر';
@@ -9303,31 +9326,51 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   // global mode tests only international ones, so a domestic site cannot pass a dead tunnel.
   Future<bool> _tunnelTrafficOk() async {
     final validationRunToken = KingNetMelliCapabilityRuntime.runToken;
-    // Proxy mode has no Android TUN, but its local Xray inbound is still a
-    // real data path. _siteOpens(viaCore: true) routes through that inbound;
-    // never report success merely because proxy mode is selected.
+    final validationConnectionGeneration = _connGen;
+    final validationNationalMode = nationalMode;
+    final validationProxyMode = proxyMode;
+    bool isCurrent() =>
+        !abort &&
+        wantVpn &&
+        _connGen == validationConnectionGeneration &&
+        nationalMode == validationNationalMode &&
+        proxyMode == validationProxyMode &&
+        validationRunToken == KingNetMelliCapabilityRuntime.runToken;
+
+    if (!isCurrent()) return false;
     await Future.delayed(const Duration(seconds: 2));
-    // TUNFIX: viaCore true = the core's outbound, which is what must be measured. The app is NOT
-    // excluded from its own tunnel (FIX #49, KingVpnService.java), so DIRECT requests also pass
-    // the TUN; viaCore is therefore the explicit choice for the server check.
-    final urls = nationalMode ? _tunnelTestUrlsNational : _tunnelTestUrlsGlobal;
-    for (final u in urls) {
-      final ok = await _siteOpens(u, viaCore: true)
-          .timeout(const Duration(seconds: 8), onTimeout: () => false);
+    if (!isCurrent()) return false;
+
+    // VPN mode uses Android's system-routed TUN path. Proxy mode has no system
+    // TUN, so it deliberately validates through the local core proxy instead.
+    final urls = validationNationalMode
+        ? _tunnelTestUrlsNational
+        : _tunnelTestUrlsGlobal;
+    var attempted = 0;
+    for (final url in urls) {
+      if (!isCurrent()) return false;
+      attempted++;
+      final ok = await _siteOpens(
+        url,
+        viaCore: validationProxyMode,
+        cancelled: () => !isCurrent(),
+      ).timeout(const Duration(seconds: 8), onTimeout: () => false);
+      if (!isCurrent()) return false;
       if (ok) {
-        final accepted = KingNetMelliCapabilityRuntime.recordTrafficValidation(
+        return KingNetMelliCapabilityRuntime.recordTrafficValidation(
           true,
-          mode: nationalMode ? 'national' : 'global',
-          destinations: 1,
+          mode: validationNationalMode ? 'national' : 'global',
+          destinations: attempted,
           runToken: validationRunToken,
         );
-        return accepted;
       }
     }
+
+    if (!isCurrent()) return false;
     KingNetMelliCapabilityRuntime.recordTrafficValidation(
       false,
-      mode: nationalMode ? 'national' : 'global',
-      destinations: urls.length,
+      mode: validationNationalMode ? 'national' : 'global',
+      destinations: attempted,
       runToken: validationRunToken,
     );
     return false;
@@ -9337,27 +9380,43 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   // This also covers proxy mode: the core's local proxy is the measured data path.
   Future<bool> _stableTunnelTrafficOk(Server server) async {
     final validationRunToken = KingNetMelliCapabilityRuntime.runToken;
-    if (!connected || !identical(current, server)) return false;
-    final urls = nationalMode ? _tunnelTestUrlsNational : _tunnelTestUrlsGlobal;
+    final validationConnectionGeneration = _connGen;
+    final validationNationalMode = nationalMode;
+    final validationProxyMode = proxyMode;
+    bool isCurrent() =>
+        connected &&
+        wantVpn &&
+        !abort &&
+        identical(current, server) &&
+        _connGen == validationConnectionGeneration &&
+        nationalMode == validationNationalMode &&
+        proxyMode == validationProxyMode &&
+        validationRunToken == KingNetMelliCapabilityRuntime.runToken;
+    if (!isCurrent()) return false;
+    final urls = validationNationalMode
+        ? _tunnelTestUrlsNational
+        : _tunnelTestUrlsGlobal;
     if (urls.length < 2) return false;
 
-    // Measure the actual request path through the active core. Server-list ping
-    // values are not tunnel latency and must not be used as repair evidence.
+    // VPN mode verifies the Android system TUN; proxy mode verifies its local
+    // core proxy. Core reachability alone must not certify a device VPN tunnel.
     final latencySamples = <int>[];
     final results = await Future.wait(urls.map((url) async {
       final clock = Stopwatch()..start();
-      final ok = await _siteOpens(url, viaCore: true).timeout(
+      final ok = await _siteOpens(
+        url,
+        viaCore: validationProxyMode,
+        cancelled: () => !isCurrent(),
+      ).timeout(
         const Duration(seconds: 8),
         onTimeout: () => false,
       );
-      if (ok) latencySamples.add(clock.elapsedMilliseconds);
+      if (ok && isCurrent()) latencySamples.add(clock.elapsedMilliseconds);
       return ok;
     }));
+    if (!isCurrent()) return false;
     final passed = results.where((ok) => ok).length;
-    final stable = connected &&
-        identical(current, server) &&
-        validationRunToken == KingNetMelliCapabilityRuntime.runToken &&
-        passed >= 2;
+    final stable = isCurrent() && passed >= 2;
     final validatedVariant = natVarFor(server);
 
     var measuredLatencyMs = 0;
@@ -9388,7 +9447,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
     final validationAccepted = KingNetMelliCapabilityRuntime.recordTrafficValidation(
       stable,
-      mode: nationalMode ? 'national' : 'global',
+      mode: validationNationalMode ? 'national' : 'global',
       destinations: passed,
       stable: true,
       runToken: validationRunToken,
@@ -9408,13 +9467,19 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   // FIX #107: completes the connect waiter only when real traffic passes through the tunnel now.
   // A pass clears the stale-core flag, because the connection is now proven.
   Future<void> _verifyPendingConnect(Completer<bool> c) async {
+    final expectedGeneration = _connGen;
     final ok = await _tunnelTrafficOk();
-    if (!ok) {
-      dbg('CONNECTED ignored: traffic not through the tunnel yet (possible stale core)');
+    if (!ok ||
+        abort ||
+        !wantVpn ||
+        expectedGeneration != _connGen ||
+        !identical(connSig, c) ||
+        c.isCompleted) {
+      dbg('CONNECTED ignored: traffic not verified for the current connection attempt');
       return;
     }
     _staleCoreMayBeUp = false;
-    if (!c.isCompleted) c.complete(true);
+    c.complete(true);
   }
 
   // [trust] = the server was already tested: skip the extra verification.
@@ -9598,6 +9663,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           p = await pingAny(
             total: perEndpointBudget,
             direct: true,
+            viaCore: proxyMode,
             tries: 3, networkAware: true,
             cancelled: () =>
                 abort || !wantVpn || !KingUniversalEngine.isCurrent(universalRun),
@@ -9700,6 +9766,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             final p2 = await pingAny(
               total: perEndpointBudget,
               direct: true,
+              viaCore: proxyMode,
               tries: 3, networkAware: true,
               cancelled: () => abort || !wantVpn,
             );
@@ -12975,8 +13042,9 @@ ListTile( // KINGEXTRAS row
   // (_doConnect، personalFolderConnect، و شروع personalConnectAt(0)). failover و
   // retryها این را صدا نمی‌زنند، پس سقف‌ها در یک تپ معنا دارند.
   void _resetTapCounters() {
-    realStartsRun = 0; // مشکل ۱: قبلاً هیچ‌وقت reset نمی‌شد
-    _ladderUsedThisConnect = 0; // مشکل ۶: مسیرهای مستقیم _connectLoop از _acquire رد نمی‌شوند
+    realStartsRun = 0; // reset per user connection attempt
+    zeroTrafficRun.clear(); // zero-traffic strikes are per tap, never a permanent process blacklist
+    _ladderUsedThisConnect = 0; // مسیرهای مستقیم _connectLoop از _acquire رد نمی‌شوند
     natDohCacheClear(); // ج-۲: کش DoH قبل از اولین probe این تپ تازه شود
     natVerifyClock
       ..reset()
