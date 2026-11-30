@@ -3929,6 +3929,8 @@ class KingVpnManualScannerRegressionTests(unittest.TestCase):
         self.assertNotIn('...country.ipv4', inventory)
         self.assertIn('registryIpv4AllocationCountNotScanned', inventory)
         self.assertIn('king_ir_asns_v1', inventory)
+        self.assertIn('kResearchedIranianSeedAsns', inventory)
+        self.assertIn('...kResearchedIranianSeedAsns', inventory)
         self.assertNotIn('natHotFetchDeadline', nat)
         self.assertNotIn('sw.elapsed', nat)
         hot_start = nat.index('Future<void> _natHotEnsureImpl(')
@@ -3975,7 +3977,7 @@ class KingVpnManualScannerRegressionTests(unittest.TestCase):
         cidrs = scanner[cidrs_start:cidrs_end]
         self.assertIn('if (cacheFresh) return cached;', cidrs)
         self.assertNotIn('NatNetworkDiagnosis.preferDomestic', cidrs)
-        self.assertIn('researchedIranianSeedAsns', cidrs)
+        self.assertIn('kResearchedIranianSeedAsns', cidrs)
         self.assertIn("'43754'", cidrs)
         self.assertIn("'44244'", cidrs)
         self.assertIn("'197207'", cidrs)
