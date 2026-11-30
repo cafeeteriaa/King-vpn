@@ -294,6 +294,20 @@ void main() {
         isTrue,
       );
       expect(
+        KingAdaptivePerformanceCapability.hasFreshEvidence(
+          active,
+          now: now.add(const Duration(seconds: 2)),
+        ),
+        isFalse,
+      );
+      expect(
+        KingAdaptivePerformanceCapability.score(
+          active,
+          now: now.add(const Duration(seconds: 2)),
+        ),
+        double.negativeInfinity,
+      );
+      expect(
         KingAdaptivePerformanceCapability.activeThroughputCollapsed(
           active,
           5.0,
