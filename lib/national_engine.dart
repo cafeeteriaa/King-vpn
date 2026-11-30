@@ -851,13 +851,24 @@ PilotNetworkStrategy corroboratePilotStrategy(
   return pilot;
 }
 
-NetworkEvidence currentPilotNetworkEvidence() =>
-    PilotNetworkProbe.current.withIpv6Evidence(
-      domesticIpv6Successes: PilotIpv6Probe.current.domesticIpv6Successes,
-      globalIpv6Successes: PilotIpv6Probe.current.globalIpv6Successes,
-      domesticIpv6LatencyMs: PilotIpv6Probe.current.domesticIpv6LatencyMs,
-      globalIpv6LatencyMs: PilotIpv6Probe.current.globalIpv6LatencyMs,
+NetworkEvidence currentPilotNetworkEvidence() {
+  final routeIdentity = PilotNetworkProbe._lastIdentity;
+  final ipv6Identity = PilotIpv6Probe._lastIdentity;
+  if (routeIdentity == null ||
+      routeIdentity.isEmpty ||
+      routeIdentity != ipv6Identity) {
+    return const NetworkEvidence(
+      domestic: LinkHealth.unknown,
+      global: LinkHealth.unknown,
     );
+  }
+  return PilotNetworkProbe.current.withIpv6Evidence(
+    domesticIpv6Successes: PilotIpv6Probe.current.domesticIpv6Successes,
+    globalIpv6Successes: PilotIpv6Probe.current.globalIpv6Successes,
+    domesticIpv6LatencyMs: PilotIpv6Probe.current.domesticIpv6LatencyMs,
+    globalIpv6LatencyMs: PilotIpv6Probe.current.globalIpv6LatencyMs,
+  );
+}
 
 Future<NetworkEvidence> refreshPilotNetworkEvidence({bool force = false}) async {
   final identityBefore = await PilotNetworkProbe._networkIdentity();
