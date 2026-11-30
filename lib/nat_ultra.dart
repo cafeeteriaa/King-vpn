@@ -114,6 +114,24 @@ class _NatSpec {
   final int? keep;
   final int? mss;
   final int? sniSwap; // V13: swap SNI to natFrontSnis[idx] (CDN-only)
+
+  // Nullable transport metadata: absent values preserve all legacy strategy behavior.
+  final String? tlsVersion;
+  final String? echConfigList;
+  final List<String>? pinnedCertSha256;
+  final bool? allowInsecure;
+  final Map<String, String>? headers;
+  final String? serviceName;
+  final String? path;
+  final String? host;
+  final String? sni;
+  final String? pbk;
+  final String? sid;
+  final String? spx;
+  final String? realityFp;
+  final String? network;
+  final String? queryStrategy;
+
   const _NatSpec(this.name,
       {this.other = false,
       this.fp,
@@ -137,7 +155,22 @@ class _NatSpec {
       this.cleanIdx,
       this.keep,
       this.mss,
-      this.sniSwap});
+      this.sniSwap,
+      this.tlsVersion,
+      this.echConfigList,
+      this.pinnedCertSha256,
+      this.allowInsecure,
+      this.headers,
+      this.serviceName,
+      this.path,
+      this.host,
+      this.sni,
+      this.pbk,
+      this.sid,
+      this.spx,
+      this.realityFp,
+      this.network,
+      this.queryStrategy});
 }
 
 const List<_NatSpec> _natBase = [
@@ -218,10 +251,35 @@ const List<_NatSpec> _natExtra = [
   _NatSpec('fp=qq', fp: 'qq'),
 ];
 
-String _natSig(_NatSpec x) =>
-    '${x.fp}|${x.alpn}|${x.frag}|${x.other}|${x.port}|${x.portIdx}|${x.clean}|'
-    '${x.cleanIdx}|${x.mux}|${x.muxN}|${x.sniHost}|${x.v4}|${x.tfo}|${x.ed}|'
-    '${x.edN}|${x.noise}|${x.noiseK}|${x.nodelay}|${x.doh}|${x.mode}|${x.keep}|${x.sniSwap}';
+String _natSig(_NatSpec x) {
+  // JSON encoding avoids collisions between user-supplied values containing separators.
+  final headers = x.headers == null
+      ? null
+      : (x.headers!.entries.toList()
+            ..sort((a, b) => a.key.compareTo(b.key)))
+          .map((e) => [e.key, e.value])
+          .toList(growable: false);
+  return '${x.fp}|${x.alpn}|${x.frag}|${x.other}|${x.port}|${x.portIdx}|${x.clean}|'
+      '${x.cleanIdx}|${x.mux}|${x.muxN}|${x.sniHost}|${x.v4}|${x.tfo}|${x.ed}|'
+      '${x.edN}|${x.noise}|${x.noiseK}|${x.nodelay}|${x.doh}|${x.mode}|${x.keep}|${x.sniSwap}|'
+      '${jsonEncode([
+        x.tlsVersion,
+        x.echConfigList,
+        x.pinnedCertSha256,
+        x.allowInsecure,
+        headers,
+        x.serviceName,
+        x.path,
+        x.host,
+        x.sni,
+        x.pbk,
+        x.sid,
+        x.spx,
+        x.realityFp,
+        x.network,
+        x.queryStrategy,
+      ])}';
+}
 
 _NatSpec _natMk(
     {String? fp,
@@ -245,7 +303,22 @@ _NatSpec _natMk(
     String? doh,
     String? mode,
     int? keep,
-    int? sniSwap}) {
+    int? sniSwap,
+    String? tlsVersion,
+    String? echConfigList,
+    List<String>? pinnedCertSha256,
+    bool? allowInsecure,
+    Map<String, String>? headers,
+    String? serviceName,
+    String? path,
+    String? host,
+    String? sni,
+    String? pbk,
+    String? sid,
+    String? spx,
+    String? realityFp,
+    String? network,
+    String? queryStrategy}) {
   final n = <String>[];
   if (other) n.add('آدرس دیگر');
   if (fp != null) n.add('fp=$fp');
@@ -299,7 +372,22 @@ _NatSpec _natMk(
       doh: doh,
       mode: mode,
       keep: keep,
-      sniSwap: sniSwap);
+      sniSwap: sniSwap,
+      tlsVersion: tlsVersion,
+      echConfigList: echConfigList,
+      pinnedCertSha256: pinnedCertSha256,
+      allowInsecure: allowInsecure,
+      headers: headers,
+      serviceName: serviceName,
+      path: path,
+      host: host,
+      sni: sni,
+      pbk: pbk,
+      sid: sid,
+      spx: spx,
+      realityFp: realityFp,
+      network: network,
+      queryStrategy: queryStrategy);
 }
 
 List<_NatSpec> _natGenerate() {
