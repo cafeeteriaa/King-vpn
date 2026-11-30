@@ -62,9 +62,8 @@ class KingWireGuardProfile {
         // WireGuard grammar has one Interface section followed by Peer sections.
         // Reject reordering/duplicate interfaces rather than merging ambiguous metadata.
         if (sections.length >= 257 ||
-            (sectionName == 'interface' && sections.isNotEmpty) ||
-            (sectionName == 'peer' &&
-                (sections.isEmpty || sections.first['name'] != 'interface'))) {
+            (sectionName == 'interface' &&
+                sections.any((item) => item['name'] == 'interface'))) {
           return null;
         }
         current = <String, String>{};
