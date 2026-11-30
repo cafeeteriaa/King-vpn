@@ -368,7 +368,7 @@ extension IpAutoExt on _HomePageState {
       final candidates = <String>{};
       for (final port in ports) {
         if (halted()) return false;
-        say('بررسی TCP روی پورت $port (\${addrs.length} آدرس)...');
+        say('بررسی TCP روی پورت $port (${addrs.length} آدرس)...');
         final hits = await natScanIps(
           addrs,
           port: port,
@@ -380,7 +380,7 @@ extension IpAutoExt on _HomePageState {
         );
         if (halted()) return false;
         for (final hit in hits) {
-          candidates.add('\${hit.ip}|$port');
+          candidates.add('${hit.ip}|$port');
         }
       }
 
@@ -425,7 +425,7 @@ extension IpAutoExt on _HomePageState {
       say('متوقف شد؛ نتایج این اجرا کامل نیستند.');
       return false;
     }
-    say('تمام شد: $found IP جدید از $checked endpoint در حالت \${runNationalMode ? 'نت ملی' : 'جهانی'}.');
+    say('تمام شد: $found IP جدید از $checked endpoint در حالت ${runNationalMode ? 'نت ملی' : 'جهانی'}.');
     return true;
   }
 
