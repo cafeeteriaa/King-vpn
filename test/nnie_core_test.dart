@@ -190,6 +190,11 @@ void main() {
     test('accepts a valid public A answer', () {
       final bytes = _response(id: 0x1234, rdata: [8, 8, 8, 8]);
       expect(NatDnsWireProbe.parseResponse(bytes, 0x1234, 'google.com'), ['8.8.8.8']);
+      expect(NatDnsWireProbe.parseResponse(bytes, 0x1234, 'google.com.'), ['8.8.8.8']);
+      expect(
+        () => NatDnsWireProbe.parseResponse(bytes, 0x10000, 'google.com'),
+        throwsArgumentError,
+      );
     });
 
     test('rejects forward and out-of-range DNS compression pointers', () {
