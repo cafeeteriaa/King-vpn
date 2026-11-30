@@ -446,11 +446,11 @@ class KingHttpSourceFetcher {
         continue;
       }
       if (status < 200 || status >= 300) {
-        await response.drain<void>();
+        await response.timeout(const Duration(seconds: 30)).drain<void>();
         throw HttpException('Source returned HTTP $status', uri: uri);
       }
       if (response.contentLength > maxResponseBytes) {
-        await response.drain<void>();
+        await response.timeout(const Duration(seconds: 30)).drain<void>();
         throw HttpException('Source response exceeds the 1 MiB import limit.', uri: uri);
       }
       final bytes = <int>[];
