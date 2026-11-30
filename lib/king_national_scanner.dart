@@ -262,6 +262,8 @@ class KingNationalScannerCapability {
     _lastPlanKey = '';
     _loaded = false;
     _persistDirty = false;
+    _persistFailure = null;
+    _persistFailureStack = null;
     _loadFlight = null;
     _persistFlight = null;
     // Unit tests may run without a platform path-provider binding. Resetting
@@ -461,6 +463,8 @@ class KingNationalScannerCapability {
 
   static void _schedulePersist() {
     _persistDirty = true;
+    _persistFailure = null;
+    _persistFailureStack = null;
     if (_persistFlight != null) return;
     final future = _persistLoop();
     _persistFlight = future;
@@ -504,6 +508,8 @@ class KingNationalScannerCapability {
 
     while (_persistDirty) {
       _persistDirty = false;
+      _persistFailure = null;
+      _persistFailureStack = null;
       try {
         var snapshot = buildSnapshot();
         var encoded = jsonEncode(snapshot);
@@ -530,6 +536,8 @@ class KingNationalScannerCapability {
         // Same-directory rename replaces the previous snapshot atomically on Android.
         await temporary.rename(file.path);
       } catch (e, st) {
+        _persistFailure = e;
+        _persistFailureStack = st;
         logError(e, st);
       }
     }
@@ -1087,6 +1095,13 @@ class KingNationalScannerCapability {
       if (_persistFlight == null) _schedulePersist();
       final pending = _persistFlight;
       if (pending != null) await pending;
+    }
+    final failure = _persistFailure;
+    if (failure != null) {
+      Error.throwWithStackTrace(
+        StateError('National scanner learning could not be persisted: $failure'),
+        _persistFailureStack ?? StackTrace.current,
+      );
     }
   }
 
