@@ -142,6 +142,33 @@ secret-material
     expect(ledger.isTrusted('node-a', now: now), isTrue);
   });
 
+  test('trust ledger refuses raw URI credentials as persisted keys', () async {
+    const raw = 'vless://user:password@example.org:443';
+    final ledger = KingServerTrustLedger();
+    expect(ledger.isTrusted(raw), isFalse);
+    expect(ledger.recordFailure(raw), 0);
+    ledger.revoke(raw);
+    expect(ledger.toPersistedMap()['failures'], isEmpty);
+    expect(
+      ledger.restorePersistedMap(<String, Object?>{
+        'version': 1,
+        'failures': <String, int>{raw: 3},
+        'quarantinedUntil': <String, String>{},
+        'revoked': <String>[],
+      }),
+      isFalse,
+    );
+
+    SharedPreferences.setMockInitialValues(<String, dynamic>{});
+    final prefs = await SharedPreferences.getInstance();
+    final repository = await KingServerTrustRepository.load(preferences: prefs);
+    expect(await repository.recordFailure(raw), isFalse);
+    expect(await repository.recordSuccess(raw), isFalse);
+    expect(await repository.revoke(raw), isFalse);
+    expect(await repository.restoreTrust(raw), isFalse);
+    expect(prefs.getString(KingServerTrustRepository.storageKey), isNull);
+  });
+
   test('server trust repository persists quarantine and revocation across reloads', () async {
     SharedPreferences.setMockInitialValues(<String, dynamic>{});
     final prefs = await SharedPreferences.getInstance();
@@ -242,6 +269,29 @@ secret-material
     final invalid = store.begin()..stage('');
     expect(invalid.commit(validate: (value) => value.isNotEmpty), isFalse);
     expect(store.current, 'v2');
+  });
+
+  test('nullable configuration transactions can commit a staged null value', () {
+    final store = KingAtomicConfigStore<String?>('configured');
+    final transaction = store.begin()..stage(null);
+    expect(transaction.commit(validate: (_) => true), isTrue);
+    expect(store.current, isNull);
+    expect(store.revision, 1);
+  });
+
+  test('unknown battery and memory telemetry do not fabricate low-resource state', () {
+    final budget = KingResourceBudget.calculate(
+      processors: 4,
+      memoryClassMb: 0,
+      availableMemoryMb: 0,
+      heapHeadroomMb: 0,
+      batteryPercent: -1,
+      thermalRestricted: false,
+      metered: false,
+    );
+    expect(budget.allowBackgroundScan, isTrue);
+    expect(budget.maxWorkers, 3);
+    expect(budget.maxBatchSize, 64);
   });
 
   test('resource policy adapts to live system memory and process heap headroom', () {
