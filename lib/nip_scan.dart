@@ -296,8 +296,27 @@ extension NipHunt on _HomePageState {
       }
     }
 
-    // Discover every ASN associated with each available server template,
-    // then traverse every announced prefix.
+    // Iran's complete published IPv4 allocation inventory is a discovery
+    // input, not a claim that every address is a VPN server. Every reachable
+    // endpoint is subsequently tested with the user's real protocol config.
+    final iranRanges = <String>{
+      ...kIrIspRanges,
+      ...await nipIranCidrs(),
+    }.toList(growable: false);
+
+    // Per-template traversal prevents one protocol/port from suppressing
+    // another. Every ISP/hosting prefix is paged until exhausted or cancelled.
+    for (final template in directTemplates) {
+      if (abort) return false;
+      if (await _natTryScan(
+        <Server>[template],
+        iranRanges,
+        port: template.port,
+        label: 'تمام بازه‌های ایران برای ${template.host}',
+      )) return true;
+    }
+
+    // Expand the search to every ASN attached to every known server template.
     final discoveredPrefixes = <String>{};
     for (final template in directTemplates) {
       if (abort) return false;
@@ -313,7 +332,7 @@ extension NipHunt on _HomePageState {
           <Server>[template],
           ranges,
           port: template.port,
-          label: 'تمام prefixهای ASN سرور',
+          label: 'تمام prefixهای ASN برای ${template.host}',
         )) return true;
       }
     }
@@ -335,7 +354,7 @@ extension NipHunt on _HomePageState {
       return false;
     }
     final inventoryKey = sha256
-        .convert(utf8.encode('${label}|${port}|${ranges.join('|')}'))
+        .convert(utf8.encode('${label}|${port}|${templates.map((server) => server.link).join('|')}|${ranges.join('|')}'))
         .toString();
     final cursorKey = 'king_netmelli_cursor_$inventoryKey';
     final prefs = await SharedPreferences.getInstance();
