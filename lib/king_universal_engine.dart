@@ -653,17 +653,31 @@ class KingUniversalEngine {
     required int generation,
     required Future<T> Function(int generation) run,
   }) {
-    // Defer invocation until the tracked future is installed in the scheduler;
-    // a synchronously re-entrant handler must not start a duplicate flight.
-    final raw = Future<T>.microtask(() => run(generation));
+    // Install the shared future before invoking the handler. This preserves
+    // synchronous handler startup while preventing re-entrant duplicate work.
+    final completer = Completer<T>();
     late final Future<T> tracked;
     tracked = _trackCapabilityFlight<T>(
-      key, generation, raw, () => tracked,
+      key, generation, completer.future, () => tracked,
     );
     _capabilityFlights[key] = tracked;
     _capabilityFlightTokens[key] = generation;
     _capabilityFlightScopes[key] = scope;
     _capabilityFlightTypes[key] = T;
+
+    try {
+      final raw = run(generation);
+      raw.then<void>(
+        (value) {
+          if (!completer.isCompleted) completer.complete(value);
+        },
+        onError: (Object error, StackTrace stack) {
+          if (!completer.isCompleted) completer.completeError(error, stack);
+        },
+      );
+    } catch (error, stack) {
+      if (!completer.isCompleted) completer.completeError(error, stack);
+    }
     return tracked;
   }
 
