@@ -4351,7 +4351,7 @@ Future<bool?> tunUp({int attempts = 5}) async {
       tunNames = interfaces.map((i) => i.name).join(',');
       final hasTunnel = interfaces.any(
         (interface) =>
-            KingNetworkFingerprint.isVpnInterfaceName(interface.name),
+            KingNetworkFingerprint.isActiveVpnServiceInterfaceName(interface.name),
       );
       if (hasTunnel) return true;
       if (attempt + 1 < attemptLimit) {
