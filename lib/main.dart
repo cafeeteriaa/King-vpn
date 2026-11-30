@@ -7261,6 +7261,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       bool enough() {
         if (bg) return false;
         if (upServer != null) return true;
+        if (explore) return false;
         final ready = _ready(row);
         if (!nationalMode && !indestructibleMode && ready >= 1) return true;
         if (ready >= kFgSearchTarget) return true;
