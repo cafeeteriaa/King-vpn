@@ -120,12 +120,48 @@ class KingUntrustedConfigGuard {
           'Configuration exceeds the 1 MiB import limit.'));
       return List.unmodifiable(findings);
     }
+    // Dart strings are UTF-16. utf8.encode may replace an unpaired surrogate
+    // instead of throwing, so reject malformed code-unit sequences explicitly.
+    for (var index = 0; index < raw.length; index++) {
+      final codeUnit = raw.codeUnitAt(index);
+      if (codeUnit >= 0xD800 && codeUnit <= 0xDBFF) {
+        if (index + 1 >= raw.length) {
+          findings.add(const KingPolicyFinding(
+            'config_text_encoding_invalid',
+            KingPolicySeverity.block,
+            'Configuration contains invalid Unicode text.',
+          ));
+          return List.unmodifiable(findings);
+        }
+        final lowSurrogate = raw.codeUnitAt(index + 1);
+        if (lowSurrogate < 0xDC00 || lowSurrogate > 0xDFFF) {
+          findings.add(const KingPolicyFinding(
+            'config_text_encoding_invalid',
+            KingPolicySeverity.block,
+            'Configuration contains invalid Unicode text.',
+          ));
+          return List.unmodifiable(findings);
+        }
+        index++;
+      } else if (codeUnit >= 0xDC00 && codeUnit <= 0xDFFF) {
+        findings.add(const KingPolicyFinding(
+          'config_text_encoding_invalid',
+          KingPolicySeverity.block,
+          'Configuration contains invalid Unicode text.',
+        ));
+        return List.unmodifiable(findings);
+      }
+    }
+
     int byteLength;
     try {
       byteLength = utf8.encode(raw).length;
     } catch (_) {
-      findings.add(const KingPolicyFinding('config_text_encoding_invalid', KingPolicySeverity.block,
-          'Configuration contains invalid Unicode text.'));
+      findings.add(const KingPolicyFinding(
+        'config_text_encoding_invalid',
+        KingPolicySeverity.block,
+        'Configuration contains invalid Unicode text.',
+      ));
       return List.unmodifiable(findings);
     }
     if (byteLength > maxConfigBytes) {
