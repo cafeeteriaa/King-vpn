@@ -4,84 +4,6 @@ part of 'main.dart';
 // پیدا کردن IP های باز در ایران با TCP (بدون دانلود، حجم تقریباً صفر)،
 // و امتحان کانفیگ‌های خود کاربر روی آن IP ها (روش IP تمیز).
 
-class NipHit {
-  final String ip;
-  final int ms;
-  const NipHit(this.ip, this.ms);
-}
-
-/// بلوک CIDR مثل «5.160.0.0/16» را به فهرست IP تبدیل می‌کند.
-/// برای بلوک‌های بزرگ فقط [maxPerBlock] آدرس پراکنده برمی‌گرداند.
-List<String> nipExpandCidr(String cidr, {int maxPerBlock = 4096}) {
-  final parts = cidr.trim().split('/');
-  if (parts.length != 2) return const [];
-  final octets = parts[0].split('.');
-  final prefix = int.tryParse(parts[1].trim());
-  if (octets.length != 4 || prefix == null || prefix < 8 || prefix > 32) {
-    return const [];
-  }
-  int base = 0;
-  for (final o in octets) {
-    final v = int.tryParse(o.trim());
-    if (v == null || v < 0 || v > 255) return const [];
-    base = (base << 8) | v;
-  }
-  final size = 1 << (32 - prefix);
-  final start = base & ~(size - 1) & 0xFFFFFFFF;
-  final step = size > maxPerBlock ? size ~/ maxPerBlock : 1;
-  final out = <String>[];
-  for (var i = 0; i < size; i += step) {
-    final v = start + i;
-    out.add('${(v >> 24) & 255}.${(v >> 16) & 255}.${(v >> 8) & 255}.${v & 255}');
-  }
-  return out;
-}
-
-/// اتصال TCP به ip:port. اگر جواب داد زمان پاسخ (ms) را برمی‌گرداند، وگرنه null.
-Future<int?> nipTcpProbe(String ip, int port, Duration timeout) async {
-  final sw = Stopwatch()..start();
-  try {
-    final s = await Socket.connect(ip, port, timeout: timeout);
-    sw.stop();
-    s.destroy();
-    return sw.elapsedMilliseconds;
-  } catch (_) {
-    return null;
-  }
-}
-
-/// اسکن هم‌زمان. با رسیدن به [want] نتیجه، یا پایان [budget]، یا [cancelled] = true متوقف می‌شود.
-Future<List<NipHit>> nipScan(
-  List<String> ips, {
-  int port = 443,
-  int concurrency = 16,
-  int want = 12,
-  Duration budget = const Duration(minutes: 2),
-  Duration timeout = const Duration(milliseconds: 1500),
-  bool Function()? cancelled,
-}) async {
-  final hits = <NipHit>[];
-  final deadline = DateTime.now().add(budget);
-  var next = 0;
-
-  Future<void> worker() async {
-    while (true) {
-      if (hits.length >= want) return;
-      if (cancelled != null && cancelled()) return;
-      if (DateTime.now().isAfter(deadline)) return;
-      if (next >= ips.length) return;
-      final ip = ips[next++];
-      final ms = await nipTcpProbe(ip, port, timeout);
-      if (ms != null) hits.add(NipHit(ip, ms));
-    }
-  }
-
-  final n = min(concurrency.clamp(1, 16), max(ips.length, 1));
-  await Future.wait(List.generate(n, (_) => worker()));
-  natStableSort(hits, (a, b) => a.ms.compareTo(b.ms));
-  return hits;
-}
-
 /// فهرست بلوک‌های IPv4 ایران از RIPE (یک بار دانلود و بعد کش).
 Future<List<String>> nipIranCidrs() async {
   final p = await SharedPreferences.getInstance();
@@ -178,13 +100,10 @@ Future<String?> nipResolve(String host) async {
 
 /// بلوک‌های هاست یک IP را برای نت ملی ذخیره می‌کند (کلید: IP).
 Future<void> natPrefetchAsn(List<Server> list) async {
-  var n = 0;
   for (final s in list) {
-    if (n >= 20) break;
     if (s.cdn) continue;
     final ip = s.isIp ? s.host : await nipResolve(s.host);
     if (ip == null) continue;
-    n++;
     await nipAsnPrefixes(ip); // نتیجه خودکار در کش ذخیره می‌شود
   }
 }
@@ -215,7 +134,7 @@ Future<List<String>> nipAsnPrefixes(String ip) async {
     }
     final asns = ((jsonDecode(r.body)['data']?['asns']) as List?) ?? const [];
     final out = <String>[];
-    for (final a in asns.take(2)) {
+    for (final a in asns) {
       final rr = await http
           .get(Uri.parse('https://stat.ripe.net/data/announced-prefixes/data.json?resource=AS$a'))
           .timeout(const Duration(seconds: 12));
@@ -223,7 +142,7 @@ Future<List<String>> nipAsnPrefixes(String ip) async {
       final prefixes = ((jsonDecode(rr.body)['data']?['prefixes']) as List?) ?? const [];
       for (final pe in prefixes) {
         final pr = '${pe['prefix']}';
-        if (pr.contains('/') && !pr.contains(':')) out.add(pr);
+        if (pr.contains('/')) out.add(pr);
       }
     }
     if (out.isNotEmpty) {
@@ -242,7 +161,7 @@ Future<List<String>> nipAsnPrefixes(String ip) async {
 // روی همان Cloudflare تغییر می‌دهیم و Host را همان سرور نگه می‌داریم.
 // لیست کاندید؛ هر کدام که TLS روی IP باز کامل شد نگه داشته می‌شود.
 // خودت می‌توانی دامنه‌های بیشتری به این لیست اضافه کنی.
-// FRONTSNI: کاهش از ۱۹ به ۸ دامنه برای سرعت بیشتر nipFindFrontSni
+// Front-SNI inventory is extensible; every configured hostname is checked.
 const natFrontSnis = <String>[
   'cdnjs.cloudflare.com',    // 0
   'www.cloudflare.com',      // 1
