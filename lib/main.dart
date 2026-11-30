@@ -11712,19 +11712,18 @@ ListTile( // KINGEXTRAS row
       if (cidr != null) {
         final base = _pilotIpNumber(cidr.group(1)!);
         final prefix = int.tryParse(cidr.group(2)!);
-        if (base == null || prefix == null || prefix < 24 || prefix > 32) continue;
+        if (base == null || prefix == null || prefix < 0 || prefix > 32) continue;
         final mask = (0xffffffff << (32 - prefix)) & 0xffffffff;
         final network = base & mask;
         final count = 1 << (32 - prefix);
-        for (var i = 0; i < count && out.length < 256; i++) {
+        for (var i = 0; i < count; i++) {
           out.add(_pilotIpText(network + i));
         }
       } else if (_pilotIpNumber(line) != null) {
         out.add(line);
       }
-      if (out.length >= 256) break;
     }
-    return out.take(256).toList();
+    return out.toList(growable: false);
   }
 
   bool _pilotRangesValid(String raw) {
@@ -11739,7 +11738,7 @@ ListTile( // KINGEXTRAS row
       }
       final base = _pilotIpNumber(cidr.group(1)!);
       final prefix = int.tryParse(cidr.group(2)!);
-      if (base == null || prefix == null || prefix < 24 || prefix > 32) {
+      if (base == null || prefix == null || prefix < 0 || prefix > 32) {
         return false;
       }
     }
@@ -11754,18 +11753,18 @@ ListTile( // KINGEXTRAS row
     await showDialog<void>(context: context, builder: (ctx) => AlertDialog(
       title: const Text('بازه‌های مستقل IP خلبان'),
       content: TextField(controller: c, minLines: 3, maxLines: 8,
-        decoration: const InputDecoration(hintText: 'هر خط یک IPv4 یا CIDR از /24 تا /32؛ نمونه: 1.2.3.0/24')),
+        decoration: const InputDecoration(hintText: 'هر خط یک IPv4 یا CIDR از /0 تا /32؛ نمونه: 1.2.3.0/24')),
       actions: [
         TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('بستن')),
         FilledButton(onPressed: () async {
           if (!_pilotRangesValid(c.text)) {
-            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('یکی از بازه‌ها نامعتبر است؛ هر خط باید IPv4 یا CIDR معتبر /24 تا /32 باشد.')));
+            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('یکی از بازه‌ها نامعتبر است؛ هر خط باید IPv4 یا CIDR معتبر /0 تا /32 باشد.')));
             return;
           }
           _pilotRanges = c.text.split(String.fromCharCode(10)).map((v) => v.trim()).where((v) => v.isNotEmpty).toList();
           await prefs.setStringList('king_pilot_ip_ranges_v1', _pilotRanges);
           if (ctx.mounted) Navigator.pop(ctx);
-          _set('بازه‌های مستقل خلبان ذخیره شد؛ حداکثر ۲۵۶ IP در هر اجرا.');
+          _set('همهٔ بازه‌های مستقل خلبان ذخیره شد و در اسکن کامل پیمایش می‌شوند.');
         }, child: const Text('ذخیره')),
       ],
     ));
