@@ -429,6 +429,7 @@ extension NipHunt on _HomePageState {
     // allocation-only address space.
     await nipIranCidrs();
     final iranRanges = <String>{
+      ...natRanges,
       ...kIrIspRanges,
       ...await nipIranAllAnnouncedPrefixes(),
       ...await nipResolveIpv6Inventory(knownHosts),
