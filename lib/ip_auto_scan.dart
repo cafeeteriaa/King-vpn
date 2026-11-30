@@ -172,23 +172,21 @@ Future<void> _ipAutoSave() async {
 /// Build the complete address inventory from configured ranges and learned
 /// endpoints. Every configured range is traversed with its durable cursor.
 List<String> _ipAutoBlocks(Iterable<Server> knownServers) {
-  // Keep the global and Net Melli inventories isolated. The global scanner
-  // must not inherit domestic CIDRs or learned domestic endpoints; the
-  // national scanner may traverse its configured ranges and learned hits.
-  final blocks = <String>{};
+  // This scanner consumes exact endpoints only. Configured CIDR/dash ranges
+  // belong to the separate, resumable Net Melli range coordinator; importing
+  // them here would both break mode isolation and materialize huge inventories.
   final ips = <String>{
-    if (nationalMode) ...natRanges,
     if (nationalMode) ...natIpMemHosts(),
     if (nationalMode) ...natScanHits,
     for (final server in knownServers)
       if (server.isIp) server.host,
   };
-  for (final item in ips) {
-    if (item.contains('/')) {
-      if (nationalMode) blocks.add(item);
-    } else {
-      blocks.add('$item/32');
-    }
+  final blocks = <String>{};
+  for (final raw in ips) {
+    final address = InternetAddress.tryParse(raw.trim());
+    if (address == null) continue;
+    final prefix = address.type == InternetAddressType.IPv4 ? 32 : 128;
+    blocks.add('${address.address}/$prefix');
   }
   return blocks.toList(growable: false);
 }
