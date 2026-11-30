@@ -326,7 +326,6 @@ class NatNetworkDiagnosis {
     'www.mci.ir',
     'www.tci.ir',
     'www.ito.gov.ir',
-    'www.shaparak.ir',
     'www.time.ir',
     'www.varzesh3.com',
     'www.zoomit.ir',
