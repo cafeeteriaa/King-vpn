@@ -68,7 +68,11 @@ class KingNetworkStateClassifier {
     final globalSuccesses =
         global.where((sample) => sample.tlsSucceeded).length;
     if (domesticSuccesses != evidence.domesticSuccesses ||
-        globalSuccesses != evidence.globalSuccesses) {
+        globalSuccesses != evidence.globalSuccesses ||
+        (evidence.domestic == LinkHealth.healthy &&
+            !evidence.domesticTlsReachabilityVerified) ||
+        (evidence.global == LinkHealth.healthy &&
+            !evidence.globalTlsReachabilityVerified)) {
       return KingNetworkState.unknown;
     }
 
