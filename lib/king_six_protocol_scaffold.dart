@@ -106,6 +106,7 @@ typedef KingVpnMethodInvoker = Future<bool?> Function(
   Map<String, Object?> arguments,
 );
 typedef KingVpnActiveProbe = Future<bool> Function();
+typedef KingVpnServiceRunningProbe = Future<bool> Function();
 typedef KingTunnelTrafficProbe = Future<bool> Function();
 
 class KingAndroidXrayNativeDriver
@@ -113,11 +114,14 @@ class KingAndroidXrayNativeDriver
   KingAndroidXrayNativeDriver({
     KingVpnMethodInvoker? invokeVpn,
     KingVpnActiveProbe? vpnActive,
+    KingVpnServiceRunningProbe? serviceRunning,
     KingTunnelTrafficProbe? trafficProbe,
     this.startupTimeout = const Duration(seconds: 20),
     this.probeTimeout = const Duration(seconds: 8),
+    this.stopTimeout = const Duration(seconds: 20),
   })  : _invokeVpn = invokeVpn ?? _invokeDefaultVpn,
         _vpnActive = vpnActive ?? _defaultVpnActive,
+        _serviceRunning = serviceRunning ?? _defaultServiceRunning,
         _trafficProbe = trafficProbe ?? _defaultTrafficProbe;
 
   static const MethodChannel _vpnChannel = MethodChannel('king/vpn');
@@ -125,9 +129,11 @@ class KingAndroidXrayNativeDriver
 
   final KingVpnMethodInvoker _invokeVpn;
   final KingVpnActiveProbe _vpnActive;
+  final KingVpnServiceRunningProbe _serviceRunning;
   final KingTunnelTrafficProbe _trafficProbe;
   final Duration startupTimeout;
   final Duration probeTimeout;
+  final Duration stopTimeout;
   int _attempt = 0;
 
   static Future<bool?> _invokeDefaultVpn(
@@ -138,6 +144,15 @@ class KingAndroidXrayNativeDriver
   static Future<bool> _defaultVpnActive() async {
     try {
       return await _backgroundChannel.invokeMethod<bool>('kingVpnTunnelActive') ??
+          false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Future<bool> _defaultServiceRunning() async {
+    try {
+      return await _backgroundChannel.invokeMethod<bool>('kingVpnServiceRunning') ??
           false;
     } catch (_) {
       return false;
@@ -242,10 +257,21 @@ class KingAndroidXrayNativeDriver
 
   @override
   Future<void> stop() async {
-    final stopped = await _invokeVpn('stop', const <String, Object?>{});
-    if (stopped == false) {
+    final accepted = await _invokeVpn('stop', const <String, Object?>{});
+    if (accepted == false) {
       throw StateError('Android KingVpnService refused the stop request');
     }
+    final deadline = DateTime.now().add(stopTimeout);
+    while (DateTime.now().isBefore(deadline)) {
+      final running = await _serviceRunning();
+      final connected = await _vpnActive();
+      if (!running && !connected) return;
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
+    throw TimeoutException(
+      'Android KingVpnService did not finish TUN teardown before the stop deadline',
+      stopTimeout,
+    );
   }
 }
 
