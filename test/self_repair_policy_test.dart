@@ -63,7 +63,7 @@ void main() {
         'shadowsocks://secret@node.example:443 '
         'hy2://password@node.example:443 '
         'awg://private-material '
-        'openvpn://credential '
+        'openconnect://credential '
         'anytls://credential '
         'PrivateKey=wireguard-private-value '
         'PresharedKey=wireguard-shared-value '
@@ -72,7 +72,7 @@ void main() {
       expect(result, isNot(contains('shadowsocks://')));
       expect(result, isNot(contains('hy2://')));
       expect(result, isNot(contains('awg://')));
-      expect(result, isNot(contains('openvpn://')));
+      expect(result, isNot(contains('openconnect://')));
       expect(result, isNot(contains('anytls://')));
       expect(result, isNot(contains('wireguard-private-value')));
       expect(result, isNot(contains('wireguard-shared-value')));
