@@ -1563,13 +1563,12 @@ const int kNatManualConc = 3;
 // NATQUOTA-2: جستجوی عادی/آماده‌باش (busy/searching) هم اولویت دارد. _natKeep عمداً گوش داده نمی‌شود
 // چون در نت ملی ساعت‌ها اجرا می‌شود و اسکن دستی را گرسنه نگه می‌دارد.
 bool Function()? natSearchBusyProbe; // توسط State در initState تنظیم می‌شود
-const Duration kNatYieldCap = Duration(minutes: 3); // هیچ اسکن دستی بیش از این صبر نمی‌کند
 Future<void> natManualYield({bool Function()? shouldAbort}) async {
-  final sw = Stopwatch()..start();
+  // Manual work waits for the shared national scanner to release its lease.
+  // There is no elapsed-time quota; cancellation and mode changes remain live.
   while (!(shouldAbort?.call() ?? false) &&
       nationalMode &&
       (_natRangeScanBusy || (natSearchBusyProbe?.call() ?? false))) {
-    if (sw.elapsed > kNatYieldCap) break;
     await Future.delayed(const Duration(milliseconds: 500));
   }
 }
