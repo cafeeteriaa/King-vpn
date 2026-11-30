@@ -1333,6 +1333,7 @@ class KingVpnSourceGuardTests(unittest.TestCase):
 
     def test_native_apk_installer_accepts_only_the_verified_private_cache_asset(self):
         native = (ROOT / 'android_src' / 'MainActivity.kt').read_text(encoding='utf-8')
+        update = (ROOT / 'lib' / 'update_check.dart').read_text(encoding='utf-8')
         start = native.index('"installApk" -> {')
         end = native.index('else -> result.notImplemented()', start)
         installer = native[start:end]
@@ -1341,8 +1342,15 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertIn('apk.parentFile != expectedUpdateDir', installer)
         self.assertIn('apk.name != "king-vpn-update.apk"', installer)
         self.assertIn('apkSize !in 1L..(300L * 1024L * 1024L)', installer)
+        self.assertIn('verifyAndInstallApk(apk, expectedSha256, result)', installer)
         self.assertLess(installer.index('apk.parentFile != expectedUpdateDir'),
-                        installer.index('FileProvider.getUriForFile'))
+                        installer.index('verifyAndInstallApk'))
+        native_hash = native[native.index('private fun verifyAndInstallApk('):]
+        self.assertIn('MessageDigest.getInstance("SHA-256")', native_hash)
+        self.assertIn('MessageDigest.isEqual(', native_hash)
+        self.assertIn('KingApkIntegrityCheck', native_hash)
+        self.assertIn("_pendingUpdateApkSha256 = sha256Expected", update)
+        self.assertIn("'sha256': expectedSha256", update)
 
     def test_generated_fileprovider_manifest_uses_real_xml_newlines(self):
         source = (ROOT / 'prepare_android.py').read_text(encoding='utf-8')
