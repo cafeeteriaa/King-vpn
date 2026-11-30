@@ -107,7 +107,10 @@ class KingAdaptivePerformanceCapability {
     final writable = history.isEmpty
         ? _latencyHistory.putIfAbsent(server.key, () => <_KingLatencySample>[])
         : history;
-    writable.add(_KingLatencySample(at, pingMs != null && pingMs > 0 ? pingMs : null));
+    writable.add(_KingLatencySample(
+      at,
+      pingMs != null && pingMs > 0 && pingMs <= 600000 ? pingMs : null,
+    ));
     if (writable.length > 20) writable.removeRange(0, writable.length - 20);
   }
 
@@ -161,8 +164,13 @@ class KingAdaptivePerformanceCapability {
     return speedDropped || loss >= 0.20 || jitter >= jitterLimit;
   }
 
-  static double? _speed(Server server) =>
-      server.medianSpeed ?? server.speed;
+  static double? _speed(Server server) {
+    final value = server.medianSpeed ?? server.speed;
+    if (value == null || !value.isFinite || value < 0 || value > 100000) {
+      return null;
+    }
+    return value;
+  }
 
   /// Counts only a new, timestamped active-tunnel speed measurement. Two
   /// consecutive low samples are required; stale readings never trigger a swap.
@@ -172,8 +180,7 @@ class KingAdaptivePerformanceCapability {
     final speed = _speed(active);
     if (measuredAt == null ||
         speed == null ||
-        speed <= 0 ||
-        !speed.isFinite ||
+        speed < 0 ||
         at.isBefore(measuredAt) ||
         at.difference(measuredAt) > speedEvidenceMaxAge) {
       return false;
@@ -183,6 +190,12 @@ class KingAdaptivePerformanceCapability {
     if (_lastObservedSpeedAt[active.key] == stamp) return false;
     _lastObservedSpeedAt[active.key] = stamp;
     final peak = _peakSpeed[active.key];
+    if (speed == 0) {
+      if (peak == null || peak <= 0) return false;
+      final count = (_slowSamples[active.key] ?? 0) + 1;
+      _slowSamples[active.key] = count;
+      return count >= 2;
+    }
     if (peak == null || peak <= 0) {
       _peakSpeed[active.key] = speed;
       _slowSamples[active.key] = 0;
@@ -208,6 +221,7 @@ class KingAdaptivePerformanceCapability {
         server.miss == 0 &&
         server.ping != null &&
         server.ping! > 0 &&
+        server.ping! <= 600000 &&
         pingAt != null &&
         !at.isBefore(pingAt) &&
         at.difference(pingAt) <= pingEvidenceMaxAge;
@@ -221,6 +235,7 @@ class KingAdaptivePerformanceCapability {
         speed != null &&
         speed.isFinite &&
         speed > 0 &&
+        speed <= 100000 &&
         server.speedHist.length >= 2 &&
         speedAt != null &&
         !at.isBefore(speedAt) &&
@@ -249,10 +264,9 @@ class KingAdaptivePerformanceCapability {
   }) {
     final at = now ?? DateTime.now();
     final ratio = minimumRatio.clamp(0.0, 1.0).toDouble();
-    final candidateSpeed = candidate.speed;
+    final candidateSpeed = _speed(candidate);
     if (hasRecentThroughputAttempt(candidate, now: at) &&
         candidateSpeed != null &&
-        candidateSpeed.isFinite &&
         candidateSpeed <= 0) {
       return false;
     }
@@ -274,14 +288,16 @@ class KingAdaptivePerformanceCapability {
     final qualityPenalty = jitterMs(server, now: now) * 0.15 +
         packetLossRatio(server, now: now) * 60.0;
     if (!hasFreshEvidence(server, now: now)) {
-      return latency - qualityPenalty + server.score.clamp(-10, 10) * 0.2;
+      final storedScore = server.score.isFinite ? server.score.clamp(-10, 10) : 0.0;
+      return latency - qualityPenalty + storedScore * 0.2;
     }
     final speed = _speed(server)!;
     final age = (now ?? DateTime.now()).difference(server.speedAt!).inSeconds;
     final freshness = 1.0 - (age / speedEvidenceMaxAge.inSeconds).clamp(0.0, 1.0);
     final throughput = log(1.0 + speed) * 24.0;
+    final storedScore = server.score.isFinite ? server.score.clamp(-10, 10) : 0.0;
     return (throughput + latency + freshness * 5.0 - qualityPenalty +
-        server.score.clamp(-10, 10) * 0.2).toDouble();
+        storedScore * 0.2).toDouble();
   }
 
   static int compare(Server a, Server b, {DateTime? now}) {
@@ -311,11 +327,21 @@ class KingAdaptivePerformanceCapability {
     return candidateSpeed >= activeSpeed * replacementGain;
   }
 
-  static bool activeThroughputCollapsed(Server active, double previousStableSpeed) {
+  static bool activeThroughputCollapsed(
+    Server active,
+    double previousStableSpeed, {
+    DateTime? now,
+  }) {
+    final at = now ?? DateTime.now();
+    final measuredAt = active.speedAt;
     final currentSpeed = _speed(active);
-    return currentSpeed != null &&
-        currentSpeed > 0 &&
+    return measuredAt != null &&
+        !at.isBefore(measuredAt) &&
+        at.difference(measuredAt) <= speedEvidenceMaxAge &&
+        currentSpeed != null &&
+        currentSpeed >= 0 &&
         previousStableSpeed > 0 &&
+        previousStableSpeed.isFinite &&
         currentSpeed <= previousStableSpeed * severeDropRatio;
   }
 
