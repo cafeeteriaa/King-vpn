@@ -346,24 +346,19 @@ void main() {
       expect(KingAdaptivePerformanceCapability.jitterMs(active), 0);
     });
 
-    test('bounds adaptive evidence cache and evicts least-recently-used servers', () {
+    test('retains the complete active evidence inventory without a fixed server ceiling', () {
       KingAdaptivePerformanceCapability.clearNetworkEvidence();
+      const total = 4200;
       final servers = List<Server>.generate(
-        KingAdaptivePerformanceCapability.maxTrackedServers + 1,
+        total,
         (index) => Server('vless://cache-$index', 'cache-$index', 'cache-$index.example', 443),
       );
       for (final server in servers) {
         KingAdaptivePerformanceCapability.recordLatencySample(server, 40);
       }
-      expect(
-        KingAdaptivePerformanceCapability.trackedServerCount,
-        KingAdaptivePerformanceCapability.maxTrackedServers,
-      );
+      expect(KingAdaptivePerformanceCapability.trackedServerCount, total);
       expect(KingAdaptivePerformanceCapability.packetLossRatio(servers.first), 0);
-      expect(
-        KingAdaptivePerformanceCapability.trackedServerCount,
-        KingAdaptivePerformanceCapability.maxTrackedServers,
-      );
+      expect(KingAdaptivePerformanceCapability.trackedServerCount, total);
       KingAdaptivePerformanceCapability.clearNetworkEvidence();
     });
 
