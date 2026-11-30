@@ -3777,7 +3777,7 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         auto = (ROOT / 'lib' / 'auto_scanners.dart').read_text(encoding='utf-8')
         ranges = (ROOT / 'lib' / 'nat_ip_scan.dart').read_text(encoding='utf-8')
         self.assertIn('Iterable<String> _autoScannerIps() sync*', auto)
-        self.assertIn('natIterateAddressRanges(_cfRanges)', auto)
+        self.assertIn('natIterateAddressRanges(_cfRanges.toSet())', auto)
         self.assertNotIn('maxPerBlock: 3', auto)
         self.assertNotIn('_cfRanges.take(', auto)
         self.assertIn('Iterable<String> natIterateAddressRanges(', ranges)
