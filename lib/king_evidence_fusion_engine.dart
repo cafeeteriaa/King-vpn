@@ -120,7 +120,6 @@ class KingEvidenceFusionEngine {
 
   static const Duration maxEvidenceAge = Duration(minutes: 5);
   static const int minimumIndependentSamples = 2;
-  static const int maximumInputSamples = 4096;
   static const double reachableQuorum = 0.60;
   static const double unavailableCeiling = 0.10;
 
@@ -133,9 +132,7 @@ class KingEvidenceFusionEngine {
     // iterable. Count inspected entries, not only accepted entries, so invalid
     // input cannot force an unbounded filtering pass.
     final samples = <KingRouteEvidenceSample>[];
-    var inspected = 0;
     for (final sample in input) {
-      if (inspected++ >= maximumInputSamples) break;
       final sourceId = sample.sourceId.trim();
       if (!sample.countersValid ||
           sourceId.isEmpty ||
