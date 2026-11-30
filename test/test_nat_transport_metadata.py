@@ -62,6 +62,30 @@ class NatTransportMetadataSourceTests(unittest.TestCase):
         for parameter in ("'net'", "'type'", "'path'", "'host'", "'sni'", "'pbk'", "'sid'", "'spx'"):
             self.assertIn(parameter, tweaks)
 
+    def test_new_strategies_are_appended_without_shifting_existing_indexes(self):
+        extra_start = self.nat.index('const List<_NatSpec> _natExtra')
+        extra_end = self.nat.index('];', extra_start)
+        extra = self.nat[extra_start:extra_end]
+        legacy_last = extra.index("_NatSpec('fp=qq', fp: 'qq')")
+        self.assertGreater(extra.index("_NatSpec('TLS 1.2'"), legacy_last)
+        self.assertGreater(extra.index("_NatSpec('DNS query IPv6'"), legacy_last)
+        self.assertIn("const int _natGenVer = 3", self.nat)
+
+    def test_transport_metadata_survives_dynamic_spec_persistence(self):
+        encode_start = self.nat.index('Map<String, Object?> _natSpecToJson')
+        encode_end = self.nat.index('\\n_NatSpec _natSpecFromJson', encode_start)
+        encode = self.nat[encode_start:encode_end]
+        decode_start = encode_end + 1
+        decode_end = self.nat.index('\\nconst List<_NatSpec> _natExtra', decode_start)
+        decode = self.nat[decode_start:decode_end]
+        for field in (
+            'tlsVersion', 'echConfigList', 'pinnedCertSha256', 'allowInsecure',
+            'headers', 'serviceName', 'path', 'host', 'sni', 'pbk', 'sid',
+            'spx', 'realityFp', 'network', 'queryStrategy',
+        ):
+            self.assertIn("'" + field + "': s." + field, encode)
+            self.assertIn("raw['" + field + "']", decode)
+
     def test_dynamic_strategy_identity_includes_all_metadata_without_separator_collisions(self):
         start = self.nat.index('String _natSig(')
         end = self.nat.index('\n_NatSpec _natMk', start)
