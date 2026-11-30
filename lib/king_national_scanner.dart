@@ -1606,7 +1606,9 @@ class KingNationalScannerCapability {
         unique.putIfAbsent(server.key, () => server);
       }
       var seeds = unique.values.toList(growable: false);
-      if (seeds.length < 8 && !stopped()) {
+      // The local archive is a full scanner source, not a fallback that is
+      // skipped once eight live seeds exist.
+      if (!stopped()) {
         try {
           final hotCount = (await _hotLoad())?.lineCount ?? 0;
           final cached = hotCount > 0
