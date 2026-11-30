@@ -2643,7 +2643,7 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertLess(save.index('final saveNationalMode = nationalMode;'),
                         save.index('await cursorInventory.upsertBatch(records);'))
         self.assertIn('await cursorInventory.upsertBatch(records);', save)
-        self.assertIn('await _ipAutoRefreshPage();', save)
+        self.assertIn('await _ipAutoRefreshPage(recount: false);', save)
         self.assertIn('if (nationalMode != saveNationalMode || _ipAutoLoadedNat != saveNationalMode)', save)
 
     def test_ip_auto_background_acquires_shared_locks_before_async_work(self):
