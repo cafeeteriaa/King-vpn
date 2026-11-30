@@ -3896,6 +3896,11 @@ class KingVpnManualScannerRegressionTests(unittest.TestCase):
         self.assertIn('king_ir_asn_prefix_cursor_v1', scanner)
         self.assertIn('king_ir_asn_prefix_retry_v1', scanner)
         self.assertIn('v4_format=prefix', scanner)
+        self.assertIn('nipResolveIpv6Inventory(knownHosts)', scanner)
+        self.assertIn('await nipIranCidrs();', scanner)
+        active_ranges = scanner[scanner.index('final iranRanges = <String>{'):
+                               scanner.index('}.toList(growable: false);', scanner.index('final iranRanges = <String>{'))]
+        self.assertNotIn('...await nipIranCidrs()', active_ranges)
         self.assertIn('sourceapp=king-vpn', scanner)
         self.assertNotIn('asns.take(', scanner)
         self.assertNotIn('prefixes.take(', scanner)
@@ -3905,6 +3910,7 @@ class KingVpnManualScannerRegressionTests(unittest.TestCase):
         catalog = (ROOT / 'lib' / 'network_source_catalog.dart').read_text(encoding='utf-8')
         self.assertNotIn('bgpview', catalog.lower())
         self.assertIn('ioda-public-api', catalog)
+        self.assertIn('ipverse-as-ip-blocks', catalog)
         self.assertIn('isTunnelTrafficEvidenceSource => false', catalog)
 
 if __name__ == '__main__':
