@@ -2,6 +2,21 @@ import 'package:flutter_test/flutter_test.dart';
 import '../lib/king_protocol_adapters.dart';
 import '../lib/king_protocol_sources.dart';
 
+
+class _CapabilityDriver implements KingProtocolNativeDriver, KingProtocolCapabilityDriver {
+  _CapabilityDriver(this.capabilities);
+  final Set<String> capabilities;
+
+  @override
+  Future<Set<String>> supportedCapabilities() async => capabilities;
+  @override
+  Future<bool> start(String configuration) async => true;
+  @override
+  Future<bool> verifyTunnelTraffic() async => true;
+  @override
+  Future<void> stop() async {}
+}
+
 void main() {
   test('protocol cores are adapters with no separate VPN lifecycle', () {
     expect(KingProtocolAdapterCatalog.validate(), isEmpty);
@@ -114,6 +129,50 @@ void main() {
     )) {
       expect(KingProtocolAdapterId.localTransportIds.contains(item.id), isTrue);
     }
+  });
+
+  test('runtime capability negotiation never silently enables unsupported features', () async {
+    final adapter = KingSixProtocolRuntimeAdapter(
+      protocol: KingSixProtocol.xray,
+      configuration: '{"outbounds":[]}',
+      driver: _CapabilityDriver({'tls_fingerprint', 'fragmentation'}),
+    );
+    final result = await adapter.negotiateCapabilities(
+      required: {'tls_fingerprint'},
+      optional: {'fragmentation', 'ech', 'masque'},
+    );
+    expect(result.canProceed, isTrue);
+    expect(result.accepted, {'tls_fingerprint', 'fragmentation'});
+    expect(result.unavailableOptional, {'ech', 'masque'});
+    expect(result.missingRequired, isEmpty);
+  });
+
+  test('missing required native capability blocks startup plan', () async {
+    final adapter = KingSixProtocolRuntimeAdapter(
+      protocol: KingSixProtocol.xray,
+      configuration: '{"outbounds":[]}',
+      driver: _CapabilityDriver({'fragmentation'}),
+    );
+    final result = await adapter.negotiateCapabilities(
+      required: {'ech'},
+      optional: {'fragmentation'},
+    );
+    expect(result.canProceed, isFalse);
+    expect(result.missingRequired, {'ech'});
+    expect(result.accepted, {'fragmentation'});
+  });
+
+  test('adapter without capability probe claims no optional features', () async {
+    final adapter = KingSixProtocolRuntimeAdapter(
+      protocol: KingSixProtocol.xray,
+      configuration: '{"outbounds":[]}',
+    );
+    final result = await adapter.negotiateCapabilities(
+      optional: {'tls_fingerprint', 'fragmentation'},
+    );
+    expect(result.canProceed, isTrue);
+    expect(result.accepted, isEmpty);
+    expect(result.unavailableOptional, {'tls_fingerprint', 'fragmentation'});
   });
 
   test('protocol feeds and parser are keyed by adapter', () {
