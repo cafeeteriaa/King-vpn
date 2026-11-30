@@ -151,7 +151,7 @@ Future<List<NatIpHit>> natScanAddressRanges(
   bool collectHits = true,
   FutureOr<void> Function(List<NatIpHit> hits)? onHits,
 }) async {
-  if (port < 1 || port > 65535 || timeout <= Duration.zero) {
+  if (port < 0 || port > 65535 || timeout <= Duration.zero) {
     return <NatIpHit>[];
   }
   final cursors = <NatAddressRangeCursor>[];
@@ -256,6 +256,49 @@ Future<List<NatIpHit>> natScanAddressRanges(
     if (onProgress != null) onProgress(done, total, hits.length);
   }
 
+  natStableSort(hits, (a, b) => a.ms.compareTo(b.ms));
+  return hits;
+}
+
+/// Scans only explicitly supplied ranges and TCP ports. Ports are processed
+/// sequentially while address pages use adaptive concurrency.
+Future<List<NatIpHit>> natScanAddressRangesForPorts(
+  List<String> ranges,
+  Iterable<int> ports, {
+  int concurrency = 16,
+  int? sliceSize,
+  Duration timeout = const Duration(milliseconds: 1500),
+  bool Function()? cancelled,
+  void Function(int done, int total, int hits)? onProgress,
+  bool randomizeWithinSlice = true,
+}) async {
+  final selectedPorts = ports.where((port) => port >= 0 && port <= 65535).toList();
+  if (ranges.isEmpty || selectedPorts.isEmpty) return <NatIpHit>[];
+  final addressTotal = ranges.fold<int>(0, (sum, range) {
+    final cursor = NatAddressRangeCursor.parse(range);
+    return sum + (cursor?.addressCount ?? 0);
+  });
+  final total = addressTotal * selectedPorts.length;
+  final hits = <NatIpHit>[];
+  var completed = 0;
+  for (final port in selectedPorts) {
+    if (cancelled?.call() ?? false) break;
+    final pass = await natScanAddressRanges(
+      ranges,
+      port: port,
+      concurrency: concurrency,
+      sliceSize: sliceSize,
+      timeout: timeout,
+      cancelled: cancelled,
+      randomizeWithinSlice: randomizeWithinSlice,
+      onProgress: (done, _, count) {
+        onProgress?.call(completed + done, total, hits.length + count);
+      },
+    );
+    hits.addAll(pass);
+    completed += addressTotal;
+    onProgress?.call(completed, total, hits.length);
+  }
   natStableSort(hits, (a, b) => a.ms.compareTo(b.ms));
   return hits;
 }
@@ -393,10 +436,11 @@ class NatCountryPrefixSnapshot {
 class NatIpHit {
   final String ip;
   final int ms;
-  const NatIpHit(this.ip, this.ms);
+  final int port;
+  const NatIpHit(this.ip, this.ms, {this.port = 443});
 
   @override
-  String toString() => '$ip ($ms ms)';
+  String toString() => '$ip:$port ($ms ms)';
 }
 
 /// Eager compatibility helper. With no explicit limit it expands the
@@ -510,7 +554,7 @@ Future<List<NatIpHit>> natScanIps(
   if (ips.isEmpty || (want != null && want <= 0)) return <NatIpHit>[];
 
   if ((budget != null && budget <= Duration.zero) ||
-      timeout <= Duration.zero || port < 1 || port > 65535) {
+      timeout <= Duration.zero || port < 0 || port > 65535) {
     return <NatIpHit>[];
   }
 
@@ -551,7 +595,7 @@ Future<List<NatIpHit>> natScanIps(
       // Several workers may finish successful probes in the same event-loop turn.
       // Enforce [want] at insertion time so concurrent completions cannot exceed it.
       if (ms != null && hits.length < hitLimit) {
-        hits.add(NatIpHit(ip, ms));
+        hits.add(NatIpHit(ip, ms, port: port));
       }
 
       done++;
