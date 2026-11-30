@@ -243,6 +243,17 @@ class NatDnsWireProbe {
       return false; // ORCHID special-purpose range
     }
     if (address[0] == 0x20 && address[1] == 0x01 &&
+        address[2] == 0x00 && (address[3] & 0xf0) == 0x20) {
+      return false; // ORCHIDv2 special-purpose range
+    }
+    if (address[0] == 0x20 && address[1] == 0x02) {
+      return false; // 6to4 transition prefix
+    }
+    if (address[0] == 0x20 && address[1] == 0x01 &&
+        address[2] == 0x00 && address[3] == 0x02) {
+      return false; // 2001:2::/48 benchmarking
+    }
+    if (address[0] == 0x20 && address[1] == 0x01 &&
         address[2] == 0x00 && (address[3] & 0xfe) == 0x00) {
       return false; // IETF protocol assignments 2001:0000::/23
     }
