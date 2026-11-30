@@ -4,7 +4,7 @@ part of 'main.dart';
 // پیدا کردن IP های باز در ایران با TCP (بدون دانلود، حجم تقریباً صفر)،
 // و امتحان کانفیگ‌های خود کاربر روی آن IP ها (روش IP تمیز).
 
-/// فهرست بلوک‌های IPv4 ایران از RIPE (یک بار دانلود و بعد کش).
+/// موجودی کامل prefixهای تخصیص‌یافتهٔ ایران از RIPE؛ با cache تازه‌شونده.
 Future<List<String>> nipIranCidrs() async {
   final prefs = await SharedPreferences.getInstance();
   const cacheKey = 'plus_ir_cidr';
@@ -32,6 +32,15 @@ Future<List<String>> nipIranCidrs() async {
     if (decoded is! Map || decoded['data'] is! Map) return cached;
     final resources = (decoded['data'] as Map)['resources'];
     if (resources is! Map) return cached;
+    final rawAsns = (resources['asn'] as List?) ?? const [];
+    final asns = rawAsns
+        .map((value) => '$value'.trim().replaceFirst(RegExp(r'^AS', caseSensitive: false), ''))
+        .where((value) => RegExp(r'^\\d+$').hasMatch(value))
+        .toSet()
+        .toList(growable: false);
+    if (asns.isNotEmpty) {
+      await prefs.setStringList('king_ir_asns_v1', asns);
+    }
     final raw = <Object?>[
       ...((resources['ipv4'] as List?) ?? const []),
       ...((resources['ipv6'] as List?) ?? const []),
@@ -51,6 +60,72 @@ Future<List<String>> nipIranCidrs() async {
   } finally {
     client.close(force: true);
   }
+}
+
+/// Fetches every announced prefix for every ASN in Iran. Results are
+/// cached per ASN, the cursor is persisted after each completed ASN, and
+/// failed sources are retried on later passes instead of being discarded.
+Future<List<String>> nipIranAllAnnouncedPrefixes() async {
+  final prefs = await SharedPreferences.getInstance();
+  final asns = prefs.getStringList('king_ir_asns_v1') ?? const <String>[];
+  if (asns.isEmpty) return const <String>[];
+
+  const cursorKey = 'king_ir_asn_prefix_cursor_v1';
+  const retryKey = 'king_ir_asn_prefix_retry_v1';
+  const ttl = Duration(hours: 12);
+  final cursor = (prefs.getInt(cursorKey) ?? 0).clamp(0, asns.length).toInt();
+  final now = DateTime.now().millisecondsSinceEpoch;
+  final allPrefixes = <String>{};
+  final failedAsns = <String>[];
+
+  for (var index = 0; index < asns.length; index++) {
+    final asn = asns[index].replaceFirst(RegExp(r'^AS', caseSensitive: false), '');
+    final cacheKey = 'king_ir_asn_prefixes_v1_$asn';
+    final cached = prefs.getStringList(cacheKey) ?? const <String>[];
+    final fetchedAt = prefs.getInt('${cacheKey}_fetched_at') ?? 0;
+    allPrefixes.addAll(cached);
+
+    final fresh = fetchedAt > 0 && now - fetchedAt < ttl.inMilliseconds;
+    if (fresh || NatNetworkDiagnosis.preferDomestic || index < cursor) {
+      continue;
+    }
+
+    try {
+      final response = await http
+          .get(Uri.parse(
+              'https://stat.ripe.net/data/announced-prefixes/data.json?resource=AS$asn'))
+          .timeout(const Duration(seconds: 20));
+      if (response.statusCode != HttpStatus.ok) {
+        failedAsns.add(asn);
+      } else {
+        final decoded = jsonDecode(response.body);
+        final data = decoded is Map ? decoded['data'] : null;
+        final rawPrefixes = data is Map ? data['prefixes'] : null;
+        final prefixes = <String>{
+          if (rawPrefixes is List)
+            for (final item in rawPrefixes)
+              if (item is Map && item['prefix'] is String)
+                (item['prefix'] as String).trim(),
+        }.where((prefix) => prefix.contains('/')).toList(growable: false);
+        if (prefixes.isNotEmpty) {
+          await prefs.setStringList(cacheKey, prefixes);
+          await prefs.setInt('${cacheKey}_fetched_at', now);
+          allPrefixes.addAll(prefixes);
+        } else if (cached.isEmpty) {
+          failedAsns.add(asn);
+        }
+      }
+    } catch (_) {
+      failedAsns.add(asn);
+    }
+
+    // Commit progress only after this ASN's response/cache has been handled.
+    await prefs.setInt(cursorKey, index + 1);
+  }
+
+  await prefs.setInt(cursorKey, 0);
+  await prefs.setStringList(retryKey, failedAsns);
+  return allPrefixes.toList(growable: false);
 }
 
 /// همان کانفیگ سرور [t] را روی IP دیگری می‌سازد؛ SNI و Host اصلی حفظ می‌شوند.
@@ -208,7 +283,7 @@ Future<String?> nipFrontProbe(String ip, int port, String sni) async {
 }
 
 Future<String?> nipFindFrontSni(String ip, int port) async {
-  for (final sni in natFrontSnis) {
+  for (final sni in <String>{...natFrontSnis, ...kAutoSniDomains}) {
     final ok = await nipFrontProbe(ip, port, sni);
     if (ok != null) return ok;
   }
@@ -310,6 +385,7 @@ extension NipHunt on _HomePageState {
     final iranRanges = <String>{
       ...kIrIspRanges,
       ...await nipIranCidrs(),
+      ...await nipIranAllAnnouncedPrefixes(),
     }.toList(growable: false);
 
     // Per-template traversal prevents one protocol/port from suppressing
