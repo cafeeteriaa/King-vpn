@@ -11350,7 +11350,7 @@ ListTile( // KINGEXTRAS row
   }
 
   void _natRangesDialog(BuildContext context) {
-    final c = TextEditingController(text: natRanges.join('\\n'));
+    final c = TextEditingController(text: natRanges.join('\n'));
     final ports = TextEditingController();
     showDialog<void>(
       context: context,
@@ -11385,7 +11385,7 @@ ListTile( // KINGEXTRAS row
           TextButton(
             onPressed: () {
               final ranges = c.text
-                  .split('\\n')
+                  .split('\n')
                   .map((line) => line.trim())
                   .where((line) => line.isNotEmpty &&
                       NatAddressRangeCursor.parse(line) != null)
@@ -11415,7 +11415,7 @@ ListTile( // KINGEXTRAS row
               final lines = {
                 for (final entry in natIpMem) '${entry['ip']}:${entry['port']}'
               }.toList();
-              await Clipboard.setData(ClipboardData(text: lines.join('\\n')));
+              await Clipboard.setData(ClipboardData(text: lines.join('\n')));
               _set('${lines.length} IP سالم کپی شد');
             },
             child: const Text('کپی IPهای سالم'),
@@ -18225,7 +18225,7 @@ extension ProjectNatSweep on _HomePageState {
 
     final ranges = <String>{..._cfRanges, ..._atAutoRanges(good)}.toList()..sort();
     final rangeFingerprint =
-        sha256.convert(utf8.encode('${sv.key}|ranges=${ranges.join('\\n')}|ports=${_natCfPorts.join(',')}')).toString();
+        sha256.convert(utf8.encode('${sv.key}|ranges=${ranges.join('\n')}|ports=${_natCfPorts.join(',')}')).toString();
     const checkpointKey = 'king_cf_ip_sweep_cursor_v1';
     final preferences = await SharedPreferences.getInstance();
     var startPortIndex = 0;
