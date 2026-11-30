@@ -150,9 +150,43 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         end = main.index('Future<bool> _stableTunnelTrafficOk(', start)
         probe = main[start:end]
         self.assertNotIn('if (proxyMode) return true;', probe)
-        self.assertIn('_siteOpens(u, viaCore: true)', probe)
+        self.assertIn('viaCore: validationProxyMode', probe)
         self.assertIn('recordTrafficValidation(', probe)
-        self.assertIn('mode: nationalMode ? \'national\' : \'global\'', probe)
+        self.assertIn('mode: validationNationalMode ? \'national\' : \'global\'', probe)
+
+    def test_real_vpn_traffic_evidence_uses_android_tun_not_only_core_proxy(self):
+        main = (ROOT / 'lib' / 'main.dart').read_text(encoding='utf-8')
+        tun_start = main.index('Future<bool?> tunUp() async {')
+        tun_end = main.index('// real ping:', tun_start)
+        tun = main[tun_start:tun_end]
+        self.assertNotIn("kVpnLastStateTop == 'CONNECTED' ? true", tun)
+        self.assertNotIn("if (kVpnLastStateTop == 'CONNECTED') return true;", tun)
+        self.assertIn('return null;', tun)
+
+        start = main.index('Future<bool> _tunnelTrafficOk() async {')
+        end = main.index('Future<void> _verifyPendingConnect(', start)
+        validation = main[start:end]
+        self.assertIn('viaCore: validationProxyMode', validation)
+        self.assertIn('cancelled: () => !isCurrent()', validation)
+        self.assertIn('validationConnectionGeneration == _connGen', validation)
+        self.assertIn('validationRunToken == KingNetMelliCapabilityRuntime.runToken', validation)
+        self.assertIn('final stable = isCurrent() && passed >= 2;', validation)
+
+    def test_rewarded_ads_never_cut_an_active_vpn_or_block_default_connect(self):
+        main = (ROOT / 'lib' / 'main.dart').read_text(encoding='utf-8')
+        self.assertIn('bool requireRewardedAd = false;', main)
+        start = main.index('void _startSessionTimer()')
+        end = main.index('Future<void> _startSession()', start)
+        timer = main[start:end]
+        self.assertNotIn('disconnect(', timer)
+        self.assertNotIn('stopLocalPilot()', timer)
+        self.assertNotIn('stopAiSession()', timer)
+
+    def test_zero_traffic_strikes_reset_for_each_user_connection_attempt(self):
+        main = (ROOT / 'lib' / 'main.dart').read_text(encoding='utf-8')
+        start = main.index('void _resetTapCounters()')
+        end = main.index('Future<void> _doConnect(', start)
+        self.assertIn('zeroTrafficRun.clear()', main[start:end])
 
     def test_repair_validation_is_bound_to_the_immediately_following_stable_tunnel_proof(self):
         scanner = (ROOT / 'lib' / 'king_national_scanner.dart').read_text(encoding='utf-8')
