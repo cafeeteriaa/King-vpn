@@ -613,4 +613,55 @@ Endpoint = vpn.example.org:51820
       base.replaceFirst('DNS = 1.1.1.1', 'DNS = 999.999.999.999')), isNull);
   });
 
+
+  test('Android Xray driver controls the existing service and requires tunnel evidence', () async {
+    final calls = <String>[];
+    var active = false;
+    var probed = false;
+    final driver = KingAndroidXrayNativeDriver(
+      invokeVpn: (method, arguments) async {
+        calls.add(method);
+        if (method == 'start') {
+          expect(arguments['config'], '{"outbounds":[]}');
+          expect(arguments['attempt'], 1);
+        }
+        return true;
+      },
+      vpnActive: () async => active,
+      trafficProbe: () async {
+        probed = true;
+        return true;
+      },
+      startupTimeout: const Duration(seconds: 1),
+    );
+
+    expect(await driver.supportedCapabilities(), contains('xray_core'));
+    expect(await driver.start('{"outbounds":[]}'), isTrue);
+    expect(probed, isFalse);
+    active = true;
+    expect(await driver.verifyTunnelTraffic(), isTrue);
+    expect(probed, isTrue);
+    await driver.stop();
+    expect(calls, ['start', 'stop']);
+  });
+
+  test('Android Xray driver fails closed without an active VPN transport', () async {
+    final driver = KingAndroidXrayNativeDriver(
+      invokeVpn: (method, arguments) async => true,
+      vpnActive: () async => false,
+      trafficProbe: () async => true,
+      startupTimeout: Duration.zero,
+    );
+    expect(await driver.verifyTunnelTraffic(), isFalse);
+  });
+
+  test('Android Xray runtime factory binds the real Android driver', () {
+    final adapter = KingProtocolRuntimeFactory.androidXray(
+      configuration: 'vless://uuid@example.org:443',
+    );
+    expect(adapter.id, 'xray');
+    expect(adapter.configurationValid, isTrue);
+    expect(adapter.diagnosticSnapshot()['nativeDriverAttached'], isTrue);
+  });
+
 }
