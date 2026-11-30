@@ -469,7 +469,7 @@ class NatNetworkDiagnosis {
         final answered = [
           for (final result in globalDnsRes)
             if (result.ok) ...result.addresses,
-        ].toSet().take(4).toList();
+        ].toSet().toList(growable: false);
         final reach = await Future.wait(answered.map(_tcpOpen));
         // A single resolver or one unresponsive CDN address is not enough to
         // claim poisoning. Require multiple independent resolver answers and
