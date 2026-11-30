@@ -492,6 +492,81 @@ void main() {
       expect(KingUniversalEngine.hasCapabilityFlight('test_serial_flight'), isFalse);
     });
 
+    test('queued capability work is cancelled before it can start', () async {
+      final firstStarted = Completer<void>();
+      final releaseFirst = Completer<void>();
+      var calls = 0;
+      final first = KingUniversalEngine.runCapabilityFlight<int>(
+        key: 'queued_cancel_flight',
+        scope: 'queued_cancel_first',
+        run: (_) async {
+          calls++;
+          firstStarted.complete();
+          await releaseFirst.future;
+          return 1;
+        },
+      );
+      await firstStarted.future;
+
+      final queued = KingUniversalEngine.runCapabilityFlight<int>(
+        key: 'queued_cancel_flight',
+        scope: 'queued_cancel_second',
+        run: (_) async {
+          calls++;
+          return 2;
+        },
+      );
+      expect(KingUniversalEngine.hasCapabilityFlight('queued_cancel_flight'), isTrue);
+      KingUniversalEngine.cancelCapabilityRun('queued_cancel_second');
+      releaseFirst.complete();
+
+      expect(await first, 1);
+      await expectLater(queued, throwsStateError);
+      expect(calls, 1,
+          reason: 'cancelled queued work must never invoke its handler');
+      expect(KingUniversalEngine.hasCapabilityFlight('queued_cancel_flight'), isFalse);
+    });
+
+    test('same-scope queued callers coalesce and connection boundaries invalidate them', () async {
+      final firstStarted = Completer<void>();
+      final releaseFirst = Completer<void>();
+      var calls = 0;
+      final first = KingUniversalEngine.runCapabilityFlight<int>(
+        key: 'queued_coalesce_flight',
+        scope: 'queued_coalesce_first',
+        run: (_) async {
+          firstStarted.complete();
+          await releaseFirst.future;
+          return 10;
+        },
+      );
+      await firstStarted.future;
+
+      Future<int> queuedWork(int generation) async {
+        calls++;
+        return generation;
+      }
+      final queued = KingUniversalEngine.runCapabilityFlight<int>(
+        key: 'queued_coalesce_flight',
+        scope: 'queued_coalesce_target',
+        run: queuedWork,
+      );
+      final joined = KingUniversalEngine.runCapabilityFlight<int>(
+        key: 'queued_coalesce_flight',
+        scope: 'queued_coalesce_target',
+        run: queuedWork,
+      );
+      expect(identical(queued, joined), isTrue);
+
+      KingUniversalEngine.beginRun();
+      releaseFirst.complete();
+      await first;
+      await expectLater(queued, throwsStateError);
+      expect(calls, 0,
+          reason: 'a connection boundary must invalidate queued generations');
+      expect(KingUniversalEngine.hasCapabilityFlight('queued_coalesce_flight'), isFalse);
+    });
+
     test('a shared flight key cannot be joined with a different result type', () async {
       final started = Completer<void>();
       final release = Completer<int>();

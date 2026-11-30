@@ -273,6 +273,22 @@ class KingAutoSwitchResult {
 ///
 /// Protocol cores and feature capabilities remain adapters behind this facade; they do
 /// not own independent connection lifecycles or launch competing schedulers.
+/// A queued capability flight owns its generation before waiting behind
+/// older work, so cancellation can invalidate work that has not started yet.
+class _KingCapabilityQueuedFlight {
+  const _KingCapabilityQueuedFlight({
+    required this.scope,
+    required this.generation,
+    required this.resultType,
+    required this.future,
+  });
+
+  final String scope;
+  final int generation;
+  final Type resultType;
+  final Future<Object?> future;
+}
+
 class KingUniversalEngine {
   KingUniversalEngine._();
 
@@ -404,6 +420,10 @@ class KingUniversalEngine {
   static final Map<String, int> _capabilityFlightTokens = <String, int>{};
   static final Map<String, String> _capabilityFlightScopes = <String, String>{};
   static final Map<String, Type> _capabilityFlightTypes = <String, Type>{};
+  static final Map<String, Future<Object?>> _capabilityFlightQueues =
+      <String, Future<Object?>>{};
+  static final Map<String, _KingCapabilityQueuedFlight> _capabilityPendingFlights =
+      <String, _KingCapabilityQueuedFlight>{};
   // Protocol fallback is state owned by this engine, never by a second coordinator.
   static int _adapterGeneration = 0;
   static KingConnectionAdapter? _activeConnectionAdapter;
@@ -562,7 +582,9 @@ class KingUniversalEngine {
     };
   }
 
-  static bool hasCapabilityFlight(String key) => _capabilityFlights.containsKey(key.trim());
+  static bool hasCapabilityFlight(String key) =>
+      _capabilityFlights.containsKey(key.trim()) ||
+      _capabilityFlightQueues.containsKey(key.trim());
 
   /// The single shared flight scheduler for capability work. Same-generation
   /// callers join one future; stale work must unwind before a replacement starts.
@@ -575,35 +597,137 @@ class KingUniversalEngine {
     final flightScope = scope.trim();
     if (flightKey.isEmpty) throw ArgumentError.value(key, 'key', 'Flight key must not be empty.');
     if (flightScope.isEmpty) throw ArgumentError.value(scope, 'scope', 'Scope must not be empty.');
+    if (flightKey.length > 256 || flightScope.length > 256) {
+      throw ArgumentError('Capability flight keys and scopes must not exceed 256 characters.');
+    }
+
+    final pendingKey = '$flightKey\u0000$flightScope';
+    final pending = _capabilityPendingFlights[pendingKey];
+    if (pending != null &&
+        isCapabilityRunCurrent(flightScope, pending.generation)) {
+      if (pending.resultType != T) {
+        throw StateError(
+          'Queued capability flight "$flightKey" is already pending with a different result type.',
+        );
+      }
+      return pending.future as Future<T>;
+    }
+
     final active = _capabilityFlights[flightKey];
     final activeToken = _capabilityFlightTokens[flightKey];
-    if (active != null) {
-      if (_capabilityFlightScopes[flightKey] == flightScope &&
-          activeToken != null &&
-          isCapabilityRunCurrent(flightScope, activeToken)) {
-        if (_capabilityFlightTypes[flightKey] != T) {
-          throw StateError(
-            'Capability flight "$flightKey" is already active with a different result type.',
-          );
-        }
-        return active as Future<T>;
+    if (active != null &&
+        _capabilityFlightScopes[flightKey] == flightScope &&
+        activeToken != null &&
+        isCapabilityRunCurrent(flightScope, activeToken)) {
+      if (_capabilityFlightTypes[flightKey] != T) {
+        throw StateError(
+          'Capability flight "$flightKey" is already active with a different result type.',
+        );
       }
-      return _awaitCapabilityFlightAndRestart<T>(flightKey, flightScope, active, run);
+      return active as Future<T>;
+    }
+
+    final queueTail = _capabilityFlightQueues[flightKey];
+    if (active != null || queueTail != null) {
+      final previous = queueTail ?? active!;
+      return _enqueueCapabilityFlight<T>(
+        key: flightKey,
+        scope: flightScope,
+        previous: previous,
+        run: run,
+      );
     }
 
     final generation = beginCapabilityRun(flightScope);
-    // Future.sync converts a synchronous adapter exception into the same
-    // tracked asynchronous failure path used for ordinary Future errors.
-    final raw = Future<T>.sync(() => run(generation));
+    return _startCapabilityFlight<T>(
+      key: flightKey,
+      scope: flightScope,
+      generation: generation,
+      run: run,
+    );
+  }
+
+  static Future<T> _startCapabilityFlight<T>({
+    required String key,
+    required String scope,
+    required int generation,
+    required Future<T> Function(int generation) run,
+  }) {
+    // Install the shared future before invoking the handler. This preserves
+    // synchronous handler startup while preventing re-entrant duplicate work.
+    final completer = Completer<T>();
     late final Future<T> tracked;
     tracked = _trackCapabilityFlight<T>(
-      flightKey, generation, raw, () => tracked,
+      key, generation, completer.future, () => tracked,
     );
-    _capabilityFlights[flightKey] = tracked;
-    _capabilityFlightTokens[flightKey] = generation;
-    _capabilityFlightScopes[flightKey] = flightScope;
-    _capabilityFlightTypes[flightKey] = T;
+    _capabilityFlights[key] = tracked;
+    _capabilityFlightTokens[key] = generation;
+    _capabilityFlightScopes[key] = scope;
+    _capabilityFlightTypes[key] = T;
+
+    try {
+      final raw = run(generation);
+      raw.then<void>(
+        (value) {
+          if (!completer.isCompleted) completer.complete(value);
+        },
+        onError: (Object error, StackTrace stack) {
+          if (!completer.isCompleted) completer.completeError(error, stack);
+        },
+      );
+    } catch (error, stack) {
+      if (!completer.isCompleted) completer.completeError(error, stack);
+    }
     return tracked;
+  }
+
+  static Future<T> _enqueueCapabilityFlight<T>({
+    required String key,
+    required String scope,
+    required Future<Object?> previous,
+    required Future<T> Function(int generation) run,
+  }) {
+    final generation = beginCapabilityRun(scope);
+    final pendingKey = '$key\u0000$scope';
+    final completer = Completer<T>();
+    final queued = _KingCapabilityQueuedFlight(
+      scope: scope,
+      generation: generation,
+      resultType: T,
+      future: completer.future,
+    );
+    _capabilityPendingFlights[pendingKey] = queued;
+    _capabilityFlightQueues[key] = completer.future;
+
+    Future<void>.microtask(() async {
+      try {
+        try {
+          await previous;
+        } catch (_) {
+          // A failed or cancelled predecessor must not poison later queued work.
+        }
+        if (!isCapabilityRunCurrent(scope, generation)) {
+          throw StateError('Capability flight "$key" was cancelled before it started.');
+        }
+        final started = _startCapabilityFlight<T>(
+          key: key,
+          scope: scope,
+          generation: generation,
+          run: run,
+        );
+        completer.complete(await started);
+      } catch (error, stack) {
+        if (!completer.isCompleted) completer.completeError(error, stack);
+      } finally {
+        if (identical(_capabilityPendingFlights[pendingKey], queued)) {
+          _capabilityPendingFlights.remove(pendingKey);
+        }
+        if (identical(_capabilityFlightQueues[key], completer.future)) {
+          _capabilityFlightQueues.remove(key);
+        }
+      }
+    });
+    return completer.future;
   }
 
   static Future<T> _trackCapabilityFlight<T>(
@@ -625,25 +749,6 @@ class KingUniversalEngine {
     }
   }
 
-  static Future<T> _awaitCapabilityFlightAndRestart<T>(
-    String key,
-    String scope,
-    Future<Object?> active,
-    Future<T> Function(int generation) run,
-  ) async {
-    try {
-      await active;
-    } catch (_) {
-      // A failed stale flight must not prevent its replacement.
-    }
-    if (identical(_capabilityFlights[key], active)) {
-      _capabilityFlights.remove(key);
-      _capabilityFlightTokens.remove(key);
-      _capabilityFlightScopes.remove(key);
-      _capabilityFlightTypes.remove(key);
-    }
-    return runCapabilityFlight<T>(key: key, scope: scope, run: run);
-  }
 
   /// Starts a new user-requested connection generation and invalidates stale work.
   static int beginRun() {

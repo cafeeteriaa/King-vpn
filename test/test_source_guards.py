@@ -142,7 +142,7 @@ class KingVpnSourceGuardTests(unittest.TestCase):
     def test_nnie_probes_share_bounded_scheduler_and_reject_mixed_network_snapshots(self):
         source = (ROOT / 'lib' / 'national_engine.dart').read_text(encoding='utf-8')
         self.assertIn('class NatProbeScheduler', source)
-        self.assertIn('static const int maxConcurrent = 8;', source)
+        self.assertIn('static int get maxConcurrent => natAdaptiveConcurrency(0);', source)
         self.assertIn('static Future<T> run<T>(Future<T> Function() operation)', source)
         self.assertIn('finally {\n      _release();', source)
         self.assertIn('NatProbeScheduler.run(() async {', source)
@@ -152,12 +152,13 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertIn('final afterIdentity = await _networkIdentity();', source)
         self.assertIn('identity != afterIdentity', source)
         self.assertIn('if (fingerprint.trim().isEmpty) return \'\';', source)
-        self.assertIn('_maxPersistedEvidenceEntries = 50000', source)
-        self.assertIn('_maxPersistedEvidenceBytes = 16 * 1024 * 1024', source)
         self.assertIn('static void _remember(String key, NatEndpointMemory value)', source)
-        self.assertIn('while (_memory.length > _maxPersistedEvidenceEntries)', source)
-        self.assertIn('while (snapshot.length > _maxPersistedEvidenceBytes', source)
-        self.assertIn('legacy.length <= _maxPersistedEvidenceBytes', source)
+        self.assertIn('final snapshot = jsonEncode(', source)
+        self.assertIn('raw = await file.readAsString();', source)
+        self.assertNotIn('_maxPersistedEvidenceEntries', source)
+        self.assertNotIn('_maxPersistedEvidenceBytes', source)
+        self.assertNotIn('while (_memory.length >', source)
+        self.assertNotIn('legacy.length <=', source)
         self.assertIn('independentGlobalDnsResponders >= 2', source)
         self.assertIn('poison = reach.length >= 2 && !reach.any((value) => value)', source)
 
@@ -1342,8 +1343,13 @@ class KingVpnSourceGuardTests(unittest.TestCase):
 
     def test_nat_variant_circuit_breaker_is_scoped_to_network_and_profile(self):
         source = (ROOT / 'lib' / 'nat_ultra.dart').read_text(encoding='utf-8')
-        self.assertIn('final Map<String, int> _variantFailStreak = {};', source)
-        self.assertIn('final Map<String, DateTime> _variantCooldown = {};', source)
+        self.assertIn('const int _varcbMaxTrackedKeys = 4096;', source)
+        self.assertIn('const Duration _varcbFailureTtl = Duration(hours: 24);', source)
+        self.assertIn('final Map<String, _VariantCircuitState> _variantCircuitStates = {};', source)
+        self.assertIn('void _natMaintainVariantCircuitCache(DateTime now)', source)
+        self.assertIn('if (evictKey == null) return null;', source)
+        self.assertIn('if (entry.value.cooldownUntil == null)', source)
+        self.assertIn('Map<String, int> natVariantCircuitCacheDiagnostics()', source)
         key_start = source.index('String _natVariantCircuitKey(')
         key_end = source.index('void natVariantResult(', key_start)
         key_builder = source[key_start:key_end]
@@ -2623,15 +2629,22 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertLess(load.index('final hitsKey = loadNationalMode ? _ipAutoKeyNat : _ipAutoKeyGlob;'),
                         load.index('await SharedPreferences.getInstance();'))
         self.assertIn('if (nationalMode != loadNationalMode) return false;', load)
-        self.assertIn('_ipAutoNormalizeHit(', load)
-        self.assertIn('boundedHits.substring(hitLineStart, hitLineEnd)', load)
-        self.assertIn('value is! int', load)
-        self.assertIn('ipAutoCursors' + chr(10) + '      ..clear()' + chr(10) + '      ..addAll(loadedCursors);', load)
+        self.assertIn('_ipAutoMigrateLegacy(', load)
+        self.assertIn('KingDiskInventory.open(name: \'ip_auto_hits_$suffix\')', load)
+        self.assertIn('KingDiskInventory.open(name: \'ip_auto_cursors_$suffix\')', load)
+        self.assertIn('if (nationalMode != loadNationalMode) return false;', load)
+        self.assertIn('await hitInventory.count()', load)
+        self.assertIn('ipAutoPageOffset = 0;', load)
+        self.assertIn('hitInventory.page(', load)
+        self.assertNotIn('_ipAutoMaxStoredHits', source)
+        self.assertNotIn('_ipAutoMaxStoredTextLength', source)
+        self.assertNotIn('_ipAutoMaxCursorEntries', source)
+        self.assertIn('concurrency: natAdaptiveConcurrency(0)', source)
         self.assertLess(save.index('final saveNationalMode = nationalMode;'),
-                        save.index('await SharedPreferences.getInstance();'))
-        self.assertIn('final hitsKey = saveNationalMode ? _ipAutoKeyNat : _ipAutoKeyGlob;', save)
+                        save.index('await cursorInventory.upsertBatch(records);'))
+        self.assertIn('await cursorInventory.upsertBatch(records);', save)
+        self.assertIn('await _ipAutoRefreshPage(recount: false);', save)
         self.assertIn('if (nationalMode != saveNationalMode || _ipAutoLoadedNat != saveNationalMode)', save)
-        self.assertIn('_ipAutoMaxStoredHits', save)
 
     def test_ip_auto_background_acquires_shared_locks_before_async_work(self):
         source = (ROOT / 'lib' / 'ip_auto_scan.dart').read_text(encoding='utf-8')
@@ -2889,18 +2902,37 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertNotIn("nationalMode ? 'nat' : 'glob'", body)
 
 
+    def test_ip_auto_scans_all_resumable_batches_before_completing(self):
+        source = (ROOT / 'lib' / 'ip_auto_scan.dart').read_text(encoding='utf-8')
+        start = source.index('Future<bool> _ipAutoRunOnce(')
+        end = source.index('Future<void> ipAutoSheet(', start)
+        body = source[start:end]
+        loop = body.index('while (!halted())')
+        batch = body.index('final addrs = await _ipAutoNextAddrs(', loop)
+        exhausted = body.index('if (addrs.isEmpty)', batch)
+        cursor_commit = body.index('final completedCursors = _ipAutoPendingCursors;', exhausted)
+        next_iteration = body.index('while (!halted())', loop + 1) if 'while (!halted())' in body[loop + 1:] else -1
+        self.assertLess(loop, batch)
+        self.assertLess(batch, exhausted)
+        self.assertIn('await _ipAutoSave();', body[loop:])
+        self.assertIn('ipAutoHitCount += await hitInventory.appendBatch(newHitRecords);', body)
+        self.assertIn('_ipAutoRefreshPage(recount: false)', source)
+        self.assertIn('_ipAutoBatch is only a transient-memory slice size', body)
+        self.assertNotIn('return true;', body[batch:exhausted])
+
     def test_ip_auto_address_generation_does_not_apply_stale_mode_cursors(self):
         source = (ROOT / 'lib' / 'ip_auto_scan.dart').read_text(encoding='utf-8')
         start = source.index('Future<List<String>> _ipAutoNextAddrs(')
         end = source.index('extension IpAutoExt', start)
         body = source[start:end]
         mode = body.index('final modeSnapshot = nationalMode;')
-        cursors = body.index('final cursorSnapshot = Map<String, int>.of(ipAutoCursors);')
+        cursors = body.index('final cursorSnapshot = <String, int>{};')
         compute = body.index('await compute(_genAddrsIso, args)')
         guard = body.index('if (nationalMode != modeSnapshot || (shouldAbort?.call() ?? false))')
         generated = body.index("final generatedCursors = Map<String, int>.from(gen['cursors'] as Map);")
         stage = body.index('_ipAutoPendingCursors = generatedCursors;')
-        update_pos = body.index('ipAutoPos = 0;')
+        cursor_lookup = body.index("await cursorInventory.get('block:$block')")
+        self.assertIn("cursorInventory.get('__block_cursor')", body)
         self.assertLess(mode, compute)
         self.assertLess(cursors, compute)
         self.assertLess(compute, guard)
@@ -2909,9 +2941,24 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertIn("'nationalMode': modeSnapshot", body)
         self.assertIn("'outputLimit': _ipAutoBatch", body)
         self.assertIn('return all;', body)
-        self.assertLess(stage, update_pos)
+        self.assertLess(mode, cursor_lookup)
+        self.assertLess(cursor_lookup, compute)
 
 
+
+    def test_nat_variant_generation_has_no_fixed_top_or_fingerprint_sample_caps(self):
+        source = (ROOT / 'lib' / 'nat_ultra.dart').read_text(encoding='utf-8')
+        start = source.index('List<_NatSpec> _natGenerate()')
+        end = source.index('int _natGrowCounter', start)
+        generation = source[start:end]
+        for artificial_sample in ('top.take(12)', 'top.take(6)', 'top.take(20)',
+                                  'fps.take(7)', 'fps.take(5)'):
+            self.assertNotIn(artificial_sample, generation)
+        winner_start = source.index('List<int> _natTopWinners(int n)')
+        winner_end = source.index('final Map<String, int> _natCursor', winner_start)
+        winners = source[winner_start:winner_end]
+        self.assertNotIn('rows.take(30)', winners)
+        self.assertIn('return _topWinCache!.take(n).toList();', winners)
 
     def test_nat_range_batch_persists_hits_before_committing_cursors(self):
         source = (ROOT / 'lib' / 'nat_ultra.dart').read_text(encoding='utf-8')
@@ -3092,28 +3139,67 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         helper_start = extras.index('Future<bool> goldAddScans(')
         helper_end = extras.index('Future<void> goldAddScan(', helper_start)
         helper = extras[helper_start:helper_end]
-        prefs = helper.index('final p = await SharedPreferences.getInstance();')
-        abort = helper.index('if (shouldAbort?.call() ?? false) return false;', prefs)
+        abort = helper.index('if (shouldAbort?.call() ?? false) return false;')
         mutation = helper.index('for (final entry in updates.entries)')
-        write = helper.index('final write = _goldWrite(p);')
-        self.assertLess(prefs, abort)
+        write = helper.index('final write = _goldWrite();')
         self.assertLess(abort, mutation)
         self.assertLess(mutation, write)
         self.assertIn('return await write;', helper)
         self.assertIn('return false;', helper[helper.index('catch (e, stk)'):])
 
+    def test_gold_folder_uses_pagination_for_the_complete_inventory(self):
+        extras = (ROOT / 'lib' / 'npv_am_extras.dart').read_text(encoding='utf-8')
+        start = extras.index('Future<void> goldShowList(')
+        end = extras.index('Timer? _goldSaveT;', start)
+        body = extras[start:end]
+        self.assertIn('final maxPage = maxRows == 0 ? 0 : (maxRows - 1) ~/ folderPageSize;', body)
+        self.assertIn('srvL.skip(pageStart).take(folderPageSize)', body)
+        self.assertIn('ipL.skip(pageStart).take(folderPageSize)', body)
+        self.assertIn('dnsL.skip(pageStart).take(folderPageSize)', body)
+        self.assertNotIn('srvL.take(200)', body)
+        self.assertNotIn('ipL.take(200)', body)
+        self.assertNotIn('dnsL.take(200)', body)
+
+    def test_gold_ip_inventory_is_not_reduced_to_a_fixed_connection_shortlist(self):
+        extras = (ROOT / 'lib' / 'npv_am_extras.dart').read_text(encoding='utf-8')
+        start = extras.index('List<CleanIp> goldIpList()')
+        end = extras.index('// NATHELP:', start)
+        body = extras[start:end]
+        self.assertIn('final all = _goldIps.values.toList()', body)
+        self.assertIn('for (final value in all)', body)
+        self.assertNotIn('best.length < 20', body)
+        self.assertNotIn('return _goldTop!.take(20)', body)
+
     def test_gold_write_serializes_shared_state_once_and_reuses_preferences(self):
         extras = (ROOT / 'lib' / 'npv_am_extras.dart').read_text(encoding='utf-8')
         start = extras.index('String _goldEncode()')
-        end = extras.index('void _goldTrimIps()', start)
+        end = extras.index('List<CleanIp>? _goldTop;', start)
         persistence = extras[start:end]
-        self.assertIn('Future<bool> _goldWrite(SharedPreferences p)', persistence)
-        self.assertIn("p.setString('gold_v1', _goldEncode())", persistence)
+        self.assertIn('Future<bool> _goldWrite()', persistence)
+        self.assertIn('_goldWriteTail = next.then<void>', persistence)
+        self.assertIn('final file = await _goldInventoryFile();', persistence)
+        self.assertIn('await temporary.writeAsString(_goldEncode(), flush: true);', persistence)
+        self.assertIn('Future<void> _goldWriteTail = Future<void>.value();', extras)
+        self.assertIn('_goldWriteTail = next.then<void>', persistence)
+        self.assertNotIn("p.setString('gold_v1', _goldEncode())", persistence)
+        self.assertNotIn('kGoldIpCap', extras)
+        self.assertNotIn('kGoldSrvCap', extras)
+        self.assertNotIn('kGoldDailyProbes', extras)
+        self.assertNotIn('kGoldRetestBatch', extras)
+        self.assertNotIn('_goldTrimIps()', extras)
+        self.assertNotIn('_goldTrimSrv()', extras)
+        self.assertNotIn('return l.take(240).toList();', extras)
         save = persistence[persistence.index('Future<void> goldSave()'):]
-        self.assertIn('final p = await SharedPreferences.getInstance();', save)
-        self.assertIn('await _goldWrite(p);', save)
+        self.assertIn('await _goldWrite();', save)
+        self.assertNotIn('SharedPreferences.getInstance()', save)
         self.assertNotIn("await p.setString(", save)
 
+
+    def test_manual_scanner_concurrency_is_device_adaptive_not_fixed(self):
+        extras = (ROOT / 'lib' / 'npv_am_extras.dart').read_text(encoding='utf-8')
+        self.assertIn('int get kNatManualConc => natAdaptiveConcurrency(0);', extras)
+        self.assertNotIn('const int kNatManualConc = 3;', extras)
+        self.assertIn('concurrency: natAdaptiveConcurrency(0)', extras)
 
     def test_national_yield_wait_is_cancellable_for_manual_scans(self):
         extras = (ROOT / 'lib' / 'npv_am_extras.dart').read_text(encoding='utf-8')
@@ -3179,12 +3265,10 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         end = source.index('\nFuture<Map<String, int?>> _goldProbe', start)
         body = source[start:end]
         load = body.index('await goldLoad();')
-        prefs = body.index('await SharedPreferences.getInstance();')
-        abort = body.index('if (shouldAbort?.call() ?? false) return;', prefs)
+        abort = body.index('if (shouldAbort?.call() ?? false) return;', load)
         mutation = body.index('_goldIps[c.ip] =')
-        write = body.index('await _goldWrite(p);')
-        self.assertLess(load, prefs)
-        self.assertLess(prefs, abort)
+        write = body.index('await _goldWrite();')
+        self.assertLess(load, abort)
         self.assertLess(abort, mutation)
         self.assertLess(mutation, write)
 
@@ -3213,11 +3297,9 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         helper_start = extras.index('Future<bool> goldAddDns(')
         helper_end = extras.index('Future<void> goldMergeIps(', helper_start)
         helper = extras[helper_start:helper_end]
-        prefs = helper.index('await SharedPreferences.getInstance();')
-        last_abort = helper.index('if (shouldAbort?.call() ?? false) return false;', prefs)
+        last_abort = helper.index('if (shouldAbort?.call() ?? false) return false;')
         mutation = helper.index('_goldDns[h.ip] = h.avgMs;')
-        write = helper.index('return await _goldWrite(p);')
-        self.assertLess(prefs, last_abort)
+        write = helper.index('return await _goldWrite();')
         self.assertLess(last_abort, mutation)
         self.assertLess(mutation, write)
         sheet = dns[dns.index('void dnsxSheet('):]
@@ -3364,6 +3446,28 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         cursor_start = source.index('void natCursorAdvance(')
         cursor_end = source.index('Duration natBudget(', cursor_start)
         self.assertIn('natSaveSoon();', source[cursor_start:cursor_end])
+
+    def test_national_strategy_learning_has_no_profile_or_snapshot_ceiling(self):
+        source = (ROOT / 'lib' / 'king_national_scanner.dart').read_text(encoding='utf-8')
+        self.assertNotIn('_maxStrategyStoreBytes', source)
+        self.assertNotIn('_maxStrategyProfiles', source)
+        self.assertNotIn('_maxStrategyCount', source)
+        self.assertNotIn('take(_maxStrategyProfiles)', source)
+        self.assertNotIn('while (encoded.length >', source)
+        self.assertNotIn('_history.length >=', source)
+        self.assertIn('for (final entry in rawSni.entries)', source)
+        self.assertIn('for (final entry in rawAlpn.entries)', source)
+        self.assertIn('final profilesToRestore = orderedProfiles;', source)
+        self.assertIn('final encoded = jsonEncode(snapshot);', source)
+        self.assertIn('await temporary.writeAsString(encoded, flush: true);', source)
+
+    def test_nat_variant_pick_cache_does_not_evict_after_fixed_entry_count(self):
+        source = (ROOT / 'lib' / 'nat_ultra.dart').read_text(encoding='utf-8')
+        start = source.index('String _natPickOf(')
+        end = source.index('int _natNextPort(', start)
+        body = source[start:end]
+        self.assertNotIn('_natPick.length >', body)
+        self.assertNotIn('_natPick.remove(', body)
 
     def test_dynamic_strategy_growth_has_no_global_variant_ceiling(self):
         source = (ROOT / 'lib' / 'nat_ultra.dart').read_text(encoding='utf-8')

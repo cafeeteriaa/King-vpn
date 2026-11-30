@@ -45,6 +45,18 @@ class KingRouteEvidenceSample {
       tlsAttempts <= transportAttempts &&
       tlsSuccesses <= transportSuccesses;
 
+  /// Reject impossible numeric telemetry before it can affect deduplication,
+  /// confidence, route selection or displayed medians.
+  bool get metricsValid =>
+      _validMetric(latencyMs, maximum: 600000) &&
+      _validMetric(jitterMs, maximum: 600000) &&
+      _validMetric(throughputMbps, maximum: 100000) &&
+      _validMetric(packetLossRatio, maximum: 1);
+
+  static bool _validMetric(double? value, {required double maximum}) =>
+      value == null ||
+      (value.isFinite && value >= 0 && value <= maximum);
+
   static bool _validCount(int success, int attempts) =>
       attempts >= 0 && success >= 0 && success <= attempts;
 }
@@ -138,6 +150,7 @@ class KingEvidenceFusionEngine {
       if (inspected++ >= maximumInputSamples) break;
       final sourceId = sample.sourceId.trim();
       if (!sample.countersValid ||
+          !sample.metricsValid ||
           sourceId.isEmpty ||
           sourceId.length > 256 ||
           sample.sampledAt.isAfter(at) ||

@@ -135,6 +135,44 @@ void main() {
       expect(result.global.state, KingEvidenceState.unknown);
     });
 
+    test('non-finite, negative and out-of-range telemetry is rejected', () {
+      KingRouteEvidenceSample malformed({
+        required String id,
+        double? latency,
+        double? jitter,
+        double? loss,
+        double? throughput,
+      }) => KingRouteEvidenceSample(
+        route: KingEvidenceRoute.global,
+        sourceId: id,
+        sampledAt: now,
+        dnsSuccesses: 1,
+        dnsAttempts: 1,
+        transportSuccesses: 1,
+        transportAttempts: 1,
+        tlsSuccesses: 1,
+        tlsAttempts: 1,
+        latencyMs: latency,
+        jitterMs: jitter,
+        packetLossRatio: loss,
+        throughputMbps: throughput,
+      );
+
+      final result = KingEvidenceFusionEngine.evaluate([
+        malformed(id: 'nan-latency', latency: double.nan),
+        malformed(id: 'negative-jitter', jitter: -1),
+        malformed(id: 'loss-over-one', loss: 1.01),
+        malformed(id: 'negative-loss', loss: -0.01),
+        malformed(id: 'infinite-throughput', throughput: double.infinity),
+        malformed(id: 'excessive-latency', latency: 600001),
+      ], now: now);
+
+      expect(result.global.samples, 0);
+      expect(result.global.state, KingEvidenceState.unknown);
+      expect(result.global.medianLatencyMs, isNull);
+      expect(result.global.medianThroughputMbps, isNull);
+    });
+
     test('one tunnel-verified endpoint cannot satisfy tunnel health quorum', () {
       final result = KingEvidenceFusionEngine.evaluate([
         sample(KingEvidenceRoute.global, tunnel: true),

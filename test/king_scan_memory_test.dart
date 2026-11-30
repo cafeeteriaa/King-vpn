@@ -47,6 +47,31 @@ void main() {
       );
     });
 
+    test('disk inventory keeps every record and pages without truncating storage', () async {
+      final inventory = await KingDiskInventory.open(
+        name: 'unbounded-ip-hits',
+        root: root,
+      );
+      final records = <Map<String, Object?>>[
+        for (var i = 0; i < 1200; i++)
+          <String, Object?>{
+            'key': '198.51.${i ~/ 256}.${i % 256}|443',
+            'port': 443,
+            'latencyMs': i,
+          },
+      ];
+      expect(await inventory.appendBatch(records), 1200);
+      expect(await inventory.count(), 1200);
+      final firstPage = await inventory.page(offset: 0, length: 100);
+      final laterPage = await inventory.page(offset: 1100, length: 100);
+      expect(firstPage, hasLength(100));
+      expect(laterPage, hasLength(100));
+      expect((await inventory.get('198.51.4.175|443'))?['latencyMs'], 1199);
+      expect(await inventory.contains('198.51.4.175|443'), isTrue);
+      expect(await inventory.appendBatch(records), 0);
+      expect(await inventory.count(), 1200);
+    });
+
     test('serializes concurrent checkpoint commits in sequence order', () async {
       final journal = await KingScanJournal.open(jobId: 'concurrent', root: root);
       await Future.wait([

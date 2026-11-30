@@ -792,7 +792,7 @@ Future<List<String>> _cleanCandidates() async {
     set.addAll(_cidrSample(c, 28, r).where(_cleanOk));
   }
   final l = set.toList()..shuffle(r);
-  return l.take(240).toList();
+  return l;
 }
 
 Future<String> _cfRead(Socket k, Duration t) async {
@@ -868,7 +868,7 @@ Future<void> _doRefreshClean() async {
       await Future.delayed(const Duration(milliseconds: 20));
     }).timeout(const Duration(seconds: 40), onTimeout: () {});
     res.sort((a, b) => a.ms.compareTo(b.ms));
-    cleanIps = res.take(20).toList();
+    cleanIps = res.toList();
     cleanIpsAt = DateTime.now();
     cleanIpStatus = '${cleanIps.length} IP سالم از ${c.length} تست';
     await _saveCleanIps();
@@ -1406,10 +1406,6 @@ extension NpvAmExtras on _HomePageState {
   }
 }
 
-const int kGoldIpCap = 100000;
-const int kGoldSrvCap = 20000;
-const int kGoldDailyProbes = 250000;
-const int kGoldRetestBatch = 500;
 const int kGoldEveryMin = 5;
 const int kGoldRetestHours = 24;
 
@@ -1441,24 +1437,22 @@ String _goldToday() {
   return '${n.year}-${n.month}-${n.day}';
 }
 
-int _goldBudgetLeft() {
-  final d = _goldToday();
-  if (_goldDay != d) {
-    _goldDay = d;
-    _goldCnt = 0;
-  }
-  return kGoldDailyProbes - _goldCnt;
-}
-
 Future<void>? _goldLoadF;
 
 Future<void> goldLoad() => _goldLoadF ??= _goldLoadOnce();
 
+Future<File> _goldInventoryFile() async {
+  final directory = await getApplicationSupportDirectory();
+  return File('${directory.path}/king_gold_inventory_v2.json');
+}
+
 Future<void> _goldLoadOnce() async {
   try {
     final p = await SharedPreferences.getInstance();
-    final s = p.getString('gold_v1');
-    if (s == null) return;
+    final file = await _goldInventoryFile();
+    final hasDiskInventory = await file.exists();
+    final s = hasDiskInventory ? await file.readAsString() : p.getString('gold_v1');
+    if (s == null || s.isEmpty) return;
     final m = jsonDecode(s) as Map;
     for (final e in (m['ips'] as List? ?? const [])) {
       final x = e as List;
@@ -1481,9 +1475,13 @@ Future<void> _goldLoadOnce() async {
     }
     _goldDay = (m['day'] ?? '').toString();
     _goldCnt = (m['cnt'] as num? ?? 0).toInt();
+    if (!hasDiskInventory) {
+      // Migrate the entire legacy preferences snapshot before retiring it.
+      await _goldWrite();
+      await p.remove('gold_v1');
+    }
   } catch (e, stk) {
     logError(e, stk);
-    // GOLDRETRY: cache را پاک کن تا فراخوانی بعدی دوباره تلاش کند
     _goldLoadF = null;
   }
 }
@@ -1503,51 +1501,42 @@ String _goldEncode() => jsonEncode({
       'cnt': _goldCnt,
     });
 
-Future<bool> _goldWrite(SharedPreferences p) =>
-    p.setString('gold_v1', _goldEncode());
+Future<void> _goldWriteTail = Future<void>.value();
+
+Future<bool> _goldWrite() {
+  final next = _goldWriteTail.then((_) async {
+    final file = await _goldInventoryFile();
+    final temporary = File('${file.path}.tmp');
+    // Serialize atomic snapshot replacements; overlapping writers must never
+    // race over the same temporary path or publish stale snapshots out of order.
+    await temporary.writeAsString(_goldEncode(), flush: true);
+    await temporary.rename(file.path);
+    return true;
+  });
+  _goldWriteTail = next.then<void>((_) {}, onError: (Object error, StackTrace stack) {
+    logError(error, stack);
+  });
+  return next;
+}
 
 Future<void> goldSave() async {
   await goldLoad();
   try {
-    final p = await SharedPreferences.getInstance();
-    await _goldWrite(p);
+    await _goldWrite();
   } catch (e, stk) {
     logError(e, stk);
-  }
-}
-
-void _goldTrimIps() {
-  if (_goldIps.length <= kGoldIpCap) return;
-  final keep = kGoldIpCap * 95 ~/ 100;
-  final l = _goldIps.values.toList()..sort((a, b) => a.ms.compareTo(b.ms));
-  for (final v in l.skip(keep)) {
-    _goldIps.remove(v.ip);
-  }
-}
-
-void _goldTrimSrv() {
-  if (_goldSrv.length <= kGoldSrvCap) return;
-  final l = _goldSrv.values.toList()..sort((a, b) => a.ping.compareTo(b.ping));
-  for (final v in l.skip(kGoldSrvCap)) {
-    _goldSrv.remove(v.link);
   }
 }
 
 List<CleanIp>? _goldTop;
 List<CleanIp> goldIpList() {
   if (_goldTop != null) return _goldTop!;
-  final best = <_GoldIp>[];
-  for (final v in _goldIps.values) {
-    if (best.length < 20) {
-      best.add(v);
-      best.sort((a, b) => a.ms.compareTo(b.ms));
-    } else if (v.ms < best.last.ms) {
-      best.removeLast();
-      best.add(v);
-      best.sort((a, b) => a.ms.compareTo(b.ms));
-    }
-  }
-  return _goldTop = [for (final v in best) CleanIp(v.ip, v.ms, v.port)];
+  final all = _goldIps.values.toList()
+    ..sort((a, b) => a.ms.compareTo(b.ms));
+  return _goldTop = [
+    for (final value in all)
+      CleanIp(value.ip, value.ms, value.port),
+  ];
 }
 
 // NATHELP: نت ملی از IPهای تمیز پوشه‌ی جهانی کمک می‌گیرد (فقط خواندن). اسکنر دستی در نت ملی اجرا نمی‌شود، پس چیزی را خراب نمی‌کند.
@@ -1559,17 +1548,16 @@ void goldPrepareNational() {
 
 // NATQUOTA: سهمیه‌ی اسکنرهای دستی در نت ملی. همزمانی کم، و هر بار قبل از شروع صبر می‌کنند
 // تا جستجوی بازه‌ی نت ملی تمام شود، تا نت ملی همیشه اولویت داشته باشد.
-const int kNatManualConc = 3;
+int get kNatManualConc => natAdaptiveConcurrency(0);
 // NATQUOTA-2: جستجوی عادی/آماده‌باش (busy/searching) هم اولویت دارد. _natKeep عمداً گوش داده نمی‌شود
 // چون در نت ملی ساعت‌ها اجرا می‌شود و اسکن دستی را گرسنه نگه می‌دارد.
 bool Function()? natSearchBusyProbe; // توسط State در initState تنظیم می‌شود
-const Duration kNatYieldCap = Duration(minutes: 3); // هیچ اسکن دستی بیش از این صبر نمی‌کند
 Future<void> natManualYield({bool Function()? shouldAbort}) async {
-  final sw = Stopwatch()..start();
+  // Wait until the higher-priority national range/search work releases its
+  // shared slot. There is no elapsed-time cutoff that silently jumps the queue.
   while (!(shouldAbort?.call() ?? false) &&
       nationalMode &&
       (_natRangeScanBusy || (natSearchBusyProbe?.call() ?? false))) {
-    if (sw.elapsed > kNatYieldCap) break;
     await Future.delayed(const Duration(milliseconds: 500));
   }
 }
@@ -1589,7 +1577,6 @@ Future<bool> goldAddScans(
   await goldLoad();
   if (shouldAbort?.call() ?? false) return false;
   try {
-    final p = await SharedPreferences.getInstance();
     // Last cancellation boundary: no shared state is changed before this check.
     if (shouldAbort?.call() ?? false) return false;
     for (final entry in updates.entries) {
@@ -1597,7 +1584,7 @@ Future<bool> goldAddScans(
       _goldScan[entry.key] = merged.toList();
     }
     // Start persistence immediately after the synchronous cache update.
-    final write = _goldWrite(p);
+    final write = _goldWrite();
     return await write;
   } catch (e, stk) {
     logError(e, stk);
@@ -1617,7 +1604,6 @@ Future<bool> goldAddDns(List<DnsxHit> hits, {bool Function()? shouldAbort}) asyn
   await goldLoad();
   if (shouldAbort?.call() ?? false) return false;
   try {
-    final p = await SharedPreferences.getInstance();
     // Last cancellation check before mutating shared DNS state.
     if (shouldAbort?.call() ?? false) return false;
     var changed = false;
@@ -1627,7 +1613,7 @@ Future<bool> goldAddDns(List<DnsxHit> hits, {bool Function()? shouldAbort}) asyn
       changed = true;
     }
     if (!changed) return true;
-    return await _goldWrite(p);
+    return await _goldWrite();
   } catch (e, stk) {
     logError(e, stk);
     return false;
@@ -1641,39 +1627,34 @@ Future<void> goldMergeIps(
   if (res.isEmpty || (shouldAbort?.call() ?? false)) return;
   await goldLoad();
   if (shouldAbort?.call() ?? false) return;
-  final p = await SharedPreferences.getInstance();
-  // Check again after the asynchronous preferences lookup, immediately before
-  // mutating the shared cache so a closed dialog cannot persist stale results.
+  // Check immediately before mutating the shared cache so a closed dialog
+  // cannot persist stale results.
   if (shouldAbort?.call() ?? false) return;
   final now = DateTime.now().millisecondsSinceEpoch;
   for (final c in res) {
     _goldIps[c.ip] = _GoldIp(c.ip, c.ms, c.port, now, now);
   }
-  _goldTrimIps();
   _goldTop = null;
-  await _goldWrite(p);
+  await _goldWrite();
 }
 
 Future<Map<String, int?>> _goldProbe(List<String> ips) async {
   final out = <String, int?>{};
   if (ips.isEmpty) return out;
-  await pool<String>(ips, 20, (ip) async {
+  await pool<String>(ips, natAdaptiveConcurrency(0), (ip) async {
     out[ip] = await _cfProbeMs(ip, const Duration(milliseconds: 3500));
     await Future.delayed(const Duration(milliseconds: 20));
-  }).timeout(const Duration(minutes: 2), onTimeout: () {});
+  });
   return out;
 }
 
 Future<void> _goldIpStep() async {
   if (nationalMode) return;
   final nowMs = DateTime.now().millisecondsSinceEpoch;
-  var left = _goldBudgetLeft();
-  if (left <= 0) return;
   final retestMs = kGoldRetestHours * 3600 * 1000;
 
   final due = _goldIps.values
       .where((v) => nowMs - v.testAt >= retestMs)
-      .take(left < kGoldRetestBatch ? left : kGoldRetestBatch)
       .map((v) => v.ip)
       .toList();
   if (due.isNotEmpty) {
@@ -1683,7 +1664,8 @@ Future<void> _goldIpStep() async {
       if (v == null) continue;
       final ms = r[ip];
       if (ms == null) {
-        _goldIps.remove(ip);
+        // A transient probe failure does not erase previously verified history.
+        v.testAt = nowMs;
       } else {
         v.ms = ms;
         v.okAt = nowMs;
@@ -1691,16 +1673,11 @@ Future<void> _goldIpStep() async {
       }
     }
     _goldCnt += due.length;
-    left -= due.length;
     _goldTop = null;
   }
 
-  if (left <= 0) return;
   final cands = await _cleanCandidates();
-  final batch = cands
-      .where((ip) => !_goldIps.containsKey(ip))
-      .take(left < 240 ? left : 240)
-      .toList();
+  final batch = cands.where((ip) => !_goldIps.containsKey(ip)).toList();
   if (batch.isEmpty) return;
   final r = await _goldProbe(batch);
   var found = 0;
@@ -1712,9 +1689,8 @@ Future<void> _goldIpStep() async {
     }
   }
   _goldCnt += batch.length;
-  _goldTrimIps();
   _goldTop = null;
-  dbg('گلد: IP تازه $found از ${batch.length} • پوشه ${_goldIps.length} • امروز $_goldCnt/$kGoldDailyProbes');
+  dbg('گلد: IP تازه $found از ${batch.length} • پوشه ${_goldIps.length} • probes=$_goldCnt');
 }
 
 Future<void> _goldSrvStep(_HomePageState h) async {
@@ -1735,13 +1711,11 @@ Future<void> _goldSrvStep(_HomePageState h) async {
     }
     changed = true;
   }
-  _goldTrimSrv();
 
   if (!nationalMode) {
     final retestMs = kGoldRetestHours * 3600 * 1000;
     final due = _goldSrv.values
         .where((v) => nowMs - v.testAt >= retestMs)
-        .take(20)
         .toList();
     // GATEMAX: سقف گیت تست قبل از حلقه‌ی due
     // DSGETTER: از مقدار مؤثر
@@ -1822,6 +1796,8 @@ Future<void> goldShowList(BuildContext context) async {
   var cancelled = false;
   var dnsBusy = false;
   var dnsStatus = '';
+  var folderPage = 0;
+  const folderPageSize = 200;
   await showDialog<void>(
     context: context,
     builder: (ctx) {
@@ -1834,6 +1810,18 @@ Future<void> goldShowList(BuildContext context) async {
         final ipL = _goldIps.values.toList()..sort((a, b) => a.ms.compareTo(b.ms));
         final srvL = _goldSrv.values.toList()..sort((a, b) => a.ping.compareTo(b.ping));
         final dnsL = _goldDns.entries.toList()..sort((a, b) => a.value.compareTo(b.value));
+        final maxRows = [
+          srvL.length,
+          ipL.length,
+          dnsL.length,
+          for (final kind in const ['sni', 'port', 'tls'])
+            (_goldScan[kind] ?? const <String>[]).length,
+        ].reduce((a, b) => a > b ? a : b);
+        final maxPage = maxRows == 0 ? 0 : (maxRows - 1) ~/ folderPageSize;
+        final pageStart = folderPage * folderPageSize;
+        final srvPage = srvL.skip(pageStart).take(folderPageSize).toList();
+        final ipPage = ipL.skip(pageStart).take(folderPageSize).toList();
+        final dnsPage = dnsL.skip(pageStart).take(folderPageSize).toList();
         return AlertDialog(
           title: const Text('پوشه‌ی جهانی'),
           content: SizedBox(
@@ -1848,19 +1836,19 @@ Future<void> goldShowList(BuildContext context) async {
                 const Divider(),
                 const Text('سرورهای سالم (سریع → کند):',
                     style: TextStyle(fontWeight: FontWeight.bold)),
-                for (final v in srvL.take(200))
+                for (final v in srvPage)
                   Text('${v.ping} ms  •  ${Server.parse(v.link)?.name ?? v.link}',
                       style: const TextStyle(fontSize: 12)),
                 const Divider(),
                 const Text('IP تمیز (سریع → کند):',
                     style: TextStyle(fontWeight: FontWeight.bold)),
-                for (final v in ipL.take(200))
+                for (final v in ipPage)
                   Text('${v.ms} ms  •  ${v.ip}:${v.port}',
                       style: const TextStyle(fontSize: 12, fontFamily: 'monospace')),
                 const Divider(),
                 const Text('DNS سالم (سریع → کند):',
                     style: TextStyle(fontWeight: FontWeight.bold)),
-                for (final e in dnsL.take(200))
+                for (final e in dnsPage)
                   Text('${e.value} ms  •  ${e.key}',
                       style: const TextStyle(fontSize: 12, fontFamily: 'monospace')),
                 for (final k in const ['sni', 'port', 'tls']) ...[
@@ -1869,9 +1857,28 @@ Future<void> goldShowList(BuildContext context) async {
                       {'sni': 'SNI سالم', 'port': 'پورت سالم', 'tls': 'پروتکل TLS سالم'}[k]! +
                           ' (${(_goldScan[k] ?? const []).length}):',
                       style: const TextStyle(fontWeight: FontWeight.bold)),
-                  for (final x in (_goldScan[k] ?? const <String>[]).take(200))
+                  for (final x in (_goldScan[k] ?? const <String>[]).skip(pageStart).take(folderPageSize))
                     Text(x, style: const TextStyle(fontSize: 12, fontFamily: 'monospace')),
                 ],
+                const Divider(),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    TextButton(
+                      onPressed: folderPage <= 0
+                          ? null
+                          : () => upd(() => folderPage--),
+                      child: const Text('صفحهٔ قبل'),
+                    ),
+                    Text('صفحه ${folderPage + 1} از ${maxPage + 1}'),
+                    TextButton(
+                      onPressed: folderPage >= maxPage
+                          ? null
+                          : () => upd(() => folderPage++),
+                      child: const Text('صفحهٔ بعد'),
+                    ),
+                  ],
+                ),
               ],
             ),
           ),
@@ -1983,7 +1990,6 @@ void goldNoteServer(Server srv) {
     ex.okAt = now;
     ex.testAt = now;
   }
-  _goldTrimSrv();
   _goldSaveT ??= Timer(const Duration(seconds: 20), () {
     _goldSaveT = null;
     unawaited(goldSave());
@@ -2108,7 +2114,7 @@ Future<void> manualRangeScan(BuildContext context, List<String> userRanges) asyn
         additionalAddresses: savedGoldIps,
         // The range cursor walks every address in every supplied range. Slice
         // size bounds temporary RAM only; it never truncates total coverage.
-        concurrency: nationalMode ? kNatManualConc : natAdaptiveWorkers(),
+        concurrency: natAdaptiveConcurrency(0),
         timeout: const Duration(milliseconds: 1500),
         cancelled: () => cancelled || !open,
         randomizeWithinSlice: true,
