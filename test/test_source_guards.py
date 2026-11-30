@@ -3968,6 +3968,23 @@ class KingVpnManualScannerRegressionTests(unittest.TestCase):
         self.assertIn("king_ir_asn_prefix_retry_v1", body)
         self.assertIn('for (var index = 0; index < asns.length; index++)', body)
 
+    def test_domestic_preference_never_freezes_iranian_registry_or_origin_asn_refresh(self):
+        scanner = (ROOT / 'lib' / 'nip_scan.dart').read_text(encoding='utf-8')
+        cidrs_start = scanner.index('Future<List<String>> nipIranCidrs()')
+        cidrs_end = scanner.index('Future<List<String>> nipIranAllAnnouncedPrefixes(', cidrs_start)
+        cidrs = scanner[cidrs_start:cidrs_end]
+        self.assertIn('if (cacheFresh) return cached;', cidrs)
+        self.assertNotIn('NatNetworkDiagnosis.preferDomestic', cidrs)
+        self.assertIn('verifiedIranianSeedAsns', cidrs)
+        self.assertIn("'43754'", cidrs)
+        self.assertIn("'44244'", cidrs)
+        self.assertIn("'197207'", cidrs)
+        origin_start = scanner.index('Future<List<String>> nipAsnPrefixes(')
+        origin_end = scanner.index('// FRONTSNI:', origin_start)
+        origin = scanner[origin_start:origin_end]
+        self.assertIn('if (cached.isNotEmpty && fresh) return cached;', origin)
+        self.assertNotIn('NatNetworkDiagnosis.preferDomestic', origin)
+
     def test_iranian_and_global_measurement_sources_are_not_mislabeled_as_tunnel_endpoints(self):
         catalog = (ROOT / 'lib' / 'network_source_catalog.dart').read_text(encoding='utf-8')
         for source_id in (
