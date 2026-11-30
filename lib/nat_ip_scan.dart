@@ -138,7 +138,7 @@ Iterable<String> natIterateAddressRanges(
 Future<List<NatIpHit>> natScanAddressRanges(
   List<String> ranges, {
   List<String> additionalAddresses = const <String>[],
-  required int port,
+  int port = 443,
   int concurrency = 16,
   int? sliceSize,
   Duration timeout = const Duration(milliseconds: 1500),
@@ -272,7 +272,11 @@ Future<List<NatIpHit>> natScanAddressRangesForPorts(
   void Function(int done, int total, int hits)? onProgress,
   bool randomizeWithinSlice = true,
 }) async {
-  final selectedPorts = ports.where((port) => port >= 1 && port <= 65535).toList();
+  final selectedPorts = ports
+      .where((port) => port >= 1 && port <= 65535)
+      .toSet()
+      .toList()
+    ..sort();
   if (ranges.isEmpty || selectedPorts.isEmpty) return <NatIpHit>[];
   final addressTotal = ranges.fold<int>(0, (sum, range) {
     final cursor = NatAddressRangeCursor.parse(range);
@@ -283,6 +287,7 @@ Future<List<NatIpHit>> natScanAddressRangesForPorts(
   var completed = 0;
   for (final port in selectedPorts) {
     if (cancelled?.call() ?? false) break;
+    var passDone = 0;
     final pass = await natScanAddressRanges(
       ranges,
       port: port,
@@ -292,12 +297,14 @@ Future<List<NatIpHit>> natScanAddressRangesForPorts(
       cancelled: cancelled,
       randomizeWithinSlice: randomizeWithinSlice,
       onProgress: (done, _, count) {
+        passDone = done;
         onProgress?.call(completed + done, total, hits.length + count);
       },
     );
     hits.addAll(pass);
-    completed += addressTotal;
+    completed += passDone;
     onProgress?.call(completed, total, hits.length);
+    if (cancelled?.call() ?? false) break;
   }
   natStableSort(hits, (a, b) => a.ms.compareTo(b.ms));
   return hits;
