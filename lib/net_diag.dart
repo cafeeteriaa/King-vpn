@@ -26,7 +26,7 @@ Future<void> autoNetSave() async {
 class _NetVerdict {
   final bool tcp, tls, web, home, dnsPoison, dohOk, srcRaw, srcMir;
   final String op;
-  // V7-LAYERS: which filter layer this network uses (0 = none, 1..4)
+  // V7-LAYERS: -1 = insufficient/conflicting evidence, 0 = no filter, 1..4 = layer.
   final int filterLayer;
   final DateTime at;
   _NetVerdict(this.tcp, this.tls, this.web, this.home, this.dnsPoison,
@@ -202,9 +202,12 @@ Future<String> _netDiagnoseImpl() async {
 
   void sec(String t, int a, int z) {
     b.writeln(t);
+    var successes = 0;
     for (var i = a; i <= z; i++) {
+      if (r[i].ok) successes++;
       b.write(line(r[i]));
     }
+    b.writeln('پاسخ موفق: $successes/${z - a + 1}');
     b.writeln();
   }
 
@@ -226,27 +229,32 @@ Future<String> _netDiagnoseImpl() async {
   }
   b.writeln();
 
-  bool any(int a, int z) {
+  int successful(int a, int z) {
+    var count = 0;
     for (var i = a; i <= z; i++) {
-      if (r[i].ok) return true;
+      if (r[i].ok) count++;
     }
-    return false;
+    return count;
   }
 
-  final tcp = any(0, 4);
-  final tls = any(5, 8);
-  final web = any(9, 13);
+  // A single transient response must not classify an entire network. Require
+  // a strict majority in each independent probe family before changing modes.
+  bool majority(int a, int z) {
+    final samples = z - a + 1;
+    return successful(a, z) * 2 > samples;
+  }
+
+  final tcp = majority(0, 4);
+  final tls = majority(5, 8);
+  final web = majority(9, 13);
   final srcRaw = r[14].ok;
-  final srcMir = any(15, 17);
-  final home = any(18, 20);
+  final srcMir = majority(15, 17);
+  final home = majority(18, 20);
 
   // ===== V7-LAYERS: تشخیص لایه‌ی فیلترینگ =====
-  // Layer 1 (IP/Port): TCP به IP خارجی بسته ولی نت ملی باز → فیلتر در سطح IP
-  // Layer 2 (SNI/DPI): TCP باز است ولی TLS با هر SNI بسته → DPI روی SNI
-  // Layer 3 (Domain/DNS): TCP و TLS باز است ولی سایت‌ها نه → DNS poisoning
-  // Layer 4 (Sources): سایت باز است ولی منابع لیست بسته → فیلتر منابع
-  // Layer 0: هیچ فیلتری نیست
-  int filterLayer = 0;
+  // A layer is named only when the corresponding independent probe families
+  // have a strict majority. Fully offline or contradictory results stay unknown.
+  int filterLayer = -1;
   if (!tcp && home) {
     filterLayer = 1;
   } else if (tcp && !tls) {
@@ -255,6 +263,8 @@ Future<String> _netDiagnoseImpl() async {
     filterLayer = 3;
   } else if (web && !srcRaw && !srcMir) {
     filterLayer = 4;
+  } else if (tcp && tls && web && (srcRaw || srcMir)) {
+    filterLayer = 0;
   }
 
   lastNetVerdict = _NetVerdict(
@@ -358,9 +368,16 @@ Future<String> _netDiagnoseImpl() async {
       b.writeln('  • از پوشه‌ی سرورهای سالم (natres2) به‌عنوان منبع اولیه استفاده کن.');
       b.writeln('  • جستجوهای قبلی خوب هستند — فقط اتصال عادی بزن.');
       break;
-    default:
-      b.writeln('✅ لایه فیلتر مشخصی شناسایی نشد — اینترنت آزاد است.');
+    case -1:
+      b.writeln('⚠️ شواهد کافی یا سازگار برای تعیین لایه فیلترینگ وجود ندارد.');
+      b.writeln('ممکن است شبکه آفلاین یا پاسخ‌ها ناپایدار باشند؛ راهبرد اتصال تغییر نمی‌کند.');
+      break;
+    case 0:
+      b.writeln('✅ شواهد چندگانه، دسترسی عادی اینترنت را تأیید می‌کنند.');
       b.writeln('تنظیمات v7 همه در حالت «خودکار» می‌مانند.');
+      break;
+    default:
+      b.writeln('⚠️ وضعیت شبکه قابل طبقه‌بندی نیست؛ تنظیمات را خودکار تغییر نمی‌دهیم.');
   }
   b.writeln();
   b.writeln('(v7: Port Hopping · Dynamic DNS Fallback · Aggressive TLS Fragment · IP-Scan=ON)');
