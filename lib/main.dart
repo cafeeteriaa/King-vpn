@@ -4343,9 +4343,10 @@ Future<bool> waitProxyPort(
 bool lastStartNoTunnel = false; // last _start failed because Android built no tunnel
 String kVpnLastStateTop = ''; // TUNSTATE-FIX: آینه‌ی سراسری lastState برای tunUp()
 String tunNames = ''; // interface names seen by the last tunUp() (diagnostics)
-Future<bool?> tunUp() async {
+Future<bool?> tunUp({int attempts = 5}) async {
+  final attemptLimit = attempts.clamp(1, 5).toInt();
   try {
-    for (var attempt = 0; attempt < 5; attempt++) {
+    for (var attempt = 0; attempt < attemptLimit; attempt++) {
       final interfaces = await NetworkInterface.list(includeLoopback: false);
       tunNames = interfaces.map((i) => i.name).join(',');
       final hasTunnel = interfaces.any((interface) {
@@ -4358,7 +4359,7 @@ Future<bool?> tunUp() async {
             name.contains('v2ray');
       });
       if (hasTunnel) return true;
-      if (attempt < 4) {
+      if (attempt + 1 < attemptLimit) {
         await Future.delayed(const Duration(milliseconds: 800));
       }
     }
@@ -9338,6 +9339,18 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     if (!isCurrent()) return false;
     await Future.delayed(const Duration(seconds: 2));
     if (!isCurrent()) return false;
+    if (!validationProxyMode && await tunUp(attempts: 1) != true) {
+      if (isCurrent()) {
+        KingNetMelliCapabilityRuntime.recordTrafficValidation(
+          false,
+          mode: validationNationalMode ? 'national' : 'global',
+          destinations: 0,
+          runToken: validationRunToken,
+        );
+      }
+      return false;
+    }
+    if (!isCurrent()) return false;
 
     // VPN mode uses Android's system-routed TUN path. Proxy mode has no system
     // TUN, so it deliberately validates through the local core proxy instead.
@@ -9353,6 +9366,18 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         viaCore: validationProxyMode,
         cancelled: () => !isCurrent(),
       ).timeout(const Duration(seconds: 8), onTimeout: () => false);
+      if (!isCurrent()) return false;
+      if (!validationProxyMode && await tunUp(attempts: 1) != true) {
+        if (isCurrent()) {
+          KingNetMelliCapabilityRuntime.recordTrafficValidation(
+            false,
+            mode: validationNationalMode ? 'national' : 'global',
+            destinations: attempted,
+            runToken: validationRunToken,
+          );
+        }
+        return false;
+      }
       if (!isCurrent()) return false;
       if (ok) {
         return KingNetMelliCapabilityRuntime.recordTrafficValidation(
@@ -9391,6 +9416,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         proxyMode == validationProxyMode &&
         validationRunToken == KingNetMelliCapabilityRuntime.runToken;
     if (!isCurrent()) return false;
+    if (!validationProxyMode && await tunUp(attempts: 1) != true) return false;
+    if (!isCurrent()) return false;
     final urls = validationNationalMode
         ? _tunnelTestUrlsNational
         : _tunnelTestUrlsGlobal;
@@ -9412,6 +9439,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       if (ok && isCurrent()) latencySamples.add(clock.elapsedMilliseconds);
       return ok;
     }));
+    if (!isCurrent()) return false;
+    if (!validationProxyMode && await tunUp(attempts: 1) != true) return false;
     if (!isCurrent()) return false;
     final passed = results.where((ok) => ok).length;
     final stable = isCurrent() && passed >= 2;
