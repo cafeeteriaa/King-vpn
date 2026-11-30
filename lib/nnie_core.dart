@@ -195,7 +195,7 @@ class NatDnsWireProbe {
   }
 
   static bool publicV4(List<int> b, int p) {
-    if (p + 4 > b.length) return false;
+    if (p < 0 || p + 4 > b.length) return false;
     final a = b[p], c = b[p + 1], d = b[p + 2], e = b[p + 3];
     if (a == 0 || a == 10 || a == 127 || a >= 224) return false;
     if (a == 100 && c >= 64 && c <= 127) return false; // 100.64/10
@@ -215,7 +215,7 @@ class NatDnsWireProbe {
   /// Reject non-global IPv6 ranges while retaining normal global unicast,
   /// including current public CDN and resolver addresses.
   static bool publicV6(List<int> b, int p) {
-    if (p + 16 > b.length) return false;
+    if (p < 0 || p + 16 > b.length) return false;
     final address = b.sublist(p, p + 16);
     // Only the currently allocated global-unicast block 2000::/3 is
     // acceptable as a public Internet answer. This rejects translation,
@@ -334,6 +334,9 @@ class NatDnsWireProbe {
       throw ArgumentError.value(queryType, 'queryType', 'Only A(1) and AAAA(28) are supported');
     }
     final expectedDomain = _normalizeDomain(domain);
+    if (b.length > 65535 || b.any((byte) => byte < 0 || byte > 255)) {
+      throw const FormatException('Invalid DNS packet byte range or length');
+    }
     if (id < 0 || id > 0xffff) {
       throw ArgumentError.value(id, 'id', 'DNS transaction ID must be uint16.');
     }
