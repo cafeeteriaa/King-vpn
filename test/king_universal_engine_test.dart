@@ -70,7 +70,7 @@ void main() {
       expect(snapshot['lifecycleOwner'], KingUniversalEngine.id);
       expect(snapshot['independentEngineCount'], 0);
       expect(snapshot['catalogValid'], isTrue);
-      expect(snapshot['count'], 150);
+      expect(snapshot['count'], 151);
     });
 
     test('global mode ranks by RTT-weighted speed policy while Net Melli retains adaptive reliability policy', () {
