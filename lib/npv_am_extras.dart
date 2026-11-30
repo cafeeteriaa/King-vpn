@@ -17,7 +17,7 @@ String fragLen = '100-200';
 String fragInt = '10-20';
 int muxConc = 32; // default Mux concurrency = 32 (۱۲۸ باعث HOL blocking می‌شد)
 String dnsProv = 'auto';
-String dnsProvActive = 'cloudflare';
+String dnsProvActive = 'google';
 DateTime? _dnsPickAt;
 String? _dnsPickNetworkKey;
 
@@ -93,6 +93,8 @@ const _dnsUrls = <String, List<String>>{
     '10.202.10.11',
   ],
 };
+
+String _dnsFallbackProvider() => nationalMode ? 'shecan' : 'google';
 
 String effectiveDnsProv() =>
     dnsProv == 'auto' ? dnsProvActive : dnsProv;
@@ -171,8 +173,11 @@ Future<String> pickBestDns({bool force = false}) async {
     return dnsProvActive;
   }
 
+  // Cloudflare remains available as an explicit manual provider, but it is
+  // excluded from automatic selection because it is frequently unreachable
+  // on the target networks. Automatic global fallback is Google; national
+  // fallback is a domestic resolver.
   const dohProbes = <String, String>{
-    'cloudflare': 'https://1.1.1.1/dns-query?name=google.com&type=A',
     'google': 'https://8.8.8.8/resolve?name=google.com&type=A',
     'quad9': 'https://9.9.9.9:5053/dns-query?name=google.com&type=A',
     'adguard':
@@ -185,7 +190,7 @@ Future<String> pickBestDns({bool force = false}) async {
     'radar': '10.202.10.10',
   };
 
-  String best = dnsProvActive.isNotEmpty ? dnsProvActive : 'cloudflare';
+  String best = _dnsFallbackProvider();
   var bestMs = 1 << 30;
   var foundValidResolver = false;
   // During a domestic-only outage do not spend the first DNS-selection window
@@ -220,8 +225,10 @@ Future<String> pickBestDns({bool force = false}) async {
     }),
   ]);
 
-  if (foundValidResolver) dnsProvActive = best;
-  else dbg('DNS auto: no resolver returned a validated answer; keeping previous provider=$dnsProvActive');
+  dnsProvActive = best;
+  if (!foundValidResolver) {
+    dbg('DNS auto: no resolver returned a validated answer; using mode-specific fallback=$dnsProvActive');
+  }
   _dnsPickNetworkKey = networkKey;
   _dnsPickAt = DateTime.now();
   return dnsProvActive;
@@ -1117,7 +1124,7 @@ String withNpvAmCore(String cfg) {
       final d = j['dns'] is Map ? j['dns'] as Map : <String, dynamic>{};
       final first = nationalMode
           ? (_dnsUrls['shecan'] ?? _dnsUrls['electro']!)
-          : (customDnsList() ?? _dnsUrls[effectiveDnsProv()] ?? _dnsUrls['cloudflare']!);
+          : (customDnsList() ?? _dnsUrls[effectiveDnsProv()] ?? _dnsUrls[_dnsFallbackProvider()]!);
       final ips = <dynamic>[];
       final doh = <dynamic>[];
       void addResolver(String value) {
