@@ -175,6 +175,73 @@ void main() {
       expect(report['alpnProbeEvidence'], 9);
     });
 
+    test('strategy profiles are opaque hashes and never expose server credentials', () {
+      final server = Server(
+        'vless://uuid-secret:password@example.com:443',
+        'profile-test',
+        'example.com',
+        443,
+      );
+      final key = KingNationalScannerCapability.profileKey(server);
+      expect(RegExp(r'^[0-9a-f]{64}$').hasMatch(key), isTrue);
+      expect(key.contains('example.com'), isFalse);
+      expect(key.contains('uuid-secret'), isFalse);
+      expect(key.contains('password'), isFalse);
+    });
+
+    test('legacy strategy keys migrate to opaque IDs and corrupted metrics are bounded', () async {
+      await KingNationalScannerCapability.resetForTesting();
+      SharedPreferences.setMockInitialValues(<String, Object>{
+        'king_nat_strategy_memory_v1': jsonEncode(<String, Object?>{
+          'version': 4,
+          'profiles': <String, Object?>{
+            'vless://uuid-secret:password@example.com:443': <String, Object?>{
+              '0': <String, Object?>{
+                'a': 1e300, 's': 1e300, 'f': 1e300, 'l': 1e300, 't': 1e300,
+              },
+              '1': <String, Object?>{
+                'a': 2, 's': 1, 'f': 1, 'l': 1e300, 't': 1e300,
+              },
+            },
+          },
+          'sni': <String, Object?>{'legacy-profile-key': 0},
+          'alpn': <String, Object?>{'legacy-profile-key': 'h2'},
+          'sniEvidence': 1e300,
+          'alpnEvidence': 1e300,
+        }),
+      });
+      await KingNationalScannerCapability.load();
+      final report = KingNationalScannerCapability.diagnostics();
+      expect(report['profileCount'], 1);
+      expect(report['attempts'], 2);
+      expect(report['realTrafficSuccesses'], 1);
+      expect(report['realTrafficFailures'], 1);
+      expect(report['sniProbeEvidence'], 0);
+      expect(report['alpnProbeEvidence'], 0);
+      expect(report['profileKeysOpaque'], isTrue);
+      expect(report['sniProfileKeysOpaque'], isTrue);
+      expect(report['alpnProfileKeysOpaque'], isTrue);
+    });
+
+    test('new variant, SNI and ALPN learning never stores raw profile identifiers', () async {
+      await KingNationalScannerCapability.resetForTesting();
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+      KingNationalScannerCapability.recordVariantOutcome(
+        0,
+        true,
+        profile: 'vless://uuid-secret:password@example.com:443',
+      );
+      KingNationalScannerCapability.recordSniProbe('example.com', 0);
+      KingNationalScannerCapability.recordAlpnProbe(
+        'vless://uuid-secret:password@example.com:443',
+        'h2',
+      );
+      final report = KingNationalScannerCapability.diagnostics();
+      expect(report['profileKeysOpaque'], isTrue);
+      expect(report['sniProfileKeysOpaque'], isTrue);
+      expect(report['alpnProfileKeysOpaque'], isTrue);
+    });
+
     test('records baseline variant zero in real-traffic learning', () {
       final before = KingNationalScannerCapability.diagnostics();
       KingNationalScannerCapability.recordVariantOutcome(
