@@ -1485,6 +1485,11 @@ Future<void> goldLoad() => _goldLoadF ??= _goldLoadOnce();
 
 final Map<String, Future<KingDiskInventory>> _goldDiskStores =
     <String, Future<KingDiskInventory>>{};
+final Set<String> _goldDirtyIps = <String>{};
+final Set<String> _goldDirtyServers = <String>{};
+final Set<String> _goldDirtyDns = <String>{};
+final Set<String> _goldDirtyScans = <String>{};
+bool _goldMetaDirty = false;
 
 Directory? _goldDiskRootForTesting;
 
@@ -1494,6 +1499,11 @@ Directory? _goldDiskRootForTesting;
 Future<void> resetGoldInventoryForTesting({Directory? root}) async {
   _goldDiskRootForTesting = root;
   _goldDiskStores.clear();
+  _goldDirtyIps.clear();
+  _goldDirtyServers.clear();
+  _goldDirtyDns.clear();
+  _goldDirtyScans.clear();
+  _goldMetaDirty = false;
   _goldLoadF = null;
   _goldIps.clear();
   _goldSrv.clear();
@@ -1612,6 +1622,11 @@ Future<void> _goldLoadOnce() async {
     }
 
     if (legacyLoaded) {
+      _goldDirtyIps.addAll(_goldIps.keys);
+      _goldDirtyServers.addAll(_goldSrv.keys);
+      _goldDirtyDns.addAll(_goldDns.keys);
+      _goldDirtyScans.addAll(_goldScan.keys);
+      _goldMetaDirty = true;
       final persisted = await _goldWrite();
       if (persisted && legacyPrefs != null) {
         await legacyPrefs.remove('gold_v1');
@@ -1624,57 +1639,93 @@ Future<void> _goldLoadOnce() async {
   }
 }
 
+
 Future<bool> _goldWrite() async {
+  final ipKeys = _goldDirtyIps.toList(growable: false);
+  final serverKeys = _goldDirtyServers.toList(growable: false);
+  final dnsKeys = _goldDirtyDns.toList(growable: false);
+  final scanKeys = _goldDirtyScans.toList(growable: false);
+  final writeMeta = _goldMetaDirty;
+  _goldDirtyIps.clear();
+  _goldDirtyServers.clear();
+  _goldDirtyDns.clear();
+  _goldDirtyScans.clear();
+  _goldMetaDirty = false;
+
+  if (ipKeys.isEmpty && serverKeys.isEmpty && dnsKeys.isEmpty &&
+      scanKeys.isEmpty && !writeMeta) {
+    return true;
+  }
+
   try {
-    final ipRecords = _goldIps.values.map((v) => <String, Object?>{
-      'key': _goldDiskKey(v.ip),
-      'ip': v.ip,
-      'ms': v.ms,
-      'port': v.port,
-      'okAt': v.okAt,
-      'testAt': v.testAt,
-    }).toList(growable: false);
-    final serverRecords = _goldSrv.values.map((v) => <String, Object?>{
-      'key': _goldDiskKey(v.link),
-      'link': v.link,
-      'ping': v.ping,
-      'okAt': v.okAt,
-      'testAt': v.testAt,
-      'failures': v.failures,
-    }).toList(growable: false);
-    final dnsRecords = _goldDns.entries.map((e) => <String, Object?>{
-      'key': _goldDiskKey(e.key),
-      'ip': e.key,
-      'ms': e.value,
-    }).toList(growable: false);
-    final scanRecords = _goldScan.entries.map((e) => <String, Object?>{
-      'key': _goldDiskKey(e.key),
-      'kind': e.key,
-      'items': List<String>.of(e.value),
-    }).toList(growable: false);
+    final ipRecords = ipKeys
+        .map((key) => _goldIps[key])
+        .whereType<_GoldIp>()
+        .map((v) => <String, Object?>{
+          'key': _goldDiskKey(v.ip),
+          'ip': v.ip,
+          'ms': v.ms,
+          'port': v.port,
+          'okAt': v.okAt,
+          'testAt': v.testAt,
+        }).toList(growable: false);
+    final serverRecords = serverKeys
+        .map((key) => _goldSrv[key])
+        .whereType<_GoldSrv>()
+        .map((v) => <String, Object?>{
+          'key': _goldDiskKey(v.link),
+          'link': v.link,
+          'ping': v.ping,
+          'okAt': v.okAt,
+          'testAt': v.testAt,
+          'failures': v.failures,
+        }).toList(growable: false);
+    final dnsRecords = dnsKeys
+        .where(_goldDns.containsKey)
+        .map((key) => <String, Object?>{
+          'key': _goldDiskKey(key),
+          'ip': key,
+          'ms': _goldDns[key],
+        }).toList(growable: false);
+    final scanRecords = scanKeys
+        .where(_goldScan.containsKey)
+        .map((key) => <String, Object?>{
+          'key': _goldDiskKey(key),
+          'kind': key,
+          'items': List<String>.of(_goldScan[key]!),
+        }).toList(growable: false);
+
     final stores = await Future.wait<KingDiskInventory>([
-      _goldDiskStore('ips'),
-      _goldDiskStore('servers'),
-      _goldDiskStore('dns'),
-      _goldDiskStore('scans'),
-      _goldDiskStore('meta'),
+      if (ipRecords.isNotEmpty) _goldDiskStore('ips'),
+      if (serverRecords.isNotEmpty) _goldDiskStore('servers'),
+      if (dnsRecords.isNotEmpty) _goldDiskStore('dns'),
+      if (scanRecords.isNotEmpty) _goldDiskStore('scans'),
+      if (writeMeta) _goldDiskStore('meta'),
     ]);
-    await Future.wait<int>([
-      stores[0].upsertBatch(ipRecords),
-      stores[1].upsertBatch(serverRecords),
-      stores[2].upsertBatch(dnsRecords),
-      stores[3].upsertBatch(scanRecords),
-      stores[4].upsertBatch([
+    var index = 0;
+    final writes = <Future<int>>[];
+    if (ipRecords.isNotEmpty) writes.add(stores[index++].upsertBatch(ipRecords));
+    if (serverRecords.isNotEmpty) writes.add(stores[index++].upsertBatch(serverRecords));
+    if (dnsRecords.isNotEmpty) writes.add(stores[index++].upsertBatch(dnsRecords));
+    if (scanRecords.isNotEmpty) writes.add(stores[index++].upsertBatch(scanRecords));
+    if (writeMeta) {
+      writes.add(stores[index].upsertBatch([
         <String, Object?>{
           'key': _goldDiskKey('state'),
           'kind': 'state',
           'day': _goldDay,
           'cnt': _goldCnt,
         },
-      ]),
-    ]);
+      ]));
+    }
+    await Future.wait<int>(writes);
     return true;
   } catch (e, stk) {
+    _goldDirtyIps.addAll(ipKeys);
+    _goldDirtyServers.addAll(serverKeys);
+    _goldDirtyDns.addAll(dnsKeys);
+    _goldDirtyScans.addAll(scanKeys);
+    _goldMetaDirty = _goldMetaDirty || writeMeta;
     logError(e, stk);
     return false;
   }
@@ -1740,6 +1791,7 @@ Future<bool> goldAddScans(
     for (final entry in updates.entries) {
       final merged = {...(_goldScan[entry.key] ?? const <String>[]), ...entry.value};
       _goldScan[entry.key] = merged.toList();
+      _goldDirtyScans.add(entry.key);
     }
     // Start persistence immediately after the synchronous cache update.
     final write = _goldWrite();
@@ -1754,6 +1806,7 @@ Future<void> goldAddScan(String kind, List<String> items) async {
   await goldLoad();
   final merged = {...(_goldScan[kind] ?? const <String>[]), ...items};
   _goldScan[kind] = merged.toList();
+  _goldDirtyScans.add(kind);
   await goldSave();
 }
 
@@ -1768,6 +1821,7 @@ Future<bool> goldAddDns(List<DnsxHit> hits, {bool Function()? shouldAbort}) asyn
     for (final h in hits) {
       if (h.okCount <= 0) continue;
       _goldDns[h.ip] = h.avgMs;
+      _goldDirtyDns.add(h.ip);
       changed = true;
     }
     if (!changed) return true;
@@ -1791,6 +1845,7 @@ Future<void> goldMergeIps(
   final now = DateTime.now().millisecondsSinceEpoch;
   for (final c in res) {
     _goldIps[c.ip] = _GoldIp(c.ip, c.ms, c.port, now, now);
+    _goldDirtyIps.add(c.ip);
   }
   _goldTop = null;
   await _goldWrite();
@@ -1815,11 +1870,13 @@ Future<void> _goldSrvStep(_HomePageState h) async {
     final ex = _goldSrv[link];
     if (ex == null) {
       _goldSrv[link] = _GoldSrv(link, p, nowMs, nowMs);
+      _goldDirtyServers.add(link);
     } else {
       ex.ping = p;
       ex.okAt = nowMs;
       ex.testAt = nowMs;
       ex.failures = 0;
+      _goldDirtyServers.add(link);
     }
     changed = true;
   }
@@ -1838,7 +1895,8 @@ Future<void> _goldSrvStep(_HomePageState h) async {
       if (sv == null) {
         v.failures++;
         v.testAt = nowMs;
-        if (v.failures >= 3) _goldSrv.remove(v.link);
+        if (v.failures >= 3) v.ping = 0;
+        _goldDirtyServers.add(v.link);
         changed = true;
         continue;
       }
@@ -1847,12 +1905,14 @@ Future<void> _goldSrvStep(_HomePageState h) async {
         // A single missed retest is transient evidence, not deletion authority.
         v.failures++;
         v.testAt = nowMs;
-        if (v.failures >= 3) _goldSrv.remove(v.link);
+        if (v.failures >= 3) v.ping = 0;
+        _goldDirtyServers.add(v.link);
       } else {
         v.ping = ms;
         v.okAt = nowMs;
         v.testAt = nowMs;
         v.failures = 0;
+        _goldDirtyServers.add(v.link);
       }
       changed = true;
     }
@@ -1924,7 +1984,7 @@ Future<void> goldShowList(BuildContext context) async {
       return StatefulBuilder(builder: (ctx2, ss) {
         setD = ss;
         final ipL = _goldIps.values.toList()..sort((a, b) => a.ms.compareTo(b.ms));
-        final srvL = _goldSrv.values.toList()..sort((a, b) => a.ping.compareTo(b.ping));
+        final srvL = _goldSrv.values.where((v) => v.ping > 0).toList()..sort((a, b) => a.ping.compareTo(b.ping));
         final dnsL = _goldDns.entries.toList()..sort((a, b) => a.value.compareTo(b.value));
         return AlertDialog(
           title: const Text('پوشه‌ی جهانی'),
@@ -2070,11 +2130,13 @@ void goldNoteServer(Server srv) {
   final ex = _goldSrv[link];
   if (ex == null) {
     _goldSrv[link] = _GoldSrv(link, p, now, now);
+    _goldDirtyServers.add(link);
   } else {
     ex.ping = p;
     ex.okAt = now;
     ex.testAt = now;
     ex.failures = 0;
+    _goldDirtyServers.add(link);
   }
   _goldSaveT ??= Timer(const Duration(seconds: 20), () {
     _goldSaveT = null;
