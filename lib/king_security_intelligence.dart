@@ -461,6 +461,7 @@ class KingConfigTransaction<T> {
   final int _baseRevision;
   final T original;
   T? _staged;
+  bool _hasStaged = false; // distinguishes an unstaged transaction from a staged null value
   bool _closed = false;
 
   bool get isClosed => _closed;
