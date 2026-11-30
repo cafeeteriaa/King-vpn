@@ -142,7 +142,7 @@ class KingVpnSourceGuardTests(unittest.TestCase):
     def test_nnie_probes_share_bounded_scheduler_and_reject_mixed_network_snapshots(self):
         source = (ROOT / 'lib' / 'national_engine.dart').read_text(encoding='utf-8')
         self.assertIn('class NatProbeScheduler', source)
-        self.assertIn('static const int maxConcurrent = 8;', source)
+        self.assertIn('static int get maxConcurrent => max(1, natAdaptiveWorkers());', source)
         self.assertIn('static Future<T> run<T>(Future<T> Function() operation)', source)
         self.assertIn('finally {\n      _release();', source)
         self.assertIn('NatProbeScheduler.run(() async {', source)
@@ -3740,6 +3740,7 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertIn('onCursor:', scan)
         self.assertIn('clean_scan_range_index_v1', scan)
         self.assertIn('clean_scan_range_offset_v1', scan)
+        self.assertIn('clean_scan_range_inventory_v1', scan)
         self.assertNotIn('.timeout(const Duration(seconds: 40)', scan)
         self.assertNotIn('res.take(20)', scan)
         self.assertNotIn('res.length >= 20', scan)
