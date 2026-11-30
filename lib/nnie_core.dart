@@ -552,7 +552,7 @@ class NatEndpointMemory {
       successes: successes,
       failStreak: max(0, _i(m['f'])).clamp(0, 1000000).toInt(),
       ewmaConnectMs: max(0.0, _d(m['e'])),
-      lastSuccessMs: max(0, _i(m['t'])),
+      lastSuccessMs: min(max(0, _i(m['t'])), DateTime.now().millisecondsSinceEpoch),
       stableSuccesses: max(0, _i(m['v'])).clamp(0, 1000000).toInt(),
     );
   }
