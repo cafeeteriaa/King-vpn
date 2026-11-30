@@ -1,4 +1,5 @@
 import 'king_six_protocol_scaffold.dart';
+import 'king_traffic_transformation_engine.dart';
 
 /// Protocol cores and local transports are adapters owned by KingUniversalEngine.
 /// This registry intentionally contains no independent VPN-engine lifecycle.
@@ -277,6 +278,7 @@ class KingProtocolAdapterCatalog {
       }
     }
 
+    errors.addAll(KingTrafficTransformCatalog.validate());
     return List<String>.unmodifiable(errors);
   }
 
@@ -287,6 +289,17 @@ class KingProtocolAdapterCatalog {
         'selectableAdapterIds':
             selectable.map((entry) => entry.id).toList(growable: false),
         'catalogValid': validate().isEmpty,
+        'trafficTransformationCount': KingTrafficTransformCatalog.all.length,
+        'trafficTransformations': KingTrafficTransformCatalog.all
+            .map((item) => <String, Object?>{
+                  'id': item.id,
+                  'kind': item.kind.name,
+                  'transports': item.transports.map((value) => value.name).toList(growable: false),
+                  'requiredNativeCapabilities': item.requiredNativeCapabilities.toList()..sort(),
+                  'risk': item.risk.name,
+                  'requiresExplicitEndpointSupport': item.requiresExplicitEndpointSupport,
+                })
+            .toList(growable: false),
         'adapters': all
             .map((entry) => <String, Object?>{
                   'id': entry.id,
