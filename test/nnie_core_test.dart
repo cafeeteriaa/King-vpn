@@ -400,6 +400,23 @@ void main() {
           throwsA(isA<FormatException>()));
     });
 
+    test('invalid DNS query input is rejected before resolver socket setup', () async {
+      final invalidDomain = await NatDnsWireProbe.probe(
+        '127.0.0.1',
+        'bad_label.example',
+      );
+      expect(invalidDomain.ok, isFalse);
+      expect(invalidDomain.error, contains('Invalid DNS hostname label'));
+
+      final invalidType = await NatDnsWireProbe.probe(
+        '127.0.0.1',
+        'example.com',
+        queryType: 15,
+      );
+      expect(invalidType.ok, isFalse);
+      expect(invalidType.error, contains('Only A(1) and AAAA(28)'));
+    });
+
     test('pre-cancelled DNS probes return without opening a socket', () async {
       final result = await NatDnsWireProbe.probe(
         '127.0.0.1',
