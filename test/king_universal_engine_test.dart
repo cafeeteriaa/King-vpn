@@ -101,6 +101,7 @@ void main() {
         KingProtocolAdapterId.singBox, KingProtocolAdapterId.byeDpi,
       ]);
       expect(selected.map((item) => item.id), [KingProtocolAdapterId.xray]);
+      expect(KingProtocolAdapterCatalog.validate(), isEmpty);
       expect(KingUniversalEngine.selectProtocolAdapters([KingProtocolAdapterId.wireGuard]), isEmpty);
     });
 
