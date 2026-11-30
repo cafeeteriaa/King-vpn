@@ -194,3 +194,4 @@ This historical section is retained for traceability. Its branch, PR, and test s
 - Replaced the fixed eight-probe scheduler ceiling with the existing processor-derived adaptive concurrency policy. The FIFO scheduler still serializes pressure and every probe remains cancellation/network-generation aware.
 - Security validation remains: only SHA-256 endpoint identities are persisted; malformed records are rejected, and raw links, UUIDs and credentials are never written.
 - Updated source guards to reject reintroduction of fixed evidence-count/byte eviction and fixed scheduler concurrency.
+- CI compile correction: IP-auto TCP workers now use the same processor-derived adaptive concurrency selector as the shared scanner runtime; the deleted fixed `_ipAutoConc` constant is no longer referenced.

@@ -2638,6 +2638,7 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertNotIn('_ipAutoMaxStoredHits', source)
         self.assertNotIn('_ipAutoMaxStoredTextLength', source)
         self.assertNotIn('_ipAutoMaxCursorEntries', source)
+        self.assertIn('concurrency: natAdaptiveConcurrency(0)', source)
         self.assertLess(save.index('final saveNationalMode = nationalMode;'),
                         save.index('await cursorInventory.upsertBatch(records);'))
         self.assertIn('await cursorInventory.upsertBatch(records);', save)

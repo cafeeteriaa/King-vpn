@@ -404,7 +404,7 @@ extension IpAutoExt on _HomePageState {
       final hits = await natScanIps(
         addrs,
         port: port,
-        concurrency: (manual && runNationalMode) ? kNatManualConc : _ipAutoConc,
+        concurrency: natAdaptiveConcurrency(0),
         want: null,
         budget: null,
         timeout: const Duration(milliseconds: 1500),
