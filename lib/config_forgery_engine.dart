@@ -13,6 +13,7 @@ class KingConfigForgeryEngine {
 
   static const fingerprints = <String>{
     'chrome', 'firefox', 'safari', 'ios', 'android', 'edge', '360', 'qq',
+    'random', 'randomized',
   };
   static const alpns = <String>{'h2', 'http/1.1', 'h3', 'h3-29'};
 
@@ -70,31 +71,39 @@ class KingConfigForgeryEngine {
         prefix <= (ip.type == InternetAddressType.IPv4 ? 32 : 128);
   }
 
-  static Map<String, dynamic>? _proxy(List<dynamic> list, String? tag) {
+  static bool _eligibleProxy(Object? item) {
     const protocols = {'vmess', 'vless', 'trojan', 'shadowsocks', 'socks'};
-    bool eligible(Object? item) => item is Map &&
+    return item is Map &&
         protocols.contains((item['protocol']?.toString() ?? '').toLowerCase());
+  }
+
+  /// Resolve the exact outbound slot before cloning it. Matching only by
+  /// protocol later is unsafe when a config contains multiple VLESS/VMess
+  /// outbounds (for example a sidecar before the primary proxy).
+  static int _proxyIndex(List<dynamic> list, String? tag) {
     if (tag != null) {
-      for (final item in list) {
-        if (eligible(item) && item['tag']?.toString() == tag) {
-          return Map<String, dynamic>.from(item as Map);
-        }
-      }
-      return null;
+      return list.indexWhere((item) =>
+          _eligibleProxy(item) && item['tag']?.toString() == tag);
     }
-    // Match the main Xray config pipeline: prefer explicit primary-proxy tags
-    // before falling back to the first supported outbound.
     for (final preferred in const ['proxy', 'proxy-out', 'main-proxy']) {
-      for (final item in list) {
-        if (eligible(item) && item['tag']?.toString() == preferred) {
-          return Map<String, dynamic>.from(item as Map);
-        }
-      }
+      final index = list.indexWhere((item) =>
+          _eligibleProxy(item) && item['tag']?.toString() == preferred);
+      if (index >= 0) return index;
     }
-    for (final item in list) {
-      if (eligible(item)) return Map<String, dynamic>.from(item as Map);
+    return list.indexWhere(_eligibleProxy);
+  }
+
+  static Map<String, dynamic> _mergeHeaders(
+    Object? source,
+    Map<String, String> overrides,
+  ) {
+    final result = _m(source);
+    for (final entry in overrides.entries) {
+      final key = entry.key.toLowerCase();
+      result.removeWhere((existing, _) => existing.toLowerCase() == key);
+      result[entry.key] = entry.value;
     }
-    return null;
+    return result;
   }
 
   static Map<String, dynamic> apply(Map source,
@@ -106,7 +115,10 @@ class KingConfigForgeryEngine {
     }
 
     final outs = _l(root['outbounds']);
-    final outbound = _proxy(outs, outboundTag);
+    final outboundIndex = _proxyIndex(outs, outboundTag);
+    final outbound = outboundIndex < 0
+        ? null
+        : Map<String, dynamic>.from(outs[outboundIndex] as Map);
     if (outbound == null) {
       for (final key in profile.requestedKeys) {
         mark(key, unsupported, 'No compatible proxy outbound');
@@ -202,8 +214,10 @@ class KingConfigForgeryEngine {
             network == 'httpupgrade' ? 'httpupgradeSettings' :
             network == 'splithttp' ? 'splithttpSettings' : 'xhttpSettings';
         final tr = _m(stream[key]);
-        final headers = _m(tr['headers'])..['Host'] = profile.host;
-        tr['headers'] = headers;
+        tr['headers'] = _mergeHeaders(
+          tr['headers'],
+          <String, String>{'Host': profile.host!},
+        );
         tr['host'] = profile.host;
         stream[key] = tr;
         streamChanged = true;
@@ -212,8 +226,10 @@ class KingConfigForgeryEngine {
         final tcp = _m(stream['tcpSettings']);
         final header = _m(tcp['header']);
         final request = _m(header['request']);
-        final headers = _m(request['headers'])..['Host'] = profile.host;
-        request['headers'] = headers;
+        request['headers'] = _mergeHeaders(
+          request['headers'],
+          <String, String>{'Host': profile.host!},
+        );
         header['request'] = request;
         tcp['header'] = header;
         stream['tcpSettings'] = tcp;
@@ -350,7 +366,7 @@ class KingConfigForgeryEngine {
             network == 'httpupgrade' ? 'httpupgradeSettings' : 'xhttpSettings';
         final tr = _m(stream[key]);
         if (profile.wsPath != null) tr['path'] = profile.wsPath;
-        tr['headers'] = _m(tr['headers'])..addAll(profile.headers);
+        tr['headers'] = _mergeHeaders(tr['headers'], profile.headers);
         stream[key] = tr;
         streamChanged = true;
         mark('WebSocket Host/Path and HTTP Headers', applied);
@@ -358,7 +374,7 @@ class KingConfigForgeryEngine {
         final tcp = _m(stream['tcpSettings']);
         final header = _m(tcp['header']);
         final req = _m(header['request']);
-        req['headers'] = _m(req['headers'])..addAll(profile.headers);
+        req['headers'] = _mergeHeaders(req['headers'], profile.headers);
         header['request'] = req;
         tcp['header'] = header;
         stream['tcpSettings'] = tcp;
@@ -489,14 +505,7 @@ class KingConfigForgeryEngine {
 
     if (streamChanged) outbound['streamSettings'] = stream;
     if (outboundChanged || streamChanged) {
-      final selectedTag = outbound['tag']?.toString();
-      final index = outs.indexWhere((e) => e is Map &&
-          (selectedTag != null
-              ? e['tag']?.toString() == selectedTag
-              : outboundTag != null
-                  ? e['tag']?.toString() == outboundTag
-                  : e['protocol'] == outbound['protocol']));
-      if (index >= 0) outs[index] = outbound;
+      if (outboundIndex >= 0) outs[outboundIndex] = outbound;
     }
     root['outbounds'] = outs;
     root['kingConfigTransformationReport'] = report;
