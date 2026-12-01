@@ -2634,8 +2634,8 @@ class KingConfigForgeryEngine {
       }
       if (serviceName != null) {
         if (network != 'grpc' || serviceName.length > 256 ||
-            serviceName.contains('\\r') || serviceName.contains('\\n') ||
-            serviceName.contains('\\u0000')) return config;
+            serviceName.contains('\r') || serviceName.contains('\n') ||
+            serviceName.contains('\u0000')) return config;
         final rawGrpc = stream['grpcSettings'];
         if (rawGrpc != null && rawGrpc is! Map) return config;
         final grpc = rawGrpc is Map
