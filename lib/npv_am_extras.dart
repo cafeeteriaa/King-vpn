@@ -1039,23 +1039,30 @@ String withNpvAmCore(String cfg) {
       }
     }
 
-    dynamic proxy;
-    for (final o in outs) {
-      if (o is Map &&
-          const {'vmess', 'vless', 'trojan', 'shadowsocks'}
-              .contains(o['protocol'])) {
-        proxy = o;
-        break;
-      }
-    }
+    final proxy = _natProxyOut(j);
     if (proxy != null) {
       final st = proxy['streamSettings'];
       final sec = st is Map ? (st['security'] ?? 'none').toString() : 'none';
       final net = st is Map ? (st['network'] ?? 'tcp').toString() : 'tcp';
       if (fragEnabled && st is Map && (sec == 'tls' || sec == 'reality')) {
-        if (!outs.any((o) => o is Map && o['tag'] == 'frag-out')) {
-          outs.add({
-            'tag': 'frag-out',
+        Map? fragmentOutbound;
+        for (final candidate in outs) {
+          if (candidate is! Map || candidate['protocol'] != 'freedom') continue;
+          final settings = candidate['settings'];
+          if (settings is Map && settings['fragment'] is Map) {
+            fragmentOutbound = candidate;
+            break;
+          }
+        }
+        if (fragmentOutbound == null) {
+          var fragmentTag = 'frag-out';
+          var suffix = 2;
+          while (outs.any((o) => o is Map && o['tag'] == fragmentTag)) {
+            fragmentTag = 'king-frag-out-$suffix';
+            suffix++;
+          }
+          fragmentOutbound = {
+            'tag': fragmentTag,
             'protocol': 'freedom',
             'settings': {
               'fragment': {
@@ -1064,11 +1071,17 @@ String withNpvAmCore(String cfg) {
                 'interval': fragInt,
               }
             },
-          });
+          };
+          outs.add(fragmentOutbound);
         }
-        final so = st['sockopt'] is Map ? st['sockopt'] as Map : <String, dynamic>{};
-        so['dialerProxy'] = 'frag-out';
-        st['sockopt'] = so;
+        final fragmentTag = (fragmentOutbound['tag'] ?? '').toString();
+        if (fragmentTag.isNotEmpty) {
+          final so = st['sockopt'] is Map
+              ? Map<String, dynamic>.from(st['sockopt'] as Map)
+              : <String, dynamic>{};
+          so['dialerProxy'] = fragmentTag;
+          st['sockopt'] = so;
+        }
       }
       // MUXWORKER: کلودفلر (workers.dev) mux را نمی‌پذیرد؛ برای آن mux خاموش است
       if (muxEnabled && (net == 'tcp' || net == 'ws') && !_isWorkerOutbound(proxy)) {

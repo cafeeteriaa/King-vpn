@@ -127,6 +127,19 @@ void main() {
       expect(events, ['connect:xray']);
     });
 
+    test('never falls back to local DPI helpers when Xray cannot establish traffic', () async {
+      final events = <String>[];
+      final result = await KingAutoSwitchCoordinator(adapters: [
+        FakeAdapter(KingEngineId.shroudly, events: events),
+        FakeAdapter(KingEngineId.byeDpi, events: events),
+        FakeAdapter(KingEngineId.powerTunnel, events: events),
+        FakeAdapter(KingEngineId.xray, trafficOk: false, events: events),
+      ]).connect();
+      expect(result.connected, isFalse);
+      expect(result.engine, isNull);
+      expect(events, ['connect:xray', 'disconnect:xray']);
+    });
+
     test('halts failover when previous engine cannot confirm TUN teardown', () async {
       final events = <String>[];
       final result = await KingAutoSwitchCoordinator(adapters: [
@@ -189,7 +202,7 @@ void main() {
       }));
       expect(catalog[KingEngineId.xray]?.state, KingIntegrationState.integrated);
       expect(catalog[KingEngineId.wireGuard]?.state,
-          KingIntegrationState.integrationPathVerified);
+          KingIntegrationState.sourceAndLicenseReviewRequired);
       expect(catalog.all.where((e) => e.state == KingIntegrationState.integrated)
           .map((e) => e.id), [KingEngineId.xray]);
     });
@@ -229,7 +242,7 @@ void main() {
       expect(KingEngineServerSourceCatalog.forEngine(KingEngineId.hysteria2), hasLength(4));
       expect(KingEngineServerSourceCatalog.forEngine(KingEngineId.singBox), hasLength(10));
       expect(KingEngineServerSourceCatalog.forEngine(KingEngineId.shadowsocks), hasLength(4));
-      expect(KingEngineServerSourceCatalog.forEngine(KingEngineId.openVpn), isEmpty);
+      expect(KingEngineServerSourceCatalog.forEngine(KingEngineId.openVpn), hasLength(1));
       expect(KingEngineServerSourceCatalog.forEngine(KingEngineId.amneziaWg), isEmpty);
       expect(KingEngineServerSourceCatalog.forEngine(KingEngineId.wireGuard), hasLength(1));
       expect(KingEngineServerSourceCatalog.forEngine(KingEngineId.openConnect), isEmpty);
