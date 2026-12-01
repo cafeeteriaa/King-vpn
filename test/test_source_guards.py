@@ -2690,5 +2690,115 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertNotIn("onBadCertificate", fetcher)
 
 
+    def test_config_forgery_engine_is_exported_and_wired_into_real_vpn_config_path(self):
+        engine = (ROOT / 'lib' / 'config_forgery_engine.dart').read_text(encoding='utf-8')
+        extras = (ROOT / 'lib' / 'npv_am_extras.dart').read_text(encoding='utf-8')
+        specs = (ROOT / 'lib' / 'conn_specs.dart').read_text(encoding='utf-8')
+        self.assertIn("export 'config_forgery_engine.dart';", specs)
+        self.assertIn('KingConfigProfileTransformationEngine.apply(', extras)
+        self.assertIn('_kingApplyConfigTransformations(cfg)', extras)
+        self.assertIn('_kingApplyConfigTransformations(jsonEncode(j))', extras)
+        for status in ('APPLIED', 'VERIFIED', 'SUPPORTED', 'UNSUPPORTED', 'INVALID', 'NOT_APPLIED'):
+            self.assertIn("= '" + status + "'", engine)
+        self.assertIn('jsonDecode(jsonEncode(source))', engine)
+        self.assertIn('kingConfigLastReport', extras)
+
+    def test_config_forgery_engine_preserves_tls_ech_and_reality_boundaries(self):
+        engine = (ROOT / 'lib' / 'config_forgery_engine.dart').read_text(encoding='utf-8')
+        self.assertIn("tls['echConfigList'] = profile.echConfigList;", engine)
+        self.assertIn("tls['echConfigList'] == null", engine)
+        self.assertIn("'ECH is present; changing SNI requires a matching refreshed ECHConfigList'", engine)
+        self.assertIn("if (!tlsMode && !realityMode)", engine)
+        self.assertIn("if (!realityMode)", engine)
+        self.assertIn("'publicKey', 'shortId', 'spiderX'", engine)
+
+    def test_config_forgery_engine_does_not_claim_dpi_or_packet_segmentation_verified(self):
+        engine = (ROOT / 'lib' / 'config_forgery_engine.dart').read_text(encoding='utf-8')
+        self.assertIn("'Packet Segmentation', unsupported", engine)
+        self.assertIn("'DPI Compatibility',", engine)
+        self.assertIn("'Requires live TLS handshake, tunnel traffic, and network-path evidence; JSON alone cannot verify DPI compatibility'", engine)
+        self.assertIn("'tcpMaxSeg is not equivalent to packet segmentation", engine)
+        self.assertNotIn("mark('DPI Compatibility', verified", engine)
+
+    def test_config_forgery_profile_is_persisted_loaded_before_startup_and_editable(self):
+        engine = (ROOT / 'lib' / 'config_forgery_engine.dart').read_text(encoding='utf-8')
+        extras = (ROOT / 'lib' / 'npv_am_extras.dart').read_text(encoding='utf-8')
+        main = (ROOT / 'lib' / 'main.dart').read_text(encoding='utf-8')
+        self.assertIn('KingConfigTransformationProfile.fromJson', engine)
+        self.assertIn('Map<String, dynamic> toJson()', engine)
+        self.assertIn("'king_config_forgery_profile_v1'", extras)
+        self.assertIn('saveKingConfigTransformationProfile(profile)', extras)
+        self.assertIn('loadKingConfigTransformationProfile();', main)
+        self.assertIn('showKingConfigProfileEditor()', extras)
+        self.assertIn('اعتبارسنجی و ذخیره', extras)
+
+
+    def test_config_forgery_engine_merges_dns_and_rejects_header_injection(self):
+        engine = (ROOT / 'lib' / 'config_forgery_engine.dart').read_text(encoding='utf-8')
+        self.assertIn('_validDnsServer', engine)
+        self.assertIn('existing.whereType<String>().toSet()', engine)
+        self.assertIn('List<dynamic>.from(existing)', engine)
+        self.assertIn('_validHeaderName', engine)
+        self.assertIn('_validHeaderValue', engine)
+        self.assertIn("'Existing dialerProxy and its outbound are preserved'", engine)
+        self.assertIn("network == 'splithttp' ? 'splithttpSettings'", engine)
+
+
+
+    def test_config_forgery_engine_prefers_primary_xray_outbound(self):
+        engine = (ROOT / 'lib' / 'config_forgery_engine.dart').read_text(encoding='utf-8')
+        self.assertIn("const ['proxy', 'proxy-out', 'main-proxy']", engine)
+        self.assertIn('final selectedTag = outbound[\'tag\']?.toString();', engine)
+        self.assertIn('if (eligible(item)) return Map<String, dynamic>.from(item as Map);', engine)
+
+
+
+    def test_config_forgery_engine_never_replaces_existing_fragment_outbound(self):
+        engine = (ROOT / 'lib' / 'config_forgery_engine.dart').read_text(encoding='utf-8')
+        self.assertIn("while (outs.whereType<Map>().any(", engine)
+        self.assertIn("helperTag = 'king-fragment-out-' + suffix.toString()", engine)
+        self.assertIn("'Existing dialerProxy and its outbound are preserved'", engine)
+
+
+    def test_config_forgery_profile_does_not_store_private_certificate_material(self):
+        engine = (ROOT / 'lib' / 'config_forgery_engine.dart').read_text(encoding='utf-8')
+        self.assertIn("'pinnedPeerCertSha256', 'verifyPeerCertByName'", engine)
+        self.assertIn('_safeRealityParameters', engine)
+        self.assertIn('_safeHeaders', engine)
+        self.assertIn("'tlsParameters': _safeTlsParameters(tlsParameters)", engine)
+        self.assertNotIn("'certificates'};", engine)
+
+
+
+    def test_config_forgery_profile_sanitizes_sensitive_headers_and_reality_secrets(self):
+        engine = (ROOT / 'lib' / 'config_forgery_engine.dart').read_text(encoding='utf-8')
+        extras = (ROOT / 'lib' / 'npv_am_extras.dart').read_text(encoding='utf-8')
+        self.assertIn("'authorization', 'proxy-authorization', 'cookie'", engine)
+        self.assertIn('_safeRealityParameters', engine)
+        self.assertIn('final safeProfile =', extras)
+        self.assertIn('jsonEncode(safeProfile.toJson())', extras)
+
+
+
+    def test_config_forgery_profile_validates_security_and_transport_edges(self):
+        engine = (ROOT / 'lib' / 'config_forgery_engine.dart').read_text(encoding='utf-8')
+        self.assertIn('static bool _validEchConfigList(', engine)
+        self.assertIn('static bool _validTlsOverrides(', engine)
+        self.assertIn('static bool _validRealityOverrides(', engine)
+        self.assertIn('static bool _validFragmentPackets(', engine)
+        self.assertIn('_validTlsOverrides(recognized, tls)', engine)
+        self.assertIn('_validRealityOverrides(recognized, reality)', engine)
+        self.assertIn('_validFragmentPackets(profile.fragmentPackets ??', engine)
+        self.assertIn("profile.alpn.single.trim() == 'h2'", engine)
+        self.assertIn('final dpiTransformInvalid = dpiStates.contains(invalid);', engine)
+        self.assertIn('DPI Compatibility', engine)
+
+
+    def test_config_forgery_report_is_visible_and_stale_status_is_cleared(self):
+        extras = (ROOT / 'lib' / 'npv_am_extras.dart').read_text(encoding='utf-8')
+        self.assertIn('kingConfigLastReport = <String, Map<String, String>>{};', extras)
+        self.assertIn('if (kingConfigLastReport.isNotEmpty) ...[', extras)
+        self.assertIn('APPLIED فقط ثبت ساختاری در کانفیگ است', extras)
+
 if __name__ == '__main__':
     unittest.main()
