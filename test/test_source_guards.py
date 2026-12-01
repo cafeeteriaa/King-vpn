@@ -2675,5 +2675,20 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertLess(guard, save)
 
 
+    def test_public_source_fetcher_pins_socket_to_validated_dns_ip(self):
+        source = (ROOT / 'lib' / 'king_engine_sources.dart').read_text(encoding='utf-8')
+        start = source.index('class KingHttpSourceFetcher')
+        end = source.index('class KingServerSourceSync', start)
+        fetcher = source[start:end]
+        self.assertIn("_client.connectionFactory =", fetcher)
+        self.assertIn("_client.findProxy = (_) => 'DIRECT'", fetcher)
+        self.assertIn("final addresses = await _resolvePublicAddresses(uri);", fetcher)
+        self.assertIn("Socket.startConnect(addresses.first.address, uri.port)", fetcher)
+        self.assertIn("await _resolvePublicAddresses(uri);", fetcher)
+        self.assertIn("addresses.any((address) => !KingSourceAddressPolicy.isPublic(address))", fetcher)
+        self.assertNotIn("Socket.startConnect(uri.host, uri.port)", fetcher)
+        self.assertNotIn("onBadCertificate", fetcher)
+
+
 if __name__ == '__main__':
     unittest.main()
