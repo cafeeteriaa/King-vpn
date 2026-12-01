@@ -6,8 +6,9 @@ Updated: 2026-12-01
 
 - Repository: `cafeeteriaa/King-vpn`
 - Fix branch: `fix/unique-ci-run-concurrency-20261201`
-- Development base at fork time: `feat/king-unbounded-discovery-20261201`
-- Parent SHA before this change: `8ee12bec0a1295d33fc0370023465db9c6d5c9f7`
+- Development base at implementation time: `feat/king-unbounded-discovery-20261201`
+- Implementation commit: `23444b59bcb1b1644071a6c4f09a1f6a0102db84`
+- Implementation parent SHA: `8ee12bec0a1295d33fc0370023465db9c6d5c9f7`
 - Related development PR: [#121](https://github.com/cafeeteriaa/King-vpn/pull/121), Draft, open, not merged
 - `main` at inspection: `f493e03851a9078999ffcbbc7da5f61859099ff2`; no changes made to main
 
@@ -16,6 +17,7 @@ Updated: 2026-12-01
 - Changed workflow concurrency group from the shared branch/ref group to a unique `github.run_id` + `github.run_attempt` group.
 - Kept `cancel-in-progress: false`.
 - Added `test/test_ci_workflow_policy.py` to guard the unique group and non-cancelling policy.
+- Corrected the guard's regex escaping before opening a PR; the final test source uses Python whitespace escapes rather than matching literal backslashes.
 - This is a CI-safety change only. No VPN runtime behavior, IP Clean sources, address ranges, ports, scanner cursors, or capabilities were removed or narrowed.
 
 ## CI evidence observed before this change
@@ -27,8 +29,8 @@ Updated: 2026-12-01
 
 ## Validation
 
-- The isolated Python guard test was executed against a fixture containing the proposed workflow policy: 1 test passed.
-- The new guard and workflow change have not yet been validated by GitHub Actions.
+- Local isolated Python unittest using the final guard source and the updated workflow concurrency stanza: 1 test passed.
+- The guard and workflow change have not yet been validated by GitHub Actions.
 - No local Flutter/Dart test or Android build is claimed for this checkpoint.
 
 ## Open issues

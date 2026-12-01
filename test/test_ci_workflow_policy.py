@@ -11,8 +11,8 @@ class CiConcurrencyPolicyTest(unittest.TestCase):
     def test_each_run_attempt_has_an_isolated_non_cancelling_group(self):
         workflow = WORKFLOW_PATH.read_text(encoding="utf-8")
         matches = re.findall(
-            r"(?m)^concurrency:\\s*\\n[ \\t]+group:[ \\t]*(.+)\\n"
-            r"[ \\t]+cancel-in-progress:[ \\t]*(\\S+)[ \\t]*$",
+            r"(?m)^concurrency:\s*\n[ \t]+group:[ \t]*(.+)\n"
+            r"[ \t]+cancel-in-progress:[ \t]*(\S+)[ \t]*$",
             workflow,
         )
         self.assertEqual(len(matches), 1, "expected exactly one workflow concurrency policy")
