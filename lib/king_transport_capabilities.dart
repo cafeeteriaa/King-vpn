@@ -95,7 +95,7 @@ class KingProbeCancellation {
   bool get isCancelled => _cancelled;
   void cancel() {
     _cancelled = true;
-    for (final task in _tasks.toList()) { unawaited(task.cancel()); }
+    for (final task in _tasks.toList()) { task.cancel(); }
     _tasks.clear();
     for (final socket in _sockets.toList()) { socket.destroy(); }
     _sockets.clear();
@@ -103,7 +103,7 @@ class KingProbeCancellation {
   void track(Socket socket) { if (_cancelled) { socket.destroy(); } else { _sockets.add(socket); } }
   void untrack(Socket socket) => _sockets.remove(socket);
   void trackTask(ConnectionTask<Socket> task) {
-    if (_cancelled) { unawaited(task.cancel()); } else { _tasks.add(task); }
+    if (_cancelled) { task.cancel(); } else { _tasks.add(task); }
   }
   void untrackTask(ConnectionTask<Socket> task) => _tasks.remove(task);
 }
@@ -166,7 +166,7 @@ class KingProtocolAvailabilityRadar {
     Socket? socket;
     ConnectionTask<Socket>? task;
     try {
-      task = Socket.startConnect(uri.host,uri.port);
+      task = await Socket.startConnect(uri.host,uri.port);
       token.trackTask(task);
       socket = await task.socket.timeout(timeout);
       token.untrackTask(task);
@@ -179,7 +179,7 @@ class KingProtocolAvailabilityRadar {
       return KingEndpointProbeResult(uri,false,watch.elapsed,token.isCancelled?'CANCELLED':'UNREACHABLE',error.message);
     } on TimeoutException {
       watch.stop();
-      if (task != null) { await task.cancel(); token.untrackTask(task); }
+      if (task != null) { task.cancel(); token.untrackTask(task); }
       return KingEndpointProbeResult(uri,false,watch.elapsed,'TIMEOUT','TCP connect timed out');
     } finally {
       if (task != null) token.untrackTask(task);
