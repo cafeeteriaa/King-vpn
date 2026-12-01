@@ -93,6 +93,7 @@ void main() {
       expect(tls['fingerprint'], 'firefox');
       expect(tls['alpn'], ['h2', 'http/1.1']);
       expect(tls['echConfigList'], 'replacement-ech-payload');
+      expect(tls['minVersion'], '1.3');
       expect(KingConfigProfileTransformationEngine.reportFrom(result)['ALPN Serialization']['status'],
           KingConfigProfileTransformationEngine.applied);
     });
@@ -242,6 +243,44 @@ void main() {
       expect(servers.first, {'address': '1.1.1.1', 'port': 53});
       expect(servers, contains('8.8.8.8'));
       expect(servers, contains('https://dns.example/dns-query'));
+    });
+
+    test('applies HTTP host/path and preserves SplitHTTP settings independently', () {
+      final httpConfig = sampleTlsConfig();
+      final httpStream = (((httpConfig['outbounds'] as List).first as Map)['streamSettings'] as Map);
+      httpStream['network'] = 'http';
+      httpStream['httpSettings'] = {'host': ['origin.example.com'], 'path': '/old'};
+      final httpResult = KingConfigProfileTransformationEngine.apply(
+        httpConfig,
+        const KingConfigTransformationProfile(
+          host: 'cdn.example.com',
+          wsPath: '/new',
+        ),
+      );
+      final httpSettings = ((((httpResult['outbounds'] as List).first as Map)['streamSettings'] as Map)['httpSettings']) as Map;
+      expect(httpSettings['host'], ['origin.example.com', 'cdn.example.com']);
+      expect(httpSettings['path'], '/new');
+
+      final splitConfig = sampleTlsConfig();
+      final splitStream = (((splitConfig['outbounds'] as List).first as Map)['streamSettings'] as Map);
+      splitStream['network'] = 'splithttp';
+      splitStream['splithttpSettings'] = {
+        'path': '/old',
+        'headers': {'Host': 'origin.example.com'},
+      };
+      splitStream['xhttpSettings'] = {'path': '/must-stay'};
+      final splitResult = KingConfigProfileTransformationEngine.apply(
+        splitConfig,
+        const KingConfigTransformationProfile(
+          host: 'split.example.com',
+          wsPath: '/split',
+        ),
+      );
+      final splitOut = ((((splitResult['outbounds'] as List).first as Map)['streamSettings']) as Map);
+      expect((splitOut['splithttpSettings'] as Map)['path'], '/split');
+      expect(((splitOut['splithttpSettings'] as Map)['headers'] as Map)['Host'],
+          'split.example.com');
+      expect((splitOut['xhttpSettings'] as Map)['path'], '/must-stay');
     });
 
     test('replaces DNS servers only when explicitly requested', () {
