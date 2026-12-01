@@ -246,6 +246,39 @@ void setKingConfigTransformationProfile(KingConfigTransformationProfile profile)
   kingConfigTransformationProfile = profile;
 }
 
+Future<void> saveKingConfigTransformationProfile(
+    KingConfigTransformationProfile profile) async {
+  try {
+    final prefs = await SharedPreferences.getInstance();
+    final saved = await prefs.setString(
+        'king_config_forgery_profile_v1', jsonEncode(profile.toJson()));
+    if (saved) {
+      kingConfigTransformationProfile = profile;
+      dbg('KING Config Forgery: transformation profile saved');
+    } else {
+      dbg('KING Config Forgery: profile save was not confirmed');
+    }
+  } catch (e, stk) {
+    logError(e, stk);
+  }
+}
+
+Future<void> loadKingConfigTransformationProfile() async {
+  try {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString('king_config_forgery_profile_v1');
+    if (raw == null || raw.trim().isEmpty) return;
+    final decoded = jsonDecode(raw);
+    if (decoded is Map) {
+      kingConfigTransformationProfile =
+          KingConfigTransformationProfile.fromJson(decoded);
+      dbg('KING Config Forgery: saved transformation profile loaded');
+    }
+  } catch (e, stk) {
+    logError(e, stk);
+  }
+}
+
 String _kingApplyConfigTransformations(String cfg) {
   if (kingConfigTransformationProfile.requestedKeys.isEmpty) return cfg;
   try {
