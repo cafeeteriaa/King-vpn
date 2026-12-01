@@ -148,6 +148,14 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         self.assertIn("static bool supports(Server server, int variant)", engine)
         self.assertIn("return _natAppliesF(_NatFacts(server), variant);", engine)
 
+    def test_primary_proxy_outbound_is_preferred_in_multi_hop_configs(self):
+        start = NAT.index("Map? _natProxyOut(Map<String, dynamic> j)")
+        end = NAT.index("// V7-FRAG:", start)
+        selector = NAT[start:end]
+        self.assertIn("firstSupported ??= o;", selector)
+        self.assertIn("tag == 'proxy' || tag == 'proxy-out' || tag == 'main-proxy'", selector)
+        self.assertIn("return o;", selector)
+
     def test_fragment_and_transport_adapters_are_capability_gated(self):
         frag = NAT[NAT.index("class KingFragmentEngine"):NAT.index("class KingTrafficTransformationEngine")]
         traffic = NAT[NAT.index("class KingTrafficTransformationEngine"):NAT.index("class KingNetworkIdentityCamouflageEngine")]
