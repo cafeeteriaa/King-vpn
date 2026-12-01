@@ -1365,5 +1365,59 @@ void main() {
       expect(report['Config Forgery Engine']['status'],
           KingConfigProfileTransformationEngine.unsupported);
     });
+
+    test('mixed APPLIED and VERIFIED capabilities never promote a family to VERIFIED', () {
+      final source = sampleTlsConfig();
+      final outbound = (source['outbounds'] as List).first as Map;
+      final stream = outbound['streamSettings'] as Map;
+      final tls = stream['tlsSettings'] as Map;
+      tls.remove('echConfigList');
+      final applied = KingConfigProfileTransformationEngine.apply(
+        source,
+        const KingConfigTransformationProfile(
+          fingerprint: 'chrome',
+          sni: 'edge.example.com',
+        ),
+      );
+      final verified = KingConfigProfileTransformationEngine.withRuntimeVerificationEvidence(
+        applied,
+        {
+          'connectionEstablished': true,
+          'tunnelBytesSent': 4096,
+          'tunnelBytesReceived': 8192,
+          'responseReceived': true,
+          'latencyMs': 42,
+          'leakCheckPassed': true,
+          'tlsHandshakeSucceeded': true,
+          'verifiedCapabilities': ['TLS Fingerprint'],
+        },
+      );
+      final report = KingConfigProfileTransformationEngine.reportFrom(verified);
+      expect(report['TLS Fingerprint']['status'],
+          KingConfigProfileTransformationEngine.verified);
+      expect(report['SNI Configuration']['status'],
+          KingConfigProfileTransformationEngine.applied);
+      expect(report['TLS Configuration']['status'],
+          KingConfigProfileTransformationEngine.applied);
+      expect(report['Config Forgery Engine']['status'],
+          KingConfigProfileTransformationEngine.applied);
+    });
+
+    test('mixed APPLIED and SUPPORTED transforms aggregate to SUPPORTED', () {
+      final result = KingConfigProfileTransformationEngine.apply(
+        sampleTlsConfig(),
+        const KingConfigTransformationProfile(
+          fingerprint: 'chrome',
+          transportProfile: 'ws',
+        ),
+      );
+      final report = KingConfigProfileTransformationEngine.reportFrom(result);
+      expect(report['TLS Fingerprint']['status'],
+          KingConfigProfileTransformationEngine.applied);
+      expect(report['Transport Compatibility']['status'],
+          KingConfigProfileTransformationEngine.supported);
+      expect(report['Config Forgery Engine']['status'],
+          KingConfigProfileTransformationEngine.supported);
+    });
   });
 }
