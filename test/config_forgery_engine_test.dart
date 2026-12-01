@@ -1290,5 +1290,47 @@ void main() {
         KingConfigProfileTransformationEngine.applied,
       );
     });
+
+    test('malformed endpoint-only port remains INVALID instead of NOT_APPLIED', () {
+      final profile = KingConfigTransformationProfile.fromJson({
+        'endpointPort': 'bad-port',
+      });
+      final result = KingConfigProfileTransformationEngine.apply(
+        sampleTlsConfig(),
+        profile,
+      );
+      expect(
+        KingConfigProfileTransformationEngine.reportFrom(result)
+            ['Port Configuration']['status'],
+        KingConfigProfileTransformationEngine.invalid,
+      );
+    });
+
+    test('malformed CDN-only port remains INVALID and is not silently omitted', () {
+      final profile = KingConfigTransformationProfile.fromJson({
+        'cdnEndpointPort': 'bad-port',
+      });
+      final result = KingConfigProfileTransformationEngine.apply(
+        sampleTlsConfig(),
+        profile,
+      );
+      final report = KingConfigProfileTransformationEngine.reportFrom(result);
+      expect(report['Port Configuration']['status'],
+          KingConfigProfileTransformationEngine.invalid);
+      expect(report['CDN/Endpoint Configuration']['status'],
+          KingConfigProfileTransformationEngine.invalid);
+    });
+
+    test('ALPN duplicate validation normalizes whitespace before serialization', () {
+      final result = KingConfigProfileTransformationEngine.apply(
+        sampleTlsConfig(),
+        const KingConfigTransformationProfile(alpn: ['h2', ' h2 ']),
+      );
+      expect(
+        KingConfigProfileTransformationEngine.reportFrom(result)
+            ['ALPN Serialization']['status'],
+        KingConfigProfileTransformationEngine.invalid,
+      );
+    });
   });
 }
