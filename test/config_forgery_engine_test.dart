@@ -1815,6 +1815,43 @@ void main() {
       );
     });
 
+    test('ECH runtime verification must match the exact configured ECH payload', () {
+      final applied = KingConfigProfileTransformationEngine.apply(
+        sampleTlsConfig(),
+        const KingConfigTransformationProfile(echConfigList: 'AQID'),
+      );
+      final evidence = <String, dynamic>{
+        'connectionEstablished': true,
+        'tunnelBytesSent': 4096,
+        'tunnelBytesReceived': 8192,
+        'responseReceived': true,
+        'latencyMs': 42,
+        'leakCheckPassed': true,
+        'tlsHandshakeSucceeded': true,
+        'echNegotiated': true,
+        'echConfigMatched': true,
+        'verifiedCapabilities': ['ECH Preservation'],
+      };
+      final mismatched = KingConfigProfileTransformationEngine.withRuntimeVerificationEvidence(
+        applied,
+        {...evidence, 'observedEchConfigList': 'AQIE'},
+      );
+      expect(
+        KingConfigProfileTransformationEngine.reportFrom(mismatched)
+            ['ECH Preservation']['status'],
+        KingConfigProfileTransformationEngine.applied,
+      );
+      final verified = KingConfigProfileTransformationEngine.withRuntimeVerificationEvidence(
+        applied,
+        {...evidence, 'observedEchConfigList': 'AQID'},
+      );
+      expect(
+        KingConfigProfileTransformationEngine.reportFrom(verified)
+            ['ECH Preservation']['status'],
+        KingConfigProfileTransformationEngine.verified,
+      );
+    });
+
     test('malformed requested values remain INVALID when no proxy outbound exists', () {
       final result = KingConfigProfileTransformationEngine.apply(
         {'outbounds': <dynamic>[]},

@@ -1659,8 +1659,8 @@ class KingConfigProfileTransformationEngine {
       final extraEvidenceValid =
           (!tlsRequired.contains(capability) ||
               (security == 'tls' && evidence['tlsHandshakeSucceeded'] == true) ||
-              (capability == 'TLS Fingerprint' && security == 'reality' &&
-                  evidence['realityHandshakeSucceeded'] == true)) &&
+              ((capability == 'TLS Fingerprint' || capability == 'SNI Configuration') &&
+                  security == 'reality' && evidence['realityHandshakeSucceeded'] == true)) &&
           (!fingerprintRequired.contains(capability) ||
               (configuredFingerprint != null && configuredFingerprint.isNotEmpty &&
                evidence['fingerprintMatched'] == true &&
@@ -1677,7 +1677,9 @@ class KingConfigProfileTransformationEngine {
           (!echRequired.contains(capability) ||
               (security == 'tls' && configuredEch != null && configuredEch.isNotEmpty &&
                evidence['echNegotiated'] == true &&
-               evidence['echConfigMatched'] == true)) &&
+               evidence['echConfigMatched'] == true &&
+               evidence['observedEchConfigList'] is String &&
+               (evidence['observedEchConfigList'] as String).trim() == configuredEch)) &&
           (!sniRequired.contains(capability) ||
               ((security == 'tls' || security == 'reality') &&
                configuredServerName != null && configuredServerName.isNotEmpty &&
