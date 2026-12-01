@@ -746,6 +746,30 @@ void main() {
           KingConfigProfileTransformationEngine.supported);
     });
 
+    test('reports aggregate states when no compatible proxy outbound exists', () {
+      final source = sampleTlsConfig();
+      source['outbounds'] = [];
+      final result = KingConfigProfileTransformationEngine.apply(
+        source,
+        const KingConfigTransformationProfile(
+          fingerprint: 'firefox',
+          alpn: ['h2'],
+          trafficProfile: 'balanced',
+        ),
+      );
+      final report = KingConfigProfileTransformationEngine.reportFrom(result);
+      expect(report['TLS Fingerprint Profiles']['status'],
+          KingConfigProfileTransformationEngine.unsupported);
+      expect(report['ALPN Selection']['status'],
+          KingConfigProfileTransformationEngine.unsupported);
+      expect(report['Traffic Transformation Profiles']['status'],
+          KingConfigProfileTransformationEngine.unsupported);
+      expect(report['Config Forgery Engine']['status'],
+          KingConfigProfileTransformationEngine.unsupported);
+      expect(report['DPI Compatibility']['status'],
+          KingConfigProfileTransformationEngine.unsupported);
+    });
+
     test('rejects a mixed valid and invalid CIDR collection atomically', () {
       final source = sampleTlsConfig();
       final before = jsonEncode(source['outbounds']);
