@@ -2040,15 +2040,120 @@ class KingXrayConfigCompatibilityEngine {
           if (shortId != null) {
             final value = shortId.toString().trim();
             if (value.length > 16 || value.length.isOdd ||
-               !RegExp(r'^[0-9a-fA-F]*
-              (value.length > 2048 || !value.startsWith('/') ||
-               value.contains('\r') || value.contains('\n') ||
-               value.contains('\u0000'))) return config;
-          current[entry.key] = value;
+                !RegExp(r'^[0-9a-fA-F]*$').hasMatch(value)) {
+              issues.add('invalid_reality_short_id:$tag');
+            }
+          }
         }
-        stream['realitySettings'] = current;
-      }
-      if (fragment != null) {
+        final tlsSettings = stream['tlsSettings'];
+        if (security == 'tls' && tlsSettings is Map) {
+          final tls = tlsSettings;
+          const allowedTlsFields = {
+            'serverName', 'fingerprint', 'alpn', 'minVersion', 'maxVersion',
+            'cipherSuites', 'curvePreferences', 'certificates',
+            'pinnedPeerCertSha256', 'pinnedPeerCertificateChainSha256',
+            'verifyPeerCertByName', 'allowInsecure', 'disableSystemRoot',
+            'useSystemCA', 'enableSessionResumption', 'preferServerCipherSuites',
+            'echConfigList',
+          };
+          for (final key in tls.keys) {
+            if (!allowedTlsFields.contains(key.toString())) {
+              issues.add('invalid_tls_field:$tag:$key');
+            }
+          }
+          final serverName = tls['serverName'];
+          if (serverName != null &&
+              (serverName is! String || !_validTlsNameOrIp(serverName))) {
+            issues.add('invalid_tls_field:$tag:serverName');
+          }
+          final fingerprint = tls['fingerprint'];
+          if (fingerprint != null &&
+              (fingerprint is! String ||
+               !_validRealityFingerprints.contains(fingerprint.toLowerCase()))) {
+            issues.add('invalid_tls_field:$tag:fingerprint');
+          }
+          final alpn = tls['alpn'];
+          if (alpn != null &&
+              (alpn is! List || alpn.isEmpty ||
+               alpn.any((value) => value is! String || value.trim().isEmpty))) {
+            issues.add('invalid_tls_alpn:$tag');
+          }
+          final minVersion = tls['minVersion'];
+          final maxVersion = tls['maxVersion'];
+          const versions = ['1.0', '1.1', '1.2', '1.3'];
+          if (maxVersion != null &&
+              (maxVersion is! String || !versions.contains(maxVersion))) {
+            issues.add('invalid_tls_max_version:$tag');
+          }
+          if (minVersion != null &&
+              (minVersion is! String || !versions.contains(minVersion))) {
+            issues.add('invalid_tls_field:$tag:minVersion');
+          }
+          if (minVersion is String && maxVersion is String &&
+              versions.contains(minVersion) && versions.contains(maxVersion) &&
+              versions.indexOf(minVersion) > versions.indexOf(maxVersion)) {
+            issues.add('invalid_tls_version_range:$tag');
+          }
+          final ech = tls['echConfigList'];
+          if (ech != null && !_validEchConfigList(ech, tls)) {
+            issues.add('invalid_ech_config_list:$tag');
+          }
+          final pin = tls['pinnedPeerCertSha256'];
+          if (pin != null && !_validPinnedPeerCertSha256(pin)) {
+            issues.add('invalid_tls_certificate_pin:$tag');
+          }
+          final legacyPins = tls['pinnedPeerCertificateChainSha256'];
+          if (legacyPins != null && _legacyPinsToHex(legacyPins) == null) {
+            issues.add('invalid_tls_certificate_pin:$tag');
+          }
+          final certificates = tls['certificates'];
+          if (certificates != null && !_validTlsCertificates(certificates)) {
+            issues.add('invalid_tls_certificates:$tag');
+          }
+          for (final field in [
+            'allowInsecure', 'disableSystemRoot', 'useSystemCA',
+            'enableSessionResumption', 'preferServerCipherSuites',
+          ]) {
+            if (tls[field] != null && tls[field] is! bool) {
+              issues.add('invalid_tls_field:$tag:$field');
+            }
+          }
+          final verifyName = tls['verifyPeerCertByName'];
+          if (verifyName != null &&
+              (verifyName is! String || !_validTlsNameOrIp(verifyName))) {
+            issues.add('invalid_tls_field:$tag:verifyPeerCertByName');
+          }
+        }
+        final rawSockopt = stream['sockopt'];
+        if (rawSockopt != null && rawSockopt is! Map) {
+          issues.add('invalid_socket_options:$tag');
+        } else if (rawSockopt is Map) {
+          for (final field in ['tcpFastOpen', 'tcpNoDelay', 'acceptProxyProtocol']) {
+            if (rawSockopt[field] != null && rawSockopt[field] is! bool) {
+              issues.add('invalid_socket_boolean:$tag:$field');
+            }
+          }
+          final mark = rawSockopt['mark'];
+          if (mark != null &&
+              (mark is! int || mark < 0 || mark > 2147483647)) {
+            issues.add('invalid_socket_mark:$tag');
+          }
+          final tproxy = rawSockopt['tproxy'];
+          if (tproxy != null &&
+              !const {'redirect', 'tproxy', 'off'}.contains(tproxy)) {
+            issues.add('invalid_socket_tproxy:$tag');
+          }
+          final maxSeg = rawSockopt['tcpMaxSeg'];
+          if (maxSeg != null &&
+              (maxSeg is! int || maxSeg < 536 || maxSeg > 65535)) {
+            issues.add('invalid_socket_tcp_max_seg:$tag');
+          }
+          final dialerProxy = rawSockopt['dialerProxy'];
+          if (dialerProxy != null && dialerProxy is! String) {
+            issues.add('invalid_socket_dialer_proxy:$tag');
+          }
+        }
+        if (fragment != null) {
         if (protocol != 'freedom' || fragment is! Map ||
             !_validFragmentPackets(fragment['packets'] ?? '') ||
             !_validInt32Range(fragment['length'], minimum: 1) ||
@@ -2115,6 +2220,21 @@ class KingXrayConfigCompatibilityEngine {
       final stream = inbound['streamSettings'];
       if (stream != null && stream is! Map) {
         issues.add('invalid_inbound_stream_settings:$tag');
+      }
+    }
+
+    final mux = decoded['mux'];
+    if (mux != null && mux is! Map) {
+      issues.add('invalid_mux_object');
+    } else if (mux is Map) {
+      final enabled = mux['enabled'];
+      if (enabled != null && enabled is! bool) {
+        issues.add('invalid_mux_enabled');
+      }
+      final concurrency = mux['concurrency'];
+      if (concurrency != null &&
+          (concurrency is! int || concurrency < 1 || concurrency > 1024)) {
+        issues.add('invalid_mux_concurrency');
       }
     }
 
