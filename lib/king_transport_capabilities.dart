@@ -166,9 +166,9 @@ class KingGatewayHealthPolicy {
   }
   void record(String gateway,{required bool healthy,DateTime? now}) {
     final current=_scores[gateway]??0, time=now??DateTime.now();
-    if(healthy) { _failures[gateway]=0; _scores[gateway]=min(20,current+1); _cooldownUntil.remove(gateway); }
+    if(healthy) { _failures[gateway]=0; _scores[gateway]=current>=20?20:current+1; _cooldownUntil.remove(gateway); }
     else {
-      final n=(_failures[gateway]??0)+1; _failures[gateway]=n; _scores[gateway]=max(-20,current-2);
+      final n=(_failures[gateway]??0)+1; _failures[gateway]=n; _scores[gateway]=current<=-18?-20:current-2;
       if(n>=failureThreshold) { _cooldownUntil[gateway]=time.add(cooldown); _failures[gateway]=0; }
     }
   }
