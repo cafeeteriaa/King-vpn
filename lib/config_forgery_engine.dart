@@ -600,13 +600,15 @@ class KingConfigProfileTransformationEngine {
       }
     } else if (profile.ipRanges.isNotEmpty) {
       final rangeInvalid = !rangeInputsValid || !rangePagingValid;
-      mark('IP/Domain Configuration',
-          rangeInvalid ? invalid : rangePage.isEmpty ? supported : unsupported,
-          rangeInvalid
-              ? 'Invalid CIDR collection or paging controls; no range endpoint was applied'
-              : rangePage.isEmpty
-                  ? 'No addresses remain at the requested range cursor'
-                  : 'No compatible endpoint object exists for the requested range page');
+      final rangeState = rangeInvalid
+          ? invalid : rangePage.isEmpty ? supported : unsupported;
+      final rangeDetail = rangeInvalid
+          ? 'Invalid CIDR collection or paging controls; no range endpoint was applied'
+          : rangePage.isEmpty
+              ? 'No addresses remain at the requested range cursor'
+              : 'No compatible endpoint object exists for the requested range page';
+      mark('IP Range', rangeState, rangeDetail);
+      mark('IP/Domain Configuration', rangeState, rangeDetail);
     } else {
       mark('IP/Domain Configuration', notApplied);
     }
