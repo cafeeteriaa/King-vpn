@@ -436,7 +436,7 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         compatibility = NAT[NAT.index("class KingXrayConfigCompatibilityEngine"):NAT.index("class KingConfigForgeryEngine")]
         engine = NAT[NAT.index("class KingConfigForgeryEngine"):NAT.index("class KingDpiIntelligenceEngine")]
         self.assertIn("_validPinnedPeerCertSha256", compatibility)
-        self.assertIn("pinnedPeerCertSha256", compatibility)
+        self.assertIn("pinnedPeerCertificateChainSha256", compatibility)
         self.assertIn("_validTlsCertificates", compatibility)
         self.assertIn("'certificateFile'", compatibility)
         self.assertIn("'useSystemCA'", engine)
