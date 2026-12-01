@@ -2695,7 +2695,7 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         extras = (ROOT / 'lib' / 'npv_am_extras.dart').read_text(encoding='utf-8')
         specs = (ROOT / 'lib' / 'conn_specs.dart').read_text(encoding='utf-8')
         self.assertIn("export 'config_forgery_engine.dart';", specs)
-        self.assertIn('KingConfigForgeryEngine.apply(', extras)
+        self.assertIn('KingConfigProfileTransformationEngine.apply(', extras)
         self.assertIn('_kingApplyConfigTransformations(cfg)', extras)
         self.assertIn('_kingApplyConfigTransformations(jsonEncode(j))', extras)
         for status in ('APPLIED', 'VERIFIED', 'SUPPORTED', 'UNSUPPORTED', 'INVALID', 'NOT_APPLIED'):
