@@ -319,6 +319,10 @@ class KingConfigProfileTransformationEngine {
   static Map<String, dynamic> apply(Map source,
       KingConfigTransformationProfile profile, {String? outboundTag}) {
     final root = clone(source);
+    final dpiRelevantRequested = profile.fragmentLength != null ||
+        profile.fragmentInterval != null || profile.fragmentPackets != null ||
+        profile.fingerprint != null || profile.alpn.isNotEmpty ||
+        profile.echConfigList != null || profile.sni != null;
     final report = <String, Map<String, String>>{};
     void mark(String key, String state, [String detail = '']) {
       report[key] = {'status': state, if (detail.isNotEmpty) 'detail': detail};
@@ -381,7 +385,7 @@ class KingConfigProfileTransformationEngine {
         mark(key, unsupported, 'No compatible proxy outbound');
       }
       markAggregateFamilyStatuses();
-      mark('DPI Compatibility', profile.requestedKeys.isEmpty
+      mark('DPI Compatibility', !dpiRelevantRequested
           ? notApplied : unsupported,
           'No compatible proxy outbound; runtime DPI evidence is unavailable');
       root['kingConfigTransformationReport'] = report;
@@ -974,10 +978,6 @@ class KingConfigProfileTransformationEngine {
     mark('TLS Handshake Configuration',
         handshakeInvalid ? invalid : handshakeUnsupported ? unsupported :
         handshakeApplied ? applied : notApplied);
-    final dpiRelevantRequested = profile.fragmentLength != null ||
-        profile.fragmentInterval != null || profile.fragmentPackets != null ||
-        profile.fingerprint != null || profile.alpn.isNotEmpty ||
-        profile.echConfigList != null || profile.sni != null;
     final dpiStates = [
       report['Fragmentation Configuration']?['status'],
       report['TLS Fingerprint']?['status'],
