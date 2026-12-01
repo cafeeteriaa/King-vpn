@@ -44,7 +44,7 @@ class KingConfigProfileTransformationEngine {
   }
 
   static String combineStatuses(
-    Iterable<String> values, {bool ignoreNotApplied = true},
+    Iterable<String> values, {bool ignoreNotApplied = true,}
   ) => _aggregateStatuses(values, ignoreNotApplied: ignoreNotApplied);
   static Map<String, dynamic> clone(Map source) =>
       Map<String, dynamic>.from(jsonDecode(jsonEncode(source)) as Map);
