@@ -1678,6 +1678,20 @@ class KingConfigProfileTransformationEngine {
       rejected.addAll(supplied.whereType<String>().toSet());
       rejected.sort();
     }
+    // Downgrade every pre-existing VERIFIED report entry. Reports and
+    // envelopes can be copied into JSON by callers; without an authenticated
+    // native session source, none of those labels is trustworthy.
+    for (final entry in report.entries) {
+      final value = _m(entry.value);
+      if (value['status'] == verified) {
+        value['status'] = applied;
+        value['detail'] = [
+          if (value['detail'] != null) value['detail'].toString(),
+          'Runtime verification discarded: no authenticated native evidence source',
+        ].join('; ');
+        report[entry.key] = value;
+      }
+    }
     report['Runtime Verification'] = <String, String>{
       'status': unsupported,
       if (rejected.isNotEmpty) 'rejectedCapabilities': rejected.join(','),
