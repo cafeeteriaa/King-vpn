@@ -2752,5 +2752,12 @@ class KingVpnSourceGuardTests(unittest.TestCase):
 
 
 
+    def test_config_forgery_engine_never_replaces_existing_fragment_outbound(self):
+        engine = (ROOT / 'lib' / 'config_forgery_engine.dart').read_text(encoding='utf-8')
+        self.assertIn("while (outs.whereType<Map>().any(", engine)
+        self.assertIn("helperTag = 'king-fragment-out-' + suffix.toString()", engine)
+        self.assertIn("'Existing dialerProxy and its outbound are preserved'", engine)
+
+
 if __name__ == '__main__':
     unittest.main()
