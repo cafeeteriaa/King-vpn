@@ -282,10 +282,22 @@ Future<void> loadKingConfigTransformationProfile() async {
 }
 
 String _kingApplyConfigTransformations(String cfg) {
-  if (kingConfigTransformationProfile.requestedKeys.isEmpty) return cfg;
+  if (kingConfigTransformationProfile.requestedKeys.isEmpty) {
+    kingConfigLastReport = <String, Map<String, String>>{};
+    return cfg;
+  }
+  kingConfigLastReport = <String, Map<String, String>>{};
   try {
     final decoded = jsonDecode(cfg);
-    if (decoded is! Map) return cfg;
+    if (decoded is! Map) {
+      kingConfigLastReport = <String, Map<String, String>>{
+        'Config Round-trip': <String, String>{
+          'status': KingConfigProfileTransformationEngine.invalid,
+          'detail': 'Config root must be a JSON object',
+        },
+      };
+      return cfg;
+    }
     final transformed = KingConfigProfileTransformationEngine.apply(
         decoded, kingConfigTransformationProfile);
     kingConfigLastReport = KingConfigProfileTransformationEngine.reportFrom(transformed)
@@ -296,6 +308,12 @@ String _kingApplyConfigTransformations(String cfg) {
     return jsonEncode(transformed);
   } catch (e, stk) {
     logError(e, stk);
+    kingConfigLastReport = <String, Map<String, String>>{
+      'Config Round-trip': <String, String>{
+        'status': KingConfigProfileTransformationEngine.invalid,
+        'detail': 'Config transformation failed safely',
+      },
+    };
     return cfg;
   }
 }
@@ -1290,6 +1308,25 @@ extension NpvAmExtras on _HomePageState {
                       helperText: 'نمونه و همه کلیدهای مجاز در JSON فعلی پروفایل نمایش داده می‌شوند.',
                     ),
                   ),
+                  if (kingConfigLastReport.isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    const Divider(),
+                    const Text('آخرین گزارش اعمال پروفایل'),
+                    for (final entry in kingConfigLastReport.entries)
+                      ListTile(
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(entry.key),
+                        subtitle: entry.value['detail'] == null
+                            ? null
+                            : Text(entry.value['detail']!),
+                        trailing: Text(entry.value['status'] ?? 'UNKNOWN'),
+                      ),
+                    const Text(
+                      'APPLIED فقط ثبت ساختاری در کانفیگ است؛ VERIFIED به شواهد واقعی تونل نیاز دارد.',
+                      style: TextStyle(fontSize: 11),
+                    ),
+                  ],
                 ],
               ),
             ),
