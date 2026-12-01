@@ -262,6 +262,34 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         ):
             self.assertIn(marker, gate)
 
+    def test_fragment_validation_matches_xray_2699_freedom_parser(self):
+        start = NAT.index("class KingXrayConfigCompatibilityEngine")
+        end = NAT.index("class KingDpiIntelligenceEngine", start)
+        gate = NAT[start:end]
+        self.assertIn("packets.isEmpty || packets == 'tlshello'", gate)
+        self.assertIn("Xray's Int32Range treats an empty string as zero", gate)
+        self.assertIn("base64Url.decode", gate)
+        self.assertIn("applyTo.toLowerCase()", gate)
+        self.assertIn("outboundSettings['noise'] != null", gate)
+        self.assertIn("_validInt32Range(fragment['maxSplit'], minimum: 0)", gate)
+
+    def test_ech_dns_lookup_name_is_available_before_xray_apply_ech(self):
+        start = NAT.index("String _natEnsureEchLookupName")
+        end = NAT.index("class KingNetworkIdentityCamouflageEngine", start)
+        helper = NAT[start:end]
+        self.assertIn("certificateName(server)", helper)
+        self.assertIn("tls['serverName'] = originalName;", helper)
+        traffic_start = NAT.index("class KingTrafficTransformationEngine")
+        traffic_end = NAT.index("String _natEnsureEchLookupName")
+        traffic = NAT[traffic_start:traffic_end]
+        self.assertIn("_natEnsureEchLookupName(result, server)", traffic)
+        gate_start = NAT.index("class KingXrayConfigCompatibilityEngine")
+        gate_end = NAT.index("class KingDpiIntelligenceEngine", gate_start)
+        gate = NAT[gate_start:gate_end]
+        self.assertIn("_validEchConfigList(ech, tls)", gate)
+        self.assertIn("dnsServer.startsWith('h2c://')", gate)
+        self.assertIn("dnsServer.startsWith('udp://')", gate)
+
     def test_final_vpn_config_pipeline_rolls_back_only_generated_changes(self):
         start = MAIN.index("String _reliableVpnCfg(String cfg)")
         end = MAIN.index("// completes when the VPN tunnel reports CONNECTED", start)
