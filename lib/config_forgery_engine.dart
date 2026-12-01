@@ -31,6 +31,10 @@ class KingConfigProfileTransformationEngine {
         .where((value) => !ignoreNotApplied || value != notApplied)
         .toList();
     if (states.isEmpty) return notApplied;
+    const recognized = {applied, verified, supported, unsupported, invalid, notApplied};
+    // Status aggregation is a trust boundary: never silently downgrade an
+    // unknown adapter/report state to NOT_APPLIED or a successful state.
+    if (states.any((value) => !recognized.contains(value))) return invalid;
     if (states.contains(invalid)) return invalid;
     if (states.contains(unsupported)) return unsupported;
     if (states.contains(notApplied)) return notApplied;

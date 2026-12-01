@@ -1616,6 +1616,18 @@ void main() {
         ),
         KingConfigProfileTransformationEngine.applied,
       );
+      expect(
+        KingConfigProfileTransformationEngine.combineStatuses(
+          ['APPLIED', 'VERIFED'],
+        ),
+        KingConfigProfileTransformationEngine.invalid,
+      );
+      expect(
+        KingConfigProfileTransformationEngine.combineStatuses(
+          ['SUPPORTED', 'UNKNOWN_STATE'],
+        ),
+        KingConfigProfileTransformationEngine.invalid,
+      );
     });
 
     test('normalizes whitespace in Host SNI fingerprint and DNS overrides before applying', () {
