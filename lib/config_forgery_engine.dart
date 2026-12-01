@@ -887,7 +887,7 @@ class KingConfigProfileTransformationEngine {
       mark('IP/Domain Configuration', notApplied);
     }
 
-    if (endpointPort != null) {
+    if (endpointPortRequested) {
       if (invalidPort) {
         mark('Port Configuration', invalid, 'Port must be 1..65535');
       } else if (!endpointSelectionRequested) {
@@ -914,7 +914,8 @@ class KingConfigProfileTransformationEngine {
       mark('Port Configuration', notApplied);
     }
     if (profile.cdnEndpointAddress != null ||
-        profile.cdnEndpointPort != null) {
+        profile.cdnEndpointPort != null ||
+        profile.cdnEndpointPortRaw != null) {
       final cdnApplied =
           report['IP/Domain Configuration']?['status'] == applied ||
           (profile.cdnEndpointAddress == null &&
@@ -1025,8 +1026,9 @@ class KingConfigProfileTransformationEngine {
     } else { mark('TLS Fingerprint', notApplied); }
 
     if (profile.alpn.isNotEmpty) {
-      if (profile.alpn.any((e) => !_validAlpnToken(e.trim())) ||
-          profile.alpn.map((e) => e.trim()).toSet().length != profile.alpn.length) {
+      final normalizedAlpn = profile.alpn.map((e) => e.trim()).toList();
+      if (normalizedAlpn.any((e) => !_validAlpnToken(e)) ||
+          normalizedAlpn.toSet().length != normalizedAlpn.length) {
         mark('ALPN Serialization', invalid, 'Unsupported ALPN token');
       } else if (tlsMode &&
           !(const {'ws', 'httpupgrade'}.contains(network) &&
