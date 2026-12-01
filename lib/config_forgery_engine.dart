@@ -1511,6 +1511,7 @@ class KingConfigTransformationProfile {
     if (ipRanges.isNotEmpty) 'IP Range',
     if (domainPool.isNotEmpty) 'Domain Forgery/Configuration',
     if (endpointPort != null || endpointPortRaw != null || cdnEndpointPort != null || cdnEndpointPortRaw != null) 'Port Configuration',
+    if (cdnEndpointAddress != null || cdnEndpointPort != null || cdnEndpointPortRaw != null) 'CDN/Endpoint Configuration',
     if (host != null) 'Host Forgery/Configuration',
     if (sni != null) 'SNI Configuration',
     if (fingerprint != null) 'TLS Fingerprint',
