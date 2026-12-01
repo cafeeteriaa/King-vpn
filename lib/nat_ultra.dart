@@ -1799,17 +1799,44 @@ class KingXrayConfigCompatibilityEngine {
         }
 
         final tls = stream['tlsSettings'];
-        if (tls is Map) {
+        if (tls != null && tls is! Map) {
+          issues.add('invalid_tls_settings:$tag');
+        } else if (tls is Map) {
+          const versions = {'1.0': 10, '1.1': 11, '1.2': 12, '1.3': 13};
           final minVersion = tls['minVersion'];
-          if (minVersion != null && !const {'1.0', '1.1', '1.2', '1.3'}.contains(minVersion.toString())) {
+          final maxVersion = tls['maxVersion'];
+          if (minVersion != null && !versions.containsKey(minVersion.toString())) {
             issues.add('invalid_tls_min_version:$tag');
           }
+          if (maxVersion != null && !versions.containsKey(maxVersion.toString())) {
+            issues.add('invalid_tls_max_version:$tag');
+          }
+          if (minVersion != null && maxVersion != null &&
+              versions.containsKey(minVersion.toString()) &&
+              versions.containsKey(maxVersion.toString()) &&
+              versions[minVersion.toString()]! > versions[maxVersion.toString()]!) {
+            issues.add('invalid_tls_version_range:$tag');
+          }
+          for (final field in ['serverName', 'fingerprint', 'verifyPeerCertByName']) {
+            final value = tls[field];
+            if (value != null && value is! String) {
+              issues.add('invalid_tls_field:$tag:$field');
+            }
+          }
+          final allowInsecure = tls['allowInsecure'];
+          if (allowInsecure != null && allowInsecure is! bool) {
+            issues.add('invalid_tls_field:$tag:allowInsecure');
+          }
           final alpn = tls['alpn'];
-          if (alpn != null && alpn is! List && alpn is! String) {
+          if (alpn != null &&
+              (alpn is! List && alpn is! String ||
+               alpn is List && alpn.any((value) => value is! String || value.trim().isEmpty) ||
+               alpn is String && alpn.trim().isEmpty)) {
             issues.add('invalid_tls_alpn:$tag');
           }
-          if (tls['echConfigList'] != null &&
-              ((tls['echConfigList'] ?? '').toString().trim().isEmpty ||
+          final ech = tls['echConfigList'];
+          if (ech != null &&
+              (ech is! String || ech.trim().isEmpty ||
                minVersion?.toString() != '1.3')) {
             issues.add('invalid_ech_tls_policy:$tag');
           }
