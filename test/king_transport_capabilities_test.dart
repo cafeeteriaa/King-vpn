@@ -48,7 +48,8 @@ void main() {
         maximum:const Duration(milliseconds:20),seed:7);
       for(var i=0;i<20;i++) {
         final delay=a.nextDelay();
-        expect(delay,inInclusiveRange(const Duration(milliseconds:10),const Duration(milliseconds:20)));
+        expect(delay.compareTo(const Duration(milliseconds:10)) >= 0,isTrue);
+        expect(delay.compareTo(const Duration(milliseconds:20)) <= 0,isTrue);
         expect(delay,b.nextDelay());
       }
     });
