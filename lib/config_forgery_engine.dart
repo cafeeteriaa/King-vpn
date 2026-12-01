@@ -361,16 +361,24 @@ class KingConfigProfileTransformationEngine {
     final endpoints = rawEndpoints is List
         ? List<dynamic>.from(rawEndpoints)
         : <dynamic>[];
-    final rangePage = _ipRangePage(
-      profile.ipRanges,
-      profile.ipRangeOffset < 0 ? 0 : profile.ipRangeOffset,
-      profile.ipRangeLimit < 1 || profile.ipRangeLimit > 4096
-          ? 0 : profile.ipRangeLimit,
-    );
+    // CIDR collections are atomic: never apply a partial page when any
+    // configured range or its paging controls are invalid.
+    final rangeInputsValid = profile.ipRanges.every(_cidr);
+    final rangePagingValid = profile.ipRangeOffset >= 0 &&
+        profile.ipRangeLimit >= 1 && profile.ipRangeLimit <= 4096;
+    final rangePage = rangeInputsValid && rangePagingValid
+        ? _ipRangePage(
+            profile.ipRanges,
+            profile.ipRangeOffset,
+            profile.ipRangeLimit,
+          )
+        : <String>[];
     final rangeTotal = profile.ipRanges.isEmpty
         ? 0 : _ipRangePageTotal(profile.ipRanges);
     final hasEndpointPool = profile.ipPool.isNotEmpty ||
-        profile.domainPool.isNotEmpty || rangePage.isNotEmpty;
+        profile.domainPool.isNotEmpty ||
+        (profile.ipRanges.isNotEmpty && rangeInputsValid &&
+            rangePagingValid && rangePage.isNotEmpty);
     final endpointPort = profile.cdnEndpointPort ?? profile.endpointPort;
     final invalidIps = profile.ipPool.where((value) =>
         InternetAddress.tryParse(value.trim()) == null).toList();
@@ -483,10 +491,14 @@ class KingConfigProfileTransformationEngine {
         }
       }
     } else if (profile.ipRanges.isNotEmpty) {
-      mark('IP/Domain Configuration', rangePage.isEmpty ? supported : unsupported,
-          rangePage.isEmpty
-              ? 'No addresses remain at the requested range cursor'
-              : 'No compatible endpoint object exists for the requested range page');
+      final rangeInvalid = !rangeInputsValid || !rangePagingValid;
+      mark('IP/Domain Configuration',
+          rangeInvalid ? invalid : rangePage.isEmpty ? supported : unsupported,
+          rangeInvalid
+              ? 'Invalid CIDR collection or paging controls; no range endpoint was applied'
+              : rangePage.isEmpty
+                  ? 'No addresses remain at the requested range cursor'
+                  : 'No compatible endpoint object exists for the requested range page');
     } else {
       mark('IP/Domain Configuration', notApplied);
     }
