@@ -1641,7 +1641,7 @@ void main() {
       expect(report['DPI Compatibility']['status'],
           KingConfigProfileTransformationEngine.supported);
       expect(report['Config Forgery Engine']['status'],
-          KingConfigProfileTransformationEngine.supported);
+          KingConfigProfileTransformationEngine.applied);
     });
 
     test('mixed APPLIED and SUPPORTED transforms aggregate to SUPPORTED', () {
@@ -1912,8 +1912,9 @@ void main() {
           KingConfigProfileTransformationEngine.unsupported);
       expect(report['TLS Fingerprint']['status'],
           KingConfigProfileTransformationEngine.applied);
+      // h2-only ALPN is incompatible with this WebSocket transport.
       expect(report['ALPN Serialization']['status'],
-          KingConfigProfileTransformationEngine.applied);
+          KingConfigProfileTransformationEngine.unsupported);
       expect(report['ECH Preservation']['status'],
           KingConfigProfileTransformationEngine.applied);
       expect(report['DPI Compatibility']['status'],
