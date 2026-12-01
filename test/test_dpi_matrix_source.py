@@ -8,6 +8,26 @@ MAIN = (ROOT / "lib" / "main.dart").read_text(encoding="utf-8")
 
 
 class DpiStrategyMatrixSourceTests(unittest.TestCase):
+    def test_unified_config_forgery_engine_exposes_round_trip_and_status_matrix(self):
+        engine_start = NAT.index("class KingConfigForgeryEngine")
+        engine_end = NAT.index("/// DPI capability assessment", engine_start)
+        engine = NAT[engine_start:engine_end]
+        for feature in (
+            "config_round_trip", "sni_host_preservation",
+            "tls_fingerprint_validation", "alpn_serialization",
+            "ech_preservation", "ip_range_pool", "reality_parameters",
+            "fragment_preservation", "header_preservation",
+            "transport_compatibility", "protocol_compatibility",
+            "traffic_transformation_profiles",
+        ):
+            self.assertIn("'" + feature + "'", engine)
+        for status in ("SUPPORTED", "APPLIED", "VERIFIED",
+                       "UNSUPPORTED", "INVALID", "NOT_APPLIED"):
+            self.assertIn("'" + status + "'", engine)
+        self.assertIn("static String? roundTrip(String config)", engine)
+        self.assertIn("KingXrayConfigCompatibilityEngine.isCompatible(config)", engine)
+        self.assertIn("jsonEncode(_canonical(decoded))", engine)
+
     def test_strategy_code_space_covers_generated_indices(self):
         code_base = int(re.search(r"const int _natCodeBase = ([0-9]+);", NAT).group(1))
         self.assertGreater(code_base, 501000)
