@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import '../lib/king_engine_sources.dart';
+import '../lib/king_auto_switch.dart';
 
 void main() {
   group('KING public source destination policy', () {
