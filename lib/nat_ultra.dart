@@ -660,6 +660,7 @@ class _NatFacts {
       cdnNet,
       cfPort,
       ws,
+      httpUpgrade,
       xh,
       grpc,
       vmess,
@@ -676,7 +677,8 @@ class _NatFacts {
         cdnLike = s.cdn, // A WebSocket transport alone does not prove a CDN endpoint.
         cdnNet = _natCdnNets.contains(s.net),
         cfPort = _natCfPorts.contains(s.port),
-        ws = s.net == 'ws',
+        ws = s.net.toLowerCase() == 'ws',
+        httpUpgrade = s.net.toLowerCase() == 'httpupgrade',
         xh = s.net == 'xhttp' || s.net == 'splithttp',
         grpc = s.net == 'grpc',
         vmess = s.link.toLowerCase().startsWith('vmess://'),
@@ -742,6 +744,9 @@ bool _natAppliesF(_NatFacts f, int v) {
       !f.sec) {
     return false;
   }
+  // HTTP/1.1 Upgrade transports cannot complete their upgrade handshake
+  // after negotiating h2. Keep the explicit mixed ALPN option available.
+  if (x.alpn == 'h2' && (f.ws || f.httpUpgrade)) return false;
   if (x.sniHost && !(f.sec && !f.reality)) return false;
   if (x.ed && !(f.sec && !f.reality && f.ws)) return false;
   if (x.port && !(f.sec && !f.reality && f.cdnLike && f.cdnNet && f.cfPort)) return false;
@@ -2266,6 +2271,9 @@ class KingDpiIntelligenceEngine {
     if (spec.other && !facts.hasOther) reasons.add('alternate_endpoint_missing');
     if ((spec.fp != null || spec.alpn != null || spec.frag != null || spec.noise) &&
         !facts.sec) reasons.add('secure_transport_required');
+    if (spec.alpn == 'h2' && (facts.ws || facts.httpUpgrade)) {
+      reasons.add('alpn_h2_incompatible_with_upgrade_transport');
+    }
     if (spec.sniHost && !(facts.sec && !facts.reality)) {
       reasons.add('tls_sni_required');
     }
