@@ -276,73 +276,151 @@ class KingConfigProfileTransformationEngine {
     var streamChanged = false;
     var outboundChanged = false;
 
-    // Explicit endpoint selection only: IP pools/ranges are never guessed.
+    // Endpoint pools are explicit owner input. Build alternatives from the
+    // selected endpoint plus supplied IP/domain pools; never synthesize hosts.
     final address = profile.endpointAddress ?? profile.selectedIp ??
         profile.cdnEndpointAddress;
-    if (address != null) {
-      if (!_host(address)) {
-        mark('IP/Domain Configuration', invalid, 'Invalid IP or hostname');
-      } else {
-        final settings = _m(outbound['settings']);
-        final vn = _l(settings['vnext']);
-        final servers = _l(settings['servers']);
-        final endpoints = vn.isNotEmpty ? vn : servers;
-        if (endpoints.isEmpty || endpoints.first is! Map) {
-          mark('IP/Domain Configuration', unsupported, 'No endpoint object');
-        } else {
-          final ep = Map<String, dynamic>.from(endpoints.first as Map);
-          ep['address'] = address.trim();
-          final port = profile.cdnEndpointPort ?? profile.endpointPort;
-          if (port != null && _port(port)) {
-            ep['port'] = port;
-            mark('Port Configuration', applied);
-          } else if (port != null) {
-            mark('Port Configuration', invalid, 'Port must be 1..65535');
-          }
-          endpoints[0] = ep;
-          settings[vn.isNotEmpty ? 'vnext' : 'servers'] = endpoints;
-          outbound['settings'] = settings;
-          outboundChanged = true;
-          mark('IP/Domain Configuration', applied);
-          if (profile.cdnEndpointAddress != null) mark('CDN/Endpoint Configuration', applied);
-        }
-      }
+    final settings = _m(outbound['settings']);
+    final endpointKey = settings['vnext'] is List ? 'vnext' : 'servers';
+    final rawEndpoints = settings[endpointKey];
+    final endpoints = rawEndpoints is List
+        ? List<dynamic>.from(rawEndpoints)
+        : <dynamic>[];
+    final hasEndpointPool = profile.ipPool.isNotEmpty ||
+        profile.domainPool.isNotEmpty;
+    final endpointPort = profile.cdnEndpointPort ?? profile.endpointPort;
+    final invalidIps = profile.ipPool.where((value) =>
+        InternetAddress.tryParse(value.trim()) == null).toList();
+    final invalidDomains = profile.domainPool.where((value) {
+      final normalized = value.trim();
+      return !_host(normalized) ||
+          InternetAddress.tryParse(normalized) != null;
+    }).toList();
+    final invalidAddress = address != null && !_host(address);
+    final invalidPort = endpointPort != null && !_port(endpointPort);
+    final invalidEndpointIdentity = invalidIps.isNotEmpty ||
+        invalidDomains.isNotEmpty || invalidAddress;
+
+    if (invalidIps.isNotEmpty) {
+      mark('IP Pool', invalid, 'Invalid IP entries: ' + invalidIps.join(','));
+    } else if (profile.ipPool.isNotEmpty) {
+      mark('IP Pool', supported, 'Validated explicit IP pool');
     } else {
-      mark('IP/Domain Configuration',
-          profile.ipPool.isNotEmpty || profile.ipRanges.isNotEmpty ? supported : notApplied,
-          'Pool/ranges retained; no implicit IP selection');
+      mark('IP Pool', notApplied);
     }
-    if (profile.ipPool.isNotEmpty) {
-      final bad = profile.ipPool.where((e) => InternetAddress.tryParse(e) == null).toList();
-      mark('IP Pool', bad.isEmpty ? supported : invalid,
-          bad.isEmpty ? 'All pool entries are IP literals' : 'Invalid entries: ' + bad.join(','));
+    if (invalidDomains.isNotEmpty) {
+      mark('Domain Forgery/Configuration', invalid,
+          'Invalid domain entries: ' + invalidDomains.join(','));
+    } else if (profile.domainPool.isNotEmpty) {
+      mark('Domain Forgery/Configuration', supported,
+          'Validated explicit domain pool');
+    } else {
+      mark('Domain Forgery/Configuration', notApplied);
     }
     if (profile.ipRanges.isNotEmpty) {
-      final bad = profile.ipRanges.where((e) => !_cidr(e)).toList();
+      final bad = profile.ipRanges.where((value) => !_cidr(value)).toList();
       mark('IP Range', bad.isEmpty ? supported : invalid,
-          bad.isEmpty ? 'All ranges are valid CIDRs' : 'Invalid ranges: ' + bad.join(','));
+          bad.isEmpty
+              ? 'CIDR ranges retained for resumable range traversal; no implicit expansion'
+              : 'Invalid ranges: ' + bad.join(','));
+    } else {
+      mark('IP Range', notApplied);
     }
-    if ((profile.endpointPort != null || profile.cdnEndpointPort != null) && address == null) {
-      final requestedPort = profile.cdnEndpointPort ?? profile.endpointPort;
-      if (!_port(requestedPort)) {
-        mark('Port Configuration', invalid, 'Port must be 1..65535');
+
+    final endpointSelectionRequested = address != null || hasEndpointPool;
+    if (invalidEndpointIdentity) {
+      mark('IP/Domain Configuration', invalid,
+          'Invalid endpoint identity; source endpoints were preserved');
+    } else if (endpointSelectionRequested && invalidPort) {
+      mark('IP/Domain Configuration', notApplied,
+          'Endpoint update rejected atomically because the requested port is invalid');
+    } else if (endpointSelectionRequested) {
+      if (endpoints.isEmpty || endpoints.first is! Map) {
+        mark('IP/Domain Configuration', unsupported,
+            'No compatible endpoint object exists');
+        if (profile.ipPool.isNotEmpty) {
+          mark('IP Pool', unsupported, 'No compatible endpoint object exists');
+        }
+        if (profile.domainPool.isNotEmpty) {
+          mark('Domain Forgery/Configuration', unsupported,
+              'No compatible endpoint object exists');
+        }
       } else {
-        final settings = _m(outbound['settings']);
-        final vn = _l(settings['vnext']);
-        final servers = _l(settings['servers']);
-        final endpoints = vn.isNotEmpty ? vn : servers;
+        final selectedAddresses = <String>[];
+        final seenAddresses = <String>{};
+        void addAddress(String value) {
+          final normalized = value.trim();
+          final key = normalized.toLowerCase();
+          if (seenAddresses.add(key)) selectedAddresses.add(normalized);
+        }
+        if (address != null) addAddress(address);
+        for (final value in profile.ipPool) {
+          addAddress(value);
+        }
+        for (final value in profile.domainPool) {
+          addAddress(value);
+        }
+        final primary = Map<String, dynamic>.from(endpoints.first as Map);
+        settings[endpointKey] = <dynamic>[
+          for (final endpointAddress in selectedAddresses)
+            <String, dynamic>{
+              ...primary,
+              'address': endpointAddress,
+              if (endpointPort != null) 'port': endpointPort,
+            },
+          ...endpoints.skip(1),
+        ];
+        outbound['settings'] = settings;
+        outboundChanged = true;
+        mark('IP/Domain Configuration', applied,
+            'Explicit endpoint selection/pools serialized; secondary endpoints preserved');
+        if (profile.ipPool.isNotEmpty) {
+          mark('IP Pool', applied, 'Explicit IP alternatives serialized');
+        }
+        if (profile.domainPool.isNotEmpty) {
+          mark('Domain Forgery/Configuration', applied,
+              'Explicit domain alternatives serialized');
+        }
+      }
+    } else if (profile.ipRanges.isNotEmpty) {
+      mark('IP/Domain Configuration', supported,
+          'CIDR ranges are retained for explicit range traversal');
+    } else {
+      mark('IP/Domain Configuration', notApplied);
+    }
+
+    if (endpointPort != null) {
+      if (invalidPort) {
+        mark('Port Configuration', invalid, 'Port must be 1..65535');
+      } else if (!endpointSelectionRequested) {
         if (endpoints.isNotEmpty && endpoints.first is Map) {
-          final ep = Map<String, dynamic>.from(endpoints.first as Map);
-          ep['port'] = requestedPort;
-          endpoints[0] = ep;
-          settings[vn.isNotEmpty ? 'vnext' : 'servers'] = endpoints;
+          final primary = Map<String, dynamic>.from(endpoints.first as Map);
+          primary['port'] = endpointPort;
+          endpoints[0] = primary;
+          settings[endpointKey] = endpoints;
           outbound['settings'] = settings;
           outboundChanged = true;
           mark('Port Configuration', applied);
         } else {
-          mark('Port Configuration', unsupported);
+          mark('Port Configuration', unsupported,
+              'No compatible endpoint object exists');
         }
+      } else if (!invalidEndpointIdentity) {
+        mark('Port Configuration', applied,
+            'Port applied to each generated endpoint alternative');
       }
+    } else {
+      mark('Port Configuration', notApplied);
+    }
+    if (profile.cdnEndpointAddress != null ||
+        profile.cdnEndpointPort != null) {
+      mark('CDN/Endpoint Configuration',
+          invalidEndpointIdentity || invalidPort ? invalid :
+          (endpointSelectionRequested || endpointPort != null)
+              ? applied : notApplied,
+          'Explicit CDN endpoint values only; no endpoint is inferred');
+    } else {
+      mark('CDN/Endpoint Configuration', notApplied);
     }
 
     if (profile.host != null) {
@@ -752,7 +830,7 @@ class KingConfigTransformationProfile {
       wsPath, cdnEndpointAddress, fragmentLength, fragmentInterval, fragmentPackets,
       transportProfile, protocolProfile, trafficProfile;
   final int? endpointPort, cdnEndpointPort;
-  final List<String> ipPool, ipRanges, alpn, dnsServers;
+  final List<String> ipPool, ipRanges, domainPool, alpn, dnsServers;
   final Map<String, dynamic> tlsParameters, realityParameters;
   final Map<String, String> headers;
   final bool? packetSegmentation;
@@ -760,7 +838,7 @@ class KingConfigTransformationProfile {
 
   const KingConfigTransformationProfile({
     this.endpointAddress, this.endpointPort, this.selectedIp,
-    this.ipPool = const [], this.ipRanges = const [],
+    this.ipPool = const [], this.ipRanges = const [], this.domainPool = const [],
     this.host, this.sni, this.fingerprint, this.alpn = const [],
     this.echConfigList, this.tlsParameters = const {},
     this.realityParameters = const {}, this.headers = const {},
@@ -786,6 +864,7 @@ class KingConfigTransformationProfile {
       selectedIp: value['selectedIp']?.toString(),
       ipPool: _strings(value['ipPool']),
       ipRanges: _strings(value['ipRanges']),
+      domainPool: _strings(value['domainPool']),
       host: value['host']?.toString(),
       sni: value['sni']?.toString(),
       fingerprint: value['fingerprint']?.toString(),
@@ -841,6 +920,7 @@ class KingConfigTransformationProfile {
     'selectedIp': selectedIp,
     'ipPool': ipPool,
     'ipRanges': ipRanges,
+    'domainPool': domainPool,
     'host': host,
     'sni': sni,
     'fingerprint': fingerprint,
@@ -867,6 +947,7 @@ class KingConfigTransformationProfile {
     if (endpointAddress != null || selectedIp != null || cdnEndpointAddress != null) 'IP/Domain Configuration',
     if (ipPool.isNotEmpty) 'IP Pool',
     if (ipRanges.isNotEmpty) 'IP Range',
+    if (domainPool.isNotEmpty) 'Domain Forgery/Configuration',
     if (endpointPort != null || cdnEndpointPort != null) 'Port Configuration',
     if (host != null) 'Host Forgery/Configuration',
     if (sni != null) 'SNI Configuration',
