@@ -211,6 +211,21 @@ void main() {
       expect((primaryWs['headers'] as Map)['Host'], 'new.example.com');
     });
 
+    test('overrides Host case-insensitively without leaving duplicate Host keys', () {
+      final source = sampleTlsConfig();
+      final ws = ((((source['outbounds'] as List).first as Map)['streamSettings'] as Map)['wsSettings'] as Map);
+      ws['headers'] = {'host': 'old.example.com', 'X-Keep': 'yes'};
+      final result = KingConfigForgeryEngine.apply(
+        source,
+        const KingConfigTransformationProfile(host: 'new.example.com'),
+      );
+      final transformed = ((((result['outbounds'] as List).first as Map)['streamSettings'] as Map)['wsSettings'] as Map);
+      final headers = transformed['headers'] as Map;
+      expect(headers['Host'], 'new.example.com');
+      expect(headers.containsKey('host'), isFalse);
+      expect(headers['X-Keep'], 'yes');
+    });
+
     test('merges DNS servers without deleting object-form or existing entries', () {
       final source = sampleTlsConfig();
       (source['dns'] as Map)['servers'] = [
