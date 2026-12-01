@@ -2040,120 +2040,173 @@ class KingXrayConfigCompatibilityEngine {
           if (shortId != null) {
             final value = shortId.toString().trim();
             if (value.length > 16 || value.length.isOdd ||
-                !RegExp(r'^[0-9a-fA-F]*$').hasMatch(value)) {
-              issues.add('invalid_reality_short_id:$tag');
+               !RegExp(r'^[0-9a-fA-F]*$').hasMatch(value))) return config;
+          if (entry.key == 'spiderX' &&
+              (value.length > 2048 || !value.startsWith('/') ||
+               value.contains('\r') || value.contains('\n') ||
+               value.contains('\u0000'))) return config;
+          current[entry.key] = value;
+        }
+        stream['realitySettings'] = current;
+      }
             }
           }
         }
-        final tlsSettings = stream['tlsSettings'];
-        if (security == 'tls' && tlsSettings is Map) {
-          final tls = tlsSettings;
-          const allowedTlsFields = {
-            'serverName', 'fingerprint', 'alpn', 'minVersion', 'maxVersion',
-            'cipherSuites', 'curvePreferences', 'certificates',
-            'pinnedPeerCertSha256', 'pinnedPeerCertificateChainSha256',
-            'verifyPeerCertByName', 'allowInsecure', 'disableSystemRoot',
-            'useSystemCA', 'enableSessionResumption', 'preferServerCipherSuites',
-            'echConfigList',
-          };
-          for (final key in tls.keys) {
-            if (!allowedTlsFields.contains(key.toString())) {
-              issues.add('invalid_tls_field:$tag:$key');
+        if (!const {'none', 'tls', 'reality'}.contains(security)) {
+          issues.add('unsupported_security_name:$tag:$security');
+        }
+
+        final socket = stream['sockopt'];
+        if (socket != null && socket is! Map) {
+          issues.add('invalid_sockopt:$tag');
+        }
+        if (socket is Map) {
+          final dialer = (socket['dialerProxy'] ?? '').toString().trim();
+          if (dialer.isNotEmpty) {
+            dialerTargets.add(dialer);
+            if (!outboundTags.contains(dialer)) {
+              issues.add('unresolved_dialer_proxy:$tag:$dialer');
             }
           }
-          final serverName = tls['serverName'];
-          if (serverName != null &&
-              (serverName is! String || !_validTlsNameOrIp(serverName))) {
-            issues.add('invalid_tls_field:$tag:serverName');
+          final maxSeg = socket['tcpMaxSeg'];
+          if (maxSeg != null &&
+              (maxSeg is! num || maxSeg <= 0 || maxSeg > 65535)) {
+            issues.add('invalid_tcp_max_segment:$tag');
           }
-          final fingerprint = tls['fingerprint'];
-          if (fingerprint != null &&
-              (fingerprint is! String ||
-               !_validRealityFingerprints.contains(fingerprint.toLowerCase()))) {
-            issues.add('invalid_tls_field:$tag:fingerprint');
+          final keepAlive = socket['tcpKeepAliveInterval'];
+          if (keepAlive != null &&
+              (keepAlive is! num || keepAlive < 0 || keepAlive > 86400)) {
+            issues.add('invalid_tcp_keepalive:$tag');
           }
-          final alpn = tls['alpn'];
-          if (alpn != null &&
-              (alpn is! List || alpn.isEmpty ||
-               alpn.any((value) => value is! String || value.trim().isEmpty))) {
-            issues.add('invalid_tls_alpn:$tag');
+          for (final option in ['tcpFastOpen', 'tcpNoDelay']) {
+            final value = socket[option];
+            if (value != null && value is! bool) {
+              issues.add('invalid_socket_boolean:$tag:$option');
+            }
           }
+          final mark = socket['mark'];
+          if (mark != null &&
+              (mark is! num || mark < 0 || mark > 65535 || mark % 1 != 0)) {
+            issues.add('invalid_socket_mark:$tag');
+          }
+          final tproxy = socket['tproxy'];
+          if (tproxy != null &&
+              !const {'off', 'redirect', 'tproxy'}.contains(tproxy.toString())) {
+            issues.add('invalid_socket_tproxy:$tag');
+          }
+          final strategy = socket['domainStrategy'];
+          if (strategy != null &&
+              !const {'AsIs', 'UseIP', 'UseIPv4', 'UseIPv6'}
+                  .contains(strategy.toString())) {
+            issues.add('invalid_socket_domain_strategy:$tag');
+          }
+          final proxySettings = socket['proxySettings'];
+          if (proxySettings != null && proxySettings is! Map) {
+            issues.add('invalid_proxy_settings:$tag');
+          } else if (proxySettings is Map) {
+            final proxyTag = (proxySettings['tag'] ?? '').toString().trim();
+            if (proxyTag.isNotEmpty && !outboundTags.contains(proxyTag)) {
+              issues.add('unresolved_proxy_settings:$tag:$proxyTag');
+            }
+          }
+        }
+
+        final tls = stream['tlsSettings'];
+        if (tls != null && tls is! Map) {
+          issues.add('invalid_tls_settings:$tag');
+        } else if (tls is Map) {
+          const versions = {'1.0': 10, '1.1': 11, '1.2': 12, '1.3': 13};
           final minVersion = tls['minVersion'];
           final maxVersion = tls['maxVersion'];
-          const versions = ['1.0', '1.1', '1.2', '1.3'];
-          if (maxVersion != null &&
-              (maxVersion is! String || !versions.contains(maxVersion))) {
+          if (minVersion != null && !versions.containsKey(minVersion.toString())) {
+            issues.add('invalid_tls_min_version:$tag');
+          }
+          if (maxVersion != null && !versions.containsKey(maxVersion.toString())) {
             issues.add('invalid_tls_max_version:$tag');
           }
-          if (minVersion != null &&
-              (minVersion is! String || !versions.contains(minVersion))) {
-            issues.add('invalid_tls_field:$tag:minVersion');
-          }
-          if (minVersion is String && maxVersion is String &&
-              versions.contains(minVersion) && versions.contains(maxVersion) &&
-              versions.indexOf(minVersion) > versions.indexOf(maxVersion)) {
+          if (minVersion != null && maxVersion != null &&
+              versions.containsKey(minVersion.toString()) &&
+              versions.containsKey(maxVersion.toString()) &&
+              versions[minVersion.toString()]! > versions[maxVersion.toString()]!) {
             issues.add('invalid_tls_version_range:$tag');
           }
-          final ech = tls['echConfigList'];
-          if (ech != null && !_validEchConfigList(ech, tls)) {
-            issues.add('invalid_ech_config_list:$tag');
+          for (final field in ['serverName', 'fingerprint', 'verifyPeerCertByName']) {
+            final value = tls[field];
+            if (value != null && value is! String) {
+              issues.add('invalid_tls_field:$tag:$field');
+            }
           }
-          final pin = tls['pinnedPeerCertSha256'];
-          if (pin != null && !_validPinnedPeerCertSha256(pin)) {
-            issues.add('invalid_tls_certificate_pin:$tag');
+          final tlsServerName = tls['serverName'];
+          if (tlsServerName is String && !_validTlsNameOrIp(tlsServerName)) {
+            issues.add('invalid_tls_server_name:$tag');
           }
-          final legacyPins = tls['pinnedPeerCertificateChainSha256'];
-          if (legacyPins != null && _legacyPinsToHex(legacyPins) == null) {
+          final verifyNames = tls['verifyPeerCertByName'];
+          if (verifyNames is String && (verifyNames.trim().isEmpty ||
+              verifyNames.split(',').any((name) => !_validTlsNameOrIp(name)))) {
+            issues.add('invalid_tls_verify_peer_name:$tag');
+          }
+          final pins = tls['pinnedPeerCertSha256'];
+          if (pins != null && !_validPinnedPeerCertSha256(pins)) {
             issues.add('invalid_tls_certificate_pin:$tag');
           }
           final certificates = tls['certificates'];
           if (certificates != null && !_validTlsCertificates(certificates)) {
             issues.add('invalid_tls_certificates:$tag');
           }
-          for (final field in [
-            'allowInsecure', 'disableSystemRoot', 'useSystemCA',
-            'enableSessionResumption', 'preferServerCipherSuites',
-          ]) {
-            if (tls[field] != null && tls[field] is! bool) {
-              issues.add('invalid_tls_field:$tag:$field');
-            }
+          final disableSystemRoot = tls['disableSystemRoot'];
+          if (disableSystemRoot != null && disableSystemRoot is! bool) {
+            issues.add('invalid_tls_disable_system_root:$tag');
           }
-          final verifyName = tls['verifyPeerCertByName'];
-          if (verifyName != null &&
-              (verifyName is! String || !_validTlsNameOrIp(verifyName))) {
-            issues.add('invalid_tls_field:$tag:verifyPeerCertByName');
+          final useSystemCA = tls['useSystemCA'];
+          if (useSystemCA != null && useSystemCA is! bool) {
+            issues.add('invalid_tls_use_system_ca:$tag');
           }
-        }
-        final rawSockopt = stream['sockopt'];
-        if (rawSockopt != null && rawSockopt is! Map) {
-          issues.add('invalid_socket_options:$tag');
-        } else if (rawSockopt is Map) {
-          for (final field in ['tcpFastOpen', 'tcpNoDelay', 'acceptProxyProtocol']) {
-            if (rawSockopt[field] != null && rawSockopt[field] is! bool) {
-              issues.add('invalid_socket_boolean:$tag:$field');
-            }
+          final allowInsecure = tls['allowInsecure'];
+          if (allowInsecure != null && allowInsecure is! bool) {
+            issues.add('invalid_tls_field:$tag:allowInsecure');
           }
-          final mark = rawSockopt['mark'];
-          if (mark != null &&
-              (mark is! int || mark < 0 || mark > 2147483647)) {
-            issues.add('invalid_socket_mark:$tag');
+          final alpn = tls['alpn'];
+          if (alpn != null &&
+              (alpn is! List && alpn is! String ||
+               alpn is List && alpn.any((value) => value is! String || value.trim().isEmpty) ||
+               alpn is String && alpn.trim().isEmpty)) {
+            issues.add('invalid_tls_alpn:$tag');
           }
-          final tproxy = rawSockopt['tproxy'];
-          if (tproxy != null &&
-              !const {'redirect', 'tproxy', 'off'}.contains(tproxy)) {
-            issues.add('invalid_socket_tproxy:$tag');
-          }
-          final maxSeg = rawSockopt['tcpMaxSeg'];
-          if (maxSeg != null &&
-              (maxSeg is! int || maxSeg < 536 || maxSeg > 65535)) {
-            issues.add('invalid_socket_tcp_max_seg:$tag');
-          }
-          final dialerProxy = rawSockopt['dialerProxy'];
-          if (dialerProxy != null && dialerProxy is! String) {
-            issues.add('invalid_socket_dialer_proxy:$tag');
+          final ech = tls['echConfigList'];
+          if (ech != null &&
+              (minVersion?.toString() != '1.3' ||
+               !_validEchConfigList(ech, tls))) {
+            issues.add('invalid_ech_tls_policy:$tag');
           }
         }
-        if (fragment != null) {
+      }
+
+      final mux = outbound['mux'];
+      if (mux != null && mux is! Map) {
+        issues.add('invalid_mux:$tag');
+      } else if (mux is Map) {
+        final enabled = mux['enabled'];
+        if (enabled != null && enabled is! bool) {
+          issues.add('invalid_mux_enabled:$tag');
+        }
+        final concurrency = mux['concurrency'];
+        // Xray uses -1 as the explicit disabled-mux sentinel. Accept it only
+        // when the same outbound is explicitly disabled; never treat it as a
+        // valid concurrency value for an enabled/unspecified mux.
+        final disabledMux = enabled == false;
+        if (concurrency != null &&
+            (concurrency is! int ||
+                concurrency > 1024 ||
+                (concurrency == -1 ? !disabledMux : concurrency < 1))) {
+          issues.add('invalid_mux_concurrency:$tag');
+        }
+      }
+      final outboundSettings = outbound['settings'];
+      final fragment = outboundSettings is Map ? outboundSettings['fragment'] : null;
+      final reservedFragmentTag =
+          tag == 'frag-out' || tag.startsWith('frag-out-') ||
+          tag.startsWith('king-frag-out-');
+      if (fragment != null) {
         if (protocol != 'freedom' || fragment is! Map ||
             !_validFragmentPackets(fragment['packets'] ?? '') ||
             !_validInt32Range(fragment['length'], minimum: 1) ||
@@ -2220,36 +2273,6 @@ class KingXrayConfigCompatibilityEngine {
       final stream = inbound['streamSettings'];
       if (stream != null && stream is! Map) {
         issues.add('invalid_inbound_stream_settings:$tag');
-      }
-    }
-
-    final mux = decoded['mux'];
-    if (mux != null && mux is! Map) {
-      issues.add('invalid_mux_object');
-    } else if (mux is Map) {
-      final enabled = mux['enabled'];
-      if (enabled != null && enabled is! bool) {
-        issues.add('invalid_mux_enabled');
-      }
-      final concurrency = mux['concurrency'];
-      if (concurrency != null &&
-          (concurrency is! int || concurrency < 1 || concurrency > 1024)) {
-        issues.add('invalid_mux_concurrency');
-      }
-    }
-
-    final mux = decoded['mux'];
-    if (mux != null && mux is! Map) {
-      issues.add('invalid_mux_object');
-    } else if (mux is Map) {
-      final enabled = mux['enabled'];
-      if (enabled != null && enabled is! bool) {
-        issues.add('invalid_mux_enabled');
-      }
-      final concurrency = mux['concurrency'];
-      if (concurrency != null &&
-          (concurrency is! int || concurrency < 1 || concurrency > 1024)) {
-        issues.add('invalid_mux_concurrency');
       }
     }
 
@@ -2846,15 +2869,7 @@ class KingConfigForgeryEngine {
           }
           if (entry.key == 'shortId' &&
               (value.length > 16 || value.length.isOdd ||
-               !RegExp(r'^[0-9a-fA-F]*$').hasMatch(value))) return config;
-          }
-          if (entry.key == 'spiderX' &&
-              (value.length > 2048 || !value.startsWith('/') ||
-               value.contains('\r') || value.contains('\n') ||
-               value.contains('\u0000'))) return config;
-          current[entry.key] = value;
-        }
-        stream['realitySettings'] = current;
+               !RegExp(r'^[0-9a-fA-F]*
       }
       if (fragment != null) {
         const allowed = {'packets', 'length', 'interval', 'maxSplit', 'noise', 'noises'};
@@ -4904,218 +4919,3 @@ bool _isWorkerOutbound(Map o) {
     return false;
   }
 }
-).hasMatch(value))) return config;
-          if (entry.key == 'spiderX' &&
-              (value.length > 2048 || !value.startsWith('/') ||
-               value.contains('\r') || value.contains('\n') ||
-               value.contains('\u0000'))) return config;
-          current[entry.key] = value;
-        }
-        stream['realitySettings'] = current;
-      }
-      if (fragment != null) {
-        if (protocol != 'freedom' || fragment is! Map ||
-            !_validFragmentPackets(fragment['packets'] ?? '') ||
-            !_validInt32Range(fragment['length'], minimum: 1) ||
-            !_validInt32Range(fragment['interval'], minimum: 0) ||
-            (fragment['maxSplit'] != null &&
-                !_validInt32Range(fragment['maxSplit'], minimum: 0)) ||
-            (outboundSettings is Map && outboundSettings['noise'] != null) ||
-            !_validFragmentNoise(outboundSettings is Map
-                ? outboundSettings['noises']
-                : null)) {
-          issues.add('invalid_fragment_outbound');
-        } else if (tag.isNotEmpty) {
-          fragmentTags.add(tag);
-        }
-      } else if (reservedFragmentTag && dialerTargets.contains(tag)) {
-        // A reserved tag is only interpreted as a Fragment helper when the
-        // proxy actually routes through it; an unrelated user-owned freedom
-        // outbound with the same label remains valid and untouched.
-        issues.add('invalid_fragment_outbound');
-      }
-    }
-
-    for (final inbound in inbounds) {
-      final tag = (inbound['tag'] ?? '').toString();
-      final protocol = (inbound['protocol'] ?? '').toString();
-      if (inbound['tag'] != null && inbound['tag'] is! String) {
-        issues.add('invalid_inbound_tag:$tag');
-      }
-      if (inbound['protocol'] is! String || protocol.isEmpty) {
-        issues.add('inbound_protocol_missing:$tag');
-      }
-      final listen = inbound['listen'];
-      if (listen != null && listen is! String) {
-        issues.add('invalid_inbound_listen:$tag');
-      }
-      final port = inbound['port'];
-      // Xray accepts both a single numeric port and an inclusive string range.
-      // Reject malformed ranges without treating valid user ranges as broken.
-      if (port != null && !_validPortValue(port)) {
-        issues.add('invalid_inbound_port:$tag');
-      }
-      final settings = inbound['settings'];
-      if (settings != null && settings is! Map) {
-        issues.add('invalid_inbound_settings:$tag');
-      }
-      final sniffing = inbound['sniffing'];
-      if (sniffing != null && sniffing is! Map) {
-        issues.add('invalid_inbound_sniffing:$tag');
-      } else if (sniffing is Map) {
-        for (final field in ['enabled', 'metadataOnly', 'routeOnly']) {
-          final value = sniffing[field];
-          if (value != null && value is! bool) {
-            issues.add('invalid_inbound_sniffing_field:$tag:$field');
-          }
-        }
-        for (final field in ['destOverride', 'domainsExcluded']) {
-          final value = sniffing[field];
-          if (value != null &&
-              (value is! List || value.any((item) => item is! String))) {
-            issues.add('invalid_inbound_sniffing_field:$tag:$field');
-          }
-        }
-      }
-      final stream = inbound['streamSettings'];
-      if (stream != null && stream is! Map) {
-        issues.add('invalid_inbound_stream_settings:$tag');
-      }
-    }
-
-    final dns = decoded['dns'];
-    if (dns != null && dns is! Map) issues.add('invalid_dns_object');
-    if (dns is Map) {
-      final servers = dns['servers'];
-      if (servers != null && servers is! List) {
-        issues.add('invalid_dns_servers');
-      } else if (servers is List) {
-        for (var i = 0; i < servers.length; i++) {
-          final item = servers[i];
-          if (item is! String && item is! Map) {
-            issues.add('invalid_dns_server_entry:$i');
-          } else if (item is Map) {
-            final address = (item['address'] ?? '').toString().trim();
-            if (address.isEmpty) issues.add('invalid_dns_server_address:$i');
-            final port = item['port'];
-            if (port != null &&
-                (port is! num || port < 1 || port > 65535 || port % 1 != 0)) {
-              issues.add('invalid_dns_server_port:$i');
-            }
-            for (final field in ['domains', 'expectIPs']) {
-              final values = item[field];
-              if (values != null &&
-                  (values is! List || values.any((value) => value is! String))) {
-                issues.add('invalid_dns_server_field:$i:$field');
-              }
-            }
-          }
-        }
-      }
-      final strategy = dns['queryStrategy'];
-      if (strategy != null &&
-          !const {'UseIP', 'UseIPv4', 'UseIPv6'}.contains(strategy.toString())) {
-        issues.add('invalid_dns_query_strategy');
-      }
-    }
-
-    final routing = decoded['routing'];
-    if (routing != null && routing is! Map) issues.add('invalid_routing_object');
-    if (routing is Map) {
-      final domainStrategy = routing['domainStrategy'];
-      if (domainStrategy != null &&
-          !const {'AsIs', 'IPIfNonMatch', 'IPOnDemand'}
-              .contains(domainStrategy.toString())) {
-        issues.add('invalid_routing_domain_strategy');
-      }
-
-      // Collect balancers before checking rules because rules may reference
-      // them regardless of their position in the JSON document.
-      final balancers = routing['balancers'];
-      if (balancers != null && balancers is! List) {
-        issues.add('invalid_routing_balancers');
-      } else if (balancers is List) {
-        for (var i = 0; i < balancers.length; i++) {
-          final balancer = balancers[i];
-          if (balancer is! Map) {
-            issues.add('invalid_routing_balancer:$i');
-            continue;
-          }
-          final tag = (balancer['tag'] ?? '').toString().trim();
-          if (tag.isEmpty) {
-            issues.add('missing_routing_balancer_tag:$i');
-          } else if (!balancerTags.add(tag)) {
-            issues.add('duplicate_routing_balancer_tag:$tag');
-          }
-          final fallback = (balancer['fallbackTag'] ?? '').toString().trim();
-          if (fallback.isNotEmpty && !outboundTags.contains(fallback)) {
-            issues.add('unresolved_balancer_fallback:$tag:$fallback');
-          }
-          final selector = balancer['selector'];
-          if (selector != null &&
-              (selector is! List || selector.any((item) => item is! String || item.trim().isEmpty))) {
-            issues.add('invalid_routing_balancer_selector:$tag');
-          }
-        }
-      }
-
-      final rules = routing['rules'];
-      if (rules != null && rules is! List) {
-        issues.add('invalid_routing_rules');
-      } else if (rules is List) {
-        for (var i = 0; i < rules.length; i++) {
-          final rule = rules[i];
-          if (rule is! Map) {
-            issues.add('invalid_routing_rule:$i');
-            continue;
-          }
-          final rawInboundTags = rule['inboundTag'];
-          final referencedInboundTags = rawInboundTags is List
-              ? rawInboundTags
-              : rawInboundTags is String
-                  ? <String>[rawInboundTags]
-                  : const <dynamic>[];
-          if (rawInboundTags != null &&
-              (rawInboundTags is! List && rawInboundTags is! String ||
-               referencedInboundTags.any((item) => item is! String || item.trim().isEmpty))) {
-            issues.add('invalid_routing_inbound_tags:$i');
-          } else {
-            for (final inboundTag in referencedInboundTags.cast<String>()) {
-              if (!inboundTags.contains(inboundTag)) {
-                issues.add('unresolved_routing_inbound:$inboundTag');
-              }
-            }
-          }
-
-          final outboundTag = (rule['outboundTag'] ?? '').toString().trim();
-          final balancerTag = (rule['balancerTag'] ?? '').toString().trim();
-          if (outboundTag.isNotEmpty && balancerTag.isNotEmpty) {
-            issues.add('conflicting_routing_targets:$i');
-          } else if (outboundTag.isNotEmpty && !outboundTags.contains(outboundTag)) {
-            issues.add('unresolved_routing_outbound:$outboundTag');
-          } else if (balancerTag.isNotEmpty && !balancerTags.contains(balancerTag)) {
-            issues.add('unresolved_routing_balancer:$balancerTag');
-          } else if (outboundTag.isEmpty && balancerTag.isEmpty) {
-            issues.add('missing_routing_target:$i');
-          }
-        }
-      }
-    }
-
-    if (fragmentTags.isNotEmpty) {
-      final proxy = _natProxyOut(decoded);
-      final stream = proxy?['streamSettings'];
-      final socket = stream is Map ? stream['sockopt'] : null;
-      final dialer = socket is Map ? (socket['dialerProxy'] ?? '').toString() : '';
-      if (!fragmentTags.contains(dialer)) {
-        issues.add('fragment_outbound_not_routed');
-      }
-    }
-    return issues.toSet().toList(growable: false);
-  }
-
-  static bool isCompatible(String config) => inspect(config).isEmpty;
-}
-/// Unified status and lossless JSON round-trip boundary for the complete
-/// configuration-forgery pipeline. This layer never invents or silently drops
-/// caller-owned keys; unsupported or malformed input is reported explicitly.
