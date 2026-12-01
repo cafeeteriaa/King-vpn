@@ -1610,6 +1610,55 @@ class KingXrayConfigCompatibilityEngine {
     return int.parse(parts[0].trim()) <= int.parse(parts[1].trim());
   }
 
+  /// Xray Int32Range accepts an integer or an inclusive "min-max" string.
+  /// Fragment lengths must be positive; delays may be zero.
+  static bool _validInt32Range(
+    dynamic value, {
+    required int minimum,
+    int maximum = 2147483647,
+  }) {
+    bool validPart(String raw) {
+      final parsed = int.tryParse(raw.trim());
+      return parsed != null && parsed >= minimum && parsed <= maximum;
+    }
+
+    if (value is int) return value >= minimum && value <= maximum;
+    if (value is! String || value.trim().isEmpty) return false;
+    final parts = value.trim().split('-');
+    if (parts.length == 1) return validPart(parts.single);
+    if (parts.length != 2 ||
+        !validPart(parts[0]) ||
+        !validPart(parts[1])) return false;
+    return int.parse(parts[0].trim()) <= int.parse(parts[1].trim());
+  }
+
+  static bool _validFragmentPackets(dynamic value) {
+    if (value is! String) return false;
+    final packets = value.trim();
+    // Empty means all packets in Xray; tlshello is the dedicated ClientHello mode.
+    if (packets.isEmpty || packets == 'tlshello') return true;
+    return _validInt32Range(packets, minimum: 1, maximum: 2147483647);
+  }
+
+  static bool _validFragmentNoise(dynamic value) {
+    if (value == null) return true;
+    if (value is! List) return false;
+    for (final item in value) {
+      if (item is! Map) return false;
+      final type = item['type'];
+      final packet = item['packet'];
+      if (!const {'rand', 'str', 'hex', 'base64'}.contains(type) ||
+          packet is! String || packet.isEmpty) return false;
+      if (type == 'rand' &&
+          !_validInt32Range(packet, minimum: 1)) return false;
+      final delay = item['delay'];
+      if (delay != null && !_validInt32Range(delay, minimum: 0)) {
+        return false;
+      }
+    }
+    return true;
+  }
+
   static List<String> inspect(String config) {
     final issues = <String>[];
     dynamic decoded;
@@ -1908,9 +1957,14 @@ class KingXrayConfigCompatibilityEngine {
           tag.startsWith('king-frag-out-');
       if (fragment != null) {
         if (protocol != 'freedom' || fragment is! Map ||
-            (fragment['packets'] ?? '').toString().isEmpty ||
-            (fragment['length'] ?? '').toString().isEmpty ||
-            (fragment['interval'] ?? '').toString().isEmpty) {
+            !_validFragmentPackets(fragment['packets'] ?? '') ||
+            !_validInt32Range(fragment['length'], minimum: 1) ||
+            !_validInt32Range(fragment['interval'], minimum: 0) ||
+            (fragment['maxSplit'] != null &&
+                !_validInt32Range(fragment['maxSplit'], minimum: 1)) ||
+            !_validFragmentNoise(outboundSettings is Map
+                ? outboundSettings['noises']
+                : null)) {
           issues.add('invalid_fragment_outbound');
         } else if (tag.isNotEmpty) {
           fragmentTags.add(tag);
