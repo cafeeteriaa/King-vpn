@@ -694,6 +694,30 @@ void main() {
       expect(restored.ipRangeLimit, 512);
     });
 
+    test('publishes aggregate family states from detailed adapter outcomes', () {
+      final result = KingConfigProfileTransformationEngine.apply(
+        sampleTlsConfig(),
+        const KingConfigTransformationProfile(
+          fingerprint: 'firefox',
+          alpn: ['h2', 'http/1.1'],
+          trafficProfile: 'balanced',
+        ),
+      );
+      final report = KingConfigProfileTransformationEngine.reportFrom(result);
+      expect(report['TLS Fingerprint Profiles']['status'],
+          KingConfigProfileTransformationEngine.applied);
+      expect(report['ALPN Selection']['status'],
+          KingConfigProfileTransformationEngine.applied);
+      expect(report['Header Transformation']['status'],
+          KingConfigProfileTransformationEngine.notApplied);
+      expect(report['Traffic Transformation Profiles']['status'],
+          KingConfigProfileTransformationEngine.supported);
+      expect(report['Config Forgery Engine']['status'],
+          KingConfigProfileTransformationEngine.applied);
+      expect(report['TLS Handshake Configuration']['status'],
+          KingConfigProfileTransformationEngine.applied);
+    });
+
     test('rejects a mixed valid and invalid CIDR collection atomically', () {
       final source = sampleTlsConfig();
       final before = jsonEncode(source['outbounds']);
