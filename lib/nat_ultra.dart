@@ -2238,7 +2238,10 @@ class KingNetworkIdentityCamouflageEngine {
               final tls = stream['tlsSettings'];
               if (tls is Map) {
                 final configured = (tls['verifyPeerCertByName'] ?? '').toString().trim();
-                if (!isValidDnsName(configured)) {
+                // A caller-supplied verification identity may intentionally be
+                // a comma-separated allowlist or an IP literal. Only fill an
+                // absent value; never replace an explicit certificate policy.
+                if (configured.isEmpty) {
                   tls['verifyPeerCertByName'] = originalName;
                 }
                 tls.remove('allowInsecure');
