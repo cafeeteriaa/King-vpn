@@ -36,6 +36,20 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         self.assertIn("tcpMaxSeg", NAT)
 
 
+    def test_mux_and_tcp_socket_transforms_are_protocol_compatible(self):
+        facts = NAT[NAT.index("class _NatFacts"):NAT.index("const Set<String> _natRetiredNames")]
+        self.assertIn("muxProtocol = s.link.toLowerCase().startsWith('vless://')", facts)
+        self.assertIn("s.link.toLowerCase().startsWith('vmess://')", facts)
+        self.assertIn("tcpTransport = const {", facts)
+        self.assertNotIn("'domainsocket'", facts)
+        self.assertIn("if (x.mux && !f.muxProtocol) return false;", NAT)
+        self.assertIn("if ((x.tfo || x.nodelay || x.keep != null || x.mss != null)", NAT)
+        self.assertIn("!f.tcpTransport) return false;", NAT)
+        mux = NAT[NAT.index("String _natMux("):NAT.index("// V7-DNS:", NAT.index("String _natMux("))]
+        self.assertIn("if (!const {'vless', 'vmess'}.contains(o['protocol'])) return cfg;", mux)
+        self.assertIn("mux_protocol_unsupported", NAT)
+        self.assertIn("tcp_socket_options_require_tcp_transport", NAT)
+
     def test_doh_transformation_preserves_existing_custom_resolvers(self):
         start = NAT.index("String _natDns(")
         end = NAT.index("String _natSock(", start)
