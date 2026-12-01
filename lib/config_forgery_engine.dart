@@ -336,21 +336,29 @@ class KingConfigForgeryEngine {
         final fragment = {'packets': profile.fragmentPackets ?? 'tlshello',
           'length': length,
           'interval': interval};
-        Map<String, dynamic>? fragOutbound;
-        for (final item in outs) {
-          if (item is Map && item['tag'] == 'king-fragment-out') {
-            fragOutbound = Map<String, dynamic>.from(item);
-            break;
+        final sockopt = _m(stream['sockopt']);
+        final existingDialer = sockopt['dialerProxy']?.toString() ?? '';
+        if (existingDialer.isNotEmpty && existingDialer != 'king-fragment-out') {
+          mark('Fragmentation Configuration', unsupported,
+              'Existing dialerProxy is preserved to avoid breaking the source route');
+        } else {
+          Map<String, dynamic>? fragOutbound;
+          for (final item in outs) {
+            if (item is Map && item['tag'] == 'king-fragment-out') {
+              fragOutbound = Map<String, dynamic>.from(item);
+              break;
+            }
           }
+          fragOutbound ??= {'tag': 'king-fragment-out', 'protocol': 'freedom',
+            'settings': <String, dynamic>{}};
+          fragOutbound['settings'] = _m(fragOutbound['settings'])..['fragment'] = fragment;
+          final index = outs.indexWhere((e) => e is Map && e['tag'] == 'king-fragment-out');
+          if (index < 0) { outs.add(fragOutbound); } else { outs[index] = fragOutbound; }
+          sockopt['dialerProxy'] = 'king-fragment-out';
+          stream['sockopt'] = sockopt;
+          streamChanged = true;
+          mark('Fragmentation Configuration', applied);
         }
-        fragOutbound ??= {'tag': 'king-fragment-out', 'protocol': 'freedom',
-          'settings': <String, dynamic>{}};
-        fragOutbound['settings'] = _m(fragOutbound['settings'])..['fragment'] = fragment;
-        final index = outs.indexWhere((e) => e is Map && e['tag'] == 'king-fragment-out');
-        if (index < 0) { outs.add(fragOutbound); } else { outs[index] = fragOutbound; }
-        stream['sockopt'] = _m(stream['sockopt'])..['dialerProxy'] = 'king-fragment-out';
-        streamChanged = true;
-        mark('Fragmentation Configuration', applied);
         }
       }
     } else { mark('Fragmentation Configuration', notApplied); }
