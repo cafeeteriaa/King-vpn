@@ -1767,6 +1767,46 @@ void main() {
       );
     });
 
+    test('runtime fingerprint evidence follows the exact selected outbound tag', () {
+      final source = sampleTlsConfig();
+      final primary = (source['outbounds'] as List).first as Map;
+      final sidecar = Map<String, dynamic>.from(
+        jsonDecode(jsonEncode(primary)) as Map,
+      );
+      sidecar['tag'] = 'sidecar';
+      ((sidecar['streamSettings'] as Map)['tlsSettings'] as Map)
+          ['fingerprint'] = 'firefox';
+      (source['outbounds'] as List).insert(0, sidecar);
+
+      final applied = KingConfigProfileTransformationEngine.apply(
+        source,
+        const KingConfigTransformationProfile(fingerprint: 'firefox'),
+        outboundTag: 'sidecar',
+      );
+      expect(applied['kingConfigVerificationOutboundIndex'], 0);
+      final verified = KingConfigProfileTransformationEngine.withRuntimeVerificationEvidence(
+        applied,
+        {
+          'connectionEstablished': true,
+          'tunnelBytesSent': 4096,
+          'tunnelBytesReceived': 8192,
+          'responseReceived': true,
+          'latencyMs': 42,
+          'leakCheckPassed': true,
+          'tlsHandshakeSucceeded': true,
+          'fingerprintMatched': true,
+          'observedTlsFingerprint': 'firefox',
+          'expectedTlsFingerprint': 'firefox',
+          'verifiedCapabilities': ['TLS Fingerprint'],
+        },
+      );
+      expect(
+        KingConfigProfileTransformationEngine.reportFrom(verified)
+            ['TLS Fingerprint']['status'],
+        KingConfigProfileTransformationEngine.verified,
+      );
+    });
+
     test('ALPN requires negotiated protocol evidence before VERIFIED', () {
       final source = sampleTlsConfig();
       final stream = (((source['outbounds'] as List).first as Map)
