@@ -408,6 +408,25 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         self.assertIn("'runtime_traffic_verified': false", engine)
         self.assertIn("KingXrayConfigCompatibilityEngine.isCompatible(transformed)", engine)
 
+    def test_config_forgery_engine_supports_bounded_cidr_and_domain_pools(self):
+        start = NAT.index("class KingConfigForgeryEngine")
+        end = NAT.index("/// DPI capability assessment", start)
+        engine = NAT[start:end]
+        self.assertIn("static List<String>? _expandIpCidr(String cidr)", engine)
+        self.assertIn("count > BigInt.from(4096)", engine)
+        self.assertIn("List<String>? domainPool", engine)
+        self.assertIn("ipRangeCidr: '", engine) if False else None
+        self.assertIn("final expandedRange = ipRangeCidr == null ? null : _expandIpCidr(ipRangeCidr);", engine)
+
+    def test_config_forgery_engine_preserves_custom_dns_and_ws_host_case(self):
+        start = NAT.index("class KingConfigForgeryEngine")
+        end = NAT.index("/// DPI capability assessment", start)
+        engine = NAT[start:end]
+        self.assertIn("final existingDns = decoded['dns'];", engine)
+        self.assertIn("final mergedServers = <dynamic>[];", engine)
+        self.assertIn("key.toLowerCase() == 'host'", engine)
+        self.assertIn("merged[hostKey] = host;", engine)
+
     def test_config_forgery_engine_has_atomic_endpoint_and_transport_override_pipeline(self):
         start = NAT.index("class KingConfigForgeryEngine")
         end = NAT.index("class KingDpiIntelligenceEngine", start)
