@@ -2672,9 +2672,15 @@ class KingConfigForgeryEngine {
           }
         }
         if (normalized.isEmpty) return config;
+        // The explicit pool replaces only the selected primary endpoint.
+        // Preserve every secondary caller-owned endpoint and its metadata.
+        final retainedEndpoints = endpoints is List
+            ? endpoints.skip(1).toList(growable: false)
+            : const <dynamic>[];
         settings[endpointKey] = <dynamic>[
           for (final endpoint in normalized)
             <String, dynamic>{...Map<String, dynamic>.from(primary!), 'address': endpoint},
+          ...retainedEndpoints,
         ];
       }
       if (serverName != null || fingerprint != null ||
