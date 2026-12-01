@@ -509,7 +509,10 @@ class KingConfigProfileTransformationEngine {
         profile.fingerprint != null || profile.alpn.isNotEmpty ||
         profile.echConfigList != null || profile.sni != null ||
         profile.tlsParameters.isNotEmpty ||
-        profile.realityParameters.isNotEmpty;
+        profile.realityParameters.isNotEmpty ||
+        profile.host != null || profile.headers.isNotEmpty ||
+        profile.wsPath != null || profile.packetSegmentation == true ||
+        profile.transportProfile != null || profile.protocolProfile != null;
     final report = <String, Map<String, String>>{};
     void mark(String key, String state, [String detail = '']) {
       report[key] = {'status': state, if (detail.isNotEmpty) 'detail': detail};
@@ -1217,15 +1220,21 @@ class KingConfigProfileTransformationEngine {
       report['ALPN Serialization']?['status'],
       report['ECH Preservation']?['status'],
       report['SNI Configuration']?['status'],
+      report['Host Forgery/Configuration']?['status'],
+      report['WebSocket Host/Path and HTTP Headers']?['status'],
+      report['Packet Segmentation']?['status'],
+      report['Transport Compatibility']?['status'],
+      report['Protocol Compatibility']?['status'],
     ];
     final dpiTransformApplied = dpiStates.contains(applied);
+    final dpiTransformSupported = dpiStates.contains(supported);
     final dpiTransformInvalid = dpiStates.contains(invalid);
     final dpiTransformUnsupported = dpiStates.contains(unsupported);
     mark('DPI Compatibility',
         !dpiRelevantRequested ? notApplied :
         dpiTransformInvalid ? invalid :
         dpiTransformUnsupported ? unsupported :
-        dpiTransformApplied ? supported : unsupported,
+        (dpiTransformApplied || dpiTransformSupported) ? supported : unsupported,
         'Structural transforms are supported where reported; live handshake, tunneled traffic, and network-path evidence are still required for verification');
 
     // Publish the same family-level status contract on successful paths.
