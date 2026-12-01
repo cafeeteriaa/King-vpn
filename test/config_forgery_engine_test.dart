@@ -1332,5 +1332,38 @@ void main() {
         KingConfigProfileTransformationEngine.invalid,
       );
     });
+
+    test('named traffic profile aggregates every explicit override into engine status', () {
+      final result = KingConfigProfileTransformationEngine.apply(
+        sampleTlsConfig(),
+        const KingConfigTransformationProfile(
+          trafficProfile: 'chrome',
+          wsPath: '/unsupported-on-tcp',
+        ),
+      );
+      final report = KingConfigProfileTransformationEngine.reportFrom(result);
+      expect(report['TLS Fingerprint']['status'],
+          KingConfigProfileTransformationEngine.applied);
+      expect(report['WebSocket Host/Path and HTTP Headers']['status'],
+          KingConfigProfileTransformationEngine.unsupported);
+      expect(report['Traffic Transformation Profile']['status'],
+          KingConfigProfileTransformationEngine.unsupported);
+      expect(report['Traffic Transformation Profiles']['status'],
+          KingConfigProfileTransformationEngine.unsupported);
+      expect(report['Config Forgery Engine']['status'],
+          KingConfigProfileTransformationEngine.unsupported);
+    });
+
+    test('unknown named profile propagates UNSUPPORTED to Config Forgery Engine', () {
+      final result = KingConfigProfileTransformationEngine.apply(
+        sampleTlsConfig(),
+        const KingConfigTransformationProfile(trafficProfile: 'not-a-real-profile'),
+      );
+      final report = KingConfigProfileTransformationEngine.reportFrom(result);
+      expect(report['Traffic Transformation Profile']['status'],
+          KingConfigProfileTransformationEngine.unsupported);
+      expect(report['Config Forgery Engine']['status'],
+          KingConfigProfileTransformationEngine.unsupported);
+    });
   });
 }
