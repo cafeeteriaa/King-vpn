@@ -2733,5 +2733,17 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertIn('اعتبارسنجی و ذخیره', extras)
 
 
+    def test_config_forgery_engine_merges_dns_and_rejects_header_injection(self):
+        engine = (ROOT / 'lib' / 'config_forgery_engine.dart').read_text(encoding='utf-8')
+        self.assertIn('_validDnsServer', engine)
+        self.assertIn('existing.whereType<String>().toSet()', engine)
+        self.assertIn('List<dynamic>.from(existing)', engine)
+        self.assertIn('_validHeaderName', engine)
+        self.assertIn('_validHeaderValue', engine)
+        self.assertIn("'Existing dialerProxy is preserved", engine)
+        self.assertIn("network == 'splithttp' ? 'splithttpSettings'", engine)
+
+
+
 if __name__ == '__main__':
     unittest.main()
