@@ -1578,6 +1578,13 @@ class KingNetworkIdentityCamouflageEngine {
     return host.split('.').every((label) => label.isNotEmpty && label.length <= 63 &&
         RegExp(r'^[a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?$').hasMatch(label));
   }
+  static String _originalCertificateName(Server server) {
+    final linkSni = _natGetParam(server.link, 'sni').trim();
+    if (_validDnsName(linkSni)) return linkSni;
+    final endpoint = server.host.trim();
+    return _validDnsName(endpoint) ? endpoint : '';
+  }
+
   static String applyLink(String link, Server server, _NatSpec spec) {
     if (!server.tls || server.reality) return link;
     var result = link;
@@ -1586,7 +1593,11 @@ class KingNetworkIdentityCamouflageEngine {
         (spec.headers == null ? null : spec.headers!['Host']) ??
         (spec.headers == null ? null : spec.headers!['host']) ?? '').trim();
     final explicitSni = (spec.sni ?? '').trim();
-    if (explicitSni.isNotEmpty && _validDnsName(explicitSni)) {
+    // SNI camouflage is permitted only when the original certificate identity
+    // can be pinned independently. IP-only endpoints without an original SNI
+    // retain their original TLS identity rather than guessing a certificate name.
+    if (explicitSni.isNotEmpty && _validDnsName(explicitSni) &&
+        _originalCertificateName(server).isNotEmpty) {
       result = _natSetParam(result, 'sni', explicitSni);
     }
     if (explicitHost.isNotEmpty && _validDnsName(explicitHost) &&
@@ -1606,8 +1617,36 @@ class KingNetworkIdentityCamouflageEngine {
     }
     return result;
   }
-  static String applyConfig(String config, Server server, {bool forceAll = false}) =>
-      _natSmartSni(config, server, forceAll: forceAll);
+
+  static String applyConfig(String config, Server server, {bool forceAll = false}) {
+    var result = config;
+    if (server.tls && !server.reality) {
+      final originalName = _originalCertificateName(server);
+      if (originalName.isNotEmpty) {
+        try {
+          final decoded = jsonDecode(result);
+          if (decoded is Map<String, dynamic>) {
+            final proxy = _natProxyOut(decoded);
+            final stream = proxy?['streamSettings'];
+            if (stream is Map && stream['security'] == 'tls') {
+              final tls = stream['tlsSettings'];
+              if (tls is Map) {
+                final configured = (tls['verifyPeerCertByName'] ?? '').toString().trim();
+                if (!_validDnsName(configured)) {
+                  tls['verifyPeerCertByName'] = originalName;
+                }
+                tls.remove('allowInsecure');
+                result = jsonEncode(decoded);
+              }
+            }
+          }
+        } catch (e, stk) {
+          logError(e, stk);
+        }
+      }
+    }
+    return _natSmartSni(result, server, forceAll: forceAll);
+  }
 }
 
 String _natCfgRaw(Server s, int v, {bool reuse = false}) {

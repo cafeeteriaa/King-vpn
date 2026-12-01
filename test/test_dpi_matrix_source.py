@@ -120,6 +120,8 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         engine = NAT[start:end]
         self.assertIn("if (!server.tls || server.reality) return link;", engine)
         self.assertIn("_validDnsName", engine)
+        self.assertIn("_originalCertificateName(server)", engine)
+        self.assertIn("tls['verifyPeerCertByName'] = originalName;", engine)
         self.assertNotIn("allowInsecure", engine)
         self.assertIn("tls.remove('allowInsecure')", NAT)
 
