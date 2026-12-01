@@ -374,7 +374,9 @@ class KingConfigProfileTransformationEngine {
         stream['httpSettings'] = http;
         streamChanged = true;
         mark('Host Forgery/Configuration', applied);
-      } else if (network == 'tcp') {
+      } else if (network == 'tcp' &&
+          _m(stream['tcpSettings'])['header'] is Map &&
+          _m(_m(stream['tcpSettings'])['header'])['type'] == 'http') {
         final tcp = _m(stream['tcpSettings']);
         final header = _m(tcp['header']);
         final request = _m(header['request']);
@@ -556,7 +558,9 @@ class KingConfigProfileTransformationEngine {
               ? 'HTTP host/path applied; arbitrary headers are not supported by this transport'
               : 'HTTP host/path applied',
         );
-      } else if (network == 'tcp' && profile.headers.isNotEmpty) {
+      } else if (network == 'tcp' && profile.headers.isNotEmpty &&
+          _m(stream['tcpSettings'])['header'] is Map &&
+          _m(_m(stream['tcpSettings'])['header'])['type'] == 'http') {
         final tcp = _m(stream['tcpSettings']);
         final header = _m(tcp['header']);
         final req = _m(header['request']);
