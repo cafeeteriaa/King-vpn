@@ -90,7 +90,8 @@ class KingProtocolAvailabilityRadar {
         results[index] = await _probe(queue[index],timeout,token);
       }
     }
-    await Future.wait(List.generate(min(concurrency.clamp(1,4),queue.length), (_) => worker()));
+    final workers = min(concurrency.clamp(1,4), queue.length).toInt();
+    await Future.wait(List.generate(workers, (_) => worker()));
     for (var i=0;i<results.length;i++) {
       results[i] ??= KingEndpointProbeResult(queue[i],false,null,'CANCELLED','Cancelled before probe completed');
     }
