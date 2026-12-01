@@ -295,7 +295,9 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         self.assertIn("relaySockopt is! Map", chain)
         self.assertIn("exitDialer.isNotEmpty || relayDialer.isNotEmpty", chain)
         self.assertIn("reject the composition", chain)
-        self.assertIn("so['dialerProxy'] = 'relay-hop';", chain)
+        self.assertIn("while (usedTags.contains(relayHopTag))", chain)
+        self.assertIn("relayHopTag = 'relay-hop-$relayHopSuffix';", chain)
+        self.assertIn("so['dialerProxy'] = relayHopTag;", chain)
 
     def test_fragment_transform_preserves_existing_dialer_proxy_chain(self):
         start = NAT.index("String _natFrag(")
