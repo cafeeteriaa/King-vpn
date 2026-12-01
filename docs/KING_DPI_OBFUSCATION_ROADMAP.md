@@ -105,13 +105,17 @@ A UI label, JSON round-trip, generic traffic counter, DNS lookup, ping, or succe
 The existing capability identifier `bgp_ospf_hijacking_via_tunnels` is retained unchanged. The current implementation adds:
 
 - Canonical IPv4/IPv6 prefix parsing and containment checks.
-- Owner-approved prefix allowlists; default-route advertisement is denied unless explicitly authorized.
+- Optional operator-selected prefix allowlists; an empty list means the application policy engine does not add a prefix filter.
+- Prefix-count ceiling is optional and has no arbitrary built-in default or hard maximum; when omitted, actual capacity is governed by the selected routing daemon and gateway resource policy.
+- Default-route acceptance remains an explicit operator setting, so a gateway can intentionally accept/advertise it without a hard-coded protocol limitation.
 - Peer-authentication and independently verified tunnel-health admission gates.
 - BGP RPKI-invalid rejection and local-AS loop detection; RPKI checks are not incorrectly applied to OSPF routes.
 - Next-hop address-family validation, duplicate-prefix detection and max-prefix enforcement.
 - Deterministic route-admission plans with no side effects.
 - Gateway candidate selection using verified route decisions, tunnel evidence, latency/loss/failure scoring and switch hysteresis.
 
-The next integration stage is a pinned FRRouting or BIRD gateway agent with authenticated control API, explicit BGP peer/OSPF area policy, BFD, route snapshots/rollback and isolated multi-router tests. Android remains the controller/client; it must not claim to run a routing daemon merely because it can serialize a policy.
+The route policy engine has now been revised so that the application does not impose an implicit 256-prefix default, a hard 100,000-prefix ceiling, a mandatory application allowlist, a 1,000 preference ceiling, or a fixed three-consecutive-failure exclusion. Operators may supply a prefix ceiling and prefix scope when their deployment requires them; omission means the policy core does not invent those limits. The default-route switch remains an explicit configuration choice to prevent accidental route leaks, not a hard-coded inability to use default routing. Peer authentication, next-hop family correctness, BGP AS-loop validation and tunnel-health evidence remain protocol/operational correctness checks rather than arbitrary feature caps.
+
+The next integration stage is a pinned FRRouting or BIRD gateway agent with authenticated control API, explicit BGP peer/OSPF area policy, BFD, route snapshots/rollback and isolated multi-router tests. Android remains the controller/client; it must not claim to run a routing daemon merely because it can serialize a policy. This stage targets standards-based routing on gateways the operator controls; it does not implement unauthorized route hijacking or interception of networks outside that control.
 
 Current evidence is limited to committed source and added automated test cases. The tests have not yet been executed in CI or on a real gateway; therefore no daemon convergence, live route exchange, failover or production verification is claimed.
