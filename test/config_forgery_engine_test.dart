@@ -694,6 +694,25 @@ void main() {
       expect(restored.ipRangeLimit, 512);
     });
 
+    test('rejects a mixed valid and invalid CIDR collection atomically', () {
+      final source = sampleTlsConfig();
+      final before = jsonEncode(source['outbounds']);
+      final result = KingConfigProfileTransformationEngine.apply(
+        source,
+        const KingConfigTransformationProfile(
+          ipRanges: ['192.0.2.0/29', 'not-a-cidr'],
+          ipRangeOffset: 0,
+          ipRangeLimit: 2,
+        ),
+      );
+      final report = KingConfigProfileTransformationEngine.reportFrom(result);
+      expect(report['IP Range']['status'],
+          KingConfigProfileTransformationEngine.invalid);
+      expect(report['IP/Domain Configuration']['status'],
+          KingConfigProfileTransformationEngine.invalid);
+      expect(jsonEncode(result['outbounds']), before);
+    });
+
     test('rejects contradictory Host field and Host header values', () {
       final result = KingConfigProfileTransformationEngine.apply(
         sampleTlsConfig(),
