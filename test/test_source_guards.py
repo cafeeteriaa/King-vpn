@@ -2831,6 +2831,19 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertIn('if (kingConfigLastReport.isNotEmpty) ...[', extras)
         self.assertIn('APPLIED فقط ثبت ساختاری در کانفیگ است', extras)
 
+    def test_report_from_downgrades_untrusted_verified_labels(self):
+        engine = (ROOT / 'lib' / 'config_forgery_engine.dart').read_text(encoding='utf-8')
+        self.assertIn('_downgradeUntrustedVerifiedStatuses(report)', engine)
+        helper_start = engine.index('static void _downgradeUntrustedVerifiedStatuses(')
+        helper_end = engine.index('static Map<String, dynamic> reportFrom(', helper_start)
+        helper = engine[helper_start:helper_end]
+        self.assertIn("value['status'] = applied", helper)
+        self.assertIn('no authenticated native evidence source', helper)
+        report_start = helper_end
+        report_end = engine.index('class KingConfigTransformationProfile', report_start)
+        report_from = engine[report_start:report_end]
+        self.assertIn('_downgradeUntrustedVerifiedStatuses(report)', report_from)
+
     def test_caller_supplied_runtime_maps_cannot_create_verified_status(self):
         engine = (ROOT / 'lib' / 'config_forgery_engine.dart').read_text(encoding='utf-8')
         start = engine.index('static Map<String, dynamic> withRuntimeVerificationEvidence(')
