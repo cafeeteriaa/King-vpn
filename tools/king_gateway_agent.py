@@ -1,0 +1,299 @@
+#!/usr/bin/env python3
+"""Owner-authenticated mTLS control plane for an FRR-managed KING gateway.
+
+The agent is intentionally opt-in and loopback-bound by default. Remote binds
+require an explicit flag, a trusted client CA, and SHA-256 client-certificate
+fingerprints. No endpoint accepts shell commands or arbitrary filesystem paths.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import hmac
+import json
+import os
+import re
+import shutil
+import ssl
+import subprocess
+import sys
+import threading
+import time
+from collections import OrderedDict
+from datetime import datetime, timezone
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import Any
+
+import king_frr_config as frr
+
+MAX_BODY_BYTES = 1_048_576
+CLOCK_SKEW_SECONDS = 300
+NONCE_TTL_SECONDS = 600
+MAX_NONCES = 4096
+FINGERPRINT_RE = re.compile(r"^(?:[0-9a-fA-F]{2}:?){32}$")
+
+
+def normalize_fingerprint(value: str) -> str:
+    normalized = value.replace(":", "").strip().lower()
+    if not re.fullmatch(r"[0-9a-f]{64}", normalized):
+        raise ValueError("client certificate fingerprint must be 32-byte SHA-256 hex")
+    return normalized
+
+
+def parse_fingerprints(value: str) -> frozenset[str]:
+    items = [item.strip() for item in value.split(",") if item.strip()]
+    if not items:
+        raise ValueError("at least one owner client certificate fingerprint is required")
+    return frozenset(normalize_fingerprint(item) for item in items)
+
+
+def config_digest(document: dict[str, Any]) -> str:
+    encoded = json.dumps(document, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+    return hashlib.sha256(encoded).hexdigest()
+
+
+class NonceGuard:
+    """Bounded replay guard for state-changing requests over authenticated TLS."""
+    def __init__(self, ttl_seconds: int = NONCE_TTL_SECONDS, max_entries: int = MAX_NONCES):
+        self.ttl_seconds = ttl_seconds
+        self.max_entries = max_entries
+        self._seen: OrderedDict[str, float] = OrderedDict()
+        self._lock = threading.Lock()
+
+    def accept(self, timestamp: str, nonce: str, now: float | None = None) -> bool:
+        current = time.time() if now is None else now
+        try:
+            issued = int(timestamp)
+        except (TypeError, ValueError):
+            return False
+        if abs(current - issued) > CLOCK_SKEW_SECONDS:
+            return False
+        if not isinstance(nonce, str) or not re.fullmatch(r"[A-Za-z0-9_-]{20,128}", nonce):
+            return False
+        with self._lock:
+            expired = [key for key, seen_at in self._seen.items() if current - seen_at > self.ttl_seconds]
+            for key in expired:
+                self._seen.pop(key, None)
+            if nonce in self._seen:
+                return False
+            self._seen[nonce] = current
+            while len(self._seen) > self.max_entries:
+                self._seen.popitem(last=False)
+        return True
+
+
+def _run(command: list[str], timeout: int = 8) -> dict[str, Any]:
+    binary = shutil.which(command[0])
+    if binary is None:
+        return {"available": False, "returncode": None, "output": f"{command[0]} not found"}
+    try:
+        result = subprocess.run(
+            [binary, *command[1:]], check=False, capture_output=True, text=True,
+            timeout=timeout, env={"PATH": os.environ.get("PATH", "/usr/sbin:/usr/bin:/sbin:/bin"), "LANG": "C"},
+        )
+        output = (result.stdout + result.stderr).strip()
+        return {"available": True, "returncode": result.returncode, "output": output[-16000:]}
+    except subprocess.TimeoutExpired:
+        return {"available": True, "returncode": None, "output": f"command timed out after {timeout}s"}
+    except OSError as exc:
+        return {"available": True, "returncode": None, "output": str(exc)}
+
+
+def collect_frr_status() -> dict[str, Any]:
+    """Collect read-only daemon, BGP, OSPFv2/v3, BFD and RIB evidence."""
+    commands = {
+        "service": ["systemctl", "is-active", "frr"],
+        "bgp": ["vtysh", "-c", "show bgp summary"],
+        "ospf_v2": ["vtysh", "-c", "show ip ospf neighbor"],
+        "ospf_v3": ["vtysh", "-c", "show ipv6 ospf6 neighbor"],
+        "bfd": ["vtysh", "-c", "show bfd peers"],
+        "ipv4_rib": ["vtysh", "-c", "show ip route"],
+        "ipv6_rib": ["vtysh", "-c", "show ipv6 route"],
+    }
+    return {name: _run(command) for name, command in commands.items()}
+
+
+class AgentState:
+    def __init__(self, fingerprints: frozenset[str], config_path: Path, backup_dir: Path, audit_path: Path):
+        self.fingerprints = fingerprints
+        self.config_path = config_path
+        self.backup_dir = backup_dir
+        self.audit_path = audit_path
+        self.nonces = NonceGuard()
+        self.lock = threading.RLock()
+
+    def audit(self, action: str, fingerprint: str, digest: str | None, outcome: str, detail: str = "") -> None:
+        record = {
+            "at": datetime.now(timezone.utc).isoformat(),
+            "actor_certificate_sha256": fingerprint,
+            "action": action,
+            "config_sha256": digest,
+            "outcome": outcome,
+            "detail": detail[:500],
+        }
+        payload = (json.dumps(record, sort_keys=True, ensure_ascii=False) + "\n").encode("utf-8")
+        self.audit_path.parent.mkdir(parents=True, exist_ok=True)
+        fd = os.open(self.audit_path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+        try:
+            os.write(fd, payload)
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+
+
+def make_handler(state: AgentState):
+    class Handler(BaseHTTPRequestHandler):
+        server_version = "KING-Gateway-Agent/1"
+        sys_version = ""
+
+        def log_message(self, fmt: str, *args: Any) -> None:
+            # Avoid leaking request bodies, credentials, or topology to stderr.
+            sys.stderr.write("KING-GATEWAY-HTTP " + (fmt % args) + "\n")
+
+        def _identity(self) -> str | None:
+            certificate = self.connection.getpeercert(binary_form=True)
+            if not certificate:
+                return None
+            fingerprint = hashlib.sha256(certificate).hexdigest()
+            return fingerprint if fingerprint in state.fingerprints else None
+
+        def _send(self, status: int, payload: dict[str, Any]) -> None:
+            body = json.dumps(payload, ensure_ascii=False, sort_keys=True).encode("utf-8")
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.end_headers()
+            self.wfile.write(body)
+
+        def _authorize(self, state_change: bool = False) -> str | None:
+            fingerprint = self._identity()
+            if fingerprint is None:
+                self._send(403, {"error": "owner certificate is not authorized"})
+                return None
+            if state_change and not state.nonces.accept(
+                self.headers.get("X-King-Timestamp", ""),
+                self.headers.get("X-King-Nonce", ""),
+            ):
+                self._send(409, {"error": "missing, stale, or replayed request nonce"})
+                return None
+            return fingerprint
+
+        def _read_json(self) -> dict[str, Any] | None:
+            if self.headers.get_content_type() != "application/json":
+                self._send(415, {"error": "Content-Type must be application/json"})
+                return None
+            try:
+                length = int(self.headers.get("Content-Length", "-1"))
+            except ValueError:
+                length = -1
+            if length < 2 or length > MAX_BODY_BYTES:
+                self._send(413, {"error": f"request body must be between 2 and {MAX_BODY_BYTES} bytes"})
+                return None
+            try:
+                value = json.loads(self.rfile.read(length))
+            except (json.JSONDecodeError, UnicodeDecodeError):
+                self._send(400, {"error": "invalid JSON"})
+                return None
+            if not isinstance(value, dict) or set(value) != {"config"} or not isinstance(value["config"], dict):
+                self._send(400, {"error": "body must contain exactly one object field: config"})
+                return None
+            return value["config"]
+
+        def do_GET(self) -> None:
+            fingerprint = self._authorize()
+            if fingerprint is None:
+                return
+            if self.path == "/v1/health":
+                self._send(200, {"service": "king-gateway-agent", "authenticated": True})
+            elif self.path == "/v1/status":
+                self._send(200, {"frr": collect_frr_status()})
+            else:
+                self._send(404, {"error": "not found"})
+
+        def do_POST(self) -> None:
+            fingerprint = self._authorize(state_change=True)
+            if fingerprint is None:
+                return
+            if self.path not in ("/v1/config/validate", "/v1/config/apply"):
+                self._send(404, {"error": "not found"})
+                return
+            document = self._read_json()
+            if document is None:
+                return
+            digest = config_digest(document)
+            action = self.path.rsplit("/", 1)[-1]
+            try:
+                with state.lock(:
+                    compiled = frr.compile_frr_config(document)
+                    if self.path.endswith("/validate"):
+                        message = frr.validate_with_vtysh(compiled, apply=False, config_path=state.config_path)
+                    else:
+                        message = frr.validate_with_vtysh(
+                            compiled, applyTrue, backup_dir=state.backup_dir,
+                            config_path=state.config_path,
+                        )
+                state.audit(action, fingerprint, digest, "success", message)
+                self._send(200, {
+                    "result": "validated" if action == "validate" else "applied",
+                    "config_sha256": digest,
+                    "message": message,
+                    "runtime_adjacency_verified": False,
+                })
+            except Exception as exc:
+                state.audit(action, fingerprint, digest, "failed", str(exc))
+                self._send(422, {"error": str(exc), "config_sha256": digest})
+
+    return Handler
+
+
+def serve(args: argparse.Namespace) -> None:
+    fingerprints = parse_fingerprints(args.owner_fingerprints)
+    if args.host not in ("127.0.0.1", "::1", "localhost") and not args.allow_remote:
+        raise ValueError("non-loopback bind requires explicit --allow-remote")
+    if not Path(args.ca).is_file() or not Path(args.cert).is_file() or not Path(args.key).is_file():
+        raise ValueError("CA, server certificate and private key files must exist")
+    context = ssl.create_default_context(ssl.Purpose.CLIENT_AUTH)
+    context.load_cert_chain(args.cert, args.key)
+    context.load_verify_locations(cafile=args.ca)
+    context.verify_mode = ssl.CERT_REQUIRED
+    context.minimum_version = ssl.TLSVersion.TLSv1_2
+    server = ThreadingHTTPServer((args.host, args.port), make_handler(AgentState(
+        fingerprints, Path(args.config_path), Path(args.backup_dir), Path(args.audit_log),
+    )))
+    server.daemon_threads = True
+    server.socket = context.wrap_socket(server.socket, server_side=True)
+    try:
+        print(f"KING gateway agent listening on {args.host}:{args.port} (mTLS, owner fingerprint allowlist)")
+        server.serve_forever(poll_interval=0.5)
+    finally:
+        server.server_close()
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--host", default="127.0.0.1")
+    parser.add_argument("--port", type=int, default=9443)
+    parser.add_argument("--allow-remote", action="store_true")
+    parser.add_argument("--ca", required=True, help="trusted client CA certificate PEM")
+    parser.add_argument("--cert", required=True, help="gateway server certificate PEM")
+    parser.add_argument("--key", required=True, help="gateway server private key PEM")
+    parser.add_argument("--owner-fingerprints", required=True, help="comma-separated SHA-256 fingerprints of owner client certificates")
+    parser.add_argument("--config-path", default="/etc/frr/frr.conf")
+    parser.add_argument("--backup-dir", default="/var/backups/king-frr")
+    parser.add_argument("--audit-log", default="/var/log/king-gateway/audit.jsonl")
+    args = parser.parse_args()
+    if not 1 <= args.port <= 65535:
+        parser.error("--port must be between 1 and 65535")
+    try:
+        serve(args)
+        return 0
+    except (OSError, ValueError, ssl.SSLError) as exc:
+        print(f"KING-GATEWAY-ERROR: {exc}", file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

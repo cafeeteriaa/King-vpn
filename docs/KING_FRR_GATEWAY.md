@@ -128,3 +128,8 @@ the host's daemon enablement or firewall policy.
 default-route serialization, optional prefix filters, invalid inputs, and
 duplicate peers. CI runs it through the repository's existing Python unittest
 discovery step.
+
+
+## Owner-authenticated remote management
+
+For an optional mTLS-only management API with owner certificate fingerprint pinning, replay protection, FRR status collection, config validation/apply and an audit log, see [KING Gateway Agent](KING_GATEWAY_AGENT.md). The agent binds to loopback by default; remote binding is an explicit opt-in. It does not claim live adjacency or tunneled traffic without independent runtime evidence.

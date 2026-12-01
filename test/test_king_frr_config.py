@@ -85,10 +85,10 @@ class KingFrrConfigTests(unittest.TestCase):
 
     def test_managed_region_preserves_unrelated_gateway_configuration(self):
         existing = (
-            'hostname edge-gateway\\n'
-            'service integrated-vtysh-config\\n'
-            'router static\\n'
-            ' ip route 203.0.113.0/24 Null0\\n'
+            'hostname edge-gateway\n'
+            'service integrated-vtysh-config\n'
+            'router static\n'
+            ' ip route 203.0.113.0/24 Null0\n'
         )
         generated = MODULE.compile_frr_config({
             'router_id': '192.0.2.1',
@@ -107,7 +107,7 @@ class KingFrrConfigTests(unittest.TestCase):
     def test_managed_region_rejects_malformed_markers(self):
         with self.assertRaises(MODULE.ConfigError):
             MODULE.merge_managed_region(
-                MODULE.MANAGED_BEGIN + '\\n',
+                MODULE.MANAGED_BEGIN + '\n',
                 MODULE.compile_frr_config({
                     'router_id': '192.0.2.1',
                     'bgp': {'local_as': 64512},
