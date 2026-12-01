@@ -2199,7 +2199,8 @@ class KingXrayConfigCompatibilityEngine {
       final fragment = outboundSettings is Map ? outboundSettings['fragment'] : null;
       final reservedFragmentTag =
           tag == 'frag-out' || tag.startsWith('frag-out-') ||
-          tag.startsWith('king-frag-out-');
+          tag == 'king-fragment-out' || tag.startsWith('king-fragment-out-') ||
+          tag == 'king-frag-out' || tag.startsWith('king-frag-out-');
       if (fragment != null) {
         if (protocol != 'freedom' || fragment is! Map ||
             !_validFragmentPackets(fragment['packets'] ?? '') ||
