@@ -439,6 +439,69 @@ void main() {
       expect(tls.containsKey('allowInsecure'), isFalse);
     });
 
+    test('ECH DNS strategy supplies a lookup name before Xray ApplyECH', () {
+      var echVariant = -1;
+      for (var variant = 0; variant < 50000; variant++) {
+        final info = app.KingDpiIntelligenceEngine.inspect(server, variant);
+        if (info['supported'] == true && info['ech'] == true) {
+          echVariant = variant;
+          break;
+        }
+      }
+      expect(echVariant, greaterThan(0));
+      final config = _tlsConfig();
+      final tls = ((config['outbounds'][0]['streamSettings'] as Map)
+          ['tlsSettings'] as Map);
+      tls.remove('serverName');
+      final output = jsonDecode(
+        app.KingTrafficTransformationEngine.apply(
+          jsonEncode(config), server, echVariant,
+        ),
+      ) as Map<String, dynamic>;
+      final proxy = (output['outbounds'] as List<dynamic>)
+          .whereType<Map>()
+          .firstWhere((item) => item['tag'] == 'proxy');
+      final appliedTls =
+          ((proxy['streamSettings'] as Map)['tlsSettings'] as Map);
+      expect(appliedTls['serverName'], 'example.com');
+      expect(appliedTls['minVersion'], '1.3');
+      expect(appliedTls['echConfigList'], startsWith('https://'));
+      expect(
+        app.KingXrayConfigCompatibilityEngine.inspect(jsonEncode(output)),
+        isEmpty,
+      );
+    });
+
+    test('Xray compatibility gate rejects malformed ECH source syntax', () {
+      final config = _tlsConfig();
+      final tls = ((config['outbounds'][0]['streamSettings'] as Map)
+          ['tlsSettings'] as Map);
+      tls['minVersion'] = '1.3';
+      tls['echConfigList'] = 'http://1.1.1.1/dns-query';
+      expect(
+        app.KingXrayConfigCompatibilityEngine.inspect(jsonEncode(config)),
+        contains('invalid_ech_tls_policy:proxy'),
+      );
+      tls['echConfigList'] = 'not-valid-base64!';
+      expect(
+        app.KingXrayConfigCompatibilityEngine.inspect(jsonEncode(config)),
+        contains('invalid_ech_tls_policy:proxy'),
+      );
+    });
+
+    test('Xray compatibility gate accepts explicit ECH DNS query domain', () {
+      final config = _tlsConfig();
+      final tls = ((config['outbounds'][0]['streamSettings'] as Map)
+          ['tlsSettings'] as Map);
+      tls.remove('serverName');
+      tls['minVersion'] = '1.3';
+      tls['echConfigList'] = 'example.com+https://1.1.1.1/dns-query';
+      expect(
+        app.KingXrayConfigCompatibilityEngine.inspect(jsonEncode(config)),
+        isEmpty,
+      );
+    });
+
     test('MSS strategies expose a concrete TCP maximum segment size', () {
       var mssVariant = -1;
       for (var variant = 54; variant < 50000; variant++) {
@@ -496,24 +559,29 @@ void main() {
       );
     });
 
-    test('Xray compatibility gate accepts valid all-packet Fragment ranges and noise', () {
+    test('Xray compatibility gate mirrors Freedom Int32Range normalization', () {
       final config = _tlsConfig();
       (config['outbounds'] as List<dynamic>).add(<String, dynamic>{
         'tag': 'fragment-all',
         'protocol': 'freedom',
         'settings': <String, dynamic>{
           'fragment': <String, dynamic>{
-            // Xray defines an empty packets selector as all packets.
+            // Empty packets selects all writes; Int32Range swaps reversed bounds.
             'packets': '',
-            'length': '6-12',
-            'interval': 0,
-            'maxSplit': '2-4',
+            'length': '12-6',
+            'interval': '10-2',
+            'maxSplit': 0,
           },
           'noises': <dynamic>[
             <String, dynamic>{
               'type': 'rand',
-              'packet': '4-8',
-              'delay': '0-2',
+              'packet': '8-4',
+              'delay': '2-0',
+              'applyTo': 'ipv4',
+            },
+            <String, dynamic>{
+              'type': 'str',
+              'packet': '',
             },
           ],
         },
@@ -524,7 +592,7 @@ void main() {
       );
     });
 
-    test('Xray compatibility gate rejects invalid Fragment ranges and noise', () {
+    test('Xray compatibility gate rejects malformed Fragment ranges and noise', () {
       final config = _tlsConfig();
       (config['outbounds'] as List<dynamic>).add(<String, dynamic>{
         'tag': 'fragment-invalid',
@@ -533,16 +601,37 @@ void main() {
           'fragment': <String, dynamic>{
             'packets': '0-2',
             'length': '0-12',
-            'interval': '10-2',
-            'maxSplit': 0,
+            'interval': -1,
+            'maxSplit': -1,
           },
           'noises': <dynamic>[
             <String, dynamic>{
               'type': 'rand',
               'packet': '0-8',
               'delay': -1,
+              'applyTo': 'ipv8',
             },
           ],
+        },
+      });
+      expect(
+        app.KingXrayConfigCompatibilityEngine.inspect(jsonEncode(config)),
+        contains('invalid_fragment_outbound'),
+      );
+    });
+
+    test('Xray compatibility gate rejects legacy removed Freedom noise field', () {
+      final config = _tlsConfig();
+      (config['outbounds'] as List<dynamic>).add(<String, dynamic>{
+        'tag': 'fragment-legacy-noise',
+        'protocol': 'freedom',
+        'settings': <String, dynamic>{
+          'fragment': <String, dynamic>{
+            'packets': 'tlshello',
+            'length': '10-20',
+            'interval': 0,
+          },
+          'noise': <String, dynamic>{'type': 'rand', 'packet': '4-8'},
         },
       });
       expect(
