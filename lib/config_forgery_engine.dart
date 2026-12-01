@@ -408,7 +408,7 @@ class KingConfigProfileTransformationEngine {
   ) {
     return KingConfigTransformationProfile(
       endpointAddress: requested.endpointAddress,
-      endpointPort: requested.endpointPort,
+      endpointPort: requested.endpointPort,\n      endpointPortRaw: requested.endpointPortRaw,
       selectedIp: requested.selectedIp,
       ipPool: requested.ipPool,
       ipRanges: requested.ipRanges,
@@ -431,7 +431,7 @@ class KingConfigProfileTransformationEngine {
           ? requested.dnsServers : preset.dnsServers,
       replaceDnsServers: requested.replaceDnsServers,
       cdnEndpointAddress: requested.cdnEndpointAddress,
-      cdnEndpointPort: requested.cdnEndpointPort,
+      cdnEndpointPort: requested.cdnEndpointPort,\n      cdnEndpointPortRaw: requested.cdnEndpointPortRaw,
       fragmentLength: requested.fragmentLength ?? preset.fragmentLength,
       fragmentInterval: requested.fragmentInterval ?? preset.fragmentInterval,
       fragmentPackets: requested.fragmentPackets ?? preset.fragmentPackets,
@@ -1347,6 +1347,7 @@ class KingConfigTransformationProfile {
       wsPath, cdnEndpointAddress, fragmentLength, fragmentInterval, fragmentPackets,
       transportProfile, protocolProfile, trafficProfile;
   final int? endpointPort, cdnEndpointPort;
+  final String? endpointPortRaw, cdnEndpointPortRaw;
   final List<String> ipPool, ipRanges, domainPool, alpn, dnsServers;
   final Map<String, dynamic> tlsParameters, realityParameters;
   final Map<String, String> headers;
@@ -1356,13 +1357,15 @@ class KingConfigTransformationProfile {
   final String ipRangeCursor;
 
   const KingConfigTransformationProfile({
-    this.endpointAddress, this.endpointPort, this.selectedIp,
+    this.endpointAddress, this.endpointPort, this.endpointPortRaw,
+    this.selectedIp,
     this.ipPool = const [], this.ipRanges = const [], this.domainPool = const [],
     this.host, this.sni, this.fingerprint, this.alpn = const [],
     this.echConfigList, this.tlsParameters = const {},
     this.realityParameters = const {}, this.headers = const {},
     this.wsPath, this.dnsServers = const [], this.cdnEndpointAddress,
-    this.cdnEndpointPort, this.fragmentLength, this.fragmentInterval,
+    this.cdnEndpointPort, this.cdnEndpointPortRaw,
+    this.fragmentLength, this.fragmentInterval,
     this.fragmentPackets, this.packetSegmentation, this.replaceDnsServers = false,
     this.transportProfile, this.protocolProfile, this.trafficProfile,
     this.ipRangeOffset = 0, this.ipRangeLimit = 256,
@@ -1377,11 +1380,19 @@ class KingConfigTransformationProfile {
 
   factory KingConfigTransformationProfile.fromJson(Map value) {
     final rawHeaders = _object(value['headers']);
+    final rawOffset = value['ipRangeOffset']?.toString();
+    final parsedOffset = int.tryParse(rawOffset ?? '');
+    final rawLimit = value['ipRangeLimit']?.toString();
+    final parsedLimit = int.tryParse(rawLimit ?? '');
+    final rawEndpointPort = value['endpointPort']?.toString();
+    final rawCdnEndpointPort = value['cdnEndpointPort']?.toString();
+    final parsedEndpointPort = int.tryParse(rawEndpointPort ?? '');
+    final parsedCdnEndpointPort = int.tryParse(rawCdnEndpointPort ?? '');
     final headers = _safeHeaders(rawHeaders.map((key, item) =>
         MapEntry(key, item.toString())));
     return KingConfigTransformationProfile(
       endpointAddress: value['endpointAddress']?.toString(),
-      endpointPort: int.tryParse(value['endpointPort']?.toString() ?? ''),
+      endpointPort: parsedEndpointPort,\n      endpointPortRaw: rawEndpointPort != null && parsedEndpointPort == null\n          ? rawEndpointPort : null,
       selectedIp: value['selectedIp']?.toString(),
       ipPool: _strings(value['ipPool']),
       ipRanges: _strings(value['ipRanges']),
@@ -1401,7 +1412,10 @@ class KingConfigTransformationProfile {
       dnsServers: _strings(value['dnsServers']),
       replaceDnsServers: value['replaceDnsServers'] == true,
       cdnEndpointAddress: value['cdnEndpointAddress']?.toString(),
-      cdnEndpointPort: int.tryParse(value['cdnEndpointPort']?.toString() ?? ''),
+      cdnEndpointPort: parsedCdnEndpointPort,
+      cdnEndpointPortRaw: rawCdnEndpointPort != null &&
+              parsedCdnEndpointPort == null
+          ? rawCdnEndpointPort : null,
       fragmentLength: value['fragmentLength']?.toString(),
       fragmentInterval: value['fragmentInterval']?.toString(),
       fragmentPackets: value['fragmentPackets']?.toString(),
@@ -1440,7 +1454,7 @@ class KingConfigTransformationProfile {
 
   Map<String, dynamic> toJson() => {
     'endpointAddress': endpointAddress,
-    'endpointPort': endpointPort,
+    'endpointPort': endpointPortRaw ?? endpointPort,
     'selectedIp': selectedIp,
     'ipPool': ipPool,
     'ipRanges': ipRanges,
@@ -1460,7 +1474,7 @@ class KingConfigTransformationProfile {
     'dnsServers': dnsServers,
     'replaceDnsServers': replaceDnsServers,
     'cdnEndpointAddress': cdnEndpointAddress,
-    'cdnEndpointPort': cdnEndpointPort,
+    'cdnEndpointPort': cdnEndpointPortRaw ?? cdnEndpointPort,
     'fragmentLength': fragmentLength,
     'fragmentInterval': fragmentInterval,
     'fragmentPackets': fragmentPackets,
@@ -1482,7 +1496,7 @@ class KingConfigTransformationProfile {
     if (ipPool.isNotEmpty) 'IP Pool',
     if (ipRanges.isNotEmpty) 'IP Range',
     if (domainPool.isNotEmpty) 'Domain Forgery/Configuration',
-    if (endpointPort != null || cdnEndpointPort != null) 'Port Configuration',
+    if (endpointPort != null || endpointPortRaw != null || cdnEndpointPort != null || cdnEndpointPortRaw != null) 'Port Configuration',
     if (host != null) 'Host Forgery/Configuration',
     if (sni != null) 'SNI Configuration',
     if (fingerprint != null) 'TLS Fingerprint',
