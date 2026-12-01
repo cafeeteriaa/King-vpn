@@ -2129,6 +2129,31 @@ class KingXrayConfigCompatibilityEngine {
               issues.add('invalid_tls_field:$tag:$field');
             }
           }
+          final tlsServerName = tls['serverName'];
+          if (tlsServerName is String && !_validTlsNameOrIp(tlsServerName)) {
+            issues.add('invalid_tls_server_name:$tag');
+          }
+          final verifyNames = tls['verifyPeerCertByName'];
+          if (verifyNames is String && (verifyNames.trim().isEmpty ||
+              verifyNames.split(',').any((name) => !_validTlsNameOrIp(name)))) {
+            issues.add('invalid_tls_verify_peer_name:$tag');
+          }
+          final pins = tls['pinnedPeerCertSha256'];
+          if (pins != null && !_validPinnedPeerCertSha256(pins)) {
+            issues.add('invalid_tls_certificate_pin:$tag');
+          }
+          final certificates = tls['certificates'];
+          if (certificates != null && !_validTlsCertificates(certificates)) {
+            issues.add('invalid_tls_certificates:$tag');
+          }
+          final disableSystemRoot = tls['disableSystemRoot'];
+          if (disableSystemRoot != null && disableSystemRoot is! bool) {
+            issues.add('invalid_tls_disable_system_root:$tag');
+          }
+          final useSystemCA = tls['useSystemCA'];
+          if (useSystemCA != null && useSystemCA is! bool) {
+            issues.add('invalid_tls_use_system_ca:$tag');
+          }
           final allowInsecure = tls['allowInsecure'];
           if (allowInsecure != null && allowInsecure is! bool) {
             issues.add('invalid_tls_field:$tag:allowInsecure');
