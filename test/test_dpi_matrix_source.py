@@ -507,6 +507,16 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         self.assertIn("'tls_fingerprint_forgery': effectiveFingerprint is String &&", engine)
         self.assertIn("effectiveFingerprint.toLowerCase()", engine)
 
+    def test_config_forgery_engine_serializes_fragment_noise_at_settings_level(self):
+        start = NAT.index("static String applyConfiguration(")
+        end = NAT.index("static Map<String, Object?> inspect(", start)
+        engine = NAT[start:end]
+        self.assertIn("final fragmentConfig = Map<String, dynamic>.from(fragment);", engine)
+        self.assertIn("fragmentConfig.remove('noises')", engine)
+        self.assertIn("fragmentSettings['noises'] = noises", engine)
+        self.assertIn("KingXrayConfigCompatibilityEngine._validFragmentNoise(noises)", engine)
+        self.assertNotIn("'noise', 'noises'", engine)
+
     def test_config_forgery_engine_preserves_secondary_endpoint_pool_entries(self):
         start = NAT.index("static String applyConfiguration(")
         end = NAT.index("static Map<String, Object?> inspect(", start)
