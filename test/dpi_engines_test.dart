@@ -718,6 +718,29 @@ void main() {
       expect(issues, contains('invalid_dns_server_field:0:domains'));
     });
 
+    test('TLS compatibility checks identity, ALPN and version ranges', () {
+      final config = _tlsConfig();
+      final stream = config['outbounds'][0]['streamSettings'] as Map;
+      stream['tlsSettings'] = <String, dynamic>{
+        'serverName': <String>['bad.example'],
+        'fingerprint': 42,
+        'verifyPeerCertByName': false,
+        'allowInsecure': 'yes',
+        'minVersion': '1.3',
+        'maxVersion': '1.2',
+        'alpn': <dynamic>['h2', 7],
+        'echConfigList': <String>['not-a-string'],
+      };
+      final issues = app.KingXrayConfigCompatibilityEngine.inspect(jsonEncode(config));
+      expect(issues, contains('invalid_tls_field:proxy:serverName'));
+      expect(issues, contains('invalid_tls_field:proxy:fingerprint'));
+      expect(issues, contains('invalid_tls_field:proxy:verifyPeerCertByName'));
+      expect(issues, contains('invalid_tls_field:proxy:allowInsecure'));
+      expect(issues, contains('invalid_tls_version_range:proxy'));
+      expect(issues, contains('invalid_tls_alpn:proxy'));
+      expect(issues, contains('invalid_ech_tls_policy:proxy'));
+    });
+
     test('out-of-range variants are rejected with a stable diagnostic', () {
       final result = app.KingDpiIntelligenceEngine.inspect(server, 999999);
       expect(result['supported'], isFalse);
