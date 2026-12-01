@@ -1682,6 +1682,31 @@ void main() {
       expect(http['path'], '/new');
     });
 
+    test('header overrides are token-safe, bounded and case-insensitive', () {
+      final config = _tlsConfig();
+      final stream = config['outbounds'][0]['streamSettings'] as Map;
+      stream['network'] = 'ws';
+      stream['wsSettings'] = <String, dynamic>{
+        'path': '/old',
+        'headers': <String, dynamic>{'Host': 'old.example.net', 'X-King': 'keep'},
+      };
+      final input = jsonEncode(config);
+      final output = app.KingConfigForgeryEngine.applyConfiguration(
+        input, headers: <String, String>{'host': 'new.example.net'},
+      );
+      final headers = (jsonDecode(output) as Map<String, dynamic>)
+          ['outbounds'][0]['streamSettings']['wsSettings']['headers'] as Map;
+      expect(headers.keys.where((key) => key.toString().toLowerCase() == 'host'), hasLength(1));
+      expect(headers['Host'], 'new.example.net');
+      expect(headers['X-King'], 'keep');
+      expect(app.KingConfigForgeryEngine.applyConfiguration(
+        input, headers: <String, String>{'Bad Header': 'value'},
+      ), input);
+      expect(app.KingConfigForgeryEngine.applyConfiguration(
+        input, headers: <String, String>{'X-Test': 'bad\\r\\ninjected'},
+      ), input);
+    });
+
     test('Config Forgery Engine applies bounded gRPC service-name overrides', () {
       final config = _tlsConfig();
       final stream = config['outbounds'][0]['streamSettings'] as Map;
