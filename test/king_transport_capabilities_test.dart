@@ -5,7 +5,7 @@ void main() {
   group('KING transport capability inventory', () {
     test('retains all 42 requested capability identifiers', () {
       expect(kingTransportCapabilities.map((e) => e.id).toSet(), hasLength(42));
-      expect(kingTransportCapabilities.map((e) => e.label).toSet(), hasLength(19));
+      expect(kingTransportCapabilities.map((e) => e.label).toSet(), hasLength(42));
     });
     test('includes all 23 newly supplied identifiers without duplicates', () {
       final ids = kingTransportCapabilities.map((e) => e.id).toSet();
