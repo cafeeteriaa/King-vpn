@@ -522,7 +522,7 @@ bool autoCycle = true; // BEST: لیست تمام شد → لیست تازه و 
 // ULTRA: multi-variant matrix (Fragment/fp/ALPN/DNS/port/cleanIP/Mux/Noise...)
 // default OFF so normal search only tests the plain config (much faster).
 // Turn on from Settings → «حالت فوق‌العاده» when a hard network needs variants.
-bool ultraMode = false;
+bool ultraMode = true; // DPI-FAMILY: enable the existing real Xray transformation matrix by default
 // INDESTRUCTIBLE: endless search — default ON (national search never stops).
 // Saved under key 'idm2' so older saved 'off' values do not override this.
 bool indestructibleMode = true;
@@ -8819,8 +8819,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   // server that almost works is not discarded after one failed traffic check.
   Future<bool> _natLadder(Server s,
       {Future<bool> Function()? socialGate, int? maxTries}) async {
-    // NATONLYLADDER: نردبان حالت‌ها فقط در نت ملی اجرا می‌شود
-    if (!nationalMode) return false;
+    // DPI-FAMILY: same-server transformation fallback is available in global and national modes.
     if (abort || !wantVpn) return false; // FIXLADDERABORT: قبل از هر کار سنگین
     final first = natVarFor(s);
     // CACHEGUARD: نسخه‌ی کش‌شده همین الان fail شد (فقط بعد از fail به
@@ -11821,9 +11820,8 @@ ListTile( // KINGEXTRAS row
       // (فقط جعل SNI و تنظیمات عمومی مثل Mux می‌مانند). در حافظه خاموش می‌شوند؛ ذخیره‌ی تنظیم دست نمی‌خورد.
       ipMode = false;
       cleanIpMode = false;
-      ultraMode = false;
+      // DPI-FAMILY: preserve the owner's selected transformation profile in global mode.
       indestructibleMode = false;
-      fragEnabled = false;
     }
   }
 
@@ -11902,7 +11900,7 @@ ListTile( // KINGEXTRAS row
     } else {
       fragEnabled = false;
       sniSpoofAll = true; // SNIALL: جعل SNI برای همه‌ی اتصال‌ها روشن است
-      ultraMode = false;
+      ultraMode = true;
       indestructibleMode = false;
       muxEnabled = true;
       muxConc = 32;
@@ -12490,8 +12488,8 @@ ListTile( // KINGEXTRAS row
       natForce = false;
       // Force PLAIN connect: no matrix, no ultra, no folder race
       if (!nationalMode && !indestructibleMode) {
-        ultraMode = false;
-        natLevel = 0;
+        // DPI-FAMILY: do not silently disable the configured transformation matrix.
+        natLevel = max(natLevel, 1);
         _resBusy = false;
         _resFull = false;
         // F5-FIX: fragEnabled preserved; user's Fragment setting is respected in normal connect

@@ -1505,14 +1505,17 @@ int natSafeVariant(int v) {
   return v;
 }
 int natVarFor(Server s) {
-  // NATONLYVAR: اتصال عادی هیچ حالتی (fp / Fragment / نردبان) ندارد؛ فقط نت ملی
-  if (!nationalMode) return 0;
-  final rawV = natVar[_nk(s)] ?? 0;
+  // DPI-FAMILY: restore the verified winning strategy in either network mode.
+  final rawV = nationalMode ? (natVar[_nk(s)] ?? 0) : (natVarNormal[s.key] ?? 0);
   final v = natSafeVariant(rawV);
   if (v <= 0) return 0;
-  final x = _natSpecs[v];
-  if (x.mux || x.noise) return 0;
-  if (x.mode != null && !x.mode!.startsWith('kcp:')) return 0;
+  // Global mode may reuse any previously verified variant. National mode keeps
+  // its conservative exclusions for throughput-heavy or non-standard modes.
+  if (nationalMode) {
+    final x = _natSpecs[v];
+    if (x.mux || x.noise) return 0;
+    if (x.mode != null && !x.mode!.startsWith('kcp:')) return 0;
+  }
   return v;
 }
 
