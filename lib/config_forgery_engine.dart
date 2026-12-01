@@ -1678,20 +1678,7 @@ class KingConfigProfileTransformationEngine {
       rejected.addAll(supplied.whereType<String>().toSet());
       rejected.sort();
     }
-    // Downgrade every pre-existing VERIFIED report entry. Reports and
-    // envelopes can be copied into JSON by callers; without an authenticated
-    // native session source, none of those labels is trustworthy.
-    for (final entry in report.entries) {
-      final value = _m(entry.value);
-      if (value['status'] == verified) {
-        value['status'] = applied;
-        value['detail'] = [
-          if (value['detail'] != null) value['detail'].toString(),
-          'Runtime verification discarded: no authenticated native evidence source',
-        ].join('; ');
-        report[entry.key] = value;
-      }
-    }
+    _downgradeUntrustedVerifiedStatuses(report);
     report['Runtime Verification'] = <String, String>{
       'status': unsupported,
       if (rejected.isNotEmpty) 'rejectedCapabilities': rejected.join(','),
@@ -1720,10 +1707,29 @@ class KingConfigProfileTransformationEngine {
 
   /// Returns a compatibility-complete view without inventing success states.
   /// Missing aliases inherit their source adapter result; absent capabilities
-  /// remain NOT_APPLIED. Existing report keys and details are never discarded.
+  /// remain NOT_APPLIED. Imported VERIFIED labels are never trusted.
+  /// Report JSON is caller-controlled data, not proof of a live tunnel.
+  /// Until native telemetry is authenticated and bound to a connection session,
+  /// all imported VERIFIED labels must be downgraded before aliases are copied.
+  static void _downgradeUntrustedVerifiedStatuses(
+    Map<String, dynamic> report,
+  ) {
+    for (final entry in report.entries.toList(growable: false)) {
+      final value = _m(entry.value);
+      if (value['status'] != verified) continue;
+      value['status'] = applied;
+      value['detail'] = [
+        if (value['detail'] != null) value['detail'].toString(),
+        'Runtime verification discarded: no authenticated native evidence source',
+      ].join('; ');
+      report[entry.key] = value;
+    }
+  }
+
   static Map<String, dynamic> reportFrom(Map config) {
     final report = _m(config['kingConfigTransformationReport']);
     if (report.isEmpty) return report;
+    _downgradeUntrustedVerifiedStatuses(report);
     for (final entry in capabilityReportAliases.entries) {
       if (report.containsKey(entry.key)) continue;
       final source = report[entry.value];
