@@ -354,6 +354,157 @@ void main() {
       );
     });
 
+    test('Iran direct routing never targets the Fragment helper outbound', () {
+      final oldIranRoute = app.iranRoute;
+      final oldIranGeoip = app.iranGeoip;
+      addTearDown(() {
+        app.iranRoute = oldIranRoute;
+        app.iranGeoip = oldIranGeoip;
+      });
+      app.iranRoute = true;
+      app.iranGeoip = false;
+      final config = _tlsConfig();
+      (config['outbounds'] as List<dynamic>).addAll([
+        <String, dynamic>{
+          'tag': 'frag-out',
+          'protocol': 'freedom',
+          'settings': <String, dynamic>{
+            'fragment': <String, dynamic>{
+              'packets': 'tlshello',
+              'length': '100-200',
+              'interval': '10-20',
+            },
+          },
+        },
+        <String, dynamic>{
+          'tag': 'direct-out',
+          'protocol': 'freedom',
+          'settings': <String, dynamic>{},
+        },
+      ]);
+      final output = jsonDecode(app.withIranRouting(jsonEncode(config))) as Map;
+      final rules = ((output['routing'] as Map)['rules'] as List);
+      expect((rules.first as Map)['outboundTag'], 'direct-out');
+    });
+
+    test('NPV/AM Mux modifies the explicitly tagged primary proxy only', () {
+      final old = <String, Object?>{
+        'iranRoute': app.iranRoute,
+        'fragEnabled': app.fragEnabled,
+        'muxEnabled': app.muxEnabled,
+        'secureDns': app.secureDns,
+        'blockQuic': app.blockQuic,
+        'lanDirect': app.lanDirect,
+        'routeOnly': app.routeOnly,
+        'iranMore': app.iranMore,
+      };
+      addTearDown(() {
+        app.iranRoute = old['iranRoute'] as bool;
+        app.fragEnabled = old['fragEnabled'] as bool;
+        app.muxEnabled = old['muxEnabled'] as bool;
+        app.secureDns = old['secureDns'] as bool;
+        app.blockQuic = old['blockQuic'] as bool;
+        app.lanDirect = old['lanDirect'] as bool;
+        app.routeOnly = old['routeOnly'] as bool;
+        app.iranMore = old['iranMore'] as bool;
+      });
+      app.iranRoute = false;
+      app.fragEnabled = false;
+      app.muxEnabled = true;
+      app.secureDns = false;
+      app.blockQuic = false;
+      app.lanDirect = false;
+      app.routeOnly = false;
+      app.iranMore = false;
+      final config = _tlsConfig();
+      final primary = Map<String, dynamic>.from(config['outbounds'][0] as Map);
+      final auxiliary = Map<String, dynamic>.from(primary)
+        ..['tag'] = 'auxiliary-proxy';
+      (config['outbounds'] as List<dynamic>)
+        ..clear()
+        ..add(auxiliary)
+        ..add(primary);
+      final output = jsonDecode(app.withNpvAmCore(jsonEncode(config))) as Map;
+      final outbounds = output['outbounds'] as List;
+      final mainProxy = outbounds.whereType<Map>().firstWhere((o) => o['tag'] == 'proxy');
+      final auxProxy = outbounds.whereType<Map>().firstWhere((o) => o['tag'] == 'auxiliary-proxy');
+      expect((mainProxy['mux'] as Map)['enabled'], isTrue);
+      expect(auxProxy.containsKey('mux'), isFalse);
+    });
+
+    test('final VPN normalization preserves explicit resolver and routing policy', () {
+      final old = <String, Object?>{
+        'nationalMode': app.nationalMode,
+        'iranRoute': app.iranRoute,
+        'fragEnabled': app.fragEnabled,
+        'muxEnabled': app.muxEnabled,
+        'secureDns': app.secureDns,
+        'blockQuic': app.blockQuic,
+        'lanDirect': app.lanDirect,
+        'routeOnly': app.routeOnly,
+        'iranMore': app.iranMore,
+      };
+      addTearDown(() {
+        app.nationalMode = old['nationalMode'] as bool;
+        app.iranRoute = old['iranRoute'] as bool;
+        app.fragEnabled = old['fragEnabled'] as bool;
+        app.muxEnabled = old['muxEnabled'] as bool;
+        app.secureDns = old['secureDns'] as bool;
+        app.blockQuic = old['blockQuic'] as bool;
+        app.lanDirect = old['lanDirect'] as bool;
+        app.routeOnly = old['routeOnly'] as bool;
+        app.iranMore = old['iranMore'] as bool;
+      });
+      app.nationalMode = false;
+      app.iranRoute = false;
+      app.fragEnabled = false;
+      app.muxEnabled = false;
+      app.secureDns = false;
+      app.blockQuic = false;
+      app.lanDirect = false;
+      app.routeOnly = false;
+      app.iranMore = false;
+      final config = _tlsConfig()
+        ..['dns'] = <String, dynamic>{
+          'servers': <dynamic>['resolver.example'],
+          'queryStrategy': 'UseIPv4',
+        }
+        ..['routing'] = <String, dynamic>{'domainStrategy': 'IPIfNonMatch'}
+        ..['inbounds'] = <dynamic>[
+          <String, dynamic>{
+            'tag': 'legacy-socks',
+            'listen': '127.0.0.1',
+            'port': 1080,
+            'protocol': 'socks',
+            'settings': <String, dynamic>{'udp': true},
+            'sniffing': <String, dynamic>{'enabled': false},
+          },
+        ];
+      final output = jsonDecode(app.normalizeVpnConfig(jsonEncode(config))) as Map;
+      expect((output['dns'] as Map)['queryStrategy'], 'UseIPv4');
+      expect((output['dns'] as Map)['servers'], contains('resolver.example'));
+      expect((output['routing'] as Map)['domainStrategy'], 'IPIfNonMatch');
+      final inbounds = output['inbounds'] as List;
+      expect(inbounds.whereType<Map>().any((i) => i['port'] == 10808 && i['protocol'] == 'socks'), isTrue);
+      expect(inbounds.whereType<Map>().any((i) => i['port'] == 10809 && i['protocol'] == 'http'), isTrue);
+      expect((inbounds.first as Map)['sniffing']['enabled'], isFalse);
+    });
+
+    test('compatibility gate detects invalid transport and routing references', () {
+      final config = _tlsConfig();
+      final outbound = config['outbounds'][0] as Map;
+      final stream = outbound['streamSettings'] as Map;
+      stream['wsSettings'] = <String, dynamic>{'path': <String>['/invalid']};
+      config['routing'] = <String, dynamic>{
+        'rules': <dynamic>[
+          <String, dynamic>{'type': 'field', 'outboundTag': 'missing-route'},
+        ],
+      };
+      final issues = app.KingXrayConfigCompatibilityEngine.inspect(jsonEncode(config));
+      expect(issues, contains('invalid_transport_settings:proxy:ws'));
+      expect(issues, contains('unresolved_routing_outbound:missing-route'));
+    });
+
     test('out-of-range variants are rejected with a stable diagnostic', () {
       final result = app.KingDpiIntelligenceEngine.inspect(server, 999999);
       expect(result['supported'], isFalse);

@@ -2852,7 +2852,7 @@ String _reliableVpnCfg(String cfg) {
       }
       d['servers'] = merged;
     } else if (secureDns && !ultraMode && !indestructibleMode) {
-      d['servers'] = <dynamic>[
+      final curated = <dynamic>[
         '1.1.1.1', '1.0.0.1', '8.8.8.8', '8.8.4.4',
         '9.9.9.9', '149.112.112.112', '208.67.222.222',
         '208.67.220.220', '94.140.14.14', '94.140.15.15',
@@ -2860,14 +2860,21 @@ String _reliableVpnCfg(String cfg) {
         'https://1.1.1.1/dns-query', 'https://8.8.8.8/dns-query',
         'https://9.9.9.9/dns-query', 'https://dns.adguard-dns.com/dns-query',
       ];
+      final merged = <dynamic>[];
+      final seen = <String>{};
+      for (final item in [...curated, ...(existing is List ? existing : const <dynamic>[])]) {
+        final key = item is Map ? jsonEncode(item) : item.toString();
+        if (key.trim().isNotEmpty && seen.add(key)) merged.add(item);
+      }
+      d['servers'] = merged;
     }
     // UseIP = هم IPv4 و هم IPv6 (هر کدام در دسترس باشد)
-    d['queryStrategy'] = 'UseIP';
+    d['queryStrategy'] = d['queryStrategy'] ?? 'UseIP';
     j['dns'] = d;
     final rt = j['routing'] is Map
         ? Map<String, dynamic>.from(j['routing'] as Map)
         : <String, dynamic>{};
-    rt['domainStrategy'] = 'AsIs';
+    rt['domainStrategy'] = rt['domainStrategy'] ?? 'AsIs';
     j['routing'] = rt;
     // Keep local SOCKS/HTTP so post-connect social checks (TG/IG/YT) go through
     // the REAL core path — not the app's direct network (often bypasses VPN).
@@ -2877,22 +2884,32 @@ String _reliableVpnCfg(String cfg) {
       j['inbounds'] = inbounds;
     }
     var hasHttp = false, hasSocks = false;
+    var socksPortOccupied = false, httpPortOccupied = false;
     for (final ib in inbounds) {
       if (ib is! Map) continue;
-      final p = ib['port'];
+      final p = int.tryParse('${ib['port'] ?? ''}');
       final proto = '${ib['protocol'] ?? ''}'.toLowerCase();
-      if (p == httpProxyPort || p == 10809) hasHttp = true;
-      if (p == 10808 || proto.contains('socks')) hasSocks = true;
-      final sn = ib['sniffing'];
-      if (sn is! Map || sn['enabled'] != true) {
-        ib['sniffing'] = {
-          'enabled': true,
-          'destOverride': ['http', 'tls'],
-          'routeOnly': true,
-        };
+      if (p == httpProxyPort && proto == 'http') hasHttp = true;
+      if (p == 10808 && proto == 'socks') hasSocks = true;
+      if (p == 10808) socksPortOccupied = true;
+      if (p == httpProxyPort) httpPortOccupied = true;
+
+      // Preserve an explicit sniffing policy (including enabled:false). Fill
+      // only absent fields so routing helpers can opt in when they need it.
+      final rawSn = ib['sniffing'];
+      final sniffing = rawSn is Map
+          ? Map<String, dynamic>.from(rawSn)
+          : <String, dynamic>{};
+      if (!sniffing.containsKey('enabled')) sniffing['enabled'] = true;
+      if (!sniffing.containsKey('destOverride')) {
+        sniffing['destOverride'] = ['http', 'tls'];
+      }
+      if (!sniffing.containsKey('routeOnly')) sniffing['routeOnly'] = true;
+      if (rawSn is! Map || sniffing.length != rawSn.length) {
+        ib['sniffing'] = sniffing;
       }
     }
-    if (!hasSocks) {
+    if (!hasSocks && !socksPortOccupied) {
       inbounds.add({
         'tag': 'socks-in',
         'listen': '127.0.0.1',
@@ -2905,8 +2922,10 @@ String _reliableVpnCfg(String cfg) {
           'routeOnly': true,
         },
       });
+    } else if (!hasSocks) {
+      dbg('CFG compatibility: port 10808 is occupied by a non-SOCKS inbound; preserving it');
     }
-    if (!hasHttp) {
+    if (!hasHttp && !httpPortOccupied) {
       inbounds.add({
         'tag': 'http-in',
         'listen': '127.0.0.1',
@@ -2919,13 +2938,24 @@ String _reliableVpnCfg(String cfg) {
           'routeOnly': true,
         },
       });
+    } else if (!hasHttp) {
+      dbg('CFG compatibility: HTTP proxy port $httpProxyPort is occupied; preserving existing inbound');
     }
-    return jsonEncode(j);
+    final output = jsonEncode(j);
+    final issues = KingXrayConfigCompatibilityEngine.inspect(output);
+    if (issues.isNotEmpty) {
+      dbg('CFG compatibility warnings: ${issues.join(', ')}');
+    }
+    return output;
   } catch (e, stk) {
     logError(e, stk);
     return cfg;
   }
 }
+
+// Public entry point used by the configuration compatibility tests and
+// diagnostics. Production connection flow continues to use the same pipeline.
+String normalizeVpnConfig(String cfg) => _reliableVpnCfg(cfg);
 
 // completes when the VPN tunnel reports CONNECTED
 Completer<bool>? connSig;
