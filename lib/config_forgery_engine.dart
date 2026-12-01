@@ -24,11 +24,16 @@ class KingConfigProfileTransformationEngine {
       value.isNotEmpty && value.length <= 255 &&
       RegExp(r'^[A-Za-z0-9._/-]+$').hasMatch(value);
 
-  static String _aggregateStatuses(Iterable<String> values) {
-    final states = values.where((value) => value != notApplied).toList();
+  static String _aggregateStatuses(
+    Iterable<String> values, {bool ignoreNotApplied = true},
+  ) {
+    final states = values
+        .where((value) => !ignoreNotApplied || value != notApplied)
+        .toList();
     if (states.isEmpty) return notApplied;
     if (states.contains(invalid)) return invalid;
     if (states.contains(unsupported)) return unsupported;
+    if (states.contains(notApplied)) return notApplied;
     if (states.every((value) => value == verified)) return verified;
     if (states.every((value) => value == applied || value == verified)) {
       return applied;
@@ -37,6 +42,10 @@ class KingConfigProfileTransformationEngine {
     if (states.contains(applied)) return applied;
     return notApplied;
   }
+
+  static String combineStatuses(
+    Iterable<String> values, {bool ignoreNotApplied = true},
+  ) => _aggregateStatuses(values, ignoreNotApplied: ignoreNotApplied);
   static Map<String, dynamic> clone(Map source) =>
       Map<String, dynamic>.from(jsonDecode(jsonEncode(source)) as Map);
 
@@ -572,7 +581,7 @@ class KingConfigProfileTransformationEngine {
           .map((key) => _m(report[key])['status'])
           .whereType<String>()
           .toList();
-      final state = _aggregateStatuses(states);
+      final state = _aggregateStatuses(states, ignoreNotApplied: false);
       report['Traffic Transformation Profile'] = <String, String>{
         'status': state,
         'detail': state == applied
@@ -588,7 +597,7 @@ class KingConfigProfileTransformationEngine {
           (preset == null ? unsupported : notApplied),
     ];
     report['Config Forgery Engine'] = <String, String>{
-      'status': _aggregateStatuses(engineStates),
+      'status': _aggregateStatuses(engineStates, ignoreNotApplied: false),
     };
     report['Traffic Transformation Profiles'] =
         Map<String, String>.from(report['Traffic Transformation Profile']);
@@ -658,7 +667,10 @@ class KingConfigProfileTransformationEngine {
           aggregateStatus(['WebSocket Host/Path and HTTP Headers']));
       mark('Traffic Transformation Profiles',
           aggregateStatus(['Traffic Transformation Profile']));
-      mark('Config Forgery Engine', aggregateStatus(profile.requestedKeys));
+      mark('Config Forgery Engine', _aggregateStatuses(
+          profile.requestedKeys.map((key) => report[key]?['status'])
+              .whereType<String>(),
+          ignoreNotApplied: false));
     }
 
     final outs = _l(root['outbounds']);
