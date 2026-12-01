@@ -76,7 +76,12 @@ class KingConfigProfileTransformationEngine {
     final plus = raw.indexOf('+');
     if (plus >= 0) {
       final queryName = raw.substring(0, plus);
-      if (!_host(queryName) || InternetAddress.tryParse(queryName) != null) return false;
+      final configuredName = tls['serverName']?.toString() ?? '';
+      if (!_host(queryName) ||
+          InternetAddress.tryParse(queryName) != null ||
+          queryName.toLowerCase() != configuredName.toLowerCase()) {
+        return false;
+      }
       resolver = raw.substring(plus + 1);
     } else {
       final serverName = tls['serverName']?.toString() ?? '';
@@ -103,8 +108,18 @@ class KingConfigProfileTransformationEngine {
     if (minText != null && !versions.containsKey(minText)) return false;
     if (maxText != null && !versions.containsKey(maxText)) return false;
     if (minText != null && maxText != null && versions[minText]! > versions[maxText]!) return false;
-    if (currentTls['echConfigList'] != null &&
-        (minText != '1.3' || (maxText != null && maxText != '1.3'))) return false;
+    if (currentTls['echConfigList'] != null) {
+      final currentMin = currentTls['minVersion']?.toString();
+      final currentMax = currentTls['maxVersion']?.toString();
+      if ((currentMin != null && currentMin != '1.3') ||
+          (currentMax != null && currentMax != '1.3') ||
+          (overrides.containsKey('minVersion') &&
+              overrides['minVersion']?.toString() != '1.3') ||
+          (overrides.containsKey('maxVersion') &&
+              overrides['maxVersion']?.toString() != '1.3')) {
+        return false;
+      }
+    }
     for (final key in const {
       'disableSystemRoot', 'enableSessionResumption', 'preferServerCipherSuites',
     }) {
@@ -658,7 +673,13 @@ class KingConfigProfileTransformationEngine {
         mark('SNI Configuration', invalid, 'SNI must be a DNS hostname');
       } else if (tlsMode && (tls['echConfigList'] == null ||
           tls['echConfigList'].toString().isEmpty ||
-          tls['serverName']?.toString() == sni)) {
+          tls['serverName']?.toString() == sni ||
+          (profile.echConfigList != null &&
+              profile.echConfigList!.contains('://') &&
+              _validEchConfigList(
+                profile.echConfigList!,
+                <String, dynamic>{...tls, 'serverName': sni},
+              )))) {
         tls['serverName'] = sni;
         stream['tlsSettings'] = tls;
         streamChanged = true;
@@ -741,6 +762,9 @@ class KingConfigProfileTransformationEngine {
           mark('TLS/Certificate Security Parameters', invalid,
               'TLS versions, certificate pins, names, and typed options must match the pinned Xray schema');
         } else {
+          if (tls['echConfigList'] != null && tls['minVersion'] == null) {
+            tls['minVersion'] = '1.3';
+          }
           tls.addAll(recognized);
           stream['tlsSettings'] = tls;
           streamChanged = true;
