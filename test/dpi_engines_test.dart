@@ -217,6 +217,101 @@ void main() {
       );
     });
 
+    test('DNS-over-HTTPS transformation adds resilient resolver fallbacks', () {
+      final output = jsonDecode(
+        app.KingTrafficTransformationEngine.apply(
+          jsonEncode(_tlsConfig()), server, 35,
+        ),
+      ) as Map<String, dynamic>;
+      final dns = output['dns'] as Map;
+      final servers = dns['servers'] as List<dynamic>;
+      expect(servers, contains('https+local://1.1.1.1/dns-query'));
+      expect(servers, contains('https+local://8.8.8.8/dns-query'));
+      expect(servers, contains('1.1.1.1'));
+      expect(servers, contains('localhost'));
+    });
+
+    test('Mux transformation is applied only to the primary supported outbound', () {
+      final config = _tlsConfig();
+      final auxiliary = Map<String, dynamic>.from(config['outbounds'][0] as Map)
+        ..['tag'] = 'auxiliary-proxy';
+      (config['outbounds'] as List<dynamic>).insert(0, auxiliary);
+      final output = jsonDecode(
+        app.KingTrafficTransformationEngine.apply(
+          jsonEncode(config), server, 12,
+        ),
+      ) as Map<String, dynamic>;
+      final outbounds = output['outbounds'] as List<dynamic>;
+      final primary = outbounds.whereType<Map>().firstWhere(
+        (item) => item['tag'] == 'proxy',
+      );
+      final auxiliaryOut = outbounds.whereType<Map>().firstWhere(
+        (item) => item['tag'] == 'auxiliary-proxy',
+      );
+      expect((primary['mux'] as Map)['enabled'], isTrue);
+      expect(auxiliaryOut.containsKey('mux'), isFalse);
+    });
+
+    test('TCP tuning applies supported socket options to the proxy path', () {
+      final output = jsonDecode(
+        app.KingTrafficTransformationEngine.apply(
+          jsonEncode(_tlsConfig()), server, 40,
+        ),
+      ) as Map<String, dynamic>;
+      final proxy = (output['outbounds'] as List<dynamic>)
+          .whereType<Map>()
+          .firstWhere((item) => item['tag'] == 'proxy');
+      final sockopt = ((proxy['streamSettings'] as Map)['sockopt'] as Map);
+      expect(sockopt['tcpFastOpen'], isTrue);
+    });
+
+    test('ECH strategies use TLS 1.3 and a supported DNS lookup URI', () {
+      var echVariant = -1;
+      for (var variant = 0; variant < 50000; variant++) {
+        final info = app.KingDpiIntelligenceEngine.inspect(server, variant);
+        if (info['supported'] == true && info['ech'] == true) {
+          echVariant = variant;
+          break;
+        }
+      }
+      expect(echVariant, greaterThan(0));
+      final output = jsonDecode(
+        app.KingTrafficTransformationEngine.apply(
+          jsonEncode(_tlsConfig()), server, echVariant,
+        ),
+      ) as Map<String, dynamic>;
+      final proxy = (output['outbounds'] as List<dynamic>)
+          .whereType<Map>()
+          .firstWhere((item) => item['tag'] == 'proxy');
+      final tls = ((proxy['streamSettings'] as Map)['tlsSettings'] as Map);
+      expect(tls['minVersion'], '1.3');
+      expect(tls['echConfigList'], startsWith('https://'));
+      expect(tls.containsKey('allowInsecure'), isFalse);
+    });
+
+    test('MSS strategies expose a concrete TCP maximum segment size', () {
+      var mssVariant = -1;
+      for (var variant = 54; variant < 50000; variant++) {
+        final info = app.KingDpiIntelligenceEngine.inspect(server, variant);
+        if (info['supported'] == true &&
+            (info['transformations'] as List<dynamic>).contains('tcp_max_segment')) {
+          mssVariant = variant;
+          break;
+        }
+      }
+      expect(mssVariant, greaterThan(0));
+      final output = jsonDecode(
+        app.KingTrafficTransformationEngine.apply(
+          jsonEncode(_tlsConfig()), server, mssVariant,
+        ),
+      ) as Map<String, dynamic>;
+      final proxy = (output['outbounds'] as List<dynamic>)
+          .whereType<Map>()
+          .firstWhere((item) => item['tag'] == 'proxy');
+      final sockopt = ((proxy['streamSettings'] as Map)['sockopt'] as Map);
+      expect(sockopt['tcpMaxSeg'], greaterThan(0));
+    });
+
     test('out-of-range variants are rejected with a stable diagnostic', () {
       final result = app.KingDpiIntelligenceEngine.inspect(server, 999999);
       expect(result['supported'], isFalse);
