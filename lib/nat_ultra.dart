@@ -2437,8 +2437,8 @@ class KingConfigForgeryEngine {
 
   static const Set<String> supportedFeatures = <String>{
     'config_round_trip', 'sni_host_preservation', 'tls_fingerprint_validation',
-    'alpn_serialization', 'ech_preservation', 'ip_forgery',
-    'ip_range_pool', 'domain_forgery', 'host_forgery', 'sni_forgery',
+    'alpn_serialization', 'ech_preservation', 'ip_forgery', 'ip_configuration',
+    'ip_range_pool', 'domain_forgery', 'domain_configuration', 'host_forgery', 'sni_forgery',
     'dns_configuration', 'dns_substitution', 'port_configuration',
     'tls_fingerprint_forgery', 'alpn_configuration', 'ech_configuration',
     'tls_configuration', 'certificate_security_parameters',
@@ -3053,10 +3053,14 @@ class KingConfigForgeryEngine {
           rawAlpn.every((item) => item is String && item.isNotEmpty),
       'ech_preservation': tls is Map && tls['echConfigList'] != null,
       'ip_forgery': primaryEndpoint != null && endpointIsIp,
+      'ip_configuration': primaryEndpoint != null &&
+          (endpointIsIp || KingNetworkIdentityCamouflageEngine.isValidDnsName(endpointAddress)),
       'ip_range_pool': endpoints is List && endpoints.length > 1 &&
           endpoints.every((item) => item is Map &&
             InternetAddress.tryParse((item['address'] ?? '').toString()) != null),
       'domain_forgery': primaryEndpoint != null && !endpointIsIp &&
+          KingNetworkIdentityCamouflageEngine.isValidDnsName(endpointAddress),
+      'domain_configuration': primaryEndpoint != null && !endpointIsIp &&
           KingNetworkIdentityCamouflageEngine.isValidDnsName(endpointAddress),
       'host_forgery': (transport is Map && transport['host'] != null) ||
           (headers is Map && headers.keys.any(
@@ -3194,10 +3198,13 @@ class KingConfigForgeryEngine {
         statuses[feature] = 'INVALID';
       } else if (appliedFeatures.contains(feature) && configured[feature] == true) {
         statuses[feature] = 'VERIFIED';
+      } else if (configured[feature] == true) {
+        // Existing valid configuration is already applied even when this
+        // inspection was requested for that same feature. Only explicit
+        // appliedFeatures evidence upgrades structural APPLIED to VERIFIED.
+        statuses[feature] = 'APPLIED';
       } else if (appliedFeatures.contains(feature) || requestedFeatures.contains(feature)) {
         statuses[feature] = 'NOT_APPLIED';
-      } else if (configured[feature] == true) {
-        statuses[feature] = 'APPLIED';
       } else {
         statuses[feature] = 'SUPPORTED';
       }
