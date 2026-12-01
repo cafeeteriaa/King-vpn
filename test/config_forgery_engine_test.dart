@@ -737,7 +737,9 @@ void main() {
       expect(report['IP Forgery / IP Configuration']['status'],
           KingConfigProfileTransformationEngine.notApplied);
       expect(report['ECH Configuration']['status'],
-          KingConfigProfileTransformationEngine.notApplied);
+          KingConfigProfileTransformationEngine.supported);
+      expect(report['ECH Preservation']['status'],
+          KingConfigProfileTransformationEngine.supported);
       expect(report['Header Configuration']['status'],
           KingConfigProfileTransformationEngine.notApplied);
       expect(report['Fragment Configuration']['status'],
