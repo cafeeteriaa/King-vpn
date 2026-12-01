@@ -2857,5 +2857,19 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertIn('if (states.contains(unsupported)) return unsupported;', engine)
 
 
+    def test_config_forgery_round_trip_and_alias_registry_are_evidence_preserving(self):
+        engine = (ROOT / 'lib' / 'config_forgery_engine.dart').read_text(encoding='utf-8')
+        self.assertIn('static bool _deepJsonEquals(', engine)
+        self.assertIn('static bool _jsonRoundTripPreserves(Object value)', engine)
+        self.assertIn('_jsonRoundTripPreserves(root)', engine)
+        self.assertIn('static const Map<String, String> capabilityReportAliases', engine)
+        self.assertIn("'SNI Forgery': 'SNI Configuration'", engine)
+        self.assertIn("'TLS Fingerprint Forgery': 'TLS Fingerprint'", engine)
+        self.assertIn("'REALITY compatibility': 'REALITY Compatibility'", engine)
+        self.assertIn("'status': notApplied", engine)
+        self.assertIn('Complete JSON tree survived encode/decode', engine)
+        self.assertNotIn("mark('Config Round-trip', supported", engine)
+
+
 if __name__ == '__main__':
     unittest.main()
