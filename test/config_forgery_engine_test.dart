@@ -772,7 +772,7 @@ void main() {
           KingConfigProfileTransformationEngine.unsupported);
     });
 
-    test('no proxy outbound does not label DNS-only profile as DPI unsupported', () {
+    test('applies root DNS-only profiles without a proxy outbound', () {
       final source = sampleTlsConfig();
       source['outbounds'] = [];
       final result = KingConfigProfileTransformationEngine.apply(
@@ -783,11 +783,34 @@ void main() {
       );
       final report = KingConfigProfileTransformationEngine.reportFrom(result);
       expect(report['DNS Configuration/Substitution']['status'],
-          KingConfigProfileTransformationEngine.unsupported);
+          KingConfigProfileTransformationEngine.applied);
+      expect((result['dns'] as Map)['servers'], ['1.1.1.1', '9.9.9.9']);
+      expect(report['Config Forgery Engine']['status'],
+          KingConfigProfileTransformationEngine.applied);
       expect(report['DPI Compatibility']['status'],
           KingConfigProfileTransformationEngine.notApplied);
       expect(report['TLS Handshake Configuration']['status'],
           KingConfigProfileTransformationEngine.notApplied);
+    });
+
+    test('keeps independent DNS application when proxy-specific transforms are unsupported', () {
+      final source = sampleTlsConfig();
+      source['outbounds'] = [];
+      final result = KingConfigProfileTransformationEngine.apply(
+        source,
+        const KingConfigTransformationProfile(
+          dnsServers: ['9.9.9.9'],
+          fingerprint: 'firefox',
+        ),
+      );
+      final report = KingConfigProfileTransformationEngine.reportFrom(result);
+      expect(report['DNS Configuration/Substitution']['status'],
+          KingConfigProfileTransformationEngine.applied);
+      expect(report['TLS Fingerprint']['status'],
+          KingConfigProfileTransformationEngine.unsupported);
+      expect(report['Config Forgery Engine']['status'],
+          KingConfigProfileTransformationEngine.unsupported);
+      expect((result['dns'] as Map)['servers'], ['1.1.1.1', '9.9.9.9']);
     });
 
     test('rejects a mixed valid and invalid CIDR collection atomically', () {
