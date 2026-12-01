@@ -1807,6 +1807,35 @@ void main() {
       );
     });
 
+    test('runtime verification fails closed when the selected outbound binding is stale', () {
+      final applied = KingConfigProfileTransformationEngine.apply(
+        sampleTlsConfig(),
+        const KingConfigTransformationProfile(fingerprint: 'chrome'),
+      );
+      applied['kingConfigVerificationOutboundIndex'] = 99;
+      final result = KingConfigProfileTransformationEngine.withRuntimeVerificationEvidence(
+        applied,
+        {
+          'connectionEstablished': true,
+          'tunnelBytesSent': 4096,
+          'tunnelBytesReceived': 8192,
+          'responseReceived': true,
+          'latencyMs': 42,
+          'leakCheckPassed': true,
+          'tlsHandshakeSucceeded': true,
+          'fingerprintMatched': true,
+          'observedTlsFingerprint': 'chrome',
+          'expectedTlsFingerprint': 'chrome',
+          'verifiedCapabilities': ['TLS Fingerprint'],
+        },
+      );
+      expect(
+        KingConfigProfileTransformationEngine.reportFrom(result)
+            ['TLS Fingerprint']['status'],
+        KingConfigProfileTransformationEngine.applied,
+      );
+    });
+
     test('ALPN requires negotiated protocol evidence before VERIFIED', () {
       final source = sampleTlsConfig();
       final stream = (((source['outbounds'] as List).first as Map)

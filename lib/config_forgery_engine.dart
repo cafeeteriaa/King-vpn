@@ -1555,10 +1555,18 @@ class KingConfigProfileTransformationEngine {
   static Map<String, dynamic> _runtimeVerificationContext(Map config) {
     final outbounds = _l(config['outbounds']);
     final rawIndex = config['kingConfigVerificationOutboundIndex'];
-    final index = rawIndex is int && rawIndex >= 0 && rawIndex < outbounds.length &&
-            _eligibleProxy(outbounds[rawIndex])
-        ? rawIndex
-        : _proxyIndex(outbounds, null);
+    late final int index;
+    if (config.containsKey('kingConfigVerificationOutboundIndex')) {
+      // A stale or corrupted explicit binding must fail closed; never fall
+      // back to a different proxy and accidentally verify the wrong session.
+      if (rawIndex is! int || rawIndex < 0 || rawIndex >= outbounds.length ||
+          !_eligibleProxy(outbounds[rawIndex])) {
+        return <String, dynamic>{};
+      }
+      index = rawIndex;
+    } else {
+      index = _proxyIndex(outbounds, null);
+    }
     if (index < 0) return <String, dynamic>{};
     final outbound = _m(outbounds[index]);
     final stream = _m(outbound['streamSettings']);
