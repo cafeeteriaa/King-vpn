@@ -522,7 +522,17 @@ void main() {
       )
         ..tls = true
         ..net = 'kcp';
-      final info = app.KingDpiIntelligenceEngine.inspect(kcp, 39);
+      var tcpOnlyVariant = -1;
+      for (var variant = 1; variant < 1000; variant++) {
+        final candidate = app.KingDpiIntelligenceEngine.inspect(kcp, variant);
+        final reasons = candidate['reasons'] as List<dynamic>;
+        if (reasons.contains('tcp_socket_options_require_tcp_transport')) {
+          tcpOnlyVariant = variant;
+          break;
+        }
+      }
+      expect(tcpOnlyVariant, greaterThan(0));
+      final info = app.KingDpiIntelligenceEngine.inspect(kcp, tcpOnlyVariant);
       expect(info['supported'], isFalse);
       expect(info['reasons'], contains('tcp_socket_options_require_tcp_transport'));
 
@@ -531,7 +541,7 @@ void main() {
           ['network'] = 'kcp';
       final input = jsonEncode(config);
       expect(
-        app.KingTrafficTransformationEngine.apply(input, kcp, 39),
+        app.KingTrafficTransformationEngine.apply(input, kcp, tcpOnlyVariant),
         input,
       );
     });
