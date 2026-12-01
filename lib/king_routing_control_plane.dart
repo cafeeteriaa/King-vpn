@@ -192,3 +192,107 @@ class KingRoutingPolicy {
     return List.unmodifiable(decisions);
   }
 }
+
+
+/// A gateway is eligible only when its route passed policy and its tunnel
+/// health has been independently verified by the caller.
+class KingGatewayCandidate {
+  final String gatewayId;
+  final KingRouteDecision routeDecision;
+  final bool tunnelVerified;
+  final int preference;
+  final double latencyMs;
+  final double packetLossPercent;
+  final int consecutiveFailures;
+
+  const KingGatewayCandidate({
+    required this.gatewayId,
+    required this.routeDecision,
+    required this.tunnelVerified,
+    this.preference = 100,
+    this.latencyMs = 0,
+    this.packetLossPercent = 0,
+    this.consecutiveFailures = 0,
+  });
+
+  bool get eligible =>
+      gatewayId.trim().isNotEmpty &&
+      routeDecision.accepted &&
+      tunnelVerified &&
+      preference >= 0 &&
+      preference <= 1000 &&
+      latencyMs >= 0 &&
+      latencyMs.isFinite &&
+      packetLossPercent >= 0 &&
+      packetLossPercent < 100 &&
+      packetLossPercent.isFinite &&
+      consecutiveFailures >= 0 &&
+      consecutiveFailures < 3;
+
+  double get score =>
+      preference * 1000 +
+      latencyMs +
+      packetLossPercent * 50 +
+      consecutiveFailures * 250;
+}
+
+class KingGatewaySelection {
+  final KingGatewayCandidate? selected;
+  final bool retainedCurrentGateway;
+  final List<String> rejectedGatewayIds;
+
+  const KingGatewaySelection({
+    required this.selected,
+    required this.retainedCurrentGateway,
+    required this.rejectedGatewayIds,
+  });
+}
+
+/// Deterministic gateway selection with hysteresis to avoid route flapping.
+/// It only selects from verified, policy-accepted candidates; it never
+/// installs routes or changes the active VPN by itself.
+KingGatewaySelection selectKingGateway(
+  Iterable<KingGatewayCandidate> candidates, {
+  String? currentGatewayId,
+  double switchMargin = 100,
+}) {
+  if (switchMargin < 0 || !switchMargin.isFinite) {
+    throw ArgumentError.value(switchMargin, 'switchMargin');
+  }
+  final all = candidates.toList(growable: false);
+  final eligible = all.where((candidate) => candidate.eligible).toList()
+    ..sort((a, b) {
+      final scoreOrder = a.score.compareTo(b.score);
+      return scoreOrder != 0
+          ? scoreOrder
+          : a.gatewayId.compareTo(b.gatewayId);
+    });
+  final rejected = all
+      .where((candidate) => !candidate.eligible)
+      .map((candidate) => candidate.gatewayId)
+      .toList(growable: false);
+  if (eligible.isEmpty) {
+    return KingGatewaySelection(
+      selected: null,
+      retainedCurrentGateway: false,
+      rejectedGatewayIds: List.unmodifiable(rejected),
+    );
+  }
+  final best = eligible.first;
+  final current = eligible.where(
+    (candidate) => candidate.gatewayId == currentGatewayId,
+  );
+  if (current.isNotEmpty &&
+      current.first.score - best.score < switchMargin) {
+    return KingGatewaySelection(
+      selected: current.first,
+      retainedCurrentGateway: true,
+      rejectedGatewayIds: List.unmodifiable(rejected),
+    );
+  }
+  return KingGatewaySelection(
+    selected: best,
+    retainedCurrentGateway: false,
+    rejectedGatewayIds: List.unmodifiable(rejected),
+  );
+}
