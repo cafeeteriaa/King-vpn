@@ -141,8 +141,9 @@ class KingConfigForgeryEngine {
       mark('IP Range', bad.isEmpty ? supported : invalid,
           bad.isEmpty ? 'All ranges are valid CIDRs' : 'Invalid ranges: ' + bad.join(','));
     }
-    if (profile.endpointPort != null && address == null) {
-      if (!_port(profile.endpointPort)) {
+    if ((profile.endpointPort != null || profile.cdnEndpointPort != null) && address == null) {
+      final requestedPort = profile.cdnEndpointPort ?? profile.endpointPort;
+      if (!_port(requestedPort)) {
         mark('Port Configuration', invalid, 'Port must be 1..65535');
       } else {
         final settings = _m(outbound['settings']);
@@ -151,7 +152,7 @@ class KingConfigForgeryEngine {
         final endpoints = vn.isNotEmpty ? vn : servers;
         if (endpoints.isNotEmpty && endpoints.first is Map) {
           final ep = Map<String, dynamic>.from(endpoints.first as Map);
-          ep['port'] = profile.endpointPort;
+          ep['port'] = requestedPort;
           endpoints[0] = ep;
           settings[vn.isNotEmpty ? 'vnext' : 'servers'] = endpoints;
           outbound['settings'] = settings;
@@ -196,11 +197,16 @@ class KingConfigForgeryEngine {
       final sni = profile.sni!;
       if (!_host(sni) || InternetAddress.tryParse(sni) != null) {
         mark('SNI Configuration', invalid, 'SNI must be a DNS hostname');
-      } else if (tlsMode) {
+      } else if (tlsMode && (tls['echConfigList'] == null ||
+          tls['echConfigList'].toString().isEmpty ||
+          tls['serverName']?.toString() == sni)) {
         tls['serverName'] = sni;
         stream['tlsSettings'] = tls;
         streamChanged = true;
         mark('SNI Configuration', applied);
+      } else if (tlsMode) {
+        mark('SNI Configuration', unsupported,
+            'ECH is present; changing SNI requires a matching refreshed ECHConfigList');
       } else if (realityMode) {
         reality['serverName'] = sni;
         stream['realitySettings'] = reality;
@@ -314,9 +320,22 @@ class KingConfigForgeryEngine {
       if (!tlsMode && !realityMode) {
         mark('Fragmentation Configuration', unsupported, 'TLS/REALITY required');
       } else {
+        bool validRange(String value) {
+          final parts = value.split('-');
+          if (parts.length != 2) return false;
+          final low = int.tryParse(parts[0]);
+          final high = int.tryParse(parts[1]);
+          return low != null && high != null && low > 0 && high >= low && high <= 65535;
+        }
+        final length = profile.fragmentLength ?? '100-200';
+        final interval = profile.fragmentInterval ?? '10-20';
+        if (!validRange(length) || !validRange(interval)) {
+          mark('Fragmentation Configuration', invalid,
+              'Length and interval must be positive low-high ranges');
+        } else {
         final fragment = {'packets': profile.fragmentPackets ?? 'tlshello',
-          'length': profile.fragmentLength ?? '100-200',
-          'interval': profile.fragmentInterval ?? '10-20'};
+          'length': length,
+          'interval': interval};
         Map<String, dynamic>? fragOutbound;
         for (final item in outs) {
           if (item is Map && item['tag'] == 'king-fragment-out') {
@@ -332,6 +351,7 @@ class KingConfigForgeryEngine {
         stream['sockopt'] = _m(stream['sockopt'])..['dialerProxy'] = 'king-fragment-out';
         streamChanged = true;
         mark('Fragmentation Configuration', applied);
+        }
       }
     } else { mark('Fragmentation Configuration', notApplied); }
 
@@ -353,6 +373,23 @@ class KingConfigForgeryEngine {
       mark('Traffic Transformation Profile', supported,
           'Profile label retained; explicit parameters above are applied individually');
     } else { mark('Traffic Transformation Profile', notApplied); }
+
+    mark('Config Round-trip', supported,
+        'Unknown JSON fields are deep-copied and retained');
+    mark('SNI/Host Preservation', supported,
+        'Source values are retained unless a validated override is requested');
+    mark('Fragment Preservation', supported,
+        'Existing fragment and transport fields are not removed');
+    mark('Header Preservation', supported,
+        'Existing header maps are copied before any explicit merge');
+    mark('REALITY Compatibility',
+        realityMode ? supported :
+            (profile.realityParameters.isEmpty ? notApplied : unsupported));
+    mark('TLS Handshake Configuration',
+        tlsMode && profile.tlsParameters.isNotEmpty ? applied : notApplied);
+    mark('DPI Compatibility',
+        profile.requestedKeys.isEmpty ? notApplied : unsupported,
+        'Requires live TLS handshake, tunnel traffic, and network-path evidence; JSON alone cannot verify DPI compatibility');
 
     if (streamChanged) outbound['streamSettings'] = stream;
     if (outboundChanged || streamChanged) {
