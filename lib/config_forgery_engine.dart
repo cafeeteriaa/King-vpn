@@ -195,6 +195,7 @@ class KingConfigProfileTransformationEngine {
     final output = <String>[];
     for (final range in ranges) {
       if (output.length >= limit) break;
+      if (!_cidr(range)) continue;
       final parts = range.split('/');
       final ip = InternetAddress.tryParse(parts[0]);
       final prefix = int.parse(parts[1]);
@@ -205,7 +206,6 @@ class KingConfigProfileTransformationEngine {
         ip.rawAddress.map((b) => b.toRadixString(16).padLeft(2, '0')).join(),
         radix: 16,
       );
-      final hostMask = (BigInt.one << hostBits) - BigInt.one;
       final network = (base >> hostBits) << hostBits;
       var first = network;
       var count = BigInt.one << hostBits;
@@ -240,6 +240,7 @@ class KingConfigProfileTransformationEngine {
   static int _ipRangePageTotal(List<String> ranges) {
     var total = BigInt.zero;
     for (final range in ranges) {
+      if (!_cidr(range)) continue;
       final parts = range.split('/');
       final ip = InternetAddress.tryParse(parts[0]);
       if (ip == null) continue;
@@ -361,7 +362,10 @@ class KingConfigProfileTransformationEngine {
         ? List<dynamic>.from(rawEndpoints)
         : <dynamic>[];
     final rangePage = _ipRangePage(
-      profile.ipRanges, profile.ipRangeOffset, profile.ipRangeLimit,
+      profile.ipRanges,
+      profile.ipRangeOffset < 0 ? 0 : profile.ipRangeOffset,
+      profile.ipRangeLimit < 1 || profile.ipRangeLimit > 4096
+          ? 0 : profile.ipRangeLimit,
     );
     final rangeTotal = profile.ipRanges.isEmpty
         ? 0 : _ipRangePageTotal(profile.ipRanges);
