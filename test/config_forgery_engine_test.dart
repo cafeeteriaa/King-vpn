@@ -1777,5 +1777,36 @@ void main() {
         KingConfigProfileTransformationEngine.verified,
       );
     });
+
+    test('malformed requested values remain INVALID when no proxy outbound exists', () {
+      final result = KingConfigProfileTransformationEngine.apply(
+        {'outbounds': <dynamic>[]},
+        const KingConfigTransformationProfile(
+          endpointAddress: '1.2.3.4',
+          endpointPortRaw: 'not-a-port',
+          ipRanges: ['not-a-cidr'],
+          host: 'bad host value',
+          sni: 'bad sni value',
+          fingerprint: 'unknown-fingerprint',
+          alpn: ['h2', 'h2'],
+          dnsServers: ['https+local://1.1.1.1/dns-query'],
+        ),
+      );
+      final report = KingConfigProfileTransformationEngine.reportFrom(result);
+      expect(report['Port Configuration']['status'],
+          KingConfigProfileTransformationEngine.invalid);
+      expect(report['IP Range']['status'],
+          KingConfigProfileTransformationEngine.invalid);
+      expect(report['Host Forgery/Configuration']['status'],
+          KingConfigProfileTransformationEngine.invalid);
+      expect(report['SNI Configuration']['status'],
+          KingConfigProfileTransformationEngine.invalid);
+      expect(report['TLS Fingerprint']['status'],
+          KingConfigProfileTransformationEngine.invalid);
+      expect(report['ALPN Serialization']['status'],
+          KingConfigProfileTransformationEngine.invalid);
+      expect(report['DNS Configuration/Substitution']['status'],
+          KingConfigProfileTransformationEngine.applied);
+    });
   });
 }
