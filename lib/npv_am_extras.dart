@@ -272,9 +272,11 @@ Future<void> saveKingConfigTransformationProfile(
     }
 
     final prefs = await SharedPreferences.getInstance();
-    await prefs.remove(_kingConfigProfileStorageKey);
+    final legacyRemoved = await prefs.remove(_kingConfigProfileStorageKey);
     kingConfigTransformationProfile = safeProfile;
-    dbg('KING Config Forgery: encrypted transformation profile saved');
+    dbg(legacyRemoved
+        ? 'KING Config Forgery: encrypted transformation profile saved'
+        : 'KING Config Forgery: encrypted profile saved; legacy plaintext copy could not be retired');
   } catch (e, stk) {
     logError(e, stk);
   }
@@ -283,9 +285,9 @@ Future<void> saveKingConfigTransformationProfile(
 Future<void> loadKingConfigTransformationProfile() async {
   try {
     final prefs = await SharedPreferences.getInstance();
-    String? raw;
+    String? secureRaw;
     try {
-      raw = await _kingConfigProfileSecureStorage.read(
+      secureRaw = await _kingConfigProfileSecureStorage.read(
         key: _kingConfigProfileStorageKey,
       );
     } catch (e, stk) {
@@ -294,40 +296,58 @@ Future<void> loadKingConfigTransformationProfile() async {
       logError(e, stk);
     }
 
-    // An empty/corrupt secure-store value must not shadow a valid legacy copy.
-    if (raw != null && raw.trim().isEmpty) raw = null;
-    final secureProfileLoaded = raw != null;
-    raw ??= prefs.getString(_kingConfigProfileStorageKey);
-    if (raw == null || raw.trim().isEmpty) return;
-
-    final decoded = jsonDecode(raw);
-    if (decoded is Map) {
-      kingConfigTransformationProfile =
-          KingConfigTransformationProfile.fromJson(decoded);
-      dbg(secureProfileLoaded
-          ? 'KING Config Forgery: encrypted transformation profile loaded'
-          : 'KING Config Forgery: legacy transformation profile loaded');
-
-      if (!secureProfileLoaded) {
-        try {
-          await _kingConfigProfileSecureStorage.write(
-            key: _kingConfigProfileStorageKey,
-            value: raw,
-          );
-          final persisted = await _kingConfigProfileSecureStorage.read(
-            key: _kingConfigProfileStorageKey,
-          );
-          if (persisted == raw) {
-            await prefs.remove(_kingConfigProfileStorageKey);
-            dbg('KING Config Forgery: legacy profile migrated to encrypted storage');
-          } else {
-            dbg('KING Config Forgery: legacy profile retained; migration not verified');
-          }
-        } catch (e, stk) {
-          // Legacy data remains intact so a transient keystore failure cannot
-          // destroy the user's saved profile.
-          logError(e, stk);
+    String? raw;
+    Map? decoded;
+    var secureProfileLoaded = false;
+    if (secureRaw != null && secureRaw.trim().isNotEmpty) {
+      try {
+        final candidate = jsonDecode(secureRaw);
+        if (candidate is Map) {
+          raw = secureRaw;
+          decoded = candidate;
+          secureProfileLoaded = true;
         }
+      } catch (e, stk) {
+        // A corrupt encrypted value must not hide a valid legacy profile.
+        logError(e, stk);
+      }
+    }
+
+    if (decoded == null) {
+      raw = prefs.getString(_kingConfigProfileStorageKey);
+      if (raw == null || raw.trim().isEmpty) return;
+      final candidate = jsonDecode(raw);
+      if (candidate is! Map) return;
+      decoded = candidate;
+    }
+
+    kingConfigTransformationProfile =
+        KingConfigTransformationProfile.fromJson(decoded);
+    dbg(secureProfileLoaded
+        ? 'KING Config Forgery: encrypted transformation profile loaded'
+        : 'KING Config Forgery: legacy transformation profile loaded');
+
+    if (!secureProfileLoaded && raw != null) {
+      try {
+        await _kingConfigProfileSecureStorage.write(
+          key: _kingConfigProfileStorageKey,
+          value: raw,
+        );
+        final persisted = await _kingConfigProfileSecureStorage.read(
+          key: _kingConfigProfileStorageKey,
+        );
+        if (persisted == raw) {
+          final legacyRemoved = await prefs.remove(_kingConfigProfileStorageKey);
+          dbg(legacyRemoved
+              ? 'KING Config Forgery: legacy profile migrated to encrypted storage'
+              : 'KING Config Forgery: encrypted migration verified; legacy plaintext copy could not be retired');
+        } else {
+          dbg('KING Config Forgery: legacy profile retained; migration not verified');
+        }
+      } catch (e, stk) {
+        // Legacy data remains intact so a transient keystore failure cannot
+        // destroy the user's saved profile.
+        logError(e, stk);
       }
     }
   } catch (e, stk) {
