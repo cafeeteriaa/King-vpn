@@ -453,5 +453,21 @@ void main() {
         KingConfigProfileTransformationEngine.unsupported,
       );
     });
+
+    test('accepts Xray single-value ranges and zero fragment intervals', () {
+      final result = KingConfigProfileTransformationEngine.apply(
+        sampleTlsConfig(),
+        const KingConfigTransformationProfile(
+          fragmentLength: '120',
+          fragmentInterval: '0',
+          fragmentPackets: '1-3',
+        ),
+      );
+      expect(
+        KingConfigProfileTransformationEngine.reportFrom(result)
+            ['Fragmentation Configuration']['status'],
+        KingConfigProfileTransformationEngine.applied,
+      );
+    });
   });
 }
