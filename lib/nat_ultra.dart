@@ -1593,7 +1593,11 @@ String natCfg(Server s, int v, {bool reuse = false}) {
   Map<String, String>? runtimeTrafficProfileReport;
   final requestedTrafficProfile =
       kingConfigTransformationProfile.trafficProfile?.trim();
-  if (requestedTrafficProfile != null && requestedTrafficProfile.isNotEmpty) {
+  // Scanner/delay probes use reuse=false and must stay byte-for-byte free of
+  // owner-selected overrides and diagnostic metadata. Apply only to the
+  // connection config rebuilt from the already selected successful variant.
+  if (reuse && requestedTrafficProfile != null &&
+      requestedTrafficProfile.isNotEmpty) {
     final profileVariant =
         KingTrafficTransformationEngine.resolveNamedProfile(requestedTrafficProfile);
     if (profileVariant == null) {
