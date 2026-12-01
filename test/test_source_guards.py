@@ -2858,6 +2858,9 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertIn('final rawReport = config[\'kingConfigTransformationReport\'];', report_from)
         self.assertIn('clone(rawReport)', report_from)
         self.assertIn('Report inspection is a read operation', report_from)
+        self.assertIn('Unknown or malformed capability status rejected', engine)
+        self.assertIn('Malformed capability report entry; expected an object', engine)
+        self.assertIn('clone(source)', report_from)
 
     def test_caller_supplied_runtime_maps_cannot_create_verified_status(self):
         engine = (ROOT / 'lib' / 'config_forgery_engine.dart').read_text(encoding='utf-8')
