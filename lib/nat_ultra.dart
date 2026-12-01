@@ -685,7 +685,7 @@ class _NatFacts {
             s.link.toLowerCase().startsWith('vmess://'),
         tcpTransport = const {
           'tcp', 'raw', 'ws', 'grpc', 'http', 'httpupgrade',
-          'xhttp', 'splithttp', 'h2', 'domainsocket',
+          'xhttp', 'splithttp', 'h2',
         }.contains(s.net.toLowerCase()),
         hasClean = cleanIps.isNotEmpty,
         port = s.port;
