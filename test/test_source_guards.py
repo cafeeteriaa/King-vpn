@@ -2858,8 +2858,12 @@ class KingVpnSourceGuardTests(unittest.TestCase):
     def test_runtime_traffic_profile_evidence_is_scoped_to_its_config(self):
         nat = (ROOT / 'lib' / 'nat_ultra.dart').read_text(encoding='utf-8')
         extras = (ROOT / 'lib' / 'npv_am_extras.dart').read_text(encoding='utf-8')
-        self.assertIn("decoded['kingRuntimeTrafficProfileEvidence']", nat)
+        self.assertIn("decoded['kingRuntimeTrafficProfileEvidence'] = token", nat)
         self.assertIn("decoded.remove('kingRuntimeTrafficProfileEvidence')", extras)
+        self.assertIn('_kingPendingTrafficProfileReports[token]', nat)
+        self.assertIn('_kingPendingTrafficProfileReports.remove(runtimeEvidence)', extras)
+        self.assertIn("pending['config'] == cfg", extras)
+        self.assertIn('Random.secure()', nat)
         self.assertIn('Map<String, String>? runtimeTrafficProfileReport;', nat)
         self.assertIn('if (reuse && requestedTrafficProfile != null &&', nat)
         self.assertIn('Scanner/delay probes use reuse=false', nat)
