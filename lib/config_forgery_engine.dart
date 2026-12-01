@@ -347,7 +347,7 @@ class KingConfigProfileTransformationEngine {
       mark('ECH Configuration', aggregateStatus(['ECH Preservation']));
       mark('TLS Configuration', aggregateStatus([
         'TLS/Certificate Security Parameters', 'TLS Fingerprint',
-        'ALPN Serialization', 'ECH Preservation',
+        'ALPN Serialization', 'ECH Preservation', 'SNI Configuration',
       ]));
       mark('Certificate/Security Parameters',
           aggregateStatus(['TLS/Certificate Security Parameters']));
@@ -966,6 +966,7 @@ class KingConfigProfileTransformationEngine {
       report['TLS Fingerprint']?['status'],
       report['ALPN Serialization']?['status'],
       report['ECH Preservation']?['status'],
+      report['SNI Configuration']?['status'],
     ];
     final handshakeApplied = handshakeStates.contains(applied);
     final handshakeInvalid = handshakeStates.contains(invalid);
@@ -973,17 +974,24 @@ class KingConfigProfileTransformationEngine {
     mark('TLS Handshake Configuration',
         handshakeInvalid ? invalid : handshakeUnsupported ? unsupported :
         handshakeApplied ? applied : notApplied);
+    final dpiRelevantRequested = profile.fragmentLength != null ||
+        profile.fragmentInterval != null || profile.fragmentPackets != null ||
+        profile.fingerprint != null || profile.alpn.isNotEmpty ||
+        profile.echConfigList != null || profile.sni != null;
     final dpiStates = [
       report['Fragmentation Configuration']?['status'],
       report['TLS Fingerprint']?['status'],
       report['ALPN Serialization']?['status'],
       report['ECH Preservation']?['status'],
+      report['SNI Configuration']?['status'],
     ];
     final dpiTransformApplied = dpiStates.contains(applied);
     final dpiTransformInvalid = dpiStates.contains(invalid);
+    final dpiTransformUnsupported = dpiStates.contains(unsupported);
     mark('DPI Compatibility',
-        profile.requestedKeys.isEmpty ? notApplied :
+        !dpiRelevantRequested ? notApplied :
         dpiTransformInvalid ? invalid :
+        dpiTransformUnsupported ? unsupported :
         dpiTransformApplied ? supported : unsupported,
         'Structural transforms are supported where reported; live handshake, tunneled traffic, and network-path evidence are still required for verification');
 
