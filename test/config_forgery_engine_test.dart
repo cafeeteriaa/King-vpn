@@ -718,6 +718,34 @@ void main() {
           KingConfigProfileTransformationEngine.applied);
     });
 
+    test('publishes canonical aliases for the complete forgery family', () {
+      final result = KingConfigProfileTransformationEngine.apply(
+        sampleTlsConfig(),
+        const KingConfigTransformationProfile(
+          fingerprint: 'firefox',
+          alpn: ['h2', 'http/1.1'],
+          trafficProfile: 'balanced',
+        ),
+      );
+      final report = KingConfigProfileTransformationEngine.reportFrom(result);
+      expect(report['TLS Fingerprint Validation']['status'],
+          KingConfigProfileTransformationEngine.applied);
+      expect(report['ALPN Configuration']['status'],
+          KingConfigProfileTransformationEngine.applied);
+      expect(report['TLS Configuration']['status'],
+          KingConfigProfileTransformationEngine.applied);
+      expect(report['IP Forgery / IP Configuration']['status'],
+          KingConfigProfileTransformationEngine.notApplied);
+      expect(report['ECH Configuration']['status'],
+          KingConfigProfileTransformationEngine.notApplied);
+      expect(report['Header Configuration']['status'],
+          KingConfigProfileTransformationEngine.notApplied);
+      expect(report['Fragment Configuration']['status'],
+          KingConfigProfileTransformationEngine.notApplied);
+      expect(report['Traffic Transformation Profiles']['status'],
+          KingConfigProfileTransformationEngine.supported);
+    });
+
     test('rejects a mixed valid and invalid CIDR collection atomically', () {
       final source = sampleTlsConfig();
       final before = jsonEncode(source['outbounds']);
