@@ -202,7 +202,7 @@ void main() {
       }));
       expect(catalog[KingEngineId.xray]?.state, KingIntegrationState.integrated);
       expect(catalog[KingEngineId.wireGuard]?.state,
-          KingIntegrationState.integrationPathVerified);
+          KingIntegrationState.sourceAndLicenseReviewRequired);
       expect(catalog.all.where((e) => e.state == KingIntegrationState.integrated)
           .map((e) => e.id), [KingEngineId.xray]);
     });
