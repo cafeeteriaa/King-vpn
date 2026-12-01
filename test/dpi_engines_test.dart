@@ -598,6 +598,82 @@ void main() {
       expect(issues, contains('unresolved_routing_outbound:missing-route'));
     });
 
+    test('routing compatibility checks inbound, outbound and balancer references', () {
+      final config = _tlsConfig();
+      config['inbounds'] = <dynamic>[
+        <String, dynamic>{'tag': 'local-socks', 'protocol': 'socks', 'port': 10808},
+      ];
+      config['routing'] = <String, dynamic>{
+        'domainStrategy': 'IPIfNonMatch',
+        'balancers': <dynamic>[
+          <String, dynamic>{
+            'tag': 'auto-balance',
+            'selector': <String>['proxy'],
+            'fallbackTag': 'proxy',
+          },
+        ],
+        'rules': <dynamic>[
+          <String, dynamic>{
+            'type': 'field',
+            'inboundTag': <String>['local-socks'],
+            'balancerTag': 'auto-balance',
+          },
+        ],
+      };
+      expect(
+        app.KingXrayConfigCompatibilityEngine.inspect(jsonEncode(config)),
+        isEmpty,
+      );
+
+      final broken = _tlsConfig();
+      broken['inbounds'] = <dynamic>[
+        <String, dynamic>{'tag': 'local-socks', 'protocol': 'socks', 'port': 10808},
+      ];
+      broken['routing'] = <String, dynamic>{
+        'domainStrategy': 'not-a-domain-strategy',
+        'balancers': <dynamic>[
+          <String, dynamic>{
+            'tag': 'auto-balance',
+            'selector': <String>['proxy'],
+            'fallbackTag': 'missing-fallback',
+          },
+        ],
+        'rules': <dynamic>[
+          <String, dynamic>{
+            'type': 'field',
+            'inboundTag': <String>['missing-inbound'],
+            'outboundTag': 'proxy',
+          },
+        ],
+      };
+      final issues = app.KingXrayConfigCompatibilityEngine.inspect(jsonEncode(broken));
+      expect(issues, contains('invalid_routing_domain_strategy'));
+      expect(issues, contains('unresolved_balancer_fallback:auto-balance:missing-fallback'));
+      expect(issues, contains('unresolved_routing_inbound:missing-inbound'));
+    });
+
+    test('socket and Mux policy reject malformed option types', () {
+      final config = _tlsConfig();
+      final stream = config['outbounds'][0]['streamSettings'] as Map;
+      stream['sockopt'] = <String, dynamic>{
+        'tcpFastOpen': 'yes',
+        'tcpNoDelay': 1,
+        'mark': -1,
+        'tproxy': 'transparent',
+      };
+      config['outbounds'][0]['mux'] = <String, dynamic>{
+        'enabled': 'true',
+        'concurrency': 2048,
+      };
+      final issues = app.KingXrayConfigCompatibilityEngine.inspect(jsonEncode(config));
+      expect(issues, contains('invalid_socket_boolean:proxy:tcpFastOpen'));
+      expect(issues, contains('invalid_socket_boolean:proxy:tcpNoDelay'));
+      expect(issues, contains('invalid_socket_mark:proxy'));
+      expect(issues, contains('invalid_socket_tproxy:proxy'));
+      expect(issues, contains('invalid_mux_enabled:proxy'));
+      expect(issues, contains('invalid_mux_concurrency:proxy'));
+    });
+
     test('out-of-range variants are rejected with a stable diagnostic', () {
       final result = app.KingDpiIntelligenceEngine.inspect(server, 999999);
       expect(result['supported'], isFalse);
