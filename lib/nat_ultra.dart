@@ -1595,7 +1595,7 @@ String natCfg(Server s, int v, {bool reuse = false}) {
       final profiled = KingConfigForgeryEngine.applyProfile(
         transformed, s, profileVariant,
       );
-      if (profiled != transformed &&
+      if ((profiled != transformed || v == profileVariant) &&
           KingXrayConfigCompatibilityEngine.isCompatible(profiled)) {
         transformed = profiled;
         kingConfigRuntimeTrafficProfileReport = <String, String>{
