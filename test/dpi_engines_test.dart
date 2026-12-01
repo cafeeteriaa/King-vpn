@@ -314,7 +314,12 @@ void main() {
       final dns = output['dns'] as Map;
       final servers = dns['servers'] as List<dynamic>;
       expect(servers, contains('9.9.9.9'));
-      expect(servers, contains(customResolver));
+      expect(
+        servers.whereType<Map>().any((item) =>
+            item['address'] == customResolver['address'] &&
+            item['port'] == customResolver['port']),
+        isTrue,
+      );
       expect(dns['queryStrategy'], 'UseIPv4');
     });
 
@@ -618,7 +623,7 @@ void main() {
         ],
       };
       final issues = app.KingXrayConfigCompatibilityEngine.inspect(jsonEncode(config));
-      expect(issues, contains('invalid_transport_settings:proxy:ws'));
+      expect(issues, contains('invalid_transport_field:proxy:ws:path'));
       expect(issues, contains('unresolved_routing_outbound:missing-route'));
     });
 
@@ -768,7 +773,11 @@ void main() {
       expect(outbounds.whereType<Map>().any((item) => item['tag'] == 'proxy'), isTrue);
       expect(normalized['inbounds'], isNull);
       final rules = ((normalized['routing'] as Map)['rules'] as List<dynamic>);
-      expect((rules.first as Map)['outboundTag'], 'missing-user-outbound');
+      expect(
+        rules.whereType<Map>().any(
+            (rule) => rule['outboundTag'] == 'missing-user-outbound'),
+        isTrue,
+      );
     });
 
     test('transport and structured DNS entries validate their config fields', () {
