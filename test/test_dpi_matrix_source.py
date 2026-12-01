@@ -267,6 +267,8 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         end = NAT.index("class KingDpiIntelligenceEngine", start)
         gate = NAT[start:end]
         self.assertIn("packets.isEmpty || packets == 'tlshello'", gate)
+        self.assertIn("_validOrderedRangeString(packets, minimum: 1)", gate)
+        self.assertIn("_validOrderedRangeString(packet, minimum: 1)", gate)
         self.assertIn("Xray's Int32Range treats an empty string as zero", gate)
         self.assertIn("base64Url.decode", gate)
         self.assertIn("applyTo.toLowerCase()", gate)
