@@ -1237,6 +1237,94 @@ List<Widget> npvAmSettingsItems(
     ];
 
 extension NpvAmExtras on _HomePageState {
+  void showKingConfigProfileEditor() {
+    final controller = TextEditingController(
+      text: const JsonEncoder.withIndent('  ').convert(
+          kingConfigTransformationProfile.toJson()),
+    );
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: AlertDialog(
+          title: const Text('KING Config Forgery / Transformation Profile'),
+          content: SizedBox(
+            width: 560,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'پروفایل JSON برای IP/Domain، Host/SNI، TLS/REALITY، ALPN/ECH، DNS، Header، WebSocket و Fragment. '
+                    'فقط فیلدهای صریح تغییر می‌کنند؛ کلیدهای ناشناخته کانفیگ اصلی حفظ می‌شوند.',
+                    style: TextStyle(fontSize: 12),
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: controller,
+                    minLines: 12,
+                    maxLines: 22,
+                    keyboardType: TextInputType.multiline,
+                    textDirection: TextDirection.ltr,
+                    style: const TextStyle(
+                        fontFamily: 'monospace', fontSize: 12),
+                    decoration: const InputDecoration(
+                      border: OutlineInputBorder(),
+                      hintText: '{ "host": "cdn.example.com", "sni": "edge.example.com" }',
+                      helperText: 'نمونه و همه کلیدهای مجاز در JSON فعلی پروفایل نمایش داده می‌شوند.',
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () async {
+                await Clipboard.setData(ClipboardData(text: controller.text));
+                if (ctx.mounted) {
+                  ScaffoldMessenger.of(ctx).showSnackBar(
+                    const SnackBar(content: Text('JSON پروفایل کپی شد')),
+                  );
+                }
+              },
+              child: const Text('کپی JSON'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('انصراف'),
+            ),
+            FilledButton(
+              onPressed: () async {
+                try {
+                  final decoded = jsonDecode(controller.text);
+                  if (decoded is! Map) {
+                    throw const FormatException('ریشه JSON باید object باشد');
+                  }
+                  final profile =
+                      KingConfigTransformationProfile.fromJson(decoded);
+                  await saveKingConfigTransformationProfile(profile);
+                  if (!mounted || !ctx.mounted) return;
+                  Navigator.pop(ctx);
+                  _set('پروفایل ذخیره شد؛ در اتصال بعدی اعمال می‌شود');
+                } catch (e, stk) {
+                  logError(e, stk);
+                  if (ctx.mounted) {
+                    ScaffoldMessenger.of(ctx).showSnackBar(
+                      SnackBar(content: Text('پروفایل نامعتبر است: $e')),
+                    );
+                  }
+                }
+              },
+              child: const Text('اعتبارسنجی و ذخیره'),
+            ),
+          ],
+        ),
+      ),
+    ).whenComplete(controller.dispose);
+  }
+
   void npvAdvDialog() {
     final customDnsC = TextEditingController(text: customDnsAddr);
     showDialog(
@@ -1294,6 +1382,11 @@ extension NpvAmExtras on _HomePageState {
                         ),
                       ),
                     const SizedBox(height: 8),
+                    OutlinedButton.icon(
+                      onPressed: showKingConfigProfileEditor,
+                      icon: const Icon(Icons.tune),
+                      label: const Text('پروفایل کامل Config Forgery / TLS / ECH'),
+                    ),
                     const Text(
                         'این مقدارها فقط وقتی اثر دارند که سوئیچ مربوطه در تنظیمات روشن باشد.',
                         style: TextStyle(fontSize: 12)),
