@@ -1278,14 +1278,23 @@ String? natChainCfg(String exitCfg, String relayCfg, {bool keepInbounds = false}
 }
 
 Map? _natProxyOut(Map<String, dynamic> j) {
+  Map? firstSupported;
   for (final o in (j['outbounds'] as List?) ?? <dynamic>[]) {
-    if (o is Map &&
-        const {'vmess', 'vless', 'trojan', 'shadowsocks'}
+    if (o is! Map ||
+        !const {'vmess', 'vless', 'trojan', 'shadowsocks'}
             .contains(o['protocol'])) {
+      continue;
+    }
+    // Prefer the explicitly selected primary proxy. Multi-hop and auxiliary
+    // configurations can contain several supported proxy protocols; mutating
+    // whichever happens to appear first can silently alter the wrong hop.
+    final tag = (o['tag'] ?? '').toString().trim().toLowerCase();
+    if (tag == 'proxy' || tag == 'proxy-out' || tag == 'main-proxy') {
       return o;
     }
+    firstSupported ??= o;
   }
-  return null;
+  return firstSupported;
 }
 
 // V7-FRAG: Fragment on the TLS Hello with deterministic jitter seeded by
