@@ -85,7 +85,7 @@ void main() {
         const KingConfigTransformationProfile(
           fingerprint: 'firefox',
           alpn: ['h2', 'http/1.1'],
-          echConfigList: 'replacement-ech-payload',
+          echConfigList: 'AQID',
         ),
       );
       final stream = (((result['outbounds'] as List).first as Map)['streamSettings']) as Map;
@@ -374,6 +374,84 @@ void main() {
       );
       expect(KingConfigProfileTransformationEngine.reportFrom(result)['REALITY Parameters']['status'],
           KingConfigProfileTransformationEngine.unsupported);
+    });
+
+    test('rejects TLS overrides that conflict with an existing ECH identity', () {
+      final result = KingConfigProfileTransformationEngine.apply(
+        sampleTlsConfig(),
+        const KingConfigTransformationProfile(
+          tlsParameters: {'minVersion': '1.2'},
+        ),
+      );
+      expect(
+        KingConfigProfileTransformationEngine.reportFrom(result)
+            ['TLS/Certificate Security Parameters']['status'],
+        KingConfigProfileTransformationEngine.invalid,
+      );
+      final tls = ((((result['outbounds'] as List).first as Map)
+          ['streamSettings'] as Map)['tlsSettings'] as Map);
+      expect(tls['minVersion'], isNull);
+    });
+
+    test('rejects malformed REALITY identity material without applying it', () {
+      final config = sampleTlsConfig();
+      final outbound = (config['outbounds'] as List).first as Map;
+      final stream = outbound['streamSettings'] as Map;
+      stream
+        ..['security'] = 'reality'
+        ..remove('tlsSettings')
+        ..['realitySettings'] = {
+          'serverName': 'origin.example.com',
+          'publicKey': 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
+          'shortId': 'a1b2',
+          'fingerprint': 'chrome',
+        };
+      final result = KingConfigProfileTransformationEngine.apply(
+        config,
+        const KingConfigTransformationProfile(
+          realityParameters: {'shortId': 'not-hex'},
+        ),
+      );
+      expect(
+        KingConfigProfileTransformationEngine.reportFrom(result)
+            ['REALITY Parameters']['status'],
+        KingConfigProfileTransformationEngine.invalid,
+      );
+      expect(((result['outbounds'] as List).first as Map)
+          ['streamSettings']['realitySettings']['shortId'], 'a1b2');
+    });
+
+    test('rejects invalid Fragment packet selectors before adding a helper', () {
+      final result = KingConfigProfileTransformationEngine.apply(
+        sampleTlsConfig(),
+        const KingConfigTransformationProfile(
+          fragmentLength: '100-200',
+          fragmentInterval: '10-20',
+          fragmentPackets: 'tlshello-invalid',
+        ),
+      );
+      expect(
+        KingConfigProfileTransformationEngine.reportFrom(result)
+            ['Fragmentation Configuration']['status'],
+        KingConfigProfileTransformationEngine.invalid,
+      );
+      expect(
+        (result['outbounds'] as List).where((item) =>
+            item is Map && item['tag'].toString().startsWith('king-fragment-out')),
+        isEmpty,
+      );
+    });
+
+    test('rejects h2-only ALPN for WebSocket transport', () {
+      final result = KingConfigProfileTransformationEngine.apply(
+        sampleTlsConfig(),
+        const KingConfigTransformationProfile(alpn: ['h2']),
+      );
+      expect(
+        KingConfigProfileTransformationEngine.reportFrom(result)
+            ['ALPN Serialization']['status'],
+        KingConfigProfileTransformationEngine.unsupported,
+      );
     });
   });
 }
