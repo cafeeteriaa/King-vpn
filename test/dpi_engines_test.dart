@@ -622,6 +622,30 @@ void main() {
       expect(issues, contains('unresolved_routing_outbound:missing-route'));
     });
 
+    test('compatibility gate validates inbound listen and sniffing fields', () {
+      final config = _tlsConfig();
+      config['inbounds'] = <dynamic>[
+        <String, dynamic>{
+          'tag': 'local-socks',
+          'protocol': 'socks',
+          'listen': <String>['127.0.0.1'],
+          'port': 10808,
+          'sniffing': <String, dynamic>{
+            'enabled': 'true',
+            'routeOnly': 1,
+            'destOverride': <dynamic>['tls', 2],
+            'domainsExcluded': 'example.com',
+          },
+        },
+      ];
+      final issues = app.KingXrayConfigCompatibilityEngine.inspect(jsonEncode(config));
+      expect(issues, contains('invalid_inbound_listen:local-socks'));
+      expect(issues, contains('invalid_inbound_sniffing_field:local-socks:enabled'));
+      expect(issues, contains('invalid_inbound_sniffing_field:local-socks:routeOnly'));
+      expect(issues, contains('invalid_inbound_sniffing_field:local-socks:destOverride'));
+      expect(issues, contains('invalid_inbound_sniffing_field:local-socks:domainsExcluded'));
+    });
+
     test('compatibility gate accepts Xray inbound port ranges', () {
       final config = _tlsConfig();
       config['inbounds'] = <dynamic>[
