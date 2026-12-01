@@ -9,7 +9,10 @@ const List<String> kAutoSniDomains = [
   'www.amazon.com', 'dl.google.com', 'www.whatsapp.com', 'www.telegram.org',
   'www.spotify.com', 'www.github.com',
 ];
-const List<int> kAutoPorts = [443, 8443, 2053, 2083, 2087, 2096];
+// Use the full shared transport-port inventory; every probe remains individually timed out.
+final List<int> kAutoPorts = List<int>.unmodifiable(
+  <int>{...natCommonPorts, ..._natCfPorts}.toList()..sort(),
+);
 // AUTOFALLBACK: IPهای داخلی برای وقتی پوشه‌ی جهانی هنوز IP تمیز ندارد
 const List<String> kAutoFallbackIps = [
   '104.16.0.1', '104.17.0.1', '104.18.0.1', '104.19.0.1', '104.20.0.1',
@@ -86,16 +89,14 @@ Future<void> autoScanRun(void Function(String) say,
   dnsxManualBusy = true;
   _autoScanStop = false;
   final scanNationalMode = nationalMode;
-  const scanBudget = Duration(minutes: 3);
-  final scanClock = Stopwatch()..start();
-  bool timedOut() => scanClock.elapsed >= scanBudget;
+  // Complete the selected scan inventory; stop only for an explicit cancel,
+  // VPN start, or network-mode change. Per-socket timeouts remain in force.
   bool cancelled() =>
-      _autoScanStop || vpnActive() || vpnWanted() || nationalMode != scanNationalMode || timedOut();
-  String cancellationMessage() => timedOut()
-      ? 'مهلت سه‌دقیقه‌ای اسکن تمام شد؛ نتایج ناقص ذخیره نشد'
-      : ((vpnActive() || vpnWanted())
+      _autoScanStop || vpnActive() || vpnWanted() || nationalMode != scanNationalMode;
+  String cancellationMessage() =>
+      (vpnActive() || vpnWanted())
           ? 'با شروع اتصال VPN، اسکن برای جلوگیری از تداخل متوقف شد؛ نتایج ناقص ذخیره نشد'
-          : 'اسکن متوقف شد؛ نتایج ناقص ذخیره نشد');
+          : 'اسکن متوقف شد؛ نتایج ناقص ذخیره نشد';
   try {
     await goldLoad();
     if (cancelled()) {

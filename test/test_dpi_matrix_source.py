@@ -35,6 +35,26 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         self.assertIn("mss: mss,", NAT)
         self.assertIn("tcpMaxSeg", NAT)
 
+
+    def test_nat_engine_tail_is_not_duplicated(self):
+        for declaration in (
+            "int natSafeVariant(int v)",
+            "int natVarFor(Server s)",
+            "bool natIsHeavy(int v)",
+            "Future<void> natDetectOperator()",
+            "Future<void> natLoadPersisted()",
+            "bool _isCfIp(String host)",
+            "bool _isWorkerOutbound(Map o)",
+        ):
+            self.assertEqual(NAT.count(declaration), 1, declaration)
+
+    def test_automatic_dpi_scanner_completes_inventory_without_global_deadline(self):
+        auto = (ROOT / "lib" / "auto_scanners.dart").read_text(encoding="utf-8")
+        self.assertNotIn("Duration(minutes: 3)", auto)
+        self.assertIn("_autoScanStop || vpnActive() || vpnWanted()", auto)
+        self.assertIn("timeout: const Duration(seconds: 4)", auto)
+        self.assertIn("...natCommonPorts, ..._natCfPorts", auto)
+
     def test_base_cursor_is_persisted_and_generated_cursor_is_session_local(self):
         self.assertIn("final Map<String, int> _natLadderCursor = {};", NAT)
         self.assertNotIn("'c': _natCursor", NAT)
