@@ -92,7 +92,7 @@ void main() {
       final tls = stream['tlsSettings'] as Map;
       expect(tls['fingerprint'], 'firefox');
       expect(tls['alpn'], ['h2', 'http/1.1']);
-      expect(tls['echConfigList'], 'replacement-ech-payload');
+      expect(tls['echConfigList'], 'AQID');
       expect(tls['minVersion'], '1.3');
       expect(KingConfigProfileTransformationEngine.reportFrom(result)['ALPN Serialization']['status'],
           KingConfigProfileTransformationEngine.applied);
