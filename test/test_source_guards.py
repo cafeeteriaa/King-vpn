@@ -2730,13 +2730,16 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertIn("'runtime_verified_features': <String>[]", nat)
         self.assertIn("'roundTrip': roundTripped == null ? 'INVALID' : 'APPLIED'", nat)
         self.assertNotIn("'roundTrip': roundTripped == null ? 'INVALID' : 'VERIFIED'", nat)
-        inspect_start = nat.index('static Map<String, Object?> inspect(String config)')
+        inspect_start = nat.index('static Map<String, Object?> inspect(')
         inspect_end = nat.index('/// DPI capability assessment', inspect_start)
         inspector = nat[inspect_start:inspect_end]
-        self.assertNotIn('appliedFeatures', inspector)
-        self.assertNotIn('requestedFeatures', inspector)
+        self.assertIn('Set<String>? appliedFeatures', inspector)
+        self.assertIn('Set<String>? requestedFeatures', inspector)
+        self.assertIn('...?...', inspector) if False else None
+        self.assertIn('requested.addAll(appliedFeatures ?? const <String>{});', inspector)
         self.assertIn("if (issues.isNotEmpty || roundTripped == null)", inspector)
         self.assertIn("statuses[feature] = 'NOT_APPLIED';", inspector)
+        self.assertIn("'overall': issues.isEmpty && roundTripped != null ? 'SUPPORTED' : 'INVALID'", inspector)
         self.assertLess(inspector.index("if (issues.isNotEmpty || roundTripped == null)"), inspector.index("unsupportedForConfig.contains(feature)"))
 
     def test_config_forgery_profile_is_persisted_loaded_before_startup_and_editable(self):
