@@ -102,6 +102,16 @@ void main() {
           blocked['reasons'],
           contains('alpn_h2_incompatible_with_upgrade_transport'),
         );
+        final blockedConfig = _tlsConfig();
+        (blockedConfig['outbounds'][0]['streamSettings'] as Map)['network'] =
+            upgradeServer.net;
+        final blockedJson = jsonEncode(blockedConfig);
+        expect(
+          app.KingTrafficTransformationEngine.apply(
+            blockedJson, upgradeServer, h2Variant,
+          ),
+          blockedJson,
+        );
         expect(
           app.KingDpiIntelligenceEngine.supports(upgradeServer, mixedVariant),
           isTrue,
