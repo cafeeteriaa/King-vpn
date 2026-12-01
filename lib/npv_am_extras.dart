@@ -286,9 +286,9 @@ String _kingApplyConfigTransformations(String cfg) {
   try {
     final decoded = jsonDecode(cfg);
     if (decoded is! Map) return cfg;
-    final transformed = KingConfigForgeryEngine.apply(
+    final transformed = KingConfigProfileTransformationEngine.apply(
         decoded, kingConfigTransformationProfile);
-    kingConfigLastReport = KingConfigForgeryEngine.reportFrom(transformed)
+    kingConfigLastReport = KingConfigProfileTransformationEngine.reportFrom(transformed)
         .map((key, value) => MapEntry(key, Map<String, String>.from(value as Map)));
     // Keep diagnostic metadata outside the JSON passed to Xray.
     transformed.remove('kingConfigTransformationReport');
