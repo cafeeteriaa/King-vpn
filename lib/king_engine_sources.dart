@@ -452,13 +452,6 @@ class KingEngineServerSourceCatalog {
       notes: 'Mixed share links; every record is parsed and filtered by protocol.',
     ),
     KingEngineServerSource(
-      id: 'patterniha_free_configs', name: 'Patterniha Free Configs',
-      url: 'https://raw.githubusercontent.com/patterniha/Free-Configs/main/configs.txt',
-      kind: KingServerSourceKind.publicSubscription,
-      formats: {KingServerConfigFormat.mixedShareLinks}, engineIds: {'sing_box'},
-      notes: 'Mixed share links; only valid supported entries are retained.',
-    ),
-    KingEngineServerSource(
       id: 'peasoft_no_more_walls', name: 'Peasoft NoMoreWalls',
       url: 'https://raw.githubusercontent.com/peasoft/NoMoreWalls/refs/heads/master/list_raw.txt',
       kind: KingServerSourceKind.publicSubscription,
