@@ -1289,7 +1289,9 @@ void main() {
         item['protocol'] == 'freedom' &&
         item['settings'] is Map &&
         (item['settings'] as Map)['fragment'] is Map), isTrue);
-      expect(app.KingConfigForgeryEngine.applyProfile(input, server, 999999), isNot(input));
+      expect(app.KingXrayConfigCompatibilityEngine.isCompatible(
+        app.KingConfigForgeryEngine.applyProfile(input, server, 999999),
+      ), isTrue);
     });
 
     test('Config Forgery Engine marks requested absent features NOT_APPLIED', () {
