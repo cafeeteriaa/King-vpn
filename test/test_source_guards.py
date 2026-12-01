@@ -2705,5 +2705,19 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertNotIn("mark('DPI Compatibility', verified", engine)
 
 
+    def test_config_forgery_profile_is_persisted_loaded_before_startup_and_editable(self):
+        engine = (ROOT / 'lib' / 'config_forgery_engine.dart').read_text(encoding='utf-8')
+        extras = (ROOT / 'lib' / 'npv_am_extras.dart').read_text(encoding='utf-8')
+        main = (ROOT / 'lib' / 'main.dart').read_text(encoding='utf-8')
+        self.assertIn('KingConfigTransformationProfile.fromJson', engine)
+        self.assertIn('Map<String, dynamic> toJson()', engine)
+        self.assertIn("'king_config_forgery_profile_v1'", extras)
+        self.assertIn('saveKingConfigTransformationProfile(profile)', extras)
+        self.assertIn('loadKingConfigTransformationProfile();', main)
+        self.assertIn('showKingConfigProfileEditor()', extras)
+        self.assertIn('اعتبارسنجی و ذخیره', extras)
+
+
+
 if __name__ == '__main__':
     unittest.main()
