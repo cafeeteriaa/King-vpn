@@ -507,5 +507,48 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         self.assertIn("'tls_fingerprint_forgery': effectiveFingerprint is String &&", engine)
         self.assertIn("effectiveFingerprint.toLowerCase()", engine)
 
+    def test_config_forgery_engine_uses_precise_feature_evidence(self):
+        start = NAT.index("static Map<String, Object?> inspect(", NAT.index("class KingConfigForgeryEngine"))
+        end = NAT.index("/// DPI capability assessment", start)
+        inspect = NAT[start:end]
+        self.assertIn("key.toString().toLowerCase() == 'host'", inspect)
+        self.assertIn("tls.containsKey('pinnedPeerCertSha256')", inspect)
+        self.assertIn("'dpi_compatibility': issues.isEmpty &&", inspect)
+
+    def test_config_forgery_engine_keeps_lazy_cidr_expansion_uncapped(self):
+        start = NAT.index("static Iterable<String> expandIpRange(")
+        end = NAT.index("/// Atomically applies explicit owner-supplied overrides;", start)
+        lazy_api = NAT[start:end]
+        self.assertIn("sync*", lazy_api)
+        self.assertIn("yield InternetAddress.fromRawAddress", lazy_api)
+        self.assertNotIn("4096", lazy_api)
+
+    def test_config_forgery_engine_supports_explicit_dns_substitution(self):
+        start = NAT.index("static String applyConfiguration(")
+        end = NAT.index("static Map<String, Object?> inspect(", start)
+        engine = NAT[start:end]
+        self.assertIn("bool replaceDnsServers = false", engine)
+        self.assertIn("!replaceDnsServers && existingServers is List", engine)
+        self.assertIn("decoded['dns'] = mergedDns", engine)
+
+    def test_config_forgery_engine_serializes_fragment_noise_at_settings_level(self):
+        start = NAT.index("static String applyConfiguration(")
+        end = NAT.index("static Map<String, Object?> inspect(", start)
+        engine = NAT[start:end]
+        self.assertIn("final fragmentConfig = Map<String, dynamic>.from(fragment);", engine)
+        self.assertIn("fragmentConfig.remove('noises')", engine)
+        self.assertIn("fragmentSettings['noises'] = noises", engine)
+        self.assertIn("KingXrayConfigCompatibilityEngine._validFragmentNoise(noises)", engine)
+        self.assertNotIn("'noise', 'noises'", engine)
+
+    def test_config_forgery_engine_preserves_secondary_endpoint_pool_entries(self):
+        start = NAT.index("static String applyConfiguration(")
+        end = NAT.index("static Map<String, Object?> inspect(", start)
+        engine = NAT[start:end]
+        self.assertIn("final retainedEndpoints = endpoints is List", engine)
+        self.assertIn("...retainedEndpoints", engine)
+        self.assertIn("KingXrayConfigCompatibilityEngine._legacyPinsToHex(", engine)
+        self.assertIn("Uint8List.fromList(raw)", NAT)
+
 if __name__ == "__main__":
     unittest.main()

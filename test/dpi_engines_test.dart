@@ -1355,6 +1355,12 @@ void main() {
         app.KingConfigForgeryEngine.expandIpRange('2001:db8::/126').take(4).length,
         4,
       );
+      // The discovery iterator is lazy and has no hard-coded CIDR-size cap.
+      // Consumers can stream a prefix without materializing the whole range.
+      expect(
+        app.KingConfigForgeryEngine.expandIpRange('10.0.0.0/8').take(3).toList(),
+        <String>['10.0.0.0', '10.0.0.1', '10.0.0.2'],
+      );
       expect(
         app.KingConfigForgeryEngine.expandIpRange('192.0.2.1/33').toList(),
         isEmpty,
@@ -1390,6 +1396,45 @@ void main() {
         <String>{'1.1.1.1', '2606:4700:4700::1111'});
       expect(pool.every((entry) => entry['port'] == 8443), isTrue);
       expect(pool.every((entry) => (entry['users'] as List).isNotEmpty), isTrue);
+    });
+
+    test('Config Forgery Engine preserves secondary caller-owned endpoints in IP pools', () {
+      final config = _tlsConfig();
+      (config['outbounds'][0]['settings'] as Map)['vnext'] = <dynamic>[
+        <String, dynamic>{
+          'address': 'primary.example.com',
+          'port': 443,
+          'users': <dynamic>[
+            <String, dynamic>{
+              'id': '00000000-0000-0000-0000-000000000001',
+              'encryption': 'none',
+            },
+          ],
+        },
+        <String, dynamic>{
+          'address': 'backup.example.org',
+          'port': 9443,
+          'users': <dynamic>[
+            <String, dynamic>{
+              'id': '00000000-0000-0000-0000-000000000002',
+              'encryption': 'none',
+            },
+          ],
+        },
+      ];
+      final output = app.KingConfigForgeryEngine.applyConfiguration(
+        jsonEncode(config),
+        ipPool: <String>['1.1.1.1'],
+      );
+      expect(app.KingXrayConfigCompatibilityEngine.isCompatible(output), isTrue);
+      final endpoints = (jsonDecode(output) as Map<String, dynamic>)
+          ['outbounds'][0]['settings']['vnext'] as List;
+      expect(endpoints, hasLength(2));
+      expect(endpoints[0]['address'], '1.1.1.1');
+      expect(endpoints[1]['address'], 'backup.example.org');
+      expect(endpoints[1]['port'], 9443);
+      expect(endpoints[1]['users'][0]['id'],
+        '00000000-0000-0000-0000-000000000002');
     });
 
     test('Config Forgery Engine applies an isolated SNI override', () {
@@ -1484,6 +1529,39 @@ void main() {
       expect(statuses['fragment_preservation'], 'APPLIED');
     });
 
+    test('Config Forgery Engine serializes Fragment noises at Freedom settings level', () {
+      final input = jsonEncode(_tlsConfig());
+      final output = app.KingConfigForgeryEngine.applyConfiguration(
+        input,
+        fragment: <String, dynamic>{
+          'packets': 'tlshello',
+          'length': '1-3',
+          'interval': '0-2',
+          'noises': <dynamic>[
+            <String, dynamic>{'type': 'rand', 'packet': '1-3', 'delay': '0-2'},
+          ],
+        },
+      );
+      expect(app.KingXrayConfigCompatibilityEngine.isCompatible(output), isTrue);
+      final outbounds = (jsonDecode(output) as Map<String, dynamic>)['outbounds'] as List;
+      final helper = outbounds.cast<Map>().singleWhere(
+        (item) => item['tag'].toString().startsWith('king-fragment-out'),
+      );
+      final settings = helper['settings'] as Map;
+      expect(settings['fragment'], containsPair('packets', 'tlshello'));
+      expect(settings['noises'], hasLength(1));
+      expect((settings['fragment'] as Map).containsKey('noises'), isFalse);
+      expect(app.KingConfigForgeryEngine.applyConfiguration(
+        input,
+        fragment: <String, dynamic>{
+          'packets': 'tlshello',
+          'length': '1-3',
+          'interval': '0-2',
+          'noise': <String, dynamic>{'type': 'rand', 'packet': '1-3'},
+        },
+      ), input);
+    });
+
     test('Config Forgery Engine preserves existing dialer chains when fragment requested', () {
       final config = _tlsConfig();
       (config['outbounds'][0]['streamSettings']['sockopt'] as Map)['dialerProxy'] =
@@ -1498,6 +1576,32 @@ void main() {
         ),
         input,
       );
+    });
+
+    test('Config Forgery Engine keeps configured requested features APPLIED', () {
+      final config = _tlsConfig();
+      final outbound = config['outbounds'][0] as Map<String, dynamic>;
+      outbound['settings'] = <String, dynamic>{
+        'vnext': <dynamic>[
+          <String, dynamic>{'address': '1.1.1.1', 'port': 443, 'users': <dynamic>[]},
+        ],
+      };
+      final tls = outbound['streamSettings']['tlsSettings'] as Map;
+      tls['fingerprint'] = 'chrome';
+      final ipReport = app.KingConfigForgeryEngine.inspect(
+        jsonEncode(config),
+        requestedFeatures: <String>{'tls_fingerprint_validation', 'ip_configuration'},
+      );
+      final ipStatuses = ipReport['features'] as Map<String, String>;
+      expect(ipStatuses['tls_fingerprint_validation'], 'APPLIED');
+      expect(ipStatuses['ip_configuration'], 'APPLIED');
+      expect(ipStatuses['domain_configuration'], 'SUPPORTED');
+
+      (outbound['settings'] as Map)['vnext'][0]['address'] = 'example.com';
+      final domainReport = app.KingConfigForgeryEngine.inspect(jsonEncode(config));
+      final domainStatuses = domainReport['features'] as Map<String, String>;
+      expect(domainStatuses['domain_configuration'], 'APPLIED');
+      expect(domainStatuses['ip_configuration'], 'SUPPORTED');
     });
 
     test('Config Forgery Engine marks requested absent features NOT_APPLIED', () {
@@ -1561,6 +1665,92 @@ void main() {
       expect(statuses['header_preservation'], 'NOT_APPLIED');
       expect(report['verification_scope'], 'structural_only');
       expect(report['runtime_traffic_verified'], isFalse);
+    });
+
+    test('Config Forgery Engine recognizes case-insensitive Host and modern certificate pins', () {
+      final config = _tlsConfig();
+      final stream = config['outbounds'][0]['streamSettings'] as Map;
+      stream['wsSettings'] = <String, dynamic>{
+        'path': '/',
+        'headers': <String, dynamic>{'host': 'front.example.net'},
+      };
+      final tls = stream['tlsSettings'] as Map;
+      tls['pinnedPeerCertSha256'] = List<String>.filled(64, 'a').join();
+      final statuses = app.KingConfigForgeryEngine.inspect(jsonEncode(config))
+          ['features'] as Map<String, String>;
+      expect(statuses['host_forgery'], 'APPLIED');
+      expect(statuses['sni_host_preservation'], 'APPLIED');
+      expect(statuses['certificate_security_parameters'], 'APPLIED');
+    });
+
+    test('TLS compatibility rejects disabled certificate verification', () {
+      final config = _tlsConfig();
+      final stream = (config['outbounds'][0] as Map)['streamSettings'] as Map;
+      final tls = stream['tlsSettings'] as Map;
+      tls['allowInsecure'] = false;
+      expect(
+        app.KingXrayConfigCompatibilityEngine.isCompatible(jsonEncode(config)),
+        isTrue,
+      );
+      tls['allowInsecure'] = true;
+      final unsafe = jsonEncode(config);
+      expect(
+        app.KingXrayConfigCompatibilityEngine.isCompatible(unsafe),
+        isFalse,
+      );
+      final report = app.KingConfigForgeryEngine.inspect(unsafe);
+      expect(report['overall'], 'INVALID');
+      expect(
+        report['issues'],
+        contains('tls_certificate_validation_disabled:proxy'),
+      );
+      expect(app.KingConfigForgeryEngine.applyConfiguration(
+        unsafe,
+        serverName: 'preserve.example.net',
+      ), unsafe);
+    });
+
+    test('Config Forgery Engine requires positive CDN and handshake evidence', () {
+      final config = _tlsConfig();
+      final proxy = config['outbounds'][0] as Map;
+      proxy['settings'] = <String, dynamic>{
+        'vnext': <dynamic>[
+          <String, dynamic>{
+            'address': 'origin.example.net',
+            'port': 443,
+            'users': <dynamic>[
+              <String, dynamic>{
+                'id': '00000000-0000-0000-0000-000000000001',
+                'encryption': 'none',
+              },
+            ],
+          },
+        ],
+      };
+      final stream = proxy['streamSettings'] as Map;
+      final tls = stream['tlsSettings'] as Map;
+      tls.clear();
+      var features = app.KingConfigForgeryEngine.inspect(jsonEncode(config))
+          ['features'] as Map<String, String>;
+      expect(features['cdn_endpoint_configuration'], 'SUPPORTED');
+      expect(features['tls_handshake_configuration'], 'SUPPORTED');
+
+      tls['serverName'] = 'worker-name.workers.dev';
+      features = app.KingConfigForgeryEngine.inspect(jsonEncode(config))
+          ['features'] as Map<String, String>;
+      expect(features['cdn_endpoint_configuration'], 'APPLIED');
+      expect(features['tls_handshake_configuration'], 'APPLIED');
+
+      tls['serverName'] = 'origin.example.net';
+      features = app.KingConfigForgeryEngine.inspect(jsonEncode(config))
+          ['features'] as Map<String, String>;
+      expect(features['cdn_endpoint_configuration'], 'SUPPORTED');
+    });
+
+    test('Config Forgery Engine does not mark a plain compatible config DPI-applied', () {
+      final report = app.KingConfigForgeryEngine.inspect(jsonEncode(_tlsConfig()));
+      final statuses = report['features'] as Map<String, String>;
+      expect(statuses['dpi_compatibility'], 'SUPPORTED');
     });
 
     test('Config Forgery Engine marks malformed configs INVALID without throwing', () {
@@ -1766,6 +1956,26 @@ void main() {
       ]);
       expect(dns['queryStrategy'], 'UseIPv4');
       expect(dns['tag'], 'owner-added');
+    });
+
+    test('Config Forgery Engine explicitly substitutes DNS servers without dropping DNS policy', () {
+      final config = _tlsConfig();
+      config['dns'] = <String, dynamic>{
+        'servers': <dynamic>['https://old-resolver.example/dns-query'],
+        'queryStrategy': 'UseIPv4',
+        'tag': 'owner-policy',
+      };
+      final output = app.KingConfigForgeryEngine.applyConfiguration(
+        jsonEncode(config),
+        dns: <String, dynamic>{
+          'servers': <dynamic>['https://new-resolver.example/dns-query'],
+        },
+        replaceDnsServers: true,
+      );
+      final dns = (jsonDecode(output) as Map<String, dynamic>)['dns'] as Map;
+      expect(dns['servers'], <dynamic>['https://new-resolver.example/dns-query']);
+      expect(dns['queryStrategy'], 'UseIPv4');
+      expect(dns['tag'], 'owner-policy');
     });
 
     test('Config Forgery Engine updates WS Host case-insensitively without dropping headers', () {

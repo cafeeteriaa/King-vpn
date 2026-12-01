@@ -2168,6 +2168,11 @@ class KingXrayConfigCompatibilityEngine {
           final allowInsecure = tls['allowInsecure'];
           if (allowInsecure != null && allowInsecure is! bool) {
             issues.add('invalid_tls_field:$tag:allowInsecure');
+          } else if (allowInsecure == true) {
+            // Never accept a configuration that disables peer certificate
+            // verification. Existing caller-owned TLS settings are preserved
+            // by transformations only when they pass this security gate.
+            issues.add('tls_certificate_validation_disabled:$tag');
           }
           final alpn = tls['alpn'];
           if (alpn != null &&
@@ -2432,8 +2437,8 @@ class KingConfigForgeryEngine {
 
   static const Set<String> supportedFeatures = <String>{
     'config_round_trip', 'sni_host_preservation', 'tls_fingerprint_validation',
-    'alpn_serialization', 'ech_preservation', 'ip_forgery',
-    'ip_range_pool', 'domain_forgery', 'host_forgery', 'sni_forgery',
+    'alpn_serialization', 'ech_preservation', 'ip_forgery', 'ip_configuration',
+    'ip_range_pool', 'domain_forgery', 'domain_configuration', 'host_forgery', 'sni_forgery',
     'dns_configuration', 'dns_substitution', 'port_configuration',
     'tls_fingerprint_forgery', 'alpn_configuration', 'ech_configuration',
     'tls_configuration', 'certificate_security_parameters',
@@ -2603,6 +2608,7 @@ class KingConfigForgeryEngine {
     String? echConfigList,
     Map<String, dynamic>? tlsOptions,
     Map<String, dynamic>? dns,
+    bool replaceDnsServers = false,
     Map<String, dynamic>? reality,
     Map<String, dynamic>? fragment,
     int? tcpMaxSeg,
@@ -2671,9 +2677,15 @@ class KingConfigForgeryEngine {
           }
         }
         if (normalized.isEmpty) return config;
+        // The explicit pool replaces only the selected primary endpoint.
+        // Preserve every secondary caller-owned endpoint and its metadata.
+        final retainedEndpoints = endpoints is List
+            ? endpoints.skip(1).toList(growable: false)
+            : const <dynamic>[];
         settings[endpointKey] = <dynamic>[
           for (final endpoint in normalized)
             <String, dynamic>{...Map<String, dynamic>.from(primary!), 'address': endpoint},
+          ...retainedEndpoints,
         ];
       }
       if (serverName != null || fingerprint != null ||
@@ -2843,8 +2855,11 @@ class KingConfigForgeryEngine {
         if (existingServers != null && existingServers is! List) return config;
         final mergedServers = <dynamic>[];
         final seenServers = <String>{};
+        // Default is additive and preserves owner resolvers. Explicit
+        // substitution replaces only the server list, never other DNS keys.
         for (final item in <dynamic>[
-          ...(existingServers is List ? existingServers : const <dynamic>[]),
+          ...(!replaceDnsServers && existingServers is List
+              ? existingServers : const <dynamic>[]),
           ...servers,
         ]) {
           final key = jsonEncode(_canonical(item));
@@ -2886,9 +2901,15 @@ class KingConfigForgeryEngine {
         stream['realitySettings'] = current;
       }
       if (fragment != null) {
-        const allowed = {'packets', 'length', 'interval', 'maxSplit', 'noise', 'noises'};
+        const allowed = {'packets', 'length', 'interval', 'maxSplit', 'noises'};
         if (fragment.isEmpty || fragment.keys.any((key) => !allowed.contains(key)) ||
             (security != 'tls' && security != 'reality')) return config;
+        final fragmentConfig = Map<String, dynamic>.from(fragment);
+        final noises = fragmentConfig.remove('noises');
+        if (noises != null &&
+            !KingXrayConfigCompatibilityEngine._validFragmentNoise(noises)) {
+          return config;
+        }
         final outbounds = decoded['outbounds'];
         if (outbounds is! List) return config;
         final rawSockopt = stream['sockopt'];
@@ -2910,12 +2931,12 @@ class KingConfigForgeryEngine {
           tag = 'king-fragment-out-$suffix';
           suffix++;
         }
+        final fragmentSettings = <String, dynamic>{'fragment': fragmentConfig};
+        if (noises != null) fragmentSettings['noises'] = noises;
         outbounds.add(<String, dynamic>{
           'protocol': 'freedom',
           'tag': tag,
-          'settings': <String, dynamic>{
-            'fragment': Map<String, dynamic>.from(fragment),
-          },
+          'settings': fragmentSettings,
         });
         sockopt['dialerProxy'] = tag;
         stream['sockopt'] = sockopt;
@@ -3022,20 +3043,28 @@ class KingConfigForgeryEngine {
     final configured = <String, bool>{
       'config_round_trip': roundTripped != null,
       'sni_host_preservation': (effectiveServerName is String && effectiveServerName.isNotEmpty) ||
-          (transport is Map && ((transport['host'] != null) || (headers is Map && headers.isNotEmpty))),
+          (transport is Map && transport['host'] != null) ||
+          (headers is Map && headers.keys.any(
+            (key) => key.toString().toLowerCase() == 'host',
+          )),
       'tls_fingerprint_validation': effectiveFingerprint is String &&
           _tlsFingerprintProfiles.contains(effectiveFingerprint.toLowerCase()),
       'alpn_serialization': rawAlpn is List && rawAlpn.isNotEmpty &&
           rawAlpn.every((item) => item is String && item.isNotEmpty),
       'ech_preservation': tls is Map && tls['echConfigList'] != null,
       'ip_forgery': primaryEndpoint != null && endpointIsIp,
+      'ip_configuration': primaryEndpoint != null && endpointIsIp,
       'ip_range_pool': endpoints is List && endpoints.length > 1 &&
           endpoints.every((item) => item is Map &&
             InternetAddress.tryParse((item['address'] ?? '').toString()) != null),
       'domain_forgery': primaryEndpoint != null && !endpointIsIp &&
           KingNetworkIdentityCamouflageEngine.isValidDnsName(endpointAddress),
-      'host_forgery': transport is Map &&
-          (transport['host'] != null || (headers is Map && headers['Host'] != null)),
+      'domain_configuration': primaryEndpoint != null && !endpointIsIp &&
+          KingNetworkIdentityCamouflageEngine.isValidDnsName(endpointAddress),
+      'host_forgery': (transport is Map && transport['host'] != null) ||
+          (headers is Map && headers.keys.any(
+            (key) => key.toString().toLowerCase() == 'host',
+          )),
       'sni_forgery': effectiveServerName is String &&
           KingNetworkIdentityCamouflageEngine.isValidDnsName(effectiveServerName),
       'dns_configuration': decoded['dns'] is Map,
@@ -3051,24 +3080,56 @@ class KingConfigForgeryEngine {
       'ech_configuration': tls is Map && tls['echConfigList'] != null,
       'tls_configuration': stream is Map && stream['security'] == 'tls',
       'certificate_security_parameters': tls is Map &&
-          (tls.containsKey('verifyPeerCertByName') || tls.containsKey('pinnedPeerCertificateChainSha256')),
+          (tls.containsKey('verifyPeerCertByName') ||
+           tls.containsKey('pinnedPeerCertSha256') ||
+           tls.containsKey('pinnedPeerCertificateChainSha256') ||
+           tls.containsKey('certificates') ||
+           tls.containsKey('disableSystemRoot') ||
+           tls.containsKey('useSystemCA')),
       'header_configuration': headers is Map && headers.isNotEmpty,
       'websocket_host_path': network == 'ws' && transport is Map &&
           (transport['path'] != null || transport['headers'] != null),
       'http_host_headers': const {'http', 'httpupgrade', 'xhttp', 'splithttp'}.contains(network) &&
           transport is Map && (transport['host'] != null || transport['headers'] != null),
       'reality_parameters': reality is Map,
-      'cdn_endpoint_configuration': primaryEndpoint != null &&
-          endpointPort != null && endpointPort >= 1 && endpointPort <= 65535 &&
-          stream is Map && stream['security'] != 'none',
+      // A secured endpoint is not, by itself, evidence of a CDN.
+      // Only positively identifiable Cloudflare Workers/Pages hostnames are
+      // classified here; arbitrary custom CDN domains need external evidence.
+      'cdn_endpoint_configuration': <String>[
+        endpointAddress,
+        if (effectiveServerName is String) effectiveServerName,
+        if (transport is Map && transport['host'] is String)
+          transport['host'] as String,
+        if (headers is Map)
+          ...headers.entries
+              .where((entry) => entry.key.toString().toLowerCase() == 'host')
+              .map((entry) => entry.value.toString()),
+      ].any((value) {
+        final host = value.trim().toLowerCase();
+        return host.endsWith('.workers.dev') || host.endsWith('.pages.dev');
+      }),
       'fragment_configuration': fragmentApplied,
-      'dpi_compatibility': issues.isEmpty,
+      'dpi_compatibility': issues.isEmpty &&
+          (fragmentApplied ||
+           (proxySockopt != null &&
+             (proxySockopt['tcpMaxSeg'] != null ||
+              proxySockopt['tcpFastOpen'] == true ||
+              proxySockopt['tcpNoDelay'] == true ||
+              proxySockopt['tcpKeepAliveInterval'] != null)) ||
+           (tls is Map &&
+             (tls['fingerprint'] != null || tls['alpn'] is List ||
+              tls['echConfigList'] != null))),
       'fragmentation_configuration': fragmentApplied,
       'packet_segmentation': stream is Map && stream['sockopt'] is Map &&
           (stream['sockopt'] as Map)['tcpMaxSeg'] != null,
       'tls_fingerprint_profiles': effectiveFingerprint is String &&
           _tlsFingerprintProfiles.contains(effectiveFingerprint.toLowerCase()),
-      'tls_handshake_configuration': tls is Map || reality is Map,
+      'tls_handshake_configuration': reality is Map ||
+          (tls is Map && <String>[
+            'serverName', 'fingerprint', 'alpn', 'echConfigList',
+            'certificates', 'verifyPeerCertByName', 'pinnedPeerCertSha256',
+            'pinnedPeerCertificateChainSha256',
+          ].any((key) => tls[key] != null)),
       'sni_host_transformation': effectiveServerName is String && effectiveServerName.isNotEmpty,
       'alpn_selection': rawAlpn is List && rawAlpn.isNotEmpty &&
           rawAlpn.every((item) => item is String && item.isNotEmpty),
@@ -3136,10 +3197,13 @@ class KingConfigForgeryEngine {
         statuses[feature] = 'INVALID';
       } else if (appliedFeatures.contains(feature) && configured[feature] == true) {
         statuses[feature] = 'VERIFIED';
+      } else if (configured[feature] == true) {
+        // Existing valid configuration is already applied even when this
+        // inspection was requested for that same feature. Only explicit
+        // appliedFeatures evidence upgrades structural APPLIED to VERIFIED.
+        statuses[feature] = 'APPLIED';
       } else if (appliedFeatures.contains(feature) || requestedFeatures.contains(feature)) {
         statuses[feature] = 'NOT_APPLIED';
-      } else if (configured[feature] == true) {
-        statuses[feature] = 'APPLIED';
       } else {
         statuses[feature] = 'SUPPORTED';
       }
