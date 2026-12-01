@@ -1279,6 +1279,19 @@ void main() {
       expect(statuses['ip_range_pool'], 'SUPPORTED');
     });
 
+    test('Config Forgery Engine is the runtime profile pipeline and validates output', () {
+      final input = jsonEncode(_tlsConfig());
+      final output = app.KingConfigForgeryEngine.applyProfile(input, server, 2);
+      expect(app.KingXrayConfigCompatibilityEngine.isCompatible(output), isTrue);
+      final decoded = jsonDecode(output) as Map<String, dynamic>;
+      final outbounds = decoded['outbounds'] as List<dynamic>;
+      expect(outbounds.whereType<Map>().any((item) =>
+        item['protocol'] == 'freedom' &&
+        item['settings'] is Map &&
+        (item['settings'] as Map)['fragment'] is Map), isTrue);
+      expect(app.KingConfigForgeryEngine.applyProfile(input, server, 999999), isNot(input));
+    });
+
     test('Config Forgery Engine marks requested absent features NOT_APPLIED', () {
       final report = app.KingConfigForgeryEngine.inspect(
         jsonEncode(_tlsConfig()),
