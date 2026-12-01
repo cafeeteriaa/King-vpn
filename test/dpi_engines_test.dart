@@ -1840,6 +1840,26 @@ void main() {
       expect(dns['tag'], 'owner-added');
     });
 
+    test('Config Forgery Engine explicitly substitutes DNS servers without dropping DNS policy', () {
+      final config = _tlsConfig();
+      config['dns'] = <String, dynamic>{
+        'servers': <dynamic>['https://old-resolver.example/dns-query'],
+        'queryStrategy': 'UseIPv4',
+        'tag': 'owner-policy',
+      };
+      final output = app.KingConfigForgeryEngine.applyConfiguration(
+        jsonEncode(config),
+        dns: <String, dynamic>{
+          'servers': <dynamic>['https://new-resolver.example/dns-query'],
+        },
+        replaceDnsServers: true,
+      );
+      final dns = (jsonDecode(output) as Map<String, dynamic>)['dns'] as Map;
+      expect(dns['servers'], <dynamic>['https://new-resolver.example/dns-query']);
+      expect(dns['queryStrategy'], 'UseIPv4');
+      expect(dns['tag'], 'owner-policy');
+    });
+
     test('Config Forgery Engine updates WS Host case-insensitively without dropping headers', () {
       final config = _tlsConfig();
       config['outbounds'][0]['streamSettings']['wsSettings'] = <String, dynamic>{
