@@ -789,6 +789,55 @@ void main() {
       expect(jsonEncode(result['outbounds']), before);
     });
 
+    test('DPI aggregate reports unsupported when any requested handshake transform is unsupported', () {
+      final result = KingConfigProfileTransformationEngine.apply(
+        sampleTlsConfig(),
+        const KingConfigTransformationProfile(
+          fingerprint: 'firefox',
+          alpn: ['h2'],
+        ),
+      );
+      final report = KingConfigProfileTransformationEngine.reportFrom(result);
+      expect(report['TLS Fingerprint']['status'],
+          KingConfigProfileTransformationEngine.applied);
+      expect(report['ALPN Serialization']['status'],
+          KingConfigProfileTransformationEngine.unsupported);
+      expect(report['TLS Handshake Configuration']['status'],
+          KingConfigProfileTransformationEngine.unsupported);
+      expect(report['DPI Compatibility']['status'],
+          KingConfigProfileTransformationEngine.unsupported);
+    });
+
+    test('DNS-only changes do not claim DPI incompatibility', () {
+      final result = KingConfigProfileTransformationEngine.apply(
+        sampleTlsConfig(),
+        const KingConfigTransformationProfile(
+          dnsServers: ['9.9.9.9'],
+        ),
+      );
+      final report = KingConfigProfileTransformationEngine.reportFrom(result);
+      expect(report['DNS Configuration/Substitution']['status'],
+          KingConfigProfileTransformationEngine.applied);
+      expect(report['DPI Compatibility']['status'],
+          KingConfigProfileTransformationEngine.notApplied);
+    });
+
+    test('SNI participates in TLS handshake aggregate status', () {
+      final result = KingConfigProfileTransformationEngine.apply(
+        sampleTlsConfig(),
+        const KingConfigTransformationProfile(
+          sni: 'edge.example.net',
+        ),
+      );
+      final report = KingConfigProfileTransformationEngine.reportFrom(result);
+      expect(report['SNI Configuration']['status'],
+          KingConfigProfileTransformationEngine.unsupported);
+      expect(report['TLS Configuration']['status'],
+          KingConfigProfileTransformationEngine.unsupported);
+      expect(report['TLS Handshake Configuration']['status'],
+          KingConfigProfileTransformationEngine.unsupported);
+    });
+
     test('rejects contradictory Host field and Host header values', () {
       final result = KingConfigProfileTransformationEngine.apply(
         sampleTlsConfig(),
