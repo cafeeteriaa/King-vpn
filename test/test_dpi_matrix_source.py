@@ -220,6 +220,10 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
             "invalid_dns_server_address",
             "invalid_dns_server_port",
             "invalid_dns_server_field",
+            "invalid_tls_field",
+            "invalid_tls_max_version",
+            "invalid_tls_version_range",
+            "invalid_tls_alpn",
         ):
             self.assertIn(marker, gate)
 
