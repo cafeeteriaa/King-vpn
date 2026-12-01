@@ -1702,5 +1702,80 @@ void main() {
       expect(report['Config Forgery Engine']['status'],
           KingConfigProfileTransformationEngine.verified);
     });
+
+    test('TLS fingerprint cannot be VERIFIED from handshake success without observed match', () {
+      final applied = KingConfigProfileTransformationEngine.apply(
+        sampleTlsConfig(),
+        const KingConfigTransformationProfile(fingerprint: 'chrome'),
+      );
+      final evidence = <String, dynamic>{
+        'connectionEstablished': true,
+        'tunnelBytesSent': 4096,
+        'tunnelBytesReceived': 8192,
+        'responseReceived': true,
+        'latencyMs': 42,
+        'leakCheckPassed': true,
+        'tlsHandshakeSucceeded': true,
+        'verifiedCapabilities': ['TLS Fingerprint'],
+      };
+      final rejected = KingConfigProfileTransformationEngine.withRuntimeVerificationEvidence(
+        applied,
+        evidence,
+      );
+      expect(
+        KingConfigProfileTransformationEngine.reportFrom(rejected)
+            ['TLS Fingerprint']['status'],
+        KingConfigProfileTransformationEngine.applied,
+      );
+      final verified = KingConfigProfileTransformationEngine.withRuntimeVerificationEvidence(
+        applied,
+        {
+          ...evidence,
+          'fingerprintMatched': true,
+          'observedTlsFingerprint': 'chrome',
+          'expectedTlsFingerprint': 'chrome',
+        },
+      );
+      expect(
+        KingConfigProfileTransformationEngine.reportFrom(verified)
+            ['TLS Fingerprint']['status'],
+        KingConfigProfileTransformationEngine.verified,
+      );
+    });
+
+    test('ALPN requires negotiated protocol evidence before VERIFIED', () {
+      final applied = KingConfigProfileTransformationEngine.apply(
+        sampleTlsConfig(),
+        const KingConfigTransformationProfile(alpn: ['h2']),
+      );
+      final evidence = <String, dynamic>{
+        'connectionEstablished': true,
+        'tunnelBytesSent': 4096,
+        'tunnelBytesReceived': 8192,
+        'responseReceived': true,
+        'latencyMs': 42,
+        'leakCheckPassed': true,
+        'tlsHandshakeSucceeded': true,
+        'verifiedCapabilities': ['ALPN Serialization'],
+      };
+      final rejected = KingConfigProfileTransformationEngine.withRuntimeVerificationEvidence(
+        applied,
+        evidence,
+      );
+      expect(
+        KingConfigProfileTransformationEngine.reportFrom(rejected)
+            ['ALPN Serialization']['status'],
+        KingConfigProfileTransformationEngine.applied,
+      );
+      final verified = KingConfigProfileTransformationEngine.withRuntimeVerificationEvidence(
+        applied,
+        {...evidence, 'alpnNegotiated': true, 'observedAlpn': 'h2'},
+      );
+      expect(
+        KingConfigProfileTransformationEngine.reportFrom(verified)
+            ['ALPN Serialization']['status'],
+        KingConfigProfileTransformationEngine.verified,
+      );
+    });
   });
 }
