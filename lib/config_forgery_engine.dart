@@ -1672,11 +1672,12 @@ class KingConfigProfileTransformationEngine {
   ) {
     final result = clone(config);
     final report = _m(result['kingConfigTransformationReport']);
-    final requested = result['kingConfigRequestedCapabilities'];
     final supplied = evidence['verifiedCapabilities'];
-    final rejected = supplied is List
-        ? supplied.whereType<String>().toSet().toList()..sort()
-        : <String>[];
+    final rejected = <String>[];
+    if (supplied is List) {
+      rejected.addAll(supplied.whereType<String>().toSet());
+      rejected.sort();
+    }
     report['Runtime Verification'] = <String, String>{
       'status': unsupported,
       if (rejected.isNotEmpty) 'rejectedCapabilities': rejected.join(','),
