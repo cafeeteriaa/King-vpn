@@ -204,9 +204,9 @@ class KingConfigProfileTransformationEngine {
   /// Materialize a bounded, resumable page from IPv4 or IPv6 CIDR ranges.
   /// The offset is across the concatenated ranges; no network-sized list is built.
   static List<String> _ipRangePage(
-    List<String> ranges, int offset, int limit,
+    List<String> ranges, BigInt offset, int limit,
   ) {
-    var skip = BigInt.from(offset);
+    var skip = offset;
     final output = <String>[];
     for (final range in ranges) {
       if (output.length >= limit) break;
@@ -252,7 +252,7 @@ class KingConfigProfileTransformationEngine {
     return output;
   }
 
-  static int _ipRangePageTotal(List<String> ranges) {
+  static BigInt _ipRangePageTotal(List<String> ranges) {
     var total = BigInt.zero;
     for (final range in ranges) {
       if (!_cidr(range)) continue;
@@ -266,9 +266,8 @@ class KingConfigProfileTransformationEngine {
         count -= BigInt.from(2);
       }
       total += count;
-      if (total > BigInt.from(0x7fffffff)) return 0x7fffffff;
     }
-    return total.toInt();
+    return total;
   }
 
   static bool _eligibleProxy(Object? item) {
@@ -438,17 +437,19 @@ class KingConfigProfileTransformationEngine {
     // CIDR collections are atomic: never apply a partial page when any
     // configured range or its paging controls are invalid.
     final rangeInputsValid = profile.ipRanges.every(_cidr);
-    final rangePagingValid = profile.ipRangeOffset >= 0 &&
+    final rangeOffset = profile.effectiveIpRangeOffset;
+    final rangePagingValid = rangeOffset != null &&
+        rangeOffset >= BigInt.zero &&
         profile.ipRangeLimit >= 1 && profile.ipRangeLimit <= 4096;
     final rangePage = rangeInputsValid && rangePagingValid
         ? _ipRangePage(
             profile.ipRanges,
-            profile.ipRangeOffset,
+            rangeOffset!,
             profile.ipRangeLimit,
           )
         : <String>[];
     final rangeTotal = profile.ipRanges.isEmpty
-        ? 0 : _ipRangePageTotal(profile.ipRanges);
+        ? BigInt.zero : _ipRangePageTotal(profile.ipRanges);
     final hasEndpointPool = profile.ipPool.isNotEmpty ||
         profile.domainPool.isNotEmpty ||
         (profile.ipRanges.isNotEmpty && rangeInputsValid &&
@@ -559,7 +560,8 @@ class KingConfigProfileTransformationEngine {
               'Explicit domain alternatives serialized');
         }
         if (profile.ipRanges.isNotEmpty) {
-          final nextOffset = profile.ipRangeOffset + rangePage.length;
+          final nextOffset = (rangeOffset ?? BigInt.zero) +
+              BigInt.from(rangePage.length);
           mark('IP Range', applied,
               'Serialized ${rangePage.length} addresses; cursor $nextOffset/$rangeTotal');
         }
@@ -1043,6 +1045,7 @@ class KingConfigTransformationProfile {
   final bool? packetSegmentation;
   final bool replaceDnsServers;
   final int ipRangeOffset, ipRangeLimit;
+  final String ipRangeCursor;
 
   const KingConfigTransformationProfile({
     this.endpointAddress, this.endpointPort, this.selectedIp,
@@ -1055,6 +1058,7 @@ class KingConfigTransformationProfile {
     this.fragmentPackets, this.packetSegmentation, this.replaceDnsServers = false,
     this.transportProfile, this.protocolProfile, this.trafficProfile,
     this.ipRangeOffset = 0, this.ipRangeLimit = 256,
+    this.ipRangeCursor = '',
   });
 
   static List<String> _strings(Object? value) =>
@@ -1075,6 +1079,7 @@ class KingConfigTransformationProfile {
       ipRanges: _strings(value['ipRanges']),
       ipRangeOffset: int.tryParse(value['ipRangeOffset']?.toString() ?? '') ?? 0,
       ipRangeLimit: int.tryParse(value['ipRangeLimit']?.toString() ?? '') ?? 256,
+      ipRangeCursor: value['ipRangeCursor']?.toString() ?? '',
       domainPool: _strings(value['domainPool']),
       host: value['host']?.toString(),
       sni: value['sni']?.toString(),
@@ -1133,6 +1138,7 @@ class KingConfigTransformationProfile {
     'ipRanges': ipRanges,
     'ipRangeOffset': ipRangeOffset,
     'ipRangeLimit': ipRangeLimit,
+    'ipRangeCursor': ipRangeCursor,
     'domainPool': domainPool,
     'host': host,
     'sni': sni,
@@ -1155,6 +1161,34 @@ class KingConfigTransformationProfile {
     'protocolProfile': protocolProfile,
     'trafficProfile': trafficProfile,
   };
+
+  BigInt? get effectiveIpRangeOffset {
+    final cursor = ipRangeCursor.trim();
+    if (cursor.isEmpty) return BigInt.from(ipRangeOffset);
+    if (!RegExp(r'^\\d+    if (endpointAddress != null || selectedIp != null || cdnEndpointAddress != null) 'IP/Domain Configuration',
+    if (ipPool.isNotEmpty) 'IP Pool',
+    if (ipRanges.isNotEmpty) 'IP Range',
+    if (domainPool.isNotEmpty) 'Domain Forgery/Configuration',
+    if (endpointPort != null || cdnEndpointPort != null) 'Port Configuration',
+    if (host != null) 'Host Forgery/Configuration',
+    if (sni != null) 'SNI Configuration',
+    if (fingerprint != null) 'TLS Fingerprint',
+    if (alpn.isNotEmpty) 'ALPN Serialization',
+    if (echConfigList != null) 'ECH Preservation',
+    if (tlsParameters.isNotEmpty) 'TLS/Certificate Security Parameters',
+    if (realityParameters.isNotEmpty) 'REALITY Parameters',
+    if (headers.isNotEmpty || wsPath != null) 'WebSocket Host/Path and HTTP Headers',
+    if (dnsServers.isNotEmpty) 'DNS Configuration/Substitution',
+    if (fragmentLength != null || fragmentInterval != null || fragmentPackets != null) 'Fragmentation Configuration',
+    if (packetSegmentation == true) 'Packet Segmentation',
+    if (transportProfile != null) 'Transport Compatibility',
+    if (protocolProfile != null) 'Protocol Compatibility',
+    if (trafficProfile != null) 'Traffic Transformation Profile',
+  ];
+}
+).hasMatch(cursor)) return null;
+    return BigInt.tryParse(cursor);
+  }
 
   List<String> get requestedKeys => [
     if (endpointAddress != null || selectedIp != null || cdnEndpointAddress != null) 'IP/Domain Configuration',
