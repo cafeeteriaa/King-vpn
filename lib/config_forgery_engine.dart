@@ -1041,6 +1041,8 @@ class KingConfigProfileTransformationEngine {
                 : supported);
     final dpiStates = [
       report['Fragmentation Configuration']?['status'],
+      report['TLS/Certificate Security Parameters']?['status'],
+      report['REALITY Parameters']?['status'],
       report['TLS Fingerprint']?['status'],
       report['ALPN Serialization']?['status'],
       report['ECH Preservation']?['status'],
