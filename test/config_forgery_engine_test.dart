@@ -1642,5 +1642,47 @@ void main() {
       expect(report['Config Forgery Engine']['status'],
           KingConfigProfileTransformationEngine.verified);
     });
+
+    test('DNS capability requires a successful DNS-specific probe before VERIFIED', () {
+      final applied = KingConfigProfileTransformationEngine.apply(
+        sampleTlsConfig(),
+        const KingConfigTransformationProfile(
+          dnsServers: ['https+local://1.1.1.1/dns-query'],
+        ),
+      );
+      final baseEvidence = <String, dynamic>{
+        'connectionEstablished': true,
+        'tunnelBytesSent': 4096,
+        'tunnelBytesReceived': 8192,
+        'responseReceived': true,
+        'latencyMs': 42,
+        'leakCheckPassed': true,
+        'verifiedCapabilities': ['DNS Configuration/Substitution'],
+      };
+      final rejected = KingConfigProfileTransformationEngine.withRuntimeVerificationEvidence(
+        applied,
+        baseEvidence,
+      );
+      expect(
+        KingConfigProfileTransformationEngine.reportFrom(rejected)
+            ['DNS Configuration/Substitution']['status'],
+        KingConfigProfileTransformationEngine.applied,
+      );
+      expect(
+        KingConfigProfileTransformationEngine.reportFrom(rejected)
+            ['Runtime Verification']['status'],
+        KingConfigProfileTransformationEngine.unsupported,
+      );
+
+      final verified = KingConfigProfileTransformationEngine.withRuntimeVerificationEvidence(
+        applied,
+        {...baseEvidence, 'dnsProbePassed': true},
+      );
+      final report = KingConfigProfileTransformationEngine.reportFrom(verified);
+      expect(report['DNS Configuration/Substitution']['status'],
+          KingConfigProfileTransformationEngine.verified);
+      expect(report['Config Forgery Engine']['status'],
+          KingConfigProfileTransformationEngine.verified);
+    });
   });
 }
