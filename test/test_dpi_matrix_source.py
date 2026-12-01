@@ -507,5 +507,14 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         self.assertIn("'tls_fingerprint_forgery': effectiveFingerprint is String &&", engine)
         self.assertIn("effectiveFingerprint.toLowerCase()", engine)
 
+    def test_config_forgery_engine_preserves_secondary_endpoint_pool_entries(self):
+        start = NAT.index("static String applyConfiguration(")
+        end = NAT.index("static Map<String, Object?> inspect(", start)
+        engine = NAT[start:end]
+        self.assertIn("final retainedEndpoints = endpoints is List", engine)
+        self.assertIn("...retainedEndpoints", engine)
+        self.assertIn("KingXrayConfigCompatibilityEngine._legacyPinsToHex(", engine)
+        self.assertIn("Uint8List.fromList(raw)", NAT)
+
 if __name__ == "__main__":
     unittest.main()
