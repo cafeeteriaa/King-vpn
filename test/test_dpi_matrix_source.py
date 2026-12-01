@@ -481,6 +481,8 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         engine = NAT[start:end]
         self.assertIn("RegExp(r\"^[!#$%&'*+-.^_", engine)
         self.assertIn("entry.value.length > 8192", engine)
+        self.assertIn("entry.value.runes.any", engine)
+        self.assertIn("path.runes.any", engine)
         self.assertIn("key.toLowerCase() == entry.key.toLowerCase()", engine)
         self.assertIn("merged[existingKey ?? entry.key] = entry.value", engine)
 
