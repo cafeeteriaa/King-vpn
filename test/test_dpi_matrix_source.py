@@ -415,7 +415,6 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         self.assertIn("static List<String>? _expandIpCidr(String cidr)", engine)
         self.assertIn("count > BigInt.from(4096)", engine)
         self.assertIn("List<String>? domainPool", engine)
-        self.assertIn("ipRangeCidr: '", engine) if False else None
         self.assertIn("final expandedRange = ipRangeCidr == null ? null : _expandIpCidr(ipRangeCidr);", engine)
 
     def test_config_forgery_engine_preserves_custom_dns_and_ws_host_case(self):
