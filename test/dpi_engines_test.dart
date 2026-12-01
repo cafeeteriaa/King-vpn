@@ -1294,6 +1294,21 @@ void main() {
       ), isTrue);
     });
 
+    test('Config Forgery Engine lazily expands IPv4 and IPv6 ranges', () {
+      expect(
+        app.KingConfigForgeryEngine.expandIpRange('192.0.2.0/30').toList(),
+        <String>['192.0.2.0', '192.0.2.1', '192.0.2.2', '192.0.2.3'],
+      );
+      expect(
+        app.KingConfigForgeryEngine.expandIpRange('2001:db8::/126').take(4).length,
+        4,
+      );
+      expect(
+        app.KingConfigForgeryEngine.expandIpRange('192.0.2.1/33').toList(),
+        isEmpty,
+      );
+    });
+
     test('Config Forgery Engine atomically applies endpoint and IP pool overrides', () {
       final config = _tlsConfig();
       (config['outbounds'][0]['settings'] as Map)['vnext'] = <dynamic>[
