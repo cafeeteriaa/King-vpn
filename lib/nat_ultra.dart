@@ -1970,8 +1970,8 @@ class KingXrayConfigCompatibilityEngine {
           final spiderX = reality['spiderX'];
           if (spiderX != null &&
               (spiderX is! String || spiderX.length > 2048 ||
-               !spiderX.startsWith('/') || spiderX.contains('\\r') ||
-               spiderX.contains('\\n') || spiderX.contains('\\u0000'))) {
+               !spiderX.startsWith('/') || spiderX.contains('\r') ||
+               spiderX.contains('\n') || spiderX.contains('\u0000'))) {
             issues.add('invalid_reality_spider_x:$tag');
           }
           final shortId = reality['shortId'];
@@ -4807,8 +4807,8 @@ bool _isWorkerOutbound(Map o) {
 ).hasMatch(value))) return config;
           if (entry.key == 'spiderX' &&
               (value.length > 2048 || !value.startsWith('/') ||
-               value.contains('\\r') || value.contains('\\n') ||
-               value.contains('\\u0000'))) return config;
+               value.contains('\r') || value.contains('\n') ||
+               value.contains('\u0000'))) return config;
           current[entry.key] = value;
         }
         stream['realitySettings'] = current;
