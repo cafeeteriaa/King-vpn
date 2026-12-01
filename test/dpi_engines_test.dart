@@ -158,7 +158,7 @@ void main() {
       final compatibleTls =
           compatible['outbounds'][0]['streamSettings']['tlsSettings'] as Map;
       compatibleTls['verifyPeerCertByName'] =
-          'example.com,backup.example.com';
+          'edge.example.workers.dev,backup.example.com';
       final compatibleOutput = jsonDecode(
         app.KingTrafficTransformationEngine.apply(
           jsonEncode(compatible), cdnServer, 50,
