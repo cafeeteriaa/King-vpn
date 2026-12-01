@@ -1,0 +1,40 @@
+import pathlib
+import re
+import unittest
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+NAT = (ROOT / "lib" / "nat_ultra.dart").read_text(encoding="utf-8")
+MAIN = (ROOT / "lib" / "main.dart").read_text(encoding="utf-8")
+
+
+class DpiStrategyMatrixSourceTests(unittest.TestCase):
+    def test_strategy_code_space_covers_generated_indices(self):
+        code_base = int(re.search(r"const int _natCodeBase = ([0-9]+);", NAT).group(1))
+        self.assertGreater(code_base, 501000)
+
+    def test_mux_and_fragment_noise_are_not_globally_disabled(self):
+        self.assertNotIn("if (x.mux) return false;", NAT)
+        self.assertNotIn("if (x.noise) return false;", NAT)
+        self.assertIn("if (x.noise && x.frag == null) return false;", NAT)
+
+    def test_generated_and_base_ladder_cursors_are_persisted(self):
+        self.assertIn("final Map<String, int> _natLadderCursor = {};", NAT)
+        self.assertIn("'c': _natCursor", NAT)
+        self.assertIn("'lc': _natLadderCursor", NAT)
+        self.assertIn("natCursorAdvance(s, generatedTried)", MAIN)
+        self.assertIn("_natLadderCursor[cursorKey]", MAIN)
+
+    def test_ladder_includes_generated_variants_and_has_no_six_try_callers(self):
+        self.assertIn(".where((code) => code < _natCodeBase)", MAIN)
+        self.assertIn("final generatedCandidates =", MAIN)
+        self.assertNotIn("maxTries: 6", MAIN)
+
+    def test_ladder_still_requires_tunnel_traffic_evidence(self):
+        self.assertIn("final accepted = socialGate != null", MAIN)
+        self.assertIn("await socialGate()", MAIN)
+        self.assertIn("natVariantResult(v, true)", MAIN)
+        self.assertIn("natVariantResult(v, false)", MAIN)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -7736,7 +7736,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           dbg('NATVERIFY: سقف زمان تأیید تونل (${kNatVerifyBudget.inMinutes} دقیقه) در این تپ تمام شد؛ نردبان برای ${s.name} اجرا نشد');
         } else if (!natOk && wantVpn && !abort) {
           await _stopCore();
-          natOk = await _natLadder(s, socialGate: _tunnelTrafficOk, maxTries: 6);
+          natOk = await _natLadder(s, socialGate: _tunnelTrafficOk);
         } else if (!natOk && !wantVpn) {
           natOk = true; // جستجوی بی‌اتصال: رفتار قبلی (فقط پینگ) حفظ شود
         }
@@ -8819,61 +8819,107 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   // server that almost works is not discarded after one failed traffic check.
   Future<bool> _natLadder(Server s,
       {Future<bool> Function()? socialGate, int? maxTries}) async {
-    // DPI-FAMILY: same-server transformation fallback is available in global and national modes.
-    if (abort || !wantVpn) return false; // FIXLADDERABORT: قبل از هر کار سنگین
+    // One adaptive ladder covers both Global and Net Melli. It explores the
+    // fixed strategies and generated matrix, not only the first six presets.
+    if (abort || !wantVpn) return false;
     final first = natVarFor(s);
-    // CACHEGUARD: نسخه‌ی کش‌شده همین الان fail شد (فقط بعد از fail به
-    // _natLadder می‌رسیم). پاکش کن تا دفعه‌ی بعد از variant تازه شروع شود.
-    // NORMALKEY: keyed by s.key only (see natVarNormal comment).
     if (!nationalMode) natVarNormal.remove(s.key);
-    // IPSWEEP-PROJECT: فقط در نت ملی
+
+    // Clean-IP discovery is optional: it must never block the regular DPI matrix.
     if (nationalMode && socialGate != null && cleanIps.isEmpty) {
-      final w = await _atIpSweep(_usable(), const Duration(seconds: 45)); // کوتاه: قبلاً ۲۰ دقیقه بود و اتصال را قفل می‌کرد
-      if (abort || !wantVpn) return false; // FIXLADDERABORT: کاربر وسط اسکن لغو کرده
+      final w = await _atIpSweep(_usable(), const Duration(seconds: 45));
+      if (abort || !wantVpn) return false;
       if (w.isNotEmpty) {
         cleanIps = List<CleanIp>.of(w);
         cleanIpsAt = DateTime.now();
         await _saveCleanIps();
       } else {
         await _doRefreshClean();
-        if (abort || !wantVpn) return false; // FIXLADDERABORT
+        if (abort || !wantVpn) return false;
       }
     }
+
+    var baseTried = 0;
+    var generatedTried = 0;
+    var baseCandidates = <int>[];
+    var baseStart = 0;
+    final cursorKey = _natCk(s);
+    void advanceCursors() {
+      if (baseCandidates.isNotEmpty && baseTried > 0) {
+        _natLadderCursor[cursorKey] =
+            (baseStart + baseTried) % baseCandidates.length;
+      }
+      if (generatedTried > 0) natCursorAdvance(s, generatedTried);
+      if (_natLadderCursor.length > 4000) {
+        _natLadderCursor.remove(_natLadderCursor.keys.first);
+      }
+      natSaveSoon();
+    }
+
     try {
       final tried = <int>{first};
-      final takeN = maxTries ??
-          (nationalMode ? 6 : (ultraMode ? 6 : 3));
-      final cand = _natOrder(s, full: true)
-          .where((c) => c < _natCodeBase)
-          .where((c) =>
-              !nationalMode || socialGate == null || _atIsSubst(c))
-          .where((v) => tried.add(v))
-          .take(takeN)
-          .toList();
-      for (final v in cand) {
+      // _natCodeBase exceeds every generated strategy index. Codes at or above
+      // it encode alternate probe URLs, not a distinct connection strategy.
+      final ordered = _natOrder(s, full: true)
+          .where((code) => code < _natCodeBase)
+          .map((code) => code % _natCodeBase)
+          .where((variant) => tried.add(variant))
+          .toList(growable: false);
+      baseCandidates = ordered.where((v) => v < _natBaseCount).toList();
+      final generatedCandidates =
+          ordered.where((v) => v >= _natBaseCount).toList();
+      if (baseCandidates.isNotEmpty) {
+        baseStart = (_natLadderCursor[cursorKey] ?? 0) % baseCandidates.length;
+      }
+      final rotatedBase = baseCandidates.isEmpty
+          ? <int>[]
+          : <int>[
+              ...baseCandidates.skip(baseStart),
+              ...baseCandidates.take(baseStart),
+            ];
+      final candidates = <int>[...rotatedBase, ...generatedCandidates];
+      final attemptCount = maxTries == null
+          ? candidates.length
+          : min(maxTries, candidates.length);
+      // Time is the safety boundary; strategies not reached remain resumable.
+      final budget = natBudget(full: true);
+      final clock = Stopwatch()..start();
+      var attempted = 0;
+
+      for (final v in candidates.take(attemptCount)) {
         if (abort || !wantVpn) break;
+        if (attempted > 0 && clock.elapsed >= budget) break;
+        attempted++;
+        if (v < _natBaseCount) {
+          baseTried++;
+        } else {
+          generatedTried++;
+        }
+
         _set('اتصال به ${s.name} با حالت «${_natSpecs[v].name}»...');
         if (!await natDohUsable(v)) {
           dbg('نردبان: DNS حالت «${_natSpecs[v].name}» از گوشی باز نیست؛ رد شد');
           continue;
         }
+        if (abort || !wantVpn) break;
         natTryCount[v] = (natTryCount[v] ?? 0) + 1;
         _nnieBeginAttempt(s);
         if (!await _start(s, variant: v)) {
           _nnieClearAttempt(s);
           continue;
         }
-        // مشکل ۴: وقتی socialGate هست، نتیجه‌ی ping قبلی دور ریخته می‌شد؛ حالا فقط در
-        // غیاب socialGate ping اجرا می‌شود.
+
+        // A strategy wins only after traffic is observed through its tunnel.
         final accepted = socialGate != null
             ? await socialGate()
             : await pingAny(
                     total: Duration(seconds: nationalMode ? 12 : 9),
-                    direct: true, networkAware: true) != null;
+                    direct: true,
+                    networkAware: true) != null;
         if (!accepted) {
+          natVariantResult(v, false);
           final failedElapsedMs = _nnieFinishAttempt(s) ?? 0;
           dbg('نردبان: ${s.name} با حالت «${_natSpecs[v].name}» ترافیک تونل نداد؛ حالت بعدی');
-          // NNIE: only a started candidate with failed tunnel traffic is a server failure.
           unawaited(NationalNetworkIntelligence.record(
             endpointKey: NationalNetworkIntelligence.keyOfServer(s),
             success: false,
@@ -8883,27 +8929,26 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           await _stopV2();
           continue;
         }
+
+        natVariantResult(v, true);
         if (nationalMode) {
           natVarSet(s, v);
         } else {
-          // NORMALCACHE: برای اتصال بعدی هم به خاطر بسپار
           if (natVarNormal.length > 3000) {
             natVarNormal.remove(natVarNormal.keys.first);
           }
-          // NORMALKEY: keyed by s.key only so the cache survives operator
-          // changes and restarts (natOpKey is 'x' at startup).
           natVarNormal[s.key] = v;
-          natSaveSoon(); // NORMALCACHE: پایدار کن
+          natSaveSoon();
         }
         natWinCount[v] = (natWinCount[v] ?? 0) + 1;
+        advanceCursors();
         dbg('نردبان: ${s.name} با حالت «${_natSpecs[v].name}» از تونل واقعی جواب داد');
         return true;
       }
     } catch (e, stk) {
       logError(e, stk);
     }
-    // GUARD: در حالت عادی یادگیری نت ملی را پاک نکن (نسخه‌ی قدیمی این گارد را
-    // داشت و با حذف آن، ladder حالت عادی variant ذخیره‌شده‌ی نت ملی را پاک می‌کرد).
+    advanceCursors();
     if (nationalMode) natVar.remove(_nk(s));
     return false;
   }
@@ -9194,7 +9239,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           if (!abort && wantVpn && _ladderUsedThisConnect < 2) {
             _ladderUsedThisConnect++;
             final ladderOk = await _natLadder(s,
-                socialGate: _tunnelTrafficOk, maxTries: 6);
+                socialGate: _tunnelTrafficOk);
             if (abort || !wantVpn) {
               _nnieClearAttempt(s);
               return false;
@@ -9283,7 +9328,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             _ladderUsedThisConnect++;
             await _stopV2();
             ladderOk = await _natLadder(s,
-                socialGate: _tunnelTrafficOk, maxTries: 6);
+                socialGate: _tunnelTrafficOk);
             if (abort) return false;
           }
           if (ladderOk) {

@@ -15,12 +15,12 @@ const int natMaxVariants = 5000; // V8 • فیکس ۱۷: قبلاً 0x7FFFFFFF
 int natFloor = 0;
 List<Server> natRestPending = [];
 
-const int _natCodeBase = 100000;
+const int _natCodeBase = 1000000; // Larger than the complete generated strategy index space (<= 501k).
 const int _natBaseCount = 54; // V13: +4 SNI swap
 // V7: bumped to 3 because the meaning of the port-hopping index changed
 // (port 80 added to the CF port list), so old saved generated variants
 // no longer point at the same meaning.
-const int _natGenVer = 3;
+const int _natGenVer = 4; // V14: invalidate old strategy cursors after widening the code space.
 
 final Map<String, int> natVar = {};
 // NORMALCACHE: variant موفق در حالت عادی (جدا از natVar نت ملی).
@@ -725,8 +725,9 @@ bool _natAppliesF(_NatFacts f, int v) {
   if (x.clean && !(f.sec && !f.reality && f.hasClean && f.cdnLike)) {
     return false;
   }
-  if (x.mux) return false;
-  if (x.noise) return false;
+  // Mux and Fragment+Noise are real Xray transformations. Keep them eligible;
+  // _natMux/_natFrag perform protocol/config compatibility checks before applying them.
+  if (x.noise && x.frag == null) return false;
   if (x.mode != null && (!x.mode!.startsWith('kcp:') || f.reality)) return false;
   if (x.doh != null && f.isIp) return false;
   // V13: SNI swap only makes sense for CDN configs with TLS (not reality).
@@ -834,6 +835,9 @@ List<int> _natTopWinners(int n) {
 }
 
 final Map<String, int> _natCursor = {};
+// Persistent round-robin cursor for fixed/base DPI strategies. Generated
+// strategies keep their independent cursor so neither family starves the other.
+final Map<String, int> _natLadderCursor = {};
 String _natCk(Server s) => '$natOpKey#${s.key}';
 
 void natCursorAdvance(Server s, int n) {
@@ -1505,18 +1509,12 @@ int natSafeVariant(int v) {
   return v;
 }
 int natVarFor(Server s) {
-  // DPI-FAMILY: restore the verified winning strategy in either network mode.
+  // Restore a verified winner in either network mode, but never replay a
+  // strategy that no longer matches this server's transport/capabilities.
   final rawV = nationalMode ? (natVar[_nk(s)] ?? 0) : (natVarNormal[s.key] ?? 0);
   final v = natSafeVariant(rawV);
   if (v <= 0) return 0;
-  // Global mode may reuse any previously verified variant. National mode keeps
-  // its conservative exclusions for throughput-heavy or non-standard modes.
-  if (nationalMode) {
-    final x = _natSpecs[v];
-    if (x.mux || x.noise) return 0;
-    if (x.mode != null && !x.mode!.startsWith('kcp:')) return 0;
-  }
-  return v;
+  return _natAppliesF(_NatFacts(s), v) ? v : 0;
 }
 
 bool natIsHeavy(int v) {
@@ -1698,6 +1696,8 @@ Future<void> natSavePersisted() async {
           'd': natDimWins,
           'g': _natGenVer,
           'n': natVarNormal, // NORMALCACHE: پایدار بین session‌ها
+          'c': _natCursor, // Resume generated-matrix batches after process restart.
+          'lc': _natLadderCursor, // Resume base-strategy rotation after process restart.
         }));
   } catch (e, stk) {
     logError(e, stk);
@@ -1721,6 +1721,22 @@ Future<void> natLoadPersisted() async {
     if (s == null) return;
     final j = jsonDecode(s);
     (j['v'] as Map).forEach((k, v) => natVar['$k'] = (v as num).toInt());
+    final cursorMap = j['c'];
+    if (cursorMap is Map) {
+      _natCursor
+        ..clear()
+        ..addEntries(cursorMap.entries.where((e) => e.value is num).map(
+          (e) => MapEntry('${e.key}', (e.value as num).toInt()),
+        ));
+    }
+    final ladderCursorMap = j['lc'];
+    if (ladderCursorMap is Map) {
+      _natLadderCursor
+        ..clear()
+        ..addEntries(ladderCursorMap.entries.where((e) => e.value is num).map(
+          (e) => MapEntry('${e.key}', (e.value as num).toInt()),
+        ));
+    }
     (j['w'] as Map).forEach((k, v) => natWins['$k'] = (v as num).toInt());
     _natWinsVer++; // TOPWIN
     final d = j['d'];
@@ -1748,6 +1764,9 @@ Future<void> natLoadPersisted() async {
       }
     }
     if (((j['g'] ?? 0) as num).toInt() != _natGenVer) {
+      // Old generated-code offsets are not safe to resume with the new encoding.
+      _natCursor.clear();
+      _natLadderCursor.clear();
       natVar.removeWhere((k, v) => v >= _natBaseCount);
       _natWinsVer++; // TOPWIN
       natWins.removeWhere((k, v) {
