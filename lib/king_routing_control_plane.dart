@@ -115,12 +115,14 @@ class KingRoutingPolicy {
   /// responsible for protecting the gateway's actual capacity.
   final int? maximumPrefixes;
   final bool allowDefaultRoute;
+  final bool rejectInvalidRpki;
 
   KingRoutingPolicy({
     List<KingIpPrefix> allowedPrefixes = const [],
     required this.localAs,
     this.maximumPrefixes,
-    this.allowDefaultRoute = false,
+    this.allowDefaultRoute = true,
+    this.rejectInvalidRpki = true,
   }) : allowedPrefixes = List.unmodifiable(allowedPrefixes) {
     if (localAs < 1 || localAs > 0xffffffff) {
       throw ArgumentError.value(localAs, 'localAs', 'Must be a valid 32-bit ASN.');
@@ -148,7 +150,8 @@ class KingRoutingPolicy {
     if (!route.tunnelHealthy) {
       return reject(KingRouteRejection.unhealthyTunnel);
     }
-    if (route.protocol == KingRoutingProtocol.bgp &&
+    if (rejectInvalidRpki &&
+        route.protocol == KingRoutingProtocol.bgp &&
         route.rpkiState == KingRpkiState.invalid) {
       return reject(KingRouteRejection.invalidRpki);
     }
@@ -239,11 +242,13 @@ class KingGatewayCandidate {
       packetLossPercent.isFinite &&
       consecutiveFailures >= 0;
 
+  /// Lower is better. Operator preference is a positive advantage, not a
+  /// penalty; failure history influences ranking without imposing a cutoff.
   double get score =>
-      preference * 1000 +
       latencyMs +
       packetLossPercent * 50 +
-      consecutiveFailures * 250;
+      consecutiveFailures * 250 -
+      preference * 1000;
 }
 
 class KingGatewaySelection {
