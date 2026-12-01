@@ -322,6 +322,38 @@ void main() {
       expect(sockopt['tcpMaxSeg'], greaterThan(0));
     });
 
+    test('Xray compatibility gate accepts a correctly routed fragment config', () {
+      final input = jsonEncode(_tlsConfig());
+      final transformed = app.KingFragmentEngine.apply(input, server, 2);
+      expect(
+        app.KingXrayConfigCompatibilityEngine.inspect(transformed),
+        isEmpty,
+      );
+    });
+
+    test('Xray compatibility gate rejects dangling outbound references', () {
+      final config = _tlsConfig();
+      final stream = config['outbounds'][0]['streamSettings'] as Map;
+      stream['sockopt'] = <String, dynamic>{'dialerProxy': 'missing-hop'};
+      expect(
+        app.KingXrayConfigCompatibilityEngine.inspect(jsonEncode(config)),
+        contains('unresolved_dialer_proxy:proxy:missing-hop'),
+      );
+    });
+
+    test('Xray compatibility gate rejects malformed fragment helper routes', () {
+      final config = _tlsConfig();
+      (config['outbounds'] as List<dynamic>).add(<String, dynamic>{
+        'tag': 'frag-out',
+        'protocol': 'freedom',
+        'settings': <String, dynamic>{},
+      });
+      expect(
+        app.KingXrayConfigCompatibilityEngine.inspect(jsonEncode(config)),
+        contains('invalid_fragment_outbound'),
+      );
+    });
+
     test('out-of-range variants are rejected with a stable diagnostic', () {
       final result = app.KingDpiIntelligenceEngine.inspect(server, 999999);
       expect(result['supported'], isFalse);

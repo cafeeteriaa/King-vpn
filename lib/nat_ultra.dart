@@ -1481,8 +1481,21 @@ String _natSock(String cfg,
   }
 }
 
-String natCfg(Server s, int v, {bool reuse = false}) =>
-    _stripWorkerMux(sanitizeCfg(_natCfgRaw(s, v, reuse: reuse)));
+String natCfg(Server s, int v, {bool reuse = false}) {
+  final transformed = _stripWorkerMux(
+    sanitizeCfg(_natCfgRaw(s, v, reuse: reuse)),
+  );
+  if (v <= 0) return transformed;
+
+  final issues = KingXrayConfigCompatibilityEngine.inspect(transformed);
+  if (issues.isEmpty) return transformed;
+
+  // A malformed optional transformation must never break the user's base
+  // connection. Fall back without deleting or rewriting the source profile.
+  dbg('NATCFG compatibility guard: ${issues.join(', ')}; using base strategy');
+  final base = _natCfgRaw(s, 0, reuse: reuse);
+  return _stripWorkerMux(sanitizeCfg(base));
+}
 
 // MUXWORKER: هر حالت (عادی و نت ملی) هنگام شروع هسته از این مسیر می‌گذرد.
 // برای کانفیگ Worker کلودفلر mux باید خاموش باشد، در هر حالتی.
@@ -1534,6 +1547,102 @@ String _natApplyTlsOptions(String cfg, _NatSpec x) {
   }
 }
 
+
+/// Structural safety gate for generated Xray configurations. It checks
+/// references and the shape of transformations emitted by this app without
+/// rewriting user-supplied settings.
+class KingXrayConfigCompatibilityEngine {
+  KingXrayConfigCompatibilityEngine._();
+
+  static List<String> inspect(String config) {
+    final issues = <String>[];
+    dynamic decoded;
+    try {
+      decoded = jsonDecode(config);
+    } catch (_) {
+      return <String>['invalid_json'];
+    }
+    if (decoded is! Map<String, dynamic>) {
+      return <String>['invalid_root'];
+    }
+    final rawOutbounds = decoded['outbounds'];
+    if (rawOutbounds is! List || rawOutbounds.isEmpty) {
+      return <String>['missing_outbounds'];
+    }
+
+    final tags = <String>{};
+    final outbounds = <Map>[];
+    for (final item in rawOutbounds) {
+      if (item is! Map) {
+        issues.add('invalid_outbound_entry');
+        continue;
+      }
+      outbounds.add(item);
+      final tag = (item['tag'] ?? '').toString().trim();
+      if (tag.isNotEmpty && !tags.add(tag)) {
+        issues.add('duplicate_outbound_tag:$tag');
+      }
+    }
+
+    for (final outbound in outbounds) {
+      final tag = (outbound['tag'] ?? '').toString();
+      final stream = outbound['streamSettings'];
+      if (stream is Map) {
+        final security = (stream['security'] ?? 'none').toString();
+        if (security == 'tls' && stream['tlsSettings'] is! Map) {
+          issues.add('tls_settings_missing:$tag');
+        }
+        if (security == 'reality' && stream['realitySettings'] is! Map) {
+          issues.add('reality_settings_missing:$tag');
+        }
+        final socket = stream['sockopt'];
+        if (socket is Map) {
+          final dialer = (socket['dialerProxy'] ?? '').toString().trim();
+          if (dialer.isNotEmpty && !tags.contains(dialer)) {
+            issues.add('unresolved_dialer_proxy:$tag:$dialer');
+          }
+        }
+        final tls = stream['tlsSettings'];
+        if (tls is Map && tls['echConfigList'] != null) {
+          if ((tls['echConfigList'] ?? '').toString().trim().isEmpty ||
+              (tls['minVersion'] ?? '').toString() != '1.3') {
+            issues.add('invalid_ech_tls_policy:$tag');
+          }
+        }
+      }
+      final mux = outbound['mux'];
+      if (mux is Map && mux['enabled'] == true) {
+        final concurrency = mux['concurrency'];
+        if (concurrency is! int || concurrency <= 0) {
+          issues.add('invalid_mux_concurrency:$tag');
+        }
+      }
+      if (tag == 'frag-out') {
+        final settings = outbound['settings'];
+        final fragment = settings is Map ? settings['fragment'] : null;
+        if (outbound['protocol'] != 'freedom' || fragment is! Map ||
+            (fragment['packets'] ?? '').toString().isEmpty ||
+            (fragment['length'] ?? '').toString().isEmpty ||
+            (fragment['interval'] ?? '').toString().isEmpty) {
+          issues.add('invalid_fragment_outbound');
+        }
+      }
+    }
+
+    final fragmentOut = outbounds.where((o) => o['tag'] == 'frag-out');
+    if (fragmentOut.isNotEmpty) {
+      final proxy = _natProxyOut(decoded);
+      final stream = proxy?['streamSettings'];
+      final socket = stream is Map ? stream['sockopt'] : null;
+      if (socket is! Map || socket['dialerProxy'] != 'frag-out') {
+        issues.add('fragment_outbound_not_routed');
+      }
+    }
+    return issues.toSet().toList(growable: false);
+  }
+
+  static bool isCompatible(String config) => inspect(config).isEmpty;
+}
 
 /// DPI capability assessment for a single Xray configuration variant.
 class KingDpiIntelligenceEngine {
