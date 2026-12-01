@@ -1273,6 +1273,10 @@ String? natChainCfg(String exitCfg, String relayCfg, {bool keepInbounds = false}
     if (exitOut == null || relayOut == null) return null;
     final exitStream = exitOut['streamSettings'];
     final relayStream = relayOut['streamSettings'];
+    if ((exitStream != null && exitStream is! Map) ||
+        (relayStream != null && relayStream is! Map)) {
+      return null;
+    }
     final exitSockopt = exitStream is Map ? exitStream['sockopt'] : null;
     final relaySockopt = relayStream is Map ? relayStream['sockopt'] : null;
     if ((exitSockopt != null && exitSockopt is! Map) ||
