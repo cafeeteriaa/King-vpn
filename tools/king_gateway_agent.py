@@ -14,6 +14,7 @@ import json
 import os
 import re
 import shutil
+import socket
 import ssl
 import subprocess
 import sys
@@ -249,6 +250,14 @@ def make_handler(state: AgentState):
     return Handler
 
 
+def http_server_class(host: str):
+    if ":" in host:
+        class IPv6ThreadingHTTPServer(ThreadingHTTPServer):
+            address_family = socket.AF_INET6
+        return IPv6ThreadingHTTPServer
+    return ThreadingHTTPServer
+
+
 def serve(args: argparse.Namespace) -> None:
     fingerprints = parse_fingerprints(args.owner_fingerprints)
     if args.host not in ("127.0.0.1", "::1", "localhost") and not args.allow_remote:
@@ -260,7 +269,7 @@ def serve(args: argparse.Namespace) -> None:
     context.load_verify_locations(cafile=args.ca)
     context.verify_mode = ssl.CERT_REQUIRED
     context.minimum_version = ssl.TLSVersion.TLSv1_2
-    server = ThreadingHTTPServer((args.host, args.port), make_handler(AgentState(
+    server = http_server_class(args.host)((args.host, args.port), make_handler(AgentState(
         fingerprints, Path(args.config_path), Path(args.backup_dir), Path(args.audit_log),
     )))
     server.daemon_threads = True

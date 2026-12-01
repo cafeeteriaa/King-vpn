@@ -1,6 +1,9 @@
 import importlib.util
+import hashlib
+import io
 import unittest
 import sys
+from email.message import Message
 from pathlib import Path
 from unittest.mock import patch
 import subprocess
@@ -53,6 +56,50 @@ class KingGatewayAgentTests(unittest.TestCase):
         self.assertIn(['/usr/bin/vtysh', '-c', 'show ipv6 ospf6 neighbor'], calls)
         self.assertIn(['/usr/bin/vtysh', '-c', 'show bfd peers'], calls)
         self.assertNotIn('apply', ' '.join(' '.join(call) for call in calls))
+
+
+    def test_apply_endpoint_calls_real_apply_path_with_owner_identity(self):
+        import time
+        fingerprint = hashlib.sha256(b'owner-cert-fixture').hexdigest()
+        state = MODULE.AgentState(
+            frozenset({fingerprint}), Path('/tmp/frr.conf'), Path('/tmp/frr-backups'),
+            Path('/tmp/king-gateway-audit.jsonl'),
+        )
+        handler_type = MODULE.make_handler(state)
+        handler = handler_type.__new__(handler_type)
+        class Connection:
+            def getpeercert(self, binary_form=False):
+                return b'owner-cert-fixture' if binary_form else None
+        handler.connection = Connection()
+        handler.headers = Message()
+        handler.headers['Content-Type'] = 'application/json'
+        body = b'{"config":{"router_id":"192.0.2.1","bgp":{"local_as":64512}}}'
+        handler.headers['Content-Length'] = str(len(body))
+        handler.headers['X-King-Timestamp'] = str(int(time.time()))
+        handler.headers['X-King-Nonce'] = 'N' * 24
+        handler.rfile = io.BytesIO(body)
+        handler.wfile = io.BytesIO()
+        handler.path = '/v1/config/apply'
+        responses = []
+        handler.send_response = lambda status: responses.append(status)
+        handler.send_header = lambda *args: None
+        handler.end_headers = lambda: None
+        with patch.object(MODULE.frr, 'compile_frr_config', return_value='compiled') as compile_config:
+            with patch.object(MODULE.frr, 'validate_with_vtysh', return_value='applied') as apply_config:
+                with patch.object(state, 'audit'):
+                    handler.do_POST()
+        compile_config.assert_called_once()
+        apply_config.assert_called_once_with(
+            'compiled', apply=True, backup_dir=state.backup_dir,
+            config_path=state.config_path,
+        )
+        self.assertEqual(responses, [200])
+        self.assertIn(b'"runtime_adjacency_verified": false', handler.wfile.getvalue())
+
+    def test_ipv6_loopback_uses_ipv6_http_server(self):
+        import socket
+        server_class = MODULE.http_server_class('::1')
+        self.assertEqual(server_class.address_family, socket.AF_INET6)
 
     def test_remote_bind_is_opt_in(self):
         import argparse
