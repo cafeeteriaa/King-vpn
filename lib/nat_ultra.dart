@@ -2604,6 +2604,7 @@ class KingConfigForgeryEngine {
     String? echConfigList,
     Map<String, dynamic>? tlsOptions,
     Map<String, dynamic>? dns,
+    bool replaceDnsServers = false,
     Map<String, dynamic>? reality,
     Map<String, dynamic>? fragment,
     int? tcpMaxSeg,
@@ -2850,8 +2851,11 @@ class KingConfigForgeryEngine {
         if (existingServers != null && existingServers is! List) return config;
         final mergedServers = <dynamic>[];
         final seenServers = <String>{};
+        // Default is additive and preserves owner resolvers. Explicit
+        // substitution replaces only the server list, never other DNS keys.
         for (final item in <dynamic>[
-          ...(existingServers is List ? existingServers : const <dynamic>[]),
+          ...(!replaceDnsServers && existingServers is List
+              ? existingServers : const <dynamic>[]),
           ...servers,
         ]) {
           final key = jsonEncode(_canonical(item));
