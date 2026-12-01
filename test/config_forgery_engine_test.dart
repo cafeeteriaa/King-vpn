@@ -1419,5 +1419,31 @@ void main() {
       expect(report['Config Forgery Engine']['status'],
           KingConfigProfileTransformationEngine.supported);
     });
+
+    test('DNS-only config reports preservation independently without a proxy outbound', () {
+      final source = sampleTlsConfig();
+      source['outbounds'] = [
+        {'tag': 'direct', 'protocol': 'freedom', 'settings': {}},
+      ];
+      final result = KingConfigProfileTransformationEngine.apply(
+        source,
+        const KingConfigTransformationProfile(
+          dnsServers: ['https+local://1.1.1.1/dns-query'],
+        ),
+      );
+      final report = KingConfigProfileTransformationEngine.reportFrom(result);
+      expect(report['DNS Configuration/Substitution']['status'],
+          KingConfigProfileTransformationEngine.applied);
+      expect(report['Config Round-trip']['status'],
+          KingConfigProfileTransformationEngine.supported);
+      expect(report['SNI/Host Preservation']['status'],
+          KingConfigProfileTransformationEngine.supported);
+      expect(report['Fragment Preservation']['status'],
+          KingConfigProfileTransformationEngine.supported);
+      expect(report['Header Preservation']['status'],
+          KingConfigProfileTransformationEngine.supported);
+      expect(report['DPI Compatibility']['status'],
+          KingConfigProfileTransformationEngine.notApplied);
+    });
   });
 }
