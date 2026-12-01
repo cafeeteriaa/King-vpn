@@ -162,7 +162,11 @@ Future<void> autoScanRun(void Function(String) say,
         sniHits.add(d);
         // Persist each validated SNI immediately so cancellation or process death
         // cannot discard already completed discovery work.
-        await goldAddScans({'sni': [d]});
+        final saved = await goldAddScans(
+          {'sni': [d]},
+          shouldAbort: () => cancelled(),
+        );
+        if (!saved) break sniLoop;
       }
       say('SNI $n/${kAutoSniDomains.length} • سالم: ${sniHits.length}');
     }
@@ -191,7 +195,11 @@ Future<void> autoScanRun(void Function(String) say,
       if (ok) {
         portHits.add('$p');
         // Checkpoint each independently verified port; goldAddScans deduplicates.
-        await goldAddScans({'port': ['$p']});
+        final saved = await goldAddScans(
+          {'port': ['$p']},
+          shouldAbort: () => cancelled(),
+        );
+        if (!saved) break portLoop;
       }
       say('پورت $m/${kAutoPorts.length} • سالم: ${portHits.length}');
     }
@@ -217,7 +225,11 @@ Future<void> autoScanRun(void Function(String) say,
       if (ok && !tlsHits.contains(alpn)) {
         tlsHits.add(alpn);
         // ALPN is stored as the negotiated protocol, not merely a probe attempt.
-        await goldAddScans({'tls': [alpn]});
+        final saved = await goldAddScans(
+          {'tls': [alpn]},
+          shouldAbort: () => cancelled(),
+        );
+        if (!saved) break;
       }
       if (ok) say('TLS: $alpn ✓');
     }
