@@ -1106,7 +1106,7 @@ class KingConfigProfileTransformationEngine {
             rangeInputsValid && rangePagingValid) {
           final nextOffset = rangeOffset! + BigInt.from(rangePage.length);
           mark('IP Range', applied,
-              'Serialized ${rangePage.length} addresses; cursor $nextOffset/$rangeTotal');
+              'Consumed ${rangePage.length} CIDR entries; ${rangePage.toSet().length} unique addresses in this page; cursor $nextOffset/$rangeTotal');
           // Expose a durable continuation contract to the profile owner.
           // The caller can persist nextCursor into ipRangeCursor before the
           // next page; the metadata remains in the diagnostic report and is
@@ -1116,7 +1116,10 @@ class KingConfigProfileTransformationEngine {
             'startCursor': rangeOffset.toString(),
             'nextCursor': nextOffset.toString(),
             'totalAddresses': rangeTotal.toString(),
+            // pageSize counts source CIDR entries, including overlaps, so
+            // nextCursor always advances in the same coordinate system.
             'pageSize': rangePage.length.toString(),
+            'uniqueAddressesInPage': rangePage.toSet().length.toString(),
             'exhausted': (nextOffset >= rangeTotal).toString(),
           };
         }
