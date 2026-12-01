@@ -420,6 +420,16 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         self.assertIn("List<String>? domainPool", engine)
         self.assertIn("final expandedRange = ipRangeCidr == null ? null : _expandIpCidr(ipRangeCidr);", engine)
 
+    def test_config_forgery_engine_has_guarded_tls_certificate_overrides(self):
+        start = NAT.index("class KingConfigForgeryEngine")
+        end = NAT.index("class KingDpiIntelligenceEngine", start)
+        engine = NAT[start:end]
+        self.assertIn("Map<String, dynamic>? tlsOptions", engine)
+        self.assertIn("'verifyPeerCertByName'", engine)
+        self.assertIn("'pinnedPeerCertificateChainSha256'", engine)
+        self.assertIn("if (tlsOptions['allowInsecure'] == true) return config;", engine)
+        self.assertIn("KingXrayConfigCompatibilityEngine.isCompatible(output) ? output : config", engine)
+
     def test_config_forgery_engine_uses_xray_http_host_list_and_grpc_service_name(self):
         start = NAT.index("class KingConfigForgeryEngine")
         end = NAT.index("class KingDpiIntelligenceEngine", start)
