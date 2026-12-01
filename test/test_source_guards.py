@@ -2902,5 +2902,15 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertNotIn("mark('Config Round-trip', supported", engine)
 
 
+    def test_ip_range_page_size_has_no_arbitrary_4096_ceiling(self):
+        engine = (ROOT / 'lib' / 'config_forgery_engine.dart').read_text(encoding='utf-8')
+        self.assertIn('profile.ipRangeLimit < 1', engine)
+        self.assertIn('profile.ipRangeLimit >= 1', engine)
+        self.assertNotIn('profile.ipRangeLimit > 4096', engine)
+        self.assertNotIn('profile.ipRangeLimit <= 4096', engine)
+        self.assertIn('static List<String> _ipRangePage(', engine)
+        self.assertIn('profile.effectiveIpRangeOffset', engine)
+
+
 if __name__ == '__main__':
     unittest.main()
