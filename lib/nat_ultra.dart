@@ -2616,13 +2616,6 @@ class KingConfigForgeryEngine {
     final stream = proxy?['streamSettings'];
     final tls = stream is Map ? stream['tlsSettings'] : null;
     final reality = stream is Map ? stream['realitySettings'] : null;
-    if (tls is Map && tls['fingerprint'] is String &&
-        (tls['fingerprint'] as String).isNotEmpty &&
-        !_tlsFingerprintProfiles.contains(
-          (tls['fingerprint'] as String).toLowerCase(),
-        )) {
-      issues.add('invalid_tls_fingerprint_profile');
-    }
     final network = (stream is Map ? stream['network'] : '').toString();
     final transportKey = <String, String>{
       'ws': 'wsSettings', 'http': 'httpSettings',
@@ -2652,6 +2645,10 @@ class KingConfigForgeryEngine {
         ? realityFingerprint : (tls is Map ? tls['fingerprint'] : null);
     final effectiveServerName = security == 'reality'
         ? realityServerName : (tls is Map ? tls['serverName'] : null);
+    if (effectiveFingerprint is String && effectiveFingerprint.isNotEmpty &&
+        !_tlsFingerprintProfiles.contains(effectiveFingerprint.toLowerCase())) {
+      issues.add('invalid_tls_fingerprint_profile');
+    }
     final rawAlpn = tls is Map ? tls['alpn'] : null;
     final configured = <String, bool>{
       'config_round_trip': roundTripped != null,
