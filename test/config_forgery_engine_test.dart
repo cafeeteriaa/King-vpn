@@ -971,6 +971,11 @@ void main() {
             ['TLS/Certificate Security Parameters']['status'],
         KingConfigProfileTransformationEngine.applied,
       );
+      expect(
+        KingConfigProfileTransformationEngine.reportFrom(result)
+            ['DPI Compatibility']['status'],
+        KingConfigProfileTransformationEngine.supported,
+      );
     });
 
     test('resumes IPv6 /64 ranges beyond 64-bit cursors without truncation', () {
