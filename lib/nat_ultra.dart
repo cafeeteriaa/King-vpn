@@ -2661,28 +2661,38 @@ class KingConfigForgeryEngine {
       }
       if (fragment != null) {
         const allowed = {'packets', 'length', 'interval', 'maxSplit', 'noise', 'noises'};
-        if (fragment.isEmpty || fragment.keys.any((key) => !allowed.contains(key))) return config;
+        if (fragment.isEmpty || fragment.keys.any((key) => !allowed.contains(key)) ||
+            (security != 'tls' && security != 'reality')) return config;
         final outbounds = decoded['outbounds'];
         if (outbounds is! List) return config;
-        final freedoms = outbounds.whereType<Map>()
-            .where((item) => item['protocol'] == 'freedom').toList();
-        if (freedoms.isEmpty) {
-          final tag = 'king-fragment-out';
-          if (outbounds.whereType<Map>().any((item) => item['tag'] == tag)) return config;
-          outbounds.add(<String, dynamic>{
-            'protocol': 'freedom', 'tag': tag,
-            'settings': <String, dynamic>{'fragment': Map<String, dynamic>.from(fragment)},
-          });
-        } else {
-          final freedom = freedoms.first;
-          final rawSettings = freedom['settings'];
-          if (rawSettings != null && rawSettings is! Map) return config;
-          final freedomSettings = rawSettings is Map
-              ? Map<String, dynamic>.from(rawSettings)
-              : <String, dynamic>{};
-          freedomSettings['fragment'] = Map<String, dynamic>.from(fragment);
-          freedom['settings'] = freedomSettings;
+        final rawSockopt = stream['sockopt'];
+        if (rawSockopt != null && rawSockopt is! Map) return config;
+        final sockopt = rawSockopt is Map
+            ? Map<String, dynamic>.from(rawSockopt)
+            : <String, dynamic>{};
+        if ((sockopt['dialerProxy'] ?? '').toString().trim().isNotEmpty) {
+          // Preserve caller-owned relay/dialer chains; do not overwrite them.
+          return config;
         }
+        final usedTags = <String>{
+          for (final item in outbounds)
+            if (item is Map && item['tag'] != null) item['tag'].toString(),
+        };
+        var tag = 'king-fragment-out';
+        var suffix = 1;
+        while (usedTags.contains(tag)) {
+          tag = 'king-fragment-out-$suffix';
+          suffix++;
+        }
+        outbounds.add(<String, dynamic>{
+          'protocol': 'freedom',
+          'tag': tag,
+          'settings': <String, dynamic>{
+            'fragment': Map<String, dynamic>.from(fragment),
+          },
+        });
+        sockopt['dialerProxy'] = tag;
+        stream['sockopt'] = sockopt;
       }
       if (tcpMaxSeg != null) {
         if (tcpMaxSeg < 536 || tcpMaxSeg > 65535 ||
@@ -2774,6 +2784,13 @@ class KingConfigForgeryEngine {
       issues.add('invalid_tls_fingerprint_profile');
     }
     final rawAlpn = tls is Map ? tls['alpn'] : null;
+    final proxySockopt = stream is Map && stream['sockopt'] is Map
+        ? stream['sockopt'] as Map : null;
+    final fragmentTag = (proxySockopt?['dialerProxy'] ?? '').toString();
+    final fragmentApplied = fragmentTag.isNotEmpty && outbounds is List &&
+        outbounds.any((item) => item is Map && item['tag'] == fragmentTag &&
+          item['protocol'] == 'freedom' && item['settings'] is Map &&
+          (item['settings'] as Map)['fragment'] is Map);
     final configured = <String, bool>{
       'config_round_trip': roundTripped != null,
       'sni_host_preservation': (effectiveServerName is String && effectiveServerName.isNotEmpty) ||
@@ -2816,13 +2833,9 @@ class KingConfigForgeryEngine {
       'cdn_endpoint_configuration': primaryEndpoint != null &&
           endpointPort != null && endpointPort >= 1 && endpointPort <= 65535 &&
           stream is Map && stream['security'] != 'none',
-      'fragment_configuration': outbounds is List && outbounds.any((item) =>
-          item is Map && item['protocol'] == 'freedom' &&
-          item['settings'] is Map && (item['settings'] as Map)['fragment'] is Map),
+      'fragment_configuration': fragmentApplied,
       'dpi_compatibility': issues.isEmpty,
-      'fragmentation_configuration': outbounds is List && outbounds.any((item) =>
-          item is Map && item['protocol'] == 'freedom' &&
-          item['settings'] is Map && (item['settings'] as Map)['fragment'] is Map),
+      'fragmentation_configuration': fragmentApplied,
       'packet_segmentation': stream is Map && stream['sockopt'] is Map &&
           (stream['sockopt'] as Map)['tcpMaxSeg'] != null,
       'tls_fingerprint_profiles': effectiveFingerprint is String &&
@@ -2840,10 +2853,7 @@ class KingConfigForgeryEngine {
       // A profile is only applied when a concrete transformation exists;
       // merely having a valid config is not evidence that a profile ran.
       'traffic_transformation_profiles': false,
-      'fragment_preservation': roundTripped != null && outbounds is List &&
-          outbounds.any((item) => item is Map &&
-            item['protocol'] == 'freedom' && item['settings'] is Map &&
-            (item['settings'] as Map)['fragment'] is Map),
+      'fragment_preservation': roundTripped != null && fragmentApplied,
       'header_preservation': roundTripped != null && headers is Map &&
           headers.isNotEmpty,
       'reality_compatibility': stream is Map &&
