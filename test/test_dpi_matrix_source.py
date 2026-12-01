@@ -48,6 +48,9 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         self.assertIn("await socialGate()", MAIN)
         self.assertIn("natVariantResult(v, true)", MAIN)
         self.assertIn("natVariantResult(v, false)", MAIN)
+        ladder = MAIN[MAIN.index("Future<bool> _natLadder(Server s,"):MAIN.index("// FIXSOCIAL2:")]
+        self.assertLess(ladder.index("final clock = Stopwatch()..start();"), ladder.index("await _atIpSweep"))
+        self.assertIn("if (clock.elapsed >= budget) break;", ladder)
         self.assertIn("if (abort || !wantVpn) {", MAIN)
         self.assertIn("catch (e, stk)", MAIN)
         self.assertIn("await _stopV2();", MAIN)

@@ -8824,6 +8824,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     if (abort || !wantVpn) return false;
     final first = natVarFor(s);
     if (!nationalMode) natVarNormal.remove(s.key);
+    // Include optional clean-IP discovery in the same watchdog budget.
+    final budget = natBudget(full: true);
+    final clock = Stopwatch()..start();
 
     // Clean-IP discovery is optional: it must never block the regular DPI matrix.
     if (nationalMode && socialGate != null && cleanIps.isEmpty) {
@@ -8882,14 +8885,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           ? candidates.length
           : min(maxTries, candidates.length);
       // Time is the safety boundary; strategies not reached remain resumable.
-      final budget = natBudget(full: true);
-      final clock = Stopwatch()..start();
-      var attempted = 0;
-
       for (final v in candidates.take(attemptCount)) {
         if (abort || !wantVpn) break;
-        if (attempted > 0 && clock.elapsed >= budget) break;
-        attempted++;
+        if (clock.elapsed >= budget) break;
         if (v < _natBaseCount) {
           baseTried++;
         } else {
