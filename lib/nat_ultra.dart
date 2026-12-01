@@ -2377,6 +2377,34 @@ class KingConfigForgeryEngine {
   /// Supported keys: address, port, ipPool, serverName, host, path, headers,
   /// fingerprint, alpn, echConfigList, dns, reality, fragment, tcpMaxSeg.
   /// Any invalid value or Xray incompatibility rolls the whole change back.
+  /// Lazily enumerates every address in an IPv4/IPv6 CIDR range.
+  /// It deliberately has no hidden global cap; callers can consume a prefix
+  /// with take(n) or stream the range through a cancellable scanner.
+  static Iterable<String> expandIpRange(String cidr) sync* {
+    final parts = cidr.trim().split('/');
+    if (parts.length != 2) return;
+    final address = InternetAddress.tryParse(parts[0].trim());
+    final prefix = int.tryParse(parts[1].trim());
+    if (address == null || prefix == null) return;
+    final bytes = address.rawAddress;
+    final bits = bytes.length * 8;
+    if (prefix < 0 || prefix > bits) return;
+    var value = BigInt.zero;
+    for (final byte in bytes) {
+      value = (value << 8) | BigInt.from(byte);
+    }
+    final hostBits = bits - prefix;
+    final network = (value >> hostBits) << hostBits;
+    final end = network + (BigInt.one << hostBits) - BigInt.one;
+    for (var current = network; current <= end; current += BigInt.one) {
+      final raw = List<int>.generate(bytes.length, (index) {
+        final shift = (bytes.length - index - 1) * 8;
+        return ((current >> shift) & BigInt.from(255)).toInt();
+      }, growable: false);
+      yield InternetAddress.fromRawAddress(raw).address;
+    }
+  }
+
   /// Atomically applies explicit owner-supplied overrides; any invalid value
   /// or Xray incompatibility rolls the entire operation back.
   /// Expands a bounded CIDR range without inventing addresses. IPv4 network
@@ -2484,7 +2512,7 @@ class KingConfigForgeryEngine {
       if (ipPool != null || domainPool != null || expandedRange != null) {
         final normalized = <String>[];
         if (ipPool != null) {
-          if (ipPool.isEmpty || ipPool.length > 4096) return config;
+          if (ipPool.isEmpty) return config;
           for (final raw in ipPool) {
             final value = raw.trim();
             if (InternetAddress.tryParse(value) == null || normalized.contains(value)) return config;
