@@ -1630,7 +1630,7 @@ void main() {
         input,
         echConfigList: 'https://1.1.1.1/dns-query',
         tlsOptions: <String, dynamic>{
-          'serverName': '192.0.2.15',
+          'serverName': 'ech.example.net',
           'verifyPeerCertByName': 'verify.example.net,backup.example.org',
           'certificates': <dynamic>[
             <String, dynamic>{'certificate': <String>['-----BEGIN CERTIFICATE-----', '-----END CERTIFICATE-----'], 'usage': 'verify'},
@@ -1643,10 +1643,16 @@ void main() {
           ['outbounds'][0]['streamSettings']['tlsSettings'] as Map;
       expect(tls['minVersion'], '1.3');
       expect(tls['echConfigList'], 'https://1.1.1.1/dns-query');
-      expect(tls['serverName'], '192.0.2.15');
+      expect(tls['serverName'], 'ech.example.net');
       expect(tls['verifyPeerCertByName'], 'verify.example.net,backup.example.org');
       expect(tls['certificates'], hasLength(1));
       expect(tls['useSystemCA'], isTrue);
+      final ipIdentity = app.KingConfigForgeryEngine.applyConfiguration(
+        input, tlsOptions: <String, dynamic>{'serverName': '192.0.2.15'},
+      );
+      expect(app.KingXrayConfigCompatibilityEngine.isCompatible(ipIdentity), isTrue);
+      expect(((jsonDecode(ipIdentity) as Map<String, dynamic>)
+          ['outbounds'][0]['streamSettings']['tlsSettings'] as Map)['serverName'], '192.0.2.15');
       expect(app.KingConfigForgeryEngine.applyConfiguration(
         input,
         tlsOptions: <String, dynamic>{
