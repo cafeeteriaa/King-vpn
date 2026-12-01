@@ -1334,8 +1334,12 @@ void main() {
     });
 
     test('named traffic profile aggregates every explicit override into engine status', () {
+      final source = sampleTlsConfig();
+      final outbound = (source['outbounds'] as List).first as Map;
+      final stream = outbound['streamSettings'] as Map;
+      stream['network'] = 'tcp';
       final result = KingConfigProfileTransformationEngine.apply(
-        sampleTlsConfig(),
+        source,
         const KingConfigTransformationProfile(
           trafficProfile: 'chrome',
           wsPath: '/unsupported-on-tcp',
