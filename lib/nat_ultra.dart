@@ -2842,7 +2842,9 @@ class KingConfigForgeryEngine {
       };
     }
 
-    final issues = KingXrayConfigCompatibilityEngine.inspect(config);
+    final issues = List<String>.from(
+      KingXrayConfigCompatibilityEngine.inspect(config),
+    );
     final roundTripped = roundTrip(config);
     final outbounds = decoded['outbounds'];
     final proxy = _natProxyOut(decoded);
