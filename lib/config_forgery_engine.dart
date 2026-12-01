@@ -1722,7 +1722,6 @@ class KingConfigProfileTransformationEngine {
     'HTTP Host and Header Parameters': 'HTTP Host/Header Parameters',
     'Fragment Configuration': 'Fragmentation Configuration',
     'REALITY Parameters Compatibility': 'REALITY Compatibility',
-    'Traffic Transformation Profiles': 'Traffic Transformation Profile',
   };
 
   /// Returns a compatibility-complete view without inventing success states.
