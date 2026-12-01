@@ -2847,7 +2847,7 @@ class KingConfigForgeryEngine {
       'header_preservation': roundTripped != null && headers is Map &&
           headers.isNotEmpty,
       'reality_compatibility': stream is Map &&
-          (stream['security'] != 'reality' || reality is Map),
+          stream['security'] == 'reality' && reality is Map,
     };
 
     final tlsFeatures = <String>{
