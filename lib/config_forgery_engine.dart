@@ -399,8 +399,40 @@ class KingConfigProfileTransformationEngine {
         ? null
         : Map<String, dynamic>.from(outs[outboundIndex] as Map);
     if (outbound == null) {
+      // DNS is a root-level Xray setting, not a proxy-outbound transform.
+      // Keep it independently usable in direct-only / DNS-only configs.
       for (final key in profile.requestedKeys) {
-        mark(key, unsupported, 'No compatible proxy outbound');
+        if (key != 'DNS Configuration/Substitution') {
+          mark(key, unsupported, 'No compatible proxy outbound');
+        }
+      }
+      if (profile.dnsServers.isNotEmpty) {
+        final invalidDns = profile.dnsServers
+            .where((server) => !_validDnsServer(server)).toList();
+        if (invalidDns.isNotEmpty) {
+          mark('DNS Configuration/Substitution', invalid,
+              'Invalid DNS server entries: ' + invalidDns.join(','));
+        } else {
+          final dns = _m(root['dns']);
+          final existing = _l(dns['servers']);
+          final knownStrings = profile.replaceDnsServers
+              ? <String>{}
+              : existing.whereType<String>().toSet();
+          final merged = profile.replaceDnsServers
+              ? <dynamic>[]
+              : List<dynamic>.from(existing);
+          for (final server in profile.dnsServers) {
+            if (knownStrings.add(server)) merged.add(server);
+          }
+          dns['servers'] = merged;
+          root['dns'] = dns;
+          mark('DNS Configuration/Substitution', applied,
+              profile.replaceDnsServers
+                  ? 'Explicit replacement applied without a proxy outbound'
+                  : 'Merged DNS resolvers while preserving existing entries');
+        }
+      } else {
+        mark('DNS Configuration/Substitution', notApplied);
       }
       markAggregateFamilyStatuses();
       mark('DPI Compatibility', !dpiRelevantRequested
