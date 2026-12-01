@@ -2056,7 +2056,6 @@ class KingXrayConfigCompatibilityEngine {
             }
           }
         }
-      }
         if (!const {'none', 'tls', 'reality'}.contains(security)) {
           issues.add('unsupported_security_name:$tag:$security');
         }
