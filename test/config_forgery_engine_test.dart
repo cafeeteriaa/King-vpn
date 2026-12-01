@@ -1200,5 +1200,27 @@ void main() {
       expect(endpoints.first['address'], 'edge.example.com');
       expect(endpoints.length, 1);
     });
+
+    test('DPI scope includes transport/header and packet-segmentation capability limits', () {
+      final compatible = KingConfigProfileTransformationEngine.apply(
+        sampleTlsConfig(),
+        const KingConfigTransformationProfile(transportProfile: 'ws'),
+      );
+      expect(
+        KingConfigProfileTransformationEngine.reportFrom(compatible)
+            ['DPI Compatibility']['status'],
+        KingConfigProfileTransformationEngine.supported,
+      );
+
+      final segmentation = KingConfigProfileTransformationEngine.apply(
+        sampleTlsConfig(),
+        const KingConfigTransformationProfile(packetSegmentation: true),
+      );
+      final report = KingConfigProfileTransformationEngine.reportFrom(segmentation);
+      expect(report['Packet Segmentation']['status'],
+          KingConfigProfileTransformationEngine.unsupported);
+      expect(report['DPI Compatibility']['status'],
+          KingConfigProfileTransformationEngine.unsupported);
+    });
   });
 }
