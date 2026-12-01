@@ -1165,28 +1165,7 @@ class KingConfigTransformationProfile {
   BigInt? get effectiveIpRangeOffset {
     final cursor = ipRangeCursor.trim();
     if (cursor.isEmpty) return BigInt.from(ipRangeOffset);
-    if (!RegExp(r'^\\d+    if (endpointAddress != null || selectedIp != null || cdnEndpointAddress != null) 'IP/Domain Configuration',
-    if (ipPool.isNotEmpty) 'IP Pool',
-    if (ipRanges.isNotEmpty) 'IP Range',
-    if (domainPool.isNotEmpty) 'Domain Forgery/Configuration',
-    if (endpointPort != null || cdnEndpointPort != null) 'Port Configuration',
-    if (host != null) 'Host Forgery/Configuration',
-    if (sni != null) 'SNI Configuration',
-    if (fingerprint != null) 'TLS Fingerprint',
-    if (alpn.isNotEmpty) 'ALPN Serialization',
-    if (echConfigList != null) 'ECH Preservation',
-    if (tlsParameters.isNotEmpty) 'TLS/Certificate Security Parameters',
-    if (realityParameters.isNotEmpty) 'REALITY Parameters',
-    if (headers.isNotEmpty || wsPath != null) 'WebSocket Host/Path and HTTP Headers',
-    if (dnsServers.isNotEmpty) 'DNS Configuration/Substitution',
-    if (fragmentLength != null || fragmentInterval != null || fragmentPackets != null) 'Fragmentation Configuration',
-    if (packetSegmentation == true) 'Packet Segmentation',
-    if (transportProfile != null) 'Transport Compatibility',
-    if (protocolProfile != null) 'Protocol Compatibility',
-    if (trafficProfile != null) 'Traffic Transformation Profile',
-  ];
-}
-).hasMatch(cursor)) return null;
+    if (cursor.runes.any((rune) => rune < 48 || rune > 57)) return null;
     return BigInt.tryParse(cursor);
   }
 
