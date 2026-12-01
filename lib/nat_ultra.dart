@@ -1294,7 +1294,19 @@ String? natChainCfg(String exitCfg, String relayCfg, {bool keepInbounds = false}
     // Until nested-chain composition copies and validates every dependency,
     // reject the composition rather than silently changing user routing.
     if (exitDialer.isNotEmpty || relayDialer.isNotEmpty) return null;
-    final hop = Map<String, dynamic>.from(relayOut)..['tag'] = 'relay-hop';
+    final usedTags = <String>{
+      for (final outbound in (ej['outbounds'] as List?) ?? <dynamic>[])
+        if (outbound is Map && outbound['tag'] != null)
+          outbound['tag'].toString(),
+    };
+    var relayHopTag = 'relay-hop';
+    var relayHopSuffix = 1;
+    while (usedTags.contains(relayHopTag)) {
+      relayHopTag = 'relay-hop-$relayHopSuffix';
+      relayHopSuffix++;
+    }
+    final hop = Map<String, dynamic>.from(relayOut)
+      ..['tag'] = relayHopTag;
     final hopSt = hop['streamSettings'];
     if (hopSt is Map && hopSt['sockopt'] is Map) {
       (hopSt['sockopt'] as Map).remove('dialerProxy');
@@ -1305,7 +1317,7 @@ String? natChainCfg(String exitCfg, String relayCfg, {bool keepInbounds = false}
     final so = st['sockopt'] is Map
         ? Map<String, dynamic>.from(st['sockopt'] as Map)
         : <String, dynamic>{};
-    so['dialerProxy'] = 'relay-hop';
+    so['dialerProxy'] = relayHopTag;
     st['sockopt'] = so;
     exitOut['streamSettings'] = st;
     final outs = List<dynamic>.from((ej['outbounds'] as List?) ?? <dynamic>[]);
