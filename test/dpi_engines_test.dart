@@ -734,6 +734,26 @@ void main() {
       expect(issues, contains('unresolved_routing_inbound:missing-inbound'));
     });
 
+    test('compatibility gate accepts the explicit disabled Mux sentinel', () {
+      final config = _tlsConfig();
+      config['outbounds'][0]['mux'] = <String, dynamic>{
+        'enabled': false,
+        'concurrency': -1,
+      };
+      expect(
+        app.KingXrayConfigCompatibilityEngine.inspect(jsonEncode(config)),
+        isEmpty,
+      );
+      config['outbounds'][0]['mux'] = <String, dynamic>{
+        'enabled': true,
+        'concurrency': -1,
+      };
+      expect(
+        app.KingXrayConfigCompatibilityEngine.inspect(jsonEncode(config)),
+        contains('invalid_mux_concurrency:proxy'),
+      );
+    });
+
     test('socket and Mux policy reject malformed option types', () {
       final config = _tlsConfig();
       final stream = config['outbounds'][0]['streamSettings'] as Map;
