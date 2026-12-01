@@ -13,6 +13,16 @@ app.Server _tlsWsServer() => app.Server(
       ..tls = true
       ..net = 'ws';
 
+app.Server _tlsHttpUpgradeServer() => app.Server(
+      'vless://00000000-0000-0000-0000-000000000001@example.com:443'
+      '?encryption=none&security=tls&sni=example.com&type=httpupgrade&host=example.com&path=%2F',
+      'DPI HTTPUpgrade test',
+      'example.com',
+      443,
+    )
+      ..tls = true
+      ..net = 'httpupgrade';
+
 app.Server _tlsWsNoSniServer() => app.Server(
       'vless://00000000-0000-0000-0000-000000000001@example.com:443'
       '?encryption=none&security=tls&type=ws&host=example.com&path=%2Fws',
@@ -68,6 +78,36 @@ Map<String, dynamic> _tlsConfig() => <String, dynamic>{
 void main() {
   group('KING DPI and transformation engines', () {
     final server = _tlsWsServer();
+
+    test('HTTP/2-only ALPN is rejected for WebSocket and HTTPUpgrade', () {
+      var h2Variant = -1;
+      var mixedVariant = -1;
+      for (var variant = 1; variant < 1000; variant++) {
+        final info = app.KingDpiIntelligenceEngine.inspect(server, variant);
+        if (info['name'] == 'alpn=h2') h2Variant = variant;
+        if (info['name'] == 'alpn=h2,http/1.1') mixedVariant = variant;
+        if (h2Variant > 0 && mixedVariant > 0) break;
+      }
+      expect(h2Variant, greaterThan(0));
+      expect(mixedVariant, greaterThan(0));
+
+      for (final upgradeServer in <app.Server>[
+        server,
+        _tlsHttpUpgradeServer(),
+      ]) {
+        final blocked =
+            app.KingDpiIntelligenceEngine.inspect(upgradeServer, h2Variant);
+        expect(blocked['supported'], isFalse);
+        expect(
+          blocked['reasons'],
+          contains('alpn_h2_incompatible_with_upgrade_transport'),
+        );
+        expect(
+          app.KingDpiIntelligenceEngine.supports(upgradeServer, mixedVariant),
+          isTrue,
+        );
+      }
+    });
 
     test('DPI intelligence reports applicable transforms and explanations', () {
       final result = app.KingDpiIntelligenceEngine.inspect(server, 2);
