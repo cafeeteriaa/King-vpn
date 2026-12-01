@@ -2803,13 +2803,23 @@ class KingVpnSourceGuardTests(unittest.TestCase):
 
 
 
-    def test_config_forgery_profile_sanitizes_sensitive_headers_and_reality_secrets(self):
+    def test_config_forgery_profile_preserves_credentials_in_verified_secure_storage(self):
         engine = (ROOT / 'lib' / 'config_forgery_engine.dart').read_text(encoding='utf-8')
         extras = (ROOT / 'lib' / 'npv_am_extras.dart').read_text(encoding='utf-8')
-        self.assertIn("'authorization', 'proxy-authorization', 'cookie'", engine)
-        self.assertIn('_safeRealityParameters', engine)
-        self.assertIn('final safeProfile =', extras)
-        self.assertIn('jsonEncode(safeProfile.toJson())', extras)
+        self.assertIn('return Map<String, dynamic>.from(source);', engine)
+        self.assertIn('_safeTlsParameters(tlsParameters)', engine)
+        self.assertIn('_safeRealityParameters(realityParameters)', engine)
+        self.assertIn('FlutterSecureStorage()', extras)
+        self.assertIn('_kingConfigProfileSecureStorage.write(', extras)
+        self.assertIn('persisted != encoded', extras)
+        self.assertIn('legacyRemoved', extras)
+
+    def test_config_forgery_family_aggregate_marks_partial_coverage_supported(self):
+        engine = (ROOT / 'lib' / 'config_forgery_engine.dart').read_text(encoding='utf-8')
+        self.assertIn('static String _aggregateFamilyStatuses(Iterable<String> values)', engine)
+        self.assertIn('_aggregateFamilyStatuses(keys.map(', engine)
+        self.assertIn('states.contains(notApplied)', engine)
+        self.assertIn('states.every((value) => value == applied)', engine)
 
 
 
@@ -2886,6 +2896,25 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertIn('ignoreNotApplied: false', merge)
         self.assertIn('if (states.contains(invalid)) return invalid;', engine)
         self.assertIn('if (states.contains(unsupported)) return unsupported;', engine)
+
+
+    def test_config_forgery_secret_fields_are_preserved_in_encrypted_profiles(self):
+        engine = (ROOT / 'lib' / 'config_forgery_engine.dart').read_text(encoding='utf-8')
+        extras = (ROOT / 'lib' / 'npv_am_extras.dart').read_text(encoding='utf-8')
+        self.assertIn('Map<String, dynamic> _safeTlsParameters(Map<String, dynamic> source)', engine)
+        self.assertIn('Map<String, dynamic> _safeRealityParameters(Map<String, dynamic> source)', engine)
+        self.assertIn('return Map<String, dynamic>.from(source);', engine)
+        self.assertIn('FlutterSecureStorage()', extras)
+        self.assertIn('_kingConfigProfileSecureStorage.write(', extras)
+        self.assertIn('persisted != encoded', extras)
+        self.assertIn('Authentication, cookies and provider-specific headers are legitimate', engine)
+
+    def test_untrusted_verified_downgrade_recomputes_config_engine_aggregate(self):
+        engine = (ROOT / 'lib' / 'config_forgery_engine.dart').read_text(encoding='utf-8')
+        self.assertIn('_recomputeUntrustedAggregates(result, report);', engine)
+        self.assertIn('_recomputeUntrustedAggregates(config, report);', engine)
+        self.assertIn("'detail': 'Recomputed after untrusted VERIFIED claims were downgraded'", engine)
+        self.assertIn("states.add(status is String ? status : notApplied);", engine)
 
 
     def test_config_forgery_round_trip_and_alias_registry_are_evidence_preserving(self):

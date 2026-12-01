@@ -51,6 +51,30 @@ class KingConfigProfileTransformationEngine {
   static String combineStatuses(
     Iterable<String> values, {bool ignoreNotApplied = true,}
   ) => _aggregateStatuses(values, ignoreNotApplied: ignoreNotApplied);
+  /// Family-level aggregation treats a partially requested/applied family
+  /// as SUPPORTED, while preserving INVALID/UNSUPPORTED precedence. A family
+  /// is APPLIED only when every member is applied; it is VERIFIED only when
+  /// every member has trusted runtime evidence.
+  static String _aggregateFamilyStatuses(Iterable<String> values) {
+    final states = values.toList(growable: false);
+    if (states.isEmpty || states.every((value) => value == notApplied)) {
+      return notApplied;
+    }
+    const recognized = {
+      applied, verified, supported, unsupported, invalid, notApplied,
+    };
+    if (states.any((value) => !recognized.contains(value))) return invalid;
+    if (states.contains(invalid)) return invalid;
+    if (states.contains(unsupported)) return unsupported;
+    if (states.every((value) => value == verified)) return verified;
+    if (states.every((value) => value == applied)) return applied;
+    if (states.contains(supported) || states.contains(notApplied) ||
+        (states.contains(verified) && states.contains(applied))) {
+      return supported;
+    }
+    if (states.contains(applied)) return applied;
+    return notApplied;
+  }
   static Map<String, dynamic> clone(Map source) =>
       Map<String, dynamic>.from(jsonDecode(jsonEncode(source)) as Map);
 
@@ -799,9 +823,9 @@ class KingConfigProfileTransformationEngine {
 
     // This layer only serializes JSON; it never creates runtime VERIFIED evidence.
     String aggregateStatus(List<String> keys) =>
-        _aggregateStatuses(keys
-            .map((key) => report[key]?['status'])
-            .whereType<String>());
+        _aggregateFamilyStatuses(keys.map(
+          (key) => report[key]?['status'] ?? notApplied,
+        ));
 
     void markAggregateFamilyStatuses() {
       mark('IP Forgery / IP Configuration', aggregateStatus([
@@ -1679,6 +1703,7 @@ class KingConfigProfileTransformationEngine {
       rejected.sort();
     }
     _downgradeUntrustedVerifiedStatuses(report);
+    _recomputeUntrustedAggregates(result, report);
     report['Runtime Verification'] = <String, String>{
       'status': unsupported,
       if (rejected.isNotEmpty) 'rejectedCapabilities': rejected.join(','),
@@ -1745,10 +1770,34 @@ class KingConfigProfileTransformationEngine {
     }
   }
 
+  /// Rebuilds the engine aggregate after imported VERIFIED labels are
+  /// downgraded. The requested-key list is advisory only; missing report
+  /// entries count as NOT_APPLIED and can never improve the aggregate.
+  static void _recomputeUntrustedAggregates(
+    Map config,
+    Map<String, dynamic> report,
+  ) {
+    final requested = config['kingConfigRequestedCapabilities'];
+    if (requested is! List) return;
+    final keys = requested.whereType<String>().toSet();
+    if (keys.isEmpty) return;
+    final states = <String>[];
+    for (final key in keys) {
+      final value = report[key];
+      final status = value is Map ? value['status'] : null;
+      states.add(status is String ? status : notApplied);
+    }
+    report['Config Forgery Engine'] = <String, String>{
+      'status': _aggregateStatuses(states, ignoreNotApplied: false),
+      'detail': 'Recomputed after untrusted VERIFIED claims were downgraded',
+    };
+  }
+
   static Map<String, dynamic> reportFrom(Map config) {
     final report = _m(config['kingConfigTransformationReport']);
     if (report.isEmpty) return report;
     _downgradeUntrustedVerifiedStatuses(report);
+    _recomputeUntrustedAggregates(config, report);
     for (final entry in capabilityReportAliases.entries) {
       if (report.containsKey(entry.key)) continue;
       final source = report[entry.value];
@@ -1870,22 +1919,16 @@ class KingConfigTransformationProfile {
     );
   }
 
-  static const _forbiddenSecretKeys = <String>{
-    'privatekey', 'private_key', 'key', 'password', 'secret',
-    'apikey', 'accesskey', 'token', 'credential', 'credentials',
-    'authorization', 'proxy-authorization', 'cookie', 'bearer',
-  };
-
   static Map<String, dynamic> _safeTlsParameters(Map<String, dynamic> source) {
-    // Explicit owner input is preserved byte-for-byte at the JSON value level,
-    // including secret-bearing fields. Schema validation below decides whether
-    // a field may be applied; serialization must never silently erase intent.
+    // Owner-provided TLS fields survive profile round-trips. The profile is
+    // stored with FlutterSecureStorage; unsupported secret/extension fields
+    // remain visible to strict schema validation and are never applied blindly.
     return Map<String, dynamic>.from(source);
   }
 
   static Map<String, dynamic> _safeRealityParameters(Map<String, dynamic> source) {
-    // REALITY credentials and future fields survive profile round-trips. Unknown
-    // keys are rejected by _validRealityOverrides, not silently discarded here.
+    // Preserve the complete REALITY profile, including owner credentials and
+    // future fields. _validRealityOverrides remains the execution allow-list.
     return Map<String, dynamic>.from(source);
   }
 

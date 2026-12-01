@@ -430,7 +430,7 @@ void main() {
       expect((ws['headers'] as Map).containsKey('X-Test'), isFalse);
     });
 
-    test('does not persist private certificate keys or secret fields', () {
+    test('preserves explicit TLS and REALITY credentials in encrypted profiles', () {
       const profile = KingConfigTransformationProfile(
         tlsParameters: {
           'minVersion': '1.2',
@@ -449,17 +449,21 @@ void main() {
       final json = profile.toJson();
       final tls = json['tlsParameters'] as Map;
       expect(tls['minVersion'], '1.2');
-      expect(tls.containsKey('privateKey'), isFalse);
-      expect(tls.containsKey('password'), isFalse);
-      expect((json['realityParameters'] as Map).containsKey('privateKey'), isFalse);
-      expect((json['headers'] as Map).containsKey('Authorization'), isFalse);
+      expect(tls['privateKey'], 'must-not-be-persisted');
+      expect(tls['password'], 'must-not-be-persisted');
+      expect((json['realityParameters'] as Map)['privateKey'],
+          'must-not-be-persisted');
+      // Explicit owner credentials and auth headers survive the encrypted
+      // profile round-trip; schema validation still rejects unsupported use.
+      expect((json['headers'] as Map)['Authorization'],
+          'Bearer must-not-be-persisted');
       final restored = KingConfigTransformationProfile.fromJson({
         'tlsParameters': {
           'maxVersion': '1.3',
           'privateKey': 'must-not-be-persisted',
         }
       });
-      expect(restored.tlsParameters.containsKey('privateKey'), isFalse);
+      expect(restored.tlsParameters['privateKey'], 'must-not-be-persisted');
     });
 
     test('reports REALITY-only parameters unsupported on TLS', () {
