@@ -302,13 +302,11 @@ String _kingApplyConfigTransformations(String cfg) {
     final runtimeEvidence = decoded.remove('kingRuntimeTrafficProfileEvidence');
     Map<String, String>? runtimeTrafficReport;
     if (runtimeEvidence is String) {
+      // Only a live, process-local nonce created by natCfg can yield a report.
+      // Consume it once; arbitrary or replayed JSON metadata is ignored.
       final pending = _kingPendingTrafficProfileReports.remove(runtimeEvidence);
-      // A token is valid once, and only for the exact config string emitted
-      // by natCfg in this process. Imported/replayed JSON cannot mint a report.
-      if (pending != null && pending['config'] == cfg &&
-          pending['report'] is Map) {
-        runtimeTrafficReport =
-            Map<String, String>.from(pending['report'] as Map);
+      if (pending != null) {
+        runtimeTrafficReport = Map<String, String>.from(pending);
       }
     }
     final transformed = KingConfigProfileTransformationEngine.apply(
