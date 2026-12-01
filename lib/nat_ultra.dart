@@ -1444,15 +1444,17 @@ String _natDns(String cfg, String doh) {
     final j = jsonDecode(cfg);
     if (j is! Map<String, dynamic>) return cfg;
     final d = j['dns'] is Map ? j['dns'] as Map : <String, dynamic>{};
-    final servers = <String>[];
-    void add(String s) {
-      if (s.isNotEmpty && !servers.contains(s)) servers.add(s);
+    final servers = <dynamic>[];
+    final seen = <String>{};
+    void add(dynamic value) {
+      if (value == null) return;
+      final key = value is Map ? jsonEncode(value) : value.toString().trim();
+      if (key.isNotEmpty && seen.add(key)) servers.add(value);
     }
-    // DNSNAT: بهترین DNSهای داخلی که اسکن خودکار پیدا کرده اول می‌آیند
+    // DNSNAT: scanned domestic resolvers first, followed by resilient fallbacks.
     for (final x in dnsxBestCache) {
       add(x);
     }
-    // DNSNAT: DNSهای داخلی ثابت پروژه قبل از DNSهای خارجی (که در نت ملی جواب نمی‌دهند)
     for (final x in _natDnsList) {
       if (!x.startsWith('https')) add(x);
     }
@@ -1462,6 +1464,14 @@ String _natDns(String cfg, String doh) {
     add('1.1.1.1');
     add('8.8.8.8');
     add('localhost');
+    // Preserve every caller-supplied resolver (including object-form entries)
+    // instead of silently replacing custom DNS policy during a DPI variant.
+    final existing = d['servers'];
+    if (existing is List) {
+      for (final resolver in existing) {
+        add(resolver);
+      }
+    }
     d['servers'] = servers;
     j['dns'] = d;
     return jsonEncode(j);
