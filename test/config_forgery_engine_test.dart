@@ -1498,5 +1498,41 @@ void main() {
         KingConfigProfileTransformationEngine.applied,
       );
     });
+
+    test('normalizes whitespace in Host SNI fingerprint and DNS overrides before applying', () {
+      final source = sampleTlsConfig();
+      final outbound = (source['outbounds'] as List).first as Map;
+      final stream = outbound['streamSettings'] as Map;
+      final tls = stream['tlsSettings'] as Map;
+      tls.remove('echConfigList');
+      final result = KingConfigProfileTransformationEngine.apply(
+        source,
+        const KingConfigTransformationProfile(
+          host: ' edge.example.com ',
+          sni: ' edge.example.com ',
+          fingerprint: ' CHROME ',
+          dnsServers: [' https+local://1.1.1.1/dns-query '],
+        ),
+      );
+      final transformedOutbound = (result['outbounds'] as List).first as Map;
+      final transformedStream = transformedOutbound['streamSettings'] as Map;
+      final transformedTls = transformedStream['tlsSettings'] as Map;
+      final ws = transformedStream['wsSettings'] as Map;
+      expect(ws['host'], 'edge.example.com');
+      expect(ws['headers']['Host'], 'edge.example.com');
+      expect(transformedTls['serverName'], 'edge.example.com');
+      expect(transformedTls['fingerprint'], 'chrome');
+      expect((result['dns']['servers'] as List).last,
+          'https+local://1.1.1.1/dns-query');
+      final report = KingConfigProfileTransformationEngine.reportFrom(result);
+      expect(report['Host Forgery/Configuration']['status'],
+          KingConfigProfileTransformationEngine.applied);
+      expect(report['SNI Configuration']['status'],
+          KingConfigProfileTransformationEngine.applied);
+      expect(report['TLS Fingerprint']['status'],
+          KingConfigProfileTransformationEngine.applied);
+      expect(report['DNS Configuration/Substitution']['status'],
+          KingConfigProfileTransformationEngine.applied);
+    });
   });
 }
