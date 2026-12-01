@@ -68,6 +68,7 @@ jobs:
           flutter pub get
 
       - name: Patch V2Ray plugin
+        id: patch_plugin
         working-directory: build_app
         run: python3 ../patch_plugin.py
 
@@ -78,6 +79,8 @@ jobs:
           flutter test 2>&1 | tee test.log
 
       - name: Normalize plugin compile SDK
+        id: normalize_plugin
+        if: always() && steps.resolve_dependencies.outcome == 'success' && steps.patch_plugin.outcome == 'success'
         shell: bash
         run: |
           find "$HOME/.pub-cache" -type f \( -name "build.gradle" -o -name "build.gradle.kts" \) -path "*/flutter_v2ray*" -print0 | while IFS= read -r -d '' file; do
@@ -93,6 +96,8 @@ jobs:
           flutter analyze lib/ --no-fatal-warnings --no-fatal-infos 2>&1 | tee analyze.log
 
       - name: Build optimized Android release-mode APK (arm64)
+        id: build_apk
+        if: always() && steps.normalize_plugin.outcome == 'success'
         working-directory: build_app
         env:
           CGO_LDFLAGS: "-Wl,-z,max-page-size=16384"
@@ -123,7 +128,7 @@ jobs:
           exit 1
 
       - name: Report optimized APK size
-        if: success()
+        if: always() && steps.build_apk.outcome == 'success'
         run: |
           set -euo pipefail
           APK="build_app/build/app/outputs/flutter-apk/app-arm64-v8a-release.apk"
@@ -139,7 +144,7 @@ jobs:
           printf 'APK_SIZE_BYTES=%s\nAPK_SIZE_MIB=%s\nAPK_SHA256=%s\n' "$BYTES" "$MIB" "$SHA" > apk-size-report.txt
 
       - name: Upload Dart obfuscation symbols
-        if: success()
+        if: always() && steps.build_apk.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
           name: king-vpn-symbols-${{ github.run_number }}
@@ -148,7 +153,8 @@ jobs:
           retention-days: 30
 
       - name: Package complete source and generated Flutter project
-        if: success()
+        id: package_source
+        if: always() && steps.generate_app.outcome == 'success' && steps.resolve_dependencies.outcome == 'success'
         run: |
           zip -qr "$RUNNER_TEMP/king-vpn-full-source-${GITHUB_RUN_NUMBER}.zip" . \
             -x '.git/*' '__pycache__/*' '*/__pycache__/*' '*.pyc' \
@@ -158,7 +164,7 @@ jobs:
                'build_app/android/local.properties' 'build_app/.flutter-plugins*'
 
       - name: Upload complete project ZIP
-        if: success()
+        if: always() && steps.package_source.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
           name: king-vpn-full-source-${{ github.run_number }}
@@ -193,6 +199,7 @@ jobs:
           retention-days: 14
 
       - name: Upload APK artifact
+        if: always() && steps.build_apk.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
           name: king-vpn-arm64-release-${{ github.run_number }}
