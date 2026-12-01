@@ -73,6 +73,8 @@ void main() {
       policy.record('c',healthy:true,now:now);
       policy.record('c',healthy:true,now:now);
       policy.record('c',healthy:true,now:now);
+      policy.record('c',healthy:true,now:now);
+      policy.record('c',healthy:true,now:now);
       expect(policy.choose(current:'a',gateways:['a','b','c'],now:now),'c');
     });
   });
