@@ -2893,9 +2893,15 @@ class KingConfigForgeryEngine {
         stream['realitySettings'] = current;
       }
       if (fragment != null) {
-        const allowed = {'packets', 'length', 'interval', 'maxSplit', 'noise', 'noises'};
+        const allowed = {'packets', 'length', 'interval', 'maxSplit', 'noises'};
         if (fragment.isEmpty || fragment.keys.any((key) => !allowed.contains(key)) ||
             (security != 'tls' && security != 'reality')) return config;
+        final fragmentConfig = Map<String, dynamic>.from(fragment);
+        final noises = fragmentConfig.remove('noises');
+        if (noises != null &&
+            !KingXrayConfigCompatibilityEngine._validFragmentNoise(noises)) {
+          return config;
+        }
         final outbounds = decoded['outbounds'];
         if (outbounds is! List) return config;
         final rawSockopt = stream['sockopt'];
@@ -2917,12 +2923,12 @@ class KingConfigForgeryEngine {
           tag = 'king-fragment-out-$suffix';
           suffix++;
         }
+        final fragmentSettings = <String, dynamic>{'fragment': fragmentConfig};
+        if (noises != null) fragmentSettings['noises'] = noises;
         outbounds.add(<String, dynamic>{
           'protocol': 'freedom',
           'tag': tag,
-          'settings': <String, dynamic>{
-            'fragment': Map<String, dynamic>.from(fragment),
-          },
+          'settings': fragmentSettings,
         });
         sockopt['dialerProxy'] = tag;
         stream['sockopt'] = sockopt;
