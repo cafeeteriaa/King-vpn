@@ -335,8 +335,174 @@ class KingConfigProfileTransformationEngine {
     return result;
   }
 
+  static KingConfigTransformationProfile? _namedTrafficPreset(
+    String name,
+  ) {
+    switch (name.trim().toLowerCase()) {
+      case 'chrome':
+      case 'tls-chrome':
+        return const KingConfigTransformationProfile(fingerprint: 'chrome');
+      case 'firefox':
+      case 'tls-firefox':
+        return const KingConfigTransformationProfile(fingerprint: 'firefox');
+      case 'safari':
+      case 'tls-safari':
+        return const KingConfigTransformationProfile(fingerprint: 'safari');
+      case 'edge':
+      case 'tls-edge':
+        return const KingConfigTransformationProfile(fingerprint: 'edge');
+      case 'android':
+      case 'tls-android':
+        return const KingConfigTransformationProfile(fingerprint: 'android');
+      case 'ios':
+      case 'tls-ios':
+        return const KingConfigTransformationProfile(fingerprint: 'ios');
+      case 'randomized':
+      case 'tls-randomized':
+        return const KingConfigTransformationProfile(fingerprint: 'randomized');
+      case 'alpn-h2':
+        return const KingConfigTransformationProfile(alpn: ['h2']);
+      case 'alpn-http11':
+      case 'alpn-http/1.1':
+        return const KingConfigTransformationProfile(alpn: ['http/1.1']);
+      case 'alpn-modern':
+        return const KingConfigTransformationProfile(alpn: ['h2', 'http/1.1']);
+      case 'fragment-small':
+        return const KingConfigTransformationProfile(
+          fragmentLength: '10-20',
+          fragmentInterval: '1-2',
+          fragmentPackets: 'tlshello',
+        );
+      case 'fragment-medium':
+        return const KingConfigTransformationProfile(
+          fragmentLength: '40-80',
+          fragmentInterval: '5-10',
+          fragmentPackets: 'tlshello',
+        );
+      case 'fragment-tiny':
+        return const KingConfigTransformationProfile(
+          fragmentLength: '1-10',
+          fragmentInterval: '1-3',
+          fragmentPackets: 'tlshello',
+        );
+      case 'doh-cloudflare':
+        return const KingConfigTransformationProfile(
+          dnsServers: ['https://1.1.1.1/dns-query'],
+        );
+      case 'doh-google':
+        return const KingConfigTransformationProfile(
+          dnsServers: ['https://dns.google/dns-query'],
+        );
+      case 'doh-quad9':
+        return const KingConfigTransformationProfile(
+          dnsServers: ['https://dns.quad9.net/dns-query'],
+        );
+      default:
+        return null;
+    }
+  }
+
+  static KingConfigTransformationProfile _mergeTrafficPreset(
+    KingConfigTransformationProfile requested,
+    KingConfigTransformationProfile preset,
+  ) {
+    return KingConfigTransformationProfile(
+      endpointAddress: requested.endpointAddress,
+      endpointPort: requested.endpointPort,
+      selectedIp: requested.selectedIp,
+      ipPool: requested.ipPool,
+      ipRanges: requested.ipRanges,
+      ipRangeOffset: requested.ipRangeOffset,
+      ipRangeLimit: requested.ipRangeLimit,
+      ipRangeCursor: requested.ipRangeCursor,
+      domainPool: requested.domainPool,
+      host: requested.host,
+      sni: requested.sni,
+      fingerprint: requested.fingerprint ?? preset.fingerprint,
+      alpn: requested.alpn.isNotEmpty ? requested.alpn : preset.alpn,
+      echConfigList: requested.echConfigList,
+      tlsParameters: requested.tlsParameters.isNotEmpty
+          ? requested.tlsParameters : preset.tlsParameters,
+      realityParameters: requested.realityParameters.isNotEmpty
+          ? requested.realityParameters : preset.realityParameters,
+      headers: requested.headers.isNotEmpty ? requested.headers : preset.headers,
+      wsPath: requested.wsPath,
+      dnsServers: requested.dnsServers.isNotEmpty
+          ? requested.dnsServers : preset.dnsServers,
+      replaceDnsServers: requested.replaceDnsServers,
+      cdnEndpointAddress: requested.cdnEndpointAddress,
+      cdnEndpointPort: requested.cdnEndpointPort,
+      fragmentLength: requested.fragmentLength ?? preset.fragmentLength,
+      fragmentInterval: requested.fragmentInterval ?? preset.fragmentInterval,
+      fragmentPackets: requested.fragmentPackets ?? preset.fragmentPackets,
+      packetSegmentation: requested.packetSegmentation ?? preset.packetSegmentation,
+      transportProfile: requested.transportProfile,
+      protocolProfile: requested.protocolProfile,
+      trafficProfile: null,
+    );
+  }
+
+  static Map<String, dynamic> _applyNamedTrafficPreset(
+    Map source,
+    KingConfigTransformationProfile profile, {
+    String? outboundTag,
+  }) {
+    final preset = _namedTrafficPreset(profile.trafficProfile!);
+    final baseProfile = _mergeTrafficPreset(
+      profile,
+      preset ?? const KingConfigTransformationProfile(),
+    );
+    final result = apply(source, baseProfile, outboundTag: outboundTag);
+    final report = _m(result['kingConfigTransformationReport']);
+    if (preset == null) {
+      report['Traffic Transformation Profile'] = <String, String>{
+        'status': unsupported,
+        'detail': 'Unknown named profile; no implicit or guessed preset was applied',
+      };
+    } else {
+      final keys = preset.requestedKeys;
+      final states = keys
+          .map((key) => _m(report[key])['status'])
+          .whereType<String>()
+          .toList();
+      final state = states.contains(invalid) ? invalid
+          : states.contains(unsupported) ? unsupported
+          : states.contains(applied) ? applied
+          : states.contains(supported) ? supported
+          : notApplied;
+      report['Traffic Transformation Profile'] = <String, String>{
+        'status': state,
+        'detail': state == applied
+            ? 'Named preset "${profile.trafficProfile}" executed through the Config Forgery Engine'
+            : 'Named preset "${profile.trafficProfile}" resolved, but its requested transforms were not fully applied',
+      };
+    }
+    final originalKeys = profile.requestedKeys;
+    final engineStates = originalKeys
+        .map((key) => _m(report[key])['status'])
+        .whereType<String>()
+        .toList();
+    report['Config Forgery Engine'] = <String, String>{
+      'status': engineStates.contains(invalid) ? invalid
+          : engineStates.contains(unsupported) ? unsupported
+          : engineStates.contains(verified) ? verified
+          : engineStates.contains(applied) ? applied
+          : engineStates.contains(supported) ? supported
+          : notApplied,
+    };
+    report['Traffic Transformation Profiles'] =
+        Map<String, String>.from(report['Traffic Transformation Profile']);
+    result['kingConfigTransformationReport'] = report;
+    return result;
+  }
+
   static Map<String, dynamic> apply(Map source,
       KingConfigTransformationProfile profile, {String? outboundTag}) {
+    if (profile.trafficProfile != null) {
+      return _applyNamedTrafficPreset(
+        source, profile, outboundTag: outboundTag,
+      );
+    }
     final root = clone(source);
     final dpiRelevantRequested = profile.fragmentLength != null ||
         profile.fragmentInterval != null || profile.fragmentPackets != null ||
