@@ -1231,6 +1231,73 @@ void main() {
       expect(issues, contains('invalid_ech_tls_policy:proxy'));
     });
 
+    test('Config Forgery Engine performs lossless round-trip and reports feature states', () {
+      final config = _tlsConfig();
+      final stream = config['outbounds'][0]['streamSettings'] as Map;
+      final tls = stream['tlsSettings'] as Map;
+      tls['fingerprint'] = 'firefox';
+      tls['alpn'] = <String>['h2', 'http/1.1'];
+      tls['echConfigList'] = 'YmFzZTY0LWVjaA==';
+      tls['minVersion'] = '1.3';
+      tls['verifyPeerCertByName'] = 'example.com';
+      stream['wsSettings'] = <String, dynamic>{
+        'path': '/custom',
+        'headers': <String, dynamic>{'Host': 'front.example.net', 'X-King': 'preserve'},
+      };
+      config['ownerExtension'] = <String, dynamic>{'opaque': <int>[1, 2, 3]};
+      final input = jsonEncode(config);
+
+      final roundTrip = app.KingConfigForgeryEngine.roundTrip(input);
+      expect(roundTrip, isNotNull);
+      final output = jsonDecode(roundTrip!) as Map<String, dynamic>;
+      expect(output['ownerExtension'], config['ownerExtension']);
+      final outTls = output['outbounds'][0]['streamSettings']['tlsSettings'] as Map;
+      expect(outTls['fingerprint'], 'firefox');
+      expect(outTls['alpn'], <String>['h2', 'http/1.1']);
+      expect(outTls['echConfigList'], 'YmFzZTY0LWVjaA==');
+      expect(outTls['verifyPeerCertByName'], 'example.com');
+      final ws = output['outbounds'][0]['streamSettings']['wsSettings'] as Map;
+      expect(ws['path'], '/custom');
+      expect(ws['headers'], <String, dynamic>{
+        'Host': 'front.example.net', 'X-King': 'preserve',
+      });
+
+      final report = app.KingConfigForgeryEngine.inspect(
+        input,
+        appliedFeatures: <String>{
+          'tls_fingerprint_validation', 'alpn_serialization',
+          'ech_preservation', 'header_preservation',
+        },
+      );
+      expect(report['overall'], 'VERIFIED');
+      expect(report['roundTrip'], 'VERIFIED');
+      final statuses = report['features'] as Map<String, String>;
+      expect(statuses['tls_fingerprint_validation'], 'VERIFIED');
+      expect(statuses['alpn_serialization'], 'VERIFIED');
+      expect(statuses['ech_preservation'], 'VERIFIED');
+      expect(statuses['header_preservation'], 'VERIFIED');
+      expect(statuses['ip_range_pool'], 'SUPPORTED');
+    });
+
+    test('Config Forgery Engine marks requested absent features NOT_APPLIED', () {
+      final report = app.KingConfigForgeryEngine.inspect(
+        jsonEncode(_tlsConfig()),
+        requestedFeatures: <String>{'ip_range_pool', 'fragment_configuration'},
+      );
+      final statuses = report['features'] as Map<String, String>;
+      expect(statuses['ip_range_pool'], 'NOT_APPLIED');
+      expect(statuses['fragment_configuration'], 'NOT_APPLIED');
+    });
+
+    test('Config Forgery Engine marks malformed configs INVALID without throwing', () {
+      final report = app.KingConfigForgeryEngine.inspect('{bad-json');
+      expect(report['overall'], 'INVALID');
+      expect(report['roundTrip'], 'INVALID');
+      final statuses = report['features'] as Map<String, String>;
+      expect(statuses['config_round_trip'], 'INVALID');
+      expect(app.KingConfigForgeryEngine.roundTrip('{bad-json'), isNull);
+    });
+
     test('out-of-range variants are rejected with a stable diagnostic', () {
       final result = app.KingDpiIntelligenceEngine.inspect(server, 999999);
       expect(result['supported'], isFalse);
