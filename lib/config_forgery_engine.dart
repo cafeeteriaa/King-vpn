@@ -1,0 +1,542 @@
+import 'dart:convert';
+import 'dart:io';
+
+/// Loss-preserving transformations for Xray-compatible JSON.
+/// APPLIED means serialized into config; VERIFIED requires runtime evidence.
+class KingConfigForgeryEngine {
+  static const applied = 'APPLIED';
+  static const verified = 'VERIFIED';
+  static const supported = 'SUPPORTED';
+  static const unsupported = 'UNSUPPORTED';
+  static const invalid = 'INVALID';
+  static const notApplied = 'NOT_APPLIED';
+
+  static const fingerprints = <String>{
+    'chrome', 'firefox', 'safari', 'ios', 'android', 'edge', '360', 'qq',
+  };
+  static const alpns = <String>{'h2', 'http/1.1', 'h3', 'h3-29'};
+
+  static Map<String, dynamic> clone(Map source) =>
+      Map<String, dynamic>.from(jsonDecode(jsonEncode(source)) as Map);
+
+  static String roundTrip(String json, {int indent = 2}) {
+    final value = jsonDecode(json);
+    if (value is! Map) throw const FormatException('Config root must be an object');
+    return JsonEncoder.withIndent(List<String>.filled(indent.clamp(0, 8).toInt(), ' ').join()).convert(value);
+  }
+
+  static Map<String, dynamic> _m(Object? value) =>
+      value is Map ? Map<String, dynamic>.from(value) : <String, dynamic>{};
+  static List<dynamic> _l(Object? value) =>
+      value is List ? List<dynamic>.from(value) : <dynamic>[];
+
+  static bool _port(Object? value) {
+    final n = value is int ? value : int.tryParse(value.toString());
+    return n != null && n > 0 && n <= 65535;
+  }
+
+  static bool _host(String value) {
+    final v = value.trim();
+    if (v.isEmpty || v.contains(RegExp(r'[\s/@?#]'))) return false;
+    if (InternetAddress.tryParse(v) != null) return true;
+    if (v.length > 253) return false;
+    final labels = v.split('.');
+    return labels.length >= 2 && labels.every((e) =>
+        e.isNotEmpty && e.length <= 63 &&
+        RegExp(r'^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?$').hasMatch(e));
+  }
+
+  static bool _cidr(String value) {
+    final p = value.split('/');
+    if (p.length != 2) return false;
+    final ip = InternetAddress.tryParse(p[0]);
+    final prefix = int.tryParse(p[1]);
+    return ip != null && prefix != null && prefix >= 0 &&
+        prefix <= (ip.type == InternetAddressType.IPv4 ? 32 : 128);
+  }
+
+  static Map<String, dynamic>? _proxy(List<dynamic> list, String? tag) {
+    for (final item in list) {
+      if (item is! Map) continue;
+      final m = Map<String, dynamic>.from(item);
+      if (tag != null && (m['tag']?.toString() ?? '') != tag) continue;
+      if (const {'vmess', 'vless', 'trojan', 'shadowsocks', 'socks'}
+          .contains((m['protocol']?.toString() ?? '').toLowerCase())) return m;
+    }
+    return null;
+  }
+
+  static Map<String, dynamic> apply(Map source,
+      KingConfigTransformationProfile profile, {String? outboundTag}) {
+    final root = clone(source);
+    final report = <String, Map<String, String>>{};
+    void mark(String key, String state, [String detail = '']) {
+      report[key] = {'status': state, if (detail.isNotEmpty) 'detail': detail};
+    }
+
+    final outs = _l(root['outbounds']);
+    final outbound = _proxy(outs, outboundTag);
+    if (outbound == null) {
+      for (final key in profile.requestedKeys) {
+        mark(key, unsupported, 'No compatible proxy outbound');
+      }
+      root['kingConfigTransformationReport'] = report;
+      return root;
+    }
+
+    final stream = _m(outbound['streamSettings']);
+    final network = (stream['network']?.toString() ?? 'tcp').toLowerCase();
+    final security = (stream['security']?.toString() ?? 'none').toLowerCase();
+    final tlsMode = security == 'tls';
+    final realityMode = security == 'reality';
+    final tls = _m(stream['tlsSettings']);
+    final reality = _m(stream['realitySettings']);
+    var streamChanged = false;
+    var outboundChanged = false;
+
+    // Explicit endpoint selection only: IP pools/ranges are never guessed.
+    final address = profile.endpointAddress ?? profile.selectedIp ??
+        profile.cdnEndpointAddress;
+    if (address != null) {
+      if (!_host(address)) {
+        mark('IP/Domain Configuration', invalid, 'Invalid IP or hostname');
+      } else {
+        final settings = _m(outbound['settings']);
+        final vn = _l(settings['vnext']);
+        final servers = _l(settings['servers']);
+        final endpoints = vn.isNotEmpty ? vn : servers;
+        if (endpoints.isEmpty || endpoints.first is! Map) {
+          mark('IP/Domain Configuration', unsupported, 'No endpoint object');
+        } else {
+          final ep = Map<String, dynamic>.from(endpoints.first as Map);
+          ep['address'] = address.trim();
+          final port = profile.cdnEndpointPort ?? profile.endpointPort;
+          if (port != null && _port(port)) {
+            ep['port'] = port;
+            mark('Port Configuration', applied);
+          } else if (port != null) {
+            mark('Port Configuration', invalid, 'Port must be 1..65535');
+          }
+          endpoints[0] = ep;
+          settings[vn.isNotEmpty ? 'vnext' : 'servers'] = endpoints;
+          outbound['settings'] = settings;
+          outboundChanged = true;
+          mark('IP/Domain Configuration', applied);
+          if (profile.cdnEndpointAddress != null) mark('CDN/Endpoint Configuration', applied);
+        }
+      }
+    } else {
+      mark('IP/Domain Configuration',
+          profile.ipPool.isNotEmpty || profile.ipRanges.isNotEmpty ? supported : notApplied,
+          'Pool/ranges retained; no implicit IP selection');
+    }
+    if (profile.ipPool.isNotEmpty) {
+      final bad = profile.ipPool.where((e) => InternetAddress.tryParse(e) == null).toList();
+      mark('IP Pool', bad.isEmpty ? supported : invalid,
+          bad.isEmpty ? 'All pool entries are IP literals' : 'Invalid entries: ' + bad.join(','));
+    }
+    if (profile.ipRanges.isNotEmpty) {
+      final bad = profile.ipRanges.where((e) => !_cidr(e)).toList();
+      mark('IP Range', bad.isEmpty ? supported : invalid,
+          bad.isEmpty ? 'All ranges are valid CIDRs' : 'Invalid ranges: ' + bad.join(','));
+    }
+    if ((profile.endpointPort != null || profile.cdnEndpointPort != null) && address == null) {
+      final requestedPort = profile.cdnEndpointPort ?? profile.endpointPort;
+      if (!_port(requestedPort)) {
+        mark('Port Configuration', invalid, 'Port must be 1..65535');
+      } else {
+        final settings = _m(outbound['settings']);
+        final vn = _l(settings['vnext']);
+        final servers = _l(settings['servers']);
+        final endpoints = vn.isNotEmpty ? vn : servers;
+        if (endpoints.isNotEmpty && endpoints.first is Map) {
+          final ep = Map<String, dynamic>.from(endpoints.first as Map);
+          ep['port'] = requestedPort;
+          endpoints[0] = ep;
+          settings[vn.isNotEmpty ? 'vnext' : 'servers'] = endpoints;
+          outbound['settings'] = settings;
+          outboundChanged = true;
+          mark('Port Configuration', applied);
+        } else {
+          mark('Port Configuration', unsupported);
+        }
+      }
+    }
+
+    if (profile.host != null) {
+      if (!_host(profile.host!)) {
+        mark('Host Forgery/Configuration', invalid);
+      } else if (const {'ws', 'httpupgrade', 'xhttp', 'splithttp'}.contains(network)) {
+        final key = network == 'ws' ? 'wsSettings' :
+            network == 'httpupgrade' ? 'httpupgradeSettings' : 'xhttpSettings';
+        final tr = _m(stream[key]);
+        final headers = _m(tr['headers'])..['Host'] = profile.host;
+        tr['headers'] = headers;
+        tr['host'] = profile.host;
+        stream[key] = tr;
+        streamChanged = true;
+        mark('Host Forgery/Configuration', applied);
+      } else if (network == 'tcp') {
+        final tcp = _m(stream['tcpSettings']);
+        final header = _m(tcp['header']);
+        final request = _m(header['request']);
+        final headers = _m(request['headers'])..['Host'] = profile.host;
+        request['headers'] = headers;
+        header['request'] = request;
+        tcp['header'] = header;
+        stream['tcpSettings'] = tcp;
+        streamChanged = true;
+        mark('Host Forgery/Configuration', applied);
+      } else {
+        mark('Host Forgery/Configuration', unsupported);
+      }
+    } else { mark('Host Forgery/Configuration', notApplied); }
+
+    if (profile.sni != null) {
+      final sni = profile.sni!;
+      if (!_host(sni) || InternetAddress.tryParse(sni) != null) {
+        mark('SNI Configuration', invalid, 'SNI must be a DNS hostname');
+      } else if (tlsMode && (tls['echConfigList'] == null ||
+          tls['echConfigList'].toString().isEmpty ||
+          tls['serverName']?.toString() == sni)) {
+        tls['serverName'] = sni;
+        stream['tlsSettings'] = tls;
+        streamChanged = true;
+        mark('SNI Configuration', applied);
+      } else if (tlsMode) {
+        mark('SNI Configuration', unsupported,
+            'ECH is present; changing SNI requires a matching refreshed ECHConfigList');
+      } else if (realityMode) {
+        reality['serverName'] = sni;
+        stream['realitySettings'] = reality;
+        streamChanged = true;
+        mark('SNI Configuration', applied);
+      } else {
+        mark('SNI Configuration', unsupported);
+      }
+    } else { mark('SNI Configuration', notApplied); }
+
+    if (profile.fingerprint != null) {
+      final fp = profile.fingerprint!.toLowerCase();
+      if (!fingerprints.contains(fp)) {
+        mark('TLS Fingerprint', invalid, 'Unknown fingerprint profile');
+      } else if (tlsMode) {
+        tls['fingerprint'] = fp;
+        stream['tlsSettings'] = tls;
+        streamChanged = true;
+        mark('TLS Fingerprint', applied);
+      } else if (realityMode) {
+        reality['fingerprint'] = fp;
+        stream['realitySettings'] = reality;
+        streamChanged = true;
+        mark('TLS Fingerprint', applied);
+      } else { mark('TLS Fingerprint', unsupported); }
+    } else { mark('TLS Fingerprint', notApplied); }
+
+    if (profile.alpn.isNotEmpty) {
+      if (profile.alpn.any((e) => !alpns.contains(e.trim()))) {
+        mark('ALPN Serialization', invalid, 'Unsupported ALPN token');
+      } else if (tlsMode) {
+        tls['alpn'] = profile.alpn.map((e) => e.trim()).toList();
+        stream['tlsSettings'] = tls;
+        streamChanged = true;
+        mark('ALPN Serialization', applied);
+      } else { mark('ALPN Serialization', unsupported); }
+    } else { mark('ALPN Serialization', notApplied); }
+
+    if (profile.echConfigList != null) {
+      if (profile.echConfigList!.trim().isEmpty) {
+        mark('ECH Preservation', invalid);
+      } else if (tlsMode) {
+        tls['echConfigList'] = profile.echConfigList;
+        stream['tlsSettings'] = tls;
+        streamChanged = true;
+        mark('ECH Preservation', applied, 'ECH payload preserved verbatim');
+      } else { mark('ECH Preservation', unsupported, 'ECH requires TLS'); }
+    } else { mark('ECH Preservation', notApplied); }
+
+    if (profile.tlsParameters.isNotEmpty) {
+      if (!tlsMode) {
+        mark('TLS/Certificate Security Parameters', unsupported);
+      } else {
+        const keys = {'minVersion', 'maxVersion', 'cipherSuites',
+          'disableSystemRoot', 'enableSessionResumption',
+          'preferServerCipherSuites', 'pinnedPeerCertSha256',
+          'verifyPeerCertByName', 'certificates'};
+        var wroteTlsParameter = false;
+        for (final e in profile.tlsParameters.entries) {
+          if (keys.contains(e.key)) {
+            tls[e.key] = e.value;
+            wroteTlsParameter = true;
+          }
+        }
+        if (wroteTlsParameter) {
+          stream['tlsSettings'] = tls;
+          streamChanged = true;
+          mark('TLS/Certificate Security Parameters', applied);
+        } else {
+          mark('TLS/Certificate Security Parameters', invalid,
+              'No recognized TLS/certificate parameter was supplied');
+        }
+      }
+    } else { mark('TLS/Certificate Security Parameters', notApplied); }
+
+    if (profile.realityParameters.isNotEmpty) {
+      if (!realityMode) {
+        mark('REALITY Parameters', unsupported);
+      } else {
+        const keys = {'serverName', 'fingerprint', 'publicKey', 'shortId', 'spiderX', 'show'};
+        var wroteRealityParameter = false;
+        for (final e in profile.realityParameters.entries) {
+          if (keys.contains(e.key)) {
+            reality[e.key] = e.value;
+            wroteRealityParameter = true;
+          }
+        }
+        if (wroteRealityParameter) {
+          stream['realitySettings'] = reality;
+          streamChanged = true;
+          mark('REALITY Parameters', applied);
+        } else {
+          mark('REALITY Parameters', invalid, 'No recognized REALITY parameter was supplied');
+        }
+      }
+    } else { mark('REALITY Parameters', notApplied); }
+
+    if (profile.wsPath != null || profile.headers.isNotEmpty) {
+      if (const {'ws', 'httpupgrade', 'xhttp', 'splithttp'}.contains(network)) {
+        final key = network == 'ws' ? 'wsSettings' :
+            network == 'httpupgrade' ? 'httpupgradeSettings' : 'xhttpSettings';
+        final tr = _m(stream[key]);
+        if (profile.wsPath != null) tr['path'] = profile.wsPath;
+        tr['headers'] = _m(tr['headers'])..addAll(profile.headers);
+        stream[key] = tr;
+        streamChanged = true;
+        mark('WebSocket Host/Path and HTTP Headers', applied);
+      } else if (network == 'tcp' && profile.headers.isNotEmpty) {
+        final tcp = _m(stream['tcpSettings']);
+        final header = _m(tcp['header']);
+        final req = _m(header['request']);
+        req['headers'] = _m(req['headers'])..addAll(profile.headers);
+        header['request'] = req;
+        tcp['header'] = header;
+        stream['tcpSettings'] = tcp;
+        streamChanged = true;
+        mark('WebSocket Host/Path and HTTP Headers', applied);
+      } else { mark('WebSocket Host/Path and HTTP Headers', unsupported); }
+    } else { mark('WebSocket Host/Path and HTTP Headers', notApplied); }
+
+    if (profile.dnsServers.isNotEmpty) {
+      root['dns'] = _m(root['dns'])..['servers'] = List<String>.from(profile.dnsServers);
+      mark('DNS Configuration/Substitution', applied);
+    } else { mark('DNS Configuration/Substitution', notApplied); }
+
+    if (profile.fragmentLength != null || profile.fragmentInterval != null ||
+        profile.fragmentPackets != null) {
+      if (!tlsMode && !realityMode) {
+        mark('Fragmentation Configuration', unsupported, 'TLS/REALITY required');
+      } else {
+        bool validRange(String value) {
+          final parts = value.split('-');
+          if (parts.length != 2) return false;
+          final low = int.tryParse(parts[0]);
+          final high = int.tryParse(parts[1]);
+          return low != null && high != null && low > 0 && high >= low && high <= 65535;
+        }
+        final length = profile.fragmentLength ?? '100-200';
+        final interval = profile.fragmentInterval ?? '10-20';
+        if (!validRange(length) || !validRange(interval)) {
+          mark('Fragmentation Configuration', invalid,
+              'Length and interval must be positive low-high ranges');
+        } else {
+        final fragment = {'packets': profile.fragmentPackets ?? 'tlshello',
+          'length': length,
+          'interval': interval};
+        final sockopt = _m(stream['sockopt']);
+        final existingDialer = sockopt['dialerProxy']?.toString() ?? '';
+        if (existingDialer.isNotEmpty && existingDialer != 'king-fragment-out') {
+          mark('Fragmentation Configuration', unsupported,
+              'Existing dialerProxy is preserved to avoid breaking the source route');
+        } else {
+          Map<String, dynamic>? fragOutbound;
+          for (final item in outs) {
+            if (item is Map && item['tag'] == 'king-fragment-out') {
+              fragOutbound = Map<String, dynamic>.from(item);
+              break;
+            }
+          }
+          fragOutbound ??= {'tag': 'king-fragment-out', 'protocol': 'freedom',
+            'settings': <String, dynamic>{}};
+          fragOutbound['settings'] = _m(fragOutbound['settings'])..['fragment'] = fragment;
+          final index = outs.indexWhere((e) => e is Map && e['tag'] == 'king-fragment-out');
+          if (index < 0) { outs.add(fragOutbound); } else { outs[index] = fragOutbound; }
+          sockopt['dialerProxy'] = 'king-fragment-out';
+          stream['sockopt'] = sockopt;
+          streamChanged = true;
+          mark('Fragmentation Configuration', applied);
+        }
+        }
+      }
+    } else { mark('Fragmentation Configuration', notApplied); }
+
+    if (profile.packetSegmentation != null) {
+      mark('Packet Segmentation', unsupported,
+          'tcpMaxSeg is not equivalent to packet segmentation; no portable Xray JSON control');
+    } else { mark('Packet Segmentation', notApplied); }
+
+    if (profile.transportProfile != null) {
+      mark('Transport Compatibility',
+          profile.transportProfile == network ? supported : unsupported);
+    } else { mark('Transport Compatibility', notApplied); }
+    if (profile.protocolProfile != null) {
+      mark('Protocol Compatibility',
+          profile.protocolProfile == outbound['protocol'] ? supported : unsupported);
+    } else { mark('Protocol Compatibility', notApplied); }
+    if (profile.trafficProfile != null) {
+      root['kingTrafficTransformationProfile'] = profile.trafficProfile;
+      mark('Traffic Transformation Profile', supported,
+          'Profile label retained; explicit parameters above are applied individually');
+    } else { mark('Traffic Transformation Profile', notApplied); }
+
+    mark('Config Round-trip', supported,
+        'Unknown JSON fields are deep-copied and retained');
+    mark('SNI/Host Preservation', supported,
+        'Source values are retained unless a validated override is requested');
+    mark('Fragment Preservation', supported,
+        'Existing fragment and transport fields are not removed');
+    mark('Header Preservation', supported,
+        'Existing header maps are copied before any explicit merge');
+    mark('REALITY Compatibility',
+        realityMode ? supported :
+            (profile.realityParameters.isEmpty ? notApplied : unsupported));
+    mark('TLS Handshake Configuration',
+        tlsMode && profile.tlsParameters.isNotEmpty ? applied : notApplied);
+    mark('DPI Compatibility',
+        profile.requestedKeys.isEmpty ? notApplied : unsupported,
+        'Requires live TLS handshake, tunnel traffic, and network-path evidence; JSON alone cannot verify DPI compatibility');
+
+    if (streamChanged) outbound['streamSettings'] = stream;
+    if (outboundChanged || streamChanged) {
+      final index = outs.indexWhere((e) => e is Map &&
+          (outboundTag == null || e['tag'] == outboundTag) &&
+          e['protocol'] == outbound['protocol']);
+      if (index >= 0) outs[index] = outbound;
+    }
+    root['outbounds'] = outs;
+    root['kingConfigTransformationReport'] = report;
+    return root;
+  }
+
+  static Map<String, dynamic> reportFrom(Map config) =>
+      _m(config['kingConfigTransformationReport']);
+}
+
+class KingConfigTransformationProfile {
+  final String? endpointAddress, selectedIp, host, sni, fingerprint, echConfigList,
+      wsPath, cdnEndpointAddress, fragmentLength, fragmentInterval, fragmentPackets,
+      transportProfile, protocolProfile, trafficProfile;
+  final int? endpointPort, cdnEndpointPort;
+  final List<String> ipPool, ipRanges, alpn, dnsServers;
+  final Map<String, dynamic> tlsParameters, realityParameters;
+  final Map<String, String> headers;
+  final bool? packetSegmentation;
+
+  const KingConfigTransformationProfile({
+    this.endpointAddress, this.endpointPort, this.selectedIp,
+    this.ipPool = const [], this.ipRanges = const [],
+    this.host, this.sni, this.fingerprint, this.alpn = const [],
+    this.echConfigList, this.tlsParameters = const {},
+    this.realityParameters = const {}, this.headers = const {},
+    this.wsPath, this.dnsServers = const [], this.cdnEndpointAddress,
+    this.cdnEndpointPort, this.fragmentLength, this.fragmentInterval,
+    this.fragmentPackets, this.packetSegmentation, this.transportProfile,
+    this.protocolProfile, this.trafficProfile,
+  });
+
+  static List<String> _strings(Object? value) =>
+      value is List ? value.map((e) => e.toString()).toList() : <String>[];
+
+  static Map<String, dynamic> _object(Object? value) =>
+      value is Map ? Map<String, dynamic>.from(value) : <String, dynamic>{};
+
+  factory KingConfigTransformationProfile.fromJson(Map value) {
+    final rawHeaders = _object(value['headers']);
+    final headers = rawHeaders.map((key, item) =>
+        MapEntry(key, item.toString()));
+    return KingConfigTransformationProfile(
+      endpointAddress: value['endpointAddress']?.toString(),
+      endpointPort: int.tryParse(value['endpointPort']?.toString() ?? ''),
+      selectedIp: value['selectedIp']?.toString(),
+      ipPool: _strings(value['ipPool']),
+      ipRanges: _strings(value['ipRanges']),
+      host: value['host']?.toString(),
+      sni: value['sni']?.toString(),
+      fingerprint: value['fingerprint']?.toString(),
+      alpn: _strings(value['alpn']),
+      echConfigList: value['echConfigList']?.toString(),
+      tlsParameters: _object(value['tlsParameters']),
+      realityParameters: _object(value['realityParameters']),
+      headers: headers,
+      wsPath: value['wsPath']?.toString(),
+      dnsServers: _strings(value['dnsServers']),
+      cdnEndpointAddress: value['cdnEndpointAddress']?.toString(),
+      cdnEndpointPort: int.tryParse(value['cdnEndpointPort']?.toString() ?? ''),
+      fragmentLength: value['fragmentLength']?.toString(),
+      fragmentInterval: value['fragmentInterval']?.toString(),
+      fragmentPackets: value['fragmentPackets']?.toString(),
+      packetSegmentation: value['packetSegmentation'] is bool
+          ? value['packetSegmentation'] as bool : null,
+      transportProfile: value['transportProfile']?.toString(),
+      protocolProfile: value['protocolProfile']?.toString(),
+      trafficProfile: value['trafficProfile']?.toString(),
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    'endpointAddress': endpointAddress,
+    'endpointPort': endpointPort,
+    'selectedIp': selectedIp,
+    'ipPool': ipPool,
+    'ipRanges': ipRanges,
+    'host': host,
+    'sni': sni,
+    'fingerprint': fingerprint,
+    'alpn': alpn,
+    'echConfigList': echConfigList,
+    'tlsParameters': tlsParameters,
+    'realityParameters': realityParameters,
+    'headers': headers,
+    'wsPath': wsPath,
+    'dnsServers': dnsServers,
+    'cdnEndpointAddress': cdnEndpointAddress,
+    'cdnEndpointPort': cdnEndpointPort,
+    'fragmentLength': fragmentLength,
+    'fragmentInterval': fragmentInterval,
+    'fragmentPackets': fragmentPackets,
+    'packetSegmentation': packetSegmentation,
+    'transportProfile': transportProfile,
+    'protocolProfile': protocolProfile,
+    'trafficProfile': trafficProfile,
+  };
+
+  List<String> get requestedKeys => [
+    if (endpointAddress != null || selectedIp != null || cdnEndpointAddress != null) 'IP/Domain Configuration',
+    if (ipPool.isNotEmpty) 'IP Pool',
+    if (ipRanges.isNotEmpty) 'IP Range',
+    if (endpointPort != null || cdnEndpointPort != null) 'Port Configuration',
+    if (host != null) 'Host Forgery/Configuration',
+    if (sni != null) 'SNI Configuration',
+    if (fingerprint != null) 'TLS Fingerprint',
+    if (alpn.isNotEmpty) 'ALPN Serialization',
+    if (echConfigList != null) 'ECH Preservation',
+    if (tlsParameters.isNotEmpty) 'TLS/Certificate Security Parameters',
+    if (realityParameters.isNotEmpty) 'REALITY Parameters',
+    if (headers.isNotEmpty || wsPath != null) 'WebSocket Host/Path and HTTP Headers',
+    if (dnsServers.isNotEmpty) 'DNS Configuration/Substitution',
+    if (fragmentLength != null || fragmentInterval != null || fragmentPackets != null) 'Fragmentation Configuration',
+    if (packetSegmentation != null) 'Packet Segmentation',
+    if (transportProfile != null) 'Transport Compatibility',
+    if (protocolProfile != null) 'Protocol Compatibility',
+    if (trafficProfile != null) 'Traffic Transformation Profile',
+  ];
+}
