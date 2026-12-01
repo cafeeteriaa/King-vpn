@@ -454,7 +454,8 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         self.assertIn("KingXrayConfigCompatibilityEngine.isCompatible(output) ? output : config", engine)
         self.assertIn("'ip_range_pool': endpoints is List && endpoints.length > 1", engine)
         self.assertIn("'port_configuration': endpointPort != null", engine)
-        self.assertIn("'tls_fingerprint_forgery': tls is Map && tls['fingerprint'] is String &&", engine)
+        self.assertIn("'tls_fingerprint_forgery': effectiveFingerprint is String &&", engine)
+        self.assertIn("effectiveFingerprint.toLowerCase()", engine)
 
 if __name__ == "__main__":
     unittest.main()
