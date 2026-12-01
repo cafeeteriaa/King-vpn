@@ -124,8 +124,8 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         self.assertIn("_validDnsName", engine)
         self.assertIn("_originalCertificateName(server)", engine)
         self.assertIn("tls['verifyPeerCertByName'] = originalName;", engine)
-        self.assertNotIn("allowInsecure", engine)
-        self.assertIn("tls.remove('allowInsecure')", NAT)
+        self.assertIn("tls.remove('allowInsecure')", engine)
+        self.assertNotIn("allowInsecure'] = true", engine)
 
     def test_fragment_and_transport_adapters_are_capability_gated(self):
         frag = NAT[NAT.index("class KingFragmentEngine"):NAT.index("class KingTrafficTransformationEngine")]
