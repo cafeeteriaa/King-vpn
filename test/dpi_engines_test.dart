@@ -1616,9 +1616,51 @@ void main() {
       expect(tls['minVersion'], '1.2');
       expect(tls['maxVersion'], '1.3');
       expect(tls['verifyPeerCertByName'], 'verify.example.net');
+      expect(tls['pinnedPeerCertSha256'], '0000000000000000000000000000000000000000000000000000000000000000');
+      expect(tls.containsKey('pinnedPeerCertificateChainSha256'), isFalse);
       expect(tls['allowInsecure'], false);
       expect(app.KingConfigForgeryEngine.applyConfiguration(
         input, tlsOptions: <String, dynamic>{'allowInsecure': true},
+      ), input);
+    });
+
+    test('TLS overrides validate Xray certificate schema, peer-name lists and ECH policy', () {
+      final input = jsonEncode(_tlsConfig());
+      final output = app.KingConfigForgeryEngine.applyConfiguration(
+        input,
+        echConfigList: 'https://1.1.1.1/dns-query',
+        tlsOptions: <String, dynamic>{
+          'serverName': '192.0.2.15',
+          'verifyPeerCertByName': 'verify.example.net,backup.example.org',
+          'certificates': <dynamic>[
+            <String, dynamic>{'certificate': <String>['-----BEGIN CERTIFICATE-----', '-----END CERTIFICATE-----'], 'usage': 'verify'},
+          ],
+          'useSystemCA': true,
+        },
+      );
+      expect(app.KingXrayConfigCompatibilityEngine.isCompatible(output), isTrue);
+      final tls = (jsonDecode(output) as Map<String, dynamic>)
+          ['outbounds'][0]['streamSettings']['tlsSettings'] as Map;
+      expect(tls['minVersion'], '1.3');
+      expect(tls['echConfigList'], 'https://1.1.1.1/dns-query');
+      expect(tls['serverName'], '192.0.2.15');
+      expect(tls['verifyPeerCertByName'], 'verify.example.net,backup.example.org');
+      expect(tls['certificates'], hasLength(1));
+      expect(tls['useSystemCA'], isTrue);
+      expect(app.KingConfigForgeryEngine.applyConfiguration(
+        input,
+        tlsOptions: <String, dynamic>{
+          'certificates': <dynamic>[<String, dynamic>{'certificate': 'not-a-list'}],
+        },
+      ), input);
+      expect(app.KingConfigForgeryEngine.applyConfiguration(
+        input,
+        tlsOptions: <String, dynamic>{'pinnedPeerCertSha256': 'not-a-sha256-pin'},
+      ), input);
+      expect(app.KingConfigForgeryEngine.applyConfiguration(
+        input,
+        echConfigList: 'https://1.1.1.1/dns-query',
+        tlsOptions: <String, dynamic>{'minVersion': '1.2'},
       ), input);
     });
 
