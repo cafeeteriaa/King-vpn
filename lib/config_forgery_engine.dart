@@ -1875,16 +1875,16 @@ class KingConfigTransformationProfile {
   };
 
   static Map<String, dynamic> _safeTlsParameters(Map<String, dynamic> source) {
-    // Preserve unknown non-secret keys so the validator can report INVALID
-    // instead of silently turning an unsupported request into NOT_APPLIED.
-    return Map<String, dynamic>.fromEntries(source.entries.where(
-        (e) => !_forbiddenSecretKeys.contains(e.key.toLowerCase())));
+    // Explicit owner input is preserved byte-for-byte at the JSON value level,
+    // including secret-bearing fields. Schema validation below decides whether
+    // a field may be applied; serialization must never silently erase intent.
+    return Map<String, dynamic>.from(source);
   }
 
   static Map<String, dynamic> _safeRealityParameters(Map<String, dynamic> source) {
-    // Unknown non-secret REALITY fields are retained for explicit rejection.
-    return Map<String, dynamic>.fromEntries(source.entries.where(
-        (e) => !_forbiddenSecretKeys.contains(e.key.toLowerCase())));
+    // REALITY credentials and future fields survive profile round-trips. Unknown
+    // keys are rejected by _validRealityOverrides, not silently discarded here.
+    return Map<String, dynamic>.from(source);
   }
 
   static Map<String, String> _safeHeaders(Map<String, String> source) {

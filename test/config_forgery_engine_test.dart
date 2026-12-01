@@ -2054,6 +2054,46 @@ void main() {
           KingConfigProfileTransformationEngine.notApplied);
     });
 
+    test('preserves explicit secret-bearing TLS and REALITY fields in profiles', () {
+      final profile = KingConfigTransformationProfile.fromJson({
+        'tlsParameters': {
+          'privateKey': 'owner-client-key-material',
+          'apiToken': 'owner-tls-token',
+          'futureCredential': {'value': 'keep-me'},
+        },
+        'realityParameters': {
+          'privateKey': 'owner-reality-key',
+          'password': 'owner-secret',
+        },
+      });
+
+      final serialized = profile.toJson();
+      expect(serialized['tlsParameters'], {
+        'privateKey': 'owner-client-key-material',
+        'apiToken': 'owner-tls-token',
+        'futureCredential': {'value': 'keep-me'},
+      });
+      expect(serialized['realityParameters'], {
+        'privateKey': 'owner-reality-key',
+        'password': 'owner-secret',
+      });
+
+      final restored = KingConfigTransformationProfile.fromJson(serialized);
+      expect(restored.toJson(), serialized);
+
+      // Preservation does not imply execution: unknown TLS fields remain
+      // visible to the schema validator and are explicitly rejected.
+      final result = KingConfigProfileTransformationEngine.apply(
+        sampleTlsConfig(),
+        restored,
+      );
+      expect(
+        KingConfigProfileTransformationEngine.reportFrom(result)
+            ['TLS/Certificate Security Parameters']['status'],
+        KingConfigProfileTransformationEngine.invalid,
+      );
+    });
+
     test('unknown non-secret TLS profile keys remain visible and INVALID', () {
       final profile = KingConfigTransformationProfile.fromJson({
         'tlsParameters': {'unrecognizedTlsOption': 'preserve-for-validation'},

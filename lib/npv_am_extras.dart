@@ -241,6 +241,10 @@ bool iranMore = true;
 KingConfigTransformationProfile kingConfigTransformationProfile =
     const KingConfigTransformationProfile();
 Map<String, Map<String, String>> kingConfigLastReport = <String, Map<String, String>>{};
+
+const String _kingConfigProfileStorageKey = 'king_config_forgery_profile_v1';
+const FlutterSecureStorage _kingConfigProfileSecureStorage = FlutterSecureStorage();
+
 void setKingConfigTransformationProfile(KingConfigTransformationProfile profile) {
   kingConfigTransformationProfile = profile;
 }
@@ -248,17 +252,29 @@ void setKingConfigTransformationProfile(KingConfigTransformationProfile profile)
 Future<void> saveKingConfigTransformationProfile(
     KingConfigTransformationProfile profile) async {
   try {
-    final prefs = await SharedPreferences.getInstance();
     final safeProfile =
         KingConfigTransformationProfile.fromJson(profile.toJson());
-    final saved = await prefs.setString(
-        'king_config_forgery_profile_v1', jsonEncode(safeProfile.toJson()));
-    if (saved) {
-      kingConfigTransformationProfile = safeProfile;
-      dbg('KING Config Forgery: transformation profile saved');
-    } else {
-      dbg('KING Config Forgery: profile save was not confirmed');
+    final encoded = jsonEncode(safeProfile.toJson());
+
+    // Profiles can contain owner-supplied TLS/REALITY credentials and HTTP
+    // authentication headers. Store the complete profile in encrypted storage,
+    // verify the write, and only then retire the legacy plaintext preference.
+    await _kingConfigProfileSecureStorage.write(
+      key: _kingConfigProfileStorageKey,
+      value: encoded,
+    );
+    final persisted = await _kingConfigProfileSecureStorage.read(
+      key: _kingConfigProfileStorageKey,
+    );
+    if (persisted != encoded) {
+      dbg('KING Config Forgery: encrypted profile write was not verified');
+      return;
     }
+
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_kingConfigProfileStorageKey);
+    kingConfigTransformationProfile = safeProfile;
+    dbg('KING Config Forgery: encrypted transformation profile saved');
   } catch (e, stk) {
     logError(e, stk);
   }
@@ -267,13 +283,50 @@ Future<void> saveKingConfigTransformationProfile(
 Future<void> loadKingConfigTransformationProfile() async {
   try {
     final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getString('king_config_forgery_profile_v1');
+    String? raw;
+    try {
+      raw = await _kingConfigProfileSecureStorage.read(
+        key: _kingConfigProfileStorageKey,
+      );
+    } catch (e, stk) {
+      // Keep legacy profile loading available if secure storage is temporarily
+      // unavailable; never delete the legacy copy unless migration verifies.
+      logError(e, stk);
+    }
+
+    final secureProfileLoaded = raw != null && raw.trim().isNotEmpty;
+    raw ??= prefs.getString(_kingConfigProfileStorageKey);
     if (raw == null || raw.trim().isEmpty) return;
+
     final decoded = jsonDecode(raw);
     if (decoded is Map) {
       kingConfigTransformationProfile =
           KingConfigTransformationProfile.fromJson(decoded);
-      dbg('KING Config Forgery: saved transformation profile loaded');
+      dbg(secureProfileLoaded
+          ? 'KING Config Forgery: encrypted transformation profile loaded'
+          : 'KING Config Forgery: legacy transformation profile loaded');
+
+      if (!secureProfileLoaded) {
+        try {
+          await _kingConfigProfileSecureStorage.write(
+            key: _kingConfigProfileStorageKey,
+            value: raw,
+          );
+          final persisted = await _kingConfigProfileSecureStorage.read(
+            key: _kingConfigProfileStorageKey,
+          );
+          if (persisted == raw) {
+            await prefs.remove(_kingConfigProfileStorageKey);
+            dbg('KING Config Forgery: legacy profile migrated to encrypted storage');
+          } else {
+            dbg('KING Config Forgery: legacy profile retained; migration not verified');
+          }
+        } catch (e, stk) {
+          // Legacy data remains intact so a transient keystore failure cannot
+          // destroy the user's saved profile.
+          logError(e, stk);
+        }
+      }
     }
   } catch (e, stk) {
     logError(e, stk);
