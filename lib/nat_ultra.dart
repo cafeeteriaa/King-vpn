@@ -2687,7 +2687,9 @@ class KingConfigForgeryEngine {
         final normalizedOptions = Map<String, dynamic>.from(tlsOptions);
         if (normalizedOptions.containsKey('pinnedPeerCertificateChainSha256')) {
           if (normalizedOptions.containsKey('pinnedPeerCertSha256')) return config;
-          final converted = _legacyPinsToHex(normalizedOptions.remove('pinnedPeerCertificateChainSha256'));
+          final converted = KingXrayConfigCompatibilityEngine._legacyPinsToHex(
+            normalizedOptions.remove('pinnedPeerCertificateChainSha256'),
+          );
           if (converted == null) return config;
           normalizedOptions['pinnedPeerCertSha256'] = converted;
         }
