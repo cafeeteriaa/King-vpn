@@ -180,6 +180,7 @@ jobs:
           mkdir -p repair-evidence/lint
           if [ -f build_app/build.log ]; then tail -n 350 build_app/build.log > repair-evidence/gradle-build-tail.txt; fi
           if [ -f build_app/analyze.log ]; then tail -n 120 build_app/analyze.log > repair-evidence/dart-analyze-tail.txt; fi
+          if [ -f build_app/test.log ]; then tail -n 500 build_app/test.log > repair-evidence/flutter-test-tail.txt; fi
           find build_app/build_app build_app/android build_app/build -type f \( -iname '*lint*' -o -path '*/reports/*' \) -size -5M -print 2>/dev/null | head -n 80 | while IFS= read -r report; do
             safe_name="$(printf '%s' "$report" | tr '/ ' '__')"
             cp "$report" "repair-evidence/lint/$safe_name" 2>/dev/null || true
