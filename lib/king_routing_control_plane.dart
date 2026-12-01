@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:typed_data';
 
 /// Address-family-safe IP prefix used by KING's routing policy layer.
 class KingIpPrefix {
@@ -28,7 +29,7 @@ class KingIpPrefix {
       bytes[byteIndex] &= ~mask;
     }
     return KingIpPrefix._(
-      InternetAddress.fromRawAddress(bytes, type: address.type),
+      InternetAddress.fromRawAddress(Uint8List.fromList(bytes), type: address.type),
       length,
     );
   }
@@ -41,7 +42,6 @@ class KingIpPrefix {
         prefixLength > other.prefixLength) {
       return false;
     }
-    final width = addressWidth;
     for (var bit = 0; bit < prefixLength; bit++) {
       final byteIndex = bit ~/ 8;
       final mask = 1 << (7 - (bit % 8));
