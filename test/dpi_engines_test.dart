@@ -1752,7 +1752,7 @@ void main() {
     test('Config Forgery Engine does not mark a plain compatible config DPI-applied', () {
       final report = app.KingConfigForgeryEngine.inspect(jsonEncode(_tlsConfig()));
       final statuses = report['features'] as Map<String, String>;
-      expect(statuses['dpi_compatibility'], 'SUPPORTED');
+      expect(statuses['dpi_compatibility'], 'NOT_APPLIED');
     });
 
     test('Config Forgery Engine marks malformed configs INVALID without throwing', () {
