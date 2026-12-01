@@ -398,9 +398,9 @@ void main() {
           replaceDnsServers: true,
         ),
       );
-      final dns = replaced['dns'] as Map;
-      expect(dns['servers'], ['9.9.9.9']);
-      expect(dns['queryStrategy'], 'UseIPv4');
+      final replacedDns = replaced['dns'] as Map;
+      expect(replacedDns['servers'], ['9.9.9.9']);
+      expect(replacedDns['queryStrategy'], 'UseIPv4');
       expect(
         KingConfigProfileTransformationEngine.reportFrom(replaced)['DNS Configuration/Substitution']['status'],
         KingConfigProfileTransformationEngine.applied,
