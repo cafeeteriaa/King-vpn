@@ -2766,11 +2766,15 @@ class KingConfigForgeryEngine {
               ? Map<String, dynamic>.from(existing)
               : <String, dynamic>{};
           for (final entry in headers.entries) {
-            if (entry.key.isEmpty || entry.key.length > 128 ||
-                entry.key.contains(':') || entry.key.contains('\r') ||
-                entry.key.contains('\n') || entry.value.contains('\r') ||
-                entry.value.contains('\n')) return config;
-            merged[entry.key] = entry.value;
+            if (entry.key.length > 128 ||
+                !RegExp(r"^[!#$%&'*+-.^_\`|~0-9A-Za-z]+$").hasMatch(entry.key) ||
+                entry.value.length > 8192 || entry.value.contains('\r') ||
+                entry.value.contains('\n') || entry.value.contains('\u0000')) return config;
+            final existingKey = merged.keys.cast<String?>().firstWhere(
+              (key) => key != null && key.toLowerCase() == entry.key.toLowerCase(),
+              orElse: () => null,
+            );
+            merged[existingKey ?? entry.key] = entry.value;
           }
           transport['headers'] = merged;
         }
