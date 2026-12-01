@@ -3,9 +3,23 @@ import '../lib/king_transport_capabilities.dart';
 
 void main() {
   group('KING transport capability inventory', () {
-    test('retains all 19 requested capability identifiers', () {
-      expect(kingTransportCapabilities.map((e) => e.id).toSet(), hasLength(19));
+    test('retains all 42 requested capability identifiers', () {
+      expect(kingTransportCapabilities.map((e) => e.id).toSet(), hasLength(42));
       expect(kingTransportCapabilities.map((e) => e.label).toSet(), hasLength(19));
+    });
+    test('includes all 23 newly supplied identifiers without duplicates', () {
+      final ids = kingTransportCapabilities.map((e) => e.id).toSet();
+      expect(ids, containsAll(["natural_language_steganography","flowpaint","deepevade","covert_timing_channel_ebpf_xdp","ts_morph","tcp_timestamp_exploitation","gutd_v3_tc_xdp","amneziawg_2_protocol_imitation","sip_rtp_syslog_tunneling","dns_phonotactics_stateless_tunneling","icmp_tunneling_bpf","bgp_ospf_hijacking_via_tunnels","tiredvpn","trusttunnel","censhaper","udpn","upgen","proteus","yume","qeli","covert_l2_l3_sip_signaling","stun_optional_attribute_channel","history_covert_relative_timing"]));
+      expect(ids, hasLength(42));
+    });
+    test('covert-channel and route-hijack items are inventory-only, not active features', () {
+      final byId = {for (final item in kingTransportCapabilities) item.id: item};
+      for (final id in ['natural_language_steganography','covert_timing_channel_ebpf_xdp',
+        'dns_phonotactics_stateless_tunneling','icmp_tunneling_bpf',
+        'bgp_ospf_hijacking_via_tunnels','covert_l2_l3_sip_signaling',
+        'stun_optional_attribute_channel','history_covert_relative_timing']) {
+        expect(byId[id]!.state, anyOf(KingTransportState.notApplied,KingTransportState.unsupported));
+      }
     });
     test('packet-level features require a native adapter', () {
       final byId = {for (final item in kingTransportCapabilities) item.id: item};
