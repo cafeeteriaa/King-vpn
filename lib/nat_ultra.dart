@@ -3036,7 +3036,11 @@ class KingConfigForgeryEngine {
     }
   }
 
-  static Map<String, Object?> inspect(String config) {
+  static Map<String, Object?> inspect(
+    String config, {
+    Set<String>? requestedFeatures,
+    Set<String>? appliedFeatures,
+  }) {
     dynamic decoded;
     try {
       decoded = jsonDecode(config);
@@ -3256,6 +3260,12 @@ class KingConfigForgeryEngine {
     if (!const {'http', 'httpupgrade', 'xhttp', 'splithttp'}.contains(network)) {
       unsupportedForConfig.add('http_host_headers');
     }
+    // Caller-supplied feature sets are intent hints only. They never create
+    // APPLIED/VERIFIED evidence; only the inspected serialized config can do so.
+    final requested = <String>{
+      ...?requestedFeatures,
+      ...?appliedFeatures,
+    };
     final statuses = <String, String>{};
     for (final feature in supportedFeatures) {
       // Invalid source/configuration always outranks adapter capability limits.
@@ -3269,6 +3279,8 @@ class KingConfigForgeryEngine {
         statuses[feature] = 'NOT_APPLIED';
       } else if (configured[feature] == true) {
         statuses[feature] = 'APPLIED';
+      } else if (requested.contains(feature)) {
+        statuses[feature] = 'NOT_APPLIED';
       } else {
         statuses[feature] = 'SUPPORTED';
       }
