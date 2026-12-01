@@ -1515,6 +1515,31 @@ void main() {
       expect(pool.every((item) => item['port'] == 443), isTrue);
     });
 
+    test('Config Forgery Engine applies TLS certificate and security parameters safely', () {
+      final input = jsonEncode(_tlsConfig());
+      final output = app.KingConfigForgeryEngine.applyConfiguration(
+        input,
+        tlsOptions: <String, dynamic>{
+          'minVersion': '1.2',
+          'maxVersion': '1.3',
+          'verifyPeerCertByName': 'verify.example.net',
+          'pinnedPeerCertificateChainSha256': <String>['AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA='],
+          'disableSystemRoot': false,
+          'allowInsecure': false,
+        },
+      );
+      expect(app.KingXrayConfigCompatibilityEngine.isCompatible(output), isTrue);
+      final tls = (jsonDecode(output) as Map<String, dynamic>)
+          ['outbounds'][0]['streamSettings']['tlsSettings'] as Map;
+      expect(tls['minVersion'], '1.2');
+      expect(tls['maxVersion'], '1.3');
+      expect(tls['verifyPeerCertByName'], 'verify.example.net');
+      expect(tls['allowInsecure'], false);
+      expect(app.KingConfigForgeryEngine.applyConfiguration(
+        input, tlsOptions: <String, dynamic>{'allowInsecure': true},
+      ), input);
+    });
+
     test('Config Forgery Engine serializes HTTP Host as an Xray host list', () {
       final config = _tlsConfig();
       final stream = config['outbounds'][0]['streamSettings'] as Map;
