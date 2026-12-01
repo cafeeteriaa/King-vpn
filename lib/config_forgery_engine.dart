@@ -533,8 +533,8 @@ class KingConfigTransformationProfile {
 
   factory KingConfigTransformationProfile.fromJson(Map value) {
     final rawHeaders = _object(value['headers']);
-    final headers = rawHeaders.map((key, item) =>
-        MapEntry(key, item.toString()));
+    final headers = _safeHeaders(rawHeaders.map((key, item) =>
+        MapEntry(key, item.toString())));
     return KingConfigTransformationProfile(
       endpointAddress: value['endpointAddress']?.toString(),
       endpointPort: int.tryParse(value['endpointPort']?.toString() ?? ''),
@@ -547,7 +547,7 @@ class KingConfigTransformationProfile {
       alpn: _strings(value['alpn']),
       echConfigList: value['echConfigList']?.toString(),
       tlsParameters: _safeTlsParameters(_object(value['tlsParameters'])),
-      realityParameters: _object(value['realityParameters']),
+      realityParameters: _safeRealityParameters(_object(value['realityParameters'))),
       headers: headers,
       wsPath: value['wsPath']?.toString(),
       dnsServers: _strings(value['dnsServers']),
@@ -565,9 +565,24 @@ class KingConfigTransformationProfile {
   }
 
   static Map<String, dynamic> _safeTlsParameters(Map<String, dynamic> source) {
-    const sensitive = {'certificates', 'privateKey', 'private_key', 'key', 'password', 'secret'};
+    const allowed = {'minVersion', 'maxVersion', 'cipherSuites',
+      'disableSystemRoot', 'enableSessionResumption', 'preferServerCipherSuites',
+      'pinnedPeerCertSha256', 'verifyPeerCertByName'};
     return Map<String, dynamic>.fromEntries(
-        source.entries.where((e) => !sensitive.contains(e.key)));
+        source.entries.where((e) => allowed.contains(e.key)));
+  }
+
+  static Map<String, dynamic> _safeRealityParameters(Map<String, dynamic> source) {
+    const allowed = {'serverName', 'fingerprint', 'publicKey', 'shortId', 'spiderX', 'show'};
+    return Map<String, dynamic>.fromEntries(
+        source.entries.where((e) => allowed.contains(e.key)));
+  }
+
+  static Map<String, String> _safeHeaders(Map<String, String> source) {
+    const sensitive = {'authorization', 'proxy-authorization', 'cookie',
+      'set-cookie', 'x-api-key', 'x-auth-token'};
+    return Map<String, String>.fromEntries(source.entries.where(
+        (e) => !sensitive.contains(e.key.toLowerCase())));
   }
 
   Map<String, dynamic> toJson() => {
@@ -582,8 +597,8 @@ class KingConfigTransformationProfile {
     'alpn': alpn,
     'echConfigList': echConfigList,
     'tlsParameters': _safeTlsParameters(tlsParameters),
-    'realityParameters': realityParameters,
-    'headers': headers,
+    'realityParameters': _safeRealityParameters(realityParameters),
+    'headers': _safeHeaders(headers),
     'wsPath': wsPath,
     'dnsServers': dnsServers,
     'cdnEndpointAddress': cdnEndpointAddress,
