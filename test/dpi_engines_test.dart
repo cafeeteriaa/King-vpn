@@ -496,6 +496,61 @@ void main() {
       );
     });
 
+    test('Xray compatibility gate accepts valid all-packet Fragment ranges and noise', () {
+      final config = _tlsConfig();
+      (config['outbounds'] as List<dynamic>).add(<String, dynamic>{
+        'tag': 'fragment-all',
+        'protocol': 'freedom',
+        'settings': <String, dynamic>{
+          'fragment': <String, dynamic>{
+            // Xray defines an empty packets selector as all packets.
+            'packets': '',
+            'length': '6-12',
+            'interval': 0,
+            'maxSplit': '2-4',
+          },
+          'noises': <dynamic>[
+            <String, dynamic>{
+              'type': 'rand',
+              'packet': '4-8',
+              'delay': '0-2',
+            },
+          ],
+        },
+      });
+      expect(
+        app.KingXrayConfigCompatibilityEngine.inspect(jsonEncode(config)),
+        isEmpty,
+      );
+    });
+
+    test('Xray compatibility gate rejects invalid Fragment ranges and noise', () {
+      final config = _tlsConfig();
+      (config['outbounds'] as List<dynamic>).add(<String, dynamic>{
+        'tag': 'fragment-invalid',
+        'protocol': 'freedom',
+        'settings': <String, dynamic>{
+          'fragment': <String, dynamic>{
+            'packets': '0-2',
+            'length': '0-12',
+            'interval': '10-2',
+            'maxSplit': 0,
+          },
+          'noises': <dynamic>[
+            <String, dynamic>{
+              'type': 'rand',
+              'packet': '0-8',
+              'delay': -1,
+            },
+          ],
+        },
+      });
+      expect(
+        app.KingXrayConfigCompatibilityEngine.inspect(jsonEncode(config)),
+        contains('invalid_fragment_outbound'),
+      );
+    });
+
     test('Iran direct routing never targets the Fragment helper outbound', () {
       final oldIranRoute = app.iranRoute;
       final oldIranGeoip = app.iranGeoip;
