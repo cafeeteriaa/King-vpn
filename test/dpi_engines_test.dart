@@ -130,6 +130,42 @@ void main() {
       expect(result['reasons'], isEmpty);
     });
 
+    test('proxy chaining refuses to overwrite either existing dialer chain', () {
+      final exitWithChain = _tlsConfig();
+      final relay = _tlsConfig();
+      final exitProxy = (exitWithChain['outbounds'] as List<dynamic>)
+          .whereType<Map>()
+          .firstWhere((item) => item['tag'] == 'proxy');
+      ((exitProxy['streamSettings'] as Map)['sockopt'] as Map)
+          ['dialerProxy'] = 'existing-exit-hop';
+      expect(
+        app.natChainCfg(jsonEncode(exitWithChain), jsonEncode(relay)),
+        isNull,
+      );
+
+      final cleanExit = _tlsConfig();
+      final relayWithChain = _tlsConfig();
+      final relayProxy = (relayWithChain['outbounds'] as List<dynamic>)
+          .whereType<Map>()
+          .firstWhere((item) => item['tag'] == 'proxy');
+      ((relayProxy['streamSettings'] as Map)['sockopt'] as Map)
+          ['dialerProxy'] = 'existing-relay-hop';
+      expect(
+        app.natChainCfg(jsonEncode(cleanExit), jsonEncode(relayWithChain)),
+        isNull,
+      );
+    });
+
+    test('proxy chaining refuses malformed sockopt instead of replacing it', () {
+      final exit = _tlsConfig();
+      final relay = _tlsConfig();
+      final exitProxy = (exit['outbounds'] as List<dynamic>)
+          .whereType<Map>()
+          .firstWhere((item) => item['tag'] == 'proxy');
+      (exitProxy['streamSettings'] as Map)['sockopt'] = 'not-a-map';
+      expect(app.natChainCfg(jsonEncode(exit), jsonEncode(relay)), isNull);
+    });
+
     test('fragment engine inserts an Xray fragment outbound and dialer route', () {
       final input = jsonEncode(_tlsConfig());
       final output = jsonDecode(app.KingFragmentEngine.apply(input, server, 2))
