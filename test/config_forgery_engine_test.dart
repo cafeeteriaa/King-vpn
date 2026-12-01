@@ -1818,5 +1818,24 @@ void main() {
       expect(report['DNS Configuration/Substitution']['status'],
           KingConfigProfileTransformationEngine.applied);
     });
+
+    test('unknown non-secret TLS profile keys remain visible and INVALID', () {
+      final profile = KingConfigTransformationProfile.fromJson({
+        'tlsParameters': {'unrecognizedTlsOption': 'preserve-for-validation'},
+      });
+      expect(profile.tlsParameters['unrecognizedTlsOption'],
+          'preserve-for-validation');
+      expect(profile.requestedKeys,
+          contains('TLS/Certificate Security Parameters'));
+      final result = KingConfigProfileTransformationEngine.apply(
+        sampleTlsConfig(),
+        profile,
+      );
+      expect(
+        KingConfigProfileTransformationEngine.reportFrom(result)
+            ['TLS/Certificate Security Parameters']['status'],
+        KingConfigProfileTransformationEngine.invalid,
+      );
+    });
   });
 }
