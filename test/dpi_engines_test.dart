@@ -112,6 +112,40 @@ void main() {
       expect(auxiliaryTls.containsKey('verifyPeerCertByName'), isFalse);
     });
 
+    test('SNI camouflage never overwrites an explicit certificate identity', () {
+      final conflicting = _tlsConfig();
+      final conflictingTls =
+          conflicting['outbounds'][0]['streamSettings']['tlsSettings'] as Map;
+      conflictingTls['verifyPeerCertByName'] = 'pinned.example.net';
+      final conflictingInput = jsonEncode(conflicting);
+      expect(
+        app.KingTrafficTransformationEngine.apply(
+          conflictingInput, server, 50,
+        ),
+        conflictingInput,
+      );
+
+      final compatible = _tlsConfig();
+      final compatibleTls =
+          compatible['outbounds'][0]['streamSettings']['tlsSettings'] as Map;
+      compatibleTls['verifyPeerCertByName'] =
+          'example.com,backup.example.com';
+      final compatibleOutput = jsonDecode(
+        app.KingTrafficTransformationEngine.apply(
+          jsonEncode(compatible), server, 50,
+        ),
+      ) as Map<String, dynamic>;
+      final primary = (compatibleOutput['outbounds'] as List<dynamic>)
+          .whereType<Map>()
+          .firstWhere((item) => item['tag'] == 'proxy');
+      final tls = ((primary['streamSettings'] as Map)['tlsSettings'] as Map);
+      expect(tls['serverName'], isNot('example.com'));
+      expect(
+        tls['verifyPeerCertByName'],
+        'example.com,backup.example.com',
+      );
+    });
+
     test('SNI camouflage leaves auxiliary TLS outbounds unchanged', () {
       final config = _tlsConfig();
       config['outbounds'].add(<String, dynamic>{
