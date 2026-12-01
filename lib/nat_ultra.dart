@@ -1577,6 +1577,24 @@ String _natApplyTlsOptions(String cfg, _NatSpec x) {
 class KingXrayConfigCompatibilityEngine {
   KingXrayConfigCompatibilityEngine._();
 
+  static bool _validPortValue(dynamic value) {
+    bool validSingle(String raw) {
+      final port = int.tryParse(raw.trim());
+      return port != null && port >= 1 && port <= 65535;
+    }
+
+    if (value is num) {
+      return value % 1 == 0 && value >= 1 && value <= 65535;
+    }
+    if (value is! String) return false;
+    final parts = value.trim().split('-');
+    if (parts.length == 1) return validSingle(parts.first);
+    if (parts.length != 2 ||
+        !validSingle(parts[0]) ||
+        !validSingle(parts[1])) return false;
+    return int.parse(parts[0].trim()) <= int.parse(parts[1].trim());
+  }
+
   static List<String> inspect(String config) {
     final issues = <String>[];
     dynamic decoded;
@@ -1889,8 +1907,9 @@ class KingXrayConfigCompatibilityEngine {
       final protocol = (inbound['protocol'] ?? '').toString();
       if (protocol.isEmpty) issues.add('inbound_protocol_missing:$tag');
       final port = inbound['port'];
-      if (port != null &&
-          (port is! num || port < 1 || port > 65535 || port % 1 != 0)) {
+      // Xray accepts both a single numeric port and an inclusive string range.
+      // Reject malformed ranges without treating valid user ranges as broken.
+      if (port != null && !_validPortValue(port)) {
         issues.add('invalid_inbound_port:$tag');
       }
       final settings = inbound['settings'];
