@@ -1294,6 +1294,72 @@ void main() {
       ), isTrue);
     });
 
+    test('Config Forgery Engine atomically applies endpoint and IP pool overrides', () {
+      final config = _tlsConfig();
+      (config['outbounds'][0]['settings'] as Map)['vnext'] = <dynamic>[
+        <String, dynamic>{
+          'address': 'origin.example.com',
+          'port': 443,
+          'users': <dynamic>[
+            <String, dynamic>{
+              'id': '00000000-0000-0000-0000-000000000001',
+              'encryption': 'none',
+            },
+          ],
+        },
+      ];
+      final input = jsonEncode(config);
+      final output = app.KingConfigForgeryEngine.applyConfiguration(
+        input,
+        address: 'edge.example.net',
+        port: 8443,
+        ipPool: <String>['1.1.1.1', '2606:4700:4700::1111'],
+      );
+      expect(app.KingXrayConfigCompatibilityEngine.isCompatible(output), isTrue);
+      final changed = jsonDecode(output) as Map<String, dynamic>;
+      final pool = changed['outbounds'][0]['settings']['vnext'] as List;
+      expect(pool, hasLength(2));
+      expect(pool.map((entry) => entry['address']).toSet(),
+        <String>{'1.1.1.1', '2606:4700:4700::1111'});
+      expect(pool.every((entry) => entry['port'] == 8443), isTrue);
+      expect(pool.every((entry) => (entry['users'] as List).isNotEmpty), isTrue);
+    });
+
+    test('Config Forgery Engine applies TLS, ALPN, WS Host and path overrides', () {
+      final config = _tlsConfig();
+      final output = app.KingConfigForgeryEngine.applyConfiguration(
+        jsonEncode(config),
+        serverName: 'sni.example.net',
+        fingerprint: 'chrome',
+        alpn: <String>['http/1.1'],
+        host: 'front.example.net',
+        path: '/tunnel',
+        headers: <String, String>{'X-King': 'preserved'},
+      );
+      expect(app.KingXrayConfigCompatibilityEngine.isCompatible(output), isTrue);
+      final changed = jsonDecode(output) as Map<String, dynamic>;
+      final stream = changed['outbounds'][0]['streamSettings'] as Map;
+      final tls = stream['tlsSettings'] as Map;
+      expect(tls['serverName'], 'sni.example.net');
+      expect(tls['fingerprint'], 'chrome');
+      expect(tls['alpn'], <String>['http/1.1']);
+      final ws = stream['wsSettings'] as Map;
+      expect(ws['path'], '/tunnel');
+      expect(ws['headers']['Host'], 'front.example.net');
+      expect(ws['headers']['X-King'], 'preserved');
+    });
+
+    test('Config Forgery Engine rolls back invalid multi-field changes atomically', () {
+      final input = jsonEncode(_tlsConfig());
+      final output = app.KingConfigForgeryEngine.applyConfiguration(
+        input,
+        serverName: 'not a valid hostname',
+        port: 70000,
+        fingerprint: 'not-a-real-profile',
+      );
+      expect(output, input);
+    });
+
     test('Config Forgery Engine marks requested absent features NOT_APPLIED', () {
       final report = app.KingConfigForgeryEngine.inspect(
         jsonEncode(_tlsConfig()),
