@@ -664,6 +664,7 @@ class _NatFacts {
       grpc,
       vmess,
       muxProtocol,
+      tcpTransport,
       hasClean;
   final int port;
   _NatFacts(Server s)
@@ -682,6 +683,10 @@ class _NatFacts {
         // Xray Mux/XUDP is supported for VLESS and VMess outbounds only.
         muxProtocol = s.link.toLowerCase().startsWith('vless://') ||
             s.link.toLowerCase().startsWith('vmess://'),
+        tcpTransport = const {
+          'tcp', 'raw', 'ws', 'grpc', 'http', 'httpupgrade',
+          'xhttp', 'splithttp', 'h2', 'domainsocket',
+        }.contains(s.net.toLowerCase()),
         hasClean = cleanIps.isNotEmpty,
         port = s.port;
 }
@@ -750,6 +755,8 @@ bool _natAppliesF(_NatFacts f, int v) {
   // Xray Mux/XUDP is available for VLESS and VMess only. Do not rank
   // unsupported Trojan/Shadowsocks variants as usable strategies.
   if (x.mux && !f.muxProtocol) return false;
+  if ((x.tfo || x.nodelay || x.keep != null || x.mss != null) &&
+      !f.tcpTransport) return false;
   // Fragment+Noise requires a Fragment helper in the same strategy.
   if (x.noise && x.frag == null) return false;
   // ECH is TLS-only and requires a DNS name; never attach it to Reality or IP endpoints.
@@ -2141,6 +2148,10 @@ class KingDpiIntelligenceEngine {
       reasons.add('verified_clean_cdn_ip_required');
     }
     if (spec.mux && !facts.muxProtocol) reasons.add('mux_protocol_unsupported');
+    if ((spec.tfo || spec.nodelay || spec.keep != null || spec.mss != null) &&
+        !facts.tcpTransport) {
+      reasons.add('tcp_socket_options_require_tcp_transport');
+    }
     if (spec.noise && spec.frag == null) reasons.add('fragment_required_for_noise');
     if (spec.echConfigList != null && !(facts.sec && !facts.reality && !facts.isIp)) {
       reasons.add('ech_requires_tls_dns_endpoint');
