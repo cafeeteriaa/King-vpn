@@ -877,5 +877,75 @@ void main() {
       expect((ws['headers'] as Map)['Host'], 'cdn.example.com');
       expect((ws['headers'] as Map).containsKey('X-New'), isFalse);
     });
+
+    test('applies SNI and its matching replacement ECH resolver atomically', () {
+      final result = KingConfigProfileTransformationEngine.apply(
+        sampleTlsConfig(),
+        const KingConfigTransformationProfile(
+          sni: 'new-sni.example.com',
+          echConfigList:
+              'new-sni.example.com+https://resolver.example/dns-query',
+        ),
+      );
+      final stream = (((result['outbounds'] as List).first as Map)
+          ['streamSettings'] as Map);
+      final tls = stream['tlsSettings'] as Map;
+      expect(tls['serverName'], 'new-sni.example.com');
+      expect(
+        tls['echConfigList'],
+        'new-sni.example.com+https://resolver.example/dns-query',
+      );
+      expect(tls['minVersion'], '1.3');
+      final report = KingConfigProfileTransformationEngine.reportFrom(result);
+      expect(report['SNI Configuration']['status'],
+          KingConfigProfileTransformationEngine.applied);
+      expect(report['ECH Preservation']['status'],
+          KingConfigProfileTransformationEngine.applied);
+    });
+
+    test('rejects ECH resolver identity that does not match the selected SNI', () {
+      final result = KingConfigProfileTransformationEngine.apply(
+        sampleTlsConfig(),
+        const KingConfigTransformationProfile(
+          sni: 'new-sni.example.com',
+          echConfigList:
+              'other-sni.example.com+https://resolver.example/dns-query',
+        ),
+      );
+      final stream = (((result['outbounds'] as List).first as Map)
+          ['streamSettings'] as Map);
+      final tls = stream['tlsSettings'] as Map;
+      expect(tls['serverName'], 'origin.example.com');
+      expect(tls['echConfigList'], 'original-ech-payload');
+      final report = KingConfigProfileTransformationEngine.reportFrom(result);
+      expect(report['SNI Configuration']['status'],
+          KingConfigProfileTransformationEngine.unsupported);
+      expect(report['ECH Preservation']['status'],
+          KingConfigProfileTransformationEngine.invalid);
+    });
+
+    test('preserves ECH TLS 1.3 when applying certificate security overrides', () {
+      final result = KingConfigProfileTransformationEngine.apply(
+        sampleTlsConfig(),
+        const KingConfigTransformationProfile(
+          tlsParameters: {
+            'pinnedPeerCertSha256':
+                'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+          },
+        ),
+      );
+      final stream = (((result['outbounds'] as List).first as Map)
+          ['streamSettings'] as Map);
+      final tls = stream['tlsSettings'] as Map;
+      expect(tls['pinnedPeerCertSha256'],
+          'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa');
+      expect(tls['minVersion'], '1.3');
+      expect(tls['echConfigList'], 'original-ech-payload');
+      expect(
+        KingConfigProfileTransformationEngine.reportFrom(result)
+            ['TLS/Certificate Security Parameters']['status'],
+        KingConfigProfileTransformationEngine.applied,
+      );
+    });
   });
 }
