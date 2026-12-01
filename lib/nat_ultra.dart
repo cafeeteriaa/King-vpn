@@ -1504,12 +1504,10 @@ String _natApplyTlsOptions(String cfg, _NatSpec x) {
 /// DPI capability assessment for a single Xray configuration variant.
 class KingDpiIntelligenceEngine {
   KingDpiIntelligenceEngine._();
-
   static bool supports(Server server, int variant) {
     if (variant < 0 || variant >= _natSpecs.length) return false;
     return _natAppliesF(_NatFacts(server), variant);
   }
-
   static Map<String, Object?> inspect(Server server, int variant) {
     if (variant < 0 || variant >= _natSpecs.length) {
       return <String, Object?>{'supported': false, 'reason': 'variant_out_of_range', 'variant': variant};
@@ -1522,9 +1520,7 @@ class KingDpiIntelligenceEngine {
       reasons.add('secure_transport_required');
     }
     if ((spec.sniHost || spec.sniSwap != null || spec.echConfigList != null) &&
-        (facts.reality || facts.isIp)) {
-      reasons.add('dns_tls_identity_required');
-    }
+        (facts.reality || facts.isIp)) reasons.add('dns_tls_identity_required');
     if (spec.mux && facts.ws && server.host.toLowerCase().contains('workers.dev')) {
       reasons.add('worker_mux_incompatible');
     }
@@ -1542,13 +1538,10 @@ class KingDpiIntelligenceEngine {
 /// Xray fragment-out adapter with deterministic per-server/per-variant jitter.
 class KingFragmentEngine {
   KingFragmentEngine._();
-
   static String apply(String config, Server server, int variant) {
     if (variant <= 0 || variant >= _natSpecs.length) return config;
     final spec = _natSpecs[variant];
-    if (spec.frag == null || !KingDpiIntelligenceEngine.supports(server, variant)) {
-      return config;
-    }
+    if (spec.frag == null || !KingDpiIntelligenceEngine.supports(server, variant)) return config;
     return _natFrag(config, spec.frag!, noise: spec.noise,
         noiseK: spec.noiseK, seed: server.key.hashCode ^ variant);
   }
@@ -1557,7 +1550,6 @@ class KingFragmentEngine {
 /// Applies selected Xray transport changes through the existing safe adapters.
 class KingTrafficTransformationEngine {
   KingTrafficTransformationEngine._();
-
   static String apply(String config, Server server, int variant) {
     if (variant <= 0 || variant >= _natSpecs.length ||
         !KingDpiIntelligenceEngine.supports(server, variant)) return config;
@@ -1579,7 +1571,6 @@ class KingTrafficTransformationEngine {
 /// IP/port, or certificate-verification policy.
 class KingNetworkIdentityCamouflageEngine {
   KingNetworkIdentityCamouflageEngine._();
-
   static bool _validDnsName(String value) {
     final host = value.trim();
     if (host.isEmpty || host.length > 253 || host.startsWith('.') ||
@@ -3105,7 +3096,6 @@ bool _isWorkerOutbound(Map o) {
   }
 }).hasMatch(label));
   }
-
   static String applyLink(String link, Server server, _NatSpec spec) {
     if (!server.tls || server.reality) return link;
     var result = link;
@@ -3134,7 +3124,6 @@ bool _isWorkerOutbound(Map o) {
     }
     return result;
   }
-
   static String applyConfig(String config, Server server, {bool forceAll = false}) =>
       _natSmartSni(config, server, forceAll: forceAll);
 }
