@@ -2409,6 +2409,13 @@ class KingConfigForgeryEngine {
     final stream = proxy?['streamSettings'];
     final tls = stream is Map ? stream['tlsSettings'] : null;
     final reality = stream is Map ? stream['realitySettings'] : null;
+    if (tls is Map && tls['fingerprint'] is String &&
+        (tls['fingerprint'] as String).isNotEmpty &&
+        !_tlsFingerprintProfiles.contains(
+          (tls['fingerprint'] as String).toLowerCase(),
+        )) {
+      issues.add('invalid_tls_fingerprint_profile');
+    }
     final network = (stream is Map ? stream['network'] : '').toString();
     final transportKey = <String, String>{
       'ws': 'wsSettings', 'http': 'httpSettings',
