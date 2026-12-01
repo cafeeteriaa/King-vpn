@@ -1075,7 +1075,7 @@ class KingConfigProfileTransformationEngine {
           (tls['maxVersion'] == null || tls['maxVersion'].toString() == '1.3') &&
           _validEchConfigList(profile.echConfigList!, tls)) {
         tls['minVersion'] = '1.3';
-        tls['echConfigList'] = profile.echConfigList;
+        tls['echConfigList'] = profile.echConfigList!.trim();
         stream['tlsSettings'] = tls;
         streamChanged = true;
         mark('ECH Preservation', applied, 'Validated ECH payload preserved; TLS 1.3 enforced');
@@ -1103,6 +1103,18 @@ class KingConfigProfileTransformationEngine {
         final supplied = Map<String, dynamic>.from(profile.tlsParameters);
         final recognized = Map<String, dynamic>.fromEntries(
             supplied.entries.where((entry) => keys.contains(entry.key)));
+        for (final key in const {
+          'minVersion', 'maxVersion', 'cipherSuites',
+          'pinnedPeerCertSha256', 'verifyPeerCertByName',
+        }) {
+          final value = recognized[key];
+          if (value is String) {
+            recognized[key] = (key == 'pinnedPeerCertSha256' ||
+                    key == 'verifyPeerCertByName')
+                ? value.split(',').map((part) => part.trim()).join(',')
+                : value.trim();
+          }
+        }
         if (recognized.isEmpty || recognized.length != supplied.length ||
             !_validTlsOverrides(recognized, tls)) {
           mark('TLS/Certificate Security Parameters', invalid,
@@ -1127,6 +1139,13 @@ class KingConfigProfileTransformationEngine {
         final supplied = Map<String, dynamic>.from(profile.realityParameters);
         final recognized = Map<String, dynamic>.fromEntries(
             supplied.entries.where((entry) => keys.contains(entry.key)));
+        for (final key in const {'serverName', 'fingerprint', 'publicKey', 'shortId', 'spiderX'}) {
+          final value = recognized[key];
+          if (value is String) {
+            recognized[key] = key == 'fingerprint'
+                ? value.trim().toLowerCase() : value.trim();
+          }
+        }
         if (recognized.isEmpty || recognized.length != supplied.length ||
             !_validRealityOverrides(recognized, reality)) {
           mark('REALITY Parameters', invalid,
