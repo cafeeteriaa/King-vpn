@@ -2292,6 +2292,13 @@ class KingXrayConfigCompatibilityEngine {
 class KingConfigForgeryEngine {
   KingConfigForgeryEngine._();
 
+  // Xray's documented uTLS fingerprint identifiers. Validation is deliberately
+  // allow-list based: arbitrary strings must not be reported as valid profiles.
+  static const Set<String> _tlsFingerprintProfiles = <String>{
+    'chrome', 'firefox', 'safari', 'ios', 'android', 'edge',
+    '360', 'qq', 'random', 'randomized', 'randomizednoalpn',
+  };
+
   static const Set<String> supportedFeatures = <String>{
     'config_round_trip', 'sni_host_preservation', 'tls_fingerprint_validation',
     'alpn_serialization', 'ech_preservation', 'ip_forgery',
@@ -2416,8 +2423,11 @@ class KingConfigForgeryEngine {
       'sni_host_preservation': tls is Map &&
           ((tls['serverName'] is String && (tls['serverName'] as String).isNotEmpty) ||
            (transport is Map && ((transport['host'] != null) || (headers is Map && headers.isNotEmpty)))),
-      'tls_fingerprint_validation': tls is Map && tls['fingerprint'] is String &&
-          (tls['fingerprint'] as String).isNotEmpty,
+      'tls_fingerprint_validation': tls is Map &&
+          tls['fingerprint'] is String &&
+          _tlsFingerprintProfiles.contains(
+            (tls['fingerprint'] as String).toLowerCase(),
+          ),
       'alpn_serialization': tls is Map && tls['alpn'] != null,
       'ech_preservation': tls is Map && tls['echConfigList'] != null,
       'ip_forgery': proxy != null && (proxy['settings'] is Map) &&
@@ -2459,7 +2469,11 @@ class KingConfigForgeryEngine {
           item['settings'] is Map && (item['settings'] as Map)['fragment'] is Map),
       'packet_segmentation': stream is Map && stream['sockopt'] is Map &&
           (stream['sockopt'] as Map)['tcpMaxSeg'] != null,
-      'tls_fingerprint_profiles': tls is Map && tls['fingerprint'] is String,
+      'tls_fingerprint_profiles': tls is Map &&
+          tls['fingerprint'] is String &&
+          _tlsFingerprintProfiles.contains(
+            (tls['fingerprint'] as String).toLowerCase(),
+          ),
       'tls_handshake_configuration': tls is Map,
       'sni_host_transformation': tls is Map && tls['serverName'] is String,
       'alpn_selection': tls is Map && tls['alpn'] != null,
@@ -2469,9 +2483,15 @@ class KingConfigForgeryEngine {
             'httpupgrade', 'xhttp', 'splithttp', 'domainsocket'}.contains(network),
       'protocol_compatibility': proxy != null &&
           (proxy['protocol'] is String) && (proxy['protocol'] as String).isNotEmpty,
-      'traffic_transformation_profiles': true,
-      'fragment_preservation': roundTripped != null,
-      'header_preservation': roundTripped != null,
+      // A profile is only applied when a concrete transformation exists;
+      // merely having a valid config is not evidence that a profile ran.
+      'traffic_transformation_profiles': false,
+      'fragment_preservation': roundTripped != null && outbounds is List &&
+          outbounds.any((item) => item is Map &&
+            item['protocol'] == 'freedom' && item['settings'] is Map &&
+            (item['settings'] as Map)['fragment'] is Map),
+      'header_preservation': roundTripped != null && headers is Map &&
+          headers.isNotEmpty,
       'reality_compatibility': stream is Map &&
           (stream['security'] != 'reality' || reality is Map),
     };
@@ -2517,7 +2537,11 @@ class KingConfigForgeryEngine {
       }
     }
     return <String, Object?>{
+      // This report proves structural compatibility/serialization only.
+      // It does not claim a live TLS handshake, tunnel, or packet-path test.
       'overall': issues.isEmpty && roundTripped != null ? 'VERIFIED' : 'INVALID',
+      'verification_scope': 'structural_only',
+      'runtime_traffic_verified': false,
       'roundTrip': roundTripped == null ? 'INVALID' : 'VERIFIED',
       'issues': issues,
       'features': statuses,
