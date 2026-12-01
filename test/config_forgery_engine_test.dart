@@ -259,12 +259,22 @@ void main() {
           'privateKey': 'must-not-be-persisted',
           'password': 'must-not-be-persisted',
         },
+        realityParameters: {
+          'publicKey': 'public-key',
+          'privateKey': 'must-not-be-persisted',
+        },
+        headers: {
+          'Host': 'cdn.example.com',
+          'Authorization': 'Bearer must-not-be-persisted',
+        },
       );
       final json = profile.toJson();
       final tls = json['tlsParameters'] as Map;
       expect(tls['minVersion'], '1.2');
       expect(tls.containsKey('privateKey'), isFalse);
       expect(tls.containsKey('password'), isFalse);
+      expect((json['realityParameters'] as Map).containsKey('privateKey'), isFalse);
+      expect((json['headers'] as Map).containsKey('Authorization'), isFalse);
       final restored = KingConfigTransformationProfile.fromJson({
         'tlsParameters': {
           'maxVersion': '1.3',
