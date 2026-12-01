@@ -852,6 +852,7 @@ void main() {
       expect(firstRangeReport['nextCursor'], '2');
       expect(firstRangeReport['totalAddresses'], '10');
       expect(firstRangeReport['pageSize'], '2');
+      expect(firstRangeReport['uniqueAddressesInPage'], '2');
       expect(firstRangeReport['exhausted'], 'false');
 
       final next = KingConfigProfileTransformationEngine.apply(
@@ -872,6 +873,27 @@ void main() {
       expect(nextRangeReport['nextCursor'], '5');
       expect(nextRangeReport['pageSize'], '3');
       expect(nextRangeReport['exhausted'], 'false');
+    });
+
+    test('reports unique IPs separately when CIDR ranges overlap', () {
+      final result = KingConfigProfileTransformationEngine.apply(
+        sampleTlsConfig(),
+        const KingConfigTransformationProfile(
+          ipRanges: ['192.0.2.0/30', '192.0.2.1/32'],
+          ipRangeOffset: 0,
+          ipRangeLimit: 8,
+        ),
+      );
+      final endpoints = ((((result['outbounds'] as List).first as Map)
+          ['settings'] as Map)['vnext'] as List).cast<Map>();
+      expect(endpoints.take(2).map((e) => e['address']).toList(),
+          ['192.0.2.1', '192.0.2.2']);
+      final report = KingConfigProfileTransformationEngine.reportFrom(result)['IP Range'];
+      expect(report['pageSize'], '3');
+      expect(report['uniqueAddressesInPage'], '2');
+      expect(report['nextCursor'], '3');
+      expect(report['totalAddresses'], '3');
+      expect(report['exhausted'], 'true');
     });
 
     test('allows caller-selected CIDR pages larger than the former 4096 ceiling', () {
