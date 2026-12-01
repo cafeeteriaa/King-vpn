@@ -2533,9 +2533,12 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         body = auto[start:end]
         self.assertGreaterEqual(body.count("if (cancelled()) {"), 4)
         self.assertIn('say(cancellationMessage());', body)
-        self.assertIn("final saved = await goldAddScans(", body)
+        self.assertIn("await goldAddScans(", body)
         self.assertIn("shouldAbort: () => cancelled(),", body)
         self.assertIn("if (!saved)", body)
+        self.assertIn("{'sni': [d]}", body)
+        self.assertIn("{'port': ['$p']}", body)
+        self.assertIn("{'tls': [alpn]}", body)
         self.assertNotIn("await goldAddScan('tls', tlsHits);", body)
         helper_start = extras.index('Future<bool> goldAddScans(')
         helper_end = extras.index('Future<void> goldAddScan(', helper_start)
