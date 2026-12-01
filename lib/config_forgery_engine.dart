@@ -554,7 +554,7 @@ class KingConfigProfileTransformationEngine {
         'detail': 'Unknown named profile; no implicit or guessed preset was applied',
       };
     } else {
-      final keys = preset.requestedKeys;
+      final keys = baseProfile.requestedKeys;
       final states = keys
           .map((key) => _m(report[key])['status'])
           .whereType<String>()
@@ -571,11 +571,13 @@ class KingConfigProfileTransformationEngine {
             : 'Named preset "${profile.trafficProfile}" resolved, but its requested transforms were not fully applied',
       };
     }
-    final originalKeys = profile.requestedKeys;
-    final engineStates = originalKeys
-        .map((key) => _m(report[key])['status'])
-        .whereType<String>()
-        .toList();
+    final engineStates = <String>[
+      ...baseProfile.requestedKeys
+          .map((key) => _m(report[key])['status'])
+          .whereType<String>(),
+      _m(report['Traffic Transformation Profile'])['status'] ??
+          (preset == null ? unsupported : notApplied),
+    ];
     report['Config Forgery Engine'] = <String, String>{
       'status': engineStates.contains(invalid) ? invalid
           : engineStates.contains(unsupported) ? unsupported
