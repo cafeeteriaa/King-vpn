@@ -405,19 +405,26 @@ class KingConfigProfileTransformationEngine {
           mark('Port Configuration', unsupported,
               'No compatible endpoint object exists');
         }
-      } else if (!invalidEndpointIdentity) {
+      } else if (report['IP/Domain Configuration']?['status'] == applied) {
         mark('Port Configuration', applied,
             'Port applied to each generated endpoint alternative');
+      } else {
+        mark('Port Configuration', unsupported,
+            'Endpoint update could not be applied to this outbound');
       }
     } else {
       mark('Port Configuration', notApplied);
     }
     if (profile.cdnEndpointAddress != null ||
         profile.cdnEndpointPort != null) {
+      final cdnApplied =
+          report['IP/Domain Configuration']?['status'] == applied ||
+          (profile.cdnEndpointAddress == null &&
+              profile.cdnEndpointPort != null &&
+              report['Port Configuration']?['status'] == applied);
       mark('CDN/Endpoint Configuration',
           invalidEndpointIdentity || invalidPort ? invalid :
-          (endpointSelectionRequested || endpointPort != null)
-              ? applied : notApplied,
+          cdnApplied ? applied : unsupported,
           'Explicit CDN endpoint values only; no endpoint is inferred');
     } else {
       mark('CDN/Endpoint Configuration', notApplied);
