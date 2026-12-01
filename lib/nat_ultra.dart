@@ -2713,7 +2713,17 @@ class KingConfigForgeryEngine {
           }
           if (entry.key == 'shortId' &&
               (value.length > 16 || value.length.isOdd ||
-               !RegExp(r'^[0-9a-fA-F]*
+               !RegExp(r'^[0-9a-fA-F]*$').hasMatch(value))) return config;
+          }
+          if (entry.key == 'spiderX' &&
+              (value.length > 2048 || !value.startsWith('/') ||
+               value.contains('\r') || value.contains('\n') ||
+               value.contains('\u0000'))) return config;
+          current[entry.key] = value;
+        }
+        stream['realitySettings'] = current;
+      }
+      if (fragment != null) {
         const allowed = {'packets', 'length', 'interval', 'maxSplit', 'noise', 'noises'};
         if (fragment.isEmpty || fragment.keys.any((key) => !allowed.contains(key)) ||
             (security != 'tls' && security != 'reality')) return config;
