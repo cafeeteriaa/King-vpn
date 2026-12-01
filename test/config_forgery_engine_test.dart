@@ -762,6 +762,8 @@ void main() {
           KingConfigProfileTransformationEngine.unsupported);
       expect(report['ALPN Selection']['status'],
           KingConfigProfileTransformationEngine.unsupported);
+      expect(report['TLS Handshake Configuration']['status'],
+          KingConfigProfileTransformationEngine.unsupported);
       expect(report['Traffic Transformation Profiles']['status'],
           KingConfigProfileTransformationEngine.unsupported);
       expect(report['Config Forgery Engine']['status'],
@@ -784,9 +786,11 @@ void main() {
           KingConfigProfileTransformationEngine.unsupported);
       expect(report['DPI Compatibility']['status'],
           KingConfigProfileTransformationEngine.notApplied);
+      expect(report['TLS Handshake Configuration']['status'],
+          KingConfigProfileTransformationEngine.notApplied);
     });
 
-    test('rejects a mixed valid and invalid CIDR collection atomically', () {
+    test('rejects a mixed valid and invalid CIDR collection atomically', {
       final source = sampleTlsConfig();
       final before = jsonEncode(source['outbounds']);
       final result = KingConfigProfileTransformationEngine.apply(
