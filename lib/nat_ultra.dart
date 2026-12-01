@@ -2379,11 +2379,58 @@ class KingConfigForgeryEngine {
   /// Any invalid value or Xray incompatibility rolls the whole change back.
   /// Atomically applies explicit owner-supplied overrides; any invalid value
   /// or Xray incompatibility rolls the entire operation back.
+  /// Expands a bounded CIDR range without inventing addresses. IPv4 network
+  /// and broadcast addresses are excluded except for /31 and /32; IPv6 is
+  /// expanded inclusively. Ranges larger than 4096 usable addresses are rejected.
+  static List<String>? _expandIpCidr(String cidr) {
+    try {
+      final parts = cidr.trim().split('/');
+      if (parts.length != 2) return null;
+      final address = InternetAddress.tryParse(parts[0]);
+      final prefix = int.tryParse(parts[1]);
+      if (address == null || prefix == null) return null;
+      final bytes = address.rawAddress;
+      final bits = bytes.length * 8;
+      if (prefix < 0 || prefix > bits) return null;
+      var base = BigInt.zero;
+      for (final byte in bytes) {
+        base = (base << 8) | BigInt.from(byte);
+      }
+      final hostBits = bits - prefix;
+      final hostMask = hostBits == 0
+          ? BigInt.zero : (BigInt.one << hostBits) - BigInt.one;
+      final network = base & ~hostMask;
+      var first = network;
+      var last = network | hostMask;
+      if (bytes.length == 4 && prefix <= 30) {
+        first += BigInt.one;
+        last -= BigInt.one;
+      }
+      final count = last - first + BigInt.one;
+      if (count <= BigInt.zero || count > BigInt.from(4096)) return null;
+      final result = <String>[];
+      for (var value = first; value <= last; value += BigInt.one) {
+        var remaining = value;
+        final output = List<int>.filled(bytes.length, 0);
+        for (var i = bytes.length - 1; i >= 0; i--) {
+          output[i] = (remaining & BigInt.from(255)).toInt();
+          remaining >>= 8;
+        }
+        result.add(InternetAddress.fromRawAddress(output).address);
+      }
+      return result;
+    } catch (_) {
+      return null;
+    }
+  }
+
   static String applyConfiguration(
     String config, {
     String? address,
     int? port,
     List<String>? ipPool,
+    List<String>? domainPool,
+    String? ipRangeCidr,
     String? serverName,
     String? host,
     String? path,
@@ -2408,8 +2455,10 @@ class KingConfigForgeryEngine {
       final endpoints = settings[endpointKey];
       final primary = endpoints is List && endpoints.isNotEmpty &&
           endpoints.first is Map ? endpoints.first as Map : null;
-      if ((address != null || port != null || ipPool != null) &&
-          primary == null) return config;
+      final expandedRange = ipRangeCidr == null ? null : _expandIpCidr(ipRangeCidr);
+      if (ipRangeCidr != null && expandedRange == null) return config;
+      if ((address != null || port != null || ipPool != null ||
+          domainPool != null || ipRangeCidr != null) && primary == null) return config;
       final rawStream = proxy['streamSettings'];
       if (rawStream != null && rawStream is! Map) return config;
       final stream = rawStream is Map
@@ -2432,18 +2481,35 @@ class KingConfigForgeryEngine {
         if (port < 1 || port > 65535) return config;
         primary!['port'] = port;
       }
-      if (ipPool != null) {
-        if (ipPool.isEmpty || ipPool.length > 4096) return config;
+      if (ipPool != null || domainPool != null || expandedRange != null) {
         final normalized = <String>[];
-        for (final raw in ipPool) {
-          final value = raw.trim();
-          if (InternetAddress.tryParse(value) == null ||
-              normalized.contains(value)) return config;
-          normalized.add(value);
+        if (ipPool != null) {
+          if (ipPool.isEmpty || ipPool.length > 4096) return config;
+          for (final raw in ipPool) {
+            final value = raw.trim();
+            if (InternetAddress.tryParse(value) == null || normalized.contains(value)) return config;
+            normalized.add(value);
+          }
         }
+        if (expandedRange != null) {
+          for (final value in expandedRange) {
+            if (normalized.contains(value)) return config;
+            normalized.add(value);
+          }
+        }
+        if (domainPool != null) {
+          if (domainPool.isEmpty || domainPool.length > 4096) return config;
+          for (final raw in domainPool) {
+            final value = raw.trim().toLowerCase();
+            if (!KingNetworkIdentityCamouflageEngine.isValidDnsName(value) ||
+                normalized.contains(value)) return config;
+            normalized.add(value);
+          }
+        }
+        if (normalized.isEmpty) return config;
         settings[endpointKey] = <dynamic>[
-          for (final ip in normalized)
-            <String, dynamic>{...Map<String, dynamic>.from(primary!), 'address': ip},
+          for (final endpoint in normalized)
+            <String, dynamic>{...Map<String, dynamic>.from(primary!), 'address': endpoint},
         ];
       }
       if (serverName != null || fingerprint != null ||
@@ -2488,7 +2554,11 @@ class KingConfigForgeryEngine {
             final merged = existing is Map
                 ? Map<String, dynamic>.from(existing)
                 : <String, dynamic>{};
-            merged['Host'] = host;
+            final hostKey = merged.keys.cast<String?>().firstWhere(
+              (key) => key != null && key.toLowerCase() == 'host',
+              orElse: () => 'Host',
+            )!;
+            merged[hostKey] = host;
             transport['headers'] = merged;
           } else {
             transport['host'] = host;
@@ -2518,7 +2588,27 @@ class KingConfigForgeryEngine {
       if (dns != null) {
         final servers = dns['servers'];
         if (servers is! List || servers.isEmpty) return config;
-        decoded['dns'] = Map<String, dynamic>.from(dns);
+        final existingDns = decoded['dns'];
+        if (existingDns != null && existingDns is! Map) return config;
+        final mergedDns = existingDns is Map
+            ? Map<String, dynamic>.from(existingDns)
+            : <String, dynamic>{};
+        final existingServers = mergedDns['servers'];
+        if (existingServers != null && existingServers is! List) return config;
+        final mergedServers = <dynamic>[];
+        final seenServers = <String>{};
+        for (final item in <dynamic>[
+          ...(existingServers is List ? existingServers : const <dynamic>[]),
+          ...servers,
+        ]) {
+          final key = jsonEncode(_canonical(item));
+          if (seenServers.add(key)) mergedServers.add(item);
+        }
+        mergedDns['servers'] = mergedServers;
+        for (final entry in dns.entries) {
+          if (entry.key != 'servers') mergedDns[entry.key] = entry.value;
+        }
+        decoded['dns'] = mergedDns;
       }
       if (reality != null) {
         if (security != 'reality' || stream['realitySettings'] is! Map) return config;
