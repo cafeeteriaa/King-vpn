@@ -420,6 +420,16 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         self.assertIn("List<String>? domainPool", engine)
         self.assertIn("final expandedRange = ipRangeCidr == null ? null : _expandIpCidr(ipRangeCidr);", engine)
 
+    def test_reality_forgery_validates_identity_material_without_dropping_unknown_fields(self):
+        start = NAT.index("class KingConfigForgeryEngine")
+        end = NAT.index("class KingDpiIntelligenceEngine", start)
+        engine = NAT[start:end]
+        self.assertIn("base64.decode(base64.normalize(normalized)).length != 32", engine)
+        self.assertIn("invalid_reality_fingerprint:$tag", NAT)
+        self.assertIn("invalid_reality_spider_x:$tag", NAT)
+        self.assertIn("current[entry.key] = value;", engine)
+        self.assertIn("!_tlsFingerprintProfiles.contains(value.toLowerCase())", engine)
+
     def test_config_forgery_engine_has_guarded_tls_certificate_overrides(self):
         start = NAT.index("class KingConfigForgeryEngine")
         end = NAT.index("class KingDpiIntelligenceEngine", start)
