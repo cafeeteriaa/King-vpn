@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 /// Loss-preserving transformations for Xray-compatible JSON.
 /// APPLIED means serialized into config; VERIFIED requires runtime evidence.
@@ -185,6 +186,75 @@ class KingConfigProfileTransformationEngine {
         prefix <= (ip.type == InternetAddressType.IPv4 ? 32 : 128);
   }
 
+  /// Materialize a bounded, resumable page from IPv4 or IPv6 CIDR ranges.
+  /// The offset is across the concatenated ranges; no network-sized list is built.
+  static List<String> _ipRangePage(
+    List<String> ranges, int offset, int limit,
+  ) {
+    var skip = BigInt.from(offset);
+    final output = <String>[];
+    for (final range in ranges) {
+      if (output.length >= limit) break;
+      final parts = range.split('/');
+      final ip = InternetAddress.tryParse(parts[0]);
+      final prefix = int.parse(parts[1]);
+      if (ip == null) continue;
+      final width = ip.rawAddress.length * 8;
+      final hostBits = width - prefix;
+      final base = BigInt.parse(
+        ip.rawAddress.map((b) => b.toRadixString(16).padLeft(2, '0')).join(),
+        radix: 16,
+      );
+      final hostMask = (BigInt.one << hostBits) - BigInt.one;
+      final network = (base >> hostBits) << hostBits;
+      var first = network;
+      var count = BigInt.one << hostBits;
+      // IPv4 network and broadcast addresses are not endpoint hosts except
+      // for /31 and /32, where both addresses are valid point-to-point hosts.
+      if (ip.type == InternetAddressType.IPv4 && prefix <= 30) {
+        first += BigInt.one;
+        count -= BigInt.from(2);
+      }
+      if (skip >= count) {
+        skip -= count;
+        continue;
+      }
+      var index = skip;
+      skip = BigInt.zero;
+      while (index < count && output.length < limit) {
+        final value = first + index;
+        final bytes = Uint8List.fromList(List<int>.generate(
+          ip.rawAddress.length,
+          (i) => ((value >> (8 * (ip.rawAddress.length - i - 1))) &
+                  BigInt.from(255)).toInt(),
+        ));
+        output.add(InternetAddress.fromRawAddress(bytes).address);
+        index += BigInt.one;
+      }
+      if (output.length >= limit) break;
+      // The current range was exhausted; continue at the next CIDR.
+    }
+    return output;
+  }
+
+  static int _ipRangePageTotal(List<String> ranges) {
+    var total = BigInt.zero;
+    for (final range in ranges) {
+      final parts = range.split('/');
+      final ip = InternetAddress.tryParse(parts[0]);
+      if (ip == null) continue;
+      final hostBits = ip.rawAddress.length * 8 - int.parse(parts[1]);
+      var count = BigInt.one << hostBits;
+      if (ip.type == InternetAddressType.IPv4 &&
+          int.parse(parts[1]) <= 30) {
+        count -= BigInt.from(2);
+      }
+      total += count;
+      if (total > BigInt.from(0x7fffffff)) return 0x7fffffff;
+    }
+    return total.toInt();
+  }
+
   static bool _eligibleProxy(Object? item) {
     const protocols = {'vmess', 'vless', 'trojan', 'shadowsocks', 'socks'};
     return item is Map &&
@@ -290,8 +360,13 @@ class KingConfigProfileTransformationEngine {
     final endpoints = rawEndpoints is List
         ? List<dynamic>.from(rawEndpoints)
         : <dynamic>[];
+    final rangePage = _ipRangePage(
+      profile.ipRanges, profile.ipRangeOffset, profile.ipRangeLimit,
+    );
+    final rangeTotal = profile.ipRanges.isEmpty
+        ? 0 : _ipRangePageTotal(profile.ipRanges);
     final hasEndpointPool = profile.ipPool.isNotEmpty ||
-        profile.domainPool.isNotEmpty;
+        profile.domainPool.isNotEmpty || rangePage.isNotEmpty;
     final endpointPort = profile.cdnEndpointPort ?? profile.endpointPort;
     final invalidIps = profile.ipPool.where((value) =>
         InternetAddress.tryParse(value.trim()) == null).toList();
@@ -323,11 +398,17 @@ class KingConfigProfileTransformationEngine {
       mark('Domain Forgery/Configuration', notApplied);
     }
     if (profile.ipRanges.isNotEmpty) {
+      if (profile.ipRangeOffset < 0 || profile.ipRangeLimit < 1 ||
+          profile.ipRangeLimit > 4096) {
+        mark('IP Range', invalid,
+            'Range cursor must be non-negative and page size must be 1..4096');
+      } else {
       final bad = profile.ipRanges.where((value) => !_cidr(value)).toList();
       mark('IP Range', bad.isEmpty ? supported : invalid,
           bad.isEmpty
-              ? 'CIDR ranges retained for resumable range traversal; no implicit expansion'
+              ? 'Validated CIDR ranges; bounded page of ${rangePage.length} endpoint addresses materialized at offset ${profile.ipRangeOffset}'
               : 'Invalid ranges: ' + bad.join(','));
+      }
     } else {
       mark('IP Range', notApplied);
     }
@@ -367,6 +448,9 @@ class KingConfigProfileTransformationEngine {
         for (final value in profile.domainPool) {
           addAddress(value);
         }
+        for (final value in rangePage) {
+          addAddress(value);
+        }
         final primary = Map<String, dynamic>.from(endpoints.first as Map);
         settings[endpointKey] = <dynamic>[
           for (final endpointAddress in selectedAddresses)
@@ -388,10 +472,17 @@ class KingConfigProfileTransformationEngine {
           mark('Domain Forgery/Configuration', applied,
               'Explicit domain alternatives serialized');
         }
+        if (profile.ipRanges.isNotEmpty) {
+          final nextOffset = profile.ipRangeOffset + rangePage.length;
+          mark('IP Range', applied,
+              'Serialized ${rangePage.length} addresses; cursor $nextOffset/$rangeTotal');
+        }
       }
     } else if (profile.ipRanges.isNotEmpty) {
-      mark('IP/Domain Configuration', supported,
-          'CIDR ranges are retained for explicit range traversal');
+      mark('IP/Domain Configuration', rangePage.isEmpty ? supported : unsupported,
+          rangePage.isEmpty
+              ? 'No addresses remain at the requested range cursor'
+              : 'No compatible endpoint object exists for the requested range page');
     } else {
       mark('IP/Domain Configuration', notApplied);
     }
@@ -858,6 +949,7 @@ class KingConfigTransformationProfile {
   final Map<String, String> headers;
   final bool? packetSegmentation;
   final bool replaceDnsServers;
+  final int ipRangeOffset, ipRangeLimit;
 
   const KingConfigTransformationProfile({
     this.endpointAddress, this.endpointPort, this.selectedIp,
@@ -869,6 +961,7 @@ class KingConfigTransformationProfile {
     this.cdnEndpointPort, this.fragmentLength, this.fragmentInterval,
     this.fragmentPackets, this.packetSegmentation, this.replaceDnsServers = false,
     this.transportProfile, this.protocolProfile, this.trafficProfile,
+    this.ipRangeOffset = 0, this.ipRangeLimit = 256,
   });
 
   static List<String> _strings(Object? value) =>
@@ -887,6 +980,8 @@ class KingConfigTransformationProfile {
       selectedIp: value['selectedIp']?.toString(),
       ipPool: _strings(value['ipPool']),
       ipRanges: _strings(value['ipRanges']),
+      ipRangeOffset: int.tryParse(value['ipRangeOffset']?.toString() ?? '') ?? 0,
+      ipRangeLimit: int.tryParse(value['ipRangeLimit']?.toString() ?? '') ?? 256,
       domainPool: _strings(value['domainPool']),
       host: value['host']?.toString(),
       sni: value['sni']?.toString(),
@@ -943,6 +1038,8 @@ class KingConfigTransformationProfile {
     'selectedIp': selectedIp,
     'ipPool': ipPool,
     'ipRanges': ipRanges,
+    'ipRangeOffset': ipRangeOffset,
+    'ipRangeLimit': ipRangeLimit,
     'domainPool': domainPool,
     'host': host,
     'sni': sni,
