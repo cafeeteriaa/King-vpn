@@ -1154,6 +1154,31 @@ void main() {
       expect(report['TLS Fingerprint']['status'],
           KingConfigProfileTransformationEngine.applied);
       expect(result.containsKey('kingConfigRuntimeVerification'), isFalse);
+
+      // A stale VERIFIED report/envelope must not survive as trusted state.
+      applied['kingConfigTransformationReport']['TLS Fingerprint']['status'] =
+          KingConfigProfileTransformationEngine.verified;
+      applied['kingConfigTransformationReport']['TLS Fingerprint Validation']
+          ['status'] = KingConfigProfileTransformationEngine.verified;
+      applied['kingConfigRuntimeVerification'] = {
+        'verifiedCapabilities': ['TLS Fingerprint'],
+      };
+      final replayRejected =
+          KingConfigProfileTransformationEngine.withRuntimeVerificationEvidence(
+        applied,
+        {
+          'verifiedCapabilities': ['TLS Fingerprint'],
+          'tunnelBytesSent': 9999,
+          'tunnelBytesReceived': 9999,
+        },
+      );
+      final replayReport =
+          KingConfigProfileTransformationEngine.reportFrom(replayRejected);
+      expect(replayReport['TLS Fingerprint']['status'],
+          KingConfigProfileTransformationEngine.applied);
+      expect(replayReport['TLS Fingerprint Validation']['status'],
+          KingConfigProfileTransformationEngine.applied);
+      expect(replayRejected.containsKey('kingConfigRuntimeVerification'), isFalse);
     });
 
     test('DPI Compatibility can be VERIFIED only with its dedicated probe evidence', () {
