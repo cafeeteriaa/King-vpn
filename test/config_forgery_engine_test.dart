@@ -494,6 +494,78 @@ void main() {
       expect(tls['minVersion'], isNull);
     });
 
+    test('reports REALITY serverName and fingerprint through the SNI/TLS families', () {
+      final source = sampleTlsConfig();
+      final stream = ((source['outbounds'] as List).first as Map)['streamSettings'] as Map;
+      stream
+        ..['security'] = 'reality'
+        ..remove('tlsSettings')
+        ..['realitySettings'] = {
+          'serverName': 'origin.example.com',
+          'publicKey': 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
+          'shortId': 'abcd',
+          'fingerprint': 'chrome',
+        };
+      final result = KingConfigProfileTransformationEngine.apply(
+        source,
+        const KingConfigTransformationProfile(
+          realityParameters: {
+            'serverName': 'edge.example.com',
+            'fingerprint': 'firefox',
+          },
+        ),
+      );
+      final reality = (((result['outbounds'] as List).first as Map)
+          ['streamSettings'] as Map)['realitySettings'] as Map;
+      final report = KingConfigProfileTransformationEngine.reportFrom(result);
+      expect(reality['serverName'], 'edge.example.com');
+      expect(reality['fingerprint'], 'firefox');
+      expect(report['REALITY Parameters']['status'],
+          KingConfigProfileTransformationEngine.applied);
+      expect(report['SNI Configuration']['status'],
+          KingConfigProfileTransformationEngine.applied);
+      expect(report['TLS Fingerprint']['status'],
+          KingConfigProfileTransformationEngine.applied);
+      expect(report['SNI/Host Transformation']['status'],
+          KingConfigProfileTransformationEngine.supported);
+    });
+
+    test('rejects conflicting separate and nested REALITY SNI/fingerprint overrides', () {
+      final source = sampleTlsConfig();
+      final stream = ((source['outbounds'] as List).first as Map)['streamSettings'] as Map;
+      stream
+        ..['security'] = 'reality'
+        ..remove('tlsSettings')
+        ..['realitySettings'] = {
+          'serverName': 'origin.example.com',
+          'publicKey': 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
+          'shortId': 'abcd',
+          'fingerprint': 'chrome',
+        };
+      final result = KingConfigProfileTransformationEngine.apply(
+        source,
+        const KingConfigTransformationProfile(
+          sni: 'edge.example.com',
+          fingerprint: 'chrome',
+          realityParameters: {
+            'serverName': 'other.example.com',
+            'fingerprint': 'firefox',
+          },
+        ),
+      );
+      final reality = (((result['outbounds'] as List).first as Map)
+          ['streamSettings'] as Map)['realitySettings'] as Map;
+      final report = KingConfigProfileTransformationEngine.reportFrom(result);
+      expect(reality['serverName'], 'edge.example.com');
+      expect(reality['fingerprint'], 'chrome');
+      expect(report['REALITY Parameters']['status'],
+          KingConfigProfileTransformationEngine.invalid);
+      expect(report['SNI Configuration']['status'],
+          KingConfigProfileTransformationEngine.invalid);
+      expect(report['TLS Fingerprint']['status'],
+          KingConfigProfileTransformationEngine.invalid);
+    });
+
     test('rejects malformed REALITY identity material without applying it', () {
       final config = sampleTlsConfig();
       final outbound = (config['outbounds'] as List).first as Map;
