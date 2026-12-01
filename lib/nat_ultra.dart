@@ -2297,6 +2297,9 @@ class KingConfigForgeryEngine {
   static const Set<String> _tlsFingerprintProfiles = <String>{
     'chrome', 'firefox', 'safari', 'ios', 'android', 'edge',
     '360', 'qq', 'random', 'randomized', 'randomizednoalpn',
+    'hellogolang', 'hellochrome', 'hellofirefox', 'hellosafari',
+    'helloios', 'helloandroid', 'helloedge', 'hello360', 'helloqq',
+    'hellorandomized', 'hellorandomizedalpn', 'hellorandomizednoalpn',
   };
 
   static const Set<String> supportedFeatures = <String>{
@@ -2354,9 +2357,11 @@ class KingConfigForgeryEngine {
   static String applyProfile(String config, Server server, int variant) {
     if (variant <= 0 || variant >= _natSpecs.length ||
         !KingDpiIntelligenceEngine.supports(server, variant)) {
-      return KingNetworkIdentityCamouflageEngine.applyConfig(
+      final fallback = KingNetworkIdentityCamouflageEngine.applyConfig(
         config, server, forceAll: sniSpoofAll,
       );
+      return KingXrayConfigCompatibilityEngine.isCompatible(fallback)
+          ? fallback : config;
     }
     if (!KingXrayConfigCompatibilityEngine.isCompatible(config)) return config;
     var transformed = KingFragmentEngine.apply(config, server, variant);
@@ -2374,7 +2379,8 @@ class KingConfigForgeryEngine {
   }
 
   /// Atomically applies explicit, owner-supplied configuration overrides.
-  /// Supported keys: address, port, ipPool, serverName, host, path, headers,
+  /// Supported keys: address, port, ipPool, domainPool, ipRangeCidr,
+  /// serverName, host, path, headers,
   /// fingerprint, alpn, echConfigList, dns, reality, fragment, tcpMaxSeg.
   /// Any invalid value or Xray incompatibility rolls the whole change back.
   /// Lazily enumerates every address in an IPv4/IPv6 CIDR range.
