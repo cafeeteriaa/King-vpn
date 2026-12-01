@@ -663,6 +663,7 @@ class _NatFacts {
       xh,
       grpc,
       vmess,
+      muxProtocol,
       hasClean;
   final int port;
   _NatFacts(Server s)
@@ -678,6 +679,9 @@ class _NatFacts {
         xh = s.net == 'xhttp' || s.net == 'splithttp',
         grpc = s.net == 'grpc',
         vmess = s.link.toLowerCase().startsWith('vmess://'),
+        // Xray Mux/XUDP is supported for VLESS and VMess outbounds only.
+        muxProtocol = s.link.toLowerCase().startsWith('vless://') ||
+            s.link.toLowerCase().startsWith('vmess://'),
         hasClean = cleanIps.isNotEmpty,
         port = s.port;
 }
@@ -743,8 +747,10 @@ bool _natAppliesF(_NatFacts f, int v) {
   if (x.clean && !(f.sec && !f.reality && f.hasClean && f.cdnLike)) {
     return false;
   }
-  // Mux and Fragment+Noise are real Xray transformations. Keep them eligible;
-  // _natMux/_natFrag perform protocol/config compatibility checks before applying them.
+  // Xray Mux/XUDP is available for VLESS and VMess only. Do not rank
+  // unsupported Trojan/Shadowsocks variants as usable strategies.
+  if (x.mux && !f.muxProtocol) return false;
+  // Fragment+Noise requires a Fragment helper in the same strategy.
   if (x.noise && x.frag == null) return false;
   // ECH is TLS-only and requires a DNS name; never attach it to Reality or IP endpoints.
   if (x.echConfigList != null && !(f.sec && !f.reality && !f.isIp)) return false;
@@ -1426,6 +1432,8 @@ String _natMux(String cfg, [int n = 0]) {
     if (j is! Map<String, dynamic>) return cfg;
     final o = _natProxyOut(j);
     if (o == null) return cfg;
+    // Xray's Mux transport is supported only by VLESS and VMess outbounds.
+    if (!const {'vless', 'vmess'}.contains(o['protocol'])) return cfg;
     if (_isWorkerOutbound(o)) return cfg; // MUXWORKER
     if (RegExp(r'"flow"\s*:\s*"xtls').hasMatch(cfg)) return cfg;
     o['mux'] = {'enabled': true, 'concurrency': n > 0 ? n : 16};
@@ -2132,6 +2140,7 @@ class KingDpiIntelligenceEngine {
     if (spec.clean && !(facts.sec && !facts.reality && facts.hasClean && facts.cdnLike)) {
       reasons.add('verified_clean_cdn_ip_required');
     }
+    if (spec.mux && !facts.muxProtocol) reasons.add('mux_protocol_unsupported');
     if (spec.noise && spec.frag == null) reasons.add('fragment_required_for_noise');
     if (spec.echConfigList != null && !(facts.sec && !facts.reality && !facts.isIp)) {
       reasons.add('ech_requires_tls_dns_endpoint');
