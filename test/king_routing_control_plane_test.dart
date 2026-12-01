@@ -128,6 +128,70 @@ void main() {
       );
     });
 
+    test('selects only verified healthy gateways and retains current on small score changes', () {
+      final decision = policy().evaluate(route());
+      final current = KingGatewayCandidate(
+        gatewayId: 'gateway-a',
+        routeDecision: decision,
+        tunnelVerified: true,
+        latencyMs: 80,
+      );
+      final slightlyBetter = KingGatewayCandidate(
+        gatewayId: 'gateway-b',
+        routeDecision: decision,
+        tunnelVerified: true,
+        latencyMs: 40,
+      );
+      final held = selectKingGateway(
+        [current, slightlyBetter],
+        currentGatewayId: 'gateway-a',
+        switchMargin: 100,
+      );
+      expect(held.selected!.gatewayId, 'gateway-a');
+      expect(held.retainedCurrentGateway, isTrue);
+
+      final muchBetter = KingGatewayCandidate(
+        gatewayId: 'gateway-c',
+        routeDecision: decision,
+        tunnelVerified: true,
+        latencyMs: 1,
+      );
+      final switched = selectKingGateway(
+        [current, muchBetter],
+        currentGatewayId: 'gateway-a',
+        switchMargin: 50,
+      );
+      expect(switched.selected!.gatewayId, 'gateway-c');
+      expect(switched.retainedCurrentGateway, isFalse);
+    });
+
+    test('never selects an unverified, rejected or repeatedly failing gateway', () {
+      final accepted = policy().evaluate(route());
+      final denied = policy().evaluate(route(authenticated: false));
+      final result = selectKingGateway([
+        KingGatewayCandidate(
+          gatewayId: 'unverified',
+          routeDecision: accepted,
+          tunnelVerified: false,
+        ),
+        KingGatewayCandidate(
+          gatewayId: 'policy-denied',
+          routeDecision: denied,
+          tunnelVerified: true,
+        ),
+        KingGatewayCandidate(
+          gatewayId: 'unstable',
+          routeDecision: accepted,
+          tunnelVerified: true,
+          consecutiveFailures: 3,
+        ),
+      ]);
+      expect(result.selected, isNull);
+      expect(result.rejectedGatewayIds, containsAll([
+        'unverified', 'policy-denied', 'unstable',
+      ]));
+    });
+
     test('rejects malformed prefixes and invalid policy bounds', () {
       expect(() => KingIpPrefix.parse('10.0.0.0/33'), throwsFormatException);
       expect(() => KingIpPrefix.parse('not-an-ip/24'), throwsFormatException);
