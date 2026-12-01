@@ -36,6 +36,18 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         self.assertIn("tcpMaxSeg", NAT)
 
 
+    def test_xray_dpi_pipeline_declarations_are_unique(self):
+        for declaration in (
+            "class KingXrayConfigCompatibilityEngine",
+            "class KingDpiIntelligenceEngine",
+            "class KingFragmentEngine",
+            "class KingTrafficTransformationEngine",
+            "class KingNetworkIdentityCamouflageEngine",
+            "String _natCfgRaw(",
+            "String _natSmartSni(",
+        ):
+            self.assertEqual(NAT.count(declaration), 1, declaration)
+
     def test_nat_engine_tail_is_not_duplicated(self):
         for declaration in (
             "int natSafeVariant(int v)",
