@@ -1125,5 +1125,59 @@ void main() {
         KingConfigProfileTransformationEngine.invalid,
       );
     });
+
+    test('executes named Chrome traffic profile through TLS fingerprint adapter', () {
+      final result = KingConfigProfileTransformationEngine.apply(
+        sampleTlsConfig(),
+        const KingConfigTransformationProfile(trafficProfile: 'chrome'),
+      );
+      final tls = (((result['outbounds'] as List).first as Map)
+          ['streamSettings'] as Map)['tlsSettings'] as Map;
+      final report = KingConfigProfileTransformationEngine.reportFrom(result);
+      expect(tls['fingerprint'], 'chrome');
+      expect(report['TLS Fingerprint']['status'],
+          KingConfigProfileTransformationEngine.applied);
+      expect(report['Traffic Transformation Profile']['status'],
+          KingConfigProfileTransformationEngine.applied);
+      expect(report['Traffic Transformation Profiles']['status'],
+          KingConfigProfileTransformationEngine.applied);
+    });
+
+    test('named traffic profile preserves explicit overrides and other source fields', () {
+      final source = sampleTlsConfig();
+      final result = KingConfigProfileTransformationEngine.apply(
+        source,
+        const KingConfigTransformationProfile(
+          trafficProfile: 'chrome',
+          fingerprint: 'firefox',
+          host: 'edge.example.com',
+        ),
+      );
+      final outbound = (result['outbounds'] as List).first as Map;
+      final stream = outbound['streamSettings'] as Map;
+      final tls = stream['tlsSettings'] as Map;
+      final ws = stream['wsSettings'] as Map;
+      expect(tls['fingerprint'], 'firefox');
+      expect(ws['host'], 'edge.example.com');
+      expect(ws['headers']['X-Keep'], 'yes');
+      expect(result['customUnknown'], source['customUnknown']);
+    });
+
+    test('unknown named traffic profile is explicitly unsupported and non-destructive', () {
+      final source = sampleTlsConfig();
+      final result = KingConfigProfileTransformationEngine.apply(
+        source,
+        const KingConfigTransformationProfile(trafficProfile: 'invented-profile'),
+      );
+      final report = KingConfigProfileTransformationEngine.reportFrom(result);
+      expect(report['Traffic Transformation Profile']['status'],
+          KingConfigProfileTransformationEngine.unsupported);
+      expect(
+        (((result['outbounds'] as List).first as Map)['streamSettings'] as Map)
+            ['tlsSettings']['fingerprint'],
+        'chrome',
+      );
+      expect(result['customUnknown'], source['customUnknown']);
+    });
   });
 }
