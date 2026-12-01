@@ -947,5 +947,46 @@ void main() {
         KingConfigProfileTransformationEngine.applied,
       );
     });
+
+    test('resumes IPv6 /64 ranges beyond 64-bit cursors without truncation', () {
+      const cursor = '18446744073709551615';
+      const profile = KingConfigTransformationProfile(
+        ipRanges: ['2001:db8::/64'],
+        ipRangeCursor: cursor,
+        ipRangeLimit: 1,
+      );
+      final restored = KingConfigTransformationProfile.fromJson(profile.toJson());
+      expect(restored.ipRangeCursor, cursor);
+      expect(restored.effectiveIpRangeOffset, BigInt.parse(cursor));
+
+      final result = KingConfigProfileTransformationEngine.apply(
+        sampleTlsConfig(),
+        restored,
+      );
+      final endpoints = ((((result['outbounds'] as List).first as Map)
+          ['settings'] as Map)['vnext'] as List).cast<Map>();
+      expect(endpoints.first['address'], '2001:db8::ffff:ffff:ffff:ffff');
+      final range = KingConfigProfileTransformationEngine.reportFrom(result)['IP Range']!;
+      expect(range['status'], KingConfigProfileTransformationEngine.applied);
+      expect(range['detail'], contains('18446744073709551616/18446744073709551616'));
+    });
+
+    test('rejects malformed decimal range cursors without partial endpoint changes', () {
+      final source = sampleTlsConfig();
+      final before = jsonEncode(source['outbounds']);
+      final result = KingConfigProfileTransformationEngine.apply(
+        source,
+        const KingConfigTransformationProfile(
+          ipRanges: ['2001:db8::/64'],
+          ipRangeCursor: '-1',
+          ipRangeLimit: 1,
+        ),
+      );
+      expect(
+        KingConfigProfileTransformationEngine.reportFrom(result)['IP Range']!['status'],
+        KingConfigProfileTransformationEngine.invalid,
+      );
+      expect(jsonEncode(result['outbounds']), before);
+    });
   });
 }
