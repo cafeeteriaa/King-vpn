@@ -1,3 +1,7 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
 import 'king_auto_switch.dart';
 import 'king_proxy_sources.dart';
 
@@ -67,35 +71,277 @@ class KingEngineServerSource {
 
 /// Converts only publisher-declared refresh cadence into a duration.
 /// Unknown or malformed values stay unscheduled; no cadence is inferred.
+class KingServerProfile {
+  const KingServerProfile({required this.sourceId, required this.format, required this.raw});
+  final String sourceId;
+  final KingServerConfigFormat format;
+  final String raw;
+}
+
+class KingServerSourceFailure {
+  const KingServerSourceFailure({required this.sourceId, required this.message});
+  final String sourceId;
+  final String message;
+}
+
+class KingServerSourceSyncResult {
+  const KingServerSourceSyncResult({required this.profiles, required this.failures});
+  final List<KingServerProfile> profiles;
+  final List<KingServerSourceFailure> failures;
+}
+
+class KingServerPayloadParser {
+  List<KingServerProfile> parse({
+    required String engineId,
+    required String payload,
+    String sourceId = 'manual',
+  }) {
+    var text = payload.trim();
+    if (text.isEmpty) return const [];
+    text = _decodeBase64(text) ?? text;
+    if (engineId == KingEngineId.hysteria2) {
+      return _parseLinks(text, sourceId, (uri) {
+        if (!const {'hy2', 'hysteria2', 'hysteria'}.contains(uri.scheme)) return null;
+        if (uri.host.isEmpty || uri.port < 1 || uri.port > 65535 || uri.userInfo.isEmpty) return null;
+        return KingServerConfigFormat.hysteria2Uri;
+      });
+    }
+    if (engineId == KingEngineId.singBox) {
+      final jsonProfiles = _parseSingBox(text, sourceId);
+      if (jsonProfiles.isNotEmpty) return jsonProfiles;
+      return _parseLinks(text, sourceId, (uri) {
+        if (uri.host.isEmpty || uri.port < 1 || uri.port > 65535) return null;
+        if (const {'hy2', 'hysteria2', 'hysteria'}.contains(uri.scheme)) return KingServerConfigFormat.hysteria2Uri;
+        if (uri.scheme == 'ss' || uri.scheme == 'shadowsocks') return KingServerConfigFormat.shadowsocksUri;
+        if (const {'vless', 'vmess', 'trojan'}.contains(uri.scheme)) return KingServerConfigFormat.mixedShareLinks;
+        return null;
+      });
+    }
+    if (engineId == KingEngineId.openVpn) {
+      if (RegExp(r'(?im)^\s*client\s*$').hasMatch(text) &&
+          RegExp(r'(?im)^\s*remote\s+\S+\s+\d{1,5}\s*$').hasMatch(text) &&
+          RegExp(r'(?im)^\s*proto\s+(udp|tcp)(4|6)?\s*$').hasMatch(text)) {
+        return [KingServerProfile(sourceId: sourceId, format: KingServerConfigFormat.openVpnProfile, raw: text)];
+      }
+      return const [];
+    }
+    if (engineId == KingEngineId.wireGuard || engineId == KingEngineId.amneziaWg) {
+      final profile = _parseWireGuard(text, sourceId);
+      if (profile == null) return const [];
+      if (engineId == KingEngineId.amneziaWg && profile.format != KingServerConfigFormat.amneziaWgConfig) return const [];
+      return [profile];
+    }
+    if (engineId == KingEngineId.openConnect) {
+      final uri = Uri.tryParse(text);
+      if (uri != null && const {'https', 'http'}.contains(uri.scheme) && uri.host.isNotEmpty) {
+        return [KingServerProfile(sourceId: sourceId, format: KingServerConfigFormat.openConnectEndpoint, raw: text)];
+      }
+      return const [];
+    }
+    if (engineId == KingEngineId.shroudly || engineId == KingEngineId.byeDpi || engineId == KingEngineId.powerTunnel) {
+      return _parseLinks(text, sourceId, (uri) {
+        if (const {'socks5', 'socks5h', 'socks4', 'http', 'https'}.contains(uri.scheme) &&
+            uri.host.isNotEmpty && uri.port > 0 && uri.port <= 65535) {
+          return KingServerConfigFormat.socksOrHttpProxy;
+        }
+        return null;
+      });
+    }
+    return const [];
+  }
+
+  String? _decodeBase64(String value) {
+    final compact = value.replaceAll(RegExp(r'\s+'), '');
+    if (compact.length < 16 || !RegExp(r'^[A-Za-z0-9+/=_-]+$').hasMatch(compact)) return null;
+    try {
+      final normalized = compact.replaceAll('-', '+').replaceAll('_', '/');
+      final decoded = utf8.decode(base64.decode(base64.normalize(normalized)), allowMalformed: false).trim();
+      if (decoded.isEmpty || (!decoded.contains('://') && !decoded.contains('[Interface]') && !decoded.startsWith('{'))) return null;
+      return decoded;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  List<KingServerProfile> _parseLinks(String text, String sourceId, KingServerConfigFormat? Function(Uri) classify) {
+    final output = <KingServerProfile>[];
+    final seen = <String>{};
+    for (final rawLine in text.split(RegExp(r'[\r\n]+'))) {
+      final line = rawLine.trim();
+      if (line.isEmpty || line.startsWith('#')) continue;
+      final uri = Uri.tryParse(line);
+      if (uri == null) continue;
+      final format = classify(uri);
+      if (format != null && seen.add(line)) {
+        output.add(KingServerProfile(sourceId: sourceId, format: format, raw: line));
+      }
+    }
+    return List.unmodifiable(output);
+  }
+
+  List<KingServerProfile> _parseSingBox(String text, String sourceId) {
+    try {
+      final decoded = jsonDecode(text);
+      if (decoded is! Map || decoded['outbounds'] is! List) return const [];
+      final profiles = <KingServerProfile>[];
+      for (final item in decoded['outbounds'] as List) {
+        if (item is! Map) continue;
+        final type = item['type']?.toString().toLowerCase();
+        final server = item['server']?.toString().trim() ?? '';
+        final portValue = item['server_port'];
+        final port = portValue is int ? portValue : int.tryParse('$portValue');
+        if (server.isEmpty || port == null || port < 1 || port > 65535) continue;
+        if (!const {'hysteria2', 'shadowsocks', 'vless', 'vmess', 'trojan', 'tuic', 'wireguard', 'http', 'socks'}.contains(type)) continue;
+        profiles.add(KingServerProfile(sourceId: sourceId, format: KingServerConfigFormat.singBoxJson, raw: jsonEncode(item)));
+      }
+      return List.unmodifiable(profiles);
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  KingServerProfile? _parseWireGuard(String text, String sourceId) {
+    final normalized = text.replaceAll(r'\r\n', '\n').replaceAll(r'\n', '\n');
+    if (!RegExp(r'(?im)^\s*\[Interface\]\s*$').hasMatch(normalized) ||
+        !RegExp(r'(?im)^\s*\[Peer\]\s*$').hasMatch(normalized)) return null;
+    String? value(String key) {
+      final match = RegExp('(?im)^\\s*' + RegExp.escape(key) + '\\s*=\\s*(.*?)\\s*\$').firstMatch(normalized);
+      return match?.group(1)?.trim();
+    }
+    bool validKey(String? key) {
+      if (key == null) return false;
+      try { return base64.decode(key).length == 32; } catch (_) { return false; }
+    }
+    final privateKey = value('PrivateKey');
+    final publicKey = value('PublicKey');
+    final endpoint = value('Endpoint');
+    final allowed = value('AllowedIPs');
+    if (!validKey(privateKey) || !validKey(publicKey) || endpoint == null ||
+        !_validEndpoint(endpoint) || allowed == null || !_validAllowedIps(allowed)) return null;
+    final awg = RegExp(r'(?im)^\s*(S[1-4]|Jc|Jmin|Jmax|H[1-4]|I1)\s*=').hasMatch(normalized);
+    return KingServerProfile(sourceId: sourceId,
+        format: awg ? KingServerConfigFormat.amneziaWgConfig : KingServerConfigFormat.wireGuardConfig,
+        raw: text);
+  }
+
+  bool _validEndpoint(String value) {
+    final uri = Uri.tryParse('udp://$value');
+    return uri != null && uri.host.isNotEmpty && uri.port > 0 && uri.port <= 65535;
+  }
+
+  bool _validAllowedIps(String value) {
+    for (final item in value.split(',')) {
+      final parts = item.trim().split('/');
+      if (parts.length != 2) return false;
+      final prefix = int.tryParse(parts[1]);
+      final address = InternetAddress.tryParse(parts[0]);
+      if (address == null || prefix == null || prefix < 0 ||
+          prefix > (address.type == InternetAddressType.IPv4 ? 32 : 128)) return false;
+    }
+    return value.trim().isNotEmpty;
+  }
+}
+
+class KingHttpSourceFetcher {
+  KingHttpSourceFetcher({HttpClient? client}) : _client = client ?? HttpClient() {
+    _client.connectionTimeout = const Duration(seconds: 15);
+    _client.idleTimeout = const Duration(seconds: 10);
+  }
+  final HttpClient _client;
+  static const int _maxBytes = 2 * 1024 * 1024;
+
+  Future<String> fetch(String url) async {
+    final uri = Uri.tryParse(url);
+    if (uri == null || uri.scheme != 'https' || uri.host.isEmpty || uri.userInfo.isNotEmpty) {
+      throw const FormatException('Only absolute HTTPS source URLs are allowed');
+    }
+    final request = await _client.getUrl(uri);
+    request.followRedirects = true;
+    request.maxRedirects = 5;
+    request.headers.set(HttpHeaders.acceptHeader, '*/*');
+    final response = await request.close();
+    if (response.request.uri.scheme != 'https') throw const FormatException('Insecure source redirect rejected');
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw HttpException('Source returned HTTP ' + response.statusCode.toString(), uri: response.request.uri);
+    }
+    final bytes = await response.fold<List<int>>(<int>[], (buffer, chunk) {
+      if (buffer.length + chunk.length > _maxBytes) throw const FormatException('Source payload exceeds the 2 MiB safety limit');
+      buffer.addAll(chunk);
+      return buffer;
+    });
+    return utf8.decode(bytes, allowMalformed: false);
+  }
+
+  void close({bool force = false}) => _client.close(force: force);
+}
+
+class KingServerSourceSync {
+  KingServerSourceSync({required Future<String> Function(String url) fetchText, KingServerPayloadParser? parser})
+      : _fetchText = fetchText, _parser = parser ?? KingServerPayloadParser();
+  final Future<String> Function(String url) _fetchText;
+  final KingServerPayloadParser _parser;
+
+  Future<KingServerSourceSyncResult> refresh(String engineId) async {
+    final profiles = <KingServerProfile>[];
+    final failures = <KingServerSourceFailure>[];
+    for (final source in KingEngineServerSourceCatalog.forEngine(engineId)) {
+      try {
+        final payload = await _fetchText(source.url);
+        profiles.addAll(_parser.parse(engineId: engineId, payload: payload, sourceId: source.id));
+      } catch (error) {
+        failures.add(KingServerSourceFailure(sourceId: source.id, message: error.toString()));
+      }
+    }
+    return KingServerSourceSyncResult(profiles: List.unmodifiable(profiles), failures: List.unmodifiable(failures));
+  }
+}
+
 class KingServerSourceRefreshScheduler {
+  KingServerSourceRefreshScheduler({required this.sync, required this.onResult});
+  final KingServerSourceSync sync;
+  final FutureOr<void> Function(KingServerSourceSyncResult result) onResult;
+  final Map<String, Future<KingServerSourceSyncResult>> _inFlight = {};
+  bool _disposed = false;
+
   static Duration? intervalForSource(KingEngineServerSource source) {
     final cadence = source.updateCadence?.trim().toLowerCase();
     if (cadence == null || cadence.isEmpty) return null;
     switch (cadence) {
       case 'hourly':
-      case '1h':
-        return const Duration(hours: 1);
+      case '1h': return const Duration(hours: 1);
       case 'daily':
-      case '24h':
-        return const Duration(days: 1);
+      case '24h': return const Duration(days: 1);
       case 'weekly':
-      case '7d':
-        return const Duration(days: 7);
+      case '7d': return const Duration(days: 7);
     }
     final match = RegExp(r'^([1-9][0-9]{0,5})(m|h|d)$').firstMatch(cadence);
     if (match == null) return null;
     final amount = int.tryParse(match.group(1)!);
     if (amount == null) return null;
     switch (match.group(2)) {
-      case 'm':
-        return amount <= 525600 ? Duration(minutes: amount) : null;
-      case 'h':
-        return amount <= 8760 ? Duration(hours: amount) : null;
-      case 'd':
-        return amount <= 365 ? Duration(days: amount) : null;
+      case 'm': return amount <= 525600 ? Duration(minutes: amount) : null;
+      case 'h': return amount <= 8760 ? Duration(hours: amount) : null;
+      case 'd': return amount <= 365 ? Duration(days: amount) : null;
     }
     return null;
   }
+
+  Future<KingServerSourceSyncResult> refreshNow(String engineId) {
+    if (_disposed) return Future.error(StateError('Refresh scheduler is disposed'));
+    final current = _inFlight[engineId];
+    if (current != null) return current;
+    late final Future<KingServerSourceSyncResult> tracked;
+    tracked = sync.refresh(engineId).then((result) async {
+      await onResult(result);
+      return result;
+    }).whenComplete(() {
+      if (identical(_inFlight[engineId], tracked)) _inFlight.remove(engineId);
+    });
+    _inFlight[engineId] = tracked;
+    return tracked;
+  }
+
+  void dispose() { _disposed = true; }
 }
 
 /// Protocol-aware sources. A source is never assigned to an engine merely
@@ -149,6 +395,69 @@ class KingEngineServerSourceCatalog {
       formats: {KingServerConfigFormat.openVpnProfile},
       engineIds: {'openvpn'},
       notes: 'Auto-generated public OpenVPN profile directory. Parse the GitHub contents API and fetch individual .ovpn files; server availability is not guaranteed.',
+    ),
+    KingEngineServerSource(
+      id: '10dream_hysteria2', name: '10Dream HiN VPN Hysteria2',
+      url: 'https://raw.githubusercontent.com/10Dream/sub-mod/main/sub/normal/10ium-HiN-VPN-hysteria2',
+      kind: KingServerSourceKind.publicSubscription,
+      formats: {KingServerConfigFormat.hysteria2Uri}, engineIds: {'hysteria2'},
+      notes: 'Protocol-specific public Hysteria2 feed; entries require end-to-end tunnel verification.',
+    ),
+    KingEngineServerSource(
+      id: '10dream_hin_mix', name: '10Dream HiN VPN mixed',
+      url: 'https://raw.githubusercontent.com/10Dream/sub-mod/main/sub/normal/10ium-HiN-VPN-mix',
+      kind: KingServerSourceKind.publicSubscription,
+      formats: {KingServerConfigFormat.mixedShareLinks}, engineIds: {'sing_box'},
+      notes: 'Mixed share links; protocol is parsed per entry.',
+    ),
+    KingEngineServerSource(
+      id: '10ium_v2hub3_merged', name: '10ium V2Hub3 merged',
+      url: 'https://raw.githubusercontent.com/10ium/V2Hub3/main/merged',
+      kind: KingServerSourceKind.publicSubscription,
+      formats: {KingServerConfigFormat.mixedShareLinks}, engineIds: {'sing_box'},
+      notes: 'Mixed public feed; only parsed supported entries are retained.',
+    ),
+    KingEngineServerSource(
+      id: '10ium_v2raycollectorlite_mixed', name: '10ium V2rayCollectorLite mixed',
+      url: 'https://raw.githubusercontent.com/10ium/V2rayCollectorLite/main/mixed_iran.txt',
+      kind: KingServerSourceKind.publicSubscription,
+      formats: {KingServerConfigFormat.mixedShareLinks}, engineIds: {'sing_box'},
+      notes: 'Mixed public feed; protocol is determined from each share link.',
+    ),
+    KingEngineServerSource(
+      id: '10ium_v2raycollector_mixed', name: '10ium V2rayCollector mixed',
+      url: 'https://raw.githubusercontent.com/10ium/V2rayCollector/main/mixed_iran.txt',
+      kind: KingServerSourceKind.publicSubscription,
+      formats: {KingServerConfigFormat.mixedShareLinks}, engineIds: {'sing_box'},
+      notes: 'Mixed public feed; protocol is determined from each share link.',
+    ),
+    KingEngineServerSource(
+      id: 'solispirit_all', name: 'SoliSpirit all configs',
+      url: 'https://raw.githubusercontent.com/SoliSpirit/v2ray-configs/refs/heads/main/all_configs.txt',
+      kind: KingServerSourceKind.publicSubscription,
+      formats: {KingServerConfigFormat.mixedShareLinks}, engineIds: {'sing_box'},
+      notes: 'Mixed share links; every record is parsed and filtered by protocol.',
+    ),
+    KingEngineServerSource(
+      id: 'patterniha_free_configs', name: 'Patterniha Free Configs',
+      url: 'https://raw.githubusercontent.com/patterniha/Free-Configs/main/configs.txt',
+      kind: KingServerSourceKind.publicSubscription,
+      formats: {KingServerConfigFormat.mixedShareLinks}, engineIds: {'sing_box'},
+      notes: 'Mixed share links; only valid supported entries are retained.',
+    ),
+    KingEngineServerSource(
+      id: 'peasoft_no_more_walls', name: 'Peasoft NoMoreWalls',
+      url: 'https://raw.githubusercontent.com/peasoft/NoMoreWalls/refs/heads/master/list_raw.txt',
+      kind: KingServerSourceKind.publicSubscription,
+      formats: {KingServerConfigFormat.mixedShareLinks}, engineIds: {'sing_box'},
+      notes: 'Mixed public feed; only parsed supported entries are retained.',
+    ),
+    KingEngineServerSource(
+      id: 'fastnodes_wireguard', name: 'FastNodes WireGuard',
+      url: 'https://raw.githubusercontent.com/rtwo2/FastNodes/outputs/sub/protocols/wireguard.txt',
+      kind: KingServerSourceKind.publicSubscription,
+      formats: {KingServerConfigFormat.wireGuardConfig}, engineIds: {'wireguard'},
+      notes: 'Public WireGuard feed; profiles remain untrusted until configuration and real tunnel verification.',
     ),
   ];
 
