@@ -1567,27 +1567,42 @@ String _natSock(String cfg,
   }
 }
 
+String _kingAttachRuntimeTrafficProfileEvidence(
+  String cfg, Map<String, String>? evidence,
+) {
+  if (evidence == null) return cfg;
+  try {
+    final decoded = jsonDecode(cfg);
+    if (decoded is! Map<String, dynamic>) return cfg;
+    decoded['kingRuntimeTrafficProfileEvidence'] =
+        Map<String, String>.from(evidence);
+    return jsonEncode(decoded);
+  } catch (e, stk) {
+    logError(e, stk);
+    return cfg;
+  }
+}
+
 String natCfg(Server s, int v, {bool reuse = false}) {
   var transformed = _stripWorkerMux(
     sanitizeCfg(_natCfgRaw(s, v, reuse: reuse)),
   );
 
-  // A named owner-selected traffic profile is executed through the same
-  // validated Xray strategy pipeline as the built-in NAT variants. The label
-  // alone is never reported as applied.
-  kingConfigRuntimeTrafficProfileReport = null;
+  // Keep runtime evidence attached to this exact config, not in a process-wide
+  // mutable slot that can be overwritten by scanner probes or another server.
+  Map<String, String>? runtimeTrafficProfileReport;
   final requestedTrafficProfile =
       kingConfigTransformationProfile.trafficProfile?.trim();
   if (requestedTrafficProfile != null && requestedTrafficProfile.isNotEmpty) {
     final profileVariant =
         KingTrafficTransformationEngine.resolveNamedProfile(requestedTrafficProfile);
     if (profileVariant == null) {
-      kingConfigRuntimeTrafficProfileReport = <String, String>{
+      runtimeTrafficProfileReport = <String, String>{
         'status': KingConfigProfileTransformationEngine.unsupported,
         'detail': 'No executable KING/Xray traffic preset matches this profile name',
       };
     } else if (!KingDpiIntelligenceEngine.supports(s, profileVariant)) {
-      kingConfigRuntimeTrafficProfileReport = <String, String>{
+      runtimeTrafficProfileReport = <String, String>{
         'status': KingConfigProfileTransformationEngine.unsupported,
         'detail': 'The selected traffic preset is incompatible with this server transport',
       };
@@ -1598,12 +1613,12 @@ String natCfg(Server s, int v, {bool reuse = false}) {
       if ((profiled != transformed || v == profileVariant) &&
           KingXrayConfigCompatibilityEngine.isCompatible(profiled)) {
         transformed = profiled;
-        kingConfigRuntimeTrafficProfileReport = <String, String>{
+        runtimeTrafficProfileReport = <String, String>{
           'status': KingConfigProfileTransformationEngine.applied,
           'detail': 'Named preset executed and serialized through the active Xray transformation pipeline; runtime tunnel verification is still required',
         };
       } else {
-        kingConfigRuntimeTrafficProfileReport = <String, String>{
+        runtimeTrafficProfileReport = <String, String>{
           'status': KingConfigProfileTransformationEngine.notApplied,
           'detail': 'Preset produced no compatible config change; original config retained',
         };
@@ -1611,16 +1626,32 @@ String natCfg(Server s, int v, {bool reuse = false}) {
     }
   }
 
-  if (v <= 0) return transformed;
+  if (v <= 0) {
+    return _kingAttachRuntimeTrafficProfileEvidence(
+      transformed, runtimeTrafficProfileReport,
+    );
+  }
 
   final issues = KingXrayConfigCompatibilityEngine.inspect(transformed);
-  if (issues.isEmpty) return transformed;
+  if (issues.isEmpty) {
+    return _kingAttachRuntimeTrafficProfileEvidence(
+      transformed, runtimeTrafficProfileReport,
+    );
+  }
 
   // A malformed optional transformation must never break the user's base
   // connection. Fall back without deleting or rewriting the source profile.
   dbg('NATCFG compatibility guard: ${issues.join(', ')}; using base strategy');
-  final base = _natCfgRaw(s, 0, reuse: reuse);
-  return _stripWorkerMux(sanitizeCfg(base));
+  final base = _stripWorkerMux(sanitizeCfg(_natCfgRaw(s, 0, reuse: reuse)));
+  if (runtimeTrafficProfileReport != null) {
+    runtimeTrafficProfileReport = <String, String>{
+      'status': KingConfigProfileTransformationEngine.notApplied,
+      'detail': 'Compatibility guard restored the base strategy; named profile was not retained',
+    };
+  }
+  return _kingAttachRuntimeTrafficProfileEvidence(
+    base, runtimeTrafficProfileReport,
+  );
 }
 
 // MUXWORKER: هر حالت (عادی و نت ملی) هنگام شروع هسته از این مسیر می‌گذرد.
