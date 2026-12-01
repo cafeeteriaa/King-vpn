@@ -2451,11 +2451,35 @@ class KingConfigForgeryEngine {
           (stream['security'] != 'reality' || reality is Map),
     };
 
+    final tlsFeatures = <String>{
+      'sni_host_preservation', 'tls_fingerprint_validation',
+      'alpn_serialization', 'ech_preservation', 'sni_forgery',
+      'tls_fingerprint_forgery', 'alpn_configuration', 'ech_configuration',
+      'tls_configuration', 'certificate_security_parameters',
+      'tls_fingerprint_profiles', 'tls_handshake_configuration',
+      'sni_host_transformation', 'alpn_selection',
+    };
+    final tcpOnlyFeatures = <String>{'packet_segmentation'};
+    final unsupportedForConfig = <String>{};
+    final security = stream is Map ? (stream['security'] ?? 'none').toString() : 'none';
+    if (security != 'tls') unsupportedForConfig.addAll(tlsFeatures);
+    if (security == 'reality') {
+      unsupportedForConfig.addAll(tlsFeatures);
+      unsupportedForConfig.add('tls_configuration');
+    }
+    if (network != 'ws') unsupportedForConfig.add('websocket_host_path');
+    if (!const {'http', 'httpupgrade', 'xhttp', 'splithttp'}.contains(network)) {
+      unsupportedForConfig.add('http_host_headers');
+    }
+    if (!const {'tcp', 'raw', 'ws', 'grpc', 'http', 'httpupgrade',
+      'xhttp', 'splithttp'}.contains(network)) {
+      unsupportedForConfig.addAll(tcpOnlyFeatures);
+    }
     final statuses = <String, String>{};
     for (final feature in supportedFeatures) {
-      if (!configured.containsKey(feature)) {
+      if (unsupportedForConfig.contains(feature)) {
         statuses[feature] = 'UNSUPPORTED';
-      } else if (issues.isNotEmpty && configured[feature] == true) {
+      } else if (issues.isNotEmpty) {
         statuses[feature] = 'INVALID';
       } else if (appliedFeatures.contains(feature) && configured[feature] == true) {
         statuses[feature] = 'VERIFIED';
