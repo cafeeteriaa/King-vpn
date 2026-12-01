@@ -785,6 +785,28 @@ void main() {
           ['192.0.2.3', '192.0.2.4', '192.0.2.5']);
     });
 
+    test('allows caller-selected CIDR pages larger than the former 4096 ceiling', () {
+      const requestedPageSize = 4097;
+      final result = KingConfigProfileTransformationEngine.apply(
+        sampleTlsConfig(),
+        const KingConfigTransformationProfile(
+          ipRanges: ['10.0.0.0/8'],
+          ipRangeOffset: 0,
+          ipRangeLimit: requestedPageSize,
+        ),
+      );
+      final endpoints = ((((result['outbounds'] as List).first as Map)
+          ['settings'] as Map)['vnext'] as List).cast<Map>();
+      expect(endpoints.length, greaterThanOrEqualTo(requestedPageSize));
+      expect(endpoints.first['address'], '10.0.0.1');
+      expect(endpoints[requestedPageSize - 1]['address'], '10.0.16.1');
+      expect(
+        KingConfigProfileTransformationEngine.reportFrom(result)
+            ['IP Range']['status'],
+        KingConfigProfileTransformationEngine.applied,
+      );
+    });
+
     test('preserves IP range traversal cursor and page size in profile JSON', () {
       const profile = KingConfigTransformationProfile(
         ipRanges: ['2001:db8::/64'],
