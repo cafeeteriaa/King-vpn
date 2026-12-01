@@ -2644,17 +2644,21 @@ class KingConfigForgeryEngine {
     final endpointPort = int.tryParse(
       (primaryEndpoint?['port'] ?? '').toString(),
     );
+    final security = stream is Map
+        ? (stream['security'] ?? 'none').toString() : 'none';
+    final realityFingerprint = reality is Map ? reality['fingerprint'] : null;
+    final realityServerName = reality is Map ? reality['serverName'] : null;
+    final effectiveFingerprint = security == 'reality'
+        ? realityFingerprint : (tls is Map ? tls['fingerprint'] : null);
+    final effectiveServerName = security == 'reality'
+        ? realityServerName : (tls is Map ? tls['serverName'] : null);
     final rawAlpn = tls is Map ? tls['alpn'] : null;
     final configured = <String, bool>{
       'config_round_trip': roundTripped != null,
-      'sni_host_preservation': tls is Map &&
-          ((tls['serverName'] is String && (tls['serverName'] as String).isNotEmpty) ||
-           (transport is Map && ((transport['host'] != null) || (headers is Map && headers.isNotEmpty)))),
-      'tls_fingerprint_validation': tls is Map &&
-          tls['fingerprint'] is String &&
-          _tlsFingerprintProfiles.contains(
-            (tls['fingerprint'] as String).toLowerCase(),
-          ),
+      'sni_host_preservation': (effectiveServerName is String && effectiveServerName.isNotEmpty) ||
+          (transport is Map && ((transport['host'] != null) || (headers is Map && headers.isNotEmpty))),
+      'tls_fingerprint_validation': effectiveFingerprint is String &&
+          _tlsFingerprintProfiles.contains(effectiveFingerprint.toLowerCase()),
       'alpn_serialization': rawAlpn is List && rawAlpn.isNotEmpty &&
           rawAlpn.every((item) => item is String && item.isNotEmpty),
       'ech_preservation': tls is Map && tls['echConfigList'] != null,
@@ -2666,16 +2670,16 @@ class KingConfigForgeryEngine {
           KingNetworkIdentityCamouflageEngine.isValidDnsName(endpointAddress),
       'host_forgery': transport is Map &&
           (transport['host'] != null || (headers is Map && headers['Host'] != null)),
-      'sni_forgery': tls is Map && tls['serverName'] is String &&
-          KingNetworkIdentityCamouflageEngine.isValidDnsName(tls['serverName'] as String),
+      'sni_forgery': effectiveServerName is String &&
+          KingNetworkIdentityCamouflageEngine.isValidDnsName(effectiveServerName),
       'dns_configuration': decoded['dns'] is Map,
       'dns_substitution': decoded['dns'] is Map &&
           (decoded['dns'] as Map)['servers'] is List &&
           ((decoded['dns'] as Map)['servers'] as List).isNotEmpty,
       'port_configuration': endpointPort != null &&
           endpointPort >= 1 && endpointPort <= 65535,
-      'tls_fingerprint_forgery': tls is Map && tls['fingerprint'] is String &&
-          _tlsFingerprintProfiles.contains((tls['fingerprint'] as String).toLowerCase()),
+      'tls_fingerprint_forgery': effectiveFingerprint is String &&
+          _tlsFingerprintProfiles.contains(effectiveFingerprint.toLowerCase()),
       'alpn_configuration': rawAlpn is List && rawAlpn.isNotEmpty &&
           rawAlpn.every((item) => item is String && item.isNotEmpty),
       'ech_configuration': tls is Map && tls['echConfigList'] != null,
@@ -2700,13 +2704,10 @@ class KingConfigForgeryEngine {
           item['settings'] is Map && (item['settings'] as Map)['fragment'] is Map),
       'packet_segmentation': stream is Map && stream['sockopt'] is Map &&
           (stream['sockopt'] as Map)['tcpMaxSeg'] != null,
-      'tls_fingerprint_profiles': tls is Map &&
-          tls['fingerprint'] is String &&
-          _tlsFingerprintProfiles.contains(
-            (tls['fingerprint'] as String).toLowerCase(),
-          ),
-      'tls_handshake_configuration': tls is Map,
-      'sni_host_transformation': tls is Map && tls['serverName'] is String,
+      'tls_fingerprint_profiles': effectiveFingerprint is String &&
+          _tlsFingerprintProfiles.contains(effectiveFingerprint.toLowerCase()),
+      'tls_handshake_configuration': tls is Map || reality is Map,
+      'sni_host_transformation': effectiveServerName is String && effectiveServerName.isNotEmpty,
       'alpn_selection': rawAlpn is List && rawAlpn.isNotEmpty &&
           rawAlpn.every((item) => item is String && item.isNotEmpty),
       'header_transformation': headers is Map && headers.isNotEmpty,
@@ -2738,10 +2739,16 @@ class KingConfigForgeryEngine {
     };
     final tcpOnlyFeatures = <String>{'packet_segmentation'};
     final unsupportedForConfig = <String>{};
-    final security = stream is Map ? (stream['security'] ?? 'none').toString() : 'none';
-    if (security != 'tls') unsupportedForConfig.addAll(tlsFeatures);
-    if (security == 'reality') {
+    if (security != 'tls') {
       unsupportedForConfig.addAll(tlsFeatures);
+    }
+    if (security == 'reality') {
+      unsupportedForConfig.removeAll(<String>{
+        'sni_host_preservation', 'tls_fingerprint_validation',
+        'sni_forgery', 'tls_fingerprint_forgery',
+        'tls_fingerprint_profiles', 'tls_handshake_configuration',
+        'sni_host_transformation',
+      });
       unsupportedForConfig.add('tls_configuration');
     }
     if (network != 'ws') unsupportedForConfig.add('websocket_host_path');
