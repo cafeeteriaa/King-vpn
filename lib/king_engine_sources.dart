@@ -95,11 +95,20 @@ class KingServerPayloadParser {
     required String engineId,
     required String payload,
     String sourceId = 'manual',
+  }) => _parse(engineId: engineId, payload: payload, sourceId: sourceId);
+
+  List<KingServerProfile> _parse({
+    required String engineId,
+    required String payload,
+    required String sourceId,
   }) {
     var text = payload.trim();
     if (text.isEmpty) return const [];
     text = _decodeBase64(text) ?? text;
     if (engineId == KingEngineId.hysteria2) {
+      if (text.startsWith('{')) {
+        return _parseSingBox(text, sourceId, allowedTypes: const {'hysteria2'});
+      }
       return _parseLinks(text, sourceId, (uri) {
         if (!const {'hy2', 'hysteria2', 'hysteria'}.contains(uri.scheme)) return null;
         if (uri.host.isEmpty || uri.port < 1 || uri.port > 65535 || uri.userInfo.isEmpty) return null;
@@ -187,7 +196,7 @@ class KingServerPayloadParser {
     return List.unmodifiable(output);
   }
 
-  List<KingServerProfile> _parseSingBox(String text, String sourceId) {
+  List<KingServerProfile> _parseSingBox(String text, String sourceId, {Set<String>? allowedTypes}) {
     try {
       final decoded = jsonDecode(text);
       if (decoded is! Map || decoded['outbounds'] is! List) return const [];
@@ -200,6 +209,7 @@ class KingServerPayloadParser {
         final port = portValue is int ? portValue : int.tryParse('$portValue');
         if (server.isEmpty || port == null || port < 1 || port > 65535) continue;
         if (!const {'hysteria2', 'shadowsocks', 'vless', 'vmess', 'trojan', 'tuic', 'wireguard', 'http', 'socks'}.contains(type)) continue;
+        if (allowedTypes != null && !allowedTypes.contains(type)) continue;
         profiles.add(KingServerProfile(sourceId: sourceId, format: KingServerConfigFormat.singBoxJson, raw: jsonEncode(item)));
       }
       return List.unmodifiable(profiles);
@@ -296,8 +306,11 @@ class KingServerSourceSync {
     for (final source in KingEngineServerSourceCatalog.forEngine(engineId)) {
       try {
         final payload = await _fetchText(source.url);
-        for (final profile in _parser.parse(engineId: engineId,
-            payload: payload, sourceId: source.id)) {
+        final parsed = _parser.parse(engineId: engineId,
+            payload: payload, sourceId: source.id);
+        final acceptsMixedLinks = source.formats.contains(KingServerConfigFormat.mixedShareLinks);
+        for (final profile in parsed) {
+          if (!acceptsMixedLinks && !source.formats.contains(profile.format)) continue;
           final fingerprint = profile.format.name + '|' + profile.raw;
           if (seenProfiles.add(fingerprint)) profiles.add(profile);
         }
