@@ -939,8 +939,8 @@ class KingConfigProfileTransformationEngine {
     } else { mark('Protocol Compatibility', notApplied); }
     if (profile.trafficProfile != null) {
       root['kingTrafficTransformationProfile'] = profile.trafficProfile;
-      mark('Traffic Transformation Profile', supported,
-          'Label is metadata only; active transport transforms remain in the core KingTrafficTransformationEngine variant pipeline');
+      mark('Traffic Transformation Profile', notApplied,
+          'Profile label is preserved as metadata only; no named runtime preset is bound to the active Xray variant');
     } else { mark('Traffic Transformation Profile', notApplied); }
 
     mark('Config Round-trip', supported,
