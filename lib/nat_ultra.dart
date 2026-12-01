@@ -2522,6 +2522,19 @@ class KingConfigForgeryEngine {
     final transport = stream is Map && transportKey != null
         ? stream[transportKey] : null;
     final headers = transport is Map ? transport['headers'] : null;
+    final proxySettings = proxy?['settings'];
+    final endpointKey = proxySettings is Map
+        ? (proxySettings['vnext'] is List ? 'vnext' : 'servers')
+        : null;
+    final endpoints = endpointKey == null ? null : proxySettings[endpointKey];
+    final primaryEndpoint = endpoints is List && endpoints.isNotEmpty &&
+        endpoints.first is Map ? endpoints.first as Map : null;
+    final endpointAddress = (primaryEndpoint?['address'] ?? '').toString();
+    final endpointIsIp = InternetAddress.tryParse(endpointAddress) != null;
+    final endpointPort = int.tryParse(
+      (primaryEndpoint?['port'] ?? '').toString(),
+    );
+    final rawAlpn = tls is Map ? tls['alpn'] : null;
     final configured = <String, bool>{
       'config_round_trip': roundTripped != null,
       'sni_host_preservation': tls is Map &&
@@ -2532,26 +2545,29 @@ class KingConfigForgeryEngine {
           _tlsFingerprintProfiles.contains(
             (tls['fingerprint'] as String).toLowerCase(),
           ),
-      'alpn_serialization': tls is Map && tls['alpn'] != null,
+      'alpn_serialization': rawAlpn is List && rawAlpn.isNotEmpty &&
+          rawAlpn.every((item) => item is String && item.isNotEmpty),
       'ech_preservation': tls is Map && tls['echConfigList'] != null,
-      'ip_forgery': proxy != null && (proxy['settings'] is Map) &&
-          ((proxy['settings'] as Map)['vnext'] is List),
-      'ip_range_pool': outbounds is List && outbounds.any((item) =>
-          item is Map && item['settings'] is Map &&
-          ((item['settings'] as Map)['vnext'] is List) &&
-          (((item['settings'] as Map)['vnext'] as List).length > 1)),
-      'domain_forgery': proxy != null && proxy['settings'] is Map,
+      'ip_forgery': primaryEndpoint != null && endpointIsIp,
+      'ip_range_pool': endpoints is List && endpoints.length > 1 &&
+          endpoints.every((item) => item is Map &&
+            InternetAddress.tryParse((item['address'] ?? '').toString()) != null),
+      'domain_forgery': primaryEndpoint != null && !endpointIsIp &&
+          KingNetworkIdentityCamouflageEngine.isValidDnsName(endpointAddress),
       'host_forgery': transport is Map &&
           (transport['host'] != null || (headers is Map && headers['Host'] != null)),
       'sni_forgery': tls is Map && tls['serverName'] is String &&
-          (tls['serverName'] as String).isNotEmpty,
+          KingNetworkIdentityCamouflageEngine.isValidDnsName(tls['serverName'] as String),
       'dns_configuration': decoded['dns'] is Map,
       'dns_substitution': decoded['dns'] is Map &&
           (decoded['dns'] as Map)['servers'] is List &&
           ((decoded['dns'] as Map)['servers'] as List).isNotEmpty,
-      'port_configuration': proxy != null && proxy['settings'] is Map,
-      'tls_fingerprint_forgery': tls is Map && tls['fingerprint'] is String,
-      'alpn_configuration': tls is Map && tls['alpn'] != null,
+      'port_configuration': endpointPort != null &&
+          endpointPort >= 1 && endpointPort <= 65535,
+      'tls_fingerprint_forgery': tls is Map && tls['fingerprint'] is String &&
+          _tlsFingerprintProfiles.contains((tls['fingerprint'] as String).toLowerCase()),
+      'alpn_configuration': rawAlpn is List && rawAlpn.isNotEmpty &&
+          rawAlpn.every((item) => item is String && item.isNotEmpty),
       'ech_configuration': tls is Map && tls['echConfigList'] != null,
       'tls_configuration': stream is Map && stream['security'] == 'tls',
       'certificate_security_parameters': tls is Map &&
@@ -2562,8 +2578,9 @@ class KingConfigForgeryEngine {
       'http_host_headers': const {'http', 'httpupgrade', 'xhttp', 'splithttp'}.contains(network) &&
           transport is Map && (transport['host'] != null || transport['headers'] != null),
       'reality_parameters': reality is Map,
-      'cdn_endpoint_configuration': proxy != null && proxy['settings'] is Map &&
-          (stream is Map && stream['security'] != 'none'),
+      'cdn_endpoint_configuration': primaryEndpoint != null &&
+          endpointPort != null && endpointPort >= 1 && endpointPort <= 65535 &&
+          stream is Map && stream['security'] != 'none',
       'fragment_configuration': outbounds is List && outbounds.any((item) =>
           item is Map && item['protocol'] == 'freedom' &&
           item['settings'] is Map && (item['settings'] as Map)['fragment'] is Map),
@@ -2580,7 +2597,8 @@ class KingConfigForgeryEngine {
           ),
       'tls_handshake_configuration': tls is Map,
       'sni_host_transformation': tls is Map && tls['serverName'] is String,
-      'alpn_selection': tls is Map && tls['alpn'] != null,
+      'alpn_selection': rawAlpn is List && rawAlpn.isNotEmpty &&
+          rawAlpn.every((item) => item is String && item.isNotEmpty),
       'header_transformation': headers is Map && headers.isNotEmpty,
       'transport_compatibility': stream is Map &&
           const {'tcp', 'raw', 'ws', 'grpc', 'kcp', 'quic', 'http',
