@@ -652,6 +652,48 @@ void main() {
       );
     });
 
+    test('materializes bounded resumable IPv4 and IPv6 CIDR pages', () {
+      final first = KingConfigProfileTransformationEngine.apply(
+        sampleTlsConfig(),
+        const KingConfigTransformationProfile(
+          ipRanges: ['192.0.2.0/29', '2001:db8::/126'],
+          ipRangeOffset: 0,
+          ipRangeLimit: 2,
+        ),
+      );
+      final firstEndpoints = ((((first['outbounds'] as List).first as Map)
+          ['settings'] as Map)['vnext'] as List).cast<Map>();
+      expect(firstEndpoints.take(2).map((e) => e['address']).toList(),
+          ['192.0.2.1', '192.0.2.2']);
+      expect(KingConfigProfileTransformationEngine.reportFrom(first)
+          ['IP Range']['status'], KingConfigProfileTransformationEngine.applied);
+
+      final next = KingConfigProfileTransformationEngine.apply(
+        sampleTlsConfig(),
+        const KingConfigTransformationProfile(
+          ipRanges: ['192.0.2.0/29', '2001:db8::/126'],
+          ipRangeOffset: 2,
+          ipRangeLimit: 3,
+        ),
+      );
+      final nextEndpoints = ((((next['outbounds'] as List).first as Map)
+          ['settings'] as Map)['vnext'] as List).cast<Map>();
+      expect(nextEndpoints.take(3).map((e) => e['address']).toList(),
+          ['192.0.2.3', '192.0.2.4', '192.0.2.5']);
+    });
+
+    test('preserves IP range traversal cursor and page size in profile JSON', () {
+      const profile = KingConfigTransformationProfile(
+        ipRanges: ['2001:db8::/64'],
+        ipRangeOffset: 12345,
+        ipRangeLimit: 512,
+      );
+      final restored = KingConfigTransformationProfile.fromJson(profile.toJson());
+      expect(restored.ipRanges, profile.ipRanges);
+      expect(restored.ipRangeOffset, 12345);
+      expect(restored.ipRangeLimit, 512);
+    });
+
     test('rejects contradictory Host field and Host header values', () {
       final result = KingConfigProfileTransformationEngine.apply(
         sampleTlsConfig(),
