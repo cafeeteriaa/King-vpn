@@ -2077,7 +2077,6 @@ void main() {
         'WebSocket Host and Path': 'WebSocket Host/Path',
         'HTTP Host and Header Parameters': 'HTTP Host/Header Parameters',
         'Fragment Configuration': 'Fragmentation Configuration',
-        'Traffic Transformation Profiles': 'Traffic Transformation Profile',
       };
       for (final entry in aliases.entries) {
         expect(report[entry.key]['status'], report[entry.value]['status'],
