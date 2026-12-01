@@ -36,14 +36,21 @@ const kingTransportCapabilities = <KingTransportCapability>[
 class KingProbeCancellation {
   bool _cancelled = false;
   final Set<Socket> _sockets = {};
+  final Set<ConnectionTask<Socket>> _tasks = {};
   bool get isCancelled => _cancelled;
   void cancel() {
     _cancelled = true;
+    for (final task in _tasks.toList()) { unawaited(task.cancel()); }
+    _tasks.clear();
     for (final socket in _sockets.toList()) { socket.destroy(); }
     _sockets.clear();
   }
   void track(Socket socket) { if (_cancelled) { socket.destroy(); } else { _sockets.add(socket); } }
   void untrack(Socket socket) => _sockets.remove(socket);
+  void trackTask(ConnectionTask<Socket> task) {
+    if (_cancelled) { unawaited(task.cancel()); } else { _tasks.add(task); }
+  }
+  void untrackTask(ConnectionTask<Socket> task) => _tasks.remove(task);
 }
 
 class KingEndpointProbeResult {
@@ -102,8 +109,12 @@ class KingProtocolAvailabilityRadar {
     if (token.isCancelled) return KingEndpointProbeResult(uri,false,null,'CANCELLED','Cancelled before connect');
     final watch = Stopwatch()..start();
     Socket? socket;
+    ConnectionTask<Socket>? task;
     try {
-      socket = await Socket.connect(uri.host,uri.port,timeout:timeout);
+      task = Socket.startConnect(uri.host,uri.port);
+      token.trackTask(task);
+      socket = await task.socket.timeout(timeout);
+      token.untrackTask(task);
       token.track(socket);
       if (token.isCancelled) return KingEndpointProbeResult(uri,false,null,'CANCELLED','Cancelled after connect');
       watch.stop();
@@ -113,8 +124,10 @@ class KingProtocolAvailabilityRadar {
       return KingEndpointProbeResult(uri,false,watch.elapsed,token.isCancelled?'CANCELLED':'UNREACHABLE',error.message);
     } on TimeoutException {
       watch.stop();
+      if (task != null) { await task.cancel(); token.untrackTask(task); }
       return KingEndpointProbeResult(uri,false,watch.elapsed,'TIMEOUT','TCP connect timed out');
     } finally {
+      if (task != null) token.untrackTask(task);
       if (socket != null) { token.untrack(socket); socket.destroy(); }
     }
   }
