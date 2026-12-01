@@ -690,30 +690,38 @@ class KingConfigProfileTransformationEngine {
         'Existing fragment and transport fields are not removed');
     mark('Header Preservation', supported,
         'Existing header maps are copied before any explicit merge');
+    final realityParameterStatus =
+        report['REALITY Parameters']?['status'];
     mark('REALITY Compatibility',
-        realityMode ? supported :
-            (profile.realityParameters.isEmpty ? notApplied : unsupported));
+        !realityMode
+            ? (profile.realityParameters.isEmpty ? notApplied : unsupported)
+            : realityParameterStatus == invalid ? invalid : supported);
     final handshakeStates = [
       report['TLS/Certificate Security Parameters']?['status'],
       report['TLS Fingerprint']?['status'],
       report['ALPN Serialization']?['status'],
       report['ECH Preservation']?['status'],
     ];
+    final handshakeRequested = profile.tlsParameters.isNotEmpty ||
+        profile.fingerprint != null || profile.alpn.isNotEmpty ||
+        profile.echConfigList != null;
     final handshakeApplied = handshakeStates.contains(applied);
     final handshakeInvalid = handshakeStates.contains(invalid);
+    final handshakeUnsupported = handshakeStates.contains(unsupported);
     mark('TLS Handshake Configuration',
-        handshakeInvalid ? invalid : handshakeApplied ? applied :
-        (!tlsMode && (profile.tlsParameters.isNotEmpty ||
-            profile.fingerprint != null || profile.alpn.isNotEmpty ||
-            profile.echConfigList != null) ? unsupported : notApplied));
-    final dpiTransformApplied = [
+        handshakeInvalid ? invalid : handshakeUnsupported ? unsupported :
+        handshakeApplied ? applied : handshakeRequested ? notApplied : notApplied);
+    final dpiStates = [
       report['Fragmentation Configuration']?['status'],
       report['TLS Fingerprint']?['status'],
       report['ALPN Serialization']?['status'],
       report['ECH Preservation']?['status'],
-    ].contains(applied);
+    ];
+    final dpiTransformApplied = dpiStates.contains(applied);
+    final dpiTransformInvalid = dpiStates.contains(invalid);
     mark('DPI Compatibility',
         profile.requestedKeys.isEmpty ? notApplied :
+        dpiTransformInvalid ? invalid :
         dpiTransformApplied ? supported : unsupported,
         'Structural transforms are supported where reported; live handshake, tunneled traffic, and network-path evidence are still required for verification');
 
