@@ -1375,6 +1375,49 @@ void main() {
       expect(output, input);
     });
 
+    test('Config Forgery Engine routes explicit fragment profile through a new outbound', () {
+      final config = _tlsConfig();
+      final input = jsonEncode(config);
+      final output = app.KingConfigForgeryEngine.applyConfiguration(
+        input,
+        fragment: <String, dynamic>{
+          'packets': 'tlshello',
+          'length': '1-3',
+          'interval': '1-2',
+        },
+      );
+      expect(app.KingXrayConfigCompatibilityEngine.isCompatible(output), isTrue);
+      final changed = jsonDecode(output) as Map<String, dynamic>;
+      final proxy = changed['outbounds'][0] as Map;
+      final sockopt = proxy['streamSettings']['sockopt'] as Map;
+      final tag = sockopt['dialerProxy'];
+      expect(tag, isNotNull);
+      final fragmentOutbound = (changed['outbounds'] as List).whereType<Map>()
+          .firstWhere((item) => item['tag'] == tag);
+      expect(fragmentOutbound['protocol'], 'freedom');
+      expect(fragmentOutbound['settings']['fragment']['packets'], 'tlshello');
+      final report = app.KingConfigForgeryEngine.inspect(output);
+      final statuses = report['features'] as Map<String, String>;
+      expect(statuses['fragment_configuration'], 'APPLIED');
+      expect(statuses['fragment_preservation'], 'APPLIED');
+    });
+
+    test('Config Forgery Engine preserves existing dialer chains when fragment requested', () {
+      final config = _tlsConfig();
+      (config['outbounds'][0]['streamSettings']['sockopt'] as Map)['dialerProxy'] =
+          'owner-relay';
+      final input = jsonEncode(config);
+      expect(
+        app.KingConfigForgeryEngine.applyConfiguration(
+          input,
+          fragment: <String, dynamic>{
+            'packets': 'tlshello', 'length': '1-3', 'interval': '1-2',
+          },
+        ),
+        input,
+      );
+    });
+
     test('Config Forgery Engine marks requested absent features NOT_APPLIED', () {
       final report = app.KingConfigForgeryEngine.inspect(
         jsonEncode(_tlsConfig()),
