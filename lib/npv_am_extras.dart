@@ -300,9 +300,17 @@ String _kingApplyConfigTransformations(String cfg) {
     // Runtime evidence travels with the exact config produced by natCfg.
     // Consume it once, preventing cross-server/scanner state leakage.
     final runtimeEvidence = decoded.remove('kingRuntimeTrafficProfileEvidence');
-    final runtimeTrafficReport = runtimeEvidence is Map
-        ? Map<String, String>.from(runtimeEvidence)
-        : null;
+    Map<String, String>? runtimeTrafficReport;
+    if (runtimeEvidence is String) {
+      final pending = _kingPendingTrafficProfileReports.remove(runtimeEvidence);
+      // A token is valid once, and only for the exact config string emitted
+      // by natCfg in this process. Imported/replayed JSON cannot mint a report.
+      if (pending != null && pending['config'] == cfg &&
+          pending['report'] is Map) {
+        runtimeTrafficReport =
+            Map<String, String>.from(pending['report'] as Map);
+      }
+    }
     final transformed = KingConfigProfileTransformationEngine.apply(
         decoded, kingConfigTransformationProfile);
     kingConfigLastReport = KingConfigProfileTransformationEngine.reportFrom(transformed)
