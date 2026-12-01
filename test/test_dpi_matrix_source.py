@@ -289,6 +289,8 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         start = NAT.index("String? natChainCfg(")
         end = NAT.index("Map? _natProxyOut(", start)
         chain = NAT[start:end]
+        self.assertIn("exitStream is! Map", chain)
+        self.assertIn("relayStream is! Map", chain)
         self.assertIn("exitSockopt is! Map", chain)
         self.assertIn("relaySockopt is! Map", chain)
         self.assertIn("exitDialer.isNotEmpty || relayDialer.isNotEmpty", chain)
