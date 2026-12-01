@@ -1832,7 +1832,7 @@ class KingConfigTransformationProfile {
   }
 
   static const _forbiddenSecretKeys = <String>{
-    'privateKey', 'private_key', 'key', 'password', 'secret',
+    'privatekey', 'private_key', 'key', 'password', 'secret',
   };
 
   static Map<String, dynamic> _safeTlsParameters(Map<String, dynamic> source) {
