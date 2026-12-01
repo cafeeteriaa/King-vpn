@@ -1657,6 +1657,43 @@ void main() {
       expect(statuses['certificate_security_parameters'], 'APPLIED');
     });
 
+    test('Config Forgery Engine requires positive CDN and handshake evidence', () {
+      final config = _tlsConfig();
+      final proxy = config['outbounds'][0] as Map;
+      proxy['settings'] = <String, dynamic>{
+        'vnext': <dynamic>[
+          <String, dynamic>{
+            'address': 'origin.example.net',
+            'port': 443,
+            'users': <dynamic>[
+              <String, dynamic>{
+                'id': '00000000-0000-0000-0000-000000000001',
+                'encryption': 'none',
+              },
+            ],
+          },
+        ],
+      };
+      final stream = proxy['streamSettings'] as Map;
+      final tls = stream['tlsSettings'] as Map;
+      tls.clear();
+      var features = app.KingConfigForgeryEngine.inspect(jsonEncode(config))
+          ['features'] as Map<String, String>;
+      expect(features['cdn_endpoint_configuration'], 'SUPPORTED');
+      expect(features['tls_handshake_configuration'], 'SUPPORTED');
+
+      tls['serverName'] = 'worker-name.workers.dev';
+      features = app.KingConfigForgeryEngine.inspect(jsonEncode(config))
+          ['features'] as Map<String, String>;
+      expect(features['cdn_endpoint_configuration'], 'APPLIED');
+      expect(features['tls_handshake_configuration'], 'APPLIED');
+
+      tls['serverName'] = 'origin.example.net';
+      features = app.KingConfigForgeryEngine.inspect(jsonEncode(config))
+          ['features'] as Map<String, String>;
+      expect(features['cdn_endpoint_configuration'], 'SUPPORTED');
+    });
+
     test('Config Forgery Engine does not mark a plain compatible config DPI-applied', () {
       final report = app.KingConfigForgeryEngine.inspect(jsonEncode(_tlsConfig()));
       final statuses = report['features'] as Map<String, String>;
