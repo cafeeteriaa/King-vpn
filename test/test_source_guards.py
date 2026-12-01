@@ -2831,6 +2831,17 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertIn('if (kingConfigLastReport.isNotEmpty) ...[', extras)
         self.assertIn('APPLIED فقط ثبت ساختاری در کانفیگ است', extras)
 
+    def test_caller_supplied_runtime_maps_cannot_create_verified_status(self):
+        engine = (ROOT / 'lib' / 'config_forgery_engine.dart').read_text(encoding='utf-8')
+        start = engine.index('static Map<String, dynamic> withRuntimeVerificationEvidence(')
+        end = engine.index('static const Map<String, String> capabilityReportAliases', start)
+        verifier = engine[start:end]
+        self.assertIn("'status': unsupported", verifier)
+        self.assertIn('Caller-supplied evidence is untrusted', verifier)
+        self.assertIn("result.remove('kingConfigRuntimeVerification')", verifier)
+        self.assertNotIn("current['status'] = verified", verifier)
+        self.assertNotIn("'status': accepted.isNotEmpty ? verified", verifier)
+
     def test_runtime_traffic_profile_evidence_is_scoped_to_its_config(self):
         nat = (ROOT / 'lib' / 'nat_ultra.dart').read_text(encoding='utf-8')
         extras = (ROOT / 'lib' / 'npv_am_extras.dart').read_text(encoding='utf-8')
