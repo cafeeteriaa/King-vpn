@@ -718,7 +718,11 @@ class KingConfigProfileTransformationEngine {
         'detail': 'Unknown named profile; no implicit or guessed preset was applied',
       };
     } else {
-      final keys = baseProfile.requestedKeys;
+      // The named profile status describes whether its concrete preset
+      // transforms were serialized. DPI compatibility is a separate
+      // network-path capability and remains independently verifiable.
+      final keys = baseProfile.requestedKeys
+          .where((key) => key != 'DPI Compatibility');
       final states = keys
           .map((key) => _m(report[key])['status'])
           .whereType<String>()

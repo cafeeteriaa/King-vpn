@@ -815,7 +815,7 @@ void main() {
       expect(report['Traffic Transformation Profiles']['status'],
           KingConfigProfileTransformationEngine.notApplied);
       expect(report['Config Forgery Engine']['status'],
-          KingConfigProfileTransformationEngine.applied);
+          KingConfigProfileTransformationEngine.supported);
       expect(report['TLS Handshake Configuration']['status'],
           KingConfigProfileTransformationEngine.applied);
     });
@@ -1607,7 +1607,8 @@ void main() {
           'fingerprintMatched': true,
           'observedTlsFingerprint': 'chrome',
           'expectedTlsFingerprint': 'chrome',
-          'verifiedCapabilities': ['TLS Fingerprint'],
+          'dpiProbePassed': true,
+          'verifiedCapabilities': ['TLS Fingerprint', 'DPI Compatibility'],
         },
       );
       final report = KingConfigProfileTransformationEngine.reportFrom(verified);
@@ -1852,7 +1853,8 @@ void main() {
         source,
         const KingConfigTransformationProfile(fingerprint: 'chrome'),
       );
-      expect(applied['kingConfigRequestedCapabilities'], ['TLS Fingerprint']);
+      expect(applied['kingConfigRequestedCapabilities'],
+          containsAll(['TLS Fingerprint', 'DPI Compatibility']));
       final verified = KingConfigProfileTransformationEngine.withRuntimeVerificationEvidence(
         applied,
         {
@@ -1866,7 +1868,8 @@ void main() {
           'fingerprintMatched': true,
           'observedTlsFingerprint': 'chrome',
           'expectedTlsFingerprint': 'chrome',
-          'verifiedCapabilities': ['TLS Fingerprint'],
+          'dpiProbePassed': true,
+          'verifiedCapabilities': ['TLS Fingerprint', 'DPI Compatibility'],
         },
       );
       final report = KingConfigProfileTransformationEngine.reportFrom(verified);
