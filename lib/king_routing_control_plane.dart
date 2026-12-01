@@ -70,6 +70,7 @@ enum KingRouteRejection {
   defaultRouteNotAuthorized,
   nextHopFamilyMismatch,
   asPathLoop,
+  invalidAsPath,
   maximumPrefixExceeded,
   duplicatePrefix,
 }
@@ -157,11 +158,17 @@ class KingRoutingPolicy {
     if (route.nextHop.type != route.prefix.network.type) {
       return reject(KingRouteRejection.nextHopFamilyMismatch);
     }
-    if (route.protocol == KingRoutingProtocol.bgp &&
-        route.asPath.contains(localAs)) {
-      return reject(KingRouteRejection.asPathLoop);
+    if (route.protocol == KingRoutingProtocol.bgp) {
+      if (route.asPath.any((asn) => asn < 1 || asn > 0xffffffff)) {
+        return reject(KingRouteRejection.invalidAsPath);
+      }
+      if (route.asPath.contains(localAs)) {
+        return reject(KingRouteRejection.asPathLoop);
+      }
     }
-    final key = route.prefix.toString();
+    // Distinct next hops for one prefix are valid multipath candidates;
+    // only an exact repeated path is a duplicate.
+    final key = '${route.prefix}|\${route.protocol.name}|\${route.nextHop.address}';
     if (acceptedPrefixKeys.contains(key)) {
       return reject(KingRouteRejection.duplicatePrefix);
     }
@@ -186,7 +193,7 @@ class KingRoutingPolicy {
       decisions.add(decision);
       if (decision.accepted) {
         acceptedCount++;
-        acceptedKeys.add(route.prefix.toString());
+        acceptedKeys.add('${route.prefix}|\${route.protocol.name}|\${route.nextHop.address}');
       }
     }
     return List.unmodifiable(decisions);
