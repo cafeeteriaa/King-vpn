@@ -105,29 +105,32 @@ class KingRouteDecision {
 }
 
 class KingRoutingPolicy {
+  /// Empty means no application-level prefix allowlist. Operators can supply
+  /// per-peer import/export policy when they want explicit prefix scoping.
   final List<KingIpPrefix> allowedPrefixes;
   final int localAs;
-  final int maximumPrefixes;
+
+  /// Optional operator-selected ceiling. Null means the engine does not add
+  /// an arbitrary prefix-count ceiling; the daemon/host resource policy remains
+  /// responsible for protecting the gateway's actual capacity.
+  final int? maximumPrefixes;
   final bool allowDefaultRoute;
 
   KingRoutingPolicy({
-    required List<KingIpPrefix> allowedPrefixes,
+    List<KingIpPrefix> allowedPrefixes = const [],
     required this.localAs,
-    this.maximumPrefixes = 256,
+    this.maximumPrefixes,
     this.allowDefaultRoute = false,
   }) : allowedPrefixes = List.unmodifiable(allowedPrefixes) {
     if (localAs < 1 || localAs > 0xffffffff) {
       throw ArgumentError.value(localAs, 'localAs', 'Must be a valid 32-bit ASN.');
     }
-    if (maximumPrefixes < 1 || maximumPrefixes > 100000) {
+    if (maximumPrefixes != null && maximumPrefixes! < 1) {
       throw ArgumentError.value(
         maximumPrefixes,
         'maximumPrefixes',
-        'Must be between 1 and 100000.',
+        'Must be positive when configured; omit it for no application-level ceiling.',
       );
-    }
-    if (this.allowedPrefixes.isEmpty) {
-      throw ArgumentError('At least one owner-approved prefix is required.');
     }
   }
 
@@ -152,7 +155,8 @@ class KingRoutingPolicy {
     if (route.prefix.prefixLength == 0 && !allowDefaultRoute) {
       return reject(KingRouteRejection.defaultRouteNotAuthorized);
     }
-    if (!allowedPrefixes.any((allowed) => allowed.contains(route.prefix))) {
+    if (allowedPrefixes.isNotEmpty &&
+        !allowedPrefixes.any((allowed) => allowed.contains(route.prefix))) {
       return reject(KingRouteRejection.prefixNotAllowed);
     }
     if (route.nextHop.type != route.prefix.network.type) {
@@ -172,7 +176,8 @@ class KingRoutingPolicy {
     if (acceptedPrefixKeys.contains(key)) {
       return reject(KingRouteRejection.duplicatePrefix);
     }
-    if (alreadyAccepted >= maximumPrefixes) {
+    final prefixLimit = maximumPrefixes;
+    if (prefixLimit != null && alreadyAccepted >= prefixLimit) {
       return reject(KingRouteRejection.maximumPrefixExceeded);
     }
     return KingRouteDecision(route, KingRouteRejection.none);
@@ -227,14 +232,12 @@ class KingGatewayCandidate {
       routeDecision.accepted &&
       tunnelVerified &&
       preference >= 0 &&
-      preference <= 1000 &&
       latencyMs >= 0 &&
       latencyMs.isFinite &&
       packetLossPercent >= 0 &&
       packetLossPercent < 100 &&
       packetLossPercent.isFinite &&
-      consecutiveFailures >= 0 &&
-      consecutiveFailures < 3;
+      consecutiveFailures >= 0;
 
   double get score =>
       preference * 1000 +
