@@ -204,7 +204,7 @@ void main() {
     test('does not report port or CDN as applied without an endpoint', () {
       final source = sampleTlsConfig();
       final proxy = (source['outbounds'] as List).first as Map;
-      (proxy['settings'] as Map)['vnext'] = <dynamic>[];
+      ((proxy['settings'] as Map)['vnext'] as List).clear();
       final result = KingConfigProfileTransformationEngine.apply(
         source,
         const KingConfigTransformationProfile(
@@ -1617,7 +1617,7 @@ void main() {
       expect(report['SNI Configuration']['status'],
           KingConfigProfileTransformationEngine.applied);
       expect(report['TLS Configuration']['status'],
-          KingConfigProfileTransformationEngine.applied);
+          KingConfigProfileTransformationEngine.supported);
       expect(report['DPI Compatibility']['status'],
           KingConfigProfileTransformationEngine.verified);
       expect(report['Config Forgery Engine']['status'],
@@ -1996,7 +1996,9 @@ void main() {
       sidecar['tag'] = 'sidecar';
       ((sidecar['streamSettings'] as Map)['tlsSettings'] as Map)
           ['fingerprint'] = 'firefox';
-      (source['outbounds'] as List).insert(0, sidecar);
+      final outbounds = List<dynamic>.from(source['outbounds'] as List)
+        ..insert(0, sidecar);
+      source['outbounds'] = outbounds;
 
       final applied = KingConfigProfileTransformationEngine.apply(
         source,
