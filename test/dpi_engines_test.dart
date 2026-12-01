@@ -1298,7 +1298,7 @@ void main() {
       expect(statuses['tls_fingerprint_forgery'], 'UNSUPPORTED');
       expect(statuses['alpn_selection'], 'UNSUPPORTED');
       expect(statuses['ech_configuration'], 'UNSUPPORTED');
-      expect(statuses['websocket_host_path'], 'APPLIED');
+      expect(statuses['websocket_host_path'], 'SUPPORTED');
     });
 
     test('Config Forgery Engine marks malformed configs INVALID without throwing', () {
