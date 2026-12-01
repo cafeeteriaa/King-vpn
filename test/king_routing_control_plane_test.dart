@@ -205,6 +205,42 @@ void main() {
       ]));
     });
 
+    test('does not impose an implicit prefix ceiling or mandatory allowlist', () {
+      final unrestricted = KingRoutingPolicy(localAs: 64512);
+      final routes = unrestricted.plan([
+        route(prefix: '10.20.1.0/24'),
+        route(prefix: '192.0.2.0/24'),
+        route(prefix: '198.51.100.0/24'),
+      ]);
+      expect(routes.every((decision) => decision.accepted), isTrue);
+      expect(unrestricted.maximumPrefixes, isNull);
+      expect(unrestricted.allowedPrefixes, isEmpty);
+    });
+
+    test('operator-selected prefix ceiling remains configurable without a hard maximum', () {
+      final highLimit = KingRoutingPolicy(
+        localAs: 64512,
+        maximumPrefixes: 250000,
+      );
+      expect(highLimit.maximumPrefixes, 250000);
+      expect(
+        () => KingRoutingPolicy(localAs: 64512, maximumPrefixes: 0),
+        throwsArgumentError,
+      );
+    });
+
+    test('gateway eligibility has no arbitrary preference or three-failure cutoff', () {
+      final accepted = policy().evaluate(route());
+      final candidate = KingGatewayCandidate(
+        gatewayId: 'gateway-long-lived',
+        routeDecision: accepted,
+        tunnelVerified: true,
+        preference: 50000,
+        consecutiveFailures: 7,
+      );
+      expect(candidate.eligible, isTrue);
+    });
+
     test('rejects malformed prefixes and invalid policy bounds', () {
       expect(() => KingIpPrefix.parse('10.0.0.0/33'), throwsFormatException);
       expect(() => KingIpPrefix.parse('not-an-ip/24'), throwsFormatException);
