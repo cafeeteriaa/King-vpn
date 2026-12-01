@@ -20,7 +20,7 @@ const int _natBaseCount = 54; // V13: +4 SNI swap
 // V7: bumped to 3 because the meaning of the port-hopping index changed
 // (port 80 added to the CF port list), so old saved generated variants
 // no longer point at the same meaning.
-const int _natGenVer = 5; // V15: invalidate saved generated indices after adding ECH strategies.
+const int _natGenVer = 6; // V16: invalidate generated indices after moving ECH to the fallback tail.
 
 final Map<String, int> natVar = {};
 // NORMALCACHE: variant موفق در حالت عادی (جدا از natVar نت ملی).
@@ -398,16 +398,6 @@ List<_NatSpec> _natGenerate() {
     if (seen.add(_natSig(x))) out.add(x);
   }
 
-  // Xray v26.9.9 supports client ECHConfigList as a fixed list or a DNS URL.
-  // Keep ECH optional and late-ranked: it works only when the endpoint publishes HTTPS ECH records.
-  for (final echDns in const [
-    'https://1.1.1.1/dns-query',
-    'https://8.8.8.8/dns-query',
-  ]) {
-    add(_natMk(tlsVersion: '1.3', echConfigList: echDns));
-    add(_natMk(fp: 'chrome', tlsVersion: '1.3', echConfigList: echDns));
-  }
-
   const fps = [
     'chrome', 'firefox', 'randomized', 'ios', 'android', 'safari', 'edge',
     'random', 'qq', '360',
@@ -518,6 +508,16 @@ List<_NatSpec> _natGenerate() {
   for (final g in rest) {
     add(_natMk(frag: g, fp: 'firefox'));
   }
+  // Xray v26.9.9 supports client ECHConfigList as a fixed list or a DNS URL.
+  // Keep ECH optional and late-ranked: it works only when the endpoint publishes HTTPS ECH records.
+  for (final echDns in const [
+    'https://1.1.1.1/dns-query',
+    'https://8.8.8.8/dns-query',
+  ]) {
+    add(_natMk(tlsVersion: '1.3', echConfigList: echDns));
+    add(_natMk(fp: 'chrome', tlsVersion: '1.3', echConfigList: echDns));
+  }
+
   return out;
 }
 
