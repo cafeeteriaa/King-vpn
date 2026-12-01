@@ -47,16 +47,16 @@ void main() {
   group('KING config round-trip and preservation', () {
     test('retains unknown nested keys through JSON round-trip', () {
       final source = sampleTlsConfig();
-      final output = KingConfigForgeryEngine.roundTrip(
-          jsonEncode(KingConfigForgeryEngine.clone(source)));
+      final output = KingConfigProfileTransformationEngine.roundTrip(
+          jsonEncode(KingConfigProfileTransformationEngine.clone(source)));
       // Round-trip API accepts JSON, and the map clone is loss-preserving.
       expect(output, contains('"customUnknown"'));
       expect(output, contains('"nested"'));
-      expect(KingConfigForgeryEngine.clone(source)['customUnknown'], source['customUnknown']);
+      expect(KingConfigProfileTransformationEngine.clone(source)['customUnknown'], source['customUnknown']);
     });
 
     test('merges Host headers while preserving unrelated source headers and ECH', () {
-      final result = KingConfigForgeryEngine.apply(
+      final result = KingConfigProfileTransformationEngine.apply(
         sampleTlsConfig(),
         const KingConfigTransformationProfile(
           host: 'cdn.example.com',
@@ -75,12 +75,12 @@ void main() {
       expect(headers['X-New'], 'added');
       expect(tls['echConfigList'], 'original-ech-payload');
       expect(tls['serverName'], 'origin.example.com');
-      expect(KingConfigForgeryEngine.reportFrom(result)['SNI Configuration']['status'],
-          KingConfigForgeryEngine.unsupported);
+      expect(KingConfigProfileTransformationEngine.reportFrom(result)['SNI Configuration']['status'],
+          KingConfigProfileTransformationEngine.unsupported);
     });
 
     test('serializes ALPN and applies TLS fingerprint without losing ECH', () {
-      final result = KingConfigForgeryEngine.apply(
+      final result = KingConfigProfileTransformationEngine.apply(
         sampleTlsConfig(),
         const KingConfigTransformationProfile(
           fingerprint: 'firefox',
@@ -93,12 +93,12 @@ void main() {
       expect(tls['fingerprint'], 'firefox');
       expect(tls['alpn'], ['h2', 'http/1.1']);
       expect(tls['echConfigList'], 'replacement-ech-payload');
-      expect(KingConfigForgeryEngine.reportFrom(result)['ALPN Serialization']['status'],
-          KingConfigForgeryEngine.applied);
+      expect(KingConfigProfileTransformationEngine.reportFrom(result)['ALPN Serialization']['status'],
+          KingConfigProfileTransformationEngine.applied);
     });
 
     test('applies Xray TLS fragmentation when no existing dialer proxy conflicts', () {
-      final result = KingConfigForgeryEngine.apply(
+      final result = KingConfigProfileTransformationEngine.apply(
         sampleTlsConfig(),
         const KingConfigTransformationProfile(
           fragmentLength: '50-100',
@@ -111,12 +111,12 @@ void main() {
           .cast<Map>()
           .firstWhere((e) => e['tag'] == 'king-fragment-out');
       expect((fragmentOutbound['settings'] as Map)['fragment']['length'], '50-100');
-      expect(KingConfigForgeryEngine.reportFrom(result)['Fragmentation Configuration']['status'],
-          KingConfigForgeryEngine.applied);
+      expect(KingConfigProfileTransformationEngine.reportFrom(result)['Fragmentation Configuration']['status'],
+          KingConfigProfileTransformationEngine.applied);
     });
 
     test('preserves an existing dialer proxy rather than replacing it', () {
-      final result = KingConfigForgeryEngine.apply(
+      final result = KingConfigProfileTransformationEngine.apply(
         sampleTlsConfig(dialerProxy: 'existing-relay'),
         const KingConfigTransformationProfile(fragmentLength: '50-100'),
       );
@@ -124,8 +124,8 @@ void main() {
       expect((stream['sockopt'] as Map)['dialerProxy'], 'existing-relay');
       expect((result['outbounds'] as List).whereType<Map>()
           .any((e) => e['tag'] == 'king-fragment-out'), isFalse);
-      expect(KingConfigForgeryEngine.reportFrom(result)['Fragmentation Configuration']['status'],
-          KingConfigForgeryEngine.unsupported);
+      expect(KingConfigProfileTransformationEngine.reportFrom(result)['Fragmentation Configuration']['status'],
+          KingConfigProfileTransformationEngine.unsupported);
     });
 
     test('uses a collision-free fragment tag and preserves a user-owned outbound', () {
@@ -134,7 +134,7 @@ void main() {
         {'tag': 'king-fragment-out', 'protocol': 'blackhole', 'settings': {'response': {'type': 'none'}}},
         ...(source['outbounds'] as List),
       ];
-      final result = KingConfigForgeryEngine.apply(
+      final result = KingConfigProfileTransformationEngine.apply(
         source,
         const KingConfigTransformationProfile(fragmentLength: '50-100'),
       );
@@ -148,19 +148,19 @@ void main() {
     });
 
     test('rejects invalid ports and unsupported packet segmentation honestly', () {
-      final invalidPort = KingConfigForgeryEngine.apply(
+      final invalidPort = KingConfigProfileTransformationEngine.apply(
         sampleTlsConfig(),
         const KingConfigTransformationProfile(endpointPort: 70000),
       );
-      expect(KingConfigForgeryEngine.reportFrom(invalidPort)['Port Configuration']['status'],
-          KingConfigForgeryEngine.invalid);
+      expect(KingConfigProfileTransformationEngine.reportFrom(invalidPort)['Port Configuration']['status'],
+          KingConfigProfileTransformationEngine.invalid);
 
-      final segmentation = KingConfigForgeryEngine.apply(
+      final segmentation = KingConfigProfileTransformationEngine.apply(
         sampleTlsConfig(),
         const KingConfigTransformationProfile(packetSegmentation: true),
       );
-      expect(KingConfigForgeryEngine.reportFrom(segmentation)['Packet Segmentation']['status'],
-          KingConfigForgeryEngine.unsupported);
+      expect(KingConfigProfileTransformationEngine.reportFrom(segmentation)['Packet Segmentation']['status'],
+          KingConfigProfileTransformationEngine.unsupported);
     });
 
     test('persists and restores the complete transformation profile', () {
@@ -200,7 +200,7 @@ void main() {
         ..['tag'] = 'sidecar';
       primary['tag'] = 'proxy';
       source['outbounds'] = [sidecar, primary];
-      final result = KingConfigForgeryEngine.apply(
+      final result = KingConfigProfileTransformationEngine.apply(
         source,
         const KingConfigTransformationProfile(host: 'new.example.com'),
       );
@@ -215,7 +215,7 @@ void main() {
       final source = sampleTlsConfig();
       final ws = ((((source['outbounds'] as List).first as Map)['streamSettings'] as Map)['wsSettings'] as Map);
       ws['headers'] = {'host': 'old.example.com', 'X-Keep': 'yes'};
-      final result = KingConfigForgeryEngine.apply(
+      final result = KingConfigProfileTransformationEngine.apply(
         source,
         const KingConfigTransformationProfile(host: 'new.example.com'),
       );
@@ -232,7 +232,7 @@ void main() {
         {'address': '1.1.1.1', 'port': 53},
         '8.8.8.8',
       ];
-      final result = KingConfigForgeryEngine.apply(
+      final result = KingConfigProfileTransformationEngine.apply(
         source,
         const KingConfigTransformationProfile(
           dnsServers: ['https://dns.example/dns-query', '8.8.8.8'],
@@ -247,7 +247,7 @@ void main() {
     test('replaces DNS servers only when explicitly requested', () {
       final source = sampleTlsConfig();
       (source['dns'] as Map)['queryStrategy'] = 'UseIPv4';
-      final merged = KingConfigForgeryEngine.apply(
+      final merged = KingConfigProfileTransformationEngine.apply(
         source,
         const KingConfigTransformationProfile(
           dnsServers: ['9.9.9.9'],
@@ -255,7 +255,7 @@ void main() {
       );
       expect(((merged['dns'] as Map)['servers'] as List), ['1.1.1.1', '9.9.9.9']);
 
-      final replaced = KingConfigForgeryEngine.apply(
+      final replaced = KingConfigProfileTransformationEngine.apply(
         source,
         const KingConfigTransformationProfile(
           dnsServers: ['9.9.9.9', '9.9.9.9'],
@@ -266,30 +266,30 @@ void main() {
       expect(dns['servers'], ['9.9.9.9']);
       expect(dns['queryStrategy'], 'UseIPv4');
       expect(
-        KingConfigForgeryEngine.reportFrom(replaced)['DNS Configuration/Substitution']['status'],
-        KingConfigForgeryEngine.applied,
+        KingConfigProfileTransformationEngine.reportFrom(replaced)['DNS Configuration/Substitution']['status'],
+        KingConfigProfileTransformationEngine.applied,
       );
     });
 
     test('rejects unsafe DNS URLs and header injection without applying them', () {
-      final dnsResult = KingConfigForgeryEngine.apply(
+      final dnsResult = KingConfigProfileTransformationEngine.apply(
         sampleTlsConfig(),
         const KingConfigTransformationProfile(
           dnsServers: ['http://dns.example/dns-query'],
         ),
       );
-      expect(KingConfigForgeryEngine.reportFrom(dnsResult)['DNS Configuration/Substitution']['status'],
-          KingConfigForgeryEngine.invalid);
+      expect(KingConfigProfileTransformationEngine.reportFrom(dnsResult)['DNS Configuration/Substitution']['status'],
+          KingConfigProfileTransformationEngine.invalid);
       expect(((dnsResult['dns'] as Map)['servers'] as List), ['1.1.1.1']);
 
-      final headerResult = KingConfigForgeryEngine.apply(
+      final headerResult = KingConfigProfileTransformationEngine.apply(
         sampleTlsConfig(),
         const KingConfigTransformationProfile(
           headers: {'X-Test': 'safe\r\nX-Injected: yes'},
         ),
       );
-      expect(KingConfigForgeryEngine.reportFrom(headerResult)['WebSocket Host/Path and HTTP Headers']['status'],
-          KingConfigForgeryEngine.invalid);
+      expect(KingConfigProfileTransformationEngine.reportFrom(headerResult)['WebSocket Host/Path and HTTP Headers']['status'],
+          KingConfigProfileTransformationEngine.invalid);
       final ws = ((((headerResult['outbounds'] as List).first as Map)['streamSettings'] as Map)['wsSettings'] as Map);
       expect((ws['headers'] as Map).containsKey('X-Test'), isFalse);
     });
@@ -327,14 +327,14 @@ void main() {
     });
 
     test('reports REALITY-only parameters unsupported on TLS', () {
-      final result = KingConfigForgeryEngine.apply(
+      final result = KingConfigProfileTransformationEngine.apply(
         sampleTlsConfig(),
         const KingConfigTransformationProfile(
           realityParameters: {'publicKey': 'test-key', 'shortId': 'a1b2'},
         ),
       );
-      expect(KingConfigForgeryEngine.reportFrom(result)['REALITY Parameters']['status'],
-          KingConfigForgeryEngine.unsupported);
+      expect(KingConfigProfileTransformationEngine.reportFrom(result)['REALITY Parameters']['status'],
+          KingConfigProfileTransformationEngine.unsupported);
     });
   });
 }
