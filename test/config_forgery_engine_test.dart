@@ -2101,7 +2101,12 @@ void main() {
           },
         },
       };
+      final originalReport = KingConfigProfileTransformationEngine.clone(
+        forged['kingConfigTransformationReport'] as Map,
+      );
       final report = KingConfigProfileTransformationEngine.reportFrom(forged);
+      // Reading/normalizing a report must not rewrite persisted caller data.
+      expect(forged['kingConfigTransformationReport'], originalReport);
       expect(report['TLS Fingerprint']['status'],
           KingConfigProfileTransformationEngine.applied);
       expect(report['TLS Fingerprint Validation']['status'],
