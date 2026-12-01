@@ -879,7 +879,7 @@ List<int> _natOrder(Server s, {bool full = false}) {
   if (lvl < 1) lvl = 1;
   if (lvl > 10) lvl = 10;
   final f = _NatFacts(s);
-  final known = natVar[_nk(s)];
+  final known = nationalMode ? natVar[_nk(s)] : natVarNormal[s.key];
   final cursor = _natCursor[_natCk(s)] ?? 0;
   final again = cursor > 0 && lvl >= 2;
   final out = <int>[];
