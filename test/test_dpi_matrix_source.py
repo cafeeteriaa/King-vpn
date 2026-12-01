@@ -430,6 +430,19 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         self.assertIn("current[entry.key] = value;", engine)
         self.assertIn("!_tlsFingerprintProfiles.contains(value.toLowerCase())", engine)
 
+    def test_tls_forgery_matches_xray_certificate_pin_and_ech_schema(self):
+        compatibility = NAT[NAT.index("class KingXrayConfigCompatibilityEngine"):NAT.index("class KingConfigForgeryEngine")]
+        engine = NAT[NAT.index("class KingConfigForgeryEngine"):NAT.index("class KingDpiIntelligenceEngine")]
+        self.assertIn("_validPinnedPeerCertSha256", compatibility)
+        self.assertIn("pinnedPeerCertSha256", compatibility)
+        self.assertIn("_validTlsCertificates", compatibility)
+        self.assertIn("'certificateFile'", compatibility)
+        self.assertIn("'useSystemCA'", engine)
+        self.assertIn("_legacyPinsToHex", engine)
+        self.assertIn("tls['minVersion'] = '1.3'", engine)
+        self.assertIn("KingXrayConfigCompatibilityEngine._validTlsCertificates(value)", engine)
+        self.assertIn("verifyPeerCertByName", engine)
+
     def test_config_forgery_engine_has_guarded_tls_certificate_overrides(self):
         start = NAT.index("class KingConfigForgeryEngine")
         end = NAT.index("class KingDpiIntelligenceEngine", start)
