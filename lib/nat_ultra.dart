@@ -3290,7 +3290,7 @@ class KingConfigForgeryEngine {
       'overall': issues.isEmpty && roundTripped != null ? 'SUPPORTED' : 'INVALID',
       'verification_scope': 'structural_only',
       'runtime_traffic_verified': false,
-      'roundTrip': roundTripped == null ? 'INVALID' : 'VERIFIED',
+      'roundTrip': roundTripped == null ? 'INVALID' : 'APPLIED',
       'issues': issues,
       'features': statuses,
     };
