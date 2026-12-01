@@ -1070,6 +1070,10 @@ void main() {
           'latencyMs': 42,
           'leakCheckPassed': true,
           'tlsHandshakeSucceeded': true,
+          'sniMatched': true,
+          'fingerprintMatched': true,
+          'observedTlsFingerprint': 'chrome',
+          'expectedTlsFingerprint': 'chrome',
           'verifiedCapabilities': [
             'SNI Configuration',
             'TLS Fingerprint',
@@ -1393,6 +1397,9 @@ void main() {
           'latencyMs': 42,
           'leakCheckPassed': true,
           'tlsHandshakeSucceeded': true,
+          'fingerprintMatched': true,
+          'observedTlsFingerprint': 'chrome',
+          'expectedTlsFingerprint': 'chrome',
           'verifiedCapabilities': ['TLS Fingerprint'],
         },
       );
@@ -1465,6 +1472,9 @@ void main() {
           'latencyMs': 42,
           'leakCheckPassed': true,
           'tlsHandshakeSucceeded': true,
+          'fingerprintMatched': true,
+          'observedTlsFingerprint': 'chrome',
+          'expectedTlsFingerprint': 'chrome',
           'verifiedCapabilities': ['TLS Fingerprint'],
         },
       );
@@ -1634,6 +1644,9 @@ void main() {
           'latencyMs': 42,
           'leakCheckPassed': true,
           'tlsHandshakeSucceeded': true,
+          'fingerprintMatched': true,
+          'observedTlsFingerprint': 'chrome',
+          'expectedTlsFingerprint': 'chrome',
           'verifiedCapabilities': ['TLS Fingerprint'],
         },
       );
