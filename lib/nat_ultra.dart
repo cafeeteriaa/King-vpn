@@ -3384,6 +3384,41 @@ class KingFragmentEngine {
 /// Applies selected Xray transport changes through the existing safe adapters.
 class KingTrafficTransformationEngine {
   KingTrafficTransformationEngine._();
+
+  /// Resolves explicit profile names to existing, real Xray strategy variants.
+  /// Unknown labels intentionally remain unsupported instead of silently
+  /// selecting an arbitrary transport configuration.
+  static int? resolveNamedProfile(String profile) {
+    final key = profile.trim().toLowerCase();
+    if (key.isEmpty) return null;
+    const aliases = <String, String>{
+      'chrome': 'fp=chrome',
+      'firefox': 'fp=firefox',
+      'safari': 'fp=safari',
+      'edge': 'fp=edge',
+      'android': 'fp=android',
+      'ios': 'fp=ios',
+      'randomized': 'fp=randomized + Fragment',
+      'fragment-small': 'Fragment ریز',
+      'fragment-medium': 'Fragment متوسط',
+      'fragment-tiny': 'Fragment خیلی ریز',
+      'fragment-multi-packet': 'Fragment چندبسته‌ای',
+      'tcp-fast-open': 'TCP FastOpen',
+      'alpn-h2': 'alpn=h2',
+      'alpn-http11': 'alpn=http/1.1',
+      'mux': 'Mux',
+      'ipv4': 'فقط IPv4',
+      'doh-cloudflare': 'DoH کلودفلر',
+      'doh-google': 'DoH گوگل',
+      'doh-quad9': 'DoH Quad9',
+    };
+    final target = aliases[key]?.toLowerCase() ?? key;
+    final index = _natSpecs.indexWhere(
+      (spec) => spec.name.trim().toLowerCase() == target,
+    );
+    return index > 0 ? index : null;
+  }
+
   static String apply(String config, Server server, int variant) {
     if (variant <= 0 || variant >= _natSpecs.length ||
         !KingDpiIntelligenceEngine.supports(server, variant)) return config;
