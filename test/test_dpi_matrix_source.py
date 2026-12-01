@@ -148,6 +148,11 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         self.assertIn("static bool supports(Server server, int variant)", engine)
         self.assertIn("return _natAppliesF(_NatFacts(server), variant);", engine)
 
+    def test_cdn_only_transforms_require_cdn_endpoint_identity(self):
+        self.assertIn("cdnLike = s.cdn,", NAT)
+        self.assertIn("f.cdnLike && f.cdnNet && f.cfPort", NAT)
+        self.assertIn("facts.cdnLike && facts.cdnNet && facts.cfPort", NAT)
+
     def test_primary_proxy_outbound_is_preferred_in_multi_hop_configs(self):
         start = NAT.index("Map? _natProxyOut(Map<String, dynamic> j)")
         end = NAT.index("// V7-FRAG:", start)
