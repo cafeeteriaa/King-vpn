@@ -1591,6 +1591,7 @@ class KingXrayConfigCompatibilityEngine {
     final outbounds = <Map>[];
     final inbounds = <Map>[];
     final fragmentTags = <String>{};
+    final dialerTargets = <String>{};
     final balancerTags = <String>{};
 
     for (final item in rawOutbounds) {
@@ -1676,8 +1677,11 @@ class KingXrayConfigCompatibilityEngine {
         }
         if (socket is Map) {
           final dialer = (socket['dialerProxy'] ?? '').toString().trim();
-          if (dialer.isNotEmpty && !outboundTags.contains(dialer)) {
-            issues.add('unresolved_dialer_proxy:$tag:$dialer');
+          if (dialer.isNotEmpty) {
+            dialerTargets.add(dialer);
+            if (!outboundTags.contains(dialer)) {
+              issues.add('unresolved_dialer_proxy:$tag:$dialer');
+            }
           }
           final maxSeg = socket['tcpMaxSeg'];
           if (maxSeg != null &&
@@ -1734,16 +1738,20 @@ class KingXrayConfigCompatibilityEngine {
       final reservedFragmentTag =
           tag == 'frag-out' || tag.startsWith('frag-out-') ||
           tag.startsWith('king-frag-out-');
-      if (fragment != null || reservedFragmentTag) {
+      if (fragment != null) {
         if (protocol != 'freedom' || fragment is! Map ||
             (fragment['packets'] ?? '').toString().isEmpty ||
             (fragment['length'] ?? '').toString().isEmpty ||
             (fragment['interval'] ?? '').toString().isEmpty) {
           issues.add('invalid_fragment_outbound');
-        } else {
-          final fragmentTag = (outbound['tag'] ?? '').toString();
-          if (fragmentTag.isNotEmpty) fragmentTags.add(fragmentTag);
+        } else if (tag.isNotEmpty) {
+          fragmentTags.add(tag);
         }
+      } else if (reservedFragmentTag && dialerTargets.contains(tag)) {
+        // A reserved tag is only interpreted as a Fragment helper when the
+        // proxy actually routes through it; an unrelated user-owned freedom
+        // outbound with the same label remains valid and untouched.
+        issues.add('invalid_fragment_outbound');
       }
     }
 

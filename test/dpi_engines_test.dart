@@ -379,6 +379,8 @@ void main() {
         'protocol': 'freedom',
         'settings': <String, dynamic>{},
       });
+      ((config['outbounds'][0]['streamSettings'] as Map)['sockopt'] as Map)
+          ['dialerProxy'] = 'frag-out';
       expect(
         app.KingXrayConfigCompatibilityEngine.inspect(jsonEncode(config)),
         contains('invalid_fragment_outbound'),
