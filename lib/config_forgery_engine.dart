@@ -401,11 +401,15 @@ class KingConfigProfileTransformationEngine {
       return !_host(profile.host ?? '');
     }
     if (capability == 'SNI Configuration') {
-      return !_host(profile.sni ?? '') ||
-          InternetAddress.tryParse(profile.sni!.trim()) != null;
+      final requestedSni = profile.sni ??
+          profile.realityParameters['serverName']?.toString() ?? '';
+      return !_host(requestedSni) ||
+          InternetAddress.tryParse(requestedSni.trim()) != null;
     }
     if (capability == 'TLS Fingerprint') {
-      return !fingerprints.contains(profile.fingerprint!.trim().toLowerCase());
+      final requestedFingerprint = profile.fingerprint ??
+          profile.realityParameters['fingerprint']?.toString() ?? '';
+      return !fingerprints.contains(requestedFingerprint.trim().toLowerCase());
     }
     if (capability == 'ALPN Serialization') {
       final values = profile.alpn.map((value) => value.trim()).toList();
@@ -1340,29 +1344,58 @@ class KingConfigProfileTransformationEngine {
     } else { mark('TLS/Certificate Security Parameters', notApplied); }
 
     if (profile.realityParameters.isNotEmpty) {
+      const keys = {'serverName', 'fingerprint', 'publicKey', 'shortId', 'spiderX', 'show'};
+      final supplied = Map<String, dynamic>.from(profile.realityParameters);
+      final recognized = Map<String, dynamic>.fromEntries(
+          supplied.entries.where((entry) => keys.contains(entry.key)));
+      for (final key in const {'serverName', 'fingerprint', 'publicKey', 'shortId', 'spiderX'}) {
+        final value = recognized[key];
+        if (value is String) {
+          recognized[key] = key == 'fingerprint'
+              ? value.trim().toLowerCase() : value.trim();
+        }
+      }
+      final conflictingSni = profile.sni != null &&
+          recognized['serverName'] is String &&
+          (recognized['serverName'] as String).toLowerCase() !=
+              profile.sni!.trim().toLowerCase();
+      final conflictingFingerprint = profile.fingerprint != null &&
+          recognized['fingerprint'] is String &&
+          (recognized['fingerprint'] as String).toLowerCase() !=
+              profile.fingerprint!.trim().toLowerCase();
       if (!realityMode) {
         mark('REALITY Parameters', unsupported);
-      } else {
-        const keys = {'serverName', 'fingerprint', 'publicKey', 'shortId', 'spiderX', 'show'};
-        final supplied = Map<String, dynamic>.from(profile.realityParameters);
-        final recognized = Map<String, dynamic>.fromEntries(
-            supplied.entries.where((entry) => keys.contains(entry.key)));
-        for (final key in const {'serverName', 'fingerprint', 'publicKey', 'shortId', 'spiderX'}) {
-          final value = recognized[key];
-          if (value is String) {
-            recognized[key] = key == 'fingerprint'
-                ? value.trim().toLowerCase() : value.trim();
-          }
+        if (profile.sni == null && supplied.containsKey('serverName')) {
+          mark('SNI Configuration', unsupported,
+              'REALITY serverName requires a REALITY outbound');
         }
-        if (recognized.isEmpty || recognized.length != supplied.length ||
-            !_validRealityOverrides(recognized, reality)) {
-          mark('REALITY Parameters', invalid,
-              'REALITY identity, public key, shortId, fingerprint, and typed fields are invalid');
-        } else {
-          reality.addAll(recognized);
-          stream['realitySettings'] = reality;
-          streamChanged = true;
-          mark('REALITY Parameters', applied);
+        if (profile.fingerprint == null && supplied.containsKey('fingerprint')) {
+          mark('TLS Fingerprint', unsupported,
+              'REALITY fingerprint requires a REALITY outbound');
+        }
+      } else if (recognized.isEmpty || recognized.length != supplied.length ||
+          conflictingSni || conflictingFingerprint ||
+          !_validRealityOverrides(recognized, reality)) {
+        const detail = 'REALITY identity, public key, shortId, fingerprint, and typed fields must be valid and must not conflict with separate SNI/fingerprint overrides';
+        mark('REALITY Parameters', invalid, detail);
+        if (recognized.containsKey('serverName')) {
+          mark('SNI Configuration', invalid, detail);
+        }
+        if (recognized.containsKey('fingerprint')) {
+          mark('TLS Fingerprint', invalid, detail);
+        }
+      } else {
+        reality.addAll(recognized);
+        stream['realitySettings'] = reality;
+        streamChanged = true;
+        mark('REALITY Parameters', applied);
+        if (recognized.containsKey('serverName')) {
+          mark('SNI Configuration', applied,
+              'REALITY serverName serialized as the selected SNI identity');
+        }
+        if (recognized.containsKey('fingerprint')) {
+          mark('TLS Fingerprint', applied,
+              'REALITY fingerprint serialized as the selected TLS fingerprint');
         }
       }
     } else { mark('REALITY Parameters', notApplied); }
@@ -2013,8 +2046,8 @@ class KingConfigTransformationProfile {
     if (endpointPort != null || endpointPortRaw != null || cdnEndpointPort != null || cdnEndpointPortRaw != null) 'Port Configuration',
     if (cdnEndpointAddress != null || cdnEndpointPort != null || cdnEndpointPortRaw != null) 'CDN/Endpoint Configuration',
     if (host != null) 'Host Forgery/Configuration',
-    if (sni != null) 'SNI Configuration',
-    if (fingerprint != null) 'TLS Fingerprint',
+    if (sni != null || realityParameters.containsKey('serverName')) 'SNI Configuration',
+    if (fingerprint != null || realityParameters.containsKey('fingerprint')) 'TLS Fingerprint',
     if (alpn.isNotEmpty) 'ALPN Serialization',
     if (echConfigList != null) 'ECH Preservation',
     if (tlsParameters.isNotEmpty) 'TLS/Certificate Security Parameters',
