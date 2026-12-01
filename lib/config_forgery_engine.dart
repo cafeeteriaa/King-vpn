@@ -952,6 +952,34 @@ class KingConfigProfileTransformationEngine {
       return notApplied;
     }
 
+    mark('IP Forgery / IP Configuration', aggregateStatus([
+      'IP/Domain Configuration',
+      'IP Pool',
+      'IP Range',
+    ]));
+    mark('TLS Fingerprint Validation',
+        aggregateStatus(['TLS Fingerprint']));
+    mark('ALPN Configuration',
+        aggregateStatus(['ALPN Serialization']));
+    mark('ECH Configuration',
+        aggregateStatus(['ECH Preservation']));
+    mark('TLS Configuration', aggregateStatus([
+      'TLS/Certificate Security Parameters',
+      'TLS Fingerprint',
+      'ALPN Serialization',
+      'ECH Preservation',
+    ]));
+    mark('Certificate/Security Parameters',
+        aggregateStatus(['TLS/Certificate Security Parameters']));
+    mark('Header Configuration',
+        aggregateStatus(['WebSocket Host/Path and HTTP Headers']));
+    mark('WebSocket Host/Path',
+        aggregateStatus(['WebSocket Host/Path and HTTP Headers']));
+    mark('HTTP Host/Header Parameters',
+        aggregateStatus(['WebSocket Host/Path and HTTP Headers']));
+    mark('Fragment Configuration',
+        aggregateStatus(['Fragmentation Configuration']));
+
     mark('SNI/Host Transformation', aggregateStatus([
       'Host Forgery/Configuration',
       'SNI Configuration',
