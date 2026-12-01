@@ -747,6 +747,7 @@ class KingConfigProfileTransformationEngine {
       transportProfile: requested.transportProfile,
       protocolProfile: requested.protocolProfile,
       trafficProfile: null,
+      extensionFields: requested.extensionFields,
     );
   }
 
@@ -1847,8 +1848,22 @@ class KingConfigTransformationProfile {
   static List<String> _strings(Object? value) =>
       value is List ? value.map((e) => e.toString()).toList() : <String>[];
 
+  /// Profiles are persisted as JSON. Deep-copy nested maps/lists at every
+  /// serialization boundary so callers cannot mutate saved owner settings
+  /// through a shared nested reference.
+  static dynamic _cloneJsonValue(Object? value) {
+    if (value is Map) return _cloneJsonMap(value);
+    if (value is List) return value.map(_cloneJsonValue).toList();
+    return value;
+  }
+
+  static Map<String, dynamic> _cloneJsonMap(Map source) => {
+    for (final entry in source.entries)
+      entry.key.toString(): _cloneJsonValue(entry.value),
+  };
+
   static Map<String, dynamic> _object(Object? value) =>
-      value is Map ? Map<String, dynamic>.from(value) : <String, dynamic>{};
+      value is Map ? _cloneJsonMap(value) : <String, dynamic>{};
 
   factory KingConfigTransformationProfile.fromJson(Map value) {
     const knownProfileKeys = <String>{
@@ -1861,11 +1876,11 @@ class KingConfigTransformationProfile {
       'packetSegmentation', 'transportProfile', 'protocolProfile',
       'trafficProfile',
     };
-    final extensions = Map<String, dynamic>.fromEntries(
-      value.entries
-          .where((entry) => !knownProfileKeys.contains(entry.key.toString()))
-          .map((entry) => MapEntry<String, dynamic>(entry.key.toString(), entry.value)),
-    );
+    final extensions = _cloneJsonMap(Map.fromEntries(
+      value.entries.where(
+        (entry) => !knownProfileKeys.contains(entry.key.toString()),
+      ).map((entry) => MapEntry<String, dynamic>(entry.key.toString(), entry.value)),
+    ));
     final rawHeaders = _object(value['headers']);
     final rawOffset = value['ipRangeOffset']?.toString();
     final parsedOffset = int.tryParse(rawOffset ?? '');
@@ -1923,13 +1938,13 @@ class KingConfigTransformationProfile {
     // Owner-provided TLS fields survive profile round-trips. The profile is
     // stored with FlutterSecureStorage; unsupported secret/extension fields
     // remain visible to strict schema validation and are never applied blindly.
-    return Map<String, dynamic>.from(source);
+    return _cloneJsonMap(source);
   }
 
   static Map<String, dynamic> _safeRealityParameters(Map<String, dynamic> source) {
     // Preserve the complete REALITY profile, including owner credentials and
     // future fields. _validRealityOverrides remains the execution allow-list.
-    return Map<String, dynamic>.from(source);
+    return _cloneJsonMap(source);
   }
 
   static Map<String, String> _safeHeaders(Map<String, String> source) {
@@ -1946,22 +1961,22 @@ class KingConfigTransformationProfile {
     'endpointAddress': endpointAddress,
     'endpointPort': endpointPortRaw ?? endpointPort,
     'selectedIp': selectedIp,
-    'ipPool': ipPool,
-    'ipRanges': ipRanges,
+    'ipPool': List<String>.from(ipPool),
+    'ipRanges': List<String>.from(ipRanges),
     'ipRangeOffset': ipRangeOffset,
     'ipRangeLimit': ipRangeLimit,
     'ipRangeCursor': ipRangeCursor,
-    'domainPool': domainPool,
+    'domainPool': List<String>.from(domainPool),
     'host': host,
     'sni': sni,
     'fingerprint': fingerprint,
-    'alpn': alpn,
+    'alpn': List<String>.from(alpn),
     'echConfigList': echConfigList,
     'tlsParameters': _safeTlsParameters(tlsParameters),
     'realityParameters': _safeRealityParameters(realityParameters),
-    'headers': _safeHeaders(headers),
+    'headers': Map<String, String>.from(_safeHeaders(headers)),
     'wsPath': wsPath,
-    'dnsServers': dnsServers,
+    'dnsServers': List<String>.from(dnsServers),
     'replaceDnsServers': replaceDnsServers,
     'cdnEndpointAddress': cdnEndpointAddress,
     'cdnEndpointPort': cdnEndpointPortRaw ?? cdnEndpointPort,
