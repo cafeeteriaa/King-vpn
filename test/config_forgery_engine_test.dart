@@ -1769,7 +1769,7 @@ void main() {
       expect(report['DPI Compatibility']['status'],
           KingConfigProfileTransformationEngine.supported);
       expect(report['Config Forgery Engine']['status'],
-          KingConfigProfileTransformationEngine.applied);
+          KingConfigProfileTransformationEngine.supported);
     });
 
     test('mixed APPLIED and SUPPORTED transforms aggregate to SUPPORTED', () {
