@@ -2341,6 +2341,31 @@ class KingConfigForgeryEngine {
     }
   }
 
+  /// Applies one selected profile through the complete guarded pipeline.
+  /// Unsupported profiles retain the existing safe identity fallback; invalid
+  /// transformed output is rolled back to the untouched input configuration.
+  static String applyProfile(String config, Server server, int variant) {
+    if (variant <= 0 || variant >= _natSpecs.length ||
+        !KingDpiIntelligenceEngine.supports(server, variant)) {
+      return KingNetworkIdentityCamouflageEngine.applyConfig(
+        config, server, forceAll: sniSpoofAll,
+      );
+    }
+    if (!KingXrayConfigCompatibilityEngine.isCompatible(config)) return config;
+    var transformed = KingFragmentEngine.apply(config, server, variant);
+    transformed = KingTrafficTransformationEngine.apply(
+      transformed, server, variant,
+    );
+    if (_natSpecs[variant].sniSwap == null) {
+      transformed = KingNetworkIdentityCamouflageEngine.applyConfig(
+        transformed, server, forceAll: sniSpoofAll,
+      );
+    }
+    return KingXrayConfigCompatibilityEngine.isCompatible(transformed)
+        ? transformed
+        : config;
+  }
+
   static Map<String, Object?> inspect(
     String config, {
     Set<String> requestedFeatures = const <String>{},
@@ -2755,19 +2780,8 @@ class KingNetworkIdentityCamouflageEngine {
 }
 
 String _natCfgRaw(Server s, int v, {bool reuse = false}) {
-  var cfg = buildCoreConfig(_natLinkFor(s, v, reuse: reuse));
-  if (v <= 0 || v >= _natSpecs.length) {
-    return KingNetworkIdentityCamouflageEngine.applyConfig(cfg, s, forceAll: sniSpoofAll);
-  }
-  if (!KingDpiIntelligenceEngine.supports(s, v)) {
-    return KingNetworkIdentityCamouflageEngine.applyConfig(cfg, s, forceAll: sniSpoofAll);
-  }
-  cfg = KingFragmentEngine.apply(cfg, s, v);
-  cfg = KingTrafficTransformationEngine.apply(cfg, s, v);
-  if (_natSpecs[v].sniSwap == null) {
-    cfg = KingNetworkIdentityCamouflageEngine.applyConfig(cfg, s, forceAll: sniSpoofAll);
-  }
-  return cfg;
+  final cfg = buildCoreConfig(_natLinkFor(s, v, reuse: reuse));
+  return KingConfigForgeryEngine.applyProfile(cfg, s, v);
 }
 
 // V13/V16: automatically apply SNI swap if the host is workers.dev
