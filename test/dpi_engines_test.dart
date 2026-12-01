@@ -1705,6 +1705,9 @@ void main() {
       expect(app.KingConfigForgeryEngine.applyConfiguration(
         input, headers: <String, String>{'X-Test': 'bad\r\ninjected'},
       ), input);
+      expect(app.KingConfigForgeryEngine.applyConfiguration(
+        input, path: '/ws\r\ninjected',
+      ), input);
     });
 
     test('Config Forgery Engine applies bounded gRPC service-name overrides', () {
