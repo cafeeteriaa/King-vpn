@@ -21,7 +21,7 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         self.assertIn("tls['minVersion'] = '1.3'", NAT)
         self.assertNotIn("tls['allowInsecure'] = true", NAT)
         self.assertIn("tls['verifyPeerCertByName']", NAT)
-        self.assertIn("const int _natGenVer = 6;", NAT)
+        self.assertIn("const int _natGenVer = 7;", NAT)
         self.assertIn("natVarNormal.removeWhere((k, v) => v >= _natBaseCount);", NAT)
         self.assertGreater(NAT.index("for (final echDns"), NAT.index("for (final g in rest)"))
         self.assertIn("int? mss,", NAT)
