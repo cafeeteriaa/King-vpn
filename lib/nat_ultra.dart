@@ -1640,6 +1640,14 @@ String _natApplyTlsOptions(String cfg, _NatSpec x) {
 class KingXrayConfigCompatibilityEngine {
   KingXrayConfigCompatibilityEngine._();
 
+  static const Set<String> _validRealityFingerprints = <String>{
+    'chrome', 'firefox', 'safari', 'ios', 'android', 'edge', '360', 'qq',
+    'random', 'randomized', 'randomizednoalpn', 'hellogolang', 'hellochrome',
+    'hellofirefox', 'hellosafari', 'helloios', 'helloandroid', 'helloedge',
+    'hello360', 'helloqq', 'hellorandomized', 'hellorandomizedalpn',
+    'hellorandomizednoalpn',
+  };
+
   static bool _validPortValue(dynamic value) {
     bool validSingle(String raw) {
       final port = int.tryParse(raw.trim());
@@ -1956,7 +1964,7 @@ class KingXrayConfigCompatibilityEngine {
           final fingerprint = reality['fingerprint'];
           if (fingerprint != null &&
               (fingerprint is! String ||
-               !_tlsFingerprintProfiles.contains(fingerprint.toLowerCase()))) {
+               !_validRealityFingerprints.contains(fingerprint.toLowerCase()))) {
             issues.add('invalid_reality_fingerprint:$tag');
           }
           final spiderX = reality['spiderX'];
