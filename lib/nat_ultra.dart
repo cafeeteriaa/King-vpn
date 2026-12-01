@@ -2377,6 +2377,8 @@ class KingConfigForgeryEngine {
   /// Supported keys: address, port, ipPool, serverName, host, path, headers,
   /// fingerprint, alpn, echConfigList, dns, reality, fragment, tcpMaxSeg.
   /// Any invalid value or Xray incompatibility rolls the whole change back.
+  /// Atomically applies explicit owner-supplied overrides; any invalid value
+  /// or Xray incompatibility rolls the entire operation back.
   static String applyConfiguration(
     String config, {
     String? address,
@@ -2397,38 +2399,33 @@ class KingConfigForgeryEngine {
     try {
       final original = jsonDecode(config);
       if (original is! Map<String, dynamic> ||
-          !KingXrayConfigCompatibilityEngine.isCompatible(config)) {
-        return config;
-      }
+          !KingXrayConfigCompatibilityEngine.isCompatible(config)) return config;
       final decoded = jsonDecode(jsonEncode(original)) as Map<String, dynamic>;
       final proxy = _natProxyOut(decoded);
-      if (proxy == null) return config;
-      final settings = proxy['settings'];
-      if (settings is! Map) return config;
+      final settings = proxy?['settings'];
+      if (proxy == null || settings is! Map) return config;
       final endpointKey = settings['vnext'] is List ? 'vnext' : 'servers';
       final endpoints = settings[endpointKey];
       if (endpoints is! List || endpoints.isEmpty || endpoints.first is! Map) {
         return config;
       }
       final primary = endpoints.first as Map;
-      final stream = proxy['streamSettings'];
-      if (stream != null && stream is! Map) return config;
-      final streamSettings = stream is Map
-          ? Map<String, dynamic>.from(stream)
+      final rawStream = proxy['streamSettings'];
+      if (rawStream != null && rawStream is! Map) return config;
+      final stream = rawStream is Map
+          ? Map<String, dynamic>.from(rawStream)
           : <String, dynamic>{};
-      final security = (streamSettings['security'] ?? 'none').toString();
-      final network = (streamSettings['network'] ?? 'tcp').toString().toLowerCase();
-      final tls = streamSettings['tlsSettings'] is Map
-          ? Map<String, dynamic>.from(streamSettings['tlsSettings'] as Map)
+      final security = (stream['security'] ?? 'none').toString();
+      final network = (stream['network'] ?? 'tcp').toString().toLowerCase();
+      final tls = stream['tlsSettings'] is Map
+          ? Map<String, dynamic>.from(stream['tlsSettings'] as Map)
           : <String, dynamic>{};
 
       if (address != null) {
         final value = address.trim();
         if (value.isEmpty || value.length > 253 ||
             (InternetAddress.tryParse(value) == null &&
-             !KingNetworkIdentityCamouflageEngine.isValidDnsName(value))) {
-          return config;
-        }
+             !KingNetworkIdentityCamouflageEngine.isValidDnsName(value))) return config;
         primary['address'] = value;
       }
       if (port != null) {
@@ -2440,39 +2437,152 @@ class KingConfigForgeryEngine {
         final normalized = <String>[];
         for (final raw in ipPool) {
           final value = raw.trim();
-          final parsed = InternetAddress.tryParse(value);
-          if (parsed == null || normalized.contains(value)) return config;
+          if (InternetAddress.tryParse(value) == null ||
+              normalized.contains(value)) return config;
           normalized.add(value);
         }
-        final replacement = <dynamic>[];
-        for (final ip in normalized) {
-          final endpoint = Map<String, dynamic>.from(primary);
-          endpoint['address'] = ip;
-          replacement.add(endpoint);
-        }
-        settings[endpointKey] = replacement;
+        settings[endpointKey] = <dynamic>[
+          for (final ip in normalized)
+            <String, dynamic>{...Map<String, dynamic>.from(primary), 'address': ip},
+        ];
       }
       if (serverName != null || fingerprint != null ||
           alpn != null || echConfigList != null) {
-        if (security != 'tls' || streamSettings['realitySettings'] != null) {
-          return config;
-        }
+        if (security != 'tls' || stream['realitySettings'] != null) return config;
         if (serverName != null) {
-          if (!KingNetworkIdentityCamouflageEngine.isValidDnsName(serverName)) {
-            return config;
-          }
+          if (!KingNetworkIdentityCamouflageEngine.isValidDnsName(serverName)) return config;
           tls['serverName'] = serverName;
         }
         if (fingerprint != null) {
-          if (!_tlsFingerprintProfiles.contains(fingerprint.toLowerCase())) {
-            return config;
-          }
-          tls['fingerprint'] = fingerprint.toLowerCase();
+          final value = fingerprint.toLowerCase();
+          if (!_tlsFingerprintProfiles.contains(value)) return config;
+          tls['fingerprint'] = value;
         }
         if (alpn != null) {
           if (alpn.isEmpty || alpn.length > 8 ||
               alpn.any((value) => value.isEmpty || value.length > 32 ||
-                !RegExp(r'^[A-Za-z0-9._/-]+    Set<String> requestedFeatures = const <String>{},
+                !RegExp(r'^[A-Za-z0-9._/-]+$').hasMatch(value))) return config;
+          tls['alpn'] = List<String>.from(alpn);
+        }
+        if (echConfigList != null) tls['echConfigList'] = echConfigList;
+        stream['tlsSettings'] = tls;
+      }
+      if (host != null || path != null || headers != null) {
+        if (!const {'ws', 'http', 'httpupgrade', 'xhttp', 'splithttp'}.contains(network)) {
+          return config;
+        }
+        final key = <String, String>{
+          'ws': 'wsSettings', 'http': 'httpSettings',
+          'httpupgrade': 'httpupgradeSettings', 'xhttp': 'xhttpSettings',
+          'splithttp': 'splithttpSettings',
+        }[network]!;
+        final rawTransport = stream[key];
+        if (rawTransport != null && rawTransport is! Map) return config;
+        final transport = rawTransport is Map
+            ? Map<String, dynamic>.from(rawTransport)
+            : <String, dynamic>{};
+        if (host != null) {
+          if (!KingNetworkIdentityCamouflageEngine.isValidDnsName(host)) return config;
+          if (network == 'ws') {
+            final existing = transport['headers'];
+            final merged = existing is Map
+                ? Map<String, dynamic>.from(existing)
+                : <String, dynamic>{};
+            merged['Host'] = host;
+            transport['headers'] = merged;
+          } else {
+            transport['host'] = host;
+          }
+        }
+        if (path != null) {
+          if (!path.startsWith('/') || path.length > 2048 ||
+              path.contains('\u0000')) return config;
+          transport['path'] = path;
+        }
+        if (headers != null) {
+          final existing = transport['headers'];
+          final merged = existing is Map
+              ? Map<String, dynamic>.from(existing)
+              : <String, dynamic>{};
+          for (final entry in headers.entries) {
+            if (entry.key.isEmpty || entry.key.length > 128 ||
+                entry.key.contains(':') || entry.key.contains('\r') ||
+                entry.key.contains('\n') || entry.value.contains('\r') ||
+                entry.value.contains('\n')) return config;
+            merged[entry.key] = entry.value;
+          }
+          transport['headers'] = merged;
+        }
+        stream[key] = transport;
+      }
+      if (dns != null) {
+        final servers = dns['servers'];
+        if (servers is! List || servers.isEmpty) return config;
+        decoded['dns'] = Map<String, dynamic>.from(dns);
+      }
+      if (reality != null) {
+        if (security != 'reality' || stream['realitySettings'] is! Map) return config;
+        const allowed = {'serverName', 'fingerprint', 'publicKey', 'shortId', 'spiderX'};
+        if (reality.keys.any((key) => !allowed.contains(key)) ||
+            reality.values.any((value) => value is! String)) return config;
+        final current = Map<String, dynamic>.from(stream['realitySettings'] as Map);
+        for (final entry in reality.entries) {
+          if (entry.key == 'serverName' &&
+              !KingNetworkIdentityCamouflageEngine.isValidDnsName(entry.value as String)) {
+            return config;
+          }
+          current[entry.key] = entry.value;
+        }
+        stream['realitySettings'] = current;
+      }
+      if (fragment != null) {
+        const allowed = {'packets', 'length', 'interval', 'maxSplit', 'noise', 'noises'};
+        if (fragment.isEmpty || fragment.keys.any((key) => !allowed.contains(key))) return config;
+        final outbounds = decoded['outbounds'];
+        if (outbounds is! List) return config;
+        final freedoms = outbounds.whereType<Map>()
+            .where((item) => item['protocol'] == 'freedom').toList();
+        if (freedoms.isEmpty) {
+          final tag = 'king-fragment-out';
+          if (outbounds.whereType<Map>().any((item) => item['tag'] == tag)) return config;
+          outbounds.add(<String, dynamic>{
+            'protocol': 'freedom', 'tag': tag,
+            'settings': <String, dynamic>{'fragment': Map<String, dynamic>.from(fragment)},
+          });
+        } else {
+          final freedom = freedoms.first;
+          final rawSettings = freedom['settings'];
+          if (rawSettings != null && rawSettings is! Map) return config;
+          final freedomSettings = rawSettings is Map
+              ? Map<String, dynamic>.from(rawSettings)
+              : <String, dynamic>{};
+          freedomSettings['fragment'] = Map<String, dynamic>.from(fragment);
+          freedom['settings'] = freedomSettings;
+        }
+      }
+      if (tcpMaxSeg != null) {
+        if (tcpMaxSeg < 536 || tcpMaxSeg > 65535 ||
+            !const {'tcp', 'raw', 'ws', 'grpc', 'http', 'httpupgrade', 'xhttp', 'splithttp'}
+                .contains(network)) return config;
+        final rawSockopt = stream['sockopt'];
+        if (rawSockopt != null && rawSockopt is! Map) return config;
+        final sockopt = rawSockopt is Map
+            ? Map<String, dynamic>.from(rawSockopt)
+            : <String, dynamic>{};
+        sockopt['tcpMaxSeg'] = tcpMaxSeg;
+        stream['sockopt'] = sockopt;
+      }
+      proxy['streamSettings'] = stream;
+      final output = jsonEncode(decoded);
+      return KingXrayConfigCompatibilityEngine.isCompatible(output) ? output : config;
+    } catch (_) {
+      return config;
+    }
+  }
+
+  static Map<String, Object?> inspect(
+    String config, {
+    Set<String> requestedFeatures = const <String>{},
     Set<String> appliedFeatures = const <String>{},
   }) {
     dynamic decoded;
