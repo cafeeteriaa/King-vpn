@@ -1716,8 +1716,8 @@ class KingXrayConfigCompatibilityEngine {
           issues.add('invalid_mux_concurrency:$tag');
         }
       }
-      final settings = outbound['settings'];
-      final fragment = settings is Map ? settings['fragment'] : null;
+      final outboundSettings = outbound['settings'];
+      final fragment = outboundSettings is Map ? outboundSettings['fragment'] : null;
       if (fragment != null) {
         if (protocol != 'freedom' || fragment is! Map ||
             (fragment['packets'] ?? '').toString().isEmpty ||
