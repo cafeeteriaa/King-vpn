@@ -13,6 +13,32 @@ app.Server _tlsWsServer() => app.Server(
       ..tls = true
       ..net = 'ws';
 
+app.Server _cdnTlsWsServer() => app.Server(
+      'vless://00000000-0000-0000-0000-000000000001@edge.example.workers.dev:443'
+      '?encryption=none&security=tls&sni=edge.example.workers.dev&type=ws&host=edge.example.workers.dev&path=%2Fws',
+      'DPI CDN test',
+      'edge.example.workers.dev',
+      443,
+    )
+      ..tls = true
+      ..net = 'ws';
+
+Map<String, dynamic> _cdnTlsConfig() => <String, dynamic>{
+      'outbounds': <dynamic>[
+        <String, dynamic>{
+          'tag': 'proxy',
+          'protocol': 'vless',
+          'settings': <String, dynamic>{},
+          'streamSettings': <String, dynamic>{
+            'network': 'ws',
+            'security': 'tls',
+            'tlsSettings': <String, dynamic>{'serverName': 'edge.example.workers.dev'},
+            'sockopt': <String, dynamic>{},
+          },
+        },
+      ],
+    };
+
 Map<String, dynamic> _tlsConfig() => <String, dynamic>{
       'outbounds': <dynamic>[
         <String, dynamic>{
@@ -76,26 +102,28 @@ void main() {
     });
 
     test('SNI camouflage pins the original certificate identity', () {
-      final input = jsonEncode(_tlsConfig());
+      final cdnServer = _cdnTlsWsServer();
+      final input = jsonEncode(_cdnTlsConfig());
       final output = jsonDecode(
-        app.KingTrafficTransformationEngine.apply(input, server, 50),
+        app.KingTrafficTransformationEngine.apply(input, cdnServer, 50),
       ) as Map<String, dynamic>;
       final proxy = (output['outbounds'] as List<dynamic>)
           .whereType<Map>()
           .firstWhere((item) => item['tag'] == 'proxy');
       final tls = ((proxy['streamSettings'] as Map)['tlsSettings'] as Map);
-      expect(tls['serverName'], isNot('example.com'));
-      expect(tls['verifyPeerCertByName'], 'example.com');
+      expect(tls['serverName'], isNot('edge.example.workers.dev'));
+      expect(tls['verifyPeerCertByName'], 'edge.example.workers.dev');
       expect(tls.containsKey('allowInsecure'), isFalse);
     });
 
     test('DPI selects the explicitly tagged primary proxy in multi-hop configs', () {
-      final config = _tlsConfig();
+      final cdnServer = _cdnTlsWsServer();
+      final config = _cdnTlsConfig();
       final auxiliary = Map<String, dynamic>.from(config['outbounds'][0] as Map)
         ..['tag'] = 'auxiliary-proxy';
       (config['outbounds'] as List<dynamic>).insert(0, auxiliary);
       final output = jsonDecode(
-        app.KingTrafficTransformationEngine.apply(jsonEncode(config), server, 50),
+        app.KingTrafficTransformationEngine.apply(jsonEncode(config), cdnServer, 50),
       ) as Map<String, dynamic>;
       final outbounds = output['outbounds'] as List<dynamic>;
       final primary = outbounds.whereType<Map>().firstWhere(
@@ -106,48 +134,50 @@ void main() {
       );
       final primaryTls = ((primary['streamSettings'] as Map)['tlsSettings'] as Map);
       final auxiliaryTls = ((auxiliaryOut['streamSettings'] as Map)['tlsSettings'] as Map);
-      expect(primaryTls['serverName'], isNot('example.com'));
-      expect(primaryTls['verifyPeerCertByName'], 'example.com');
+      expect(primaryTls['serverName'], isNot('edge.example.workers.dev'));
+      expect(primaryTls['verifyPeerCertByName'], 'edge.example.workers.dev');
       expect(auxiliaryTls['serverName'], 'example.com');
       expect(auxiliaryTls.containsKey('verifyPeerCertByName'), isFalse);
     });
 
     test('SNI camouflage never overwrites an explicit certificate identity', () {
-      final conflicting = _tlsConfig();
+      final cdnServer = _cdnTlsWsServer();
+      final conflicting = _cdnTlsConfig();
       final conflictingTls =
           conflicting['outbounds'][0]['streamSettings']['tlsSettings'] as Map;
       conflictingTls['verifyPeerCertByName'] = 'pinned.example.net';
       final conflictingInput = jsonEncode(conflicting);
       expect(
         app.KingTrafficTransformationEngine.apply(
-          conflictingInput, server, 50,
+          conflictingInput, cdnServer, 50,
         ),
         conflictingInput,
       );
 
-      final compatible = _tlsConfig();
+      final compatible = _cdnTlsConfig();
       final compatibleTls =
           compatible['outbounds'][0]['streamSettings']['tlsSettings'] as Map;
       compatibleTls['verifyPeerCertByName'] =
           'example.com,backup.example.com';
       final compatibleOutput = jsonDecode(
         app.KingTrafficTransformationEngine.apply(
-          jsonEncode(compatible), server, 50,
+          jsonEncode(compatible), cdnServer, 50,
         ),
       ) as Map<String, dynamic>;
       final primary = (compatibleOutput['outbounds'] as List<dynamic>)
           .whereType<Map>()
           .firstWhere((item) => item['tag'] == 'proxy');
       final tls = ((primary['streamSettings'] as Map)['tlsSettings'] as Map);
-      expect(tls['serverName'], isNot('example.com'));
+      expect(tls['serverName'], isNot('edge.example.workers.dev'));
       expect(
         tls['verifyPeerCertByName'],
-        'example.com,backup.example.com',
+        'edge.example.workers.dev,backup.example.com',
       );
     });
 
     test('SNI camouflage leaves auxiliary TLS outbounds unchanged', () {
-      final config = _tlsConfig();
+      final cdnServer = _cdnTlsWsServer();
+      final config = _cdnTlsConfig();
       config['outbounds'].add(<String, dynamic>{
         'tag': 'auxiliary-tls',
         'protocol': 'freedom',
@@ -159,7 +189,7 @@ void main() {
         },
       });
       final output = jsonDecode(
-        app.KingTrafficTransformationEngine.apply(jsonEncode(config), server, 50),
+        app.KingTrafficTransformationEngine.apply(jsonEncode(config), cdnServer, 50),
       ) as Map<String, dynamic>;
       final auxiliary = (output['outbounds'] as List<dynamic>)
           .whereType<Map>()
