@@ -1409,6 +1409,23 @@ void main() {
       expect(statuses['tls_fingerprint_profiles'], 'INVALID');
     });
 
+    test('Config Forgery Engine does not report Reality applied on a TLS profile', () {
+      final report = app.KingConfigForgeryEngine.inspect(jsonEncode(_tlsConfig()));
+      final statuses = report['features'] as Map<String, String>;
+      expect(statuses['reality_parameters'], 'SUPPORTED');
+      expect(statuses['reality_compatibility'], 'SUPPORTED');
+    });
+
+    test('Config Forgery Engine accepts Xray generated hello fingerprint profiles', () {
+      final config = _tlsConfig();
+      final tls = config['outbounds'][0]['streamSettings']['tlsSettings'] as Map;
+      tls['fingerprint'] = 'hellorandomizedalpn';
+      final report = app.KingConfigForgeryEngine.inspect(jsonEncode(config));
+      expect(report['issues'], isEmpty);
+      final statuses = report['features'] as Map<String, String>;
+      expect(statuses['tls_fingerprint_validation'], 'APPLIED');
+    });
+
     test('Config Forgery Engine does not claim header preservation without headers', () {
       final config = _tlsConfig();
       final report = app.KingConfigForgeryEngine.inspect(
