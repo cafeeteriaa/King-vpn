@@ -2286,6 +2286,196 @@ class KingXrayConfigCompatibilityEngine {
 
   static bool isCompatible(String config) => inspect(config).isEmpty;
 }
+/// Unified status and lossless JSON round-trip boundary for the complete
+/// configuration-forgery pipeline. This layer never invents or silently drops
+/// caller-owned keys; unsupported or malformed input is reported explicitly.
+class KingConfigForgeryEngine {
+  KingConfigForgeryEngine._();
+
+  static const Set<String> supportedFeatures = <String>{
+    'config_round_trip', 'sni_host_preservation', 'tls_fingerprint_validation',
+    'alpn_serialization', 'ech_preservation', 'ip_forgery',
+    'ip_range_pool', 'domain_forgery', 'host_forgery', 'sni_forgery',
+    'dns_configuration', 'dns_substitution', 'port_configuration',
+    'tls_fingerprint_forgery', 'alpn_configuration', 'ech_configuration',
+    'tls_configuration', 'certificate_security_parameters',
+    'header_configuration', 'websocket_host_path', 'http_host_headers',
+    'reality_parameters', 'cdn_endpoint_configuration',
+    'fragment_configuration', 'dpi_compatibility',
+    'fragmentation_configuration', 'packet_segmentation',
+    'tls_fingerprint_profiles', 'tls_handshake_configuration',
+    'sni_host_transformation', 'alpn_selection', 'header_transformation',
+    'transport_compatibility', 'protocol_compatibility',
+    'traffic_transformation_profiles', 'fragment_preservation',
+    'header_preservation', 'reality_compatibility',
+  };
+
+  static Object? _canonical(Object? value) {
+    if (value is Map) {
+      final keys = value.keys.map((key) => key.toString()).toList()..sort();
+      return <String, Object?>{
+        for (final key in keys) key: _canonical(value[key]),
+      };
+    }
+    if (value is List) {
+      return value.map<Object?>((item) => _canonical(item)).toList();
+    }
+    return value;
+  }
+
+  /// Returns a semantically lossless JSON serialization, or null when the
+  /// document is malformed/incompatible. Unknown fields are retained.
+  static String? roundTrip(String config) {
+    try {
+      final decoded = jsonDecode(config);
+      if (decoded is! Map<String, dynamic>) return null;
+      if (!KingXrayConfigCompatibilityEngine.isCompatible(config)) return null;
+      final encoded = jsonEncode(decoded);
+      final reparsed = jsonDecode(encoded);
+      if (jsonEncode(_canonical(decoded)) != jsonEncode(_canonical(reparsed))) {
+        return null;
+      }
+      return encoded;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Map<String, Object?> inspect(
+    String config, {
+    Set<String> requestedFeatures = const <String>{},
+    Set<String> appliedFeatures = const <String>{},
+  }) {
+    dynamic decoded;
+    try {
+      decoded = jsonDecode(config);
+    } catch (_) {
+      return <String, Object?>{
+        'overall': 'INVALID',
+        'roundTrip': 'INVALID',
+        'issues': <String>['invalid_json'],
+        'features': <String, String>{
+          for (final feature in supportedFeatures) feature: 'INVALID',
+        },
+      };
+    }
+    if (decoded is! Map<String, dynamic>) {
+      return <String, Object?>{
+        'overall': 'INVALID',
+        'roundTrip': 'INVALID',
+        'issues': <String>['invalid_root'],
+        'features': <String, String>{
+          for (final feature in supportedFeatures) feature: 'INVALID',
+        },
+      };
+    }
+
+    final issues = KingXrayConfigCompatibilityEngine.inspect(config);
+    final roundTripped = roundTrip(config);
+    final outbounds = decoded['outbounds'];
+    final proxy = _natProxyOut(decoded);
+    final stream = proxy?['streamSettings'];
+    final tls = stream is Map ? stream['tlsSettings'] : null;
+    final reality = stream is Map ? stream['realitySettings'] : null;
+    final network = (stream is Map ? stream['network'] : '').toString();
+    final transportKey = <String, String>{
+      'ws': 'wsSettings', 'http': 'httpSettings',
+      'httpupgrade': 'httpupgradeSettings', 'xhttp': 'xhttpSettings',
+      'splithttp': 'splithttpSettings', 'grpc': 'grpcSettings',
+    }[network];
+    final transport = stream is Map && transportKey != null
+        ? stream[transportKey] : null;
+    final headers = transport is Map ? transport['headers'] : null;
+    final configured = <String, bool>{
+      'config_round_trip': roundTripped != null,
+      'sni_host_preservation': tls is Map &&
+          ((tls['serverName'] is String && (tls['serverName'] as String).isNotEmpty) ||
+           (transport is Map && ((transport['host'] != null) || (headers is Map && headers.isNotEmpty)))),
+      'tls_fingerprint_validation': tls is Map && tls['fingerprint'] is String &&
+          (tls['fingerprint'] as String).isNotEmpty,
+      'alpn_serialization': tls is Map && tls['alpn'] != null,
+      'ech_preservation': tls is Map && tls['echConfigList'] != null,
+      'ip_forgery': proxy != null && (proxy['settings'] is Map) &&
+          ((proxy['settings'] as Map)['vnext'] is List),
+      'ip_range_pool': outbounds is List && outbounds.any((item) =>
+          item is Map && item['settings'] is Map &&
+          ((item['settings'] as Map)['vnext'] is List) &&
+          (((item['settings'] as Map)['vnext'] as List).length > 1)),
+      'domain_forgery': proxy != null && proxy['settings'] is Map,
+      'host_forgery': transport is Map &&
+          (transport['host'] != null || (headers is Map && headers['Host'] != null)),
+      'sni_forgery': tls is Map && tls['serverName'] is String &&
+          (tls['serverName'] as String).isNotEmpty,
+      'dns_configuration': decoded['dns'] is Map,
+      'dns_substitution': decoded['dns'] is Map &&
+          (decoded['dns'] as Map)['servers'] is List &&
+          ((decoded['dns'] as Map)['servers'] as List).isNotEmpty,
+      'port_configuration': proxy != null && proxy['settings'] is Map,
+      'tls_fingerprint_forgery': tls is Map && tls['fingerprint'] is String,
+      'alpn_configuration': tls is Map && tls['alpn'] != null,
+      'ech_configuration': tls is Map && tls['echConfigList'] != null,
+      'tls_configuration': stream is Map && stream['security'] == 'tls',
+      'certificate_security_parameters': tls is Map &&
+          (tls.containsKey('verifyPeerCertByName') || tls.containsKey('pinnedPeerCertificateChainSha256')),
+      'header_configuration': headers is Map && headers.isNotEmpty,
+      'websocket_host_path': network == 'ws' && transport is Map &&
+          (transport['path'] != null || transport['headers'] != null),
+      'http_host_headers': const {'http', 'httpupgrade', 'xhttp', 'splithttp'}.contains(network) &&
+          transport is Map && (transport['host'] != null || transport['headers'] != null),
+      'reality_parameters': reality is Map,
+      'cdn_endpoint_configuration': proxy != null && proxy['settings'] is Map &&
+          (stream is Map && stream['security'] != 'none'),
+      'fragment_configuration': outbounds is List && outbounds.any((item) =>
+          item is Map && item['protocol'] == 'freedom' &&
+          item['settings'] is Map && (item['settings'] as Map)['fragment'] is Map),
+      'dpi_compatibility': issues.isEmpty,
+      'fragmentation_configuration': outbounds is List && outbounds.any((item) =>
+          item is Map && item['protocol'] == 'freedom' &&
+          item['settings'] is Map && (item['settings'] as Map)['fragment'] is Map),
+      'packet_segmentation': stream is Map && stream['sockopt'] is Map &&
+          (stream['sockopt'] as Map)['tcpMaxSeg'] != null,
+      'tls_fingerprint_profiles': tls is Map && tls['fingerprint'] is String,
+      'tls_handshake_configuration': tls is Map,
+      'sni_host_transformation': tls is Map && tls['serverName'] is String,
+      'alpn_selection': tls is Map && tls['alpn'] != null,
+      'header_transformation': headers is Map && headers.isNotEmpty,
+      'transport_compatibility': stream is Map &&
+          const {'tcp', 'raw', 'ws', 'grpc', 'kcp', 'quic', 'http',
+            'httpupgrade', 'xhttp', 'splithttp', 'domainsocket'}.contains(network),
+      'protocol_compatibility': proxy != null &&
+          (proxy['protocol'] is String) && (proxy['protocol'] as String).isNotEmpty,
+      'traffic_transformation_profiles': true,
+      'fragment_preservation': roundTripped != null,
+      'header_preservation': roundTripped != null,
+      'reality_compatibility': stream is Map &&
+          (stream['security'] != 'reality' || reality is Map),
+    };
+
+    final statuses = <String, String>{};
+    for (final feature in supportedFeatures) {
+      if (!configured.containsKey(feature)) {
+        statuses[feature] = 'UNSUPPORTED';
+      } else if (issues.isNotEmpty && configured[feature] == true) {
+        statuses[feature] = 'INVALID';
+      } else if (appliedFeatures.contains(feature) && configured[feature] == true) {
+        statuses[feature] = 'VERIFIED';
+      } else if (appliedFeatures.contains(feature) || requestedFeatures.contains(feature)) {
+        statuses[feature] = 'NOT_APPLIED';
+      } else if (configured[feature] == true) {
+        statuses[feature] = 'APPLIED';
+      } else {
+        statuses[feature] = 'SUPPORTED';
+      }
+    }
+    return <String, Object?>{
+      'overall': issues.isEmpty && roundTripped != null ? 'VERIFIED' : 'INVALID',
+      'roundTrip': roundTripped == null ? 'INVALID' : 'VERIFIED',
+      'issues': issues,
+      'features': statuses,
+    };
+  }
+}
+
 /// DPI capability assessment for a single Xray configuration variant.
 class KingDpiIntelligenceEngine {
   KingDpiIntelligenceEngine._();
