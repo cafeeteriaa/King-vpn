@@ -89,6 +89,30 @@ void main() {
       expect(tls.containsKey('allowInsecure'), isFalse);
     });
 
+    test('SNI camouflage leaves auxiliary TLS outbounds unchanged', () {
+      final config = _tlsConfig();
+      config['outbounds'].add(<String, dynamic>{
+        'tag': 'auxiliary-tls',
+        'protocol': 'freedom',
+        'settings': <String, dynamic>{},
+        'streamSettings': <String, dynamic>{
+          'network': 'tcp',
+          'security': 'tls',
+          'tlsSettings': <String, dynamic>{'serverName': 'control.example.net'},
+        },
+      });
+      final output = jsonDecode(
+        app.KingTrafficTransformationEngine.apply(jsonEncode(config), server, 50),
+      ) as Map<String, dynamic>;
+      final auxiliary = (output['outbounds'] as List<dynamic>)
+          .whereType<Map>()
+          .firstWhere((item) => item['tag'] == 'auxiliary-tls');
+      final auxiliaryTls = ((auxiliary['streamSettings'] as Map)['tlsSettings'] as Map);
+      expect(auxiliaryTls['serverName'], 'control.example.net');
+      expect(auxiliaryTls.containsKey('verifyPeerCertByName'), isFalse);
+      expect(auxiliaryTls.containsKey('allowInsecure'), isFalse);
+    });
+
     test('Reality connections are not changed by TLS SNI camouflage', () {
       final reality = app.Server(
         'vless://00000000-0000-0000-0000-000000000001@example.com:443'
