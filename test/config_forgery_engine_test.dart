@@ -1094,5 +1094,36 @@ void main() {
         containsAll(['SNI Configuration', 'TLS Fingerprint']),
       );
     });
+
+    test('accepts Xray https+local DNS resolvers and rejects unsafe URI variants', () {
+      final result = KingConfigProfileTransformationEngine.apply(
+        sampleTlsConfig(),
+        const KingConfigTransformationProfile(
+          dnsServers: [
+            'https+local://1.1.1.1/dns-query',
+            'https://dns.example/dns-query',
+          ],
+        ),
+      );
+      final report = KingConfigProfileTransformationEngine.reportFrom(result);
+      expect(report['DNS Configuration/Substitution']['status'],
+          KingConfigProfileTransformationEngine.applied);
+      expect(
+        (result['dns'] as Map)['servers'],
+        contains('https+local://1.1.1.1/dns-query'),
+      );
+
+      final unsafe = KingConfigProfileTransformationEngine.apply(
+        sampleTlsConfig(),
+        const KingConfigTransformationProfile(
+          dnsServers: ['https+local://user:pass@1.1.1.1/dns-query'],
+        ),
+      );
+      expect(
+        KingConfigProfileTransformationEngine.reportFrom(unsafe)
+            ['DNS Configuration/Substitution']['status'],
+        KingConfigProfileTransformationEngine.invalid,
+      );
+    });
   });
 }
