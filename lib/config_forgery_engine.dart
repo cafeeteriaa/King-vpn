@@ -20,7 +20,7 @@ class KingConfigProfileTransformationEngine {
   };
 
   static bool _validAlpnToken(String value) =>
-      value.isNotEmpty && value.length <= 32 &&
+      value.isNotEmpty && value.length <= 255 &&
       RegExp(r'^[A-Za-z0-9._/-]+$').hasMatch(value);
 
   static Map<String, dynamic> clone(Map source) =>
