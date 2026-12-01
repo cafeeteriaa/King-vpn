@@ -2705,7 +2705,7 @@ class KingVpnSourceGuardTests(unittest.TestCase):
 
     def test_config_forgery_engine_preserves_tls_ech_and_reality_boundaries(self):
         engine = (ROOT / 'lib' / 'config_forgery_engine.dart').read_text(encoding='utf-8')
-        self.assertIn("tls['echConfigList'] = profile.echConfigList;", engine)
+        self.assertIn("tls['echConfigList'] = profile.echConfigList!.trim();", engine)
         self.assertIn("tls['echConfigList'] == null", engine)
         self.assertIn("'ECH is present; changing SNI requires a matching refreshed ECHConfigList'", engine)
         self.assertIn("if (!tlsMode && !realityMode)", engine)
@@ -2758,7 +2758,7 @@ class KingVpnSourceGuardTests(unittest.TestCase):
     def test_config_forgery_engine_merges_dns_and_rejects_header_injection(self):
         engine = (ROOT / 'lib' / 'config_forgery_engine.dart').read_text(encoding='utf-8')
         self.assertIn('_validDnsServer', engine)
-        self.assertIn('existing.whereType<String>().toSet()', engine)
+        self.assertIn('.map((value) => value.trim().toLowerCase()).toSet()', engine)
         self.assertIn('List<dynamic>.from(existing)', engine)
         self.assertIn('_validHeaderName', engine)
         self.assertIn('_validHeaderValue', engine)
@@ -2841,9 +2841,11 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         merge_start = extras.index("if (runtimeTrafficReport != null)")
         merge_end = extras.index('// Keep diagnostic metadata outside the JSON passed to Xray.', merge_start)
         merge = extras[merge_start:merge_end]
-        self.assertIn('KingConfigProfileTransformationEngine.invalid', merge)
-        self.assertIn('KingConfigProfileTransformationEngine.unsupported', merge)
-        self.assertIn('!{', merge)
+        engine = (ROOT / 'lib' / 'config_forgery_engine.dart').read_text(encoding='utf-8')
+        self.assertIn('KingConfigProfileTransformationEngine.combineStatuses(', merge)
+        self.assertIn('ignoreNotApplied: false', merge)
+        self.assertIn('if (states.contains(invalid)) return invalid;', engine)
+        self.assertIn('if (states.contains(unsupported)) return unsupported;', engine)
 
 
 if __name__ == '__main__':
