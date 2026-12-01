@@ -3,7 +3,7 @@ import 'dart:io';
 
 /// Loss-preserving transformations for Xray-compatible JSON.
 /// APPLIED means serialized into config; VERIFIED requires runtime evidence.
-class KingConfigForgeryEngine {
+class KingConfigProfileTransformationEngine {
   static const applied = 'APPLIED';
   static const verified = 'VERIFIED';
   static const supported = 'SUPPORTED';
