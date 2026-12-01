@@ -359,7 +359,21 @@ class KingConfigProfileTransformationEngine {
         return const KingConfigTransformationProfile(fingerprint: 'ios');
       case 'randomized':
       case 'tls-randomized':
-        return const KingConfigTransformationProfile(fingerprint: 'randomized');
+        return const KingConfigTransformationProfile(
+          fingerprint: 'randomized',
+          fragmentLength: '50-100',
+          fragmentInterval: '5-10',
+          fragmentPackets: 'tlshello',
+        );
+      case 'random':
+      case 'fp-random':
+        return const KingConfigTransformationProfile(fingerprint: 'random');
+      case 'qq':
+      case 'fp-qq':
+        return const KingConfigTransformationProfile(fingerprint: 'qq');
+      case '360':
+      case 'fp-360':
+        return const KingConfigTransformationProfile(fingerprint: '360');
       case 'alpn-h2':
         return const KingConfigTransformationProfile(alpn: ['h2']);
       case 'alpn-http11':
@@ -369,33 +383,110 @@ class KingConfigProfileTransformationEngine {
         return const KingConfigTransformationProfile(alpn: ['h2', 'http/1.1']);
       case 'fragment-small':
         return const KingConfigTransformationProfile(
-          fragmentLength: '10-20',
-          fragmentInterval: '1-2',
+          fragmentLength: '10-30',
+          fragmentInterval: '5-10',
           fragmentPackets: 'tlshello',
         );
       case 'fragment-medium':
         return const KingConfigTransformationProfile(
-          fragmentLength: '40-80',
-          fragmentInterval: '5-10',
+          fragmentLength: '100-200',
+          fragmentInterval: '10-20',
           fragmentPackets: 'tlshello',
         );
       case 'fragment-tiny':
         return const KingConfigTransformationProfile(
-          fragmentLength: '1-10',
+          fragmentLength: '1-5',
+          fragmentInterval: '1-2',
+          fragmentPackets: 'tlshello',
+        );
+      case 'fragment-multi-packet':
+        return const KingConfigTransformationProfile(
+          fragmentLength: '50-100',
+          fragmentInterval: '5-10',
+          fragmentPackets: '1-3',
+        );
+      case 'fragment-20-50':
+        return const KingConfigTransformationProfile(
+          fragmentLength: '20-50',
           fragmentInterval: '1-3',
           fragmentPackets: 'tlshello',
         );
+      case 'fragment-slow':
+        return const KingConfigTransformationProfile(
+          fragmentLength: '5-15',
+          fragmentInterval: '20-40',
+          fragmentPackets: 'tlshello',
+        );
+      case 'fragment-coarse':
+        return const KingConfigTransformationProfile(
+          fragmentLength: '200-400',
+          fragmentInterval: '5-10',
+          fragmentPackets: 'tlshello',
+        );
+      case 'fragment-1-2-packets':
+        return const KingConfigTransformationProfile(
+          fragmentLength: '30-60',
+          fragmentInterval: '10-20',
+          fragmentPackets: '1-2',
+        );
+      case 'fp-chrome-fragment':
+        return const KingConfigTransformationProfile(
+          fingerprint: 'chrome',
+          fragmentLength: '10-30',
+          fragmentInterval: '5-10',
+          fragmentPackets: 'tlshello',
+        );
+      case 'fp-firefox-fragment-tiny':
+        return const KingConfigTransformationProfile(
+          fingerprint: 'firefox',
+          fragmentLength: '1-5',
+          fragmentInterval: '1-2',
+          fragmentPackets: 'tlshello',
+        );
+      case 'fp-randomized-fragment-medium':
+        return const KingConfigTransformationProfile(
+          fingerprint: 'randomized',
+          fragmentLength: '50-100',
+          fragmentInterval: '5-10',
+          fragmentPackets: 'tlshello',
+        );
+      case 'fp-ios-fragment':
+        return const KingConfigTransformationProfile(
+          fingerprint: 'ios',
+          fragmentLength: '50-100',
+          fragmentInterval: '5-10',
+          fragmentPackets: 'tlshello',
+        );
+      case 'alpn-h2-fragment':
+        return const KingConfigTransformationProfile(
+          alpn: ['h2'],
+          fragmentLength: '10-30',
+          fragmentInterval: '5-10',
+          fragmentPackets: 'tlshello',
+        );
+      case 'fp-chrome-alpn-modern':
+        return const KingConfigTransformationProfile(
+          fingerprint: 'chrome',
+          alpn: ['h2', 'http/1.1'],
+        );
       case 'doh-cloudflare':
         return const KingConfigTransformationProfile(
-          dnsServers: ['https://1.1.1.1/dns-query'],
+          dnsServers: ['https+local://1.1.1.1/dns-query'],
         );
       case 'doh-google':
         return const KingConfigTransformationProfile(
-          dnsServers: ['https://dns.google/dns-query'],
+          dnsServers: ['https+local://8.8.8.8/dns-query'],
         );
       case 'doh-quad9':
         return const KingConfigTransformationProfile(
-          dnsServers: ['https://dns.quad9.net/dns-query'],
+          dnsServers: ['https+local://9.9.9.9/dns-query'],
+        );
+      case 'doh-cloudflare-fragment':
+        return const KingConfigTransformationProfile(
+          dnsServers: ['https+local://1.1.1.1/dns-query'],
+          fragmentLength: '10-30',
+          fragmentInterval: '5-10',
+          fragmentPackets: 'tlshello',
         );
       default:
         return null;
@@ -455,6 +546,7 @@ class KingConfigProfileTransformationEngine {
       preset ?? const KingConfigTransformationProfile(),
     );
     final result = apply(source, baseProfile, outboundTag: outboundTag);
+    result['kingTrafficTransformationProfile'] = profile.trafficProfile;
     final report = _m(result['kingConfigTransformationReport']);
     if (preset == null) {
       report['Traffic Transformation Profile'] = <String, String>{
