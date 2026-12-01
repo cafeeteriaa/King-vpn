@@ -977,6 +977,44 @@ void main() {
       );
     });
 
+    test('Config Forgery Engine validates Reality identity and preserves unrelated fields', () {
+      final config = _tlsConfig();
+      final stream = config['outbounds'][0]['streamSettings'] as Map;
+      stream
+        ..['security'] = 'reality'
+        ..remove('tlsSettings')
+        ..['realitySettings'] = <String, dynamic>{
+          'serverName': 'www.example.com',
+          'publicKey': 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',
+          'shortId': 'a1b2c3d4',
+          'spiderX': '/initial',
+          'fingerprint': 'chrome',
+          'extraOwnerField': 'preserve-me',
+        };
+      final input = jsonEncode(config);
+      final output = app.KingConfigForgeryEngine.applyConfiguration(
+        input,
+        reality: <String, dynamic>{
+          'serverName': 'edge.example.net',
+          'spiderX': '/probe',
+          'fingerprint': 'hellochrome',
+        },
+      );
+      expect(app.KingXrayConfigCompatibilityEngine.isCompatible(output), isTrue);
+      final reality = (jsonDecode(output) as Map<String, dynamic>)
+          ['outbounds'][0]['streamSettings']['realitySettings'] as Map;
+      expect(reality['serverName'], 'edge.example.net');
+      expect(reality['spiderX'], '/probe');
+      expect(reality['fingerprint'], 'hellochrome');
+      expect(reality['extraOwnerField'], 'preserve-me');
+      expect(app.KingConfigForgeryEngine.applyConfiguration(
+        input, reality: <String, dynamic>{'publicKey': 'not-a-key'},
+      ), input);
+      expect(app.KingConfigForgeryEngine.applyConfiguration(
+        input, reality: <String, dynamic>{'fingerprint': 'made-up-profile'},
+      ), input);
+    });
+
     test('compatibility gate rejects malformed Reality short ID without rewriting it', () {
       final config = _tlsConfig();
       final reality = <String, dynamic>{
