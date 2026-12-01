@@ -2450,7 +2450,7 @@ class KingConfigForgeryEngine {
           output[i] = (remaining & BigInt.from(255)).toInt();
           remaining >>= 8;
         }
-        result.add(InternetAddress.fromRawAddress(output).address);
+        result.add(InternetAddress.fromRawAddress(Uint8List.fromList(output)).address);
       }
       return result;
     } catch (_) {
