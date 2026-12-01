@@ -2740,7 +2740,7 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertIn('List<dynamic>.from(existing)', engine)
         self.assertIn('_validHeaderName', engine)
         self.assertIn('_validHeaderValue', engine)
-        self.assertIn("'Existing dialerProxy is preserved", engine)
+        self.assertIn("'Existing dialerProxy and its outbound are preserved'", engine)
         self.assertIn("network == 'splithttp' ? 'splithttpSettings'", engine)
 
 
@@ -2761,7 +2761,9 @@ class KingVpnSourceGuardTests(unittest.TestCase):
 
     def test_config_forgery_profile_does_not_store_private_certificate_material(self):
         engine = (ROOT / 'lib' / 'config_forgery_engine.dart').read_text(encoding='utf-8')
-        self.assertIn("'privateKey', 'private_key', 'key', 'password', 'secret'", engine)
+        self.assertIn("'pinnedPeerCertSha256', 'verifyPeerCertByName'", engine)
+        self.assertIn('_safeRealityParameters', engine)
+        self.assertIn('_safeHeaders', engine)
         self.assertIn("'tlsParameters': _safeTlsParameters(tlsParameters)", engine)
         self.assertNotIn("'certificates'};", engine)
 
