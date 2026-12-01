@@ -174,6 +174,47 @@ void main() {
       expect(restored.toJson(), profile.toJson());
     });
 
+    test('merges DNS servers without deleting object-form or existing entries', () {
+      final source = sampleTlsConfig();
+      (source['dns'] as Map)['servers'] = [
+        {'address': '1.1.1.1', 'port': 53},
+        '8.8.8.8',
+      ];
+      final result = KingConfigForgeryEngine.apply(
+        source,
+        const KingConfigTransformationProfile(
+          dnsServers: ['https://dns.example/dns-query', '8.8.8.8'],
+        ),
+      );
+      final servers = ((result['dns'] as Map)['servers'] as List);
+      expect(servers.first, {'address': '1.1.1.1', 'port': 53});
+      expect(servers, contains('8.8.8.8'));
+      expect(servers, contains('https://dns.example/dns-query'));
+    });
+
+    test('rejects unsafe DNS URLs and header injection without applying them', () {
+      final dnsResult = KingConfigForgeryEngine.apply(
+        sampleTlsConfig(),
+        const KingConfigTransformationProfile(
+          dnsServers: ['http://dns.example/dns-query'],
+        ),
+      );
+      expect(KingConfigForgeryEngine.reportFrom(dnsResult)['DNS Configuration/Substitution']['status'],
+          KingConfigForgeryEngine.invalid);
+      expect(((dnsResult['dns'] as Map)['servers'] as List), ['1.1.1.1']);
+
+      final headerResult = KingConfigForgeryEngine.apply(
+        sampleTlsConfig(),
+        const KingConfigTransformationProfile(
+          headers: {'X-Test': 'safe\r\nX-Injected: yes'},
+        ),
+      );
+      expect(KingConfigForgeryEngine.reportFrom(headerResult)['WebSocket Host/Path and HTTP Headers']['status'],
+          KingConfigForgeryEngine.invalid);
+      final ws = ((((headerResult['outbounds'] as List).first as Map)['streamSettings'] as Map)['wsSettings'] as Map);
+      expect((ws['headers'] as Map).containsKey('X-Test'), isFalse);
+    });
+
     test('reports REALITY-only parameters unsupported on TLS', () {
       final result = KingConfigForgeryEngine.apply(
         sampleTlsConfig(),
