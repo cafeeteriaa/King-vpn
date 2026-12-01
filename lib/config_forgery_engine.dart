@@ -124,7 +124,7 @@ class KingConfigProfileTransformationEngine {
       final names = overrides['verifyPeerCertByName'];
       if (names is! String || names.trim().isEmpty ||
           names.split(',').any((name) =>
-              !_host(name.trim()) || name.contains(RegExp(r'[\\r\\n\\x00]')))) return false;
+              !_host(name.trim()) || name.contains(RegExp(r'[\r\n\x00]')))) return false;
     }
     return true;
   }
@@ -158,7 +158,7 @@ class KingConfigProfileTransformationEngine {
     final spiderX = merged['spiderX'];
     if (spiderX != null &&
         (spiderX is! String || spiderX.length > 2048 || !spiderX.startsWith('/') ||
-         spiderX.contains(RegExp(r'[\\r\\n\\x00]')))) return false;
+         spiderX.contains(RegExp(r'[\r\n\x00]')))) return false;
     if (merged['show'] != null && merged['show'] is! bool) return false;
     return true;
   }
