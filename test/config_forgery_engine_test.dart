@@ -2148,6 +2148,39 @@ void main() {
           KingConfigProfileTransformationEngine.applied);
     });
 
+    test('report aliases are isolated and unknown imported statuses fail closed', () {
+      final result = KingConfigProfileTransformationEngine.apply(
+        sampleTlsConfig(),
+        const KingConfigTransformationProfile(fingerprint: 'chrome'),
+      );
+      final raw = result['kingConfigTransformationReport'] as Map;
+      raw['TLS Fingerprint']['futureNested'] = <String, dynamic>{
+        'preserved': true,
+      };
+      final report = KingConfigProfileTransformationEngine.reportFrom(result);
+      (report['TLS Fingerprint Profiles'] as Map)['futureNested'] = {
+        'preserved': false,
+      };
+      expect((report['TLS Fingerprint'] as Map)['futureNested'], {
+        'preserved': true,
+      });
+
+      raw['Imported Capability'] = <String, dynamic>{
+        'status': 'MAGIC_SUCCESS',
+        'detail': 'untrusted imported state',
+      };
+      final normalized = KingConfigProfileTransformationEngine.reportFrom(result);
+      expect(normalized['Imported Capability']['status'],
+          KingConfigProfileTransformationEngine.invalid);
+      expect(normalized['Imported Capability']['detail'],
+          contains('Unknown or malformed capability status rejected'));
+
+      raw['Malformed Capability'] = 'VERIFIED';
+      final malformed = KingConfigProfileTransformationEngine.reportFrom(result);
+      expect(malformed['Malformed Capability']['status'],
+          KingConfigProfileTransformationEngine.invalid);
+    });
+
     test('capability report aliases inherit adapter evidence without fabricating success', () {
       final result = KingConfigProfileTransformationEngine.apply(
         sampleTlsConfig(),
