@@ -25,7 +25,7 @@ class KingConfigProfileTransformationEngine {
       RegExp(r'^[A-Za-z0-9._/-]+$').hasMatch(value);
 
   static String _aggregateStatuses(
-    Iterable<String> values, {bool ignoreNotApplied = true},
+    Iterable<String> values, {bool ignoreNotApplied = true,}
   ) {
     final states = values
         .where((value) => !ignoreNotApplied || value != notApplied)
