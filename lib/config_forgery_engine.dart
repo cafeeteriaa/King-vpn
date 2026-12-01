@@ -22,7 +22,7 @@ class KingConfigForgeryEngine {
   static String roundTrip(String json, {int indent = 2}) {
     final value = jsonDecode(json);
     if (value is! Map) throw const FormatException('Config root must be an object');
-    return JsonEncoder.withIndent(List<String>.filled(indent.clamp(0, 8), ' ').join()).convert(value);
+    return JsonEncoder.withIndent(List<String>.filled(indent.clamp(0, 8).toInt(), ' ').join()).convert(value);
   }
 
   static Map<String, dynamic> _m(Object? value) =>
