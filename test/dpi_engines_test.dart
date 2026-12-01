@@ -1549,7 +1549,7 @@ void main() {
       expect(grpc['serviceName'], 'king-tunnel');
       expect(grpc['multiMode'], isTrue);
       expect(app.KingConfigForgeryEngine.applyConfiguration(
-        jsonEncode(config), serviceName: 'invalid\\nservice',
+        jsonEncode(config), serviceName: 'invalid\nservice',
       ), jsonEncode(config));
     });
 
