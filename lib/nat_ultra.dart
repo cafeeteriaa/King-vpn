@@ -3223,7 +3223,6 @@ Future<void> natSavePersisted() async {
           'd': natDimWins,
           'g': _natGenVer,
           'n': natVarNormal, // NORMALCACHE: پایدار بین session‌ها
-          'c': _natCursor, // Resume generated-matrix batches after process restart.
           'lc': _natLadderCursor, // Resume base-strategy rotation after process restart.
         }));
   } catch (e, stk) {
@@ -3248,14 +3247,8 @@ Future<void> natLoadPersisted() async {
     if (s == null) return;
     final j = jsonDecode(s);
     (j['v'] as Map).forEach((k, v) => natVar['$k'] = (v as num).toInt());
-    final cursorMap = j['c'];
-    if (cursorMap is Map) {
-      _natCursor
-        ..clear()
-        ..addEntries(cursorMap.entries.where((e) => e.value is num).map(
-          (e) => MapEntry('${e.key}', (e.value as num).toInt()),
-        ));
-    }
+    // Generated variants are randomized and may depend on the live DNS scan cache;
+    // keep their numeric offset session-local rather than restoring a stale index.
     final ladderCursorMap = j['lc'];
     if (ladderCursorMap is Map) {
       _natLadderCursor
