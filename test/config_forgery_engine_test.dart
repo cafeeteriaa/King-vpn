@@ -1475,5 +1475,28 @@ void main() {
           KingConfigProfileTransformationEngine.invalid);
       expect(result.containsKey('kingConfigRuntimeVerification'), isFalse);
     });
+
+    test('requested capability aggregation preserves NOT_APPLIED and SUPPORTED states', () {
+      expect(
+        KingConfigProfileTransformationEngine.combineStatuses(
+          ['APPLIED', 'NOT_APPLIED'],
+          ignoreNotApplied: false,
+        ),
+        KingConfigProfileTransformationEngine.notApplied,
+      );
+      expect(
+        KingConfigProfileTransformationEngine.combineStatuses(
+          ['APPLIED', 'SUPPORTED'],
+          ignoreNotApplied: false,
+        ),
+        KingConfigProfileTransformationEngine.supported,
+      );
+      expect(
+        KingConfigProfileTransformationEngine.combineStatuses(
+          ['APPLIED', 'NOT_APPLIED'],
+        ),
+        KingConfigProfileTransformationEngine.applied,
+      );
+    });
   });
 }
