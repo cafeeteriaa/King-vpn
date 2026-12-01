@@ -89,6 +89,29 @@ void main() {
       expect(tls.containsKey('allowInsecure'), isFalse);
     });
 
+    test('DPI selects the explicitly tagged primary proxy in multi-hop configs', () {
+      final config = _tlsConfig();
+      final auxiliary = Map<String, dynamic>.from(config['outbounds'][0] as Map)
+        ..['tag'] = 'auxiliary-proxy';
+      (config['outbounds'] as List<dynamic>).insert(0, auxiliary);
+      final output = jsonDecode(
+        app.KingTrafficTransformationEngine.apply(jsonEncode(config), server, 50),
+      ) as Map<String, dynamic>;
+      final outbounds = output['outbounds'] as List<dynamic>;
+      final primary = outbounds.whereType<Map>().firstWhere(
+        (item) => item['tag'] == 'proxy',
+      );
+      final auxiliaryOut = outbounds.whereType<Map>().firstWhere(
+        (item) => item['tag'] == 'auxiliary-proxy',
+      );
+      final primaryTls = ((primary['streamSettings'] as Map)['tlsSettings'] as Map);
+      final auxiliaryTls = ((auxiliaryOut['streamSettings'] as Map)['tlsSettings'] as Map);
+      expect(primaryTls['serverName'], isNot('example.com'));
+      expect(primaryTls['verifyPeerCertByName'], 'example.com');
+      expect(auxiliaryTls['serverName'], 'example.com');
+      expect(auxiliaryTls.containsKey('verifyPeerCertByName'), isFalse);
+    });
+
     test('SNI camouflage leaves auxiliary TLS outbounds unchanged', () {
       final config = _tlsConfig();
       config['outbounds'].add(<String, dynamic>{
