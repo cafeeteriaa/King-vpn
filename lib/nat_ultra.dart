@@ -3036,11 +3036,7 @@ class KingConfigForgeryEngine {
     }
   }
 
-  static Map<String, Object?> inspect(
-    String config, {
-    Set<String> requestedFeatures = const <String>{},
-    Set<String> appliedFeatures = const <String>{},
-  }) {
+  static Map<String, Object?> inspect(String config) {
     dynamic decoded;
     try {
       decoded = jsonDecode(config);
@@ -3262,43 +3258,28 @@ class KingConfigForgeryEngine {
     }
     final statuses = <String, String>{};
     for (final feature in supportedFeatures) {
-      if (unsupportedForConfig.contains(feature)) {
-        statuses[feature] = 'UNSUPPORTED';
-      } else if (issues.isNotEmpty) {
+      // Invalid source/configuration always outranks adapter capability limits.
+      if (issues.isNotEmpty || roundTripped == null) {
         statuses[feature] = 'INVALID';
-      } else if (appliedFeatures.contains(feature) && configured[feature] == true) {
-        statuses[feature] = 'VERIFIED';
+      } else if (unsupportedForConfig.contains(feature)) {
+        statuses[feature] = 'UNSUPPORTED';
       } else if (feature == 'dpi_compatibility') {
-        // Structural inspection cannot establish DPI compatibility, even when
-        // no DPI-specific transform was requested. Only explicit runtime
-        // evidence (appliedFeatures) may yield VERIFIED.
+        // This inspector has structural JSON only. Runtime DPI compatibility
+        // must be published by a separate live verifier, never inferred here.
         statuses[feature] = 'NOT_APPLIED';
       } else if (configured[feature] == true) {
-        // Existing valid configuration is already applied even when this
-        // inspection was requested for that same feature. Only explicit
-        // appliedFeatures evidence upgrades structural APPLIED to VERIFIED.
         statuses[feature] = 'APPLIED';
-      } else if (appliedFeatures.contains(feature) || requestedFeatures.contains(feature)) {
-        statuses[feature] = 'NOT_APPLIED';
       } else {
         statuses[feature] = 'SUPPORTED';
       }
     }
-    final runtimeVerifiedFeatures = appliedFeatures
-        .where((feature) => supportedFeatures.contains(feature) &&
-            configured[feature] == true && issues.isEmpty)
-        .toList()
-      ..sort();
-    final runtimeTrafficVerified =
-        runtimeVerifiedFeatures.contains('dpi_compatibility');
     return <String, Object?>{
-      // Runtime feature statuses are only accepted from explicit caller-supplied
-      // evidence; structural inspection alone never upgrades them to VERIFIED.
+      // This API is intentionally structural-only. No caller-supplied feature
+      // name/set can manufacture VERIFIED evidence.
       'overall': issues.isEmpty && roundTripped != null ? 'SUPPORTED' : 'INVALID',
-      'verification_scope': runtimeVerifiedFeatures.isEmpty
-          ? 'structural_only' : 'feature_scoped_runtime_evidence',
-      'runtime_traffic_verified': runtimeTrafficVerified,
-      'runtime_verified_features': runtimeVerifiedFeatures,
+      'verification_scope': 'structural_only',
+      'runtime_traffic_verified': false,
+      'runtime_verified_features': <String>[],
       'roundTrip': roundTripped == null ? 'INVALID' : 'APPLIED',
       'issues': issues,
       'features': statuses,
