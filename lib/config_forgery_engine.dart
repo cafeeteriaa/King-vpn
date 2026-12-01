@@ -1692,6 +1692,7 @@ class KingConfigProfileTransformationEngine {
   }
 
   static const Map<String, String> capabilityReportAliases = {
+    // Historical/user-facing spellings retained for saved reports and clients.
     'Config round-trip': 'Config Round-trip',
     'TLS Fingerprint validation': 'TLS Fingerprint Validation',
     'Domain Forgery / Domain Configuration': 'Domain Forgery/Configuration',
@@ -1700,9 +1701,28 @@ class KingConfigProfileTransformationEngine {
     'DNS Configuration': 'DNS Configuration/Substitution',
     'TLS Fingerprint Forgery': 'TLS Fingerprint',
     'Certificate/Security Parameters': 'Certificate/Security Parameters',
+    'Certificate and Security Parameters': 'Certificate/Security Parameters',
     'REALITY compatibility': 'REALITY Compatibility',
     'Fragment preservation': 'Fragment Preservation',
     'Header preservation': 'Header Preservation',
+    // Complete public vocabulary aliases. Canonical report keys remain intact.
+    'IP Forgery': 'IP Forgery / IP Configuration',
+    'IP Configuration': 'IP/Domain Configuration',
+    'IP Pool Configuration': 'IP Pool',
+    'IP Range Configuration': 'IP Range',
+    'Port Forgery': 'Port Configuration',
+    'CDN and Endpoint Configuration': 'CDN/Endpoint Configuration',
+    'TLS Fingerprint Profiles': 'TLS Fingerprint',
+    'ALPN Selection': 'ALPN Serialization',
+    'ECH Configuration': 'ECH Preservation',
+    'TLS Handshake': 'TLS Handshake Configuration',
+    'SNI and Host Transformation': 'SNI/Host Transformation',
+    'Header Transformation': 'Header Configuration',
+    'WebSocket Host and Path': 'WebSocket Host/Path',
+    'HTTP Host and Header Parameters': 'HTTP Host/Header Parameters',
+    'Fragment Configuration': 'Fragmentation Configuration',
+    'REALITY Parameters Compatibility': 'REALITY Compatibility',
+    'Traffic Transformation Profiles': 'Traffic Transformation Profile',
   };
 
   /// Returns a compatibility-complete view without inventing success states.
