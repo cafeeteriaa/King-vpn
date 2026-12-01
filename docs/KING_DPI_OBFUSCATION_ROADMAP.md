@@ -18,39 +18,33 @@ This document records the requested transport and circumvention capabilities wit
 - `KingVpnService` already has a watchdog and backup-server failover path. This is a foundation for a more explicit gateway health/ranking policy, not proof of multi-gateway rotation quality.
 - The current plugin exposes aggregate traffic statistics; these do not prove a specific TLS fingerprint, handshake, or per-outbound DPI result.
 
-## Capability decisions
+## Owner-requested capability scope
 
-The terms below are retained as requested feature identifiers. These decisions do not remove existing VPN capabilities; they define what may safely be implemented in this app and what evidence is required.
+All 19 items below remain in the KING VPN engineering scope. The status in this table is a snapshot of the current adapter, not an owner decision to remove, permanently disable, or abandon a capability. A feature may move from UNSUPPORTED / NOT_APPLIED to IMPLEMENTED as soon as its real core or native adapter is available and validated. No existing VPN feature is removed by this roadmap.
 
-| Requested capability | Engineering disposition | Acceptance evidence |
+| Requested capability | Current engineering state | Next implementation / evidence gate |
 |---|---|---|
-| TCP Desync Attack | Do not implement active TCP state-desynchronization or malformed overlap injection. Evaluate standards-compliant, documented transport options only. | Isolated lab analysis; no production packet injection |
-| SYN Data Injection | Do not add crafted SYN payload injection to the production VPN path. | Not a production capability |
-| TCP Timestamp Faking | Do not forge TCP timestamps or impersonate another host's TCP stack. | Preserve OS/core-generated TCP behavior |
-| Overlapping Sequence (seqovl) | Do not generate conflicting TCP sequence-space payloads. | Not a production capability |
-| Randomized Segment Delay | May be evaluated as bounded, opt-in jitter for owned test traffic and connection-quality experiments; never an unbounded packet scheduler. | Deterministic seeded tests, latency/loss/resource bounds |
-| Out-of-Band (OOB) Data | Do not inject TCP urgent/OOB data as a middlebox-confusion technique. | Not a production capability |
-| IP-Level UDP Fragmentation (ipfrag2) | Do not synthesize raw IP fragments in the Flutter layer. Investigate core/OS-supported PMTU and fragmentation behavior. | IPv4/IPv6 packet-capture tests in an owned lab |
-| UDP Length Padding (udplen) | Do not falsify UDP length fields. Standards-compliant application padding may be considered only where the selected protocol defines it. | Parser interoperability and no malformed datagrams |
-| Chameleon (Genome) | Upstream project/API and license review required before any adapter. No name-only or imitation implementation. | Pinned upstream version, reproducible adapter tests |
-| Constant-Rate “Wagon” Flow | Evaluate as a bounded traffic-shaping profile only where supported by an upstream core; account for battery/data overhead. | Throughput, latency, battery and data-cost measurements |
-| STUN Mimicry | No custom STUN impersonation. Review legitimate STUN/TURN interoperability only. | Standards-compliant interoperability tests |
-| LSTM-based Mimicry | Do not introduce a model that fabricates protocol traces. A research-only classifier may be evaluated offline on consented lab traces. | Offline dataset provenance, model audit, CPU/RAM limits |
-| Schedule-Driven Obfuscation (obfsgen) | Upstream/API and license review required; no homemade stealth protocol. | Pinned upstream adapter and interoperability tests |
-| TCP/IP Fingerprint Alignment | Prefer real, supported core/OS profiles; never claim an arbitrary fingerprint override when the stack cannot emit it. | Packet-capture comparison on supported Android versions |
-| JA3/JA4 + ECH + HTTP/2 Frame Manipulation | Standards-compliant TLS/ECH profile selection may be evaluated. Do not forge malformed HTTP/2 frames or claim JA3/JA4 identity without capture-based proof. | ClientHello and HTTP/2 capture tests; certificate validation |
-| GREASE Extensions | Use only standards-compliant GREASE behavior supplied by the TLS implementation; do not hand-edit serialized ClientHello bytes in Dart. | TLS implementation tests and wire capture |
-| Hydra-style Gateway Rotation | Extend the existing watchdog/failover with health scoring, hysteresis, cooldown, pinned-session safety and user-visible reason codes. | Multi-gateway fault-injection tests; no route flapping |
-| Protocol Availability Radar | Implement as a passive/low-rate, consented reachability matrix for configured endpoints and supported protocols; never scan arbitrary third-party ranges. | Bounded probe budget, cancellation, deduplication, real connection outcome |
-| CircumVolve | Upstream/API, provenance, license, security and Android integration review required. Do not reimplement an unknown protocol from its name. | Audited upstream source, pinned version and controlled interoperability tests |
+| TCP Desync Attack | UNSUPPORTED in current Android/Xray packet path | Identify a compatible native transport adapter; isolated interoperability and packet-capture tests |
+| SYN Data Injection | UNSUPPORTED | Native TCP-stack capability/API discovery and controlled lab validation |
+| TCP Timestamp Faking | UNSUPPORTED | Native-stack profile/API discovery and packet-capture validation |
+| Overlapping Sequence (seqovl) | UNSUPPORTED | Core-level packet adapter review and strict parser/interoperability tests |
+| Randomized Segment Delay | SUPPORTED scheduler primitive | Connect bounded jitter to a core-owned scheduler; measure latency, loss, battery and throughput |
+| Out-of-Band (OOB) Data | UNSUPPORTED | Native TCP urgent-data API discovery and interoperability tests |
+| IP-Level UDP Fragmentation (ipfrag2) | UNSUPPORTED in the current app layer | Evaluate core/OS packet APIs and IPv4/IPv6 packet-capture tests |
+| UDP Length Padding (udplen) | UNSUPPORTED in current core adapter | Identify protocol-defined padding support and validate datagram interoperability |
+| Chameleon (Genome) | NOT_APPLIED | Pin upstream source/version; audit API, license, security and Android build compatibility |
+| Constant-Rate “Wagon” Flow | SUPPORTED byte-rate pacer primitive | Connect to the native stream scheduler and measure overhead/resource impact |
+| STUN Mimicry | NOT_APPLIED | Review upstream implementation and standards interoperability; add adapter only after validation |
+| LSTM-based Mimicry | NOT_APPLIED | Establish consented trace corpus, reproducible offline evaluation and bounded inference resources |
+| Schedule-Driven Obfuscation (obfsgen) | NOT_APPLIED | Pin upstream source/version and validate API, license and Android compatibility |
+| TCP/IP Fingerprint Alignment | UNSUPPORTED in current Android socket adapter | Discover supported OS/core profiles and verify with packet captures on target Android versions |
+| JA3/JA4 + ECH + HTTP/2 Frame Manipulation | PARTIALLY SUPPORTED at TLS/ECH config layer | Wire-level ClientHello and HTTP/2 capture tests; preserve certificate validation |
+| GREASE Extensions | NOT_APPLIED | Enable only through a supported TLS-core API and verify emitted ClientHello |
+| Hydra-style Gateway Rotation | IMPLEMENTED foundation | Integrate score/hysteresis/cooldown policy with native watchdog; fault-injection tests and no route flapping |
+| Protocol Availability Radar | IMPLEMENTED bounded endpoint-probe primitive | Integrate with configured-server matrix; test cancellation, deduplication, evidence and resource budgets |
+| CircumVolve | NOT_APPLIED | Verify upstream provenance, source, API, license, security and Android integration |
 
-## Implementation order
-
-1. **Foundation and evidence contract:** capability registry, explicit states, bounded test harness, per-session evidence provenance, cancellation and resource budget.
-2. **Safe native capabilities:** protocol availability radar and improved gateway health/rotation using the existing service watchdog and backup list.
-3. **Standards-compliant transport tuning:** PMTU/MTU, TCP MSS, supported TLS profiles, ECH and GREASE only through the selected core's real APIs.
-4. **Upstream integrations:** Chameleon/Genome, obfsgen and CircumVolve only after source, license, security and Android API review.
-5. **Research-only or excluded techniques:** active TCP desync, SYN injection, sequence overlap, OOB injection and timestamp forgery remain out of the production feature set.
+The new `lib/king_transport_capabilities.dart` module provides the canonical 19-item inventory, a low-rate radar for explicitly supplied endpoints, bounded jitter and byte-rate pacing primitives, and a gateway health-score policy. The radar reports only `TCP_REACHABLE`; it does not claim protocol handshake, TLS identity, tunneled traffic, or DPI verification. The scheduler primitives are not yet connected to Xray's native packet loop, and the gateway policy still requires integration into the service's actual switch decision.
 
 ## Mandatory status semantics
 
