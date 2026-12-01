@@ -241,6 +241,10 @@ bool iranMore = true;
 KingConfigTransformationProfile kingConfigTransformationProfile =
     const KingConfigTransformationProfile();
 Map<String, Map<String, String>> kingConfigLastReport = <String, Map<String, String>>{};
+// Runtime adapter evidence is populated only when natCfg executes a named
+// preset through KingTrafficTransformationEngine and the resulting Xray JSON
+// passes compatibility validation.
+Map<String, String>? kingConfigRuntimeTrafficProfileReport;
 
 void setKingConfigTransformationProfile(KingConfigTransformationProfile profile) {
   kingConfigTransformationProfile = profile;
@@ -302,6 +306,24 @@ String _kingApplyConfigTransformations(String cfg) {
         decoded, kingConfigTransformationProfile);
     kingConfigLastReport = KingConfigProfileTransformationEngine.reportFrom(transformed)
         .map((key, value) => MapEntry(key, Map<String, String>.from(value as Map)));
+    final runtimeTrafficReport = kingConfigRuntimeTrafficProfileReport;
+    if (runtimeTrafficReport != null) {
+      kingConfigLastReport['Traffic Transformation Profile'] =
+          Map<String, String>.from(runtimeTrafficReport);
+      kingConfigLastReport['Traffic Transformation Profiles'] =
+          Map<String, String>.from(runtimeTrafficReport);
+      final aggregate = kingConfigLastReport['Config Forgery Engine'];
+      if (aggregate != null &&
+          runtimeTrafficReport['status'] ==
+              KingConfigProfileTransformationEngine.applied) {
+        aggregate['status'] = KingConfigProfileTransformationEngine.applied;
+      } else if (aggregate != null &&
+          runtimeTrafficReport['status'] ==
+              KingConfigProfileTransformationEngine.unsupported &&
+          aggregate['status'] != KingConfigProfileTransformationEngine.invalid) {
+        aggregate['status'] = KingConfigProfileTransformationEngine.unsupported;
+      }
+    }
     // Keep diagnostic metadata outside the JSON passed to Xray.
     transformed.remove('kingConfigTransformationReport');
     transformed.remove('kingTrafficTransformationProfile');
