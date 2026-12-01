@@ -694,6 +694,30 @@ void main() {
       expect((rules.first as Map)['outboundTag'], 'missing-user-outbound');
     });
 
+    test('transport and structured DNS entries validate their config fields', () {
+      final config = _tlsConfig();
+      final stream = config['outbounds'][0]['streamSettings'] as Map;
+      stream['wsSettings'] = <String, dynamic>{
+        'path': <String>['/bad'],
+        'headers': <String, dynamic>{'Host': <String>['bad.example']},
+      };
+      config['dns'] = <String, dynamic>{
+        'servers': <dynamic>[
+          <String, dynamic>{
+            'address': '',
+            'port': 70000,
+            'domains': <dynamic>[1],
+          },
+        ],
+      };
+      final issues = app.KingXrayConfigCompatibilityEngine.inspect(jsonEncode(config));
+      expect(issues, contains('invalid_transport_field:proxy:ws:path'));
+      expect(issues, contains('invalid_transport_field:proxy:ws:headers.Host'));
+      expect(issues, contains('invalid_dns_server_address:0'));
+      expect(issues, contains('invalid_dns_server_port:0'));
+      expect(issues, contains('invalid_dns_server_field:0:domains'));
+    });
+
     test('out-of-range variants are rejected with a stable diagnostic', () {
       final result = app.KingDpiIntelligenceEngine.inspect(server, 999999);
       expect(result['supported'], isFalse);
