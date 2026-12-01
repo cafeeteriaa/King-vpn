@@ -936,6 +936,35 @@ class KingConfigProfileTransformationEngine {
         dpiTransformApplied ? supported : unsupported,
         'Structural transforms are supported where reported; live handshake, tunneled traffic, and network-path evidence are still required for verification');
 
+    // Publish stable family-level capabilities alongside the detailed
+    // per-field report. These are derived from actual adapter outcomes;
+    // VERIFIED is never synthesized by a JSON-only transformation.
+    String aggregateStatus(List<String> keys) {
+      final states = keys
+          .map((key) => report[key]?['status'])
+          .whereType<String>()
+          .toList();
+      if (states.contains(invalid)) return invalid;
+      if (states.contains(unsupported)) return unsupported;
+      if (states.contains(verified)) return verified;
+      if (states.contains(applied)) return applied;
+      if (states.contains(supported)) return supported;
+      return notApplied;
+    }
+
+    mark('SNI/Host Transformation', aggregateStatus([
+      'Host Forgery/Configuration',
+      'SNI Configuration',
+    ]));
+    mark('TLS Fingerprint Profiles',
+        aggregateStatus(['TLS Fingerprint']));
+    mark('ALPN Selection', aggregateStatus(['ALPN Serialization']));
+    mark('Header Transformation',
+        aggregateStatus(['WebSocket Host/Path and HTTP Headers']));
+    mark('Traffic Transformation Profiles',
+        aggregateStatus(['Traffic Transformation Profile']));
+    mark('Config Forgery Engine', aggregateStatus(profile.requestedKeys));
+
     if (streamChanged) outbound['streamSettings'] = stream;
     if (outboundChanged || streamChanged) {
       final selectedTag = outbound['tag']?.toString();
