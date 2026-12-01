@@ -2730,6 +2730,9 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertIn('saveKingConfigTransformationProfile(profile)', extras)
         self.assertIn('loadKingConfigTransformationProfile();', main)
         self.assertIn('showKingConfigProfileEditor()', extras)
+        self.assertIn("domainPool: _strings(value['domainPool'])", engine)
+        self.assertIn("'domainPool': domainPool", engine)
+        self.assertIn("'Domain Forgery/Configuration'", engine)
         self.assertIn('اعتبارسنجی و ذخیره', extras)
 
 
