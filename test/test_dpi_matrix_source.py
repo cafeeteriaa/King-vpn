@@ -5,6 +5,7 @@ import unittest
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 NAT = (ROOT / "lib" / "nat_ultra.dart").read_text(encoding="utf-8")
 MAIN = (ROOT / "lib" / "main.dart").read_text(encoding="utf-8")
+CONFIG_FORGERY = (ROOT / "lib" / "config_forgery_engine.dart").read_text(encoding="utf-8")
 
 
 class DpiStrategyMatrixSourceTests(unittest.TestCase):
@@ -21,9 +22,13 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
             "traffic_transformation_profiles",
         ):
             self.assertIn("'" + feature + "'", engine)
-        for status in ("SUPPORTED", "APPLIED", "VERIFIED",
+        for status in ("SUPPORTED", "APPLIED",
                        "UNSUPPORTED", "INVALID", "NOT_APPLIED"):
             self.assertIn("'" + status + "'", engine)
+        # Runtime VERIFIED is owned by the dedicated profile engine, not the
+        # legacy structural inspector; structural JSON must never mint evidence.
+        self.assertIn("static const verified = 'VERIFIED';", CONFIG_FORGERY)
+        self.assertIn("'verification_scope': 'structural_only'", engine)
         self.assertIn("static String? roundTrip(String config)", engine)
         self.assertIn("KingXrayConfigCompatibilityEngine.isCompatible(config)", engine)
         self.assertIn("jsonEncode(_canonical(decoded))", engine)
