@@ -1813,7 +1813,9 @@ class KingConfigTransformationProfile {
       'trafficProfile',
     };
     final extensions = Map<String, dynamic>.fromEntries(
-      value.entries.where((entry) => !knownProfileKeys.contains(entry.key.toString())),
+      value.entries
+          .where((entry) => !knownProfileKeys.contains(entry.key.toString()))
+          .map((entry) => MapEntry<String, dynamic>(entry.key.toString(), entry.value)),
     );
     final rawHeaders = _object(value['headers']);
     final rawOffset = value['ipRangeOffset']?.toString();
