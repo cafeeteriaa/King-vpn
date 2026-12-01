@@ -2446,11 +2446,11 @@ class KingNetworkIdentityCamouflageEngine {
       result = _natSetParam(result, 'sni', explicitSni);
     }
     if (explicitHost.isNotEmpty && isValidDnsName(explicitHost) &&
-        const {'ws', 'xhttp', 'splithttp'}.contains(transport)) {
+        const {'ws', 'httpupgrade', 'xhttp', 'splithttp'}.contains(transport)) {
       result = _natSetParam(result, 'host', explicitHost);
     }
     if (spec.path != null && spec.path!.startsWith('/') && spec.path!.length <= 2048 &&
-        const {'ws', 'xhttp', 'splithttp'}.contains(transport)) {
+        const {'ws', 'httpupgrade', 'xhttp', 'splithttp'}.contains(transport)) {
       result = _natSetParam(result, 'path', spec.path!);
     }
     if (spec.serviceName != null && spec.serviceName!.isNotEmpty &&
