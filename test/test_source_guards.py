@@ -2761,7 +2761,7 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertIn('loadKingConfigTransformationProfile();', main)
         self.assertIn('showKingConfigProfileEditor()', extras)
         self.assertIn("domainPool: _strings(value['domainPool'])", engine)
-        self.assertIn("'domainPool': domainPool", engine)
+        self.assertIn("'domainPool': List<String>.from(domainPool)", engine)
         self.assertIn("'Domain Forgery/Configuration'", engine)
         self.assertIn('اعتبارسنجی و ذخیره', extras)
 
@@ -2806,7 +2806,7 @@ class KingVpnSourceGuardTests(unittest.TestCase):
     def test_config_forgery_profile_preserves_credentials_in_verified_secure_storage(self):
         engine = (ROOT / 'lib' / 'config_forgery_engine.dart').read_text(encoding='utf-8')
         extras = (ROOT / 'lib' / 'npv_am_extras.dart').read_text(encoding='utf-8')
-        self.assertIn('return Map<String, dynamic>.from(source);', engine)
+        self.assertIn('return _cloneJsonMap(source);', engine)
         self.assertIn('_safeTlsParameters(tlsParameters)', engine)
         self.assertIn('_safeRealityParameters(realityParameters)', engine)
         self.assertIn('FlutterSecureStorage()', extras)
