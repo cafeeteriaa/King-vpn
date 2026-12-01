@@ -1449,5 +1449,31 @@ void main() {
       expect(report['DPI Compatibility']['status'],
           KingConfigProfileTransformationEngine.notApplied);
     });
+
+    test('runtime evidence rejects infinite tunnel byte counters', () {
+      final applied = KingConfigProfileTransformationEngine.apply(
+        sampleTlsConfig(),
+        const KingConfigTransformationProfile(fingerprint: 'chrome'),
+      );
+      final result = KingConfigProfileTransformationEngine.withRuntimeVerificationEvidence(
+        applied,
+        {
+          'connectionEstablished': true,
+          'tunnelBytesSent': double.infinity,
+          'tunnelBytesReceived': 4096,
+          'responseReceived': true,
+          'latencyMs': 42,
+          'leakCheckPassed': true,
+          'tlsHandshakeSucceeded': true,
+          'verifiedCapabilities': ['TLS Fingerprint'],
+        },
+      );
+      final report = KingConfigProfileTransformationEngine.reportFrom(result);
+      expect(report['TLS Fingerprint']['status'],
+          KingConfigProfileTransformationEngine.applied);
+      expect(report['Runtime Verification']['status'],
+          KingConfigProfileTransformationEngine.invalid);
+      expect(result.containsKey('kingConfigRuntimeVerification'), isFalse);
+    });
   });
 }
