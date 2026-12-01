@@ -20,7 +20,7 @@ This document records the requested transport and circumvention capabilities wit
 
 ## Owner-requested capability scope
 
-All 19 items below remain in the KING VPN engineering scope. The status in this table is a snapshot of the current adapter, not an owner decision to remove, permanently disable, or abandon a capability. A feature may move from UNSUPPORTED / NOT_APPLIED to IMPLEMENTED as soon as its real core or native adapter is available and validated. No existing VPN feature is removed by this roadmap.
+All 42 items below remain in the KING VPN engineering scope. The status in this table is a snapshot of the current adapter, not an owner decision to remove, permanently disable, or abandon a capability. A feature may move from UNSUPPORTED / NOT_APPLIED to IMPLEMENTED as soon as its real core or native adapter is available and validated. No existing VPN feature is removed by this roadmap.
 
 | Requested capability | Current engineering state | Next implementation / evidence gate |
 |---|---|---|
@@ -44,7 +44,40 @@ All 19 items below remain in the KING VPN engineering scope. The status in this 
 | Protocol Availability Radar | SUPPORTED bounded endpoint-probe API | Integrate with configured-server matrix; test cancellation, deduplication, evidence and resource budgets |
 | CircumVolve | NOT_APPLIED | Verify upstream provenance, source, API, license, security and Android integration |
 
-The new `lib/king_transport_capabilities.dart` module (exported through `conn_specs.dart`) provides the canonical 19-item inventory, a low-rate radar API for explicitly supplied endpoints, bounded jitter and byte-rate pacing primitives, and a gateway health-score policy. These are SUPPORTED building blocks, not yet integrated app workflows: the radar reports only `TCP_REACHABLE`; it does not claim protocol handshake, TLS identity, tunneled traffic, or DPI verification. The scheduler primitives are not yet connected to Xray's native packet loop, and the gateway policy still requires integration into the service's actual switch decision.
+The new `lib/king_transport_capabilities.dart` module (exported through `conn_specs.dart`) provides the canonical 42-item inventory, a low-rate radar API for explicitly supplied endpoints, bounded jitter and byte-rate pacing primitives, and a gateway health-score policy. These are SUPPORTED building blocks, not yet integrated app workflows: the radar reports only `TCP_REACHABLE`; it does not claim protocol handshake, TLS identity, tunneled traffic, or DPI verification. The scheduler primitives are not yet connected to Xray's native packet loop, and the gateway policy still requires integration into the service's actual switch decision.
+
+
+## Additional owner-supplied scope (23 items)
+
+These entries are retained in the same canonical registry. They are not silently omitted or treated as an owner-approved removal. Their present state is deliberately conservative until upstream identity, implementation source, API, license, platform compatibility and evidence are established.
+
+| Requested capability | Current engineering state | Safe next review gate |
+|---|---|---|
+| Natural Language Steganography | NOT_APPLIED | Inventory/research only; no hidden-message or covert-exfiltration implementation |
+| FlowPaint | NOT_APPLIED | Verify project identity, source provenance, API and reproducible evaluation |
+| DeepEvade | NOT_APPLIED | Verify provenance and assess defensive interoperability only |
+| Covert Timing Channel (eBPF/XDP) | NOT_APPLIED | No covert signaling implementation; review kernel/platform constraints |
+| TS-Morph | NOT_APPLIED | Verify source and standards-compliant timestamp adapter feasibility |
+| TCP Timestamp Exploitation | NOT_APPLIED | No exploitation logic; ordinary protocol diagnostics only |
+| gutd v3 (TC/XDP eBPF Obfuscator) | NOT_APPLIED | Audit source, privilege model, license and Android compatibility |
+| AmneziaWG 2.0 Protocol Imitation | NOT_APPLIED | Pin upstream release and validate native/Android adapter compatibility |
+| SIP/RTP & Syslog Tunneling | NOT_APPLIED | Standards interoperability and explicit operator configuration review |
+| DNS Phonotactics & Stateless Tunneling | NOT_APPLIED | No covert DNS payload channel; ordinary DNS transport only |
+| ICMP Tunneling (BPF-based) | NOT_APPLIED | No payload tunnel/BPF program; platform and privilege review |
+| BGP/OSPF Hijacking via Tunnels | UNSUPPORTED | No route hijacking; defensive route validation/detection only |
+| TiredVPN | NOT_APPLIED | Verify project identity, source, API and license |
+| TrustTunnel | NOT_APPLIED | Pin protocol/source and validate API/license |
+| CenShaper | NOT_APPLIED | Verify project identity, provenance, API and security |
+| UDPN | NOT_APPLIED | Verify project identity and protocol/API provenance |
+| UPGen | NOT_APPLIED | Verify project identity and protocol/API provenance |
+| Proteus | NOT_APPLIED | Verify project identity, source and license |
+| Yume | NOT_APPLIED | Verify project identity, source and license |
+| Qeli | NOT_APPLIED | Verify project identity, source and license |
+| Covert L2/L3 Tunneling via SIP Signaling | NOT_APPLIED | No covert encapsulation; standards-based SIP interoperability review only |
+| STUN Comprehension-Optional Attributes Covert Channel | NOT_APPLIED | No covert attribute payload; ordinary STUN interoperability only |
+| History Covert Channels with Relative Timing Pointers | NOT_APPLIED | No covert timing/pointer channel implementation |
+
+The additional entries are registry metadata, not claims that the named systems are available, licensed, safe, or integrated. In particular, BGP/OSPF route hijacking and covert-channel payload mechanisms are not implemented. This does not narrow the existing VPN, Xray, Fragment, TLS, REALITY, SNI, ECH, CDN, DNS, or ordinary protocol-compatibility scope.
 
 ## Mandatory status semantics
 
