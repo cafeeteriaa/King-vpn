@@ -3053,8 +3053,7 @@ class KingConfigForgeryEngine {
           rawAlpn.every((item) => item is String && item.isNotEmpty),
       'ech_preservation': tls is Map && tls['echConfigList'] != null,
       'ip_forgery': primaryEndpoint != null && endpointIsIp,
-      'ip_configuration': primaryEndpoint != null &&
-          (endpointIsIp || KingNetworkIdentityCamouflageEngine.isValidDnsName(endpointAddress)),
+      'ip_configuration': primaryEndpoint != null && endpointIsIp,
       'ip_range_pool': endpoints is List && endpoints.length > 1 &&
           endpoints.every((item) => item is Map &&
             InternetAddress.tryParse((item['address'] ?? '').toString()) != null),
