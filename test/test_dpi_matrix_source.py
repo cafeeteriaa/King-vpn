@@ -507,6 +507,14 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         self.assertIn("'tls_fingerprint_forgery': effectiveFingerprint is String &&", engine)
         self.assertIn("effectiveFingerprint.toLowerCase()", engine)
 
+    def test_config_forgery_engine_supports_explicit_dns_substitution(self):
+        start = NAT.index("static String applyConfiguration(")
+        end = NAT.index("static Map<String, Object?> inspect(", start)
+        engine = NAT[start:end]
+        self.assertIn("bool replaceDnsServers = false", engine)
+        self.assertIn("!replaceDnsServers && existingServers is List", engine)
+        self.assertIn("decoded['dns'] = mergedDns", engine)
+
     def test_config_forgery_engine_serializes_fragment_noise_at_settings_level(self):
         start = NAT.index("static String applyConfiguration(")
         end = NAT.index("static Map<String, Object?> inspect(", start)
