@@ -651,5 +651,25 @@ void main() {
         KingConfigProfileTransformationEngine.applied,
       );
     });
+
+    test('rejects contradictory Host field and Host header values', () {
+      final result = KingConfigProfileTransformationEngine.apply(
+        sampleTlsConfig(),
+        const KingConfigTransformationProfile(
+          host: 'cdn.example.com',
+          headers: {'Host': 'other.example.net', 'X-New': 'value'},
+        ),
+      );
+      final report = KingConfigProfileTransformationEngine.reportFrom(result);
+      expect(report['Host Forgery/Configuration']['status'],
+          KingConfigProfileTransformationEngine.applied);
+      expect(report['WebSocket Host/Path and HTTP Headers']['status'],
+          KingConfigProfileTransformationEngine.invalid);
+      final ws = ((((result['outbounds'] as List).first as Map)
+          ['streamSettings'] as Map)['wsSettings'] as Map);
+      expect(ws['host'], 'cdn.example.com');
+      expect((ws['headers'] as Map)['Host'], 'cdn.example.com');
+      expect((ws['headers'] as Map).containsKey('X-New'), isFalse);
+    });
   });
 }
