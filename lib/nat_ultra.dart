@@ -1719,6 +1719,22 @@ class KingXrayConfigCompatibilityEngine {
               (keepAlive is! num || keepAlive < 0 || keepAlive > 86400)) {
             issues.add('invalid_tcp_keepalive:$tag');
           }
+          for (final option in ['tcpFastOpen', 'tcpNoDelay']) {
+            final value = socket[option];
+            if (value != null && value is! bool) {
+              issues.add('invalid_socket_boolean:$tag:$option');
+            }
+          }
+          final mark = socket['mark'];
+          if (mark != null &&
+              (mark is! num || mark < 0 || mark > 65535 || mark % 1 != 0)) {
+            issues.add('invalid_socket_mark:$tag');
+          }
+          final tproxy = socket['tproxy'];
+          if (tproxy != null &&
+              !const {'off', 'redirect', 'tproxy'}.contains(tproxy.toString())) {
+            issues.add('invalid_socket_tproxy:$tag');
+          }
           final strategy = socket['domainStrategy'];
           if (strategy != null &&
               !const {'AsIs', 'UseIP', 'UseIPv4', 'UseIPv6'}
@@ -1726,7 +1742,9 @@ class KingXrayConfigCompatibilityEngine {
             issues.add('invalid_socket_domain_strategy:$tag');
           }
           final proxySettings = socket['proxySettings'];
-          if (proxySettings is Map) {
+          if (proxySettings != null && proxySettings is! Map) {
+            issues.add('invalid_proxy_settings:$tag');
+          } else if (proxySettings is Map) {
             final proxyTag = (proxySettings['tag'] ?? '').toString().trim();
             if (proxyTag.isNotEmpty && !outboundTags.contains(proxyTag)) {
               issues.add('unresolved_proxy_settings:$tag:$proxyTag');
@@ -1753,9 +1771,16 @@ class KingXrayConfigCompatibilityEngine {
       }
 
       final mux = outbound['mux'];
-      if (mux is Map && mux['enabled'] == true) {
+      if (mux != null && mux is! Map) {
+        issues.add('invalid_mux:$tag');
+      } else if (mux is Map) {
+        final enabled = mux['enabled'];
+        if (enabled != null && enabled is! bool) {
+          issues.add('invalid_mux_enabled:$tag');
+        }
         final concurrency = mux['concurrency'];
-        if (concurrency is! int || concurrency <= 0 || concurrency > 1024) {
+        if (concurrency != null &&
+            (concurrency is! int || concurrency <= 0 || concurrency > 1024)) {
           issues.add('invalid_mux_concurrency:$tag');
         }
       }
@@ -1828,6 +1853,43 @@ class KingXrayConfigCompatibilityEngine {
     final routing = decoded['routing'];
     if (routing != null && routing is! Map) issues.add('invalid_routing_object');
     if (routing is Map) {
+      final domainStrategy = routing['domainStrategy'];
+      if (domainStrategy != null &&
+          !const {'AsIs', 'IPIfNonMatch', 'IPOnDemand'}
+              .contains(domainStrategy.toString())) {
+        issues.add('invalid_routing_domain_strategy');
+      }
+
+      // Collect balancers before checking rules because rules may reference
+      // them regardless of their position in the JSON document.
+      final balancers = routing['balancers'];
+      if (balancers != null && balancers is! List) {
+        issues.add('invalid_routing_balancers');
+      } else if (balancers is List) {
+        for (var i = 0; i < balancers.length; i++) {
+          final balancer = balancers[i];
+          if (balancer is! Map) {
+            issues.add('invalid_routing_balancer:$i');
+            continue;
+          }
+          final tag = (balancer['tag'] ?? '').toString().trim();
+          if (tag.isEmpty) {
+            issues.add('missing_routing_balancer_tag:$i');
+          } else if (!balancerTags.add(tag)) {
+            issues.add('duplicate_routing_balancer_tag:$tag');
+          }
+          final fallback = (balancer['fallbackTag'] ?? '').toString().trim();
+          if (fallback.isNotEmpty && !outboundTags.contains(fallback)) {
+            issues.add('unresolved_balancer_fallback:$tag:$fallback');
+          }
+          final selector = balancer['selector'];
+          if (selector != null &&
+              (selector is! List || selector.any((item) => item is! String || item.trim().isEmpty))) {
+            issues.add('invalid_routing_balancer_selector:$tag');
+          }
+        }
+      }
+
       final rules = routing['rules'];
       if (rules != null && rules is! List) {
         issues.add('invalid_routing_rules');
@@ -1838,27 +1900,34 @@ class KingXrayConfigCompatibilityEngine {
             issues.add('invalid_routing_rule:$i');
             continue;
           }
+          final rawInboundTags = rule['inboundTag'];
+          final referencedInboundTags = rawInboundTags is List
+              ? rawInboundTags
+              : rawInboundTags is String
+                  ? <String>[rawInboundTags]
+                  : const <dynamic>[];
+          if (rawInboundTags != null &&
+              (rawInboundTags is! List && rawInboundTags is! String ||
+               referencedInboundTags.any((item) => item is! String || item.trim().isEmpty))) {
+            issues.add('invalid_routing_inbound_tags:$i');
+          } else {
+            for (final inboundTag in referencedInboundTags.cast<String>()) {
+              if (!inboundTags.contains(inboundTag)) {
+                issues.add('unresolved_routing_inbound:$inboundTag');
+              }
+            }
+          }
+
           final outboundTag = (rule['outboundTag'] ?? '').toString().trim();
-          if (outboundTag.isNotEmpty && !outboundTags.contains(outboundTag)) {
-            issues.add('unresolved_routing_outbound:$outboundTag');
-          }
-        }
-      }
-      final balancers = routing['balancers'];
-      if (balancers != null && balancers is! List) {
-        issues.add('invalid_routing_balancers');
-      } else if (balancers is List) {
-        for (final balancer in balancers) {
-          if (balancer is Map && balancer['tag'] != null) {
-            balancerTags.add(balancer['tag'].toString());
-          }
-        }
-      }
-      if (rules is List) {
-        for (final rule in rules.whereType<Map>()) {
           final balancerTag = (rule['balancerTag'] ?? '').toString().trim();
-          if (balancerTag.isNotEmpty && !balancerTags.contains(balancerTag)) {
+          if (outboundTag.isNotEmpty && balancerTag.isNotEmpty) {
+            issues.add('conflicting_routing_targets:$i');
+          } else if (outboundTag.isNotEmpty && !outboundTags.contains(outboundTag)) {
+            issues.add('unresolved_routing_outbound:$outboundTag');
+          } else if (balancerTag.isNotEmpty && !balancerTags.contains(balancerTag)) {
             issues.add('unresolved_routing_balancer:$balancerTag');
+          } else if (outboundTag.isEmpty && balancerTag.isEmpty) {
+            issues.add('missing_routing_target:$i');
           }
         }
       }
