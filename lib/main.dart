@@ -8909,13 +8909,30 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           continue;
         }
 
+        if (abort || !wantVpn) {
+          await _stopV2();
+          _nnieClearAttempt(s);
+          break;
+        }
+
         // A strategy wins only after traffic is observed through its tunnel.
-        final accepted = socialGate != null
-            ? await socialGate()
-            : await pingAny(
-                    total: Duration(seconds: nationalMode ? 12 : 9),
-                    direct: true,
-                    networkAware: true) != null;
+        var accepted = false;
+        try {
+          accepted = socialGate != null
+              ? await socialGate()
+              : await pingAny(
+                      total: Duration(seconds: nationalMode ? 12 : 9),
+                      direct: true,
+                      networkAware: true) != null;
+        } catch (e, stk) {
+          logError(e, stk);
+        }
+        // A cancelled or disconnected attempt must never be learned as a win/failure.
+        if (abort || !wantVpn) {
+          await _stopV2();
+          _nnieClearAttempt(s);
+          break;
+        }
         if (!accepted) {
           natVariantResult(v, false);
           final failedElapsedMs = _nnieFinishAttempt(s) ?? 0;

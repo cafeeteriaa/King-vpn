@@ -34,6 +34,8 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         self.assertIn("await socialGate()", MAIN)
         self.assertIn("natVariantResult(v, true)", MAIN)
         self.assertIn("natVariantResult(v, false)", MAIN)
+        self.assertIn("if (abort || !wantVpn) {", MAIN)
+        self.assertIn("catch (e, stk)", MAIN)
 
 
 if __name__ == "__main__":
