@@ -2168,6 +2168,11 @@ class KingXrayConfigCompatibilityEngine {
           final allowInsecure = tls['allowInsecure'];
           if (allowInsecure != null && allowInsecure is! bool) {
             issues.add('invalid_tls_field:$tag:allowInsecure');
+          } else if (allowInsecure == true) {
+            // Never accept a configuration that disables peer certificate
+            // verification. Existing caller-owned TLS settings are preserved
+            // by transformations only when they pass this security gate.
+            issues.add('tls_certificate_validation_disabled:$tag');
           }
           final alpn = tls['alpn'];
           if (alpn != null &&
