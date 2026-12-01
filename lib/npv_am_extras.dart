@@ -250,10 +250,12 @@ Future<void> saveKingConfigTransformationProfile(
     KingConfigTransformationProfile profile) async {
   try {
     final prefs = await SharedPreferences.getInstance();
+    final safeProfile =
+        KingConfigTransformationProfile.fromJson(profile.toJson());
     final saved = await prefs.setString(
-        'king_config_forgery_profile_v1', jsonEncode(profile.toJson()));
+        'king_config_forgery_profile_v1', jsonEncode(safeProfile.toJson()));
     if (saved) {
-      kingConfigTransformationProfile = profile;
+      kingConfigTransformationProfile = safeProfile;
       dbg('KING Config Forgery: transformation profile saved');
     } else {
       dbg('KING Config Forgery: profile save was not confirmed');
