@@ -69,8 +69,9 @@ void main() {
     });
 
     test('keeps default-route support enabled and lets the owner disable it', () {
+      final unrestricted = KingRoutingPolicy(localAs: 64512);
       expect(
-        policy().evaluate(route(prefix: '0.0.0.0/0')).accepted,
+        unrestricted.evaluate(route(prefix: '0.0.0.0/0')).accepted,
         isTrue,
       );
       final restrictedByOwner = KingRoutingPolicy(
