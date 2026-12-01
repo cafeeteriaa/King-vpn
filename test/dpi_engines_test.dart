@@ -1657,6 +1657,33 @@ void main() {
       expect(statuses['certificate_security_parameters'], 'APPLIED');
     });
 
+    test('TLS compatibility rejects disabled certificate verification', () {
+      final config = _tlsConfig();
+      final stream = (config['outbounds'][0] as Map)['streamSettings'] as Map;
+      final tls = stream['tlsSettings'] as Map;
+      tls['allowInsecure'] = false;
+      expect(
+        app.KingXrayConfigCompatibilityEngine.isCompatible(jsonEncode(config)),
+        isTrue,
+      );
+      tls['allowInsecure'] = true;
+      final unsafe = jsonEncode(config);
+      expect(
+        app.KingXrayConfigCompatibilityEngine.isCompatible(unsafe),
+        isFalse,
+      );
+      final report = app.KingConfigForgeryEngine.inspect(unsafe);
+      expect(report['overall'], 'INVALID');
+      expect(
+        report['issues'],
+        contains('tls_certificate_validation_disabled:proxy'),
+      );
+      expect(app.KingConfigForgeryEngine.applyConfiguration(
+        unsafe,
+        serverName: 'preserve.example.net',
+      ), unsafe);
+    });
+
     test('Config Forgery Engine requires positive CDN and handshake evidence', () {
       final config = _tlsConfig();
       final proxy = config['outbounds'][0] as Map;
