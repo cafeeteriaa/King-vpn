@@ -59,8 +59,13 @@ class KingConfigProfileTransformationEngine {
     if (v.isEmpty) return false;
     if (InternetAddress.tryParse(v) != null || _host(v)) return true;
     final uri = Uri.tryParse(v);
-    return uri != null && uri.scheme == 'https' && _host(uri.host) &&
-        uri.userInfo.isEmpty && !uri.hasFragment;
+    const supportedSchemes = {'https', 'https+local'};
+    return uri != null &&
+        supportedSchemes.contains(uri.scheme.toLowerCase()) &&
+        _host(uri.host) &&
+        uri.userInfo.isEmpty &&
+        !uri.hasFragment &&
+        (!uri.hasPort || (uri.port >= 1 && uri.port <= 65535));
   }
 
   static bool _validEchConfigList(String value, Map<String, dynamic> tls) {
