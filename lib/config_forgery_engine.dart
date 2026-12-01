@@ -697,12 +697,16 @@ class KingConfigProfileTransformationEngine {
           final existing = _l(dns['servers']);
           final knownStrings = profile.replaceDnsServers
               ? <String>{}
-              : existing.whereType<String>().toSet();
+              : existing.whereType<String>()
+                  .map((value) => value.trim().toLowerCase()).toSet();
           final merged = profile.replaceDnsServers
               ? <dynamic>[]
               : List<dynamic>.from(existing);
           for (final server in profile.dnsServers) {
-            if (knownStrings.add(server)) merged.add(server);
+            final normalized = server.trim();
+            if (knownStrings.add(normalized.toLowerCase())) {
+              merged.add(normalized);
+            }
           }
           dns['servers'] = merged;
           root['dns'] = dns;
@@ -951,7 +955,8 @@ class KingConfigProfileTransformationEngine {
     }
 
     if (profile.host != null) {
-      if (!_host(profile.host!)) {
+      final host = host.trim();
+      if (!_host(host)) {
         mark('Host Forgery/Configuration', invalid);
       } else if (const {'ws', 'httpupgrade', 'xhttp', 'splithttp'}.contains(network)) {
         final key = network == 'ws' ? 'wsSettings' :
@@ -960,7 +965,7 @@ class KingConfigProfileTransformationEngine {
         final tr = _m(stream[key]);
         tr['headers'] = _mergeHeaders(
           tr['headers'],
-          <String, String>{'Host': profile.host!},
+          <String, String>{'Host': host},
         );
         tr['host'] = profile.host;
         stream[key] = tr;
@@ -974,7 +979,7 @@ class KingConfigProfileTransformationEngine {
             : rawHosts is String && rawHosts.isNotEmpty
                 ? <String>[rawHosts]
                 : <String>[];
-        if (!hosts.contains(profile.host)) hosts.add(profile.host!);
+        if (!hosts.contains(profile.host)) hosts.add(host);
         http['host'] = hosts;
         stream['httpSettings'] = http;
         streamChanged = true;
@@ -987,7 +992,7 @@ class KingConfigProfileTransformationEngine {
         final request = _m(header['request']);
         request['headers'] = _mergeHeaders(
           request['headers'],
-          <String, String>{'Host': profile.host!},
+          <String, String>{'Host': host},
         );
         header['request'] = request;
         tcp['header'] = header;
@@ -1000,12 +1005,12 @@ class KingConfigProfileTransformationEngine {
     } else { mark('Host Forgery/Configuration', notApplied); }
 
     if (profile.sni != null) {
-      final sni = profile.sni!;
+      final sni = profile.sni!.trim();
       if (!_host(sni) || InternetAddress.tryParse(sni) != null) {
         mark('SNI Configuration', invalid, 'SNI must be a DNS hostname');
       } else if (tlsMode && (tls['echConfigList'] == null ||
           tls['echConfigList'].toString().isEmpty ||
-          tls['serverName']?.toString() == sni ||
+          tls['serverName']?.toString().trim() == sni ||
           (profile.echConfigList != null &&
               profile.echConfigList!.contains('://') &&
               _validEchConfigList(
@@ -1030,7 +1035,7 @@ class KingConfigProfileTransformationEngine {
     } else { mark('SNI Configuration', notApplied); }
 
     if (profile.fingerprint != null) {
-      final fp = profile.fingerprint!.toLowerCase();
+      final fp = profile.fingerprint!.trim().toLowerCase();
       if (!fingerprints.contains(fp)) {
         mark('TLS Fingerprint', invalid, 'Unknown fingerprint profile');
       } else if (tlsMode) {
@@ -1215,12 +1220,16 @@ class KingConfigProfileTransformationEngine {
         final existing = _l(dns['servers']);
         final knownStrings = profile.replaceDnsServers
             ? <String>{}
-            : existing.whereType<String>().toSet();
+            : existing.whereType<String>()
+                .map((value) => value.trim().toLowerCase()).toSet();
         final merged = profile.replaceDnsServers
             ? <dynamic>[]
             : List<dynamic>.from(existing);
         for (final server in profile.dnsServers) {
-          if (knownStrings.add(server)) merged.add(server);
+          final normalized = server.trim();
+          if (knownStrings.add(normalized.toLowerCase())) {
+            merged.add(normalized);
+          }
         }
         dns['servers'] = merged;
         root['dns'] = dns;
