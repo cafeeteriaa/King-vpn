@@ -1392,6 +1392,36 @@ void main() {
       expect(pool.every((entry) => (entry['users'] as List).isNotEmpty), isTrue);
     });
 
+    test('Config Forgery Engine applies an isolated SNI override', () {
+      final output = app.KingConfigForgeryEngine.applyConfiguration(
+        jsonEncode(_tlsConfig()),
+        serverName: 'sni.example.net',
+      );
+      final changed = jsonDecode(output) as Map<String, dynamic>;
+      expect(changed['outbounds'][0]['streamSettings']['tlsSettings']['serverName'],
+        'sni.example.net');
+    });
+
+    test('Config Forgery Engine applies an isolated TLS fingerprint override', () {
+      final output = app.KingConfigForgeryEngine.applyConfiguration(
+        jsonEncode(_tlsConfig()),
+        fingerprint: 'chrome',
+      );
+      final changed = jsonDecode(output) as Map<String, dynamic>;
+      expect(changed['outbounds'][0]['streamSettings']['tlsSettings']['fingerprint'],
+        'chrome');
+    });
+
+    test('Config Forgery Engine applies an isolated ALPN override', () {
+      final output = app.KingConfigForgeryEngine.applyConfiguration(
+        jsonEncode(_tlsConfig()),
+        alpn: <String>['http/1.1'],
+      );
+      final changed = jsonDecode(output) as Map<String, dynamic>;
+      expect(changed['outbounds'][0]['streamSettings']['tlsSettings']['alpn'],
+        <String>['http/1.1']);
+    });
+
     test('Config Forgery Engine applies TLS, ALPN, WS Host and path overrides', () {
       final config = _tlsConfig();
       final output = app.KingConfigForgeryEngine.applyConfiguration(
