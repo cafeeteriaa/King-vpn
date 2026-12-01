@@ -128,6 +128,25 @@ void main() {
           KingConfigForgeryEngine.unsupported);
     });
 
+    test('uses a collision-free fragment tag and preserves a user-owned outbound', () {
+      final source = sampleTlsConfig();
+      source['outbounds'] = [
+        {'tag': 'king-fragment-out', 'protocol': 'blackhole', 'settings': {'response': {'type': 'none'}}},
+        ...(source['outbounds'] as List),
+      ];
+      final result = KingConfigForgeryEngine.apply(
+        source,
+        const KingConfigTransformationProfile(fragmentLength: '50-100'),
+      );
+      final outs = (result['outbounds'] as List).cast<Map>();
+      expect(outs.first['protocol'], 'blackhole');
+      expect(outs.first['settings'], {'response': {'type': 'none'}});
+      final proxy = outs.firstWhere((e) => e['tag'] == 'proxy');
+      final stream = proxy['streamSettings'] as Map;
+      expect((stream['sockopt'] as Map)['dialerProxy'], 'king-fragment-out-1');
+      expect(outs.any((e) => e['tag'] == 'king-fragment-out-1' && e['protocol'] == 'freedom'), isTrue);
+    });
+
     test('rejects invalid ports and unsupported packet segmentation honestly', () {
       final invalidPort = KingConfigForgeryEngine.apply(
         sampleTlsConfig(),
