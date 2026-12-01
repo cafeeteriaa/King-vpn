@@ -1670,6 +1670,52 @@ class KingXrayConfigCompatibilityEngine {
             stream[transportKey] is! Map) {
           issues.add('invalid_transport_settings:$tag:$network');
         }
+        final transportSettings = transportKey != null &&
+                stream[transportKey] is Map
+            ? stream[transportKey] as Map
+            : null;
+        if (transportSettings != null) {
+          final path = transportSettings['path'];
+          if (path != null &&
+              const {'ws', 'http', 'httpupgrade', 'xhttp', 'splithttp'}
+                  .contains(network) &&
+              path is! String) {
+            issues.add('invalid_transport_field:$tag:$network:path');
+          }
+          final headers = transportSettings['headers'];
+          if (headers != null && headers is! Map) {
+            issues.add('invalid_transport_field:$tag:$network:headers');
+          }
+          if (network == 'ws' && headers is Map &&
+              headers['Host'] != null && headers['Host'] is! String) {
+            issues.add('invalid_transport_field:$tag:ws:headers.Host');
+          }
+          if (const {'httpupgrade', 'xhttp', 'splithttp'}.contains(network)) {
+            final host = transportSettings['host'];
+            if (host != null && host is! String) {
+              issues.add('invalid_transport_field:$tag:$network:host');
+            }
+          }
+          if (network == 'grpc') {
+            for (final field in ['serviceName', 'authority']) {
+              final value = transportSettings[field];
+              if (value != null && value is! String) {
+                issues.add('invalid_transport_field:$tag:grpc:$field');
+              }
+            }
+            final multiMode = transportSettings['multiMode'];
+            if (multiMode != null && multiMode is! bool) {
+              issues.add('invalid_transport_field:$tag:grpc:multiMode');
+            }
+          }
+          if (network == 'http') {
+            final host = transportSettings['host'];
+            if (host != null &&
+                (host is! List || host.any((item) => item is! String))) {
+              issues.add('invalid_transport_field:$tag:http:host');
+            }
+          }
+        }
         final security = (stream['security'] ?? 'none').toString().toLowerCase();
         if (security == 'tls' && stream['tlsSettings'] is! Map) {
           issues.add('tls_settings_missing:$tag');
@@ -1840,6 +1886,21 @@ class KingXrayConfigCompatibilityEngine {
           final item = servers[i];
           if (item is! String && item is! Map) {
             issues.add('invalid_dns_server_entry:$i');
+          } else if (item is Map) {
+            final address = (item['address'] ?? '').toString().trim();
+            if (address.isEmpty) issues.add('invalid_dns_server_address:$i');
+            final port = item['port'];
+            if (port != null &&
+                (port is! num || port < 1 || port > 65535 || port % 1 != 0)) {
+              issues.add('invalid_dns_server_port:$i');
+            }
+            for (final field in ['domains', 'expectIPs']) {
+              final values = item[field];
+              if (values != null &&
+                  (values is! List || values.any((value) => value is! String))) {
+                issues.add('invalid_dns_server_field:$i:$field');
+              }
+            }
           }
         }
       }
