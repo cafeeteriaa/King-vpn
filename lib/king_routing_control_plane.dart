@@ -168,7 +168,7 @@ class KingRoutingPolicy {
     }
     // Distinct next hops for one prefix are valid multipath candidates;
     // only an exact repeated path is a duplicate.
-    final key = '${route.prefix}|\${route.protocol.name}|\${route.nextHop.address}';
+    final key = '${route.prefix}|${route.protocol.name}|${route.nextHop.address}';
     if (acceptedPrefixKeys.contains(key)) {
       return reject(KingRouteRejection.duplicatePrefix);
     }
@@ -193,7 +193,7 @@ class KingRoutingPolicy {
       decisions.add(decision);
       if (decision.accepted) {
         acceptedCount++;
-        acceptedKeys.add('${route.prefix}|\${route.protocol.name}|\${route.nextHop.address}');
+        acceptedKeys.add('${route.prefix}|${route.protocol.name}|${route.nextHop.address}');
       }
     }
     return List.unmodifiable(decisions);
