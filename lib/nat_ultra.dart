@@ -3814,32 +3814,3 @@ bool _isWorkerOutbound(Map o) {
 
   static bool isCompatible(String config) => inspect(config).isEmpty;
 }
-bool _isCfIp(String host) {
-  final ip = InternetAddress.tryParse(host);
-  if (ip == null || ip.type != InternetAddressType.IPv4) return false;
-  final b = ip.rawAddress;
-  int v(int i) => b[i];
-  bool inRange(int a, int bb, int prefix) {
-    final mask = prefix == 0 ? 0 : (0xFFFFFFFF << (32 - prefix)) & 0xFFFFFFFF;
-    final x = (v(0) << 24) | (v(1) << 16) | (v(2) << 8) | v(3);
-    final y = (a << 24) | (bb << 16);
-    return (x & mask) == (y & mask);
-  }
-  return inRange(104, 16, 12) || inRange(104, 24, 14) ||
-      inRange(162, 158, 15) || inRange(172, 64, 13);
-}
-
-// MUXWORKER: Worker کلودفلر فقط VLESS با دستور TCP (1) را می‌پذیرد؛ mux (دستور 3) را رد می‌کند.
-// برای آدرس‌های workers.dev/pages.dev mux باید خاموش باشد.
-bool _isWorkerOutbound(Map o) {
-  try {
-    final st = o['settings'];
-    if (st is! Map) return false;
-    final vn = st['vnext'];
-    if (vn is! List || vn.isEmpty) return false;
-    final addr = ((vn.first as Map)['address'] ?? '').toString().toLowerCase();
-    return addr.endsWith('workers.dev') || addr.endsWith('pages.dev');
-  } catch (_) {
-    return false;
-  }
-}
