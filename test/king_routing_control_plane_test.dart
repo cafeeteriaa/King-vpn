@@ -14,7 +14,7 @@ KingRouteAdvertisement route({
 }) {
   return KingRouteAdvertisement(
     prefix: KingIpPrefix.parse(prefix),
-    nextHop: InternetAddress.parse(nextHop),
+    nextHop: InternetAddress.tryParse(nextHop)!,
     protocol: protocol,
     rpkiState: rpki,
     peerAuthenticated: authenticated,

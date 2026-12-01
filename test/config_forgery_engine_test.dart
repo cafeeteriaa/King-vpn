@@ -2154,9 +2154,13 @@ void main() {
         const KingConfigTransformationProfile(fingerprint: 'chrome'),
       );
       final raw = result['kingConfigTransformationReport'] as Map;
-      raw['TLS Fingerprint']['futureNested'] = <String, dynamic>{
+      final canonicalTls = Map<String, dynamic>.from(
+        raw['TLS Fingerprint'] as Map,
+      );
+      canonicalTls['futureNested'] = <String, dynamic>{
         'preserved': true,
       };
+      raw['TLS Fingerprint'] = canonicalTls;
       final report = KingConfigProfileTransformationEngine.reportFrom(result);
       (report['TLS Fingerprint Profiles'] as Map)['futureNested'] = {
         'preserved': false,
