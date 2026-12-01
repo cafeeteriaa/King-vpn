@@ -2793,5 +2793,12 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertIn('final dpiTransformInvalid = dpiStates.contains(invalid);', engine)
         self.assertIn('DPI Compatibility', engine)
 
+
+    def test_config_forgery_report_is_visible_and_stale_status_is_cleared(self):
+        extras = (ROOT / 'lib' / 'npv_am_extras.dart').read_text(encoding='utf-8')
+        self.assertIn('kingConfigLastReport = <String, Map<String, String>>{};', extras)
+        self.assertIn('if (kingConfigLastReport.isNotEmpty) ...[', extras)
+        self.assertIn('APPLIED فقط ثبت ساختاری در کانفیگ است', extras)
+
 if __name__ == '__main__':
     unittest.main()
