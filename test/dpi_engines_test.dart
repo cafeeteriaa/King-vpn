@@ -1392,6 +1392,45 @@ void main() {
       expect(pool.every((entry) => (entry['users'] as List).isNotEmpty), isTrue);
     });
 
+    test('Config Forgery Engine preserves secondary caller-owned endpoints in IP pools', () {
+      final config = _tlsConfig();
+      (config['outbounds'][0]['settings'] as Map)['vnext'] = <dynamic>[
+        <String, dynamic>{
+          'address': 'primary.example.com',
+          'port': 443,
+          'users': <dynamic>[
+            <String, dynamic>{
+              'id': '00000000-0000-0000-0000-000000000001',
+              'encryption': 'none',
+            },
+          ],
+        },
+        <String, dynamic>{
+          'address': 'backup.example.org',
+          'port': 9443,
+          'users': <dynamic>[
+            <String, dynamic>{
+              'id': '00000000-0000-0000-0000-000000000002',
+              'encryption': 'none',
+            },
+          ],
+        },
+      ];
+      final output = app.KingConfigForgeryEngine.applyConfiguration(
+        jsonEncode(config),
+        ipPool: <String>['1.1.1.1'],
+      );
+      expect(app.KingXrayConfigCompatibilityEngine.isCompatible(output), isTrue);
+      final endpoints = (jsonDecode(output) as Map<String, dynamic>)
+          ['outbounds'][0]['settings']['vnext'] as List;
+      expect(endpoints, hasLength(2));
+      expect(endpoints[0]['address'], '1.1.1.1');
+      expect(endpoints[1]['address'], 'backup.example.org');
+      expect(endpoints[1]['port'], 9443);
+      expect(endpoints[1]['users'][0]['id'],
+        '00000000-0000-0000-0000-000000000002');
+    });
+
     test('Config Forgery Engine applies an isolated SNI override', () {
       final output = app.KingConfigForgeryEngine.applyConfiguration(
         jsonEncode(_tlsConfig()),
