@@ -1568,9 +1568,49 @@ String _natSock(String cfg,
 }
 
 String natCfg(Server s, int v, {bool reuse = false}) {
-  final transformed = _stripWorkerMux(
+  var transformed = _stripWorkerMux(
     sanitizeCfg(_natCfgRaw(s, v, reuse: reuse)),
   );
+
+  // A named owner-selected traffic profile is executed through the same
+  // validated Xray strategy pipeline as the built-in NAT variants. The label
+  // alone is never reported as applied.
+  kingConfigRuntimeTrafficProfileReport = null;
+  final requestedTrafficProfile =
+      kingConfigTransformationProfile.trafficProfile?.trim();
+  if (requestedTrafficProfile != null && requestedTrafficProfile.isNotEmpty) {
+    final profileVariant =
+        KingTrafficTransformationEngine.resolveNamedProfile(requestedTrafficProfile);
+    if (profileVariant == null) {
+      kingConfigRuntimeTrafficProfileReport = <String, String>{
+        'status': KingConfigProfileTransformationEngine.unsupported,
+        'detail': 'No executable KING/Xray traffic preset matches this profile name',
+      };
+    } else if (!KingDpiIntelligenceEngine.supports(s, profileVariant)) {
+      kingConfigRuntimeTrafficProfileReport = <String, String>{
+        'status': KingConfigProfileTransformationEngine.unsupported,
+        'detail': 'The selected traffic preset is incompatible with this server transport',
+      };
+    } else {
+      final profiled = KingConfigForgeryEngine.applyProfile(
+        transformed, s, profileVariant,
+      );
+      if (profiled != transformed &&
+          KingXrayConfigCompatibilityEngine.isCompatible(profiled)) {
+        transformed = profiled;
+        kingConfigRuntimeTrafficProfileReport = <String, String>{
+          'status': KingConfigProfileTransformationEngine.applied,
+          'detail': 'Named preset executed and serialized through the active Xray transformation pipeline; runtime tunnel verification is still required',
+        };
+      } else {
+        kingConfigRuntimeTrafficProfileReport = <String, String>{
+          'status': KingConfigProfileTransformationEngine.notApplied,
+          'detail': 'Preset produced no compatible config change; original config retained',
+        };
+      }
+    }
+  }
+
   if (v <= 0) return transformed;
 
   final issues = KingXrayConfigCompatibilityEngine.inspect(transformed);
