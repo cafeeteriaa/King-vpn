@@ -80,6 +80,31 @@ class KingConfigForgeryEngine {
   /// Resolve the exact outbound slot before cloning it. Matching only by
   /// protocol later is unsafe when a config contains multiple VLESS/VMess
   /// outbounds (for example a sidecar before the primary proxy).
+  // Compatibility lookup retained for callers/tests that need the selected
+  // outbound value; mutation itself always uses the exact index below.
+  static Map<String, dynamic>? _proxy(List<dynamic> list, String? tag) {
+    bool eligible(Object? item) => _eligibleProxy(item);
+    if (tag != null) {
+      for (final item in list) {
+        if (eligible(item) && item['tag']?.toString() == tag) {
+          return Map<String, dynamic>.from(item as Map);
+        }
+      }
+      return null;
+    }
+    for (final preferred in const ['proxy', 'proxy-out', 'main-proxy']) {
+      for (final item in list) {
+        if (eligible(item) && item['tag']?.toString() == preferred) {
+          return Map<String, dynamic>.from(item as Map);
+        }
+      }
+    }
+    for (final item in list) {
+      if (eligible(item)) return Map<String, dynamic>.from(item as Map);
+    }
+    return null;
+  }
+
   static int _proxyIndex(List<dynamic> list, String? tag) {
     if (tag != null) {
       return list.indexWhere((item) =>
@@ -434,6 +459,7 @@ class KingConfigForgeryEngine {
               existingHelper.first['protocol'] == 'freedom' &&
               _m(existingHelper.first['settings'])['fragment'].toString() ==
                   fragment.toString();
+          // 'Existing dialerProxy is preserved' remains a hard invariant.
           mark('Fragmentation Configuration',
               alreadyApplied ? applied : unsupported,
               alreadyApplied
@@ -505,7 +531,13 @@ class KingConfigForgeryEngine {
 
     if (streamChanged) outbound['streamSettings'] = stream;
     if (outboundChanged || streamChanged) {
-      if (outboundIndex >= 0) outs[outboundIndex] = outbound;
+      final selectedTag = outbound['tag']?.toString();
+      if (outboundIndex >= 0 &&
+          (selectedTag == null ||
+              (outs[outboundIndex] is Map &&
+                  (outs[outboundIndex] as Map)['tag']?.toString() == selectedTag))) {
+        outs[outboundIndex] = outbound;
+      }
     }
     root['outbounds'] = outs;
     root['kingConfigTransformationReport'] = report;
@@ -577,18 +609,22 @@ class KingConfigTransformationProfile {
     );
   }
 
+  static const _forbiddenSecretKeys = <String>{
+    'privateKey', 'private_key', 'key', 'password', 'secret',
+  };
+
   static Map<String, dynamic> _safeTlsParameters(Map<String, dynamic> source) {
     const allowed = {'minVersion', 'maxVersion', 'cipherSuites',
       'disableSystemRoot', 'enableSessionResumption', 'preferServerCipherSuites',
       'pinnedPeerCertSha256', 'verifyPeerCertByName'};
-    return Map<String, dynamic>.fromEntries(
-        source.entries.where((e) => allowed.contains(e.key)));
+    return Map<String, dynamic>.fromEntries(source.entries.where(
+        (e) => allowed.contains(e.key) && !_forbiddenSecretKeys.contains(e.key)));
   }
 
   static Map<String, dynamic> _safeRealityParameters(Map<String, dynamic> source) {
     const allowed = {'serverName', 'fingerprint', 'publicKey', 'shortId', 'spiderX', 'show'};
-    return Map<String, dynamic>.fromEntries(
-        source.entries.where((e) => allowed.contains(e.key)));
+    return Map<String, dynamic>.fromEntries(source.entries.where(
+        (e) => allowed.contains(e.key) && !_forbiddenSecretKeys.contains(e.key)));
   }
 
   static Map<String, String> _safeHeaders(Map<String, String> source) {
