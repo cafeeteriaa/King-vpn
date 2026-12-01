@@ -272,6 +272,28 @@ void main() {
       expect(servers, contains('localhost'));
     });
 
+    test('DoH transformation preserves caller-supplied DNS resolvers and policy', () {
+      final config = _tlsConfig();
+      final customResolver = <String, dynamic>{
+        'address': 'dns.example.net',
+        'port': 5353,
+      };
+      config['dns'] = <String, dynamic>{
+        'servers': <dynamic>['9.9.9.9', customResolver],
+        'queryStrategy': 'UseIPv4',
+      };
+      final output = jsonDecode(
+        app.KingTrafficTransformationEngine.apply(
+          jsonEncode(config), server, 35,
+        ),
+      ) as Map<String, dynamic>;
+      final dns = output['dns'] as Map;
+      final servers = dns['servers'] as List<dynamic>;
+      expect(servers, contains('9.9.9.9'));
+      expect(servers, contains(customResolver));
+      expect(dns['queryStrategy'], 'UseIPv4');
+    });
+
     test('Mux transformation is applied only to the primary supported outbound', () {
       final config = _tlsConfig();
       final auxiliary = Map<String, dynamic>.from(config['outbounds'][0] as Map)
