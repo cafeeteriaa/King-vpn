@@ -2767,5 +2767,14 @@ class KingVpnSourceGuardTests(unittest.TestCase):
 
 
 
+    def test_config_forgery_profile_sanitizes_sensitive_headers_and_reality_secrets(self):
+        engine = (ROOT / 'lib' / 'config_forgery_engine.dart').read_text(encoding='utf-8')
+        extras = (ROOT / 'lib' / 'npv_am_extras.dart').read_text(encoding='utf-8')
+        self.assertIn("'authorization', 'proxy-authorization', 'cookie'", engine)
+        self.assertIn('_safeRealityParameters', engine)
+        self.assertIn('final safeProfile =', extras)
+        self.assertIn('jsonEncode(safeProfile.toJson())', extras)
+
+
 if __name__ == '__main__':
     unittest.main()
