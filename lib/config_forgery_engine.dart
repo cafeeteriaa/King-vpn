@@ -413,13 +413,40 @@ class KingConfigProfileTransformationEngine {
             'Invalid header name/value or WebSocket path');
       } else if (const {'ws', 'httpupgrade', 'xhttp', 'splithttp'}.contains(network)) {
         final key = network == 'ws' ? 'wsSettings' :
-            network == 'httpupgrade' ? 'httpupgradeSettings' : 'xhttpSettings';
+            network == 'httpupgrade' ? 'httpupgradeSettings' :
+            network == 'splithttp' ? 'splithttpSettings' : 'xhttpSettings';
         final tr = _m(stream[key]);
         if (profile.wsPath != null) tr['path'] = profile.wsPath;
         tr['headers'] = _mergeHeaders(tr['headers'], profile.headers);
         stream[key] = tr;
         streamChanged = true;
         mark('WebSocket Host/Path and HTTP Headers', applied);
+      } else if (network == 'http') {
+        final http = _m(stream['httpSettings']);
+        if (profile.wsPath != null) http['path'] = profile.wsPath;
+        final hostHeader = profile.headers.entries.where(
+            (entry) => entry.key.toLowerCase() == 'host').toList();
+        if (hostHeader.isNotEmpty) {
+          final rawHosts = http['host'];
+          final hosts = rawHosts is List
+              ? rawHosts.map((value) => value.toString()).toList()
+              : rawHosts is String && rawHosts.isNotEmpty
+                  ? <String>[rawHosts]
+                  : <String>[];
+          if (!hosts.contains(hostHeader.last.value)) hosts.add(hostHeader.last.value);
+          http['host'] = hosts;
+        }
+        stream['httpSettings'] = http;
+        streamChanged = profile.wsPath != null || hostHeader.isNotEmpty;
+        final unsupportedHeaders = profile.headers.keys.any(
+            (key) => key.toLowerCase() != 'host');
+        mark(
+          'WebSocket Host/Path and HTTP Headers',
+          unsupportedHeaders ? unsupported : applied,
+          unsupportedHeaders
+              ? 'HTTP host/path applied; arbitrary headers are not supported by this transport'
+              : 'HTTP host/path applied',
+        );
       } else if (network == 'tcp' && profile.headers.isNotEmpty) {
         final tcp = _m(stream['tcpSettings']);
         final header = _m(tcp['header']);
