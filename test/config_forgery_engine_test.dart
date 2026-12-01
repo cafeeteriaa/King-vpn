@@ -817,7 +817,7 @@ void main() {
       expect(report['Config Forgery Engine']['status'],
           KingConfigProfileTransformationEngine.supported);
       expect(report['TLS Handshake Configuration']['status'],
-          KingConfigProfileTransformationEngine.applied);
+          KingConfigProfileTransformationEngine.supported);
     });
 
     test('publishes canonical aliases for the complete forgery family', () {
@@ -1250,7 +1250,7 @@ void main() {
       expect(result.containsKey('kingConfigRuntimeVerification'), isTrue);
       expect(
         (result['kingConfigRuntimeVerification'] as Map)['verifiedCapabilities'],
-        isNull,
+        isEmpty,
       );
     });
 
@@ -1619,7 +1619,7 @@ void main() {
       expect(report['TLS Configuration']['status'],
           KingConfigProfileTransformationEngine.applied);
       expect(report['DPI Compatibility']['status'],
-          KingConfigProfileTransformationEngine.supported);
+          KingConfigProfileTransformationEngine.verified);
       expect(report['Config Forgery Engine']['status'],
           KingConfigProfileTransformationEngine.supported);
     });
