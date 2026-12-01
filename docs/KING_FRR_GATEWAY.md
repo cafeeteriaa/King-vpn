@@ -76,12 +76,23 @@ sudo python3 tools/king_frr_config.py king-gateway.json \
   --output /tmp/king-frr.conf --apply
 ```
 
-Apply mode requires root and an installed FRR `vtysh`. It validates first,
-captures the current running configuration under
-`/var/backups/king-frr/`, applies the candidate, and writes the running
-configuration. If the apply/write step fails, it attempts to restore the
-captured configuration. This rollback path still requires validation in an
+Apply mode requires root, an installed FRR `vtysh`, an existing integrated
+`/etc/frr/frr.conf`, and a working `systemctl reload frr` service action.
+It validates first, backs up the exact integrated config file under
+`/var/backups/king-frr/`, then atomically replaces only the section between
+`! KING VPN MANAGED ROUTING BEGIN` and
+`! KING VPN MANAGED ROUTING END`. All content outside that marked region
+(including static routes and other daemon configuration) is preserved. It
+then requests an FRR reload and checks that the requested routing process
+configuration appears in `show running-config`. If reload or verification
+fails, the previous config file is atomically restored and another reload is
+requested. This file-level rollback path still requires validation in an
 isolated FRR lab before production use.
+
+Before applying, enable the required daemons in `/etc/frr/daemons`:
+`bgpd=yes` for BGP, `ospfd=yes` for OSPFv2, `ospf6d=yes` for OSPFv3,
+and `bfdd=yes` when BFD is requested. The tool deliberately does not change
+the host's daemon enablement or firewall policy.
 
 ## Operator controls and limitations
 
@@ -95,7 +106,8 @@ isolated FRR lab before production use.
   `0.0.0.0/0` or `::/0` in the topology. Verify the upstream contract and
   routing policy before applying it.
 - BFD is enabled only on the peers/interfaces where the operator requests it.
-  The peer must support compatible BFD settings.
+  The peer must support compatible BFD settings. FRR's BFD daemon must also be
+  enabled on the host.
 - This is standards-based routing for gateways and prefixes the operator is
   authorized to administer. It does not implement unauthorized BGP/OSPF route
   hijacking, traffic interception, or route injection into networks outside
@@ -103,7 +115,8 @@ isolated FRR lab before production use.
 - The generator does not provision Linux interfaces, IP addresses, FRR
   packages, certificates, peer credentials, firewall rules, or remote gateway
   access. It also does not yet provide an authenticated Android-to-gateway
-  control API.
+  control API. The operator must supply a valid peer topology and any required
+  BGP/OSPF authentication settings.
 - Live BGP adjacency, OSPF neighbor formation, RPKI validation, route
   convergence, BFD failover and end-to-end tunneled traffic must be verified
   on the actual gateway topology. Unit tests for the compiler are not proof of
