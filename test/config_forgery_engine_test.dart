@@ -1249,5 +1249,46 @@ void main() {
       expect(report['IP Range']['status'],
           KingConfigProfileTransformationEngine.invalid);
     });
+
+    test('randomized named profile executes fingerprint and fragment adapters and retains its identity', () {
+      final result = KingConfigProfileTransformationEngine.apply(
+        sampleTlsConfig(),
+        const KingConfigTransformationProfile(trafficProfile: 'randomized'),
+      );
+      final outbound = (result['outbounds'] as List).first as Map;
+      final stream = outbound['streamSettings'] as Map;
+      final tls = stream['tlsSettings'] as Map;
+      final sockopt = stream['sockopt'] as Map;
+      final report = KingConfigProfileTransformationEngine.reportFrom(result);
+      expect(tls['fingerprint'], 'randomized');
+      expect(sockopt['dialerProxy'], startsWith('king-fragment-out'));
+      expect(report['TLS Fingerprint']['status'],
+          KingConfigProfileTransformationEngine.applied);
+      expect(report['Fragmentation Configuration']['status'],
+          KingConfigProfileTransformationEngine.applied);
+      expect(result['kingTrafficTransformationProfile'], 'randomized');
+      expect(report['Traffic Transformation Profile']['status'],
+          KingConfigProfileTransformationEngine.applied);
+    });
+
+    test('named multi-packet fragment profile serializes the packet range', () {
+      final result = KingConfigProfileTransformationEngine.apply(
+        sampleTlsConfig(),
+        const KingConfigTransformationProfile(
+          trafficProfile: 'fragment-multi-packet',
+        ),
+      );
+      final outbounds = (result['outbounds'] as List).cast<Map>();
+      final helper = outbounds.firstWhere(
+        (outbound) => outbound['tag'].toString().startsWith('king-fragment-out'),
+      );
+      final fragment = ((helper['settings'] as Map)['fragment'] as Map);
+      expect(fragment['packets'], '1-3');
+      expect(
+        KingConfigProfileTransformationEngine.reportFrom(result)
+            ['Traffic Transformation Profile']['status'],
+        KingConfigProfileTransformationEngine.applied,
+      );
+    });
   });
 }
