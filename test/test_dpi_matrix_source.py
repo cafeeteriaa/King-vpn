@@ -30,7 +30,8 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         self.assertNotIn("maxTries: 6", MAIN)
 
     def test_ladder_still_requires_tunnel_traffic_evidence(self):
-        self.assertIn("final accepted = socialGate != null", MAIN)
+        self.assertIn("var accepted = false;", MAIN)
+        self.assertIn("accepted = socialGate != null", MAIN)
         self.assertIn("await socialGate()", MAIN)
         self.assertIn("natVariantResult(v, true)", MAIN)
         self.assertIn("natVariantResult(v, false)", MAIN)
