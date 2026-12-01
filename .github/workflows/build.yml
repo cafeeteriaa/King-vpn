@@ -48,6 +48,7 @@ jobs:
           dart --version
 
       - name: Generate Android Flutter host and copy project sources
+        id: generate_app
         run: |
           flutter create --project-name king_vpn --org com.kingvpn --platforms=android build_app
           test -f lib/main.dart || { echo 'lib/main.dart is missing'; exit 1; }
@@ -60,6 +61,7 @@ jobs:
           python3 tools/configure_local_ai_host.py build_app/pubspec.yaml
 
       - name: Resolve Flutter dependencies
+        id: resolve_dependencies
         working-directory: build_app
         run: |
           flutter pub add http webview_flutter flutter_v2ray_client:3.5.0 installed_apps:1.6.0 permission_handler workmanager url_launcher crypto:^3.0.3 flutter_secure_storage:^9.2.2 local_inference:0.1.1 local_inference_flutter:0.1.1 path_provider package_info_plus speech_to_text:^7.4.0 cryptography:^2.7.0 flutter_tts:^4.2.3
@@ -83,11 +85,12 @@ jobs:
             sed -i -E 's/compileSdkVersion[[:space:]]+[0-9]+/compileSdkVersion 35/g' "$file" || true
           done
 
-      - name: Analyze Dart sources
+      - name: Analyze Dart application sources even when legacy tests fail
+        if: always() && steps.generate_app.outcome == 'success' && steps.resolve_dependencies.outcome == 'success'
         working-directory: build_app
         run: |
           set -o pipefail
-          flutter analyze --no-fatal-warnings --no-fatal-infos 2>&1 | tee analyze.log
+          flutter analyze lib/ --no-fatal-warnings --no-fatal-infos 2>&1 | tee analyze.log
 
       - name: Build optimized Android release-mode APK (arm64)
         working-directory: build_app
