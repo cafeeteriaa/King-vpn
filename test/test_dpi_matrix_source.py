@@ -219,5 +219,14 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         ):
             self.assertIn(marker, gate)
 
+    def test_final_vpn_config_pipeline_fails_back_to_sanitized_profile(self):
+        start = MAIN.index("String _reliableVpnCfg(String cfg)")
+        end = MAIN.index("// completes when the VPN tunnel reports CONNECTED", start)
+        pipeline = MAIN[start:end]
+        self.assertIn("final safeBaseConfig = cfg;", pipeline)
+        self.assertIn("KingXrayConfigCompatibilityEngine.inspect(output)", pipeline)
+        self.assertIn("return safeBaseConfig;", pipeline)
+        self.assertIn("CFG compatibility rejected generated config", pipeline)
+
 if __name__ == "__main__":
     unittest.main()
