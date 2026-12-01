@@ -3193,6 +3193,11 @@ class KingConfigForgeryEngine {
         statuses[feature] = 'INVALID';
       } else if (appliedFeatures.contains(feature) && configured[feature] == true) {
         statuses[feature] = 'VERIFIED';
+      } else if (feature == 'dpi_compatibility') {
+        // A serialized transform is not proof that a network's DPI accepts it.
+        // Only explicit runtime evidence (appliedFeatures) may yield VERIFIED.
+        statuses[feature] = requestedFeatures.contains(feature)
+            ? 'NOT_APPLIED' : 'SUPPORTED';
       } else if (configured[feature] == true) {
         // Existing valid configuration is already applied even when this
         // inspection was requested for that same feature. Only explicit
