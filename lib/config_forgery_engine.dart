@@ -71,12 +71,28 @@ class KingConfigForgeryEngine {
   }
 
   static Map<String, dynamic>? _proxy(List<dynamic> list, String? tag) {
+    const protocols = {'vmess', 'vless', 'trojan', 'shadowsocks', 'socks'};
+    bool eligible(Object? item) => item is Map &&
+        protocols.contains((item['protocol']?.toString() ?? '').toLowerCase());
+    if (tag != null) {
+      for (final item in list) {
+        if (eligible(item) && item['tag']?.toString() == tag) {
+          return Map<String, dynamic>.from(item as Map);
+        }
+      }
+      return null;
+    }
+    // Match the main Xray config pipeline: prefer explicit primary-proxy tags
+    // before falling back to the first supported outbound.
+    for (final preferred in const ['proxy', 'proxy-out', 'main-proxy']) {
+      for (final item in list) {
+        if (eligible(item) && item['tag']?.toString() == preferred) {
+          return Map<String, dynamic>.from(item as Map);
+        }
+      }
+    }
     for (final item in list) {
-      if (item is! Map) continue;
-      final m = Map<String, dynamic>.from(item);
-      if (tag != null && (m['tag']?.toString() ?? '') != tag) continue;
-      if (const {'vmess', 'vless', 'trojan', 'shadowsocks', 'socks'}
-          .contains((m['protocol']?.toString() ?? '').toLowerCase())) return m;
+      if (eligible(item)) return Map<String, dynamic>.from(item as Map);
     }
     return null;
   }
