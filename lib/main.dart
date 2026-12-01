@@ -2983,6 +2983,11 @@ Completer<bool>? downSig;
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   try {
+    await loadKingConfigTransformationProfile();
+  } catch (e, st) {
+    logError(e, st);
+  }
+  try {
     await local_inference.LocalInferenceFlutter.installDownloaderStorage();
   } catch (e, st) {
     logError(e, st);
