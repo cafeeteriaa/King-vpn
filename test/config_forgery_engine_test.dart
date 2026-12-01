@@ -600,6 +600,44 @@ void main() {
       );
     });
 
+    test('transport and protocol compatibility validate Xray identifiers before comparison', () {
+      final matching = KingConfigProfileTransformationEngine.apply(
+        sampleTlsConfig(),
+        const KingConfigTransformationProfile(
+          transportProfile: ' WS ',
+          protocolProfile: 'VLESS',
+        ),
+      );
+      final matchingReport = KingConfigProfileTransformationEngine.reportFrom(matching);
+      expect(matchingReport['Transport Compatibility']['status'],
+          KingConfigProfileTransformationEngine.supported);
+      expect(matchingReport['Protocol Compatibility']['status'],
+          KingConfigProfileTransformationEngine.supported);
+
+      final mismatch = KingConfigProfileTransformationEngine.apply(
+        sampleTlsConfig(),
+        const KingConfigTransformationProfile(transportProfile: 'grpc'),
+      );
+      expect(
+        KingConfigProfileTransformationEngine.reportFrom(mismatch)
+            ['Transport Compatibility']['status'],
+        KingConfigProfileTransformationEngine.unsupported,
+      );
+
+      final invalid = KingConfigProfileTransformationEngine.apply(
+        sampleTlsConfig(),
+        const KingConfigTransformationProfile(
+          transportProfile: 'made-up-transport',
+          protocolProfile: 'made-up-protocol',
+        ),
+      );
+      final invalidReport = KingConfigProfileTransformationEngine.reportFrom(invalid);
+      expect(invalidReport['Transport Compatibility']['status'],
+          KingConfigProfileTransformationEngine.invalid);
+      expect(invalidReport['Protocol Compatibility']['status'],
+          KingConfigProfileTransformationEngine.invalid);
+    });
+
     test('rejects h2-only ALPN for WebSocket transport', () {
       final result = KingConfigProfileTransformationEngine.apply(
         sampleTlsConfig(),

@@ -423,8 +423,16 @@ class KingConfigProfileTransformationEngine {
     }
     return false;
   }
+  static const _supportedXrayTransports = <String>{
+    'tcp', 'kcp', 'ws', 'http', 'domainsocket', 'quic', 'grpc',
+    'httpupgrade', 'xhttp', 'splithttp',
+  };
+  static const _supportedXrayProxyProtocols = <String>{
+    'vmess', 'vless', 'trojan', 'shadowsocks', 'socks',
+  };
+
   static bool _eligibleProxy(Object? item) {
-    const protocols = {'vmess', 'vless', 'trojan', 'shadowsocks', 'socks'};
+    const protocols = _supportedXrayProxyProtocols;
     return item is Map &&
         protocols.contains((item['protocol']?.toString() ?? '').toLowerCase());
   }
@@ -1479,15 +1487,38 @@ class KingConfigProfileTransformationEngine {
     } else { mark('Packet Segmentation', notApplied); }
 
     if (profile.transportProfile != null) {
-      mark('Transport Compatibility',
-          profile.transportProfile!.trim().toLowerCase() == network
-              ? supported : unsupported);
+      final requestedTransport = profile.transportProfile!.trim().toLowerCase();
+      if (!_supportedXrayTransports.contains(requestedTransport)) {
+        mark('Transport Compatibility', invalid,
+            'Unknown Xray transport profile; accepted values: ' +
+                _supportedXrayTransports.join(', '));
+      } else if (!_supportedXrayTransports.contains(network)) {
+        mark('Transport Compatibility', unsupported,
+            'The selected outbound uses an unrecognized transport: ' + network);
+      } else {
+        mark('Transport Compatibility', requestedTransport == network
+            ? supported : unsupported,
+            requestedTransport == network
+                ? 'Requested transport matches the serialized outbound transport'
+                : 'Requested ' + requestedTransport + ' but outbound is configured for ' + network);
+      }
     } else { mark('Transport Compatibility', notApplied); }
     if (profile.protocolProfile != null) {
-      mark('Protocol Compatibility',
-          profile.protocolProfile!.trim().toLowerCase() ==
-                  outbound['protocol']?.toString().trim().toLowerCase()
-              ? supported : unsupported);
+      final requestedProtocol = profile.protocolProfile!.trim().toLowerCase();
+      final actualProtocol = outbound['protocol']?.toString().trim().toLowerCase() ?? '';
+      if (!_supportedXrayProxyProtocols.contains(requestedProtocol)) {
+        mark('Protocol Compatibility', invalid,
+            'Unknown Xray proxy protocol profile: ' + requestedProtocol);
+      } else if (!_supportedXrayProxyProtocols.contains(actualProtocol)) {
+        mark('Protocol Compatibility', unsupported,
+            'The selected outbound protocol is not supported by this adapter: ' + actualProtocol);
+      } else {
+        mark('Protocol Compatibility', requestedProtocol == actualProtocol
+            ? supported : unsupported,
+            requestedProtocol == actualProtocol
+                ? 'Requested protocol matches the serialized outbound protocol'
+                : 'Requested ' + requestedProtocol + ' but outbound is ' + actualProtocol);
+      }
     } else { mark('Protocol Compatibility', notApplied); }
     if (profile.trafficProfile != null) {
       root['kingTrafficTransformationProfile'] = profile.trafficProfile;
