@@ -1836,17 +1836,16 @@ class KingConfigTransformationProfile {
   };
 
   static Map<String, dynamic> _safeTlsParameters(Map<String, dynamic> source) {
-    const allowed = {'minVersion', 'maxVersion', 'cipherSuites',
-      'disableSystemRoot', 'enableSessionResumption', 'preferServerCipherSuites',
-      'pinnedPeerCertSha256', 'verifyPeerCertByName'};
+    // Preserve unknown non-secret keys so the validator can report INVALID
+    // instead of silently turning an unsupported request into NOT_APPLIED.
     return Map<String, dynamic>.fromEntries(source.entries.where(
-        (e) => allowed.contains(e.key) && !_forbiddenSecretKeys.contains(e.key)));
+        (e) => !_forbiddenSecretKeys.contains(e.key.toLowerCase())));
   }
 
   static Map<String, dynamic> _safeRealityParameters(Map<String, dynamic> source) {
-    const allowed = {'serverName', 'fingerprint', 'publicKey', 'shortId', 'spiderX', 'show'};
+    // Unknown non-secret REALITY fields are retained for explicit rejection.
     return Map<String, dynamic>.fromEntries(source.entries.where(
-        (e) => allowed.contains(e.key) && !_forbiddenSecretKeys.contains(e.key)));
+        (e) => !_forbiddenSecretKeys.contains(e.key.toLowerCase())));
   }
 
   static Map<String, String> _safeHeaders(Map<String, String> source) {
