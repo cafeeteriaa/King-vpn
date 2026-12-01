@@ -2468,6 +2468,7 @@ class KingConfigForgeryEngine {
     String? serverName,
     String? host,
     String? path,
+    String? serviceName,
     Map<String, String>? headers,
     String? fingerprint,
     List<String>? alpn,
@@ -2594,6 +2595,18 @@ class KingConfigForgeryEngine {
             )!;
             merged[hostKey] = host;
             transport['headers'] = merged;
+          } else if (network == 'http') {
+            final existingHosts = transport['host'];
+            if (existingHosts != null && existingHosts is! List) return config;
+            final mergedHosts = existingHosts is List
+                ? List<dynamic>.from(existingHosts)
+                : <dynamic>[];
+            if (mergedHosts.isEmpty) {
+              mergedHosts.add(host);
+            } else {
+              mergedHosts[0] = host;
+            }
+            transport['host'] = mergedHosts;
           } else {
             transport['host'] = host;
           }
@@ -2618,6 +2631,18 @@ class KingConfigForgeryEngine {
           transport['headers'] = merged;
         }
         stream[key] = transport;
+      }
+      if (serviceName != null) {
+        if (network != 'grpc' || serviceName.length > 256 ||
+            serviceName.contains('\\r') || serviceName.contains('\\n') ||
+            serviceName.contains('\\u0000')) return config;
+        final rawGrpc = stream['grpcSettings'];
+        if (rawGrpc != null && rawGrpc is! Map) return config;
+        final grpc = rawGrpc is Map
+            ? Map<String, dynamic>.from(rawGrpc)
+            : <String, dynamic>{};
+        grpc['serviceName'] = serviceName;
+        stream['grpcSettings'] = grpc;
       }
       if (dns != null) {
         final servers = dns['servers'];
