@@ -82,78 +82,7 @@ class KingServerSourceRefreshScheduler {
       case '7d':
         return const Duration(days: 7);
     }
-    final match = RegExp(r'^([1-9][0-9]{0,5})(m|h|d)/// because its URL is reachable; its published formats must match.
-class KingEngineServerSourceCatalog {
-  static const List<KingEngineServerSource> online = [
-    KingEngineServerSource(
-      id: 'au1rxx_singbox',
-      name: 'Au1rxx Free VPN Subscriptions',
-      url: 'https://github.com/Au1rxx/free-vpn-subscriptions/raw/main/output/singbox.json',
-      kind: KingServerSourceKind.publicSubscription,
-      formats: {KingServerConfigFormat.singBoxJson},
-      engineIds: {'sing_box', 'hysteria2', 'shadowsocks'},
-      updateCadence: 'hourly',
-      notes: 'Publisher reports hourly refresh and recent HTTP-over-proxy checks; nodes are third-party and untrusted.',
-    ),
-    KingEngineServerSource(
-      id: 'parsabrg_mixed',
-      name: 'Parsabrg Free Sub',
-      url: 'https://parsabrg.github.io/free_sub/sub.txt',
-      kind: KingServerSourceKind.publicSubscription,
-      formats: {KingServerConfigFormat.mixedShareLinks},
-      engineIds: {'xray', 'hysteria2', 'shadowsocks', 'sing_box'},
-      notes: 'Publisher reports VLESS, VMess, Trojan, Shadowsocks, Hysteria2 and SOCKS5 links; refresh cadence not asserted here.',
-    ),
-    KingEngineServerSource(
-      id: 'morpheusadam_hysteria2',
-      name: 'morpheusadam v2ray-config',
-      url: 'https://raw.githubusercontent.com/morpheusadam/v2ray-config/main/subs/all.txt',
-      kind: KingServerSourceKind.publicSubscription,
-      formats: {KingServerConfigFormat.mixedShareLinks},
-      engineIds: {'xray', 'hysteria2', 'shadowsocks', 'sing_box'},
-      updateCadence: 'daily',
-      notes: 'Mixed-protocol public feed; protocol must be parsed and filtered locally.',
-    ),
-    KingEngineServerSource(
-      id: 'morpheusadam_shadowsocks',
-      name: 'morpheusadam Shadowsocks feed',
-      url: 'https://raw.githubusercontent.com/morpheusadam/v2ray-config/main/subs/bundles/shadowsocks.txt',
-      kind: KingServerSourceKind.publicSubscription,
-      formats: {KingServerConfigFormat.shadowsocksUri},
-      engineIds: {'shadowsocks', 'sing_box'},
-      updateCadence: 'daily',
-      notes: 'Only Shadowsocks-compatible entries should be retained by the parser.',
-    ),
-    KingEngineServerSource(
-      id: 'auto_ovpn_directory',
-      name: '9xN auto-ovpn',
-      url: 'https://api.github.com/repos/9xN/auto-ovpn/contents/configs',
-      kind: KingServerSourceKind.generatedDirectory,
-      formats: {KingServerConfigFormat.openVpnProfile},
-      engineIds: {'openvpn'},
-      notes: 'Auto-generated public OpenVPN profile directory. Parse the GitHub contents API and fetch individual .ovpn files; server availability is not guaranteed.',
-    ),
-  ];
-
-  static const List<KingOfflineImportKind> offline = KingOfflineImportKind.values;
-
-  static List<KingEngineServerSource> forEngine(String engineId) =>
-      List.unmodifiable(online.where((source) => source.engineIds.contains(engineId)));
-
-  static List<KingProxySource> xrayFeeds() => KingProxySourceCatalog.online;
-
-  static List<KingEngineServerSource> forProtocol(String engineId) =>
-      forEngine(engineId);
-
-  static bool needsUserOrProviderServer(String engineId) => const {
-    'nthlink', 'amneziawg', 'openconnect', 'wireguard',
-  }.contains(engineId);
-
-  static bool isLocalOnly(String engineId) => const {
-    'shroudly', 'byedpi', 'powertunnel',
-  }.contains(engineId);
-}
-).firstMatch(cadence);
+    final match = RegExp(r'^([1-9][0-9]{0,5})(m|h|d)$').firstMatch(cadence);
     if (match == null) return null;
     final amount = int.tryParse(match.group(1)!);
     if (amount == null) return null;
