@@ -1523,6 +1523,39 @@ void main() {
       expect(statuses['fragment_preservation'], 'APPLIED');
     });
 
+    test('Config Forgery Engine serializes Fragment noises at Freedom settings level', () {
+      final input = jsonEncode(_tlsConfig());
+      final output = app.KingConfigForgeryEngine.applyConfiguration(
+        input,
+        fragment: <String, dynamic>{
+          'packets': 'tlshello',
+          'length': '1-3',
+          'interval': '0-2',
+          'noises': <dynamic>[
+            <String, dynamic>{'type': 'rand', 'packet': '1-3', 'delay': '0-2'},
+          ],
+        },
+      );
+      expect(app.KingXrayConfigCompatibilityEngine.isCompatible(output), isTrue);
+      final outbounds = (jsonDecode(output) as Map<String, dynamic>)['outbounds'] as List;
+      final helper = outbounds.cast<Map>().singleWhere(
+        (item) => item['tag'].toString().startsWith('king-fragment-out'),
+      );
+      final settings = helper['settings'] as Map;
+      expect(settings['fragment'], containsPair('packets', 'tlshello'));
+      expect(settings['noises'], hasLength(1));
+      expect((settings['fragment'] as Map).containsKey('noises'), isFalse);
+      expect(app.KingConfigForgeryEngine.applyConfiguration(
+        input,
+        fragment: <String, dynamic>{
+          'packets': 'tlshello',
+          'length': '1-3',
+          'interval': '0-2',
+          'noise': <String, dynamic>{'type': 'rand', 'packet': '1-3'},
+        },
+      ), input);
+    });
+
     test('Config Forgery Engine preserves existing dialer chains when fragment requested', () {
       final config = _tlsConfig();
       (config['outbounds'][0]['streamSettings']['sockopt'] as Map)['dialerProxy'] =
