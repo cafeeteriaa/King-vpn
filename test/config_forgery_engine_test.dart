@@ -1148,7 +1148,7 @@ void main() {
       );
       final report = KingConfigProfileTransformationEngine.reportFrom(result);
       expect(report['Runtime Verification']['status'],
-          KingConfigProfileTransformationEngine.invalid);
+          KingConfigProfileTransformationEngine.unsupported);
       expect(report['SNI Configuration']['status'],
           KingConfigProfileTransformationEngine.applied);
       expect(report['TLS Fingerprint']['status'],
@@ -1156,16 +1156,16 @@ void main() {
       expect(result.containsKey('kingConfigRuntimeVerification'), isFalse);
 
       // A stale VERIFIED report/envelope must not survive as trusted state.
-      applied['kingConfigTransformationReport']['TLS Fingerprint']['status'] =
+      transformed['kingConfigTransformationReport']['TLS Fingerprint']['status'] =
           KingConfigProfileTransformationEngine.verified;
-      applied['kingConfigTransformationReport']['TLS Fingerprint Validation']
+      transformed['kingConfigTransformationReport']['TLS Fingerprint Validation']
           ['status'] = KingConfigProfileTransformationEngine.verified;
-      applied['kingConfigRuntimeVerification'] = {
+      transformed['kingConfigRuntimeVerification'] = {
         'verifiedCapabilities': ['TLS Fingerprint'],
       };
       final replayRejected =
           KingConfigProfileTransformationEngine.withRuntimeVerificationEvidence(
-        applied,
+        transformed,
         {
           'verifiedCapabilities': ['TLS Fingerprint'],
           'tunnelBytesSent': 9999,
@@ -1181,7 +1181,7 @@ void main() {
       expect(replayRejected.containsKey('kingConfigRuntimeVerification'), isFalse);
     });
 
-    test('DPI Compatibility can be VERIFIED only with its dedicated probe evidence', () {
+    test('caller-supplied DPI probe claims cannot create VERIFIED status', () {
       final applied = KingConfigProfileTransformationEngine.apply(
         sampleTlsConfig(),
         const KingConfigTransformationProfile(fingerprint: 'chrome'),
@@ -1207,11 +1207,13 @@ void main() {
       );
       final report = KingConfigProfileTransformationEngine.reportFrom(verified);
       expect(report['TLS Fingerprint']['status'],
-          KingConfigProfileTransformationEngine.verified);
+          KingConfigProfileTransformationEngine.applied);
       expect(report['DPI Compatibility']['status'],
-          KingConfigProfileTransformationEngine.verified);
+          KingConfigProfileTransformationEngine.supported);
       expect(report['Config Forgery Engine']['status'],
-          KingConfigProfileTransformationEngine.verified);
+          KingConfigProfileTransformationEngine.supported);
+      expect(report['Runtime Verification']['status'],
+          KingConfigProfileTransformationEngine.unsupported);
     });
 
     test('DPI Compatibility remains unverified without its dedicated probe evidence', () {
@@ -1272,14 +1274,10 @@ void main() {
       expect(resultReport['Injected Capability']['status'], 'APPLIED');
       expect(resultReport['Runtime Verification']['status'],
           KingConfigProfileTransformationEngine.unsupported);
-      expect(result.containsKey('kingConfigRuntimeVerification'), isTrue);
-      expect(
-        (result['kingConfigRuntimeVerification'] as Map)['verifiedCapabilities'],
-        isEmpty,
-      );
+      expect(result.containsKey('kingConfigRuntimeVerification'), isFalse);
     });
 
-    test('runtime verification upgrades only explicitly proven capabilities', () {
+    test('caller-supplied handshake observations never upgrade capabilities', () {
       final source = sampleTlsConfig();
       (((source['outbounds'] as List).first as Map)['streamSettings'] as Map)
           ['tlsSettings'].remove('echConfigList');
@@ -1316,19 +1314,16 @@ void main() {
       );
       final report = KingConfigProfileTransformationEngine.reportFrom(result);
       expect(report['SNI Configuration']['status'],
-          KingConfigProfileTransformationEngine.verified);
+          KingConfigProfileTransformationEngine.applied);
       expect(report['TLS Fingerprint']['status'],
-          KingConfigProfileTransformationEngine.verified);
+          KingConfigProfileTransformationEngine.applied);
       expect(report['DPI Compatibility']['status'],
           KingConfigProfileTransformationEngine.supported);
       expect(report['Packet Segmentation']['status'],
           KingConfigProfileTransformationEngine.notApplied);
       expect(report['Runtime Verification']['status'],
-          KingConfigProfileTransformationEngine.verified);
-      expect(
-        (result['kingConfigRuntimeVerification'] as Map)['verifiedCapabilities'],
-        containsAll(['SNI Configuration', 'TLS Fingerprint']),
-      );
+          KingConfigProfileTransformationEngine.unsupported);
+      expect(result.containsKey('kingConfigRuntimeVerification'), isFalse);
     });
 
     test('accepts Xray https+local DNS resolvers and rejects unsafe URI variants', () {
@@ -1606,7 +1601,7 @@ void main() {
           KingConfigProfileTransformationEngine.unsupported);
     });
 
-    test('mixed APPLIED and VERIFIED capabilities never promote a family to VERIFIED', () {
+    test('caller-supplied VERIFIED claims cannot alter mixed capability aggregates', () {
       final source = sampleTlsConfig();
       final outbound = (source['outbounds'] as List).first as Map;
       final stream = outbound['streamSettings'] as Map;
@@ -1638,13 +1633,13 @@ void main() {
       );
       final report = KingConfigProfileTransformationEngine.reportFrom(verified);
       expect(report['TLS Fingerprint']['status'],
-          KingConfigProfileTransformationEngine.verified);
+          KingConfigProfileTransformationEngine.applied);
       expect(report['SNI Configuration']['status'],
           KingConfigProfileTransformationEngine.applied);
       expect(report['TLS Configuration']['status'],
           KingConfigProfileTransformationEngine.supported);
       expect(report['DPI Compatibility']['status'],
-          KingConfigProfileTransformationEngine.verified);
+          KingConfigProfileTransformationEngine.supported);
       expect(report['Config Forgery Engine']['status'],
           KingConfigProfileTransformationEngine.supported);
     });
@@ -1717,7 +1712,7 @@ void main() {
       expect(report['TLS Fingerprint']['status'],
           KingConfigProfileTransformationEngine.applied);
       expect(report['Runtime Verification']['status'],
-          KingConfigProfileTransformationEngine.invalid);
+          KingConfigProfileTransformationEngine.unsupported);
       expect(result.containsKey('kingConfigRuntimeVerification'), isFalse);
     });
 
