@@ -671,7 +671,7 @@ class _NatFacts {
         hasOther = s.ipLink != null && s.ipLink != s.link,
         reality = s.reality,
         isIp = s.isIp,
-        cdnLike = s.cdn || s.net == 'ws',
+        cdnLike = s.cdn, // A WebSocket transport alone does not prove a CDN endpoint.
         cdnNet = _natCdnNets.contains(s.net),
         cfPort = _natCfPorts.contains(s.port),
         ws = s.net == 'ws',
