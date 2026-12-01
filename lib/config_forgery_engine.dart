@@ -410,26 +410,38 @@ class KingConfigForgeryEngine {
           'interval': interval};
         final sockopt = _m(stream['sockopt']);
         final existingDialer = sockopt['dialerProxy']?.toString() ?? '';
-        if (existingDialer.isNotEmpty && existingDialer != 'king-fragment-out') {
-          mark('Fragmentation Configuration', unsupported,
-              'Existing dialerProxy is preserved to avoid breaking the source route');
+        final existingHelper = outs.whereType<Map>().where(
+            (e) => e['tag']?.toString() == existingDialer).toList();
+        if (existingDialer.isNotEmpty) {
+          final alreadyApplied = existingDialer.startsWith('king-fragment-out') &&
+              existingHelper.isNotEmpty &&
+              existingHelper.first['protocol'] == 'freedom' &&
+              _m(existingHelper.first['settings'])['fragment'].toString() ==
+                  fragment.toString();
+          mark('Fragmentation Configuration',
+              alreadyApplied ? applied : unsupported,
+              alreadyApplied
+                  ? 'Matching KING fragment helper already exists; left unchanged'
+                  : 'Existing dialerProxy and its outbound are preserved');
         } else {
-          Map<String, dynamic>? fragOutbound;
-          for (final item in outs) {
-            if (item is Map && item['tag'] == 'king-fragment-out') {
-              fragOutbound = Map<String, dynamic>.from(item);
-              break;
-            }
+          var helperTag = 'king-fragment-out';
+          var suffix = 1;
+          while (outs.whereType<Map>().any(
+              (e) => e['tag']?.toString() == helperTag)) {
+            helperTag = 'king-fragment-out-' + suffix.toString();
+            suffix++;
           }
-          fragOutbound ??= {'tag': 'king-fragment-out', 'protocol': 'freedom',
-            'settings': <String, dynamic>{}};
-          fragOutbound['settings'] = _m(fragOutbound['settings'])..['fragment'] = fragment;
-          final index = outs.indexWhere((e) => e is Map && e['tag'] == 'king-fragment-out');
-          if (index < 0) { outs.add(fragOutbound); } else { outs[index] = fragOutbound; }
-          sockopt['dialerProxy'] = 'king-fragment-out';
+          final fragOutbound = <String, dynamic>{
+            'tag': helperTag,
+            'protocol': 'freedom',
+            'settings': <String, dynamic>{'fragment': fragment},
+          };
+          outs.add(fragOutbound);
+          sockopt['dialerProxy'] = helperTag;
           stream['sockopt'] = sockopt;
           streamChanged = true;
-          mark('Fragmentation Configuration', applied);
+          mark('Fragmentation Configuration', applied,
+              'Created a collision-free helper outbound without replacing existing tags');
         }
         }
       }
