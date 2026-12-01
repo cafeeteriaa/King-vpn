@@ -844,8 +844,15 @@ void main() {
           ['settings'] as Map)['vnext'] as List).cast<Map>();
       expect(firstEndpoints.take(2).map((e) => e['address']).toList(),
           ['192.0.2.1', '192.0.2.2']);
-      expect(KingConfigProfileTransformationEngine.reportFrom(first)
-          ['IP Range']['status'], KingConfigProfileTransformationEngine.applied);
+      final firstRangeReport =
+          KingConfigProfileTransformationEngine.reportFrom(first)['IP Range'];
+      expect(firstRangeReport['status'],
+          KingConfigProfileTransformationEngine.applied);
+      expect(firstRangeReport['startCursor'], '0');
+      expect(firstRangeReport['nextCursor'], '2');
+      expect(firstRangeReport['totalAddresses'], '10');
+      expect(firstRangeReport['pageSize'], '2');
+      expect(firstRangeReport['exhausted'], 'false');
 
       final next = KingConfigProfileTransformationEngine.apply(
         sampleTlsConfig(),
@@ -859,6 +866,12 @@ void main() {
           ['settings'] as Map)['vnext'] as List).cast<Map>();
       expect(nextEndpoints.take(3).map((e) => e['address']).toList(),
           ['192.0.2.3', '192.0.2.4', '192.0.2.5']);
+      final nextRangeReport =
+          KingConfigProfileTransformationEngine.reportFrom(next)['IP Range'];
+      expect(nextRangeReport['startCursor'], '2');
+      expect(nextRangeReport['nextCursor'], '5');
+      expect(nextRangeReport['pageSize'], '3');
+      expect(nextRangeReport['exhausted'], 'false');
     });
 
     test('allows caller-selected CIDR pages larger than the former 4096 ceiling', () {
