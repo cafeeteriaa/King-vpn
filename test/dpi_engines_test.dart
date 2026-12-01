@@ -1578,6 +1578,20 @@ void main() {
       );
     });
 
+    test('Config Forgery Engine keeps configured requested features APPLIED', () {
+      final config = _tlsConfig();
+      final tls = config['outbounds'][0]['streamSettings']['tlsSettings'] as Map;
+      tls['fingerprint'] = 'chrome';
+      final report = app.KingConfigForgeryEngine.inspect(
+        jsonEncode(config),
+        requestedFeatures: <String>{'tls_fingerprint_validation', 'ip_configuration'},
+      );
+      final statuses = report['features'] as Map<String, String>;
+      expect(statuses['tls_fingerprint_validation'], 'APPLIED');
+      expect(statuses['ip_configuration'], 'APPLIED');
+      expect(statuses['domain_configuration'], 'SUPPORTED');
+    });
+
     test('Config Forgery Engine marks requested absent features NOT_APPLIED', () {
       final report = app.KingConfigForgeryEngine.inspect(
         jsonEncode(_tlsConfig()),
