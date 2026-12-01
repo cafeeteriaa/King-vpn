@@ -2902,6 +2902,23 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertNotIn("mark('Config Round-trip', supported", engine)
 
 
+    def test_config_forgery_registry_covers_full_public_capability_vocabulary(self):
+        engine = (ROOT / 'lib' / 'config_forgery_engine.dart').read_text(encoding='utf-8')
+        aliases_start = engine.index('static const Map<String, String> capabilityReportAliases')
+        aliases_end = engine.index('/// Returns a compatibility-complete view', aliases_start)
+        aliases = engine[aliases_start:aliases_end]
+        for alias in (
+            'IP Forgery', 'IP Configuration', 'IP Pool Configuration',
+            'IP Range Configuration', 'Domain Forgery / Domain Configuration',
+            'TLS Fingerprint Profiles', 'ALPN Selection', 'ECH Configuration',
+            'TLS Handshake', 'SNI and Host Transformation',
+            'Header Transformation', 'WebSocket Host and Path',
+            'HTTP Host and Header Parameters', 'Fragment Configuration',
+            'Traffic Transformation Profiles',
+        ):
+            self.assertIn("'" + alias + "':", aliases)
+
+
     def test_ip_range_page_size_has_no_arbitrary_4096_ceiling(self):
         engine = (ROOT / 'lib' / 'config_forgery_engine.dart').read_text(encoding='utf-8')
         self.assertIn('profile.ipRangeLimit < 1', engine)
