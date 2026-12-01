@@ -1843,7 +1843,13 @@ class KingConfigProfileTransformationEngine {
   }
 
   static Map<String, dynamic> reportFrom(Map config) {
-    final report = _m(config['kingConfigTransformationReport']);
+    final rawReport = config['kingConfigTransformationReport'];
+    // Report inspection is a read operation. Deep-clone the nested report
+    // before normalizing untrusted VERIFIED labels or expanding aliases;
+    // _m() alone would only copy the outer map and mutate the caller's data.
+    final report = rawReport is Map
+        ? clone(rawReport)
+        : <String, dynamic>{};
     if (report.isEmpty) return report;
     _downgradeUntrustedVerifiedStatuses(report);
     _recomputeUntrustedAggregates(config, report);
