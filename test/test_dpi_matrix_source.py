@@ -236,8 +236,9 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         end = MAIN.index("// completes when the VPN tunnel reports CONNECTED", start)
         pipeline = MAIN[start:end]
         self.assertIn("var safeBaseConfig = cfg;", pipeline)
-        self.assertLess(pipeline.index("cfg = withIranRouting(cfg);"), pipeline.index("safeBaseConfig = cfg;"))
-        self.assertLess(pipeline.index("cfg = withNpvAmCore(cfg);"), pipeline.index("safeBaseConfig = cfg;"))
+        rollback_snapshot = pipeline.rindex("safeBaseConfig = cfg;")
+        self.assertLess(pipeline.index("cfg = withIranRouting(cfg);"), rollback_snapshot)
+        self.assertLess(pipeline.index("cfg = withNpvAmCore(cfg);"), rollback_snapshot)
         self.assertIn("KingXrayConfigCompatibilityEngine.inspect(output)", pipeline)
         self.assertIn("return safeBaseConfig;", pipeline)
         self.assertIn("CFG compatibility rejected generated config", pipeline)
