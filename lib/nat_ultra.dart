@@ -1610,34 +1610,25 @@ class KingXrayConfigCompatibilityEngine {
     return int.parse(parts[0].trim()) <= int.parse(parts[1].trim());
   }
 
-  /// Xray Int32Range accepts an integer or an inclusive "min-max" string.
-  /// Fragment lengths must be positive; delays may be zero.
+  /// Xray Int32Range accepts integers or inclusive ranges; empty means zero.
+  /// It normalizes reversed endpoints, unlike Freedom's packet selector.
   static bool _validInt32Range(
     dynamic value, {
     required int minimum,
     int maximum = 2147483647,
   }) {
     bool validPart(String raw) {
-      final parsed = int.tryParse(raw.trim());
+      final parsed = int.tryParse(raw);
       return parsed != null && parsed >= minimum && parsed <= maximum;
     }
-
     if (value is int) return value >= minimum && value <= maximum;
-    if (value is! String || value.trim().isEmpty) return false;
-    final parts = value.trim().split('-');
+    if (value is! String) return false;
+    if (value.isEmpty) return minimum <= 0;
+    final parts = value.split('-');
     if (parts.length == 1) return validPart(parts.single);
     if (parts.length != 2 ||
-        !validPart(parts[0]) ||
-        !validPart(parts[1])) return false;
-    return int.parse(parts[0].trim()) <= int.parse(parts[1].trim());
-  }
-
-  static bool _validFragmentPackets(dynamic value) {
-    if (value is! String) return false;
-    final packets = value.trim();
-    // Empty means all packets in Xray; tlshello is the dedicated ClientHello mode.
-    if (packets.isEmpty || packets == 'tlshello') return true;
-    return _validInt32Range(packets, minimum: 1, maximum: 2147483647);
+        !validPart(parts[0]) || !validPart(parts[1])) return false;
+    return true;
   }
 
   static bool _validOrderedRangeString(
@@ -1661,10 +1652,9 @@ class KingXrayConfigCompatibilityEngine {
 
   static bool _validFragmentPackets(dynamic value) {
     if (value is! String) return false;
-    // The Freedom parser lowercases but does not trim this selector.
+    // Freedom lowercases this selector but does not trim it.
     final packets = value.toLowerCase();
     if (packets.isEmpty || packets == 'tlshello') return true;
-    // ParseRangeString stores uint64 counters and does not normalize ranges.
     return _validOrderedRangeString(packets, minimum: 1);
   }
 
