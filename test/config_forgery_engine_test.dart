@@ -2043,6 +2043,57 @@ void main() {
       );
     });
 
+    test('preserves REALITY identity and user-owned fragment helper across round-trip', () {
+      final source = sampleTlsConfig();
+      final proxy = (source['outbounds'] as List).first as Map;
+      final stream = proxy['streamSettings'] as Map;
+      stream
+        ..['security'] = 'reality'
+        ..remove('tlsSettings')
+        ..['realitySettings'] = {
+          'serverName': 'reality.example.com',
+          'publicKey': 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
+          'shortId': 'a1b2',
+          'fingerprint': 'chrome',
+          'spiderX': '/private-path',
+          'unknownRealityField': {'preserve': true},
+        }
+        ..['sockopt'] = {'dialerProxy': 'user-fragment', 'tcpFastOpen': true};
+      (source['outbounds'] as List).add({
+        'tag': 'user-fragment',
+        'protocol': 'freedom',
+        'settings': {
+          'fragment': {
+            'packets': 'tlshello',
+            'length': '50-80',
+            'interval': '5-10',
+            'unknownFragmentField': 'keep',
+          },
+        },
+      });
+      final before = jsonDecode(jsonEncode(source));
+      final result = KingConfigProfileTransformationEngine.apply(
+        source,
+        const KingConfigTransformationProfile(),
+      );
+      final serialized = KingConfigProfileTransformationEngine.roundTrip(
+        jsonEncode(result),
+      );
+      final after = jsonDecode(serialized) as Map;
+      final afterOutbounds = after['outbounds'] as List;
+      final afterProxy = afterOutbounds.first as Map;
+      final afterStream = afterProxy['streamSettings'] as Map;
+      final reality = afterStream['realitySettings'] as Map;
+      final fragment = ((afterOutbounds.last as Map)['settings'] as Map)
+          ['fragment'] as Map;
+
+      expect(reality, before['outbounds'][0]['streamSettings']['realitySettings']);
+      expect(afterStream['sockopt'], {'dialerProxy': 'user-fragment', 'tcpFastOpen': true});
+      expect(fragment, before['outbounds'][1]['settings']['fragment']);
+      expect(after['customUnknown'], before['customUnknown']);
+      expect(source, before);
+    });
+
     test('preserves the complete TLS and WebSocket identity when no override is requested', () {
       final sourceConfig = sampleTlsConfig();
       final original = jsonDecode(jsonEncode(sourceConfig));
