@@ -814,7 +814,11 @@ class KingConfigProfileTransformationEngine {
       // Keep it independently usable in direct-only / DNS-only configs.
       for (final key in profile.requestedKeys) {
         if (key != 'DNS Configuration/Substitution') {
-          mark(key, unsupported, 'No compatible proxy outbound');
+          final malformed = _invalidWithoutOutbound(profile, key);
+          mark(key, malformed ? invalid : unsupported,
+              malformed
+                  ? 'Malformed owner input; rejected before adapter capability checks'
+                  : 'No compatible proxy outbound');
         }
       }
       if (profile.dnsServers.isNotEmpty) {
