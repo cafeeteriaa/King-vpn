@@ -294,7 +294,9 @@ Future<void> loadKingConfigTransformationProfile() async {
       logError(e, stk);
     }
 
-    final secureProfileLoaded = raw != null && raw.trim().isNotEmpty;
+    // An empty/corrupt secure-store value must not shadow a valid legacy copy.
+    if (raw != null && raw.trim().isEmpty) raw = null;
+    final secureProfileLoaded = raw != null;
     raw ??= prefs.getString(_kingConfigProfileStorageKey);
     if (raw == null || raw.trim().isEmpty) return;
 
