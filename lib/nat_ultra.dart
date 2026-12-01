@@ -1909,6 +1909,17 @@ class KingXrayConfigCompatibilityEngine {
       }
     }
 
+    // Pre-collect all dialer references so reserved Fragment helpers are
+    // validated independently of outbound ordering.
+    for (final outbound in outbounds) {
+      final stream = outbound['streamSettings'];
+      final sockopt = stream is Map ? stream['sockopt'] : null;
+      final dialer = sockopt is Map
+          ? (sockopt['dialerProxy'] ?? '').toString().trim()
+          : '';
+      if (dialer.isNotEmpty) dialerTargets.add(dialer);
+    }
+
     for (final outbound in outbounds) {
       final tag = (outbound['tag'] ?? '').toString();
       final protocol = (outbound['protocol'] ?? '').toString();
@@ -2525,7 +2536,7 @@ class KingConfigForgeryEngine {
         final shift = (bytes.length - index - 1) * 8;
         return ((current >> shift) & BigInt.from(255)).toInt();
       }, growable: false);
-      yield InternetAddress.fromRawAddress(raw).address;
+      yield InternetAddress.fromRawAddress(Uint8List.fromList(raw)).address;
     }
   }
 
@@ -2705,7 +2716,9 @@ class KingConfigForgeryEngine {
         final normalizedOptions = Map<String, dynamic>.from(tlsOptions);
         if (normalizedOptions.containsKey('pinnedPeerCertificateChainSha256')) {
           if (normalizedOptions.containsKey('pinnedPeerCertSha256')) return config;
-          final converted = _legacyPinsToHex(normalizedOptions.remove('pinnedPeerCertificateChainSha256'));
+          final converted = KingXrayConfigCompatibilityEngine._legacyPinsToHex(
+            normalizedOptions.remove('pinnedPeerCertificateChainSha256'),
+          );
           if (converted == null) return config;
           normalizedOptions['pinnedPeerCertSha256'] = converted;
         }
