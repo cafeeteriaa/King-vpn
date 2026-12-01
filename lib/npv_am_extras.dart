@@ -313,19 +313,16 @@ String _kingApplyConfigTransformations(String cfg) {
       kingConfigLastReport['Traffic Transformation Profiles'] =
           Map<String, String>.from(runtimeTrafficReport);
       final aggregate = kingConfigLastReport['Config Forgery Engine'];
-      if (aggregate != null &&
-          runtimeTrafficReport['status'] ==
-              KingConfigProfileTransformationEngine.applied &&
-          !{
-            KingConfigProfileTransformationEngine.invalid,
-            KingConfigProfileTransformationEngine.unsupported,
-          }.contains(aggregate['status'])) {
-        aggregate['status'] = KingConfigProfileTransformationEngine.applied;
-      } else if (aggregate != null &&
-          runtimeTrafficReport['status'] ==
-              KingConfigProfileTransformationEngine.unsupported &&
-          aggregate['status'] != KingConfigProfileTransformationEngine.invalid) {
-        aggregate['status'] = KingConfigProfileTransformationEngine.unsupported;
+      if (aggregate != null) {
+        aggregate['status'] =
+            KingConfigProfileTransformationEngine.combineStatuses(
+          <String>[
+            aggregate['status'] ?? KingConfigProfileTransformationEngine.notApplied,
+            runtimeTrafficReport['status'] ??
+                KingConfigProfileTransformationEngine.notApplied,
+          ],
+          ignoreNotApplied: false,
+        );
       }
     }
     // Keep diagnostic metadata outside the JSON passed to Xray.
