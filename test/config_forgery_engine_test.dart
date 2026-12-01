@@ -1534,5 +1534,78 @@ void main() {
       expect(report['DNS Configuration/Substitution']['status'],
           KingConfigProfileTransformationEngine.applied);
     });
+
+    test('normalizes TLS version and certificate-name overrides before serialization', () {
+      final result = KingConfigProfileTransformationEngine.apply(
+        sampleTlsConfig(),
+        const KingConfigTransformationProfile(
+          tlsParameters: {
+            'minVersion': ' 1.2 ',
+            'maxVersion': ' 1.3 ',
+            'verifyPeerCertByName': ' edge.example.com ',
+          },
+        ),
+      );
+      final tls = (((result['outbounds'] as List).first as Map)
+          ['streamSettings'] as Map)['tlsSettings'] as Map;
+      expect(tls['minVersion'], '1.2');
+      expect(tls['maxVersion'], '1.3');
+      expect(tls['verifyPeerCertByName'], 'edge.example.com');
+      expect(
+        KingConfigProfileTransformationEngine.reportFrom(result)
+            ['TLS/Certificate Security Parameters']['status'],
+        KingConfigProfileTransformationEngine.applied,
+      );
+    });
+
+    test('normalizes REALITY identity and fingerprint overrides before serialization', () {
+      final source = sampleTlsConfig();
+      final outbound = (source['outbounds'] as List).first as Map;
+      final stream = outbound['streamSettings'] as Map;
+      stream['security'] = 'reality';
+      stream['realitySettings'] = {
+        'serverName': 'origin.example.com',
+        'fingerprint': 'chrome',
+        'publicKey': 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
+        'shortId': 'abcd',
+      };
+      final result = KingConfigProfileTransformationEngine.apply(
+        source,
+        const KingConfigTransformationProfile(
+          realityParameters: {
+            'serverName': ' edge.example.com ',
+            'fingerprint': ' CHROME ',
+            'publicKey': ' AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA= ',
+            'shortId': ' abcd ',
+          },
+        ),
+      );
+      final reality = (((result['outbounds'] as List).first as Map)
+          ['streamSettings'] as Map)['realitySettings'] as Map;
+      expect(reality['serverName'], 'edge.example.com');
+      expect(reality['fingerprint'], 'chrome');
+      expect(reality['shortId'], 'abcd');
+      expect(
+        KingConfigProfileTransformationEngine.reportFrom(result)
+            ['REALITY Parameters']['status'],
+        KingConfigProfileTransformationEngine.applied,
+      );
+    });
+
+    test('trims ECHConfigList payload before enforcing TLS 1.3', () {
+      final result = KingConfigProfileTransformationEngine.apply(
+        sampleTlsConfig(),
+        const KingConfigTransformationProfile(echConfigList: ' AQID '),
+      );
+      final tls = (((result['outbounds'] as List).first as Map)
+          ['streamSettings'] as Map)['tlsSettings'] as Map;
+      expect(tls['echConfigList'], 'AQID');
+      expect(tls['minVersion'], '1.3');
+      expect(
+        KingConfigProfileTransformationEngine.reportFrom(result)
+            ['ECH Preservation']['status'],
+        KingConfigProfileTransformationEngine.applied,
+      );
+    });
   });
 }
