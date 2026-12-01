@@ -2759,5 +2759,13 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertIn("'Existing dialerProxy and its outbound are preserved'", engine)
 
 
+    def test_config_forgery_profile_does_not_store_private_certificate_material(self):
+        engine = (ROOT / 'lib' / 'config_forgery_engine.dart').read_text(encoding='utf-8')
+        self.assertIn("'privateKey', 'private_key', 'key', 'password', 'secret'", engine)
+        self.assertIn("'tlsParameters': _safeTlsParameters(tlsParameters)", engine)
+        self.assertNotIn("'certificates'};", engine)
+
+
+
 if __name__ == '__main__':
     unittest.main()
