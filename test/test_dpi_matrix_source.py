@@ -192,10 +192,14 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         start = NAT.index("String _natCfgRaw")
         end = NAT.index("// V13/V16: automatically apply SNI swap", start)
         cfg = NAT[start:end]
-        self.assertIn("KingDpiIntelligenceEngine.supports(s, v)", cfg)
-        self.assertIn("KingFragmentEngine.apply(cfg, s, v)", cfg)
-        self.assertIn("KingTrafficTransformationEngine.apply(cfg, s, v)", cfg)
-        self.assertIn("KingNetworkIdentityCamouflageEngine.applyConfig", cfg)
+        self.assertIn("KingConfigForgeryEngine.applyProfile(cfg, s, v)", cfg)
+        engine_start = NAT.index("class KingConfigForgeryEngine")
+        engine_end = NAT.index("/// DPI capability assessment", engine_start)
+        engine = NAT[engine_start:engine_end]
+        self.assertIn("KingDpiIntelligenceEngine.supports(server, variant)", engine)
+        self.assertIn("KingFragmentEngine.apply(config, server, variant)", engine)
+        self.assertIn("KingTrafficTransformationEngine.apply(", engine)
+        self.assertIn("KingNetworkIdentityCamouflageEngine.applyConfig", engine)
 
     def test_identity_camouflage_never_disables_certificate_validation_or_rewrites_reality(self):
         start = NAT.index("class KingNetworkIdentityCamouflageEngine")
