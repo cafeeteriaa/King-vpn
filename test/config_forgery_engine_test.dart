@@ -1851,191 +1851,17 @@ void main() {
       );
     });
 
-    test('all explicitly requested verified capabilities promote family and engine to VERIFIED', () {
-      final source = sampleTlsConfig();
-      final outbound = (source['outbounds'] as List).first as Map;
-      final stream = outbound['streamSettings'] as Map;
-      final tls = stream['tlsSettings'] as Map;
-      tls.remove('echConfigList');
-      final applied = KingConfigProfileTransformationEngine.apply(
-        source,
-        const KingConfigTransformationProfile(fingerprint: 'chrome'),
-      );
-      expect(applied['kingConfigRequestedCapabilities'],
-          containsAll(['TLS Fingerprint', 'DPI Compatibility']));
-      final verified = KingConfigProfileTransformationEngine.withRuntimeVerificationEvidence(
-        applied,
-        {
-          'connectionEstablished': true,
-          'tunnelBytesSent': 4096,
-          'tunnelBytesReceived': 8192,
-          'responseReceived': true,
-          'latencyMs': 42,
-          'leakCheckPassed': true,
-          'tlsHandshakeSucceeded': true,
-          'fingerprintMatched': true,
-          'observedTlsFingerprint': 'chrome',
-          'expectedTlsFingerprint': 'chrome',
-          'dpiProbePassed': true,
-          'verifiedCapabilities': ['TLS Fingerprint', 'DPI Compatibility'],
-        },
-      );
-      final report = KingConfigProfileTransformationEngine.reportFrom(verified);
-      expect(report['TLS Fingerprint']['status'],
-          KingConfigProfileTransformationEngine.verified);
-      expect(report['TLS Fingerprint Validation']['status'],
-          KingConfigProfileTransformationEngine.verified);
-      expect(report['TLS Configuration']['status'],
-          KingConfigProfileTransformationEngine.verified);
-      expect(report['Config Forgery Engine']['status'],
-          KingConfigProfileTransformationEngine.verified);
-    });
-
-    test('DNS capability requires a successful DNS-specific probe before VERIFIED', () {
+    test('caller-supplied runtime maps cannot promote any capability to VERIFIED', () {
       final applied = KingConfigProfileTransformationEngine.apply(
         sampleTlsConfig(),
         const KingConfigTransformationProfile(
-          dnsServers: ['https+local://1.1.1.1/dns-query'],
+          fingerprint: 'chrome',
+          alpn: ['h2'],
+          echConfigList: 'AQID',
         ),
       );
-      final baseEvidence = <String, dynamic>{
-        'connectionEstablished': true,
-        'tunnelBytesSent': 4096,
-        'tunnelBytesReceived': 8192,
-        'responseReceived': true,
-        'latencyMs': 42,
-        'leakCheckPassed': true,
-        'verifiedCapabilities': ['DNS Configuration/Substitution'],
-      };
-      final rejected = KingConfigProfileTransformationEngine.withRuntimeVerificationEvidence(
-        applied,
-        baseEvidence,
-      );
-      expect(
-        KingConfigProfileTransformationEngine.reportFrom(rejected)
-            ['DNS Configuration/Substitution']['status'],
-        KingConfigProfileTransformationEngine.applied,
-      );
-      expect(
-        KingConfigProfileTransformationEngine.reportFrom(rejected)
-            ['Runtime Verification']['status'],
-        KingConfigProfileTransformationEngine.unsupported,
-      );
-
-      final verified = KingConfigProfileTransformationEngine.withRuntimeVerificationEvidence(
-        applied,
-        {...baseEvidence, 'dnsProbePassed': true},
-      );
-      final report = KingConfigProfileTransformationEngine.reportFrom(verified);
-      expect(report['DNS Configuration/Substitution']['status'],
-          KingConfigProfileTransformationEngine.verified);
-      expect(report['Config Forgery Engine']['status'],
-          KingConfigProfileTransformationEngine.verified);
-    });
-
-    test('TLS fingerprint cannot be VERIFIED from handshake success without observed match', () {
-      final applied = KingConfigProfileTransformationEngine.apply(
-        sampleTlsConfig(),
-        const KingConfigTransformationProfile(fingerprint: 'chrome'),
-      );
-      final evidence = <String, dynamic>{
-        'connectionEstablished': true,
-        'tunnelBytesSent': 4096,
-        'tunnelBytesReceived': 8192,
-        'responseReceived': true,
-        'latencyMs': 42,
-        'leakCheckPassed': true,
-        'tlsHandshakeSucceeded': true,
-        'verifiedCapabilities': ['TLS Fingerprint'],
-      };
-      final rejected = KingConfigProfileTransformationEngine.withRuntimeVerificationEvidence(
-        applied,
-        evidence,
-      );
-      expect(
-        KingConfigProfileTransformationEngine.reportFrom(rejected)
-            ['TLS Fingerprint']['status'],
-        KingConfigProfileTransformationEngine.applied,
-      );
-      final mismatched = KingConfigProfileTransformationEngine.withRuntimeVerificationEvidence(
-        applied,
-        {
-          ...evidence,
-          'fingerprintMatched': true,
-          'observedTlsFingerprint': 'firefox',
-          'expectedTlsFingerprint': 'firefox',
-        },
-      );
-      expect(
-        KingConfigProfileTransformationEngine.reportFrom(mismatched)
-            ['TLS Fingerprint']['status'],
-        KingConfigProfileTransformationEngine.applied,
-      );
-      final verified = KingConfigProfileTransformationEngine.withRuntimeVerificationEvidence(
-        applied,
-        {
-          ...evidence,
-          'fingerprintMatched': true,
-          'observedTlsFingerprint': 'chrome',
-          'expectedTlsFingerprint': 'chrome',
-        },
-      );
-      expect(
-        KingConfigProfileTransformationEngine.reportFrom(verified)
-            ['TLS Fingerprint']['status'],
-        KingConfigProfileTransformationEngine.verified,
-      );
-    });
-
-    test('runtime fingerprint evidence follows the exact selected outbound tag', () {
-      final source = sampleTlsConfig();
-      final primary = (source['outbounds'] as List).first as Map;
-      final sidecar = Map<String, dynamic>.from(
-        jsonDecode(jsonEncode(primary)) as Map,
-      );
-      sidecar['tag'] = 'sidecar';
-      ((sidecar['streamSettings'] as Map)['tlsSettings'] as Map)
-          ['fingerprint'] = 'firefox';
-      final outbounds = List<dynamic>.from(source['outbounds'] as List)
-        ..insert(0, sidecar);
-      source['outbounds'] = outbounds;
-
-      final applied = KingConfigProfileTransformationEngine.apply(
-        source,
-        const KingConfigTransformationProfile(fingerprint: 'firefox'),
-        outboundTag: 'sidecar',
-      );
-      expect(applied['kingConfigVerificationOutboundIndex'], 0);
-      final verified = KingConfigProfileTransformationEngine.withRuntimeVerificationEvidence(
-        applied,
-        {
-          'connectionEstablished': true,
-          'tunnelBytesSent': 4096,
-          'tunnelBytesReceived': 8192,
-          'responseReceived': true,
-          'latencyMs': 42,
-          'leakCheckPassed': true,
-          'tlsHandshakeSucceeded': true,
-          'fingerprintMatched': true,
-          'observedTlsFingerprint': 'firefox',
-          'expectedTlsFingerprint': 'firefox',
-          'verifiedCapabilities': ['TLS Fingerprint'],
-        },
-      );
-      expect(
-        KingConfigProfileTransformationEngine.reportFrom(verified)
-            ['TLS Fingerprint']['status'],
-        KingConfigProfileTransformationEngine.verified,
-      );
-    });
-
-    test('runtime verification fails closed when the selected outbound binding is stale', () {
-      final applied = KingConfigProfileTransformationEngine.apply(
-        sampleTlsConfig(),
-        const KingConfigTransformationProfile(fingerprint: 'chrome'),
-      );
-      applied['kingConfigVerificationOutboundIndex'] = 99;
-      final result = KingConfigProfileTransformationEngine.withRuntimeVerificationEvidence(
+      final result =
+          KingConfigProfileTransformationEngine.withRuntimeVerificationEvidence(
         applied,
         {
           'connectionEstablished': true,
@@ -2048,99 +1874,31 @@ void main() {
           'fingerprintMatched': true,
           'observedTlsFingerprint': 'chrome',
           'expectedTlsFingerprint': 'chrome',
-          'verifiedCapabilities': ['TLS Fingerprint'],
+          'alpnNegotiated': true,
+          'observedAlpn': 'h2',
+          'echNegotiated': true,
+          'echConfigMatched': true,
+          'observedEchConfigList': 'AQID',
+          'verifiedCapabilities': [
+            'TLS Fingerprint',
+            'ALPN Serialization',
+            'ECH Preservation',
+            'DPI Compatibility',
+          ],
         },
       );
-      expect(
-        KingConfigProfileTransformationEngine.reportFrom(result)
-            ['TLS Fingerprint']['status'],
-        KingConfigProfileTransformationEngine.applied,
-      );
-    });
-
-    test('ALPN requires negotiated protocol evidence before VERIFIED', () {
-      final source = sampleTlsConfig();
-      final stream = (((source['outbounds'] as List).first as Map)
-          ['streamSettings'] as Map);
-      stream['network'] = 'tcp';
-      final applied = KingConfigProfileTransformationEngine.apply(
-        source,
-        const KingConfigTransformationProfile(alpn: ['h2']),
-      );
-      final evidence = <String, dynamic>{
-        'connectionEstablished': true,
-        'tunnelBytesSent': 4096,
-        'tunnelBytesReceived': 8192,
-        'responseReceived': true,
-        'latencyMs': 42,
-        'leakCheckPassed': true,
-        'tlsHandshakeSucceeded': true,
-        'verifiedCapabilities': ['ALPN Serialization'],
-      };
-      final rejected = KingConfigProfileTransformationEngine.withRuntimeVerificationEvidence(
-        applied,
-        evidence,
-      );
-      expect(
-        KingConfigProfileTransformationEngine.reportFrom(rejected)
-            ['ALPN Serialization']['status'],
-        KingConfigProfileTransformationEngine.applied,
-      );
-      final mismatched = KingConfigProfileTransformationEngine.withRuntimeVerificationEvidence(
-        applied,
-        {...evidence, 'alpnNegotiated': true, 'observedAlpn': 'http/1.1'},
-      );
-      expect(
-        KingConfigProfileTransformationEngine.reportFrom(mismatched)
-            ['ALPN Serialization']['status'],
-        KingConfigProfileTransformationEngine.applied,
-      );
-      final verified = KingConfigProfileTransformationEngine.withRuntimeVerificationEvidence(
-        applied,
-        {...evidence, 'alpnNegotiated': true, 'observedAlpn': 'h2'},
-      );
-      expect(
-        KingConfigProfileTransformationEngine.reportFrom(verified)
-            ['ALPN Serialization']['status'],
-        KingConfigProfileTransformationEngine.verified,
-      );
-    });
-
-    test('ECH runtime verification must match the exact configured ECH payload', () {
-      final applied = KingConfigProfileTransformationEngine.apply(
-        sampleTlsConfig(),
-        const KingConfigTransformationProfile(echConfigList: 'AQID'),
-      );
-      final evidence = <String, dynamic>{
-        'connectionEstablished': true,
-        'tunnelBytesSent': 4096,
-        'tunnelBytesReceived': 8192,
-        'responseReceived': true,
-        'latencyMs': 42,
-        'leakCheckPassed': true,
-        'tlsHandshakeSucceeded': true,
-        'echNegotiated': true,
-        'echConfigMatched': true,
-        'verifiedCapabilities': ['ECH Preservation'],
-      };
-      final mismatched = KingConfigProfileTransformationEngine.withRuntimeVerificationEvidence(
-        applied,
-        {...evidence, 'observedEchConfigList': 'AQIE'},
-      );
-      expect(
-        KingConfigProfileTransformationEngine.reportFrom(mismatched)
-            ['ECH Preservation']['status'],
-        KingConfigProfileTransformationEngine.applied,
-      );
-      final verified = KingConfigProfileTransformationEngine.withRuntimeVerificationEvidence(
-        applied,
-        {...evidence, 'observedEchConfigList': 'AQID'},
-      );
-      expect(
-        KingConfigProfileTransformationEngine.reportFrom(verified)
-            ['ECH Preservation']['status'],
-        KingConfigProfileTransformationEngine.verified,
-      );
+      final report = KingConfigProfileTransformationEngine.reportFrom(result);
+      expect(report['Runtime Verification']['status'],
+          KingConfigProfileTransformationEngine.unsupported);
+      expect(report['TLS Fingerprint']['status'],
+          KingConfigProfileTransformationEngine.applied);
+      expect(report['ALPN Serialization']['status'],
+          KingConfigProfileTransformationEngine.applied);
+      expect(report['ECH Preservation']['status'],
+          KingConfigProfileTransformationEngine.applied);
+      expect(report['DPI Compatibility']['status'],
+          isNot(KingConfigProfileTransformationEngine.verified));
+      expect(result.containsKey('kingConfigRuntimeVerification'), isFalse);
     });
 
     test('malformed requested values remain INVALID when no proxy outbound exists', () {
