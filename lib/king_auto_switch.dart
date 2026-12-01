@@ -64,11 +64,16 @@ class KingAutoSwitchCoordinator {
             .compareTo(registry.priorityOf(b.value.id));
         return byPriority != 0 ? byPriority : a.key.compareTo(b.key);
       });
-    final sorted = indexed.map((entry) => entry.value).toList(growable: false);
-    final ids = sorted.map((adapter) => adapter.id).toList();
+    final supplied = indexed.map((entry) => entry.value).toList(growable: false);
+    final ids = supplied.map((adapter) => adapter.id).toList();
     if (ids.toSet().length != ids.length) {
       throw ArgumentError('Each engine must have exactly one adapter');
     }
+    // This coordinator owns Android's single full-device VPN/TUN slot.
+    // Local DPI transports and browser/overlay helpers are not VPN engines and
+    // must never be selected as fallback owners when Xray fails.
+    final sorted = supplied.where((adapter) =>
+        registry[adapter.id]?.role == KingEngineRole.fullDeviceVpn).toList(growable: false);
     return KingAutoSwitchCoordinator._(sorted, registry);
   }
 
