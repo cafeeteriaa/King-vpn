@@ -1756,7 +1756,7 @@ class KingXrayConfigCompatibilityEngine {
   static bool _validTlsNameOrIp(String value) {
     final name = value.trim();
     if (name.isEmpty || name.length > 253 || name.contains(',') ||
-        name.contains('\\r') || name.contains('\\n') || name.contains('\\u0000')) return false;
+        name.contains('\r') || name.contains('\n') || name.contains('\u0000')) return false;
     final unwrapped = name.startsWith('[') && name.endsWith(']')
         ? name.substring(1, name.length - 1) : name;
     return InternetAddress.tryParse(unwrapped) != null ||
@@ -2695,20 +2695,20 @@ class KingConfigForgeryEngine {
           if (entry.key == 'cipherSuites' && (value is! String || value.isEmpty)) return config;
           if (entry.key == 'alpn' && (value is! List || value.isEmpty ||
               value.length > 8 || value.any((item) => item is! String || item.isEmpty || item.length > 32))) return config;
-          if (entry.key == 'certificates' && !_validTlsCertificates(value)) return config;
-          if (entry.key == 'pinnedPeerCertSha256' && !_validPinnedPeerCertSha256(value)) return config;
+          if (entry.key == 'certificates' && !KingXrayConfigCompatibilityEngine._validTlsCertificates(value)) return config;
+          if (entry.key == 'pinnedPeerCertSha256' && !KingXrayConfigCompatibilityEngine._validPinnedPeerCertSha256(value)) return config;
         }
         if (normalizedOptions['serverName'] is String &&
-            !_validTlsNameOrIp(normalizedOptions['serverName'] as String)) return config;
+            !KingXrayConfigCompatibilityEngine._validTlsNameOrIp(normalizedOptions['serverName'] as String)) return config;
         if (normalizedOptions['verifyPeerCertByName'] is String &&
             (normalizedOptions['verifyPeerCertByName'] as String).split(',').any(
-              (name) => !_validTlsNameOrIp(name))) return config;
+              (name) => !KingXrayConfigCompatibilityEngine._validTlsNameOrIp(name))) return config;
         final mergedTls = Map<String, dynamic>.from(tls)..addAll(normalizedOptions);
         if (mergedTls['fingerprint'] is String &&
             !_tlsFingerprintProfiles.contains((mergedTls['fingerprint'] as String).toLowerCase())) return config;
         if (mergedTls['echConfigList'] != null) {
           if (mergedTls['minVersion'] != '1.3') return config;
-          if (!_validEchConfigList(mergedTls['echConfigList'], mergedTls)) return config;
+          if (!KingXrayConfigCompatibilityEngine._validEchConfigList(mergedTls['echConfigList'], mergedTls)) return config;
         }
         stream['tlsSettings'] = mergedTls;
       }
