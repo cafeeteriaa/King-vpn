@@ -778,7 +778,15 @@ class KingConfigProfileTransformationEngine {
       } else if (tlsMode) {
         mark('ECH Preservation', invalid, 'ECH requires a valid base64/HTTPS ECHConfigList and TLS 1.3');
       } else { mark('ECH Preservation', unsupported, 'ECH requires TLS'); }
-    } else { mark('ECH Preservation', notApplied); }
+    } else {
+      mark(
+        'ECH Preservation',
+        tlsMode && tls.containsKey('echConfigList') ? supported : notApplied,
+        tlsMode && tls.containsKey('echConfigList')
+            ? 'Existing ECHConfigList is preserved unchanged'
+            : 'No ECH setting was requested or present',
+      );
+    }
 
     if (profile.tlsParameters.isNotEmpty) {
       if (!tlsMode) {
