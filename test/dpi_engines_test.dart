@@ -1355,6 +1355,12 @@ void main() {
         app.KingConfigForgeryEngine.expandIpRange('2001:db8::/126').take(4).length,
         4,
       );
+      // The discovery iterator is lazy and has no hard-coded CIDR-size cap.
+      // Consumers can stream a prefix without materializing the whole range.
+      expect(
+        app.KingConfigForgeryEngine.expandIpRange('10.0.0.0/8').take(3).toList(),
+        <String>['10.0.0.0', '10.0.0.1', '10.0.0.2'],
+      );
       expect(
         app.KingConfigForgeryEngine.expandIpRange('192.0.2.1/33').toList(),
         isEmpty,
