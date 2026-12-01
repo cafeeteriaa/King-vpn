@@ -1107,6 +1107,18 @@ class KingConfigProfileTransformationEngine {
           final nextOffset = rangeOffset! + BigInt.from(rangePage.length);
           mark('IP Range', applied,
               'Serialized ${rangePage.length} addresses; cursor $nextOffset/$rangeTotal');
+          // Expose a durable continuation contract to the profile owner.
+          // The caller can persist nextCursor into ipRangeCursor before the
+          // next page; the metadata remains in the diagnostic report and is
+          // stripped before the config is handed to Xray.
+          report['IP Range'] = <String, String>{
+            ...report['IP Range']!,
+            'startCursor': rangeOffset.toString(),
+            'nextCursor': nextOffset.toString(),
+            'totalAddresses': rangeTotal.toString(),
+            'pageSize': rangePage.length.toString(),
+            'exhausted': (nextOffset >= rangeTotal).toString(),
+          };
         }
       }
     } else if (profile.ipRanges.isNotEmpty) {
