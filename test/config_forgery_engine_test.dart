@@ -252,6 +252,28 @@ void main() {
       expect((ws['headers'] as Map).containsKey('X-Test'), isFalse);
     });
 
+    test('does not persist private certificate keys or secret fields', () {
+      const profile = KingConfigTransformationProfile(
+        tlsParameters: {
+          'minVersion': '1.2',
+          'privateKey': 'must-not-be-persisted',
+          'password': 'must-not-be-persisted',
+        },
+      );
+      final json = profile.toJson();
+      final tls = json['tlsParameters'] as Map;
+      expect(tls['minVersion'], '1.2');
+      expect(tls.containsKey('privateKey'), isFalse);
+      expect(tls.containsKey('password'), isFalse);
+      final restored = KingConfigTransformationProfile.fromJson({
+        'tlsParameters': {
+          'maxVersion': '1.3',
+          'privateKey': 'must-not-be-persisted',
+        }
+      });
+      expect(restored.tlsParameters.containsKey('privateKey'), isFalse);
+    });
+
     test('reports REALITY-only parameters unsupported on TLS', () {
       final result = KingConfigForgeryEngine.apply(
         sampleTlsConfig(),
