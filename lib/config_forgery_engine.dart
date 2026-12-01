@@ -611,9 +611,18 @@ class KingConfigProfileTransformationEngine {
       final invalidPath = profile.wsPath != null &&
           (!profile.wsPath!.startsWith('/') ||
               !_validHeaderValue(profile.wsPath!));
-      if (invalidHeader || invalidPath) {
+      // Host is represented in both the transport host field and HTTP headers.
+      // Reject contradictory owner input instead of silently letting the later
+      // header merge override the separately reported Host transformation.
+      final conflictingHost = profile.host != null &&
+          profile.headers.entries.any((entry) =>
+              entry.key.toLowerCase() == 'host' &&
+              entry.value.trim().toLowerCase() != profile.host!.trim().toLowerCase());
+      if (invalidHeader || invalidPath || conflictingHost) {
         mark('WebSocket Host/Path and HTTP Headers', invalid,
-            'Invalid header name/value or WebSocket path');
+            conflictingHost
+                ? 'Conflicting Host values: use the same value for host and headers.Host'
+                : 'Invalid header name/value or WebSocket path');
       } else if (const {'ws', 'httpupgrade', 'xhttp', 'splithttp'}.contains(network)) {
         final key = network == 'ws' ? 'wsSettings' :
             network == 'httpupgrade' ? 'httpupgradeSettings' :
