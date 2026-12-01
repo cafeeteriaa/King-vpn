@@ -33,7 +33,9 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         engine_end = NAT.index("/// DPI capability assessment", engine_start)
         engine = NAT[engine_start:engine_end]
         self.assertIn("final tlsFeatures = <String>{", engine)
-        self.assertIn("if (security != 'tls') unsupportedForConfig.addAll(tlsFeatures);", engine)
+        self.assertIn("if (security != 'tls') {", engine)
+        self.assertIn("unsupportedForConfig.addAll(tlsFeatures);", engine)
+        self.assertIn("unsupportedForConfig.removeAll(<String>{", engine)
         self.assertIn("unsupportedForConfig.add('websocket_host_path');", engine)
         self.assertIn("statuses[feature] = 'UNSUPPORTED';", engine)
 
