@@ -176,6 +176,38 @@ void main() {
       expect(app.natChainCfg(jsonEncode(exit), jsonEncode(relay)), isNull);
     });
 
+    test('proxy chaining allocates a unique relay hop tag', () {
+      final exit = _tlsConfig();
+      final relay = _tlsConfig();
+      final callerOutbound = <String, dynamic>{
+        'tag': 'relay-hop',
+        'protocol': 'freedom',
+        'settings': <String, dynamic>{'domainStrategy': 'UseIPv4'},
+      };
+      (exit['outbounds'] as List<dynamic>).add(callerOutbound);
+      final output = app.natChainCfg(jsonEncode(exit), jsonEncode(relay));
+      expect(output, isNotNull);
+      final chained = jsonDecode(output!) as Map<String, dynamic>;
+      final outbounds = chained['outbounds'] as List<dynamic>;
+      final preserved = outbounds.whereType<Map>().firstWhere(
+        (item) => item['tag'] == 'relay-hop',
+      );
+      expect(preserved['settings'], <String, dynamic>{'domainStrategy': 'UseIPv4'});
+      final generated = outbounds.whereType<Map>().firstWhere(
+        (item) => item['tag'] == 'relay-hop-1',
+      );
+      expect(generated['protocol'], 'vless');
+      final proxy = outbounds.whereType<Map>().firstWhere(
+        (item) => item['tag'] == 'proxy',
+      );
+      final sockopt = ((proxy['streamSettings'] as Map)['sockopt'] as Map);
+      expect(sockopt['dialerProxy'], 'relay-hop-1');
+      expect(
+        app.KingXrayConfigCompatibilityEngine.inspect(output),
+        isEmpty,
+      );
+    });
+
     test('fragment engine inserts an Xray fragment outbound and dialer route', () {
       final input = jsonEncode(_tlsConfig());
       final output = jsonDecode(app.KingFragmentEngine.apply(input, server, 2))
