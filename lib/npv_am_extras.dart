@@ -241,11 +241,6 @@ bool iranMore = true;
 KingConfigTransformationProfile kingConfigTransformationProfile =
     const KingConfigTransformationProfile();
 Map<String, Map<String, String>> kingConfigLastReport = <String, Map<String, String>>{};
-// Runtime adapter evidence is populated only when natCfg executes a named
-// preset through KingTrafficTransformationEngine and the resulting Xray JSON
-// passes compatibility validation.
-Map<String, String>? kingConfigRuntimeTrafficProfileReport;
-
 void setKingConfigTransformationProfile(KingConfigTransformationProfile profile) {
   kingConfigTransformationProfile = profile;
 }
@@ -288,7 +283,7 @@ Future<void> loadKingConfigTransformationProfile() async {
 String _kingApplyConfigTransformations(String cfg) {
   if (kingConfigTransformationProfile.requestedKeys.isEmpty) {
     kingConfigLastReport = <String, Map<String, String>>{};
-    return cfg;
+    return _kingStripRuntimeTrafficProfileEvidence(cfg);
   }
   kingConfigLastReport = <String, Map<String, String>>{};
   try {
@@ -302,11 +297,16 @@ String _kingApplyConfigTransformations(String cfg) {
       };
       return cfg;
     }
+    // Runtime evidence travels with the exact config produced by natCfg.
+    // Consume it once, preventing cross-server/scanner state leakage.
+    final runtimeEvidence = decoded.remove('kingRuntimeTrafficProfileEvidence');
+    final runtimeTrafficReport = runtimeEvidence is Map
+        ? Map<String, String>.from(runtimeEvidence)
+        : null;
     final transformed = KingConfigProfileTransformationEngine.apply(
         decoded, kingConfigTransformationProfile);
     kingConfigLastReport = KingConfigProfileTransformationEngine.reportFrom(transformed)
         .map((key, value) => MapEntry(key, Map<String, String>.from(value as Map)));
-    final runtimeTrafficReport = kingConfigRuntimeTrafficProfileReport;
     if (runtimeTrafficReport != null) {
       kingConfigLastReport['Traffic Transformation Profile'] =
           Map<String, String>.from(runtimeTrafficReport);
@@ -315,7 +315,11 @@ String _kingApplyConfigTransformations(String cfg) {
       final aggregate = kingConfigLastReport['Config Forgery Engine'];
       if (aggregate != null &&
           runtimeTrafficReport['status'] ==
-              KingConfigProfileTransformationEngine.applied) {
+              KingConfigProfileTransformationEngine.applied &&
+          !{
+            KingConfigProfileTransformationEngine.invalid,
+            KingConfigProfileTransformationEngine.unsupported,
+          }.contains(aggregate['status'])) {
         aggregate['status'] = KingConfigProfileTransformationEngine.applied;
       } else if (aggregate != null &&
           runtimeTrafficReport['status'] ==
@@ -327,6 +331,7 @@ String _kingApplyConfigTransformations(String cfg) {
     // Keep diagnostic metadata outside the JSON passed to Xray.
     transformed.remove('kingConfigTransformationReport');
     transformed.remove('kingTrafficTransformationProfile');
+    transformed.remove('kingRuntimeTrafficProfileEvidence');
     return jsonEncode(transformed);
   } catch (e, stk) {
     logError(e, stk);
@@ -336,6 +341,17 @@ String _kingApplyConfigTransformations(String cfg) {
         'detail': 'Config transformation failed safely',
       },
     };
+    return _kingStripRuntimeTrafficProfileEvidence(cfg);
+  }
+}
+
+String _kingStripRuntimeTrafficProfileEvidence(String cfg) {
+  try {
+    final decoded = jsonDecode(cfg);
+    if (decoded is! Map) return cfg;
+    decoded.remove('kingRuntimeTrafficProfileEvidence');
+    return jsonEncode(decoded);
+  } catch (_) {
     return cfg;
   }
 }
