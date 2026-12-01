@@ -1618,7 +1618,7 @@ class KingXrayConfigCompatibilityEngine {
     int maximum = 2147483647,
   }) {
     bool validPart(String raw) {
-      final parsed = int.tryParse(raw.trim());
+      final parsed = int.tryParse(raw);
       return parsed != null && parsed >= minimum && parsed <= maximum;
     }
 
