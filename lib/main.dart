@@ -6075,7 +6075,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           savedFirst = j['sf'] as bool? ?? savedFirst;
           smartOrder = j['so'] as bool? ?? smartOrder;
           autoCycle = j['ac'] as bool? ?? autoCycle;
-          ultraMode = false; // plain-only: ignore old saved Ultra flag
+          ultraMode = j['um'] as bool? ?? true; // DPI-FAMILY: migrate old installs to executable transformation matrix
           indestructibleMode = j['idm2'] as bool? ?? true;
           // توربو سرعت بعد از اتصال: پیش‌فرض و ترجیح همیشه روشن
           turboSpeed = j['tb'] as bool? ?? true;
@@ -9194,7 +9194,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           if (!abort && wantVpn && _ladderUsedThisConnect < 2) {
             _ladderUsedThisConnect++;
             final ladderOk = await _natLadder(s,
-                socialGate: _tunnelTrafficOk, maxTries: 3);
+                socialGate: _tunnelTrafficOk, maxTries: 6);
             if (abort || !wantVpn) {
               _nnieClearAttempt(s);
               return false;
@@ -9283,7 +9283,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             _ladderUsedThisConnect++;
             await _stopV2();
             ladderOk = await _natLadder(s,
-                socialGate: _tunnelTrafficOk, maxTries: 3);
+                socialGate: _tunnelTrafficOk, maxTries: 6);
             if (abort) return false;
           }
           if (ladderOk) {
