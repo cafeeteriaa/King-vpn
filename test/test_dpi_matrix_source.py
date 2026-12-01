@@ -36,6 +36,15 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         self.assertIn("tcpMaxSeg", NAT)
 
 
+    def test_doh_transformation_preserves_existing_custom_resolvers(self):
+        start = NAT.index("String _natDns(")
+        end = NAT.index("String _natSock(", start)
+        dns = NAT[start:end]
+        self.assertIn("final existing = d['servers'];", dns)
+        self.assertIn("if (existing is List)", dns)
+        self.assertIn("for (final resolver in existing)", dns)
+        self.assertIn("add(resolver);", dns)
+
     def test_xray_dpi_pipeline_declarations_are_unique(self):
         for declaration in (
             "class KingXrayConfigCompatibilityEngine",
