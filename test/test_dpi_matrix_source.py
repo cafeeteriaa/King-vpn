@@ -100,5 +100,36 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         self.assertIn("await _stopV2();", MAIN)
 
 
+
+    def test_three_runtime_engines_are_real_and_connected_to_xray_config_path(self):
+        for engine in ("class KingDpiIntelligenceEngine", "class KingFragmentEngine",
+                       "class KingTrafficTransformationEngine",
+                       "class KingNetworkIdentityCamouflageEngine"):
+            self.assertIn(engine, NAT)
+        cfg = NAT[NAT.index("String _natCfgRaw"):NAT.index("// V13/V16: automatically apply SNI swap")]
+        self.assertIn("KingDpiIntelligenceEngine.supports(s, v)", cfg)
+        self.assertIn("KingFragmentEngine.apply(cfg, s, v)", cfg)
+        self.assertIn("KingTrafficTransformationEngine.apply(cfg, s, v)", cfg)
+        self.assertIn("KingNetworkIdentityCamouflageEngine.applyConfig", cfg)
+
+    def test_identity_camouflage_never_disables_certificate_validation_or_rewrites_reality(self):
+        start = NAT.index("class KingNetworkIdentityCamouflageEngine")
+        end = NAT.index("int natSafeVariant", start)
+        engine = NAT[start:end]
+        self.assertIn("if (!server.tls || server.reality) return link;", engine)
+        self.assertIn("_validDnsName", engine)
+        self.assertNotIn("allowInsecure", engine)
+        self.assertIn("tls.remove('allowInsecure')", NAT)
+
+    def test_fragment_and_transport_adapters_are_capability_gated(self):
+        frag = NAT[NAT.index("class KingFragmentEngine"):NAT.index("class KingTrafficTransformationEngine")]
+        traffic = NAT[NAT.index("class KingTrafficTransformationEngine"):NAT.index("class KingNetworkIdentityCamouflageEngine")]
+        self.assertIn("KingDpiIntelligenceEngine.supports(server, variant)", frag)
+        self.assertIn("KingDpiIntelligenceEngine.supports(server, variant)", traffic)
+        self.assertIn("_natFrag(", frag)
+        self.assertIn("_natMux(", traffic)
+        self.assertIn("_natSock(", traffic)
+        self.assertIn("_natApplyTlsOptions(", traffic)
+
 if __name__ == "__main__":
     unittest.main()
