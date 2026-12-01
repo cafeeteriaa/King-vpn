@@ -2726,6 +2726,8 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertIn("final unsupportedForConfig = <String>{'packet_segmentation'};", nat)
         self.assertIn("'overall': issues.isEmpty && roundTripped != null ? 'SUPPORTED' : 'INVALID'", nat)
         self.assertIn("'runtime_traffic_verified': false", nat)
+        self.assertIn("else if (feature == 'dpi_compatibility')", nat)
+        self.assertIn("statuses[feature] = requestedFeatures.contains(feature)", nat)
 
     def test_config_forgery_profile_is_persisted_loaded_before_startup_and_editable(self):
         engine = (ROOT / 'lib' / 'config_forgery_engine.dart').read_text(encoding='utf-8')
