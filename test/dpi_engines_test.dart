@@ -1703,7 +1703,7 @@ void main() {
         input, headers: <String, String>{'Bad Header': 'value'},
       ), input);
       expect(app.KingConfigForgeryEngine.applyConfiguration(
-        input, headers: <String, String>{'X-Test': 'bad\\r\\ninjected'},
+        input, headers: <String, String>{'X-Test': 'bad\r\ninjected'},
       ), input);
     });
 
