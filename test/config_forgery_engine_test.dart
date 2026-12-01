@@ -1018,5 +1018,81 @@ void main() {
       );
       expect(jsonEncode(result['outbounds']), before);
     });
+
+    test('runtime verification refuses to upgrade without bidirectional tunnel evidence', () {
+      final transformed = KingConfigProfileTransformationEngine.apply(
+        sampleTlsConfig(),
+        const KingConfigTransformationProfile(
+          sni: 'verify.example.com',
+          fingerprint: 'chrome',
+        ),
+      );
+      final result =
+          KingConfigProfileTransformationEngine.withRuntimeVerificationEvidence(
+        transformed,
+        const {
+          'connectionEstablished': true,
+          'tunnelBytesSent': 1200,
+          'tunnelBytesReceived': 0,
+          'responseReceived': false,
+          'latencyMs': 42,
+          'leakCheckPassed': true,
+          'tlsHandshakeSucceeded': true,
+          'verifiedCapabilities': ['SNI Configuration', 'TLS Fingerprint'],
+        },
+      );
+      final report = KingConfigProfileTransformationEngine.reportFrom(result);
+      expect(report['Runtime Verification']['status'],
+          KingConfigProfileTransformationEngine.invalid);
+      expect(report['SNI Configuration']['status'],
+          KingConfigProfileTransformationEngine.applied);
+      expect(report['TLS Fingerprint']['status'],
+          KingConfigProfileTransformationEngine.applied);
+      expect(result.containsKey('kingConfigRuntimeVerification'), isFalse);
+    });
+
+    test('runtime verification upgrades only explicitly proven capabilities', () {
+      final transformed = KingConfigProfileTransformationEngine.apply(
+        sampleTlsConfig(),
+        const KingConfigTransformationProfile(
+          sni: 'verify.example.com',
+          fingerprint: 'chrome',
+        ),
+      );
+      final result =
+          KingConfigProfileTransformationEngine.withRuntimeVerificationEvidence(
+        transformed,
+        const {
+          'connectionEstablished': true,
+          'tunnelBytesSent': 1200,
+          'tunnelBytesReceived': 2400,
+          'responseReceived': true,
+          'latencyMs': 42,
+          'leakCheckPassed': true,
+          'tlsHandshakeSucceeded': true,
+          'verifiedCapabilities': [
+            'SNI Configuration',
+            'TLS Fingerprint',
+            'DPI Compatibility',
+            'Packet Segmentation',
+          ],
+        },
+      );
+      final report = KingConfigProfileTransformationEngine.reportFrom(result);
+      expect(report['SNI Configuration']['status'],
+          KingConfigProfileTransformationEngine.verified);
+      expect(report['TLS Fingerprint']['status'],
+          KingConfigProfileTransformationEngine.verified);
+      expect(report['DPI Compatibility']['status'],
+          KingConfigProfileTransformationEngine.supported);
+      expect(report['Packet Segmentation']['status'],
+          KingConfigProfileTransformationEngine.notApplied);
+      expect(report['Runtime Verification']['status'],
+          KingConfigProfileTransformationEngine.verified);
+      expect(
+        (result['kingConfigRuntimeVerification'] as Map)['verifiedCapabilities'],
+        containsAll(['SNI Configuration', 'TLS Fingerprint']),
+      );
+    });
   });
 }
