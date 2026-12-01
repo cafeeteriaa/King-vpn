@@ -2735,8 +2735,8 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         inspector = nat[inspect_start:inspect_end]
         self.assertIn('Set<String>? appliedFeatures', inspector)
         self.assertIn('Set<String>? requestedFeatures', inspector)
-        self.assertIn('...?...', inspector) if False else None
-        self.assertIn('requested.addAll(appliedFeatures ?? const <String>{});', inspector)
+        self.assertIn('...?requestedFeatures', inspector)
+        self.assertIn('...?appliedFeatures', inspector)
         self.assertIn("if (issues.isNotEmpty || roundTripped == null)", inspector)
         self.assertIn("statuses[feature] = 'NOT_APPLIED';", inspector)
         self.assertIn("'overall': issues.isEmpty && roundTripped != null ? 'SUPPORTED' : 'INVALID'", inspector)
