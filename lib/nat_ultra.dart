@@ -3039,7 +3039,10 @@ class KingConfigForgeryEngine {
     final configured = <String, bool>{
       'config_round_trip': roundTripped != null,
       'sni_host_preservation': (effectiveServerName is String && effectiveServerName.isNotEmpty) ||
-          (transport is Map && ((transport['host'] != null) || (headers is Map && headers.isNotEmpty))),
+          (transport is Map && transport['host'] != null) ||
+          (headers is Map && headers.keys.any(
+            (key) => key.toString().toLowerCase() == 'host',
+          )),
       'tls_fingerprint_validation': effectiveFingerprint is String &&
           _tlsFingerprintProfiles.contains(effectiveFingerprint.toLowerCase()),
       'alpn_serialization': rawAlpn is List && rawAlpn.isNotEmpty &&
@@ -3051,8 +3054,10 @@ class KingConfigForgeryEngine {
             InternetAddress.tryParse((item['address'] ?? '').toString()) != null),
       'domain_forgery': primaryEndpoint != null && !endpointIsIp &&
           KingNetworkIdentityCamouflageEngine.isValidDnsName(endpointAddress),
-      'host_forgery': transport is Map &&
-          (transport['host'] != null || (headers is Map && headers['Host'] != null)),
+      'host_forgery': (transport is Map && transport['host'] != null) ||
+          (headers is Map && headers.keys.any(
+            (key) => key.toString().toLowerCase() == 'host',
+          )),
       'sni_forgery': effectiveServerName is String &&
           KingNetworkIdentityCamouflageEngine.isValidDnsName(effectiveServerName),
       'dns_configuration': decoded['dns'] is Map,
@@ -3068,7 +3073,12 @@ class KingConfigForgeryEngine {
       'ech_configuration': tls is Map && tls['echConfigList'] != null,
       'tls_configuration': stream is Map && stream['security'] == 'tls',
       'certificate_security_parameters': tls is Map &&
-          (tls.containsKey('verifyPeerCertByName') || tls.containsKey('pinnedPeerCertificateChainSha256')),
+          (tls.containsKey('verifyPeerCertByName') ||
+           tls.containsKey('pinnedPeerCertSha256') ||
+           tls.containsKey('pinnedPeerCertificateChainSha256') ||
+           tls.containsKey('certificates') ||
+           tls.containsKey('disableSystemRoot') ||
+           tls.containsKey('useSystemCA')),
       'header_configuration': headers is Map && headers.isNotEmpty,
       'websocket_host_path': network == 'ws' && transport is Map &&
           (transport['path'] != null || transport['headers'] != null),
@@ -3079,7 +3089,16 @@ class KingConfigForgeryEngine {
           endpointPort != null && endpointPort >= 1 && endpointPort <= 65535 &&
           stream is Map && stream['security'] != 'none',
       'fragment_configuration': fragmentApplied,
-      'dpi_compatibility': issues.isEmpty,
+      'dpi_compatibility': issues.isEmpty &&
+          (fragmentApplied ||
+           (proxySockopt != null &&
+             (proxySockopt['tcpMaxSeg'] != null ||
+              proxySockopt['tcpFastOpen'] == true ||
+              proxySockopt['tcpNoDelay'] == true ||
+              proxySockopt['tcpKeepAliveInterval'] != null)) ||
+           (tls is Map &&
+             (tls['fingerprint'] != null || tls['alpn'] is List ||
+              tls['echConfigList'] != null))),
       'fragmentation_configuration': fragmentApplied,
       'packet_segmentation': stream is Map && stream['sockopt'] is Map &&
           (stream['sockopt'] as Map)['tcpMaxSeg'] != null,
