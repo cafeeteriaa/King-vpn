@@ -1569,8 +1569,9 @@ String _natSock(String cfg,
 
 // One-shot, in-memory evidence handoff. The serialized config carries only
 // an unpredictable nonce; the report itself never becomes caller-controlled
-// JSON. Binding the exact serialized config prevents cross-config replay.
-final Map<String, Map<String, dynamic>> _kingPendingTrafficProfileReports = {};
+// JSON. The nonce survives the existing config rewrite pipeline and is consumed
+// once, so copied/imported JSON cannot manufacture or replay a report.
+final Map<String, Map<String, String>> _kingPendingTrafficProfileReports = {};
 
 String _kingAttachRuntimeTrafficProfileEvidence(
   String cfg, Map<String, String>? evidence,
@@ -1585,10 +1586,8 @@ String _kingAttachRuntimeTrafficProfileEvidence(
     );
     decoded['kingRuntimeTrafficProfileEvidence'] = token;
     final serialized = jsonEncode(decoded);
-    _kingPendingTrafficProfileReports[token] = <String, dynamic>{
-      'config': serialized,
-      'report': Map<String, String>.from(evidence),
-    };
+    _kingPendingTrafficProfileReports[token] =
+        Map<String, String>.from(evidence);
     // Bound transient memory if a generated config is abandoned before use.
     while (_kingPendingTrafficProfileReports.length > 64) {
       _kingPendingTrafficProfileReports.remove(
