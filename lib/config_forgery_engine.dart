@@ -39,9 +39,10 @@ class KingConfigProfileTransformationEngine {
     if (states.contains(unsupported)) return unsupported;
     if (states.contains(notApplied)) return notApplied;
     if (states.every((value) => value == verified)) return verified;
-    if (states.every((value) => value == applied || value == verified)) {
-      return applied;
-    }
+    if (states.every((value) => value == applied)) return applied;
+    // A mixed family is not wholly applied or wholly verified. Keep it in
+    // SUPPORTED until every requested member reaches the same proven level.
+    if (states.contains(verified) && states.contains(applied)) return supported;
     if (states.contains(supported)) return supported;
     if (states.contains(applied)) return applied;
     return notApplied;
