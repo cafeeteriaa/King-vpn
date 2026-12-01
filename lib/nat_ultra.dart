@@ -1305,22 +1305,20 @@ String _natApplySniSwap(String cfg, int sniIdx, {required Server server}) {
   try {
     final j = jsonDecode(cfg);
     if (j is! Map<String, dynamic>) return cfg;
-    final outs = (j['outbounds'] as List?) ?? <dynamic>[];
-    var changed = false;
-    for (final o in outs) {
-      if (o is! Map) continue;
-      final st = o['streamSettings'];
-      if (st is! Map || st['security'] != 'tls') continue;
-      final tls = st['tlsSettings'];
-      if (tls is! Map || tlsHasEch(tls)) continue;
-      // serverName controls ClientHello SNI; verifyPeerCertByName pins the
-      // original endpoint certificate identity so camouflage cannot weaken TLS.
-      tls['verifyPeerCertByName'] = originalName;
-      tls.remove('allowInsecure');
-      tls['serverName'] = disguisedSni;
-      changed = true;
-    }
-    return changed ? jsonEncode(j) : cfg;
+    // Transform only the selected proxy outbound. Other TLS outbounds (for
+    // example, a control-plane or auxiliary endpoint) keep their own identity.
+    final proxy = _natProxyOut(j);
+    if (proxy == null) return cfg;
+    final st = proxy['streamSettings'];
+    if (st is! Map || st['security'] != 'tls') return cfg;
+    final tls = st['tlsSettings'];
+    if (tls is! Map || tlsHasEch(tls)) return cfg;
+    // serverName controls ClientHello SNI; verifyPeerCertByName pins the
+    // original endpoint certificate identity so camouflage cannot weaken TLS.
+    tls['verifyPeerCertByName'] = originalName;
+    tls.remove('allowInsecure');
+    tls['serverName'] = disguisedSni;
+    return jsonEncode(j);
   } catch (e, stk) {
     logError(e, stk);
     return cfg;
@@ -1490,23 +1488,21 @@ String _natApplyTlsOptions(String cfg, _NatSpec x) {
   try {
     final j = jsonDecode(cfg);
     if (j is! Map<String, dynamic>) return cfg;
-    final outs = (j['outbounds'] as List?) ?? <dynamic>[];
-    var changed = false;
-    for (final o in outs) {
-      if (o is! Map) continue;
-      final st = o['streamSettings'];
-      if (st is! Map || st['security'] != 'tls') continue;
-      final tls = st['tlsSettings'];
-      if (tls is! Map) continue;
-      if (x.tlsVersion != null) tls['minVersion'] = x.tlsVersion;
-      if (x.echConfigList != null && !tlsHasEch(tls)) {
-        tls['echConfigList'] = x.echConfigList;
-        // ECH is defined for TLS 1.3; retain normal certificate verification.
-        tls['minVersion'] = '1.3';
-      }
-      changed = true;
+    // A selected DPI strategy belongs to the proxy data path only. Never
+    // rewrite TLS policy on unrelated auxiliary/direct outbounds.
+    final proxy = _natProxyOut(j);
+    if (proxy == null) return cfg;
+    final st = proxy['streamSettings'];
+    if (st is! Map || st['security'] != 'tls') return cfg;
+    final tls = st['tlsSettings'];
+    if (tls is! Map) return cfg;
+    if (x.tlsVersion != null) tls['minVersion'] = x.tlsVersion;
+    if (x.echConfigList != null && !tlsHasEch(tls)) {
+      tls['echConfigList'] = x.echConfigList;
+      // ECH is defined for TLS 1.3; retain normal certificate verification.
+      tls['minVersion'] = '1.3';
     }
-    return changed ? jsonEncode(j) : cfg;
+    return jsonEncode(j);
   } catch (e, stk) {
     logError(e, stk);
     return cfg;
