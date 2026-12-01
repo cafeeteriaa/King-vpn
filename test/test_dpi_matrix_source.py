@@ -212,6 +212,14 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         self.assertIn("_natSock(", traffic)
         self.assertIn("_natApplyTlsOptions(", traffic)
 
+    def test_xray_inbound_port_range_validation_is_supported(self):
+        start = NAT.index("class KingXrayConfigCompatibilityEngine")
+        end = NAT.index("class KingDpiIntelligenceEngine", start)
+        gate = NAT[start:end]
+        self.assertIn("static bool _validPortValue(dynamic value)", gate)
+        self.assertIn("value.trim().split('-')", gate)
+        self.assertIn("invalid_inbound_port:$tag", gate)
+
     def test_xray_compatibility_gate_checks_routing_and_socket_references(self):
         start = NAT.index("class KingXrayConfigCompatibilityEngine")
         end = NAT.index("class KingDpiIntelligenceEngine", start)
