@@ -87,6 +87,37 @@ void main() {
       expect((fragment['settings'] as Map).containsKey('fragment'), isTrue);
     });
 
+    test('fragment engine preserves a caller-owned frag-out outbound on tag collision', () {
+      final config = _tlsConfig();
+      final callerOutbound = <String, dynamic>{
+        'tag': 'frag-out',
+        'protocol': 'freedom',
+        'settings': <String, dynamic>{'domainStrategy': 'UseIPv4'},
+      };
+      (config['outbounds'] as List<dynamic>).add(callerOutbound);
+      final output = jsonDecode(
+        app.KingFragmentEngine.apply(jsonEncode(config), server, 2),
+      ) as Map<String, dynamic>;
+      final outbounds = output['outbounds'] as List<dynamic>;
+      final preserved = outbounds.whereType<Map>().firstWhere(
+        (item) => item['tag'] == 'frag-out',
+      );
+      expect(preserved['settings'], <String, dynamic>{'domainStrategy': 'UseIPv4'});
+      final generated = outbounds.whereType<Map>().firstWhere(
+        (item) => item['tag'] == 'frag-out-1',
+      );
+      expect((generated['settings'] as Map).containsKey('fragment'), isTrue);
+      final proxy = outbounds.whereType<Map>().firstWhere(
+        (item) => item['tag'] == 'proxy',
+      );
+      final sockopt = ((proxy['streamSettings'] as Map)['sockopt'] as Map);
+      expect(sockopt['dialerProxy'], 'frag-out-1');
+      expect(
+        app.KingXrayConfigCompatibilityEngine.inspect(jsonEncode(output)),
+        isEmpty,
+      );
+    });
+
     test('traffic engine applies IPv4 socket policy without mutating input', () {
       final input = jsonEncode(_tlsConfig());
       final output = jsonDecode(
