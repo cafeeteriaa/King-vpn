@@ -2823,6 +2823,9 @@ String _reliableVpnCfg(String cfg) {
   // TUNFIX: remove dialerProxy that points to a missing outbound first;
   // otherwise the core connects and then passes no traffic at all
   cfg = sanitizeCfg(cfg);
+  // Immutable rollback point: never publish a generated configuration that
+  // fails the structural gate. Keep the sanitized user/server profile intact.
+  final safeBaseConfig = cfg;
   // Apply user-selected routing and transport policies only to the real VPN
   // configuration. Scanner/delay configs remain unchanged for fair diagnostics.
   cfg = withIranRouting(cfg);
@@ -2944,12 +2947,19 @@ String _reliableVpnCfg(String cfg) {
     final output = jsonEncode(j);
     final issues = KingXrayConfigCompatibilityEngine.inspect(output);
     if (issues.isNotEmpty) {
-      dbg('CFG compatibility warnings: ${issues.join(', ')}');
+      dbg('CFG compatibility rejected generated config: ${issues.join(', ')}');
+      final baseIssues = KingXrayConfigCompatibilityEngine.inspect(safeBaseConfig);
+      if (baseIssues.isNotEmpty) {
+        dbg('CFG rollback base has pre-existing issues: ${baseIssues.join(', ')}');
+      }
+      // Fail closed on generated transformations, but do not delete or rewrite
+      // the caller's original profile. Existing settings remain available.
+      return safeBaseConfig;
     }
     return output;
   } catch (e, stk) {
     logError(e, stk);
-    return cfg;
+    return safeBaseConfig;
   }
 }
 
