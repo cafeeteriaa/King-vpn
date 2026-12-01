@@ -101,6 +101,19 @@ void main() {
       expect(duplicate.last.rejection, KingRouteRejection.duplicatePrefix);
     });
 
+    test('keeps distinct next-hop paths for multipath while rejecting invalid ASNs', () {
+      final multipath = policy().plan([
+        route(nextHop: '10.20.0.1'),
+        route(nextHop: '10.20.0.2'),
+      ]);
+      expect(multipath.every((decision) => decision.accepted), isTrue);
+
+      expect(
+        policy().evaluate(route(asPath: [0, 64530])).rejection,
+        KingRouteRejection.invalidAsPath,
+      );
+    });
+
     test('supports IPv6 routes and OSPF without applying BGP RPKI semantics', () {
       final ipv6 = policy().evaluate(route(
         prefix: '2001:db8:20:1::/64',
