@@ -1905,7 +1905,16 @@ class KingXrayConfigCompatibilityEngine {
     for (final inbound in inbounds) {
       final tag = (inbound['tag'] ?? '').toString();
       final protocol = (inbound['protocol'] ?? '').toString();
-      if (protocol.isEmpty) issues.add('inbound_protocol_missing:$tag');
+      if (inbound['tag'] != null && inbound['tag'] is! String) {
+        issues.add('invalid_inbound_tag:$tag');
+      }
+      if (inbound['protocol'] is! String || protocol.isEmpty) {
+        issues.add('inbound_protocol_missing:$tag');
+      }
+      final listen = inbound['listen'];
+      if (listen != null && listen is! String) {
+        issues.add('invalid_inbound_listen:$tag');
+      }
       final port = inbound['port'];
       // Xray accepts both a single numeric port and an inclusive string range.
       // Reject malformed ranges without treating valid user ranges as broken.
@@ -1919,6 +1928,20 @@ class KingXrayConfigCompatibilityEngine {
       final sniffing = inbound['sniffing'];
       if (sniffing != null && sniffing is! Map) {
         issues.add('invalid_inbound_sniffing:$tag');
+      } else if (sniffing is Map) {
+        for (final field in ['enabled', 'metadataOnly', 'routeOnly']) {
+          final value = sniffing[field];
+          if (value != null && value is! bool) {
+            issues.add('invalid_inbound_sniffing_field:$tag:$field');
+          }
+        }
+        for (final field in ['destOverride', 'domainsExcluded']) {
+          final value = sniffing[field];
+          if (value != null &&
+              (value is! List || value.any((item) => item is! String))) {
+            issues.add('invalid_inbound_sniffing_field:$tag:$field');
+          }
+        }
       }
       final stream = inbound['streamSettings'];
       if (stream != null && stream is! Map) {
