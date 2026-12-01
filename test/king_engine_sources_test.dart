@@ -59,4 +59,25 @@ void main() {
       expect(KingSourceAddressPolicy.isPublic(InternetAddress('2606:4700:4700::1111')), isTrue);
     });
   });
+
+  group('OpenVPN generated directory ingestion', () {
+    test('fetches individual .ovpn profiles and skips non-HTTPS or non-profile entries', () async {
+      final requests = <String>[];
+      final sync = KingServerSourceSync(fetchText: (url) async {
+        requests.add(url);
+        if (url.contains('api.github.com/repos/9xN/auto-ovpn/contents/configs')) {
+          return '[{"name":"one.ovpn","download_url":"https://raw.githubusercontent.com/9xN/auto-ovpn/main/configs/one.ovpn"},{"name":"readme.md","download_url":"https://raw.githubusercontent.com/9xN/auto-ovpn/main/configs/readme.md"},{"name":"two.ovpn","download_url":"https://raw.githubusercontent.com/9xN/auto-ovpn/main/configs/two.ovpn"},{"name":"bad.ovpn","download_url":"http://127.0.0.1/bad.ovpn"}]';
+        }
+        if (url.endsWith('/one.ovpn')) return 'client\\nproto udp\\nremote one.example.org 1194\\n';
+        if (url.endsWith('/two.ovpn')) return 'client\\nproto tcp\\nremote two.example.org 443\\n';
+        throw StateError('unexpected URL: $url');
+      });
+      final result = await sync.refresh(KingEngineId.openVpn);
+      expect(result.failures, isEmpty);
+      expect(result.profiles, hasLength(2));
+      expect(result.profiles.every((p) => p.format == KingServerConfigFormat.openVpnProfile), isTrue);
+      expect(requests, hasLength(3));
+      expect(requests.any((url) => url.startsWith('http://127.0.0.1')), isFalse);
+    });
+  });
 }
