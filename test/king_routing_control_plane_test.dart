@@ -26,7 +26,7 @@ KingRouteAdvertisement route({
 KingRoutingPolicy policy({
   int localAs = 64512,
   int maxPrefixes = 8,
-  bool allowDefault = false,
+  bool allowDefault = true,
 }) => KingRoutingPolicy(
   allowedPrefixes: [
     KingIpPrefix.parse('10.20.0.0/16'),
@@ -68,9 +68,17 @@ void main() {
       );
     });
 
-    test('rejects prefixes outside allowlists and unauthorized default routes', () {
+    test('keeps default-route support enabled and lets the owner disable it', () {
       expect(
-        policy().evaluate(route(prefix: '0.0.0.0/0')).rejection,
+        policy().evaluate(route(prefix: '0.0.0.0/0')).accepted,
+        isTrue,
+      );
+      final restrictedByOwner = KingRoutingPolicy(
+        localAs: 64512,
+        allowDefaultRoute: false,
+      );
+      expect(
+        restrictedByOwner.evaluate(route(prefix: '0.0.0.0/0')).rejection,
         KingRouteRejection.defaultRouteNotAuthorized,
       );
       expect(
@@ -129,15 +137,18 @@ void main() {
       expect(ospf.accepted, isTrue);
     });
 
-    test('requires explicit owner authorization for a default route', () {
-      final explicit = KingRoutingPolicy(
-        allowedPrefixes: [KingIpPrefix.parse('0.0.0.0/0')],
+    test('allows owner override of the RPKI-invalid route rejection policy', () {
+      final overridePolicy = KingRoutingPolicy(
         localAs: 64512,
-        allowDefaultRoute: true,
+        rejectInvalidRpki: false,
       );
       expect(
-        explicit.evaluate(route(prefix: '0.0.0.0/0')).accepted,
+        overridePolicy.evaluate(route(rpki: KingRpkiState.invalid)).accepted,
         isTrue,
+      );
+      expect(
+        policy().evaluate(route(rpki: KingRpkiState.invalid)).rejection,
+        KingRouteRejection.invalidRpki,
       );
     });
 
@@ -178,7 +189,7 @@ void main() {
       expect(switched.retainedCurrentGateway, isFalse);
     });
 
-    test('never selects an unverified, rejected or repeatedly failing gateway', () {
+    test('never selects unverified or rejected gateways; failure history is not a hard cutoff', () {
       final accepted = policy().evaluate(route());
       final denied = policy().evaluate(route(authenticated: false));
       final result = selectKingGateway([
@@ -199,10 +210,24 @@ void main() {
           consecutiveFailures: 3,
         ),
       ]);
-      expect(result.selected, isNull);
+      expect(result.selected?.gatewayId, 'unstable');
       expect(result.rejectedGatewayIds, containsAll([
-        'unverified', 'policy-denied', 'unstable',
+        'unverified', 'policy-denied',
       ]));
+      expect(
+        KingGatewayCandidate(
+          gatewayId: 'high-preference',
+          routeDecision: accepted,
+          tunnelVerified: true,
+          preference: 50000,
+        ).score,
+        lessThan(KingGatewayCandidate(
+          gatewayId: 'low-preference',
+          routeDecision: accepted,
+          tunnelVerified: true,
+          preference: 10,
+        ).score),
+      );
     });
 
     test('does not impose an implicit prefix ceiling or mandatory allowlist', () {
