@@ -216,6 +216,10 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
             "invalid_socket_mark",
             "invalid_socket_tproxy",
             "invalid_mux_enabled",
+            "invalid_transport_field",
+            "invalid_dns_server_address",
+            "invalid_dns_server_port",
+            "invalid_dns_server_field",
         ):
             self.assertIn(marker, gate)
 
