@@ -2043,6 +2043,52 @@ void main() {
       );
     });
 
+    test('complete config-forgery vocabulary aliases preserve canonical evidence', () {
+      final result = KingConfigProfileTransformationEngine.apply(
+        sampleTlsConfig(),
+        const KingConfigTransformationProfile(
+          endpointAddress: '203.0.113.10',
+          ipPool: ['203.0.113.11'],
+          ipRanges: ['203.0.113.0/29'],
+          domainPool: ['edge.example.com'],
+          host: 'cdn.example.com',
+          fingerprint: 'chrome',
+          alpn: ['h2'],
+          echConfigList: 'AQID',
+          headers: {'X-King': 'preserve'},
+          wsPath: '/king',
+          fragmentLength: '50-100',
+          fragmentInterval: '5-10',
+        ),
+      );
+      final report = KingConfigProfileTransformationEngine.reportFrom(result);
+      const aliases = <String, String>{
+        'IP Forgery': 'IP Forgery / IP Configuration',
+        'IP Configuration': 'IP/Domain Configuration',
+        'IP Pool Configuration': 'IP Pool',
+        'IP Range Configuration': 'IP Range',
+        'Domain Forgery / Domain Configuration': 'Domain Forgery/Configuration',
+        'TLS Fingerprint Profiles': 'TLS Fingerprint',
+        'ALPN Selection': 'ALPN Serialization',
+        'ECH Configuration': 'ECH Preservation',
+        'TLS Handshake': 'TLS Handshake Configuration',
+        'SNI and Host Transformation': 'SNI/Host Transformation',
+        'Header Transformation': 'Header Configuration',
+        'WebSocket Host and Path': 'WebSocket Host/Path',
+        'HTTP Host and Header Parameters': 'HTTP Host/Header Parameters',
+        'Fragment Configuration': 'Fragmentation Configuration',
+        'Traffic Transformation Profiles': 'Traffic Transformation Profile',
+      };
+      for (final entry in aliases.entries) {
+        expect(report[entry.key]['status'], report[entry.value]['status'],
+            reason: '${entry.key} must inherit ${entry.value} evidence');
+      }
+      expect(report['Packet Segmentation']['status'],
+          KingConfigProfileTransformationEngine.notApplied);
+      expect(report['DPI Compatibility']['status'],
+          isNot(KingConfigProfileTransformationEngine.verified));
+    });
+
     test('preserves REALITY identity and user-owned fragment helper across round-trip', () {
       final source = sampleTlsConfig();
       final proxy = (source['outbounds'] as List).first as Map;
