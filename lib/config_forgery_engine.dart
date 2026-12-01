@@ -702,6 +702,17 @@ class KingConfigProfileTransformationEngine {
       } else {
         mark('DNS Configuration/Substitution', notApplied);
       }
+      mark('Config Round-trip', supported,
+          'Unknown JSON fields are deep-copied and retained');
+      mark('SNI/Host Preservation', supported,
+          'Source values are retained unless a validated override is requested');
+      mark('Fragment Preservation', supported,
+          'Existing fragment and transport fields are not removed');
+      mark('Header Preservation', supported,
+          'Existing header maps are copied before any explicit merge');
+      mark('REALITY Compatibility',
+          profile.realityParameters.isEmpty ? notApplied : unsupported,
+          'No compatible proxy outbound is available for REALITY transforms');
       markAggregateFamilyStatuses();
       mark('DPI Compatibility', !dpiRelevantRequested
           ? notApplied : unsupported,
