@@ -507,6 +507,14 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         self.assertIn("'tls_fingerprint_forgery': effectiveFingerprint is String &&", engine)
         self.assertIn("effectiveFingerprint.toLowerCase()", engine)
 
+    def test_config_forgery_engine_keeps_lazy_cidr_expansion_uncapped(self):
+        start = NAT.index("static Iterable<String> expandIpRange(")
+        end = NAT.index("static List<String>? _expandIpCidr(", start)
+        lazy_api = NAT[start:end]
+        self.assertIn("sync*", lazy_api)
+        self.assertIn("yield InternetAddress.fromRawAddress", lazy_api)
+        self.assertNotIn("4096", lazy_api)
+
     def test_config_forgery_engine_supports_explicit_dns_substitution(self):
         start = NAT.index("static String applyConfiguration(")
         end = NAT.index("static Map<String, Object?> inspect(", start)
