@@ -336,7 +336,9 @@ class KingConfigProfileTransformationEngine {
     final dpiRelevantRequested = profile.fragmentLength != null ||
         profile.fragmentInterval != null || profile.fragmentPackets != null ||
         profile.fingerprint != null || profile.alpn.isNotEmpty ||
-        profile.echConfigList != null || profile.sni != null;
+        profile.echConfigList != null || profile.sni != null ||
+        profile.tlsParameters.isNotEmpty ||
+        profile.realityParameters.isNotEmpty;
     final report = <String, Map<String, String>>{};
     void mark(String key, String state, [String detail = '']) {
       report[key] = {'status': state, if (detail.isNotEmpty) 'detail': detail};
