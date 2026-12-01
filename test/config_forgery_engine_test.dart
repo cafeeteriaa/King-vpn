@@ -2190,6 +2190,22 @@ void main() {
       );
     });
 
+    test('normalizes raw unknown profile extension keys without losing values', () {
+      final original = <Object, Object>{
+        'fingerprint': 'chrome',
+        42: {'futureFlag': true, 'nested': [1, 2]},
+      };
+      final profile = KingConfigTransformationProfile.fromJson(original);
+      expect(profile.toJson()['42'], {
+        'futureFlag': true,
+        'nested': [1, 2],
+      });
+      expect(
+        KingConfigTransformationProfile.fromJson(profile.toJson()).toJson(),
+        profile.toJson(),
+      );
+    });
+
     test('preserves REALITY identity and user-owned fragment helper across round-trip', () {
       final source = sampleTlsConfig();
       final proxy = (source['outbounds'] as List).first as Map;
