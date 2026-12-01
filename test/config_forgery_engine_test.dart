@@ -1656,7 +1656,7 @@ void main() {
       expect(report['DNS Configuration/Substitution']['status'],
           KingConfigProfileTransformationEngine.applied);
       expect(report['Config Round-trip']['status'],
-          KingConfigProfileTransformationEngine.supported);
+          KingConfigProfileTransformationEngine.applied);
       expect(report['SNI/Host Preservation']['status'],
           KingConfigProfileTransformationEngine.supported);
       expect(report['Fragment Preservation']['status'],
@@ -2172,6 +2172,28 @@ void main() {
           KingConfigProfileTransformationEngine.invalid);
       expect(report['DNS Configuration/Substitution']['status'],
           KingConfigProfileTransformationEngine.applied);
+    });
+
+    test('capability report aliases inherit adapter evidence without fabricating success', () {
+      final result = KingConfigProfileTransformationEngine.apply(
+        sampleTlsConfig(),
+        const KingConfigTransformationProfile(
+          sni: 'edge.example.com',
+          fingerprint: 'chrome',
+          alpn: ['h2'],
+        ),
+      );
+      final report = KingConfigProfileTransformationEngine.reportFrom(result);
+      expect(report['SNI Forgery']['status'],
+          report['SNI Configuration']['status']);
+      expect(report['TLS Fingerprint Forgery']['status'],
+          report['TLS Fingerprint']['status']);
+      expect(report['TLS Fingerprint validation']['status'],
+          report['TLS Fingerprint Validation']['status']);
+      expect(report['Config round-trip']['status'],
+          KingConfigProfileTransformationEngine.applied);
+      expect(report['Packet Segmentation']['status'],
+          KingConfigProfileTransformationEngine.notApplied);
     });
 
     test('unknown non-secret TLS profile keys remain visible and INVALID', () {
