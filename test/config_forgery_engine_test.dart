@@ -2194,6 +2194,53 @@ void main() {
       );
     });
 
+    test('deeply isolates nested profile extensions and TLS/REALITY parameters', () {
+      final original = <String, dynamic>{
+        'futureTransportOptions': {
+          'nested': {'enabled': true, 'values': [1, 2, 3]},
+        },
+        'tlsParameters': {
+          'futureTlsExtension': {'secret': 'owner-value', 'flags': [true, false]},
+        },
+        'realityParameters': {
+          'futureRealityExtension': {'identity': {'keep': 'owner-value'}},
+        },
+      };
+      final profile = KingConfigTransformationProfile.fromJson(original);
+
+      // Mutating the caller's source after loading must not mutate the profile.
+      (original['futureTransportOptions'] as Map)['nested']['enabled'] = false;
+      (original['tlsParameters'] as Map)['futureTlsExtension']['secret'] = 'changed';
+      (original['realityParameters'] as Map)['futureRealityExtension']['identity']['keep'] = 'changed';
+
+      final serialized = profile.toJson();
+      expect(
+        serialized['futureTransportOptions']['nested']['enabled'],
+        isTrue,
+      );
+      expect(
+        serialized['tlsParameters']['futureTlsExtension']['secret'],
+        'owner-value',
+      );
+      expect(
+        serialized['realityParameters']['futureRealityExtension']['identity']['keep'],
+        'owner-value',
+      );
+
+      // Mutating a returned serialization must not mutate the saved profile.
+      (serialized['futureTransportOptions'] as Map)['nested']['enabled'] = false;
+      (serialized['tlsParameters'] as Map)['futureTlsExtension']['secret'] = 'changed';
+      final secondSerialization = profile.toJson();
+      expect(
+        secondSerialization['futureTransportOptions']['nested']['enabled'],
+        isTrue,
+      );
+      expect(
+        secondSerialization['tlsParameters']['futureTlsExtension']['secret'],
+        'owner-value',
+      );
+    });
+
     test('normalizes raw unknown profile extension keys without losing values', () {
       final original = <Object, Object>{
         'fingerprint': 'chrome',
