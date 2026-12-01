@@ -34,6 +34,10 @@ class KingFrrConfigTests(unittest.TestCase):
         self.assertIn('ip ospf bfd', config)
         self.assertIn('ipv6 ospf6 bfd', config)
         self.assertIn('route-map KING-IPV4-IN-RM-192_0_2_2', config)
+        self.assertIn(MODULE.MANAGED_BEGIN, config)
+        self.assertIn(MODULE.MANAGED_END, config)
+        self.assertLess(config.index('router ospf'), config.index('interface eth0'))
+        self.assertLess(config.index('router ospf6'), config.index('interface eth1'))
         self.assertLess(config.index('ip prefix-list'), config.index('router bgp'))
 
     def test_default_route_can_be_compiled_when_operator_lists_it(self):
@@ -79,6 +83,36 @@ class KingFrrConfigTests(unittest.TestCase):
                 with self.assertRaises(MODULE.ConfigError):
                     MODULE.compile_frr_config(document)
 
+    def test_managed_region_preserves_unrelated_gateway_configuration(self):
+        existing = (
+            'hostname edge-gateway\\n'
+            'service integrated-vtysh-config\\n'
+            'router static\\n'
+            ' ip route 203.0.113.0/24 Null0\\n'
+        )
+        generated = MODULE.compile_frr_config({
+            'router_id': '192.0.2.1',
+            'bgp': {'local_as': 64512, 'networks': ['10.0.0.0/8']},
+        })
+        merged = MODULE.merge_managed_region(existing, generated)
+        self.assertIn('hostname edge-gateway', merged)
+        self.assertIn('ip route 203.0.113.0/24 Null0', merged)
+        self.assertIn('router bgp 64512', merged)
+        self.assertEqual(merged.count(MODULE.MANAGED_BEGIN), 1)
+        updated = MODULE.merge_managed_region(merged, generated.replace('10.0.0.0/8', '10.1.0.0/16'))
+        self.assertIn('10.1.0.0/16', updated)
+        self.assertNotIn('10.0.0.0/8', updated)
+        self.assertEqual(updated.count(MODULE.MANAGED_BEGIN), 1)
+
+    def test_managed_region_rejects_malformed_markers(self):
+        with self.assertRaises(MODULE.ConfigError):
+            MODULE.merge_managed_region(
+                MODULE.MANAGED_BEGIN + '\\n',
+                MODULE.compile_frr_config({
+                    'router_id': '192.0.2.1',
+                    'bgp': {'local_as': 64512},
+                }),
+            )
     def test_requires_at_least_one_routing_protocol(self):
         with self.assertRaises(MODULE.ConfigError):
             MODULE.compile_frr_config({'router_id': '192.0.2.1'})
