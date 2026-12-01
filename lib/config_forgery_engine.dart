@@ -358,7 +358,7 @@ class KingConfigProfileTransformationEngine {
       final offset = profile.effectiveIpRangeOffset;
       return profile.ipRanges.any((value) => !_cidr(value)) ||
           offset == null || offset < BigInt.zero ||
-          profile.ipRangeLimit < 1 || profile.ipRangeLimit > 4096;
+          profile.ipRangeLimit < 1;
     }
     if (capability == 'Domain Forgery/Configuration') {
       return profile.domainPool.any((value) =>
@@ -950,7 +950,7 @@ class KingConfigProfileTransformationEngine {
     final rangeOffset = profile.effectiveIpRangeOffset;
     final rangePagingValid = rangeOffset != null &&
         rangeOffset >= BigInt.zero &&
-        profile.ipRangeLimit >= 1 && profile.ipRangeLimit <= 4096;
+        profile.ipRangeLimit >= 1;
     final rangePage = rangeInputsValid && rangePagingValid
         ? _ipRangePage(
             profile.ipRanges,
