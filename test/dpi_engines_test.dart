@@ -13,6 +13,16 @@ app.Server _tlsWsServer() => app.Server(
       ..tls = true
       ..net = 'ws';
 
+app.Server _tlsWsNoSniServer() => app.Server(
+      'vless://00000000-0000-0000-0000-000000000001@example.com:443'
+      '?encryption=none&security=tls&type=ws&host=example.com&path=%2Fws',
+      'DPI ECH fallback test',
+      'example.com',
+      443,
+    )
+      ..tls = true
+      ..net = 'ws';
+
 app.Server _cdnTlsWsServer() => app.Server(
       'vless://00000000-0000-0000-0000-000000000001@edge.example.workers.dev:443'
       '?encryption=none&security=tls&sni=edge.example.workers.dev&type=ws&host=edge.example.workers.dev&path=%2Fws',
@@ -439,10 +449,12 @@ void main() {
       expect(tls.containsKey('allowInsecure'), isFalse);
     });
 
-    test('ECH DNS strategy supplies a lookup name before Xray ApplyECH', () {
+    test('ECH DNS strategy supplies endpoint name before Xray ApplyECH', () {
+      final noSniServer = _tlsWsNoSniServer();
       var echVariant = -1;
       for (var variant = 0; variant < 50000; variant++) {
-        final info = app.KingDpiIntelligenceEngine.inspect(server, variant);
+        final info =
+            app.KingDpiIntelligenceEngine.inspect(noSniServer, variant);
         if (info['supported'] == true && info['ech'] == true) {
           echVariant = variant;
           break;
@@ -455,7 +467,7 @@ void main() {
       tls.remove('serverName');
       final output = jsonDecode(
         app.KingTrafficTransformationEngine.apply(
-          jsonEncode(config), server, echVariant,
+          jsonEncode(config), noSniServer, echVariant,
         ),
       ) as Map<String, dynamic>;
       final proxy = (output['outbounds'] as List<dynamic>)
@@ -583,6 +595,14 @@ void main() {
               'type': 'str',
               'packet': '',
             },
+            <String, dynamic>{
+              'type': 'hex',
+              'packet': 'deadbeef',
+            },
+            <String, dynamic>{
+              'type': 'base64',
+              'packet': 'SGVsbG8',
+            },
           ],
         },
       });
@@ -610,6 +630,10 @@ void main() {
               'packet': '8-4',
               'delay': -1,
               'applyTo': 'ipv8',
+            },
+            <String, dynamic>{
+              'type': 'hex',
+              'packet': 'not-hex',
             },
           ],
         },
