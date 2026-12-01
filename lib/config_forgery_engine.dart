@@ -1807,9 +1807,29 @@ class KingConfigProfileTransformationEngine {
   static void _downgradeUntrustedVerifiedStatuses(
     Map<String, dynamic> report,
   ) {
+    const recognizedStatuses = {
+      applied, verified, supported, unsupported, invalid, notApplied,
+    };
     for (final entry in report.entries.toList(growable: false)) {
+      if (entry.value is! Map) {
+        report[entry.key] = <String, dynamic>{
+          'status': invalid,
+          'detail': 'Malformed capability report entry; expected an object',
+        };
+        continue;
+      }
       final value = _m(entry.value);
-      if (value['status'] != verified) continue;
+      final rawStatus = value['status'];
+      if (rawStatus is! String || !recognizedStatuses.contains(rawStatus)) {
+        value['status'] = invalid;
+        value['detail'] = [
+          if (value['detail'] != null) value['detail'].toString(),
+          'Unknown or malformed capability status rejected',
+        ].join('; ');
+        report[entry.key] = value;
+        continue;
+      }
+      if (rawStatus != verified) continue;
       value['status'] = applied;
       value['detail'] = [
         if (value['detail'] != null) value['detail'].toString(),
@@ -1856,8 +1876,10 @@ class KingConfigProfileTransformationEngine {
     for (final entry in capabilityReportAliases.entries) {
       if (report.containsKey(entry.key)) continue;
       final source = report[entry.value];
+      // Aliases are independent snapshots: mutating one display entry
+      // must not silently rewrite its canonical adapter evidence.
       report[entry.key] = source is Map
-          ? Map<String, dynamic>.from(source)
+          ? clone(source)
           : <String, String>{'status': notApplied};
     }
     return report;
