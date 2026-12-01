@@ -408,7 +408,8 @@ class KingConfigProfileTransformationEngine {
   ) {
     return KingConfigTransformationProfile(
       endpointAddress: requested.endpointAddress,
-      endpointPort: requested.endpointPort,\n      endpointPortRaw: requested.endpointPortRaw,
+      endpointPort: requested.endpointPort,
+      endpointPortRaw: requested.endpointPortRaw,
       selectedIp: requested.selectedIp,
       ipPool: requested.ipPool,
       ipRanges: requested.ipRanges,
@@ -431,7 +432,8 @@ class KingConfigProfileTransformationEngine {
           ? requested.dnsServers : preset.dnsServers,
       replaceDnsServers: requested.replaceDnsServers,
       cdnEndpointAddress: requested.cdnEndpointAddress,
-      cdnEndpointPort: requested.cdnEndpointPort,\n      cdnEndpointPortRaw: requested.cdnEndpointPortRaw,
+      cdnEndpointPort: requested.cdnEndpointPort,
+      cdnEndpointPortRaw: requested.cdnEndpointPortRaw,
       fragmentLength: requested.fragmentLength ?? preset.fragmentLength,
       fragmentInterval: requested.fragmentInterval ?? preset.fragmentInterval,
       fragmentPackets: requested.fragmentPackets ?? preset.fragmentPackets,
@@ -675,7 +677,9 @@ class KingConfigProfileTransformationEngine {
     }).toList();
     final invalidAddresses = requestedAddresses.where((value) => !_host(value)).toList();
     final invalidAddress = invalidAddresses.isNotEmpty;
-    final invalidPort = profile.endpointPortRaw != null ||\n        profile.cdnEndpointPortRaw != null ||\n        (endpointPort != null && !_port(endpointPort));
+    final invalidPort = profile.endpointPortRaw != null ||
+        profile.cdnEndpointPortRaw != null ||
+        (endpointPort != null && !_port(endpointPort));
     final invalidEndpointIdentity = invalidIps.isNotEmpty ||
         invalidDomains.isNotEmpty || invalidAddress;
 
@@ -1185,11 +1189,14 @@ class KingConfigProfileTransformationEngine {
 
     if (profile.transportProfile != null) {
       mark('Transport Compatibility',
-          profile.transportProfile!.trim().toLowerCase() == network\n              ? supported : unsupported);
+          profile.transportProfile!.trim().toLowerCase() == network
+              ? supported : unsupported);
     } else { mark('Transport Compatibility', notApplied); }
     if (profile.protocolProfile != null) {
       mark('Protocol Compatibility',
-          profile.protocolProfile!.trim().toLowerCase() ==\n                  outbound['protocol']?.toString().trim().toLowerCase()\n              ? supported : unsupported);
+          profile.protocolProfile!.trim().toLowerCase() ==
+                  outbound['protocol']?.toString().trim().toLowerCase()
+              ? supported : unsupported);
     } else { mark('Protocol Compatibility', notApplied); }
     if (profile.trafficProfile != null) {
       root['kingTrafficTransformationProfile'] = profile.trafficProfile;
@@ -1395,7 +1402,9 @@ class KingConfigTransformationProfile {
         MapEntry(key, item.toString())));
     return KingConfigTransformationProfile(
       endpointAddress: value['endpointAddress']?.toString(),
-      endpointPort: parsedEndpointPort,\n      endpointPortRaw: rawEndpointPort != null && parsedEndpointPort == null\n          ? rawEndpointPort : null,
+      endpointPort: parsedEndpointPort,
+      endpointPortRaw: rawEndpointPort != null && parsedEndpointPort == null
+          ? rawEndpointPort : null,
       selectedIp: value['selectedIp']?.toString(),
       ipPool: _strings(value['ipPool']),
       ipRanges: _strings(value['ipRanges']),
