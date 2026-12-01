@@ -489,9 +489,13 @@ class KingConfigForgeryEngine {
 
     if (streamChanged) outbound['streamSettings'] = stream;
     if (outboundChanged || streamChanged) {
+      final selectedTag = outbound['tag']?.toString();
       final index = outs.indexWhere((e) => e is Map &&
-          (outboundTag == null || e['tag'] == outboundTag) &&
-          e['protocol'] == outbound['protocol']);
+          (selectedTag != null
+              ? e['tag']?.toString() == selectedTag
+              : outboundTag != null
+                  ? e['tag']?.toString() == outboundTag
+                  : e['protocol'] == outbound['protocol']));
       if (index >= 0) outs[index] = outbound;
     }
     root['outbounds'] = outs;
