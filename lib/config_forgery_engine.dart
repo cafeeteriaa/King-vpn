@@ -1957,7 +1957,7 @@ class KingConfigTransformationProfile {
 
   Map<String, dynamic> toJson() => {
     // Spread first: canonical known fields always win over extension collisions.
-    ...extensionFields,
+    ..._cloneJsonMap(extensionFields),
     'endpointAddress': endpointAddress,
     'endpointPort': endpointPortRaw ?? endpointPort,
     'selectedIp': selectedIp,
