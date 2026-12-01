@@ -575,7 +575,7 @@ void main() {
           'noises': <dynamic>[
             <String, dynamic>{
               'type': 'rand',
-              'packet': '8-4',
+              'packet': '4-8',
               'delay': '2-0',
               'applyTo': 'ipv4',
             },
@@ -607,7 +607,7 @@ void main() {
           'noises': <dynamic>[
             <String, dynamic>{
               'type': 'rand',
-              'packet': '0-8',
+              'packet': '8-4',
               'delay': -1,
               'applyTo': 'ipv8',
             },
