@@ -2533,7 +2533,7 @@ class KingConfigForgeryEngine {
           }
         }
         if (domainPool != null) {
-          if (domainPool.isEmpty || domainPool.length > 4096) return config;
+          if (domainPool.isEmpty) return config;
           for (final raw in domainPool) {
             final value = raw.trim().toLowerCase();
             if (!KingNetworkIdentityCamouflageEngine.isValidDnsName(value) ||
