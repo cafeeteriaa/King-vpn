@@ -2818,6 +2818,8 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertIn("decoded['kingRuntimeTrafficProfileEvidence']", nat)
         self.assertIn("decoded.remove('kingRuntimeTrafficProfileEvidence')", extras)
         self.assertIn('Map<String, String>? runtimeTrafficProfileReport;', nat)
+        self.assertIn('if (reuse && requestedTrafficProfile != null &&', nat)
+        self.assertIn('Scanner/delay probes use reuse=false', nat)
         self.assertNotIn('kingConfigRuntimeTrafficProfileReport', nat)
         self.assertNotIn('kingConfigRuntimeTrafficProfileReport', extras)
         self.assertIn('_kingStripRuntimeTrafficProfileEvidence(cfg)', extras)
