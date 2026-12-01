@@ -353,6 +353,10 @@ class KingConfigProfileTransformationEngine {
         'TLS/Certificate Security Parameters', 'TLS Fingerprint',
         'ALPN Serialization', 'ECH Preservation', 'SNI Configuration',
       ]));
+      mark('TLS Handshake Configuration', aggregateStatus([
+        'TLS/Certificate Security Parameters', 'TLS Fingerprint',
+        'ALPN Serialization', 'ECH Preservation', 'SNI Configuration',
+      ]));
       mark('Certificate/Security Parameters',
           aggregateStatus(['TLS/Certificate Security Parameters']));
       mark('Header Configuration',
@@ -965,19 +969,6 @@ class KingConfigProfileTransformationEngine {
             : (!realityStructurallyValid || realityParameterStatus == invalid)
                 ? invalid
                 : supported);
-    final handshakeStates = [
-      report['TLS/Certificate Security Parameters']?['status'],
-      report['TLS Fingerprint']?['status'],
-      report['ALPN Serialization']?['status'],
-      report['ECH Preservation']?['status'],
-      report['SNI Configuration']?['status'],
-    ];
-    final handshakeApplied = handshakeStates.contains(applied);
-    final handshakeInvalid = handshakeStates.contains(invalid);
-    final handshakeUnsupported = handshakeStates.contains(unsupported);
-    mark('TLS Handshake Configuration',
-        handshakeInvalid ? invalid : handshakeUnsupported ? unsupported :
-        handshakeApplied ? applied : notApplied);
     final dpiStates = [
       report['Fragmentation Configuration']?['status'],
       report['TLS Fingerprint']?['status'],
