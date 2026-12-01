@@ -402,7 +402,8 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         engine = NAT[start:end]
         self.assertIn("_tlsFingerprintProfiles", engine)
         self.assertIn("invalid_tls_fingerprint_profile", engine)
-        self.assertIn("'traffic_transformation_profiles': false", engine)
+        self.assertIn("'traffic_transformation_profiles': fragmentApplied ||", engine)
+        self.assertIn("'protocol_compatibility': proxy != null &&", engine)
         self.assertIn("'header_preservation': roundTripped != null && headers is Map", engine)
         self.assertIn("'verification_scope': 'structural_only'", engine)
         self.assertIn("'runtime_traffic_verified': false", engine)
