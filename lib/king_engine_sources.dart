@@ -273,18 +273,38 @@ class KingHttpSourceFetcher {
     if (uri == null || uri.scheme != 'https' || uri.host.isEmpty || uri.userInfo.isNotEmpty) {
       throw const FormatException('Only absolute HTTPS source URLs are allowed');
     }
-    final request = await _client.getUrl(uri);
-    request.followRedirects = true;
-    request.maxRedirects = 5;
-    request.headers.set(HttpHeaders.acceptHeader, '*/*');
-    final response = await request.close();
     var effectiveUri = uri;
-    for (final redirect in response.redirects) {
-      effectiveUri = effectiveUri.resolveUri(redirect.location);
+    late HttpClientResponse response;
+    for (var redirectCount = 0;; redirectCount++) {
       if (effectiveUri.scheme != 'https' || effectiveUri.host.isEmpty ||
           effectiveUri.userInfo.isNotEmpty) {
         throw const FormatException('Insecure source redirect rejected');
       }
+      final request = await _client.getUrl(effectiveUri);
+      request.followRedirects = false;
+      request.headers.set(HttpHeaders.acceptHeader, '*/*');
+      response = await request.close();
+      final status = response.statusCode;
+      final isRedirect = status == HttpStatus.movedPermanently ||
+          status == HttpStatus.found || status == HttpStatus.seeOther ||
+          status == HttpStatus.temporaryRedirect ||
+          status == HttpStatus.permanentRedirect;
+      if (!isRedirect) break;
+      if (redirectCount >= 5) {
+        await response.drain<void>();
+        throw const FormatException('Source exceeded the five-redirect safety limit');
+      }
+      final location = response.headers.value(HttpHeaders.locationHeader);
+      await response.drain<void>();
+      if (location == null || location.trim().isEmpty) {
+        throw const FormatException('Source redirect is missing a Location header');
+      }
+      final nextUri = effectiveUri.resolve(location);
+      if (nextUri.scheme != 'https' || nextUri.host.isEmpty ||
+          nextUri.userInfo.isNotEmpty) {
+        throw const FormatException('Insecure source redirect rejected');
+      }
+      effectiveUri = nextUri;
     }
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw HttpException('Source returned HTTP ' + response.statusCode.toString(), uri: effectiveUri);
