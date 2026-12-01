@@ -1399,6 +1399,14 @@ String _natFrag(String cfg, int fi,
     if (st is! Map) return cfg;
     final sec = (st['security'] ?? 'none').toString();
     if (sec != 'tls' && sec != 'reality') return cfg;
+    final existingSockopt = st['sockopt'];
+    if (existingSockopt is Map &&
+        (existingSockopt['dialerProxy'] ?? '').toString().trim().isNotEmpty) {
+      // Fragment needs the selected outbound's dialerProxy slot. Replacing an
+      // existing chain would silently reroute or break the owner's connection.
+      // Until an explicit, core-validated nested chain is available, fail closed.
+      return cfg;
+    }
     // Never delete or overwrite a caller-owned outbound just because it
     // uses the conventional "frag-out" tag. Allocate a collision-free tag
     // for this generated helper and leave every existing outbound untouched.
