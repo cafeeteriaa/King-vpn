@@ -28,6 +28,15 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         self.assertIn("KingXrayConfigCompatibilityEngine.isCompatible(config)", engine)
         self.assertIn("jsonEncode(_canonical(decoded))", engine)
 
+    def test_forgery_status_engine_distinguishes_transport_unsupported_features(self):
+        engine_start = NAT.index("class KingConfigForgeryEngine")
+        engine_end = NAT.index("/// DPI capability assessment", engine_start)
+        engine = NAT[engine_start:engine_end]
+        self.assertIn("final tlsFeatures = <String>{", engine)
+        self.assertIn("if (security != 'tls') unsupportedForConfig.addAll(tlsFeatures);", engine)
+        self.assertIn("unsupportedForConfig.add('websocket_host_path');", engine)
+        self.assertIn("statuses[feature] = 'UNSUPPORTED';", engine)
+
     def test_strategy_code_space_covers_generated_indices(self):
         code_base = int(re.search(r"const int _natCodeBase = ([0-9]+);", NAT).group(1))
         self.assertGreater(code_base, 501000)
