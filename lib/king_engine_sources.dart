@@ -260,6 +260,37 @@ class KingServerPayloadParser {
   }
 }
 
+/// Rejects non-public destinations before a source request is opened.
+/// This protects source refresh from literal private hosts and DNS names that
+/// resolve to loopback, private, link-local, multicast, or reserved ranges.
+class KingSourceAddressPolicy {
+  static bool isPublic(InternetAddress address) {
+    final b = address.rawAddress;
+    if (address.type == InternetAddressType.IPv4) {
+      final a = b[0], c = b[1], d = b[2];
+      if (a == 0 || a == 10 || a == 127 || a >= 224) return false;
+      if (a == 100 && c >= 64 && c <= 127) return false;
+      if (a == 169 && c == 254) return false;
+      if (a == 172 && c >= 16 && c <= 31) return false;
+      if (a == 192 && (c == 0 || c == 168)) return false;
+      if (a == 192 && c == 0 && d == 2) return false;
+      if (a == 198 && (c == 18 || c == 19 || (c == 51 && d == 100))) return false;
+      if (a == 203 && c == 0 && d == 113) return false;
+      return true;
+    }
+    if (b.length != 16) return false;
+    final allZero = b.every((value) => value == 0);
+    if (allZero || (b.take(15).every((value) => value == 0) && b[15] == 1)) return false;
+    if (b[0] == 0xff || (b[0] & 0xfe) == 0xfc) return false;
+    if (b[0] == 0xfe && (b[1] & 0xc0) == 0x80) return false;
+    if (b.take(10).every((value) => value == 0) && b[10] == 0xff && b[11] == 0xff) {
+      return isPublic(InternetAddress.fromRawAddress(b.sublist(12)));
+    }
+    if (b[0] == 0x20 && b[1] == 0x01 && b[2] == 0x0d && b[3] == 0xb8) return false;
+    return true;
+  }
+}
+
 class KingHttpSourceFetcher {
   KingHttpSourceFetcher({HttpClient? client}) : _client = client ?? HttpClient() {
     _client.connectionTimeout = const Duration(seconds: 15);
@@ -267,23 +298,41 @@ class KingHttpSourceFetcher {
   }
   final HttpClient _client;
   static const int _maxBytes = 2 * 1024 * 1024;
+  static const Duration _requestTimeout = Duration(seconds: 20);
+  static const Duration _bodyTimeout = Duration(seconds: 30);
+
+  Future<void> _validateDestination(Uri uri) async {
+    if (uri.scheme != 'https' || uri.host.isEmpty || uri.userInfo.isNotEmpty ||
+        uri.port != 443) {
+      throw const FormatException('Only public HTTPS sources on port 443 are allowed');
+    }
+    final literal = InternetAddress.tryParse(uri.host);
+    final addresses = literal == null
+        ? await InternetAddress.lookup(uri.host).timeout(_requestTimeout)
+        : <InternetAddress>[literal];
+    if (addresses.isEmpty || addresses.any((address) => !KingSourceAddressPolicy.isPublic(address))) {
+      throw const FormatException('Source resolved to a non-public network address');
+    }
+  }
 
   Future<String> fetch(String url) async {
     final uri = Uri.tryParse(url);
-    if (uri == null || uri.scheme != 'https' || uri.host.isEmpty || uri.userInfo.isNotEmpty) {
-      throw const FormatException('Only absolute HTTPS source URLs are allowed');
-    }
+    if (uri == null) throw const FormatException('Invalid source URL');
+    await _validateDestination(uri);
     var effectiveUri = uri;
     late HttpClientResponse response;
     for (var redirectCount = 0;; redirectCount++) {
-      if (effectiveUri.scheme != 'https' || effectiveUri.host.isEmpty ||
-          effectiveUri.userInfo.isNotEmpty) {
-        throw const FormatException('Insecure source redirect rejected');
-      }
-      final request = await _client.getUrl(effectiveUri);
+      await _validateDestination(effectiveUri);
+      final request = await _client.getUrl(effectiveUri).timeout(_requestTimeout);
       request.followRedirects = false;
       request.headers.set(HttpHeaders.acceptHeader, '*/*');
-      response = await request.close();
+      response = await request.close().timeout(
+        _requestTimeout,
+        onTimeout: () {
+          request.abort(TimeoutException('Source request timed out'));
+          throw TimeoutException('Source request timed out', _requestTimeout);
+        },
+      );
       final status = response.statusCode;
       final isRedirect = status == HttpStatus.movedPermanently ||
           status == HttpStatus.found || status == HttpStatus.seeOther ||
@@ -291,19 +340,16 @@ class KingHttpSourceFetcher {
           status == HttpStatus.permanentRedirect;
       if (!isRedirect) break;
       if (redirectCount >= 5) {
-        await response.drain<void>();
+        await response.drain<void>().timeout(_bodyTimeout);
         throw const FormatException('Source exceeded the five-redirect safety limit');
       }
       final location = response.headers.value(HttpHeaders.locationHeader);
-      await response.drain<void>();
+      await response.drain<void>().timeout(_bodyTimeout);
       if (location == null || location.trim().isEmpty) {
         throw const FormatException('Source redirect is missing a Location header');
       }
       final nextUri = effectiveUri.resolve(location);
-      if (nextUri.scheme != 'https' || nextUri.host.isEmpty ||
-          nextUri.userInfo.isNotEmpty) {
-        throw const FormatException('Insecure source redirect rejected');
-      }
+      await _validateDestination(nextUri);
       effectiveUri = nextUri;
     }
     if (response.statusCode < 200 || response.statusCode >= 300) {
@@ -313,7 +359,7 @@ class KingHttpSourceFetcher {
       if (buffer.length + chunk.length > _maxBytes) throw const FormatException('Source payload exceeds the 2 MiB safety limit');
       buffer.addAll(chunk);
       return buffer;
-    });
+    }).timeout(_bodyTimeout);
     return utf8.decode(bytes, allowMalformed: false);
   }
 
