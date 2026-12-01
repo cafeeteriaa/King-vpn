@@ -127,6 +127,19 @@ void main() {
       expect(events, ['connect:xray']);
     });
 
+    test('never falls back to local DPI helpers when Xray cannot establish traffic', () async {
+      final events = <String>[];
+      final result = await KingAutoSwitchCoordinator(adapters: [
+        FakeAdapter(KingEngineId.shroudly, events: events),
+        FakeAdapter(KingEngineId.byeDpi, events: events),
+        FakeAdapter(KingEngineId.powerTunnel, events: events),
+        FakeAdapter(KingEngineId.xray, trafficOk: false, events: events),
+      ]).connect();
+      expect(result.connected, isFalse);
+      expect(result.engine, isNull);
+      expect(events, ['connect:xray', 'disconnect:xray']);
+    });
+
     test('halts failover when previous engine cannot confirm TUN teardown', () async {
       final events = <String>[];
       final result = await KingAutoSwitchCoordinator(adapters: [
