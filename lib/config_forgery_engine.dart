@@ -324,6 +324,7 @@ class KingConfigProfileTransformationEngine {
       report[key] = {'status': state, if (detail.isNotEmpty) 'detail': detail};
     }
 
+    // This layer only serializes JSON; it never creates runtime VERIFIED evidence.
     String aggregateStatus(List<String> keys) {
       final states = keys
           .map((key) => report[key]?['status'])
