@@ -469,5 +469,24 @@ void main() {
         KingConfigProfileTransformationEngine.applied,
       );
     });
+
+    test('reports invalid REALITY compatibility when required identity is missing', () {
+      final config = sampleTlsConfig();
+      final outbound = (config['outbounds'] as List).first as Map;
+      final stream = outbound['streamSettings'] as Map;
+      stream
+        ..['security'] = 'reality'
+        ..remove('tlsSettings')
+        ..['realitySettings'] = {'serverName': 'origin.example.com'};
+      final result = KingConfigProfileTransformationEngine.apply(
+        config,
+        const KingConfigTransformationProfile(sni: 'edge.example.com'),
+      );
+      expect(
+        KingConfigProfileTransformationEngine.reportFrom(result)
+            ['REALITY Compatibility']['status'],
+        KingConfigProfileTransformationEngine.invalid,
+      );
+    });
   });
 }
