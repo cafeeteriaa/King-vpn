@@ -1156,6 +1156,67 @@ void main() {
       expect(result.containsKey('kingConfigRuntimeVerification'), isFalse);
     });
 
+    test('DPI Compatibility can be VERIFIED only with its dedicated probe evidence', () {
+      final applied = KingConfigProfileTransformationEngine.apply(
+        sampleTlsConfig(),
+        const KingConfigTransformationProfile(fingerprint: 'chrome'),
+      );
+      expect((applied['kingConfigRequestedCapabilities'] as List),
+          contains('DPI Compatibility'));
+      final verified = KingConfigProfileTransformationEngine.withRuntimeVerificationEvidence(
+        applied,
+        const {
+          'connectionEstablished': true,
+          'tunnelBytesSent': 4096,
+          'tunnelBytesReceived': 8192,
+          'responseReceived': true,
+          'latencyMs': 42,
+          'leakCheckPassed': true,
+          'tlsHandshakeSucceeded': true,
+          'fingerprintMatched': true,
+          'observedTlsFingerprint': 'chrome',
+          'expectedTlsFingerprint': 'chrome',
+          'dpiProbePassed': true,
+          'verifiedCapabilities': ['TLS Fingerprint', 'DPI Compatibility'],
+        },
+      );
+      final report = KingConfigProfileTransformationEngine.reportFrom(verified);
+      expect(report['TLS Fingerprint']['status'],
+          KingConfigProfileTransformationEngine.verified);
+      expect(report['DPI Compatibility']['status'],
+          KingConfigProfileTransformationEngine.verified);
+      expect(report['Config Forgery Engine']['status'],
+          KingConfigProfileTransformationEngine.verified);
+    });
+
+    test('DPI Compatibility remains unverified without its dedicated probe evidence', () {
+      final applied = KingConfigProfileTransformationEngine.apply(
+        sampleTlsConfig(),
+        const KingConfigTransformationProfile(fingerprint: 'chrome'),
+      );
+      final result = KingConfigProfileTransformationEngine.withRuntimeVerificationEvidence(
+        applied,
+        const {
+          'connectionEstablished': true,
+          'tunnelBytesSent': 4096,
+          'tunnelBytesReceived': 8192,
+          'responseReceived': true,
+          'latencyMs': 42,
+          'leakCheckPassed': true,
+          'tlsHandshakeSucceeded': true,
+          'fingerprintMatched': true,
+          'observedTlsFingerprint': 'chrome',
+          'expectedTlsFingerprint': 'chrome',
+          'verifiedCapabilities': ['DPI Compatibility'],
+        },
+      );
+      final report = KingConfigProfileTransformationEngine.reportFrom(result);
+      expect(report['DPI Compatibility']['status'],
+          KingConfigProfileTransformationEngine.supported);
+      expect(report['Runtime Verification']['status'],
+          KingConfigProfileTransformationEngine.unsupported);
+    });
+
     test('runtime evidence cannot verify an unrequested or injected report capability', () {
       final applied = KingConfigProfileTransformationEngine.apply(
         sampleTlsConfig(),

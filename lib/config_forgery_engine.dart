@@ -756,15 +756,7 @@ class KingConfigProfileTransformationEngine {
     }
     final root = clone(source);
     root['kingConfigRequestedCapabilities'] = profile.requestedKeys;
-    final dpiRelevantRequested = profile.fragmentLength != null ||
-        profile.fragmentInterval != null || profile.fragmentPackets != null ||
-        profile.fingerprint != null || profile.alpn.isNotEmpty ||
-        profile.echConfigList != null || profile.sni != null ||
-        profile.tlsParameters.isNotEmpty ||
-        profile.realityParameters.isNotEmpty ||
-        profile.host != null || profile.headers.isNotEmpty ||
-        profile.wsPath != null || profile.packetSegmentation == true ||
-        profile.transportProfile != null || profile.protocolProfile != null;
+    final dpiRelevantRequested = profile.dpiRelevantRequested;
     final report = <String, Map<String, String>>{};
     void mark(String key, String state, [String detail = '']) {
       report[key] = {'status': state, if (detail.isNotEmpty) 'detail': detail};
@@ -2009,7 +2001,16 @@ class KingConfigTransformationProfile {
     return BigInt.tryParse(cursor);
   }
 
+  bool get dpiRelevantRequested =>
+      fragmentLength != null || fragmentInterval != null ||
+      fragmentPackets != null || fingerprint != null || alpn.isNotEmpty ||
+      echConfigList != null || sni != null || tlsParameters.isNotEmpty ||
+      realityParameters.isNotEmpty || host != null || headers.isNotEmpty ||
+      wsPath != null || packetSegmentation == true ||
+      transportProfile != null || protocolProfile != null;
+
   List<String> get requestedKeys => [
+    if (dpiRelevantRequested) 'DPI Compatibility',
     if (endpointAddress != null || selectedIp != null || cdnEndpointAddress != null) 'IP/Domain Configuration',
     if (ipPool.isNotEmpty) 'IP Pool',
     if (ipRanges.isNotEmpty) 'IP Range',
