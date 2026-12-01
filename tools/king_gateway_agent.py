@@ -232,7 +232,7 @@ def make_handler(state: AgentState):
                         message = frr.validate_with_vtysh(compiled, apply=False, config_path=state.config_path)
                     else:
                         message = frr.validate_with_vtysh(
-                            compiled, applyTrue, backup_dir=state.backup_dir,
+                            compiled, apply=True, backup_dir=state.backup_dir,
                             config_path=state.config_path,
                         )
                 state.audit(action, fingerprint, digest, "success", message)
