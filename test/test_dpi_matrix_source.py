@@ -135,6 +135,19 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         self.assertIn("server.reality", swap)
         self.assertIn("isValidDnsName(disguisedSni)", swap)
 
+    def test_dpi_inspection_exposes_applicability_reasons_and_real_transformations(self):
+        start = NAT.index("class KingDpiIntelligenceEngine")
+        end = NAT.index("class KingFragmentEngine", start)
+        engine = NAT[start:end]
+        for field in ("'applicable': supported", "'name': spec.name",
+                      "'transformations': transformations", "'reasons': reasons",
+                      "'failure_cooldown'", "'alternate_endpoint_missing'",
+                      "'secure_transport_required'", "'cdn_tls_sni_required'",
+                      "'encrypted_client_hello'", "'tcp_max_segment'"):
+            self.assertIn(field, engine)
+        self.assertIn("static bool supports(Server server, int variant)", engine)
+        self.assertIn("return _natAppliesF(_NatFacts(server), variant);", engine)
+
     def test_fragment_and_transport_adapters_are_capability_gated(self):
         frag = NAT[NAT.index("class KingFragmentEngine"):NAT.index("class KingTrafficTransformationEngine")]
         traffic = NAT[NAT.index("class KingTrafficTransformationEngine"):NAT.index("class KingNetworkIdentityCamouflageEngine")]

@@ -1523,27 +1523,92 @@ class KingDpiIntelligenceEngine {
   }
   static Map<String, Object?> inspect(Server server, int variant) {
     if (variant < 0 || variant >= _natSpecs.length) {
-      return <String, Object?>{'supported': false, 'reason': 'variant_out_of_range', 'variant': variant};
+      return <String, Object?>{
+        'supported': false,
+        'variant': variant,
+        'name': null,
+        'reason': 'variant_out_of_range',
+        'reasons': <String>['variant_out_of_range'],
+        'transformations': <String>[],
+      };
     }
     final facts = _NatFacts(server);
     final spec = _natSpecs[variant];
     final supported = _natAppliesF(facts, variant);
     final reasons = <String>[];
-    if ((spec.fp != null || spec.alpn != null || spec.frag != null || spec.noise) && !facts.sec) {
-      reasons.add('secure_transport_required');
+    if (variant > 0 && natDisabled.contains(variant)) reasons.add('manually_disabled');
+    if (variant > 0 && natVariantCooling(variant)) reasons.add('failure_cooldown');
+    if (natRetired(variant)) reasons.add('retired_strategy');
+    if (spec.other && !facts.hasOther) reasons.add('alternate_endpoint_missing');
+    if ((spec.fp != null || spec.alpn != null || spec.frag != null || spec.noise) &&
+        !facts.sec) reasons.add('secure_transport_required');
+    if (spec.sniHost && !(facts.sec && !facts.reality)) {
+      reasons.add('tls_sni_required');
     }
-    if ((spec.sniHost || spec.sniSwap != null || spec.echConfigList != null) &&
-        (facts.reality || facts.isIp)) reasons.add('dns_tls_identity_required');
-    if (spec.mux && facts.ws && server.host.toLowerCase().contains('workers.dev')) {
+    if (spec.ed && !(facts.sec && !facts.reality && facts.ws)) {
+      reasons.add('websocket_tls_required');
+    }
+    if (spec.port && !(facts.sec && !facts.reality && facts.cdnNet && facts.cfPort)) {
+      reasons.add('cdn_tls_port_required');
+    }
+    if (spec.port && spec.portIdx != null &&
+        _natCfPorts[spec.portIdx! % _natCfPorts.length] == facts.port) {
+      reasons.add('alternate_port_is_unchanged');
+    }
+    if (spec.clean && !(facts.sec && !facts.reality && facts.hasClean && facts.cdnLike)) {
+      reasons.add('verified_clean_cdn_ip_required');
+    }
+    if (spec.noise && spec.frag == null) reasons.add('fragment_required_for_noise');
+    if (spec.echConfigList != null && !(facts.sec && !facts.reality && !facts.isIp)) {
+      reasons.add('ech_requires_tls_dns_endpoint');
+    }
+    if (spec.mode != null && (!spec.mode!.startsWith('kcp:') || facts.reality)) {
+      reasons.add('transport_mode_incompatible');
+    }
+    if (spec.doh != null && facts.isIp) reasons.add('dns_hostname_required');
+    if (spec.sniSwap != null && !(facts.sec && facts.cdnLike && !facts.reality)) {
+      reasons.add('cdn_tls_sni_required');
+    }
+    final host = server.host.toLowerCase();
+    if (spec.mux && (host.endsWith('workers.dev') || host.endsWith('pages.dev'))) {
       reasons.add('worker_mux_incompatible');
     }
     if (!supported && reasons.isEmpty) reasons.add('strategy_not_compatible');
+    final transformations = <String>[];
+    if (spec.fp != null) transformations.add('tls_fingerprint');
+    if (spec.alpn != null) transformations.add('alpn');
+    if (spec.frag != null) transformations.add('tls_fragment');
+    if (spec.noise) transformations.add('fragment_noise');
+    if (spec.mux) transformations.add('mux');
+    if (spec.doh != null) transformations.add('dns_over_https');
+    if (spec.v4) transformations.add('ipv4_preference');
+    if (spec.tfo) transformations.add('tcp_fast_open');
+    if (spec.nodelay) transformations.add('tcp_no_delay');
+    if (spec.keep != null) transformations.add('tcp_keepalive');
+    if (spec.mss != null) transformations.add('tcp_max_segment');
+    if (spec.sniHost || spec.sniSwap != null || spec.host != null || spec.sni != null) {
+      transformations.add('network_identity');
+    }
+    if (spec.echConfigList != null) transformations.add('encrypted_client_hello');
     return <String, Object?>{
-      'supported': supported, 'variant': variant, 'transport': server.net,
-      'secure': facts.sec, 'reality': facts.reality, 'ipEndpoint': facts.isIp,
-      'cdnLike': facts.cdnLike, 'fragment': spec.frag != null,
-      'fingerprint': spec.fp != null, 'alpn': spec.alpn != null,
-      'mux': spec.mux, 'ech': spec.echConfigList != null, 'reasons': reasons,
+      'supported': supported,
+      'applicable': supported,
+      'variant': variant,
+      'name': spec.name,
+      'transport': server.net,
+      'secure': facts.sec,
+      'reality': facts.reality,
+      'ipEndpoint': facts.isIp,
+      'cdnLike': facts.cdnLike,
+      'fragment': spec.frag != null,
+      'fingerprint': spec.fp != null,
+      'alpn': spec.alpn != null,
+      'mux': spec.mux,
+      'ech': spec.echConfigList != null,
+      'heavy': spec.frag != null || spec.noise ||
+          (spec.mode != null && spec.mode!.startsWith('kcp:')),
+      'transformations': transformations,
+      'reasons': reasons,
     };
   }
 }
