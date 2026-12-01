@@ -6,8 +6,9 @@ on:
   pull_request:
   workflow_dispatch:
 
+# GitHub keeps only one pending run per concurrency group; isolate every run attempt.
 concurrency:
-  group: android-${{ github.ref }}
+  group: android-${{ github.run_id }}-${{ github.run_attempt }}
   cancel-in-progress: false
 
 permissions:
