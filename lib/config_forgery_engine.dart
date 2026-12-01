@@ -1449,19 +1449,57 @@ class KingConfigProfileTransformationEngine {
     for (final capability in (capabilities as List).cast<String>().toSet()) {
       final current = _m(report[capability]);
       final currentStatus = current['status'];
-      final eligible = currentStatus == applied || currentStatus == supported;
-      final tlsRequired = capability == 'TLS Handshake Configuration' ||
-          capability == 'TLS Fingerprint' ||
-          capability == 'TLS/Certificate Security Parameters' ||
-          capability == 'ECH Preservation' ||
-          capability == 'ALPN Serialization' ||
-          capability == 'SNI Configuration';
+      const aggregateOnly = {
+        'Config Forgery Engine', 'IP Forgery / IP Configuration',
+        'TLS Fingerprint Validation', 'ALPN Configuration', 'ECH Configuration',
+        'TLS Configuration', 'TLS Handshake Configuration',
+        'Certificate/Security Parameters', 'Header Configuration',
+        'WebSocket Host/Path', 'HTTP Host/Header Parameters',
+        'Fragment Configuration', 'SNI/Host Transformation',
+        'TLS Fingerprint Profiles', 'ALPN Selection', 'Header Transformation',
+        'Traffic Transformation Profiles',
+      };
+      final eligible = (currentStatus == applied || currentStatus == supported) &&
+          !aggregateOnly.contains(capability);
+      const tlsRequired = {
+        'TLS Fingerprint', 'TLS/Certificate Security Parameters',
+        'ECH Preservation', 'ALPN Serialization', 'SNI Configuration',
+        'Host Forgery/Configuration',
+      };
+      const realityRequired = {'REALITY Parameters', 'REALITY Compatibility'};
+      const dnsRequired = {'DNS Configuration/Substitution'};
+      const fragmentationRequired = {'Fragmentation Configuration'};
+      const headerRequired = {
+        'WebSocket Host/Path and HTTP Headers',
+      };
+      const endpointRequired = {
+        'IP/Domain Configuration', 'IP Pool', 'IP Range',
+        'Domain Forgery/Configuration', 'Port Configuration',
+        'CDN/Endpoint Configuration',
+      };
+      const transportRequired = {
+        'Transport Compatibility', 'Protocol Compatibility',
+      };
+      const profileRequired = {'Traffic Transformation Profile'};
       final extraEvidenceValid =
-          (!tlsRequired || evidence['tlsHandshakeSucceeded'] == true) &&
+          (!tlsRequired.contains(capability) ||
+              evidence['tlsHandshakeSucceeded'] == true) &&
+          (!realityRequired.contains(capability) ||
+              evidence['realityHandshakeSucceeded'] == true) &&
+          (!dnsRequired.contains(capability) ||
+              evidence['dnsProbePassed'] == true) &&
+          (!fragmentationRequired.contains(capability) ||
+              evidence['fragmentationProbePassed'] == true) &&
+          (!headerRequired.contains(capability) ||
+              evidence['headerProbePassed'] == true) &&
+          (!endpointRequired.contains(capability) ||
+              evidence['endpointProbePassed'] == true) &&
+          (!transportRequired.contains(capability) ||
+              evidence['transportProbePassed'] == true) &&
+          (!profileRequired.contains(capability) ||
+              evidence['profileProbePassed'] == true) &&
           (capability != 'DPI Compatibility' ||
-              evidence['dpiProbePassed'] == true) &&
-          (capability != 'REALITY Compatibility' ||
-              evidence['realityHandshakeSucceeded'] == true);
+              evidence['dpiProbePassed'] == true);
       if (!eligible || !extraEvidenceValid) {
         rejected.add(capability);
         continue;
