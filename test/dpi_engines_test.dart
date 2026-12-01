@@ -166,6 +166,16 @@ void main() {
       expect(app.natChainCfg(jsonEncode(exit), jsonEncode(relay)), isNull);
     });
 
+    test('proxy chaining refuses malformed stream settings', () {
+      final exit = _tlsConfig();
+      final relay = _tlsConfig();
+      final exitProxy = (exit['outbounds'] as List<dynamic>)
+          .whereType<Map>()
+          .firstWhere((item) => item['tag'] == 'proxy');
+      exitProxy['streamSettings'] = 'not-a-map';
+      expect(app.natChainCfg(jsonEncode(exit), jsonEncode(relay)), isNull);
+    });
+
     test('fragment engine inserts an Xray fragment outbound and dialer route', () {
       final input = jsonEncode(_tlsConfig());
       final output = jsonDecode(app.KingFragmentEngine.apply(input, server, 2))
