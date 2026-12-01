@@ -790,7 +790,7 @@ void main() {
           KingConfigProfileTransformationEngine.notApplied);
     });
 
-    test('rejects a mixed valid and invalid CIDR collection atomically', {
+    test('rejects a mixed valid and invalid CIDR collection atomically', () {
       final source = sampleTlsConfig();
       final before = jsonEncode(source['outbounds']);
       final result = KingConfigProfileTransformationEngine.apply(
