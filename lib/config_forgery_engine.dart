@@ -569,6 +569,10 @@ class KingConfigProfileTransformationEngine {
     );
     final result = apply(source, baseProfile, outboundTag: outboundTag);
     result['kingTrafficTransformationProfile'] = profile.trafficProfile;
+    result['kingConfigRequestedCapabilities'] = <String>{
+      ...baseProfile.requestedKeys,
+      'Traffic Transformation Profile',
+    }.toList();
     final report = _m(result['kingConfigTransformationReport']);
     if (preset == null) {
       report['Traffic Transformation Profile'] = <String, String>{
@@ -613,6 +617,7 @@ class KingConfigProfileTransformationEngine {
       );
     }
     final root = clone(source);
+    root['kingConfigRequestedCapabilities'] = profile.requestedKeys;
     final dpiRelevantRequested = profile.fragmentLength != null ||
         profile.fragmentInterval != null || profile.fragmentPackets != null ||
         profile.fingerprint != null || profile.alpn.isNotEmpty ||
@@ -1478,6 +1483,56 @@ class KingConfigProfileTransformationEngine {
       if (rejected.isNotEmpty) 'rejectedCapabilities': rejected.join(','),
       'detail': 'Evidence is caller-supplied runtime telemetry; this method does not execute network probes',
     };
+    void refreshAggregate(String key, List<String> members) {
+      report[key] = <String, String>{
+        'status': _aggregateStatuses(members
+            .map((member) => _m(report[member])['status'])
+            .whereType<String>()),
+      };
+    }
+    refreshAggregate('IP Forgery / IP Configuration', [
+      'IP/Domain Configuration', 'IP Pool', 'IP Range',
+    ]);
+    refreshAggregate('TLS Fingerprint Validation', ['TLS Fingerprint']);
+    refreshAggregate('ALPN Configuration', ['ALPN Serialization']);
+    refreshAggregate('ECH Configuration', ['ECH Preservation']);
+    refreshAggregate('TLS Configuration', [
+      'TLS/Certificate Security Parameters', 'TLS Fingerprint',
+      'ALPN Serialization', 'ECH Preservation', 'SNI Configuration',
+    ]);
+    refreshAggregate('TLS Handshake Configuration', [
+      'TLS/Certificate Security Parameters', 'TLS Fingerprint',
+      'ALPN Serialization', 'ECH Preservation', 'SNI Configuration',
+    ]);
+    refreshAggregate('Certificate/Security Parameters',
+        ['TLS/Certificate Security Parameters']);
+    refreshAggregate('Header Configuration',
+        ['WebSocket Host/Path and HTTP Headers']);
+    refreshAggregate('WebSocket Host/Path',
+        ['WebSocket Host/Path and HTTP Headers']);
+    refreshAggregate('HTTP Host/Header Parameters',
+        ['WebSocket Host/Path and HTTP Headers']);
+    refreshAggregate('Fragment Configuration',
+        ['Fragmentation Configuration']);
+    refreshAggregate('SNI/Host Transformation', [
+      'Host Forgery/Configuration', 'SNI Configuration',
+    ]);
+    refreshAggregate('TLS Fingerprint Profiles', ['TLS Fingerprint']);
+    refreshAggregate('ALPN Selection', ['ALPN Serialization']);
+    refreshAggregate('Header Transformation',
+        ['WebSocket Host/Path and HTTP Headers']);
+    refreshAggregate('Traffic Transformation Profiles',
+        ['Traffic Transformation Profile']);
+    final requested = result['kingConfigRequestedCapabilities'];
+    if (requested is List) {
+      report['Config Forgery Engine'] = <String, String>{
+        'status': _aggregateStatuses(
+          requested.whereType<String>().map((key) => _m(report[key])['status'])
+              .whereType<String>(),
+          ignoreNotApplied: false,
+        ),
+      };
+    }
     result['kingConfigTransformationReport'] = report;
     result['kingConfigRuntimeVerification'] = <String, dynamic>{
       'evidenceVersion': 1,
