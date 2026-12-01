@@ -1552,7 +1552,12 @@ String _natSmartSni(String cfg, Server s, {bool forceAll = false}) {
       final expectedName = existingVerify is String && existingVerify.trim().isNotEmpty
           ? existingVerify.trim()
           : (originalName.isNotEmpty ? originalName : s.host);
-      final verifyHost = expectedName.replaceAll(RegExp(r'^\\[|\\]
+      final verifyHost = expectedName.startsWith('[') && expectedName.endsWith(']')
+          ? expectedName.substring(1, expectedName.length - 1)
+          : expectedName;
+      if (verifyHost.contains('.') && InternetAddress.tryParse(verifyHost) == null) {
+        tls['verifyPeerCertByName'] = expectedName;
+      }
       tls.remove('allowInsecure');
       tls['serverName'] = 'cdnjs.cloudflare.com';
     }
