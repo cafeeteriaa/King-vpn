@@ -350,6 +350,7 @@ _NatSpec _natMk(
   }
   if (mode != null) n.add(mode);
   if (sniSwap != null) n.add('SNI>CF#${sniSwap + 1}');
+  if (echConfigList != null) n.add('ECH TLS 1.3');
   return _NatSpec(n.isEmpty ? 'عادی+' : n.join(' + '),
       other: other,
       fp: fp,
@@ -395,6 +396,16 @@ List<_NatSpec> _natGenerate() {
   final seen = <String>{for (final b in _natBase) _natSig(b)};
   void add(_NatSpec x) {
     if (seen.add(_natSig(x))) out.add(x);
+  }
+
+  // Xray v26.9.9 supports client ECHConfigList as a fixed list or a DNS URL.
+  // Keep ECH optional and late-ranked: it works only when the endpoint publishes HTTPS ECH records.
+  for (final echDns in const [
+    'https://1.1.1.1/dns-query',
+    'https://8.8.8.8/dns-query',
+  ]) {
+    add(_natMk(tlsVersion: '1.3', echConfigList: echDns));
+    add(_natMk(fp: 'chrome', tlsVersion: '1.3', echConfigList: echDns));
   }
 
   const fps = [
@@ -728,6 +739,8 @@ bool _natAppliesF(_NatFacts f, int v) {
   // Mux and Fragment+Noise are real Xray transformations. Keep them eligible;
   // _natMux/_natFrag perform protocol/config compatibility checks before applying them.
   if (x.noise && x.frag == null) return false;
+  // ECH is TLS-only and requires a DNS name; never attach it to Reality or IP endpoints.
+  if (x.echConfigList != null && !(f.sec && !f.reality && !f.isIp)) return false;
   if (x.mode != null && (!x.mode!.startsWith('kcp:') || f.reality)) return false;
   if (x.doh != null && f.isIp) return false;
   // V13: SNI swap only makes sense for CDN configs with TLS (not reality).
@@ -769,6 +782,7 @@ List<String> _natDims(_NatSpec x) {
   if (x.mss != null) d.add('mss=${x.mss}');
   if (x.keep != null) d.add('ka=${x.keep}');
   if (x.sniSwap != null) d.add('sni=${x.sniSwap}');
+  if (x.echConfigList != null) d.add('ech');
   return d;
 }
 
@@ -1449,6 +1463,34 @@ String _stripWorkerMux(String cfg) {
   }
 }
 
+String _natApplyTlsOptions(String cfg, _NatSpec x) {
+  if (x.tlsVersion == null && x.echConfigList == null) return cfg;
+  try {
+    final j = jsonDecode(cfg);
+    if (j is! Map<String, dynamic>) return cfg;
+    final outs = (j['outbounds'] as List?) ?? <dynamic>[];
+    var changed = false;
+    for (final o in outs) {
+      if (o is! Map) continue;
+      final st = o['streamSettings'];
+      if (st is! Map || st['security'] != 'tls') continue;
+      final tls = st['tlsSettings'];
+      if (tls is! Map) continue;
+      if (x.tlsVersion != null) tls['minVersion'] = x.tlsVersion;
+      if (x.echConfigList != null && !tlsHasEch(tls)) {
+        tls['echConfigList'] = x.echConfigList;
+        // ECH is defined for TLS 1.3; retain normal certificate verification.
+        tls['minVersion'] = '1.3';
+      }
+      changed = true;
+    }
+    return changed ? jsonEncode(j) : cfg;
+  } catch (e, stk) {
+    logError(e, stk);
+    return cfg;
+  }
+}
+
 String _natCfgRaw(Server s, int v, {bool reuse = false}) {
   var cfg = buildCoreConfig(_natLinkFor(s, v, reuse: reuse));
   if (v <= 0 || v >= _natSpecs.length) {
@@ -1466,6 +1508,7 @@ String _natCfgRaw(Server s, int v, {bool reuse = false}) {
     cfg = _natSock(cfg,
         v4: x.v4, tfo: x.tfo, nodelay: x.nodelay, keep: x.keep, mss: x.mss);
   }
+  cfg = _natApplyTlsOptions(cfg, x);
   if (x.sniSwap != null) cfg = _natApplySniSwap(cfg, x.sniSwap!);
   return cfg;
 }
@@ -1496,8 +1539,17 @@ String _natSmartSni(String cfg, Server s, {bool forceAll = false}) {
       final tls = st['tlsSettings'];
       if (tls is! Map) continue;
       if (tlsHasEch(tls)) continue;
+      // Keep certificate verification enabled while separating the visible SNI.
+      final existingVerify = tls['verifyPeerCertByName'];
+      final originalName = (tls['serverName']?.toString() ?? '').trim();
+      final expectedName = existingVerify is String && existingVerify.trim().isNotEmpty
+          ? existingVerify.trim()
+          : (originalName.isNotEmpty ? originalName : s.host);
+      if (expectedName.isNotEmpty && InternetAddress.tryParse(expectedName) == null) {
+        tls['verifyPeerCertByName'] = expectedName;
+      }
+      tls.remove('allowInsecure');
       tls['serverName'] = 'cdnjs.cloudflare.com';
-      tls['allowInsecure'] = true;
     }
     return jsonEncode(j);
   } catch (_) { return cfg; }

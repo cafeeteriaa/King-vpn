@@ -16,6 +16,11 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         self.assertNotIn("if (x.mux) return false;", NAT)
         self.assertNotIn("if (x.noise) return false;", NAT)
         self.assertIn("if (x.noise && x.frag == null) return false;", NAT)
+        self.assertIn("if (x.echConfigList != null && !(f.sec && !f.reality && !f.isIp)) return false;", NAT)
+        self.assertIn("tls['echConfigList'] = x.echConfigList", NAT)
+        self.assertIn("tls['minVersion'] = '1.3'", NAT)
+        self.assertNotIn("tls['allowInsecure'] = true", NAT)
+        self.assertIn("tls['verifyPeerCertByName']", NAT)
 
     def test_generated_and_base_ladder_cursors_are_persisted(self):
         self.assertIn("final Map<String, int> _natLadderCursor = {};", NAT)
