@@ -105,7 +105,9 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
 
     def test_no_detached_legacy_xray_compatibility_tail_remains(self):
         self.assertNotIn("}).hasMatch(value)) {", NAT)
-        self.assertNotIn("final spiderX = reality['spiderX'];", NAT)
+        self.assertIn("final spiderX = reality['spiderX'];", NAT)
+        self.assertIn("spiderX.contains('\\r')", NAT)
+        self.assertIn("spiderX.contains('\\n')", NAT)
 
     def test_xray_dpi_pipeline_declarations_are_unique(self):
         for declaration in (
