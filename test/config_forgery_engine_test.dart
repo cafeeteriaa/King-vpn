@@ -545,5 +545,18 @@ void main() {
       expect(requestHeaders['Host'], 'cdn.example.com');
       expect(requestHeaders['X-Test'], 'value');
     });
+
+    test('accepts ALPN identifiers up to the protocol 255-byte bound', () {
+      final token = 'a' * 64;
+      final result = KingConfigProfileTransformationEngine.apply(
+        sampleTlsConfig(),
+        KingConfigTransformationProfile(alpn: [token]),
+      );
+      expect(
+        KingConfigProfileTransformationEngine.reportFrom(result)
+            ['ALPN Serialization']['status'],
+        KingConfigProfileTransformationEngine.applied,
+      );
+    });
   });
 }
