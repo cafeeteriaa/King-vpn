@@ -29,7 +29,7 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         self.assertIn("mss: mss,", NAT)
         self.assertIn("tcpMaxSeg", NAT)
 
-    def test_generated_and_base_ladder_cursors_are_persisted(self):
+    def test_base_cursor_is_persisted_and_generated_cursor_is_session_local(self):
         self.assertIn("final Map<String, int> _natLadderCursor = {};", NAT)
         self.assertNotIn("'c': _natCursor", NAT)
         self.assertIn("'lc': _natLadderCursor", NAT)
