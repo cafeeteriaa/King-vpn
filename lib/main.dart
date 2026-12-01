@@ -2820,17 +2820,19 @@ void logError(Object e, [StackTrace? st]) {
 // Iranian / operator DNS that the matrix found (overwriting with 1.1.1.1/8.8.8.8
 // made many servers "CONNECTED" while no traffic passed on filtered networks).
 String _reliableVpnCfg(String cfg) {
-  // TUNFIX: remove dialerProxy that points to a missing outbound first;
-  // otherwise the core connects and then passes no traffic at all
-  cfg = sanitizeCfg(cfg);
-  // Immutable rollback point: never publish a generated configuration that
-  // fails the structural gate. Keep the sanitized user/server profile intact.
-  final safeBaseConfig = cfg;
-  // Apply user-selected routing and transport policies only to the real VPN
-  // configuration. Scanner/delay configs remain unchanged for fair diagnostics.
-  cfg = withIranRouting(cfg);
-  cfg = withNpvAmCore(cfg);
+  // Keep a valid rollback value even if sanitization or a policy adapter throws.
+  // Refresh it after user-selected routing/NPV policies so rollback never
+  // silently discards those explicit user choices.
+  var safeBaseConfig = cfg;
   try {
+    // TUNFIX: remove dialerProxy that points to a missing outbound first;
+    // otherwise the core connects and then passes no traffic at all
+    cfg = sanitizeCfg(cfg);
+    // Apply user-selected routing and transport policies only to the real VPN
+    // configuration. Scanner/delay configs remain unchanged for fair diagnostics.
+    cfg = withIranRouting(cfg);
+    cfg = withNpvAmCore(cfg);
+    safeBaseConfig = cfg;
     final j = jsonDecode(cfg);
     if (j is! Map<String, dynamic>) return cfg;
     final d = j['dns'] is Map
