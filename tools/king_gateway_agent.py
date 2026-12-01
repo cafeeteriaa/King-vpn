@@ -31,7 +31,6 @@ MAX_BODY_BYTES = 1_048_576
 CLOCK_SKEW_SECONDS = 300
 NONCE_TTL_SECONDS = 600
 MAX_NONCES = 4096
-FINGERPRINT_RE = re.compile(r"^(?:[0-9a-fA-F]{2}:?){32}$")
 
 
 def normalize_fingerprint(value: str) -> str:
@@ -136,6 +135,7 @@ class AgentState:
         self.audit_path.parent.mkdir(parents=True, exist_ok=True)
         fd = os.open(self.audit_path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
         try:
+            os.fchmod(fd, 0o600)
             os.write(fd, payload)
             os.fsync(fd)
         finally:
@@ -156,7 +156,7 @@ def make_handler(state: AgentState):
             if not certificate:
                 return None
             fingerprint = hashlib.sha256(certificate).hexdigest()
-            return fingerprint if fingerprint in state.fingerprints else None
+            return fingerprint if any(hmac.compare_digest(fingerprint, allowed) for allowed in state.fingerprints) else None
 
         def _send(self, status: int, payload: dict[str, Any]) -> None:
             body = json.dumps(payload, ensure_ascii=False, sort_keys=True).encode("utf-8")
@@ -226,7 +226,7 @@ def make_handler(state: AgentState):
             digest = config_digest(document)
             action = self.path.rsplit("/", 1)[-1]
             try:
-                with state.lock(:
+                with state.lock:
                     compiled = frr.compile_frr_config(document)
                     if self.path.endswith("/validate"):
                         message = frr.validate_with_vtysh(compiled, apply=False, config_path=state.config_path)
