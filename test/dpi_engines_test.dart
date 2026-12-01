@@ -1649,7 +1649,7 @@ void main() {
         'headers': <String, dynamic>{'host': 'front.example.net'},
       };
       final tls = stream['tlsSettings'] as Map;
-      tls['pinnedPeerCertSha256'] = <String>['NaN'];
+      tls['pinnedPeerCertSha256'] = List<String>.filled(64, 'a').join();
       final statuses = app.KingConfigForgeryEngine.inspect(jsonEncode(config))
           ['features'] as Map<String, String>;
       expect(statuses['host_forgery'], 'APPLIED');
