@@ -372,6 +372,39 @@ class KingServerSourceSync {
   final Future<String> Function(String url) _fetchText;
   final KingServerPayloadParser _parser;
 
+  Future<List<KingServerProfile>> _parseOpenVpnDirectory(
+      String payload, String sourceId) async {
+    final decoded = jsonDecode(payload);
+    if (decoded is! List) {
+      throw const FormatException('OpenVPN directory response must be a JSON array');
+    }
+    final profiles = <KingServerProfile>[];
+    final seen = <String>{};
+    for (final entry in decoded) {
+      if (entry is! Map) continue;
+      final name = entry['name']?.toString() ?? '';
+      final downloadUrl = entry['download_url']?.toString() ?? '';
+      if (!name.toLowerCase().endsWith('.ovpn') || downloadUrl.isEmpty) continue;
+      final uri = Uri.tryParse(downloadUrl);
+      if (uri == null || uri.scheme != 'https' || uri.host.isEmpty ||
+          uri.userInfo.isNotEmpty || uri.port != 443) {
+        continue;
+      }
+      if (!seen.add(uri.toString())) continue;
+      try {
+        final profileText = await _fetchText(uri.toString());
+        profiles.addAll(_parser.parse(
+          engineId: KingEngineId.openVpn,
+          payload: profileText,
+          sourceId: sourceId,
+        ));
+      } catch (_) {
+        // One stale or unavailable profile must not discard healthy siblings.
+      }
+    }
+    return List.unmodifiable(profiles);
+  }
+
   Future<KingServerSourceSyncResult> refresh(String engineId) async {
     final profiles = <KingServerProfile>[];
     final failures = <KingServerSourceFailure>[];
@@ -379,8 +412,11 @@ class KingServerSourceSync {
     for (final source in KingEngineServerSourceCatalog.forEngine(engineId)) {
       try {
         final payload = await _fetchText(source.url);
-        final parsed = _parser.parse(engineId: engineId,
-            payload: payload, sourceId: source.id);
+        final parsed = engineId == KingEngineId.openVpn &&
+                source.kind == KingServerSourceKind.generatedDirectory
+            ? await _parseOpenVpnDirectory(payload, source.id)
+            : _parser.parse(engineId: engineId,
+                payload: payload, sourceId: source.id);
         final acceptsMixedLinks = source.formats.contains(KingServerConfigFormat.mixedShareLinks);
         for (final profile in parsed) {
           if (!acceptsMixedLinks && !source.formats.contains(profile.format)) continue;
