@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import '../lib/config_forgery_engine.dart';
 
@@ -46,7 +48,7 @@ void main() {
     test('retains unknown nested keys through JSON round-trip', () {
       final source = sampleTlsConfig();
       final output = KingConfigForgeryEngine.roundTrip(
-          KingConfigForgeryEngine.clone(source).toString());
+          jsonEncode(KingConfigForgeryEngine.clone(source)));
       // Round-trip API accepts JSON, and the map clone is loss-preserving.
       expect(output, contains('"customUnknown"'));
       expect(output, contains('"nested"'));
