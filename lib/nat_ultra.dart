@@ -2874,10 +2874,20 @@ class KingConfigForgeryEngine {
           const {'tcp', 'raw', 'ws', 'grpc', 'kcp', 'quic', 'http',
             'httpupgrade', 'xhttp', 'splithttp', 'domainsocket'}.contains(network),
       'protocol_compatibility': proxy != null &&
-          (proxy['protocol'] is String) && (proxy['protocol'] as String).isNotEmpty,
-      // A profile is only applied when a concrete transformation exists;
-      // merely having a valid config is not evidence that a profile ran.
-      'traffic_transformation_profiles': false,
+          const {'vmess', 'vless', 'trojan', 'shadowsocks'}
+              .contains(proxy['protocol']) && issues.isEmpty,
+      // Structural evidence of an actual profile transformation. This remains
+      // distinct from live tunnel/packet verification reported below.
+      'traffic_transformation_profiles': fragmentApplied ||
+          (proxySockopt != null &&
+            (proxySockopt['tcpMaxSeg'] != null ||
+             proxySockopt['tcpFastOpen'] == true ||
+             proxySockopt['tcpNoDelay'] == true ||
+             proxySockopt['tcpKeepAliveInterval'] != null)) ||
+          (tls is Map &&
+            (tls['fingerprint'] != null || tls['alpn'] is List ||
+             tls['echConfigList'] != null)) ||
+          (decoded['mux'] is Map && (decoded['mux'] as Map)['enabled'] == true),
       'fragment_preservation': roundTripped != null && fragmentApplied,
       'header_preservation': roundTripped != null && headers is Map &&
           headers.isNotEmpty,
