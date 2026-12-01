@@ -186,6 +186,13 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         self.assertIn("tag == 'proxy' || tag == 'proxy-out' || tag == 'main-proxy'", selector)
         self.assertIn("return o;", selector)
 
+    def test_base_camouflage_only_fills_absent_certificate_identity(self):
+        start = NAT.index("class KingNetworkIdentityCamouflageEngine")
+        end = NAT.index("String _natCfgRaw(", start)
+        engine = NAT[start:end]
+        self.assertIn("if (configured.isEmpty)", engine)
+        self.assertNotIn("if (!isValidDnsName(configured))", engine)
+
     def test_sni_camouflage_preserves_explicit_certificate_identity(self):
         start = NAT.index("String _natApplySniSwap(")
         end = NAT.index("String _natFrag(", start)
