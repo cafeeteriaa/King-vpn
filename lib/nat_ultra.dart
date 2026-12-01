@@ -1523,46 +1523,64 @@ String _natCfgRaw(Server s, int v, {bool reuse = false}) {
 // V13/V16: automatically apply SNI swap if the host is workers.dev
 // (always), or any CDN host when sniSpoofAll is on (V16).
 String _natSmartSni(String cfg, Server s, {bool forceAll = false}) {
+  // SNI is a TLS-only transformation. Reality has its own authenticated
+  // handshake and must never be rewritten by this TLS path.
+  if (!s.tls || s.reality) return cfg;
   try {
-    final h = s.host.toLowerCase();
-    final isWorker = h.endsWith('workers.dev') || h.endsWith('pages.dev');
-    // SNICF: کلودفلر (workers.dev/pages.dev یا IP کلودفلر) فقط با sniCfOn؛ بقیه‌ی CDNها با sniSpoofAll
-    final isCf = isWorker || _isCfIp(h);
-    final isCdn = isCf || s.cdn;
-    if (!s.tls && !s.reality) return cfg;
+    final host = s.host.trim().toLowerCase();
+    final isWorker = host.endsWith('workers.dev') || host.endsWith('pages.dev');
+    final isCloudflare = isWorker || _isCfIp(host);
+    final isCdn = isCloudflare || s.cdn;
     if (!isCdn) return cfg;
-    if (isCf) {
+    if (isCloudflare) {
       if (!sniCfOn) return cfg;
     } else if (!forceAll) {
       return cfg;
     }
-    final j = jsonDecode(cfg);
-    if (j is! Map<String, dynamic>) return cfg;
-    final outs = (j['outbounds'] as List?) ?? <dynamic>[];
-    for (final o in outs) {
-      if (o is! Map) continue;
-      final st = o['streamSettings'];
-      if (st is! Map || st['security'] != 'tls') continue;
-      final tls = st['tlsSettings'];
-      if (tls is! Map) continue;
-      if (tlsHasEch(tls)) continue;
-      // Keep certificate verification enabled while separating the visible SNI.
-      final existingVerify = tls['verifyPeerCertByName'];
-      final originalName = (tls['serverName']?.toString() ?? '').trim();
-      final expectedName = existingVerify is String && existingVerify.trim().isNotEmpty
-          ? existingVerify.trim()
-          : (originalName.isNotEmpty ? originalName : s.host);
-      final verifyHost = expectedName.startsWith('[') && expectedName.endsWith(']')
-          ? expectedName.substring(1, expectedName.length - 1)
-          : expectedName;
-      if (verifyHost.contains('.') && InternetAddress.tryParse(verifyHost) == null) {
-        tls['verifyPeerCertByName'] = expectedName;
-      }
-      tls.remove('allowInsecure');
-      tls['serverName'] = 'cdnjs.cloudflare.com';
-    }
-    return jsonEncode(j);
-  } catch (_) { return cfg; }
+
+    final decoded = jsonDecode(cfg);
+    if (decoded is! Map<String, dynamic>) return cfg;
+    final outbounds = decoded['outbounds'];
+    if (outbounds is! List) return cfg;
+    final proxy = _natProxyOut(decoded);
+    if (proxy == null) return cfg;
+    final stream = proxy['streamSettings'];
+    if (stream is! Map || stream['security'] != 'tls') return cfg;
+    final tls = stream['tlsSettings'];
+    if (tls is! Map || tlsHasEch(tls)) return cfg;
+
+    // Never disable certificate validation. Keep the original certificate
+    // identity while changing only the ClientHello SNI.
+    final configuredVerify = tls['verifyPeerCertByName'];
+    final configuredServerName = (tls['serverName'] ?? '').toString().trim();
+    final expectedName = configuredVerify is String && configuredVerify.trim().isNotEmpty
+        ? configuredVerify.trim()
+        : (configuredServerName.isNotEmpty ? configuredServerName : host);
+    final verifyHost = expectedName.startsWith('[') && expectedName.endsWith(']')
+        ? expectedName.substring(1, expectedName.length - 1)
+        : expectedName;
+    final parsedIp = InternetAddress.tryParse(verifyHost);
+    final validDnsName = verifyHost.length <= 253 &&
+        verifyHost.contains('.') &&
+        parsedIp == null &&
+        !verifyHost.startsWith('.') &&
+        !verifyHost.endsWith('.') &&
+        verifyHost.split('.').every((label) =>
+            label.isNotEmpty &&
+            label.length <= 63 &&
+            RegExp(r'^[a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?$').hasMatch(label));
+    // With an IP-only endpoint there is no trustworthy certificate hostname
+    // to pin, so do not substitute an unrelated SNI and risk a false success.
+    if (!validDnsName) return cfg;
+
+    tls['verifyPeerCertByName'] = expectedName;
+    tls.remove('allowInsecure');
+    tls['serverName'] = 'cdnjs.cloudflare.com';
+    return jsonEncode(decoded);
+  } catch (e, stk) {
+    logError(e, stk);
+    return cfg;
+  }
 }
 
 int natSafeVariant(int v) {
