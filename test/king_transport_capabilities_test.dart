@@ -1,0 +1,79 @@
+import 'package:flutter_test/flutter_test.dart';
+import '../lib/king_transport_capabilities.dart';
+
+void main() {
+  group('KING transport capability inventory', () {
+    test('retains all 19 requested capability identifiers', () {
+      expect(kingTransportCapabilities.map((e) => e.id).toSet(), hasLength(19));
+      expect(kingTransportCapabilities.map((e) => e.label).toSet(), hasLength(19));
+    });
+    test('packet-level features require a native adapter', () {
+      final byId = {for (final item in kingTransportCapabilities) item.id: item};
+      for (final id in ['tcp_desync','syn_data_injection','tcp_timestamp_faking',
+        'tcp_sequence_overlap','tcp_oob_data','ip_udp_fragmentation','udp_length_padding']) {
+        expect(byId[id]!.state, KingTransportState.unsupported);
+      }
+    });
+  });
+
+  group('KING protocol availability radar', () {
+    test('deduplicates explicit endpoints and labels its evidence narrowly', () async {
+      final result = await KingProtocolAvailabilityRadar().scan([
+        Uri(scheme:'tcp',host:'127.0.0.1',port:1),
+        Uri(scheme:'tcp',host:'127.0.0.1',port:1),
+        Uri(scheme:'file',path:'/etc/passwd'),
+      ], timeout: const Duration(milliseconds:100));
+      expect(result, hasLength(1));
+      expect(result.single.toJson()['evidenceScope'], 'tcp_connect_only');
+    });
+    test('honors pre-cancelled scans', () async {
+      final cancellation = KingProbeCancellation()..cancel();
+      final result = await KingProtocolAvailabilityRadar().scan(
+        [Uri(scheme:'tcp',host:'127.0.0.1',port:1)], cancellation:cancellation);
+      expect(result.single.state, 'CANCELLED');
+    });
+    test('bounds endpoint count and concurrency inputs', () async {
+      final result = await KingProtocolAvailabilityRadar().scan(
+        List.generate(12,(i)=>Uri(scheme:'tcp',host:'127.0.0.1',port:1000+i)),
+        concurrency:100,maxEndpoints:2,timeout:const Duration(milliseconds:50));
+      expect(result,hasLength(2));
+    });
+  });
+
+  group('KING transport scheduling primitives', () {
+    test('jitter is seeded, deterministic and bounded', () {
+      final a=KingBoundedSegmentDelay(minimum:const Duration(milliseconds:10),
+        maximum:const Duration(milliseconds:20),seed:7);
+      final b=KingBoundedSegmentDelay(minimum:const Duration(milliseconds:10),
+        maximum:const Duration(milliseconds:20),seed:7);
+      for(var i=0;i<20;i++) {
+        final delay=a.nextDelay();
+        expect(delay,inInclusiveRange(const Duration(milliseconds:10),const Duration(milliseconds:20)));
+        expect(delay,b.nextDelay());
+      }
+    });
+    test('constant-rate pacer reserves byte intervals', () {
+      final pacer=KingConstantRatePacer(bytesPerSecond:1000);
+      final now=DateTime.utc(2026,1,1);
+      expect(pacer.reserve(500,now:now),Duration.zero);
+      expect(pacer.reserve(500,now:now),const Duration(milliseconds:500));
+      pacer.reset();
+      expect(pacer.reserve(1,now:now),Duration.zero);
+    });
+    test('gateway policy applies hysteresis and cooldown', () {
+      final policy=KingGatewayHealthPolicy(failureThreshold:2,switchMargin:3,
+        cooldown:const Duration(seconds:30));
+      final now=DateTime.utc(2026,1,1);
+      policy.record('a',healthy:true,now:now);
+      policy.record('a',healthy:true,now:now);
+      policy.record('b',healthy:false,now:now);
+      policy.record('b',healthy:false,now:now);
+      expect(policy.isCoolingDown('b',now:now),isTrue);
+      expect(policy.choose(current:'a',gateways:['a','b'],now:now),isNull);
+      policy.record('c',healthy:true,now:now);
+      policy.record('c',healthy:true,now:now);
+      policy.record('c',healthy:true,now:now);
+      expect(policy.choose(current:'a',gateways:['a','b','c'],now:now),'c');
+    });
+  });
+}
