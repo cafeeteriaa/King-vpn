@@ -147,6 +147,36 @@ void main() {
       expect((fragment['settings'] as Map).containsKey('fragment'), isTrue);
     });
 
+    test('fragment engine preserves an existing outbound dialer chain', () {
+      final config = _tlsConfig();
+      final proxy = (config['outbounds'] as List<dynamic>)
+          .whereType<Map>()
+          .firstWhere((item) => item['tag'] == 'proxy');
+      final stream = proxy['streamSettings'] as Map;
+      stream['sockopt'] = <String, dynamic>{
+        'dialerProxy': 'owner-relay-hop',
+        'tcpNoDelay': true,
+      };
+      final input = jsonEncode(config);
+      final output = app.KingFragmentEngine.apply(input, server, 2);
+      expect(output, input);
+      final unchanged = jsonDecode(output) as Map<String, dynamic>;
+      final unchangedProxy = (unchanged['outbounds'] as List<dynamic>)
+          .whereType<Map>()
+          .firstWhere((item) => item['tag'] == 'proxy');
+      final unchangedSockopt =
+          ((unchangedProxy['streamSettings'] as Map)['sockopt'] as Map);
+      expect(unchangedSockopt['dialerProxy'], 'owner-relay-hop');
+      expect(unchangedSockopt['tcpNoDelay'], isTrue);
+      expect(
+        (unchanged['outbounds'] as List<dynamic>)
+            .whereType<Map>()
+            .where((item) => item['protocol'] == 'freedom')
+            .length,
+        0,
+      );
+    });
+
     test('fragment engine preserves a caller-owned frag-out outbound on tag collision', () {
       final config = _tlsConfig();
       final callerOutbound = <String, dynamic>{
