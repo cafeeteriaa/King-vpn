@@ -19,6 +19,29 @@ const List<String> kAutoFallbackIps = [
   '172.67.0.1', '162.159.0.1', '188.114.96.1', '188.114.97.1', '141.101.113.1',
 ];
 
+const int _autoScanConcurrency = 32;
+
+Future<bool> _autoAny<T>(
+  List<T> items,
+  Future<bool> Function(T item) probe, {
+  required bool Function() shouldStop,
+}) async {
+  for (var start = 0; start < items.length; start += _autoScanConcurrency) {
+    if (shouldStop()) return false;
+    final batch = items.skip(start).take(_autoScanConcurrency);
+    final results = await Future.wait(batch.map((item) async {
+      if (shouldStop()) return false;
+      try {
+        return await probe(item);
+      } catch (_) {
+        return false;
+      }
+    }));
+    if (results.any((ok) => ok)) return true;
+  }
+  return false;
+}
+
 bool _autoScanRunning = false;
 bool _autoScanStop = false;
 
@@ -129,14 +152,12 @@ Future<void> autoScanRun(void Function(String) say,
         await natManualYield(shouldAbort: () => cancelled());
         if (cancelled()) break sniLoop;
       }
-      var ok = false;
-      for (final ip in ips) {
-        if (cancelled()) break sniLoop;
-        if (await _autoSniOk(ip, 443, d) != null) {
-          ok = true;
-          break;
-        }
-      }
+      final ok = await _autoAny<String>(
+        ips,
+        (ip) async => await _autoSniOk(ip, 443, d) != null,
+        shouldStop: cancelled,
+      );
+      if (cancelled()) break sniLoop;
       if (ok) sniHits.add(d);
       say('SNI $n/${kAutoSniDomains.length} • سالم: ${sniHits.length}');
     }
@@ -156,14 +177,12 @@ Future<void> autoScanRun(void Function(String) say,
         await natManualYield(shouldAbort: () => cancelled());
         if (cancelled()) break portLoop;
       }
-      var ok = false;
-      for (final ip in ips) {
-        if (cancelled()) break portLoop;
-        if (await _autoPortOk(ip, p)) {
-          ok = true;
-          break;
-        }
-      }
+      final ok = await _autoAny<String>(
+        ips,
+        (ip) => _autoPortOk(ip, p),
+        shouldStop: cancelled,
+      );
+      if (cancelled()) break portLoop;
       if (ok) portHits.add('$p');
       say('پورت $m/${kAutoPorts.length} • سالم: ${portHits.length}');
     }
@@ -178,16 +197,15 @@ Future<void> autoScanRun(void Function(String) say,
     final tlsSni = sniHits.isNotEmpty ? sniHits.first : 'www.google.com';
     for (final alpn in const ['h2', 'http/1.1']) {
       if (cancelled()) break;
-      var ok = false;
-      for (final ip in ips) {
-        if (cancelled()) break;
-        final sel = await _autoAlpnOk(ip, tlsSni, alpn);
-        if (sel != null && sel.isNotEmpty) {
-          if (!tlsHits.contains(sel)) tlsHits.add(sel);
-          ok = true;
-          break;
-        }
-      }
+      final ok = await _autoAny<String>(
+        ips,
+        (ip) async {
+          final selected = await _autoAlpnOk(ip, tlsSni, alpn);
+          return selected != null && selected.isNotEmpty;
+        },
+        shouldStop: cancelled,
+      );
+      if (ok && !tlsHits.contains(alpn)) tlsHits.add(alpn);
       if (ok) say('TLS: $alpn ✓');
     }
 

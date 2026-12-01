@@ -55,6 +55,12 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         self.assertIn("timeout: const Duration(seconds: 4)", auto)
         self.assertIn("...natCommonPorts, ..._natCfPorts", auto)
 
+    def test_automatic_scanner_uses_bounded_parallel_probes(self):
+        auto = (ROOT / "lib" / "auto_scanners.dart").read_text(encoding="utf-8")
+        self.assertIn("const int _autoScanConcurrency = 32;", auto)
+        self.assertIn("Future<bool> _autoAny<T>(", auto)
+        self.assertGreaterEqual(auto.count("shouldStop: cancelled"), 3)
+
     def test_tls_scanner_does_not_accept_invalid_certificates(self):
         auto = (ROOT / "lib" / "auto_scanners.dart").read_text(encoding="utf-8")
         self.assertNotIn("onBadCertificate:", auto)
