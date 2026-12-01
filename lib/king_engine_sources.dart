@@ -278,9 +278,16 @@ class KingHttpSourceFetcher {
     request.maxRedirects = 5;
     request.headers.set(HttpHeaders.acceptHeader, '*/*');
     final response = await request.close();
-    if (response.request.uri.scheme != 'https') throw const FormatException('Insecure source redirect rejected');
+    var effectiveUri = uri;
+    for (final redirect in response.redirects) {
+      effectiveUri = effectiveUri.resolveUri(redirect.location);
+      if (effectiveUri.scheme != 'https' || effectiveUri.host.isEmpty ||
+          effectiveUri.userInfo.isNotEmpty) {
+        throw const FormatException('Insecure source redirect rejected');
+      }
+    }
     if (response.statusCode < 200 || response.statusCode >= 300) {
-      throw HttpException('Source returned HTTP ' + response.statusCode.toString(), uri: response.request.uri);
+      throw HttpException('Source returned HTTP ' + response.statusCode.toString(), uri: effectiveUri);
     }
     final bytes = await response.fold<List<int>>(<int>[], (buffer, chunk) {
       if (buffer.length + chunk.length > _maxBytes) throw const FormatException('Source payload exceeds the 2 MiB safety limit');
