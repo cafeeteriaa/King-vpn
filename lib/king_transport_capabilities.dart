@@ -28,8 +28,8 @@ const kingTransportCapabilities = <KingTransportCapability>[
   KingTransportCapability('tcp_ip_fingerprint','TCP/IP Fingerprint Alignment','native-stack',KingTransportState.unsupported,'No Android socket-stack fingerprint profile adapter is exposed.'),
   KingTransportCapability('ja3_ja4_ech_http2','JA3/JA4 + ECH + HTTP/2 Frame Manipulation','tls-core',KingTransportState.supported,'TLS/ECH serialization exists; wire-level JA3/JA4 and HTTP/2 need capture evidence.'),
   KingTransportCapability('grease_extensions','GREASE Extensions','tls-core',KingTransportState.notApplied,'No explicit GREASE adapter is wired through the selected TLS implementation.'),
-  KingTransportCapability('hydra_gateway_rotation','Hydra-style Gateway Rotation','gateway',KingTransportState.implemented,'Native watchdog and backup failover exist; score/hysteresis policy is supplied below.'),
-  KingTransportCapability('protocol_availability_radar','Protocol Availability Radar','probe',KingTransportState.implemented,'Bounded configured-endpoint TCP reachability radar is supplied below.'),
+  KingTransportCapability('hydra_gateway_rotation','Hydra-style Gateway Rotation','gateway',KingTransportState.supported,'Native watchdog and backup failover exist; score/hysteresis policy is supplied but not integrated into switch decisions.'),
+  KingTransportCapability('protocol_availability_radar','Protocol Availability Radar','probe',KingTransportState.supported,'Bounded configured-endpoint TCP reachability API is available; app scanner integration remains pending.'),
   KingTransportCapability('circumvolve','CircumVolve','upstream',KingTransportState.notApplied,'Upstream provenance, API, license, security and Android review is pending.'),
 ];
 
