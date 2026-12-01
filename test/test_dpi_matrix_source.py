@@ -274,6 +274,17 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         self.assertIn("x.alpn == 'h2' && (f.ws || f.httpUpgrade)", gate)
         self.assertIn("alpn_h2_incompatible_with_upgrade_transport", NAT)
 
+    def test_httpupgrade_receives_host_and_path_camouflage(self):
+        start = NAT.index("class KingNetworkIdentityCamouflageEngine")
+        end = NAT.index("static String applyConfig", start)
+        identity = NAT[start:end]
+        self.assertEqual(
+            identity.count("const {'ws', 'httpupgrade', 'xhttp', 'splithttp'}.contains(transport)"),
+            2,
+        )
+        self.assertIn("_natSetParam(result, 'host', explicitHost)", identity)
+        self.assertIn("_natSetParam(result, 'path', spec.path!)", identity)
+
     def test_fragment_validation_matches_xray_2699_freedom_parser(self):
         start = NAT.index("class KingXrayConfigCompatibilityEngine")
         end = NAT.index("class KingDpiIntelligenceEngine", start)
