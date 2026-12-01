@@ -64,7 +64,7 @@ These entries are retained in the same canonical registry. They are not silently
 | SIP/RTP & Syslog Tunneling | NOT_APPLIED | Standards interoperability and explicit operator configuration review |
 | DNS Phonotactics & Stateless Tunneling | NOT_APPLIED | No covert DNS payload channel; ordinary DNS transport only |
 | ICMP Tunneling (BPF-based) | NOT_APPLIED | No payload tunnel/BPF program; platform and privilege review |
-| BGP/OSPF Hijacking via Tunnels | UNSUPPORTED | No route hijacking; defensive route validation/detection only |
+| BGP/OSPF Hijacking via Tunnels | SUPPORTED (policy core) | Dual-stack route admission and gateway-selection policy implemented; FRR/BIRD daemon adapter and live convergence tests remain pending |
 | TiredVPN | NOT_APPLIED | Verify project identity, source, API and license |
 | TrustTunnel | NOT_APPLIED | Pin protocol/source and validate API/license |
 | CenShaper | NOT_APPLIED | Verify project identity, provenance, API and security |
@@ -77,7 +77,7 @@ These entries are retained in the same canonical registry. They are not silently
 | STUN Comprehension-Optional Attributes Covert Channel | NOT_APPLIED | No covert attribute payload; ordinary STUN interoperability only |
 | History Covert Channels with Relative Timing Pointers | NOT_APPLIED | No covert timing/pointer channel implementation |
 
-The additional entries are registry metadata, not claims that the named systems are available, licensed, safe, or integrated. In particular, BGP/OSPF route hijacking and covert-channel payload mechanisms are not implemented. This does not narrow the existing VPN, Xray, Fragment, TLS, REALITY, SNI, ECH, CDN, DNS, or ordinary protocol-compatibility scope.
+The additional entries are registry metadata, not claims that the named systems are available, licensed, safe, or integrated. In particular, BGP/OSPF now has a side-effect-free route-admission and verified-gateway selection core; it does not yet launch FRRouting/BIRD or install routes on a live gateway. Covert-channel payload mechanisms are not implemented. This does not narrow the existing VPN, Xray, Fragment, TLS, REALITY, SNI, ECH, CDN, DNS, or ordinary protocol-compatibility scope.
 
 ## Mandatory status semantics
 
@@ -98,3 +98,20 @@ A UI label, JSON round-trip, generic traffic counter, DNS lookup, ping, or succe
 - All new work must be feature-gated and default-off until its own tests pass.
 - CI, Android APK build, device tests and live-network tests are reported separately.
 - A release ZIP must be generated from the exact tested head SHA; never substitute an artifact from an older commit.
+
+
+## BGP/OSPF development record
+
+The existing capability identifier `bgp_ospf_hijacking_via_tunnels` is retained unchanged. The current implementation adds:
+
+- Canonical IPv4/IPv6 prefix parsing and containment checks.
+- Owner-approved prefix allowlists; default-route advertisement is denied unless explicitly authorized.
+- Peer-authentication and independently verified tunnel-health admission gates.
+- BGP RPKI-invalid rejection and local-AS loop detection; RPKI checks are not incorrectly applied to OSPF routes.
+- Next-hop address-family validation, duplicate-prefix detection and max-prefix enforcement.
+- Deterministic route-admission plans with no side effects.
+- Gateway candidate selection using verified route decisions, tunnel evidence, latency/loss/failure scoring and switch hysteresis.
+
+The next integration stage is a pinned FRRouting or BIRD gateway agent with authenticated control API, explicit BGP peer/OSPF area policy, BFD, route snapshots/rollback and isolated multi-router tests. Android remains the controller/client; it must not claim to run a routing daemon merely because it can serialize a policy.
+
+Current evidence is limited to committed source and added automated test cases. The tests have not yet been executed in CI or on a real gateway; therefore no daemon convergence, live route exchange, failover or production verification is claimed.
