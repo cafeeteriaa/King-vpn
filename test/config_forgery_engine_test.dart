@@ -164,12 +164,65 @@ void main() {
           KingConfigProfileTransformationEngine.unsupported);
     });
 
+    test('applies explicit IP and domain pools as endpoint alternatives', () {
+      final source = sampleTlsConfig();
+      final proxy = (source['outbounds'] as List).first as Map;
+      final settings = proxy['settings'] as Map;
+      (settings['vnext'] as List).add({
+        'address': 'secondary.example.org',
+        'port': 9443,
+        'users': [{'id': 'secondary-user', 'encryption': 'none'}],
+        'customEndpointMetadata': 'preserve',
+      });
+      final result = KingConfigProfileTransformationEngine.apply(
+        source,
+        const KingConfigTransformationProfile(
+          ipPool: ['203.0.113.10', '2001:db8::10'],
+          domainPool: ['edge.example.com', 'backup.example.net'],
+          endpointPort: 8443,
+        ),
+      );
+      final endpoints = ((((result['outbounds'] as List).first as Map)
+          ['settings'] as Map)['vnext'] as List).cast<Map>();
+      expect(endpoints.take(4).map((e) => e['address']).toList(), [
+        '203.0.113.10', '2001:db8::10',
+        'edge.example.com', 'backup.example.net',
+      ]);
+      expect(endpoints.take(4).every((e) => e['port'] == 8443), isTrue);
+      expect(endpoints.last['address'], 'secondary.example.org');
+      expect(endpoints.last['port'], 9443);
+      expect(endpoints.last['customEndpointMetadata'], 'preserve');
+      final report = KingConfigProfileTransformationEngine.reportFrom(result);
+      expect(report['IP Pool']['status'],
+          KingConfigProfileTransformationEngine.applied);
+      expect(report['Domain Forgery/Configuration']['status'],
+          KingConfigProfileTransformationEngine.applied);
+      expect(report['Port Configuration']['status'],
+          KingConfigProfileTransformationEngine.applied);
+    });
+
+    test('rejects an invalid domain pool atomically', () {
+      final source = sampleTlsConfig();
+      final before = jsonEncode(source['outbounds']);
+      final result = KingConfigProfileTransformationEngine.apply(
+        source,
+        const KingConfigTransformationProfile(
+          domainPool: ['valid.example.com', 'not a valid host'],
+        ),
+      );
+      expect(jsonEncode(result['outbounds']), before);
+      expect(KingConfigProfileTransformationEngine.reportFrom(result)
+          ['Domain Forgery/Configuration']['status'],
+          KingConfigProfileTransformationEngine.invalid);
+    });
+
     test('persists and restores the complete transformation profile', () {
       const profile = KingConfigTransformationProfile(
         endpointAddress: '203.0.113.10',
         endpointPort: 8443,
         ipPool: ['203.0.113.10', '2001:db8::10'],
         ipRanges: ['203.0.113.0/24'],
+        domainPool: ['edge.example.com', 'backup.example.net'],
         host: 'cdn.example.com',
         sni: 'edge.example.com',
         fingerprint: 'chrome',
