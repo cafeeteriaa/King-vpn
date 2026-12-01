@@ -144,7 +144,8 @@ class KingRoutingPolicy {
     if (!route.tunnelHealthy) {
       return reject(KingRouteRejection.unhealthyTunnel);
     }
-    if (route.rpkiState == KingRpkiState.invalid) {
+    if (route.protocol == KingRoutingProtocol.bgp &&
+        route.rpkiState == KingRpkiState.invalid) {
       return reject(KingRouteRejection.invalidRpki);
     }
     if (route.prefix.prefixLength == 0 && !allowDefaultRoute) {
