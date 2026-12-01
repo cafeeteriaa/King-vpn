@@ -404,5 +404,18 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         self.assertIn("'runtime_traffic_verified': false", engine)
         self.assertIn("KingXrayConfigCompatibilityEngine.isCompatible(transformed)", engine)
 
+    def test_config_forgery_engine_has_atomic_endpoint_and_transport_override_pipeline(self):
+        start = NAT.index("class KingConfigForgeryEngine")
+        end = NAT.index("class KingDpiIntelligenceEngine", start)
+        engine = NAT[start:end]
+        self.assertIn("static String applyConfiguration(", engine)
+        self.assertIn("final endpointKey = settings['vnext'] is List ? 'vnext' : 'servers'", engine)
+        self.assertIn("if (ipPool.isEmpty || ipPool.length > 4096) return config", engine)
+        self.assertIn("InternetAddress.tryParse(value)", engine)
+        self.assertIn("return KingXrayConfigCompatibilityEngine.isCompatible(output)", engine)
+        self.assertIn("'ip_range_pool': endpoints is List && endpoints.length > 1", engine)
+        self.assertIn("'port_configuration': endpointPort != null", engine)
+        self.assertIn("'tls_fingerprint_forgery': tls is Map && tls['fingerprint'] is String &&", engine)
+
 if __name__ == "__main__":
     unittest.main()
