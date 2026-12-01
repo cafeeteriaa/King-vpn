@@ -1610,8 +1610,8 @@ class KingXrayConfigCompatibilityEngine {
     return int.parse(parts[0].trim()) <= int.parse(parts[1].trim());
   }
 
-  /// Xray Int32Range accepts integers or inclusive ranges; empty means zero.
-  /// It normalizes reversed endpoints, unlike Freedom's packet selector.
+  /// Xray Int32Range accepts integers or inclusive ranges.
+  /// Xray's Int32Range treats an empty string as zero and normalizes reversed bounds.
   static bool _validInt32Range(
     dynamic value, {
     required int minimum,
