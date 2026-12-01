@@ -653,7 +653,7 @@ class KingConfigProfileTransformationEngine {
             profile.ipRangeLimit,
           )
         : <String>[];
-    final rangeTotal = profile.ipRanges.isEmpty
+    final rangeTotal = profile.ipRanges.isEmpty || !rangeInputsValid
         ? BigInt.zero : _ipRangePageTotal(profile.ipRanges);
     final hasEndpointPool = profile.ipPool.isNotEmpty ||
         profile.domainPool.isNotEmpty ||
@@ -690,10 +690,9 @@ class KingConfigProfileTransformationEngine {
       mark('Domain Forgery/Configuration', notApplied);
     }
     if (profile.ipRanges.isNotEmpty) {
-      if (profile.ipRangeOffset < 0 || profile.ipRangeLimit < 1 ||
-          profile.ipRangeLimit > 4096) {
+      if (!rangeInputsValid || !rangePagingValid) {
         mark('IP Range', invalid,
-            'Range cursor must be non-negative and page size must be 1..4096');
+            'CIDR values, BigInt cursor, and page size must be valid; no partial range page was applied');
       } else {
       final bad = profile.ipRanges.where((value) => !_cidr(value)).toList();
       mark('IP Range', bad.isEmpty ? supported : invalid,
@@ -764,9 +763,9 @@ class KingConfigProfileTransformationEngine {
           mark('Domain Forgery/Configuration', applied,
               'Explicit domain alternatives serialized');
         }
-        if (profile.ipRanges.isNotEmpty) {
-          final nextOffset = (rangeOffset ?? BigInt.zero) +
-              BigInt.from(rangePage.length);
+        if (profile.ipRanges.isNotEmpty &&
+            rangeInputsValid && rangePagingValid) {
+          final nextOffset = rangeOffset! + BigInt.from(rangePage.length);
           mark('IP Range', applied,
               'Serialized ${rangePage.length} addresses; cursor $nextOffset/$rangeTotal');
         }
