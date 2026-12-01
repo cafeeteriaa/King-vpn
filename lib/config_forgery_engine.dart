@@ -1383,8 +1383,8 @@ class KingConfigProfileTransformationEngine {
     final capabilities = evidence['verifiedCapabilities'];
     final baseEvidenceValid =
         evidence['connectionEstablished'] == true &&
-        sent is num && sent > 0 &&
-        received is num && received > 0 &&
+        sent is num && sent.isFinite && sent > 0 &&
+        received is num && received.isFinite && received > 0 &&
         evidence['responseReceived'] == true &&
         latency is num && latency.isFinite && latency >= 0 &&
         evidence['leakCheckPassed'] == true &&
