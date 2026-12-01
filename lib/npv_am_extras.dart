@@ -236,6 +236,35 @@ const _lanCidrs = <String>[
 ];
 bool iranMore = true;
 
+// KING CONFIG FORGERY: default profile is intentionally empty; existing behavior
+// is unchanged until an explicit profile is supplied by settings or an owner action.
+KingConfigTransformationProfile kingConfigTransformationProfile =
+    const KingConfigTransformationProfile();
+Map<String, Map<String, String>> kingConfigLastReport = <String, Map<String, String>>{};
+
+void setKingConfigTransformationProfile(KingConfigTransformationProfile profile) {
+  kingConfigTransformationProfile = profile;
+}
+
+String _kingApplyConfigTransformations(String cfg) {
+  if (kingConfigTransformationProfile.requestedKeys.isEmpty) return cfg;
+  try {
+    final decoded = jsonDecode(cfg);
+    if (decoded is! Map) return cfg;
+    final transformed = KingConfigForgeryEngine.apply(
+        decoded, kingConfigTransformationProfile);
+    kingConfigLastReport = KingConfigForgeryEngine.reportFrom(transformed)
+        .map((key, value) => MapEntry(key, Map<String, String>.from(value as Map)));
+    // Keep diagnostic metadata outside the JSON passed to Xray.
+    transformed.remove('kingConfigTransformationReport');
+    transformed.remove('kingTrafficTransformationProfile');
+    return jsonEncode(transformed);
+  } catch (e, stk) {
+    logError(e, stk);
+    return cfg;
+  }
+}
+
 final List<String> _npvUrls = [
   'https://raw.githubusercontent.com/ebrasha/free-v2ray-public-list/refs/heads/main/vless_configs.txt',
   'https://raw.githubusercontent.com/ebrasha/free-v2ray-public-list/refs/heads/main/vmess_configs.txt',
@@ -969,7 +998,7 @@ String withNpvAmCore(String cfg) {
       !blockQuic &&
       !lanDirect &&
       !routeOnly) {
-    return cfg;
+    return _kingApplyConfigTransformations(cfg);
   }
   try {
     final j = jsonDecode(cfg);
@@ -1115,7 +1144,7 @@ String withNpvAmCore(String cfg) {
       rt['domainStrategy'] = rt['domainStrategy'] ?? 'AsIs';
       j['routing'] = rt;
     }
-    return jsonEncode(j);
+    return _kingApplyConfigTransformations(jsonEncode(j));
   } catch (e, stk) {
     logError(e, stk);
     return cfg;
