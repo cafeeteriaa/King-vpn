@@ -488,5 +488,62 @@ void main() {
         KingConfigProfileTransformationEngine.invalid,
       );
     });
+
+    test('does not apply Host or HTTP headers to plain TCP transport', () {
+      final config = sampleTlsConfig();
+      final stream = ((config['outbounds'] as List).first as Map)
+          ['streamSettings'] as Map;
+      stream
+        ..['network'] = 'tcp'
+        ..remove('wsSettings')
+        ..['tcpSettings'] = {'header': {'type': 'none'}};
+      final result = KingConfigProfileTransformationEngine.apply(
+        config,
+        const KingConfigTransformationProfile(
+          host: 'cdn.example.com',
+          headers: {'X-Test': 'value'},
+        ),
+      );
+      final report = KingConfigProfileTransformationEngine.reportFrom(result);
+      expect(report['Host Forgery/Configuration']['status'],
+          KingConfigProfileTransformationEngine.unsupported);
+      expect(report['WebSocket Host/Path and HTTP Headers']['status'],
+          KingConfigProfileTransformationEngine.unsupported);
+      final outputStream = (((result['outbounds'] as List).first as Map)
+          ['streamSettings'] as Map);
+      expect(outputStream['tcpSettings']['header']['type'], 'none');
+    });
+
+    test('applies TCP Host headers only when HTTP camouflage is configured', () {
+      final config = sampleTlsConfig();
+      final stream = ((config['outbounds'] as List).first as Map)
+          ['streamSettings'] as Map;
+      stream
+        ..['network'] = 'tcp'
+        ..remove('wsSettings')
+        ..['tcpSettings'] = {
+          'header': {
+            'type': 'http',
+            'request': {'headers': {'Host': 'origin.example.com'}},
+          },
+        };
+      final result = KingConfigProfileTransformationEngine.apply(
+        config,
+        const KingConfigTransformationProfile(
+          host: 'cdn.example.com',
+          headers: {'X-Test': 'value'},
+        ),
+      );
+      final report = KingConfigProfileTransformationEngine.reportFrom(result);
+      expect(report['Host Forgery/Configuration']['status'],
+          KingConfigProfileTransformationEngine.applied);
+      expect(report['WebSocket Host/Path and HTTP Headers']['status'],
+          KingConfigProfileTransformationEngine.applied);
+      final requestHeaders = (((((result['outbounds'] as List).first as Map)
+          ['streamSettings'] as Map)['tcpSettings'] as Map)['header'] as Map)
+          ['request']['headers'] as Map;
+      expect(requestHeaders['Host'], 'cdn.example.com');
+      expect(requestHeaders['X-Test'], 'value');
+    });
   });
 }
