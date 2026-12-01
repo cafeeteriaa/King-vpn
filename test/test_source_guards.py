@@ -2737,6 +2737,7 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertNotIn('requestedFeatures', inspector)
         self.assertIn("if (issues.isNotEmpty || roundTripped == null)", inspector)
         self.assertIn("statuses[feature] = 'NOT_APPLIED';", inspector)
+        self.assertLess(inspector.index("if (issues.isNotEmpty || roundTripped == null)"), inspector.index("unsupportedForConfig.contains(feature)"))
 
     def test_config_forgery_profile_is_persisted_loaded_before_startup_and_editable(self):
         engine = (ROOT / 'lib' / 'config_forgery_engine.dart').read_text(encoding='utf-8')
