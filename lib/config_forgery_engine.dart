@@ -453,6 +453,72 @@ class KingConfigTransformationProfile {
     this.protocolProfile, this.trafficProfile,
   });
 
+  static List<String> _strings(Object? value) =>
+      value is List ? value.map((e) => e.toString()).toList() : <String>[];
+
+  static Map<String, dynamic> _object(Object? value) =>
+      value is Map ? Map<String, dynamic>.from(value) : <String, dynamic>{};
+
+  factory KingConfigTransformationProfile.fromJson(Map value) {
+    final rawHeaders = _object(value['headers']);
+    final headers = rawHeaders.map((key, item) =>
+        MapEntry(key, item.toString()));
+    return KingConfigTransformationProfile(
+      endpointAddress: value['endpointAddress']?.toString(),
+      endpointPort: int.tryParse(value['endpointPort']?.toString() ?? ''),
+      selectedIp: value['selectedIp']?.toString(),
+      ipPool: _strings(value['ipPool']),
+      ipRanges: _strings(value['ipRanges']),
+      host: value['host']?.toString(),
+      sni: value['sni']?.toString(),
+      fingerprint: value['fingerprint']?.toString(),
+      alpn: _strings(value['alpn']),
+      echConfigList: value['echConfigList']?.toString(),
+      tlsParameters: _object(value['tlsParameters']),
+      realityParameters: _object(value['realityParameters']),
+      headers: headers,
+      wsPath: value['wsPath']?.toString(),
+      dnsServers: _strings(value['dnsServers']),
+      cdnEndpointAddress: value['cdnEndpointAddress']?.toString(),
+      cdnEndpointPort: int.tryParse(value['cdnEndpointPort']?.toString() ?? ''),
+      fragmentLength: value['fragmentLength']?.toString(),
+      fragmentInterval: value['fragmentInterval']?.toString(),
+      fragmentPackets: value['fragmentPackets']?.toString(),
+      packetSegmentation: value['packetSegmentation'] is bool
+          ? value['packetSegmentation'] as bool : null,
+      transportProfile: value['transportProfile']?.toString(),
+      protocolProfile: value['protocolProfile']?.toString(),
+      trafficProfile: value['trafficProfile']?.toString(),
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    'endpointAddress': endpointAddress,
+    'endpointPort': endpointPort,
+    'selectedIp': selectedIp,
+    'ipPool': ipPool,
+    'ipRanges': ipRanges,
+    'host': host,
+    'sni': sni,
+    'fingerprint': fingerprint,
+    'alpn': alpn,
+    'echConfigList': echConfigList,
+    'tlsParameters': tlsParameters,
+    'realityParameters': realityParameters,
+    'headers': headers,
+    'wsPath': wsPath,
+    'dnsServers': dnsServers,
+    'cdnEndpointAddress': cdnEndpointAddress,
+    'cdnEndpointPort': cdnEndpointPort,
+    'fragmentLength': fragmentLength,
+    'fragmentInterval': fragmentInterval,
+    'fragmentPackets': fragmentPackets,
+    'packetSegmentation': packetSegmentation,
+    'transportProfile': transportProfile,
+    'protocolProfile': protocolProfile,
+    'trafficProfile': trafficProfile,
+  };
+
   List<String> get requestedKeys => [
     if (endpointAddress != null || selectedIp != null || cdnEndpointAddress != null) 'IP/Domain Configuration',
     if (ipPool.isNotEmpty) 'IP Pool',
