@@ -126,6 +126,14 @@ class KingServerPayloadParser {
       return const [];
     }
     if (engineId == KingEngineId.wireGuard || engineId == KingEngineId.amneziaWg) {
+      final link = Uri.tryParse(text);
+      if (engineId == KingEngineId.wireGuard && link != null &&
+          const {'wireguard', 'wg'}.contains(link.scheme) &&
+          link.host.isNotEmpty && link.port > 0 && link.port <= 65535 &&
+          link.userInfo.isNotEmpty) {
+        return [KingServerProfile(sourceId: sourceId,
+            format: KingServerConfigFormat.wireGuardConfig, raw: text)];
+      }
       final profile = _parseWireGuard(text, sourceId);
       if (profile == null) return const [];
       if (engineId == KingEngineId.amneziaWg && profile.format != KingServerConfigFormat.amneziaWgConfig) return const [];
@@ -284,10 +292,15 @@ class KingServerSourceSync {
   Future<KingServerSourceSyncResult> refresh(String engineId) async {
     final profiles = <KingServerProfile>[];
     final failures = <KingServerSourceFailure>[];
+    final seenProfiles = <String>{};
     for (final source in KingEngineServerSourceCatalog.forEngine(engineId)) {
       try {
         final payload = await _fetchText(source.url);
-        profiles.addAll(_parser.parse(engineId: engineId, payload: payload, sourceId: source.id));
+        for (final profile in _parser.parse(engineId: engineId,
+            payload: payload, sourceId: source.id)) {
+          final fingerprint = profile.format.name + '|' + profile.raw;
+          if (seenProfiles.add(fingerprint)) profiles.add(profile);
+        }
       } catch (error) {
         failures.add(KingServerSourceFailure(sourceId: source.id, message: error.toString()));
       }
