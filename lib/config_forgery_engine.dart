@@ -681,7 +681,7 @@ class KingConfigProfileTransformationEngine {
     if (profile.trafficProfile != null) {
       root['kingTrafficTransformationProfile'] = profile.trafficProfile;
       mark('Traffic Transformation Profile', supported,
-          'Profile label retained; explicit parameters above are applied individually');
+          'Label is metadata only; active transport transforms remain in the core KingTrafficTransformationEngine variant pipeline');
     } else { mark('Traffic Transformation Profile', notApplied); }
 
     mark('Config Round-trip', supported,
