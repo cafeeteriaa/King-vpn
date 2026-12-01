@@ -2812,5 +2812,27 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertIn('if (kingConfigLastReport.isNotEmpty) ...[', extras)
         self.assertIn('APPLIED فقط ثبت ساختاری در کانفیگ است', extras)
 
+    def test_runtime_traffic_profile_evidence_is_scoped_to_its_config(self):
+        nat = (ROOT / 'lib' / 'nat_ultra.dart').read_text(encoding='utf-8')
+        extras = (ROOT / 'lib' / 'npv_am_extras.dart').read_text(encoding='utf-8')
+        self.assertIn("decoded['kingRuntimeTrafficProfileEvidence']", nat)
+        self.assertIn("decoded.remove('kingRuntimeTrafficProfileEvidence')", extras)
+        self.assertIn('Map<String, String>? runtimeTrafficProfileReport;', nat)
+        self.assertNotIn('kingConfigRuntimeTrafficProfileReport', nat)
+        self.assertNotIn('kingConfigRuntimeTrafficProfileReport', extras)
+        self.assertIn('_kingStripRuntimeTrafficProfileEvidence(cfg)', extras)
+
+    def test_traffic_profile_fallback_cannot_claim_applied_and_aggregate_errors_win(self):
+        nat = (ROOT / 'lib' / 'nat_ultra.dart').read_text(encoding='utf-8')
+        extras = (ROOT / 'lib' / 'npv_am_extras.dart').read_text(encoding='utf-8')
+        self.assertIn('Compatibility guard restored the base strategy; named profile was not retained', nat)
+        merge_start = extras.index("if (runtimeTrafficReport != null)")
+        merge_end = extras.index('// Keep diagnostic metadata outside the JSON passed to Xray.', merge_start)
+        merge = extras[merge_start:merge_end]
+        self.assertIn('KingConfigProfileTransformationEngine.invalid', merge)
+        self.assertIn('KingConfigProfileTransformationEngine.unsupported', merge)
+        self.assertIn('!{', merge)
+
+
 if __name__ == '__main__':
     unittest.main()
