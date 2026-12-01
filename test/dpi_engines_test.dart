@@ -622,6 +622,35 @@ void main() {
       expect(issues, contains('unresolved_routing_outbound:missing-route'));
     });
 
+    test('compatibility gate accepts Xray inbound port ranges', () {
+      final config = _tlsConfig();
+      config['inbounds'] = <dynamic>[
+        <String, dynamic>{
+          'tag': 'range-socks',
+          'protocol': 'socks',
+          'listen': '127.0.0.1',
+          'port': '10000-20000',
+        },
+      ];
+      expect(
+        app.KingXrayConfigCompatibilityEngine.inspect(jsonEncode(config)),
+        isEmpty,
+      );
+
+      final invalid = _tlsConfig();
+      invalid['inbounds'] = <dynamic>[
+        <String, dynamic>{
+          'tag': 'bad-range',
+          'protocol': 'socks',
+          'port': '20000-10000',
+        },
+      ];
+      expect(
+        app.KingXrayConfigCompatibilityEngine.inspect(jsonEncode(invalid)),
+        contains('invalid_inbound_port:bad-range'),
+      );
+    });
+
     test('routing compatibility checks inbound, outbound and balancer references', () {
       final config = _tlsConfig();
       config['inbounds'] = <dynamic>[
