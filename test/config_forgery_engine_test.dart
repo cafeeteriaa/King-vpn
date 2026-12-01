@@ -174,6 +174,24 @@ void main() {
       expect(restored.toJson(), profile.toJson());
     });
 
+    test('targets the explicitly tagged primary outbound in a multi-outbound config', () {
+      final source = sampleTlsConfig();
+      final primary = Map<String, dynamic>.from((source['outbounds'] as List).first as Map);
+      final sidecar = Map<String, dynamic>.from(primary)
+        ..['tag'] = 'sidecar';
+      primary['tag'] = 'proxy';
+      source['outbounds'] = [sidecar, primary];
+      final result = KingConfigForgeryEngine.apply(
+        source,
+        const KingConfigTransformationProfile(host: 'new.example.com'),
+      );
+      final outs = (result['outbounds'] as List).cast<Map>();
+      final sidecarWs = (outs[0]['streamSettings'] as Map)['wsSettings'] as Map;
+      final primaryWs = (outs[1]['streamSettings'] as Map)['wsSettings'] as Map;
+      expect((sidecarWs['headers'] as Map)['Host'], 'origin.example.com');
+      expect((primaryWs['headers'] as Map)['Host'], 'new.example.com');
+    });
+
     test('merges DNS servers without deleting object-form or existing entries', () {
       final source = sampleTlsConfig();
       (source['dns'] as Map)['servers'] = [
