@@ -711,7 +711,7 @@ void main() {
       expect(report['Header Transformation']['status'],
           KingConfigProfileTransformationEngine.notApplied);
       expect(report['Traffic Transformation Profiles']['status'],
-          KingConfigProfileTransformationEngine.supported);
+          KingConfigProfileTransformationEngine.notApplied);
       expect(report['Config Forgery Engine']['status'],
           KingConfigProfileTransformationEngine.applied);
       expect(report['TLS Handshake Configuration']['status'],
@@ -743,7 +743,7 @@ void main() {
       expect(report['Fragment Configuration']['status'],
           KingConfigProfileTransformationEngine.notApplied);
       expect(report['Traffic Transformation Profiles']['status'],
-          KingConfigProfileTransformationEngine.supported);
+          KingConfigProfileTransformationEngine.notApplied);
     });
 
     test('reports aggregate states when no compatible proxy outbound exists', () {
