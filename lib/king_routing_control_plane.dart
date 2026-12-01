@@ -141,7 +141,7 @@ class KingRoutingPolicy {
     int alreadyAccepted = 0,
     Set<String> acceptedPrefixKeys = const {},
   }) {
-    KingRouteRejection reject(KingRouteRejection reason) =>
+    KingRouteDecision reject(KingRouteRejection reason) =>
         KingRouteDecision(route, reason);
 
     if (!route.peerAuthenticated) {
