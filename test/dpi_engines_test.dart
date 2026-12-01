@@ -1321,8 +1321,10 @@ void main() {
           'ech_preservation', 'header_preservation',
         },
       );
-      expect(report['overall'], 'VERIFIED');
-      expect(report['roundTrip'], 'VERIFIED');
+      expect(report['overall'], 'SUPPORTED');
+      expect(report['roundTrip'], 'APPLIED');
+      expect(report['verification_scope'], 'structural_only');
+      expect(report['runtime_traffic_verified'], isFalse);
       final statuses = report['features'] as Map<String, String>;
       expect(statuses['tls_fingerprint_validation'], 'VERIFIED');
       expect(statuses['alpn_serialization'], 'VERIFIED');
