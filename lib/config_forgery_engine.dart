@@ -137,17 +137,14 @@ class KingConfigProfileTransformationEngine {
     if (overrides.keys.any((key) => !allowed.contains(key))) return false;
     final merged = <String, dynamic>{...current, ...overrides};
     final serverName = merged['serverName'];
-    if (serverName != null &&
-        (serverName is! String || !_host(serverName) ||
-         InternetAddress.tryParse(serverName) != null)) return false;
+    if (serverName is! String || !_host(serverName) ||
+        InternetAddress.tryParse(serverName) != null) return false;
     final publicKey = merged['publicKey'];
-    if (publicKey != null) {
-      if (publicKey is! String) return false;
-      try {
-        final normalized = publicKey.replaceAll('-', '+').replaceAll('_', '/');
-        if (base64.decode(base64.normalize(normalized)).length != 32) return false;
-      } catch (_) { return false; }
-    }
+    if (publicKey is! String) return false;
+    try {
+      final normalized = publicKey.replaceAll('-', '+').replaceAll('_', '/');
+      if (base64.decode(base64.normalize(normalized)).length != 32) return false;
+    } catch (_) { return false; }
     final fingerprint = merged['fingerprint'];
     if (fingerprint != null &&
         (fingerprint is! String || !fingerprints.contains(fingerprint.toLowerCase()))) return false;
@@ -606,16 +603,17 @@ class KingConfigProfileTransformationEngine {
       if (!tlsMode && !realityMode) {
         mark('Fragmentation Configuration', unsupported, 'TLS/REALITY required');
       } else {
-        bool validRange(String value) {
+        bool validRange(String value, {int minimum = 1}) {
           final parts = value.split('-');
-          if (parts.length != 2) return false;
-          final low = int.tryParse(parts[0]);
-          final high = int.tryParse(parts[1]);
-          return low != null && high != null && low > 0 && high >= low && high <= 65535;
+          if (parts.length > 2) return false;
+          final low = int.tryParse(parts.first);
+          final high = int.tryParse(parts.length == 1 ? parts.first : parts.last);
+          return low != null && high != null && low >= minimum &&
+              high >= low && high <= 2147483647;
         }
         final length = profile.fragmentLength ?? '100-200';
         final interval = profile.fragmentInterval ?? '10-20';
-        if (!validRange(length) || !validRange(interval) ||
+        if (!validRange(length) || !validRange(interval, minimum: 0) ||
             !_validFragmentPackets(profile.fragmentPackets ?? 'tlshello')) {
           mark('Fragmentation Configuration', invalid,
               'Length, interval, and packet selector must match Xray Fragment syntax');
