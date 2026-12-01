@@ -2903,7 +2903,7 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         extras = (ROOT / 'lib' / 'npv_am_extras.dart').read_text(encoding='utf-8')
         self.assertIn('Map<String, dynamic> _safeTlsParameters(Map<String, dynamic> source)', engine)
         self.assertIn('Map<String, dynamic> _safeRealityParameters(Map<String, dynamic> source)', engine)
-        self.assertIn('return Map<String, dynamic>.from(source);', engine)
+        self.assertIn('return _cloneJsonMap(source);', engine)
         self.assertIn('FlutterSecureStorage()', extras)
         self.assertIn('_kingConfigProfileSecureStorage.write(', extras)
         self.assertIn('persisted != encoded', extras)
