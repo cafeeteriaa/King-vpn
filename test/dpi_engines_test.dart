@@ -105,5 +105,46 @@ void main() {
         input,
       );
     });
+
+    test('out-of-range variants are rejected with a stable diagnostic', () {
+      final result = app.KingDpiIntelligenceEngine.inspect(server, 999999);
+      expect(result['supported'], isFalse);
+      expect(result['reason'], 'variant_out_of_range');
+      expect(result['reasons'], contains('variant_out_of_range'));
+      expect(app.KingDpiIntelligenceEngine.supports(server, -1), isFalse);
+    });
+
+    test('fragment and transport transforms do not alter cleartext transports', () {
+      final plain = app.Server(
+        'vless://00000000-0000-0000-0000-000000000001@example.com:80'
+        '?encryption=none&security=none&type=tcp',
+        'Plain transport test',
+        'example.com',
+        80,
+      )..tls = false..net = 'tcp';
+      final input = jsonEncode(_tlsConfig());
+      expect(app.KingDpiIntelligenceEngine.supports(plain, 2), isFalse);
+      expect(app.KingFragmentEngine.apply(input, plain, 2), input);
+      expect(app.KingTrafficTransformationEngine.apply(input, plain, 2), input);
+    });
+
+    test('malformed core JSON fails closed without throwing', () {
+      const malformed = '{not-json';
+      expect(app.KingFragmentEngine.apply(malformed, server, 2), malformed);
+      expect(app.KingTrafficTransformationEngine.apply(malformed, server, 2), malformed);
+    });
+
+    test('IP-only TLS endpoint is not assigned a guessed certificate identity', () {
+      final ipOnly = app.Server(
+        'vless://00000000-0000-0000-0000-000000000001@1.1.1.1:443'
+        '?encryption=none&security=tls&type=ws',
+        'IP-only TLS test',
+        '1.1.1.1',
+        443,
+      )..tls = true..net = 'ws';
+      expect(app.KingNetworkIdentityCamouflageEngine.certificateName(ipOnly), isEmpty);
+      final input = jsonEncode(_tlsConfig());
+      expect(app.KingTrafficTransformationEngine.apply(input, ipOnly, 50), input);
+    });
   });
 }
