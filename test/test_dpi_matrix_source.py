@@ -243,6 +243,8 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
             "invalid_tls_max_version",
             "invalid_tls_version_range",
             "invalid_tls_alpn",
+            "invalid_inbound_listen",
+            "invalid_inbound_sniffing_field",
         ):
             self.assertIn(marker, gate)
 
