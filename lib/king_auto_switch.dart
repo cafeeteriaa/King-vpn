@@ -81,6 +81,19 @@ class KingAutoSwitchCoordinator {
   Future<KingAutoSwitchResult>? _flight;
   int _generation = 0;
   bool _stoppedByUser = false;
+  KingConnectionAdapter? _teardownBlocked;
+
+  Future<String?> _releaseForHandoff(KingConnectionAdapter adapter) async {
+    try {
+      await adapter.disconnect();
+      if (identical(_teardownBlocked, adapter)) _teardownBlocked = null;
+      return null;
+    } catch (error) {
+      // Never start another VPN owner until the previous TUN owner is released.
+      _teardownBlocked = adapter;
+      return error.toString();
+    }
+  }
 
   String? get activeEngine => _active?.id;
 
@@ -106,6 +119,18 @@ class KingAutoSwitchCoordinator {
     List<KingConnectionAdapter> adapters,
   ) async {
     final attempts = <KingEngineConnectResult>[];
+    final blocked = _teardownBlocked;
+    if (blocked != null) {
+      final teardownError = await _releaseForHandoff(blocked);
+      if (teardownError != null) {
+        return KingAutoSwitchResult(
+          engine: null,
+          connected: false,
+          attempts: List.unmodifiable(attempts),
+          detail: 'TUN teardown failed for ${blocked.id}: $teardownError',
+        );
+      }
+    }
     for (final adapter in adapters) {
       if (_stoppedByUser || generation != _generation) {
         return KingAutoSwitchResult(engine: null, connected: false,
@@ -115,22 +140,44 @@ class KingAutoSwitchCoordinator {
       final previous = _active;
       _active = null;
       if (previous != null) {
-        try { await previous.disconnect(); } catch (_) {}
+        final teardownError = await _releaseForHandoff(previous);
+        if (teardownError != null) {
+          return KingAutoSwitchResult(
+            engine: null,
+            connected: false,
+            attempts: List.unmodifiable(attempts),
+            detail: 'TUN teardown failed for ${previous.id}: $teardownError',
+          );
+        }
       }
       _starting = adapter;
       try {
         final result = await adapter.connect();
         attempts.add(result);
         if (_stoppedByUser || generation != _generation) {
-          await adapter.disconnect();
-          return KingAutoSwitchResult(engine: null, connected: false,
-              attempts: List.unmodifiable(attempts), detail: 'Connection attempt cancelled');
+          final teardownError = await _releaseForHandoff(adapter);
+          if (identical(_starting, adapter)) _starting = null;
+          return KingAutoSwitchResult(
+            engine: null,
+            connected: false,
+            attempts: List.unmodifiable(attempts),
+            detail: teardownError == null
+                ? 'Connection attempt cancelled'
+                : 'Connection cancelled; TUN teardown failed for ${adapter.id}: $teardownError',
+          );
         }
         final trafficOk = result.healthy && await adapter.verifyTraffic();
         if (_stoppedByUser || generation != _generation) {
-          await adapter.disconnect();
-          return KingAutoSwitchResult(engine: null, connected: false,
-              attempts: List.unmodifiable(attempts), detail: 'Connection attempt cancelled');
+          final teardownError = await _releaseForHandoff(adapter);
+          if (identical(_starting, adapter)) _starting = null;
+          return KingAutoSwitchResult(
+            engine: null,
+            connected: false,
+            attempts: List.unmodifiable(attempts),
+            detail: teardownError == null
+                ? 'Connection attempt cancelled'
+                : 'Connection cancelled; TUN teardown failed for ${adapter.id}: $teardownError',
+          );
         }
         if (trafficOk) {
           _starting = null;
@@ -144,7 +191,15 @@ class KingAutoSwitchCoordinator {
             trafficVerified: false, detail: error.toString()));
       }
       if (identical(_starting, adapter)) _starting = null;
-      try { await adapter.disconnect(); } catch (_) {}
+      final teardownError = await _releaseForHandoff(adapter);
+      if (teardownError != null) {
+        return KingAutoSwitchResult(
+          engine: null,
+          connected: false,
+          attempts: List.unmodifiable(attempts),
+          detail: 'TUN teardown failed for ${adapter.id}: $teardownError',
+        );
+      }
     }
     return KingAutoSwitchResult(engine: null, connected: false,
         attempts: List.unmodifiable(attempts),
@@ -181,7 +236,15 @@ class KingAutoSwitchCoordinator {
           attempts: const [], detail: 'Active engine remains healthy');
     }
     _active = null;
-    try { await active.disconnect(); } catch (_) {}
+    final teardownError = await _releaseForHandoff(active);
+    if (teardownError != null) {
+      return KingAutoSwitchResult(
+        engine: null,
+        connected: false,
+        attempts: const [],
+        detail: 'recovery halted: TUN teardown failed for ${active.id}: $teardownError',
+      );
+    }
     if (_stoppedByUser || generationAtStart != _generation) {
       return const KingAutoSwitchResult(engine: null, connected: false,
           attempts: [], detail: 'Connection attempt cancelled');
@@ -198,8 +261,14 @@ class KingAutoSwitchCoordinator {
     final starting = _starting;
     _active = null;
     _starting = null;
-    if (active != null) await active.disconnect();
-    if (starting != null && !identical(starting, active)) await starting.disconnect();
+    if (active != null) {
+      final error = await _releaseForHandoff(active);
+      if (error != null) throw StateError('TUN teardown failed for ${active.id}: $error');
+    }
+    if (starting != null && !identical(starting, active)) {
+      final error = await _releaseForHandoff(starting);
+      if (error != null) throw StateError('TUN teardown failed for ${starting.id}: $error');
+    }
   }
 }
 
