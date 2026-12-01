@@ -1322,9 +1322,25 @@ String _natApplySniSwap(String cfg, int sniIdx, {required Server server}) {
     if (st is! Map || st['security'] != 'tls') return cfg;
     final tls = st['tlsSettings'];
     if (tls is! Map || tlsHasEch(tls)) return cfg;
-    // serverName controls ClientHello SNI; verifyPeerCertByName pins the
-    // original endpoint certificate identity so camouflage cannot weaken TLS.
-    tls['verifyPeerCertByName'] = originalName;
+    // serverName controls ClientHello SNI; verifyPeerCertByName controls
+    // certificate identity. Preserve an explicit verification policy rather
+    // than silently replacing the owner's configured trust constraint.
+    final configuredVerify =
+        (tls['verifyPeerCertByName'] ?? '').toString().trim();
+    if (configuredVerify.isNotEmpty) {
+      final allowedNames = configuredVerify
+          .split(',')
+          .map((name) => name.trim().toLowerCase())
+          .where((name) => name.isNotEmpty)
+          .toSet();
+      if (!allowedNames.contains(originalName.toLowerCase())) {
+        // A pre-existing, different verification identity is authoritative.
+        // Skip camouflage instead of broadening or replacing certificate trust.
+        return cfg;
+      }
+    } else {
+      tls['verifyPeerCertByName'] = originalName;
+    }
     tls.remove('allowInsecure');
     tls['serverName'] = disguisedSni;
     return jsonEncode(j);
