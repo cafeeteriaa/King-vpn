@@ -2118,6 +2118,38 @@ void main() {
           isNot(KingConfigProfileTransformationEngine.verified));
     });
 
+    test('preserves unknown future profile fields across save/load round-trip', () {
+      final original = <String, dynamic>{
+        'fingerprint': 'chrome',
+        'futureTransportOptions': {
+          'vendorMode': 'extended',
+          'nested': {'keep': true, 'values': [1, 2, 3]},
+        },
+        'futureProfileRevision': 7,
+      };
+      final restored = KingConfigTransformationProfile.fromJson(original);
+      final serialized = restored.toJson();
+      expect(serialized['futureTransportOptions'],
+          original['futureTransportOptions']);
+      expect(serialized['futureProfileRevision'], 7);
+
+      final secondLoad = KingConfigTransformationProfile.fromJson(serialized);
+      expect(secondLoad.toJson(), serialized);
+
+      // Unknown fields remain stored but are not guessed/applied to Xray.
+      final applied = KingConfigProfileTransformationEngine.apply(
+        sampleTlsConfig(),
+        secondLoad,
+      );
+      expect(applied['futureTransportOptions'], isNull);
+      expect(applied['futureProfileRevision'], isNull);
+      expect(
+        KingConfigProfileTransformationEngine.reportFrom(applied)
+            ['TLS Fingerprint']['status'],
+        KingConfigProfileTransformationEngine.applied,
+      );
+    });
+
     test('preserves REALITY identity and user-owned fragment helper across round-trip', () {
       final source = sampleTlsConfig();
       final proxy = (source['outbounds'] as List).first as Map;

@@ -1774,6 +1774,10 @@ class KingConfigTransformationProfile {
   final int ipRangeOffset, ipRangeLimit;
   final String ipRangeCursor;
 
+  /// Unknown non-secret profile fields are retained for forward-compatible
+  /// save/load cycles. The transformation adapter only applies fields it knows.
+  final Map<String, dynamic> extensionFields;
+
   const KingConfigTransformationProfile({
     this.endpointAddress, this.endpointPort, this.endpointPortRaw,
     this.selectedIp,
@@ -1788,6 +1792,7 @@ class KingConfigTransformationProfile {
     this.transportProfile, this.protocolProfile, this.trafficProfile,
     this.ipRangeOffset = 0, this.ipRangeLimit = 256,
     this.ipRangeCursor = '',
+    this.extensionFields = const {},
   });
 
   static List<String> _strings(Object? value) =>
@@ -1797,6 +1802,19 @@ class KingConfigTransformationProfile {
       value is Map ? Map<String, dynamic>.from(value) : <String, dynamic>{};
 
   factory KingConfigTransformationProfile.fromJson(Map value) {
+    const knownProfileKeys = <String>{
+      'endpointAddress', 'endpointPort', 'selectedIp', 'ipPool', 'ipRanges',
+      'ipRangeOffset', 'ipRangeLimit', 'ipRangeCursor', 'domainPool', 'host',
+      'sni', 'fingerprint', 'alpn', 'echConfigList', 'tlsParameters',
+      'realityParameters', 'headers', 'wsPath', 'dnsServers',
+      'replaceDnsServers', 'cdnEndpointAddress', 'cdnEndpointPort',
+      'fragmentLength', 'fragmentInterval', 'fragmentPackets',
+      'packetSegmentation', 'transportProfile', 'protocolProfile',
+      'trafficProfile',
+    };
+    final extensions = Map<String, dynamic>.fromEntries(
+      value.entries.where((entry) => !knownProfileKeys.contains(entry.key.toString())),
+    );
     final rawHeaders = _object(value['headers']);
     final rawOffset = value['ipRangeOffset']?.toString();
     final parsedOffset = int.tryParse(rawOffset ?? '');
@@ -1846,6 +1864,7 @@ class KingConfigTransformationProfile {
       transportProfile: value['transportProfile']?.toString(),
       protocolProfile: value['protocolProfile']?.toString(),
       trafficProfile: value['trafficProfile']?.toString(),
+      extensionFields: extensions,
     );
   }
 
@@ -1877,6 +1896,8 @@ class KingConfigTransformationProfile {
   }
 
   Map<String, dynamic> toJson() => {
+    // Spread first: canonical known fields always win over extension collisions.
+    ...extensionFields,
     'endpointAddress': endpointAddress,
     'endpointPort': endpointPortRaw ?? endpointPort,
     'selectedIp': selectedIp,
