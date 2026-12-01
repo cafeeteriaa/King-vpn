@@ -156,6 +156,15 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         self.assertIn("tag == 'proxy' || tag == 'proxy-out' || tag == 'main-proxy'", selector)
         self.assertIn("return o;", selector)
 
+    def test_sni_camouflage_preserves_explicit_certificate_identity(self):
+        start = NAT.index("String _natApplySniSwap(")
+        end = NAT.index("String _natFrag(", start)
+        adapter = NAT[start:end]
+        self.assertIn("allowedNames.contains(originalName.toLowerCase())", adapter)
+        self.assertIn("return cfg;", adapter)
+        self.assertIn("tls['verifyPeerCertByName'] = originalName;", adapter)
+        self.assertIn("tls.remove('allowInsecure');", adapter)
+
     def test_fragment_and_transport_adapters_are_capability_gated(self):
         frag = NAT[NAT.index("class KingFragmentEngine"):NAT.index("class KingTrafficTransformationEngine")]
         traffic = NAT[NAT.index("class KingTrafficTransformationEngine"):NAT.index("class KingNetworkIdentityCamouflageEngine")]
