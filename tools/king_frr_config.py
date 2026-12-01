@@ -24,6 +24,24 @@ class ConfigError(ValueError):
     pass
 
 
+MANAGED_BEGIN = "! KING VPN MANAGED ROUTING BEGIN"
+MANAGED_END = "! KING VPN MANAGED ROUTING END"
+
+
+def merge_managed_region(existing: str, generated: str) -> str:
+    """Replace only KING's marked region, preserving unrelated FRR config."""
+    begin_count = existing.count(MANAGED_BEGIN)
+    end_count = existing.count(MANAGED_END)
+    if begin_count != end_count or begin_count > 1:
+        raise ConfigError("existing FRR config has malformed KING managed-region markers")
+    if begin_count == 1:
+        start = existing.index(MANAGED_BEGIN)
+        end = existing.index(MANAGED_END, start) + len(MANAGED_END)
+        return existing[:start] + generated.rstrip() + existing[end:]
+    separator = "" if not existing or existing.endswith("\\n") else "\\n"
+    return existing + separator + generated
+
+
 def _asn(value: Any, field: str) -> int:
     if isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= 0xFFFFFFFF:
         raise ConfigError(f"{field} must be a valid 32-bit ASN")
@@ -87,7 +105,9 @@ def compile_frr_config(document: dict[str, Any]) -> str:
     if not re.fullmatch(r"[A-Za-z0-9_.-]{1,63}", hostname):
         raise ConfigError("hostname contains unsupported characters")
     router_id = _router_id(document.get("router_id"), "router_id")
-    lines = [f"hostname {hostname}", "service integrated-vtysh-config", "!", ""]
+    # Keep the generated region self-contained: do not overwrite global FRR
+    # hostname, service mode, or any unrelated daemon configuration.
+    lines = [MANAGED_BEGIN, "!"]
 
     bgp = document.get("bgp")
     if bgp is not None:
@@ -182,7 +202,7 @@ def compile_frr_config(document: dict[str, Any]) -> str:
             if not isinstance(block, dict) or not isinstance(block.get("interfaces", []), list):
                 raise ConfigError(f"{key} must contain an interfaces array")
         if v2.get("interfaces"):
-            lines += ["router ospf", f" ospf router-id {ospf_id}"]
+            lines += ["router ospf", f" ospf router-id {ospf_id}", "!"]
             for index, item in enumerate(v2["interfaces"]):
                 name = _interface(item.get("name"), f"ospf.v2.interfaces[{index}].name")
                 area = _area(item.get("area", "0.0.0.0"), f"ospf.v2.interfaces[{index}].area")
@@ -198,7 +218,7 @@ def compile_frr_config(document: dict[str, Any]) -> str:
                     lines.append(f" ip ospf cost {cost}")
             lines += ["!", ""]
         if v3.get("interfaces"):
-            lines += ["router ospf6", f" ospf6 router-id {ospf_id}"]
+            lines += ["router ospf6", f" ospf6 router-id {ospf_id}", "!"]
             for index, item in enumerate(v3["interfaces"]):
                 name = _interface(item.get("name"), f"ospf.v3.interfaces[{index}].name")
                 area = _area(item.get("area", "0.0.0.0"), f"ospf.v3.interfaces[{index}].area")
@@ -236,26 +256,48 @@ def validate_with_vtysh(config: str, apply: bool = False,
             return "FRR syntax validation passed; running configuration unchanged."
         if os.geteuid() != 0:
             raise RuntimeError("--apply requires root privileges on the gateway")
+        if not config_path.is_file():
+            raise RuntimeError(
+                f"FRR integrated config not found at {config_path}; refusing to create or replace an unknown daemon layout"
+            )
         root = backup_dir or Path("/var/backups/king-frr")
         root.mkdir(parents=True, exist_ok=True)
         stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-        backup = root / f"frr-running-{stamp}.conf"
-        running = subprocess.run([binary, "-c", "show running-config"], check=True,
-                                 capture_output=True, text=True)
-        backup.write_text(running.stdout, encoding="utf-8")
+        backup = root / f"frr-config-{stamp}.conf"
+        original = config_path.read_text(encoding="utf-8")
+        original_mode = config_path.stat().st_mode & 0o777
+        backup.write_text(original, encoding="utf-8")
         os.chmod(backup, 0o600)
+        merged = merge_managed_region(original, config)
+        _atomic_write(config_path, merged, original_mode)
         try:
-            subprocess.run([binary, "-f", str(candidate)], check=True,
+            subprocess.run(["systemctl", "reload", "frr"], check=True,
                            capture_output=True, text=True)
-            subprocess.run([binary, "-c", "write memory"], check=True,
-                           capture_output=True, text=True)
-        except Exception:
-            subprocess.run([binary, "-f", str(backup)], check=False,
-                           capture_output=True, text=True)
-            subprocess.run([binary, "-c", "write memory"], check=False,
-                           capture_output=True, text=True)
-            raise
-        return f"FRR config applied; previous config backed up at {backup}."
+            running = subprocess.run([binary, "-c", "show running-config"], check=True,
+                                     capture_output=True, text=True).stdout
+            expected_processes = [
+                line.strip() for line in config.splitlines()
+                if line.startswith("router bgp ") or line == "router ospf" or line == "router ospf6"
+            ]
+            missing = [process for process in expected_processes if process not in running]
+            if missing:
+                raise RuntimeError(
+                    "FRR reload returned but expected routing process configuration is absent: "
+                    + ", ".join(missing)
+                )
+        except Exception as apply_error:
+            try:
+                _atomic_write(config_path, original, original_mode)
+                subprocess.run(["systemctl", "reload", "frr"], check=True,
+                               capture_output=True, text=True)
+            except Exception as rollback_error:
+                raise RuntimeError(
+                    f"FRR apply failed ({apply_error}); automatic config-file rollback also failed ({rollback_error}); backup: {backup}"
+                ) from apply_error
+            raise RuntimeError(
+                f"FRR apply failed; previous integrated config restored and reload requested. Backup: {backup}. Cause: {apply_error}"
+            ) from apply_error
+        return f"FRR managed routing config applied and visible in running-config; backup: {backup}. Adjacency and traffic still require live verification."
     finally:
         candidate.unlink(missing_ok=True)
 
@@ -267,6 +309,7 @@ def main() -> int:
     parser.add_argument("--apply", action="store_true",
                         help="apply locally through vtysh after validation")
     parser.add_argument("--backup-dir", type=Path)
+    parser.add_argument("--config-path", type=Path, default=Path("/etc/frr/frr.conf"))
     args = parser.parse_args()
     try:
         document = json.loads(args.config.read_text(encoding="utf-8"))
@@ -274,7 +317,10 @@ def main() -> int:
         if args.output:
             args.output.write_text(config, encoding="utf-8")
             os.chmod(args.output, 0o600)
-        result = validate_with_vtysh(config, apply=args.apply, backup_dir=args.backup_dir)
+        result = validate_with_vtysh(
+            config, apply=args.apply, backup_dir=args.backup_dir,
+            config_path=args.config_path,
+        )
         print(result)
         if not args.output:
             print(config)
