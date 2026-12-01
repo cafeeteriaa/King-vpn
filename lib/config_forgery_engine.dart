@@ -547,7 +547,7 @@ class KingConfigTransformationProfile {
       alpn: _strings(value['alpn']),
       echConfigList: value['echConfigList']?.toString(),
       tlsParameters: _safeTlsParameters(_object(value['tlsParameters'])),
-      realityParameters: _safeRealityParameters(_object(value['realityParameters'))),
+      realityParameters: _safeRealityParameters(_object(value['realityParameters'])) ,
       headers: headers,
       wsPath: value['wsPath']?.toString(),
       dnsServers: _strings(value['dnsServers']),
