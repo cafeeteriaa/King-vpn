@@ -1719,6 +1719,12 @@ void main() {
       );
       expect(
         KingConfigProfileTransformationEngine.combineStatuses(
+          ['APPLIED', 'VERIFIED'],
+        ),
+        KingConfigProfileTransformationEngine.supported,
+      );
+      expect(
+        KingConfigProfileTransformationEngine.combineStatuses(
           ['APPLIED', 'VERIFED'],
         ),
         KingConfigProfileTransformationEngine.invalid,
