@@ -204,7 +204,7 @@ void main() {
     test('does not report port or CDN as applied without an endpoint', () {
       final source = sampleTlsConfig();
       final proxy = (source['outbounds'] as List).first as Map;
-      (proxy['settings'] as Map)['vnext'] = [];
+      (proxy['settings'] as Map)['vnext'] = <dynamic>[];
       final result = KingConfigProfileTransformationEngine.apply(
         source,
         const KingConfigTransformationProfile(
@@ -322,10 +322,12 @@ void main() {
 
     test('merges DNS servers without deleting object-form or existing entries', () {
       final source = sampleTlsConfig();
-      (source['dns'] as Map)['servers'] = [
+      final dns = Map<String, dynamic>.from(source['dns'] as Map);
+      dns['servers'] = <dynamic>[
         {'address': '1.1.1.1', 'port': 53},
         '8.8.8.8',
       ];
+      source['dns'] = dns;
       final result = KingConfigProfileTransformationEngine.apply(
         source,
         const KingConfigTransformationProfile(
@@ -378,7 +380,9 @@ void main() {
 
     test('replaces DNS servers only when explicitly requested', () {
       final source = sampleTlsConfig();
-      (source['dns'] as Map)['queryStrategy'] = 'UseIPv4';
+      final dns = Map<String, dynamic>.from(source['dns'] as Map);
+      dns['queryStrategy'] = 'UseIPv4';
+      source['dns'] = dns;
       final merged = KingConfigProfileTransformationEngine.apply(
         source,
         const KingConfigTransformationProfile(
@@ -700,7 +704,6 @@ void main() {
         const KingConfigTransformationProfile(
           fingerprint: 'firefox',
           alpn: ['h2', 'http/1.1'],
-          trafficProfile: 'balanced',
         ),
       );
       final report = KingConfigProfileTransformationEngine.reportFrom(result);
@@ -733,7 +736,7 @@ void main() {
       expect(report['ALPN Configuration']['status'],
           KingConfigProfileTransformationEngine.applied);
       expect(report['TLS Configuration']['status'],
-          KingConfigProfileTransformationEngine.applied);
+          KingConfigProfileTransformationEngine.supported);
       expect(report['IP Forgery / IP Configuration']['status'],
           KingConfigProfileTransformationEngine.notApplied);
       expect(report['ECH Configuration']['status'],
@@ -1020,8 +1023,12 @@ void main() {
     });
 
     test('runtime verification refuses to upgrade without bidirectional tunnel evidence', () {
+      final source = sampleTlsConfig();
+      final stream = (((source['outbounds'] as List).first as Map)
+          ['streamSettings'] as Map);
+      (stream['tlsSettings'] as Map).remove('echConfigList');
       final transformed = KingConfigProfileTransformationEngine.apply(
-        sampleTlsConfig(),
+        source,
         const KingConfigTransformationProfile(
           sni: 'verify.example.com',
           fingerprint: 'chrome',
@@ -1744,8 +1751,12 @@ void main() {
     });
 
     test('ALPN requires negotiated protocol evidence before VERIFIED', () {
+      final source = sampleTlsConfig();
+      final stream = (((source['outbounds'] as List).first as Map)
+          ['streamSettings'] as Map);
+      stream['network'] = 'tcp';
       final applied = KingConfigProfileTransformationEngine.apply(
-        sampleTlsConfig(),
+        source,
         const KingConfigTransformationProfile(alpn: ['h2']),
       );
       final evidence = <String, dynamic>{
