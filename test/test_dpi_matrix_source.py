@@ -475,6 +475,15 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         self.assertIn("key.toLowerCase() == 'host'", engine)
         self.assertIn("merged[hostKey] = host;", engine)
 
+    def test_header_transform_rejects_injection_and_merges_names_case_insensitively(self):
+        start = NAT.index("class KingConfigForgeryEngine")
+        end = NAT.index("class KingDpiIntelligenceEngine", start)
+        engine = NAT[start:end]
+        self.assertIn("RegExp(r\"^[!#$%&'*+-.^_", engine)
+        self.assertIn("entry.value.length > 8192", engine)
+        self.assertIn("key.toLowerCase() == entry.key.toLowerCase()", engine)
+        self.assertIn("merged[existingKey ?? entry.key] = entry.value", engine)
+
     def test_config_forgery_engine_has_atomic_endpoint_and_transport_override_pipeline(self):
         start = NAT.index("class KingConfigForgeryEngine")
         end = NAT.index("class KingDpiIntelligenceEngine", start)
