@@ -177,7 +177,7 @@ void main() {
       final auxiliaryTls = ((auxiliaryOut['streamSettings'] as Map)['tlsSettings'] as Map);
       expect(primaryTls['serverName'], isNot('edge.example.workers.dev'));
       expect(primaryTls['verifyPeerCertByName'], 'edge.example.workers.dev');
-      expect(auxiliaryTls['serverName'], 'example.com');
+      expect(auxiliaryTls['serverName'], 'edge.example.workers.dev');
       expect(auxiliaryTls.containsKey('verifyPeerCertByName'), isFalse);
     });
 
