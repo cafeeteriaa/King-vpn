@@ -16,10 +16,17 @@ void main() {
       final byId = {for (final item in kingTransportCapabilities) item.id: item};
       for (final id in ['natural_language_steganography','covert_timing_channel_ebpf_xdp',
         'dns_phonotactics_stateless_tunneling','icmp_tunneling_bpf',
-        'bgp_ospf_hijacking_via_tunnels','covert_l2_l3_sip_signaling',
+        'covert_l2_l3_sip_signaling',
         'stun_optional_attribute_channel','history_covert_relative_timing']) {
         expect(byId[id]!.state, anyOf(KingTransportState.notApplied,KingTransportState.unsupported));
       }
+    });
+    test('BGP/OSPF exposes the implemented route-policy core without overstating daemon integration', () {
+      final item = kingTransportCapabilityById('bgp_ospf_hijacking_via_tunnels')!;
+      expect(item.state, KingTransportState.supported);
+      expect(item.layer, 'routing-control-plane');
+      expect(item.evidence, contains('route-admission policy engine is implemented'));
+      expect(item.evidence, contains('daemon integration and real gateway convergence remain pending'));
     });
     test('packet-level features require a native adapter', () {
       final byId = {for (final item in kingTransportCapabilities) item.id: item};
