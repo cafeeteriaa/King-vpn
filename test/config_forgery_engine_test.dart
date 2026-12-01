@@ -1222,5 +1222,32 @@ void main() {
       expect(report['DPI Compatibility']['status'],
           KingConfigProfileTransformationEngine.unsupported);
     });
+
+    test('malformed serialized port and range inputs remain INVALID after profile parsing', () {
+      final profile = KingConfigTransformationProfile.fromJson({
+        'endpointPort': 70000,
+        'cdnEndpointPort': 'not-a-port',
+        'ipRanges': ['192.0.2.0/29'],
+        'ipRangeOffset': 'not-a-cursor',
+        'ipRangeCursor': '',
+        'ipRangeLimit': 'not-a-limit',
+      });
+      expect(profile.cdnEndpointPortRaw, 'not-a-port');
+      expect(profile.effectiveIpRangeOffset, isNull);
+      expect(profile.ipRangeLimit, -1);
+      expect(profile.toJson()['cdnEndpointPort'], 'not-a-port');
+
+      final result = KingConfigProfileTransformationEngine.apply(
+        sampleTlsConfig(),
+        profile,
+      );
+      final report = KingConfigProfileTransformationEngine.reportFrom(result);
+      expect(report['Port Configuration']['status'],
+          KingConfigProfileTransformationEngine.invalid);
+      expect(report['CDN/Endpoint Configuration']['status'],
+          KingConfigProfileTransformationEngine.invalid);
+      expect(report['IP Range']['status'],
+          KingConfigProfileTransformationEngine.invalid);
+    });
   });
 }
