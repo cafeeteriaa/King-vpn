@@ -21,6 +21,8 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         self.assertIn("tls['minVersion'] = '1.3'", NAT)
         self.assertNotIn("tls['allowInsecure'] = true", NAT)
         self.assertIn("tls['verifyPeerCertByName']", NAT)
+        self.assertIn("const int _natGenVer = 5;", NAT)
+        self.assertIn("natVarNormal.removeWhere((k, v) => v >= _natBaseCount);", NAT)
 
     def test_generated_and_base_ladder_cursors_are_persisted(self):
         self.assertIn("final Map<String, int> _natLadderCursor = {};", NAT)

@@ -20,7 +20,7 @@ const int _natBaseCount = 54; // V13: +4 SNI swap
 // V7: bumped to 3 because the meaning of the port-hopping index changed
 // (port 80 added to the CF port list), so old saved generated variants
 // no longer point at the same meaning.
-const int _natGenVer = 4; // V14: invalidate old strategy cursors after widening the code space.
+const int _natGenVer = 5; // V15: invalidate saved generated indices after adding ECH strategies.
 
 final Map<String, int> natVar = {};
 // NORMALCACHE: variant موفق در حالت عادی (جدا از natVar نت ملی).
@@ -1820,6 +1820,7 @@ Future<void> natLoadPersisted() async {
       _natCursor.clear();
       _natLadderCursor.clear();
       natVar.removeWhere((k, v) => v >= _natBaseCount);
+      natVarNormal.removeWhere((k, v) => v >= _natBaseCount);
       _natWinsVer++; // TOPWIN
       natWins.removeWhere((k, v) {
         final n = int.tryParse(k.substring(k.lastIndexOf('#') + 1));
