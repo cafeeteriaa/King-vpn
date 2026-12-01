@@ -955,7 +955,7 @@ class KingConfigProfileTransformationEngine {
     }
 
     if (profile.host != null) {
-      final host = host.trim();
+      final host = profile.host!.trim();
       if (!_host(host)) {
         mark('Host Forgery/Configuration', invalid);
       } else if (const {'ws', 'httpupgrade', 'xhttp', 'splithttp'}.contains(network)) {
@@ -967,7 +967,7 @@ class KingConfigProfileTransformationEngine {
           tr['headers'],
           <String, String>{'Host': host},
         );
-        tr['host'] = profile.host;
+        tr['host'] = host;
         stream[key] = tr;
         streamChanged = true;
         mark('Host Forgery/Configuration', applied);
@@ -979,7 +979,7 @@ class KingConfigProfileTransformationEngine {
             : rawHosts is String && rawHosts.isNotEmpty
                 ? <String>[rawHosts]
                 : <String>[];
-        if (!hosts.contains(profile.host)) hosts.add(host);
+        if (!hosts.contains(host)) hosts.add(host);
         http['host'] = hosts;
         stream['httpSettings'] = http;
         streamChanged = true;
