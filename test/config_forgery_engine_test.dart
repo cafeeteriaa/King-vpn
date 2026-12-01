@@ -1618,8 +1618,10 @@ void main() {
           KingConfigProfileTransformationEngine.applied);
       expect(report['TLS Configuration']['status'],
           KingConfigProfileTransformationEngine.applied);
+      expect(report['DPI Compatibility']['status'],
+          KingConfigProfileTransformationEngine.supported);
       expect(report['Config Forgery Engine']['status'],
-          KingConfigProfileTransformationEngine.applied);
+          KingConfigProfileTransformationEngine.supported);
     });
 
     test('mixed APPLIED and SUPPORTED transforms aggregate to SUPPORTED', () {
