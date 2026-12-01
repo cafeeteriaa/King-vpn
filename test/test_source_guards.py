@@ -2716,7 +2716,7 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         engine = (ROOT / 'lib' / 'config_forgery_engine.dart').read_text(encoding='utf-8')
         self.assertIn("'Packet Segmentation', unsupported", engine)
         self.assertIn("'DPI Compatibility',", engine)
-        self.assertIn("'Requires live TLS handshake, tunnel traffic, and network-path evidence; JSON alone cannot verify DPI compatibility'", engine)
+        self.assertIn("'Structural transforms are supported where reported; live handshake, tunneled traffic, and network-path evidence are still required for verification'", engine)
         self.assertIn("'tcpMaxSeg is not equivalent to packet segmentation", engine)
         self.assertNotIn("mark('DPI Compatibility', verified", engine)
 
