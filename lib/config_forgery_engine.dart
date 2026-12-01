@@ -809,6 +809,12 @@ class KingConfigProfileTransformationEngine {
     final outbound = outboundIndex < 0
         ? null
         : Map<String, dynamic>.from(outs[outboundIndex] as Map);
+    root.remove('kingConfigVerificationOutboundIndex');
+    if (outboundIndex >= 0) {
+      // Bind runtime observations to the exact outbound transformed above;
+      // matching by protocol alone is ambiguous when sidecar proxies exist.
+      root['kingConfigVerificationOutboundIndex'] = outboundIndex;
+    }
     if (outbound == null) {
       // DNS is a root-level Xray setting, not a proxy-outbound transform.
       // Keep it independently usable in direct-only / DNS-only configs.
@@ -1543,6 +1549,30 @@ class KingConfigProfileTransformationEngine {
     return root;
   }
 
+  /// Resolve the exact configured TLS/REALITY identity to which runtime
+  /// observations must be compared. Evidence supplied by a caller is not
+  /// sufficient unless it matches the serialized config being verified.
+  static Map<String, dynamic> _runtimeVerificationContext(Map config) {
+    final outbounds = _l(config['outbounds']);
+    final rawIndex = config['kingConfigVerificationOutboundIndex'];
+    final index = rawIndex is int && rawIndex >= 0 && rawIndex < outbounds.length &&
+            _eligibleProxy(outbounds[rawIndex])
+        ? rawIndex
+        : _proxyIndex(outbounds, null);
+    if (index < 0) return <String, dynamic>{};
+    final outbound = _m(outbounds[index]);
+    final stream = _m(outbound['streamSettings']);
+    final security = (stream['security']?.toString() ?? 'none').toLowerCase();
+    final tls = _m(stream['tlsSettings']);
+    final reality = _m(stream['realitySettings']);
+    return <String, dynamic>{
+      'security': security,
+      'tls': tls,
+      'reality': reality,
+      'identity': security == 'reality' ? reality : tls,
+    };
+  }
+
   /// Upgrades only explicitly named, already serialized capabilities after
   /// caller-supplied runtime evidence proves bidirectional tunneled traffic.
   /// This method never performs a network test and never manufactures evidence.
@@ -1556,6 +1586,14 @@ class KingConfigProfileTransformationEngine {
     final received = evidence['tunnelBytesReceived'];
     final latency = evidence['latencyMs'];
     final capabilities = evidence['verifiedCapabilities'];
+    final runtimeContext = _runtimeVerificationContext(result);
+    final security = runtimeContext['security']?.toString() ?? 'none';
+    final tls = _m(runtimeContext['tls']);
+    final identity = _m(runtimeContext['identity']);
+    final configuredFingerprint = identity['fingerprint']?.toString().trim();
+    final configuredServerName = identity['serverName']?.toString().trim();
+    final configuredAlpn = _l(tls['alpn']).map((value) => value.toString()).toList();
+    final configuredEch = tls['echConfigList']?.toString().trim();
     final baseEvidenceValid =
         evidence['connectionEstablished'] == true &&
         sent is num && sent.isFinite && sent > 0 &&
@@ -1620,25 +1658,40 @@ class KingConfigProfileTransformationEngine {
       const profileRequired = {'Traffic Transformation Profile'};
       final extraEvidenceValid =
           (!tlsRequired.contains(capability) ||
-              evidence['tlsHandshakeSucceeded'] == true) &&
+              (security == 'tls' && evidence['tlsHandshakeSucceeded'] == true) ||
+              (capability == 'TLS Fingerprint' && security == 'reality' &&
+                  evidence['realityHandshakeSucceeded'] == true)) &&
           (!fingerprintRequired.contains(capability) ||
-              (evidence['fingerprintMatched'] == true &&
+              (configuredFingerprint != null && configuredFingerprint.isNotEmpty &&
+               evidence['fingerprintMatched'] == true &&
                evidence['observedTlsFingerprint'] is String &&
                evidence['expectedTlsFingerprint'] is String &&
-               (evidence['observedTlsFingerprint'] as String).toLowerCase() ==
-                   (evidence['expectedTlsFingerprint'] as String).toLowerCase())) &&
+               (evidence['observedTlsFingerprint'] as String).trim().toLowerCase() ==
+                   configuredFingerprint.toLowerCase() &&
+               (evidence['expectedTlsFingerprint'] as String).trim().toLowerCase() ==
+                   configuredFingerprint.toLowerCase())) &&
           (!alpnRequired.contains(capability) ||
-              (evidence['alpnNegotiated'] == true &&
+              (security == 'tls' && evidence['alpnNegotiated'] == true &&
                evidence['observedAlpn'] is String &&
-               (evidence['observedAlpn'] as String).isNotEmpty)) &&
+               configuredAlpn.contains((evidence['observedAlpn'] as String).trim()))) &&
           (!echRequired.contains(capability) ||
-              evidence['echNegotiated'] == true) &&
+              (security == 'tls' && configuredEch != null && configuredEch.isNotEmpty &&
+               evidence['echNegotiated'] == true &&
+               evidence['echConfigMatched'] == true)) &&
           (!sniRequired.contains(capability) ||
-              evidence['sniMatched'] == true) &&
+              ((security == 'tls' || security == 'reality') &&
+               configuredServerName != null && configuredServerName.isNotEmpty &&
+               evidence['sniMatched'] == true && evidence['observedSni'] is String &&
+               (evidence['observedSni'] as String).trim().toLowerCase() ==
+                   configuredServerName.toLowerCase())) &&
           (!certificateRequired.contains(capability) ||
-              evidence['certificateValidationPassed'] == true) &&
+              (security == 'tls' && evidence['certificateValidationPassed'] == true)) &&
           (!realityRequired.contains(capability) ||
-              evidence['realityHandshakeSucceeded'] == true) &&
+              (security == 'reality' && evidence['realityHandshakeSucceeded'] == true &&
+               configuredServerName != null && configuredServerName.isNotEmpty &&
+               evidence['observedRealityServerName'] is String &&
+               (evidence['observedRealityServerName'] as String).trim().toLowerCase() ==
+                   configuredServerName.toLowerCase())) &&
           (!dnsRequired.contains(capability) ||
               evidence['dnsProbePassed'] == true) &&
           (!fragmentationRequired.contains(capability) ||

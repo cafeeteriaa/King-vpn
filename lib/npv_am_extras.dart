@@ -329,6 +329,7 @@ String _kingApplyConfigTransformations(String cfg) {
     transformed.remove('kingConfigTransformationReport');
     transformed.remove('kingConfigRequestedCapabilities');
     transformed.remove('kingConfigRuntimeVerification');
+    transformed.remove('kingConfigVerificationOutboundIndex');
     transformed.remove('kingTrafficTransformationProfile');
     transformed.remove('kingRuntimeTrafficProfileEvidence');
     return jsonEncode(transformed);
@@ -352,6 +353,7 @@ String _kingStripRuntimeTrafficProfileEvidence(String cfg) {
     decoded.remove('kingConfigTransformationReport');
     decoded.remove('kingConfigRequestedCapabilities');
     decoded.remove('kingConfigRuntimeVerification');
+    decoded.remove('kingConfigVerificationOutboundIndex');
     decoded.remove('kingTrafficTransformationProfile');
     return jsonEncode(decoded);
   } catch (_) {

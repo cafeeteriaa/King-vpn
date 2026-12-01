@@ -1058,8 +1058,11 @@ void main() {
     });
 
     test('runtime verification upgrades only explicitly proven capabilities', () {
+      final source = sampleTlsConfig();
+      (((source['outbounds'] as List).first as Map)['streamSettings'] as Map)
+          ['tlsSettings'].remove('echConfigList');
       final transformed = KingConfigProfileTransformationEngine.apply(
-        sampleTlsConfig(),
+        source,
         const KingConfigTransformationProfile(
           sni: 'verify.example.com',
           fingerprint: 'chrome',
@@ -1077,6 +1080,7 @@ void main() {
           'leakCheckPassed': true,
           'tlsHandshakeSucceeded': true,
           'sniMatched': true,
+          'observedSni': 'verify.example.com',
           'fingerprintMatched': true,
           'observedTlsFingerprint': 'chrome',
           'expectedTlsFingerprint': 'chrome',
@@ -1733,6 +1737,20 @@ void main() {
             ['TLS Fingerprint']['status'],
         KingConfigProfileTransformationEngine.applied,
       );
+      final mismatched = KingConfigProfileTransformationEngine.withRuntimeVerificationEvidence(
+        applied,
+        {
+          ...evidence,
+          'fingerprintMatched': true,
+          'observedTlsFingerprint': 'firefox',
+          'expectedTlsFingerprint': 'firefox',
+        },
+      );
+      expect(
+        KingConfigProfileTransformationEngine.reportFrom(mismatched)
+            ['TLS Fingerprint']['status'],
+        KingConfigProfileTransformationEngine.applied,
+      );
       final verified = KingConfigProfileTransformationEngine.withRuntimeVerificationEvidence(
         applied,
         {
@@ -1774,6 +1792,15 @@ void main() {
       );
       expect(
         KingConfigProfileTransformationEngine.reportFrom(rejected)
+            ['ALPN Serialization']['status'],
+        KingConfigProfileTransformationEngine.applied,
+      );
+      final mismatched = KingConfigProfileTransformationEngine.withRuntimeVerificationEvidence(
+        applied,
+        {...evidence, 'alpnNegotiated': true, 'observedAlpn': 'http/1.1'},
+      );
+      expect(
+        KingConfigProfileTransformationEngine.reportFrom(mismatched)
             ['ALPN Serialization']['status'],
         KingConfigProfileTransformationEngine.applied,
       );

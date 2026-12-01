@@ -2719,6 +2719,12 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertIn("'Structural transforms are supported where reported; live handshake, tunneled traffic, and network-path evidence are still required for verification'", engine)
         self.assertIn("'tcpMaxSeg is not equivalent to packet segmentation", engine)
         self.assertNotIn("mark('DPI Compatibility', verified", engine)
+        self.assertIn("configuredFingerprint.toLowerCase()", engine)
+        self.assertIn("configuredAlpn.contains((evidence['observedAlpn'] as String).trim())", engine)
+        self.assertIn("configuredServerName.toLowerCase()", engine)
+        extras = (ROOT / 'lib' / 'npv_am_extras.dart').read_text(encoding='utf-8')
+        self.assertIn("transformed.remove('kingConfigVerificationOutboundIndex');", extras)
+        self.assertIn("decoded.remove('kingConfigVerificationOutboundIndex');", extras)
 
     def test_config_forgery_inspection_does_not_confuse_mss_or_structure_with_runtime_verification(self):
         nat = (ROOT / 'lib' / 'nat_ultra.dart').read_text(encoding='utf-8')
