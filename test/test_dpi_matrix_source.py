@@ -55,6 +55,11 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         self.assertIn("timeout: const Duration(seconds: 4)", auto)
         self.assertIn("...natCommonPorts, ..._natCfPorts", auto)
 
+    def test_tls_scanner_does_not_accept_invalid_certificates(self):
+        auto = (ROOT / "lib" / "auto_scanners.dart").read_text(encoding="utf-8")
+        self.assertNotIn("onBadCertificate:", auto)
+        self.assertIn("SecureSocket.secure(raw", auto)
+
     def test_base_cursor_is_persisted_and_generated_cursor_is_session_local(self):
         self.assertIn("final Map<String, int> _natLadderCursor = {};", NAT)
         self.assertNotIn("'c': _natCursor", NAT)
