@@ -181,6 +181,30 @@ void main() {
       expect(auxiliaryTls.containsKey('verifyPeerCertByName'), isFalse);
     });
 
+    test('base camouflage preserves explicit certificate identity allowlists', () {
+      final cdnServer = _cdnTlsWsServer();
+      for (final identity in [
+        'pinned.example.net,backup.example.net',
+        '192.0.2.10',
+      ]) {
+        final config = _cdnTlsConfig();
+        final tls = config['outbounds'][0]['streamSettings']['tlsSettings'] as Map;
+        tls['verifyPeerCertByName'] = identity;
+        final output = jsonDecode(
+          app.KingNetworkIdentityCamouflageEngine.applyConfig(
+            jsonEncode(config),
+            cdnServer,
+          ),
+        ) as Map<String, dynamic>;
+        final proxy = (output['outbounds'] as List<dynamic>)
+            .whereType<Map>()
+            .firstWhere((item) => item['tag'] == 'proxy');
+        final actualTls = ((proxy['streamSettings'] as Map)['tlsSettings'] as Map);
+        expect(actualTls['verifyPeerCertByName'], identity);
+        expect(actualTls['serverName'], 'edge.example.workers.dev');
+      }
+    });
+
     test('SNI camouflage never overwrites an explicit certificate identity', () {
       final cdnServer = _cdnTlsWsServer();
       final conflicting = _cdnTlsConfig();
