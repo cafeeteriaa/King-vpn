@@ -3120,8 +3120,9 @@ class KingConfigForgeryEngine {
              (tls['fingerprint'] != null || tls['alpn'] is List ||
               tls['echConfigList'] != null))),
       'fragmentation_configuration': fragmentApplied,
-      'packet_segmentation': stream is Map && stream['sockopt'] is Map &&
-          (stream['sockopt'] as Map)['tcpMaxSeg'] != null,
+      // tcpMaxSeg is TCP MSS tuning, not packet segmentation.
+      // This Xray JSON adapter has no portable packet-splitting control.
+      'packet_segmentation': false,
       'tls_fingerprint_profiles': effectiveFingerprint is String &&
           _tlsFingerprintProfiles.contains(effectiveFingerprint.toLowerCase()),
       'tls_handshake_configuration': reality is Map ||
@@ -3167,8 +3168,7 @@ class KingConfigForgeryEngine {
       'tls_fingerprint_profiles', 'tls_handshake_configuration',
       'sni_host_transformation', 'alpn_selection',
     };
-    final tcpOnlyFeatures = <String>{'packet_segmentation'};
-    final unsupportedForConfig = <String>{};
+    final unsupportedForConfig = <String>{'packet_segmentation'};
     if (security != 'tls') {
       unsupportedForConfig.addAll(tlsFeatures);
     }
@@ -3184,10 +3184,6 @@ class KingConfigForgeryEngine {
     if (network != 'ws') unsupportedForConfig.add('websocket_host_path');
     if (!const {'http', 'httpupgrade', 'xhttp', 'splithttp'}.contains(network)) {
       unsupportedForConfig.add('http_host_headers');
-    }
-    if (!const {'tcp', 'raw', 'ws', 'grpc', 'http', 'httpupgrade',
-      'xhttp', 'splithttp'}.contains(network)) {
-      unsupportedForConfig.addAll(tcpOnlyFeatures);
     }
     final statuses = <String, String>{};
     for (final feature in supportedFeatures) {
@@ -3211,7 +3207,7 @@ class KingConfigForgeryEngine {
     return <String, Object?>{
       // This report proves structural compatibility/serialization only.
       // It does not claim a live TLS handshake, tunnel, or packet-path test.
-      'overall': issues.isEmpty && roundTripped != null ? 'VERIFIED' : 'INVALID',
+      'overall': issues.isEmpty && roundTripped != null ? 'SUPPORTED' : 'INVALID',
       'verification_scope': 'structural_only',
       'runtime_traffic_verified': false,
       'roundTrip': roundTripped == null ? 'INVALID' : 'VERIFIED',
