@@ -1415,6 +1415,79 @@ void main() {
       expect(app.KingConfigForgeryEngine.roundTrip('{bad-json'), isNull);
     });
 
+    test('Config Forgery Engine expands bounded CIDR and domain endpoint pools', () {
+      final config = _tlsConfig();
+      (config['outbounds'][0]['settings'] as Map)['vnext'] = <dynamic>[
+        <String, dynamic>{
+          'address': 'origin.example.com', 'port': 443,
+          'users': <dynamic>[
+            <String, dynamic>{'id': '00000000-0000-0000-0000-000000000001', 'encryption': 'none'},
+          ],
+        },
+      ];
+      final input = jsonEncode(config);
+      final output = app.KingConfigForgeryEngine.applyConfiguration(
+        input,
+        ipRangeCidr: '192.0.2.0/30',
+        domainPool: <String>['edge-a.example.net', 'edge-b.example.net'],
+      );
+      expect(app.KingXrayConfigCompatibilityEngine.isCompatible(output), isTrue);
+      final pool = (jsonDecode(output) as Map<String, dynamic>)
+          ['outbounds'][0]['settings']['vnext'] as List;
+      expect(pool.map((item) => item['address']).toSet(), <String>{
+        '192.0.2.1', '192.0.2.2', 'edge-a.example.net', 'edge-b.example.net',
+      });
+      expect(pool.every((item) => item['port'] == 443), isTrue);
+    });
+
+    test('Config Forgery Engine rejects oversized or malformed IP ranges atomically', () {
+      final input = jsonEncode(_tlsConfig());
+      expect(app.KingConfigForgeryEngine.applyConfiguration(
+        input, ipRangeCidr: '10.0.0.0/8',
+      ), input);
+      expect(app.KingConfigForgeryEngine.applyConfiguration(
+        input, ipRangeCidr: 'not-an-ip/24',
+      ), input);
+    });
+
+    test('Config Forgery Engine merges DNS overrides and preserves custom resolvers', () {
+      final config = _tlsConfig();
+      config['dns'] = <String, dynamic>{
+        'servers': <dynamic>['https://resolver.owner.example/dns-query'],
+        'queryStrategy': 'UseIPv4',
+      };
+      final output = app.KingConfigForgeryEngine.applyConfiguration(
+        jsonEncode(config),
+        dns: <String, dynamic>{
+          'servers': <dynamic>['https://resolver.new.example/dns-query'],
+          'tag': 'owner-added',
+        },
+      );
+      final dns = (jsonDecode(output) as Map<String, dynamic>)['dns'] as Map;
+      expect(dns['servers'], <dynamic>[
+        'https://resolver.owner.example/dns-query',
+        'https://resolver.new.example/dns-query',
+      ]);
+      expect(dns['queryStrategy'], 'UseIPv4');
+      expect(dns['tag'], 'owner-added');
+    });
+
+    test('Config Forgery Engine updates WS Host case-insensitively without dropping headers', () {
+      final config = _tlsConfig();
+      config['outbounds'][0]['streamSettings']['wsSettings'] = <String, dynamic>{
+        'path': '/old',
+        'headers': <String, dynamic>{'host': 'old.example.net', 'X-Owner': 'keep'},
+      };
+      final output = app.KingConfigForgeryEngine.applyConfiguration(
+        jsonEncode(config), host: 'new.example.net',
+      );
+      final headers = (jsonDecode(output) as Map<String, dynamic>)
+          ['outbounds'][0]['streamSettings']['wsSettings']['headers'] as Map;
+      expect(headers['host'], 'new.example.net');
+      expect(headers.containsKey('Host'), isFalse);
+      expect(headers['X-Owner'], 'keep');
+    });
+
     test('out-of-range variants are rejected with a stable diagnostic', () {
       final result = app.KingDpiIntelligenceEngine.inspect(server, 999999);
       expect(result['supported'], isFalse);
