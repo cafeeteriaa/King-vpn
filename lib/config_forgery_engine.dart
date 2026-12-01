@@ -708,9 +708,6 @@ class KingConfigProfileTransformationEngine {
       report['ALPN Serialization']?['status'],
       report['ECH Preservation']?['status'],
     ];
-    final handshakeRequested = profile.tlsParameters.isNotEmpty ||
-        profile.fingerprint != null || profile.alpn.isNotEmpty ||
-        profile.echConfigList != null;
     final handshakeApplied = handshakeStates.contains(applied);
     final handshakeInvalid = handshakeStates.contains(invalid);
     final handshakeUnsupported = handshakeStates.contains(unsupported);
