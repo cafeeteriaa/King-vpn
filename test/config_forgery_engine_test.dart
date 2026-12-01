@@ -221,6 +221,26 @@ void main() {
           KingConfigProfileTransformationEngine.unsupported);
     });
 
+    test('serializes every explicit endpoint identity instead of dropping CDN or selected IP', () {
+      final result = KingConfigProfileTransformationEngine.apply(
+        sampleTlsConfig(),
+        const KingConfigTransformationProfile(
+          endpointAddress: 'origin.example.net',
+          selectedIp: '203.0.113.20',
+          cdnEndpointAddress: 'cdn.example.com',
+          endpointPort: 443,
+        ),
+      );
+      final endpoints = ((((result['outbounds'] as List).first as Map)
+          ['settings'] as Map)['vnext'] as List).cast<Map>();
+      expect(endpoints.take(3).map((e) => e['address']).toList(), [
+        'origin.example.net', '203.0.113.20', 'cdn.example.com',
+      ]);
+      expect(KingConfigProfileTransformationEngine.reportFrom(result)
+          ['CDN/Endpoint Configuration']['status'],
+          KingConfigProfileTransformationEngine.applied);
+    });
+
     test('rejects an invalid domain pool atomically', () {
       final source = sampleTlsConfig();
       final before = jsonEncode(source['outbounds']);
