@@ -819,6 +819,36 @@ void main() {
       expect(restored.ipRangeLimit, 512);
     });
 
+    test('round-trips explicit authentication and provider HTTP headers', () {
+      const headers = <String, String>{
+        'Authorization': 'Bearer owner-config-token',
+        'Cookie': 'session=owner-session',
+        'X-API-Key': 'provider-key',
+        'X-Custom-Route': 'edge-a',
+      };
+      const profile = KingConfigTransformationProfile(headers: headers);
+      final serialized = profile.toJson();
+      expect(serialized['headers'], headers);
+      final restored = KingConfigTransformationProfile.fromJson(serialized);
+      expect(restored.headers, headers);
+
+      final result = KingConfigProfileTransformationEngine.apply(
+        sampleTlsConfig(),
+        restored,
+      );
+      final stream = (((result['outbounds'] as List).first as Map)
+          ['streamSettings'] as Map);
+      final appliedHeaders = (stream['wsSettings'] as Map)['headers'] as Map;
+      for (final entry in headers.entries) {
+        expect(appliedHeaders[entry.key], entry.value);
+      }
+      expect(
+        KingConfigProfileTransformationEngine.reportFrom(result)
+            ['WebSocket Host/Path and HTTP Headers']['status'],
+        KingConfigProfileTransformationEngine.applied,
+      );
+    });
+
     test('publishes aggregate family states from detailed adapter outcomes', () {
       final result = KingConfigProfileTransformationEngine.apply(
         sampleTlsConfig(),
