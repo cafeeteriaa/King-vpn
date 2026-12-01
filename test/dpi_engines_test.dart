@@ -344,6 +344,40 @@ void main() {
       expect(auxiliaryOut.containsKey('mux'), isFalse);
     });
 
+    test('Mux is rejected for protocols outside Xray VLESS and VMess', () {
+      final unsupported = <Map<String, String>>[
+        <String, String>{
+          'protocol': 'trojan',
+          'link': 'trojan://password@example.com:443?security=tls&type=ws&host=example.com&path=%2Fws',
+        },
+        <String, String>{
+          'protocol': 'shadowsocks',
+          'link': 'ss://YWVzLTI1Ni1nY206cGFzcw@example.com:443',
+        },
+      ];
+      for (final item in unsupported) {
+        final unsupportedServer = app.Server(
+          item['link']!,
+          'Unsupported Mux ${item['protocol']}',
+          'example.com',
+          443,
+        )
+          ..tls = true
+          ..net = 'ws';
+        final info = app.KingDpiIntelligenceEngine.inspect(unsupportedServer, 12);
+        expect(info['supported'], isFalse);
+        expect(info['reasons'], contains('mux_protocol_unsupported'));
+
+        final config = _tlsConfig();
+        (config['outbounds'] as List<dynamic>)[0]['protocol'] = item['protocol'];
+        final input = jsonEncode(config);
+        expect(
+          app.KingTrafficTransformationEngine.apply(input, unsupportedServer, 12),
+          input,
+        );
+      }
+    });
+
     test('TCP tuning applies supported socket options to the proxy path', () {
       final output = jsonDecode(
         app.KingTrafficTransformationEngine.apply(
