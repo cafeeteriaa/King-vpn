@@ -674,6 +674,26 @@ void main() {
       expect(issues, contains('invalid_mux_concurrency:proxy'));
     });
 
+    test('final normalization rolls back generated changes when config gate rejects output', () {
+      final config = _tlsConfig();
+      config['routing'] = <String, dynamic>{
+        'rules': <dynamic>[
+          <String, dynamic>{
+            'type': 'field',
+            'outboundTag': 'missing-user-outbound',
+          },
+        ],
+      };
+      final normalized = jsonDecode(
+        app.normalizeVpnConfig(jsonEncode(config)),
+      ) as Map<String, dynamic>;
+      final outbounds = normalized['outbounds'] as List<dynamic>;
+      expect(outbounds.whereType<Map>().any((item) => item['tag'] == 'proxy'), isTrue);
+      expect(normalized['inbounds'], isNull);
+      final rules = ((normalized['routing'] as Map)['rules'] as List<dynamic>);
+      expect((rules.first as Map)['outboundTag'], 'missing-user-outbound');
+    });
+
     test('out-of-range variants are rejected with a stable diagnostic', () {
       final result = app.KingDpiIntelligenceEngine.inspect(server, 999999);
       expect(result['supported'], isFalse);
