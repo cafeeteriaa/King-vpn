@@ -144,6 +144,36 @@ void main() {
           KingConfigForgeryEngine.unsupported);
     });
 
+    test('persists and restores the complete transformation profile', () {
+      const profile = KingConfigTransformationProfile(
+        endpointAddress: '203.0.113.10',
+        endpointPort: 8443,
+        ipPool: ['203.0.113.10', '2001:db8::10'],
+        ipRanges: ['203.0.113.0/24'],
+        host: 'cdn.example.com',
+        sni: 'edge.example.com',
+        fingerprint: 'chrome',
+        alpn: ['h2', 'http/1.1'],
+        echConfigList: 'ech-payload',
+        tlsParameters: {'minVersion': '1.2', 'maxVersion': '1.3'},
+        realityParameters: {'publicKey': 'public-key', 'shortId': 'abcd'},
+        headers: {'Host': 'cdn.example.com', 'X-Test': 'value'},
+        wsPath: '/socket',
+        dnsServers: ['1.1.1.1', 'https://dns.example/dns-query'],
+        cdnEndpointAddress: 'cdn.example.com',
+        cdnEndpointPort: 443,
+        fragmentLength: '100-200',
+        fragmentInterval: '10-20',
+        fragmentPackets: 'tlshello',
+        packetSegmentation: true,
+        transportProfile: 'ws',
+        protocolProfile: 'vless',
+        trafficProfile: 'global-speed',
+      );
+      final restored = KingConfigTransformationProfile.fromJson(profile.toJson());
+      expect(restored.toJson(), profile.toJson());
+    });
+
     test('reports REALITY-only parameters unsupported on TLS', () {
       final result = KingConfigForgeryEngine.apply(
         sampleTlsConfig(),
