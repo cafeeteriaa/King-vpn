@@ -1515,6 +1515,44 @@ void main() {
       expect(pool.every((item) => item['port'] == 443), isTrue);
     });
 
+    test('Config Forgery Engine serializes HTTP Host as an Xray host list', () {
+      final config = _tlsConfig();
+      final stream = config['outbounds'][0]['streamSettings'] as Map;
+      stream['network'] = 'http';
+      stream['httpSettings'] = <String, dynamic>{
+        'host': <String>['old.example.net', 'backup.example.net'],
+        'path': '/old',
+      };
+      final output = app.KingConfigForgeryEngine.applyConfiguration(
+        jsonEncode(config), host: 'new.example.net', path: '/new',
+      );
+      expect(app.KingXrayConfigCompatibilityEngine.isCompatible(output), isTrue);
+      final http = (jsonDecode(output) as Map<String, dynamic>)
+          ['outbounds'][0]['streamSettings']['httpSettings'] as Map;
+      expect(http['host'], <String>['new.example.net', 'backup.example.net']);
+      expect(http['path'], '/new');
+    });
+
+    test('Config Forgery Engine applies bounded gRPC service-name overrides', () {
+      final config = _tlsConfig();
+      final stream = config['outbounds'][0]['streamSettings'] as Map;
+      stream['network'] = 'grpc';
+      stream['grpcSettings'] = <String, dynamic>{
+        'serviceName': 'original-service', 'multiMode': true,
+      };
+      final output = app.KingConfigForgeryEngine.applyConfiguration(
+        jsonEncode(config), serviceName: 'king-tunnel',
+      );
+      expect(app.KingXrayConfigCompatibilityEngine.isCompatible(output), isTrue);
+      final grpc = (jsonDecode(output) as Map<String, dynamic>)
+          ['outbounds'][0]['streamSettings']['grpcSettings'] as Map;
+      expect(grpc['serviceName'], 'king-tunnel');
+      expect(grpc['multiMode'], isTrue);
+      expect(app.KingConfigForgeryEngine.applyConfiguration(
+        jsonEncode(config), serviceName: 'invalid\\nservice',
+      ), jsonEncode(config));
+    });
+
     test('Config Forgery Engine rejects oversized or malformed IP ranges atomically', () {
       final input = jsonEncode(_tlsConfig());
       expect(app.KingConfigForgeryEngine.applyConfiguration(
