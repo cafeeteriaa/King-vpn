@@ -2681,7 +2681,7 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         end = source.index('class KingServerSourceSync', start)
         fetcher = source[start:end]
         self.assertIn("_client.connectionFactory =", fetcher)
-        self.assertIn("_client.findProxy = (_) => 'DIRECT'", fetcher)
+        self.assertIn("..findProxy = (_) => 'DIRECT';", fetcher)
         self.assertIn("final addresses = await _resolvePublicAddresses(uri);", fetcher)
         self.assertIn("Socket.startConnect(addresses.first.address, uri.port)", fetcher)
         self.assertIn("await _resolvePublicAddresses(uri);", fetcher)
