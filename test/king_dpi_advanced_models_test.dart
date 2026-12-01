@@ -29,6 +29,19 @@ void main() {
       expect(kingDpiAdvancedModelById(' '), isNull);
     });
 
+    test('BGP/OSPF model defines an advanced dual-stack tunnel routing architecture', () {
+      final model = kingDpiAdvancedModelById('bgp_ospf_hijacking_via_tunnels')!;
+      expect(model.advancedModel, contains('OSPFv2/v3'));
+      expect(model.advancedModel, contains('eBGP/iBGP'));
+      expect(model.advancedModel, contains('IPv4/IPv6'));
+      expect(model.advancedModel, contains('BFD'));
+      expect(model.advancedModel, contains('RPKI'));
+      expect(model.implementationTarget, contains('Linux gateway routing agent'));
+      expect(model.dependencies, contains('FRRouting or BIRD with pinned version and reproducible build'));
+      expect(model.acceptanceEvidence, contains('route-leak prevention'));
+      expect(model.acceptanceEvidence, contains('rollback'));
+    });
+
     test('sensitive research entries have defensive or standards-based targets', () {
       final defensiveIds = [
         'natural_language_steganography',
