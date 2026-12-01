@@ -2792,7 +2792,7 @@ class KingConfigForgeryEngine {
               : <String, dynamic>{};
           for (final entry in headers.entries) {
             if (entry.key.length > 128 ||
-                !RegExp(r"^[!#$%&'*+.^_\`|~0-9A-Za-z-]+$").hasMatch(entry.key) ||
+                !RegExp(r"^[!#$%&'*+.^_`|~0-9A-Za-z-]+$").hasMatch(entry.key) ||
                 entry.value.length > 8192 ||
                 entry.value.runes.any((rune) => (rune < 32 && rune != 9) || rune == 127)) return config;
             final existingKey = merged.keys.cast<String?>().firstWhere(
