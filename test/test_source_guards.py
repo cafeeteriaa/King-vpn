@@ -2855,6 +2855,9 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         report_end = engine.index('class KingConfigTransformationProfile', report_start)
         report_from = engine[report_start:report_end]
         self.assertIn('_downgradeUntrustedVerifiedStatuses(report)', report_from)
+        self.assertIn('final rawReport = config[\'kingConfigTransformationReport\'];', report_from)
+        self.assertIn('clone(rawReport)', report_from)
+        self.assertIn('Report inspection is a read operation', report_from)
 
     def test_caller_supplied_runtime_maps_cannot_create_verified_status(self):
         engine = (ROOT / 'lib' / 'config_forgery_engine.dart').read_text(encoding='utf-8')
