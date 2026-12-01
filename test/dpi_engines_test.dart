@@ -344,6 +344,30 @@ void main() {
       expect(auxiliaryOut.containsKey('mux'), isFalse);
     });
 
+    test('TCP-only socket strategies are rejected on UDP-based mKCP transport', () {
+      final kcp = app.Server(
+        'vless://00000000-0000-0000-0000-000000000001@example.com:443'
+        '?encryption=none&security=tls&type=kcp',
+        'mKCP socket test',
+        'example.com',
+        443,
+      )
+        ..tls = true
+        ..net = 'kcp';
+      final info = app.KingDpiIntelligenceEngine.inspect(kcp, 39);
+      expect(info['supported'], isFalse);
+      expect(info['reasons'], contains('tcp_socket_options_require_tcp_transport'));
+
+      final config = _tlsConfig();
+      ((config['outbounds'] as List<dynamic>)[0]['streamSettings'] as Map)
+          ['network'] = 'kcp';
+      final input = jsonEncode(config);
+      expect(
+        app.KingTrafficTransformationEngine.apply(input, kcp, 39),
+        input,
+      );
+    });
+
     test('Mux is rejected for protocols outside Xray VLESS and VMess', () {
       final unsupported = <Map<String, String>>[
         <String, String>{
