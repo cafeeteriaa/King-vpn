@@ -663,6 +663,9 @@ class KingConfigProfileTransformationEngine {
         (profile.ipRanges.isNotEmpty && rangeInputsValid &&
             rangePagingValid && rangePage.isNotEmpty);
     final endpointPort = profile.cdnEndpointPort ?? profile.endpointPort;
+    final endpointPortRequested = profile.endpointPort != null ||
+        profile.endpointPortRaw != null || profile.cdnEndpointPort != null ||
+        profile.cdnEndpointPortRaw != null;
     final invalidIps = profile.ipPool.where((value) =>
         InternetAddress.tryParse(value.trim()) == null).toList();
     final invalidDomains = profile.domainPool.where((value) {
@@ -672,7 +675,7 @@ class KingConfigProfileTransformationEngine {
     }).toList();
     final invalidAddresses = requestedAddresses.where((value) => !_host(value)).toList();
     final invalidAddress = invalidAddresses.isNotEmpty;
-    final invalidPort = endpointPort != null && !_port(endpointPort);
+    final invalidPort = profile.endpointPortRaw != null ||\n        profile.cdnEndpointPortRaw != null ||\n        (endpointPort != null && !_port(endpointPort));
     final invalidEndpointIdentity = invalidIps.isNotEmpty ||
         invalidDomains.isNotEmpty || invalidAddress;
 
@@ -1182,11 +1185,11 @@ class KingConfigProfileTransformationEngine {
 
     if (profile.transportProfile != null) {
       mark('Transport Compatibility',
-          profile.transportProfile == network ? supported : unsupported);
+          profile.transportProfile!.trim().toLowerCase() == network\n              ? supported : unsupported);
     } else { mark('Transport Compatibility', notApplied); }
     if (profile.protocolProfile != null) {
       mark('Protocol Compatibility',
-          profile.protocolProfile == outbound['protocol'] ? supported : unsupported);
+          profile.protocolProfile!.trim().toLowerCase() ==\n                  outbound['protocol']?.toString().trim().toLowerCase()\n              ? supported : unsupported);
     } else { mark('Protocol Compatibility', notApplied); }
     if (profile.trafficProfile != null) {
       root['kingTrafficTransformationProfile'] = profile.trafficProfile;
