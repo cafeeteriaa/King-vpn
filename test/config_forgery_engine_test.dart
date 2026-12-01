@@ -1536,8 +1536,13 @@ void main() {
     });
 
     test('normalizes TLS version and certificate-name overrides before serialization', () {
+      final source = sampleTlsConfig();
+      final outbound = (source['outbounds'] as List).first as Map;
+      final stream = outbound['streamSettings'] as Map;
+      final tlsSource = stream['tlsSettings'] as Map;
+      tlsSource.remove('echConfigList');
       final result = KingConfigProfileTransformationEngine.apply(
-        sampleTlsConfig(),
+        source,
         const KingConfigTransformationProfile(
           tlsParameters: {
             'minVersion': ' 1.2 ',
