@@ -2039,19 +2039,13 @@ class KingXrayConfigCompatibilityEngine {
           final shortId = reality['shortId'];
           if (shortId != null) {
             final value = shortId.toString().trim();
-            if (value.length > 16 || value.length.isOdd ||
-               !RegExp(r'^[0-9a-fA-F]*$').hasMatch(value))) return config;
-          if (entry.key == 'spiderX' &&
-              (value.length > 2048 || !value.startsWith('/') ||
-               value.contains('\r') || value.contains('\n') ||
-               value.contains('\u0000'))) return config;
-          current[entry.key] = value;
-        }
-        stream['realitySettings'] = current;
-      }
+            if (value.length > 16 || value.isOdd ||
+                !RegExp(r'^[0-9a-fA-F]*$').hasMatch(value)) {
+              issues.add('invalid_reality_short_id:$tag');
             }
           }
         }
+      }
         if (!const {'none', 'tls', 'reality'}.contains(security)) {
           issues.add('unsupported_security_name:$tag:$security');
         }
