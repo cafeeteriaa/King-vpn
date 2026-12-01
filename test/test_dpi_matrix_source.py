@@ -24,6 +24,9 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         self.assertIn("const int _natGenVer = 6;", NAT)
         self.assertIn("natVarNormal.removeWhere((k, v) => v >= _natBaseCount);", NAT)
         self.assertGreater(NAT.index("for (final echDns"), NAT.index("for (final g in rest)"))
+        self.assertIn("int? mss,", NAT)
+        self.assertIn("mss: mss,", NAT)
+        self.assertIn("tcpMaxSeg", NAT)
 
     def test_generated_and_base_ladder_cursors_are_persisted(self):
         self.assertIn("final Map<String, int> _natLadderCursor = {};", NAT)

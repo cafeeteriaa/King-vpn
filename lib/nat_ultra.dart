@@ -20,7 +20,7 @@ const int _natBaseCount = 54; // V13: +4 SNI swap
 // V7: bumped to 3 because the meaning of the port-hopping index changed
 // (port 80 added to the CF port list), so old saved generated variants
 // no longer point at the same meaning.
-const int _natGenVer = 6; // V16: invalidate generated indices after moving ECH to the fallback tail.
+const int _natGenVer = 7; // V17: invalidate generated indices after adding MSS strategy variants.
 
 final Map<String, int> natVar = {};
 // NORMALCACHE: variant موفق در حالت عادی (جدا از natVar نت ملی).
@@ -303,6 +303,7 @@ _NatSpec _natMk(
     String? doh,
     String? mode,
     int? keep,
+    int? mss,
     int? sniSwap,
     String? tlsVersion,
     String? echConfigList,
@@ -334,6 +335,7 @@ _NatSpec _natMk(
   if (tfo) n.add('TFO');
   if (nodelay) n.add('NoDelay');
   if (keep != null) n.add('KeepAlive$keep');
+  if (mss != null) n.add('MSS$mss');
   if (ed) n.add('ED${edN ?? 2048}');
   if (port) {
     final pi = portIdx;
@@ -373,6 +375,7 @@ _NatSpec _natMk(
       doh: doh,
       mode: mode,
       keep: keep,
+      mss: mss,
       sniSwap: sniSwap,
       tlsVersion: tlsVersion,
       echConfigList: echConfigList,
@@ -458,6 +461,10 @@ List<_NatSpec> _natGenerate() {
   mods.add((f, p) => _natMk(frag: f, fp: p, tfo: true));
   mods.add((f, p) => _natMk(frag: f, fp: p, nodelay: true));
   mods.add((f, p) => _natMk(frag: f, fp: p, keep: 15));
+  // Xray exposes TCP_MAXSEG through streamSettings.sockopt.tcpMaxSeg.
+  for (final mss in const [1200, 1280, 1360, 1400]) {
+    mods.add((f, p) => _natMk(frag: f, fp: p, mss: mss));
+  }
   for (final n in const [512, 1024, 4096]) {
     mods.add((f, p) => _natMk(frag: f, fp: p, ed: true, edN: n));
   }
