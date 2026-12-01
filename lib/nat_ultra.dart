@@ -1381,7 +1381,20 @@ String _natFrag(String cfg, int fi,
     if (st is! Map) return cfg;
     final sec = (st['security'] ?? 'none').toString();
     if (sec != 'tls' && sec != 'reality') return cfg;
-    outs.removeWhere((o) => o is Map && o['tag'] == 'frag-out');
+    // Never delete or overwrite a caller-owned outbound just because it
+    // uses the conventional "frag-out" tag. Allocate a collision-free tag
+    // for this generated helper and leave every existing outbound untouched.
+    final usedTags = <String>{
+      for (final outbound in outs)
+        if (outbound is Map && outbound['tag'] != null)
+          outbound['tag'].toString(),
+    };
+    var fragmentTag = 'frag-out';
+    var suffix = 1;
+    while (usedTags.contains(fragmentTag)) {
+      fragmentTag = 'frag-out-$suffix';
+      suffix++;
+    }
     final set = <String, dynamic>{
       'fragment': {
         'packets': p[2],
@@ -1395,9 +1408,9 @@ String _natFrag(String cfg, int fi,
         {'type': 'rand', 'packet': nz[0], 'delay': nz[1]}
       ];
     }
-    outs.add({'tag': 'frag-out', 'protocol': 'freedom', 'settings': set});
+    outs.add({'tag': fragmentTag, 'protocol': 'freedom', 'settings': set});
     final so = st['sockopt'] is Map ? st['sockopt'] as Map : <String, dynamic>{};
-    so['dialerProxy'] = 'frag-out';
+    so['dialerProxy'] = fragmentTag;
     st['sockopt'] = so;
     j['outbounds'] = outs;
     return jsonEncode(j);
