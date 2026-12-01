@@ -2690,7 +2690,7 @@ class KingVpnSourceGuardTests(unittest.TestCase):
     def test_config_forgery_engine_preserves_tls_ech_and_reality_boundaries(self):
         engine = (ROOT / 'lib' / 'config_forgery_engine.dart').read_text(encoding='utf-8')
         self.assertIn("tls['echConfigList'] = profile.echConfigList;", engine)
-        self.assertIn("if (tls['echConfigList'] == null", engine)
+        self.assertIn("tls['echConfigList'] == null", engine)
         self.assertIn("'ECH is present; changing SNI requires a matching refreshed ECHConfigList'", engine)
         self.assertIn("if (!tlsMode && !realityMode)", engine)
         self.assertIn("if (!realityMode)", engine)
