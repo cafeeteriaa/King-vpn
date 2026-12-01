@@ -1,9 +1,5 @@
 #!/usr/bin/env python3
-"""Compile operator-owned BGP/OSPF topology data into an FRRouting config.
-
-Default mode only generates and validates. Applying to a local gateway requires
---apply, root privileges and an installed FRR vtysh binary.
-"""
+"""Compile and optionally apply owner-managed BGP/OSPF configuration via FRR."""
 from __future__ import annotations
 
 import argparse
@@ -19,13 +15,12 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+MANAGED_BEGIN = "! KING VPN MANAGED ROUTING BEGIN"
+MANAGED_END = "! KING VPN MANAGED ROUTING END"
+
 
 class ConfigError(ValueError):
     pass
-
-
-MANAGED_BEGIN = "! KING VPN MANAGED ROUTING BEGIN"
-MANAGED_END = "! KING VPN MANAGED ROUTING END"
 
 
 def merge_managed_region(existing: str, generated: str) -> str:
@@ -38,7 +33,7 @@ def merge_managed_region(existing: str, generated: str) -> str:
         start = existing.index(MANAGED_BEGIN)
         end = existing.index(MANAGED_END, start) + len(MANAGED_END)
         return existing[:start] + generated.rstrip() + existing[end:]
-    separator = "" if not existing or existing.endswith("\\n") else "\\n"
+    separator = "" if not existing or existing.endswith("\n") else "\n"
     return existing + separator + generated
 
 
@@ -101,20 +96,21 @@ def _prefix_list(name: str, prefixes: list[str], version: int) -> list[str]:
 def compile_frr_config(document: dict[str, Any]) -> str:
     if not isinstance(document, dict):
         raise ConfigError("top-level configuration must be an object")
-    hostname = str(document.get("hostname", "king-gateway"))
-    if not re.fullmatch(r"[A-Za-z0-9_.-]{1,63}", hostname):
-        raise ConfigError("hostname contains unsupported characters")
     router_id = _router_id(document.get("router_id"), "router_id")
-    # Keep the generated region self-contained: do not overwrite global FRR
-    # hostname, service mode, or any unrelated daemon configuration.
     lines = [MANAGED_BEGIN, "!"]
-
     bgp = document.get("bgp")
+    ospf = document.get("ospf")
+    if bgp is None and ospf is None:
+        raise ConfigError("configure at least one of bgp or ospf")
+
     if bgp is not None:
         if not isinstance(bgp, dict):
             raise ConfigError("bgp must be an object")
         local_as = _asn(bgp.get("local_as"), "bgp.local_as")
-        networks = sorted({_prefix(p, "bgp.networks") for p in bgp.get("networks", [])})
+        raw_networks = bgp.get("networks", [])
+        if not isinstance(raw_networks, list):
+            raise ConfigError("bgp.networks must be an array")
+        networks = sorted({_prefix(p, "bgp.networks") for p in raw_networks})
         neighbors = bgp.get("neighbors", [])
         if not isinstance(neighbors, list):
             raise ConfigError("bgp.neighbors must be an array")
@@ -132,14 +128,15 @@ def compile_frr_config(document: dict[str, Any]) -> str:
             seen.add(str(address))
             remote_as = _asn(peer.get("remote_as"), f"bgp.neighbors[{index}].remote_as")
             families = peer.get("families", ["ipv4"])
-            if not isinstance(families, list) or not families or not set(families) <= {"ipv4", "ipv6"}:
+            if (not isinstance(families, list) or not families
+                    or any(not isinstance(item, str) for item in families)
+                    or not set(families) <= {"ipv4", "ipv6"}):
                 raise ConfigError(f"bgp.neighbors[{index}].families must contain ipv4 and/or ipv6")
             description = peer.get("description")
             if description and not re.fullmatch(r"[A-Za-z0-9 _.-]{1,80}", str(description)):
                 raise ConfigError("BGP neighbor description contains unsupported characters")
             normalized.append((address, remote_as, sorted(set(families)), bool(peer.get("bfd")), peer))
 
-        # Prefix-lists and route-maps must be defined in global config mode.
         bindings = []
         for address, _, families, _, peer in normalized:
             for version in (4, 6):
@@ -159,8 +156,10 @@ def compile_frr_config(document: dict[str, Any]) -> str:
                         route_map = f"KING-{family.upper()}-{suffix}-RM-{tag}"
                         lines.extend(_prefix_list(name, checked, version))
                         match = "ip" if version == 4 else "ipv6"
-                        lines += [f"route-map {route_map} permit 10",
-                                  f" match {match} address prefix-list {name}"]
+                        lines += [
+                            f"route-map {route_map} permit 10",
+                            f" match {match} address prefix-list {name}",
+                        ]
                         bindings.append((address, family, direction, route_map))
         if bindings:
             lines.append("!")
@@ -174,8 +173,10 @@ def compile_frr_config(document: dict[str, Any]) -> str:
         for version in (4, 6):
             family = f"ipv{version}"
             peers = [item for item in normalized if family in item[2]]
-            family_networks = [network for network in networks
-                               if ipaddress.ip_network(network).version == version]
+            family_networks = [
+                network for network in networks
+                if ipaddress.ip_network(network).version == version
+            ]
             if not peers and not family_networks:
                 continue
             lines.append(f" address-family {family} unicast")
@@ -192,7 +193,6 @@ def compile_frr_config(document: dict[str, Any]) -> str:
             lines.append(" exit-address-family")
         lines += ["!", ""]
 
-    ospf = document.get("ospf")
     if ospf is not None:
         if not isinstance(ospf, dict):
             raise ConfigError("ospf must be an object")
@@ -204,6 +204,8 @@ def compile_frr_config(document: dict[str, Any]) -> str:
         if v2.get("interfaces"):
             lines += ["router ospf", f" ospf router-id {ospf_id}", "!"]
             for index, item in enumerate(v2["interfaces"]):
+                if not isinstance(item, dict):
+                    raise ConfigError(f"ospf.v2.interfaces[{index}] must be an object")
                 name = _interface(item.get("name"), f"ospf.v2.interfaces[{index}].name")
                 area = _area(item.get("area", "0.0.0.0"), f"ospf.v2.interfaces[{index}].area")
                 lines += [f"interface {name}", f" ip ospf area {area}"]
@@ -216,10 +218,13 @@ def compile_frr_config(document: dict[str, Any]) -> str:
                     if isinstance(cost, bool) or not isinstance(cost, int) or not 1 <= cost <= 65535:
                         raise ConfigError("OSPFv2 interface cost must be between 1 and 65535")
                     lines.append(f" ip ospf cost {cost}")
-            lines += ["!", ""]
+                lines.append("!")
+            lines.append("")
         if v3.get("interfaces"):
             lines += ["router ospf6", f" ospf6 router-id {ospf_id}", "!"]
             for index, item in enumerate(v3["interfaces"]):
+                if not isinstance(item, dict):
+                    raise ConfigError(f"ospf.v3.interfaces[{index}] must be an object")
                 name = _interface(item.get("name"), f"ospf.v3.interfaces[{index}].name")
                 area = _area(item.get("area", "0.0.0.0"), f"ospf.v3.interfaces[{index}].area")
                 lines += [f"interface {name}", f" ipv6 ospf6 area {area}"]
@@ -232,26 +237,55 @@ def compile_frr_config(document: dict[str, Any]) -> str:
                     if isinstance(cost, bool) or not isinstance(cost, int) or not 1 <= cost <= 65535:
                         raise ConfigError("OSPFv3 interface cost must be between 1 and 65535")
                     lines.append(f" ipv6 ospf6 cost {cost}")
-            lines += ["!", ""]
+                lines.append("!")
+            lines.append("")
 
-    if bgp is None and ospf is None:
-        raise ConfigError("configure at least one of bgp or ospf")
+    if not any(line.startswith("router bgp ") or line == "router ospf" or line == "router ospf6" for line in lines):
+        raise ConfigError("at least one active BGP/OSPF protocol instance is required")
+    lines.append(MANAGED_END)
     return "\n".join(lines).rstrip() + "\n"
 
 
-def validate_with_vtysh(config: str, apply: bool = False,
-                        backup_dir: Path | None = None) -> str:
+def _atomic_write(path: Path, content: str, mode: int = 0o640) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, temporary = tempfile.mkstemp(prefix=f".{path.name}.king-", dir=path.parent)
+    temp_path = Path(temporary)
+    try:
+        os.fchmod(fd, mode)
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(content)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temp_path, path)
+        directory_fd = os.open(path.parent, os.O_RDONLY)
+        try:
+            os.fsync(directory_fd)
+        finally:
+            os.close(directory_fd)
+    finally:
+        temp_path.unlink(missing_ok=True)
+
+
+def validate_with_vtysh(
+    config: str,
+    apply: bool = False,
+    backup_dir: Path | None = None,
+    config_path: Path = Path("/etc/frr/frr.conf"),
+) -> str:
     binary = shutil.which("vtysh")
     if not binary:
         raise RuntimeError("vtysh not found; install FRRouting on the target Linux gateway")
-    with tempfile.NamedTemporaryFile("w", encoding="utf-8", prefix="king-frr-",
-                                     suffix=".conf", delete=False) as handle:
+    with tempfile.NamedTemporaryFile(
+        "w", encoding="utf-8", prefix="king-frr-", suffix=".conf", delete=False
+    ) as handle:
         os.chmod(handle.name, 0o600)
         handle.write(config)
         candidate = Path(handle.name)
     try:
-        subprocess.run([binary, "-C", "-f", str(candidate)], check=True,
-                       capture_output=True, text=True)
+        subprocess.run(
+            [binary, "-C", "-f", str(candidate)],
+            check=True, capture_output=True, text=True,
+        )
         if not apply:
             return "FRR syntax validation passed; running configuration unchanged."
         if os.geteuid() != 0:
@@ -271,33 +305,42 @@ def validate_with_vtysh(config: str, apply: bool = False,
         merged = merge_managed_region(original, config)
         _atomic_write(config_path, merged, original_mode)
         try:
-            subprocess.run(["systemctl", "reload", "frr"], check=True,
-                           capture_output=True, text=True)
-            running = subprocess.run([binary, "-c", "show running-config"], check=True,
-                                     capture_output=True, text=True).stdout
-            expected_processes = [
+            subprocess.run(
+                ["systemctl", "reload", "frr"],
+                check=True, capture_output=True, text=True,
+            )
+            running = subprocess.run(
+                [binary, "-c", "show running-config"],
+                check=True, capture_output=True, text=True,
+            ).stdout
+            expected = [
                 line.strip() for line in config.splitlines()
                 if line.startswith("router bgp ") or line == "router ospf" or line == "router ospf6"
             ]
-            missing = [process for process in expected_processes if process not in running]
+            missing = [process for process in expected if process not in running]
             if missing:
                 raise RuntimeError(
-                    "FRR reload returned but expected routing process configuration is absent: "
+                    "FRR reload returned but requested routing process config is absent: "
                     + ", ".join(missing)
                 )
         except Exception as apply_error:
             try:
                 _atomic_write(config_path, original, original_mode)
-                subprocess.run(["systemctl", "reload", "frr"], check=True,
-                               capture_output=True, text=True)
+                subprocess.run(
+                    ["systemctl", "reload", "frr"],
+                    check=True, capture_output=True, text=True,
+                )
             except Exception as rollback_error:
                 raise RuntimeError(
-                    f"FRR apply failed ({apply_error}); automatic config-file rollback also failed ({rollback_error}); backup: {backup}"
+                    f"FRR apply failed ({apply_error}); config rollback/reload also failed ({rollback_error}); backup: {backup}"
                 ) from apply_error
             raise RuntimeError(
-                f"FRR apply failed; previous integrated config restored and reload requested. Backup: {backup}. Cause: {apply_error}"
+                f"FRR apply failed; previous config restored and reload requested. Backup: {backup}. Cause: {apply_error}"
             ) from apply_error
-        return f"FRR managed routing config applied and visible in running-config; backup: {backup}. Adjacency and traffic still require live verification."
+        return (
+            f"FRR managed routing config applied and visible in running-config; "
+            f"backup: {backup}. Adjacency and traffic still require live verification."
+        )
     finally:
         candidate.unlink(missing_ok=True)
 
@@ -307,7 +350,7 @@ def main() -> int:
     parser.add_argument("config", type=Path, help="operator-owned topology JSON")
     parser.add_argument("--output", type=Path)
     parser.add_argument("--apply", action="store_true",
-                        help="apply locally through vtysh after validation")
+                        help="apply locally through vtysh/systemd after validation")
     parser.add_argument("--backup-dir", type=Path)
     parser.add_argument("--config-path", type=Path, default=Path("/etc/frr/frr.conf"))
     args = parser.parse_args()
