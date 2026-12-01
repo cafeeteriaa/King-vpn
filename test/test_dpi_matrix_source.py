@@ -20,6 +20,7 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         self.assertIn("tls['echConfigList'] = x.echConfigList", NAT)
         self.assertIn("tls['minVersion'] = '1.3'", NAT)
         self.assertNotIn("tls['allowInsecure'] = true", NAT)
+        self.assertIn("String _natSmartSni(", NAT)
         self.assertIn("tls['verifyPeerCertByName']", NAT)
         self.assertIn("verifyHost.contains('.')", NAT)
         self.assertIn("const int _natGenVer = 7;", NAT)

@@ -3019,17 +3019,6 @@ bool _isWorkerOutbound(Map o) {
     return false;
   }
 }
-), '');
-      if (verifyHost.contains('.') && InternetAddress.tryParse(verifyHost) == null) {
-        tls['verifyPeerCertByName'] = expectedName;
-      }
-      tls.remove('allowInsecure');
-      tls['serverName'] = 'cdnjs.cloudflare.com';
-    }
-    return jsonEncode(j);
-  } catch (_) { return cfg; }
-}
-
 int natSafeVariant(int v) {
   if (v < 0) return 0;
   if (v >= _natSpecs.length) return 0;
