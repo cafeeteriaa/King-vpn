@@ -1614,8 +1614,13 @@ void main() {
     });
 
     test('all explicitly requested verified capabilities promote family and engine to VERIFIED', () {
+      final source = sampleTlsConfig();
+      final outbound = (source['outbounds'] as List).first as Map;
+      final stream = outbound['streamSettings'] as Map;
+      final tls = stream['tlsSettings'] as Map;
+      tls.remove('echConfigList');
       final applied = KingConfigProfileTransformationEngine.apply(
-        sampleTlsConfig(),
+        source,
         const KingConfigTransformationProfile(fingerprint: 'chrome'),
       );
       expect(applied['kingConfigRequestedCapabilities'], ['TLS Fingerprint']);
