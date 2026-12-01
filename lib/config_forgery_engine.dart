@@ -416,15 +416,24 @@ class KingConfigForgeryEngine {
       } else {
         final dns = _m(root['dns']);
         final existing = _l(dns['servers']);
-        final knownStrings = existing.whereType<String>().toSet();
-        final merged = List<dynamic>.from(existing);
+        final knownStrings = profile.replaceDnsServers
+            ? <String>{}
+            : existing.whereType<String>().toSet();
+        final merged = profile.replaceDnsServers
+            ? <dynamic>[]
+            : List<dynamic>.from(existing);
         for (final server in profile.dnsServers) {
           if (knownStrings.add(server)) merged.add(server);
         }
         dns['servers'] = merged;
         root['dns'] = dns;
-        mark('DNS Configuration/Substitution', applied,
-            'Merged without deleting existing string or object-form DNS servers');
+        mark(
+          'DNS Configuration/Substitution',
+          applied,
+          profile.replaceDnsServers
+              ? 'Explicit replacement applied; non-DNS root settings preserved'
+              : 'Merged without deleting existing string or object-form DNS servers',
+        );
       }
     } else { mark('DNS Configuration/Substitution', notApplied); }
 
@@ -557,6 +566,7 @@ class KingConfigTransformationProfile {
   final Map<String, dynamic> tlsParameters, realityParameters;
   final Map<String, String> headers;
   final bool? packetSegmentation;
+  final bool replaceDnsServers;
 
   const KingConfigTransformationProfile({
     this.endpointAddress, this.endpointPort, this.selectedIp,
@@ -566,8 +576,8 @@ class KingConfigTransformationProfile {
     this.realityParameters = const {}, this.headers = const {},
     this.wsPath, this.dnsServers = const [], this.cdnEndpointAddress,
     this.cdnEndpointPort, this.fragmentLength, this.fragmentInterval,
-    this.fragmentPackets, this.packetSegmentation, this.transportProfile,
-    this.protocolProfile, this.trafficProfile,
+    this.fragmentPackets, this.packetSegmentation, this.replaceDnsServers = false,
+    this.transportProfile, this.protocolProfile, this.trafficProfile,
   });
 
   static List<String> _strings(Object? value) =>
@@ -596,6 +606,7 @@ class KingConfigTransformationProfile {
       headers: headers,
       wsPath: value['wsPath']?.toString(),
       dnsServers: _strings(value['dnsServers']),
+      replaceDnsServers: value['replaceDnsServers'] == true,
       cdnEndpointAddress: value['cdnEndpointAddress']?.toString(),
       cdnEndpointPort: int.tryParse(value['cdnEndpointPort']?.toString() ?? ''),
       fragmentLength: value['fragmentLength']?.toString(),
@@ -650,6 +661,7 @@ class KingConfigTransformationProfile {
     'headers': _safeHeaders(headers),
     'wsPath': wsPath,
     'dnsServers': dnsServers,
+    'replaceDnsServers': replaceDnsServers,
     'cdnEndpointAddress': cdnEndpointAddress,
     'cdnEndpointPort': cdnEndpointPort,
     'fragmentLength': fragmentLength,
