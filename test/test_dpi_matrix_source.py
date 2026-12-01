@@ -479,7 +479,8 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         start = NAT.index("class KingConfigForgeryEngine")
         end = NAT.index("class KingDpiIntelligenceEngine", start)
         engine = NAT[start:end]
-        self.assertIn("RegExp(r\"^[!#$%&'*+-.^_", engine)
+        self.assertIn("entry.key.length > 128", engine)
+        self.assertIn("RegExp(r\\\"^[!#$%&'*+.^_", engine)
         self.assertIn("entry.value.length > 8192", engine)
         self.assertIn("entry.value.runes.any", engine)
         self.assertIn("path.runes.any", engine)
