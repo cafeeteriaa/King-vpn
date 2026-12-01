@@ -1431,11 +1431,18 @@ class KingConfigProfileTransformationEngine {
         final existingHelper = outs.whereType<Map>().where(
             (e) => e['tag']?.toString() == existingDialer).toList();
         if (existingDialer.isNotEmpty) {
-          final alreadyApplied = existingDialer.startsWith('king-fragment-out') &&
-              existingHelper.isNotEmpty &&
+          final existingFragment = existingHelper.isEmpty
+              ? <String, dynamic>{}
+              : _m(_m(existingHelper.first['settings'])['fragment']);
+          // Fragment helpers are also created by the existing NPV pipeline
+          // with tags such as `frag-out` / `king-frag-out-*`. Their tag is
+          // not a capability signal: validate the referenced outbound and
+          // its exact fragment tuple, while preserving the original route.
+          final alreadyApplied = existingHelper.isNotEmpty &&
               existingHelper.first['protocol'] == 'freedom' &&
-              _m(existingHelper.first['settings'])['fragment'].toString() ==
-                  fragment.toString();
+              existingFragment['packets'] == fragment['packets'] &&
+              existingFragment['length']?.toString() == fragment['length'] &&
+              existingFragment['interval']?.toString() == fragment['interval'];
           // 'Existing dialerProxy is preserved' remains a hard invariant.
           mark('Fragmentation Configuration',
               alreadyApplied ? applied : unsupported,

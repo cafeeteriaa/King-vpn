@@ -539,6 +539,67 @@ void main() {
       );
     });
 
+    test('recognizes matching NPV fragment helpers without rewriting dialerProxy', () {
+      final matching = sampleTlsConfig();
+      final outbound = (matching['outbounds'] as List).first as Map;
+      final stream = outbound['streamSettings'] as Map;
+      stream['sockopt'] = {'dialerProxy': 'frag-out', 'tcpFastOpen': true};
+      (matching['outbounds'] as List).add({
+        'tag': 'frag-out',
+        'protocol': 'freedom',
+        'settings': {
+          'fragment': {'packets': 'tlshello', 'length': '100-200', 'interval': '10-20'},
+        },
+      });
+      final applied = KingConfigProfileTransformationEngine.apply(
+        matching,
+        const KingConfigTransformationProfile(
+          fragmentLength: '100-200',
+          fragmentInterval: '10-20',
+          fragmentPackets: 'tlshello',
+        ),
+      );
+      final appliedOutbound = (applied['outbounds'] as List).first as Map;
+      final appliedSockopt = (appliedOutbound['streamSettings'] as Map)['sockopt'] as Map;
+      expect(appliedSockopt['dialerProxy'], 'frag-out');
+      expect(appliedSockopt['tcpFastOpen'], true);
+      expect(
+        KingConfigProfileTransformationEngine.reportFrom(applied)
+            ['Fragmentation Configuration']['status'],
+        KingConfigProfileTransformationEngine.applied,
+      );
+
+      final mismatch = sampleTlsConfig();
+      final mismatchOutbound = (mismatch['outbounds'] as List).first as Map;
+      final mismatchStream = mismatchOutbound['streamSettings'] as Map;
+      mismatchStream['sockopt'] = {'dialerProxy': 'user-fragment'};
+      (mismatch['outbounds'] as List).add({
+        'tag': 'user-fragment',
+        'protocol': 'freedom',
+        'settings': {
+          'fragment': {'packets': 'tlshello', 'length': '50-80', 'interval': '5-10'},
+        },
+      });
+      final preserved = KingConfigProfileTransformationEngine.apply(
+        mismatch,
+        const KingConfigTransformationProfile(
+          fragmentLength: '100-200',
+          fragmentInterval: '10-20',
+          fragmentPackets: 'tlshello',
+        ),
+      );
+      final preservedOutbound = (preserved['outbounds'] as List).first as Map;
+      expect(
+        ((preservedOutbound['streamSettings'] as Map)['sockopt'] as Map)['dialerProxy'],
+        'user-fragment',
+      );
+      expect(
+        KingConfigProfileTransformationEngine.reportFrom(preserved)
+            ['Fragmentation Configuration']['status'],
+        KingConfigProfileTransformationEngine.unsupported,
+      );
+    });
+
     test('rejects h2-only ALPN for WebSocket transport', () {
       final result = KingConfigProfileTransformationEngine.apply(
         sampleTlsConfig(),
