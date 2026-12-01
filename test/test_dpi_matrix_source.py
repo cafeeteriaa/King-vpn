@@ -507,6 +507,14 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         self.assertIn("'tls_fingerprint_forgery': effectiveFingerprint is String &&", engine)
         self.assertIn("effectiveFingerprint.toLowerCase()", engine)
 
+    def test_config_forgery_engine_uses_precise_feature_evidence(self):
+        start = NAT.index("static Map<String, Object?> inspect(", NAT.index("class KingConfigForgeryEngine"))
+        end = NAT.index("/// DPI capability assessment", start)
+        inspect = NAT[start:end]
+        self.assertIn("key.toString().toLowerCase() == 'host'", inspect)
+        self.assertIn("tls.containsKey('pinnedPeerCertSha256')", inspect)
+        self.assertIn("'dpi_compatibility': issues.isEmpty &&", inspect)
+
     def test_config_forgery_engine_keeps_lazy_cidr_expansion_uncapped(self):
         start = NAT.index("static Iterable<String> expandIpRange(")
         end = NAT.index("static List<String>? _expandIpCidr(", start)
