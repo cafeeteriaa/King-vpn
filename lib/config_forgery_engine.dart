@@ -278,8 +278,12 @@ class KingConfigProfileTransformationEngine {
 
     // Endpoint pools are explicit owner input. Build alternatives from the
     // selected endpoint plus supplied IP/domain pools; never synthesize hosts.
-    final address = profile.endpointAddress ?? profile.selectedIp ??
-        profile.cdnEndpointAddress;
+    final requestedAddresses = <String>[
+      if (profile.endpointAddress != null) profile.endpointAddress!,
+      if (profile.selectedIp != null) profile.selectedIp!,
+      if (profile.cdnEndpointAddress != null) profile.cdnEndpointAddress!,
+    ];
+    final address = requestedAddresses.isEmpty ? null : requestedAddresses.first;
     final settings = _m(outbound['settings']);
     final endpointKey = settings['vnext'] is List ? 'vnext' : 'servers';
     final rawEndpoints = settings[endpointKey];
@@ -296,7 +300,8 @@ class KingConfigProfileTransformationEngine {
       return !_host(normalized) ||
           InternetAddress.tryParse(normalized) != null;
     }).toList();
-    final invalidAddress = address != null && !_host(address);
+    final invalidAddresses = requestedAddresses.where((value) => !_host(value)).toList();
+    final invalidAddress = invalidAddresses.isNotEmpty;
     final invalidPort = endpointPort != null && !_port(endpointPort);
     final invalidEndpointIdentity = invalidIps.isNotEmpty ||
         invalidDomains.isNotEmpty || invalidAddress;
@@ -353,7 +358,9 @@ class KingConfigProfileTransformationEngine {
           final key = normalized.toLowerCase();
           if (seenAddresses.add(key)) selectedAddresses.add(normalized);
         }
-        if (address != null) addAddress(address);
+        for (final value in requestedAddresses) {
+          addAddress(value);
+        }
         for (final value in profile.ipPool) {
           addAddress(value);
         }
