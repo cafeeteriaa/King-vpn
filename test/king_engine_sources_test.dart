@@ -68,8 +68,8 @@ void main() {
         if (url.contains('api.github.com/repos/9xN/auto-ovpn/contents/configs')) {
           return '[{"name":"one.ovpn","download_url":"https://raw.githubusercontent.com/9xN/auto-ovpn/main/configs/one.ovpn"},{"name":"readme.md","download_url":"https://raw.githubusercontent.com/9xN/auto-ovpn/main/configs/readme.md"},{"name":"two.ovpn","download_url":"https://raw.githubusercontent.com/9xN/auto-ovpn/main/configs/two.ovpn"},{"name":"bad.ovpn","download_url":"http://127.0.0.1/bad.ovpn"}]';
         }
-        if (url.endsWith('/one.ovpn')) return 'client\\nproto udp\\nremote one.example.org 1194\\n';
-        if (url.endsWith('/two.ovpn')) return 'client\\nproto tcp\\nremote two.example.org 443\\n';
+        if (url.endsWith('/one.ovpn')) return 'client\nproto udp\nremote one.example.org 1194\n';
+        if (url.endsWith('/two.ovpn')) return 'client\nproto tcp\nremote two.example.org 443\n';
         throw StateError('unexpected URL: $url');
       });
       final result = await sync.refresh(KingEngineId.openVpn);
