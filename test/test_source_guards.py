@@ -2731,6 +2731,9 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertIn("else if (feature == 'dpi_compatibility')", nat)
         self.assertIn("statuses[feature] = 'NOT_APPLIED';", nat)
         self.assertNotIn("requestedFeatures.contains(feature)\n            ? 'NOT_APPLIED' : 'SUPPORTED'", nat)
+        self.assertIn("'runtime_verified_features': runtimeVerifiedFeatures", nat)
+        self.assertIn("'runtime_traffic_verified': runtimeTrafficVerified", nat)
+        self.assertIn("runtimeVerifiedFeatures.contains('dpi_compatibility')", nat)
 
     def test_config_forgery_profile_is_persisted_loaded_before_startup_and_editable(self):
         engine = (ROOT / 'lib' / 'config_forgery_engine.dart').read_text(encoding='utf-8')
