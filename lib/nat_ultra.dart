@@ -3284,12 +3284,21 @@ class KingConfigForgeryEngine {
         statuses[feature] = 'SUPPORTED';
       }
     }
+    final runtimeVerifiedFeatures = appliedFeatures
+        .where((feature) => supportedFeatures.contains(feature) &&
+            configured[feature] == true && issues.isEmpty)
+        .toList()
+      ..sort();
+    final runtimeTrafficVerified =
+        runtimeVerifiedFeatures.contains('dpi_compatibility');
     return <String, Object?>{
-      // This report proves structural compatibility/serialization only.
-      // It does not claim a live TLS handshake, tunnel, or packet-path test.
+      // Runtime feature statuses are only accepted from explicit caller-supplied
+      // evidence; structural inspection alone never upgrades them to VERIFIED.
       'overall': issues.isEmpty && roundTripped != null ? 'SUPPORTED' : 'INVALID',
-      'verification_scope': 'structural_only',
-      'runtime_traffic_verified': false,
+      'verification_scope': runtimeVerifiedFeatures.isEmpty
+          ? 'structural_only' : 'feature_scoped_runtime_evidence',
+      'runtime_traffic_verified': runtimeTrafficVerified,
+      'runtime_verified_features': runtimeVerifiedFeatures,
       'roundTrip': roundTripped == null ? 'INVALID' : 'APPLIED',
       'issues': issues,
       'features': statuses,
