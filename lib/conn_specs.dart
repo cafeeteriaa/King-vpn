@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 
 export 'config_forgery_engine.dart';
+export 'king_transport_capabilities.dart';
 
 // conn_specs.dart
 // مشخصات کامل کانفیگ برای گزارش خطا + راهنمای رفع.
