@@ -327,6 +327,7 @@ String _kingApplyConfigTransformations(String cfg) {
     }
     // Keep diagnostic metadata outside the JSON passed to Xray.
     transformed.remove('kingConfigTransformationReport');
+    transformed.remove('kingConfigRequestedCapabilities');
     transformed.remove('kingTrafficTransformationProfile');
     transformed.remove('kingRuntimeTrafficProfileEvidence');
     return jsonEncode(transformed);
