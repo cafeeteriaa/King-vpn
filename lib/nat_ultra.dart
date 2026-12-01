@@ -2473,6 +2473,7 @@ class KingConfigForgeryEngine {
     String? fingerprint,
     List<String>? alpn,
     String? echConfigList,
+    Map<String, dynamic>? tlsOptions,
     Map<String, dynamic>? dns,
     Map<String, dynamic>? reality,
     Map<String, dynamic>? fragment,
@@ -2567,6 +2568,43 @@ class KingConfigForgeryEngine {
         }
         if (echConfigList != null) tls['echConfigList'] = echConfigList;
         stream['tlsSettings'] = tls;
+      }
+      if (tlsOptions != null) {
+        if (security != 'tls' || stream['realitySettings'] != null) return config;
+        const allowedTlsOptions = <String>{
+          'minVersion', 'maxVersion', 'cipherSuites', 'certificates',
+          'disableSystemRoot', 'pinnedPeerCertificateChainSha256',
+          'verifyPeerCertByName', 'allowInsecure', 'serverName',
+          'fingerprint', 'alpn', 'echConfigList',
+        };
+        if (tlsOptions.keys.any((key) => !allowedTlsOptions.contains(key))) return config;
+        // Never permit a transformation profile to weaken certificate checks.
+        if (tlsOptions['allowInsecure'] == true) return config;
+        for (final entry in tlsOptions.entries) {
+          final value = entry.value;
+          if (entry.key == 'allowInsecure' && value is! bool) return config;
+          if (entry.key == 'disableSystemRoot' && value is! bool) return config;
+          if (entry.key == 'minVersion' || entry.key == 'maxVersion' ||
+              entry.key == 'serverName' || entry.key == 'verifyPeerCertByName' ||
+              entry.key == 'fingerprint' || entry.key == 'echConfigList') {
+            if (value is! String || value.isEmpty) return config;
+          }
+          if (entry.key == 'cipherSuites' ||
+              entry.key == 'pinnedPeerCertificateChainSha256' || entry.key == 'alpn') {
+            if (value is! List || value.any((item) => item is! String || item.isEmpty)) return config;
+          }
+          if (entry.key == 'certificates' && value is! List) return config;
+        }
+        if (tlsOptions['serverName'] is String &&
+            !KingNetworkIdentityCamouflageEngine.isValidDnsName(tlsOptions['serverName'] as String)) return config;
+        if (tlsOptions['verifyPeerCertByName'] is String &&
+            !KingNetworkIdentityCamouflageEngine.isValidDnsName(tlsOptions['verifyPeerCertByName'] as String)) return config;
+        final mergedTls = Map<String, dynamic>.from(tls)..addAll(tlsOptions);
+        if (mergedTls['fingerprint'] is String &&
+            !_tlsFingerprintProfiles.contains((mergedTls['fingerprint'] as String).toLowerCase())) return config;
+        if (mergedTls['alpn'] is List &&
+            (mergedTls['alpn'] as List).length > 8) return config;
+        stream['tlsSettings'] = mergedTls;
       }
       if (host != null || path != null || headers != null) {
         if (!const {'ws', 'http', 'httpupgrade', 'xhttp', 'splithttp'}.contains(network)) {
