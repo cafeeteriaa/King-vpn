@@ -127,9 +127,9 @@ class KingServerPayloadParser {
       });
     }
     if (engineId == KingEngineId.openVpn) {
-      if (RegExp(r'(?im)^\s*client\s*$').hasMatch(text) &&
-          RegExp(r'(?im)^\s*remote\s+\S+\s+\d{1,5}\s*$').hasMatch(text) &&
-          RegExp(r'(?im)^\s*proto\s+(udp|tcp)(4|6)?\s*$').hasMatch(text)) {
+      if (RegExp(r'^\s*client\s*$', caseSensitive: false, multiLine: true).hasMatch(text) &&
+          RegExp(r'^\s*remote\s+\S+\s+\d{1,5}\s*$', caseSensitive: false, multiLine: true).hasMatch(text) &&
+          RegExp(r'^\s*proto\s+(udp|tcp)(4|6)?\s*$', caseSensitive: false, multiLine: true).hasMatch(text)) {
         return [KingServerProfile(sourceId: sourceId, format: KingServerConfigFormat.openVpnProfile, raw: text)];
       }
       return const [];
@@ -220,10 +220,10 @@ class KingServerPayloadParser {
 
   KingServerProfile? _parseWireGuard(String text, String sourceId) {
     final normalized = text.replaceAll(r'\r\n', '\n').replaceAll(r'\n', '\n');
-    if (!RegExp(r'(?im)^\s*\[Interface\]\s*$').hasMatch(normalized) ||
-        !RegExp(r'(?im)^\s*\[Peer\]\s*$').hasMatch(normalized)) return null;
+    if (!RegExp(r'^\s*\[Interface\]\s*$', caseSensitive: false, multiLine: true).hasMatch(normalized) ||
+        !RegExp(r'^\s*\[Peer\]\s*$', caseSensitive: false, multiLine: true).hasMatch(normalized)) return null;
     String? value(String key) {
-      final match = RegExp('(?im)^\\s*' + RegExp.escape(key) + '\\s*=\\s*(.*?)\\s*\$').firstMatch(normalized);
+      final match = RegExp(r'^\s*' + RegExp.escape(key) + r'\s*=\s*(.*?)\s*$', caseSensitive: false, multiLine: true).firstMatch(normalized);
       return match?.group(1)?.trim();
     }
     bool validKey(String? key) {
@@ -236,7 +236,7 @@ class KingServerPayloadParser {
     final allowed = value('AllowedIPs');
     if (!validKey(privateKey) || !validKey(publicKey) || endpoint == null ||
         !_validEndpoint(endpoint) || allowed == null || !_validAllowedIps(allowed)) return null;
-    final awg = RegExp(r'(?im)^\s*(S[1-4]|Jc|Jmin|Jmax|H[1-4]|I1)\s*=').hasMatch(normalized);
+    final awg = RegExp(r'^\s*(S[1-4]|Jc|Jmin|Jmax|H[1-4]|I1)\s*=', caseSensitive: false, multiLine: true).hasMatch(normalized);
     return KingServerProfile(sourceId: sourceId,
         format: awg ? KingServerConfigFormat.amneziaWgConfig : KingServerConfigFormat.wireGuardConfig,
         raw: text);
