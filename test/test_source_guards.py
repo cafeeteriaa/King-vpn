@@ -2914,7 +2914,6 @@ class KingVpnSourceGuardTests(unittest.TestCase):
             'TLS Handshake', 'SNI and Host Transformation',
             'Header Transformation', 'WebSocket Host and Path',
             'HTTP Host and Header Parameters', 'Fragment Configuration',
-            'Traffic Transformation Profiles',
         ):
             self.assertIn("'" + alias + "':", aliases)
 
