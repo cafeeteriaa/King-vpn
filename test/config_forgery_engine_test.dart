@@ -1179,5 +1179,26 @@ void main() {
       );
       expect(result['customUnknown'], source['customUnknown']);
     });
+
+    test('invalid CIDR cursor never reports an empty range page as applied beside valid endpoint changes', () {
+      final result = KingConfigProfileTransformationEngine.apply(
+        sampleTlsConfig(),
+        const KingConfigTransformationProfile(
+          endpointAddress: 'edge.example.com',
+          ipRanges: ['not-a-cidr'],
+          ipRangeCursor: '-9',
+          ipRangeLimit: 2,
+        ),
+      );
+      final report = KingConfigProfileTransformationEngine.reportFrom(result);
+      final endpoints = ((((result['outbounds'] as List).first as Map)
+          ['settings'] as Map)['vnext'] as List).cast<Map>();
+      expect(report['IP Range']['status'],
+          KingConfigProfileTransformationEngine.invalid);
+      expect(report['IP/Domain Configuration']['status'],
+          KingConfigProfileTransformationEngine.applied);
+      expect(endpoints.first['address'], 'edge.example.com');
+      expect(endpoints.length, 1);
+    });
   });
 }
