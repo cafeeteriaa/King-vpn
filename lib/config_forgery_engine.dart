@@ -1664,6 +1664,10 @@ class KingConfigProfileTransformationEngine {
 
     final accepted = <String>[];
     final rejected = <String>[];
+    final requestedRaw = result['kingConfigRequestedCapabilities'];
+    final explicitlyRequested = requestedRaw is List
+        ? requestedRaw.whereType<String>().toSet()
+        : <String>{};
     for (final capability in (capabilities as List).cast<String>().toSet()) {
       final current = _m(report[capability]);
       final currentStatus = current['status'];
@@ -1678,7 +1682,11 @@ class KingConfigProfileTransformationEngine {
         'Traffic Transformation Profiles', 'Config Round-trip',
         'SNI/Host Preservation', 'Fragment Preservation', 'Header Preservation',
       };
-      final eligible = (currentStatus == applied || currentStatus == supported) &&
+      // A caller may supply telemetry, but it cannot enlarge the set of
+      // capabilities this transformation actually requested. This prevents
+      // injected/stale report entries and aggregate aliases being promoted.
+      final eligible = explicitlyRequested.contains(capability) &&
+          (currentStatus == applied || currentStatus == supported) &&
           !aggregateOnly.contains(capability);
       const tlsRequired = {
         'TLS Fingerprint', 'TLS/Certificate Security Parameters',

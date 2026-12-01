@@ -1156,6 +1156,43 @@ void main() {
       expect(result.containsKey('kingConfigRuntimeVerification'), isFalse);
     });
 
+    test('runtime evidence cannot verify an unrequested or injected report capability', () {
+      final applied = KingConfigProfileTransformationEngine.apply(
+        sampleTlsConfig(),
+        const KingConfigTransformationProfile(fingerprint: 'chrome'),
+      );
+      final report = Map<String, dynamic>.from(
+        applied['kingConfigTransformationReport'] as Map,
+      );
+      report['Injected Capability'] = {'status': 'APPLIED'};
+      applied['kingConfigTransformationReport'] = report;
+      final result = KingConfigProfileTransformationEngine.withRuntimeVerificationEvidence(
+        applied,
+        const {
+          'connectionEstablished': true,
+          'tunnelBytesSent': 4096,
+          'tunnelBytesReceived': 8192,
+          'responseReceived': true,
+          'latencyMs': 42,
+          'leakCheckPassed': true,
+          'tlsHandshakeSucceeded': true,
+          'fingerprintMatched': true,
+          'observedTlsFingerprint': 'chrome',
+          'expectedTlsFingerprint': 'chrome',
+          'verifiedCapabilities': ['Injected Capability'],
+        },
+      );
+      final resultReport = KingConfigProfileTransformationEngine.reportFrom(result);
+      expect(resultReport['Injected Capability']['status'], 'APPLIED');
+      expect(resultReport['Runtime Verification']['status'],
+          KingConfigProfileTransformationEngine.unsupported);
+      expect(result.containsKey('kingConfigRuntimeVerification'), isTrue);
+      expect(
+        (result['kingConfigRuntimeVerification'] as Map)['verifiedCapabilities'],
+        isNull,
+      );
+    });
+
     test('runtime verification upgrades only explicitly proven capabilities', () {
       final source = sampleTlsConfig();
       (((source['outbounds'] as List).first as Map)['streamSettings'] as Map)
