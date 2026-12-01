@@ -1396,9 +1396,10 @@ class KingConfigTransformationProfile {
       selectedIp: value['selectedIp']?.toString(),
       ipPool: _strings(value['ipPool']),
       ipRanges: _strings(value['ipRanges']),
-      ipRangeOffset: int.tryParse(value['ipRangeOffset']?.toString() ?? '') ?? 0,
-      ipRangeLimit: int.tryParse(value['ipRangeLimit']?.toString() ?? '') ?? 256,
-      ipRangeCursor: value['ipRangeCursor']?.toString() ?? '',
+      ipRangeOffset: parsedOffset ?? 0,
+      ipRangeLimit: parsedLimit ?? (rawLimit == null ? 256 : -1),
+      ipRangeCursor: value['ipRangeCursor']?.toString() ??
+          (rawOffset != null && parsedOffset == null ? rawOffset : ''),
       domainPool: _strings(value['domainPool']),
       host: value['host']?.toString(),
       sni: value['sni']?.toString(),
