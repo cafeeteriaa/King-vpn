@@ -201,6 +201,26 @@ void main() {
           KingConfigProfileTransformationEngine.applied);
     });
 
+    test('does not report port or CDN as applied without an endpoint', () {
+      final source = sampleTlsConfig();
+      final proxy = (source['outbounds'] as List).first as Map;
+      (proxy['settings'] as Map)['vnext'] = [];
+      final result = KingConfigProfileTransformationEngine.apply(
+        source,
+        const KingConfigTransformationProfile(
+          cdnEndpointAddress: 'cdn.example.com',
+          cdnEndpointPort: 443,
+        ),
+      );
+      final report = KingConfigProfileTransformationEngine.reportFrom(result);
+      expect(report['IP/Domain Configuration']['status'],
+          KingConfigProfileTransformationEngine.unsupported);
+      expect(report['Port Configuration']['status'],
+          KingConfigProfileTransformationEngine.unsupported);
+      expect(report['CDN/Endpoint Configuration']['status'],
+          KingConfigProfileTransformationEngine.unsupported);
+    });
+
     test('rejects an invalid domain pool atomically', () {
       final source = sampleTlsConfig();
       final before = jsonEncode(source['outbounds']);
