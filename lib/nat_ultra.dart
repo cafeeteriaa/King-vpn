@@ -1291,25 +1291,38 @@ Map? _natProxyOut(Map<String, dynamic> j) {
 // V7-FRAG: Fragment on the TLS Hello with deterministic jitter seeded by
 // (server key, variant). Same (server, variant) pair always gets the SAME
 // jitter, so the test and the real connection use identical byte counts.
-String _natApplySniSwap(String cfg, int sniIdx) {
+String _natApplySniSwap(String cfg, int sniIdx, {required Server server}) {
+  // A TLS SNI disguise must not silently change the certificate identity.
+  // Reality has a separate authenticated handshake and is never rewritten here.
+  if (!server.tls || server.reality ||
+      sniIdx < 0 || sniIdx >= natFrontSnis.length) return cfg;
+  final originalName = KingNetworkIdentityCamouflageEngine.certificateName(server);
+  final disguisedSni = natFrontSnis[sniIdx].trim();
+  if (originalName.isEmpty ||
+      !KingNetworkIdentityCamouflageEngine.isValidDnsName(disguisedSni)) {
+    return cfg;
+  }
   try {
-    if (sniIdx < 0 || sniIdx >= natFrontSnis.length) return cfg;
-    final sni = natFrontSnis[sniIdx];
     final j = jsonDecode(cfg);
     if (j is! Map<String, dynamic>) return cfg;
     final outs = (j['outbounds'] as List?) ?? <dynamic>[];
+    var changed = false;
     for (final o in outs) {
       if (o is! Map) continue;
       final st = o['streamSettings'];
-      if (st is! Map) continue;
-      if (st['security'] != 'tls') continue;
+      if (st is! Map || st['security'] != 'tls') continue;
       final tls = st['tlsSettings'];
-      if (tls is! Map) continue;
-      if (tlsHasEch(tls)) continue; // ECH: SNI را عوض نکن
-      tls['serverName'] = sni; // keep certificate validation enabled
+      if (tls is! Map || tlsHasEch(tls)) continue;
+      // serverName controls ClientHello SNI; verifyPeerCertByName pins the
+      // original endpoint certificate identity so camouflage cannot weaken TLS.
+      tls['verifyPeerCertByName'] = originalName;
+      tls.remove('allowInsecure');
+      tls['serverName'] = disguisedSni;
+      changed = true;
     }
-    return jsonEncode(j);
-  } catch (_) {
+    return changed ? jsonEncode(j) : cfg;
+  } catch (e, stk) {
+    logError(e, stk);
     return cfg;
   }
 }
@@ -1562,7 +1575,7 @@ class KingTrafficTransformationEngine {
           nodelay: spec.nodelay, keep: spec.keep, mss: spec.mss);
     }
     result = _natApplyTlsOptions(result, spec);
-    if (spec.sniSwap != null) result = _natApplySniSwap(result, spec.sniSwap!);
+    if (spec.sniSwap != null) result = _natApplySniSwap(result, spec.sniSwap!, server: server);
     return result;
   }
 }
@@ -1571,18 +1584,20 @@ class KingTrafficTransformationEngine {
 /// IP/port, or certificate-verification policy.
 class KingNetworkIdentityCamouflageEngine {
   KingNetworkIdentityCamouflageEngine._();
-  static bool _validDnsName(String value) {
+  static bool isValidDnsName(String value) {
     final host = value.trim();
     if (host.isEmpty || host.length > 253 || host.startsWith('.') ||
         host.endsWith('.') || InternetAddress.tryParse(host) != null) return false;
     return host.split('.').every((label) => label.isNotEmpty && label.length <= 63 &&
         RegExp(r'^[a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?$').hasMatch(label));
   }
+  static String certificateName(Server server) => _originalCertificateName(server);
+
   static String _originalCertificateName(Server server) {
     final linkSni = _natGetParam(server.link, 'sni').trim();
-    if (_validDnsName(linkSni)) return linkSni;
+    if (isValidDnsName(linkSni)) return linkSni;
     final endpoint = server.host.trim();
-    return _validDnsName(endpoint) ? endpoint : '';
+    return isValidDnsName(endpoint) ? endpoint : '';
   }
 
   static String applyLink(String link, Server server, _NatSpec spec) {
@@ -1596,11 +1611,11 @@ class KingNetworkIdentityCamouflageEngine {
     // SNI camouflage is permitted only when the original certificate identity
     // can be pinned independently. IP-only endpoints without an original SNI
     // retain their original TLS identity rather than guessing a certificate name.
-    if (explicitSni.isNotEmpty && _validDnsName(explicitSni) &&
+    if (explicitSni.isNotEmpty && isValidDnsName(explicitSni) &&
         _originalCertificateName(server).isNotEmpty) {
       result = _natSetParam(result, 'sni', explicitSni);
     }
-    if (explicitHost.isNotEmpty && _validDnsName(explicitHost) &&
+    if (explicitHost.isNotEmpty && isValidDnsName(explicitHost) &&
         const {'ws', 'xhttp', 'splithttp'}.contains(transport)) {
       result = _natSetParam(result, 'host', explicitHost);
     }
@@ -1612,7 +1627,7 @@ class KingNetworkIdentityCamouflageEngine {
         spec.serviceName!.length <= 256 && transport == 'grpc') {
       result = _natSetParam(result, 'serviceName', spec.serviceName!);
     }
-    if (explicitHost.isNotEmpty && _validDnsName(explicitHost) && transport == 'grpc') {
+    if (explicitHost.isNotEmpty && isValidDnsName(explicitHost) && transport == 'grpc') {
       result = _natSetParam(result, 'authority', explicitHost);
     }
     return result;
@@ -1632,7 +1647,7 @@ class KingNetworkIdentityCamouflageEngine {
               final tls = stream['tlsSettings'];
               if (tls is Map) {
                 final configured = (tls['verifyPeerCertByName'] ?? '').toString().trim();
-                if (!_validDnsName(configured)) {
+                if (!isValidDnsName(configured)) {
                   tls['verifyPeerCertByName'] = originalName;
                 }
                 tls.remove('allowInsecure');
