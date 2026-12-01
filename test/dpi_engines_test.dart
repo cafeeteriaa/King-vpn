@@ -1580,16 +1580,28 @@ void main() {
 
     test('Config Forgery Engine keeps configured requested features APPLIED', () {
       final config = _tlsConfig();
-      final tls = config['outbounds'][0]['streamSettings']['tlsSettings'] as Map;
+      final outbound = config['outbounds'][0] as Map<String, dynamic>;
+      outbound['settings'] = <String, dynamic>{
+        'vnext': <dynamic>[
+          <String, dynamic>{'address': '1.1.1.1', 'port': 443, 'users': <dynamic>[]},
+        ],
+      };
+      final tls = outbound['streamSettings']['tlsSettings'] as Map;
       tls['fingerprint'] = 'chrome';
-      final report = app.KingConfigForgeryEngine.inspect(
+      final ipReport = app.KingConfigForgeryEngine.inspect(
         jsonEncode(config),
         requestedFeatures: <String>{'tls_fingerprint_validation', 'ip_configuration'},
       );
-      final statuses = report['features'] as Map<String, String>;
-      expect(statuses['tls_fingerprint_validation'], 'APPLIED');
-      expect(statuses['ip_configuration'], 'APPLIED');
-      expect(statuses['domain_configuration'], 'SUPPORTED');
+      final ipStatuses = ipReport['features'] as Map<String, String>;
+      expect(ipStatuses['tls_fingerprint_validation'], 'APPLIED');
+      expect(ipStatuses['ip_configuration'], 'APPLIED');
+      expect(ipStatuses['domain_configuration'], 'SUPPORTED');
+
+      (outbound['settings'] as Map)['vnext'][0]['address'] = 'example.com';
+      final domainReport = app.KingConfigForgeryEngine.inspect(jsonEncode(config));
+      final domainStatuses = domainReport['features'] as Map<String, String>;
+      expect(domainStatuses['domain_configuration'], 'APPLIED');
+      expect(domainStatuses['ip_configuration'], 'SUPPORTED');
     });
 
     test('Config Forgery Engine marks requested absent features NOT_APPLIED', () {
