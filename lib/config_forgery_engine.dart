@@ -1457,20 +1457,20 @@ class KingConfigProfileTransformationEngine {
         'WebSocket Host/Path', 'HTTP Host/Header Parameters',
         'Fragment Configuration', 'SNI/Host Transformation',
         'TLS Fingerprint Profiles', 'ALPN Selection', 'Header Transformation',
-        'Traffic Transformation Profiles',
+        'Traffic Transformation Profiles', 'Config Round-trip',
+        'SNI/Host Preservation', 'Fragment Preservation', 'Header Preservation',
       };
       final eligible = (currentStatus == applied || currentStatus == supported) &&
           !aggregateOnly.contains(capability);
       const tlsRequired = {
         'TLS Fingerprint', 'TLS/Certificate Security Parameters',
         'ECH Preservation', 'ALPN Serialization', 'SNI Configuration',
-        'Host Forgery/Configuration',
       };
       const realityRequired = {'REALITY Parameters', 'REALITY Compatibility'};
       const dnsRequired = {'DNS Configuration/Substitution'};
       const fragmentationRequired = {'Fragmentation Configuration'};
       const headerRequired = {
-        'WebSocket Host/Path and HTTP Headers',
+        'WebSocket Host/Path and HTTP Headers', 'Host Forgery/Configuration',
       };
       const endpointRequired = {
         'IP/Domain Configuration', 'IP Pool', 'IP Range',
@@ -1484,6 +1484,9 @@ class KingConfigProfileTransformationEngine {
       final extraEvidenceValid =
           (!tlsRequired.contains(capability) ||
               evidence['tlsHandshakeSucceeded'] == true) &&
+          (capability != 'SNI Configuration' ||
+              evidence['tlsHandshakeSucceeded'] == true ||
+              evidence['realityHandshakeSucceeded'] == true) &&
           (!realityRequired.contains(capability) ||
               evidence['realityHandshakeSucceeded'] == true) &&
           (!dnsRequired.contains(capability) ||
