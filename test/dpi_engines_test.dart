@@ -1289,6 +1289,18 @@ void main() {
       expect(statuses['fragment_configuration'], 'NOT_APPLIED');
     });
 
+    test('Config Forgery Engine marks TLS camouflage unsupported on cleartext transports', () {
+      final config = _tlsConfig();
+      final stream = config['outbounds'][0]['streamSettings'] as Map;
+      stream['security'] = 'none';
+      final report = app.KingConfigForgeryEngine.inspect(jsonEncode(config));
+      final statuses = report['features'] as Map<String, String>;
+      expect(statuses['tls_fingerprint_forgery'], 'UNSUPPORTED');
+      expect(statuses['alpn_selection'], 'UNSUPPORTED');
+      expect(statuses['ech_configuration'], 'UNSUPPORTED');
+      expect(statuses['websocket_host_path'], 'APPLIED');
+    });
+
     test('Config Forgery Engine marks malformed configs INVALID without throwing', () {
       final report = app.KingConfigForgeryEngine.inspect('{bad-json');
       expect(report['overall'], 'INVALID');
