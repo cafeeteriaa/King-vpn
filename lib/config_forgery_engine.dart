@@ -13,7 +13,6 @@ class KingConfigForgeryEngine {
 
   static const fingerprints = <String>{
     'chrome', 'firefox', 'safari', 'ios', 'android', 'edge', '360', 'qq',
-    'random', 'randomized'
   };
   static const alpns = <String>{'h2', 'http/1.1', 'h3', 'h3-29'};
 
@@ -23,7 +22,7 @@ class KingConfigForgeryEngine {
   static String roundTrip(String json, {int indent = 2}) {
     final value = jsonDecode(json);
     if (value is! Map) throw const FormatException('Config root must be an object');
-    return JsonEncoder.withIndent(' ' * indent).convert(value);
+    return JsonEncoder.withIndent(List<String>.filled(indent.clamp(0, 8), ' ').join()).convert(value);
   }
 
   static Map<String, dynamic> _m(Object? value) =>
@@ -264,12 +263,21 @@ class KingConfigForgeryEngine {
           'disableSystemRoot', 'enableSessionResumption',
           'preferServerCipherSuites', 'pinnedPeerCertSha256',
           'verifyPeerCertByName', 'certificates'};
+        var wroteTlsParameter = false;
         for (final e in profile.tlsParameters.entries) {
-          if (keys.contains(e.key)) tls[e.key] = e.value;
+          if (keys.contains(e.key)) {
+            tls[e.key] = e.value;
+            wroteTlsParameter = true;
+          }
         }
-        stream['tlsSettings'] = tls;
-        streamChanged = true;
-        mark('TLS/Certificate Security Parameters', applied);
+        if (wroteTlsParameter) {
+          stream['tlsSettings'] = tls;
+          streamChanged = true;
+          mark('TLS/Certificate Security Parameters', applied);
+        } else {
+          mark('TLS/Certificate Security Parameters', invalid,
+              'No recognized TLS/certificate parameter was supplied');
+        }
       }
     } else { mark('TLS/Certificate Security Parameters', notApplied); }
 
@@ -278,12 +286,20 @@ class KingConfigForgeryEngine {
         mark('REALITY Parameters', unsupported);
       } else {
         const keys = {'serverName', 'fingerprint', 'publicKey', 'shortId', 'spiderX', 'show'};
+        var wroteRealityParameter = false;
         for (final e in profile.realityParameters.entries) {
-          if (keys.contains(e.key)) reality[e.key] = e.value;
+          if (keys.contains(e.key)) {
+            reality[e.key] = e.value;
+            wroteRealityParameter = true;
+          }
         }
-        stream['realitySettings'] = reality;
-        streamChanged = true;
-        mark('REALITY Parameters', applied);
+        if (wroteRealityParameter) {
+          stream['realitySettings'] = reality;
+          streamChanged = true;
+          mark('REALITY Parameters', applied);
+        } else {
+          mark('REALITY Parameters', invalid, 'No recognized REALITY parameter was supplied');
+        }
       }
     } else { mark('REALITY Parameters', notApplied); }
 
