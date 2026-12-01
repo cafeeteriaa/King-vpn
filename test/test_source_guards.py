@@ -2674,5 +2674,36 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertLess(guard, save)
 
 
+    def test_config_forgery_engine_is_exported_and_wired_into_real_vpn_config_path(self):
+        engine = (ROOT / 'lib' / 'config_forgery_engine.dart').read_text(encoding='utf-8')
+        extras = (ROOT / 'lib' / 'npv_am_extras.dart').read_text(encoding='utf-8')
+        specs = (ROOT / 'lib' / 'conn_specs.dart').read_text(encoding='utf-8')
+        self.assertIn("export 'config_forgery_engine.dart';", specs)
+        self.assertIn('KingConfigForgeryEngine.apply(', extras)
+        self.assertIn('_kingApplyConfigTransformations(cfg)', extras)
+        self.assertIn('_kingApplyConfigTransformations(jsonEncode(j))', extras)
+        for status in ('APPLIED', 'VERIFIED', 'SUPPORTED', 'UNSUPPORTED', 'INVALID', 'NOT_APPLIED'):
+            self.assertIn("= '" + status + "'", engine)
+        self.assertIn('jsonDecode(jsonEncode(source))', engine)
+        self.assertIn('kingConfigLastReport', extras)
+
+    def test_config_forgery_engine_preserves_tls_ech_and_reality_boundaries(self):
+        engine = (ROOT / 'lib' / 'config_forgery_engine.dart').read_text(encoding='utf-8')
+        self.assertIn("tls['echConfigList'] = profile.echConfigList;", engine)
+        self.assertIn("if (tls['echConfigList'] == null", engine)
+        self.assertIn("'ECH is present; changing SNI requires a matching refreshed ECHConfigList'", engine)
+        self.assertIn("if (!tlsMode && !realityMode)", engine)
+        self.assertIn("if (!realityMode)", engine)
+        self.assertIn("'publicKey', 'shortId', 'spiderX'", engine)
+
+    def test_config_forgery_engine_does_not_claim_dpi_or_packet_segmentation_verified(self):
+        engine = (ROOT / 'lib' / 'config_forgery_engine.dart').read_text(encoding='utf-8')
+        self.assertIn("'Packet Segmentation', unsupported", engine)
+        self.assertIn("'DPI Compatibility',", engine)
+        self.assertIn("'Requires live TLS handshake, tunnel traffic, and network-path evidence; JSON alone cannot verify DPI compatibility'", engine)
+        self.assertIn("'tcpMaxSeg is not equivalent to packet segmentation", engine)
+        self.assertNotIn("mark('DPI Compatibility', verified", engine)
+
+
 if __name__ == '__main__':
     unittest.main()
