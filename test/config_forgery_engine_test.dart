@@ -244,6 +244,33 @@ void main() {
       expect(servers, contains('https://dns.example/dns-query'));
     });
 
+    test('replaces DNS servers only when explicitly requested', () {
+      final source = sampleTlsConfig();
+      (source['dns'] as Map)['queryStrategy'] = 'UseIPv4';
+      final merged = KingConfigForgeryEngine.apply(
+        source,
+        const KingConfigTransformationProfile(
+          dnsServers: ['9.9.9.9'],
+        ),
+      );
+      expect(((merged['dns'] as Map)['servers'] as List), ['1.1.1.1', '9.9.9.9']);
+
+      final replaced = KingConfigForgeryEngine.apply(
+        source,
+        const KingConfigTransformationProfile(
+          dnsServers: ['9.9.9.9', '9.9.9.9'],
+          replaceDnsServers: true,
+        ),
+      );
+      final dns = replaced['dns'] as Map;
+      expect(dns['servers'], ['9.9.9.9']);
+      expect(dns['queryStrategy'], 'UseIPv4');
+      expect(
+        KingConfigForgeryEngine.reportFrom(replaced)['DNS Configuration/Substitution']['status'],
+        KingConfigForgeryEngine.applied,
+      );
+    });
+
     test('rejects unsafe DNS URLs and header injection without applying them', () {
       final dnsResult = KingConfigForgeryEngine.apply(
         sampleTlsConfig(),
