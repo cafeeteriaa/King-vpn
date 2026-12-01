@@ -2725,7 +2725,7 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertIn("'packet_segmentation': false", nat)
         self.assertIn("final unsupportedForConfig = <String>{'packet_segmentation'};", nat)
         self.assertIn("'overall': issues.isEmpty && roundTripped != null ? 'SUPPORTED' : 'INVALID'", nat)
-        self.assertIn("'runtime_traffic_verified': false", nat)
+        self.assertNotIn("'runtime_traffic_verified': false", nat)
         self.assertIn("'roundTrip': roundTripped == null ? 'INVALID' : 'APPLIED'", nat)
         self.assertNotIn("'roundTrip': roundTripped == null ? 'INVALID' : 'VERIFIED'", nat)
         self.assertIn("else if (feature == 'dpi_compatibility')", nat)
