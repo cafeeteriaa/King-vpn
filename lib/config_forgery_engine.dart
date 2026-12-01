@@ -1467,6 +1467,13 @@ class KingConfigProfileTransformationEngine {
         'ECH Preservation', 'ALPN Serialization', 'SNI Configuration',
       };
       const realityRequired = {'REALITY Parameters', 'REALITY Compatibility'};
+      const fingerprintRequired = {'TLS Fingerprint'};
+      const alpnRequired = {'ALPN Serialization'};
+      const echRequired = {'ECH Preservation'};
+      const sniRequired = {'SNI Configuration'};
+      const certificateRequired = {
+        'TLS/Certificate Security Parameters',
+      };
       const dnsRequired = {'DNS Configuration/Substitution'};
       const fragmentationRequired = {'Fragmentation Configuration'};
       const headerRequired = {
@@ -1484,9 +1491,22 @@ class KingConfigProfileTransformationEngine {
       final extraEvidenceValid =
           (!tlsRequired.contains(capability) ||
               evidence['tlsHandshakeSucceeded'] == true) &&
-          (capability != 'SNI Configuration' ||
-              evidence['tlsHandshakeSucceeded'] == true ||
-              evidence['realityHandshakeSucceeded'] == true) &&
+          (!fingerprintRequired.contains(capability) ||
+              (evidence['fingerprintMatched'] == true &&
+               evidence['observedTlsFingerprint'] is String &&
+               evidence['expectedTlsFingerprint'] is String &&
+               (evidence['observedTlsFingerprint'] as String).toLowerCase() ==
+                   (evidence['expectedTlsFingerprint'] as String).toLowerCase())) &&
+          (!alpnRequired.contains(capability) ||
+              (evidence['alpnNegotiated'] == true &&
+               evidence['observedAlpn'] is String &&
+               (evidence['observedAlpn'] as String).isNotEmpty)) &&
+          (!echRequired.contains(capability) ||
+              evidence['echNegotiated'] == true) &&
+          (!sniRequired.contains(capability) ||
+              evidence['sniMatched'] == true) &&
+          (!certificateRequired.contains(capability) ||
+              evidence['certificateValidationPassed'] == true) &&
           (!realityRequired.contains(capability) ||
               evidence['realityHandshakeSucceeded'] == true) &&
           (!dnsRequired.contains(capability) ||
@@ -1535,6 +1555,7 @@ class KingConfigProfileTransformationEngine {
       'IP/Domain Configuration', 'IP Pool', 'IP Range',
     ]);
     refreshAggregate('TLS Fingerprint Validation', ['TLS Fingerprint']);
+    refreshAggregate('REALITY Compatibility', ['REALITY Parameters']);
     refreshAggregate('ALPN Configuration', ['ALPN Serialization']);
     refreshAggregate('ECH Configuration', ['ECH Preservation']);
     refreshAggregate('TLS Configuration', [
