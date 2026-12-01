@@ -2039,7 +2039,7 @@ class KingXrayConfigCompatibilityEngine {
           final shortId = reality['shortId'];
           if (shortId != null) {
             final value = shortId.toString().trim();
-            if (value.length > 16 || value.isOdd ||
+            if (value.length > 16 || value.length.isOdd ||
                 !RegExp(r'^[0-9a-fA-F]*$').hasMatch(value)) {
               issues.add('invalid_reality_short_id:$tag');
             }
