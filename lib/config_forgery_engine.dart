@@ -690,10 +690,14 @@ class KingConfigProfileTransformationEngine {
         'Existing header maps are copied before any explicit merge');
     final realityParameterStatus =
         report['REALITY Parameters']?['status'];
+    final realityStructurallyValid =
+        realityMode && _validRealityOverrides(<String, dynamic>{}, reality);
     mark('REALITY Compatibility',
         !realityMode
             ? (profile.realityParameters.isEmpty ? notApplied : unsupported)
-            : realityParameterStatus == invalid ? invalid : supported);
+            : (!realityStructurallyValid || realityParameterStatus == invalid)
+                ? invalid
+                : supported);
     final handshakeStates = [
       report['TLS/Certificate Security Parameters']?['status'],
       report['TLS Fingerprint']?['status'],
