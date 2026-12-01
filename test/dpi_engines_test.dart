@@ -523,6 +523,44 @@ void main() {
       expect((inbounds.first as Map)['sniffing']['enabled'], isFalse);
     });
 
+    test('compatibility gate accepts complete Reality identity material', () {
+      final config = _tlsConfig();
+      final stream = config['outbounds'][0]['streamSettings'] as Map;
+      stream
+        ..['security'] = 'reality'
+        ..remove('tlsSettings')
+        ..['realitySettings'] = <String, dynamic>{
+          'serverName': 'www.example.com',
+          'publicKey': 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',
+          'shortId': 'a1b2c3d4',
+          'spiderX': '/',
+          'fingerprint': 'chrome',
+        };
+      expect(
+        app.KingXrayConfigCompatibilityEngine.inspect(jsonEncode(config)),
+        isEmpty,
+      );
+    });
+
+    test('compatibility gate rejects malformed Reality short ID without rewriting it', () {
+      final config = _tlsConfig();
+      final reality = <String, dynamic>{
+        'serverName': 'www.example.com',
+        'publicKey': 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',
+        'shortId': 'not-hex',
+      };
+      final stream = config['outbounds'][0]['streamSettings'] as Map;
+      stream
+        ..['security'] = 'reality'
+        ..remove('tlsSettings')
+        ..['realitySettings'] = reality;
+      final original = jsonEncode(config);
+      final issues = app.KingXrayConfigCompatibilityEngine.inspect(original);
+      expect(issues, contains('invalid_reality_short_id:proxy'));
+      expect((jsonDecode(original)['outbounds'][0]['streamSettings']
+          ['realitySettings'] as Map)['shortId'], 'not-hex');
+    });
+
     test('compatibility gate detects invalid transport and routing references', () {
       final config = _tlsConfig();
       final outbound = config['outbounds'][0] as Map;
