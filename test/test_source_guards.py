@@ -2864,6 +2864,8 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertIn("decoded.remove('kingRuntimeTrafficProfileEvidence')", extras)
         self.assertIn('_kingPendingTrafficProfileReports[token]', nat)
         self.assertIn('_kingPendingTrafficProfileReports.remove(runtimeEvidence)', extras)
+        self.assertIn('if (runtimeEvidence is String)', extras)
+        self.assertNotIn('runtimeEvidence is Map', extras)
         self.assertIn('Random.secure()', nat)
         self.assertIn('Map<String, String>? runtimeTrafficProfileReport;', nat)
         self.assertIn('if (reuse && requestedTrafficProfile != null &&', nat)
