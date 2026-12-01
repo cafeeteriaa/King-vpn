@@ -2757,7 +2757,7 @@ class KingConfigForgeryEngine {
         }
         if (path != null) {
           if (!path.startsWith('/') || path.length > 2048 ||
-              path.contains('\u0000')) return config;
+              path.runes.any((rune) => rune < 32 || rune == 127)) return config;
           transport['path'] = path;
         }
         if (headers != null) {
@@ -2767,9 +2767,9 @@ class KingConfigForgeryEngine {
               : <String, dynamic>{};
           for (final entry in headers.entries) {
             if (entry.key.length > 128 ||
-                !RegExp(r"^[!#$%&'*+-.^_\`|~0-9A-Za-z]+$").hasMatch(entry.key) ||
-                entry.value.length > 8192 || entry.value.contains('\r') ||
-                entry.value.contains('\n') || entry.value.contains('\u0000')) return config;
+                !RegExp(r"^[!#$%&'*+.^_\`|~0-9A-Za-z-]+$").hasMatch(entry.key) ||
+                entry.value.length > 8192 ||
+                entry.value.runes.any((rune) => (rune < 32 && rune != 9) || rune == 127)) return config;
             final existingKey = merged.keys.cast<String?>().firstWhere(
               (key) => key != null && key.toLowerCase() == entry.key.toLowerCase(),
               orElse: () => null,
