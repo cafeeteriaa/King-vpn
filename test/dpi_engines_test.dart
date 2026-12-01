@@ -776,6 +776,8 @@ void main() {
       });
       ((config['outbounds'] as List<dynamic>)[0]['streamSettings'] as Map)
           ['sockopt']['dialerProxy'] = 'fragment-all';
+      ((config['outbounds'] as List<dynamic>)[0]['streamSettings'] as Map)
+          ['sockopt']['dialerProxy'] = 'fragment-all';
       expect(
         app.KingXrayConfigCompatibilityEngine.inspect(jsonEncode(config)),
         isEmpty,
