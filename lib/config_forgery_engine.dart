@@ -294,7 +294,7 @@ class KingConfigForgeryEngine {
         const keys = {'minVersion', 'maxVersion', 'cipherSuites',
           'disableSystemRoot', 'enableSessionResumption',
           'preferServerCipherSuites', 'pinnedPeerCertSha256',
-          'verifyPeerCertByName', 'certificates'};
+          'verifyPeerCertByName'};
         var wroteTlsParameter = false;
         for (final e in profile.tlsParameters.entries) {
           if (keys.contains(e.key)) {
@@ -546,7 +546,7 @@ class KingConfigTransformationProfile {
       fingerprint: value['fingerprint']?.toString(),
       alpn: _strings(value['alpn']),
       echConfigList: value['echConfigList']?.toString(),
-      tlsParameters: _object(value['tlsParameters']),
+      tlsParameters: _safeTlsParameters(_object(value['tlsParameters'])),
       realityParameters: _object(value['realityParameters']),
       headers: headers,
       wsPath: value['wsPath']?.toString(),
@@ -564,6 +564,12 @@ class KingConfigTransformationProfile {
     );
   }
 
+  static Map<String, dynamic> _safeTlsParameters(Map<String, dynamic> source) {
+    const sensitive = {'certificates', 'privateKey', 'private_key', 'key', 'password', 'secret'};
+    return Map<String, dynamic>.fromEntries(
+        source.entries.where((e) => !sensitive.contains(e.key)));
+  }
+
   Map<String, dynamic> toJson() => {
     'endpointAddress': endpointAddress,
     'endpointPort': endpointPort,
@@ -575,7 +581,7 @@ class KingConfigTransformationProfile {
     'fingerprint': fingerprint,
     'alpn': alpn,
     'echConfigList': echConfigList,
-    'tlsParameters': tlsParameters,
+    'tlsParameters': _safeTlsParameters(tlsParameters),
     'realityParameters': realityParameters,
     'headers': headers,
     'wsPath': wsPath,
