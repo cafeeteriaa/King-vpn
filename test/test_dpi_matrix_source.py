@@ -63,9 +63,11 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
 
     def test_automatic_scanner_checkpoints_each_verified_result(self):
         auto = (ROOT / "lib" / "auto_scanners.dart").read_text(encoding="utf-8")
-        self.assertIn("await goldAddScans({'sni': [d]});", auto)
-        self.assertIn("await goldAddScans({'port': ['$p']});", auto)
-        self.assertIn("await goldAddScans({'tls': [alpn]});", auto)
+        self.assertIn("await goldAddScans(", auto)
+        self.assertIn("{'sni': [d]}", auto)
+        self.assertIn("{'port': ['$p']}", auto)
+        self.assertIn("{'tls': [alpn]}", auto)
+        self.assertIn("shouldAbort: () => cancelled(),", auto)
         self.assertNotIn("Commit the three result groups together only after every scan phase completes", auto)
 
     def test_tls_scanner_does_not_accept_invalid_certificates(self):
