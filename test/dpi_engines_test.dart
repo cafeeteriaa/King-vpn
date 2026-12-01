@@ -1316,6 +1316,30 @@ void main() {
       expect(statuses['websocket_host_path'], 'SUPPORTED');
     });
 
+    test('Config Forgery Engine rejects unknown TLS fingerprint profiles', () {
+      final config = _tlsConfig();
+      final tls = config['outbounds'][0]['streamSettings']['tlsSettings'] as Map;
+      tls['fingerprint'] = 'made-up-browser';
+      final report = app.KingConfigForgeryEngine.inspect(jsonEncode(config));
+      expect(report['overall'], 'INVALID');
+      expect(report['issues'], contains('invalid_tls_fingerprint_profile'));
+      final statuses = report['features'] as Map<String, String>;
+      expect(statuses['tls_fingerprint_validation'], 'INVALID');
+      expect(statuses['tls_fingerprint_profiles'], 'INVALID');
+    });
+
+    test('Config Forgery Engine does not claim header preservation without headers', () {
+      final config = _tlsConfig();
+      final report = app.KingConfigForgeryEngine.inspect(
+        jsonEncode(config),
+        appliedFeatures: <String>{'header_preservation'},
+      );
+      final statuses = report['features'] as Map<String, String>;
+      expect(statuses['header_preservation'], 'NOT_APPLIED');
+      expect(report['verification_scope'], 'structural_only');
+      expect(report['runtime_traffic_verified'], isFalse);
+    });
+
     test('Config Forgery Engine marks malformed configs INVALID without throwing', () {
       final report = app.KingConfigForgeryEngine.inspect('{bad-json');
       expect(report['overall'], 'INVALID');
