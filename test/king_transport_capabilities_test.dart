@@ -30,6 +30,21 @@ void main() {
     });
   });
 
+    test('registry lookup is stable and never guesses unknown IDs', () {
+      expect(kingTransportCapabilityById(' TCP_DESYNC ')!.id, 'tcp_desync');
+      expect(kingTransportCapabilityById('missing-capability'), isNull);
+      expect(kingTransportCapabilityById('   '), isNull);
+    });
+    test('layer and state queries return immutable filtered snapshots', () {
+      final nativeTcp = kingTransportCapabilitiesForLayer('NATIVE-TCP');
+      expect(nativeTcp, isNotEmpty);
+      expect(nativeTcp.every((item) => item.layer == 'native-tcp'), isTrue);
+      final pending = kingTransportCapabilitiesInStates([KingTransportState.notApplied]);
+      expect(pending, isNotEmpty);
+      expect(pending.every((item) => item.state == KingTransportState.notApplied), isTrue);
+      expect(kingTransportCapabilitiesForLayer('  '), isEmpty);
+      expect(kingTransportCapabilitiesInStates(const []), isEmpty);
+    });
   group('KING protocol availability radar', () {
     test('deduplicates explicit endpoints and labels its evidence narrowly', () async {
       final result = await KingProtocolAvailabilityRadar().scan([

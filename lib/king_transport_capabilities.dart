@@ -57,6 +57,37 @@ const kingTransportCapabilities = <KingTransportCapability>[
   KingTransportCapability('history_covert_relative_timing','History Covert Channels with Relative Timing Pointers','covert-channel',KingTransportState.notApplied,'No covert timing/pointer channel is implemented or scheduled for data concealment.'),
 ];
 
+/// Returns a registry entry by stable ID (case/whitespace insensitive).
+/// Unknown IDs return null; labels are never guessed or silently aliased.
+KingTransportCapability? kingTransportCapabilityById(String id) {
+  final normalized = id.trim().toLowerCase();
+  if (normalized.isEmpty) return null;
+  for (final capability in kingTransportCapabilities) {
+    if (capability.id == normalized) return capability;
+  }
+  return null;
+}
+
+/// Returns an immutable snapshot for a UI layer or diagnostic subsystem.
+List<KingTransportCapability> kingTransportCapabilitiesForLayer(String layer) {
+  final normalized = layer.trim().toLowerCase();
+  if (normalized.isEmpty) return const <KingTransportCapability>[];
+  return List<KingTransportCapability>.unmodifiable(
+    kingTransportCapabilities.where((item) => item.layer == normalized),
+  );
+}
+
+/// Returns an immutable snapshot of capabilities in any requested state.
+List<KingTransportCapability> kingTransportCapabilitiesInStates(
+  Iterable<KingTransportState> states,
+) {
+  final selected = states.toSet();
+  if (selected.isEmpty) return const <KingTransportCapability>[];
+  return List<KingTransportCapability>.unmodifiable(
+    kingTransportCapabilities.where((item) => selected.contains(item.state)),
+  );
+}
+
 class KingProbeCancellation {
   bool _cancelled = false;
   final Set<Socket> _sockets = {};

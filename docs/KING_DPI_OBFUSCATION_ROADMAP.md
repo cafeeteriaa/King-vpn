@@ -44,7 +44,7 @@ All 42 items below remain in the KING VPN engineering scope. The status in this 
 | Protocol Availability Radar | SUPPORTED bounded endpoint-probe API | Integrate with configured-server matrix; test cancellation, deduplication, evidence and resource budgets |
 | CircumVolve | NOT_APPLIED | Verify upstream provenance, source, API, license, security and Android integration |
 
-The new `lib/king_transport_capabilities.dart` module (exported through `conn_specs.dart`) provides the canonical 42-item inventory, a low-rate radar API for explicitly supplied endpoints, bounded jitter and byte-rate pacing primitives, and a gateway health-score policy. These are SUPPORTED building blocks, not yet integrated app workflows: the radar reports only `TCP_REACHABLE`; it does not claim protocol handshake, TLS identity, tunneled traffic, or DPI verification. The scheduler primitives are not yet connected to Xray's native packet loop, and the gateway policy still requires integration into the service's actual switch decision.
+The new `lib/king_transport_capabilities.dart` module (exported through `conn_specs.dart`) provides the canonical 42-item inventory plus stable ID, layer and state selectors, a low-rate radar API for explicitly supplied endpoints, bounded jitter and byte-rate pacing primitives, and a gateway health-score policy. These are SUPPORTED building blocks, not yet integrated app workflows: the radar reports only `TCP_REACHABLE`; it does not claim protocol handshake, TLS identity, tunneled traffic, or DPI verification. The scheduler primitives are not yet connected to Xray's native packet loop, and the gateway policy still requires integration into the service's actual switch decision.
 
 
 ## Additional owner-supplied scope (23 items)
