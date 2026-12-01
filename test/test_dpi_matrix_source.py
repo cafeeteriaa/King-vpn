@@ -201,5 +201,23 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         self.assertIn("_natSock(", traffic)
         self.assertIn("_natApplyTlsOptions(", traffic)
 
+    def test_xray_compatibility_gate_checks_routing_and_socket_references(self):
+        start = NAT.index("class KingXrayConfigCompatibilityEngine")
+        end = NAT.index("class KingDpiIntelligenceEngine", start)
+        gate = NAT[start:end]
+        for marker in (
+            "invalid_routing_domain_strategy",
+            "unresolved_balancer_fallback",
+            "invalid_routing_balancer_selector",
+            "unresolved_routing_inbound",
+            "conflicting_routing_targets",
+            "missing_routing_target",
+            "invalid_socket_boolean",
+            "invalid_socket_mark",
+            "invalid_socket_tproxy",
+            "invalid_mux_enabled",
+        ):
+            self.assertIn(marker, gate)
+
 if __name__ == "__main__":
     unittest.main()
