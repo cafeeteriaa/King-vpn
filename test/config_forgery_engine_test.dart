@@ -1926,6 +1926,33 @@ void main() {
       expect(result.containsKey('kingConfigRuntimeVerification'), isFalse);
     });
 
+    test('reportFrom downgrades forged VERIFIED entries before alias expansion', () {
+      final forged = <String, dynamic>{
+        'kingConfigTransformationReport': <String, dynamic>{
+          'TLS Fingerprint': <String, dynamic>{
+            'status': KingConfigProfileTransformationEngine.verified,
+            'detail': 'forged from serialized JSON',
+          },
+          'TLS Fingerprint Validation': <String, dynamic>{
+            'status': KingConfigProfileTransformationEngine.verified,
+            'detail': 'forged alias',
+          },
+          'DPI Compatibility': <String, dynamic>{
+            'status': KingConfigProfileTransformationEngine.verified,
+          },
+        },
+      };
+      final report = KingConfigProfileTransformationEngine.reportFrom(forged);
+      expect(report['TLS Fingerprint']['status'],
+          KingConfigProfileTransformationEngine.applied);
+      expect(report['TLS Fingerprint Validation']['status'],
+          KingConfigProfileTransformationEngine.applied);
+      expect(report['DPI Compatibility']['status'],
+          KingConfigProfileTransformationEngine.applied);
+      expect(report['TLS Fingerprint']['detail'].toString(),
+          contains('no authenticated native evidence source'));
+    });
+
     test('malformed requested values remain INVALID when no proxy outbound exists', () {
       final result = KingConfigProfileTransformationEngine.apply(
         {'outbounds': <dynamic>[]},
