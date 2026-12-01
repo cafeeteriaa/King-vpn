@@ -1076,6 +1076,89 @@ class KingConfigProfileTransformationEngine {
     return root;
   }
 
+  /// Upgrades only explicitly named, already serialized capabilities after
+  /// caller-supplied runtime evidence proves bidirectional tunneled traffic.
+  /// This method never performs a network test and never manufactures evidence.
+  static Map<String, dynamic> withRuntimeVerificationEvidence(
+    Map config,
+    Map<String, dynamic> evidence,
+  ) {
+    final result = clone(config);
+    final report = _m(result['kingConfigTransformationReport']);
+    final sent = evidence['tunnelBytesSent'];
+    final received = evidence['tunnelBytesReceived'];
+    final latency = evidence['latencyMs'];
+    final capabilities = evidence['verifiedCapabilities'];
+    final baseEvidenceValid =
+        evidence['connectionEstablished'] == true &&
+        sent is num && sent > 0 &&
+        received is num && received > 0 &&
+        evidence['responseReceived'] == true &&
+        latency is num && latency.isFinite && latency >= 0 &&
+        evidence['leakCheckPassed'] == true &&
+        capabilities is List && capabilities.isNotEmpty &&
+        capabilities.every((value) => value is String);
+    if (!baseEvidenceValid) {
+      report['Runtime Verification'] = <String, String>{
+        'status': invalid,
+        'detail': 'Bidirectional tunnel traffic, response, latency, leak-check, and explicit capability evidence are required',
+      };
+      result['kingConfigTransformationReport'] = report;
+      return result;
+    }
+
+    final accepted = <String>[];
+    final rejected = <String>[];
+    for (final capability in (capabilities as List).cast<String>().toSet()) {
+      final current = _m(report[capability]);
+      final currentStatus = current['status'];
+      final eligible = currentStatus == applied || currentStatus == supported;
+      final tlsRequired = capability == 'TLS Handshake Configuration' ||
+          capability == 'TLS Fingerprint' ||
+          capability == 'TLS/Certificate Security Parameters' ||
+          capability == 'ECH Preservation' ||
+          capability == 'ALPN Serialization' ||
+          capability == 'SNI Configuration';
+      final extraEvidenceValid =
+          (!tlsRequired || evidence['tlsHandshakeSucceeded'] == true) &&
+          (capability != 'DPI Compatibility' ||
+              evidence['dpiProbePassed'] == true) &&
+          (capability != 'REALITY Compatibility' ||
+              evidence['realityHandshakeSucceeded'] == true);
+      if (!eligible || !extraEvidenceValid) {
+        rejected.add(capability);
+        continue;
+      }
+      current['status'] = verified;
+      current['detail'] = [
+        if (current['detail'] != null) current['detail'].toString(),
+        'Verified using bidirectional tunneled traffic: ' +
+            sent.toString() + 'B sent/' + received.toString() +
+            'B received, response, ' + latency.toString() +
+            'ms latency, and leak check',
+      ].where((value) => value.isNotEmpty).join('; ');
+      report[capability] = current;
+      accepted.add(capability);
+    }
+    report['Runtime Verification'] = <String, String>{
+      'status': accepted.isNotEmpty ? verified : unsupported,
+      if (accepted.isNotEmpty) 'verifiedCapabilities': accepted.join(','),
+      if (rejected.isNotEmpty) 'rejectedCapabilities': rejected.join(','),
+      'detail': 'Evidence is caller-supplied runtime telemetry; this method does not execute network probes',
+    };
+    result['kingConfigTransformationReport'] = report;
+    result['kingConfigRuntimeVerification'] = <String, dynamic>{
+      'evidenceVersion': 1,
+      'tunnelBytesSent': sent,
+      'tunnelBytesReceived': received,
+      'responseReceived': true,
+      'latencyMs': latency,
+      'leakCheckPassed': true,
+      'verifiedCapabilities': accepted,
+    };
+    return result;
+  }
+
   static Map<String, dynamic> reportFrom(Map config) =>
       _m(config['kingConfigTransformationReport']);
 }
