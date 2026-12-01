@@ -324,6 +324,52 @@ class KingConfigProfileTransformationEngine {
       report[key] = {'status': state, if (detail.isNotEmpty) 'detail': detail};
     }
 
+    String aggregateStatus(List<String> keys) {
+      final states = keys
+          .map((key) => report[key]?['status'])
+          .whereType<String>()
+          .toList();
+      if (states.contains(invalid)) return invalid;
+      if (states.contains(unsupported)) return unsupported;
+      if (states.contains(verified)) return verified;
+      if (states.contains(applied)) return applied;
+      if (states.contains(supported)) return supported;
+      return notApplied;
+    }
+
+    void markAggregateFamilyStatuses() {
+      mark('IP Forgery / IP Configuration', aggregateStatus([
+        'IP/Domain Configuration', 'IP Pool', 'IP Range',
+      ]));
+      mark('TLS Fingerprint Validation', aggregateStatus(['TLS Fingerprint']));
+      mark('ALPN Configuration', aggregateStatus(['ALPN Serialization']));
+      mark('ECH Configuration', aggregateStatus(['ECH Preservation']));
+      mark('TLS Configuration', aggregateStatus([
+        'TLS/Certificate Security Parameters', 'TLS Fingerprint',
+        'ALPN Serialization', 'ECH Preservation',
+      ]));
+      mark('Certificate/Security Parameters',
+          aggregateStatus(['TLS/Certificate Security Parameters']));
+      mark('Header Configuration',
+          aggregateStatus(['WebSocket Host/Path and HTTP Headers']));
+      mark('WebSocket Host/Path',
+          aggregateStatus(['WebSocket Host/Path and HTTP Headers']));
+      mark('HTTP Host/Header Parameters',
+          aggregateStatus(['WebSocket Host/Path and HTTP Headers']));
+      mark('Fragment Configuration',
+          aggregateStatus(['Fragmentation Configuration']));
+      mark('SNI/Host Transformation', aggregateStatus([
+        'Host Forgery/Configuration', 'SNI Configuration',
+      ]));
+      mark('TLS Fingerprint Profiles', aggregateStatus(['TLS Fingerprint']));
+      mark('ALPN Selection', aggregateStatus(['ALPN Serialization']));
+      mark('Header Transformation',
+          aggregateStatus(['WebSocket Host/Path and HTTP Headers']));
+      mark('Traffic Transformation Profiles',
+          aggregateStatus(['Traffic Transformation Profile']));
+      mark('Config Forgery Engine', aggregateStatus(profile.requestedKeys));
+    }
+
     final outs = _l(root['outbounds']);
     final outboundIndex = _proxyIndex(outs, outboundTag);
     final outbound = outboundIndex < 0
@@ -333,6 +379,10 @@ class KingConfigProfileTransformationEngine {
       for (final key in profile.requestedKeys) {
         mark(key, unsupported, 'No compatible proxy outbound');
       }
+      markAggregateFamilyStatuses();
+      mark('DPI Compatibility', profile.requestedKeys.isEmpty
+          ? notApplied : unsupported,
+          'No compatible proxy outbound; runtime DPI evidence is unavailable');
       root['kingConfigTransformationReport'] = report;
       return root;
     }
@@ -936,62 +986,8 @@ class KingConfigProfileTransformationEngine {
         dpiTransformApplied ? supported : unsupported,
         'Structural transforms are supported where reported; live handshake, tunneled traffic, and network-path evidence are still required for verification');
 
-    // Publish stable family-level capabilities alongside the detailed
-    // per-field report. These are derived from actual adapter outcomes;
-    // VERIFIED is never synthesized by a JSON-only transformation.
-    String aggregateStatus(List<String> keys) {
-      final states = keys
-          .map((key) => report[key]?['status'])
-          .whereType<String>()
-          .toList();
-      if (states.contains(invalid)) return invalid;
-      if (states.contains(unsupported)) return unsupported;
-      if (states.contains(verified)) return verified;
-      if (states.contains(applied)) return applied;
-      if (states.contains(supported)) return supported;
-      return notApplied;
-    }
-
-    mark('IP Forgery / IP Configuration', aggregateStatus([
-      'IP/Domain Configuration',
-      'IP Pool',
-      'IP Range',
-    ]));
-    mark('TLS Fingerprint Validation',
-        aggregateStatus(['TLS Fingerprint']));
-    mark('ALPN Configuration',
-        aggregateStatus(['ALPN Serialization']));
-    mark('ECH Configuration',
-        aggregateStatus(['ECH Preservation']));
-    mark('TLS Configuration', aggregateStatus([
-      'TLS/Certificate Security Parameters',
-      'TLS Fingerprint',
-      'ALPN Serialization',
-      'ECH Preservation',
-    ]));
-    mark('Certificate/Security Parameters',
-        aggregateStatus(['TLS/Certificate Security Parameters']));
-    mark('Header Configuration',
-        aggregateStatus(['WebSocket Host/Path and HTTP Headers']));
-    mark('WebSocket Host/Path',
-        aggregateStatus(['WebSocket Host/Path and HTTP Headers']));
-    mark('HTTP Host/Header Parameters',
-        aggregateStatus(['WebSocket Host/Path and HTTP Headers']));
-    mark('Fragment Configuration',
-        aggregateStatus(['Fragmentation Configuration']));
-
-    mark('SNI/Host Transformation', aggregateStatus([
-      'Host Forgery/Configuration',
-      'SNI Configuration',
-    ]));
-    mark('TLS Fingerprint Profiles',
-        aggregateStatus(['TLS Fingerprint']));
-    mark('ALPN Selection', aggregateStatus(['ALPN Serialization']));
-    mark('Header Transformation',
-        aggregateStatus(['WebSocket Host/Path and HTTP Headers']));
-    mark('Traffic Transformation Profiles',
-        aggregateStatus(['Traffic Transformation Profile']));
-    mark('Config Forgery Engine', aggregateStatus(profile.requestedKeys));
+    // Publish the same family-level status contract on successful paths.
+    markAggregateFamilyStatuses();
 
     if (streamChanged) outbound['streamSettings'] = stream;
     if (outboundChanged || streamChanged) {
