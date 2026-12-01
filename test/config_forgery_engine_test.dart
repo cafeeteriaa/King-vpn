@@ -770,6 +770,22 @@ void main() {
           KingConfigProfileTransformationEngine.unsupported);
     });
 
+    test('no proxy outbound does not label DNS-only profile as DPI unsupported', () {
+      final source = sampleTlsConfig();
+      source['outbounds'] = [];
+      final result = KingConfigProfileTransformationEngine.apply(
+        source,
+        const KingConfigTransformationProfile(
+          dnsServers: ['9.9.9.9'],
+        ),
+      );
+      final report = KingConfigProfileTransformationEngine.reportFrom(result);
+      expect(report['DNS Configuration/Substitution']['status'],
+          KingConfigProfileTransformationEngine.unsupported);
+      expect(report['DPI Compatibility']['status'],
+          KingConfigProfileTransformationEngine.notApplied);
+    });
+
     test('rejects a mixed valid and invalid CIDR collection atomically', () {
       final source = sampleTlsConfig();
       final before = jsonEncode(source['outbounds']);
