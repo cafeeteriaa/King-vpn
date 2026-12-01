@@ -2779,5 +2779,19 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertIn('jsonEncode(safeProfile.toJson())', extras)
 
 
+
+    def test_config_forgery_profile_validates_security_and_transport_edges(self):
+        engine = (ROOT / 'lib' / 'config_forgery_engine.dart').read_text(encoding='utf-8')
+        self.assertIn('static bool _validEchConfigList(', engine)
+        self.assertIn('static bool _validTlsOverrides(', engine)
+        self.assertIn('static bool _validRealityOverrides(', engine)
+        self.assertIn('static bool _validFragmentPackets(', engine)
+        self.assertIn('_validTlsOverrides(recognized, tls)', engine)
+        self.assertIn('_validRealityOverrides(recognized, reality)', engine)
+        self.assertIn('_validFragmentPackets(profile.fragmentPackets ??', engine)
+        self.assertIn("profile.alpn.single.trim() == 'h2'", engine)
+        self.assertIn('final dpiTransformInvalid = dpiStates.contains(invalid);', engine)
+        self.assertIn('DPI Compatibility', engine)
+
 if __name__ == '__main__':
     unittest.main()
