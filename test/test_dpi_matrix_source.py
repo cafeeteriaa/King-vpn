@@ -37,6 +37,19 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         self.assertIn("unsupportedForConfig.add('websocket_host_path');", engine)
         self.assertIn("statuses[feature] = 'UNSUPPORTED';", engine)
 
+    def test_config_forgery_engine_is_the_live_nat_config_pipeline(self):
+        start = NAT.index("String _natCfgRaw")
+        end = NAT.index("// V13/V16: automatically apply SNI swap", start)
+        cfg = NAT[start:end]
+        self.assertIn("KingConfigForgeryEngine.applyProfile(cfg, s, v)", cfg)
+        engine_start = NAT.index("class KingConfigForgeryEngine")
+        engine_end = NAT.index("/// DPI capability assessment", engine_start)
+        engine = NAT[engine_start:engine_end]
+        self.assertIn("KingFragmentEngine.apply(config, server, variant)", engine)
+        self.assertIn("KingTrafficTransformationEngine.apply(", engine)
+        self.assertIn("KingXrayConfigCompatibilityEngine.isCompatible(transformed)", engine)
+        self.assertIn(": config;", engine)
+
     def test_strategy_code_space_covers_generated_indices(self):
         code_base = int(re.search(r"const int _natCodeBase = ([0-9]+);", NAT).group(1))
         self.assertGreater(code_base, 501000)
