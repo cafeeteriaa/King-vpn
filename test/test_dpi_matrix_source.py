@@ -285,6 +285,16 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         self.assertIn("_natSetParam(result, 'host', explicitHost)", identity)
         self.assertIn("_natSetParam(result, 'path', spec.path!)", identity)
 
+    def test_proxy_chain_composition_preserves_existing_dialer_routes(self):
+        start = NAT.index("String? natChainCfg(")
+        end = NAT.index("Map? _natProxyOut(", start)
+        chain = NAT[start:end]
+        self.assertIn("exitSockopt is! Map", chain)
+        self.assertIn("relaySockopt is! Map", chain)
+        self.assertIn("exitDialer.isNotEmpty || relayDialer.isNotEmpty", chain)
+        self.assertIn("reject the composition", chain)
+        self.assertIn("so['dialerProxy'] = 'relay-hop';", chain)
+
     def test_fragment_transform_preserves_existing_dialer_proxy_chain(self):
         start = NAT.index("String _natFrag(")
         end = NAT.index("String _natMux(", start)
