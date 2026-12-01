@@ -1612,5 +1612,35 @@ void main() {
         KingConfigProfileTransformationEngine.applied,
       );
     });
+
+    test('all explicitly requested verified capabilities promote family and engine to VERIFIED', () {
+      final applied = KingConfigProfileTransformationEngine.apply(
+        sampleTlsConfig(),
+        const KingConfigTransformationProfile(fingerprint: 'chrome'),
+      );
+      expect(applied['kingConfigRequestedCapabilities'], ['TLS Fingerprint']);
+      final verified = KingConfigProfileTransformationEngine.withRuntimeVerificationEvidence(
+        applied,
+        {
+          'connectionEstablished': true,
+          'tunnelBytesSent': 4096,
+          'tunnelBytesReceived': 8192,
+          'responseReceived': true,
+          'latencyMs': 42,
+          'leakCheckPassed': true,
+          'tlsHandshakeSucceeded': true,
+          'verifiedCapabilities': ['TLS Fingerprint'],
+        },
+      );
+      final report = KingConfigProfileTransformationEngine.reportFrom(verified);
+      expect(report['TLS Fingerprint']['status'],
+          KingConfigProfileTransformationEngine.verified);
+      expect(report['TLS Fingerprint Validation']['status'],
+          KingConfigProfileTransformationEngine.verified);
+      expect(report['TLS Configuration']['status'],
+          KingConfigProfileTransformationEngine.verified);
+      expect(report['Config Forgery Engine']['status'],
+          KingConfigProfileTransformationEngine.verified);
+    });
   });
 }
