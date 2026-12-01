@@ -2405,11 +2405,12 @@ class KingConfigForgeryEngine {
       if (proxy == null) return config;
       final settings = proxy['settings'];
       if (settings is! Map) return config;
-      final vnext = settings['vnext'];
-      if (vnext is! List || vnext.isEmpty || vnext.first is! Map) {
+      final endpointKey = settings['vnext'] is List ? 'vnext' : 'servers';
+      final endpoints = settings[endpointKey];
+      if (endpoints is! List || endpoints.isEmpty || endpoints.first is! Map) {
         return config;
       }
-      final primary = vnext.first as Map;
+      final primary = endpoints.first as Map;
       final stream = proxy['streamSettings'];
       if (stream != null && stream is! Map) return config;
       final streamSettings = stream is Map
@@ -2443,17 +2444,13 @@ class KingConfigForgeryEngine {
           if (parsed == null || normalized.contains(value)) return config;
           normalized.add(value);
         }
-        final userList = primary['users'];
-        if (userList is! List || userList.isEmpty) return config;
         final replacement = <dynamic>[];
         for (final ip in normalized) {
-          replacement.add(<String, dynamic>{
-            'address': ip,
-            'port': primary['port'],
-            'users': jsonDecode(jsonEncode(userList)),
-          });
+          final endpoint = Map<String, dynamic>.from(primary);
+          endpoint['address'] = ip;
+          replacement.add(endpoint);
         }
-        settings['vnext'] = replacement;
+        settings[endpointKey] = replacement;
       }
       if (serverName != null || fingerprint != null ||
           alpn != null || echConfigList != null) {
