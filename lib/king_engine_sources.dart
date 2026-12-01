@@ -293,15 +293,29 @@ class KingSourceAddressPolicy {
 
 class KingHttpSourceFetcher {
   KingHttpSourceFetcher({HttpClient? client}) : _client = client ?? HttpClient() {
-    _client.connectionTimeout = const Duration(seconds: 15);
-    _client.idleTimeout = const Duration(seconds: 10);
+    _client
+      ..connectionTimeout = const Duration(seconds: 15)
+      ..idleTimeout = const Duration(seconds: 10)
+      // Do not let ambient proxy configuration bypass the address policy.
+      ..findProxy = (_) => 'DIRECT';
+    // Resolve and validate at the socket boundary, then connect to that exact
+    // IP literal. HttpClient still performs TLS using the original URI host,
+    // preserving SNI and certificate hostname verification while closing the
+    // DNS-check / later-resolution rebinding window.
+    _client.connectionFactory = (uri, proxyHost, proxyPort) async {
+      if (proxyHost != null || proxyPort != null) {
+        throw const FormatException('Proxy connections are not allowed for public source fetches');
+      }
+      final addresses = await _resolvePublicAddresses(uri);
+      return Socket.startConnect(addresses.first.address, uri.port);
+    };
   }
   final HttpClient _client;
   static const int _maxBytes = 2 * 1024 * 1024;
   static const Duration _requestTimeout = Duration(seconds: 20);
   static const Duration _bodyTimeout = Duration(seconds: 30);
 
-  Future<void> _validateDestination(Uri uri) async {
+  Future<List<InternetAddress>> _resolvePublicAddresses(Uri uri) async {
     if (uri.scheme != 'https' || uri.host.isEmpty || uri.userInfo.isNotEmpty ||
         uri.port != 443) {
       throw const FormatException('Only public HTTPS sources on port 443 are allowed');
@@ -310,9 +324,15 @@ class KingHttpSourceFetcher {
     final addresses = literal == null
         ? await InternetAddress.lookup(uri.host).timeout(_requestTimeout)
         : <InternetAddress>[literal];
-    if (addresses.isEmpty || addresses.any((address) => !KingSourceAddressPolicy.isPublic(address))) {
+    if (addresses.isEmpty ||
+        addresses.any((address) => !KingSourceAddressPolicy.isPublic(address))) {
       throw const FormatException('Source resolved to a non-public network address');
     }
+    return addresses;
+  }
+
+  Future<void> _validateDestination(Uri uri) async {
+    await _resolvePublicAddresses(uri);
   }
 
   Future<String> fetch(String url) async {
