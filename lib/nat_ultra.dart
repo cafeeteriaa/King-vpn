@@ -1271,6 +1271,25 @@ String? natChainCfg(String exitCfg, String relayCfg, {bool keepInbounds = false}
     final exitOut = _natProxyOut(ej);
     final relayOut = _natProxyOut(rj);
     if (exitOut == null || relayOut == null) return null;
+    final exitStream = exitOut['streamSettings'];
+    final relayStream = relayOut['streamSettings'];
+    final exitSockopt = exitStream is Map ? exitStream['sockopt'] : null;
+    final relaySockopt = relayStream is Map ? relayStream['sockopt'] : null;
+    if ((exitSockopt != null && exitSockopt is! Map) ||
+        (relaySockopt != null && relaySockopt is! Map)) {
+      return null;
+    }
+    final exitDialer = exitSockopt is Map
+        ? (exitSockopt['dialerProxy'] ?? '').toString().trim()
+        : '';
+    final relayDialer = relaySockopt is Map
+        ? (relaySockopt['dialerProxy'] ?? '').toString().trim()
+        : '';
+    // A single Xray sockopt.dialerProxy cannot represent two independent
+    // chains. Do not overwrite the exit's route or drop the relay's own hop.
+    // Until nested-chain composition copies and validates every dependency,
+    // reject the composition rather than silently changing user routing.
+    if (exitDialer.isNotEmpty || relayDialer.isNotEmpty) return null;
     final hop = Map<String, dynamic>.from(relayOut)..['tag'] = 'relay-hop';
     final hopSt = hop['streamSettings'];
     if (hopSt is Map && hopSt['sockopt'] is Map) {
