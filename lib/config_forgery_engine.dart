@@ -710,7 +710,7 @@ class KingConfigProfileTransformationEngine {
     final handshakeUnsupported = handshakeStates.contains(unsupported);
     mark('TLS Handshake Configuration',
         handshakeInvalid ? invalid : handshakeUnsupported ? unsupported :
-        handshakeApplied ? applied : handshakeRequested ? notApplied : notApplied);
+        handshakeApplied ? applied : notApplied);
     final dpiStates = [
       report['Fragmentation Configuration']?['status'],
       report['TLS Fingerprint']?['status'],
