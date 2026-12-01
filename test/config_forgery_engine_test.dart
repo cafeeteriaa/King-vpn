@@ -727,7 +727,6 @@ void main() {
         const KingConfigTransformationProfile(
           fingerprint: 'firefox',
           alpn: ['h2', 'http/1.1'],
-          trafficProfile: 'balanced',
         ),
       );
       final report = KingConfigProfileTransformationEngine.reportFrom(result);
