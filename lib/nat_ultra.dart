@@ -3084,9 +3084,22 @@ class KingConfigForgeryEngine {
       'http_host_headers': const {'http', 'httpupgrade', 'xhttp', 'splithttp'}.contains(network) &&
           transport is Map && (transport['host'] != null || transport['headers'] != null),
       'reality_parameters': reality is Map,
-      'cdn_endpoint_configuration': primaryEndpoint != null &&
-          endpointPort != null && endpointPort >= 1 && endpointPort <= 65535 &&
-          stream is Map && stream['security'] != 'none',
+      // A secured endpoint is not, by itself, evidence of a CDN.
+      // Only positively identifiable Cloudflare Workers/Pages hostnames are
+      // classified here; arbitrary custom CDN domains need external evidence.
+      'cdn_endpoint_configuration': <String>[
+        endpointAddress,
+        if (effectiveServerName is String) effectiveServerName,
+        if (transport is Map && transport['host'] is String)
+          transport['host'] as String,
+        if (headers is Map)
+          ...headers.entries
+              .where((entry) => entry.key.toString().toLowerCase() == 'host')
+              .map((entry) => entry.value.toString()),
+      ].any((value) {
+        final host = value.trim().toLowerCase();
+        return host.endsWith('.workers.dev') || host.endsWith('.pages.dev');
+      }),
       'fragment_configuration': fragmentApplied,
       'dpi_compatibility': issues.isEmpty &&
           (fragmentApplied ||
@@ -3103,7 +3116,12 @@ class KingConfigForgeryEngine {
           (stream['sockopt'] as Map)['tcpMaxSeg'] != null,
       'tls_fingerprint_profiles': effectiveFingerprint is String &&
           _tlsFingerprintProfiles.contains(effectiveFingerprint.toLowerCase()),
-      'tls_handshake_configuration': tls is Map || reality is Map,
+      'tls_handshake_configuration': reality is Map ||
+          (tls is Map && <String>[
+            'serverName', 'fingerprint', 'alpn', 'echConfigList',
+            'certificates', 'verifyPeerCertByName', 'pinnedPeerCertSha256',
+            'pinnedPeerCertificateChainSha256',
+          ].any((key) => tls[key] != null)),
       'sni_host_transformation': effectiveServerName is String && effectiveServerName.isNotEmpty,
       'alpn_selection': rawAlpn is List && rawAlpn.isNotEmpty &&
           rawAlpn.every((item) => item is String && item.isNotEmpty),
