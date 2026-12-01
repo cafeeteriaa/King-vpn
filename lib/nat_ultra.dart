@@ -735,7 +735,7 @@ bool _natAppliesF(_NatFacts f, int v) {
   }
   if (x.sniHost && !(f.sec && !f.reality)) return false;
   if (x.ed && !(f.sec && !f.reality && f.ws)) return false;
-  if (x.port && !(f.sec && !f.reality && f.cdnNet && f.cfPort)) return false;
+  if (x.port && !(f.sec && !f.reality && f.cdnLike && f.cdnNet && f.cfPort)) return false;
   final pi = x.portIdx;
   if (x.port && pi != null && _natCfPorts[pi % _natCfPorts.length] == f.port) {
     return false;
@@ -1569,7 +1569,7 @@ class KingDpiIntelligenceEngine {
     if (spec.ed && !(facts.sec && !facts.reality && facts.ws)) {
       reasons.add('websocket_tls_required');
     }
-    if (spec.port && !(facts.sec && !facts.reality && facts.cdnNet && facts.cfPort)) {
+    if (spec.port && !(facts.sec && !facts.reality && facts.cdnLike && facts.cdnNet && facts.cfPort)) {
       reasons.add('cdn_tls_port_required');
     }
     if (spec.port && spec.portIdx != null &&
