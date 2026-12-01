@@ -1326,10 +1326,10 @@ void main() {
       expect(report['verification_scope'], 'structural_only');
       expect(report['runtime_traffic_verified'], isFalse);
       final statuses = report['features'] as Map<String, String>;
-      expect(statuses['tls_fingerprint_validation'], 'VERIFIED');
-      expect(statuses['alpn_serialization'], 'VERIFIED');
-      expect(statuses['ech_preservation'], 'VERIFIED');
-      expect(statuses['header_preservation'], 'VERIFIED');
+      expect(statuses['tls_fingerprint_validation'], 'APPLIED');
+      expect(statuses['alpn_serialization'], 'APPLIED');
+      expect(statuses['ech_preservation'], 'APPLIED');
+      expect(statuses['header_preservation'], 'APPLIED');
       expect(statuses['ip_range_pool'], 'SUPPORTED');
     });
 
