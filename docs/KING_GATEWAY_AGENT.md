@@ -8,8 +8,8 @@ BGP/OSPF adjacency merely because a config was accepted.
 
 - TLS 1.2 or newer and mutual TLS are mandatory. The gateway verifies the
   client certificate chain against the configured CA.
-- The client certificate's SHA-256 fingerprint must also appear in the
-  explicit owner fingerprint allowlist. Possession of any other CA-issued
+- The client's SHA-256 certificate fingerprint must also appear in the
+  explicit owner fingerprint allowlist. Possession of another CA-issued
   certificate is not sufficient.
 - The service binds to `127.0.0.1` by default. A non-loopback bind requires
   `--allow-remote`, a firewall rule, and a deliberately configured owner
@@ -19,11 +19,11 @@ BGP/OSPF adjacency merely because a config was accepted.
   rejected. The nonce cache is bounded.
 - The API accepts only a JSON FRR topology object. It never accepts shell
   commands, arbitrary file paths, executable names, or arbitrary FRR CLI.
-- Every accepted validate/apply operation is written to a restrictive JSONL
-  audit log with the owner certificate fingerprint and canonical config hash.
-- The process needs gateway administrative privileges to apply FRR config.
-  Run it only on a gateway you administer and restrict the service account,
-  filesystem, firewall, and service manager as appropriate.
+- Each validate/apply operation is written to a JSONL audit log with the owner
+  certificate fingerprint and canonical config hash.
+- Applying FRR configuration requires gateway administrative privileges.
+  Run this only on a gateway you administer and restrict the service, files,
+  firewall, and service manager appropriately.
 
 ## Certificates
 
@@ -39,6 +39,56 @@ Get the owner certificate fingerprint:
 openssl x509 -in owner-client.crt -outform DER | sha256sum
 ```
 
-Start the agent on loopbacÎ‚‚˜˜\ÚœİYÈ]ÛŒÈÛÛËÚÚ[™×ÙØ]]Ø^WØYÙ[œHˆKZÜİLËŒŒŒHK\ÜMÈˆKXØHÙ]ËÚÚ[™ËYØ]]Ø^KØØK˜ÜˆKXÙ\Ù]ËÚÚ[™ËYØ]]Ø^KÜÙ\™\‹˜ÜˆKZÙ^HÙ]ËÚÚ[™ËYØ]]Ø^KÜÙ\™\‹šÙ^HˆK[İÛ™\‹Yš[™Ù\œš[ÈÒLM—ÒVÕÒUÕUÔÔPÑTÈˆKXÛÛ™šYË\]Ù]ËÙœœ‹Ùœœ‹˜ÛÛ™ˆˆKX˜XÚİ\Y\ˆİ˜\‹Ø˜XÚİ\ËÚÚ[™ËYœœˆˆKX]Y][ÙÈİ˜\‹ÛÙËÚÚ[™ËYØ]]Ø^KØ]Y]šœÛÛ›˜‚‘›Üˆ™[[İHX[˜YÙ[Y[š[™ÈHÜXÚYšXÈš]˜]HØ]]Ø^HY™\ÜÈ[™Y˜KX[İË\™[[İXÈÛÛ™šYİ\™H™]ÛÜšÈPÓÈÛÈÛ›HHİÛ™\‰ÜÈX[˜YÙ[Y[›™]ÛÜšÈØ[ˆ™XXÚÔÎMËˆUÈ[™HÙ\YšXØ]Hš[™Ù\œš[[İÛ\İœ™[XZ[ˆX[™]ÜK‚‚ˆÈÈTB‚[[™Ú[È™\]Z\™H[ˆ[İÛ\İYÛY[Ù\YšXØ]K‚‚ŸY]Ù]\œÜÙHŸKK_KK_KK_ŸÑUİŒKÚX[]][XØ]YYÙ[X[ŸÑUİŒKÜİ]\Ø””ˆÙ\šXÙK‘Ôİ[[X\KÔÔŒ‹İŒÈ™ZYÚ›ÜœË‘‘Y\œËTÒTˆ’PˆŸÔÕİŒKØÛÛ™šYËİ˜[Y]XÛÛ\[H[™Ş[^XÚXÚÈHÜÛÙŞHÚ]İ]\Z[™È]ŸÔÕİŒKØÛÛ™šYËØ\X˜[Y]K˜XÚÈ\]ÛZXØ[H\]HHÒS‘Ë[X[˜YÙY””ˆ™YÚ[Û‹™[ØY[™™\šYHÛÛ™šYİ\™Y›İ][™È›ØÙ\ÜÙ\ÎÈ™\İÜ™HHš[Üˆš[HYˆ\H™\šYšXØ][Ûˆ˜Z[È‚”ÔÕ™\]Y\İÈ\ÙHÛÛ[U\Nˆ\XØ][Û‹ÚœÛÛ˜H›ÙHÙˆH›Ü›B˜È˜ÛÛ™šYÈˆÈ‹‹ˆ_X[™\ÙHXY\œÎ‚‚‹HRÚ[™ËU[Y\İ[\ˆİ\œ™[[š^[YH[ˆÙXÛÛ™Â‹HRÚ[™ËS›Û˜ÙXˆHœ™\Ú˜[™ÛHT“\ØY™H˜[YHÙˆ]X\İŒÚ\˜Xİ\œÂ‚•H”ÓÓˆÜÛÙŞHØÚ[XH\ÈHØ[YHØÚ[XHÛÛœİ[YYB˜ÛÛËÚÚ[™×Ùœœ—ØÛÛ™šYËœXÈÙYHØÜËÒÒS‘×Ñ””—ÑĞUUĞVK›Y›ÜˆHÛÛ\]B‘ÔÓÔÔŒ‹ÓÔÔŒÈ^[\KˆHTH™]\›œÈHØ[›ÛšXØ[ÒKLMˆÛÛ™šYÈYÙ\İ‚‚ˆÈÈ]šY[˜ÙH›İ[™\šY\È[™›Ûİ]‚˜İŒKÜİ]\Ø™\ÜÈHXİX[İ]]Ùˆ™XY[Û›H””‹ÜŞ\İ[YÛÛ[X[™Ë‚HİXØÙ\ÜÙ[\H™\ÜÛœÙH›İ™\ÈÛ›H]HX[˜YÙYÛÛ™šYÈØ\ÈXØÙ\Y˜[™H™\]Y\İY›İØÛÛ›ØÙ\ÜÈÛÛ™šYİ\˜][Ûˆ\Èš\ÚX›H[ˆ””‰ÜÈ[›š[™Â˜ÛÛ™šYİ\˜][Û‹ˆ]Ù\È
-Š››İ
-Šˆ›İ™H‘Ô\İX›\ÚYİ]KÔÔˆ[İ]K‘‘\İ]K›İ]H›ÜYØ][Û‹ÛÛ™\™Ù[˜ÙKÜˆ[›™[Y\XØ][Ûˆ˜Y™šXË‚•ÜÙH™\]Z\™HÚXÚÚ[™ÈH™]\›™Yİ]\È]šY[˜ÙH[™^\˜Ú\Ú[™ÈH™X[›İÛ™\‹[Ü\˜]YÜÛÙŞHœ›ÛH›İ[™Ë‚‚•HTH\È™XYH›ÜˆH]\™H[™›ÚYİÛ™\‹XÛÛœÛÛH[YÜ˜][Û‹]\Â˜ÛÛ[Z]Ù\È›İÛZ[H]H[™›ÚY\XØ][Ûˆ[™XYH\ÈHØ]]Ø^HÛY[›Üˆ][H]™HØ]]Ø^H\È™Y[ˆ\ŞYY‚
+Start the agent on loopback:
+
+```bash
+sudo python3 tools/king_gateway_agent.py \
+  --host 127.0.0.1 --port 9443 \
+  --ca /etc/king-gateway/ca.crt \
+  --cert /etc/king-gateway/server.crt \
+  --key /etc/king-gateway/server.key \
+  --owner-fingerprints SHA256_HEX_WITHOUT_SPACES \
+  --config-path /etc/frr/frr.conf \
+  --backup-dir /var/backups/king-frr \
+  --audit-log /var/log/king-gateway/audit.jsonl
+```
+
+For remote management, bind to a specific private gateway address and add
+`--allow-remote`; configure network ACLs so only the owner's management
+network can reach TCP/9443. mTLS and the certificate fingerprint allowlist
+remain mandatory.
+
+## API
+
+All endpoints require an allowlisted client certificate.
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/v1/health` | Authenticated agent health |
+| GET | `/v1/status` | FRR service, BGP summary, OSPFv2/v3 neighbors, BFD peers, IPv4/IPv6 RIB |
+| POST | `/v1/config/validate` | Compile and syntax-check a topology without applying it |
+| POST | `/v1/config/apply` | Validate, back up, atomically update the KING-managed FRR region, reload and verify configured routing processes; restore the prior file if apply verification fails |
+
+POST requests use `Content-Type: application/json`, a body of the form
+`{"config": { ... }}`, and these headers:
+
+- `X-King-Timestamp`: current Unix time in seconds
+- `X-King-Nonce`: a fresh random URL-safe value of at least 20 characters
+
+The JSON topology schema is the same schema consumed by
+`tools/king_frr_config.py`; see `docs/KING_FRR_GATEWAY.md` for a complete
+BGP/OSPFv2/OSPFv3 example. The API returns a canonical SHA-256 config digest.
+
+## Evidence boundaries and rollout
+
+`/v1/status` reports the actual output of read-only FRR/systemd commands.
+A successful apply response proves only that the managed config was accepted
+and the requested protocol process configuration is visible in FRR's running
+configuration. It does **not** prove BGP Established state, OSPF Full state,
+BFD Up state, route propagation, convergence, or tunneled application traffic.
+Those require checking the returned status evidence and exercising the real
+owner-operated topology from both ends.
+
+The API is ready for a future Android owner-console integration, but this
+commit does not claim that the Android application already has a gateway client
+or that any live gateway has been deployed.
