@@ -8964,6 +8964,12 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       }
     } catch (e, stk) {
       logError(e, stk);
+      // A thrown start/probe must not leave a half-started core behind.
+      try {
+        await _stopV2();
+      } catch (stopError, stopStack) {
+        logError(stopError, stopStack);
+      }
     }
     advanceCursors();
     if (nationalMode) natVar.remove(_nk(s));

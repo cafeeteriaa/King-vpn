@@ -50,6 +50,7 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         self.assertIn("natVariantResult(v, false)", MAIN)
         self.assertIn("if (abort || !wantVpn) {", MAIN)
         self.assertIn("catch (e, stk)", MAIN)
+        self.assertIn("await _stopV2();", MAIN)
 
 
 if __name__ == "__main__":
