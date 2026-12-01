@@ -31,8 +31,9 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
 
     def test_generated_and_base_ladder_cursors_are_persisted(self):
         self.assertIn("final Map<String, int> _natLadderCursor = {};", NAT)
-        self.assertIn("'c': _natCursor", NAT)
+        self.assertNotIn("'c': _natCursor", NAT)
         self.assertIn("'lc': _natLadderCursor", NAT)
+        self.assertNotIn("final cursorMap = j['c'];", NAT)
         self.assertIn("natCursorAdvance(s, generatedTried)", MAIN)
         self.assertIn("_natLadderCursor[cursorKey]", MAIN)
 
