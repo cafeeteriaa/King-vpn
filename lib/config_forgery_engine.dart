@@ -1659,228 +1659,33 @@ class KingConfigProfileTransformationEngine {
   /// Upgrades only explicitly named, already serialized capabilities after
   /// caller-supplied runtime evidence proves bidirectional tunneled traffic.
   /// This method never performs a network test and never manufactures evidence.
+  /// Fails closed until evidence is issued by an authenticated native tunnel
+  /// telemetry source bound to this exact connection session and outbound.
+  ///
+  /// The current Android service exposes no authenticated byte counters,
+  /// handshake observations, or session-bound evidence channel. A caller-
+  /// supplied Map is therefore untrusted input, not runtime proof. Keep this
+  /// compatibility entry point, but never promote a capability to VERIFIED.
   static Map<String, dynamic> withRuntimeVerificationEvidence(
     Map config,
     Map<String, dynamic> evidence,
   ) {
     final result = clone(config);
     final report = _m(result['kingConfigTransformationReport']);
-    final sent = evidence['tunnelBytesSent'];
-    final received = evidence['tunnelBytesReceived'];
-    final latency = evidence['latencyMs'];
-    final capabilities = evidence['verifiedCapabilities'];
-    final runtimeContext = _runtimeVerificationContext(result);
-    final security = runtimeContext['security']?.toString() ?? 'none';
-    final tls = _m(runtimeContext['tls']);
-    final identity = _m(runtimeContext['identity']);
-    final configuredFingerprint = identity['fingerprint']?.toString().trim();
-    final configuredServerName = identity['serverName']?.toString().trim();
-    final configuredAlpn = _l(tls['alpn']).map((value) => value.toString()).toList();
-    final configuredEch = tls['echConfigList']?.toString().trim();
-    final baseEvidenceValid =
-        evidence['connectionEstablished'] == true &&
-        sent is num && sent.isFinite && sent > 0 &&
-        received is num && received.isFinite && received > 0 &&
-        evidence['responseReceived'] == true &&
-        latency is num && latency.isFinite && latency >= 0 &&
-        evidence['leakCheckPassed'] == true &&
-        capabilities is List && capabilities.isNotEmpty &&
-        capabilities.every((value) => value is String);
-    if (!baseEvidenceValid) {
-      report['Runtime Verification'] = <String, String>{
-        'status': invalid,
-        'detail': 'Bidirectional tunnel traffic, response, latency, leak-check, and explicit capability evidence are required',
-      };
-      result['kingConfigTransformationReport'] = report;
-      return result;
-    }
-
-    final accepted = <String>[];
-    final rejected = <String>[];
-    final requestedRaw = result['kingConfigRequestedCapabilities'];
-    final explicitlyRequested = requestedRaw is List
-        ? requestedRaw.whereType<String>().toSet()
-        : <String>{};
-    for (final capability in (capabilities as List).cast<String>().toSet()) {
-      final current = _m(report[capability]);
-      final currentStatus = current['status'];
-      const aggregateOnly = {
-        'Config Forgery Engine', 'IP Forgery / IP Configuration',
-        'TLS Fingerprint Validation', 'ALPN Configuration', 'ECH Configuration',
-        'TLS Configuration', 'TLS Handshake Configuration',
-        'Certificate/Security Parameters', 'Header Configuration',
-        'WebSocket Host/Path', 'HTTP Host/Header Parameters',
-        'Fragment Configuration', 'SNI/Host Transformation',
-        'TLS Fingerprint Profiles', 'ALPN Selection', 'Header Transformation',
-        'Traffic Transformation Profiles', 'Config Round-trip',
-        'SNI/Host Preservation', 'Fragment Preservation', 'Header Preservation',
-      };
-      // A caller may supply telemetry, but it cannot enlarge the set of
-      // capabilities this transformation actually requested. This prevents
-      // injected/stale report entries and aggregate aliases being promoted.
-      final eligible = explicitlyRequested.contains(capability) &&
-          (currentStatus == applied || currentStatus == supported) &&
-          !aggregateOnly.contains(capability);
-      const tlsRequired = {
-        'TLS Fingerprint', 'TLS/Certificate Security Parameters',
-        'ECH Preservation', 'ALPN Serialization', 'SNI Configuration',
-      };
-      const realityRequired = {'REALITY Parameters', 'REALITY Compatibility'};
-      const fingerprintRequired = {'TLS Fingerprint'};
-      const alpnRequired = {'ALPN Serialization'};
-      const echRequired = {'ECH Preservation'};
-      const sniRequired = {'SNI Configuration'};
-      const certificateRequired = {
-        'TLS/Certificate Security Parameters',
-      };
-      const dnsRequired = {'DNS Configuration/Substitution'};
-      const fragmentationRequired = {'Fragmentation Configuration'};
-      const headerRequired = {
-        'WebSocket Host/Path and HTTP Headers', 'Host Forgery/Configuration',
-      };
-      const endpointRequired = {
-        'IP/Domain Configuration', 'IP Pool', 'IP Range',
-        'Domain Forgery/Configuration', 'Port Configuration',
-        'CDN/Endpoint Configuration',
-      };
-      const transportRequired = {
-        'Transport Compatibility', 'Protocol Compatibility',
-      };
-      const profileRequired = {'Traffic Transformation Profile'};
-      final extraEvidenceValid =
-          (!tlsRequired.contains(capability) ||
-              (security == 'tls' && evidence['tlsHandshakeSucceeded'] == true) ||
-              ((capability == 'TLS Fingerprint' || capability == 'SNI Configuration') &&
-                  security == 'reality' && evidence['realityHandshakeSucceeded'] == true)) &&
-          (!fingerprintRequired.contains(capability) ||
-              (configuredFingerprint != null && configuredFingerprint.isNotEmpty &&
-               evidence['fingerprintMatched'] == true &&
-               evidence['observedTlsFingerprint'] is String &&
-               evidence['expectedTlsFingerprint'] is String &&
-               (evidence['observedTlsFingerprint'] as String).trim().toLowerCase() ==
-                   configuredFingerprint.toLowerCase() &&
-               (evidence['expectedTlsFingerprint'] as String).trim().toLowerCase() ==
-                   configuredFingerprint.toLowerCase())) &&
-          (!alpnRequired.contains(capability) ||
-              (security == 'tls' && evidence['alpnNegotiated'] == true &&
-               evidence['observedAlpn'] is String &&
-               configuredAlpn.contains((evidence['observedAlpn'] as String).trim()))) &&
-          (!echRequired.contains(capability) ||
-              (security == 'tls' && configuredEch != null && configuredEch.isNotEmpty &&
-               evidence['echNegotiated'] == true &&
-               evidence['echConfigMatched'] == true &&
-               evidence['observedEchConfigList'] is String &&
-               (evidence['observedEchConfigList'] as String).trim() == configuredEch)) &&
-          (!sniRequired.contains(capability) ||
-              ((security == 'tls' || security == 'reality') &&
-               configuredServerName != null && configuredServerName.isNotEmpty &&
-               evidence['sniMatched'] == true && evidence['observedSni'] is String &&
-               (evidence['observedSni'] as String).trim().toLowerCase() ==
-                   configuredServerName.toLowerCase())) &&
-          (!certificateRequired.contains(capability) ||
-              (security == 'tls' && evidence['certificateValidationPassed'] == true)) &&
-          (!realityRequired.contains(capability) ||
-              (security == 'reality' && evidence['realityHandshakeSucceeded'] == true &&
-               configuredServerName != null && configuredServerName.isNotEmpty &&
-               evidence['observedRealityServerName'] is String &&
-               (evidence['observedRealityServerName'] as String).trim().toLowerCase() ==
-                   configuredServerName.toLowerCase())) &&
-          (!dnsRequired.contains(capability) ||
-              evidence['dnsProbePassed'] == true) &&
-          (!fragmentationRequired.contains(capability) ||
-              evidence['fragmentationProbePassed'] == true) &&
-          (!headerRequired.contains(capability) ||
-              evidence['headerProbePassed'] == true) &&
-          (!endpointRequired.contains(capability) ||
-              evidence['endpointProbePassed'] == true) &&
-          (!transportRequired.contains(capability) ||
-              evidence['transportProbePassed'] == true) &&
-          (!profileRequired.contains(capability) ||
-              evidence['profileProbePassed'] == true) &&
-          (capability != 'DPI Compatibility' ||
-              evidence['dpiProbePassed'] == true);
-      if (!eligible || !extraEvidenceValid) {
-        rejected.add(capability);
-        continue;
-      }
-      current['status'] = verified;
-      current['detail'] = [
-        if (current['detail'] != null) current['detail'].toString(),
-        'Verified using bidirectional tunneled traffic: ' +
-            sent.toString() + 'B sent/' + received.toString() +
-            'B received, response, ' + latency.toString() +
-            'ms latency, and leak check',
-      ].where((value) => value.isNotEmpty).join('; ');
-      report[capability] = current;
-      accepted.add(capability);
-    }
-    report['Runtime Verification'] = <String, String>{
-      'status': accepted.isNotEmpty ? verified : unsupported,
-      if (accepted.isNotEmpty) 'verifiedCapabilities': accepted.join(','),
-      if (rejected.isNotEmpty) 'rejectedCapabilities': rejected.join(','),
-      'detail': 'Evidence is caller-supplied runtime telemetry; this method does not execute network probes',
-    };
-    void refreshAggregate(String key, List<String> members) {
-      report[key] = <String, String>{
-        'status': _aggregateStatuses(members
-            .map((member) => _m(report[member])['status'])
-            .whereType<String>()),
-      };
-    }
-    refreshAggregate('IP Forgery / IP Configuration', [
-      'IP/Domain Configuration', 'IP Pool', 'IP Range',
-    ]);
-    refreshAggregate('TLS Fingerprint Validation', ['TLS Fingerprint']);
-    refreshAggregate('REALITY Compatibility', ['REALITY Parameters']);
-    refreshAggregate('ALPN Configuration', ['ALPN Serialization']);
-    refreshAggregate('ECH Configuration', ['ECH Preservation']);
-    refreshAggregate('TLS Configuration', [
-      'TLS/Certificate Security Parameters', 'TLS Fingerprint',
-      'ALPN Serialization', 'ECH Preservation', 'SNI Configuration',
-    ]);
-    refreshAggregate('TLS Handshake Configuration', [
-      'TLS/Certificate Security Parameters', 'TLS Fingerprint',
-      'ALPN Serialization', 'ECH Preservation', 'SNI Configuration',
-    ]);
-    refreshAggregate('Certificate/Security Parameters',
-        ['TLS/Certificate Security Parameters']);
-    refreshAggregate('Header Configuration',
-        ['WebSocket Host/Path and HTTP Headers']);
-    refreshAggregate('WebSocket Host/Path',
-        ['WebSocket Host/Path and HTTP Headers']);
-    refreshAggregate('HTTP Host/Header Parameters',
-        ['WebSocket Host/Path and HTTP Headers']);
-    refreshAggregate('Fragment Configuration',
-        ['Fragmentation Configuration']);
-    refreshAggregate('SNI/Host Transformation', [
-      'Host Forgery/Configuration', 'SNI Configuration',
-    ]);
-    refreshAggregate('TLS Fingerprint Profiles', ['TLS Fingerprint']);
-    refreshAggregate('ALPN Selection', ['ALPN Serialization']);
-    refreshAggregate('Header Transformation',
-        ['WebSocket Host/Path and HTTP Headers']);
-    refreshAggregate('Traffic Transformation Profiles',
-        ['Traffic Transformation Profile']);
     final requested = result['kingConfigRequestedCapabilities'];
-    if (requested is List) {
-      report['Config Forgery Engine'] = <String, String>{
-        'status': _aggregateStatuses(
-          requested.whereType<String>().map((key) => _m(report[key])['status'])
-              .whereType<String>(),
-          ignoreNotApplied: false,
-        ),
-      };
-    }
-    result['kingConfigTransformationReport'] = report;
-    result['kingConfigRuntimeVerification'] = <String, dynamic>{
-      'evidenceVersion': 1,
-      'tunnelBytesSent': sent,
-      'tunnelBytesReceived': received,
-      'responseReceived': true,
-      'latencyMs': latency,
-      'leakCheckPassed': true,
-      'verifiedCapabilities': accepted,
+    final supplied = evidence['verifiedCapabilities'];
+    final rejected = supplied is List
+        ? supplied.whereType<String>().toSet().toList()..sort()
+        : <String>[];
+    report['Runtime Verification'] = <String, String>{
+      'status': unsupported,
+      if (rejected.isNotEmpty) 'rejectedCapabilities': rejected.join(','),
+      'detail': 'Caller-supplied evidence is untrusted; authenticated native tunnel telemetry bound to this session is not available',
     };
+    // Do not preserve a previously injected verification envelope. It is not
+    // authoritative and must never be replayed as evidence for another run.
+    result.remove('kingConfigRuntimeVerification');
+    result['kingConfigTransformationReport'] = report;
     return result;
   }
 
