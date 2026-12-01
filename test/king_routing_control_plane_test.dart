@@ -1,0 +1,143 @@
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import '../lib/king_routing_control_plane.dart';
+
+KingRouteAdvertisement route({
+  String prefix = '10.20.1.0/24',
+  String nextHop = '10.20.0.1',
+  KingRoutingProtocol protocol = KingRoutingProtocol.bgp,
+  KingRpkiState rpki = KingRpkiState.valid,
+  bool authenticated = true,
+  bool tunnelHealthy = true,
+  List<int> asPath = const [64520, 64530],
+}) {
+  return KingRouteAdvertisement(
+    prefix: KingIpPrefix.parse(prefix),
+    nextHop: InternetAddress.parse(nextHop),
+    protocol: protocol,
+    rpkiState: rpki,
+    peerAuthenticated: authenticated,
+    tunnelHealthy: tunnelHealthy,
+    asPath: asPath,
+  );
+}
+
+KingRoutingPolicy policy({
+  int localAs = 64512,
+  int maxPrefixes = 8,
+  bool allowDefault = false,
+}) => KingRoutingPolicy(
+  allowedPrefixes: [
+    KingIpPrefix.parse('10.20.0.0/16'),
+    KingIpPrefix.parse('2001:db8:20::/48'),
+  ],
+  localAs: localAs,
+  maximumPrefixes: maxPrefixes,
+  allowDefaultRoute: allowDefault,
+);
+
+void main() {
+  group('KING dual-stack routing policy engine', () {
+    test('canonicalizes IPv4 and IPv6 network prefixes', () {
+      expect(KingIpPrefix.parse('10.20.3.99/24').toString(), '10.20.3.0/24');
+      expect(
+        KingIpPrefix.parse('2001:db8:20:1::abcd/48').toString(),
+        '2001:db8:20::/48',
+      );
+    });
+
+    test('accepts authenticated healthy BGP routes inside owner prefix scope', () {
+      final result = policy().evaluate(route());
+      expect(result.accepted, isTrue);
+      expect(result.rejection, KingRouteRejection.none);
+    });
+
+    test('rejects unauthenticated peers, unhealthy tunnels and RPKI-invalid BGP', () {
+      expect(
+        policy().evaluate(route(authenticated: false)).rejection,
+        KingRouteRejection.unauthenticatedPeer,
+      );
+      expect(
+        policy().evaluate(route(tunnelHealthy: false)).rejection,
+        KingRouteRejection.unhealthyTunnel,
+      );
+      expect(
+        policy().evaluate(route(rpki: KingRpkiState.invalid)).rejection,
+        KingRouteRejection.invalidRpki,
+      );
+    });
+
+    test('rejects prefixes outside allowlists and unauthorized default routes', () {
+      expect(
+        policy().evaluate(route(prefix: '0.0.0.0/0')).rejection,
+        KingRouteRejection.defaultRouteNotAuthorized,
+      );
+      expect(
+        policy().evaluate(route(prefix: '192.0.2.0/24')).rejection,
+        KingRouteRejection.prefixNotAllowed,
+      );
+    });
+
+    test('rejects BGP AS-path loops and next-hop family mismatch', () {
+      expect(
+        policy().evaluate(route(asPath: [64530, 64512, 64540])).rejection,
+        KingRouteRejection.asPathLoop,
+      );
+      expect(
+        policy().evaluate(route(nextHop: '2001:db8::1')).rejection,
+        KingRouteRejection.nextHopFamilyMismatch,
+      );
+    });
+
+    test('enforces max-prefix and duplicate-prefix limits in a route plan', () {
+      final planner = policy(maxPrefixes: 1);
+      final decisions = planner.plan([route(), route(prefix: '10.20.2.0/24')]);
+      expect(decisions.first.accepted, isTrue);
+      expect(decisions.last.rejection, KingRouteRejection.maximumPrefixExceeded);
+
+      final duplicate = policy().plan([route(), route()]);
+      expect(duplicate.first.accepted, isTrue);
+      expect(duplicate.last.rejection, KingRouteRejection.duplicatePrefix);
+    });
+
+    test('supports IPv6 routes and OSPF without applying BGP RPKI semantics', () {
+      final ipv6 = policy().evaluate(route(
+        prefix: '2001:db8:20:1::/64',
+        nextHop: '2001:db8:20::1',
+      ));
+      expect(ipv6.accepted, isTrue);
+
+      final ospf = policy().evaluate(route(
+        protocol: KingRoutingProtocol.ospf,
+        rpki: KingRpkiState.invalid,
+        asPath: const [],
+      ));
+      expect(ospf.accepted, isTrue);
+    });
+
+    test('requires explicit owner authorization for a default route', () {
+      final explicit = KingRoutingPolicy(
+        allowedPrefixes: [KingIpPrefix.parse('0.0.0.0/0')],
+        localAs: 64512,
+        allowDefaultRoute: true,
+      );
+      expect(
+        explicit.evaluate(route(prefix: '0.0.0.0/0')).accepted,
+        isTrue,
+      );
+    });
+
+    test('rejects malformed prefixes and invalid policy bounds', () {
+      expect(() => KingIpPrefix.parse('10.0.0.0/33'), throwsFormatException);
+      expect(() => KingIpPrefix.parse('not-an-ip/24'), throwsFormatException);
+      expect(
+        () => KingRoutingPolicy(
+          allowedPrefixes: [KingIpPrefix.parse('10.0.0.0/8')],
+          localAs: 0,
+        ),
+        throwsArgumentError,
+      );
+    });
+  });
+}
