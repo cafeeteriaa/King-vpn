@@ -1635,18 +1635,33 @@ class KingXrayConfigCompatibilityEngine {
     return true;
   }
 
+  static bool _validOrderedRangeString(
+    String value, {
+    required int minimum,
+    int maximum = 0x7fffffffffffffff,
+  }) {
+    final parts = value.split('-');
+    int? parse(String raw) {
+      final parsed = int.tryParse(raw);
+      return parsed != null && parsed >= minimum && parsed <= maximum
+          ? parsed
+          : null;
+    }
+    if (parts.length == 1) return parse(parts.single) != null;
+    if (parts.length != 2) return false;
+    final from = parse(parts[0]);
+    final to = parse(parts[1]);
+    return from != null && to != null && from <= to;
+  }
+
   static bool _validFragmentPackets(dynamic value) {
     if (value is! String) return false;
     // The Freedom parser lowercases but does not trim this selector.
     final packets = value.toLowerCase();
     if (packets.isEmpty || packets == 'tlshello') return true;
-    final parts = packets.split('-');
-    if (parts.length == 1) return _validInt32Range(packets, minimum: 1);
-    if (parts.length != 2 ||
-        !_validInt32Range(parts[0], minimum: 1) ||
-        !_validInt32Range(parts[1], minimum: 1)) return false;
-    // Unlike Int32Range, packet selectors are not normalized by the parser.
-    return int.parse(parts[0]) <= int.parse(parts[1]);
+    // ParseRangeString is not Int32Range: it does not normalize reversed
+    // endpoints and stores the result in uint64 packet counters.
+    return _validOrderedRangeString(packets, minimum: 1);
   }
 
   static bool _validFragmentNoise(dynamic value) {
@@ -1658,7 +1673,8 @@ class KingXrayConfigCompatibilityEngine {
       final packet = item['packet'];
       if (!const {'rand', 'str', 'hex', 'base64'}.contains(type) ||
           packet is! String) return false;
-      if (type == 'rand' && !_validInt32Range(packet, minimum: 1)) {
+      if (type == 'rand' &&
+          !_validOrderedRangeString(packet, minimum: 1)) {
         return false;
       }
       if (type == 'hex' &&
