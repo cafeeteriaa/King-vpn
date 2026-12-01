@@ -285,6 +285,15 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         self.assertIn("_natSetParam(result, 'host', explicitHost)", identity)
         self.assertIn("_natSetParam(result, 'path', spec.path!)", identity)
 
+    def test_fragment_transform_preserves_existing_dialer_proxy_chain(self):
+        start = NAT.index("String _natFrag(")
+        end = NAT.index("String _natMux(", start)
+        fragment = NAT[start:end]
+        self.assertIn("final existingSockopt = st['sockopt'];", fragment)
+        self.assertIn("existingSockopt['dialerProxy']", fragment)
+        self.assertIn("fail closed", fragment)
+        self.assertIn("so['dialerProxy'] = fragmentTag;", fragment)
+
     def test_fragment_validation_matches_xray_2699_freedom_parser(self):
         start = NAT.index("class KingXrayConfigCompatibilityEngine")
         end = NAT.index("class KingDpiIntelligenceEngine", start)
