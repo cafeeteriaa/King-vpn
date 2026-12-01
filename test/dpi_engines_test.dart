@@ -101,6 +101,16 @@ void main() {
           as Map).containsKey('domainStrategy'), isFalse);
     });
 
+    test('CDN-only SNI and port transforms reject ordinary TLS WebSocket hosts', () {
+      expect(app.KingDpiIntelligenceEngine.supports(server, 50), isFalse);
+      expect(app.KingDpiIntelligenceEngine.supports(server, 10), isFalse);
+      final input = jsonEncode(_tlsConfig());
+      expect(
+        app.KingTrafficTransformationEngine.apply(input, server, 50),
+        input,
+      );
+    });
+
     test('SNI camouflage pins the original certificate identity', () {
       final cdnServer = _cdnTlsWsServer();
       final input = jsonEncode(_cdnTlsConfig());
