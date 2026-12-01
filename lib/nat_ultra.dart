@@ -2406,10 +2406,10 @@ class KingConfigForgeryEngine {
       if (proxy == null || settings is! Map) return config;
       final endpointKey = settings['vnext'] is List ? 'vnext' : 'servers';
       final endpoints = settings[endpointKey];
-      if (endpoints is! List || endpoints.isEmpty || endpoints.first is! Map) {
-        return config;
-      }
-      final primary = endpoints.first as Map;
+      final primary = endpoints is List && endpoints.isNotEmpty &&
+          endpoints.first is Map ? endpoints.first as Map : null;
+      if ((address != null || port != null || ipPool != null) &&
+          primary == null) return config;
       final rawStream = proxy['streamSettings'];
       if (rawStream != null && rawStream is! Map) return config;
       final stream = rawStream is Map
@@ -2426,11 +2426,11 @@ class KingConfigForgeryEngine {
         if (value.isEmpty || value.length > 253 ||
             (InternetAddress.tryParse(value) == null &&
              !KingNetworkIdentityCamouflageEngine.isValidDnsName(value))) return config;
-        primary['address'] = value;
+        primary!['address'] = value;
       }
       if (port != null) {
         if (port < 1 || port > 65535) return config;
-        primary['port'] = port;
+        primary!['port'] = port;
       }
       if (ipPool != null) {
         if (ipPool.isEmpty || ipPool.length > 4096) return config;
@@ -2443,7 +2443,7 @@ class KingConfigForgeryEngine {
         }
         settings[endpointKey] = <dynamic>[
           for (final ip in normalized)
-            <String, dynamic>{...Map<String, dynamic>.from(primary), 'address': ip},
+            <String, dynamic>{...Map<String, dynamic>.from(primary!), 'address': ip},
         ];
       }
       if (serverName != null || fingerprint != null ||
