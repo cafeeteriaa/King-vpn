@@ -2720,6 +2720,13 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertIn("'tcpMaxSeg is not equivalent to packet segmentation", engine)
         self.assertNotIn("mark('DPI Compatibility', verified", engine)
 
+    def test_config_forgery_inspection_does_not_confuse_mss_or_structure_with_runtime_verification(self):
+        nat = (ROOT / 'lib' / 'nat_ultra.dart').read_text(encoding='utf-8')
+        self.assertIn("'packet_segmentation': false", nat)
+        self.assertIn("final unsupportedForConfig = <String>{'packet_segmentation'};", nat)
+        self.assertIn("'overall': issues.isEmpty && roundTripped != null ? 'SUPPORTED' : 'INVALID'", nat)
+        self.assertIn("'runtime_traffic_verified': false", nat)
+
     def test_config_forgery_profile_is_persisted_loaded_before_startup_and_editable(self):
         engine = (ROOT / 'lib' / 'config_forgery_engine.dart').read_text(encoding='utf-8')
         extras = (ROOT / 'lib' / 'npv_am_extras.dart').read_text(encoding='utf-8')
