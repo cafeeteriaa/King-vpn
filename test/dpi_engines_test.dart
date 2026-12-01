@@ -1641,6 +1641,28 @@ void main() {
       expect(report['runtime_traffic_verified'], isFalse);
     });
 
+    test('Config Forgery Engine recognizes case-insensitive Host and modern certificate pins', () {
+      final config = _tlsConfig();
+      final stream = config['outbounds'][0]['streamSettings'] as Map;
+      stream['wsSettings'] = <String, dynamic>{
+        'path': '/',
+        'headers': <String, dynamic>{'host': 'front.example.net'},
+      };
+      final tls = stream['tlsSettings'] as Map;
+      tls['pinnedPeerCertSha256'] = <String>['NaN'];
+      final statuses = app.KingConfigForgeryEngine.inspect(jsonEncode(config))
+          ['features'] as Map<String, String>;
+      expect(statuses['host_forgery'], 'APPLIED');
+      expect(statuses['sni_host_preservation'], 'APPLIED');
+      expect(statuses['certificate_security_parameters'], 'APPLIED');
+    });
+
+    test('Config Forgery Engine does not mark a plain compatible config DPI-applied', () {
+      final report = app.KingConfigForgeryEngine.inspect(jsonEncode(_tlsConfig()));
+      final statuses = report['features'] as Map<String, String>;
+      expect(statuses['dpi_compatibility'], 'SUPPORTED');
+    });
+
     test('Config Forgery Engine marks malformed configs INVALID without throwing', () {
       final report = app.KingConfigForgeryEngine.inspect('{bad-json');
       expect(report['overall'], 'INVALID');
