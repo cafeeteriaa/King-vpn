@@ -417,6 +417,17 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         self.assertIn("List<String>? domainPool", engine)
         self.assertIn("final expandedRange = ipRangeCidr == null ? null : _expandIpCidr(ipRangeCidr);", engine)
 
+    def test_config_forgery_engine_uses_xray_http_host_list_and_grpc_service_name(self):
+        start = NAT.index("class KingConfigForgeryEngine")
+        end = NAT.index("class KingDpiIntelligenceEngine", start)
+        engine = NAT[start:end]
+        self.assertIn("if (network == 'http')", engine)
+        self.assertIn("final mergedHosts = existingHosts is List", engine)
+        self.assertIn("transport['host'] = mergedHosts;", engine)
+        self.assertIn("String? serviceName", engine)
+        self.assertIn("grpc['serviceName'] = serviceName;", engine)
+        self.assertIn("serviceName.contains('\\r')", engine)
+
     def test_config_forgery_engine_preserves_custom_dns_and_ws_host_case(self):
         start = NAT.index("class KingConfigForgeryEngine")
         end = NAT.index("/// DPI capability assessment", start)
