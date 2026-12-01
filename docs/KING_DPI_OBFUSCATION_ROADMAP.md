@@ -40,11 +40,11 @@ All 19 items below remain in the KING VPN engineering scope. The status in this 
 | TCP/IP Fingerprint Alignment | UNSUPPORTED in current Android socket adapter | Discover supported OS/core profiles and verify with packet captures on target Android versions |
 | JA3/JA4 + ECH + HTTP/2 Frame Manipulation | PARTIALLY SUPPORTED at TLS/ECH config layer | Wire-level ClientHello and HTTP/2 capture tests; preserve certificate validation |
 | GREASE Extensions | NOT_APPLIED | Enable only through a supported TLS-core API and verify emitted ClientHello |
-| Hydra-style Gateway Rotation | IMPLEMENTED foundation | Integrate score/hysteresis/cooldown policy with native watchdog; fault-injection tests and no route flapping |
-| Protocol Availability Radar | IMPLEMENTED bounded endpoint-probe primitive | Integrate with configured-server matrix; test cancellation, deduplication, evidence and resource budgets |
+| Hydra-style Gateway Rotation | SUPPORTED policy primitive plus existing failover | Integrate score/hysteresis/cooldown policy with native watchdog; fault-injection tests and no route flapping |
+| Protocol Availability Radar | SUPPORTED bounded endpoint-probe API | Integrate with configured-server matrix; test cancellation, deduplication, evidence and resource budgets |
 | CircumVolve | NOT_APPLIED | Verify upstream provenance, source, API, license, security and Android integration |
 
-The new `lib/king_transport_capabilities.dart` module provides the canonical 19-item inventory, a low-rate radar for explicitly supplied endpoints, bounded jitter and byte-rate pacing primitives, and a gateway health-score policy. The radar reports only `TCP_REACHABLE`; it does not claim protocol handshake, TLS identity, tunneled traffic, or DPI verification. The scheduler primitives are not yet connected to Xray's native packet loop, and the gateway policy still requires integration into the service's actual switch decision.
+The new `lib/king_transport_capabilities.dart` module (exported through `conn_specs.dart`) provides the canonical 19-item inventory, a low-rate radar API for explicitly supplied endpoints, bounded jitter and byte-rate pacing primitives, and a gateway health-score policy. These are SUPPORTED building blocks, not yet integrated app workflows: the radar reports only `TCP_REACHABLE`; it does not claim protocol handshake, TLS identity, tunneled traffic, or DPI verification. The scheduler primitives are not yet connected to Xray's native packet loop, and the gateway policy still requires integration into the service's actual switch decision.
 
 ## Mandatory status semantics
 
