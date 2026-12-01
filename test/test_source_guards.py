@@ -2748,6 +2748,7 @@ class KingVpnSourceGuardTests(unittest.TestCase):
     def test_config_forgery_engine_prefers_primary_xray_outbound(self):
         engine = (ROOT / 'lib' / 'config_forgery_engine.dart').read_text(encoding='utf-8')
         self.assertIn("const ['proxy', 'proxy-out', 'main-proxy']", engine)
+        self.assertIn('final selectedTag = outbound[\'tag\']?.toString();', engine)
         self.assertIn('if (eligible(item)) return Map<String, dynamic>.from(item as Map);', engine)
 
 
