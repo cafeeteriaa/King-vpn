@@ -46,6 +46,21 @@ class KingConfigForgeryEngine {
         RegExp(r'^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?$').hasMatch(e));
   }
 
+  static bool _validDnsServer(String value) {
+    final v = value.trim();
+    if (v.isEmpty) return false;
+    if (InternetAddress.tryParse(v) != null || _host(v)) return true;
+    final uri = Uri.tryParse(v);
+    return uri != null && uri.scheme == 'https' && _host(uri.host) &&
+        uri.userInfo.isEmpty && !uri.hasFragment;
+  }
+
+  static bool _validHeaderName(String value) =>
+      RegExp(r"^[!#\$%&'*+.^_`|~0-9A-Za-z-]+$").hasMatch(value);
+
+  static bool _validHeaderValue(String value) =>
+      !RegExp(r'[\r\n\x00-\x08\x0B\x0C\x0E-\x1F\x7F]').hasMatch(value);
+
   static bool _cidr(String value) {
     final p = value.split('/');
     if (p.length != 2) return false;
@@ -168,7 +183,8 @@ class KingConfigForgeryEngine {
         mark('Host Forgery/Configuration', invalid);
       } else if (const {'ws', 'httpupgrade', 'xhttp', 'splithttp'}.contains(network)) {
         final key = network == 'ws' ? 'wsSettings' :
-            network == 'httpupgrade' ? 'httpupgradeSettings' : 'xhttpSettings';
+            network == 'httpupgrade' ? 'httpupgradeSettings' :
+            network == 'splithttp' ? 'splithttpSettings' : 'xhttpSettings';
         final tr = _m(stream[key]);
         final headers = _m(tr['headers'])..['Host'] = profile.host;
         tr['headers'] = headers;
@@ -304,7 +320,16 @@ class KingConfigForgeryEngine {
     } else { mark('REALITY Parameters', notApplied); }
 
     if (profile.wsPath != null || profile.headers.isNotEmpty) {
-      if (const {'ws', 'httpupgrade', 'xhttp', 'splithttp'}.contains(network)) {
+      final invalidHeader = profile.headers.entries.any((e) =>
+          !_validHeaderName(e.key) || !_validHeaderValue(e.value) ||
+          (e.key.toLowerCase() == 'host' && !_host(e.value)));
+      final invalidPath = profile.wsPath != null &&
+          (!profile.wsPath!.startsWith('/') ||
+              !_validHeaderValue(profile.wsPath!));
+      if (invalidHeader || invalidPath) {
+        mark('WebSocket Host/Path and HTTP Headers', invalid,
+            'Invalid header name/value or WebSocket path');
+      } else if (const {'ws', 'httpupgrade', 'xhttp', 'splithttp'}.contains(network)) {
         final key = network == 'ws' ? 'wsSettings' :
             network == 'httpupgrade' ? 'httpupgradeSettings' : 'xhttpSettings';
         final tr = _m(stream[key]);
@@ -327,8 +352,23 @@ class KingConfigForgeryEngine {
     } else { mark('WebSocket Host/Path and HTTP Headers', notApplied); }
 
     if (profile.dnsServers.isNotEmpty) {
-      root['dns'] = _m(root['dns'])..['servers'] = List<String>.from(profile.dnsServers);
-      mark('DNS Configuration/Substitution', applied);
+      final invalidDns = profile.dnsServers.where((e) => !_validDnsServer(e)).toList();
+      if (invalidDns.isNotEmpty) {
+        mark('DNS Configuration/Substitution', invalid,
+            'Invalid DNS server entries: ' + invalidDns.join(','));
+      } else {
+        final dns = _m(root['dns']);
+        final existing = _l(dns['servers']);
+        final knownStrings = existing.whereType<String>().toSet();
+        final merged = List<dynamic>.from(existing);
+        for (final server in profile.dnsServers) {
+          if (knownStrings.add(server)) merged.add(server);
+        }
+        dns['servers'] = merged;
+        root['dns'] = dns;
+        mark('DNS Configuration/Substitution', applied,
+            'Merged without deleting existing string or object-form DNS servers');
+      }
     } else { mark('DNS Configuration/Substitution', notApplied); }
 
     if (profile.fragmentLength != null || profile.fragmentInterval != null ||
@@ -379,7 +419,7 @@ class KingConfigForgeryEngine {
       }
     } else { mark('Fragmentation Configuration', notApplied); }
 
-    if (profile.packetSegmentation != null) {
+    if (profile.packetSegmentation == true) {
       mark('Packet Segmentation', unsupported,
           'tcpMaxSeg is not equivalent to packet segmentation; no portable Xray JSON control');
     } else { mark('Packet Segmentation', notApplied); }
@@ -409,8 +449,12 @@ class KingConfigForgeryEngine {
     mark('REALITY Compatibility',
         realityMode ? supported :
             (profile.realityParameters.isEmpty ? notApplied : unsupported));
+    final tlsParametersStatus =
+        report['TLS/Certificate Security Parameters']?['status'] ?? notApplied;
     mark('TLS Handshake Configuration',
-        tlsMode && profile.tlsParameters.isNotEmpty ? applied : notApplied);
+        !tlsMode && profile.tlsParameters.isNotEmpty
+            ? unsupported
+            : tlsParametersStatus);
     mark('DPI Compatibility',
         profile.requestedKeys.isEmpty ? notApplied : unsupported,
         'Requires live TLS handshake, tunnel traffic, and network-path evidence; JSON alone cannot verify DPI compatibility');
@@ -534,7 +578,7 @@ class KingConfigTransformationProfile {
     if (headers.isNotEmpty || wsPath != null) 'WebSocket Host/Path and HTTP Headers',
     if (dnsServers.isNotEmpty) 'DNS Configuration/Substitution',
     if (fragmentLength != null || fragmentInterval != null || fragmentPackets != null) 'Fragmentation Configuration',
-    if (packetSegmentation != null) 'Packet Segmentation',
+    if (packetSegmentation == true) 'Packet Segmentation',
     if (transportProfile != null) 'Transport Compatibility',
     if (protocolProfile != null) 'Protocol Compatibility',
     if (trafficProfile != null) 'Traffic Transformation Profile',
