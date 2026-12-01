@@ -1875,8 +1875,14 @@ class KingXrayConfigCompatibilityEngine {
           issues.add('invalid_mux_enabled:$tag');
         }
         final concurrency = mux['concurrency'];
+        // Xray uses -1 as the explicit disabled-mux sentinel. Accept it only
+        // when the same outbound is explicitly disabled; never treat it as a
+        // valid concurrency value for an enabled/unspecified mux.
+        final disabledMux = enabled == false;
         if (concurrency != null &&
-            (concurrency is! int || concurrency <= 0 || concurrency > 1024)) {
+            (concurrency is! int ||
+                concurrency > 1024 ||
+                (concurrency == -1 ? !disabledMux : concurrency < 1))) {
           issues.add('invalid_mux_concurrency:$tag');
         }
       }
