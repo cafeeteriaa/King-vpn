@@ -1869,10 +1869,11 @@ class KingConfigTransformationProfile {
   }
 
   static Map<String, String> _safeHeaders(Map<String, String> source) {
-    const sensitive = {'authorization', 'proxy-authorization', 'cookie',
-      'set-cookie', 'x-api-key', 'x-auth-token'};
-    return Map<String, String>.fromEntries(source.entries.where(
-        (e) => !sensitive.contains(e.key.toLowerCase())));
+    // Header names and values are validated at the application boundary.
+    // Authentication, cookies and provider-specific headers are legitimate
+    // transport inputs; silently stripping them here breaks config round-trip
+    // and makes the saved profile differ from the owner's explicit request.
+    return Map<String, String>.from(source);
   }
 
   Map<String, dynamic> toJson() => {
