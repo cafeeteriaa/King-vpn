@@ -392,5 +392,17 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         self.assertIn("return safeBaseConfig;", pipeline)
         self.assertIn("CFG compatibility rejected generated config", pipeline)
 
+    def test_config_forgery_engine_reports_only_grounded_structural_evidence(self):
+        start = NAT.index("class KingConfigForgeryEngine")
+        end = NAT.index("class KingDpiIntelligenceEngine", start)
+        engine = NAT[start:end]
+        self.assertIn("_tlsFingerprintProfiles", engine)
+        self.assertIn("invalid_tls_fingerprint_profile", engine)
+        self.assertIn("'traffic_transformation_profiles': false", engine)
+        self.assertIn("'header_preservation': roundTripped != null && headers is Map", engine)
+        self.assertIn("'verification_scope': 'structural_only'", engine)
+        self.assertIn("'runtime_traffic_verified': false", engine)
+        self.assertIn("KingXrayConfigCompatibilityEngine.isCompatible(transformed)", engine)
+
 if __name__ == "__main__":
     unittest.main()
