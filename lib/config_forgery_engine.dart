@@ -54,6 +54,36 @@ class KingConfigProfileTransformationEngine {
   static Map<String, dynamic> clone(Map source) =>
       Map<String, dynamic>.from(jsonDecode(jsonEncode(source)) as Map);
 
+  /// Compares the complete JSON value tree after an encode/decode cycle.
+  /// This is structural round-trip evidence, not network/runtime verification.
+  static bool _deepJsonEquals(Object? left, Object? right) {
+    if (left is Map && right is Map) {
+      if (left.length != right.length) return false;
+      for (final key in left.keys) {
+        if (!right.containsKey(key) ||
+            !_deepJsonEquals(left[key], right[key])) return false;
+      }
+      return true;
+    }
+    if (left is List && right is List) {
+      if (left.length != right.length) return false;
+      for (var i = 0; i < left.length; i++) {
+        if (!_deepJsonEquals(left[i], right[i])) return false;
+      }
+      return true;
+    }
+    return left == right;
+  }
+
+  static bool _jsonRoundTripPreserves(Object value) {
+    try {
+      final decoded = jsonDecode(jsonEncode(value));
+      return _deepJsonEquals(value, decoded);
+    } catch (_) {
+      return false;
+    }
+  }
+
   static String roundTrip(String json, {int indent = 2}) {
     final value = jsonDecode(json);
     if (value is! Map) throw const FormatException('Config root must be an object');
@@ -868,8 +898,11 @@ class KingConfigProfileTransformationEngine {
       } else {
         mark('DNS Configuration/Substitution', notApplied);
       }
-      mark('Config Round-trip', supported,
-          'Unknown JSON fields are deep-copied and retained');
+      final roundTripOk = _jsonRoundTripPreserves(root);
+      mark('Config Round-trip', roundTripOk ? applied : invalid,
+          roundTripOk
+              ? 'Complete JSON tree survived encode/decode without field loss or type changes'
+              : 'JSON encode/decode changed or rejected part of the configuration tree');
       mark('SNI/Host Preservation', supported,
           'Source values are retained unless a validated override is requested');
       mark('Fragment Preservation', supported,
@@ -1527,8 +1560,11 @@ class KingConfigProfileTransformationEngine {
           'Profile label is preserved as metadata only; no named runtime preset is bound to the active Xray variant');
     } else { mark('Traffic Transformation Profile', notApplied); }
 
-    mark('Config Round-trip', supported,
-        'Unknown JSON fields are deep-copied and retained');
+    final roundTripOk = _jsonRoundTripPreserves(root);
+    mark('Config Round-trip', roundTripOk ? applied : invalid,
+        roundTripOk
+            ? 'Complete JSON tree survived encode/decode without field loss or type changes'
+            : 'JSON encode/decode changed or rejected part of the configuration tree');
     mark('SNI/Host Preservation', supported,
         'Source values are retained unless a validated override is requested');
     mark('Fragment Preservation', supported,
@@ -1848,8 +1884,35 @@ class KingConfigProfileTransformationEngine {
     return result;
   }
 
-  static Map<String, dynamic> reportFrom(Map config) =>
-      _m(config['kingConfigTransformationReport']);
+  static const Map<String, String> capabilityReportAliases = {
+    'Config round-trip': 'Config Round-trip',
+    'TLS Fingerprint validation': 'TLS Fingerprint Validation',
+    'Domain Forgery / Domain Configuration': 'Domain Forgery/Configuration',
+    'Host Forgery': 'Host Forgery/Configuration',
+    'SNI Forgery': 'SNI Configuration',
+    'DNS Configuration': 'DNS Configuration/Substitution',
+    'TLS Fingerprint Forgery': 'TLS Fingerprint',
+    'Certificate/Security Parameters': 'Certificate/Security Parameters',
+    'REALITY compatibility': 'REALITY Compatibility',
+    'Fragment preservation': 'Fragment Preservation',
+    'Header preservation': 'Header Preservation',
+  };
+
+  /// Returns a compatibility-complete view without inventing success states.
+  /// Missing aliases inherit their source adapter result; absent capabilities
+  /// remain NOT_APPLIED. Existing report keys and details are never discarded.
+  static Map<String, dynamic> reportFrom(Map config) {
+    final report = _m(config['kingConfigTransformationReport']);
+    if (report.isEmpty) return report;
+    for (final entry in capabilityReportAliases.entries) {
+      if (report.containsKey(entry.key)) continue;
+      final source = report[entry.value];
+      report[entry.key] = source is Map
+          ? Map<String, dynamic>.from(source)
+          : <String, String>{'status': notApplied};
+    }
+    return report;
+  }
 }
 
 class KingConfigTransformationProfile {
