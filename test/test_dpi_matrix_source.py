@@ -262,6 +262,18 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         ):
             self.assertIn(marker, gate)
 
+    def test_http2_only_alpn_is_blocked_for_upgrade_transports(self):
+        facts_start = NAT.index("class _NatFacts")
+        facts_end = NAT.index("const Set<String> _natRetiredNames", facts_start)
+        facts = NAT[facts_start:facts_end]
+        self.assertIn("httpUpgrade", facts)
+        self.assertIn("httpUpgrade = s.net.toLowerCase() == 'httpupgrade'", facts)
+        gate_start = NAT.index("bool _natAppliesF")
+        gate_end = NAT.index("bool _natChangesAddr", gate_start)
+        gate = NAT[gate_start:gate_end]
+        self.assertIn("x.alpn == 'h2' && (f.ws || f.httpUpgrade)", gate)
+        self.assertIn("alpn_h2_incompatible_with_upgrade_transport", NAT)
+
     def test_fragment_validation_matches_xray_2699_freedom_parser(self):
         start = NAT.index("class KingXrayConfigCompatibilityEngine")
         end = NAT.index("class KingDpiIntelligenceEngine", start)
