@@ -2019,5 +2019,40 @@ void main() {
         KingConfigProfileTransformationEngine.invalid,
       );
     });
+
+    test('preserves the complete TLS and WebSocket identity when no override is requested', () {
+      final sourceConfig = sampleTlsConfig();
+      final original = jsonDecode(jsonEncode(sourceConfig));
+      final result = KingConfigProfileTransformationEngine.apply(
+        sourceConfig,
+        const KingConfigTransformationProfile(),
+      );
+      final outbound = (result['outbounds'] as List).first as Map;
+      final stream = outbound['streamSettings'] as Map;
+      final tls = stream['tlsSettings'] as Map;
+      final ws = stream['wsSettings'] as Map;
+      final headers = ws['headers'] as Map;
+
+      expect(tls['serverName'], 'origin.example.com');
+      expect(tls['fingerprint'], 'chrome');
+      expect(tls['alpn'], ['h2']);
+      expect(tls['echConfigList'], 'original-ech-payload');
+      expect(ws['path'], '/old');
+      expect(headers['Host'], 'origin.example.com');
+      expect(headers['X-Keep'], 'yes');
+      expect((stream['sockopt'] as Map)['tcpFastOpen'], isTrue);
+      expect(result['customUnknown'], original['customUnknown']);
+
+      final serialized = KingConfigProfileTransformationEngine.roundTrip(
+        jsonEncode(result),
+      );
+      expect(jsonDecode(serialized), equals(result));
+      expect(sourceConfig, equals(original));
+      expect(
+        KingConfigProfileTransformationEngine.reportFrom(result)
+            ['Config Round-trip']['status'],
+        KingConfigProfileTransformationEngine.applied,
+      );
+    });
   });
 }
