@@ -261,23 +261,86 @@ def compile_frr_config(document: dict[str, Any]) -> str:
         for key, block in (("ospf.v2", v2), ("ospf.v3", v3)):
             if not isinstance(block, dict) or not isinstance(block.get("interfaces", []), list):
                 raise ConfigError(f"{key} must contain an interfaces array")
-        if v2.get("interfaces"):
-            lines += ["router ospf", f" ospf router-id {ospf_id}", "!"]
-            for index, item in enumerate(v2["interfaces"]):
+        v2_interfaces = v2.get("interfaces", [])
+        v2_networks = v2.get("networks", [])
+        v2_area_ranges = v2.get("area_ranges", [])
+        if not isinstance(v2_networks, list) or not isinstance(v2_area_ranges, list):
+            raise ConfigError("OSPFv2 networks and area_ranges must be arrays")
+        if v2_interfaces or v2_networks or v2_area_ranges or v2.get("passive_interface_default"):
+            passive_names = []
+            normalized_v2 = []
+            for index, item in enumerate(v2_interfaces):
                 if not isinstance(item, dict):
                     raise ConfigError(f"ospf.v2.interfaces[{index}] must be an object")
                 name = _interface(item.get("name"), f"ospf.v2.interfaces[{index}].name")
                 area = _area(item.get("area", "0.0.0.0"), f"ospf.v2.interfaces[{index}].area")
+                if item.get("passive", False):
+                    passive_names.append(name)
+                normalized_v2.append((name, area, item))
+            checked_networks = []
+            for index, item in enumerate(v2_networks):
+                if not isinstance(item, dict):
+                    raise ConfigError(f"ospf.v2.networks[{index}] must be an object")
+                prefix = _prefix(item.get("prefix"), f"ospf.v2.networks[{index}].prefix", 4)
+                area = _area(item.get("area", "0.0.0.0"), f"ospf.v2.networks[{index}].area")
+                checked_networks.append((prefix, area))
+            checked_ranges = []
+            for index, item in enumerate(v2_area_ranges):
+                if not isinstance(item, dict):
+                    raise ConfigError(f"ospf.v2.area_ranges[{index}] must be an object")
+                prefix = _prefix(item.get("prefix"), f"ospf.v2.area_ranges[{index}].prefix", 4)
+                area = _area(item.get("area"), f"ospf.v2.area_ranges[{index}].area")
+                checked_ranges.append((prefix, area))
+            if "passive_interface_default" in v2 and not isinstance(v2["passive_interface_default"], bool):
+                raise ConfigError("OSPFv2 passive_interface_default must be a boolean")
+            lines += ["router ospf", f" ospf router-id {ospf_id}"]
+            if v2.get("passive_interface_default"):
+                lines.append(" passive-interface default")
+                for name, _, item in normalized_v2:
+                    if not item.get("passive", False):
+                        lines.append(f" no passive-interface {name}")
+            else:
+                for name in passive_names:
+                    lines.append(f" passive-interface {name}")
+            for prefix, area in checked_networks:
+                lines.append(f" network {prefix} area {area}")
+            for prefix, area in checked_ranges:
+                lines.append(f" area {area} range {prefix}")
+            if v2.get("default_information_originate"):
+                if not isinstance(v2["default_information_originate"], bool):
+                    raise ConfigError("OSPFv2 default_information_originate must be a boolean")
+                lines.append(" default-information originate")
+            lines.append("!")
+            for index, (name, area, item) in enumerate(normalized_v2):
                 lines += [f"interface {name}", f" ip ospf area {area}"]
                 if item.get("bfd"):
                     lines.append(" ip ospf bfd")
-                if item.get("passive"):
-                    lines.append(" ip ospf passive")
                 if item.get("cost") is not None:
                     cost = item["cost"]
                     if isinstance(cost, bool) or not isinstance(cost, int) or not 1 <= cost <= 65535:
                         raise ConfigError("OSPFv2 interface cost must be between 1 and 65535")
                     lines.append(f" ip ospf cost {cost}")
+                for key, command, minimum, maximum in (
+                    ("hello_interval", "hello-interval", 1, 65535),
+                    ("dead_interval", "dead-interval", 1, 65535),
+                    ("retransmit_interval", "retransmit-interval", 1, 65535),
+                    ("transmit_delay", "transmit-delay", 1, 65535),
+                    ("priority", "priority", 0, 255),
+                ):
+                    if item.get(key) is not None:
+                        value = item[key]
+                        if isinstance(value, bool) or not isinstance(value, int) or not minimum <= value <= maximum:
+                            raise ConfigError(f"OSPFv2 {key} must be between {minimum} and {maximum}")
+                        lines.append(f" ip ospf {command} {value}")
+                network_type = item.get("network_type")
+                if network_type is not None:
+                    if network_type not in {"broadcast", "non-broadcast", "point-to-point", "point-to-multipoint"}:
+                        raise ConfigError("OSPFv2 network_type is invalid")
+                    lines.append(f" ip ospf network {network_type}")
+                if item.get("mtu_ignore"):
+                    if not isinstance(item["mtu_ignore"], bool):
+                        raise ConfigError("OSPFv2 mtu_ignore must be a boolean")
+                    lines.append(" ip ospf mtu-ignore")
                 lines.append("!")
             lines.append("")
         if v3.get("interfaces"):
@@ -297,6 +360,22 @@ def compile_frr_config(document: dict[str, Any]) -> str:
                     if isinstance(cost, bool) or not isinstance(cost, int) or not 1 <= cost <= 65535:
                         raise ConfigError("OSPFv3 interface cost must be between 1 and 65535")
                     lines.append(f" ipv6 ospf6 cost {cost}")
+                for key, command, minimum, maximum in (
+                    ("hello_interval", "hello-interval", 1, 65535),
+                    ("dead_interval", "dead-interval", 1, 65535),
+                    ("retransmit_interval", "retransmit-interval", 1, 65535),
+                    ("transmit_delay", "transmit-delay", 1, 65535),
+                    ("priority", "priority", 0, 255),
+                ):
+                    if item.get(key) is not None:
+                        value = item[key]
+                        if isinstance(value, bool) or not isinstance(value, int) or not minimum <= value <= maximum:
+                            raise ConfigError(f"OSPFv3 {key} must be between {minimum} and {maximum}")
+                        lines.append(f" ipv6 ospf6 {command} {value}")
+                if item.get("mtu_ignore"):
+                    if not isinstance(item["mtu_ignore"], bool):
+                        raise ConfigError("OSPFv3 mtu_ignore must be a boolean")
+                    lines.append(" ipv6 ospf6 mtu-ignore")
                 lines.append("!")
             lines.append("")
 

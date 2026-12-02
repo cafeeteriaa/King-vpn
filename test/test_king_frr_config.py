@@ -40,6 +40,62 @@ class KingFrrConfigTests(unittest.TestCase):
         self.assertLess(config.index('router ospf6'), config.index('interface eth1'))
         self.assertLess(config.index('ip prefix-list'), config.index('router bgp'))
 
+    def test_ospfv2_network_area_range_and_passive_policy_are_compiled(self):
+        config = MODULE.compile_frr_config({
+            'router_id': '192.0.2.1',
+            'ospf': {'v2': {
+                'passive_interface_default': True,
+                'networks': [{'prefix': '10.20.0.0/16', 'area': '0.0.0.1'}],
+                'area_ranges': [{'prefix': '10.20.0.0/16', 'area': '0.0.0.1'}],
+                'default_information_originate': True,
+                'interfaces': [
+                    {'name': 'eth0', 'area': '0.0.0.1', 'passive': True},
+                    {'name': 'eth1', 'area': '0.0.0.1', 'passive': False,
+                     'hello_interval': 5, 'dead_interval': 20, 'priority': 100,
+                     'network_type': 'point-to-point', 'mtu_ignore': True},
+                ],
+            }},
+        })
+        for expected in (
+            'passive-interface default',
+            'no passive-interface eth1',
+            'network 10.20.0.0/16 area 0.0.0.1',
+            'area 0.0.0.1 range 10.20.0.0/16',
+            'default-information originate',
+            'ip ospf hello-interval 5',
+            'ip ospf dead-interval 20',
+            'ip ospf priority 100',
+            'ip ospf network point-to-point',
+            'ip ospf mtu-ignore',
+        ):
+            self.assertIn(expected, config)
+        self.assertNotIn('ip ospf passive', config)
+
+    def test_ospfv3_interface_timers_and_priority_are_compiled(self):
+        config = MODULE.compile_frr_config({
+            'router_id': '192.0.2.1',
+            'ospf': {'v3': {'interfaces': [{
+                'name': 'eth0', 'area': '0', 'hello_interval': 3,
+                'dead_interval': 12, 'priority': 90, 'mtu_ignore': True,
+            }]}},
+        })
+        self.assertIn('ipv6 ospf6 hello-interval 3', config)
+        self.assertIn('ipv6 ospf6 dead-interval 12', config)
+        self.assertIn('ipv6 ospf6 priority 90', config)
+        self.assertIn('ipv6 ospf6 mtu-ignore', config)
+
+    def test_ospf_rejects_invalid_timers_and_prefix_versions(self):
+        invalid = [
+            {'ospf': {'v2': {'interfaces': [{'name': 'eth0', 'hello_interval': 0}]}}},
+            {'ospf': {'v2': {'networks': [{'prefix': '2001:db8::/32'}]}}},
+            {'ospf': {'v2': {'area_ranges': [{'prefix': '10.0.0.0/8'}]}}},
+            {'ospf': {'v2': {'passive_interface_default': 'yes'}}},
+        ]
+        for options in invalid:
+            document = {'router_id': '192.0.2.1', **options}
+            with self.subTest(options=options), self.assertRaises(MODULE.ConfigError):
+                MODULE.compile_frr_config(document)
+
     def test_default_route_can_be_compiled_when_operator_lists_it(self):
         config = MODULE.compile_frr_config({
             'router_id': '192.0.2.1',

@@ -2,7 +2,7 @@
 
 This module adds a real FRRouting configuration compiler for gateways operated
 by the KING VPN owner. It supports BGP IPv4/IPv6, OSPFv2, OSPFv3, BFD toggles,
-per-peer address-family selection, explicit import/export prefix lists, operator-selected network advertisements, and advanced BGP peer controls including eBGP multihop, update-source, keepalive/hold timers, configurable maximum-prefix, graceful restart, next-hop-self, route-reflector-client, soft inbound refresh and community propagation.
+per-peer address-family selection, explicit import/export prefix lists, operator-selected network advertisements, OSPFv2 network statements and area ranges, passive-interface policy, default-route origination, OSPFv2/v3 interface timers, priority, network type and MTU controls, and advanced BGP peer controls including eBGP multihop, update-source, keepalive/hold timers, configurable maximum-prefix, graceful restart, next-hop-self, route-reflector-client, soft inbound refresh and community propagation.
 
 It is a gateway-side tool. Android does not run FRRouting and must not report a
 BGP/OSPF session as active merely because a configuration was generated.
@@ -105,6 +105,7 @@ the host's daemon enablement or firewall policy.
   `0.0.0.0/0` or `::/0` in the topology. Verify the upstream contract and
   routing policy before applying it.
 - BGP peer controls are independently configurable: multihop TTL, local update source, keepalive/hold timers, per-peer maximum-prefix, graceful restart, next-hop-self, iBGP route-reflector role, inbound soft reconfiguration and standard/extended/large community propagation.
+- OSPFv2 supports network-to-area matching, area range aggregation, passive-interface default/overrides and default-information origination. OSPFv2/v3 interface hello/dead/retransmit/transmit timers, priority and MTU controls are configurable per interface.
 - BFD is enabled only on the peers/interfaces where the operator requests it.
   The peer must support compatible BFD settings. FRR's BFD daemon must also be
   enabled on the host.
