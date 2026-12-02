@@ -10,9 +10,9 @@
 ## AmneziaWG
 - Source: https://github.com/amnezia-vpn/amneziawg-android
 - Pinned source commit: ff15093bf3856fea0947923474870b86efb682f0
-- License: Apache-2.0; only the userspace `libwg-go.so` runtime is built and packaged.
+- License: Apache-2.0 (full text in `third_party/licenses/APACHE-2.0.txt`); only the userspace `libwg-go.so` runtime is built and packaged.
 
 ## Leaf
 - Source: https://github.com/eycorsican/leaf
 - Pinned source commit: 0a8ad5d695fdb6dea9746b468865c03e2b92f1fe
-- License: Apache-2.0; KING's build adds an FFI entry point for shared-TUN descriptor injection and runtime-state reporting.
+- License: Apache-2.0 (full text in `third_party/licenses/APACHE-2.0.txt`); KING's build adds an FFI entry point for shared-TUN descriptor injection and runtime-state reporting.
