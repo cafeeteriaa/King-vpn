@@ -71,7 +71,7 @@ void main() {
         globalTlsTrafficVerified: true,
         domesticDnsHealthy: true, globalDnsHealthy: true,
       );
-      expect(sparse.state, KingDetectedNetworkState.partiallyRestricted);
+      expect(sparse.state, KingDetectedNetworkState.dualReachable);
       expect(resolver.resolve(sparse), isNull);
     });
 

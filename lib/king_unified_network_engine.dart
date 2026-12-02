@@ -106,7 +106,7 @@ class KingNetworkReachabilityEvidence {
     final domestic = domesticSuccesses > 0, global = globalSuccesses > 0;
     if (!domestic && !global) return KingDetectedNetworkState.offline;
     if (domestic && global) {
-      return domesticRatio < 0.5 || globalRatio < 0.5
+      return domesticRatio <= 0.5 || globalRatio <= 0.5
           ? KingDetectedNetworkState.partiallyRestricted : KingDetectedNetworkState.dualReachable;
     }
     if (domestic) return KingDetectedNetworkState.domesticOnly;
@@ -125,8 +125,18 @@ class KingNetworkPolicyResolver {
       case KingDetectedNetworkState.domesticOnly:
         return e.domesticSamples >= minimumSamplesPerSide && e.domesticTlsTrafficVerified ? KingNetworkPolicy.netMelli : null;
       case KingDetectedNetworkState.globalOnly:
+        return e.globalSamples >= minimumSamplesPerSide &&
+                e.globalTlsTrafficVerified
+            ? KingNetworkPolicy.globalInternet
+            : null;
       case KingDetectedNetworkState.dualReachable:
-        return e.globalSamples >= minimumSamplesPerSide && e.globalTlsTrafficVerified ? KingNetworkPolicy.globalInternet : null;
+        // Dual reachability is only a trustworthy classification after both
+        // route groups have enough independent samples.
+        return e.domesticSamples >= minimumSamplesPerSide &&
+                e.globalSamples >= minimumSamplesPerSide &&
+                e.globalTlsTrafficVerified
+            ? KingNetworkPolicy.globalInternet
+            : null;
       case KingDetectedNetworkState.partiallyRestricted:
         // Require independent evidence from both sides before policy selection.
         if (e.domesticSamples < minimumSamplesPerSide ||

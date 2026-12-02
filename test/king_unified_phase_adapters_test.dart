@@ -68,7 +68,7 @@ void main() {
     test('does not claim tunnel verification when the tunnel is down', () async {
       final adapter = KingTunnelTrafficVerificationPhaseAdapter(
         isActive: () => true,
-        verify: (_) async => const KingTunnelTrafficEvidence(
+        verify: (_) async => KingTunnelTrafficEvidence(
           passed: true, observedAt: DateTime.utc(2026,12,2),
           successfulSamples: 1, totalSamples: 1, testReference: 'fixture',
         ),
@@ -84,7 +84,7 @@ void main() {
     test('requires an active tunnel and successful request/response evidence', () async {
       final adapter = KingTunnelTrafficVerificationPhaseAdapter(
         isActive: () => true,
-        verify: (_) async => const KingTunnelTrafficEvidence(
+        verify: (_) async => KingTunnelTrafficEvidence(
           passed: true, observedAt: DateTime.utc(2026,12,2),
           successfulSamples: 2, totalSamples: 2,
           testReference: 'fixture-http-through-tun',

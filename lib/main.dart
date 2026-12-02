@@ -452,7 +452,7 @@ class _KingSniPhaseAdapter implements KingNetworkPhaseAdapter {
       detail: hits.isEmpty ? 'No configured SNI completed a certificate-validated TLS handshake' : 'SNI names verified by TLS handshakes',
       evidence: KingNetworkEvidence(
         observedAt: DateTime.now(),
-        latencyMs: first['latency_ms'] as int?,
+        latencyMs: (first['latency_ms'] as num?)?.toDouble(),
         confidence: hits.length / domains.length,
         realTrafficVerified: false,
         metadata: <String, Object?>{
