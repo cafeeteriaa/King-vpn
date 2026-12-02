@@ -2778,10 +2778,11 @@ class SharedTunCoordinatorRegression(unittest.TestCase):
     def test_native_host_copies_the_single_tun_coordinator(self):
         prepare = (ROOT / 'prepare_android.py').read_text(encoding='utf-8')
         self.assertIn("shutil.copy('android_src/KingTunCoordinator.java', ja)", prepare)
+        self.assertIn("shutil.copy('android_src/KingXrayCoreAdapter.java', ja)", prepare)
 
     def test_xray_service_delegates_tun_builder_to_shared_coordinator(self):
         service = (ROOT / 'android_src' / 'KingVpnService.java').read_text(encoding='utf-8')
-        start = service.index('private ParcelFileDescriptor establish(V2rayConfig cfg)')
+        start = service.index('private ParcelFileDescriptor establish(String remark)')
         end = service.index('\n    /**', start)
         method = service[start:end]
         self.assertIn('KingTunCoordinator.establish(', method)
@@ -2794,3 +2795,16 @@ class SharedTunCoordinatorRegression(unittest.TestCase):
         self.assertIn('builder.addRoute("::", 0)', coordinator)
         self.assertIn('return builder.establish()', coordinator)
         self.assertIn('exactly one active core', coordinator)
+
+    def test_xray_runtime_calls_are_isolated_in_the_adapter(self):
+        service = (ROOT / 'android_src' / 'KingVpnService.java').read_text(encoding='utf-8')
+        adapter = (ROOT / 'android_src' / 'KingXrayCoreAdapter.java').read_text(encoding='utf-8')
+        self.assertIn('private final KingXrayCoreAdapter xrayCore', service)
+        self.assertIn('core.start(s.config, s.remark, s.addr, s.port, (int) fd.getFd())', service)
+        self.assertIn('xrayCore.wireOnce()', service)
+        self.assertNotIn('V2rayCoreManager.getInstance()', service)
+        self.assertNotIn('new V2rayConfig()', service)
+        self.assertIn('manager.startCore(config, tunFd)', adapter)
+        self.assertIn('manager.stopCore()', adapter)
+        self.assertIn('manager.v2rayServicesListener = listener', adapter)
+        self.assertIn('Do not call setUpListener here', adapter)
