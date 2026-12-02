@@ -4,6 +4,8 @@ import android.net.VpnService;
 import android.os.ParcelFileDescriptor;
 import android.util.Log;
 
+import java.io.IOException;
+
 /**
  * Single implementation of the Android TUN Builder policy shared by all core adapters.
  * The owning VpnService remains responsible for permission, descriptor lifetime,
@@ -16,6 +18,19 @@ final class KingTunCoordinator {
 
     private KingTunCoordinator() {
         throw new AssertionError("no instances");
+    }
+
+    /**
+     * Duplicate the service-owned TUN descriptor for a native runtime that needs
+     * an independently-owned file descriptor (for example libbox OpenTun).
+     *
+     * The returned descriptor belongs to the adapter and must be closed only after
+     * that runtime has confirmed shutdown. The original descriptor remains owned
+     * by KingVpnService and must never be closed by an adapter.
+     */
+    static ParcelFileDescriptor duplicateForCore(int tunFd) throws IOException {
+        if (tunFd < 0) throw new IllegalArgumentException("valid service-owned TUN fd is required");
+        return ParcelFileDescriptor.fromFd(tunFd);
     }
 
     static ParcelFileDescriptor establish(VpnService owner, String session, int mtu) {

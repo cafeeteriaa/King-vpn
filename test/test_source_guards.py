@@ -2799,6 +2799,16 @@ class SharedTunCoordinatorRegression(unittest.TestCase):
         self.assertIn('return builder.establish()', coordinator)
         self.assertIn('exactly one active core', coordinator)
 
+
+    def test_core_adapters_duplicate_borrowed_tun_fd_without_taking_owner(self):
+        coordinator = (ROOT / 'android_src' / 'KingTunCoordinator.java').read_text(encoding='utf-8')
+        contract = (ROOT / 'android_src' / 'KingCoreAdapter.java').read_text(encoding='utf-8')
+        self.assertIn('ParcelFileDescriptor duplicateForCore(int tunFd)', coordinator)
+        self.assertIn('ParcelFileDescriptor.fromFd(tunFd)', coordinator)
+        self.assertIn('The original descriptor remains owned', coordinator)
+        self.assertIn('The tunFd passed to start() is borrowed', contract)
+        self.assertIn('must never close it', contract)
+
     def test_xray_runtime_calls_are_isolated_in_the_adapter(self):
         service = (ROOT / 'android_src' / 'KingVpnService.java').read_text(encoding='utf-8')
         adapter = (ROOT / 'android_src' / 'KingXrayCoreAdapter.java').read_text(encoding='utf-8')

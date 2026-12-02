@@ -135,3 +135,12 @@ The registry intentionally contains only Xray at present. It throws for an unreg
 ## sing-box integration constraint confirmed from upstream
 
 sing-box's Android binding exposes `PlatformInterface.OpenTun(TunOptions)`; the host implementation supplies the TUN file descriptor. The integration therefore needs a real libbox Android binding and a PlatformInterface implementation that returns the already-owned KING TUN FD, plus the required network/interface callbacks. A convenience Flutter plugin that independently creates its own Android VPN service is not a safe drop-in for this architecture. The official libbox Android distribution is a separate AAR release; the upstream mobile binding build has Go, Android SDK/NDK and JDK requirements. Do not add a package declaration or UI toggle until this bridge compiles and can prove data-plane traffic.
+
+
+## sing-box pinned artifact and descriptor-ownership gate (2026-12-02)
+
+The upstream `singbox-android/libbox` repository currently publishes version `1.14.7` as a GitHub Release AAR. The release asset is 119,632,874 bytes with SHA-256 `5876e77032dfecbe0f4d5f8ac2781a63dabcbdb9c0c121e0ed01213d55921157`. Its repository LICENSE is GNU GPL v3.0. This is a material distribution/licensing and APK-size decision; the dependency must not be silently bundled until the project's redistribution/source-offer obligations and ABI footprint are reviewed. The exact upstream artifact is pinned here for reproducible follow-up, not represented as integrated.
+
+The upstream Android host implements `PlatformInterface.OpenTun(TunOptions)` by establishing a TUN and retaining its `ParcelFileDescriptor`. KING cannot copy that ownership model because `KingVpnService` already owns the active interface. A future libbox adapter must return a duplicate of the KING-owned descriptor from its `OpenTun` callback, retain that duplicate for the runtime lifetime, and close only the duplicate after `CommandServer.closeService()` / `CommandServer.close()` has completed and the runtime is confirmed stopped.
+
+Commit slice `3df2e47` therefore adds `KingTunCoordinator.duplicateForCore(int)`, based on `ParcelFileDescriptor.fromFd`, and documents the borrowed-FD contract on `KingCoreAdapter.start`. This helper is groundwork for safe descriptor sharing; it does not itself implement or enable sing-box.
