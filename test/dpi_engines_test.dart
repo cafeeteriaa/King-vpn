@@ -1483,6 +1483,43 @@ void main() {
         '00000000-0000-0000-0000-000000000002');
     });
 
+    test('full profile composer merges root, protocol and traffic components atomically', () {
+      final input = jsonEncode(_tlsConfig());
+      final output = app.KingConfigForgeryEngine.applyFullProfile(
+        input,
+        rootComponents: <String, dynamic>{
+          'dns': <String, dynamic>{'servers': <dynamic>['1.1.1.1']},
+          'routing': <String, dynamic>{'domainStrategy': 'IPIfNonMatch'},
+        },
+        proxyComponents: <String, dynamic>{
+          'mux': <String, dynamic>{'enabled': true, 'concurrency': 8},
+        },
+        trafficComponents: <String, dynamic>{
+          'network': 'ws',
+          'wsSettings': <String, dynamic>{
+            'path': '/full-profile',
+            'headers': <String, dynamic>{'Host': 'front.example.net'},
+          },
+          'sockopt': <String, dynamic>{'tcpFastOpen': true},
+        },
+      );
+      expect(app.KingXrayConfigCompatibilityEngine.isCompatible(output), isTrue);
+      final changed = jsonDecode(output) as Map<String, dynamic>;
+      expect(changed['dns']['servers'], <dynamic>['1.1.1.1']);
+      expect(changed['routing']['domainStrategy'], 'IPIfNonMatch');
+      final proxy = changed['outbounds'][0] as Map;
+      expect(proxy['mux']['concurrency'], 8);
+      final stream = proxy['streamSettings'] as Map;
+      expect(stream['network'], 'ws');
+      expect(stream['wsSettings']['path'], '/full-profile');
+      expect(stream['wsSettings']['headers']['Host'], 'front.example.net');
+      expect(stream['sockopt']['tcpFastOpen'], isTrue);
+      expect(app.KingConfigForgeryEngine.applyFullProfile(
+        input,
+        trafficComponents: <String, dynamic>{'sockopt': 'invalid-shape'},
+      ), input);
+    });
+
     test('Config Forgery Engine applies an isolated SNI override', () {
       final output = app.KingConfigForgeryEngine.applyConfiguration(
         jsonEncode(_tlsConfig()),
