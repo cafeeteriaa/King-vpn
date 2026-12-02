@@ -314,6 +314,46 @@ class KingFrrConfigTests(unittest.TestCase):
         with self.assertRaises(MODULE.ConfigError):
             MODULE.compile_frr_config(bad_policy)
 
+    def test_ospfv2_area_types_spf_throttling_and_ecmp(self):
+        config = MODULE.compile_frr_config({
+            'router_id': '192.0.2.1',
+            'ospf': {'v2': {
+                'areas': [
+                    {'id': '0.0.0.10', 'type': 'stub', 'no_summary': True, 'default_cost': 25},
+                    {'id': '0.0.0.20', 'type': 'nssa', 'default_information_originate': True},
+                ],
+                'spf_timers': {
+                    'initial_delay': 100, 'initial_holdtime': 300, 'maximum_holdtime': 8000,
+                },
+                'auto_cost_reference_bandwidth': 100000,
+                'maximum_paths': 16,
+            }},
+        })
+        for expected in (
+            'area 0.0.0.10 stub no-summary',
+            'area 0.0.0.10 default-cost 25',
+            'area 0.0.0.20 nssa',
+            'area 0.0.0.20 nssa default-information-originate',
+            'timers throttle spf 100 300 8000',
+            'auto-cost reference-bandwidth 100000',
+            'maximum-paths 16',
+        ):
+            self.assertIn(expected, config)
+
+    def test_ospfv2_advanced_area_and_spf_options_reject_invalid_values(self):
+        invalid = [
+            {'areas': [{'id': '0.0.0.1', 'type': 'unknown'}]},
+            {'areas': [{'id': '0.0.0.1', 'type': 'stub', 'default_information_originate': True}]},
+            {'areas': [{'id': '0.0.0.1', 'type': 'nssa', 'no_summary': 'yes'}]},
+            {'spf_timers': {'initial_delay': 500, 'initial_holdtime': 200, 'maximum_holdtime': 1000}},
+            {'spf_timers': {'initial_delay': -1}},
+            {'auto_cost_reference_bandwidth': 0},
+            {'maximum_paths': 65},
+        ]
+        for options in invalid:
+            with self.subTest(options=options), self.assertRaises(MODULE.ConfigError):
+                MODULE.compile_frr_config({'router_id': '192.0.2.1', 'ospf': {'v2': options}})
+
     def test_requires_at_least_one_routing_protocol(self):
         with self.assertRaises(MODULE.ConfigError):
             MODULE.compile_frr_config({'router_id': '192.0.2.1'})
