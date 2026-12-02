@@ -13071,8 +13071,7 @@ ListTile( // KINGEXTRAS row
               .timeout(const Duration(seconds: 5), onTimeout: () => PilotNetworkProbe.current),
         );
       }
-      {
-        // Run the shared pre-connect network pipeline while the previous TUN
+      // Run the shared pre-connect network pipeline while the previous TUN
         // has been released. Its reachability/DNS evidence informs diagnostics;
         // it is never promoted to real VPN tunnel verification.
         try {
@@ -13100,7 +13099,6 @@ ListTile( // KINGEXTRAS row
         } catch (e, st) {
           logError(e, st);
         }
-      }
     }
     await _runBusy(() async {
       if (natForce || _resNext) _resInject(); // NATRESPATCH
