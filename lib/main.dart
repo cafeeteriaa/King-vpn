@@ -13070,7 +13070,8 @@ ListTile( // KINGEXTRAS row
           action: () => PilotNetworkProbe.refresh()
               .timeout(const Duration(seconds: 5), onTimeout: () => PilotNetworkProbe.current),
         );
-      } else {
+      }
+      {
         // Run the shared pre-connect network pipeline while the previous TUN
         // has been released. Its reachability/DNS evidence informs diagnostics;
         // it is never promoted to real VPN tunnel verification.
