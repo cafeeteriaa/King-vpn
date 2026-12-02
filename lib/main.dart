@@ -103,6 +103,20 @@ const sessionLength = Duration(hours: 4);
 String? selCountry;
 
 // One application-wide scanner execution coordinator; adapters are added as legacy phases migrate.
+class _KingDartIoIpAddressResolver implements KingIpAddressResolver {
+  const _KingDartIoIpAddressResolver();
+
+  @override
+  Future<List<KingDiscoveredIp>> resolve(String hostname) async {
+    final addresses = await InternetAddress.lookup(hostname)
+        .timeout(const Duration(seconds: 4));
+    return addresses.map((address) => KingDiscoveredIp(
+      address: address.address,
+      ipv6: address.type == InternetAddressType.IPv6,
+    )).toList(growable: false);
+  }
+}
+
 class _KingNetworkDetectionPhaseAdapter implements KingNetworkPhaseAdapter {
   const _KingNetworkDetectionPhaseAdapter();
   @override
@@ -535,6 +549,17 @@ final KingUnifiedNetworkEngine kingUnifiedNetworkEngine = KingUnifiedNetworkEngi
   checkpointStore: KingSharedPreferencesCheckpointStore(),
   adapters: <KingNetworkPhaseAdapter>[
     _KingNetworkDetectionPhaseAdapter(),
+    KingIpDiscoveryPhaseAdapter(
+      resolver: const _KingDartIoIpAddressResolver(),
+      allowedHosts: const <String>[
+        'www.aparat.com',
+        'www.digikala.com',
+        'www.cloudflare.com',
+        'www.google.com',
+        'www.wikipedia.org',
+        'www.github.com',
+      ],
+    ),
     _KingNetworkReachabilityPhaseAdapter(),
     _KingDnsPhaseAdapter(),
     _KingTcpPortPhaseAdapter(),
