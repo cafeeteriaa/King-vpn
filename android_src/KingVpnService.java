@@ -779,7 +779,7 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
         }
         // The probe does network I/O (several seconds at worst). It runs OUTSIDE the
         // lock, so a stop request or a server switch is never blocked behind it.
-        KingXrayCoreAdapter core = xrayCore;
+        KingCoreAdapter core = activeCore;
         final boolean coreUp;
         try {
             coreUp = core.isV2rayCoreRunning();
