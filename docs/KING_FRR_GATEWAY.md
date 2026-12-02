@@ -221,3 +221,42 @@ standard graceful-shutdown community to drain traffic for planned maintenance.
 Queue limits are configurable but should be sized against measured memory and
 route-update rates. Preserve-forwarding-state is meaningful only when the
 forwarding plane truly retains routes during the control-plane restart.
+
+
+## KING Net Melli routing profile
+
+The optional top-level `net_melli` object classifies BGP peers as domestic or
+international and binds BFD to each classified peer. Example:
+
+```json
+{
+  "net_melli": {
+    "enabled": true,
+    "active_profile": "domestic",
+    "domestic_neighbors": ["192.0.2.2"],
+    "international_neighbors": ["192.0.2.3"],
+    "domestic_local_preference": 300,
+    "international_local_preference": 100,
+    "domestic_bfd_profile": "domestic-fast"
+  }
+}
+```
+
+Domestic and international peers receive independent IPv4/IPv6 import route
+maps with local-preference values; classified peers have BFD enabled, with an
+optional role-specific BFD profile. The defaults prefer domestic paths (300)
+over international paths (100), suitable for the domestic-only Net Melli
+profile. Set `active_profile` to `global` when international reachability is
+healthy and configure the preference values for that operating policy. The
+compiler does not infer reachability: KING's Net Melli selector must choose
+`active_profile` using independent domestic and international probes over
+mobile and Wi-Fi, validate actual routed traffic and apply hysteresis before
+switching. This prevents a DNS-only or single-probe false positive from
+changing the routing mode. The profile does not invent domestic prefixes or
+routes; only prefixes learned from the configured BGP peers are eligible.
+
+OSPFv3 interface BFD is supported with `bfd: true` and an optional
+`bfd_profile`; FRR exposes this as `ipv6 ospf6 bfd [profile NAME]`. OSPFv2
+uses `ip ospf bfd` and can additionally use the supported quick-restart and
+interval controls. BFD sessions must be configured by bfdd and verified on the
+live Gateway; a generated config alone is not proof of an Up session.

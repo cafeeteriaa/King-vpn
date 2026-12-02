@@ -862,5 +862,64 @@ class KingFrrConfigTests(unittest.TestCase):
                 })
 
 
+    def test_net_melli_domestic_profile_prioritizes_domestic_routes_and_enables_bfd(self):
+        config = MODULE.compile_frr_config({
+            'router_id': '192.0.2.1',
+            'bgp': {'local_as': 64512, 'neighbors': [
+                {'address': '192.0.2.2', 'remote_as': 64513},
+                {'address': '192.0.2.3', 'remote_as': 64514},
+            ]},
+            'net_melli': {
+                'enabled': True, 'active_profile': 'domestic',
+                'domestic_neighbors': ['192.0.2.2'],
+                'international_neighbors': ['192.0.2.3'],
+            },
+        })
+        self.assertIn('neighbor 192.0.2.2 bfd', config)
+        self.assertIn('neighbor 192.0.2.3 bfd', config)
+        self.assertIn('set local-preference 300', config)
+        self.assertIn('set local-preference 100', config)
+
+    def test_net_melli_profile_uses_configured_bfd_profiles(self):
+        config = MODULE.compile_frr_config({
+            'router_id': '192.0.2.1',
+            'bgp': {'local_as': 64512, 'neighbors': [
+                {'address': '192.0.2.2', 'remote_as': 64513},
+            ]},
+            'bfd': {'profiles': [{'name': 'domestic-fast', 'receive_interval': 100,
+                                  'transmit_interval': 100, 'detect_multiplier': 3}]},
+            'net_melli': {'enabled': True, 'active_profile': 'domestic',
+                          'domestic_neighbors': ['192.0.2.2'],
+                          'domestic_bfd_profile': 'domestic-fast'},
+        })
+        self.assertIn('neighbor 192.0.2.2 bfd profile domestic-fast', config)
+        self.assertIn('profile domestic-fast', config)
+
+    def test_net_melli_rejects_conflicting_roles_and_unknown_profile(self):
+        base = {'router_id': '192.0.2.1', 'bgp': {'local_as': 64512, 'neighbors': [
+            {'address': '192.0.2.2', 'remote_as': 64513},
+        ]}}
+        for profile in (
+            {'enabled': True, 'domestic_neighbors': ['192.0.2.2'],
+             'international_neighbors': ['192.0.2.2']},
+            {'enabled': True, 'domestic_neighbors': ['192.0.2.2'],
+             'domestic_bfd_profile': 'missing'},
+            {'enabled': True, 'active_profile': 'unknown', 'domestic_neighbors': ['192.0.2.2']},
+        ):
+            with self.subTest(profile=profile), self.assertRaises(MODULE.ConfigError):
+                MODULE.compile_frr_config({**base, 'net_melli': profile})
+
+    def test_ospfv3_bfd_profile_is_rendered(self):
+        config = MODULE.compile_frr_config({
+            'router_id': '192.0.2.1',
+            'ospf': {'v3': {'interfaces': [
+                {'name': 'eth0', 'area': '0.0.0.0', 'bfd': True, 'bfd_profile': 'fast'}
+            ]}},
+            'bfd': {'profiles': [{'name': 'fast', 'receive_interval': 100,
+                                  'transmit_interval': 100, 'detect_multiplier': 3}]},
+        })
+        self.assertIn('ipv6 ospf6 bfd profile fast', config)
+
+
 if __name__ == '__main__':
     unittest.main()

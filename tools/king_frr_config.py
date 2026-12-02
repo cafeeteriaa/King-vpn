@@ -101,8 +101,27 @@ def compile_frr_config(document: dict[str, Any]) -> str:
     bgp = document.get("bgp")
     ospf = document.get("ospf")
     bfd = document.get("bfd", {})
+    net_melli = document.get("net_melli", {})
     if bgp is None and ospf is None:
         raise ConfigError("configure at least one of bgp or ospf")
+    if not isinstance(net_melli, dict) or set(net_melli) - {
+        "enabled", "active_profile", "domestic_neighbors", "international_neighbors",
+        "domestic_local_preference", "international_local_preference",
+        "domestic_bfd_profile", "international_bfd_profile",
+    }:
+        raise ConfigError("net_melli contains unsupported options")
+    if net_melli:
+        if not isinstance(net_melli.get("enabled", True), bool):
+            raise ConfigError("net_melli.enabled must be a boolean")
+        if net_melli.get("active_profile", "global") not in {"global", "domestic"}:
+            raise ConfigError("net_melli.active_profile must be global or domestic")
+        for key in ("domestic_neighbors", "international_neighbors"):
+            if not isinstance(net_melli.get(key, []), list):
+                raise ConfigError(f"net_melli.{key} must be an array")
+        for key in ("domestic_local_preference", "international_local_preference"):
+            value = net_melli.get(key)
+            if value is not None and (isinstance(value, bool) or not isinstance(value, int) or not 0 <= value <= 0xFFFFFFFF):
+                raise ConfigError(f"net_melli.{key} must be between 0 and 4294967295")
     if not isinstance(bfd, dict) or set(bfd) - {"profiles", "peers", "static_routes"}:
         raise ConfigError("bfd must contain only profiles, peers and static_routes")
     bfd_profiles = bfd.get("profiles", [])
@@ -148,6 +167,27 @@ def compile_frr_config(document: dict[str, Any]) -> str:
                 raise ConfigError(f"bfd profile {key} must be a boolean")
             values[key] = value
         normalized_bfd_profiles.append((name, values))
+    net_melli_roles = {}
+    if net_melli.get("enabled", bool(net_melli)):
+        if not isinstance(bgp, dict):
+            raise ConfigError("enabled net_melli requires a BGP instance")
+        for role, key, profile_key in (
+            ("domestic", "domestic_neighbors", "domestic_bfd_profile"),
+            ("international", "international_neighbors", "international_bfd_profile"),
+        ):
+            profile = net_melli.get(profile_key)
+            if profile is not None and (not isinstance(profile, str) or profile not in profile_names):
+                raise ConfigError(f"net_melli.{profile_key} references an unknown BFD profile")
+            for raw_address in net_melli.get(key, []):
+                try:
+                    address = str(ipaddress.ip_address(str(raw_address)))
+                except ValueError as exc:
+                    raise ConfigError(f"net_melli.{key} contains an invalid peer address") from exc
+                if address in net_melli_roles:
+                    raise ConfigError(f"Net Melli peer {address} cannot be both domestic and international")
+                net_melli_roles[address] = (role, profile)
+        if not net_melli_roles:
+            raise ConfigError("enabled net_melli requires at least one domestic or international BGP neighbor")
     normalized_bfd_peers = []
     auto_bfd_peers = []
     seen_bfd_peers = set()
@@ -333,6 +373,23 @@ def compile_frr_config(document: dict[str, Any]) -> str:
                 raise ConfigError(f"duplicate BGP neighbor: {address}")
             seen.add(str(address))
             remote_as = _asn(peer.get("remote_as"), f"bgp.neighbors[{index}].remote_as")
+            net_melli_role = net_melli_roles.get(str(address))
+            if net_melli_role:
+                role, role_profile = net_melli_role
+                peer["bfd"] = True
+                if role_profile is not None:
+                    if peer.get("bfd_profile") not in (None, role_profile):
+                        raise ConfigError(f"Net Melli BFD profile conflicts with BGP peer {address}")
+                    peer["bfd_profile"] = role_profile
+                policy_key = "ipv4_import_policy"
+                policy = dict(peer.get(policy_key, {}))
+                pref_key = "domestic_local_preference" if role == "domestic" else "international_local_preference"
+                preference = net_melli.get(pref_key, 300 if role == "domestic" else 100)
+                if "local_preference" in policy and policy["local_preference"] != preference:
+                    raise ConfigError(f"Net Melli local preference conflicts with {policy_key} for {address}")
+                policy["local_preference"] = preference
+                peer[policy_key] = policy
+                peer["_king_net_melli_role"] = role
             families = peer.get("families", ["ipv4"])
             if (not isinstance(families, list) or not families
                     or any(not isinstance(item, str) for item in families)
@@ -513,6 +570,14 @@ def compile_frr_config(document: dict[str, Any]) -> str:
                     checked = sorted({_prefix(p, key, version) for p in prefixes})
                     policy_key = f"{family}_{direction}_policy"
                     policy = peer.get(policy_key, {})
+                    if peer.get("_king_net_melli_role") and direction == "import":
+                        net_role = peer["_king_net_melli_role"]
+                        pref_key = "domestic_local_preference" if net_role == "domestic" else "international_local_preference"
+                        net_pref = net_melli.get(pref_key, 300 if net_role == "domestic" else 100)
+                        policy = dict(policy)
+                        if "local_preference" in policy and policy["local_preference"] != net_pref:
+                            raise ConfigError(f"Net Melli local preference conflicts with {policy_key} for {address}")
+                        policy["local_preference"] = net_pref
                     if not isinstance(policy, dict):
                         raise ConfigError(f"{policy_key} must be an object")
                     allowed_policy = {"local_preference", "med", "communities", "community_additive", "as_path_prepend"}
