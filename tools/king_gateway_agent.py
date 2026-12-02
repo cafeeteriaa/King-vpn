@@ -101,8 +101,8 @@ def _run(command: list[str], timeout: int = 8) -> dict[str, Any]:
         return {"available": True, "returncode": None, "output": str(exc)}
 
 
-def _state_records(result: dict[str, Any], field: str) -> list[str]:
-    """Extract state labels from a successful FRR JSON response."""
+def _state_records(result: dict[str, Any], fields: tuple[str, ...]) -> list[str]:
+    """Extract state labels from version-tolerant FRR JSON responses."""
     if not result.get("available") or result.get("returncode") != 0:
         return []
     try:
@@ -113,9 +113,11 @@ def _state_records(result: dict[str, Any], field: str) -> list[str]:
     found: list[str] = []
     def visit(value: Any) -> None:
         if isinstance(value, dict):
-            candidate = value.get(field)
-            if isinstance(candidate, str):
-                found.append(candidate.strip().lower())
+            for field in fields:
+                candidate = value.get(field)
+                if isinstance(candidate, str):
+                    found.append(candidate.strip().lower())
+                    break
             for child in value.values():
                 visit(child)
         elif isinstance(value, list):
@@ -127,10 +129,10 @@ def _state_records(result: dict[str, Any], field: str) -> list[str]:
 
 def _runtime_adjacency_evidence(status: dict[str, Any]) -> dict[str, Any]:
     """Require observed BFD-up plus a routing adjacency; never infer from config."""
-    bfd_states = _state_records(status.get("bfd_json", {}), "status")
-    bgp_states = _state_records(status.get("bgp_summary_json", {}), "state")
-    ospf_v2_states = _state_records(status.get("ospf_v2_json", {}), "state")
-    ospf_v3_states = _state_records(status.get("ospf_v3_json", {}), "state")
+    bfd_states = _state_records(status.get("bfd_json", {}), ("status", "state"))
+    bgp_states = _state_records(status.get("bgp_summary_json", {}), ("state", "peerState"))
+    ospf_v2_states = _state_records(status.get("ospf_v2_json", {}), ("nbrState", "neighborState", "state"))
+    ospf_v3_states = _state_records(status.get("ospf_v3_json", {}), ("state", "neighborState", "nbrState"))
     bfd_total = len(bfd_states)
     bfd_up = sum(state == "up" for state in bfd_states)
     bgp_established = sum(state == "established" for state in bgp_states)

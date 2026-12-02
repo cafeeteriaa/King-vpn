@@ -60,6 +60,7 @@ class KingNetMelliGatewayCoordinator {
   bool _applying = false;
   String? _lastAppliedProfile;
   DateTime? _lastAttemptAt;
+  String? _lastAttemptProfile;
 
   static Map<String, dynamic> configForProfile(Map<String, dynamic> source, String profile) {
     if (profile != 'domestic' && profile != 'global') throw ArgumentError.value(profile, 'profile');
@@ -73,10 +74,13 @@ class KingNetMelliGatewayCoordinator {
   Future<KingNetMelliGatewayResult> applyProfile(String profile) async {
     if (profile != 'domestic' && profile != 'global') throw ArgumentError.value(profile, 'profile');
     if (_applying || _lastAppliedProfile == profile ||
-        (_lastAttemptAt != null && DateTime.now().difference(_lastAttemptAt!) < const Duration(seconds: 30))) {
+        (_lastAttemptProfile == profile &&
+            _lastAttemptAt != null &&
+            DateTime.now().difference(_lastAttemptAt!) < const Duration(seconds: 30))) {
       return KingNetMelliGatewayResult(state: KingNetMelliGatewayState.skipped, profile: profile);
     }
     _applying = true;
+    _lastAttemptProfile = profile;
     _lastAttemptAt = DateTime.now();
     KingGatewayClient? client;
     try {

@@ -20,8 +20,14 @@ It is a gateway-side tool. Android does not run FRRouting and must not report a
 BGP/OSPF session as active merely because a configuration was generated.
 The owner-authenticated agent gathers BFD/BGP/OSPF JSON state and counters;
 runtime adjacency is marked verified only when all observed BFD sessions are
-Up and at least one routing adjacency is Established/Full. This does not prove
-tunnel payload traffic, which remains a separate data-plane verification step.
+Up and at least one routing adjacency is Established/Full. The state parser
+accepts FRR JSON field variants, including OSPFv2 `nbrState`, while requiring
+successful command execution and parseable JSON. This does not prove tunnel
+payload traffic, which remains a separate data-plane verification step.
+
+The Smart Pilot retry guard applies only to repeated attempts for the same
+Net Melli profile. A domestic/global profile transition is eligible immediately
+so a prior attempt cannot hold the gateway on a stale routing policy.
 
 ## Requirements
 

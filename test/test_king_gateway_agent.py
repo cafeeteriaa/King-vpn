@@ -121,6 +121,20 @@ class KingGatewayAgentTests(unittest.TestCase):
         self.assertEqual(responses, [200])
         self.assertIn(b'"runtime_adjacency_verified": false', handler.wfile.getvalue())
 
+    def test_runtime_evidence_accepts_frr_ospf_neighbor_state_field_names(self):
+        evidence = MODULE._runtime_adjacency_evidence({
+            'bfd_json': {'available': True, 'returncode': 0,
+                         'output': '[{"peer":"192.0.2.2","state":"Up"}]'},
+            'bgp_summary_json': {'available': True, 'returncode': 0, 'output': '{"peers":{}}'},
+            'ospf_v2_json': {'available': True, 'returncode': 0,
+                             'output': '{"neighbors":{"192.0.2.2":{"nbrState":"Full"}}}'},
+            'ospf_v3_json': {'available': True, 'returncode': 0,
+                             'output': '{"neighbors":{"2001:db8::2":{"state":"Full"}}}'},
+        })
+        self.assertTrue(evidence['runtime_adjacency_verified'])
+        self.assertEqual(evidence['ospf_v2_full_neighbors'], 1)
+        self.assertEqual(evidence['ospf_v3_full_neighbors'], 1)
+
     def test_runtime_evidence_requires_all_bfd_sessions_up_and_a_routing_adjacency(self):
         evidence = MODULE._runtime_adjacency_evidence({
             'bfd_json': {'available': True, 'returncode': 0,
