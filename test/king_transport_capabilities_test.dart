@@ -5,6 +5,57 @@ import '../lib/king_transport_capabilities.dart';
 
 void main() {
   group('KING transport capability inventory', () {
+    test('metadata contract preserves evidence boundaries and unassessed fields', () {
+      const item = KingTransportCapability(
+        'metadata_contract_test', 'Metadata Contract', 'test-layer',
+        KingTransportState.supported, 'Structural support only; runtime not verified.',
+        category: 'transport',
+        description: 'Contract serialization regression fixture.',
+        existingEngine: 'Existing engine',
+        adapter: 'Existing adapter',
+        supportedCore: 'Xray',
+        supportedVersion: null,
+        supportedPlatforms: ['android'],
+        requiredParameters: ['server', 'port'],
+        compatibilityRules: ['No new VPN core'],
+        resourceRequirements: 'Low; no persistent worker',
+        securityClassification: 'standard-transport',
+        testStatus: 'unit-test-fixture',
+        recoveryStrategy: 'Retain previous config on validation failure',
+        aliases: ['metadata-contract-test'],
+      );
+      final json = item.toMetadataJson();
+      expect(json['capabilityId'], 'metadata_contract_test');
+      expect(json['displayName'], 'Metadata Contract');
+      expect(json['category'], 'transport');
+      expect(json['existingEngine'], 'Existing engine');
+      expect(json['adapter'], 'Existing adapter');
+      expect(json['supportedCore'], 'Xray');
+      expect(json['supportedVersion'], isNull);
+      expect(json['supportedPlatforms'], ['android']);
+      expect(json['requiredParameters'], ['server', 'port']);
+      expect(json['runtimeStatus'], 'supported');
+      expect(json['testStatus'], 'unit-test-fixture');
+      expect(json['evidence'], contains('Structural support only'));
+      expect(json['failureReason'], isNull);
+      expect(json['deprecationInformation'], isNull);
+      expect(json['aliases'], ['metadata-contract-test']);
+      expect(json.containsKey('defaultConfiguration'), isTrue);
+    });
+
+    test('legacy registry metadata never fabricates core or version support', () {
+      for (final item in kingTransportCapabilities) {
+        final metadata = item.toMetadataJson();
+        expect(metadata['capabilityId'], item.id);
+        expect(metadata['displayName'], item.label);
+        expect(metadata['runtimeStatus'], item.state.name);
+        expect(metadata['supportedCore'], isNull,
+            reason: 'Unassessed core must remain unknown for ${item.id}');
+        expect(metadata['supportedVersion'], isNull,
+            reason: 'Unassessed version must remain unknown for ${item.id}');
+      }
+    });
+
     test('exposes every owner-defined lifecycle state', () {
       expect(KingTransportState.values.map((state) => state.name), containsAll([
         'supported', 'applied', 'verified', 'unsupported', 'invalid',
