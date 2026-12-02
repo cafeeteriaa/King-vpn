@@ -79,6 +79,20 @@ void main() {
   group('KING DPI and transformation engines', () {
     final server = _tlsWsServer();
 
+    test('complete compatible strategy matrix retains all legacy families', () {
+      final names = app.KingDpiIntelligenceEngine.variantNames;
+      expect(names, contains('fp=android'));
+      expect(names, contains('Fragment ریز و کند'));
+      expect(names, contains('fp=chrome'));
+      expect(names, contains('alpn=h2'));
+      expect(
+        names.where((name) => name.contains('Fragment') && name.contains('fp=')).length,
+        greaterThan(50),
+      );
+      expect(app.KingDpiIntelligenceEngine.variantCount, names.length);
+    });
+
+
     test('HTTP/2-only ALPN is rejected for WebSocket and HTTPUpgrade', () {
       var h2Variant = -1;
       var mixedVariant = -1;
