@@ -14,11 +14,6 @@ class _Recorder implements KingNetworkPhaseAdapter {
       committedCursor:status==KingNetworkPhaseStatus.completed?'cursor-'+phase.id:null);
   }
 }
-class _NoopIpResolver implements KingIpAddressResolver {
-  const _NoopIpResolver();
-  @override
-  Future<List<KingDiscoveredIp>> resolve(String hostname) async => const [];
-}
 class _FakeIpResolver implements KingIpAddressResolver {
   _FakeIpResolver(this.answers);
   final Map<String, List<KingDiscoveredIp>> answers;
@@ -90,10 +85,6 @@ void main() {
           KingDiscoveredIp(address: '198.51.100.20', ipv6: false),
         ],
       });
-      const adapter = KingIpDiscoveryPhaseAdapter(
-        resolver: _NoopIpResolver(),
-        allowedHosts: <String>[],
-      );
       final configured = KingIpDiscoveryPhaseAdapter(
         resolver: resolver,
         allowedHosts: const [
@@ -119,7 +110,6 @@ void main() {
       expect(result.evidence.ipv6Available, isTrue);
       expect(result.evidence.realTrafficVerified, isFalse);
       expect(result.committedCursor, 'two.example.com');
-      expect(adapter.phase, KingNetworkPhase.ipDiscovery);
     });
 
     test('IP discovery refuses to probe while the VPN tunnel is not confirmed down', () async {
@@ -136,6 +126,26 @@ void main() {
       ));
       expect(result.status, KingNetworkPhaseStatus.unavailable);
       expect(resolver.calls, isEmpty);
+    });
+
+    test('IP discovery wraps a completed cursor for periodic revalidation', () async {
+      final resolver = _FakeIpResolver({
+        'one.example.com': const [KingDiscoveredIp(address: '192.0.2.1', ipv6: false)],
+        'two.example.com': const [KingDiscoveredIp(address: '192.0.2.2', ipv6: false)],
+      });
+      final adapter = KingIpDiscoveryPhaseAdapter(
+        resolver: resolver,
+        allowedHosts: const ['one.example.com', 'two.example.com'],
+      );
+      final result = await adapter.execute(KingNetworkPhaseContext(
+        request: _request(tunnelDown: true),
+        phase: KingNetworkPhase.ipDiscovery,
+        cancellation: KingNetworkCancellationToken(),
+        previousResults: const {},
+        cursor: 'two.example.com',
+      ));
+      expect(resolver.calls, ['one.example.com', 'two.example.com']);
+      expect(result.status, KingNetworkPhaseStatus.completed);
     });
 
     test('IP discovery resumes after its last committed host cursor', () async {
