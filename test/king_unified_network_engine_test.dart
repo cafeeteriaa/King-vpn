@@ -110,6 +110,23 @@ void main() {
       expect(registry.all.length,before+KingUnifiedNetworkCapabilityCatalog.descriptors.length);
       expect(registry['routing.bgp.read_only_intelligence']?.status,KingCapabilityStatus.pending);
     });
+    test('resource manager deduplicates identical in-flight scanner work', () async {
+      final manager=KingCentralExecutionResourceManager();
+      var calls=0;
+      Future<int> work() async { calls++; await Future<void>.delayed(const Duration(milliseconds:5)); return 42; }
+      final first=manager.submit<int>(priority:10,dedupeKey:'same-scan',action:work);
+      final duplicate=manager.submit<int>(priority:1,dedupeKey:'same-scan',action:work);
+      expect(await first,42);
+      expect(await duplicate,42);
+      expect(calls,1);
+    });
+    test('profile identity isolates protocol provider country and source', () {
+      const base=KingConnectionProfile(id:'profile',scope:KingConnectionScope.protocol,protocolId:'vless',providerId:'p1',countryCode:'DE',sourceId:'online-a');
+      const other=KingConnectionProfile(id:'profile',scope:KingConnectionScope.protocol,protocolId:'vmess',providerId:'p1',countryCode:'DE',sourceId:'online-a');
+      final a=KingNetworkRunRequest(profile:base,policy:KingNetworkPolicy.globalInternet,networkFingerprint:'net');
+      final b=KingNetworkRunRequest(profile:other,policy:KingNetworkPolicy.globalInternet,networkFingerprint:'net');
+      expect(a.identity,isNot(b.identity));
+    });
     test('resource manager sorts priority and preserves FIFO ties', () async {
       final manager=KingCentralExecutionResourceManager();
       final order=<String>[];

@@ -12022,6 +12022,7 @@ ListTile( // KINGEXTRAS row
   Future<void> _natScanOnly() =>
       kingUnifiedNetworkEngine.runExclusive<void>(
         priority: 10,
+        dedupeKey: 'scanner:nat-range:' + (nationalMode ? 'netmelli' : 'global'),
         action: _natScanOnlyImpl,
       );
 
@@ -12063,6 +12064,7 @@ ListTile( // KINGEXTRAS row
   Future<void> _natEscalate(int round) =>
       kingUnifiedNetworkEngine.runExclusive<void>(
         priority: 8,
+        dedupeKey: 'scanner:nat-escalate:' + (nationalMode ? 'netmelli' : 'global'),
         action: () => _natEscalateImpl(round),
       );
 

@@ -97,6 +97,7 @@ Future<void> autoScanRun(void Function(String) say,
     {bool Function()? isVpnActive, bool Function()? isVpnWanted}) =>
     kingUnifiedNetworkEngine.runExclusive<void>(
       priority: nationalMode ? 25 : 35,
+      dedupeKey: 'scanner:auto-sni-port:' + (nationalMode ? 'netmelli' : 'global'),
       action: () => _autoScanRunImpl(
         say,
         isVpnActive: isVpnActive,

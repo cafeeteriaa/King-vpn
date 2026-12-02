@@ -128,7 +128,7 @@ class KingNetworkRunRequest {
   final Duration noRepeatCooldown;
   final bool allowAuthorizedRoutingTelemetry;
   final bool tunnelDownConfirmed;
-  String get identity => profile.scope.name + ':' + profile.id + ':' + policy.name + ':' + networkFingerprint;
+  String get identity => [profile.scope.name, profile.id, policy.name, networkFingerprint, profile.protocolId ?? '', profile.providerId ?? '', profile.countryCode ?? '', profile.sourceId ?? ''].join(':');
 }
 class KingNetworkCancellationToken {
   bool _cancelled = false;
@@ -208,12 +208,14 @@ class KingSharedPreferencesCheckpointStore implements KingNetworkCheckpointStore
 }
 
 abstract class _KingQueuedTask {
+  String? get dedupeKey;
   int get priority;
   int get sequence;
   Future<void> execute();
 }
 class _KingTypedQueuedTask<T> implements _KingQueuedTask {
-  _KingTypedQueuedTask({required this.priority, required this.sequence, required this.action, required this.completer});
+  _KingTypedQueuedTask({required this.priority, required this.sequence, required this.action, required this.completer, this.dedupeKey});
+  @override final String? dedupeKey;
   @override final int priority;
   @override final int sequence;
   final Future<T> Function() action;
@@ -226,15 +228,25 @@ class _KingTypedQueuedTask<T> implements _KingQueuedTask {
 /// One serial priority queue. Lower values run first; equal priorities are FIFO.
 class KingCentralExecutionResourceManager {
   final List<_KingQueuedTask> _queue = [];
+  final Map<String, Future<Object?>> _inFlight = {};
   int _sequence = 0;
   bool _draining = false, _drainScheduled = false;
   int _activeTasks = 0, _maximumObservedConcurrency = 0;
   int get queuedTasks => _queue.length;
   int get activeTasks => _activeTasks;
   int get maximumObservedConcurrency => _maximumObservedConcurrency;
-  Future<T> submit<T>({required int priority, required Future<T> Function() action}) {
+  Future<T> submit<T>({required int priority, required Future<T> Function() action, String? dedupeKey}) {
+    if (dedupeKey != null) {
+      final existing = _inFlight[dedupeKey];
+      if (existing != null) return existing.then((value) => value as T);
+    }
     final completer = Completer<T>();
-    _queue.add(_KingTypedQueuedTask<T>(priority: priority, sequence: _sequence++, action: action, completer: completer));
+    _queue.add(_KingTypedQueuedTask<T>(priority: priority, sequence: _sequence++, action: action, completer: completer, dedupeKey: dedupeKey));
+    if (dedupeKey != null) {
+      final shared = completer.future.then<Object?>((value) => value);
+      _inFlight[dedupeKey] = shared;
+      unawaited(shared.catchError((Object _) => null));
+    }
     _queue.sort((a, b) { final p = a.priority.compareTo(b.priority); return p != 0 ? p : a.sequence.compareTo(b.sequence); });
     if (!_draining && !_drainScheduled) {
       _drainScheduled = true;
@@ -251,6 +263,7 @@ class KingCentralExecutionResourceManager {
         _activeTasks = 1;
         if (_activeTasks > _maximumObservedConcurrency) _maximumObservedConcurrency = _activeTasks;
         await task.execute();
+        if (task.dedupeKey != null) _inFlight.remove(task.dedupeKey);
         _activeTasks = 0;
       }
     } finally {
@@ -304,7 +317,7 @@ class KingUnifiedNetworkEngine {
   Stream<KingNetworkEvent> get events => _events.stream;
   int get lifecycleOwnerCount => 1;
   int get registeredPhaseAdapterCount => _adapters.length;
-  Future<T> runExclusive<T>({required int priority, required Future<T> Function() action}) => resources.submit<T>(priority: priority, action: action);
+  Future<T> runExclusive<T>({required int priority, required Future<T> Function() action, String? dedupeKey}) => resources.submit<T>(priority: priority, action: action, dedupeKey: dedupeKey);
   static const List<KingNetworkPhase> orderedPhases = [
     KingNetworkPhase.centralOrchestration, KingNetworkPhase.networkDetection,
     KingNetworkPhase.domesticGlobalReachability, KingNetworkPhase.dnsIntelligence,

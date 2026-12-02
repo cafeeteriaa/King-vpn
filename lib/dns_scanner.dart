@@ -289,6 +289,7 @@ bool dnsxManualBusy = false;
 Future<void> dnsxAutoPick({bool Function()? stop}) =>
     kingUnifiedNetworkEngine.runExclusive<void>(
       priority: nationalMode ? 15 : 25,
+      dedupeKey: 'scanner:dns-auto-pick:' + (nationalMode ? 'netmelli' : 'global'),
       action: () => _dnsxAutoPickImpl(stop: stop),
     );
 

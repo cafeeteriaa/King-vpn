@@ -227,6 +227,7 @@ extension IpAutoExt on _HomePageState {
   Future<bool> _ipAutoRunOnce(void Function(String) say, {bool manual = false}) =>
       kingUnifiedNetworkEngine.runExclusive<bool>(
         priority: manual ? 5 : (nationalMode ? 20 : 30),
+        dedupeKey: 'scanner:ip-auto:' + (nationalMode ? 'netmelli' : 'global'),
         action: () => _ipAutoRunOnceImpl(say, manual: manual),
       );
 
