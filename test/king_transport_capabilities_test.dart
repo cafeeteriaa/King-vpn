@@ -5,7 +5,14 @@ import '../lib/king_transport_capabilities.dart';
 
 void main() {
   group('KING transport capability inventory', () {
-    test('retains all 42 requested capability identifiers', () {
+    test('exposes every owner-defined lifecycle state', () {
+      expect(KingTransportState.values.map((state) => state.name), containsAll([
+        'supported', 'applied', 'verified', 'unsupported', 'invalid',
+        'notApplied', 'pending', 'degraded', 'experimental', 'deprecated',
+        'requiresRestart', 'validationFailed',
+      ]));
+    });
+    test('retains the 42-entry legacy transport registry without claiming it is the full master catalog', () {
       expect(kingTransportCapabilities.map((e) => e.id).toSet(), hasLength(42));
       expect(kingTransportCapabilities.map((e) => e.label).toSet(), hasLength(42));
     });
