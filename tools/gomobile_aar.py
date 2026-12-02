@@ -54,10 +54,6 @@ def dedupe_shared_runtime_classes(libbox_aar: Path, libv2ray_aar: Path) -> int:
     box_classes = _jar_classes(box_files["classes.jar"])
     v2ray_classes = _jar_classes(v2ray_entries["classes.jar"])
     duplicates = sorted(set(box_classes).intersection(v2ray_classes))
-    if not duplicates:
-        print("OK: no duplicate Java classes between libbox and libv2ray")
-        return 0
-
     unexpected = [name for name in duplicates if not name.startswith('go/')]
     if unexpected:
         raise RuntimeError("Non-gomobile duplicate classes require explicit resolution: " +
@@ -78,11 +74,37 @@ def dedupe_shared_runtime_classes(libbox_aar: Path, libv2ray_aar: Path) -> int:
             "; ".join(detail)
         )
 
+    jni_duplicates = sorted(
+        name for name in set(box_files).intersection(v2ray_entries)
+        if name.startswith("jni/")
+    )
+    different_jni = [
+        name for name in jni_duplicates
+        if box_files[name] != v2ray_entries[name]
+    ]
+    if different_jni:
+        detail = [
+            f"{name} (libbox={hashlib.sha256(box_files[name]).hexdigest()[:12]}, "
+            f"libv2ray={hashlib.sha256(v2ray_entries[name]).hexdigest()[:12]})"
+            for name in different_jni[:30]
+        ]
+        raise RuntimeError(
+            "Shared gomobile JNI libraries differ; refusing to discard either runtime: " +
+            "; ".join(detail)
+        )
+
+    if not duplicates and not jni_duplicates:
+        print("OK: no duplicate Java classes or JNI libraries between libbox and libv2ray")
+        return 0
+
     removed = set(duplicates)
-    rewritten_jar = _rewrite_jar_without(box_files["classes.jar"], removed)
+    rewritten_jar = _rewrite_jar_without(box_files["classes.jar"], removed) if removed else box_files["classes.jar"]
+    removed_jni = set(jni_duplicates)
     output = io.BytesIO()
     with zipfile.ZipFile(output, "w") as aar:
         for info, data in box_entries:
+            if info.filename in removed_jni:
+                continue
             aar.writestr(info, rewritten_jar if info.filename == "classes.jar" else data)
 
     fd, temp_name = tempfile.mkstemp(prefix=libbox_aar.name + ".", suffix=".tmp",
@@ -95,5 +117,5 @@ def dedupe_shared_runtime_classes(libbox_aar: Path, libv2ray_aar: Path) -> int:
         if os.path.exists(temp_name):
             os.unlink(temp_name)
 
-    print(f"OK: removed {len(removed)} byte-identical shared go.* classes from libbox; Xray retains the common bridge")
+    print(f"OK: removed {len(removed)} byte-identical shared go.* classes and {len(removed_jni)} identical JNI libraries from libbox; Xray retains the common bridge")
     return len(removed)

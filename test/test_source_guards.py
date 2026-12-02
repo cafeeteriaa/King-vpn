@@ -407,6 +407,7 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertIn('dedupe_shared_runtime_classes', patcher)
         gomobile = (ROOT / 'tools' / 'gomobile_aar.py').read_text(encoding='utf-8')
         self.assertIn("name.startswith('go/')", gomobile)
+        self.assertIn('name.startswith("jni/")', gomobile)
         self.assertIn('byte-identical', gomobile)
         self.assertIn('patch_android_plugin_buildscript_repositories()', patcher)
         self.assertIn('MAVEN_CENTRAL_MIRROR', patcher)
