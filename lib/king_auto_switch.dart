@@ -51,9 +51,12 @@ class KingAutoSwitchResult {
   final String detail;
 }
 
-/// KING VPN's single connection-control engine.
+/// Unified lifecycle coordinator abstraction for KING VPN.
 ///
-/// Protocol/core integrations are adapters owned by this one controller;
+/// The application-level _doConnect/_start/_stop runtime is not wired to this
+/// coordinator yet; until that integration lands, this class must not be
+/// described as the active app-wide lifecycle owner. Protocol/core integrations
+/// are adapters intended to be owned by this controller;
 /// they are not independent orchestration engines. The controller serializes
 /// startup, teardown, recovery and verification and enforces Android's single
 /// TUN-owner invariant. Only adapters backed by a real registered full-device
