@@ -164,7 +164,7 @@ The project owner has now authorized implementation of all seven named targets. 
 
 ### Delivery status
 
-At the current implementation snapshot, Xray remains the existing runtime; source-build and adapter paths for sing-box, AmneziaWG and Leaf have been added; Hysteria 2, Shadowsocks and WireGuard are selectable profile identities over the shared sing-box runtime. All seven target identities are registered. CI build, Android compilation, traffic and leak validation remain outstanding; no APK size is claimed until a release APK has actually been built and measured.
+At the current implementation snapshot, all seven target identities are registered and routed through their intended adapters, with Xray retaining its existing plugin path; Hysteria 2, Shadowsocks and WireGuard share the source-built sing-box runtime, while AmneziaWG and Leaf use independent native runtimes. CI has separately built the AmneziaWG AAR, Leaf arm64 library and sing-box libbox AAR successfully on run 7742; the Xray source-build step then failed on a duplicate shared gomobile checkout, and the checkout-reuse fix is now committed. The latest full CI run is pending. No APK, physical-device tunnel, DNS/IP leak, network-handover or production verification is claimed; kOwnVpnService remains false.
 
 
 ## Upstream integration findings (2026-12-02)
@@ -204,3 +204,22 @@ Leaf's Android callback is now wired to KING's existing VpnService: the Rust FFI
 ### sing-box Android linker toolchain
 
 The first pinned source-build attempt reached the native link stage but failed because the bundled Cronet static archive uses relocation type 315, unsupported by NDK 26.1's lld. The workflow now keeps NDK 26.1 for the already-successful AmneziaWG AAR build, then switches Leaf and sing-box to pinned NDK 28.2.13676358; the sing-box build script fails early if the expected NDK revision is not active.
+
+
+## Latest seven-core implementation and CI evidence (2026-12-02)
+
+### Reproducible native build progress
+
+- The shared gomobile/gobind toolchain is pinned to `v0.1.12`. sing-box and Xray resolve the generated bind runtime from the same pinned source checkout. The Xray build now reuses the checkout created by the sing-box build and verifies its exact tag rather than attempting a second clone into the same path.
+- CI run **7742**, commit `2be9e93900bb2d02fc9b0451aff7a3b09abc5cda`: source-repair guards passed; the AmneziaWG low-level AAR build passed; the Leaf arm64 Rust library build passed; the sing-box libbox AAR build passed (23 MB, SHA-256 `7663eaee22b9ef4858ef284273c8c772c0cb31e6035893d375f948263213e81a`). The Xray step failed only because that older commit still attempted to clone the already-existing gomobile checkout.
+- Commit `029904e446ff2e62f06e6d629da48ecd2d95e341` fixes the Xray checkout collision. Latest branch head is `ddf9f787c2797816d838702e863a80bff3df8d19`; CI run **7745** is pending for that head.
+
+### Profile preservation improvements
+
+- Hysteria 2 URI conversion now preserves server-port hopping, hop interval and maximum hop interval, bandwidth aliases, network, BBR profile, brutal debug, Chrome-parrot control, SNI, ALPN, TLS public-key pinning, and Salamander/Gecko obfuscation. Gecko minimum/maximum packet-size parameters are carried into libbox options and malformed values fail explicitly.
+- URI query decoding preserves literal plus signs so passwords and other credentials are not silently changed by form-style decoding.
+- WireGuard configuration conversion supports multiple Peer sections, multiple interface addresses, interface DNS, MTU, preshared keys, persistent keepalive, allowed IP lists and IPv4/bracketed-IPv6 endpoints. WireGuard remains distinct from AmneziaWG.
+
+### Acceptance boundary
+
+The source builds above are build evidence, not proof of an operational VPN connection. The seven adapters are registered in source, but the native path is not activated: `kOwnVpnService` remains false until the integrated APK is installed and tested on physical Android devices. Required outstanding evidence includes the final APK build, actual tunneled HTTP traffic for every profile family, IPv4/IPv6 and DNS leak checks, stop/restart and network-handover tests, and resource measurements. No core is marked production-verified.
