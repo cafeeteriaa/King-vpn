@@ -377,6 +377,16 @@ void main() {
       expect(parser.parse(engineId: KingEngineId.wireGuard, payload: invalidSecondPeer), isEmpty);
     });
 
+    test('recognizes every AmneziaWG obfuscation parameter family', () {
+      final privateKey = base64Encode(List<int>.filled(32, 7));
+      final publicKey = base64Encode(List<int>.filled(32, 9));
+      final awg = '[Interface]\nPrivateKey = $privateKey\nAddress = 10.0.0.2/32\nI5 = 123456\n'
+          '[Peer]\nPublicKey = $publicKey\nAllowedIPs = 0.0.0.0/0\nEndpoint = vpn.example.org:51820\n';
+      final parsed = parser.parse(engineId: KingEngineId.amneziaWg, payload: awg);
+      expect(parsed, hasLength(1));
+      expect(parsed.single.format, KingServerConfigFormat.amneziaWgConfig);
+    });
+
     test('rejects malformed WireGuard key material and invalid AllowedIPs', () {
       const invalidKey = '[Interface]\nPrivateKey = key\n[Peer]\nPublicKey = key\nAllowedIPs = 0.0.0.0/0\nEndpoint = vpn.example.org:51820\n';
       final privateKey = base64Encode(List<int>.filled(32, 7));

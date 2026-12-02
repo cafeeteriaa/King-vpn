@@ -287,7 +287,7 @@ class KingServerPayloadParser {
         return null;
       }
     }
-    final awg = RegExp(r'^\s*(S[1-4]|Jc|Jmin|Jmax|H[1-4]|I1)\s*=',
+    final awg = RegExp(r'^\s*(S[1-4]|Jc|Jmin|Jmax|H[1-4]|I[1-5])\s*=',
         caseSensitive: false, multiLine: true).hasMatch(normalized);
     return KingServerProfile(sourceId: sourceId,
         format: awg ? KingServerConfigFormat.amneziaWgConfig : KingServerConfigFormat.wireGuardConfig,
