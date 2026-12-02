@@ -277,9 +277,13 @@ def compile_frr_config(document: dict[str, Any]) -> str:
                 name = _interface(raw_name, f"net_melli.{key}")
                 if name in net_melli_ospf_roles:
                     raise ConfigError(f"Net Melli OSPF interface {name} cannot be both domestic and international")
-                role_cost = net_melli.get(
-                    f"{role}_ospf_cost", 10 if role == "domestic" else 100
+                active_profile = net_melli.get("active_profile", "domestic")
+                default_costs = (
+                    {"domestic": 10, "international": 100}
+                    if active_profile == "domestic"
+                    else {"domestic": 100, "international": 10}
                 )
+                role_cost = net_melli.get(f"{role}_ospf_cost", default_costs[role])
                 net_melli_ospf_roles[name] = (
                     role,
                     profile,
