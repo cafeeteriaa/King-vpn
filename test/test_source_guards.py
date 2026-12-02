@@ -34,6 +34,7 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertIn("github.com/sagernet/gomobile/cmd/gomobile@", xray_build)
         self.assertIn("go mod edit -require=", xray_build)
         self.assertIn("git clone --depth 1 --branch", xray_build)
+        self.assertIn('git -C "${GOMOBILE_SRC}" describe --tags --exact-match HEAD', xray_build)
         self.assertIn("go mod edit -replace=", xray_build)
         self.assertIn("go list -f", xray_build)
         self.assertNotIn("\ngomobile init\n", xray_build)
