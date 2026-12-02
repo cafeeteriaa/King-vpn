@@ -90,6 +90,11 @@ class KingFrrConfigTests(unittest.TestCase):
             {'ospf': {'v2': {'networks': [{'prefix': '2001:db8::/32'}]}}},
             {'ospf': {'v2': {'area_ranges': [{'prefix': '10.0.0.0/8'}]}}},
             {'ospf': {'v2': {'passive_interface_default': 'yes'}}},
+            {'ospf': {'v2': {'interfaces': [{'name': 'eth0', 'passive': 'yes'}]}}},
+            {'ospf': {'v2': {'interfaces': [{'name': 'eth0', 'mtu_ignore': 1}]}}},
+            {'ospf': {'v2': {'interfaces': [{'name': 'eth0', 'network_type': []}]}}},
+            {'ospf': {'v3': {'interfaces': [{'name': 'eth0', 'bfd': 'yes'}]}}},
+
         ]
         for options in invalid:
             document = {'router_id': '192.0.2.1', **options}
