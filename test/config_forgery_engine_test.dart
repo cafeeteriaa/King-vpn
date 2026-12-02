@@ -2215,6 +2215,68 @@ void main() {
       }
     });
 
+    test('validates REALITY password and ML-DSA fields even without a proxy outbound', () {
+      final publicKey = base64Url
+          .encode(List<int>.filled(32, 7))
+          .replaceAll('=', '');
+      final invalidProfiles = [
+        KingConfigTransformationProfile.fromJson({
+          'realityParameters': {
+            'serverName': 'origin.example.com',
+            'password': 'not-a-valid-key',
+          },
+        }),
+        KingConfigTransformationProfile.fromJson({
+          'realityParameters': {
+            'serverName': 'origin.example.com',
+            'password': publicKey,
+            'mldsa65Verify': 'not-a-valid-ML-DSA-key',
+          },
+        }),
+        KingConfigTransformationProfile.fromJson({
+          'realityParameters': {
+            'serverName': 'origin.example.com',
+            'publicKey': publicKey,
+            'password': base64Url
+                .encode(List<int>.filled(32, 8))
+                .replaceAll('=', ''),
+          },
+        }),
+      ];
+      for (final profile in invalidProfiles) {
+        final result = KingConfigProfileTransformationEngine.apply(
+          {'outbounds': <dynamic>[]},
+          profile,
+        );
+        expect(
+          KingConfigProfileTransformationEngine.reportFrom(result)
+              ['REALITY Parameters']['status'],
+          KingConfigProfileTransformationEngine.invalid,
+        );
+      }
+    });
+
+    test('valid REALITY client parameters without an outbound remain UNSUPPORTED, not INVALID', () {
+      final publicKey = base64Url
+          .encode(List<int>.filled(32, 7))
+          .replaceAll('=', '');
+      final profile = KingConfigTransformationProfile.fromJson({
+        'realityParameters': {
+          'serverName': 'origin.example.com',
+          'password': publicKey,
+        },
+      });
+      final result = KingConfigProfileTransformationEngine.apply(
+        {'outbounds': <dynamic>[]},
+        profile,
+      );
+      expect(
+        KingConfigProfileTransformationEngine.reportFrom(result)
+            ['REALITY Parameters']['status'],
+        KingConfigProfileTransformationEngine.unsupported,
+      );
+    });
+
     test('report aliases are isolated and unknown imported statuses fail closed', () {
       final result = KingConfigProfileTransformationEngine.apply(
         sampleTlsConfig(),

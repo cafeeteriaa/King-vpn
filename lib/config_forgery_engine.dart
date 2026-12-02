@@ -492,7 +492,10 @@ class KingConfigProfileTransformationEngine {
           !_validTlsOverrides(recognized, <String, dynamic>{});
     }
     if (capability == 'REALITY Parameters') {
-      const allowed = {'serverName', 'fingerprint', 'publicKey', 'shortId', 'spiderX', 'show'};
+      const allowed = {
+        'serverName', 'fingerprint', 'publicKey', 'password',
+        'shortId', 'spiderX', 'show', 'mldsa65Verify',
+      };
       final values = Map<String, dynamic>.fromEntries(
         profile.realityParameters.entries.where((entry) => allowed.contains(entry.key)),
       );
