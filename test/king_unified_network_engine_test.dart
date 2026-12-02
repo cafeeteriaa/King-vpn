@@ -32,7 +32,7 @@ void main() {
     test('declares nine logical domains and maps all nineteen phases', () {
       expect(KingNetworkEngineDomain.values,hasLength(9));
       expect(KingUnifiedNetworkEngine.orderedPhases,hasLength(19));
-      expect(KingUnifiedNetworkEngine.orderedPhases.map((p)=>p.domain).toSet().length,greaterThanOrEqualTo(8));
+      expect(KingUnifiedNetworkEngine.orderedPhases.map((p)=>p.domain).toSet().length,9);
     });
     test('declares all 19 phases and the three camouflage points', () {
       expect(KingUnifiedNetworkEngine.orderedPhases,hasLength(19));
@@ -49,6 +49,17 @@ void main() {
       expect(order,phases);
       expect(engine.lifecycleOwnerCount,1);
       expect(engine.resources.maximumObservedConcurrency,1);
+      await engine.close();
+    });
+    test('deduplicates identical in-flight full network scans', () async {
+      final order=<KingNetworkPhase>[];
+      final phases=[KingNetworkPhase.networkDetection];
+      final engine=KingUnifiedNetworkEngine(adapters:[_Recorder(phases.first,order)]);
+      final first=engine.scan(_request());
+      final duplicate=engine.scan(_request());
+      final results=await Future.wait([first,duplicate]);
+      expect(order,[KingNetworkPhase.networkDetection]);
+      expect(results[0].phases.keys,results[1].phases.keys);
       await engine.close();
     });
     test('phase-filtered preflight skips unrequested heavy phases', () async {

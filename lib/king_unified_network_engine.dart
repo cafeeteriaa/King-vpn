@@ -22,7 +22,7 @@ extension KingNetworkPhaseDomain on KingNetworkPhase {
   KingNetworkEngineDomain get domain => switch (this) {
     KingNetworkPhase.centralOrchestration => KingNetworkEngineDomain.unified,
     KingNetworkPhase.networkDetection ||
-    KingNetworkPhase.domesticGlobalReachability ||
+    KingNetworkPhase.domesticGlobalReachability => KingNetworkEngineDomain.smartConnection,
     KingNetworkPhase.dnsIntelligence ||
     KingNetworkPhase.natCdnIntelligence ||
     KingNetworkPhase.bgpIntelligence ||
@@ -281,15 +281,18 @@ class KingCentralExecutionResourceManager {
   int get activeTasks => _activeTasks;
   int get maximumObservedConcurrency => _maximumObservedConcurrency;
   Future<T> submit<T>({required int priority, required Future<T> Function() action, String? dedupeKey}) {
-    if (dedupeKey != null) {
-      final existing = _inFlight[dedupeKey];
+    // Include the result type in the in-flight identity: a caller must never
+    // receive another task's value through an unchecked generic cast.
+    final flightKey = dedupeKey == null ? null : '$dedupeKey|${T.toString()}';
+    if (flightKey != null) {
+      final existing = _inFlight[flightKey];
       if (existing != null) return existing.then((value) => value as T);
     }
     final completer = Completer<T>();
-    _queue.add(_KingTypedQueuedTask<T>(priority: priority, sequence: _sequence++, action: action, completer: completer, dedupeKey: dedupeKey));
-    if (dedupeKey != null) {
+    _queue.add(_KingTypedQueuedTask<T>(priority: priority, sequence: _sequence++, action: action, completer: completer, dedupeKey: flightKey));
+    if (flightKey != null) {
       final shared = completer.future.then<Object?>((value) => value);
-      _inFlight[dedupeKey] = shared;
+      _inFlight[flightKey] = shared;
       unawaited(shared.catchError((Object _) => null));
     }
     _queue.sort((a, b) { final p = a.priority.compareTo(b.priority); return p != 0 ? p : a.sequence.compareTo(b.sequence); });
@@ -376,8 +379,11 @@ class KingUnifiedNetworkEngine {
     KingNetworkPhase.resourcePoolMaintenance,
   ];
   Future<KingNetworkScanResult> scan(KingNetworkRunRequest request, {KingNetworkCancellationToken? cancellation}) =>
-    resources.submit<KingNetworkScanResult>(priority: request.priority,
-      action: () => _scanNow(request, cancellation ?? KingNetworkCancellationToken()));
+    resources.submit<KingNetworkScanResult>(
+      priority: request.priority,
+      dedupeKey: 'network-scan:${request.identity}',
+      action: () => _scanNow(request, cancellation ?? KingNetworkCancellationToken()),
+    );
   Future<KingNetworkScanResult> _scanNow(KingNetworkRunRequest request, KingNetworkCancellationToken cancellation) async {
     final results = <KingNetworkPhase, KingNetworkPhaseResult>{};
     var hadFailure = false, hadUnavailable = false;
