@@ -5533,7 +5533,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         Row(children:[const Icon(Icons.public,size:19,color:muted),const SizedBox(width:8),
           const SizedBox(width:84,child:Text('کشور',style:TextStyle(color:fg,fontSize:13))),
           Expanded(child:OutlinedButton(onPressed:_countrySheet,
-            child:Align(alignment:Alignment.centerRight,child:Text(selCountry==null?'خودکار • همه کشورها':'${flagOf(selCountry)} ${countryFa[selCountry]??selCountry}',overflow:TextOverflow.ellipsis))))]),
+            child:Align(alignment:Alignment.centerRight,child:Text(selCountry==null?'خودکار • همه کشورها':'${flagOf(selCountry!)} ${countryFa[selCountry]??selCountry}',overflow:TextOverflow.ellipsis))))]),
         const SizedBox(height:9),
         row('منبع اتصال',_uiSource,sources,(v){if(v!=null)_changeMainSelector('source',v);},Icons.folder_open),
         const SizedBox(height:9),
