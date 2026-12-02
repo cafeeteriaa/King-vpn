@@ -3014,6 +3014,10 @@ class KingVpnSourceGuardTests(unittest.TestCase):
                         geo.index('server.geoTried = true;'))
         self.assertIn("decoded['success'] == false", geo)
         self.assertIn("if (response.statusCode != 200) return;", geo)
+        self.assertIn('if (server.personal || server.country != null || server.geoTried) return;', geo)
+        self.assertIn('KingSourceAddressPolicy.isPublic(literal)', geo)
+        self.assertIn('KingSourceAddressPolicy.isPublic(address)', geo)
+        self.assertIn("import 'king_engine_sources.dart';", main)
 
         pick_start = main.index('void _pickCountry(String? c, BuildContext ctx)')
         pick_end = main.index('void _countrySheet()', pick_start)
