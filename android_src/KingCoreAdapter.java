@@ -6,7 +6,7 @@ package com.kingvpn.king_vpn;
  * their own TUN interface. The host serializes every lifecycle call.
  *
  * The tunFd passed to start() is borrowed: the service owns it and adapters must
- * never close it. Native runtimes needing independent FD ownership must duplicate
+ * must never close it. Native runtimes needing independent FD ownership must duplicate
  * it through KingTunCoordinator.duplicateForCore() and close only that duplicate
  * after a confirmed runtime stop.
  */
