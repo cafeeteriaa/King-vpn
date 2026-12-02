@@ -82,16 +82,14 @@ class KingAutoSwitchResult {
   final String detail;
 }
 
-/// Unified lifecycle coordinator abstraction for KING VPN.
-///
-/// The application-level _doConnect/_start/_stop runtime is not wired to this
-/// coordinator yet; until that integration lands, this class must not be
-/// described as the active app-wide lifecycle owner. Protocol/core integrations
-/// are adapters intended to be owned by this controller;
-/// they are not independent orchestration engines. The controller serializes
-/// startup, teardown, recovery and verification and enforces Android's single
-/// TUN-owner invariant. Only adapters backed by a real registered full-device
-/// VPN runtime can be selected.
+/// Unified lifecycle controller for the app's public connect/connectRow
+/// entrypoints. The Xray callback adapter wraps the existing
+/// _doConnectLegacy/_start runtime and its end-to-end data-plane checks; it
+/// does not introduce another VPN core. Protocol/core integrations are
+/// adapters owned by this controller, not independent orchestration engines.
+/// The controller serializes startup, teardown, recovery and verification and
+/// enforces Android's single TUN-owner invariant. Only adapters backed by a
+/// real registered full-device VPN runtime can be selected.
 class KingUnifiedEngine {
   factory KingUnifiedEngine({
     required List<KingConnectionAdapter> adapters,
