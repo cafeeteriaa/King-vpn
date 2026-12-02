@@ -7,7 +7,7 @@ Status: source implementation added; integration and verification gates remain e
 
 ## Added in this change
 
-- One serial central execution resource manager with priority ordering and FIFO ties.
+- One serial central execution resource manager with priority ordering, FIFO ties, in-flight deduplication and shared queue use by DNS, IP, SNI/port and Net Melli NAT discovery entrypoints.
 - One coordinator for the 19 ordered phases, shared cancellation, event stream, previous-phase evidence and checkpoint contract.
 - Independent Net Melli and Global Internet scoring. Global ranking emphasizes measured throughput/download/upload; Net Melli emphasizes availability and stability.
 - A reachability resolver requiring independent samples, confidence and positive TLS traffic evidence before automatic policy selection.
@@ -20,7 +20,7 @@ Status: source implementation added; integration and verification gates remain e
 
 ## Nine logical domains
 
-The domains are ownership boundaries under one scheduler, not independent loops:
+The nine domains are represented by `KingNetworkEngineDomain` and are ownership boundaries under one scheduler, not independent loops:
 1. Unified orchestration — run identity, event bus, phase order and cancellation.
 2. Traffic intelligence — SNI/TLS/ALPN and camouflage discovery.
 3. Protocol and transport — TCP/UDP and compatibility analysis.
@@ -33,7 +33,7 @@ The domains are ownership boundaries under one scheduler, not independent loops:
 
 ## Remaining integration
 
-This branch now has concrete underlay network-detection, domestic/global reachability-diagnosis, and DNS-verification adapters. The existing automatic DNS refresh and automatic SNI/port scanner entry points share the central serial queue. Reachability and DNS phase adapters require the caller to confirm that the VPN tunnel is down; their evidence is not represented as VPN tunnel verification. Missing adapters are reported UNAVAILABLE, not simulated. Existing scanner entry points and storage keys are not deleted or renamed. Remaining integration includes IP discovery, NAT/CDN, TCP/UDP phase evidence, SNI/TLS phase evidence, protocol/runtime compatibility, configuration transformation, real-tunnel data-plane verification, adaptive recovery, and a production resource-pool adapter.
+This branch now has concrete underlay network-detection, domestic/global reachability-diagnosis, and DNS-verification adapters. Automatic DNS refresh, automatic SNI/port scanning, IP auto-discovery, and Net Melli NAT range/escalation entrypoints share the central serial queue; identical in-flight jobs are deduplicated and per-profile policy identities include protocol, provider, country and source. Reachability and DNS phase adapters require the caller to confirm that the VPN tunnel is down; their evidence is not represented as VPN tunnel verification. Missing adapters are reported UNAVAILABLE, not simulated. Existing scanner entry points and storage keys are not deleted or renamed. Remaining phase-adapter integration includes IP discovery, NAT/CDN, TCP/UDP evidence, SNI/TLS evidence, protocol/runtime compatibility, configuration transformation, real-tunnel data-plane verification, adaptive recovery, and a production resource-pool adapter. Legacy scanner entrypoints are serialized now, but are not yet represented as completed phase adapters.
 
 BGP/OSPF/BFD become operational only when an authorized router telemetry provider is supplied. Public mobile-network reachability cannot expose or control an operator routing control plane.
 

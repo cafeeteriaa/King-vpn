@@ -13,6 +13,34 @@ enum KingNetworkPhase {
   bgpIntelligence, ospfIntelligence, bfdIntelligence, configurationTransformation,
   realTransportVerification, adaptiveRecovery, resourcePoolMaintenance,
 }
+enum KingNetworkEngineDomain {
+  unified, trafficIntelligence, protocolTransport, networkIntelligence,
+  smartConnection, configurationSource, scannerDiscovery, recoveryResource,
+  verificationDiagnostics,
+}
+extension KingNetworkPhaseDomain on KingNetworkPhase {
+  KingNetworkEngineDomain get domain => switch (this) {
+    KingNetworkPhase.centralOrchestration => KingNetworkEngineDomain.unified,
+    KingNetworkPhase.networkDetection ||
+    KingNetworkPhase.domesticGlobalReachability ||
+    KingNetworkPhase.dnsIntelligence ||
+    KingNetworkPhase.natCdnIntelligence ||
+    KingNetworkPhase.bgpIntelligence ||
+    KingNetworkPhase.ospfIntelligence ||
+    KingNetworkPhase.bfdIntelligence => KingNetworkEngineDomain.networkIntelligence,
+    KingNetworkPhase.ipDiscovery => KingNetworkEngineDomain.scannerDiscovery,
+    KingNetworkPhase.tcpPortIntelligence ||
+    KingNetworkPhase.udpPortIntelligence ||
+    KingNetworkPhase.protocolTransportIntelligence => KingNetworkEngineDomain.protocolTransport,
+    KingNetworkPhase.sniIntelligence ||
+    KingNetworkPhase.tlsAlpnIntelligence ||
+    KingNetworkPhase.camouflageDiscovery => KingNetworkEngineDomain.trafficIntelligence,
+    KingNetworkPhase.configurationTransformation => KingNetworkEngineDomain.configurationSource,
+    KingNetworkPhase.realTransportVerification => KingNetworkEngineDomain.verificationDiagnostics,
+    KingNetworkPhase.adaptiveRecovery ||
+    KingNetworkPhase.resourcePoolMaintenance => KingNetworkEngineDomain.recoveryResource,
+  };
+}
 enum KingCamouflageStage { discovery, transformation, verificationRecovery }
 enum KingNetworkPhaseStatus { completed, partial, unavailable, skipped, failed }
 enum KingNetworkRunStatus { completed, partial, cancelled, failed }

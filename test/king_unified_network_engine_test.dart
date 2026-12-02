@@ -29,6 +29,11 @@ KingNetworkRunRequest _request({KingNetworkPolicy policy=KingNetworkPolicy.netMe
 
 void main() {
   group('KING unified network engine', () {
+    test('declares nine logical domains and maps all nineteen phases', () {
+      expect(KingNetworkEngineDomain.values,hasLength(9));
+      expect(KingUnifiedNetworkEngine.orderedPhases,hasLength(19));
+      expect(KingUnifiedNetworkEngine.orderedPhases.map((p)=>p.domain).toSet().length,greaterThanOrEqualTo(8));
+    });
     test('declares all 19 phases and the three camouflage points', () {
       expect(KingUnifiedNetworkEngine.orderedPhases,hasLength(19));
       expect(KingNetworkPhase.camouflageDiscovery.camouflageStage,KingCamouflageStage.discovery);
