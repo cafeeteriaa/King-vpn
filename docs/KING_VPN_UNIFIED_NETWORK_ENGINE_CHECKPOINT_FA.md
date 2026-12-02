@@ -1,0 +1,42 @@
+# KING VPN — Unified Intelligent Network Engine implementation checkpoint
+
+Date: 2026-12-02
+Branch: feat/king-unified-network-engine-20261202
+Base: feat/king-seven-core-runtime-bridge-20261202
+Status: source implementation added; integration and verification gates remain explicit.
+
+## Added in this change
+
+- One serial central execution resource manager with priority ordering and FIFO ties.
+- One coordinator for the 19 ordered phases, shared cancellation, event stream, previous-phase evidence and checkpoint contract.
+- Independent Net Melli and Global Internet scoring. Global ranking emphasizes measured throughput/download/upload; Net Melli emphasizes availability and stability.
+- A reachability resolver requiring independent samples, confidence and positive TLS traffic evidence before automatic policy selection.
+- Cursor commits only after an adapter explicitly reports a completed checkpoint.
+- Failure cooldown keyed by profile, network fingerprint, policy, phase and adapter.
+- Three explicit camouflage stages: discovery, configuration/traffic transformation, and verification/adaptive recovery.
+- Read-only BGP/OSPF/BFD telemetry contracts gated by explicit authorization. No router mutation or route-control API is exposed.
+- Resource-pool semantics preserving transient failures and requiring three distinct evidence IDs before rejection and explicit pruning.
+- Additive capability descriptors; all new descriptors begin PENDING.
+
+## Nine logical domains
+
+The domains are ownership boundaries under one scheduler, not independent loops:
+1. Unified orchestration — run identity, event bus, phase order and cancellation.
+2. Traffic intelligence — SNI/TLS/ALPN and camouflage discovery.
+3. Protocol and transport — TCP/UDP and compatibility analysis.
+4. Network intelligence — network identity, domestic/global reachability, DNS, IP, NAT/CDN and authorized route telemetry.
+5. Smart connection — policy resolution and profile scope.
+6. Configuration and source — profile transformation, source identity and checkpoints.
+7. Scanner and discovery — phase adapters and resumable cursors.
+8. Recovery and resource — no-repeat, failure evidence, recovery and retained pool.
+9. Verification and diagnostics — explicit phase status, evidence and events.
+
+## Remaining integration
+
+This change adds the central orchestration kernel and contracts. It does NOT yet wire every legacy scanner function into concrete phase adapters. Missing adapters are reported UNAVAILABLE, not simulated. Existing scanner entry points and storage keys are not deleted or renamed. Next integration must adapt current Net Melli/global DNS/IP/SNI/TCP/UDP/NAT scanners and provide persistent SharedPreferences checkpoint storage.
+
+BGP/OSPF/BFD become operational only when an authorized router telemetry provider is supplied. Public mobile-network reachability cannot expose or control an operator routing control plane.
+
+## Verification
+
+Focused Flutter tests are added in test/king_unified_network_engine_test.dart. Exact-head CI is required for compilation, tests, analyzer and APK. Real-device, Iranian-carrier, real-tunnel throughput, DNS/IP leak and handover checks are separate and have not been performed by this source change.

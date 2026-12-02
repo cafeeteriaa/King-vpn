@@ -1,0 +1,494 @@
+import 'dart:async';
+import 'king_capability_registry.dart';
+
+enum KingNetworkPolicy { netMelli, globalInternet }
+enum KingDetectedNetworkState { domesticOnly, globalOnly, dualReachable, partiallyRestricted, offline, uncertain }
+enum KingNetworkPhase {
+  centralOrchestration, networkDetection, domesticGlobalReachability, dnsIntelligence,
+  ipDiscovery, natCdnIntelligence, tcpPortIntelligence, udpPortIntelligence,
+  sniIntelligence, tlsAlpnIntelligence, camouflageDiscovery, protocolTransportIntelligence,
+  bgpIntelligence, ospfIntelligence, bfdIntelligence, configurationTransformation,
+  realTransportVerification, adaptiveRecovery, resourcePoolMaintenance,
+}
+enum KingCamouflageStage { discovery, transformation, verificationRecovery }
+enum KingNetworkPhaseStatus { completed, partial, unavailable, skipped, failed }
+enum KingNetworkRunStatus { completed, partial, cancelled, failed }
+enum KingNetworkResourceState { discovered, pendingVerification, verified, degraded, temporarilyFailed, recoveryPending, recovered, rejected }
+enum KingNetworkResourceKind { vpnEndpoint, proxyEndpoint, dnsResolver, ipEndpoint, sniProfile, transportProfile, configurationProfile, routeObservation }
+enum KingConnectionScope { vpn, proxy, protocol, provider, country, personalServer, onlineSource, offlineSource, customMode }
+
+extension KingNetworkPhaseMetadata on KingNetworkPhase {
+  String get id => switch (this) {
+    KingNetworkPhase.centralOrchestration => 'orchestration',
+    KingNetworkPhase.networkDetection => 'network-detection',
+    KingNetworkPhase.domesticGlobalReachability => 'reachability',
+    KingNetworkPhase.dnsIntelligence => 'dns',
+    KingNetworkPhase.ipDiscovery => 'ip',
+    KingNetworkPhase.natCdnIntelligence => 'nat-cdn',
+    KingNetworkPhase.tcpPortIntelligence => 'tcp',
+    KingNetworkPhase.udpPortIntelligence => 'udp',
+    KingNetworkPhase.sniIntelligence => 'sni',
+    KingNetworkPhase.tlsAlpnIntelligence => 'tls-alpn',
+    KingNetworkPhase.camouflageDiscovery => 'camouflage-discovery',
+    KingNetworkPhase.protocolTransportIntelligence => 'protocol-transport',
+    KingNetworkPhase.bgpIntelligence => 'bgp',
+    KingNetworkPhase.ospfIntelligence => 'ospf',
+    KingNetworkPhase.bfdIntelligence => 'bfd',
+    KingNetworkPhase.configurationTransformation => 'configuration-transform',
+    KingNetworkPhase.realTransportVerification => 'real-transport-verification',
+    KingNetworkPhase.adaptiveRecovery => 'adaptive-recovery',
+    KingNetworkPhase.resourcePoolMaintenance => 'resource-pool',
+  };
+  KingCamouflageStage? get camouflageStage => switch (this) {
+    KingNetworkPhase.camouflageDiscovery => KingCamouflageStage.discovery,
+    KingNetworkPhase.configurationTransformation => KingCamouflageStage.transformation,
+    KingNetworkPhase.adaptiveRecovery => KingCamouflageStage.verificationRecovery,
+    _ => null,
+  };
+}
+
+class KingNetworkReachabilityEvidence {
+  const KingNetworkReachabilityEvidence({
+    this.domesticSuccesses = 0, this.domesticSamples = 0, this.globalSuccesses = 0,
+    this.globalSamples = 0, this.domesticTlsTrafficVerified = false,
+    this.globalTlsTrafficVerified = false, this.domesticDnsHealthy = false,
+    this.globalDnsHealthy = false,
+  });
+  final int domesticSuccesses, domesticSamples, globalSuccesses, globalSamples;
+  final bool domesticTlsTrafficVerified, globalTlsTrafficVerified, domesticDnsHealthy, globalDnsHealthy;
+  double get domesticRatio => domesticSamples <= 0 ? 0 : domesticSuccesses / domesticSamples;
+  double get globalRatio => globalSamples <= 0 ? 0 : globalSuccesses / globalSamples;
+  double get confidence {
+    final count = domesticSamples + globalSamples;
+    if (count == 0) return 0;
+    final sampleFactor = (count / 8).clamp(0.0, 1.0);
+    final corroboration = [
+      domesticTlsTrafficVerified || globalTlsTrafficVerified,
+      domesticDnsHealthy || globalDnsHealthy,
+      domesticSamples >= 2 && globalSamples >= 2,
+    ].where((v) => v).length / 3;
+    return (sampleFactor * 0.55 + corroboration * 0.45).clamp(0.0, 1.0).toDouble();
+  }
+  KingDetectedNetworkState get state {
+    if (domesticSamples == 0 && globalSamples == 0) return KingDetectedNetworkState.uncertain;
+    final domestic = domesticSuccesses > 0, global = globalSuccesses > 0;
+    if (!domestic && !global) return KingDetectedNetworkState.offline;
+    if (domestic && global) {
+      return domesticRatio < 0.5 || globalRatio < 0.5
+          ? KingDetectedNetworkState.partiallyRestricted : KingDetectedNetworkState.dualReachable;
+    }
+    if (domestic) return KingDetectedNetworkState.domesticOnly;
+    if (global) return KingDetectedNetworkState.globalOnly;
+    return KingDetectedNetworkState.uncertain;
+  }
+}
+class KingNetworkPolicyResolver {
+  const KingNetworkPolicyResolver({this.minimumSamplesPerSide = 2, this.minimumConfidence = 0.45});
+  final int minimumSamplesPerSide;
+  final double minimumConfidence;
+  KingNetworkPolicy? resolve(KingNetworkReachabilityEvidence e, {KingNetworkPolicy? explicitPreference}) {
+    if (explicitPreference != null) return explicitPreference;
+    if (e.confidence < minimumConfidence) return null;
+    switch (e.state) {
+      case KingDetectedNetworkState.domesticOnly:
+        return e.domesticSamples >= minimumSamplesPerSide && e.domesticTlsTrafficVerified ? KingNetworkPolicy.netMelli : null;
+      case KingDetectedNetworkState.globalOnly:
+      case KingDetectedNetworkState.dualReachable:
+        return e.globalSamples >= minimumSamplesPerSide && e.globalTlsTrafficVerified ? KingNetworkPolicy.globalInternet : null;
+      case KingDetectedNetworkState.partiallyRestricted:
+        if (e.globalTlsTrafficVerified) return KingNetworkPolicy.globalInternet;
+        if (e.domesticTlsTrafficVerified) return KingNetworkPolicy.netMelli;
+        return null;
+      case KingDetectedNetworkState.offline:
+      case KingDetectedNetworkState.uncertain:
+        return null;
+    }
+  }
+}
+
+class KingConnectionProfile {
+  const KingConnectionProfile({required this.id, required this.scope, this.protocolId, this.providerId, this.countryCode, this.sourceId});
+  final String id;
+  final KingConnectionScope scope;
+  final String? protocolId, providerId, countryCode, sourceId;
+}
+class KingNetworkRunRequest {
+  const KingNetworkRunRequest({
+    required this.profile, required this.policy, required this.networkFingerprint,
+    this.priority = 50, this.noRepeatCooldown = const Duration(minutes: 5),
+    this.allowAuthorizedRoutingTelemetry = true,
+  });
+  final KingConnectionProfile profile;
+  final KingNetworkPolicy policy;
+  final String networkFingerprint;
+  final int priority;
+  final Duration noRepeatCooldown;
+  final bool allowAuthorizedRoutingTelemetry;
+  String get identity => profile.scope.name + ':' + profile.id + ':' + policy.name + ':' + networkFingerprint;
+}
+class KingNetworkCancellationToken {
+  bool _cancelled = false;
+  String? reason;
+  bool get isCancelled => _cancelled;
+  void cancel([String reason = 'cancelled']) { _cancelled = true; this.reason = reason; }
+  void throwIfCancelled() { if (_cancelled) throw StateError(reason ?? 'cancelled'); }
+}
+class KingNetworkEvidence {
+  const KingNetworkEvidence({
+    this.observedAt, this.networkType, this.latencyMs, this.packetLossRatio,
+    this.downloadMbps, this.uploadMbps, this.throughputMbps, this.stabilityRatio,
+    this.ipv4Available, this.ipv6Available, this.dnsHealthy, this.realTrafficVerified = false,
+    this.confidence = 0, this.failureCode, this.testReference, this.metadata = const <String, Object?>{},
+  });
+  final DateTime? observedAt;
+  final String? networkType;
+  final double? latencyMs, packetLossRatio, downloadMbps, uploadMbps, throughputMbps, stabilityRatio;
+  final bool? ipv4Available, ipv6Available, dnsHealthy;
+  final bool realTrafficVerified;
+  final double confidence;
+  final String? failureCode, testReference;
+  final Map<String, Object?> metadata;
+}
+class KingNetworkPhaseResult {
+  const KingNetworkPhaseResult({
+    required this.phase, required this.status, this.evidence = const KingNetworkEvidence(),
+    this.committedCursor, this.failureReason, this.detail = '',
+  });
+  final KingNetworkPhase phase;
+  final KingNetworkPhaseStatus status;
+  final KingNetworkEvidence evidence;
+  final String? committedCursor, failureReason;
+  final String detail;
+}
+class KingNetworkPhaseContext {
+  const KingNetworkPhaseContext({
+    required this.request, required this.phase, required this.cancellation,
+    required this.previousResults, this.cursor,
+  });
+  final KingNetworkRunRequest request;
+  final KingNetworkPhase phase;
+  final KingNetworkCancellationToken cancellation;
+  final Map<KingNetworkPhase, KingNetworkPhaseResult> previousResults;
+  final String? cursor;
+}
+abstract interface class KingNetworkPhaseAdapter {
+  KingNetworkPhase get phase;
+  Future<KingNetworkPhaseResult> execute(KingNetworkPhaseContext context);
+}
+abstract interface class KingNetworkCheckpointStore {
+  Future<String?> readCursor(String identity, KingNetworkPhase phase);
+  Future<void> commitCursor(String identity, KingNetworkPhase phase, String cursor);
+}
+class KingMemoryCheckpointStore implements KingNetworkCheckpointStore {
+  final Map<String, String> _cursors = {};
+  String _key(String identity, KingNetworkPhase phase) => identity + ':' + phase.id;
+  @override Future<String?> readCursor(String identity, KingNetworkPhase phase) async => _cursors[_key(identity, phase)];
+  @override Future<void> commitCursor(String identity, KingNetworkPhase phase, String cursor) async { _cursors[_key(identity, phase)] = cursor; }
+}
+
+abstract class _KingQueuedTask {
+  int get priority;
+  int get sequence;
+  Future<void> execute();
+}
+class _KingTypedQueuedTask<T> implements _KingQueuedTask {
+  _KingTypedQueuedTask({required this.priority, required this.sequence, required this.action, required this.completer});
+  @override final int priority;
+  @override final int sequence;
+  final Future<T> Function() action;
+  final Completer<T> completer;
+  @override Future<void> execute() async {
+    try { completer.complete(await action()); }
+    catch (error, stack) { completer.completeError(error, stack); }
+  }
+}
+/// One serial priority queue. Lower values run first; equal priorities are FIFO.
+class KingCentralExecutionResourceManager {
+  final List<_KingQueuedTask> _queue = [];
+  int _sequence = 0;
+  bool _draining = false, _drainScheduled = false;
+  int _activeTasks = 0, _maximumObservedConcurrency = 0;
+  int get queuedTasks => _queue.length;
+  int get activeTasks => _activeTasks;
+  int get maximumObservedConcurrency => _maximumObservedConcurrency;
+  Future<T> submit<T>({required int priority, required Future<T> Function() action}) {
+    final completer = Completer<T>();
+    _queue.add(_KingTypedQueuedTask<T>(priority: priority, sequence: _sequence++, action: action, completer: completer));
+    _queue.sort((a, b) { final p = a.priority.compareTo(b.priority); return p != 0 ? p : a.sequence.compareTo(b.sequence); });
+    if (!_draining && !_drainScheduled) {
+      _drainScheduled = true;
+      scheduleMicrotask(() { _drainScheduled = false; unawaited(_drain()); });
+    }
+    return completer.future;
+  }
+  Future<void> _drain() async {
+    if (_draining) return;
+    _draining = true;
+    try {
+      while (_queue.isNotEmpty) {
+        final task = _queue.removeAt(0);
+        _activeTasks = 1;
+        if (_activeTasks > _maximumObservedConcurrency) _maximumObservedConcurrency = _activeTasks;
+        await task.execute();
+        _activeTasks = 0;
+      }
+    } finally {
+      _activeTasks = 0;
+      _draining = false;
+      if (_queue.isNotEmpty && !_drainScheduled) {
+        _drainScheduled = true;
+        scheduleMicrotask(() { _drainScheduled = false; unawaited(_drain()); });
+      }
+    }
+  }
+}
+class KingNetworkEvent {
+  const KingNetworkEvent({required this.runIdentity, required this.phase, required this.status, required this.at, this.detail = ''});
+  final String runIdentity;
+  final KingNetworkPhase phase;
+  final KingNetworkPhaseStatus status;
+  final DateTime at;
+  final String detail;
+}
+class KingNetworkScanResult {
+  const KingNetworkScanResult({required this.request, required this.status, required this.phases, this.cancelReason});
+  final KingNetworkRunRequest request;
+  final KingNetworkRunStatus status;
+  final Map<KingNetworkPhase, KingNetworkPhaseResult> phases;
+  final String? cancelReason;
+}
+
+class KingUnifiedNetworkEngine {
+  KingUnifiedNetworkEngine({
+    Iterable<KingNetworkPhaseAdapter> adapters = const <KingNetworkPhaseAdapter>[],
+    KingNetworkCheckpointStore? checkpointStore, KingCentralExecutionResourceManager? resourceManager,
+    DateTime Function()? clock,
+  }) : checkpointStore = checkpointStore ?? KingMemoryCheckpointStore(),
+       resources = resourceManager ?? KingCentralExecutionResourceManager(),
+       _clock = clock ?? DateTime.now {
+    for (final adapter in adapters) {
+      if (_adapters.containsKey(adapter.phase)) throw ArgumentError('Duplicate adapter for phase ' + adapter.phase.id);
+      _adapters[adapter.phase] = adapter;
+    }
+  }
+  final KingNetworkCheckpointStore checkpointStore;
+  final KingCentralExecutionResourceManager resources;
+  final DateTime Function() _clock;
+  final Map<KingNetworkPhase, KingNetworkPhaseAdapter> _adapters = {};
+  final Map<String, DateTime> _lastFailureAt = {};
+  final StreamController<KingNetworkEvent> _events = StreamController<KingNetworkEvent>.broadcast(sync: true);
+  Stream<KingNetworkEvent> get events => _events.stream;
+  int get lifecycleOwnerCount => 1;
+  int get registeredPhaseAdapterCount => _adapters.length;
+  Future<T> runExclusive<T>({required int priority, required Future<T> Function() action}) => resources.submit<T>(priority: priority, action: action);
+  static const List<KingNetworkPhase> orderedPhases = [
+    KingNetworkPhase.centralOrchestration, KingNetworkPhase.networkDetection,
+    KingNetworkPhase.domesticGlobalReachability, KingNetworkPhase.dnsIntelligence,
+    KingNetworkPhase.ipDiscovery, KingNetworkPhase.natCdnIntelligence,
+    KingNetworkPhase.tcpPortIntelligence, KingNetworkPhase.udpPortIntelligence,
+    KingNetworkPhase.sniIntelligence, KingNetworkPhase.tlsAlpnIntelligence,
+    KingNetworkPhase.camouflageDiscovery, KingNetworkPhase.protocolTransportIntelligence,
+    KingNetworkPhase.bgpIntelligence, KingNetworkPhase.ospfIntelligence,
+    KingNetworkPhase.bfdIntelligence, KingNetworkPhase.configurationTransformation,
+    KingNetworkPhase.realTransportVerification, KingNetworkPhase.adaptiveRecovery,
+    KingNetworkPhase.resourcePoolMaintenance,
+  ];
+  Future<KingNetworkScanResult> scan(KingNetworkRunRequest request, {KingNetworkCancellationToken? cancellation}) =>
+    resources.submit<KingNetworkScanResult>(priority: request.priority,
+      action: () => _scanNow(request, cancellation ?? KingNetworkCancellationToken()));
+  Future<KingNetworkScanResult> _scanNow(KingNetworkRunRequest request, KingNetworkCancellationToken cancellation) async {
+    final results = <KingNetworkPhase, KingNetworkPhaseResult>{};
+    var hadFailure = false, hadUnavailable = false;
+    for (final phase in orderedPhases) {
+      if (cancellation.isCancelled) {
+        return KingNetworkScanResult(request: request, status: KingNetworkRunStatus.cancelled,
+          phases: Map.unmodifiable(results), cancelReason: cancellation.reason);
+      }
+      if (phase == KingNetworkPhase.centralOrchestration) {
+        final result = KingNetworkPhaseResult(phase: phase, status: KingNetworkPhaseStatus.completed,
+          evidence: KingNetworkEvidence(observedAt: _clock(), confidence: 1,
+            metadata: const {'single_scheduler': true, 'single_lifecycle_owner': true}),
+          detail: 'Central orchestration owns this run');
+        results[phase] = result; _emit(request, result); continue;
+      }
+      if ((phase == KingNetworkPhase.bgpIntelligence || phase == KingNetworkPhase.ospfIntelligence || phase == KingNetworkPhase.bfdIntelligence) &&
+          !request.allowAuthorizedRoutingTelemetry) {
+        final result = KingNetworkPhaseResult(phase: phase, status: KingNetworkPhaseStatus.unavailable, detail: 'Authorized routing telemetry was not enabled');
+        results[phase] = result; hadUnavailable = true; _emit(request, result); continue;
+      }
+      final adapter = _adapters[phase];
+      if (adapter == null) {
+        final result = KingNetworkPhaseResult(phase: phase, status: KingNetworkPhaseStatus.unavailable, detail: 'No executable phase adapter is registered');
+        results[phase] = result; hadUnavailable = true; _emit(request, result); continue;
+      }
+      final repeatKey = request.identity + ':' + phase.id + ':' + adapter.runtimeType.toString();
+      final lastFailure = _lastFailureAt[repeatKey];
+      if (lastFailure != null && _clock().difference(lastFailure) < request.noRepeatCooldown) {
+        final result = KingNetworkPhaseResult(phase: phase, status: KingNetworkPhaseStatus.skipped, detail: 'Suppressed by KING-NO-REPEAT cooldown');
+        results[phase] = result; _emit(request, result); continue;
+      }
+      try {
+        cancellation.throwIfCancelled();
+        final cursor = await checkpointStore.readCursor(request.identity, phase);
+        final result = await adapter.execute(KingNetworkPhaseContext(request: request, phase: phase,
+          cancellation: cancellation, previousResults: Map.unmodifiable(results), cursor: cursor));
+        if (result.phase != phase) throw StateError('Adapter phase mismatch for ' + phase.id);
+        if (result.status == KingNetworkPhaseStatus.failed) { hadFailure = true; _lastFailureAt[repeatKey] = _clock(); }
+        else { _lastFailureAt.remove(repeatKey); }
+        if (result.committedCursor != null && result.status == KingNetworkPhaseStatus.completed) {
+          await checkpointStore.commitCursor(request.identity, phase, result.committedCursor!);
+        }
+        results[phase] = result; _emit(request, result);
+      } catch (error) {
+        if (cancellation.isCancelled) {
+          return KingNetworkScanResult(request: request, status: KingNetworkRunStatus.cancelled,
+            phases: Map.unmodifiable(results), cancelReason: cancellation.reason);
+        }
+        hadFailure = true; _lastFailureAt[repeatKey] = _clock();
+        final result = KingNetworkPhaseResult(phase: phase, status: KingNetworkPhaseStatus.failed,
+          failureReason: error.toString(), detail: 'Phase adapter failed');
+        results[phase] = result; _emit(request, result);
+      }
+    }
+    return KingNetworkScanResult(request: request,
+      status: hadFailure || hadUnavailable ? KingNetworkRunStatus.partial : KingNetworkRunStatus.completed,
+      phases: Map.unmodifiable(results));
+  }
+  void _emit(KingNetworkRunRequest request, KingNetworkPhaseResult result) {
+    if (!_events.isClosed) _events.add(KingNetworkEvent(runIdentity: request.identity,
+      phase: result.phase, status: result.status, at: _clock(), detail: result.detail));
+  }
+  Future<void> close() => _events.close();
+}
+
+class KingNetworkResourceMetrics {
+  const KingNetworkResourceMetrics({
+    this.availabilityRatio = 0, this.throughputMbps = 0, this.downloadMbps = 0,
+    this.uploadMbps = 0, this.latencyMs = 0, this.packetLossRatio = 1,
+    this.stabilityRatio = 0, this.dnsHealthRatio = 0, this.ipv4Available = false,
+    this.ipv6Available = false, this.transportReliability = 0,
+  });
+  final double availabilityRatio, throughputMbps, downloadMbps, uploadMbps, latencyMs,
+    packetLossRatio, stabilityRatio, dnsHealthRatio, transportReliability;
+  final bool ipv4Available, ipv6Available;
+}
+class KingNetworkResourceRecord {
+  const KingNetworkResourceRecord({
+    required this.id, required this.kind, required this.state, required this.metrics,
+    required this.lastTestAt, this.independentFailureEvidence = const <String>{},
+    this.history = const <KingNetworkEvidence>[],
+  });
+  final String id;
+  final KingNetworkResourceKind kind;
+  final KingNetworkResourceState state;
+  final KingNetworkResourceMetrics metrics;
+  final DateTime lastTestAt;
+  final Set<String> independentFailureEvidence;
+  final List<KingNetworkEvidence> history;
+  KingNetworkResourceRecord copyWith({
+    KingNetworkResourceState? state, KingNetworkResourceMetrics? metrics, DateTime? lastTestAt,
+    Set<String>? independentFailureEvidence, List<KingNetworkEvidence>? history,
+  }) => KingNetworkResourceRecord(id:id, kind:kind, state:state??this.state,
+    metrics:metrics??this.metrics, lastTestAt:lastTestAt??this.lastTestAt,
+    independentFailureEvidence:independentFailureEvidence??this.independentFailureEvidence,
+    history:history??this.history);
+}
+class KingNetworkResourcePool {
+  final Map<String, KingNetworkResourceRecord> _records = {};
+  List<KingNetworkResourceRecord> get all => List.unmodifiable(_records.values);
+  void upsert(KingNetworkResourceRecord record) { _records[record.id] = record; }
+  KingNetworkResourceRecord? operator [](String id) => _records[id];
+  void recordFailure(String id, String independentEvidenceId) {
+    final old = _records[id];
+    if (old == null || independentEvidenceId.trim().isEmpty) return;
+    final failures = <String>{...old.independentFailureEvidence, independentEvidenceId.trim()};
+    final state = failures.length >= 3 ? KingNetworkResourceState.rejected
+      : failures.length >= 2 ? KingNetworkResourceState.degraded : KingNetworkResourceState.temporarilyFailed;
+    _records[id] = old.copyWith(state:state, independentFailureEvidence:Set.unmodifiable(failures));
+  }
+  int pruneConfirmedRejected() {
+    final before = _records.length;
+    _records.removeWhere((_, record) => record.state == KingNetworkResourceState.rejected && record.independentFailureEvidence.length >= 3);
+    return before - _records.length;
+  }
+  List<KingNetworkResourceRecord> rank(KingNetworkPolicy policy) {
+    final values = _records.values.toList()..sort((a,b)=>score(b.metrics,policy).compareTo(score(a.metrics,policy)));
+    return List.unmodifiable(values);
+  }
+  static double score(KingNetworkResourceMetrics m, KingNetworkPolicy policy) {
+    double unit(double v) => v.clamp(0.0,1.0).toDouble();
+    double speed(double v) => v <= 0 ? 0 : v/(v+25);
+    final latency = m.latencyMs <= 0 ? 0 : 1/(1+m.latencyMs/250);
+    final loss = 1-unit(m.packetLossRatio);
+    final families = [m.ipv4Available,m.ipv6Available].where((v)=>v).length/2;
+    if (policy == KingNetworkPolicy.globalInternet) {
+      return unit(speed(m.throughputMbps)*.28 + speed(m.downloadMbps)*.22 + speed(m.uploadMbps)*.10 +
+        latency*.13 + loss*.08 + unit(m.stabilityRatio)*.08 + unit(m.dnsHealthRatio)*.05 +
+        families*.03 + unit(m.transportReliability)*.03);
+    }
+    return unit(unit(m.availabilityRatio)*.30 + unit(m.stabilityRatio)*.24 + loss*.12 +
+      latency*.10 + unit(m.dnsHealthRatio)*.10 + unit(m.transportReliability)*.08 + families*.06);
+  }
+}
+
+enum KingRoutingProtocol { bgp, ospf, bfd }
+class KingRoutingObservation {
+  const KingRoutingObservation({required this.protocol, required this.observedAt, required this.fields, this.sourceId});
+  final KingRoutingProtocol protocol;
+  final DateTime observedAt;
+  final String? sourceId;
+  final Map<String, Object?> fields;
+}
+/// Read-only only. No router configuration or route-control operations are exposed.
+abstract interface class KingAuthorizedRoutingTelemetry {
+  bool get isAuthorized;
+  Future<KingRoutingObservation?> read(KingRoutingProtocol protocol);
+}
+class KingRoutingTelemetryAdapter implements KingNetworkPhaseAdapter {
+  const KingRoutingTelemetryAdapter({required this.protocol, required this.telemetry});
+  final KingRoutingProtocol protocol;
+  final KingAuthorizedRoutingTelemetry telemetry;
+  @override KingNetworkPhase get phase => switch (protocol) {
+    KingRoutingProtocol.bgp => KingNetworkPhase.bgpIntelligence,
+    KingRoutingProtocol.ospf => KingNetworkPhase.ospfIntelligence,
+    KingRoutingProtocol.bfd => KingNetworkPhase.bfdIntelligence,
+  };
+  @override Future<KingNetworkPhaseResult> execute(KingNetworkPhaseContext context) async {
+    if (!context.request.allowAuthorizedRoutingTelemetry || !telemetry.isAuthorized) {
+      return KingNetworkPhaseResult(phase:phase,status:KingNetworkPhaseStatus.unavailable,detail:'No authorized router telemetry source is available');
+    }
+    final observation = await telemetry.read(protocol);
+    if (observation == null || observation.protocol != protocol) {
+      return KingNetworkPhaseResult(phase:phase,status:KingNetworkPhaseStatus.unavailable,detail:'Router telemetry did not provide a matching observation');
+    }
+    return KingNetworkPhaseResult(phase:phase,status:KingNetworkPhaseStatus.completed,
+      evidence:KingNetworkEvidence(observedAt:observation.observedAt,confidence:1,testReference:observation.sourceId,metadata:Map.unmodifiable(observation.fields)),
+      detail:protocol.name.toUpperCase() + ' read-only telemetry received');
+  }
+}
+
+class KingUnifiedNetworkCapabilityCatalog {
+  static const List<KingCapabilityDescriptor> descriptors = [
+    KingCapabilityDescriptor(id:'unified.phase.network_detection',name:'Unified network detection',category:'network',owner:'KING Unified Network Engine',description:'Detect underlay, address families and network changes.',status:KingCapabilityStatus.pending,securityClass:KingCapabilitySecurityClass.standard),
+    KingCapabilityDescriptor(id:'unified.phase.domestic_global_evidence',name:'Domestic and global reachability evidence',category:'network',owner:'KING Network Intelligence',description:'Use independent multi-destination reachability and traffic evidence.',status:KingCapabilityStatus.pending,securityClass:KingCapabilitySecurityClass.standard),
+    KingCapabilityDescriptor(id:'unified.phase.dns',name:'DNS intelligence',category:'dns',owner:'KING Network Intelligence',description:'Discover and validate resolvers and answers.',status:KingCapabilityStatus.pending,securityClass:KingCapabilitySecurityClass.standard),
+    KingCapabilityDescriptor(id:'unified.phase.ip',name:'IP discovery',category:'discovery',owner:'KING Scanner & Discovery',description:'Discover permitted IPv4/IPv6 endpoints with durable cursors.',status:KingCapabilityStatus.pending,securityClass:KingCapabilitySecurityClass.standard),
+    KingCapabilityDescriptor(id:'unified.phase.nat_cdn',name:'NAT and CDN intelligence',category:'network',owner:'KING Network Intelligence',description:'Analyze reachable NAT/CDN paths and compatibility.',status:KingCapabilityStatus.pending,securityClass:KingCapabilitySecurityClass.standard),
+    KingCapabilityDescriptor(id:'unified.phase.tcp_udp',name:'TCP and UDP intelligence',category:'transport',owner:'KING Protocol & Transport',description:'Probe explicitly permitted service endpoints and transports.',status:KingCapabilityStatus.pending,securityClass:KingCapabilitySecurityClass.standard),
+    KingCapabilityDescriptor(id:'unified.phase.sni_tls_alpn',name:'SNI, TLS and ALPN intelligence',category:'tls',owner:'KING Traffic Intelligence',description:'Validate negotiated TLS identity, version and ALPN behavior.',status:KingCapabilityStatus.pending,securityClass:KingCapabilitySecurityClass.standard),
+    KingCapabilityDescriptor(id:'unified.camouflage.discovery',name:'Camouflage discovery stage',category:'traffic',owner:'KING Traffic Intelligence',description:'Analyze observed fingerprints before profile construction.',status:KingCapabilityStatus.pending,securityClass:KingCapabilitySecurityClass.defensive),
+    KingCapabilityDescriptor(id:'unified.camouflage.transformation',name:'Camouflage transformation stage',category:'traffic',owner:'KING Configuration & Traffic Transformation',description:'Build compatible supported profiles with versioning and rollback.',status:KingCapabilityStatus.pending,securityClass:KingCapabilitySecurityClass.defensive),
+    KingCapabilityDescriptor(id:'unified.camouflage.verification_recovery',name:'Camouflage verification and recovery stage',category:'recovery',owner:'KING Verification & Adaptive Recovery',description:'Verify real tunnel traffic and roll back unhealthy profiles.',status:KingCapabilityStatus.pending,securityClass:KingCapabilitySecurityClass.defensive),
+    KingCapabilityDescriptor(id:'unified.phase.protocol_transport',name:'Protocol and transport compatibility',category:'transport',owner:'KING Protocol & Transport',description:'Validate runtime compatibility before selection.',status:KingCapabilityStatus.pending,securityClass:KingCapabilitySecurityClass.standard),
+    KingCapabilityDescriptor(id:'unified.phase.configuration',name:'Configuration transformation',category:'configuration',owner:'KING Configuration & Source',description:'Build loss-preserving profiles and retain rollback state.',status:KingCapabilityStatus.pending,securityClass:KingCapabilitySecurityClass.standard),
+    KingCapabilityDescriptor(id:'unified.phase.real_traffic_verification',name:'Real transport traffic verification',category:'verification',owner:'KING Verification & Diagnostics',description:'Require data-plane evidence rather than handshake-only success.',status:KingCapabilityStatus.pending,securityClass:KingCapabilitySecurityClass.standard),
+    KingCapabilityDescriptor(id:'unified.phase.adaptive_recovery',name:'Adaptive recovery',category:'recovery',owner:'KING Recovery & Resource',description:'Diagnose failures, retry safely and roll back bad profiles.',status:KingCapabilityStatus.pending,securityClass:KingCapabilitySecurityClass.standard),
+    KingCapabilityDescriptor(id:'unified.phase.resource_pool',name:'Verified resource pool',category:'resource',owner:'KING Configuration & Source',description:'Retain resources until independent evidence confirms rejection.',status:KingCapabilityStatus.pending,securityClass:KingCapabilitySecurityClass.standard),
+    KingCapabilityDescriptor(id:'routing.bgp.read_only_intelligence',name:'BGP read-only intelligence',category:'routing',owner:'KING Network Intelligence',description:'Inspect permitted prefix, AS-path and route-change telemetry.',status:KingCapabilityStatus.pending,securityClass:KingCapabilitySecurityClass.standard,requiredParameters:['authorizedRouterTelemetry']),
+    KingCapabilityDescriptor(id:'routing.ospf.read_only_intelligence',name:'OSPF read-only intelligence',category:'routing',owner:'KING Network Intelligence',description:'Inspect permitted neighbor, link-state and metric telemetry.',status:KingCapabilityStatus.pending,securityClass:KingCapabilitySecurityClass.standard,requiredParameters:['authorizedRouterTelemetry']),
+    KingCapabilityDescriptor(id:'routing.bfd.read_only_intelligence',name:'BFD read-only intelligence',category:'routing',owner:'KING Recovery & Resource',description:'Consume permitted liveness telemetry for recovery decisions.',status:KingCapabilityStatus.pending,securityClass:KingCapabilitySecurityClass.standard,requiredParameters:['authorizedRouterTelemetry']),
+  ];
+  static void installInto(KingCapabilityRegistry registry) {
+    for (final item in descriptors) { if (registry[item.id] == null) registry.register(item); }
+  }
+}

@@ -1,0 +1,123 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:king_vpn/king_capability_registry.dart';
+import 'package:king_vpn/king_unified_network_engine.dart';
+
+class _Recorder implements KingNetworkPhaseAdapter {
+  _Recorder(this.phase,this.order,{this.status=KingNetworkPhaseStatus.completed});
+  @override final KingNetworkPhase phase;
+  final List<KingNetworkPhase> order;
+  final KingNetworkPhaseStatus status;
+  @override Future<KingNetworkPhaseResult> execute(KingNetworkPhaseContext context) async {
+    order.add(phase);
+    return KingNetworkPhaseResult(phase:phase,status:status,
+      committedCursor:status==KingNetworkPhaseStatus.completed?'cursor-'+phase.id:null);
+  }
+}
+class _Router implements KingAuthorizedRoutingTelemetry {
+  _Router(this.isAuthorized);
+  @override final bool isAuthorized;
+  int reads=0;
+  @override Future<KingRoutingObservation?> read(KingRoutingProtocol p) async {
+    reads++;
+    return KingRoutingObservation(protocol:p,observedAt:DateTime.utc(2026,12,2),
+      sourceId:'router-lab',fields:const {'neighbor_count':2});
+  }
+}
+KingNetworkRunRequest _request({KingNetworkPolicy policy=KingNetworkPolicy.netMelli,int priority=50,bool routing=true}) =>
+  KingNetworkRunRequest(profile:const KingConnectionProfile(id:'profile',scope:KingConnectionScope.vpn),
+    policy:policy,networkFingerprint:'network-a',priority:priority,allowAuthorizedRoutingTelemetry:routing);
+
+void main() {
+  group('KING unified network engine', () {
+    test('declares all 19 phases and the three camouflage points', () {
+      expect(KingUnifiedNetworkEngine.orderedPhases,hasLength(19));
+      expect(KingNetworkPhase.camouflageDiscovery.camouflageStage,KingCamouflageStage.discovery);
+      expect(KingNetworkPhase.configurationTransformation.camouflageStage,KingCamouflageStage.transformation);
+      expect(KingNetworkPhase.adaptiveRecovery.camouflageStage,KingCamouflageStage.verificationRecovery);
+    });
+    test('executes adapters serially under one owner', () async {
+      final order=<KingNetworkPhase>[];
+      final phases=[KingNetworkPhase.networkDetection,KingNetworkPhase.domesticGlobalReachability,KingNetworkPhase.realTransportVerification];
+      final engine=KingUnifiedNetworkEngine(adapters:[for(final p in phases)_Recorder(p,order)]);
+      final result=await engine.scan(_request());
+      expect(result.status,KingNetworkRunStatus.partial);
+      expect(order,phases);
+      expect(engine.lifecycleOwnerCount,1);
+      expect(engine.resources.maximumObservedConcurrency,1);
+      await engine.close();
+    });
+    test('commits cursors only for completed phases', () async {
+      final store=KingMemoryCheckpointStore();
+      final order=<KingNetworkPhase>[];
+      final engine=KingUnifiedNetworkEngine(checkpointStore:store,adapters:[
+        _Recorder(KingNetworkPhase.networkDetection,order),
+        _Recorder(KingNetworkPhase.dnsIntelligence,order,status:KingNetworkPhaseStatus.failed),
+      ]);
+      await engine.scan(_request());
+      expect(await store.readCursor(_request().identity,KingNetworkPhase.networkDetection),'cursor-network-detection');
+      expect(await store.readCursor(_request().identity,KingNetworkPhase.dnsIntelligence),isNull);
+      await engine.close();
+    });
+    test('does not infer policy from one low-confidence probe', () {
+      const resolver=KingNetworkPolicyResolver();
+      const one=KingNetworkReachabilityEvidence(domesticSuccesses:1,domesticSamples:1,globalSamples:1);
+      expect(resolver.resolve(one),isNull);
+      const domestic=KingNetworkReachabilityEvidence(domesticSuccesses:3,domesticSamples:3,globalSamples:3,
+        domesticTlsTrafficVerified:true,domesticDnsHealthy:true);
+      expect(resolver.resolve(domestic),KingNetworkPolicy.netMelli);
+    });
+    test('global scoring emphasizes throughput while Net Melli emphasizes reachability', () {
+      const fast=KingNetworkResourceMetrics(availabilityRatio:.7,throughputMbps:300,downloadMbps:250,uploadMbps:80,
+        latencyMs:30,packetLossRatio:0,stabilityRatio:.8,dnsHealthRatio:1,ipv4Available:true,ipv6Available:true,transportReliability:1);
+      const stable=KingNetworkResourceMetrics(availabilityRatio:1,throughputMbps:5,downloadMbps:4,uploadMbps:1,
+        latencyMs:90,packetLossRatio:0,stabilityRatio:1,dnsHealthRatio:1,ipv4Available:true,transportReliability:1);
+      expect(KingNetworkResourcePool.score(fast,KingNetworkPolicy.globalInternet),
+        greaterThan(KingNetworkResourcePool.score(stable,KingNetworkPolicy.globalInternet)));
+      expect(KingNetworkResourcePool.score(stable,KingNetworkPolicy.netMelli),
+        greaterThan(KingNetworkResourcePool.score(fast,KingNetworkPolicy.netMelli)));
+    });
+    test('retains transient failures until three independent confirmations', () {
+      final pool=KingNetworkResourcePool()..upsert(KingNetworkResourceRecord(id:'endpoint',
+        kind:KingNetworkResourceKind.vpnEndpoint,state:KingNetworkResourceState.verified,
+        metrics:const KingNetworkResourceMetrics(availabilityRatio:1),lastTestAt:DateTime.utc(2026,12,2)));
+      pool.recordFailure('endpoint','e1');
+      expect(pool['endpoint']?.state,KingNetworkResourceState.temporarilyFailed);
+      expect(pool.pruneConfirmedRejected(),0);
+      pool.recordFailure('endpoint','e2');
+      expect(pool['endpoint']?.state,KingNetworkResourceState.degraded);
+      pool.recordFailure('endpoint','e3');
+      expect(pool['endpoint']?.state,KingNetworkResourceState.rejected);
+      expect(pool.pruneConfirmedRejected(),1);
+    });
+    test('routing telemetry is read-only and authorization-gated', () async {
+      final denied=_Router(false);
+      final adapter=KingRoutingTelemetryAdapter(protocol:KingRoutingProtocol.bgp,telemetry:denied);
+      final context=KingNetworkPhaseContext(request:_request(),phase:KingNetworkPhase.bgpIntelligence,
+        cancellation:KingNetworkCancellationToken(),previousResults:const {});
+      expect((await adapter.execute(context)).status,KingNetworkPhaseStatus.unavailable);
+      expect(denied.reads,0);
+      final allowed=_Router(true);
+      final bfd=KingRoutingTelemetryAdapter(protocol:KingRoutingProtocol.bfd,telemetry:allowed);
+      final ok=await bfd.execute(KingNetworkPhaseContext(request:_request(),phase:KingNetworkPhase.bfdIntelligence,
+        cancellation:KingNetworkCancellationToken(),previousResults:const {}));
+      expect(ok.status,KingNetworkPhaseStatus.completed);
+      expect(allowed.reads,1);
+    });
+    test('adds capability descriptors without marking them verified', () {
+      final registry=KingCapabilityRegistry();
+      final before=registry.all.length;
+      KingUnifiedNetworkCapabilityCatalog.installInto(registry);
+      expect(registry.all.length,before+KingUnifiedNetworkCapabilityCatalog.descriptors.length);
+      expect(registry['routing.bgp.read_only_intelligence']?.status,KingCapabilityStatus.pending);
+    });
+    test('resource manager sorts priority and preserves FIFO ties', () async {
+      final manager=KingCentralExecutionResourceManager();
+      final order=<String>[];
+      final low=manager.submit(priority:20,action:() async {order.add('low');});
+      final highA=manager.submit(priority:1,action:() async {order.add('high-a');});
+      final highB=manager.submit(priority:1,action:() async {order.add('high-b');});
+      await Future.wait([low,highA,highB]);
+      expect(order,['high-a','high-b','low']);
+    });
+  });
+}

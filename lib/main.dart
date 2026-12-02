@@ -33,6 +33,7 @@ import 'nnie_core.dart'; // NNIE: کد خالص و قابل تست
 import 'own_vpn.dart'; // KINGVPN: سرویس VPN خودمان (پیش‌فرض خاموش)
 import 'king_connection_source_mode.dart'; // چهار مسیر مستقل انتخاب منبع اتصال
 import 'king_auto_switch.dart'; // تنها مالک چرخه‌عمر اتصال VPN
+import 'king_unified_network_engine.dart'; // تنها زمان‌بند مرکزی اسکن‌ها
 import 'package:crypto/crypto.dart'; // فیکس ۱: sha256 برای APK آپدیت
 import 'package:flutter_secure_storage/flutter_secure_storage.dart'; // فیکس ۲: کلیدهای AI
 import 'package:speech_to_text/speech_to_text.dart' as stt;
@@ -98,6 +99,12 @@ const sessionLength = Duration(hours: 4);
 
 // package name of this app (org com.kingvpn + project king_vpn). It is never
 // excluded from the VPN, because the app tests the tunnel itself.
+// Shared country filter used by the main selector and scanner parts.
+String? selCountry;
+
+// One application-wide scanner execution coordinator; adapters are added as legacy phases migrate.
+final KingUnifiedNetworkEngine kingUnifiedNetworkEngine = KingUnifiedNetworkEngine();
+
 const ownPkg = 'com.kingvpn.king_vpn';
 // native channel: the back button only minimizes the app while the VPN is on
 // (so the standby search keeps running). Needs the MainActivity patch from

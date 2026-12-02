@@ -94,6 +94,17 @@ Future<bool> _autoPortOk(String ip, int port) async {
 }
 
 Future<void> autoScanRun(void Function(String) say,
+    {bool Function()? isVpnActive, bool Function()? isVpnWanted}) =>
+    kingUnifiedNetworkEngine.runExclusive<void>(
+      priority: nationalMode ? 25 : 35,
+      action: () => _autoScanRunImpl(
+        say,
+        isVpnActive: isVpnActive,
+        isVpnWanted: isVpnWanted,
+      ),
+    );
+
+Future<void> _autoScanRunImpl(void Function(String) say,
     {bool Function()? isVpnActive, bool Function()? isVpnWanted}) async {
   bool vpnActive() => isVpnActive?.call() ?? false;
   bool vpnWanted() => isVpnWanted?.call() ?? false;
