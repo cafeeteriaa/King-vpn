@@ -88,6 +88,19 @@ void main() {
       expect(app.KingDpiIntelligenceEngine.variantNames, hasLength(after));
     });
 
+    test('generated DPI traversal resumes deterministically across batches', () {
+      final before = app.KingDpiIntelligenceEngine.variantCount;
+      final first = app.natGrow(32);
+      final middle = app.KingDpiIntelligenceEngine.variantCount;
+      final second = app.natGrow(32);
+      final after = app.KingDpiIntelligenceEngine.variantCount;
+      expect(first, greaterThan(0));
+      expect(second, greaterThan(0));
+      expect(middle, before + first);
+      expect(after, middle + second);
+      expect(app.KingDpiIntelligenceEngine.variantNames, hasLength(after));
+    });
+
     test('complete compatible strategy matrix retains all legacy families', () {
       final names = app.KingDpiIntelligenceEngine.variantNames;
       expect(names, contains('fp=android'));
