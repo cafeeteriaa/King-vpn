@@ -11,6 +11,7 @@ class SingBoxPlatformIteratorRegression(unittest.TestCase):
         self.assertIn("interfaceDns = clean.substring(split + 1)", runtime)
         self.assertIn('.put("type", "udp")', runtime)
         self.assertIn('.put("detour", "proxy")', runtime)
+        self.assertIn('.put("tag", "king-bootstrap")', runtime)
         self.assertIn("if (peerCount != 1)", runtime)
 
     def test_string_iterator_reports_the_real_collection_length(self):

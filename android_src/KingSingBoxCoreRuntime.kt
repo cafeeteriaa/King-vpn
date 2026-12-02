@@ -262,7 +262,9 @@ class KingSingBoxCoreRuntime(private val service: VpnService) {
             }
         }
         if (interfaceDns.isNotEmpty()) {
-            val servers = JSONArray()
+            val servers = JSONArray().put(JSONObject()
+                .put("type", "local")
+                .put("tag", "king-bootstrap"))
             interfaceDns.forEachIndexed { index, value ->
                 val endpoint = parseDnsEndpoint(value)
                 servers.put(JSONObject()
@@ -282,6 +284,7 @@ class KingSingBoxCoreRuntime(private val service: VpnService) {
 
     private fun parseDnsEndpoint(value: String): Pair<String, Int> {
         val text = value.trim()
+        if (text.startsWith("[") && text.endsWith("]")) return text.substring(1, text.length - 1) to 53
         if (text.startsWith("[")) return parseHostPort(text)
         val separator = text.lastIndexOf(":")
         if (separator > 0 && separator == text.indexOf(":")) {
