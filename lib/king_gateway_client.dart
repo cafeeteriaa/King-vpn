@@ -48,22 +48,9 @@ class KingGatewayClient {
           trustedCaPem,
           ownerCertificatePem,
           ownerPrivateKeyPem,
+          timeout: timeout,
+          maxResponseBytes: maxResponseBytes,
         ) {
-    if (trustedCaPem.isEmpty ||
-        ownerCertificatePem.isEmpty ||
-        ownerPrivateKeyPem.isEmpty) {
-      throw ArgumentError('CA, owner certificate and private key are required');
-    }
-    if (timeout <= Duration.zero) {
-      throw ArgumentError.value(timeout, 'timeout', 'must be positive');
-    }
-    if (maxResponseBytes < 1024 || maxResponseBytes > 16 * 1024 * 1024) {
-      throw ArgumentError.value(
-        maxResponseBytes,
-        'maxResponseBytes',
-        'must be between 1 KiB and 16 MiB',
-      );
-    }
   }
 
   final Uri _baseUri;
@@ -76,12 +63,13 @@ class KingGatewayClient {
     if (uri.scheme != 'https' ||
         uri.host.isEmpty ||
         uri.userInfo.isNotEmpty ||
+        (uri.path.isNotEmpty && uri.path != '/') ||
         uri.hasQuery ||
         uri.hasFragment) {
       throw ArgumentError.value(
         uri,
         'baseUri',
-        'must be an https URI without user info, query or fragment',
+        'must be a root https URI without user info, query or fragment',
       );
     }
     return uri;
@@ -90,15 +78,32 @@ class KingGatewayClient {
   static HttpClient _createHttpClient(
     List<int> caPem,
     List<int> certificatePem,
-    List<int> privateKeyPem,
-  ) {
+    List<int> privateKeyPem, {
+    required Duration timeout,
+    required int maxResponseBytes,
+  }) {
+    if (caPem.isEmpty || certificatePem.isEmpty || privateKeyPem.isEmpty) {
+      throw ArgumentError('CA, owner certificate and private key are required');
+    }
+    if (timeout <= Duration.zero) {
+      throw ArgumentError.value(timeout, 'timeout', 'must be positive');
+    }
+    if (maxResponseBytes < 1024 || maxResponseBytes > 16 * 1024 * 1024) {
+      throw ArgumentError.value(
+        maxResponseBytes,
+        'maxResponseBytes',
+        'must be between 1 KiB and 16 MiB',
+      );
+    }
     final context = SecurityContext(withTrustedRoots: true)
       ..setTrustedCertificatesBytes(Uint8List.fromList(caPem))
       ..useCertificateChainBytes(Uint8List.fromList(certificatePem))
       ..usePrivateKeyBytes(Uint8List.fromList(privateKeyPem));
     return HttpClient(context: context)
-      ..connectionTimeout = const Duration(seconds: 10)
-      ..idleTimeout = const Duration(seconds: 20)
+      ..connectionTimeout = timeout < const Duration(seconds: 10)
+          ? timeout
+          : const Duration(seconds: 10)
+      ..idleTimeout = timeout
       ..maxConnectionsPerHost = 4;
   }
 
@@ -161,13 +166,18 @@ class KingGatewayClient {
           ..set('X-King-Nonce', createNonce());
       }
       final response = await request.close().timeout(timeout);
-      final bytes = <int>[];
-      await for (final chunk in response.timeout(timeout)) {
-        if (bytes.length + chunk.length > maxResponseBytes) {
-          throw const KingGatewayException('gateway response exceeds size limit');
-        }
-        bytes.addAll(chunk);
-      }
+      final bytes = await response.fold<List<int>>(
+        <int>[],
+        (buffer, chunk) {
+          if (buffer.length + chunk.length > maxResponseBytes) {
+            throw const KingGatewayException(
+              'gateway response exceeds size limit',
+            );
+          }
+          buffer.addAll(chunk);
+          return buffer;
+        },
+      ).timeout(timeout);
       final decoded = jsonDecode(utf8.decode(bytes));
       if (decoded is! Map<String, dynamic>) {
         throw const KingGatewayException('gateway returned a non-object JSON response');
