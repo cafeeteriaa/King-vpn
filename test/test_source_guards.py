@@ -6,6 +6,20 @@ ROOT = Path(__file__).resolve().parents[1]
 
 class KingVpnSourceGuardTests(unittest.TestCase):
 
+    def test_engine_server_source_catalog_has_one_complete_declaration(self):
+        source = (ROOT / "lib" / "king_engine_sources.dart").read_text(encoding="utf-8")
+        for declaration in (
+            "class KingSourceAddressPolicy {",
+            "class KingHttpSourceFetcher {",
+            "class KingServerSourceSync {",
+            "class KingServerSourceRefreshScheduler {",
+            "class KingEngineServerSourceCatalog {",
+        ):
+            self.assertEqual(source.count(declaration), 1, declaration)
+        self.assertNotIn("\n).firstMatch(line);", source)
+        self.assertIn("id: 'fastnodes_wireguard'", source)
+        self.assertIn("id: 'peasoft_no_more_walls'", source)
+
     def test_own_vpn_bridge_file_has_one_complete_api_block(self):
         source = (ROOT / "lib" / "own_vpn.dart").read_text(encoding="utf-8")
         self.assertEqual(source.count("const MethodChannel _kingVpnChannel"), 1)
