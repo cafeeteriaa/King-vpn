@@ -2153,7 +2153,10 @@ void main() {
         sampleTlsConfig(),
         const KingConfigTransformationProfile(fingerprint: 'chrome'),
       );
-      final raw = result['kingConfigTransformationReport'] as Map;
+      final raw = Map<String, dynamic>.from(
+        result['kingConfigTransformationReport'] as Map,
+      );
+      result['kingConfigTransformationReport'] = raw;
       final canonicalTls = Map<String, dynamic>.from(
         raw['TLS Fingerprint'] as Map,
       );
