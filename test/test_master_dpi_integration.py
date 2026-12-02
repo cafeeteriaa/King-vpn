@@ -35,6 +35,13 @@ class MasterDpiIntegrationSourceGuards(unittest.TestCase):
   self.assertIn('compatibilityRules',s)
   self.assertIn('testStatus',s)
   self.assertIn('Capability ID collision',s)
+ def test_personal_folder_connect_scans_every_saved_entry(self):
+  s=(ROOT/'lib/main.dart').read_text(encoding='utf-8')
+  folder=(ROOT/'lib/personal_folder.dart').read_text(encoding='utf-8')
+  self.assertEqual(s.count('personalFolderServers(max: kPersonalFolderCap)'),2)
+  self.assertNotIn('personalFolderServers(max: kPersonalShowCap)',s)
+  self.assertIn('const int kPersonalFolderCap = 1000;',folder)
+  self.assertIn('PERSPING: پینگ واقعی همه‌ی سرورهای ذخیره‌شده‌ی پوشه',s)
  def test_country_catalogue_contains_all_iso_alpha2_entries(self):
   import re
   s=(ROOT/'lib/main.dart').read_text(encoding='utf-8')
