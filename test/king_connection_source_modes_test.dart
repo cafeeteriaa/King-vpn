@@ -4,7 +4,7 @@ import '../lib/king_engine_sources.dart';
 import '../lib/king_auto_switch.dart';
 
 void main() {
-  const selector = KingConnectionSourceSelector();
+  final selector = KingConnectionSourceSelector();
 
   group('KING four-mode connection source routing', () {
     test('mode order is Online, Offline, Personal Server, Personal Folder', () {
