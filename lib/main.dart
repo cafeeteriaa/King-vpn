@@ -533,7 +533,7 @@ void clearKingAuthorizedRoutingTelemetry() {
 
 final KingUnifiedNetworkEngine kingUnifiedNetworkEngine = KingUnifiedNetworkEngine(
   checkpointStore: KingSharedPreferencesCheckpointStore(),
-  adapters: const <KingNetworkPhaseAdapter>[
+  adapters: <KingNetworkPhaseAdapter>[
     _KingNetworkDetectionPhaseAdapter(),
     _KingNetworkReachabilityPhaseAdapter(),
     _KingDnsPhaseAdapter(),
@@ -549,11 +549,11 @@ final KingUnifiedNetworkEngine kingUnifiedNetworkEngine = KingUnifiedNetworkEngi
     ),
     KingRoutingTelemetryAdapter(
       protocol: KingRoutingProtocol.ospf,
-      telemetry: KingUnavailableAuthorizedRoutingTelemetry(),
+      telemetry: _kingRoutingTelemetryProvider,
     ),
     KingRoutingTelemetryAdapter(
       protocol: KingRoutingProtocol.bfd,
-      telemetry: KingUnavailableAuthorizedRoutingTelemetry(),
+      telemetry: _kingRoutingTelemetryProvider,
     ),
   ],
 );
