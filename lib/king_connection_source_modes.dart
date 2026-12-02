@@ -59,6 +59,60 @@ class KingConnectionSourceSelector {
 
   static const modes = KingConnectionSourceMode.values;
 
+  List<KingOfflineImportKind> _offlineKindsForEngine(String engineId) {
+    const common = <KingOfflineImportKind>[
+      KingOfflineImportKind.androidDocumentPicker,
+      KingOfflineImportKind.localFile,
+      KingOfflineImportKind.clipboardText,
+      KingOfflineImportKind.qrCode,
+      KingOfflineImportKind.manualShareLink,
+      KingOfflineImportKind.base64Subscription,
+    ];
+    final supported = switch (engineId) {
+      KingEngineId.xray => <KingOfflineImportKind>[
+          ...common,
+          KingOfflineImportKind.singBoxJson,
+          KingOfflineImportKind.xrayJson,
+        ],
+      KingEngineId.singBox => <KingOfflineImportKind>[
+          ...common,
+          KingOfflineImportKind.singBoxJson,
+        ],
+      KingEngineId.hysteria2 => <KingOfflineImportKind>[
+          ...common,
+          KingOfflineImportKind.singBoxJson,
+        ],
+      KingEngineId.shadowsocks => <KingOfflineImportKind>[
+          ...common,
+          KingOfflineImportKind.singBoxJson,
+          KingOfflineImportKind.shadowsocksUri,
+        ],
+      KingEngineId.wireGuard => <KingOfflineImportKind>[
+          ...common,
+          KingOfflineImportKind.wireGuardConf,
+        ],
+      KingEngineId.amneziaWg => <KingOfflineImportKind>[
+          ...common,
+          KingOfflineImportKind.wireGuardConf,
+          KingOfflineImportKind.amneziaWgConf,
+        ],
+      KingEngineId.openVpn => <KingOfflineImportKind>[
+          ...common,
+          KingOfflineImportKind.openVpnOvpn,
+        ],
+      KingEngineId.openConnect => <KingOfflineImportKind>[
+          ...common,
+          KingOfflineImportKind.openConnectUrl,
+        ],
+      KingEngineId.nthLink => <KingOfflineImportKind>[
+          ...common,
+          KingOfflineImportKind.providerProfile,
+        ],
+      _ => <KingOfflineImportKind>[],
+    };
+    return List.unmodifiable(supported);
+  }
+
   KingConnectionSourceSelection select({
     required KingConnectionSourceMode mode,
     required String engineId,
@@ -73,14 +127,28 @@ class KingConnectionSourceSelector {
           onlineSources: List.unmodifiable(
             KingEngineServerSourceCatalog.forEngine(engineId),
           ),
+          failures: KingEngineServerSourceCatalog.forEngine(engineId).isEmpty
+              ? [
+                  KingServerSourceFailure(
+                    sourceId: 'online-catalog',
+                    message: 'No online source is registered for the selected engine.',
+                  ),
+                ]
+              : const [],
         );
       case KingConnectionSourceMode.offline:
         return KingConnectionSourceSelection(
           mode: mode,
           engineId: engineId,
-          offlineImportKinds: List.unmodifiable(
-            KingEngineServerSourceCatalog.offline,
-          ),
+          offlineImportKinds: _offlineKindsForEngine(engineId),
+          failures: _offlineKindsForEngine(engineId).isEmpty
+              ? [
+                  KingServerSourceFailure(
+                    sourceId: 'offline-import',
+                    message: 'No offline import adapter is registered for the selected engine.',
+                  ),
+                ]
+              : const [],
         );
       case KingConnectionSourceMode.personalServer:
         final raw = personalServer?.trim() ?? '';
@@ -119,6 +187,18 @@ class KingConnectionSourceSelector {
         final failures = <KingServerSourceFailure>[];
         final seen = <String>{};
         var index = 0;
+        if (personalFolderEntries.isEmpty) {
+          return KingConnectionSourceSelection(
+            mode: mode,
+            engineId: engineId,
+            failures: const [
+              KingServerSourceFailure(
+                sourceId: 'personal-folder',
+                message: 'The personal server folder contains no entries.',
+              ),
+            ],
+          );
+        }
         for (final entry in personalFolderEntries) {
           final raw = entry.trim();
           final sourceId = 'personal-folder-$index';
