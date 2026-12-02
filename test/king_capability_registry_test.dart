@@ -182,6 +182,25 @@ void main() {
       expect(engine.isCurrentGeneration(activeGeneration), isFalse);
     });
 
+    test('failed second traffic verification rejects connection and releases adapter', () async {
+      var stops = 0;
+      final adapter = KingCallbackConnectionAdapter(
+        id: 'xray',
+        connectAndVerify: () async => true,
+        verifyTraffic: () async => false,
+        disconnect: () async { stops++; },
+      );
+      final engine = KingUnifiedEngine(
+        adapters: [adapter],
+        catalog: KingNetworkEngineCatalog(),
+      );
+      final result = await engine.connect();
+      expect(result.connected, isFalse);
+      expect(result.engine, isNull);
+      expect(engine.activeEngine, isNull);
+      expect(stops, 1);
+    });
+
     test('one lifecycle controller owns all adapter integrations', () {
       final engine = KingUnifiedEngine(
         adapters: const [],
