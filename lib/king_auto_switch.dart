@@ -38,6 +38,37 @@ abstract interface class KingConnectionAdapter {
   Future<void> disconnect();
 }
 
+/// Callback adapter for wrapping an already-shipped runtime without adding a
+/// second VPN core or a second TUN owner. The wrapped connect callback must
+/// return true only after its existing data-plane checks have passed.
+class KingCallbackConnectionAdapter implements KingConnectionAdapter {
+  const KingCallbackConnectionAdapter({
+    required this.id,
+    required this.connectAndVerify,
+    required this.verifyTraffic,
+    required this.disconnect,
+    this.available = true,
+  });
+
+  @override
+  final String id;
+  @override
+  final bool available;
+  final Future<bool> Function() connectAndVerify;
+  final Future<bool> Function() verifyTraffic;
+  final Future<void> Function() disconnect;
+
+  @override
+  Future<KingEngineConnectResult> connect() async {
+    final passed = await connectAndVerify();
+    return KingEngineConnectResult(
+      started: passed,
+      trafficVerified: passed,
+      detail: passed ? 'Existing runtime passed its data-plane gate' : 'Existing runtime did not pass its data-plane gate',
+    );
+  }
+}
+
 class KingAutoSwitchResult {
   const KingAutoSwitchResult({
     required this.engine,
