@@ -26,6 +26,10 @@ class SingBoxPlatformIteratorRegression(unittest.TestCase):
         self.assertIn("Hysteria 2 network is invalid", runtime)
         self.assertIn('tls.put("certificate_public_key_sha256", JSONArray().put(pin))', runtime)
         self.assertIn("Hysteria 2 pinSHA256 must decode to 32 bytes", runtime)
+        self.assertIn('query["hopIntervalMax"] ?: query["hop_interval_max"]', runtime)
+        self.assertIn('obfs.put("min_packet_size", parsed)', runtime)
+        self.assertIn('obfs.put("max_packet_size", parsed)', runtime)
+        self.assertIn("Hysteria 2 gecko packet size range is inverted", runtime)
     def test_wireguard_interface_dns_is_preserved_in_singbox_runtime(self):
         runtime = (ROOT / "android_src" / "KingSingBoxCoreRuntime.kt").read_text(encoding="utf-8")
         self.assertIn("buildWireGuardConfig(raw)", runtime)

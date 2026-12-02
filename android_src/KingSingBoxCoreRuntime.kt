@@ -216,7 +216,28 @@ class KingSingBoxCoreRuntime(private val service: VpnService) {
             if (obfsType !in setOf("salamander", "gecko")) {
                 throw IllegalArgumentException("Unsupported Hysteria 2 obfs type: $obfsType")
             }
-            outbound.put("obfs", JSONObject().put("type", obfsType).put("password", obfsPassword))
+            val obfs = JSONObject().put("type", obfsType).put("password", obfsPassword)
+            if (obfsType == "gecko") {
+                val minPacket = query["obfs_min_packet_size"] ?: query["min_packet_size"]
+                val maxPacket = query["obfs_max_packet_size"] ?: query["max_packet_size"]
+                minPacket?.let {
+                    val parsed = it.toIntOrNull()
+                        ?: throw IllegalArgumentException("Hysteria 2 gecko min_packet_size is invalid")
+                    if (parsed < 0) throw IllegalArgumentException("Hysteria 2 gecko min_packet_size is out of range")
+                    obfs.put("min_packet_size", parsed)
+                }
+                maxPacket?.let {
+                    val parsed = it.toIntOrNull()
+                        ?: throw IllegalArgumentException("Hysteria 2 gecko max_packet_size is invalid")
+                    if (parsed < 0) throw IllegalArgumentException("Hysteria 2 gecko max_packet_size is out of range")
+                    obfs.put("max_packet_size", parsed)
+                }
+                if (minPacket != null && maxPacket != null &&
+                    obfs.optInt("min_packet_size") > obfs.optInt("max_packet_size")) {
+                    throw IllegalArgumentException("Hysteria 2 gecko packet size range is inverted")
+                }
+            }
+            outbound.put("obfs", obfs)
         }
         val serverPorts = query["mport"] ?: query["server_ports"]
         serverPorts?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() }?.takeIf { it.isNotEmpty() }?.let {
@@ -225,6 +246,9 @@ class KingSingBoxCoreRuntime(private val service: VpnService) {
         }
         (query["hopInterval"] ?: query["hop_interval"])?.takeIf { it.isNotBlank() }?.let {
             outbound.put("hop_interval", it)
+        }
+        (query["hopIntervalMax"] ?: query["hop_interval_max"])?.takeIf { it.isNotBlank() }?.let {
+            outbound.put("hop_interval_max", it)
         }
         (query["up_mbps"] ?: query["upmbps"] ?: query["upMbps"])?.let { rawValue ->
             val value = rawValue.toIntOrNull()
