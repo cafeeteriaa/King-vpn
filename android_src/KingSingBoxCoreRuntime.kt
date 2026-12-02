@@ -205,8 +205,26 @@ class KingSingBoxCoreRuntime(private val service: VpnService) {
         if (!obfsType.isNullOrBlank() && !obfsPassword.isNullOrBlank()) {
             outbound.put("obfs", JSONObject().put("type", obfsType).put("password", obfsPassword))
         }
-        query["up_mbps"]?.toIntOrNull()?.let { outbound.put("up_mbps", it) }
-        query["down_mbps"]?.toIntOrNull()?.let { outbound.put("down_mbps", it) }
+        val serverPorts = query["mport"] ?: query["server_ports"]
+        serverPorts?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() }?.takeIf { it.isNotEmpty() }?.let {
+            outbound.remove("server_port")
+            outbound.put("server_ports", JSONArray(it))
+        }
+        (query["hopInterval"] ?: query["hop_interval"])?.takeIf { it.isNotBlank() }?.let {
+            outbound.put("hop_interval", it)
+        }
+        (query["up_mbps"] ?: query["upmbps"] ?: query["upMbps"])?.toIntOrNull()?.let {
+            outbound.put("up_mbps", it)
+        }
+        (query["down_mbps"] ?: query["downmbps"] ?: query["downMbps"])?.toIntOrNull()?.let {
+            outbound.put("down_mbps", it)
+        }
+        query["network"]?.lowercase(Locale.ROOT)?.takeIf { it == "tcp" || it == "udp" }?.let {
+            outbound.put("network", it)
+        }
+        query["bbr_profile"]?.takeIf { it.isNotBlank() }?.let { outbound.put("bbr_profile", it) }
+        query["brutal_debug"]?.let { outbound.put("brutal_debug", it.isTruthy()) }
+        query["disable_chrome_parrot"]?.let { outbound.put("disable_chrome_parrot", it.isTruthy()) }
         return outbound
     }
 

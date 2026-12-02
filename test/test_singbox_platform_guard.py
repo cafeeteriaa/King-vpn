@@ -5,6 +5,15 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class SingBoxPlatformIteratorRegression(unittest.TestCase):
+
+    def test_hysteria2_uri_preserves_port_hopping_and_transport_options(self):
+        runtime = (ROOT / "android_src" / "KingSingBoxCoreRuntime.kt").read_text(encoding="utf-8")
+        self.assertIn('query["mport"] ?: query["server_ports"]', runtime)
+        self.assertIn('.put("server_ports", JSONArray(it))', runtime)
+        self.assertIn('query["hopInterval"] ?: query["hop_interval"]', runtime)
+        self.assertIn('query["up_mbps"] ?: query["upmbps"] ?: query["upMbps"]', runtime)
+        self.assertIn('query["down_mbps"] ?: query["downmbps"] ?: query["downMbps"]', runtime)
+        self.assertIn('.put("disable_chrome_parrot", it.isTruthy())', runtime)
     def test_wireguard_interface_dns_is_preserved_in_singbox_runtime(self):
         runtime = (ROOT / "android_src" / "KingSingBoxCoreRuntime.kt").read_text(encoding="utf-8")
         self.assertIn("buildWireGuardConfig(raw)", runtime)
