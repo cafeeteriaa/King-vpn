@@ -22,6 +22,7 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertNotIn("gomobile init", xray_build)
         self.assertIn('mkdir -p "$(go env GOPATH)/pkg/gomobile"', xray_build)
         self.assertIn("gomobile bind", xray_build)
+        self.assertIn("-target android/arm64", xray_build)
         workflow = (ROOT / ".github" / "workflows" / "build.yml").read_text(encoding="utf-8")
         self.assertIn("Build Xray libv2ray from pinned source with shared gomobile toolchain", workflow)
         patcher = (ROOT / "patch_plugin.py").read_text(encoding="utf-8")

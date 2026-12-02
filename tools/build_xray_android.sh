@@ -33,7 +33,7 @@ go mod download
 mkdir -p "${OUT}"
 gomobile bind -v \
   -o "${OUT}/libv2ray.aar" \
-  -target android \
+  -target android/arm64 \
   -androidapi 24 \
   -trimpath \
   -ldflags='-s -w -buildid= -checklinkname=0' \
