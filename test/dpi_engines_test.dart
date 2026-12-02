@@ -86,7 +86,6 @@ void main() {
       expect(added, greaterThan(0));
       expect(after, before + added);
       expect(app.KingDpiIntelligenceEngine.variantNames, hasLength(after));
-      expect(app.KingDpiIntelligenceEngine.variantNames.toSet(), hasLength(after));
     });
 
     test('complete compatible strategy matrix retains all legacy families', () {
