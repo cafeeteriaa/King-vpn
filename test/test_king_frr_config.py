@@ -416,7 +416,9 @@ class KingFrrConfigTests(unittest.TestCase):
         invalid_documents = [
             {'profiles': [{'name': 'bad name'}]},
             {'profiles': [{'name': 'fast', 'receive_interval': 9}]},
-            {'profiles': [{'name': 'fast', 'demand_mode': True}]},
+            {'profiles': [{'name': 'fast', 'echo_mode': True}], 'peers': [
+                {'address': '192.0.2.2', 'multihop': True, 'profile': 'fast'},
+            ]},
             {'profiles': [{'name': 'fast'}], 'peers': [
                 {'address': '192.0.2.2', 'profile': 'missing'},
             ]},
@@ -438,6 +440,89 @@ class KingFrrConfigTests(unittest.TestCase):
                 'router_id': '192.0.2.1',
                 'bgp': {'local_as': 64512, 'maximum_paths': 129},
             })
+
+    def test_bfd_static_routes_echo_controls_and_bgp_strict_options(self):
+        config = MODULE.compile_frr_config({
+            'router_id': '192.0.2.1',
+            'bfd': {
+                'profiles': [{
+                    'name': 'responsive',
+                    'receive_interval': 80,
+                    'transmit_interval': 80,
+                    'detect_multiplier': 3,
+                    'echo_receive_interval': 0,
+                    'demand_mode': True,
+                    'log_session_changes': True,
+                }],
+                'peers': [{
+                    'address': '192.0.2.2',
+                    'profile': 'responsive',
+                    'echo_receive_interval': 0,
+                    'echo_transmit_interval': 100,
+                    'passive_mode': True,
+                }],
+                'static_routes': [
+                    {'prefix': '198.51.100.0/24', 'gateway': '192.0.2.254', 'profile': 'responsive'},
+                    {'prefix': '2001:db8:feed::/48', 'gateway': '2001:db8::fe',
+                     'multihop': True, 'source': '2001:db8::1',
+                     'from_prefix': '2001:db8:1::/64', 'profile': 'responsive'},
+                ],
+            },
+            'bgp': {
+                'local_as': 64512,
+                'neighbors': [{
+                    'address': '192.0.2.2', 'remote_as': 64513,
+                    'bfd': True, 'bfd_strict': True, 'bfd_strict_hold_time': 0,
+                    'bfd_check_control_plane_failure': True,
+                    'bfd_profile': 'responsive',
+                }],
+            },
+        })
+        for expected in (
+            'echo receive-interval disabled', 'echo transmit-interval 100',
+            'demand-mode', 'passive-mode', 'log-session-changes',
+            'ip route 198.51.100.0/24 192.0.2.254 bfd profile responsive',
+            'ipv6 route 2001:db8:feed::/48 from 2001:db8:1::/64 2001:db8::fe bfd multi-hop source 2001:db8::1 profile responsive',
+            'neighbor 192.0.2.2 bfd strict hold-time 0',
+            'neighbor 192.0.2.2 bfd check-control-plane-failure',
+            'neighbor 192.0.2.2 bfd profile responsive',
+        ):
+            self.assertIn(expected, config)
+
+    def test_bfd_static_route_and_bgp_multihop_validation(self):
+        invalid_documents = [
+            {'static_routes': [{'prefix': '198.51.100.0/24', 'gateway': '2001:db8::1'}]},
+            {'static_routes': [{'prefix': '198.51.100.0/24', 'gateway': '192.0.2.1', 'from_prefix': '2001:db8::/32'}]},
+            {'static_routes': [{'prefix': '2001:db8::/32', 'gateway': '2001:db8::1', 'profile': 'missing'}]},
+            {'static_routes': [{'prefix': '2001:db8::/32', 'gateway': '2001:db8::1', 'unexpected': True}]},
+        ]
+        for bfd in invalid_documents:
+            with self.subTest(bfd=bfd), self.assertRaises(MODULE.ConfigError):
+                MODULE.compile_frr_config({
+                    'router_id': '192.0.2.1',
+                    'bfd': bfd,
+                    'bgp': {'local_as': 64512},
+                })
+        with self.assertRaises(MODULE.ConfigError):
+            MODULE.compile_frr_config({
+                'router_id': '192.0.2.1',
+                'bgp': {'local_as': 64512, 'neighbors': [{
+                    'address': '2001:db8::2', 'remote_as': 64513,
+                    'ebgp_multihop': 3, 'bfd': True,
+                }]},
+            })
+
+    def test_bgp_ipv6_multihop_bfd_generates_configured_peer(self):
+        config = MODULE.compile_frr_config({
+            'router_id': '192.0.2.1',
+            'bgp': {'local_as': 64512, 'neighbors': [{
+                'address': '2001:db8::2', 'remote_as': 64513,
+                'families': ['ipv6'], 'ebgp_multihop': 5,
+                'update_source': '2001:db8::1', 'bfd': True,
+            }]},
+        })
+        self.assertIn('peer 2001:db8::2 multihop local-address 2001:db8::1', config)
+        self.assertIn('neighbor 2001:db8::2 bfd', config)
 
     def test_ospfv2_bfd_tuning_requires_enabled_bfd_and_valid_intervals(self):
         invalid = [
