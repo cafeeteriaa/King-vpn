@@ -47,8 +47,12 @@ final class KingLeafCoreAdapter implements KingCoreAdapter {
                 closeOwnedTun();
                 KingLeafNative.setVpnService(null);
             }
-        } else if (KingLeafNative.isRunning(RUNTIME_ID)) {
-            throw new IllegalStateException("Leaf reports a running runtime without an owning thread");
+        } else {
+            if (KingLeafNative.isRunning(RUNTIME_ID)) {
+                throw new IllegalStateException("Leaf reports a running runtime without an owning thread");
+            }
+            closeOwnedTun();
+            KingLeafNative.setVpnService(null);
         }
         KingLeafNative.setVpnService(owner);
         KingLeafNative.setProtectSocketCallback("protectSocket");
