@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'network_health.dart';
+import 'king_net_melli_gateway.dart';
 import 'king_local_ai.dart';
 import 'king_ai_console.dart';
 import 'king_chat_page.dart';
@@ -10416,6 +10417,13 @@ ListTile( // KINGEXTRAS row
         // Unknown/dual-failure evidence preserves the previous strategy.
         natForce = nationalMode;
         userModeChoice = nationalMode;
+        if (strategy == PilotNetworkStrategy.domestic ||
+            strategy == PilotNetworkStrategy.global) {
+          final gatewayProfile = strategy == PilotNetworkStrategy.domestic
+              ? 'domestic'
+              : 'global';
+          await KingNetMelliGatewayCoordinator.instance.applyProfile(gatewayProfile);
+        }
       } else {
         final r = await Future.wait([
           _natOpen('https://www.gstatic.com/generate_204'),
