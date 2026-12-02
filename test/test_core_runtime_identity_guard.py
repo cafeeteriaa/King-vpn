@@ -42,6 +42,14 @@ class CoreRuntimeIdentityRegression(unittest.TestCase):
         self.assertIn("return 'nthlink';", own_vpn)
         self.assertIn(r"S[1-4]|H[1-4]|I[1-5]", own_vpn)
 
+    def test_leaf_retains_tun_until_native_shutdown_and_reclaims_stale_fd(self):
+        leaf = (ROOT / "android_src" / "KingLeafCoreAdapter.java").read_text(encoding="utf-8")
+        self.assertIn("runtimeThread.isAlive() || KingLeafNative.isRunning(RUNTIME_ID)", leaf)
+        self.assertIn("closeOwnedTun();", leaf)
+        self.assertIn("thread.isAlive() || KingLeafNative.isRunning(RUNTIME_ID)", leaf)
+        self.assertIn("Leaf runtime has not confirmed shutdown; retaining TUN descriptor", leaf)
+        self.assertIn("Leaf runtime state is uncertain; retaining TUN descriptor", leaf)
+
     def test_registered_runtime_ids_match_catalog_ids(self):
         service = (ROOT / "android_src" / "KingVpnService.java").read_text(encoding="utf-8")
         singbox = (ROOT / "android_src" / "KingSingBoxCoreAdapter.java").read_text(encoding="utf-8")
