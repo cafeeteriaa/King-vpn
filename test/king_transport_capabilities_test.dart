@@ -137,6 +137,8 @@ void main() {
     });
         test('registry lookup is stable and never guesses unknown IDs', () {
       expect(kingTransportCapabilityById(' TCP_DESYNC ')!.id, 'tcp_desync');
+      expect(kingTransportCapabilityById('netrix_native_list')!.id, 'netrix');
+      expect(kingTransportCapabilityById('RIPDPI_RESEARCH_LIST')!.id, 'ripdpi');
       expect(kingTransportCapabilityById('missing-capability'), isNull);
       expect(kingTransportCapabilityById('   '), isNull);
     });
