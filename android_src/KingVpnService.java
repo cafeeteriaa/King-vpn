@@ -330,7 +330,7 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
                 orEmpty(intent.getStringExtra(EXTRA_ADDR)),
                 orEmpty(intent.getStringExtra(EXTRA_PORT)),
                 orEmpty(intent.getStringExtra(EXTRA_CORE_ID)));
-        List<Srv> backups = parseBackups(intent.getStringExtra(EXTRA_BACKUPS));
+        List<Srv> backups = parseBackups(intent.getStringExtra(EXTRA_BACKUPS), first.coreId);
         sortByScoreDesc(backups);
         nationalMode = intent.getBooleanExtra(EXTRA_NATIONAL, false);
         activeAttemptId = intent.getIntExtra(EXTRA_ATTEMPT, 0);
@@ -1161,7 +1161,7 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
             for (int i = 0; i < arr.length(); i++) {
                 JSONObject o = arr.getJSONObject(i);
                 servers.add(new Srv(o.optString("config"), o.optString("remark"),
-                        o.optString("addr"), o.optString("port"), o.optString("coreId", "xray")));
+                        o.optString("addr"), o.optString("port"), o.optString("coreId", defaultCoreId)));
             }
             currentIdx = Math.max(0, Math.min(sp.getInt("idx", 0), servers.size() - 1));
             listExhaustedStreak = 0;
@@ -1217,7 +1217,7 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
         }
     }
 
-    private static List<Srv> parseBackups(String raw) {
+    private static List<Srv> parseBackups(String raw, String defaultCoreId) {
         List<Srv> out = new ArrayList<>();
         if (raw == null || raw.isEmpty()) return out;
         try {
