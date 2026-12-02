@@ -1,0 +1,150 @@
+import 'dart:typed_data';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:king_vpn/king_capability_registry.dart';
+import 'package:king_vpn/king_network_engines.dart';
+import 'package:king_vpn/king_unified_network_engine.dart';
+import 'package:king_vpn/king_unified_phase_adapters.dart';
+
+KingNetworkRunRequest _request({bool tunnelDown = false, String? coreId = 'xray'}) =>
+    KingNetworkRunRequest(
+      profile: KingConnectionProfile(
+        id: 'profile-hash', scope: KingConnectionScope.vpn,
+        coreId: coreId, protocolId: 'vless',
+      ),
+      policy: KingNetworkPolicy.globalInternet,
+      networkFingerprint: 'network-hash',
+      tunnelDownConfirmed: tunnelDown,
+    );
+
+KingNetworkPhaseContext _context({
+  required KingNetworkRunRequest request,
+  required KingNetworkPhase phase,
+  Map<KingNetworkPhase, KingNetworkPhaseResult> previous = const {},
+}) => KingNetworkPhaseContext(
+  request: request,
+  phase: phase,
+  cancellation: KingNetworkCancellationToken(),
+  previousResults: previous,
+);
+
+void main() {
+  group('KING unified runtime phase adapters', () {
+    test('parses a matching RFC5389 XOR-MAPPED-ADDRESS response', () {
+      const transaction = <int>[0,1,2,3,4,5,6,7,8,9,10,11];
+      final bytes = Uint8List(32);
+      final view = ByteData.sublistView(bytes);
+      view.setUint16(0, 0x0101, Endian.big);
+      view.setUint16(2, 12, Endian.big);
+      view.setUint32(4, 0x2112A442, Endian.big);
+      bytes.setRange(8, 20, transaction);
+      view.setUint16(20, 0x0020, Endian.big);
+      view.setUint16(22, 8, Endian.big);
+      bytes[24] = 0;
+      bytes[25] = 1;
+      const mappedPort = 45678;
+      view.setUint16(26, mappedPort ^ 0x2112, Endian.big);
+      const mapped = <int>[203,0,113,7];
+      const cookie = <int>[0x21,0x12,0xA4,0x42];
+      for (var i=0;i<4;i++) { bytes[28+i] = mapped[i] ^ cookie[i]; }
+      final result = KingStunDatagramProbe.parseBindingResponse(
+        bytes, transactionId: transaction, server: 'stun.example.test', port: 3478,
+      );
+      expect(result?.mappedAddress, '203.0.113.7');
+      expect(result?.mappedPort, mappedPort);
+    });
+
+    test('rejects a STUN response with a mismatched transaction id', () {
+      final bytes = Uint8List(20);
+      final view = ByteData.sublistView(bytes);
+      view.setUint16(0, 0x0101, Endian.big);
+      view.setUint32(4, 0x2112A442, Endian.big);
+      expect(KingStunDatagramProbe.parseBindingResponse(
+        bytes, transactionId: List<int>.filled(12, 1),
+        server: 'stun.example.test', port: 3478,
+      ), isNull);
+    });
+
+    test('does not claim tunnel verification when the tunnel is down', () async {
+      final adapter = KingTunnelTrafficVerificationPhaseAdapter(
+        isActive: () => true,
+        verify: (_) async => const KingTunnelTrafficEvidence(
+          passed: true, observedAt: DateTime.utc(2026,12,2),
+          successfulSamples: 1, totalSamples: 1, testReference: 'fixture',
+        ),
+      );
+      final result = await adapter.execute(_context(
+        request: _request(tunnelDown: true),
+        phase: KingNetworkPhase.realTransportVerification,
+      ));
+      expect(result.status, KingNetworkPhaseStatus.unavailable);
+      expect(result.evidence.realTrafficVerified, isFalse);
+    });
+
+    test('requires an active tunnel and successful request/response evidence', () async {
+      final adapter = KingTunnelTrafficVerificationPhaseAdapter(
+        isActive: () => true,
+        verify: (_) async => const KingTunnelTrafficEvidence(
+          passed: true, observedAt: DateTime.utc(2026,12,2),
+          successfulSamples: 2, totalSamples: 2,
+          testReference: 'fixture-http-through-tun',
+          downloadBytes: 512, uploadBytes: 128,
+        ),
+      );
+      final result = await adapter.execute(_context(
+        request: _request(),
+        phase: KingNetworkPhase.realTransportVerification,
+      ));
+      expect(result.status, KingNetworkPhaseStatus.completed);
+      expect(result.evidence.realTrafficVerified, isTrue);
+      expect(result.evidence.metadata['bidirectional_http_request_response'], isTrue);
+    });
+
+    test('does not report a configuration proposal as applied', () async {
+      final adapter = KingConfigurationTransformationPhaseAdapter(
+        build: (_) async => const KingConfigurationProfileProposal(
+          profileId: 'profile-hash', fingerprint: 'config-hash',
+          coreId: 'xray', variantId: 'baseline',
+          syntacticallyValid: true, applied: false, rollbackAvailable: false,
+        ),
+      );
+      final result = await adapter.execute(_context(
+        request: _request(), phase: KingNetworkPhase.configurationTransformation,
+      ));
+      expect(result.status, KingNetworkPhaseStatus.partial);
+      expect(result.evidence.metadata['applied'], isFalse);
+    });
+
+    test('does not invoke recovery after successful traffic verification', () async {
+      var called = false;
+      final verified = KingNetworkPhaseResult(
+        phase: KingNetworkPhase.realTransportVerification,
+        status: KingNetworkPhaseStatus.completed,
+        evidence: const KingNetworkEvidence(realTrafficVerified: true),
+      );
+      final adapter = KingAdaptiveRecoveryPhaseAdapter(recover: (_) async {
+        called = true;
+        return const KingAdaptiveRecoveryResult(recovered: true, detail: 'recovered');
+      });
+      final result = await adapter.execute(_context(
+        request: _request(),
+        phase: KingNetworkPhase.adaptiveRecovery,
+        previous: {KingNetworkPhase.realTransportVerification: verified},
+      ));
+      expect(called, isFalse);
+      expect(result.status, KingNetworkPhaseStatus.skipped);
+    });
+
+    test('does not treat an unintegrated full-device core as runnable', () async {
+      final adapter = KingProtocolTransportPhaseAdapter(
+        catalog: KingNetworkEngineCatalog(),
+        capabilities: KingCapabilityRegistry(),
+      );
+      final result = await adapter.execute(_context(
+        request: _request(coreId: 'sing_box'),
+        phase: KingNetworkPhase.protocolTransportIntelligence,
+      ));
+      expect(result.status, KingNetworkPhaseStatus.unavailable);
+    });
+  });
+}

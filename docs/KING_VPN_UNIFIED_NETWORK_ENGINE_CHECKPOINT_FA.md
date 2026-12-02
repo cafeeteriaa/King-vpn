@@ -54,3 +54,15 @@ Focused Flutter tests are added in test/king_unified_network_engine_test.dart, i
 - Added five focused unit tests for policy-specific allowlists, malformed-host filtering, address deduplication, family evidence, tunnel-down gating, cursor resume and cursor wraparound.
 - DNS answers are discovery evidence only; they do not prove a TCP/UDP service, a working VPN tunnel, or bidirectional application traffic. The adapter never reports `realTrafficVerified`.
 - Exact-head Flutter/Android CI and physical-device tests remain pending; this source change is not reported as tested or production verified.
+
+
+## Unified runtime phase-adapter continuation — 2026-12-02
+
+- Added bounded RFC 5389 STUN Binding probes to two explicitly configured UDP services; the adapter does not sweep UDP ports. DNS/53 evidence remains separate from STUN evidence.
+- Added policy-scoped HTTPS HEAD and DNS observations for a fixed CDN host allowlist. CDN headers are recorded as observations; HTTP alone does not claim a definitive NAT type.
+- Added the third camouflage discovery adapter, combining certificate-validated SNI and negotiated ALPN evidence while explicitly reporting that raw ClientHello packet fingerprints are not exposed by this adapter.
+- Added protocol/core compatibility gating against the engine catalog and capability registry. A core must be an integrated full-device runtime; catalog metadata is not profile-specific runtime proof.
+- Added callback-backed configuration proposal, active-tunnel verification and adaptive-recovery phase adapters. Configuration proposals are fingerprinted and not silently applied. Tunnel verification requires an active app-owned VPN/proxy and request/response evidence. Recovery is invoked only after an actual failed verification phase.
+- Added a persistent resource-pool phase using the app's existing preferences store. Resource identifiers are hashed, discovered endpoints remain pending verification, and the adapter performs no automatic pruning.
+- Connected post-connect verification to the existing single connection lifecycle controller. Pre-connect and post-connect phases are deliberately separate because underlay discovery must run with the previous TUN released, while data-plane verification must run through the active tunnel.
+- Exact-head CI is required to validate compilation, tests, analyzer and APK packaging. No device-level or production verification is claimed by this source update.

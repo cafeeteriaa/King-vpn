@@ -34,6 +34,9 @@ import 'own_vpn.dart'; // KINGVPN: سرویس VPN خودمان (پیش‌فرض 
 import 'king_connection_source_mode.dart'; // چهار مسیر مستقل انتخاب منبع اتصال
 import 'king_auto_switch.dart'; // تنها مالک چرخه‌عمر اتصال VPN
 import 'king_unified_network_engine.dart'; // تنها زمان‌بند مرکزی اسکن‌ها
+import 'king_unified_phase_adapters.dart';
+import 'king_network_engines.dart';
+import 'king_capability_registry.dart';
 import 'package:crypto/crypto.dart'; // فیکس ۱: sha256 برای APK آپدیت
 import 'package:flutter_secure_storage/flutter_secure_storage.dart'; // فیکس ۲: کلیدهای AI
 import 'package:speech_to_text/speech_to_text.dart' as stt;
@@ -532,6 +535,32 @@ class _KingTlsAlpnPhaseAdapter implements KingNetworkPhaseAdapter {
 
 final KingRoutingTelemetryProvider _kingRoutingTelemetryProvider =
     KingRoutingTelemetryProvider();
+final KingCapabilityRegistry _kingUnifiedCapabilities = KingCapabilityRegistry();
+final KingNetworkEngineCatalog _kingCoreCatalog = KingNetworkEngineCatalog();
+final KingNetworkResourcePool _kingNetworkResourcePool = KingNetworkResourcePool();
+KingTunnelActiveCheck? _kingTunnelIsActive;
+KingTunnelTrafficProbe? _kingTunnelTrafficProbe;
+KingAdaptiveRecoveryAction? _kingAdaptiveRecoveryAction;
+KingConfigurationProfileBuilder? _kingConfigurationProfileBuilder;
+
+String _kingProtocolIdFromLink(String raw) {
+  final value = raw.trim().toLowerCase();
+  for (final scheme in const <String>['vless', 'vmess', 'trojan', 'ss', 'shadowsocks', 'hy2', 'hysteria2', 'wireguard', 'wg']) {
+    if (value.startsWith(scheme + '://')) return scheme == 'hy2' ? 'hysteria2' : scheme;
+  }
+  try {
+    final decoded = jsonDecode(raw);
+    if (decoded is Map && decoded['outbounds'] is List) {
+      final types = (decoded['outbounds'] as List)
+          .whereType<Map>()
+          .map((item) => item['type']?.toString().toLowerCase() ?? '')
+          .where((item) => item.isNotEmpty)
+          .toSet();
+      if (types.isNotEmpty) return types.first;
+    }
+  } catch (_) {}
+  return 'xray';
+}
 
 /// Bind an explicitly authorized, read-only router telemetry source.
 /// The provider re-checks authorization before every BGP/OSPF/BFD read.
@@ -547,6 +576,7 @@ void clearKingAuthorizedRoutingTelemetry() {
 
 final KingUnifiedNetworkEngine kingUnifiedNetworkEngine = KingUnifiedNetworkEngine(
   checkpointStore: KingSharedPreferencesCheckpointStore(),
+  capabilities: _kingUnifiedCapabilities,
   adapters: <KingNetworkPhaseAdapter>[
     _KingNetworkDetectionPhaseAdapter(),
     KingIpDiscoveryPhaseAdapter(
@@ -577,9 +607,26 @@ final KingUnifiedNetworkEngine kingUnifiedNetworkEngine = KingUnifiedNetworkEngi
     _KingNetworkReachabilityPhaseAdapter(),
     _KingDnsPhaseAdapter(),
     _KingTcpPortPhaseAdapter(),
-    _KingUdpPortPhaseAdapter(),
+    KingUdpServicePhaseAdapter(),
     _KingSniPhaseAdapter(),
     _KingTlsAlpnPhaseAdapter(),
+    KingNatCdnPhaseAdapter(),
+    KingCamouflageDiscoveryPhaseAdapter(),
+    KingProtocolTransportPhaseAdapter(
+      catalog: _kingCoreCatalog,
+      capabilities: _kingUnifiedCapabilities,
+    ),
+    KingConfigurationTransformationPhaseAdapter(
+      build: (context) async => _kingConfigurationProfileBuilder?.call(context),
+    ),
+    KingTunnelTrafficVerificationPhaseAdapter(
+      isActive: () => _kingTunnelIsActive?.call() ?? false,
+      verify: (context) async => _kingTunnelTrafficProbe?.call(context),
+    ),
+    KingAdaptiveRecoveryPhaseAdapter(
+      recover: (context) async => _kingAdaptiveRecoveryAction?.call(context),
+    ),
+    KingPersistentResourcePoolPhaseAdapter(pool: _kingNetworkResourcePool),
     // Register the three routing domains explicitly. The default source fails
     // closed until an owner-authorized router telemetry provider is supplied.
     KingRoutingTelemetryAdapter(
@@ -604,16 +651,57 @@ Future<KingNetworkScanResult> runKingUnifiedNetworkScan({
   required String networkFingerprint,
   required bool tunnelDownConfirmed,
   Set<KingNetworkPhase>? phases,
+  String? coreId,
+  String? protocolId,
+  String? providerId,
+  String? countryCode,
+  String? sourceId,
   int priority = 50,
 }) =>
     kingUnifiedNetworkEngine.scan(KingNetworkRunRequest(
-      profile: KingConnectionProfile(id: profileId, scope: scope),
+      profile: KingConnectionProfile(
+        id: profileId,
+        scope: scope,
+        coreId: coreId,
+        protocolId: protocolId,
+        providerId: providerId,
+        countryCode: countryCode,
+        sourceId: sourceId,
+      ),
       policy: policy,
       networkFingerprint: networkFingerprint,
       tunnelDownConfirmed: tunnelDownConfirmed,
       phases: phases,
       priority: priority,
     ));
+
+/// Full 19-phase audit entrypoint. Underlay discovery and active-tunnel
+/// verification are intentionally separate runs: their network paths differ.
+Future<KingNetworkScanResult> runKingUnifiedNetworkAudit({
+  required String profileId,
+  required KingConnectionScope scope,
+  required KingNetworkPolicy policy,
+  required String networkFingerprint,
+  required bool tunnelDownConfirmed,
+  String? coreId,
+  String? protocolId,
+  String? providerId,
+  String? countryCode,
+  String? sourceId,
+  int priority = 50,
+}) => runKingUnifiedNetworkScan(
+  profileId: profileId,
+  scope: scope,
+  policy: policy,
+  networkFingerprint: networkFingerprint,
+  tunnelDownConfirmed: tunnelDownConfirmed,
+  coreId: coreId,
+  protocolId: protocolId,
+  providerId: providerId,
+  countryCode: countryCode,
+  sourceId: sourceId,
+  priority: priority,
+);
 
 const ownPkg = 'com.kingvpn.king_vpn';
 // native channel: the back button only minimizes the app while the VPN is on
@@ -6155,6 +6243,48 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
+    _kingTunnelIsActive = () => connected && wantVpn && !abort;
+    _kingTunnelTrafficProbe = (context) async {
+      if (!connected || !wantVpn || abort) return null;
+      final watch = Stopwatch()..start();
+      final passed = proxyMode ? await _sitesOpen() == 1 : await _tunnelTrafficOk();
+      watch.stop();
+      return KingTunnelTrafficEvidence(
+        passed: passed,
+        observedAt: DateTime.now(),
+        successfulSamples: passed ? 1 : 0,
+        totalSamples: 1,
+        testReference: proxyMode ? 'active-local-proxy-http-check' : 'active-xray-tunnel-http-check',
+        latencyMs: watch.elapsedMilliseconds.toDouble(),
+      );
+    };
+    _kingAdaptiveRecoveryAction = (context) async {
+      if (!connected || !wantVpn || abort) return null;
+      final recovery = await _kingUnifiedEngine.recoverFromTrafficFailure();
+      return KingAdaptiveRecoveryResult(
+        recovered: recovery.connected,
+        detail: recovery.detail,
+        recoveryReference: 'king-unified-connection-lifecycle',
+      );
+    };
+    _kingConfigurationProfileBuilder = (context) async {
+      final server = _unifiedRequestedOnly ?? current;
+      if (server == null) return null;
+      final variant = natVarFor(server);
+      final config = natCfg(server, variant);
+      final compatibilityFailure = coreUnsupportedReason(config);
+      return KingConfigurationProfileProposal(
+        profileId: sha256.convert(utf8.encode(server.key)).toString(),
+        fingerprint: sha256.convert(utf8.encode(config)).toString(),
+        coreId: ownVpnDetectCoreId(config),
+        variantId: variant.toString(),
+        syntacticallyValid: config.isNotEmpty && compatibilityFailure == null,
+        applied: false,
+        rollbackAvailable: false,
+        detail: compatibilityFailure ??
+            'Configuration proposal generated from the existing NAT/traffic transformation engine; not applied during diagnostics',
+      );
+    };
     unawaited(_loadSmartCommandFilters());
     unawaited(_loadMainSelector());
     natSearchBusyProbe = () => busy || searching; // NATQUOTA-2: برای سهمیه‌ی اسکنرهای دستی نت ملی
@@ -6470,6 +6600,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    _kingTunnelIsActive = null;
+    _kingTunnelTrafficProbe = null;
+    _kingAdaptiveRecoveryAction = null;
+    _kingConfigurationProfileBuilder = null;
     WidgetsBinding.instance.removeObserver(this);
     watch?.cancel();
     dropTimer?.cancel();
@@ -9546,7 +9680,37 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     }
   }
 
+  Future<void> _runKingPostConnectVerification(Server server) async {
+    try {
+      final fingerprint = await NatNetworkDiagnosis.networkFingerprint();
+      final result = await runKingUnifiedNetworkScan(
+        profileId: sha256.convert(utf8.encode(server.key)).toString(),
+        scope: proxyMode ? KingConnectionScope.proxy : KingConnectionScope.vpn,
+        policy: nationalMode ? KingNetworkPolicy.netMelli : KingNetworkPolicy.globalInternet,
+        networkFingerprint: fingerprint,
+        tunnelDownConfirmed: false,
+        coreId: ownVpnDetectCoreId(server.link),
+        protocolId: _kingProtocolIdFromLink(server.link),
+        phases: const <KingNetworkPhase>{
+          KingNetworkPhase.configurationTransformation,
+          KingNetworkPhase.realTransportVerification,
+          KingNetworkPhase.adaptiveRecovery,
+          KingNetworkPhase.resourcePoolMaintenance,
+        },
+        priority: 12,
+      );
+      final verified = result.phases[KingNetworkPhase.realTransportVerification]
+          ?.evidence.realTrafficVerified ?? false;
+      dbg('KING post-connect evidence: ' + result.status.name +
+          ' • trafficVerified=' + verified.toString() +
+          ' • core=' + ownVpnDetectCoreId(server.link));
+    } catch (error, stack) {
+      logError(error, stack);
+    }
+  }
+
   void _onConnected(Server s) {
+    unawaited(_runKingPostConnectVerification(s));
     // NNIE: measure only this server's own start-to-data-plane verification time.
     final nnieElapsedMs = _nnieFinishAttempt(s);
     if (_listPartial) unawaited(_fetchFullListBg());
@@ -13410,6 +13574,10 @@ ListTile( // KINGEXTRAS row
             policy: nationalMode ? KingNetworkPolicy.netMelli : KingNetworkPolicy.globalInternet,
             networkFingerprint: await NatNetworkDiagnosis.networkFingerprint(),
             tunnelDownConfirmed: true,
+            coreId: _uiCore == 'auto'
+                ? (_unifiedRequestedOnly == null ? null : ownVpnDetectCoreId(_unifiedRequestedOnly!.link))
+                : _uiCore,
+            protocolId: _uiProtocol == 'auto' ? null : _uiProtocol,
             phases: const <KingNetworkPhase>{
               KingNetworkPhase.networkDetection,
               KingNetworkPhase.domesticGlobalReachability,

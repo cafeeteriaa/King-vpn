@@ -143,10 +143,10 @@ class KingNetworkPolicyResolver {
 }
 
 class KingConnectionProfile {
-  const KingConnectionProfile({required this.id, required this.scope, this.protocolId, this.providerId, this.countryCode, this.sourceId});
+  const KingConnectionProfile({required this.id, required this.scope, this.protocolId, this.providerId, this.countryCode, this.sourceId, this.coreId});
   final String id;
   final KingConnectionScope scope;
-  final String? protocolId, providerId, countryCode, sourceId;
+  final String? protocolId, providerId, countryCode, sourceId, coreId;
 }
 class KingNetworkRunRequest {
   const KingNetworkRunRequest({
@@ -176,6 +176,7 @@ class KingNetworkRunRequest {
       profile.providerId ?? '',
       profile.countryCode ?? '',
       profile.sourceId ?? '',
+      profile.coreId ?? '',
       phaseIdentity,
     ].join(':');
   }
