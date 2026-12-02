@@ -126,3 +126,12 @@ Next implementation work is to introduce a typed, core-neutral adapter contract 
 Commits `f2a74d2` and `ecc9647` add the core-neutral `KingCoreAdapter` contract and immutable `KingCoreSession`. Commit `73e9000` makes the existing Xray implementation conform to that contract; `0788e59` includes the new contract/session files in generated Android hosts; `55e358b` routes service lifecycle dispatch through the contract while retaining Xray as the only selected backend; `8e85436` adds source guards for the neutral dispatch.
 
 The contract currently defines stable identity, running-state query, start with a core-neutral session plus the service-owned TUN FD, and stop. It deliberately does not pretend that the other six backends exist. The active adapter is still Xray until another backend has a reproducible native build, correct shared-TUN integration, and verified traffic evidence.
+## Implemented source slice — explicit runtime registry
+
+Commits `a845454` and `ab59c54` add and package `KingCoreAdapterRegistry`. Commit `655fe71` registers the existing Xray adapter explicitly and resolves the service's active adapter by the stable `xray` ID. Commit `25aa876` adds source guards for duplicate registration, unavailable runtime selection and generated-host packaging.
+
+The registry intentionally contains only Xray at present. It throws for an unregistered runtime instead of silently routing a Hysteria 2, sing-box, Shadowsocks, WireGuard, AmneziaWG or Leaf profile into the wrong core.
+
+## sing-box integration constraint confirmed from upstream
+
+sing-box's Android binding exposes `PlatformInterface.OpenTun(TunOptions)`; the host implementation supplies the TUN file descriptor. The integration therefore needs a real libbox Android binding and a PlatformInterface implementation that returns the already-owned KING TUN FD, plus the required network/interface callbacks. A convenience Flutter plugin that independently creates its own Android VPN service is not a safe drop-in for this architecture. The official libbox Android distribution is a separate AAR release; the upstream mobile binding build has Go, Android SDK/NDK and JDK requirements. Do not add a package declaration or UI toggle until this bridge compiles and can prove data-plane traffic.
