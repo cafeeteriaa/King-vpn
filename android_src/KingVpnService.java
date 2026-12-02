@@ -94,6 +94,7 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
     private static final int LOCAL_HTTP_PORT = 10809;
     private static final int CHECK_EVERY_SEC = 30;
     private static final int CHECK_TIMEOUT_MS = 8000;
+    private static final int STARTUP_PROBE_TIMEOUT_MS = 2500;
     /** Soft failures in a row before we switch servers. */
     private static final int FAILS_BEFORE_SWITCH = 2;
     private static final int MAX_BACKUPS = 8;
