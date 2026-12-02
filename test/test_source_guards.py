@@ -2692,3 +2692,10 @@ class KingVpnSourceGuardTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+class WorkflowConcurrencyRegression(unittest.TestCase):
+    def test_newer_android_ci_run_supersedes_stale_same_ref_run(self):
+        workflow = (ROOT / '.github' / 'workflows' / 'build.yml').read_text(encoding='utf-8')
+        self.assertIn('group: android-${{ github.ref }}', workflow)
+        self.assertIn('cancel-in-progress: true', workflow)
+
