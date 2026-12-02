@@ -68,12 +68,38 @@ class KingSingBoxCoreRuntime(private val service: VpnService) {
             running = false
             return
         }
-        server.closeService()
-        server.close()
+
+        var closeFailure: Throwable? = null
+        try {
+            server.closeService()
+        } catch (error: Throwable) {
+            closeFailure = error
+            Log.e("KingSingBox", "libbox closeService failed", error)
+        }
+        try {
+            server.close()
+        } catch (error: Throwable) {
+            if (closeFailure == null) closeFailure = error else closeFailure?.addSuppressed(error)
+            Log.e("KingSingBox", "libbox command server close failed", error)
+        }
+
+        // closeService's stop callback is the runtime's positive shutdown signal.
+        // If it never arrived, keep the platform and duplicated TUN descriptors
+        // reachable so a later stop/recovery attempt can finish safely.
+        if (running) {
+            throw IllegalStateException(
+                "libbox shutdown was not confirmed; retaining TUN descriptors",
+                closeFailure
+            )
+        }
+
         platform?.closeTunDescriptors()
         commandServer = null
         platform = null
         running = false
+        if (closeFailure != null) {
+            throw IllegalStateException("libbox stopped with teardown errors", closeFailure)
+        }
     }
 
     fun isRunning(): Boolean = running
