@@ -2868,6 +2868,13 @@ class SharedTunCoordinatorRegression(unittest.TestCase):
         self.assertIn("return 'sing_box'", own)
         self.assertIn('coreId: ownVpnDetectCoreId(sanitizeCfg(cfgTries[ci]))', main)
 
+    def test_all_native_cores_require_real_startup_tunnel_traffic(self):
+        service = (ROOT / 'android_src' / 'KingVpnService.java').read_text(encoding='utf-8')
+        self.assertIn('ProbeResult startupTraffic = probeResult()', service)
+        self.assertIn('new URL(url).openConnection(Proxy.NO_PROXY)', service)
+        self.assertIn('probeOneViaLocalProxy(url)', service)
+        self.assertIn('real tunnel traffic could not be verified', service)
+
     def test_singbox_profiles_share_source_built_libbox_and_shared_tun(self):
         service = (ROOT / 'android_src' / 'KingVpnService.java').read_text(encoding='utf-8')
         runtime = (ROOT / 'android_src' / 'KingSingBoxCoreRuntime.kt').read_text(encoding='utf-8')

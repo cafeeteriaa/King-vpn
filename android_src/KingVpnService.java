@@ -762,6 +762,14 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
             } finally {
                 endNative();
             }
+            if (ok) {
+                ProbeResult startupTraffic = probeResult();
+                if (startupTraffic != ProbeResult.OK) {
+                    lastError = "core started but real tunnel traffic could not be verified";
+                    Log.w(TAG, lastError);
+                    ok = false;
+                }
+            }
             if (!isCurrent(myAttempt)) {
                 // Superseded while startCore ran. We still hold coreLock, so no other
                 // attempt has touched the core; undo our own start and leave.
@@ -940,24 +948,46 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
     }
 
     private ProbeResult probeOne(String url) {
+        ProbeResult direct = probeOneDirect(url);
+        if (direct == ProbeResult.OK) return direct;
+        // Legacy Xray profiles may expose the local HTTP inbound; keep that compatibility
+        // fallback, but new TUN-native cores are verified with an unproxied request through TUN.
+        KingCoreAdapter core = activeCore;
+        if (core != null && "xray".equals(core.id())) return probeOneViaLocalProxy(url);
+        return direct;
+    }
+
+    private ProbeResult probeOneDirect(String url) {
         HttpURLConnection c = null;
         try {
-            Proxy p = new Proxy(Proxy.Type.HTTP,
-                    new InetSocketAddress("127.0.0.1", LOCAL_HTTP_PORT));
-            c = (HttpURLConnection) new URL(url).openConnection(p);
+            c = (HttpURLConnection) new URL(url).openConnection(Proxy.NO_PROXY);
             c.setConnectTimeout(CHECK_TIMEOUT_MS);
             c.setReadTimeout(CHECK_TIMEOUT_MS);
             c.setUseCaches(false);
             c.setInstanceFollowRedirects(false);
-            c.setRequestProperty("User-Agent", "Mozilla/5.0");
-            // Any real HTTP answer (2xx, 3xx, even 403) proves the request went through the tunnel.
+            c.setRequestProperty("User-Agent", "Mozilla/5.0 KING-VPN-TUN-PROBE");
             int code = c.getResponseCode();
             return (code >= 200 && code < 500) ? ProbeResult.OK : ProbeResult.SOFT_FAIL;
-        } catch (ConnectException | NoRouteToHostException e) {
-            // جدید: the core is running (checked before probing), so a refused connection to the
-            // local port means only that this config has no HTTP inbound. That must not switch
-            // servers every 30 s; it counts as a soft failure like any other.
+        } catch (Exception e) {
             return ProbeResult.SOFT_FAIL;
+        } finally {
+            if (c != null) c.disconnect();
+        }
+    }
+
+    private ProbeResult probeOneViaLocalProxy(String url) {
+        HttpURLConnection c = null;
+        try {
+            Proxy proxy = new Proxy(Proxy.Type.HTTP,
+                    new InetSocketAddress("127.0.0.1", LOCAL_HTTP_PORT));
+            c = (HttpURLConnection) new URL(url).openConnection(proxy);
+            c.setConnectTimeout(CHECK_TIMEOUT_MS);
+            c.setReadTimeout(CHECK_TIMEOUT_MS);
+            c.setUseCaches(false);
+            c.setInstanceFollowRedirects(false);
+            c.setRequestProperty("User-Agent", "Mozilla/5.0 KING-VPN-LOCAL-PROBE");
+            int code = c.getResponseCode();
+            return (code >= 200 && code < 500) ? ProbeResult.OK : ProbeResult.SOFT_FAIL;
         } catch (Exception e) {
             return ProbeResult.SOFT_FAIL;
         } finally {
