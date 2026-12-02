@@ -101,6 +101,16 @@ void main() {
       expect(app.KingDpiIntelligenceEngine.variantNames, hasLength(after));
     });
 
+    test('dynamic DPI matrix generates mux, noise, early-data and MSS combinations', () {
+      final added = app.natGrow(50000);
+      expect(added, greaterThan(0));
+      final names = app.KingDpiIntelligenceEngine.variantNames;
+      expect(names.any((name) => name.contains('fp=') && name.contains('Mux')), isTrue);
+      expect(names.any((name) => name.contains('fp=') && name.contains('Noise')), isTrue);
+      expect(names.any((name) => name.contains('fp=') && name.contains('ED')), isTrue);
+      expect(names.any((name) => name.contains('fp=') && name.contains('MSS')), isTrue);
+    });
+
     test('complete compatible strategy matrix retains all legacy families', () {
       final names = app.KingDpiIntelligenceEngine.variantNames;
       expect(names, contains('fp=android'));
