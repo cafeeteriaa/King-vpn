@@ -23,9 +23,9 @@ class _Router implements KingAuthorizedRoutingTelemetry {
       sourceId:'router-lab',fields:const {'neighbor_count':2});
   }
 }
-KingNetworkRunRequest _request({KingNetworkPolicy policy=KingNetworkPolicy.netMelli,int priority=50,bool routing=true}) =>
+KingNetworkRunRequest _request({KingNetworkPolicy policy=KingNetworkPolicy.netMelli,int priority=50,bool routing=true,bool tunnelDown=false}) =>
   KingNetworkRunRequest(profile:const KingConnectionProfile(id:'profile',scope:KingConnectionScope.vpn),
-    policy:policy,networkFingerprint:'network-a',priority:priority,allowAuthorizedRoutingTelemetry:routing);
+    policy:policy,networkFingerprint:'network-a',priority:priority,allowAuthorizedRoutingTelemetry:routing,tunnelDownConfirmed:tunnelDown);
 
 void main() {
   group('KING unified network engine', () {
@@ -60,6 +60,18 @@ void main() {
       final results=await Future.wait([first,duplicate]);
       expect(order,[KingNetworkPhase.networkDetection]);
       expect(results[0].phases.keys,results[1].phases.keys);
+      await engine.close();
+    });
+    test('does not deduplicate scans with different tunnel authority', () async {
+      final order=<KingNetworkPhase>[];
+      final engine=KingUnifiedNetworkEngine(adapters:[
+        _Recorder(KingNetworkPhase.networkDetection,order),
+      ]);
+      await Future.wait([
+        engine.scan(_request(tunnelDown:false)),
+        engine.scan(_request(tunnelDown:true)),
+      ]);
+      expect(order,[KingNetworkPhase.networkDetection,KingNetworkPhase.networkDetection]);
       await engine.close();
     });
     test('phase-filtered preflight skips unrequested heavy phases', () async {

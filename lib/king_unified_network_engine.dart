@@ -381,7 +381,11 @@ class KingUnifiedNetworkEngine {
   Future<KingNetworkScanResult> scan(KingNetworkRunRequest request, {KingNetworkCancellationToken? cancellation}) =>
     resources.submit<KingNetworkScanResult>(
       priority: request.priority,
-      dedupeKey: 'network-scan:${request.identity}',
+      // Requests with different tunnel/routing authority must never share evidence.
+      // Caller-owned cancellation tokens also remain isolated from deduplicated work.
+      dedupeKey: cancellation == null
+          ? 'network-scan:${request.identity}:tun=${request.tunnelDownConfirmed}:route=${request.allowAuthorizedRoutingTelemetry}'
+          : null,
       action: () => _scanNow(request, cancellation ?? KingNetworkCancellationToken()),
     );
   Future<KingNetworkScanResult> _scanNow(KingNetworkRunRequest request, KingNetworkCancellationToken cancellation) async {
