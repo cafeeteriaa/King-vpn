@@ -327,6 +327,7 @@ ja = os.path.join(APP, 'android/app/src/main/java/com/kingvpn/king_vpn')
 os.makedirs(ja, exist_ok=True)
 shutil.copy('android_src/KingVpnService.java', ja)
 shutil.copy('android_src/KingTunCoordinator.java', ja)
+shutil.copy('android_src/KingXrayCoreAdapter.java', ja)
 shutil.copy('android_src/KingDiag.java', ja)
 old_java_main = os.path.join(ja, 'MainActivity.java')
 if os.path.exists(old_java_main):
