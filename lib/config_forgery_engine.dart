@@ -255,22 +255,45 @@ class KingConfigProfileTransformationEngine {
     return true;
   }
 
+  static bool _validMldsa65Verify(Object? value) {
+    if (value is! String) return false;
+    final raw = value.trim();
+    if (raw.isEmpty) return true;
+    if (raw.length > 4096) return false;
+    try {
+      final normalized = raw.replaceAll('-', '+').replaceAll('_', '/');
+      // Xray REALITY mldsa65Verify is a byte-encoded ML-DSA-65 public key.
+      return base64.decode(base64.normalize(normalized)).length == 1952;
+    } catch (_) {
+      return false;
+    }
+  }
+
   static bool _validRealityOverrides(
     Map<String, dynamic> overrides,
     Map<String, dynamic> current,
   ) {
-    const allowed = {'serverName', 'fingerprint', 'publicKey', 'shortId', 'spiderX', 'show'};
+    const allowed = {
+      'serverName', 'fingerprint', 'publicKey', 'password',
+      'shortId', 'spiderX', 'show', 'mldsa65Verify',
+    };
     if (overrides.keys.any((key) => !allowed.contains(key))) return false;
     final merged = <String, dynamic>{...current, ...overrides};
     final serverName = merged['serverName'];
     if (serverName is! String || !_host(serverName) ||
         InternetAddress.tryParse(serverName) != null) return false;
-    final publicKey = merged['publicKey'];
+    final legacyPublicKey = merged['publicKey'];
+    final password = merged['password'];
+    if (legacyPublicKey != null && password != null &&
+        legacyPublicKey != password) return false;
+    final publicKey = password ?? legacyPublicKey;
     if (publicKey is! String) return false;
     try {
-      final normalized = publicKey.replaceAll('-', '+').replaceAll('_', '/');
+      final normalized = publicKey.trim().replaceAll('-', '+').replaceAll('_', '/');
       if (base64.decode(base64.normalize(normalized)).length != 32) return false;
     } catch (_) { return false; }
+    final mldsa65Verify = merged['mldsa65Verify'];
+    if (mldsa65Verify != null && !_validMldsa65Verify(mldsa65Verify)) return false;
     final fingerprint = merged['fingerprint'];
     if (fingerprint != null &&
         (fingerprint is! String || !fingerprints.contains(fingerprint.toLowerCase()))) return false;
@@ -480,7 +503,11 @@ class KingConfigProfileTransformationEngine {
       final fp = values['fingerprint'];
       if (fp != null && (fp is! String ||
           !fingerprints.contains(fp.trim().toLowerCase()))) return true;
-      final key = values['publicKey'];
+      final legacyPublicKey = values['publicKey'];
+      final password = values['password'];
+      if (legacyPublicKey != null && password != null &&
+          legacyPublicKey != password) return true;
+      final key = password ?? legacyPublicKey;
       if (key != null) {
         if (key is! String) return true;
         try {
@@ -488,6 +515,8 @@ class KingConfigProfileTransformationEngine {
           if (base64.decode(base64.normalize(normalized)).length != 32) return true;
         } catch (_) { return true; }
       }
+      if (values['mldsa65Verify'] != null &&
+          !_validMldsa65Verify(values['mldsa65Verify'])) return true;
       final shortId = values['shortId'];
       if (shortId != null && (shortId is! String || shortId.length > 16 ||
           shortId.trim().length.isOdd || shortId.trim().runes.any((r) =>
@@ -1405,13 +1434,19 @@ class KingConfigProfileTransformationEngine {
     } else { mark('TLS/Certificate Security Parameters', notApplied); }
 
     if (profile.realityParameters.isNotEmpty) {
-      const keys = {'serverName', 'fingerprint', 'publicKey', 'shortId', 'spiderX', 'show'};
+      const keys = {
+        'serverName', 'fingerprint', 'publicKey', 'password',
+        'shortId', 'spiderX', 'show', 'mldsa65Verify',
+      };
       final supplied = Map<String, dynamic>.from(profile.realityParameters);
       final unsupportedKeys = supplied.keys
           .where((key) => !keys.contains(key)).toList()..sort();
       final recognized = Map<String, dynamic>.fromEntries(
           supplied.entries.where((entry) => keys.contains(entry.key)));
-      for (final key in const {'serverName', 'fingerprint', 'publicKey', 'shortId', 'spiderX'}) {
+      for (final key in const {
+        'serverName', 'fingerprint', 'publicKey', 'password',
+        'shortId', 'spiderX', 'mldsa65Verify',
+      }) {
         final value = recognized[key];
         if (value is String) {
           recognized[key] = key == 'fingerprint'

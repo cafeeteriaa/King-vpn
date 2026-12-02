@@ -73,16 +73,22 @@ void main() {
       expect(json.containsKey('defaultConfiguration'), isTrue);
     });
 
-    test('legacy registry metadata never fabricates core or version support', () {
+    test('registry metadata only names a core/version when backed by the pinned plugin', () {
       for (final item in kingTransportCapabilities) {
         final metadata = item.toMetadataJson();
         expect(metadata['capabilityId'], item.id);
         expect(metadata['displayName'], item.label);
         expect(metadata['runtimeStatus'], item.state.statusName);
-        expect(metadata['supportedCore'], isNull,
-            reason: 'Unassessed core must remain unknown for ${item.id}');
-        expect(metadata['supportedVersion'], isNull,
-            reason: 'Unassessed version must remain unknown for ${item.id}');
+        if (item.id == 'reality_parameter_preservation') {
+          expect(metadata['supportedCore'], 'Xray');
+          expect(metadata['supportedVersion'], '26.9.9');
+          expect(metadata['supportedPlatforms'], ['android']);
+        } else {
+          expect(metadata['supportedCore'], isNull,
+              reason: 'Unassessed core must remain unknown for ${item.id}');
+          expect(metadata['supportedVersion'], isNull,
+              reason: 'Unassessed version must remain unknown for ${item.id}');
+        }
       }
     });
 

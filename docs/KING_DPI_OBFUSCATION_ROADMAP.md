@@ -20,7 +20,7 @@ This document records the requested transport and circumvention capabilities wit
 
 ## Owner-requested capability scope
 
-All 357 canonical capability records remain in the KING VPN engineering scope. The original 42 transport/DPI items retain detailed implementation models; the expanded records each retain an independent identity and evidence/review gate. The status in this table is a snapshot of the current adapter, not an owner decision to remove, permanently disable, or abandon a capability. A feature may move from UNSUPPORTED / NOT_APPLIED to IMPLEMENTED as soon as its real core or native adapter is available and validated. No existing VPN feature is removed by this roadmap.
+All 357 canonical capability records remain in the KING VPN engineering scope. The Android build pins `flutter_v2ray_client` 3.5.0, whose embedded core is Xray 26.9.9; version-scoped schema claims are limited to that actual core. The original 42 transport/DPI items retain detailed implementation models; the expanded records each retain an independent identity and evidence/review gate. The status in this table is a snapshot of the current adapter, not an owner decision to remove, permanently disable, or abandon a capability. A feature may move from UNSUPPORTED / NOT_APPLIED to IMPLEMENTED as soon as its real core or native adapter is available and validated. No existing VPN feature is removed by this roadmap.
 
 | Requested capability | Current engineering state | Next implementation / evidence gate |
 |---|---|---|

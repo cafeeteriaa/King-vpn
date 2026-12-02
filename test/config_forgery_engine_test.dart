@@ -2334,6 +2334,43 @@ void main() {
       });
     });
 
+    test('supports Xray 26.9.9 REALITY password alias and ML-DSA-65 client verification', () {
+      final source = sampleTlsConfig();
+      final stream = ((source['outbounds'] as List).first as Map)['streamSettings'] as Map;
+      stream
+        ..['security'] = 'reality'
+        ..remove('tlsSettings')
+        ..['realitySettings'] = {
+          'serverName': 'origin.example.com',
+          'shortId': 'abcd',
+        };
+      final publicKey = base64Url
+          .encode(List<int>.filled(32, 7))
+          .replaceAll('=', '');
+      final mldsa65Verify = base64Url
+          .encode(List<int>.filled(1952, 0))
+          .replaceAll('=', '');
+      final profile = KingConfigTransformationProfile.fromJson({
+        'realityParameters': {
+          'serverName': 'origin.example.com',
+          'password': publicKey,
+          'mldsa65Verify': mldsa65Verify,
+        },
+      });
+      final result = KingConfigProfileTransformationEngine.apply(source, profile);
+      final report = KingConfigProfileTransformationEngine.reportFrom(result);
+      expect(report['REALITY Parameters']['status'],
+          KingConfigProfileTransformationEngine.applied);
+      final outStream = (((result['outbounds'] as List).first as Map)
+          ['streamSettings'] as Map);
+      final reality = outStream['realitySettings'] as Map;
+      expect(reality['password'], publicKey);
+      expect(reality['mldsa65Verify'], mldsa65Verify);
+      expect(reality.containsKey('privateKey'), isFalse);
+      expect(report['REALITY Parameters']['status'],
+          isNot(KingConfigProfileTransformationEngine.verified));
+    });
+
     test('preserves server-side and future REALITY fields without applying them', () {
       final source = sampleTlsConfig();
       final stream = ((source['outbounds'] as List).first as Map)['streamSettings'] as Map;
