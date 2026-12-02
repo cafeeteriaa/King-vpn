@@ -24,7 +24,7 @@ The current source baseline has one selectable executable full-device runtime: X
 |---|---|---|
 | Xray | Preserve current Flutter V2Ray runtime and lifecycle | Existing runtime; regression-sensitive |
 | Hysteria 2 | Native Hysteria client runtime or a separately versioned adapter backed by a supported runtime | Missing |
-| sing-box | Build and embed the official Android `libbox.aar`; implement `PlatformInterface`, `OpenTun`, command-server lifecycle and callbacks | Missing |
+| sing-box | No prebuilt `libbox.aar` dependency; any future implementation must use a separately reviewed, size-bounded source build or another lightweight compatible route | Not integrated; oversized prebuilt artifact rejected |
 | Shadowsocks | Use a maintained Android-compatible Shadowsocks runtime; provide a TUN-to-proxy path and profile translation | Missing |
 | WireGuard | Integrate the official Android tunnel backend / GoBackend contract and socket protection | Missing |
 | AmneziaWG | Integrate the AmneziaWG Android backend and AWG-Go runtime; preserve AWG-specific parameters | Missing |
@@ -100,9 +100,7 @@ Pinned artifact: https://central.sonatype.com/artifact/com.wireguard.android/tun
 
 ### sing-box Android binding
 
-The official Android app's `libbox` integration uses a platform callback contract, including TUN creation and network/socket lifecycle callbacks. KING must adapt that contract so `OpenTun` delegates to the single coordinator-owned TUN lifecycle; it must not allow libbox to establish an independent interface. Hysteria 2 and Shadowsocks can be represented as sing-box protocol capabilities where their supported configuration semantics are complete, while retaining separate runtime identities only if independently built runtimes are actually shipped.
-
-Upstream reference: https://github.com/SagerNet/sing-box-for-android
+The previously evaluated prebuilt Android `libbox.aar` was rejected because its release asset is approximately 120 MB. It must not be downloaded, bundled, referenced as a Gradle dependency, or added to the APK. This decision removes that oversized binary path, not the project's existing sing-box protocol/catalog knowledge. Any reconsideration requires a substantially smaller reproducible source build and a separate explicit size review; until then sing-box remains unavailable as an executable runtime. Hysteria 2, Shadowsocks and WireGuard must not be falsely marked as independent runtimes merely because their protocols are supported by sing-box.
 
 ### Integration gate
 
@@ -132,15 +130,10 @@ Commits `a845454` and `ab59c54` add and package `KingCoreAdapterRegistry`. Commi
 
 The registry intentionally contains only Xray at present. It throws for an unregistered runtime instead of silently routing a Hysteria 2, sing-box, Shadowsocks, WireGuard, AmneziaWG or Leaf profile into the wrong core.
 
-## sing-box integration constraint confirmed from upstream
+## sing-box size decision (2026-12-02)
 
-sing-box's Android binding exposes `PlatformInterface.OpenTun(TunOptions)`; the host implementation supplies the TUN file descriptor. The integration therefore needs a real libbox Android binding and a PlatformInterface implementation that returns the already-owned KING TUN FD, plus the required network/interface callbacks. A convenience Flutter plugin that independently creates its own Android VPN service is not a safe drop-in for this architecture. The official libbox Android distribution is a separate AAR release; the upstream mobile binding build has Go, Android SDK/NDK and JDK requirements. Do not add a package declaration or UI toggle until this bridge compiles and can prove data-plane traffic.
+The prebuilt Android `libbox.aar` release asset was measured at 119,632,874 bytes (approximately 120 MB). On the owner's instruction, this prebuilt artifact path is rejected and must not be bundled, downloaded by the build, or declared as a dependency. The old artifact pin, checksum and GPL distribution gate are intentionally removed from this project plan because the artifact is no longer an implementation candidate.
 
+This decision does not delete the project's sing-box protocol/catalog references or remove the other six target engine identities. It means there is currently no executable sing-box Android runtime. Reconsideration is allowed only if a separately reproducible, materially smaller source build can be demonstrated without adding the 120 MB AAR; it must pass the normal licensing, ABI, APK-size, shared-TUN and real-traffic gates. Until then, sing-box stays unavailable and must not be shown as an operational connection option.
 
-## sing-box pinned artifact and descriptor-ownership gate (2026-12-02)
-
-The upstream `singbox-android/libbox` repository currently publishes version `1.14.7` as a GitHub Release AAR. The release asset is 119,632,874 bytes with SHA-256 `5876e77032dfecbe0f4d5f8ac2781a63dabcbdb9c0c121e0ed01213d55921157`. Its repository LICENSE is GNU GPL v3.0. This is a material distribution/licensing and APK-size decision; the dependency must not be silently bundled until the project's redistribution/source-offer obligations and ABI footprint are reviewed. The exact upstream artifact is pinned here for reproducible follow-up, not represented as integrated.
-
-The upstream Android host implements `PlatformInterface.OpenTun(TunOptions)` by establishing a TUN and retaining its `ParcelFileDescriptor`. KING cannot copy that ownership model because `KingVpnService` already owns the active interface. A future libbox adapter must return a duplicate of the KING-owned descriptor from its `OpenTun` callback, retain that duplicate for the runtime lifetime, and close only the duplicate after `CommandServer.closeService()` / `CommandServer.close()` has completed and the runtime is confirmed stopped.
-
-Commit slice `3df2e47` therefore adds `KingTunCoordinator.duplicateForCore(int)`, based on `ParcelFileDescriptor.fromFd`, and documents the borrowed-FD contract on `KingCoreAdapter.start`. This helper is groundwork for safe descriptor sharing; it does not itself implement or enable sing-box.
+`KingTunCoordinator.duplicateForCore(int)` remains a generic descriptor-ownership primitive for other native adapters. It is not a libbox integration and does not imply sing-box support.
