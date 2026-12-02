@@ -20,7 +20,7 @@ final class KingLeafCoreAdapter implements KingCoreAdapter {
     private volatile int exitCode = Integer.MIN_VALUE;
 
     @Override
-    public String id() { return "leaf"; }
+    public String id() { return "nthlink"; }
 
     @Override
     public boolean isRunning() {
@@ -30,7 +30,7 @@ final class KingLeafCoreAdapter implements KingCoreAdapter {
 
     @Override
     public synchronized boolean start(KingCoreSession session, int tunFd) {
-        if (!"leaf".equals(session.coreId)) {
+        if (!"nthlink".equals(session.coreId)) {
             throw new IllegalArgumentException("Leaf adapter received core " + session.coreId);
         }
         if (runtimeThread != null && runtimeThread.isAlive()) stop();
