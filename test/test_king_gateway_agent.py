@@ -194,8 +194,9 @@ class KingGatewayAgentTests(unittest.TestCase):
         })
         self.assertTrue(evidence['runtime_adjacency_verified'])
         self.assertTrue(evidence['bgp_adjacency_verified'])
-        self.assertFalse(evidence['ospf_v2_adjacency_verified'])
+        self.assertTrue(evidence['ospf_v2_adjacency_verified'])
         self.assertTrue(evidence['ospf_v3_adjacency_verified'])
+        self.assertFalse(evidence['ospf_v2_bfd_adjacency_verified'])
         self.assertEqual(evidence['bgp_matched_peer_addresses'], ['192.0.2.2'])
         self.assertEqual(evidence['ospf_v2_bfd_peer_matches'], 0)
         self.assertEqual(evidence['ospf_v3_matched_peer_addresses'], ['2001:db8::2'])
@@ -243,7 +244,7 @@ class KingGatewayAgentTests(unittest.TestCase):
         self.assertTrue(evidence['runtime_adjacency_verified'])
         self.assertEqual(evidence['bfd_routing_peer_matches'], 1)
 
-    def test_runtime_evidence_rejects_partial_or_missing_adjacencies(self):
+    def test_runtime_evidence_accepts_protocol_adjacency_without_bfd_peer_mapping(self):
         status = {
             'bfd_json': {'available': True, 'returncode': 0,
                          'output': '[{"status":"up"},{"status":"down"}]'},
@@ -252,9 +253,14 @@ class KingGatewayAgentTests(unittest.TestCase):
             'ospf_v2_json': {'available': True, 'returncode': 0, 'output': '{}'},
             'ospf_v3_json': {'available': True, 'returncode': 0, 'output': '{}'},
         }
-        self.assertFalse(MODULE._runtime_adjacency_evidence(status)['runtime_adjacency_verified'])
+        evidence = MODULE._runtime_adjacency_evidence(status)
+        self.assertTrue(evidence['runtime_adjacency_verified'])
+        self.assertTrue(evidence['bgp_adjacency_verified'])
+        self.assertFalse(evidence['bgp_bfd_adjacency_verified'])
         status['bfd_json']['output'] = '[]'
-        self.assertFalse(MODULE._runtime_adjacency_evidence(status)['runtime_adjacency_verified'])
+        evidence = MODULE._runtime_adjacency_evidence(status)
+        self.assertTrue(evidence['runtime_adjacency_verified'])
+        self.assertTrue(evidence['bgp_adjacency_verified'])
 
     def test_tunnel_traffic_evidence_rejects_partial_ping_replies_even_with_byte_deltas(self):
         with (
