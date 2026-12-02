@@ -20,7 +20,6 @@ import io.nekohasekai.libbox.StringIterator
 import io.nekohasekai.libbox.TunOptions
 import java.io.IOException
 import java.net.InetSocketAddress
-import java.net.InetAddress
 import java.net.UnknownHostException
 import java.net.NetworkInterface as JavaNetworkInterface
 import java.util.Collections
@@ -45,7 +44,11 @@ internal class KingSingBoxPlatformInterface(
         override fun lookup(ctx: ExchangeContext, network: String, domain: String) {
             try {
                 val selected = underlyingNetwork()
-                val addresses = if (selected != null) selected.getAllByName(domain) else InetAddress.getAllByName(domain)
+                if (selected == null) {
+                    ctx.errorCode(2)
+                    return
+                }
+                val addresses = selected.getAllByName(domain)
                 if (addresses.isEmpty()) ctx.errorCode(3)
                 else ctx.success(addresses.joinToString("\n") { it.hostAddress ?: "" })
             } catch (_: UnknownHostException) {
