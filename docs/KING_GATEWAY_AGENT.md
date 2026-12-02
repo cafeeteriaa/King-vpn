@@ -112,8 +112,9 @@ limit and total response-read timeout are enforced while consuming the stream.
 The owner mTLS material can now be stored and loaded through
 `KingGatewayCredentialStore` in `lib/king_gateway_credentials.dart`, using
 the platform secure-storage backend. It validates the HTTPS endpoint and PEM
-markers, clears incomplete credential slots, and redacts private-key material
-from its string representation. This is secure local storage, not certificate
+markers on both save and load, clears incomplete or malformed credential slots,
+preserves the original storage/validation error if best-effort cleanup also
+fails, and redacts private-key material from its string representation. This is secure local storage, not certificate
 issuance or identity enrollment: the owner must still provision the CA,
 client certificate and private key out of band. A user-facing Android settings
 screen and enrollment flow remain pending. No device-to-gateway TLS handshake
