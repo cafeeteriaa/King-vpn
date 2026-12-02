@@ -163,3 +163,13 @@ discovery step.
 ## Owner-authenticated remote management
 
 For an optional mTLS-only management API with owner certificate fingerprint pinning, replay protection, FRR status collection, config validation/apply and an audit log, see [KING Gateway Agent](KING_GATEWAY_AGENT.md). The agent binds to loopback by default; remote binding is an explicit opt-in. It does not claim live adjacency or tunneled traffic without independent runtime evidence.
+
+
+## Named BFD peers
+
+BFD peers accept an optional FRR label (label, 1–32 characters from
+letters, digits, underscore, dot and hyphen). The compiler emits the label
+inside the peer stanza, allowing FRR daemons and operators to refer to the
+configured BFD session by its supported label where the relevant daemon
+integration exposes that reference. Labels do not create authentication
+secrets or alter the BFD packet security model.

@@ -371,6 +371,7 @@ class KingFrrConfigTests(unittest.TestCase):
                     'address': '192.0.2.2',
                     'profile': 'fast',
                     'detect_multiplier': 5,
+                    'label': 'uplink-primary',
                 }],
             },
             'bgp': {
@@ -400,7 +401,7 @@ class KingFrrConfigTests(unittest.TestCase):
         for expected in (
             'bfd', 'profile fast', 'receive-interval 50', 'transmit-interval 50',
             'detect-multiplier 3', 'log-session-changes',
-            'peer 192.0.2.2', 'detect-multiplier 5', 'no shutdown',
+            'peer 192.0.2.2', 'label uplink-primary', 'detect-multiplier 5', 'no shutdown',
             'maximum-paths 32', 'maximum-paths ibgp 24',
             'bgp bestpath as-path multipath-relax',
             'bgp bestpath peer-type multipath-relax',
@@ -427,6 +428,7 @@ class KingFrrConfigTests(unittest.TestCase):
             {'peers': [{'address': '2001:db8::2', 'multihop': True}]},
             {'peers': [{'address': '192.0.2.2', 'minimum_ttl': 10}]},
             {'peers': [{'address': '192.0.2.2', 'profile': ['fast']}]},
+            {'peers': [{'address': '192.0.2.2', 'label': 'invalid label'}]},
         ]
         for bfd in invalid_documents:
             with self.subTest(bfd=bfd), self.assertRaises(MODULE.ConfigError):

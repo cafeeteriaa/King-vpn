@@ -158,7 +158,7 @@ def compile_frr_config(document: dict[str, Any]) -> str:
             "address", "multihop", "local_address", "interface", "vrf", "profile",
             "receive_interval", "transmit_interval", "detect_multiplier", "minimum_ttl", "shutdown",
             "echo_receive_interval", "echo_transmit_interval", "echo_mode", "demand_mode",
-            "passive_mode", "log_session_changes",
+            "passive_mode", "log_session_changes", "label",
         }
         if set(peer) - allowed_peer_keys:
             raise ConfigError(f"bfd.peers[{index}] contains unsupported options")
@@ -190,6 +190,9 @@ def compile_frr_config(document: dict[str, Any]) -> str:
         vrf = peer.get("vrf")
         if vrf is not None and (not isinstance(vrf, str) or not re.fullmatch(r"[A-Za-z0-9_.-]{1,32}", vrf)):
             raise ConfigError("BFD peer vrf is invalid")
+        label = peer.get("label")
+        if label is not None and (not isinstance(label, str) or not re.fullmatch(r"[A-Za-z0-9_.-]{1,32}", label)):
+            raise ConfigError("BFD peer label must be 1-32 alphanumeric, underscore, dot or hyphen characters")
         profile = peer.get("profile")
         if profile is not None and (not isinstance(profile, str) or profile not in profile_names):
             raise ConfigError(f"BFD peer references unknown or invalid profile: {profile}")
@@ -223,7 +226,7 @@ def compile_frr_config(document: dict[str, Any]) -> str:
         if multihop and effective_echo:
             raise ConfigError("BFD echo-mode is not supported for multihop peers by FRR")
         values.update(peer_modes)
-        normalized_bfd_peers.append((address, multihop, local_address, interface, vrf, profile, values, shutdown))
+        normalized_bfd_peers.append((address, multihop, local_address, interface, vrf, profile, values, shutdown, label))
     normalized_bfd_static_routes = []
     seen_bfd_routes = set()
     for index, route in enumerate(bfd_static_routes):
@@ -653,7 +656,7 @@ def compile_frr_config(document: dict[str, Any]) -> str:
                 if values[key]:
                     lines.append(f"  {command}")
             lines.append(" !")
-        for address, multihop, local_address, interface, vrf, profile, values, shutdown in normalized_bfd_peers:
+        for address, multihop, local_address, interface, vrf, profile, values, shutdown, label in normalized_bfd_peers:
             peer_line = f" peer {address}"
             if multihop:
                 peer_line += " multihop"
@@ -664,6 +667,8 @@ def compile_frr_config(document: dict[str, Any]) -> str:
             if vrf:
                 peer_line += f" vrf {vrf}"
             lines.append(peer_line)
+            if label:
+                lines.append(f"  label {label}")
             if profile:
                 lines.append(f"  profile {profile}")
             for key, command in (
