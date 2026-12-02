@@ -13314,14 +13314,16 @@ ListTile( // KINGEXTRAS row
     // NNIE-DIAG: کوتاه منتظر تشخیص شبکه می‌مانیم تا اولین دسته‌ی نت ملی آگاه باشد.
     // پروب‌ها موازی‌اند و بیشترشان حداکثر ۳ ثانیه؛ مهلت ۵ ثانیه تا تشخیص وسط کار قطع نشود.
     if (!connected) {
-      if (nationalMode && localPilotOn) {
-        // Unified Pilot keeps its dedicated, independent probe snapshot.
-        await kingUnifiedNetworkEngine.runExclusive(
-          priority: 1,
-          dedupeKey: 'scanner:pilot-connect-preflight',
-          action: () => PilotNetworkProbe.refresh()
-              .timeout(const Duration(seconds: 5), onTimeout: () => PilotNetworkProbe.current),
-        );
+      if (localPilotOn) {
+        if (nationalMode) {
+          // Unified Pilot keeps its dedicated, independent probe snapshot.
+          await kingUnifiedNetworkEngine.runExclusive(
+            priority: 1,
+            dedupeKey: 'scanner:pilot-connect-preflight',
+            action: () => PilotNetworkProbe.refresh()
+                .timeout(const Duration(seconds: 5), onTimeout: () => PilotNetworkProbe.current),
+          );
+        }
       }
       // Run the shared pre-connect network pipeline while the previous TUN
         // has been released. Its reachability/DNS evidence informs diagnostics;
