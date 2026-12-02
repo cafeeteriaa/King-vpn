@@ -403,6 +403,7 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertIn("test('negative scan commands are blocked'", tests)
 
     def test_gradle_plugin_buildscripts_receive_maven_central_mirror(self):
+        self.assertIn('dedupe_shared_runtime_classes', patch)
         patcher = (ROOT / 'patch_plugin.py').read_text(encoding='utf-8')
         self.assertIn('patch_android_plugin_buildscript_repositories()', patcher)
         self.assertIn('MAVEN_CENTRAL_MIRROR', patcher)

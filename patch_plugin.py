@@ -6,6 +6,8 @@ import glob, json, os, re, sys
 from pathlib import Path
 from urllib.parse import unquote, urljoin, urlparse
 
+from tools.gomobile_aar import dedupe_shared_runtime_classes
+
 PUB = os.environ.get('PUB_CACHE', os.path.expanduser('~/.pub-cache'))
 
 MAVEN_CENTRAL_MIRROR = 'https://maven-central.storage-download.googleapis.com/maven2/'
@@ -128,6 +130,14 @@ except Exception as exc:
     print('ERROR resolving flutter_v2ray_client Android source:', exc)
     sys.exit(1)
 print('Plugin source folder:', base)
+
+# Both gomobile AARs contain the shared Java go.Seq bridge. Keep one exact,
+# byte-identical copy in the APK; never strip a class unless its bytes match.
+plugin_root = Path(base).parents[3]
+dedupe_shared_runtime_classes(
+    Path('android/app/libs/libbox.aar'),
+    plugin_root / 'android' / 'libs' / 'libv2ray.aar',
+)
 
 
 def patch_dart_source(name, transform):
