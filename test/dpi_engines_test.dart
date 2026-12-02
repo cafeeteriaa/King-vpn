@@ -79,6 +79,16 @@ void main() {
   group('KING DPI and transformation engines', () {
     final server = _tlsWsServer();
 
+    test('generated DPI strategy pool grows dynamically without a fixed 500k ceiling', () {
+      final before = app.KingDpiIntelligenceEngine.variantCount;
+      final added = app.natGrow(64);
+      final after = app.KingDpiIntelligenceEngine.variantCount;
+      expect(added, greaterThan(0));
+      expect(after, before + added);
+      expect(app.KingDpiIntelligenceEngine.variantNames, hasLength(after));
+      expect(app.KingDpiIntelligenceEngine.variantNames.toSet(), hasLength(after));
+    });
+
     test('complete compatible strategy matrix retains all legacy families', () {
       final names = app.KingDpiIntelligenceEngine.variantNames;
       expect(names, contains('fp=android'));
