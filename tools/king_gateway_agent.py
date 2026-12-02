@@ -234,7 +234,7 @@ def _probe_tunnel_traffic(interface: str | None, target: str | None) -> dict[str
 def _runtime_adjacency_evidence(
     status: dict[str, Any], traffic_probe: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Verify that an observed BFD-up peer is the same peer as a live route adjacency."""
+    """Report live routing adjacencies independently from optional BFD correlation."""
     bfd_records = _peer_state_records(status.get("bfd_json", {}), ("status", "state"))
     bgp_records = _peer_state_records(status.get("bgp_summary_json", {}), ("state", "peerState"))
     ospf_v2_records = _peer_state_records(
@@ -266,6 +266,7 @@ def _runtime_adjacency_evidence(
     ospf_v2_bfd_matches = bfd_up_peers & ospf_v2_up_peers
     ospf_v3_bfd_matches = bfd_up_peers & ospf_v3_up_peers
     matched_peers = bgp_bfd_matches | ospf_v2_bfd_matches | ospf_v3_bfd_matches
+    routing_peers = bgp_up_peers | ospf_v2_up_peers | ospf_v3_up_peers
     bfd_total = len(bfd_states)
     bfd_up = sum(state == "up" for state in bfd_states)
     bgp_established = sum(state == "established" for state in bgp_states)
@@ -273,7 +274,10 @@ def _runtime_adjacency_evidence(
     ospf_v3_full = sum(state in {"full", "full/dr", "full/bdr"} for state in ospf_v3_states)
     routing_adjacencies = bgp_established + ospf_v2_full + ospf_v3_full
     return {
-        "runtime_adjacency_verified": bool(matched_peers),
+        # BFD is optional in BGP/OSPF deployments. A protocol adjacency is
+        # verified from its own live FRR state; BFD correlation is reported
+        # separately and never fabricated when BFD is not configured.
+        "runtime_adjacency_verified": bool(routing_peers),
         "bfd_sessions_observed": bfd_total,
         "bfd_sessions_up": bfd_up,
         "bgp_established_peers": bgp_established,
@@ -284,10 +288,14 @@ def _runtime_adjacency_evidence(
         "bgp_bfd_peer_matches": len(bgp_bfd_matches),
         "ospf_v2_bfd_peer_matches": len(ospf_v2_bfd_matches),
         "ospf_v3_bfd_peer_matches": len(ospf_v3_bfd_matches),
-        "bgp_adjacency_verified": bool(bgp_bfd_matches),
-        "ospf_v2_adjacency_verified": bool(ospf_v2_bfd_matches),
-        "ospf_v3_adjacency_verified": bool(ospf_v3_bfd_matches),
+        "bgp_adjacency_verified": bool(bgp_up_peers),
+        "ospf_v2_adjacency_verified": bool(ospf_v2_up_peers),
+        "ospf_v3_adjacency_verified": bool(ospf_v3_up_peers),
+        "bgp_bfd_adjacency_verified": bool(bgp_bfd_matches),
+        "ospf_v2_bfd_adjacency_verified": bool(ospf_v2_bfd_matches),
+        "ospf_v3_bfd_adjacency_verified": bool(ospf_v3_bfd_matches),
         "matched_peer_addresses": sorted(matched_peers),
+        "routing_peer_addresses": sorted(routing_peers),
         "bgp_matched_peer_addresses": sorted(bgp_bfd_matches),
         "ospf_v2_matched_peer_addresses": sorted(ospf_v2_bfd_matches),
         "ospf_v3_matched_peer_addresses": sorted(ospf_v3_bfd_matches),
