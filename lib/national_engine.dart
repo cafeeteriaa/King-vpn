@@ -207,6 +207,7 @@ class NatNetworkDiagnosis {
     // Mark as running BEFORE the first await, so two callers cannot both pass
     // the guard while the identity hash is being computed.
     _running = true;
+    latestEvidence = null;
     try {
       final at = _checkedAt;
       final id = await _identityHash();

@@ -167,6 +167,7 @@ class _KingNetworkReachabilityPhaseAdapter implements KingNetworkPhaseAdapter {
       );
     }
     final state = await NatNetworkDiagnosis.refresh(force: true);
+    context.cancellation.throwIfCancelled();
     final evidence = NatNetworkDiagnosis.latestEvidence;
     if (evidence == null) {
       return KingNetworkPhaseResult(
