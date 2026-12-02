@@ -10,6 +10,10 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.util.Locale
+import java.net.URI
+import java.net.URLDecoder
+import java.nio.charset.StandardCharsets
+import java.util.Base64
 import java.util.concurrent.atomic.AtomicBoolean
 
 /** One shared libbox runtime serves sing-box, Hysteria 2, Shadowsocks and WireGuard profiles. */
@@ -75,9 +79,22 @@ class KingSingBoxCoreRuntime(private val service: VpnService) {
     fun isRunning(): Boolean = running
 
     private fun normalizeConfig(session: KingCoreSession): String {
-        val root = try { JSONObject(session.config) } catch (error: Exception) {
-            throw IllegalArgumentException("Expected a sing-box JSON configuration", error)
+        val raw = session.config.trim()
+        val root = if (raw.startsWith("{")) {
+            try { JSONObject(raw) } catch (error: Exception) {
+                throw IllegalArgumentException("Invalid sing-box JSON configuration", error)
+            }
+        } else {
+            when {
+                raw.startsWith("hy2://", true) || raw.startsWith("hysteria2://", true) ->
+                    buildSingleOutbound(parseHysteria2Uri(raw))
+                raw.startsWith("ss://", true) -> buildSingleOutbound(parseShadowsocksUri(raw))
+                raw.startsWith("[Interface]", true) || raw.contains("\\n[Interface]", true) ->
+                    buildSingleOutbound(parseWireGuardConfig(raw))
+                else -> throw IllegalArgumentException("Unsupported profile format for ${session.coreId}")
+            }
         }
+
         val outbounds = root.optJSONArray("outbounds")
             ?: throw IllegalArgumentException("sing-box configuration has no outbounds")
         val requiredType = when (session.coreId) {
@@ -107,6 +124,7 @@ class KingSingBoxCoreRuntime(private val service: VpnService) {
             .put("26.26.26.1/30")
             .put("fd00:1:fd00:1:fd00:1:fd00:1/126"))
         tun.put("mtu", 1500)
+        // Android VpnService already owns default routes; libbox consumes the shared TUN only.
         tun.put("auto_route", false)
         root.put("inbounds", inbounds)
         val route = root.optJSONObject("route") ?: JSONObject()
@@ -114,6 +132,181 @@ class KingSingBoxCoreRuntime(private val service: VpnService) {
         root.put("route", route)
         return root.toString()
     }
+
+    private fun buildSingleOutbound(outbound: JSONObject): JSONObject {
+        val root = JSONObject()
+        root.put("log", JSONObject().put("level", "warn"))
+        root.put("outbounds", JSONArray()
+            .put(outbound.put("tag", "proxy"))
+            .put(JSONObject().put("type", "direct").put("tag", "direct"))
+            .put(JSONObject().put("type", "block").put("tag", "block")))
+        root.put("route", JSONObject().put("final", "proxy").put("auto_detect_interface", true))
+        root.put("dns", JSONObject()
+            .put("servers", JSONArray().put(JSONObject().put("tag", "king-system").put("address", "local")))
+            .put("final", "king-system"))
+        return root
+    }
+
+    private fun parseHysteria2Uri(raw: String): JSONObject {
+        val uri = URI(raw)
+        val query = parseQuery(uri.rawQuery)
+        val host = uri.host ?: throw IllegalArgumentException("Hysteria 2 URI is missing a server host")
+        val port = if (uri.port > 0) uri.port else query["port"]?.toIntOrNull() ?: 443
+        val password = uri.rawUserInfo?.let { decodeCredential(it) }
+            ?: query["auth"] ?: query["password"]
+            ?: throw IllegalArgumentException("Hysteria 2 URI is missing its password")
+        val outbound = JSONObject()
+            .put("type", "hysteria2")
+            .put("server", host)
+            .put("server_port", port)
+            .put("password", password)
+        val tls = JSONObject()
+            .put("enabled", true)
+            .put("server_name", query["sni"] ?: query["peer"] ?: host)
+            .put("insecure", query["insecure"].isTruthy())
+        query["alpn"]?.split(",")?.filter { it.isNotBlank() }?.let { values ->
+            tls.put("alpn", JSONArray(values))
+        }
+        outbound.put("tls", tls)
+        val obfsType = query["obfs"]
+        val obfsPassword = query["obfs-password"] ?: query["obfs_password"]
+        if (!obfsType.isNullOrBlank() && !obfsPassword.isNullOrBlank()) {
+            outbound.put("obfs", JSONObject().put("type", obfsType).put("password", obfsPassword))
+        }
+        query["up_mbps"]?.toIntOrNull()?.let { outbound.put("up_mbps", it) }
+        query["down_mbps"]?.toIntOrNull()?.let { outbound.put("down_mbps", it) }
+        return outbound
+    }
+
+    private fun parseShadowsocksUri(raw: String): JSONObject {
+        val uri = URI(raw)
+        val query = parseQuery(uri.rawQuery)
+        var host = uri.host
+        var port = uri.port
+        var credentials = uri.rawUserInfo?.let { decodeBase64OrPlain(it) }
+        if (host.isNullOrBlank()) {
+            val encoded = raw.removePrefix("ss://").substringBefore("?").substringBefore("#")
+            val decoded = decodeBase64(encoded)
+            val at = decoded.lastIndexOf('@')
+            if (at <= 0) throw IllegalArgumentException("Invalid Shadowsocks SIP002 URI")
+            credentials = decoded.substring(0, at)
+            val endpoint = parseHostPort(decoded.substring(at + 1))
+            host = endpoint.first
+            port = endpoint.second
+        }
+        if (credentials.isNullOrBlank()) throw IllegalArgumentException("Shadowsocks URI is missing method and password")
+        val separator = credentials.indexOf(':')
+        if (separator <= 0 || separator == credentials.lastIndex) {
+            throw IllegalArgumentException("Invalid Shadowsocks method/password")
+        }
+        val outbound = JSONObject()
+            .put("type", "shadowsocks")
+            .put("server", host)
+            .put("server_port", if (port > 0) port else 8388)
+            .put("method", credentials.substring(0, separator))
+            .put("password", credentials.substring(separator + 1))
+        query["plugin"]?.let { plugin ->
+            val parts = plugin.split(";", limit = 2)
+            outbound.put("plugin", parts[0])
+            if (parts.size > 1) outbound.put("plugin_opts", parts[1])
+        }
+        return outbound
+    }
+
+    private fun parseWireGuardConfig(raw: String): JSONObject {
+        val interfaceValues = linkedMapOf<String, String>()
+        val peerValues = linkedMapOf<String, String>()
+        var section = ""
+        raw.lineSequence().forEach { line ->
+            val clean = line.substringBefore("#").trim()
+            if (clean.isEmpty()) return@forEach
+            if (clean.startsWith("[") && clean.endsWith("]")) {
+                section = clean.substring(1, clean.length - 1).lowercase(Locale.ROOT)
+                return@forEach
+            }
+            val split = clean.indexOf('=')
+            if (split <= 0) return@forEach
+            val key = clean.substring(0, split).trim().lowercase(Locale.ROOT)
+            val value = clean.substring(split + 1).trim()
+            when (section) {
+                "interface" -> interfaceValues[key] = value
+                "peer" -> peerValues[key] = value
+            }
+        }
+        val endpoint = parseHostPort(peerValues["endpoint"]
+            ?: throw IllegalArgumentException("WireGuard profile is missing Peer Endpoint"))
+        val privateKey = interfaceValues["privatekey"]
+            ?: throw IllegalArgumentException("WireGuard profile is missing Interface PrivateKey")
+        val publicKey = peerValues["publickey"]
+            ?: throw IllegalArgumentException("WireGuard profile is missing Peer PublicKey")
+        val localAddresses = interfaceValues["address"]?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() }
+            ?: throw IllegalArgumentException("WireGuard profile is missing Interface Address")
+        val allowedIps = peerValues["allowedips"]?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() }
+            ?: listOf("0.0.0.0/0", "::/0")
+        val outbound = JSONObject()
+            .put("type", "wireguard")
+            .put("server", endpoint.first)
+            .put("server_port", endpoint.second)
+            .put("local_address", JSONArray(localAddresses))
+            .put("private_key", privateKey)
+            .put("peer_public_key", publicKey)
+            .put("allowed_ips", JSONArray(allowedIps))
+        peerValues["presharedkey"]?.let { outbound.put("pre_shared_key", it) }
+        peerValues["persistentkeepalive"]?.toIntOrNull()?.let {
+            outbound.put("persistent_keepalive_interval", it)
+        }
+        interfaceValues["mtu"]?.toIntOrNull()?.let { outbound.put("mtu", it) }
+        return outbound
+    }
+
+    private fun parseHostPort(value: String): Pair<String, Int> {
+        val text = value.trim()
+        if (text.startsWith("[")) {
+            val end = text.indexOf(']')
+            if (end <= 1 || end + 2 >= text.length || text[end + 1] != ':') {
+                throw IllegalArgumentException("Invalid bracketed endpoint")
+            }
+            return text.substring(1, end) to (text.substring(end + 2).toIntOrNull()
+                ?: throw IllegalArgumentException("Invalid endpoint port"))
+        }
+        val separator = text.lastIndexOf(':')
+        if (separator <= 0 || separator == text.lastIndex) throw IllegalArgumentException("Invalid endpoint")
+        return text.substring(0, separator) to (text.substring(separator + 1).toIntOrNull()
+            ?: throw IllegalArgumentException("Invalid endpoint port"))
+    }
+
+    private fun parseQuery(raw: String?): Map<String, String> {
+        if (raw.isNullOrBlank()) return emptyMap()
+        return raw.split("&").mapNotNull { part ->
+            if (part.isBlank()) return@mapNotNull null
+            val key = decodeQuery(part.substringBefore("="))
+            val value = if (part.contains("=")) decodeQuery(part.substringAfter("=")) else ""
+            key to value
+        }.toMap()
+    }
+
+    private fun decodeQuery(value: String): String =
+        URLDecoder.decode(value, StandardCharsets.UTF_8.name())
+
+    private fun decodeCredential(value: String): String =
+        URLDecoder.decode(value.replace("+", "%2B"), StandardCharsets.UTF_8.name())
+
+    private fun decodeBase64OrPlain(value: String): String {
+        if (value.contains(":")) return decodeCredential(value)
+        return decodeBase64(value)
+    }
+
+    private fun decodeBase64(value: String): String {
+        val normalized = value.replace('-', '+').replace('_', '/')
+        val padded = normalized + "=".repeat((4 - normalized.length % 4) % 4)
+        val bytes = try { Base64.getDecoder().decode(padded) } catch (_: IllegalArgumentException) {
+            Base64.getUrlDecoder().decode(value)
+        }
+        return String(bytes, StandardCharsets.UTF_8)
+    }
+
+    private fun String?.isTruthy(): Boolean =
+        this.equals("1", true) || this.equals("true", true) || this.equals("yes", true)
 
     private fun ensureSetup() {
         if (setupComplete) return
