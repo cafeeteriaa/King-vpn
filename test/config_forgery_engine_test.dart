@@ -448,7 +448,7 @@ void main() {
       );
       final json = profile.toJson();
       final tls = json['tlsParameters'] as Map;
-      expect(tls['minVersion'], '1.2');
+      expect(tls['minVersion'], '1.3');
       expect(tls['privateKey'], 'must-not-be-persisted');
       expect(tls['password'], 'must-not-be-persisted');
       expect((json['realityParameters'] as Map)['privateKey'],
@@ -2186,6 +2186,35 @@ void main() {
           KingConfigProfileTransformationEngine.applied);
     });
 
+    test('report normalization preserves every supported non-verified lifecycle state', () {
+      final result = KingConfigProfileTransformationEngine.apply(
+        sampleTlsConfig(),
+        const KingConfigTransformationProfile(fingerprint: 'chrome'),
+      );
+      final raw = Map<String, dynamic>.from(
+        result['kingConfigTransformationReport'] as Map,
+      );
+      const lifecycleStates = [
+        KingConfigProfileTransformationEngine.pending,
+        KingConfigProfileTransformationEngine.degraded,
+        KingConfigProfileTransformationEngine.experimental,
+        KingConfigProfileTransformationEngine.deprecated,
+        KingConfigProfileTransformationEngine.requiresRestart,
+        KingConfigProfileTransformationEngine.validationFailed,
+      ];
+      for (final state in lifecycleStates) {
+        raw['Lifecycle $state'] = <String, String>{
+          'status': state,
+          'detail': 'valid lifecycle state must survive report normalization',
+        };
+      }
+      result['kingConfigTransformationReport'] = raw;
+      final normalized = KingConfigProfileTransformationEngine.reportFrom(result);
+      for (final state in lifecycleStates) {
+        expect(normalized['Lifecycle $state']['status'], state);
+      }
+    });
+
     test('report aliases are isolated and unknown imported statuses fail closed', () {
       final result = KingConfigProfileTransformationEngine.apply(
         sampleTlsConfig(),
@@ -2310,7 +2339,9 @@ void main() {
     test('applies recognized TLS fields while preserving unknown fields as DEGRADED', () {
       final profile = KingConfigTransformationProfile.fromJson({
         'tlsParameters': {
-          'minVersion': '1.2',
+          // ECH requires TLS 1.3; keep the valid combination while
+          // exercising lossless preservation of unsupported future keys.
+          'minVersion': '1.3',
           'curvePreferences': ['x25519'],
           'echServerKeys': 'preserve-for-next-core',
         },

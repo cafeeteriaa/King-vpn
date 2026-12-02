@@ -1906,7 +1906,18 @@ class KingConfigProfileTransformationEngine {
     Map<String, dynamic> report,
   ) {
     const recognizedStatuses = {
-      applied, verified, supported, unsupported, invalid, notApplied,
+      applied,
+      verified,
+      supported,
+      unsupported,
+      invalid,
+      notApplied,
+      pending,
+      degraded,
+      experimental,
+      deprecated,
+      requiresRestart,
+      validationFailed,
     };
     for (final entry in report.entries.toList(growable: false)) {
       if (entry.value is! Map) {
