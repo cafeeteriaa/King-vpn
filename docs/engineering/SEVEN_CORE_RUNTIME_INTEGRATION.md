@@ -165,3 +165,24 @@ The project owner has now authorized implementation of all seven named targets. 
 ### Delivery status
 
 This owner decision changes the implementation target, not the verified runtime status. At the time of this addendum, only Xray is an integrated executable runtime; the other six target identities remain in development until their adapters and evidence gates are complete. No APK size is claimed until a release APK has actually been built and measured.
+
+
+## Upstream integration findings (2026-12-02)
+
+### sing-box source-build profile
+
+The upstream Android libbox builder uses gomobile bind, release linker flags with trimpath, and a tag-controlled feature set. Its current default Android tag set includes unrelated optional features such as Naive outbound, Clash API, USB/IP, OpenVPN, OpenConnect and Tailscale. For KING's seven-target scope, evaluate a custom pinned source build that retains the required QUIC/Hysteria 2, WireGuard and uTLS support while excluding only demonstrably unused optional modules. Keep all required protocol options and verify the resulting feature matrix before accepting any size reduction. The ~120 MB prebuilt AAR remains disallowed; the custom source build must be reproducible and measured.
+
+### AmneziaWG shared-TUN integration
+
+The official AmneziaWG Android source exposes low-level JNI entry points: awgTurnOn(interfaceName, tunFd, settings), awgTurnOff(handle), awgGetSocketV4(handle), awgGetSocketV6(handle), awgGetConfig(handle) and awgVersion(). Its Go implementation adopts the supplied TUN FD with CreateUnmonitoredTUNFromFD and owns/closes that descriptor. This is a viable shared-TUN path only when KING passes a duplicated descriptor, protects both returned UDP socket FDs through the owning VpnService, and calls awgTurnOff before releasing that duplicate. Do not reuse the stock high-level GoBackend.setState path: it creates its own VpnService and Builder/establish call, violating KING's single-owner architecture. Preserve the full AWG configuration serializer, including junk packet sizes, magic headers, header-protection key, padding, random trailers and AWG 3 timing fields.
+
+### nthLink / Leaf integration
+
+The official nthlink/nthlink-os-android repository is BSD-3-Clause and describes itself as a framework built with Leaf and nthlink-outline SDKs. Its README explicitly says the app owner must implement backend functions in Core.kt and the VPN functions in RootVpnClient.kt. The current upstream RootVpnClient contains TODO placeholders (including a delay-based CONNECTED state), so it is not a drop-in operational engine and must not be copied as a working backend. KING must integrate Leaf's actual Rust/native data plane under the existing service/TUN owner, define a real config translation and backend contract, and only then enable nthLink/Leaf. Any opaque prebuilt AAR must be evaluated for size, source availability, ABI coverage and licensing before adoption.
+
+### WireGuard
+
+Standard WireGuard must remain distinct from AmneziaWG at the profile and configuration level. The stock Android GoBackend also owns a VpnService/TUN lifecycle; it is not a drop-in backend for KING. Prefer the sing-box runtime only where full WireGuard profile and behavior coverage is verified, or a low-level wireguard-go integration that accepts KING's duplicated TUN descriptor and exposes sockets for protect().
+
+These findings are implementation constraints, not evidence that AmneziaWG, sing-box, WireGuard or Leaf has already been integrated into KING.
