@@ -383,9 +383,9 @@ def compile_frr_config(document: dict[str, Any]) -> str:
                 existing = normalized_bfd_peers[explicit_index]
                 if existing[5] not in (None, peer["bfd_profile"]):
                     raise ConfigError(f"BGP and explicit BFD peer profiles conflict for {address}")
-                if peer.get("ebgp_multihop", 1) > 1 and not existing[1]:
+                if (peer.get("ebgp_multihop") or 1) > 1 and not existing[1]:
                     raise ConfigError(f"BGP multihop peer {address} requires a multihop BFD peer")
-            if peer.get("ebgp_multihop", 1) > 1 and peer.get("bfd_profile"):
+            if (peer.get("ebgp_multihop") or 1) > 1 and peer.get("bfd_profile"):
                 profile_echo = next(
                     (values.get("echo_mode", False) for name, values in normalized_bfd_profiles
                      if name == peer["bfd_profile"]),
@@ -393,7 +393,7 @@ def compile_frr_config(document: dict[str, Any]) -> str:
                 )
                 if profile_echo:
                     raise ConfigError(f"BFD echo-mode profile cannot be applied to multihop BGP peer {address}")
-            if peer.get("ebgp_multihop", 1) > 1 and address.version == 6:
+            if (peer.get("ebgp_multihop") or 1) > 1 and address.version == 6:
                 explicit = next((item for item in normalized_bfd_peers if str(item[0]) == str(address)), None)
                 if explicit is not None:
                     if not explicit[1] or explicit[2] is None or ipaddress.ip_address(explicit[2]).version != 6:
@@ -665,7 +665,7 @@ def compile_frr_config(document: dict[str, Any]) -> str:
             lines.append(" !")
         for address, peer in auto_bfd_peers:
             peer_line = f" peer {address}"
-            if peer.get("ebgp_multihop", 1) > 1:
+            if (peer.get("ebgp_multihop") or 1) > 1:
                 peer_line += " multihop"
                 peer_line += f" local-address {peer['update_source']}"
             lines.append(peer_line)
