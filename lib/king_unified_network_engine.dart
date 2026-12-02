@@ -246,11 +246,13 @@ class KingIpDiscoveryPhaseAdapter implements KingNetworkPhaseAdapter {
   const KingIpDiscoveryPhaseAdapter({
     required this.resolver,
     required this.allowedHosts,
+    this.policyHosts = const <KingNetworkPolicy, List<String>>{},
     this.perHostTimeout = const Duration(seconds: 4),
   });
 
   final KingIpAddressResolver resolver;
   final List<String> allowedHosts;
+  final Map<KingNetworkPolicy, List<String>> policyHosts;
   final Duration perHostTimeout;
 
   @override
@@ -296,7 +298,9 @@ class KingIpDiscoveryPhaseAdapter implements KingNetworkPhaseAdapter {
           label.split('').every((character) =>
               RegExp(r'[a-z0-9-]').hasMatch(character)));
     }
-    final hosts = allowedHosts
+    final selectedHosts =
+        policyHosts[context.request.policy] ?? allowedHosts;
+    final hosts = selectedHosts
         .map((host) => host.trim().toLowerCase())
         .where(validHost)
         .toSet()
