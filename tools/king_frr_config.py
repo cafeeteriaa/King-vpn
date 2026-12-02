@@ -361,9 +361,13 @@ def compile_frr_config(document: dict[str, Any]) -> str:
         v2_interfaces = v2.get("interfaces", [])
         v2_networks = v2.get("networks", [])
         v2_area_ranges = v2.get("area_ranges", [])
-        if not isinstance(v2_networks, list) or not isinstance(v2_area_ranges, list):
-            raise ConfigError("OSPFv2 networks and area_ranges must be arrays")
-        if v2_interfaces or v2_networks or v2_area_ranges or v2.get("passive_interface_default"):
+        v2_areas = v2.get("areas", [])
+        if (not isinstance(v2_networks, list) or not isinstance(v2_area_ranges, list)
+                or not isinstance(v2_areas, list)):
+            raise ConfigError("OSPFv2 networks, area_ranges and areas must be arrays")
+        if v2_interfaces or v2_networks or v2_area_ranges or v2_areas or v2.get("passive_interface_default")
+                or v2.get("spf_timers") or v2.get("auto_cost_reference_bandwidth")
+                or v2.get("maximum_paths"):
             passive_names = []
             normalized_v2 = []
             for index, item in enumerate(v2_interfaces):
@@ -391,9 +395,66 @@ def compile_frr_config(document: dict[str, Any]) -> str:
                 prefix = _prefix(item.get("prefix"), f"ospf.v2.area_ranges[{index}].prefix", 4)
                 area = _area(item.get("area"), f"ospf.v2.area_ranges[{index}].area")
                 checked_ranges.append((prefix, area))
+            checked_areas = []
+            seen_areas = set()
+            for index, item in enumerate(v2_areas):
+                if not isinstance(item, dict):
+                    raise ConfigError(f"ospf.v2.areas[{index}] must be an object")
+                area = _area(item.get("id"), f"ospf.v2.areas[{index}].id")
+                if area in seen_areas:
+                    raise ConfigError(f"duplicate OSPFv2 area definition: {area}")
+                seen_areas.add(area)
+                area_type = item.get("type")
+                if area_type not in {"stub", "nssa"}:
+                    raise ConfigError("OSPFv2 area type must be stub or nssa")
+                no_summary = item.get("no_summary", False)
+                if not isinstance(no_summary, bool):
+                    raise ConfigError("OSPFv2 area no_summary must be a boolean")
+                default_cost = item.get("default_cost")
+                if default_cost is not None and (
+                    isinstance(default_cost, bool) or not isinstance(default_cost, int)
+                    or not 0 <= default_cost <= 16777215
+                ):
+                    raise ConfigError("OSPFv2 area default_cost must be between 0 and 16777215")
+                nssa_default = item.get("default_information_originate", False)
+                if not isinstance(nssa_default, bool):
+                    raise ConfigError("OSPFv2 NSSA default_information_originate must be a boolean")
+                if area_type == "stub" and nssa_default:
+                    raise ConfigError("default_information_originate is available only for NSSA areas")
+                checked_areas.append((area, area_type, no_summary, default_cost, nssa_default))
+            spf_timers = v2.get("spf_timers", {})
+            if not isinstance(spf_timers, dict) or set(spf_timers) - {"initial_delay", "initial_holdtime", "maximum_holdtime"}:
+                raise ConfigError("OSPFv2 spf_timers must contain initial_delay, initial_holdtime and maximum_holdtime")
+            spf_values = [spf_timers.get(key, default) for key, default in (
+                ("initial_delay", 200), ("initial_holdtime", 400), ("maximum_holdtime", 10000)
+            )]
+            if spf_timers and (
+                any(isinstance(value, bool) or not isinstance(value, int) or not 0 <= value <= 600000
+                    for value in spf_values)
+                or spf_values[0] > spf_values[1] or spf_values[1] > spf_values[2]
+            ):
+                raise ConfigError("OSPFv2 SPF timers must be ordered values from 0 to 600000 milliseconds")
+            reference_bw = v2.get("auto_cost_reference_bandwidth")
+            if reference_bw is not None and (
+                isinstance(reference_bw, bool) or not isinstance(reference_bw, int)
+                or not 1 <= reference_bw <= 4294967
+            ):
+                raise ConfigError("OSPFv2 auto_cost_reference_bandwidth must be between 1 and 4294967 Mbps")
+            maximum_paths = v2.get("maximum_paths")
+            if maximum_paths is not None and (
+                isinstance(maximum_paths, bool) or not isinstance(maximum_paths, int)
+                or not 1 <= maximum_paths <= 64
+            ):
+                raise ConfigError("OSPFv2 maximum_paths must be between 1 and 64")
             if "passive_interface_default" in v2 and not isinstance(v2["passive_interface_default"], bool):
                 raise ConfigError("OSPFv2 passive_interface_default must be a boolean")
             lines += ["router ospf", f" ospf router-id {ospf_id}"]
+            if spf_timers:
+                lines.append(f" timers throttle spf {spf_values[0]} {spf_values[1]} {spf_values[2]}")
+            if reference_bw is not None:
+                lines.append(f" auto-cost reference-bandwidth {reference_bw}")
+            if maximum_paths is not None:
+                lines.append(f" maximum-paths {maximum_paths}")
             if v2.get("passive_interface_default"):
                 lines.append(" passive-interface default")
                 for name, _, item in normalized_v2:
@@ -406,6 +467,15 @@ def compile_frr_config(document: dict[str, Any]) -> str:
                 lines.append(f" network {prefix} area {area}")
             for prefix, area in checked_ranges:
                 lines.append(f" area {area} range {prefix}")
+            for area, area_type, no_summary, default_cost, nssa_default in checked_areas:
+                if area_type == "stub":
+                    lines.append(f" area {area} stub" + (" no-summary" if no_summary else ""))
+                else:
+                    lines.append(f" area {area} nssa" + (" no-summary" if no_summary else ""))
+                    if nssa_default:
+                        lines.append(f" area {area} nssa default-information-originate")
+                if default_cost is not None:
+                    lines.append(f" area {area} default-cost {default_cost}")
             if v2.get("default_information_originate"):
                 if not isinstance(v2["default_information_originate"], bool):
                     raise ConfigError("OSPFv2 default_information_originate must be a boolean")
