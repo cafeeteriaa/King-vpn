@@ -1575,6 +1575,7 @@ class KingUnifiedNetworkCapabilityCatalog {
     if (cursor != null) {
       final previous = hosts.indexOf(cursor);
       if (previous >= 0) start = previous + 1;
+      if (start >= hosts.length) start = 0;
     }
     final found = <String, KingDiscoveredIp>{};
     var resolvedHosts = 0;
