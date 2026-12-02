@@ -134,9 +134,15 @@ print('Plugin source folder:', base)
 # Both gomobile AARs contain the shared Java go.Seq bridge. Keep one exact,
 # byte-identical copy in the APK; never strip a class unless its bytes match.
 plugin_root = Path(base).parents[3]
+source_xray_aar = os.environ.get("KING_XRAY_AAR", "").strip()
+if not source_xray_aar or not Path(source_xray_aar).is_file():
+    raise RuntimeError("Pinned source-built Xray AAR is required; KING_XRAY_AAR is missing")
+plugin_xray_aar = plugin_root / 'android' / 'libs' / 'libv2ray.aar'
+shutil.copy2(source_xray_aar, plugin_xray_aar)
+print("Replaced plugin libv2ray.aar with pinned Xray source build:", plugin_xray_aar)
 dedupe_shared_runtime_classes(
     Path('android/app/libs/libbox.aar'),
-    plugin_root / 'android' / 'libs' / 'libv2ray.aar',
+    plugin_xray_aar,
 )
 
 

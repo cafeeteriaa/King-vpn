@@ -5,6 +5,16 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class KingVpnSourceGuardTests(unittest.TestCase):
+
+    def test_xray_and_singbox_share_the_pinned_gomobile_generator(self):
+        xray_build = (ROOT / "tools" / "build_xray_android.sh").read_text(encoding="utf-8")
+        self.assertIn("d0c6c4ae1b09c912070c8288bd0dbcc2e492ac29", xray_build)
+        self.assertIn("github.com/sagernet/gomobile/cmd/gomobile@", xray_build)
+        self.assertIn("gomobile bind", xray_build)
+        workflow = (ROOT / ".github" / "workflows" / "build.yml").read_text(encoding="utf-8")
+        self.assertIn("Build Xray libv2ray from pinned source with shared gomobile toolchain", workflow)
+        patcher = (ROOT / "patch_plugin.py").read_text(encoding="utf-8")
+        self.assertIn("KING_XRAY_AAR", patcher)
     def test_auto_scan_sheet_forwards_live_vpn_guards(self):
         source = (ROOT / 'lib' / 'auto_scanners.dart').read_text(encoding='utf-8')
         start = source.index('Future<void> autoScanSheet(')
@@ -405,6 +415,7 @@ class KingVpnSourceGuardTests(unittest.TestCase):
     def test_gradle_plugin_buildscripts_receive_maven_central_mirror(self):
         patcher = (ROOT / 'patch_plugin.py').read_text(encoding='utf-8')
         self.assertIn('dedupe_shared_runtime_classes', patcher)
+        self.assertIn('KING_XRAY_AAR', patcher)
         gomobile = (ROOT / 'tools' / 'gomobile_aar.py').read_text(encoding='utf-8')
         self.assertIn("name.startswith('go/')", gomobile)
         self.assertIn('name.startswith("jni/")', gomobile)

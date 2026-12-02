@@ -15,7 +15,7 @@ class SingBoxPlatformIteratorRegression(unittest.TestCase):
         self.assertIn("val peerValues = mutableListOf<MutableMap<String, String>>()", runtime)
         self.assertIn("peerValues.forEachIndexed", runtime)
         self.assertIn('.put("peers", peers)', runtime)
-        self.assertIn('.put("persistent_keepalive_interval", it)', runtime)
+        self.assertIn('.put("persistent_keepalive_interval", keepalive)', runtime)
 
     def test_string_iterator_reports_the_real_collection_length(self):
         source = (ROOT / "android_src" / "KingSingBoxPlatformInterface.kt").read_text(encoding="utf-8")

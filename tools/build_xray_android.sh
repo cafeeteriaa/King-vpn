@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+XRAY_COMMIT="d0c6c4ae1b09c912070c8288bd0dbcc2e492ac29"
+GOMOBILE_VERSION="v0.1.12"
+SRC="${RUNNER_TEMP:-/tmp}/king-xray-src"
+OUT="${RUNNER_TEMP:-/tmp}/king-native-libs"
+
+test -n "${JAVA_HOME:-}"
+test -n "${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+test -n "${ANDROID_NDK_HOME:-}"
+grep -q 'Pkg.Revision = 28.2.13676358' "${ANDROID_NDK_HOME}/source.properties"
+
+rm -rf "${SRC}"
+git clone --filter=blob:none https://github.com/2dust/AndroidLibXrayLite.git "${SRC}"
+git -C "${SRC}" checkout "${XRAY_COMMIT}"
+test "$(git -C "${SRC}" rev-parse HEAD)" = "${XRAY_COMMIT}"
+grep -q '^go 1.27$' "${SRC}/go.mod"
+
+# Use the same gomobile generator as libbox so both AARs ship one compatible
+# go.Seq bridge implementation. Xray source/API remains pinned to v26.9.9.
+go install "github.com/sagernet/gomobile/cmd/gomobile@${GOMOBILE_VERSION}"
+go install "github.com/sagernet/gomobile/cmd/gobind@${GOMOBILE_VERSION}"
+export PATH="$(go env GOPATH)/bin:$PATH"
+gomobile init
+
+cd "${SRC}"
+go mod download
+mkdir -p "${OUT}"
+gomobile bind -v \
+  -o "${OUT}/libv2ray.aar" \
+  -target android \
+  -androidapi 24 \
+  -trimpath \
+  -ldflags='-s -w -buildid= -checklinkname=0' \
+  ./
+test -s "${OUT}/libv2ray.aar"
+sha256sum "${OUT}/libv2ray.aar"
+du -h "${OUT}/libv2ray.aar"
