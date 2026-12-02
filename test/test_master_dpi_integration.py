@@ -49,7 +49,7 @@ class MasterDpiIntegrationSourceGuards(unittest.TestCase):
   self.assertIn("'Fragment ریز و کند'",nat)
   self.assertNotIn('500000',nat)
   self.assertNotIn('_natGenCap',nat)
-  self.assertIn('final int _natCodeBase = 1 << 52;',nat)
+  self.assertIn('const int _natCodeBase = 1 << 52;',nat)
   self.assertIn('_natGeneratedSignatures.add(_natSig(spec))',nat)
   self.assertIn('BigInt _natGrowCursor = BigInt.zero;',nat)
   self.assertIn('while (added < n && _natGrowCursor < total)',nat)
