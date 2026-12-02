@@ -573,15 +573,15 @@ int natGrow(int n) {
   const edValues = <int>[0, 512, 1024, 4096];
   const mssValues = <int>[0, 1200, 1280, 1360, 1400];
   final radices = <int>[
-    fps.length,
-    fragCount,
-    _natNoises.length + 1,
     muxValues.length,
+    _natNoises.length + 1,
     edValues.length,
     mssValues.length,
     2, // TCP_NODELAY
     2, // alternate endpoint
     2, // SNI = Host
+    fps.length,
+    fragCount,
     alpns.length,
     portCount + 1,
     11, // no clean-IP override, or one of ten discovered slots
@@ -607,15 +607,15 @@ int natGrow(int n) {
       return result;
     }
 
-    final fpIndex = digit(fps.length);
-    final frag = digit(fragCount);
-    final noiseIndex = digit(_natNoises.length + 1);
     final muxIndex = digit(muxValues.length);
+    final noiseIndex = digit(_natNoises.length + 1);
     final edIndex = digit(edValues.length);
     final mssIndex = digit(mssValues.length);
     final nodelay = digit(2) == 1;
     final other = digit(2) == 1;
     final sniHost = digit(2) == 1;
+    final fpIndex = digit(fps.length);
+    final frag = digit(fragCount);
     final alpnIndex = digit(alpns.length);
     final portIndex = digit(portCount + 1);
     final cleanIndex = digit(11);
@@ -625,8 +625,6 @@ int natGrow(int n) {
     final keepIndex = digit(31);
     final sniIndex = digit(sniCount + 1);
 
-    // Fragment noise is defined only for fragmented TCP payloads.
-    if (noiseIndex != 0 && frag < 0) continue;
     final spec = _natMk(
       fp: fps[fpIndex],
       alpn: alpns[alpnIndex],
