@@ -61,6 +61,15 @@ class MasterDpiIntegrationSourceGuards(unittest.TestCase):
   self.assertIn('_ipAutoRunOnceImpl(say, manual: manual)',ip)
   self.assertIn('action: _natScanOnlyImpl',main)
   self.assertIn('action: () => _natEscalateImpl(round)',main)
+ def test_sni_and_alpn_phase_adapters_use_real_certificate_checked_tls(self):
+  main=(ROOT/'lib/main.dart').read_text(encoding='utf-8')
+  scanner=(ROOT/'lib/auto_scanners.dart').read_text(encoding='utf-8')
+  self.assertIn('class _KingSniPhaseAdapter implements KingNetworkPhaseAdapter',main)
+  self.assertIn('class _KingTlsAlpnPhaseAdapter implements KingNetworkPhaseAdapter',main)
+  self.assertIn('_autoSniOk(ip, 443, domain)',main)
+  self.assertIn('_autoAlpnOk(ip, sni, protocol)',main)
+  self.assertIn("'probe_type': 'tls_handshake_only'",main)
+  self.assertIn('SecureSocket.secure(raw',scanner)
  def test_connect_preflight_uses_hashed_network_identity(self):
   main=(ROOT/'lib/main.dart').read_text(encoding='utf-8')
   network=(ROOT/'lib/national_engine.dart').read_text(encoding='utf-8')

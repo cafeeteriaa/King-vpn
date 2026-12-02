@@ -268,12 +268,157 @@ class _KingDnsPhaseAdapter implements KingNetworkPhaseAdapter {
   }
 }
 
+
+class _KingSniPhaseAdapter implements KingNetworkPhaseAdapter {
+  const _KingSniPhaseAdapter();
+  @override
+  KingNetworkPhase get phase => KingNetworkPhase.sniIntelligence;
+
+  @override
+  Future<KingNetworkPhaseResult> execute(KingNetworkPhaseContext context) async {
+    context.cancellation.throwIfCancelled();
+    if (!context.request.tunnelDownConfirmed) {
+      return KingNetworkPhaseResult(
+        phase: phase,
+        status: KingNetworkPhaseStatus.unavailable,
+        detail: 'SNI handshakes require an explicitly confirmed underlay path',
+      );
+    }
+    await goldLoad();
+    context.cancellation.throwIfCancelled();
+    final known = _goldIps.values.map((entry) => entry.ip).where((ip) => ip.isNotEmpty).take(8).toList();
+    final ips = known.isNotEmpty ? known : kAutoFallbackIps.take(4).toList();
+    final domains = context.request.policy == KingNetworkPolicy.netMelli
+        ? const <String>['www.aparat.com', 'www.digikala.com', 'www.cloudflare.com', 'www.google.com']
+        : const <String>['www.google.com', 'www.cloudflare.com', 'www.wikipedia.org', 'www.github.com'];
+    final hits = <Map<String, Object?>>[];
+    for (final domain in domains) {
+      context.cancellation.throwIfCancelled();
+      final attempts = await Future.wait(ips.map((ip) async {
+        final latency = await _autoSniOk(ip, 443, domain);
+        return MapEntry<String, int?>(ip, latency);
+      }));
+      for (final attempt in attempts) {
+        if (attempt.value == null) continue;
+        hits.add(<String, Object?>{
+          'sni': domain,
+          'ip': attempt.key,
+          'latency_ms': attempt.value,
+        });
+        break;
+      }
+    }
+    context.cancellation.throwIfCancelled();
+    if (hits.isNotEmpty) {
+      final saved = await goldAddScans(
+        <String, List<String>>{'sni': hits.map((hit) => hit['sni']! as String).toSet().toList()},
+        shouldAbort: () => context.cancellation.isCancelled,
+      );
+      if (!saved) {
+        context.cancellation.throwIfCancelled();
+        return KingNetworkPhaseResult(
+          phase: phase,
+          status: KingNetworkPhaseStatus.partial,
+          detail: 'TLS handshakes succeeded but SNI results were not committed',
+        );
+      }
+    }
+    final first = hits.isEmpty ? const <String, Object?>{} : hits.first;
+    return KingNetworkPhaseResult(
+      phase: phase,
+      status: hits.isEmpty ? KingNetworkPhaseStatus.partial : KingNetworkPhaseStatus.completed,
+      detail: hits.isEmpty ? 'No configured SNI completed a certificate-validated TLS handshake' : 'SNI names verified by TLS handshakes',
+      evidence: KingNetworkEvidence(
+        observedAt: DateTime.now(),
+        latencyMs: first['latency_ms'] as int?,
+        confidence: hits.length / domains.length,
+        realTrafficVerified: false,
+        metadata: <String, Object?>{
+          'sni_hits': hits,
+          'selected_sni': first['sni'],
+          'selected_ip': first['ip'],
+          'certificate_validation': 'platform_default',
+          'probe_type': 'tls_handshake_only',
+        },
+      ),
+    );
+  }
+}
+
+class _KingTlsAlpnPhaseAdapter implements KingNetworkPhaseAdapter {
+  const _KingTlsAlpnPhaseAdapter();
+  @override
+  KingNetworkPhase get phase => KingNetworkPhase.tlsAlpnIntelligence;
+
+  @override
+  Future<KingNetworkPhaseResult> execute(KingNetworkPhaseContext context) async {
+    context.cancellation.throwIfCancelled();
+    if (!context.request.tunnelDownConfirmed) {
+      return KingNetworkPhaseResult(
+        phase: phase,
+        status: KingNetworkPhaseStatus.unavailable,
+        detail: 'TLS/ALPN negotiation requires an explicitly confirmed underlay path',
+      );
+    }
+    final sniResult = context.previousResults[KingNetworkPhase.sniIntelligence];
+    final metadata = sniResult?.evidence?.metadata ?? const <String, Object?>{};
+    final sni = metadata['selected_sni']?.toString() ?? '';
+    final ip = metadata['selected_ip']?.toString() ?? '';
+    if (sni.isEmpty || ip.isEmpty) {
+      return KingNetworkPhaseResult(
+        phase: phase,
+        status: KingNetworkPhaseStatus.partial,
+        detail: 'No verified SNI/IP pair is available for ALPN negotiation',
+      );
+    }
+    final negotiated = <String>[];
+    for (final protocol in const <String>['h2', 'http/1.1']) {
+      context.cancellation.throwIfCancelled();
+      final selected = await _autoAlpnOk(ip, sni, protocol);
+      if (selected == protocol && !negotiated.contains(selected)) negotiated.add(selected!);
+    }
+    context.cancellation.throwIfCancelled();
+    if (negotiated.isNotEmpty) {
+      final saved = await goldAddScans(
+        <String, List<String>>{'tls': negotiated},
+        shouldAbort: () => context.cancellation.isCancelled,
+      );
+      if (!saved) {
+        context.cancellation.throwIfCancelled();
+        return KingNetworkPhaseResult(
+          phase: phase,
+          status: KingNetworkPhaseStatus.partial,
+          detail: 'ALPN negotiated but results were not committed',
+        );
+      }
+    }
+    return KingNetworkPhaseResult(
+      phase: phase,
+      status: negotiated.isEmpty ? KingNetworkPhaseStatus.partial : KingNetworkPhaseStatus.completed,
+      detail: negotiated.isEmpty ? 'No requested ALPN protocol was negotiated' : 'ALPN negotiation completed on the verified SNI endpoint',
+      evidence: KingNetworkEvidence(
+        observedAt: DateTime.now(),
+        confidence: negotiated.length / 2,
+        realTrafficVerified: false,
+        metadata: <String, Object?>{
+          'selected_sni': sni,
+          'selected_ip': ip,
+          'negotiated_alpn': negotiated,
+          'probe_type': 'tls_handshake_only',
+        },
+      ),
+    );
+  }
+}
+
 final KingUnifiedNetworkEngine kingUnifiedNetworkEngine = KingUnifiedNetworkEngine(
   checkpointStore: KingSharedPreferencesCheckpointStore(),
   adapters: const <KingNetworkPhaseAdapter>[
     _KingNetworkDetectionPhaseAdapter(),
     _KingNetworkReachabilityPhaseAdapter(),
     _KingDnsPhaseAdapter(),
+    _KingSniPhaseAdapter(),
+    _KingTlsAlpnPhaseAdapter(),
   ],
 );
 
