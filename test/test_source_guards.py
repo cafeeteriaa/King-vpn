@@ -2873,6 +2873,8 @@ class SharedTunCoordinatorRegression(unittest.TestCase):
         self.assertIn('coreRegistry.register(leafCore)', service)
         self.assertIn('aarch64-linux-android', workflow)
         self.assertIn('0a8ad5d695fdb6dea9746b468865c03e2b92f1fe', build_script)
+        self.assertIn("re.search(r'android\\s*\\{', g)", prepare)
+        self.assertIn('src/main/cpp/CMakeLists.txt', prepare)
         self.assertIn('leaf::config::TunInboundSettings', build_script)
         self.assertIn('leaf::is_running(rt_id)', build_script)
 
