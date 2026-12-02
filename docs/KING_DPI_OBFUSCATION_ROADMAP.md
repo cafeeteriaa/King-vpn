@@ -20,7 +20,7 @@ This document records the requested transport and circumvention capabilities wit
 
 ## Owner-requested capability scope
 
-All 42 items below remain in the KING VPN engineering scope. The status in this table is a snapshot of the current adapter, not an owner decision to remove, permanently disable, or abandon a capability. A feature may move from UNSUPPORTED / NOT_APPLIED to IMPLEMENTED as soon as its real core or native adapter is available and validated. No existing VPN feature is removed by this roadmap.
+All 357 canonical capability records remain in the KING VPN engineering scope. The original 42 transport/DPI items retain detailed implementation models; the expanded records each retain an independent identity and evidence/review gate. The status in this table is a snapshot of the current adapter, not an owner decision to remove, permanently disable, or abandon a capability. A feature may move from UNSUPPORTED / NOT_APPLIED to IMPLEMENTED as soon as its real core or native adapter is available and validated. No existing VPN feature is removed by this roadmap.
 
 | Requested capability | Current engineering state | Next implementation / evidence gate |
 |---|---|---|
@@ -44,10 +44,10 @@ All 42 items below remain in the KING VPN engineering scope. The status in this 
 | Protocol Availability Radar | SUPPORTED bounded endpoint-probe API | Integrate with configured-server matrix; test cancellation, deduplication, evidence and resource budgets |
 | CircumVolve | NOT_APPLIED | Verify upstream provenance, source, API, license, security and Android integration |
 
-The new `lib/king_transport_capabilities.dart` module (exported through `conn_specs.dart`) provides the canonical 42-item inventory plus stable ID, layer and state selectors, a low-rate radar API for explicitly supplied endpoints, bounded jitter and byte-rate pacing primitives, and a gateway health-score policy. These are SUPPORTED building blocks, not yet integrated app workflows: the radar reports only `TCP_REACHABLE`; it does not claim protocol handshake, TLS identity, tunneled traffic, or DPI verification. The scheduler primitives are not yet connected to Xray's native packet loop, and the gateway policy still requires integration into the service's actual switch decision.
+The new `lib/king_transport_capabilities.dart` module (exported through `conn_specs.dart`) provides the expanded 357-item canonical inventory plus stable ID, layer and state selectors; the original 42 entries retain detailed engineering models, while the other entries receive metadata-derived review/evidence gates, a low-rate radar API for explicitly supplied endpoints, bounded jitter and byte-rate pacing primitives, and a gateway health-score policy. These are SUPPORTED building blocks, not yet integrated app workflows: the radar reports only `TCP_REACHABLE`; it does not claim protocol handshake, TLS identity, tunneled traffic, or DPI verification. The scheduler primitives are not yet connected to Xray's native packet loop, and the gateway policy still requires integration into the service's actual switch decision.
 
 
-## Additional owner-supplied scope (23 items)
+## Additional owner-supplied scope (23 items; retained in the 357-ID master catalog)
 
 These entries are retained in the same canonical registry. They are not silently omitted or treated as an owner-approved removal. Their present state is deliberately conservative until upstream identity, implementation source, API, license, platform compatibility and evidence are established.
 

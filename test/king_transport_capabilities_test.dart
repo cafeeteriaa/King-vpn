@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import '../lib/king_transport_capabilities.dart';
+import '../lib/king_dpi_advanced_models.dart';
 
 void main() {
   group('KING transport capability inventory', () {
@@ -92,14 +93,19 @@ void main() {
         'requiresRestart', 'validationFailed',
       ]));
     });
-    test('retains the 42-entry legacy transport registry without claiming it is the full master catalog', () {
-      expect(kingTransportCapabilities.map((e) => e.id).toSet(), hasLength(42));
-      expect(kingTransportCapabilities.map((e) => e.label).toSet(), hasLength(42));
+    test('preserves the original 42 detailed capabilities inside the expanded master registry', () {
+      final detailedIds = kingDpiAdvancedModels
+          .where((model) => model.hasDetailedImplementationPlan)
+          .map((model) => model.id)
+          .toSet();
+      final registryIds = kingTransportCapabilities.map((item) => item.id).toSet();
+      expect(detailedIds, hasLength(42));
+      expect(registryIds, containsAll(detailedIds));
     });
     test('includes all 23 newly supplied identifiers without duplicates', () {
       final ids = kingTransportCapabilities.map((e) => e.id).toSet();
       expect(ids, containsAll(["natural_language_steganography","flowpaint","deepevade","covert_timing_channel_ebpf_xdp","ts_morph","tcp_timestamp_exploitation","gutd_v3_tc_xdp","amneziawg_2_protocol_imitation","sip_rtp_syslog_tunneling","dns_phonotactics_stateless_tunneling","icmp_tunneling_bpf","bgp_ospf_hijacking_via_tunnels","tiredvpn","trusttunnel","censhaper","udpn","upgen","proteus","yume","qeli","covert_l2_l3_sip_signaling","stun_optional_attribute_channel","history_covert_relative_timing"]));
-      expect(ids, hasLength(42));
+      expect(ids, hasLength(357));
     });
     test('covert-channel and route-hijack items are inventory-only, not active features', () {
       final byId = {for (final item in kingTransportCapabilities) item.id: item};

@@ -4,9 +4,12 @@ import '../lib/king_dpi_advanced_models.dart';
 
 void main() {
   group('KING DPI advanced implementation models', () {
-    test('provides a distinct advanced model for every one of the 42 capabilities', () {
+    test('provides a model for every master capability while retaining the 42 detailed plans', () {
       expect(kingDpiAdvancedModelsCoverAllCapabilities, isTrue);
-      expect(kingDpiAdvancedModels, hasLength(42));
+      expect(kingDpiAdvancedModels, hasLength(kingTransportCapabilities.length));
+      expect(kingDpiAdvancedModels.where((model) => model.hasDetailedImplementationPlan), hasLength(42));
+      expect(kingDpiAdvancedModels.where((model) => !model.hasDetailedImplementationPlan).length,
+          kingTransportCapabilities.length - 42);
       expect(
         kingDpiAdvancedModels.map((model) => model.id).toSet(),
         equals(kingTransportCapabilities.map((capability) => capability.id).toSet()),

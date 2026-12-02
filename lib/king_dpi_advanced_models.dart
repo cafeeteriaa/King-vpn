@@ -1,3 +1,5 @@
+import 'king_transport_capabilities.dart';
+
 /// Advanced implementation models for every owner-requested KING DPI item.
 ///
 /// This registry is additive: it never changes existing VPN defaults or removes
@@ -10,6 +12,8 @@ class KingDpiAdvancedModel {
   final String implementationTarget;
   final List<String> dependencies;
   final String acceptanceEvidence;
+  /// False for metadata-derived review gates; true only for the 42 detailed plans.
+  final bool hasDetailedImplementationPlan;
 
   const KingDpiAdvancedModel({
     required this.id,
@@ -17,12 +21,14 @@ class KingDpiAdvancedModel {
     required this.implementationTarget,
     required this.dependencies,
     required this.acceptanceEvidence,
+    this.hasDetailedImplementationPlan = true,
   });
 }
 
-/// Complete 42-item advanced model inventory. IDs exactly match
-/// kingTransportCapabilities; overlapping concepts retain separate IDs.
-const List<KingDpiAdvancedModel> kingDpiAdvancedModels = [
+/// The original 42 capabilities retain their detailed implementation plans.
+/// The expanded master registry receives a separate evidence/review model for
+/// every additional capability, without implying runtime implementation.
+const List<KingDpiAdvancedModel> _detailedKingDpiAdvancedModels = [
   KingDpiAdvancedModel(id: 'tcp_desync', advancedModel: 'Core-owned TCP stream adaptation with explicit connection-state tracking, bounded segment scheduling and strict parser interoperability; use only a reviewed adapter that preserves stream correctness.', implementationTarget: 'Xray transport adapter or isolated native TCP transport module', dependencies: ['core transport hook', 'Android API compatibility', 'packet-capture test harness'], acceptanceEvidence: 'Paired-endpoint byte-for-byte integrity, no stream corruption, bounded latency/loss, and packet-capture evidence on supported Android versions.'),
   KingDpiAdvancedModel(id: 'syn_data_injection', advancedModel: 'Replace raw SYN payload manipulation with standards-compliant connection-establishment diagnostics and a core-supported early-data transport where the protocol explicitly supports it.', implementationTarget: 'Protocol core early-data adapter; no raw kernel SYN crafting', dependencies: ['protocol-defined early data', 'core API', 'server compatibility matrix'], acceptanceEvidence: 'Successful negotiated session, replay protection, payload integrity and explicit server-side support.'),
   KingDpiAdvancedModel(id: 'tcp_timestamp_faking', advancedModel: 'Use native-stack-supported TCP timestamp policy only when the OS exposes a documented control; otherwise report observed timestamp behavior without forging packet fields.', implementationTarget: 'Android socket profile adapter / native stack diagnostics', dependencies: ['OS socket capability probe', 'pcap validation'], acceptanceEvidence: 'Observed timestamp option matches selected documented profile without sequence or RTT regressions.'),
@@ -67,6 +73,37 @@ const List<KingDpiAdvancedModel> kingDpiAdvancedModels = [
   KingDpiAdvancedModel(id: 'history_covert_relative_timing', advancedModel: 'Use relative timing history only for local diagnostics, route-quality trend analysis and replayable synthetic tests; do not encode hidden payload pointers.', implementationTarget: 'Local telemetry time-series module', dependencies: ['monotonic clock', 'bounded retention', 'privacy controls'], acceptanceEvidence: 'Clock-jump tests, retention limits, deterministic replay and no payload encoding.'),
 ];
 
+
+/// One independently addressable model per master capability. Generated
+/// records beyond the original 42 are review/evidence plans, not claims that
+/// an adapter or runtime implementation exists.
+final List<KingDpiAdvancedModel> kingDpiAdvancedModels =
+    List<KingDpiAdvancedModel>.unmodifiable(<KingDpiAdvancedModel>[
+  ..._detailedKingDpiAdvancedModels,
+  for (final capability in kingTransportCapabilities)
+    if (!_detailedKingDpiAdvancedModels.any((model) => model.id == capability.id))
+      KingDpiAdvancedModel(
+        id: capability.id,
+        advancedModel: capability.securityClassification == 'reference-only'
+            ? 'Reference-only compatibility research for ${capability.label}; establish canonical upstream identity and documented behavior before proposing an adapter.'
+            : (capability.layer.contains('covert') || capability.id.contains('hijack'))
+                ? 'Defensive or isolated-lab evaluation for ${capability.label}; do not implement covert signaling, route hijacking, third-party disruption or data-exfiltration behavior.'
+                : 'Preserve ${capability.label} as an independently addressable capability; determine behavior only from verified specifications and the selected existing core API.',
+        implementationTarget: capability.adapter ??
+            capability.existingEngine ??
+            'Existing KING engine / selected-core compatibility assessment; no new VPN core',
+        dependencies: <String>[
+          'Verified upstream identity, specification and license provenance',
+          'Selected existing core API/version and Android platform compatibility',
+          'IPv4/IPv6 interoperability, resource, security and recovery tests',
+        ],
+        acceptanceEvidence:
+            'Feature-specific evidence: ${capability.evidence} Runtime VERIFIED additionally requires authenticated evidence bound to the exact configuration, outbound, session and destination.',
+        hasDetailedImplementationPlan: false,
+      ),
+]);
+
+
 KingDpiAdvancedModel? kingDpiAdvancedModelById(String id) {
   final key = id.trim().toLowerCase();
   if (key.isEmpty) return null;
@@ -76,6 +113,10 @@ KingDpiAdvancedModel? kingDpiAdvancedModelById(String id) {
   return null;
 }
 
-bool get kingDpiAdvancedModelsCoverAllCapabilities =>
-    kingDpiAdvancedModels.length == 42 &&
-    kingDpiAdvancedModels.map((e) => e.id).toSet().length == 42;
+bool get kingDpiAdvancedModelsCoverAllCapabilities {
+  final modelIds = kingDpiAdvancedModels.map((model) => model.id).toSet();
+  final capabilityIds = kingTransportCapabilities.map((capability) => capability.id).toSet();
+  return modelIds.length == kingDpiAdvancedModels.length &&
+      modelIds.length == capabilityIds.length &&
+      modelIds.containsAll(capabilityIds);
+}
