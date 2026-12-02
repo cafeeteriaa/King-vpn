@@ -1027,6 +1027,40 @@ class KingFrrConfigTests(unittest.TestCase):
                 },
             })
 
+    
+    def test_bfd_hmac_sha1_keychain_is_supported_for_ipv4_ipv6_and_net_melli(self):
+        config = MODULE.compile_frr_config({
+            "router_id": "192.0.2.1",
+            "bgp": {"local_as": 64512, "neighbors": [
+                {"address": "192.0.2.2", "remote_as": 64513, "families": ["ipv4", "ipv6"]}
+            ]},
+            "bfd": {
+                "key_chains": [{"name": "king-hmac", "keys": [
+                    {"id": 0, "key_string": "hmac-key-0123456789", "algorithm": "hmac-sha-1"}
+                ]}],
+                "profiles": [{"name": "netmelli-auth", "receive_interval": 300,
+                    "transmit_interval": 300, "detect_multiplier": 3,
+                    "authentication_key_chain": "king-hmac",
+                    "authentication_meticulous": True}],
+            },
+            "net_melli": {"enabled": True, "active_profile": "domestic",
+                "domestic_neighbors": ["192.0.2.2"],
+                "domestic_bfd_profile": "netmelli-auth"},
+            "ospf": {"v2": {"interfaces": [{"name": "eth0", "area": "0",
+                "bfd": True, "bfd_quick": True, "bfd_profile": "netmelli-auth"}]},
+                "v3": {"interfaces": [{"name": "eth1", "area": "0",
+                "bfd": True, "bfd_profile": "netmelli-auth"}]}},
+        })
+        self.assertIn("cryptographic-algorithm hmac-sha-1", config)
+        self.assertIn("authentication key-chain king-hmac", config)
+        self.assertIn("authentication algorithm meticulous", config)
+        self.assertIn("neighbor 192.0.2.2 bfd", config)
+        self.assertIn("ip ospf bfd quick", config)
+        self.assertIn("ip ospf bfd profile netmelli-auth", config)
+        self.assertIn("ipv6 ospf6 bfd profile netmelli-auth", config)
+        self.assertIn("neighbor 192.0.2.2 activate", config)
+
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -267,3 +267,30 @@ OSPFv3 interface BFD is supported with `bfd: true` and an optional
 uses `ip ospf bfd` and can additionally use the supported quick-restart and
 interval controls. BFD sessions must be configured by bfdd and verified on the
 live Gateway; a generated config alone is not proof of an Up session.
+
+
+## Smart Pilot gateway profile bridge
+
+The Android Smart Pilot controller now maps confirmed `domestic` and `global`
+decisions to the corresponding `net_melli.active_profile` and calls the
+existing owner-authenticated gateway API. The routing template is stored under
+the Android platform secure-storage key
+`king_net_melli_frr_config_v1`; owner mTLS material remains in the separate
+`king_gateway_owner_v1.*` secure-storage entries. Provision a complete FRR
+configuration through `KingNetMelliGatewayConfigStore.save(...)` after the
+owner credentials have been saved. No gateway config or private key is written
+to SharedPreferences, exported diagnostics, or logs.
+
+This integration is opt-in by provisioning: absent credentials or config, the
+Smart Pilot continues its ordinary VPN decision and does not attempt a gateway
+change. A successful `/v1/config/apply` means FRR accepted and applied the
+configuration; it does not mean BGP Established, OSPF Full, BFD Up, or actual
+tunnel traffic has been verified. Use the gateway status endpoint and live
+network tests for those separate acceptance checks.
+
+For BFD authentication key chains, use FRR 10.7 or newer. The latest FRR BFD
+reference documents SHA-1 and HMAC-SHA-1 key-chain authentication, meticulous
+authentication, BGP BFD strict mode, OSPFv2 quick mode, and OSPFv3 BFD profile
+binding. Multi-hop BFD does not support echo mode; configure a local address
+for IPv6 multi-hop peers and set minimum TTL when the routed topology requires
+a tighter receive-TTL check.
