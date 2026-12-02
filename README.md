@@ -48,6 +48,13 @@
 - `prepare_android.py` — آماده‌سازی Manifest، Gradle و فایل‌های Native
 - `patch_plugin.py` — اصلاح سازگاری پلاگین V2Ray در محیط build
 
+## موتور یکپارچه و مسیرهای منبع اتصال
+
+- معماری اتصال یک کنترل‌کننده چرخه‌عمر واحد (KingUnifiedEngine) دارد؛ فناوری‌ها و هسته‌های سازگار در صورت وجود، Adapterهای تحت مدیریت آن هستند، نه موتورهای مستقل با مالکیت موازی TUN. نام قدیمی KingAutoSwitchCoordinator فقط alias سازگاری است.
+- انتخاب منبع اتصال چهار مسیر مستقل دارد: Online، Offline، Personal Server تکی و Personal Folder Discovery. شکست یا خالی‌بودن یک مسیر نباید بی‌صدا به مسیر دیگری منتقل شود.
+- رجیستری قابلیت‌ها وضعیت‌های SUPPORTED/APPLIED/VERIFIED و وضعیت‌های خطا/آزمایشی را از هم جدا می‌کند؛ VERIFIED نیازمند مشاهده runtime، ترافیک واقعی تونل، بررسی DNS/IP leak و شناسه مدرک است.
+- موجودی جامع DPI/Transport و مرزهای پیاده‌سازی در docs/KING_VPN_MASTER_DPI_TRANSPORT_SPEC.md و گزارش وضعیت در docs/KING_VPN_UNIFIED_ENGINE_IMPLEMENTATION_FA.md ثبت شده‌اند.
+
 ## معماری خلبان هوشمند ∞ و خودترمیمی
 
 - مسیر اتصال موجود Xray/V2Ray حفظ شده است؛ هیچ هسته‌ی اضافی یا placeholder مربوط به موتور دوم در این نسخه نگهداری نمی‌شود.

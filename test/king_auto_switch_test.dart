@@ -50,14 +50,23 @@ class BlockingAdapter implements KingConnectionAdapter {
   Future<void> disconnect() => delegate.disconnect();
 }
 
+
+KingNetworkEngineCatalog integratedCatalog(Iterable<String> ids) =>
+    KingNetworkEngineCatalog([
+      for (final id in ids)
+        KingEngineDescriptor(id: id, name: id, role: KingEngineRole.fullDeviceVpn,
+          state: KingIntegrationState.integrated, priority: id == KingEngineId.xray ? 0 : 10,
+          summary: 'Test-only adapter integration fixture.'),
+    ]);
+
 void main() {
-  group('KING multi-engine coordinator', () {
+  group('KING single unified engine controller', () {
     test('Xray stays primary and falls back only after data-plane failure', () async {
       final events = <String>[];
       final result = await KingAutoSwitchCoordinator(adapters: [
         FakeAdapter(KingEngineId.amneziaWg, events: events),
         FakeAdapter(KingEngineId.xray, trafficOk: false, events: events),
-      ]).connect();
+      ], catalog: integratedCatalog([KingEngineId.xray, KingEngineId.amneziaWg])).connect();
       expect(result.connected, isTrue);
       expect(result.engine, KingEngineId.amneziaWg);
       expect(events, [
@@ -65,12 +74,20 @@ void main() {
       ]);
     });
 
+    test('default catalog never runs a not-yet-integrated core adapter', () async {
+      final events = <String>[];
+      final result = await KingUnifiedEngine(adapters: [FakeAdapter(KingEngineId.wireGuard, events: events)]).connect();
+      expect(result.connected, isFalse);
+      expect(result.engine, isNull);
+      expect(events, isEmpty);
+    });
+
     test('does not start unavailable engines', () async {
       final events = <String>[];
       final result = await KingAutoSwitchCoordinator(adapters: [
         FakeAdapter(KingEngineId.xray, available: false, events: events),
         FakeAdapter(KingEngineId.wireGuard, events: events),
-      ]).connect();
+      ], catalog: integratedCatalog([KingEngineId.xray, KingEngineId.wireGuard])).connect();
       expect(result.engine, KingEngineId.wireGuard);
       expect(events, ['connect:wireguard']);
     });
@@ -146,7 +163,7 @@ void main() {
         FakeAdapter(KingEngineId.xray, trafficOk: false,
             events: events, disconnectError: StateError('TUN still owned')),
         FakeAdapter(KingEngineId.wireGuard, events: events),
-      ]).connect();
+      ], catalog: integratedCatalog([KingEngineId.xray, KingEngineId.wireGuard])).connect();
       expect(result.connected, isFalse);
       expect(result.engine, isNull);
       expect(result.detail, contains('teardown failed'));
@@ -166,7 +183,8 @@ void main() {
       final events = <String>[];
       final xray = FakeAdapter(KingEngineId.xray, events: events);
       final wireGuard = FakeAdapter(KingEngineId.wireGuard, events: events);
-      final coordinator = KingAutoSwitchCoordinator(adapters: [xray, wireGuard]);
+      final coordinator = KingAutoSwitchCoordinator(adapters: [xray, wireGuard],
+        catalog: integratedCatalog([KingEngineId.xray, KingEngineId.wireGuard]));
       expect((await coordinator.connect()).engine, KingEngineId.xray);
       xray.trafficOk = false;
       xray.disconnectError = StateError('release not confirmed');
@@ -180,7 +198,8 @@ void main() {
     test('recovers from failed active engine to next healthy engine', () async {
       final xray = FakeAdapter(KingEngineId.xray, trafficOk: false);
       final wg = FakeAdapter(KingEngineId.wireGuard);
-      final coordinator = KingAutoSwitchCoordinator(adapters: [xray, wg]);
+      final coordinator = KingAutoSwitchCoordinator(adapters: [xray, wg],
+        catalog: integratedCatalog([KingEngineId.xray, KingEngineId.wireGuard]));
       final initial = await coordinator.connect();
       expect(initial.engine, KingEngineId.wireGuard);
       xray.trafficOk = true;

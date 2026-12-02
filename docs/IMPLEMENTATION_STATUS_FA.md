@@ -32,3 +32,16 @@
 Workflow عادی، APK آزمایشی Release-mode با debug key تولید می‌کند. برای نسخهٔ production باید workflow امضای رسمی با `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD` و در صورت نیاز `KING_UPDATE_GIST_TOKEN` اجرا شود. هیچ کلید یا رمز امضایی نباید در مخزن عمومی یا سورس ZIP قرار گیرد.
 
 > یادداشت تاریخی: گزارش‌های مورخ 2026-11-18 مربوط به محیط آماده‌سازی آن روز هستند که Flutter/Dart SDK در آن موجود نبودند. نتیجهٔ CI شمارهٔ 1259 در 2026-11-20 آخرین وضعیت تأییدشدهٔ تست و بیلد است.
+
+
+## الحاقیهٔ توسعهٔ یکپارچه 2026-12-02 — بر مبنای ZIP مالک
+
+- مرجع سورس این مرحله: king-vpn-source-6954.zip؛ مبنای تطبیق‌شده با commit 9fcbc235c3848f6e0610b547fcab8ae5f9027367 در شاخهٔ feat/king-unbounded-discovery-20261201.
+- معماری کنترل چرخه‌عمر به یک KingUnifiedEngine تغییر نام داده است؛ KingAutoSwitchCoordinator فقط alias سازگاری است. تنها Adapterهایی انتخاب می‌شوند که در کاتالوگ دقیقاً integrated باشند؛ در ZIP تحویلی فقط Xray این وضعیت را دارد.
+- رجیستری قابلیت‌ها با شناسه پایدار، alias، طبقه‌بندی امنیتی و قرارداد evidence اضافه شد. VERIFIED بدون مشاهده runtime، ترافیک واقعی، DNS/IP leak checks، شناسه تست و زمان مشاهده رد می‌شود.
+- چهار گزینه اتصال به ترتیب Online، Offline، Personal Server تکی و Personal Folder Discovery در UI مجزا شدند. انتخاب سرور شخصی تکی دیگر از همان دیالوگ به کشف پوشه سقوط نمی‌کند.
+- فهرست کشورها به 249 کد رسمی ISO 3166-1 alpha-2 کامل شد؛ aliasهای قبلی UK/EU/XK حفظ شدند.
+- فهرست کامل نیازمندی‌های مالک در KING_VPN_MASTER_DPI_TRANSPORT_SPEC.md ذخیره شد.
+- هفت core موردنظر به‌عنوان قابلیت هدف ثبت شدند؛ این ZIP runtime اندرویدی اجرایی و تأییدشده برای Hysteria 2، sing-box، Shadowsocks، WireGuard، AmneziaWG و nthLink/Leaf ندارد. هیچ Core جدیدی اضافه نشد و این موارد VERIFIED یا operational اعلام نشده‌اند.
+- منبع‌ها: 13 رکورد online در رجیستری پروتکل‌محور؛ Xray legacy دارای 50 URL. هدف 50+ منبع مستقل و زنده برای هر Core هنوز محقق نشده و با URL تکراری یا feed نامعتبر پر نشده است.
+- تست‌های Dart جدید به سورس اضافه شده‌اند، اما در محیط ویرایش Flutter/Dart موجود نیست؛ بنابراین اجرای تست، analyze و APK برای این تغییرات هنوز PENDING CI است. تست گوشی، اپراتورهای ایران، ترافیک واقعی و production انجام نشده است.

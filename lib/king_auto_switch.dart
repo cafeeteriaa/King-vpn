@@ -1,4 +1,5 @@
 import 'king_network_engines.dart';
+import 'king_capability_registry.dart';
 
 abstract final class KingEngineId {
   static const xray = 'xray';
@@ -50,12 +51,18 @@ class KingAutoSwitchResult {
   final String detail;
 }
 
-/// Adapters run serially. A new VPN owner starts only after the previous
-/// adapter's disconnect future completes and releases its Android TUN.
-class KingAutoSwitchCoordinator {
-  factory KingAutoSwitchCoordinator({
+/// KING VPN's single connection-control engine.
+///
+/// Protocol/core integrations are adapters owned by this one controller;
+/// they are not independent orchestration engines. The controller serializes
+/// startup, teardown, recovery and verification and enforces Android's single
+/// TUN-owner invariant. Only adapters backed by a real registered full-device
+/// VPN runtime can be selected.
+class KingUnifiedEngine {
+  factory KingUnifiedEngine({
     required List<KingConnectionAdapter> adapters,
     KingNetworkEngineCatalog? catalog,
+    KingCapabilityRegistry? capabilities,
   }) {
     final registry = catalog ?? KingNetworkEngineCatalog();
     final indexed = adapters.asMap().entries.toList()
@@ -69,18 +76,24 @@ class KingAutoSwitchCoordinator {
     if (ids.toSet().length != ids.length) {
       throw ArgumentError('Each engine must have exactly one adapter');
     }
-    // This coordinator owns Android's single full-device VPN/TUN slot.
-    // Local DPI transports and browser/overlay helpers are not VPN engines and
-    // must never be selected as fallback owners when Xray fails.
-    final sorted = supplied.where((adapter) =>
-        registry[adapter.id]?.role == KingEngineRole.fullDeviceVpn).toList(growable: false);
-    return KingAutoSwitchCoordinator._(sorted, registry);
+    // The unified controller owns Android's single full-device VPN/TUN slot.
+    // Only catalog entries explicitly marked integrated may be selected.
+    // Parser-only, research and not-yet-built adapters are never fallback owners.
+    final sorted = supplied.where((adapter) {
+      final descriptor = registry[adapter.id];
+      return descriptor?.role == KingEngineRole.fullDeviceVpn &&
+          descriptor?.state == KingIntegrationState.integrated;
+    }).toList(growable: false);
+    return KingUnifiedEngine._(sorted, registry, capabilities ?? KingCapabilityRegistry());
   }
 
-  KingAutoSwitchCoordinator._(this._adapters, this.catalog);
+  KingUnifiedEngine._(this._adapters, this.catalog, this.capabilities);
 
   final List<KingConnectionAdapter> _adapters;
   final KingNetworkEngineCatalog catalog;
+  final KingCapabilityRegistry capabilities;
+  int get lifecycleOwnerCount => 1;
+  List<String> get registeredAdapterIds => List.unmodifiable(_adapters.map((adapter) => adapter.id));
   KingConnectionAdapter? _active;
   KingConnectionAdapter? _starting;
   Future<KingAutoSwitchResult>? _flight;
@@ -324,3 +337,8 @@ class KingAdaptiveBatchRunner {
     return List.unmodifiable(results);
   }
 }
+
+
+/// Backwards-compatible name for the single unified runtime controller.
+/// This is an API alias, not a second engine or a second lifecycle owner.
+typedef KingAutoSwitchCoordinator = KingUnifiedEngine;
