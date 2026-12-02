@@ -2694,10 +2694,10 @@ if __name__ == '__main__':
     unittest.main()
 
 class WorkflowConcurrencyRegression(unittest.TestCase):
-    def test_newer_android_ci_run_supersedes_stale_same_ref_run(self):
+    def test_android_ci_runs_are_not_cancelled_when_new_commits_arrive(self):
         workflow = (ROOT / '.github' / 'workflows' / 'build.yml').read_text(encoding='utf-8')
         self.assertIn('group: android-${{ github.ref }}', workflow)
-        self.assertIn('cancel-in-progress: true', workflow)
+        self.assertIn('cancel-in-progress: false', workflow)
 
 class TunReleaseRegression(unittest.TestCase):
     def test_xray_adapter_requires_confirmed_tun_release_before_reuse(self):
