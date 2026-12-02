@@ -1417,7 +1417,7 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         end = service.index('private void rescheduleNormal()', start)
         watchdog = service[start:end]
         self.assertIn('try {', watchdog)
-        self.assertIn('coreUp = core.isV2rayCoreRunning();', watchdog)
+        self.assertIn('coreUp = core.isRunning();', watchdog)
         self.assertIn('catch (Throwable stateError)', watchdog)
         self.assertIn('retaining current tunnel', watchdog)
         self.assertIn('if (active && !stopping) rescheduleNormal();', watchdog)
@@ -1430,13 +1430,13 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         end = service.index('/**\n     * Worker-side start of one attempt.', start)
         stop = service[start:end]
         self.assertIn('closeTunAfterCoreStop = true;', stop)
-        self.assertGreaterEqual(stop.count('core.isV2rayCoreRunning()'), 3)
+        self.assertGreaterEqual(stop.count('core.isRunning()'), 3)
         self.assertIn('if (!stillRunning && closeTunAfterCoreStop)', stop)
         self.assertIn('native core remains running; retaining TUN', stop)
         self.assertIn('could not verify native core stop; retaining TUN', stop)
         self.assertIn('could not read core state before stop', stop)
         self.assertIn('could not verify native core stop', stop)
-        self.assertLess(stop.index('core.stopCore();'), stop.index('if (!stillRunning && closeTunAfterCoreStop)'))
+        self.assertLess(stop.index('core.stop();'), stop.index('if (!stillRunning && closeTunAfterCoreStop)'))
         self.assertLess(stop.index('if (coreStopping)'), stop.index('final boolean running;'))
 
     def test_android_backup_excludes_vpn_credentials_and_local_ai_secrets(self):
@@ -2715,7 +2715,7 @@ class TunReleaseRegression(unittest.TestCase):
         stop = service[stop_start:stop_end]
         self.assertIn('coreStopping = true;', stop)
         self.assertIn('closeTunAfterCoreStop = true;', stop)
-        self.assertIn('stillRunning = core.isV2rayCoreRunning();', stop)
+        self.assertIn('stillRunning = core.isRunning();', stop)
         self.assertIn('if (!stillRunning && closeTunAfterCoreStop)', stop)
         self.assertIn('if (stillRunning)', stop)
         self.assertIn('return false;', stop[stop.index('if (stillRunning)'):])
@@ -2723,7 +2723,7 @@ class TunReleaseRegression(unittest.TestCase):
         bring_end = service.index('private void startWatchdog(', bring_start)
         bring = service[bring_start:bring_end]
         self.assertIn('coreLock.lock();', bring)
-        self.assertIn('if (coreStopping || core.isV2rayCoreRunning())', bring)
+        self.assertIn('if (coreStopping || core.isRunning())', bring)
         self.assertIn('coreLock.unlock();', bring)
         stop_all_start = service.index('private void stopEverything()')
         stop_all_end = service.index('private void closeTun()', stop_all_start)
