@@ -334,6 +334,7 @@ shutil.copy('android_src/KingXrayCoreAdapter.java', ja)
 shutil.copy('android_src/KingAmneziaWgCoreAdapter.java', ja)
 shutil.copy('android_src/KingLeafCoreAdapter.java', ja)
 shutil.copy('android_src/KingLeafNative.java', ja)
+shutil.copy('android_src/KingSingBoxCoreAdapter.java', ja)
 shutil.copy('android_src/KingDiag.java', ja)
 old_java_main = os.path.join(ja, 'MainActivity.java')
 if os.path.exists(old_java_main):
@@ -341,6 +342,9 @@ if os.path.exists(old_java_main):
 ka = os.path.join(APP, 'android/app/src/main/kotlin/com/kingvpn/king_vpn')
 os.makedirs(ka, exist_ok=True)
 shutil.copy('android_src/MainActivity.kt', os.path.join(ka, 'MainActivity.kt'))
+shutil.copy('android_src/KingSingBoxCoreRuntime.kt', os.path.join(ka, 'KingSingBoxCoreRuntime.kt'))
+shutil.copy('android_src/KingSingBoxPlatformInterface.kt', os.path.join(ka, 'KingSingBoxPlatformInterface.kt'))
+shutil.copy('android_src/KingSingBoxCommandServerHandler.kt', os.path.join(ka, 'KingSingBoxCommandServerHandler.kt'))
 cpp_dir = os.path.join(APP, 'android/app/src/main/cpp')
 os.makedirs(cpp_dir, exist_ok=True)
 shutil.copy('android_src/KingLeafJni.cpp', os.path.join(cpp_dir, 'KingLeafJni.cpp'))
@@ -381,12 +385,16 @@ for name in ('build.gradle', 'build.gradle.kts'):
 awg_aar = os.path.join(APP, 'android/app/libs/amneziawg-tunnel-release.aar')
 if not os.path.isfile(awg_aar) or os.path.getsize(awg_aar) == 0:
     raise SystemExit('HARD FAIL: pinned AmneziaWG userspace AAR is missing')
+libbox_aar = os.path.join(APP, 'android/app/libs/libbox.aar')
+if not os.path.isfile(libbox_aar) or os.path.getsize(libbox_aar) == 0:
+    raise SystemExit('HARD FAIL: source-built libbox AAR is missing')
 for name in ('build.gradle', 'build.gradle.kts'):
     gp = os.path.join(APP, 'android/app', name)
     if os.path.exists(gp):
         g = open(gp, encoding='utf-8').read()
         dependencies = [
             'implementation(files("libs/amneziawg-tunnel-release.aar"))',
+            'implementation(files("libs/libbox.aar"))',
             'implementation("androidx.annotation:annotation:1.9.1")',
             'implementation("androidx.collection:collection:1.5.0")',
         ]
