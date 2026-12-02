@@ -207,7 +207,6 @@ class NatNetworkDiagnosis {
     // Mark as running BEFORE the first await, so two callers cannot both pass
     // the guard while the identity hash is being computed.
     _running = true;
-    latestEvidence = null;
     try {
       final at = _checkedAt;
       final id = await _identityHash();
@@ -215,6 +214,7 @@ class NatNetworkDiagnosis {
           DateTime.now().difference(at) < _ttl) {
         return current;
       }
+      latestEvidence = null;
       // All probes start together. Awaiting the groups one after another made
       // the total time the SUM of their timeouts (a black-holed TCP connect
       // waits the full timeout), so the caller's deadline usually expired first.

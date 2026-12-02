@@ -51,6 +51,24 @@ void main() {
       expect(engine.resources.maximumObservedConcurrency,1);
       await engine.close();
     });
+    test('phase-filtered preflight skips unrequested heavy phases', () async {
+      final order=<KingNetworkPhase>[];
+      final engine=KingUnifiedNetworkEngine(adapters:[
+        _Recorder(KingNetworkPhase.networkDetection,order),
+        _Recorder(KingNetworkPhase.dnsIntelligence,order),
+      ]);
+      final request=_request();
+      final filtered=KingNetworkRunRequest(
+        profile:request.profile,
+        policy:request.policy,
+        networkFingerprint:request.networkFingerprint,
+        phases:const {KingNetworkPhase.networkDetection},
+      );
+      final result=await engine.scan(filtered);
+      expect(order,[KingNetworkPhase.networkDetection]);
+      expect(result.phases[KingNetworkPhase.dnsIntelligence]?.status,KingNetworkPhaseStatus.skipped);
+      await engine.close();
+    });
     test('commits cursors only for completed phases', () async {
       final store=KingMemoryCheckpointStore();
       final order=<KingNetworkPhase>[];

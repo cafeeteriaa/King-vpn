@@ -148,6 +148,7 @@ class KingNetworkRunRequest {
     required this.profile, required this.policy, required this.networkFingerprint,
     this.priority = 50, this.noRepeatCooldown = const Duration(minutes: 5),
     this.allowAuthorizedRoutingTelemetry = true, this.tunnelDownConfirmed = false,
+    this.phases,
   });
   final KingConnectionProfile profile;
   final KingNetworkPolicy policy;
@@ -375,6 +376,16 @@ class KingUnifiedNetworkEngine {
             metadata: const {'single_scheduler': true, 'single_lifecycle_owner': true}),
           detail: 'Central orchestration owns this run');
         results[phase] = result; _emit(request, result); continue;
+      }
+      if (request.phases != null && !request.phases!.contains(phase)) {
+        final result = KingNetworkPhaseResult(
+          phase: phase,
+          status: KingNetworkPhaseStatus.skipped,
+          detail: 'Phase not requested by this run profile',
+        );
+        results[phase] = result;
+        _emit(request, result);
+        continue;
       }
       if ((phase == KingNetworkPhase.bgpIntelligence || phase == KingNetworkPhase.ospfIntelligence || phase == KingNetworkPhase.bfdIntelligence) &&
           !request.allowAuthorizedRoutingTelemetry) {

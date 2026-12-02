@@ -166,7 +166,7 @@ class _KingNetworkReachabilityPhaseAdapter implements KingNetworkPhaseAdapter {
         detail: 'Caller has not confirmed that the VPN tunnel is down',
       );
     }
-    final state = await NatNetworkDiagnosis.refresh(force: true);
+    final state = await NatNetworkDiagnosis.refresh();
     context.cancellation.throwIfCancelled();
     final evidence = NatNetworkDiagnosis.latestEvidence;
     if (evidence == null) {
@@ -283,6 +283,7 @@ Future<KingNetworkScanResult> runKingUnifiedNetworkScan({
   required KingNetworkPolicy policy,
   required String networkFingerprint,
   required bool tunnelDownConfirmed,
+  Set<KingNetworkPhase>? phases,
   int priority = 50,
 }) =>
     kingUnifiedNetworkEngine.scan(KingNetworkRunRequest(
@@ -290,6 +291,7 @@ Future<KingNetworkScanResult> runKingUnifiedNetworkScan({
       policy: policy,
       networkFingerprint: networkFingerprint,
       tunnelDownConfirmed: tunnelDownConfirmed,
+      phases: phases,
       priority: priority,
     ));
 
@@ -13068,6 +13070,10 @@ ListTile( // KINGEXTRAS row
             policy: nationalMode ? KingNetworkPolicy.netMelli : KingNetworkPolicy.globalInternet,
             networkFingerprint: await _natNetType(),
             tunnelDownConfirmed: true,
+            phases: const <KingNetworkPhase>{
+              KingNetworkPhase.networkDetection,
+              KingNetworkPhase.domesticGlobalReachability,
+            },
             priority: 1,
           );
           final completed = preflight.phases.values
