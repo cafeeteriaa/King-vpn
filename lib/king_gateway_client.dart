@@ -102,8 +102,8 @@ class KingGatewayClient {
       ..maxConnectionsPerHost = 4;
   }
 
-  static String createNonce() {
-    final source = Random.secure();
+  static String createNonce([Random? random]) {
+    final source = random ?? Random.secure();
     final bytes = List<int>.generate(32, (_) => source.nextInt(256));
     return base64Url.encode(bytes).replaceAll('=', '');
   }

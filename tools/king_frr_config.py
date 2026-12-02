@@ -163,6 +163,8 @@ def compile_frr_config(document: dict[str, Any]) -> str:
                 or not 1 <= maximum_prefix <= 0x7FFFFFFF
             ):
                 raise ConfigError("BGP maximum_prefix must be a positive 31-bit integer")
+            if "bfd" in peer and not isinstance(peer["bfd"], bool):
+                raise ConfigError(f"bgp.neighbors[{index}].bfd must be a boolean")
             send_community = peer.get("send_community")
             if send_community is not None and (
                 not isinstance(send_community, str)
@@ -266,7 +268,9 @@ def compile_frr_config(document: dict[str, Any]) -> str:
         v2_area_ranges = v2.get("area_ranges", [])
         if not isinstance(v2_networks, list) or not isinstance(v2_area_ranges, list):
             raise ConfigError("OSPFv2 networks and area_ranges must be arrays")
-        if v2_interfaces or v2_networks or v2_area_ranges or v2.get("passive_interface_default"):
+        if (v2_interfaces or v2_networks or v2_area_ranges
+                or v2.get("passive_interface_default")
+                or v2.get("default_information_originate")):
             passive_names = []
             normalized_v2 = []
             for index, item in enumerate(v2_interfaces):
