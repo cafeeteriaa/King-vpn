@@ -261,6 +261,15 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
             this.addr = addr;
             this.port = port;
             String requestedCore = coreId == null ? "" : coreId.trim().toLowerCase(Locale.ROOT);
+            switch (requestedCore) {
+                case "leaf": requestedCore = "nthlink"; break;
+                case "ss": requestedCore = "shadowsocks"; break;
+                case "wg": requestedCore = "wireguard"; break;
+                case "hysteria": requestedCore = "hysteria2"; break;
+                case "sing-box": requestedCore = "sing_box"; break;
+                case "amnezia-wg": requestedCore = "amneziawg"; break;
+                default: break;
+            }
             this.coreId = requestedCore.isEmpty() ? "xray" : requestedCore;
         }
 

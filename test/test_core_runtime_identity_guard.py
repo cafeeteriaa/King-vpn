@@ -5,6 +5,18 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class CoreRuntimeIdentityRegression(unittest.TestCase):
+    def test_legacy_core_ids_are_migrated_before_failover(self):
+        service = (ROOT / "android_src" / "KingVpnService.java").read_text(encoding="utf-8")
+        for legacy, canonical in (
+            ('"leaf"', '"nthlink"'),
+            ('"ss"', '"shadowsocks"'),
+            ('"wg"', '"wireguard"'),
+            ('"hysteria"', '"hysteria2"'),
+            ('"sing-box"', '"sing_box"'),
+            ('"amnezia-wg"', '"amneziawg"'),
+        ):
+            self.assertIn(f"case {legacy}: requestedCore = {canonical};", service)
+
     def test_json_core_detection_prefers_singbox_outbounds_before_leaf_ini(self):
         own_vpn = (ROOT / "lib" / "own_vpn.dart").read_text(encoding="utf-8")
         self.assertLess(own_vpn.index("final outbounds = decoded['outbounds']"),
