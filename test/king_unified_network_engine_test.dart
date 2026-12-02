@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:king_vpn/king_capability_registry.dart';
 import 'package:king_vpn/king_unified_network_engine.dart';
@@ -12,6 +13,15 @@ class _Recorder implements KingNetworkPhaseAdapter {
     return KingNetworkPhaseResult(phase:phase,status:status,
       committedCursor:status==KingNetworkPhaseStatus.completed?'cursor-'+phase.id:null);
   }
+}
+class _DeferredRouter implements KingAuthorizedRoutingTelemetry {
+  @override
+  bool isAuthorized = true;
+  final Completer<KingRoutingObservation?> response =
+      Completer<KingRoutingObservation?>();
+  @override
+  Future<KingRoutingObservation?> read(KingRoutingProtocol protocol) =>
+      response.future;
 }
 class _Router implements KingAuthorizedRoutingTelemetry {
   _Router(this.isAuthorized);
@@ -187,6 +197,21 @@ void main() {
         expect(result.phases[phase]?.status, KingNetworkPhaseStatus.unavailable);
       }
       await engine.close();
+    });
+
+    test('clearing the routing gateway rejects an in-flight telemetry response', () async {
+      final provider = KingRoutingTelemetryProvider();
+      final source = _DeferredRouter();
+      provider.configure(source);
+      final pending = provider.read(KingRoutingProtocol.bgp);
+      provider.clear();
+      source.response.complete(KingRoutingObservation(
+        protocol: KingRoutingProtocol.bgp,
+        observedAt: DateTime.utc(2026, 12, 2),
+        fields: const {'prefix_count': 1},
+        sourceId: 'authorized-test-fixture',
+      ));
+      expect(await pending, isNull);
     });
 
     test('routing telemetry gateway rejects unauthorized sources and can be cleared', () async {
