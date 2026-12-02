@@ -61,10 +61,6 @@ jobs:
           if old not in text:
               raise SystemExit("Pinned AmneziaWG Gradle target list changed")
           text = text.replace(old, 'targets("libwg-go.so")', 1)
-          anchor = "android {"
-          if anchor not in text:
-              raise SystemExit("AmneziaWG Android block missing")
-          text = text.replace(anchor, anchor + '\n    defaultConfig {\n        ndk { abiFilters += listOf("arm64-v8a") }\n    }', 1)
           makefile = path.parent / "tools/libwg-go/Makefile"
           make = makefile.read_text()
           if "GO_VERSION := 1.24.2" not in make or "GO_HASH_linux-amd64 := 68097bd680839cbc9d464a0edce4f7c333975e27a90246890e9f1078c7e702ad" not in make:
@@ -75,7 +71,7 @@ jobs:
           path.write_text(text)
           PY
           cd "$SRC"
-          ./gradlew --no-daemon :tunnel:assembleRelease
+          ./gradlew --no-daemon -Pandroid.injected.build.abi=arm64-v8a :tunnel:assembleRelease
           mkdir -p "$RUNNER_TEMP/king-native-libs"
           cp tunnel/build/outputs/aar/tunnel-release.aar "$RUNNER_TEMP/king-native-libs/amneziawg-tunnel-release.aar"
           test -s "$RUNNER_TEMP/king-native-libs/amneziawg-tunnel-release.aar"
