@@ -137,3 +137,31 @@ The prebuilt Android `libbox.aar` release asset was measured at 119,632,874 byte
 This decision does not delete the project's sing-box protocol/catalog references or remove the other six target engine identities. It means there is currently no executable sing-box Android runtime. Reconsideration is allowed only if a separately reproducible, materially smaller source build can be demonstrated without adding the 120 MB AAR; it must pass the normal licensing, ABI, APK-size, shared-TUN and real-traffic gates. Until then, sing-box stays unavailable and must not be shown as an operational connection option.
 
 `KingTunCoordinator.duplicateForCore(int)` remains a generic descriptor-ownership primitive for other native adapters. It is not a libbox integration and does not imply sing-box support.
+
+
+## Owner decision — integrate all seven targets, optimize without a hard APK ceiling (2026-12-02)
+
+The project owner has now authorized implementation of all seven named targets. The former 250 MB APK ceiling is no longer a hard acceptance limit. APK size remains an optimization objective, but it must not be used to omit a requested engine or capability.
+
+| Target identity | Required implementation strategy | Runtime accounting |
+|---|---|---|
+| Xray / V2Ray | Preserve and regression-test the current libv2ray adapter | Independent runtime |
+| sing-box | Build from pinned upstream source for Android; do not use the previously rejected ~120 MB prebuilt AAR when a reproducible smaller source build is viable | Independent multi-protocol runtime |
+| Hysteria 2 | Expose and validate its complete profile and feature surface; prefer the sing-box backend when it provides feature-equivalent support, otherwise add the maintained standalone client | Protocol adapter over sing-box or independent runtime only when needed |
+| Shadowsocks | Preserve its profile/import variants and expose the supported cipher/plugin capabilities; prefer sing-box when feature-equivalent | Protocol adapter over sing-box or independent runtime only when needed |
+| WireGuard | Preserve standard WireGuard semantics and use a KING-owned shared-TUN-compatible backend; do not use a stock backend that establishes or stops a second VpnService | Independent backend unless a verified sing-box route covers the complete required behavior |
+| AmneziaWG | Integrate AWG-Go/Android-compatible runtime with all AWG-specific parameters preserved; never silently downgrade to standard WireGuard | Independent runtime |
+| nthLink / Leaf | Integrate the Android Leaf framework and its actual provider configuration/backend contract; no fabricated credentials or fake connected state | Independent runtime |
+
+### Shared runtime and size optimization rules
+
+- One Android VpnService and one active TUN owner for the application; every engine consumes a safely duplicated descriptor or a documented shared-FD contract.
+- Seven target identities and their configuration/import/export behavior remain available. A target may share sing-box's executable runtime only when feature-by-feature compatibility tests prove equivalence; do not count protocol aliases as separate native binaries.
+- Prefer source-built, pinned, reproducible native artifacts; use release/stripped builds, split ABI delivery, dead-code elimination where safe, shared dependencies, and removal of debug symbols from APK while retaining external symbols for diagnostics.
+- Do not disable requested protocols, ciphers, transports, obfuscation parameters, or compatibility features merely to reduce size. Build-time feature selection is allowed only for features demonstrably unused by all seven targets and must be recorded with evidence.
+- Do not add a new VPN core beyond these seven. Preserve the existing Xray runtime and all existing project features.
+- Every adapter must pass configuration round-trip/loss tests, lifecycle and cancellation tests, shared-TUN ownership tests, real tunneled HTTP traffic, DNS/IP leak checks, resource measurements, and network handover before it is selectable.
+
+### Delivery status
+
+This owner decision changes the implementation target, not the verified runtime status. At the time of this addendum, only Xray is an integrated executable runtime; the other six target identities remain in development until their adapters and evidence gates are complete. No APK size is claimed until a release APK has actually been built and measured.
