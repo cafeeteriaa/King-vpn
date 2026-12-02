@@ -15,7 +15,7 @@ class _Recorder implements KingNetworkPhaseAdapter {
 }
 class _Router implements KingAuthorizedRoutingTelemetry {
   _Router(this.isAuthorized);
-  @override final bool isAuthorized;
+  @override bool isAuthorized;
   int reads=0;
   @override Future<KingRoutingObservation?> read(KingRoutingProtocol p) async {
     reads++;
@@ -198,6 +198,10 @@ void main() {
       expect(provider.isAuthorized, isTrue);
       final observation = await provider.read(KingRoutingProtocol.bgp);
       expect(observation?.protocol, KingRoutingProtocol.bgp);
+      expect(authorized.reads, 1);
+      authorized.isAuthorized = false;
+      expect(provider.isAuthorized, isFalse);
+      expect(await provider.read(KingRoutingProtocol.bgp), isNull);
       expect(authorized.reads, 1);
       provider.clear();
       expect(provider.isAuthorized, isFalse);
