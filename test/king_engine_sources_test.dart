@@ -120,6 +120,10 @@ void main() {
       expect(json.single.format, KingServerConfigFormat.xraySubscription);
       expect(parser.parse(
         engineId: KingEngineId.xray,
+        payload: '{"outbounds":[{"protocol":"vless","settings":{}}]}',
+      ), isEmpty);
+      expect(parser.parse(
+        engineId: KingEngineId.xray,
         payload: '{"outbounds":[{"protocol":"freedom","settings":{}}]}',
       ), isEmpty);
       final singBoxVmess = parser.parse(
