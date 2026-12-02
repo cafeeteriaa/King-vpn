@@ -559,6 +559,20 @@ final KingUnifiedNetworkEngine kingUnifiedNetworkEngine = KingUnifiedNetworkEngi
         'www.wikipedia.org',
         'www.github.com',
       ],
+      policyHosts: const <KingNetworkPolicy, List<String>>{
+        KingNetworkPolicy.netMelli: <String>[
+          'www.aparat.com',
+          'www.digikala.com',
+          'www.cloudflare.com',
+          'www.google.com',
+        ],
+        KingNetworkPolicy.globalInternet: <String>[
+          'www.google.com',
+          'www.cloudflare.com',
+          'www.wikipedia.org',
+          'www.github.com',
+        ],
+      },
     ),
     _KingNetworkReachabilityPhaseAdapter(),
     _KingDnsPhaseAdapter(),
