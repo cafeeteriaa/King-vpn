@@ -75,11 +75,11 @@ class NonceGuard:
             expired = [key for key, seen_at in self._seen.items() if current - seen_at > self.ttl_seconds]
             for key in expired:
                 self._seen.pop(key, None)
-            if nonce in self._seen:
+            if nonce in self._seen or len(self._seen) >= self.max_entries:
+                # Never evict a still-live nonce: doing so would make a replay
+                # valid again before its timestamp window expires.
                 return False
             self._seen[nonce] = current
-            while len(self._seen) > self.max_entries:
-                self._seen.popitem(last=False)
         return True
 
 
@@ -148,6 +148,12 @@ def make_handler(state: AgentState):
         server_version = "KING-Gateway-Agent/1"
         sys_version = ""
 
+        def setup(self) -> None:
+            # Bound slow/incomplete request headers and bodies so worker threads
+            # cannot be pinned indefinitely by an authenticated client.
+            self.connection.settimeout(10)
+            super().setup()
+
         def log_message(self, fmt: str, *args: Any) -> None:
             # Avoid leaking request bodies, credentials, or topology to stderr.
             sys.stderr.write("KING-GATEWAY-HTTP " + (fmt % args) + "\n")
@@ -215,7 +221,7 @@ def make_handler(state: AgentState):
                 self._send(404, {"error": "not found"})
 
         def do_POST(self) -> None:
-            fingerprint = self._authorize(state_change=True)
+            fingerprint = self._authorize()
             if fingerprint is None:
                 return
             if self.path not in ("/v1/config/validate", "/v1/config/apply"):
@@ -223,6 +229,12 @@ def make_handler(state: AgentState):
                 return
             document = self._read_json()
             if document is None:
+                return
+            if not state.nonces.accept(
+                self.headers.get("X-King-Timestamp", ""),
+                self.headers.get("X-King-Nonce", ""),
+            ):
+                self._send(409, {"error": "missing, stale, or replayed request nonce"})
                 return
             digest = config_digest(document)
             action = self.path.rsplit("/", 1)[-1]
