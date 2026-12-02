@@ -258,7 +258,7 @@ class KingServerPayloadParser {
     for (final rawLine in normalized.split('\n')) {
       final line = rawLine.split('#').first.trim();
       if (line.isEmpty) continue;
-      final sectionMatch = RegExp(r'^\[(.+)\].firstMatch(line);
+      final sectionMatch = RegExp(r'^\[(.+)\]$').firstMatch(line);
       if (sectionMatch != null) {
         section = sectionMatch.group(1)!.toLowerCase();
         currentPeer = section == 'peer' ? <String, String>{} : null;
