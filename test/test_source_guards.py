@@ -2933,7 +2933,7 @@ class SharedTunCoordinatorRegression(unittest.TestCase):
         self.assertIn('"hysteria2" -> "hysteria2"', runtime)
         self.assertIn('"shadowsocks" -> "shadowsocks"', runtime)
         self.assertIn('"wireguard" -> "wireguard"', runtime)
-        self.assertIn('go-version: \'1.26.11\'', workflow)
+        self.assertIn('go-version: \'1.27.0\'', workflow)
         self.assertIn('ndk;28.2.13676358', workflow)
         self.assertIn('Switch Android NDK to pinned 28.2', workflow)
         self.assertIn('Pkg.Revision = 28.2.13676358', build_script)
