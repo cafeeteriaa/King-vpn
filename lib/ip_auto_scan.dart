@@ -224,7 +224,13 @@ extension IpAutoExt on _HomePageState {
     }
   }
 
-  Future<bool> _ipAutoRunOnce(void Function(String) say, {bool manual = false}) async {
+  Future<bool> _ipAutoRunOnce(void Function(String) say, {bool manual = false}) =>
+      kingUnifiedNetworkEngine.runExclusive<bool>(
+        priority: manual ? 5 : (nationalMode ? 20 : 30),
+        action: () => _ipAutoRunOnceImpl(say, manual: manual),
+      );
+
+  Future<bool> _ipAutoRunOnceImpl(void Function(String) say, {bool manual = false}) async {
     final runNationalMode = nationalMode;
     bool halted() => _ipAutoHalt(modeSnapshot: runNationalMode);
     if (halted()) return false;
