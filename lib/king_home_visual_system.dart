@@ -396,23 +396,22 @@ class _KingAdvancedCapabilitySelectorState
           title: 'پیشرفته',
           subtitle: 'انتخاب قابلیت تخصصی',
           icon: Icons.tune_rounded,
-          child: DropdownButtonFormField<String>(
-            value: _selectedCapabilityId,
-            isExpanded: true,
-            decoration: _dropdownDecoration('انتخاب قابلیت'),
-            dropdownColor: KingHomePalette.surfaceRaised,
-            items: [
-              const DropdownMenuItem<String>(
-                value: _auto,
-                child: Text('خودکار'),
-              ),
-              for (final capability in widget.capabilities)
-                DropdownMenuItem<String>(
-                  value: capability.id,
-                  child: Text(capability.title),
-                ),
-            ],
-            onChanged: _selectCapability,
+          child: _pickerButton(
+            selectedTitle: _selectedCapability?.title ?? 'خودکار',
+            hint: 'برای دیدن همه قابلیت‌ها لمس کن',
+            onTap: () async {
+              final choices = <(String, String)>[
+                (_auto, 'خودکار'),
+                for (final capability in widget.capabilities)
+                  (capability.id, capability.title),
+              ];
+              final id = await _showGridPicker(
+                title: 'انتخاب قابلیت پیشرفته',
+                choices: choices,
+                selectedId: _selectedCapabilityId,
+              );
+              if (id != null) _selectCapability(id);
+            },
           ),
         ),
         if (showFamily) ...[
@@ -422,28 +421,25 @@ class _KingAdvancedCapabilitySelectorState
             title: selected!.familyTitle!,
             subtitle: 'خانواده قابلیت انتخاب‌شده',
             icon: Icons.account_tree_rounded,
-            child: DropdownButtonFormField<String>(
-              value: _isKnownFamilyOption(
-                selected,
-                _selectedFamilyOptionId,
-              )
-                  ? _selectedFamilyOptionId
-                  : _auto,
-              isExpanded: true,
-              decoration: _dropdownDecoration('انتخاب از خانواده'),
-              dropdownColor: KingHomePalette.surfaceRaised,
-              items: [
-                const DropdownMenuItem<String>(
-                  value: _auto,
-                  child: Text('خودکار'),
-                ),
-                for (final option in selected.familyOptions)
-                  DropdownMenuItem<String>(
-                    value: option.id,
-                    child: Text(option.title),
-                  ),
-              ],
-              onChanged: _selectFamilyOption,
+            child: _pickerButton(
+              selectedTitle: selected.familyOptions
+                  .where((item) => item.id == _selectedFamilyOptionId)
+                  .map((item) => item.title)
+                  .firstOrNull ?? 'خودکار',
+              hint: 'برای دیدن اعضای خانواده لمس کن',
+              onTap: () async {
+                final choices = <(String, String)>[
+                  (_auto, 'خودکار'),
+                  for (final option in selected.familyOptions)
+                    (option.id, option.title),
+                ];
+                final id = await _showGridPicker(
+                  title: 'خانواده ${selected.familyTitle}',
+                  choices: choices,
+                  selectedId: _selectedFamilyOptionId,
+                );
+                if (id != null) _selectFamilyOption(id);
+              },
             ),
           ),
         ],
@@ -451,22 +447,204 @@ class _KingAdvancedCapabilitySelectorState
     );
   }
 
-  InputDecoration _dropdownDecoration(String label) => InputDecoration(
-        labelText: label,
-        labelStyle: const TextStyle(color: KingHomePalette.textMuted),
-        filled: true,
-        fillColor: KingHomePalette.background,
-        contentPadding:
-            const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
-          borderSide: const BorderSide(color: KingHomePalette.border),
+  Future<String?> _showGridPicker({
+    required String title,
+    required List<(String, String)> choices,
+    required String selectedId,
+  }) async {
+    final searchController = TextEditingController();
+    final result = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: KingHomePalette.surface,
+      barrierColor: Colors.black.withOpacity(.68),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
+        side: BorderSide(color: KingHomePalette.border),
+      ),
+      builder: (sheetContext) {
+        var query = '';
+        return StatefulBuilder(
+          builder: (context, setSheetState) {
+            final filtered = choices.where((choice) =>
+                choice.$2.toLowerCase().contains(query.trim().toLowerCase()))
+                .toList(growable: false);
+            final height = MediaQuery.of(context).size.height * .78;
+            return SafeArea(
+              child: SizedBox(
+                height: height,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Center(
+                        child: Container(
+                          width: 42,
+                          height: 4,
+                          decoration: BoxDecoration(
+                            color: KingHomePalette.border,
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      Text(title,
+                        textAlign: TextAlign.right,
+                        style: const TextStyle(
+                          color: KingHomePalette.text,
+                          fontSize: 17,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      TextField(
+                        controller: searchController,
+                        textDirection: TextDirection.rtl,
+                        style: const TextStyle(color: KingHomePalette.text),
+                        decoration: InputDecoration(
+                          hintText: 'جست‌وجو بین گزینه‌ها...',
+                          hintStyle: const TextStyle(color: KingHomePalette.textMuted),
+                          prefixIcon: const Icon(Icons.search_rounded, color: KingHomePalette.textMuted),
+                          filled: true,
+                          fillColor: KingHomePalette.background,
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(14),
+                            borderSide: const BorderSide(color: KingHomePalette.border),
+                          ),
+                          enabledBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(14),
+                            borderSide: const BorderSide(color: KingHomePalette.border),
+                          ),
+                        ),
+                        onChanged: (value) => setSheetState(() => query = value),
+                      ),
+                      const SizedBox(height: 14),
+                      Expanded(
+                        child: filtered.isEmpty
+                            ? const Center(
+                                child: Text('موردی پیدا نشد',
+                                  style: TextStyle(color: KingHomePalette.textMuted)),
+                              )
+                            : GridView.builder(
+                                keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+                                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                                  crossAxisCount: 2,
+                                  mainAxisSpacing: 10,
+                                  crossAxisSpacing: 10,
+                                  childAspectRatio: 2.25,
+                                ),
+                                itemCount: filtered.length,
+                                itemBuilder: (context, index) {
+                                  final choice = filtered[index];
+                                  final isSelected = choice.$1 == selectedId;
+                                  return Material(
+                                    color: isSelected
+                                        ? KingHomePalette.blue.withOpacity(.20)
+                                        : KingHomePalette.surfaceRaised,
+                                    borderRadius: BorderRadius.circular(15),
+                                    child: InkWell(
+                                      borderRadius: BorderRadius.circular(15),
+                                      onTap: () => Navigator.of(sheetContext).pop(choice.$1),
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                                        decoration: BoxDecoration(
+                                          borderRadius: BorderRadius.circular(15),
+                                          border: Border.all(
+                                            color: isSelected ? KingHomePalette.blueSoft : KingHomePalette.border,
+                                          ),
+                                        ),
+                                        child: Row(
+                                          children: [
+                                            Icon(
+                                              isSelected ? Icons.check_circle_rounded : Icons.circle_outlined,
+                                              size: 18,
+                                              color: isSelected ? KingHomePalette.blueSoft : KingHomePalette.textMuted,
+                                            ),
+                                            const SizedBox(width: 7),
+                                            Expanded(
+                                              child: Text(
+                                                choice.$2,
+                                                textAlign: TextAlign.right,
+                                                maxLines: 2,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: TextStyle(
+                                                  color: KingHomePalette.text,
+                                                  fontSize: 12,
+                                                  fontWeight: isSelected ? FontWeight.w800 : FontWeight.w500,
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                  );
+                                },
+                              ),
+                      ),
+                      Text(
+                        '${filtered.length} گزینه',
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(color: KingHomePalette.textMuted, fontSize: 11),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+    searchController.dispose();
+    return result;
+  }
+
+  Widget _pickerButton({
+    required String selectedTitle,
+    required String hint,
+    required VoidCallback onTap,
+  }) {
+    return Material(
+      color: KingHomePalette.background,
+      borderRadius: BorderRadius.circular(14),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(14),
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 62),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: KingHomePalette.border),
+          ),
+          child: Row(
+            children: [
+              const Icon(Icons.grid_view_rounded, color: KingHomePalette.blueSoft),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Text(selectedTitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(color: KingHomePalette.text, fontWeight: FontWeight.w700)),
+                    const SizedBox(height: 3),
+                    Text(hint,
+                      style: const TextStyle(color: KingHomePalette.textMuted, fontSize: 11)),
+                  ],
+                ),
+              ),
+              const Icon(Icons.expand_less_rounded, color: KingHomePalette.textMuted),
+            ],
+          ),
         ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
-          borderSide: const BorderSide(color: KingHomePalette.blueSoft),
-        ),
-      );
+      ),
+    );
+  }
 
   Widget _sectionCard({
     required String number,
