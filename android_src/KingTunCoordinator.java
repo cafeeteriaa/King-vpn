@@ -1,0 +1,39 @@
+package com.kingvpn.king_vpn;
+
+import android.net.VpnService;
+import android.os.ParcelFileDescriptor;
+import android.util.Log;
+
+/**
+ * Single implementation of the Android TUN Builder policy shared by all core adapters.
+ * The owning VpnService remains responsible for permission, descriptor lifetime,
+ * serialization and handing the resulting FD to exactly one active core.
+ */
+final class KingTunCoordinator {
+    private static final String TAG = "KingTunCoordinator";
+    private static final String IPV4_ADDRESS = "26.26.26.1";
+    private static final String IPV6_ADDRESS = "fd00:1:fd00:1:fd00:1:fd00:1";
+
+    private KingTunCoordinator() {
+        throw new AssertionError("no instances");
+    }
+
+    static ParcelFileDescriptor establish(VpnService owner, String session, int mtu) {
+        if (owner == null) throw new IllegalArgumentException("VPN service owner is required");
+        if (mtu < 576 || mtu > 9000) throw new IllegalArgumentException("invalid TUN MTU: " + mtu);
+
+        VpnService.Builder builder = owner.new Builder();
+        builder.setSession(session == null || session.isEmpty() ? "King VPN" : session);
+        builder.setMtu(mtu);
+        builder.addAddress(IPV4_ADDRESS, 30);
+        try {
+            builder.addAddress(IPV6_ADDRESS, 126);
+            builder.addRoute("::", 0);
+        } catch (Exception e) {
+            Log.w(TAG, "IPv6 TUN route is unavailable; retaining IPv4", e);
+        }
+        builder.addRoute("0.0.0.0", 0);
+        // Do not exclude the app itself: only the core's outbound sockets are protected.
+        return builder.establish();
+    }
+}
