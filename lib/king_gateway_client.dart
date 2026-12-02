@@ -15,7 +15,100 @@ class KingGatewayResponse {
   final Map<String, dynamic> body;
 
   bool get isSuccess => statusCode >= 200 && statusCode < 300;
+
+  /// Null for non-status responses; missing evidence is never inferred.
+  KingGatewayRuntimeEvidence? get runtimeEvidence =>
+      body.containsKey('frr')
+          ? KingGatewayRuntimeEvidence.fromStatusBody(body)
+          : null;
 }
+
+/// Parsed, evidence-backed BGP/OSPF/BFD and tunnel data-plane state.
+/// Missing or malformed evidence remains false/zero; it is never promoted
+/// to verified merely because the gateway endpoint returned HTTP 200.
+class KingGatewayRuntimeEvidence {
+  const KingGatewayRuntimeEvidence({
+    required this.runtimeAdjacencyVerified,
+    required this.tunnelTrafficVerified,
+    required this.bfdSessionsObserved,
+    required this.bfdSessionsUp,
+    required this.bgpEstablishedPeers,
+    required this.ospfV2FullNeighbors,
+    required this.ospfV3FullNeighbors,
+    required this.routingAdjacenciesObserved,
+    required this.bfdRoutingPeerMatches,
+    required this.matchedPeerAddresses,
+    required this.tunnelInterface,
+    required this.probeTarget,
+    required this.txBytesDelta,
+    required this.rxBytesDelta,
+    required this.probeReason,
+  });
+
+  final bool runtimeAdjacencyVerified;
+  final bool tunnelTrafficVerified;
+  final int bfdSessionsObserved;
+  final int bfdSessionsUp;
+  final int bgpEstablishedPeers;
+  final int ospfV2FullNeighbors;
+  final int ospfV3FullNeighbors;
+  final int routingAdjacenciesObserved;
+  final int bfdRoutingPeerMatches;
+  final List<String> matchedPeerAddresses;
+  final String? tunnelInterface;
+  final String? probeTarget;
+  final int txBytesDelta;
+  final int rxBytesDelta;
+  final String? probeReason;
+
+  static int _count(Map<String, dynamic> value, String key) {
+    final raw = value[key];
+    if (raw is int && raw >= 0) return raw;
+    if (raw is num && raw.isFinite && raw >= 0) return raw.toInt();
+    return 0;
+  }
+
+  static bool _flag(Map<String, dynamic> value, String key) =>
+      value[key] == true;
+
+  factory KingGatewayRuntimeEvidence.fromStatusBody(
+    Map<String, dynamic> body,
+  ) {
+    final frr = body['frr'];
+    final evidence = frr is Map ? frr['runtime_evidence'] : null;
+    final runtime = evidence is Map
+        ? Map<String, dynamic>.from(evidence)
+        : <String, dynamic>{};
+    final probeValue = runtime['tunnel_traffic_probe'];
+    final probe = probeValue is Map
+        ? Map<String, dynamic>.from(probeValue)
+        : <String, dynamic>{};
+    final peersValue = runtime['matched_peer_addresses'];
+    final peers = peersValue is List
+        ? peersValue.whereType<String>().where((peer) => peer.isNotEmpty).toList()
+        : <String>[];
+    return KingGatewayRuntimeEvidence(
+      runtimeAdjacencyVerified: _flag(runtime, 'runtime_adjacency_verified'),
+      tunnelTrafficVerified: _flag(runtime, 'tunnel_traffic_verified') &&
+          _flag(probe, 'verified'),
+      bfdSessionsObserved: _count(runtime, 'bfd_sessions_observed'),
+      bfdSessionsUp: _count(runtime, 'bfd_sessions_up'),
+      bgpEstablishedPeers: _count(runtime, 'bgp_established_peers'),
+      ospfV2FullNeighbors: _count(runtime, 'ospf_v2_full_neighbors'),
+      ospfV3FullNeighbors: _count(runtime, 'ospf_v3_full_neighbors'),
+      routingAdjacenciesObserved: _count(runtime, 'routing_adjacencies_observed'),
+      bfdRoutingPeerMatches: _count(runtime, 'bfd_routing_peer_matches'),
+      matchedPeerAddresses: List.unmodifiable(peers),
+      tunnelInterface: probe['interface'] is String ? probe['interface'] as String : null,
+      probeTarget: probe['target'] is String ? probe['target'] as String : null,
+      txBytesDelta: _count(probe, 'tx_bytes_delta'),
+      rxBytesDelta: _count(probe, 'rx_bytes_delta'),
+      probeReason: probe['reason'] is String ? probe['reason'] as String : null,
+    );
+  }
+}
+
+
 
 /// Typed error for a rejected or malformed gateway management request.
 class KingGatewayException implements Exception {
