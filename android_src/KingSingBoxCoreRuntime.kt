@@ -38,6 +38,10 @@ class KingSingBoxCoreRuntime(private val service: VpnService) {
             server.startOrReloadService(config, OverrideOptions().apply { autoRedirect = false })
             if (serviceStopped.get()) throw IllegalStateException("libbox stopped during startup")
             running = true
+            if (serviceStopped.get()) {
+                running = false
+                throw IllegalStateException("libbox stopped during startup")
+            }
             return true
         } catch (error: Throwable) {
             Log.e("KingSingBox", "Core startup failed for ${session.coreId}", error)

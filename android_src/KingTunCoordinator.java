@@ -11,7 +11,7 @@ import java.io.IOException;
  * The owning VpnService remains responsible for permission, descriptor lifetime,
  * serialization and handing the resulting FD to exactly one active core.
  */
-final class KingTunCoordinator {
+public final class KingTunCoordinator {
     private static final String TAG = "KingTunCoordinator";
     private static final String IPV4_ADDRESS = "26.26.26.1";
     private static final String IPV6_ADDRESS = "fd00:1:fd00:1:fd00:1:fd00:1";
@@ -28,7 +28,7 @@ final class KingTunCoordinator {
      * that runtime has confirmed shutdown. The original descriptor remains owned
      * by KingVpnService and must never be closed by an adapter.
      */
-    static ParcelFileDescriptor duplicateForCore(int tunFd) throws IOException {
+    public static ParcelFileDescriptor duplicateForCore(int tunFd) throws IOException {
         if (tunFd < 0) throw new IllegalArgumentException("valid service-owned TUN fd is required");
         return ParcelFileDescriptor.fromFd(tunFd);
     }

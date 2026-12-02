@@ -86,7 +86,11 @@ internal class KingSingBoxPlatformInterface(
     }
 
     private fun notifyDefaultInterface(listener: InterfaceUpdateListener) {
-        val network = connectivity.activeNetwork ?: return
+        val network = connectivity.allNetworks.firstOrNull { candidate ->
+            val capabilities = connectivity.getNetworkCapabilities(candidate)
+            capabilities != null && !capabilities.hasTransport(NetworkCapabilities.TRANSPORT_VPN) &&
+                capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+        } ?: connectivity.activeNetwork ?: return
         val properties = connectivity.getLinkProperties(network) ?: return
         val index = try { JavaNetworkInterface.getByName(properties.interfaceName)?.index ?: 0 } catch (_: Exception) { 0 }
         val capabilities = connectivity.getNetworkCapabilities(network)
@@ -102,6 +106,7 @@ internal class KingSingBoxPlatformInterface(
         for (network in connectivity.allNetworks) {
             val properties = connectivity.getLinkProperties(network) ?: continue
             val capabilities = connectivity.getNetworkCapabilities(network) ?: continue
+            if (capabilities.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) continue
             val javaInterface = javaInterfaces.firstOrNull { it.name == properties.interfaceName } ?: continue
             val item = LibboxNetworkInterface()
             item.name = properties.interfaceName ?: continue
