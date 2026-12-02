@@ -51,7 +51,7 @@ class KingConnectionSourceSelection {
 /// another mode. The selector uses the existing engine catalog and parser;
 /// it does not add a VPN core or claim that a profile is runtime-capable.
 class KingConnectionSourceSelector {
-  const KingConnectionSourceSelector({
+  KingConnectionSourceSelector({
     KingServerPayloadParser? parser,
   }) : _parser = parser ?? KingServerPayloadParser();
 
