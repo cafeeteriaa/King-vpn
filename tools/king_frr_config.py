@@ -113,7 +113,7 @@ def compile_frr_config(document: dict[str, Any]) -> str:
     if net_melli:
         if not isinstance(net_melli.get("enabled", True), bool):
             raise ConfigError("net_melli.enabled must be a boolean")
-        if net_melli.get("active_profile", "global") not in {"global", "domestic"}:
+        if net_melli.get("active_profile", "domestic") not in {"global", "domestic"}:
             raise ConfigError("net_melli.active_profile must be global or domestic")
         for key in ("domestic_neighbors", "international_neighbors"):
             if not isinstance(net_melli.get(key, []), list):
@@ -385,7 +385,7 @@ def compile_frr_config(document: dict[str, Any]) -> str:
                 policy = dict(peer.get(policy_key, {}))
                 pref_key = "domestic_local_preference" if role == "domestic" else "international_local_preference"
                 default_preference = (300 if role == "domestic" else 100)
-                if net_melli.get("active_profile", "global") == "global":
+                if net_melli.get("active_profile", "domestic") == "global":
                     default_preference = 100 if role == "domestic" else 300
                 preference = net_melli.get(pref_key, default_preference)
                 if "local_preference" in policy and policy["local_preference"] != preference:
@@ -577,7 +577,7 @@ def compile_frr_config(document: dict[str, Any]) -> str:
                         net_role = peer["_king_net_melli_role"]
                         pref_key = "domestic_local_preference" if net_role == "domestic" else "international_local_preference"
                         default_preference = (300 if net_role == "domestic" else 100)
-                        if net_melli.get("active_profile", "global") == "global":
+                        if net_melli.get("active_profile", "domestic") == "global":
                             default_preference = 100 if net_role == "domestic" else 300
                         net_pref = net_melli.get(pref_key, default_preference)
                         policy = dict(policy)
