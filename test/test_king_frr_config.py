@@ -446,6 +446,61 @@ class KingFrrConfigTests(unittest.TestCase):
                     'ospf': {'v2': {'interfaces': [interface]}},
                 })
 
+    def test_ospfv3_advanced_convergence_areas_and_prefix_summarization(self):
+        config = MODULE.compile_frr_config({
+            'router_id': '192.0.2.1',
+            'ospf': {'v3': {
+                'interfaces': [{
+                    'name': 'eth0', 'area': '0.0.0.0',
+                    'network_type': 'point-to-point', 'bfd': True,
+                }],
+                'areas': [{
+                    'id': '0.0.0.10', 'type': 'nssa', 'no_summary': True,
+                    'default_information_originate': True, 'metric_type': 1,
+                    'metric': 40,
+                }],
+                'area_ranges': [
+                    {'area': '0.0.0.10', 'prefix': '2001:db8:10::/48', 'cost': 25},
+                    {'area': '0.0.0.20', 'prefix': '2001:db8:20::/48', 'advertise': False},
+                ],
+                'spf_timers': {
+                    'initial_delay': 100, 'initial_holdtime': 300, 'maximum_holdtime': 9000,
+                },
+                'auto_cost_reference_bandwidth': 100000,
+                'maximum_paths': 32,
+                'write_multiplier': 40,
+                'default_information_originate': True,
+                'stub_router_administrative': True,
+                'log_adjacency_changes': True,
+            }},
+        })
+        for expected in (
+            'router ospf6', 'timers throttle spf 100 300 9000',
+            'auto-cost reference-bandwidth 100000', 'maximum-paths 32',
+            'write-multiplier 40', 'default-information originate',
+            'stub-router administrative', 'log-adjacency-changes',
+            'area 0.0.0.10 nssa no-summary default-information-originate metric-type 1 metric 40',
+            'area 0.0.0.10 range 2001:db8:10::/48 cost 25',
+            'area 0.0.0.20 range 2001:db8:20::/48 not-advertise',
+            'ipv6 ospf6 network point-to-point',
+        ):
+            self.assertIn(expected, config)
+
+    def test_ospfv3_advanced_options_reject_invalid_values(self):
+        invalid = [
+            {'maximum_paths': 65},
+            {'write_multiplier': 101},
+            {'auto_cost_reference_bandwidth': 0},
+            {'spf_timers': {'initial_delay': 500, 'initial_holdtime': 200, 'maximum_holdtime': 1000}},
+            {'areas': [{'id': '0.0.0.1', 'type': 'unsupported'}]},
+            {'areas': [{'id': '0.0.0.1', 'type': 'nssa', 'metric_type': 3}]},
+            {'area_ranges': [{'area': '0', 'prefix': '192.0.2.0/24'}]},
+            {'area_ranges': [{'area': '0', 'prefix': '2001:db8::/32', 'advertise': False, 'cost': 10}]},
+        ]
+        for options in invalid:
+            with self.subTest(options=options), self.assertRaises(MODULE.ConfigError):
+                MODULE.compile_frr_config({'router_id': '192.0.2.1', 'ospf': {'v3': options}})
+
     def test_requires_at_least_one_routing_protocol(self):
         with self.assertRaises(MODULE.ConfigError):
             MODULE.compile_frr_config({'router_id': '192.0.2.1'})
