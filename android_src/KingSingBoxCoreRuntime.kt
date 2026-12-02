@@ -10,20 +10,23 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicBoolean
 
 /** One shared libbox runtime serves sing-box, Hysteria 2, Shadowsocks and WireGuard profiles. */
-internal class KingSingBoxCoreRuntime(private val service: VpnService) {
+class KingSingBoxCoreRuntime(private val service: VpnService) {
     @Volatile private var running = false
     private var commandServer: CommandServer? = null
     private var platform: KingSingBoxPlatformInterface? = null
 
     @Synchronized
     fun start(session: KingCoreSession, tunFd: Int): Boolean {
-        if (running) stop()
+        if (commandServer != null || platform != null) stop()
         val config = normalizeConfig(session)
         ensureSetup()
         val platformBridge = KingSingBoxPlatformInterface(service, tunFd)
+        val serviceStopped = AtomicBoolean(false)
         val handler = KingSingBoxCommandServerHandler {
+            serviceStopped.set(true)
             running = false
             platformBridge.closeTunDescriptors()
         }
@@ -33,6 +36,7 @@ internal class KingSingBoxCoreRuntime(private val service: VpnService) {
         try {
             server.start()
             server.startOrReloadService(config, OverrideOptions().apply { autoRedirect = false })
+            if (serviceStopped.get()) throw IllegalStateException("libbox stopped during startup")
             running = true
             return true
         } catch (error: Throwable) {

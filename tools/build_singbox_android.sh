@@ -13,7 +13,7 @@ import pathlib, sys
 path = pathlib.Path(sys.argv[1])
 text = path.read_text()
 old_tags = 'sharedTags = append(sharedTags, "with_quic", "with_wireguard", "with_utls", "with_naive_outbound", "with_clash_api", "with_usbip", "with_openvpn", "with_openconnect", "badlinkname", "tfogo_checklinkname0")'
-new_tags = 'sharedTags = append(sharedTags, "with_quic", "with_wireguard", "with_utls", "badlinkname", "tfogo_checklinkname0")'
+new_tags = 'sharedTags = append(sharedTags, "with_quic", "with_wireguard", "with_utls", "with_naive_outbound", "with_openconnect", "badlinkname", "tfogo_checklinkname0")'
 if old_tags not in text:
     raise SystemExit("Pinned sing-box shared build tags changed")
 text = text.replace(old_tags, new_tags, 1)
