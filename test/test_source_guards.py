@@ -2966,7 +2966,7 @@ class SharedTunCoordinatorRegression(unittest.TestCase):
         self.assertIn('Switch Android NDK to pinned 28.2', workflow)
         self.assertIn('Pkg.Revision = 28.2.13676358', build_script)
         self.assertIn('21ce047e1941eddc15f3bb99e77f99f3163a1f05', build_script)
-        self.assertIn('github.com/sagernet/gomobile/cmd/gobind@v0.1.12', build_script)
+        self.assertIn('go install "github.com/sagernet/gomobile/cmd/gobind@${GOMOBILE_VERSION}"', build_script)
         self.assertIn('with_quic', build_script)
         self.assertIn('with_wireguard', build_script)
         self.assertIn('with_utls', build_script)
