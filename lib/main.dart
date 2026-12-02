@@ -5336,11 +5336,13 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     for (final x in _usable()) {
       if (identical(x, cur) || out.length >= 8) continue;
       try {
+        final backupConfig = buildCoreConfig(x.useLink);
         out.add({
-          'config': buildCoreConfig(x.useLink),
+          'config': backupConfig,
           'remark': x.name,
           'addr': x.host,
           'port': '${x.port}',
+          'coreId': ownVpnDetectCoreId(backupConfig),
         });
       } catch (e) {
         logError(e);
