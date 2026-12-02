@@ -240,6 +240,30 @@ class KingGatewayAgentTests(unittest.TestCase):
         status['bfd_json']['output'] = '[]'
         self.assertFalse(MODULE._runtime_adjacency_evidence(status)['runtime_adjacency_verified'])
 
+    def test_tunnel_traffic_evidence_rejects_partial_ping_replies_even_with_byte_deltas(self):
+        with (
+            patch.object(MODULE.shutil, 'which', return_value='/usr/bin/ping'),
+            patch.object(MODULE, '_read_interface_counters', side_effect=[(100, 200), (160, 280)]),
+            patch.object(MODULE.subprocess, 'run', return_value=subprocess.CompletedProcess(
+                ['ping'], 0, stdout='3 packets transmitted, 2 received, 33% packet loss',
+                stderr='',
+            )),
+        ):
+            evidence = MODULE._probe_tunnel_traffic('tun0', '198.51.100.10')
+        self.assertFalse(evidence['verified'])
+        self.assertFalse(evidence['probe_success'])
+
+    def test_tunnel_traffic_evidence_rejects_unparseable_ping_summary(self):
+        with (
+            patch.object(MODULE.shutil, 'which', return_value='/usr/bin/ping'),
+            patch.object(MODULE, '_read_interface_counters', side_effect=[(100, 200), (160, 280)]),
+            patch.object(MODULE.subprocess, 'run', return_value=subprocess.CompletedProcess(
+                ['ping'], 0, stdout='unexpected ping output', stderr='',
+            )),
+        ):
+            evidence = MODULE._probe_tunnel_traffic('tun0', '198.51.100.10')
+        self.assertFalse(evidence['verified'])
+
     def test_ipv6_loopback_uses_ipv6_http_server(self):
         import socket
         server_class = MODULE.http_server_class('::1')
