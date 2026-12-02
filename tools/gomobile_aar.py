@@ -58,7 +58,7 @@ def dedupe_shared_runtime_classes(libbox_aar: Path, libv2ray_aar: Path) -> int:
         print("OK: no duplicate Java classes between libbox and libv2ray")
         return 0
 
-    unexpected = [name for name in duplicates if not name.startswith("go/")]
+    unexpected = [name for name in duplicates if not name.startswith('go/')]
     if unexpected:
         raise RuntimeError("Non-gomobile duplicate classes require explicit resolution: " +
                            ", ".join(unexpected[:30]))

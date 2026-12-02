@@ -2761,7 +2761,7 @@ class RuntimeCoreInventoryRegression(unittest.TestCase):
         self.assertIn('runtimeAdapterMissing,', catalog)
         self.assertIn("id: 'hysteria2'", catalog)
         hysteria = catalog[catalog.index("id: 'hysteria2'"):catalog.index("id: 'sing_box'")]
-        self.assertIn('KingIntegrationState.runtimeAdapterMissing', hysteria)
+        self.assertIn('KingIntegrationState.sourceAndLicenseReviewRequired', hysteria)
         self.assertEqual(catalog.count('state: KingIntegrationState.integrated'), 1)
         self.assertIn('id: \'xray\'', catalog)
         self.assertIn('flutter_v2ray_client:3.5.0', workflow)
