@@ -290,6 +290,12 @@ class KingIpDiscoveryPhaseAdapter implements KingNetworkPhaseAdapter {
       final labels = value.split('.');
       if (labels.length < 2) return false;
       if (labels.every((label) => int.tryParse(label) != null)) return false;
+      final tld = labels.last;
+      if (tld.length < 2 ||
+          !tld.split('').every((character) =>
+              RegExp(r'[a-z]').hasMatch(character))) {
+        return false;
+      }
       return labels.every((label) =>
           label.isNotEmpty &&
           label.length <= 63 &&
