@@ -3635,9 +3635,80 @@ class KingNetworkIdentityCamouflageEngine {
   }
 }
 
+/// Bridges the loss-preserving profile transformer into the live NAT/DPI
+/// variant path. Only values already present in the selected, compatibility-
+/// checked _NatSpec are forwarded; this adapter never invents credentials,
+/// endpoint identities, transports, or server-side capabilities.
+KingConfigTransformationProfile _natRuntimeTransformationProfile(
+  Server server,
+  int variant,
+) {
+  final spec = _natSpecs[variant];
+  final fragment = spec.frag == null ? null : _natFrags[spec.frag!];
+  final tlsParameters = <String, dynamic>{
+    if (spec.tlsVersion != null) 'minVersion': spec.tlsVersion,
+    if (spec.pinnedCertSha256 != null)
+      'pinnedPeerCertSha256': List<String>.from(spec.pinnedCertSha256!),
+    if (spec.allowInsecure != null) 'allowInsecure': spec.allowInsecure,
+  };
+  return KingConfigTransformationProfile(
+    fingerprint: spec.fp,
+    alpn: spec.alpn == null
+        ? const <String>[]
+        : spec.alpn!.split(',').map((value) => value.trim()).toList(),
+    echConfigList: spec.echConfigList,
+    tlsParameters: tlsParameters,
+    headers: spec.headers ?? const <String, String>{},
+    host: spec.host,
+    sni: spec.sni,
+    wsPath: spec.path,
+    dnsServers: spec.doh == null ? const <String>[] : <String>[spec.doh!],
+    fragmentLength: fragment?[0],
+    fragmentInterval: fragment?[1],
+    fragmentPackets: fragment?[2],
+  );
+}
+
+/// Apply the explicit profile adapter after the existing DPI/NAT adapters.
+/// The profile engine emits diagnostic metadata alongside Xray JSON; metadata
+/// is removed before handing the result to Xray. Any invalid or incompatible
+/// result falls back atomically to the already-validated NAT/DPI config.
+String _natApplyRuntimeTransformationProfile(
+  String config,
+  Server server,
+  int variant,
+) {
+  if (variant <= 0 || variant >= _natSpecs.length ||
+      !KingDpiIntelligenceEngine.supports(server, variant)) {
+    return config;
+  }
+  final profile = _natRuntimeTransformationProfile(server, variant);
+  if (profile.requestedKeys.isEmpty) return config;
+  try {
+    final decoded = jsonDecode(config);
+    if (decoded is! Map<String, dynamic>) return config;
+    final transformed = KingConfigProfileTransformationEngine.apply(
+      decoded,
+      profile,
+    );
+    transformed.remove('kingConfigRequestedCapabilities');
+    transformed.remove('kingConfigVerificationOutboundIndex');
+    transformed.remove('kingConfigTransformationReport');
+    transformed.remove('kingTrafficTransformationProfile');
+    final encoded = jsonEncode(transformed);
+    return KingXrayConfigCompatibilityEngine.isCompatible(encoded)
+        ? encoded
+        : config;
+  } catch (error, stackTrace) {
+    logError(error, stackTrace);
+    return config;
+  }
+}
+
 String _natCfgRaw(Server s, int v, {bool reuse = false}) {
   final cfg = buildCoreConfig(_natLinkFor(s, v, reuse: reuse));
-  return KingConfigForgeryEngine.applyProfile(cfg, s, v);
+  final natTransformed = KingConfigForgeryEngine.applyProfile(cfg, s, v);
+  return _natApplyRuntimeTransformationProfile(natTransformed, s, v);
 }
 
 // V13/V16: automatically apply SNI swap if the host is workers.dev
