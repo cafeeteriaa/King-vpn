@@ -13329,7 +13329,14 @@ ListTile( // KINGEXTRAS row
         // has been released. Its reachability/DNS evidence informs diagnostics;
         // it is never promoted to real VPN tunnel verification.
         try {
-          final preflight = await runKingUnifiedNetworkScan(
+        // Prime the shared underlay evidence cache through the same scheduler;
+        // the phase adapter below consumes this snapshot without repeating probes.
+        await kingUnifiedNetworkEngine.runExclusive(
+          priority: 1,
+          dedupeKey: 'scanner:reachability-preflight',
+          action: () => NatNetworkDiagnosis.refresh(),
+        );
+        final preflight = await runKingUnifiedNetworkScan(
             profileId: nationalMode ? 'connect-preflight-netmelli' : 'connect-preflight-global',
             scope: KingConnectionScope.customMode,
             policy: nationalMode ? KingNetworkPolicy.netMelli : KingNetworkPolicy.globalInternet,
