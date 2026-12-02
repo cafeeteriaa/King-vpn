@@ -2,7 +2,56 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:math';
 
-enum KingTransportState { implemented, tested, applied, verified, supported, unsupported, notApplied, invalid, pending, degraded, experimental, deprecated, requiresRestart, validationFailed }
+enum KingTransportState {
+  implemented,
+  tested,
+  applied,
+  verified,
+  supported,
+  unsupported,
+  notApplied,
+  invalid,
+  pending,
+  degraded,
+  experimental,
+  deprecated,
+  requiresRestart,
+  validationFailed;
+
+  /// Canonical owner-facing status spelling used by serialized reports.
+  String get statusName {
+    switch (this) {
+      case KingTransportState.implemented:
+        return 'IMPLEMENTED';
+      case KingTransportState.tested:
+        return 'TESTED';
+      case KingTransportState.applied:
+        return 'APPLIED';
+      case KingTransportState.verified:
+        return 'VERIFIED';
+      case KingTransportState.supported:
+        return 'SUPPORTED';
+      case KingTransportState.unsupported:
+        return 'UNSUPPORTED';
+      case KingTransportState.notApplied:
+        return 'NOT_APPLIED';
+      case KingTransportState.invalid:
+        return 'INVALID';
+      case KingTransportState.pending:
+        return 'PENDING';
+      case KingTransportState.degraded:
+        return 'DEGRADED';
+      case KingTransportState.experimental:
+        return 'EXPERIMENTAL';
+      case KingTransportState.deprecated:
+        return 'DEPRECATED';
+      case KingTransportState.requiresRestart:
+        return 'REQUIRES_RESTART';
+      case KingTransportState.validationFailed:
+        return 'VALIDATION_FAILED';
+    }
+  }
+}
 
 class KingTransportCapability {
   final String id, label, layer, evidence;
@@ -65,7 +114,7 @@ class KingTransportCapability {
     'compatibilityRules': List<String>.unmodifiable(compatibilityRules),
     'resourceRequirements': resourceRequirements,
     'securityClassification': securityClassification,
-    'runtimeStatus': state.name,
+    'runtimeStatus': state.statusName,
     'testStatus': testStatus,
     'evidence': evidence,
     'failureReason': failureReason,

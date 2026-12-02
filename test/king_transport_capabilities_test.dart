@@ -64,7 +64,7 @@ void main() {
       expect(json['supportedVersion'], isNull);
       expect(json['supportedPlatforms'], ['android']);
       expect(json['requiredParameters'], ['server', 'port']);
-      expect(json['runtimeStatus'], 'supported');
+      expect(json['runtimeStatus'], 'SUPPORTED');
       expect(json['testStatus'], 'unit-test-fixture');
       expect(json['evidence'], contains('Structural support only'));
       expect(json['failureReason'], isNull);
@@ -78,7 +78,7 @@ void main() {
         final metadata = item.toMetadataJson();
         expect(metadata['capabilityId'], item.id);
         expect(metadata['displayName'], item.label);
-        expect(metadata['runtimeStatus'], item.state.name);
+        expect(metadata['runtimeStatus'], item.state.statusName);
         expect(metadata['supportedCore'], isNull,
             reason: 'Unassessed core must remain unknown for ${item.id}');
         expect(metadata['supportedVersion'], isNull,
@@ -87,10 +87,10 @@ void main() {
     });
 
     test('exposes every owner-defined lifecycle state', () {
-      expect(KingTransportState.values.map((state) => state.name), containsAll([
-        'supported', 'applied', 'verified', 'unsupported', 'invalid',
-        'notApplied', 'pending', 'degraded', 'experimental', 'deprecated',
-        'requiresRestart', 'validationFailed',
+      expect(KingTransportState.values.map((state) => state.statusName), containsAll([
+        'SUPPORTED', 'APPLIED', 'VERIFIED', 'UNSUPPORTED', 'INVALID',
+        'NOT_APPLIED', 'PENDING', 'DEGRADED', 'EXPERIMENTAL', 'DEPRECATED',
+        'REQUIRES_RESTART', 'VALIDATION_FAILED',
       ]));
     });
     test('preserves the original 42 detailed capabilities inside the expanded master registry', () {
