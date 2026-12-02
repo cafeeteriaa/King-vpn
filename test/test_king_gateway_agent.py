@@ -56,11 +56,19 @@ class KingGatewayAgentTests(unittest.TestCase):
         self.assertEqual(set(status), {
             'service', 'bgp', 'bgp_neighbors', 'bgp_ipv4_routes', 'bgp_ipv6_routes',
             'ospf_v2', 'ospf_v2_interfaces', 'ospf_v3', 'ospf_v3_interfaces',
-            'bfd', 'bfd_json', 'bfd_brief', 'bfd_counters', 'bfd_static_routes',
-            'bfd_distributed', 'ipv4_rib', 'ipv6_rib',
+            'bgp_summary_json', 'ospf_v2_json', 'ospf_v3_json',
+            'bfd', 'bfd_json', 'bfd_brief', 'bfd_counters', 'bfd_counters_json',
+            'bfd_static_routes', 'bfd_distributed', 'ipv4_rib', 'ipv6_rib',
+            'runtime_evidence',
         })
         self.assertTrue(all(item['returncode'] == 0 for item in status.values()))
         self.assertIn(['/usr/bin/vtysh', '-c', 'show bgp summary'], calls)
+        self.assertIn(['/usr/bin/vtysh', '-c', 'show bgp summary json'], calls)
+        self.assertIn(['/usr/bin/vtysh', '-c', 'show ip ospf neighbor json'], calls)
+        self.assertIn(['/usr/bin/vtysh', '-c', 'show ipv6 ospf6 neighbor json'], calls)
+        self.assertIn(['/usr/bin/vtysh', '-c', 'show bfd peers counters json'], calls)
+        self.assertFalse(status['runtime_evidence']['runtime_adjacency_verified'])
+        self.assertFalse(status['runtime_evidence']['tunnel_traffic_verified'])
         self.assertIn(['/usr/bin/vtysh', '-c', 'show ip ospf neighbor'], calls)
         self.assertIn(['/usr/bin/vtysh', '-c', 'show ipv6 ospf6 neighbor'], calls)
         self.assertIn(['/usr/bin/vtysh', '-c', 'show bfd peers'], calls)
@@ -112,6 +120,33 @@ class KingGatewayAgentTests(unittest.TestCase):
         )
         self.assertEqual(responses, [200])
         self.assertIn(b'"runtime_adjacency_verified": false', handler.wfile.getvalue())
+
+    def test_runtime_evidence_requires_all_bfd_sessions_up_and_a_routing_adjacency(self):
+        evidence = MODULE._runtime_adjacency_evidence({
+            'bfd_json': {'available': True, 'returncode': 0,
+                         'output': '[{"peer":"192.0.2.2","status":"up"}]'},
+            'bgp_summary_json': {'available': True, 'returncode': 0,
+                                 'output': '{"peers":{"192.0.2.2":{"state":"Established"}}}'},
+            'ospf_v2_json': {'available': True, 'returncode': 0, 'output': '{}'},
+            'ospf_v3_json': {'available': True, 'returncode': 0, 'output': '{}'},
+        })
+        self.assertTrue(evidence['runtime_adjacency_verified'])
+        self.assertEqual(evidence['bfd_sessions_up'], 1)
+        self.assertEqual(evidence['bgp_established_peers'], 1)
+        self.assertFalse(evidence['tunnel_traffic_verified'])
+
+    def test_runtime_evidence_rejects_partial_or_missing_adjacencies(self):
+        status = {
+            'bfd_json': {'available': True, 'returncode': 0,
+                         'output': '[{"status":"up"},{"status":"down"}]'},
+            'bgp_summary_json': {'available': True, 'returncode': 0,
+                                 'output': '{"peers":{"192.0.2.2":{"state":"Established"}}}'},
+            'ospf_v2_json': {'available': True, 'returncode': 0, 'output': '{}'},
+            'ospf_v3_json': {'available': True, 'returncode': 0, 'output': '{}'},
+        }
+        self.assertFalse(MODULE._runtime_adjacency_evidence(status)['runtime_adjacency_verified'])
+        status['bfd_json']['output'] = '[]'
+        self.assertFalse(MODULE._runtime_adjacency_evidence(status)['runtime_adjacency_verified'])
 
     def test_ipv6_loopback_uses_ipv6_http_server(self):
         import socket

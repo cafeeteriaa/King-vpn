@@ -1150,6 +1150,37 @@ class KingFrrConfigTests(unittest.TestCase):
             })
 
 
+    def test_bfd_profile_supports_minimum_ttl_for_multihop_sessions(self):
+        config = MODULE.compile_frr_config({
+            "router_id": "192.0.2.1",
+            "bgp": {"local_as": 64512, "neighbors": [
+                {"address": "198.51.100.2", "remote_as": 64513,
+                 "ebgp_multihop": 5, "update_source": "192.0.2.1",
+                 "bfd": True, "bfd_profile": "netmelli-international"},
+            ]},
+            "bfd": {"profiles": [{
+                "name": "netmelli-international",
+                "receive_interval": 1000,
+                "transmit_interval": 1000,
+                "detect_multiplier": 5,
+                "minimum_ttl": 240,
+            }]},
+        })
+        self.assertIn(" profile netmelli-international", config)
+        self.assertIn("  minimum-ttl 240", config)
+        self.assertIn("  profile netmelli-international", config)
+
+    def test_bfd_profile_minimum_ttl_uses_protocol_range(self):
+        for value in (0, 255, 256):
+            with self.subTest(value=value):
+                with self.assertRaises(MODULE.ConfigError):
+                    MODULE.compile_frr_config({
+                        "router_id": "192.0.2.1",
+                        "bgp": {"local_as": 64512},
+                        "bfd": {"profiles": [{
+                            "name": "ttl-profile", "minimum_ttl": value,
+                        }]},
+                    })
 
 if __name__ == '__main__':
     unittest.main()

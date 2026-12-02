@@ -101,11 +101,67 @@ def _run(command: list[str], timeout: int = 8) -> dict[str, Any]:
         return {"available": True, "returncode": None, "output": str(exc)}
 
 
+def _state_records(result: dict[str, Any], field: str) -> list[str]:
+    """Extract state labels from a successful FRR JSON response."""
+    if not result.get("available") or result.get("returncode") != 0:
+        return []
+    try:
+        payload = json.loads(result.get("output", ""))
+    except (TypeError, json.JSONDecodeError):
+        return []
+
+    found: list[str] = []
+    def visit(value: Any) -> None:
+        if isinstance(value, dict):
+            candidate = value.get(field)
+            if isinstance(candidate, str):
+                found.append(candidate.strip().lower())
+            for child in value.values():
+                visit(child)
+        elif isinstance(value, list):
+            for child in value:
+                visit(child)
+    visit(payload)
+    return found
+
+
+def _runtime_adjacency_evidence(status: dict[str, Any]) -> dict[str, Any]:
+    """Require observed BFD-up plus a routing adjacency; never infer from config."""
+    bfd_states = _state_records(status.get("bfd_json", {}), "status")
+    bgp_states = _state_records(status.get("bgp_summary_json", {}), "state")
+    ospf_v2_states = _state_records(status.get("ospf_v2_json", {}), "state")
+    ospf_v3_states = _state_records(status.get("ospf_v3_json", {}), "state")
+    bfd_total = len(bfd_states)
+    bfd_up = sum(state == "up" for state in bfd_states)
+    bgp_established = sum(state == "established" for state in bgp_states)
+    ospf_v2_full = sum(state in {"full", "full/dr", "full/bdr"} for state in ospf_v2_states)
+    ospf_v3_full = sum(state in {"full", "full/dr", "full/bdr"} for state in ospf_v3_states)
+    routing_adjacencies = bgp_established + ospf_v2_full + ospf_v3_full
+    verified = bfd_total > 0 and bfd_up == bfd_total and routing_adjacencies > 0
+    return {
+        "runtime_adjacency_verified": verified,
+        "bfd_sessions_observed": bfd_total,
+        "bfd_sessions_up": bfd_up,
+        "bgp_established_peers": bgp_established,
+        "ospf_v2_full_neighbors": ospf_v2_full,
+        "ospf_v3_full_neighbors": ospf_v3_full,
+        "routing_adjacencies_observed": routing_adjacencies,
+        "evidence_sources": [
+            "show bfd peers json", "show bgp summary json",
+            "show ip ospf neighbor json", "show ipv6 ospf6 neighbor json",
+        ],
+        "tunnel_traffic_verified": False,
+    }
+
+
 def collect_frr_status() -> dict[str, Any]:
     """Collect read-only daemon, BGP, OSPFv2/v3, BFD and RIB evidence."""
     commands = {
         "service": ["systemctl", "is-active", "frr"],
         "bgp": ["vtysh", "-c", "show bgp summary"],
+        "bgp_summary_json": ["vtysh", "-c", "show bgp summary json"],
+        "ospf_v2_json": ["vtysh", "-c", "show ip ospf neighbor json"],
+        "ospf_v3_json": ["vtysh", "-c", "show ipv6 ospf6 neighbor json"],
         "bgp_neighbors": ["vtysh", "-c", "show bgp neighbors established"],
         "bgp_ipv4_routes": ["vtysh", "-c", "show ip route bgp"],
         "bgp_ipv6_routes": ["vtysh", "-c", "show ipv6 route bgp"],
@@ -117,6 +173,7 @@ def collect_frr_status() -> dict[str, Any]:
         "bfd_json": ["vtysh", "-c", "show bfd peers json"],
         "bfd_brief": ["vtysh", "-c", "show bfd peers brief json"],
         "bfd_counters": ["vtysh", "-c", "show bfd peers counters"],
+        "bfd_counters_json": ["vtysh", "-c", "show bfd peers counters json"],
         "bfd_static_routes": ["vtysh", "-c", "show bfd static route json"],
         "bfd_distributed": ["vtysh", "-c", "show bfd distributed"],
         "ipv4_rib": ["vtysh", "-c", "show ip route"],
@@ -129,7 +186,9 @@ def collect_frr_status() -> dict[str, Any]:
             name: executor.submit(_run, command, timeout=5)
             for name, command in commands.items()
         }
-        return {name: future.result() for name, future in pending.items()}
+        snapshot = {name: future.result() for name, future in pending.items()}
+        snapshot["runtime_evidence"] = _runtime_adjacency_evidence(snapshot)
+        return snapshot
 
 
 class AgentState:

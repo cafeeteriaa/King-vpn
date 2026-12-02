@@ -96,7 +96,12 @@ class KingNetMelliGatewayCoordinator {
       await client.validateConfig(config);
       await client.applyConfig(config);
       final status = await client.status();
-      final verified = status.body['runtime_adjacency_verified'] == true;
+      final frrStatus = status.body['frr'];
+      final runtimeEvidence = frrStatus is Map<String, dynamic>
+          ? frrStatus['runtime_evidence']
+          : null;
+      final verified = runtimeEvidence is Map<String, dynamic> &&
+          runtimeEvidence['runtime_adjacency_verified'] == true;
       _lastAppliedProfile = profile;
       return KingNetMelliGatewayResult(state: KingNetMelliGatewayState.applied, profile: profile, runtimeVerified: verified);
     } catch (_) {

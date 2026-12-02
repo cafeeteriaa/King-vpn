@@ -196,7 +196,7 @@ def compile_frr_config(document: dict[str, Any]) -> str:
             raise ConfigError(f"bfd.profiles[{index}] must be an object")
         allowed_profile_keys = {
             "name", "receive_interval", "transmit_interval", "detect_multiplier",
-            "echo_receive_interval", "echo_transmit_interval", "echo_mode",
+            "echo_receive_interval", "echo_transmit_interval", "minimum_ttl", "echo_mode",
             "demand_mode", "passive_mode", "log_session_changes",
             "authentication_key_chain", "authentication_meticulous",
         }
@@ -213,6 +213,7 @@ def compile_frr_config(document: dict[str, Any]) -> str:
             ("receive_interval", 10, 4294967),
             ("transmit_interval", 10, 4294967),
             ("detect_multiplier", 1, 255),
+            ("minimum_ttl", 1, 254),
             ("echo_receive_interval", 0, 4294967),
             ("echo_transmit_interval", 10, 4294967),
         ):
@@ -877,6 +878,7 @@ def compile_frr_config(document: dict[str, Any]) -> str:
                 ("receive_interval", "receive-interval"),
                 ("transmit_interval", "transmit-interval"),
                 ("detect_multiplier", "detect-multiplier"),
+                ("minimum_ttl", "minimum-ttl"),
                 ("echo_receive_interval", "echo receive-interval"),
                 ("echo_transmit_interval", "echo transmit-interval"),
             ):

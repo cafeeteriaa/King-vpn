@@ -2,7 +2,7 @@
 
 This module adds a real FRRouting configuration compiler for gateways operated
 by the KING VPN owner. It supports dual-stack BGP, OSPFv2, OSPFv3 and BFD;
-BFD profiles and explicit single-/multi-hop peers; BGP strict BFD; OSPFv2 quick
+BFD profiles (including multihop minimum-TTL), explicit single-/multi-hop peers; BGP strict BFD; OSPFv2 quick
 BFD and per-interface detection intervals; OSPFv3 BFD profiles, NSSA/default origination, IPv6 area summarization,
 SPF throttling, reference bandwidth, ECMP and scheduler write-multiplier;
 BGP ECMP for eBGP/iBGP, AIGP-aware best-path selection, fast-convergence controls and per-AFI/SAFI ADD-PATH transmit/receive modes; per-peer address-family selection,
@@ -18,6 +18,10 @@ invalid-origin rejection.
 
 It is a gateway-side tool. Android does not run FRRouting and must not report a
 BGP/OSPF session as active merely because a configuration was generated.
+The owner-authenticated agent gathers BFD/BGP/OSPF JSON state and counters;
+runtime adjacency is marked verified only when all observed BFD sessions are
+Up and at least one routing adjacency is Established/Full. This does not prove
+tunnel payload traffic, which remains a separate data-plane verification step.
 
 ## Requirements
 
