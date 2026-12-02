@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import '../lib/king_connection_source_mode.dart';
+import 'package:king_vpn/king_connection_source_mode.dart';
 void main(){
  group('four connection source modes',(){
   test('required stable order',()=>expect(KingConnectionSourceMode.values,[

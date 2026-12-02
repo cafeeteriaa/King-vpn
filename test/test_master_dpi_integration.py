@@ -24,7 +24,7 @@ class MasterDpiIntegrationSourceGuards(unittest.TestCase):
   import re
   s=(ROOT/'lib/main.dart').read_text(encoding='utf-8')
   b=s.split('const countryFa = {',1)[1].split('// Longer / more specific phrases',1)[0]
-  codes=set(re.findall(r"'([A-Z]{2})'\\s*:",b))
+  codes=set(re.findall(r"'([A-Z]{2})'\s*:",b))
   self.assertGreaterEqual(len(codes),249);self.assertIn('KP',codes);self.assertIn('AX',codes)
  def test_no_new_vpn_core_dependency_added(self):
   s=(ROOT/'build_app/pubspec.yaml').read_text(encoding='utf-8')

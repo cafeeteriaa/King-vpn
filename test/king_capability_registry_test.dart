@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
-import '../lib/king_capability_registry.dart';
-import '../lib/king_auto_switch.dart';
-import '../lib/king_network_engines.dart';
+import 'package:king_vpn/king_capability_registry.dart';
+import 'package:king_vpn/king_auto_switch.dart';
+import 'package:king_vpn/king_network_engines.dart';
 void main(){
  group('KING capability registry evidence contract',(){
   test('stable IDs and aliases resolve',(){
