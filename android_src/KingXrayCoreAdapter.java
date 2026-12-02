@@ -9,7 +9,7 @@ import dev.amirzr.flutter_v2ray_client.v2ray.utils.V2rayConfig;
  * This adapter never creates a VPN service or a TUN descriptor; both remain owned
  * by KingVpnService and are passed in by the single service lifecycle.
  */
-final class KingXrayCoreAdapter {
+final class KingXrayCoreAdapter implements KingCoreAdapter {
     private static final Object WIRE_LOCK = new Object();
     private static volatile boolean wired;
     private final V2rayCoreManager manager = V2rayCoreManager.getInstance();
@@ -33,24 +33,29 @@ final class KingXrayCoreAdapter {
         manager.v2rayServicesListener = listener;
     }
 
-    boolean isRunning() {
+    @Override
+    public String id() { return "xray"; }
+
+    @Override
+    public boolean isRunning() {
         return manager.isV2rayCoreRunning();
     }
 
-    boolean start(String jsonConfig, String remark, String serverAddress,
-                  String serverPort, int tunFd) {
+    @Override
+    public boolean start(KingCoreSession session, int tunFd) {
         V2rayConfig config = new V2rayConfig();
-        config.V2RAY_FULL_JSON_CONFIG = jsonConfig;
-        config.REMARK = remark;
-        config.CONNECTED_V2RAY_SERVER_ADDRESS = serverAddress;
-        config.CONNECTED_V2RAY_SERVER_PORT = serverPort;
+        config.V2RAY_FULL_JSON_CONFIG = session.config;
+        config.REMARK = session.remark;
+        config.CONNECTED_V2RAY_SERVER_ADDRESS = session.serverAddress;
+        config.CONNECTED_V2RAY_SERVER_PORT = session.serverPort;
         config.APPLICATION_NAME = "King VPN";
         config.NOTIFICATION_DISCONNECT_BUTTON_NAME = "قطع";
         config.ENABLE_TRAFFIC_STATICS = true;
         return manager.startCore(config, tunFd);
     }
 
-    void stop() {
+    @Override
+    public void stop() {
         manager.stopCore();
     }
 }
