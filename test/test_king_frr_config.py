@@ -229,6 +229,91 @@ class KingFrrConfigTests(unittest.TestCase):
                     'bgp': {'local_as': 64512},
                 }),
             )
+    def test_bgp_rpki_cache_and_invalid_origin_rejection(self):
+        config = MODULE.compile_frr_config({
+            'router_id': '192.0.2.1',
+            'bgp': {
+                'local_as': 64512,
+                'rpki': {
+                    'caches': [
+                        {'host': 'rtr1.example.net', 'port': 3323, 'preference': 1},
+                        {'host': '192.0.2.20', 'port': 3323, 'preference': 2},
+                    ],
+                    'polling_period': 120,
+                    'expire_interval': 3600,
+                    'retry_interval': 30,
+                    'reject_invalid': True,
+                },
+                'neighbors': [{
+                    'address': '192.0.2.2', 'remote_as': 64513,
+                    'families': ['ipv4', 'ipv6'],
+                }],
+            },
+        })
+        for expected in (
+            'rpki',
+            'rpki cache tcp rtr1.example.net 3323 preference 1',
+            'rpki cache tcp 192.0.2.20 3323 preference 2',
+            'rpki polling_period 120',
+            'rpki expire_interval 3600',
+            'rpki retry_interval 30',
+            'route-map KING-IPV4-IN-RM-192_0_2_2 deny 5',
+            'match rpki invalid',
+            'neighbor 192.0.2.2 route-map KING-IPV4-IN-RM-192_0_2_2 in',
+            'neighbor 192.0.2.2 route-map KING-IPV6-IN-RM-192_0_2_2 in',
+        ):
+            self.assertIn(expected, config)
+
+    def test_bgp_route_policy_attributes_compile_for_each_family_and_direction(self):
+        config = MODULE.compile_frr_config({
+            'router_id': '192.0.2.1',
+            'bgp': {'local_as': 64512, 'neighbors': [{
+                'address': '192.0.2.2', 'remote_as': 64513,
+                'families': ['ipv4', 'ipv6'],
+                'ipv4_import_policy': {
+                    'local_preference': 250, 'communities': ['64512:100', 'no-export'],
+                    'community_additive': True,
+                },
+                'ipv4_export_policy': {'med': 75, 'as_path_prepend': [64512, 64512]},
+                'ipv6_import_policy': {'local_preference': 180},
+                'ipv6_export_policy': {'med': 120},
+            }]},
+        })
+        for expected in (
+            'set local-preference 250',
+            'set community 64512:100 no-export additive',
+            'set metric 75',
+            'set as-path prepend 64512 64512',
+            'set local-preference 180',
+            'set metric 120',
+            'neighbor 192.0.2.2 route-map KING-IPV4-IN-RM-192_0_2_2 in',
+            'neighbor 192.0.2.2 route-map KING-IPV4-OUT-RM-192_0_2_2 out',
+            'neighbor 192.0.2.2 route-map KING-IPV6-IN-RM-192_0_2_2 in',
+            'neighbor 192.0.2.2 route-map KING-IPV6-OUT-RM-192_0_2_2 out',
+        ):
+            self.assertIn(expected, config)
+
+    def test_rpki_and_route_policy_reject_invalid_configuration(self):
+        invalid = [
+            {'rpki': {'reject_invalid': True}},
+            {'rpki': {'caches': [{'host': 'bad host', 'port': 3323}]}},
+            {'rpki': {'caches': [{'host': 'rtr.example', 'port': 0}]}},
+            {'rpki': {'polling_period': 0}},
+            {'rpki': {'caches': [], 'unexpected': True}},
+        ]
+        for options in invalid:
+            with self.subTest(options=options), self.assertRaises(MODULE.ConfigError):
+                MODULE.compile_frr_config({
+                    'router_id': '192.0.2.1',
+                    'bgp': {'local_as': 64512, **options},
+                })
+        bad_policy = {'router_id': '192.0.2.1', 'bgp': {'local_as': 64512, 'neighbors': [{
+            'address': '192.0.2.2', 'remote_as': 64513,
+            'ipv4_import_policy': {'local_preference': -1},
+        }]}}
+        with self.assertRaises(MODULE.ConfigError):
+            MODULE.compile_frr_config(bad_policy)
+
     def test_requires_at_least_one_routing_protocol(self):
         with self.assertRaises(MODULE.ConfigError):
             MODULE.compile_frr_config({'router_id': '192.0.2.1'})
