@@ -655,9 +655,15 @@ def compile_frr_config(document: dict[str, Any]) -> str:
                     multiplier = item.get("bfd_multiplier")
                     min_rx = item.get("bfd_min_rx_interval")
                     min_tx = item.get("bfd_min_tx_interval")
-                    for key, value in (("bfd_multiplier", multiplier), ("bfd_min_rx_interval", min_rx), ("bfd_min_tx_interval", min_tx)):
-                        if value is not None and (isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= 255 if key == "bfd_multiplier" else isinstance(value, bool) or not isinstance(value, int) or not 10 <= value <= 4294967):
-                            raise ConfigError(f"OSPFv2 {key} is outside its supported range")
+                    if multiplier is not None and (
+                        isinstance(multiplier, bool) or not isinstance(multiplier, int) or not 1 <= multiplier <= 255
+                    ):
+                        raise ConfigError("OSPFv2 bfd_multiplier must be between 1 and 255")
+                    for key, value in (("bfd_min_rx_interval", min_rx), ("bfd_min_tx_interval", min_tx)):
+                        if value is not None and (
+                            isinstance(value, bool) or not isinstance(value, int) or not 10 <= value <= 4294967
+                        ):
+                            raise ConfigError(f"OSPFv2 {key} must be between 10 and 4294967")
                     command = " ip ospf bfd"
                     if multiplier is not None or min_rx is not None or min_tx is not None:
                         command += f" {multiplier or 3} {min_rx or 300} {min_tx or 300}"
