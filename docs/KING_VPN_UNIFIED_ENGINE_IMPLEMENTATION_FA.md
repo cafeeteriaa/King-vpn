@@ -5,7 +5,7 @@ Baseline: owner-supplied king-vpn-source-6954.zip
 Git baseline: 9fcbc235c3848f6e0610b547fcab8ae5f9027367 on feat/king-unbounded-discovery-20261201.
 
 ## Architecture decision
-The fifteen former engine responsibilities are not fifteen runtime engines; they are capability families that should be coordinated by one KingUnifiedEngine. The legacy KingAutoSwitchCoordinator name is retained as a source-compatible type alias only. The coordinator class implements serialized adapter startup, teardown, recovery and traffic verification in isolation. **It is not yet wired into the application's active connection path**: lib/main.dart still owns _doConnect, _start/_startLocked/_startImpl and _stopCore, with Xray/V2Ray as the executable Android tunnel path. Therefore app-wide single-lifecycle ownership is IN DEVELOPMENT, not complete. Protocol/core implementations must remain subordinate adapters rather than independent orchestration loops.
+The fifteen former engine responsibilities are capability families coordinated by one `KingUnifiedEngine`, not fifteen independent VPN runtimes. The legacy `KingAutoSwitchCoordinator` name remains a source-compatible type alias. **The current PR head wires the controller into the public `connect`/`connectRow` and manual-disconnect paths in `lib/main.dart`**: its Xray callback adapter delegates to the existing `_doConnectLegacy` / `_start` lifecycle and `_stopCore`; no second VPN core or TUN owner is introduced. The controller serializes adapter startup, teardown, generation cancellation, recovery and a second data-plane verification gate. Xray is the only adapter marked `integrated` and eligible for selection. This is source-level integration (`IMPLEMENTED`); CI, Android device, carrier, DNS/IP leak and production verification remain separate gates. Protocol/core implementations remain subordinate adapters, not independent orchestration loops.
 
 ## Implemented in this ZIP-derived change
 - Renamed the single lifecycle controller to KingUnifiedEngine; retained the old coordinator name as an alias.
@@ -30,7 +30,7 @@ The fifteen former engine responsibilities are not fifteen runtime engines; they
 3. Final diff/test review: checked compatibility alias, registry collision guards, mode ordering, UI routing, country completeness, and regression/source-guard tests. CI remains authoritative for compile/test results.
 
 ## Status summary
-- Unified lifecycle coordinator abstraction: IMPLEMENTED as an isolated class; app-wide runtime integration: IN DEVELOPMENT (the active main.dart connection lifecycle has not yet been routed through it).
+- Unified lifecycle coordinator and public connect/disconnect integration: IMPLEMENTED at source level on this PR head; Xray is the only selectable integrated adapter. Exact-head CI is pending after source-guard repairs; real-device, carrier, tunnel/leak and production verification remain NOT RUN.
 - Capability registry and evidence contract: IMPLEMENTED (unit tests added; execution pending CI).
 - Four source-mode UI choices and routing: IMPLEMENTED (compile/test pending CI and device UX validation).
 - Country catalogue: IMPLEMENTED (249 official ISO alpha-2 entries plus preserved aliases; geolocation accuracy still needs device/network validation).
