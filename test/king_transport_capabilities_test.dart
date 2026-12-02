@@ -21,12 +21,14 @@ void main() {
         expect(byId[id]!.state, anyOf(KingTransportState.notApplied,KingTransportState.unsupported));
       }
     });
-    test('BGP/OSPF exposes the implemented route-policy core without overstating daemon integration', () {
+    test('BGP/OSPF retains its identifier and reports gateway control separately from live adjacency', () {
       final item = kingTransportCapabilityById('bgp_ospf_hijacking_via_tunnels')!;
       expect(item.state, KingTransportState.supported);
       expect(item.layer, 'routing-control-plane');
       expect(item.evidence, contains('route-admission policy engine is implemented'));
-      expect(item.evidence, contains('daemon integration and real gateway convergence remain pending'));
+      expect(item.evidence, contains('owner-managed FRRouting config/apply'));
+      expect(item.evidence, contains('owner-authenticated mTLS gateway agent'));
+      expect(item.evidence, contains('Live peer authentication/session establishment'));
     });
     test('packet-level features require a native adapter', () {
       final byId = {for (final item in kingTransportCapabilities) item.id: item};

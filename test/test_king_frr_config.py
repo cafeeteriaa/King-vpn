@@ -69,6 +69,60 @@ class KingFrrConfigTests(unittest.TestCase):
                 with self.assertRaises(MODULE.ConfigError):
                     MODULE.compile_frr_config(document)
 
+    def test_bgp_peer_operational_controls_are_compiled(self):
+        config = MODULE.compile_frr_config({
+            'router_id': '192.0.2.1',
+            'bgp': {'local_as': 64512, 'neighbors': [{
+                'address': '198.51.100.2', 'remote_as': 64513,
+                'families': ['ipv4', 'ipv6'], 'bfd': True,
+                'ebgp_multihop': 4, 'update_source': 'lo',
+                'timers': {'keepalive': 20, 'holdtime': 60},
+                'maximum_prefix': 250000,
+                'graceful_restart': True, 'next_hop_self': True,
+                'soft_reconfiguration_inbound': True,
+                'send_community': 'both',
+            }]},
+        })
+        for expected in (
+            'neighbor 198.51.100.2 ebgp-multihop 4',
+            'neighbor 198.51.100.2 update-source lo',
+            'neighbor 198.51.100.2 timers 20 60',
+            'neighbor 198.51.100.2 maximum-prefix 250000',
+            'neighbor 198.51.100.2 graceful-restart',
+            'neighbor 198.51.100.2 next-hop-self',
+            'neighbor 198.51.100.2 soft-reconfiguration inbound',
+            'neighbor 198.51.100.2 send-community both',
+        ):
+            self.assertIn(expected, config)
+
+    def test_bgp_peer_operational_controls_reject_invalid_values(self):
+        base = {'router_id': '192.0.2.1', 'bgp': {'local_as': 64512, 'neighbors': [
+            {'address': '198.51.100.2', 'remote_as': 64513},
+        ]}}
+        invalid_peers = [
+            {'ebgp_multihop': 0},
+            {'ebgp_multihop': 256},
+            {'update_source': 'bad interface'},
+            {'timers': {'keepalive': 60, 'holdtime': 60}},
+            {'timers': {'keepalive': 0, 'holdtime': 60}},
+            {'maximum_prefix': -1},
+            {'send_community': 'unknown'},
+            {'graceful_restart': 'yes'},
+        ]
+        for options in invalid_peers:
+            document = {'router_id': base['router_id'], 'bgp': {
+                'local_as': 64512, 'neighbors': [{**base['bgp']['neighbors'][0], **options}],
+            }}
+            with self.subTest(options=options), self.assertRaises(MODULE.ConfigError):
+                MODULE.compile_frr_config(document)
+
+    def test_route_reflector_client_is_restricted_to_ibgp(self):
+        document = {'router_id': '192.0.2.1', 'bgp': {'local_as': 64512, 'neighbors': [
+            {'address': '198.51.100.2', 'remote_as': 64513, 'route_reflector_client': True},
+        ]}}
+        with self.assertRaises(MODULE.ConfigError):
+            MODULE.compile_frr_config(document)
+
     def test_rejects_duplicate_neighbors_and_family_mismatched_filters(self):
         duplicate = {'router_id': '192.0.2.1', 'bgp': {'local_as': 64512, 'neighbors': [
             {'address': '192.0.2.2', 'remote_as': 64513},

@@ -135,6 +135,42 @@ def compile_frr_config(document: dict[str, Any]) -> str:
             description = peer.get("description")
             if description and not re.fullmatch(r"[A-Za-z0-9 _.-]{1,80}", str(description)):
                 raise ConfigError("BGP neighbor description contains unsupported characters")
+            multihop = peer.get("ebgp_multihop")
+            if multihop is not None:
+                if isinstance(multihop, bool) or not isinstance(multihop, int) or not 1 <= multihop <= 255:
+                    raise ConfigError("BGP ebgp_multihop must be an integer from 1 to 255")
+                if remote_as == local_as:
+                    raise ConfigError("BGP ebgp_multihop is valid only for an eBGP peer")
+            update_source = peer.get("update_source")
+            if update_source is not None:
+                try:
+                    ipaddress.ip_address(str(update_source))
+                except ValueError:
+                    _interface(update_source, f"bgp.neighbors[{index}].update_source")
+            timers = peer.get("timers", {})
+            if not isinstance(timers, dict) or set(timers) - {"keepalive", "holdtime"}:
+                raise ConfigError("BGP timers must contain only keepalive and holdtime")
+            keepalive = timers.get("keepalive", 60)
+            holdtime = timers.get("holdtime", 180)
+            for timer_name, timer_value in (("keepalive", keepalive), ("holdtime", holdtime)):
+                if isinstance(timer_value, bool) or not isinstance(timer_value, int) or not 1 <= timer_value <= 65535:
+                    raise ConfigError(f"BGP {timer_name} timer must be between 1 and 65535 seconds")
+            if keepalive >= holdtime:
+                raise ConfigError("BGP keepalive timer must be lower than holdtime")
+            maximum_prefix = peer.get("maximum_prefix")
+            if maximum_prefix is not None and (
+                isinstance(maximum_prefix, bool) or not isinstance(maximum_prefix, int)
+                or not 1 <= maximum_prefix <= 0x7FFFFFFF
+            ):
+                raise ConfigError("BGP maximum_prefix must be a positive 31-bit integer")
+            send_community = peer.get("send_community")
+            if send_community is not None and send_community not in {"standard", "extended", "large", "both"}:
+                raise ConfigError("BGP send_community must be standard, extended, large, or both")
+            for flag in ("graceful_restart", "next_hop_self", "route_reflector_client", "soft_reconfiguration_inbound"):
+                if flag in peer and not isinstance(peer[flag], bool):
+                    raise ConfigError(f"BGP {flag} must be a boolean")
+            if peer.get("route_reflector_client") and remote_as != local_as:
+                raise ConfigError("BGP route_reflector_client is valid only for an iBGP peer")
             normalized.append((address, remote_as, sorted(set(families)), bool(peer.get("bfd")), peer))
 
         bindings = []
@@ -170,6 +206,27 @@ def compile_frr_config(document: dict[str, Any]) -> str:
                 lines.append(f" neighbor {address} description {peer['description']}")
             if bfd:
                 lines.append(f" neighbor {address} bfd")
+            if peer.get("ebgp_multihop") is not None:
+                lines.append(f" neighbor {address} ebgp-multihop {peer['ebgp_multihop']}")
+            if peer.get("update_source") is not None:
+                lines.append(f" neighbor {address} update-source {peer['update_source']}")
+            timers = peer.get("timers", {})
+            if "keepalive" in timers or "holdtime" in timers:
+                lines.append(
+                    f" neighbor {address} timers {timers.get('keepalive', 60)} {timers.get('holdtime', 180)}"
+                )
+            if peer.get("maximum_prefix") is not None:
+                lines.append(f" neighbor {address} maximum-prefix {peer['maximum_prefix']}")
+            if peer.get("graceful_restart"):
+                lines.append(f" neighbor {address} graceful-restart")
+            if peer.get("next_hop_self"):
+                lines.append(f" neighbor {address} next-hop-self")
+            if peer.get("route_reflector_client"):
+                lines.append(f" neighbor {address} route-reflector-client")
+            if peer.get("soft_reconfiguration_inbound"):
+                lines.append(f" neighbor {address} soft-reconfiguration inbound")
+            if peer.get("send_community"):
+                lines.append(f" neighbor {address} send-community {peer['send_community']}")
         for version in (4, 6):
             family = f"ipv{version}"
             peers = [item for item in normalized if family in item[2]]

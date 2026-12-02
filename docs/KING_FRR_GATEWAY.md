@@ -2,8 +2,7 @@
 
 This module adds a real FRRouting configuration compiler for gateways operated
 by the KING VPN owner. It supports BGP IPv4/IPv6, OSPFv2, OSPFv3, BFD toggles,
-per-peer address-family selection, explicit import/export prefix lists, and
-operator-selected network advertisements.
+per-peer address-family selection, explicit import/export prefix lists, operator-selected network advertisements, and advanced BGP peer controls including eBGP multihop, update-source, keepalive/hold timers, configurable maximum-prefix, graceful restart, next-hop-self, route-reflector-client, soft inbound refresh and community propagation.
 
 It is a gateway-side tool. Android does not run FRRouting and must not report a
 BGP/OSPF session as active merely because a configuration was generated.
@@ -105,6 +104,7 @@ the host's daemon enablement or firewall policy.
 - Default-route origination is possible when the operator explicitly lists
   `0.0.0.0/0` or `::/0` in the topology. Verify the upstream contract and
   routing policy before applying it.
+- BGP peer controls are independently configurable: multihop TTL, local update source, keepalive/hold timers, per-peer maximum-prefix, graceful restart, next-hop-self, iBGP route-reflector role, inbound soft reconfiguration and standard/extended/large community propagation.
 - BFD is enabled only on the peers/interfaces where the operator requests it.
   The peer must support compatible BFD settings. FRR's BFD daemon must also be
   enabled on the host.
