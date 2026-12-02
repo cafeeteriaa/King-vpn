@@ -192,9 +192,8 @@ class KingConfigProfileTransformationEngine {
       var entries = 0;
       while (offset < bytes.length) {
         if (bytes.length - offset < 4) return null;
-        // The version is deliberately read as an opaque 16-bit value.
-        final version = (bytes[offset] << 8) | bytes[offset + 1];
-        if (version == 0) return null;
+        // The version is deliberately treated as an opaque 16-bit value.
+        // Unknown (including currently unassigned) versions remain preservable.
         final configLength = (bytes[offset + 2] << 8) | bytes[offset + 3];
         offset += 4;
         if (configLength == 0 || configLength > bytes.length - offset) {
