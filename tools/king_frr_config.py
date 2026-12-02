@@ -562,6 +562,25 @@ def compile_frr_config(document: dict[str, Any]) -> str:
                     raise ConfigError("BGP ebgp_multihop must be an integer from 1 to 255")
                 if remote_as == local_as:
                     raise ConfigError("BGP ebgp_multihop is valid only for an eBGP peer")
+            ttl_security_hops = peer.get("ttl_security_hops")
+            if ttl_security_hops is not None and (
+                isinstance(ttl_security_hops, bool) or not isinstance(ttl_security_hops, int)
+                or not 1 <= ttl_security_hops <= 254
+            ):
+                raise ConfigError("BGP ttl_security_hops must be between 1 and 254")
+            if ttl_security_hops is not None and remote_as == local_as:
+                raise ConfigError("BGP TTL security is intended for eBGP peers")
+            allowas_in = peer.get("allowas_in")
+            if allowas_in is not None and (
+                isinstance(allowas_in, bool) or not isinstance(allowas_in, int)
+                or not 1 <= allowas_in <= 10
+            ):
+                raise ConfigError("BGP allowas_in must be between 1 and 10")
+            for flag in ("default_originate", "as_override", "remove_private_as", "route_server_client"):
+                if flag in peer and not isinstance(peer[flag], bool):
+                    raise ConfigError(f"BGP {flag} must be a boolean")
+            if peer.get("route_server_client") and remote_as == local_as:
+                raise ConfigError("BGP route_server_client is valid only for an eBGP peer")
             update_source = peer.get("update_source")
             if update_source is not None:
                 try:
@@ -860,6 +879,18 @@ def compile_frr_config(document: dict[str, Any]) -> str:
                     lines.append(f" neighbor {address} bfd profile {peer['bfd_profile']}")
             if peer.get("ebgp_multihop") is not None:
                 lines.append(f" neighbor {address} ebgp-multihop {peer['ebgp_multihop']}")
+            if peer.get("ttl_security_hops") is not None:
+                lines.append(f" neighbor {address} ttl-security hops {peer['ttl_security_hops']}")
+            if peer.get("allowas_in") is not None:
+                lines.append(f" neighbor {address} allowas-in {peer['allowas_in']}")
+            if peer.get("default_originate"):
+                lines.append(f" neighbor {address} default-originate")
+            if peer.get("as_override"):
+                lines.append(f" neighbor {address} as-override")
+            if peer.get("remove_private_as"):
+                lines.append(f" neighbor {address} remove-private-AS")
+            if peer.get("route_server_client"):
+                lines.append(f" neighbor {address} route-server-client")
             if peer.get("update_source") is not None:
                 lines.append(f" neighbor {address} update-source {peer['update_source']}")
             timers = peer.get("timers", {})

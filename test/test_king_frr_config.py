@@ -182,6 +182,49 @@ class KingFrrConfigTests(unittest.TestCase):
             with self.subTest(options=options), self.assertRaises(MODULE.ConfigError):
                 MODULE.compile_frr_config(document)
 
+    def test_bgp_advanced_peer_security_and_route_server_controls(self):
+        config = MODULE.compile_frr_config({
+            'router_id': '192.0.2.1',
+            'bgp': {'local_as': 64512, 'neighbors': [{
+                'address': '198.51.100.2', 'remote_as': 64513,
+                'ttl_security_hops': 2, 'allowas_in': 3,
+                'default_originate': True, 'as_override': True,
+                'remove_private_as': True, 'route_server_client': True,
+            }]},
+        })
+        for expected in (
+            'neighbor 198.51.100.2 ttl-security hops 2',
+            'neighbor 198.51.100.2 allowas-in 3',
+            'neighbor 198.51.100.2 default-originate',
+            'neighbor 198.51.100.2 as-override',
+            'neighbor 198.51.100.2 remove-private-AS',
+            'neighbor 198.51.100.2 route-server-client',
+        ):
+            self.assertIn(expected, config)
+
+    def test_bgp_advanced_peer_controls_reject_invalid_values(self):
+        invalid = [
+            {'ttl_security_hops': 0},
+            {'ttl_security_hops': 255},
+            {'ttl_security_hops': True},
+            {'allowas_in': 0},
+            {'allowas_in': 11},
+            {'allowas_in': True},
+            {'default_originate': 'yes'},
+            {'as_override': 1},
+            {'remove_private_as': 'true'},
+            {'route_server_client': True, 'remote_as': 64512},
+        ]
+        for options in invalid:
+            remote_as = options.pop('remote_as', 64513)
+            with self.subTest(options=options), self.assertRaises(MODULE.ConfigError):
+                MODULE.compile_frr_config({
+                    'router_id': '192.0.2.1',
+                    'bgp': {'local_as': 64512, 'neighbors': [{
+                        'address': '198.51.100.2', 'remote_as': remote_as, **options,
+                    }]},
+                })
+
     def test_route_reflector_client_is_restricted_to_ibgp(self):
         document = {'router_id': '192.0.2.1', 'bgp': {'local_as': 64512, 'neighbors': [
             {'address': '198.51.100.2', 'remote_as': 64513, 'route_reflector_client': True},
