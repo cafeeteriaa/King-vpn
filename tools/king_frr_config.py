@@ -176,6 +176,55 @@ def compile_frr_config(document: dict[str, Any]) -> str:
                 raise ConfigError("BGP route_reflector_client is valid only for an iBGP peer")
             normalized.append((address, remote_as, sorted(set(families)), bool(peer.get("bfd")), peer))
 
+        rpki = bgp.get("rpki", {})
+        if not isinstance(rpki, dict):
+            raise ConfigError("bgp.rpki must be an object")
+        if set(rpki) - {"caches", "polling_period", "expire_interval", "retry_interval", "reject_invalid"}:
+            raise ConfigError("bgp.rpki contains unsupported options")
+        rpki_caches = rpki.get("caches", [])
+        if not isinstance(rpki_caches, list):
+            raise ConfigError("bgp.rpki.caches must be an array")
+        if rpki.get("reject_invalid", False) and not rpki_caches:
+            raise ConfigError("RPKI invalid-route rejection requires at least one cache")
+        rpki_timers = (
+            ("polling_period", 1, 3600),
+            ("expire_interval", 600, 172800),
+            ("retry_interval", 1, 7200),
+        )
+        for key, minimum, maximum in rpki_timers:
+            value = rpki.get(key)
+            if value is not None and (
+                isinstance(value, bool) or not isinstance(value, int) or not minimum <= value <= maximum
+            ):
+                raise ConfigError(f"bgp.rpki.{key} must be between {minimum} and {maximum}")
+        normalized_caches = []
+        for index, cache in enumerate(rpki_caches):
+            if not isinstance(cache, dict):
+                raise ConfigError(f"bgp.rpki.caches[{index}] must be an object")
+            host = cache.get("host")
+            if not isinstance(host, str) or not re.fullmatch(
+                r"(?=.{1,253}$)(?:[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?)", host
+            ):
+                raise ConfigError(f"bgp.rpki.caches[{index}].host is invalid")
+            try:
+                port = int(cache.get("port", 3323))
+                preference = int(cache.get("preference", 1))
+            except (TypeError, ValueError) as exc:
+                raise ConfigError("RPKI cache port and preference must be integers") from exc
+            if isinstance(cache.get("port", 3323), bool) or not 1 <= port <= 65535:
+                raise ConfigError("RPKI cache port must be between 1 and 65535")
+            if isinstance(cache.get("preference", 1), bool) or not 1 <= preference <= 255:
+                raise ConfigError("RPKI cache preference must be between 1 and 255")
+            normalized_caches.append((host, port, preference))
+        if normalized_caches:
+            lines += ["rpki"]
+            for key, _, _ in rpki_timers:
+                if rpki.get(key) is not None:
+                    lines.append(f" rpki {key} {rpki[key]}")
+            for host, port, preference in normalized_caches:
+                lines.append(f" rpki cache tcp {host} {port} preference {preference}")
+            lines += [" exit", "!"]
+
         bindings = []
         for address, _, families, _, peer in normalized:
             for version in (4, 6):
@@ -188,17 +237,65 @@ def compile_frr_config(document: dict[str, Any]) -> str:
                     if not isinstance(prefixes, list):
                         raise ConfigError(f"{key} must be an array")
                     checked = sorted({_prefix(p, key, version) for p in prefixes})
-                    if checked:
+                    policy_key = f"{family}_{direction}_policy"
+                    policy = peer.get(policy_key, {})
+                    if not isinstance(policy, dict):
+                        raise ConfigError(f"{policy_key} must be an object")
+                    allowed_policy = {"local_preference", "med", "communities", "community_additive", "as_path_prepend"}
+                    if set(policy) - allowed_policy:
+                        raise ConfigError(f"{policy_key} contains unsupported options")
+                    local_pref = policy.get("local_preference")
+                    med = policy.get("med")
+                    for field, value in (("local_preference", local_pref), ("med", med)):
+                        if value is not None and (
+                            isinstance(value, bool) or not isinstance(value, int) or not 0 <= value <= 0xFFFFFFFF
+                        ):
+                            raise ConfigError(f"{policy_key}.{field} must be between 0 and 4294967295")
+                    communities = policy.get("communities", [])
+                    if (not isinstance(communities, list) or any(
+                        not isinstance(item, str) or not re.fullmatch(
+                            r"(?:[0-9]{1,10}:[0-9]{1,10}|no-export|no-advertise|local-AS|graceful-shutdown)",
+                            item
+                        ) for item in communities
+                    )):
+                        raise ConfigError(f"{policy_key}.communities contains an invalid community")
+                    additive = policy.get("community_additive", False)
+                    if not isinstance(additive, bool):
+                        raise ConfigError(f"{policy_key}.community_additive must be a boolean")
+                    prepend = policy.get("as_path_prepend", [])
+                    if not isinstance(prepend, list) or any(
+                        isinstance(asn, bool) or not isinstance(asn, int) or not 1 <= asn <= 0xFFFFFFFF
+                        for asn in prepend
+                    ) or len(prepend) > 10:
+                        raise ConfigError(f"{policy_key}.as_path_prepend must contain up to 10 valid ASNs")
+                    if direction == "import" and prepend:
+                        raise ConfigError(f"{policy_key}.as_path_prepend is supported only for export policy")
+                    needs_rpki = direction == "import" and bool(rpki.get("reject_invalid", False))
+                    if checked or policy or needs_rpki:
                         suffix = "IN" if direction == "import" else "OUT"
                         tag = str(address).replace(":", "_").replace(".", "_")
                         name = f"KING-{family.upper()}-{suffix}-{tag}"
                         route_map = f"KING-{family.upper()}-{suffix}-RM-{tag}"
-                        lines.extend(_prefix_list(name, checked, version))
+                        if checked:
+                            lines.extend(_prefix_list(name, checked, version))
                         match = "ip" if version == 4 else "ipv6"
-                        lines += [
-                            f"route-map {route_map} permit 10",
-                            f" match {match} address prefix-list {name}",
-                        ]
+                        if needs_rpki:
+                            lines += [
+                                f"route-map {route_map} deny 5",
+                                " match rpki invalid",
+                            ]
+                        lines.append(f"route-map {route_map} permit 10")
+                        if checked:
+                            lines.append(f" match {match} address prefix-list {name}")
+                        if local_pref is not None:
+                            lines.append(f" set local-preference {local_pref}")
+                        if med is not None:
+                            lines.append(f" set metric {med}")
+                        if communities:
+                            suffix_additive = " additive" if additive else ""
+                            lines.append(f" set community {' '.join(communities)}{suffix_additive}")
+                        if prepend:
+                            lines.append(f" set as-path prepend {' '.join(str(asn) for asn in prepend)}")
                         bindings.append((address, family, direction, route_map))
         if bindings:
             lines.append("!")
