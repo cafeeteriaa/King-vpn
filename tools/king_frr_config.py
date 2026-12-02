@@ -145,13 +145,24 @@ def compile_frr_config(document: dict[str, Any]) -> str:
         checked_keys = []
         seen_key_ids = set()
         for key_index, key in enumerate(raw_keys):
-            if not isinstance(key, dict) or set(key) - {"id", "key_string", "algorithm"}:
+            if not isinstance(key, dict) or set(key) - {"id", "key_string", "key_env", "algorithm"}:
                 raise ConfigError(f"bfd.key_chains[{index}].keys[{key_index}] contains unsupported options")
             key_id = key.get("id")
-            secret = key.get("key_string")
+            direct_secret = key.get("key_string")
+            env_name = key.get("key_env")
             algorithm = key.get("algorithm", "sha-1")
-            if isinstance(key_id, bool) or not isinstance(key_id, int) or not 1 <= key_id <= 255:
-                raise ConfigError("BFD authentication key id must be between 1 and 255")
+            if isinstance(key_id, bool) or not isinstance(key_id, int) or not 0 <= key_id <= 255:
+                raise ConfigError("BFD authentication key id must be between 0 and 255")
+            if (direct_secret is None) == (env_name is None):
+                raise ConfigError("BFD key must define exactly one of key_string or key_env")
+            if env_name is not None:
+                if not isinstance(env_name, str) or not re.fullmatch(r"[A-Z][A-Z0-9_]{0,127}", env_name):
+                    raise ConfigError("BFD key_env must be an uppercase environment variable name")
+                secret = os.environ.get(env_name)
+                if secret is None:
+                    raise ConfigError(f"required BFD key environment variable is not set: {env_name}")
+            else:
+                secret = direct_secret
             if key_id in seen_key_ids:
                 raise ConfigError(f"duplicate BFD authentication key id {key_id} in {chain_name}")
             seen_key_ids.add(key_id)
@@ -209,8 +220,10 @@ def compile_frr_config(document: dict[str, Any]) -> str:
         auth_chain = profile.get("authentication_key_chain")
         if auth_chain is not None and (not isinstance(auth_chain, str) or auth_chain not in key_chain_names):
             raise ConfigError(f"BFD profile {name} references an unknown authentication key chain")
-        if profile.get("authentication_meticulous", False) and not auth_chain:
-            raise ConfigError(f"BFD profile {name} meticulous authentication requires authentication_key_chain")
+        if profile.get("authentication_meticulous", False):
+            chain = next((keys for chain_name, keys in normalized_bfd_key_chains if chain_name == auth_chain), [])
+            if not auth_chain or not any(algorithm in {"sha-1", "hmac-sha-1"} for _, _, algorithm in chain):
+                raise ConfigError(f"BFD profile {name} meticulous authentication requires a SHA-1 or HMAC-SHA-1 key chain")
         if auth_chain:
             values["authentication_key_chain"] = auth_chain
         normalized_bfd_profiles.append((name, values))
@@ -317,8 +330,11 @@ def compile_frr_config(document: dict[str, Any]) -> str:
         inherited_auth_chain = next((v.get("authentication_key_chain") for n, v in normalized_bfd_profiles if n == profile), None)
         if auth_chain is not None and (not isinstance(auth_chain, str) or auth_chain not in key_chain_names):
             raise ConfigError(f"BFD peer {address} references an unknown authentication key chain")
-        if peer.get("authentication_meticulous", False) and not (auth_chain or inherited_auth_chain):
-            raise ConfigError(f"BFD peer {address} meticulous authentication requires an authentication key chain")
+        if peer.get("authentication_meticulous", False):
+            effective_chain = auth_chain or inherited_auth_chain
+            chain = next((keys for chain_name, keys in normalized_bfd_key_chains if chain_name == effective_chain), [])
+            if not effective_chain or not any(algorithm in {"sha-1", "hmac-sha-1"} for _, _, algorithm in chain):
+                raise ConfigError(f"BFD peer {address} meticulous authentication requires a SHA-1 or HMAC-SHA-1 key chain")
         if auth_chain:
             values["authentication_key_chain"] = auth_chain
         values.update(peer_modes)
@@ -1589,6 +1605,12 @@ def validate_with_vtysh(
         candidate.unlink(missing_ok=True)
 
 
+def normalized_secret_config(document: dict[str, Any]) -> bool:
+    """Return whether the source config contains BFD key material."""
+    bfd = document.get("bfd", {})
+    return isinstance(bfd, dict) and bool(bfd.get("key_chains"))
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("config", type=Path, help="operator-owned topology JSON")
@@ -1609,7 +1631,9 @@ def main() -> int:
             config_path=args.config_path,
         )
         print(result)
-        if not args.output:
+        if not args.output and normalized_secret_config(document):
+            print("FRR configuration contains BFD authentication keys; stdout output is suppressed. Use --output with mode 0600 or --apply.", file=sys.stderr)
+        elif not args.output:
             print(config)
         return 0
     except (OSError, json.JSONDecodeError, ConfigError, RuntimeError,

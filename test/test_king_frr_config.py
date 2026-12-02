@@ -1,5 +1,7 @@
 import importlib.util
+import os
 import unittest
+from unittest.mock import patch
 
 SPEC = importlib.util.spec_from_file_location('king_frr_config', 'tools/king_frr_config.py')
 MODULE = importlib.util.module_from_spec(SPEC)
@@ -998,6 +1000,32 @@ class KingFrrConfigTests(unittest.TestCase):
             "authentication_key_chain": "missing"}]}}
         with self.assertRaises(MODULE.ConfigError):
             MODULE.compile_frr_config(unknown)
+ 
+    def test_bfd_key_environment_reference_and_key_id_zero(self):
+        with patch.dict(os.environ, {"KING_BFD_SECRET": "0123456789abcdef0123"}):
+            config = MODULE.compile_frr_config({
+                "router_id": "192.0.2.1",
+                "bgp": {"local_as": 64512},
+                "bfd": {"key_chains": [{"name": "king-auth", "keys": [
+                    {"id": 0, "key_env": "KING_BFD_SECRET", "algorithm": "sha-1"}
+                ]}]},
+            })
+        self.assertIn(" key 0", config)
+        self.assertIn("key-string 0123456789abcdef0123", config)
+
+    def test_bfd_meticulous_requires_keyed_sha_authentication(self):
+        with self.assertRaises(MODULE.ConfigError):
+            MODULE.compile_frr_config({
+                "router_id": "192.0.2.1",
+                "bgp": {"local_as": 64512},
+                "bfd": {
+                    "key_chains": [{"name": "clear-only", "keys": [
+                        {"id": 1, "key_string": "clearpass", "algorithm": "cleartext"}
+                    ]}],
+                    "profiles": [{"name": "strict", "authentication_key_chain": "clear-only",
+                                  "authentication_meticulous": True}],
+                },
+            })
 
 
 if __name__ == '__main__':
