@@ -75,7 +75,9 @@ class KingCentralExecutionResourceManager {
     if (heavy && !canRunHeavyWork) return Future<T>.error(StateError('Resource budget deferred work'));
     final c = Completer<T>();
     _queue.add(_Task<T>(key, priority, _sequence++, task, c, cancellation));
-    _inFlight[key] = c.future.then<Object?>((v) => v);
+    final shared = c.future.then<Object?>((v) => v);
+    _inFlight[key] = shared;
+    unawaited(shared.catchError((Object _) => null));
     _queue.sort((a,b) => a.priority != b.priority ? a.priority.compareTo(b.priority) : a.sequence.compareTo(b.sequence));
     unawaited(_drain());
     return c.future;
@@ -340,7 +342,11 @@ class KingUnifiedIntelligentNetworkEngine {
         eventBus.emit(KingNetworkEvent(kind:KingEventKind.phaseFailed,at:DateTime.now(),sessionId:sessionId,phase:phase,detail:error.toString()));
       }
     }
-    final reach = evidence.map((e)=>e.metadata['reachability']).whereType<KingNetMelliReachability>().firstOrNull;
+    KingNetMelliReachability? reach;
+    for (final item in evidence) {
+      final candidate = item.metadata['reachability'];
+      if (candidate is KingNetMelliReachability) { reach = candidate; break; }
+    }
     final verdict = reach?.verdict ?? KingNetworkVerdict.uncertain;
     final confidence = reach?.confidence ?? (evidence.isEmpty ? 0 : evidence.map((e)=>e.confidence).reduce((a,b)=>a+b)/evidence.length);
     final result = KingScanResult(sessionId:sessionId,policy:policy,startedAt:started,completedAt:DateTime.now(),evidence:List.unmodifiable(evidence),verdict:verdict,confidence:confidence,cancelled:cancelled,detail:detail);
