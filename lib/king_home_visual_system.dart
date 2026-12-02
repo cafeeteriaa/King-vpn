@@ -337,7 +337,12 @@ class _KingAdvancedCapabilitySelectorState
     _selectedCapabilityId = _isKnownCapability(widget.initialCapabilityId)
         ? widget.initialCapabilityId
         : _auto;
-    _selectedFamilyOptionId = _auto;
+    final initial = _selectedCapability;
+    _selectedFamilyOptionId = initial != null &&
+            initial.hasFamily &&
+            _isKnownFamilyOption(initial, widget.initialFamilyOptionId)
+        ? widget.initialFamilyOptionId
+        : _auto;
   }
 
   bool _isKnownCapability(String id) =>
