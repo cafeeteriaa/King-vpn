@@ -37,7 +37,19 @@ final class KingLeafCoreAdapter implements KingCoreAdapter {
         if (!"nthlink".equals(session.coreId)) {
             throw new IllegalArgumentException("Leaf adapter received core " + session.coreId);
         }
-        if (runtimeThread != null && runtimeThread.isAlive()) stop();
+        if (runtimeThread != null) {
+            if (runtimeThread.isAlive() || KingLeafNative.isRunning(RUNTIME_ID)) {
+                stop();
+            } else {
+                // A runtime may have exited between watchdog checks. Reclaim its
+                // retained duplicate before replacing the descriptor on restart.
+                runtimeThread = null;
+                closeOwnedTun();
+                KingLeafNative.setVpnService(null);
+            }
+        } else if (KingLeafNative.isRunning(RUNTIME_ID)) {
+            throw new IllegalStateException("Leaf reports a running runtime without an owning thread");
+        }
         KingLeafNative.setVpnService(owner);
         KingLeafNative.setProtectSocketCallback("protectSocket");
 
@@ -93,6 +105,11 @@ final class KingLeafCoreAdapter implements KingCoreAdapter {
     public synchronized void stop() {
         Thread thread = runtimeThread;
         if (thread == null) {
+            if (KingLeafNative.isRunning(RUNTIME_ID)) {
+                if (!KingLeafNative.shutdown(RUNTIME_ID) || KingLeafNative.isRunning(RUNTIME_ID)) {
+                    throw new IllegalStateException("Leaf runtime state is uncertain; retaining TUN descriptor");
+                }
+            }
             closeOwnedTun();
             KingLeafNative.setVpnService(null);
             return;
@@ -106,8 +123,8 @@ final class KingLeafCoreAdapter implements KingCoreAdapter {
                 throw new IllegalStateException("Interrupted while stopping Leaf", interrupted);
             }
         }
-        if (thread.isAlive()) {
-            throw new IllegalStateException("Leaf runtime thread is still alive; retaining TUN descriptor");
+        if (thread.isAlive() || KingLeafNative.isRunning(RUNTIME_ID)) {
+            throw new IllegalStateException("Leaf runtime has not confirmed shutdown; retaining TUN descriptor");
         }
         runtimeThread = null;
         closeOwnedTun();
