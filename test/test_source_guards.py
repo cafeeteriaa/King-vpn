@@ -2862,6 +2862,7 @@ class SharedTunCoordinatorRegression(unittest.TestCase):
         jni = (ROOT / 'android_src' / 'KingLeafJni.cpp').read_text(encoding='utf-8')
         service = (ROOT / 'android_src' / 'KingVpnService.java').read_text(encoding='utf-8')
         workflow = (ROOT / '.github' / 'workflows' / 'build.yml').read_text(encoding='utf-8')
+        prepare = (ROOT / 'prepare_android.py').read_text(encoding='utf-8')
         build_script = (ROOT / 'tools' / 'build_leaf_android.sh').read_text(encoding='utf-8')
         self.assertIn('KingTunCoordinator.duplicateForCore(tunFd)', adapter)
         self.assertIn('KingLeafNative.run(RUNTIME_ID, session.config, retained.getFd())', adapter)
