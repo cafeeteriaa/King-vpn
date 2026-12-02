@@ -92,3 +92,19 @@ owner-operated topology from both ends.
 The API is ready for a future Android owner-console integration, but this
 commit does not claim that the Android application already has a gateway client
 or that any live gateway has been deployed.
+
+
+## Android-side client transport
+
+The Flutter application now has an HTTPS/mTLS client transport in
+`lib/king_gateway_client.dart`. It accepts a gateway CA, owner client
+certificate and private key as byte inputs, rejects clear-text HTTP and
+base-URI user-info/query/fragment values, sends timestamped one-time nonces
+for state-changing requests, bounds response size, applies request timeouts,
+and exposes health/status/validate/apply methods. The transport does not
+persist credentials; the caller must obtain them from the app's secure
+credential workflow and must not log or export private-key material.
+
+This is a client library, not yet a user-facing Android settings screen or
+credential enrollment workflow. No device-to-gateway TLS handshake or live
+routing session is claimed until tested against an installed gateway.
