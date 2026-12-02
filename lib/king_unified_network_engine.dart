@@ -157,7 +157,23 @@ class KingNetworkRunRequest {
   final Duration noRepeatCooldown;
   final bool allowAuthorizedRoutingTelemetry;
   final bool tunnelDownConfirmed;
-  String get identity => [profile.scope.name, profile.id, policy.name, networkFingerprint, profile.protocolId ?? '', profile.providerId ?? '', profile.countryCode ?? '', profile.sourceId ?? ''].join(':');
+  final Set<KingNetworkPhase>? phases;
+  String get identity {
+    final phaseIdentity = phases == null
+        ? '*'
+        : (phases!.map((phase) => phase.id).toList()..sort()).join(',');
+    return [
+      profile.scope.name,
+      profile.id,
+      policy.name,
+      networkFingerprint,
+      profile.protocolId ?? '',
+      profile.providerId ?? '',
+      profile.countryCode ?? '',
+      profile.sourceId ?? '',
+      phaseIdentity,
+    ].join(':');
+  }
 }
 class KingNetworkCancellationToken {
   bool _cancelled = false;
