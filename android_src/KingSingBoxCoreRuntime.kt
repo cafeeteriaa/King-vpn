@@ -522,7 +522,7 @@ class KingSingBoxCoreRuntime(private val service: VpnService) {
     }
 
     private fun decodeQuery(value: String): String =
-        URLDecoder.decode(value, StandardCharsets.UTF_8.name())
+        URLDecoder.decode(value.replace("+", "%2B"), StandardCharsets.UTF_8.name())
 
     private fun decodeCredential(value: String): String =
         URLDecoder.decode(value.replace("+", "%2B"), StandardCharsets.UTF_8.name())

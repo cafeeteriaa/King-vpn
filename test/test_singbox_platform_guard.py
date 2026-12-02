@@ -6,6 +6,10 @@ ROOT = Path(__file__).resolve().parents[1]
 
 class SingBoxPlatformIteratorRegression(unittest.TestCase):
 
+    def test_uri_query_decoder_preserves_literal_plus_in_credentials(self):
+        runtime = (ROOT / "android_src" / "KingSingBoxCoreRuntime.kt").read_text(encoding="utf-8")
+        self.assertIn('URLDecoder.decode(value.replace("+", "%2B"), StandardCharsets.UTF_8.name())', runtime)
+
     def test_base64_decoding_supports_the_minimum_android_api(self):
         runtime = (ROOT / "android_src" / "KingSingBoxCoreRuntime.kt").read_text(encoding="utf-8")
         self.assertIn("import android.util.Base64", runtime)
