@@ -204,18 +204,30 @@ def _probe_tunnel_traffic(interface: str | None, target: str | None) -> dict[str
         after_tx, after_rx = _read_interface_counters(interface)
     except (OSError, ValueError, subprocess.TimeoutExpired) as exc:
         return {"verified": False, "reason": type(exc).__name__}
+    packet_summary = re.search(
+        r"(\\d+)\\s+packets transmitted,\\s*(\\d+)\\s+(?:packets )?received",
+        result.stdout or "",
+        re.IGNORECASE,
+    )
+    packets_transmitted = int(packet_summary.group(1)) if packet_summary else 0
+    packets_received = int(packet_summary.group(2)) if packet_summary else 0
+    probe_packets_verified = (
+        result.returncode == 0
+        and packets_transmitted > 0
+        and packets_received == packets_transmitted
+    )
     tx_delta = max(0, after_tx - before_tx)
     rx_delta = max(0, after_rx - before_rx)
     return {
-        "verified": result.returncode == 0 and tx_delta > 0 and rx_delta > 0,
+        "verified": probe_packets_verified and tx_delta > 0 and rx_delta > 0,
         "interface": interface,
         "target": str(address),
-        "probe_success": result.returncode == 0,
+        "probe_success": probe_packets_verified,
         "tx_bytes_delta": tx_delta,
         "rx_bytes_delta": rx_delta,
-        "reason": "probe succeeded with bidirectional interface byte deltas"
-            if result.returncode == 0 and tx_delta > 0 and rx_delta > 0
-            else "probe or bidirectional interface byte-delta check failed",
+        "reason": "probe succeeded with complete replies and bidirectional interface byte deltas"
+            if probe_packets_verified and tx_delta > 0 and rx_delta > 0
+            else "probe packet-loss or bidirectional interface byte-delta check failed",
     }
 
 
