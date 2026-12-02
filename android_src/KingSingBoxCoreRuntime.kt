@@ -101,12 +101,12 @@ class KingSingBoxCoreRuntime(private val service: VpnService) {
             val routeFinal = root.optJSONObject("route")?.optString("final")?.takeIf { it.isNotBlank() }
             val firstOutbound = outbounds.optJSONObject(0)?.optString("tag")?.takeIf { it.isNotBlank() }
             root.put("dns", defaultDnsConfig(routeFinal ?: firstOutbound ?: "direct"))
-        }
-        for (index in 0 until outbounds.length()) {
-            val outbound = outbounds.optJSONObject(index) ?: continue
-            val serverHost = outbound.optString("server")
-            if (serverHost.isNotBlank() && !outbound.has("domain_resolver")) {
-                outbound.put("domain_resolver", "king-bootstrap")
+            for (index in 0 until outbounds.length()) {
+                val outbound = outbounds.optJSONObject(index) ?: continue
+                val serverHost = outbound.optString("server")
+                if (serverHost.isNotBlank() && !outbound.has("domain_resolver")) {
+                    outbound.put("domain_resolver", "king-bootstrap")
+                }
             }
         }
         val requiredType = when (session.coreId) {
