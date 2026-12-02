@@ -1,0 +1,18 @@
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class CoreRuntimeIdentityRegression(unittest.TestCase):
+    def test_registered_runtime_ids_match_catalog_ids(self):
+        service = (ROOT / "android_src" / "KingVpnService.java").read_text(encoding="utf-8")
+        singbox = (ROOT / "android_src" / "KingSingBoxCoreAdapter.java").read_text(encoding="utf-8")
+        leaf = (ROOT / "android_src" / "KingLeafCoreAdapter.java").read_text(encoding="utf-8")
+        catalog = (ROOT / "lib" / "king_network_engines.dart").read_text(encoding="utf-8")
+        self.assertIn('new KingSingBoxCoreAdapter("sing_box", singBoxRuntime)', service)
+        self.assertIn('return "sing_box";', singbox)
+        self.assertIn("id: 'sing_box'", catalog)
+        self.assertIn('return "nthlink";', leaf)
+        self.assertIn('if (!"nthlink".equals(session.coreId))', leaf)
+        self.assertIn("id: 'nthlink'", catalog)
