@@ -36,10 +36,35 @@ void main() {
         mode: KingConnectionSourceMode.offline,
         engineId: KingEngineId.xray,
       );
-      expect(result.offlineImportKinds,
-          KingEngineServerSourceCatalog.offline);
+      expect(result.offlineImportKinds, contains(KingOfflineImportKind.xrayJson));
+      expect(result.offlineImportKinds, isNot(contains(KingOfflineImportKind.openVpnOvpn)));
+      expect(result.offlineImportKinds.length,
+          lessThan(KingEngineServerSourceCatalog.offline.length));
       expect(result.onlineSources, isEmpty);
       expect(result.profiles, isEmpty);
+    });
+
+    test('offline import formats are scoped to WireGuard and AmneziaWG separately', () {
+      final wireGuard = selector.select(
+        mode: KingConnectionSourceMode.offline,
+        engineId: KingEngineId.wireGuard,
+      );
+      final amnezia = selector.select(
+        mode: KingConnectionSourceMode.offline,
+        engineId: KingEngineId.amneziaWg,
+      );
+      expect(wireGuard.offlineImportKinds, contains(KingOfflineImportKind.wireGuardConf));
+      expect(wireGuard.offlineImportKinds, isNot(contains(KingOfflineImportKind.amneziaWgConf)));
+      expect(amnezia.offlineImportKinds, contains(KingOfflineImportKind.amneziaWgConf));
+    });
+
+    test('missing online catalog entry is reported without a fallback', () {
+      final result = selector.select(
+        mode: KingConnectionSourceMode.online,
+        engineId: KingEngineId.amneziaWg,
+      );
+      expect(result.onlineSources, isEmpty);
+      expect(result.failures, hasLength(1));
     });
 
     test('personal server parses only the selected existing engine format', () {
