@@ -45,18 +45,21 @@ class KingCallbackConnectionAdapter implements KingConnectionAdapter {
   const KingCallbackConnectionAdapter({
     required this.id,
     required this.connectAndVerify,
-    required this.verifyTraffic,
+    required Future<bool> Function() verifyTraffic,
     required this.disconnect,
     this.available = true,
-  });
+  }) : _verifyTraffic = verifyTraffic;
 
   @override
   final String id;
   @override
   final bool available;
   final Future<bool> Function() connectAndVerify;
-  final Future<bool> Function() verifyTraffic;
+  final Future<bool> Function() _verifyTraffic;
   final Future<void> Function() disconnect;
+
+  @override
+  Future<bool> verifyTraffic() => _verifyTraffic();
 
   @override
   Future<KingEngineConnectResult> connect() async {
