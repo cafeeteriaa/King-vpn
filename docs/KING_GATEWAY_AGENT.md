@@ -109,6 +109,12 @@ client accepts only a root HTTPS base URI (host and optional port) so endpoint
 paths cannot silently discard a configured path prefix. Its response byte
 limit and total response-read timeout are enforced while consuming the stream.
 
-This is a client library, not yet a user-facing Android settings screen or
-credential enrollment workflow. No device-to-gateway TLS handshake or live
-routing session is claimed until tested against an installed gateway.
+The owner mTLS material can now be stored and loaded through
+`KingGatewayCredentialStore` in `lib/king_gateway_credentials.dart`, using
+the platform secure-storage backend. It validates the HTTPS endpoint and PEM
+markers, clears incomplete credential slots, and redacts private-key material
+from its string representation. This is secure local storage, not certificate
+issuance or identity enrollment: the owner must still provision the CA,
+client certificate and private key out of band. A user-facing Android settings
+screen and enrollment flow remain pending. No device-to-gateway TLS handshake
+or live routing session is claimed until tested against an installed gateway.
