@@ -365,9 +365,11 @@ def compile_frr_config(document: dict[str, Any]) -> str:
         if (not isinstance(v2_networks, list) or not isinstance(v2_area_ranges, list)
                 or not isinstance(v2_areas, list)):
             raise ConfigError("OSPFv2 networks, area_ranges and areas must be arrays")
-        if v2_interfaces or v2_networks or v2_area_ranges or v2_areas or v2.get("passive_interface_default")
-                or v2.get("spf_timers") or v2.get("auto_cost_reference_bandwidth")
-                or v2.get("maximum_paths"):
+        if (
+            v2_interfaces or v2_networks or v2_area_ranges or v2_areas
+            or v2.get("passive_interface_default") or v2.get("spf_timers")
+            or v2.get("auto_cost_reference_bandwidth") or v2.get("maximum_paths")
+        ):
             passive_names = []
             normalized_v2 = []
             for index, item in enumerate(v2_interfaces):
