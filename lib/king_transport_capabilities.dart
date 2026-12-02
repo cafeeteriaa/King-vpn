@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:math';
 
-enum KingTransportState { implemented, tested, applied, verified, supported, unsupported, notApplied, invalid }
+enum KingTransportState { implemented, tested, applied, verified, supported, unsupported, notApplied, invalid, pending, degraded, experimental, deprecated, requiresRestart, validationFailed }
 
 class KingTransportCapability {
   final String id, label, layer, evidence;
