@@ -772,7 +772,7 @@ def compile_frr_config(document: dict[str, Any]) -> str:
                     raise ConfigError("OSPFv2 area suppress_fa must be a boolean")
                 if suppress_fa and area_type != "nssa":
                     raise ConfigError("OSPFv2 suppress_fa is valid only for NSSA areas")
-            checked_areas.append((area, area_type, no_summary, default_cost, nssa_default, suppress_fa))
+                checked_areas.append((area, area_type, no_summary, default_cost, nssa_default, suppress_fa))
             v2_nssa_ranges = v2.get("nssa_ranges", [])
             if not isinstance(v2_nssa_ranges, list):
                 raise ConfigError("OSPFv2 nssa_ranges must be an array")
