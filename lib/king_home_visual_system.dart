@@ -242,3 +242,343 @@ class KingFolderTile extends StatelessWidget {
     ),
   );
 }
+
+
+/// Data supplied by the completed capability registry.
+/// Keep this catalog data-driven: the UI must not invent or silently omit
+/// capabilities. Populate [KingAdvancedCapabilityCatalog.items] only from the
+/// verified project capability inventory when that inventory is complete.
+@immutable
+class KingAdvancedFamilyOption {
+  const KingAdvancedFamilyOption({
+    required this.id,
+    required this.title,
+    this.subtitle = '',
+  });
+
+  final String id;
+  final String title;
+  final String subtitle;
+}
+
+@immutable
+class KingAdvancedCapability {
+  const KingAdvancedCapability({
+    required this.id,
+    required this.title,
+    this.subtitle = '',
+    this.familyTitle,
+    this.familyOptions = const <KingAdvancedFamilyOption>[],
+  });
+
+  final String id;
+  final String title;
+  final String subtitle;
+
+  /// Null/empty family means this capability has no Option-8 submenu.
+  final String? familyTitle;
+  final List<KingAdvancedFamilyOption> familyOptions;
+
+  bool get hasFamily =>
+      familyTitle != null && familyTitle!.trim().isNotEmpty &&
+      familyOptions.isNotEmpty;
+}
+
+abstract final class KingAdvancedCapabilityCatalog {
+  /// Intentionally empty until the full, verified capability inventory and
+  /// every family mapping have been completed. Do not treat this as the final
+  /// feature list; the selector accepts the complete registry at runtime.
+  static const List<KingAdvancedCapability> items =
+      <KingAdvancedCapability>[];
+}
+
+/// Options 7 and 8:
+/// - Option 7 selects any advanced capability (or Auto).
+/// - Option 8 appears only when the selected capability has a family.
+/// - Option 8 contains Auto plus every registered member of that family.
+/// - A standalone capability remains only in Option 7.
+class KingAdvancedCapabilitySelector extends StatefulWidget {
+  const KingAdvancedCapabilitySelector({
+    super.key,
+    this.capabilities = KingAdvancedCapabilityCatalog.items,
+    this.initialCapabilityId = 'auto',
+    this.initialFamilyOptionId = 'auto',
+    this.onCapabilityChanged,
+    this.onFamilyOptionChanged,
+  });
+
+  final List<KingAdvancedCapability> capabilities;
+  final String initialCapabilityId;
+  final String initialFamilyOptionId;
+  final ValueChanged<String>? onCapabilityChanged;
+  final ValueChanged<String>? onFamilyOptionChanged;
+
+  @override
+  State<KingAdvancedCapabilitySelector> createState() =>
+      _KingAdvancedCapabilitySelectorState();
+}
+
+class _KingAdvancedCapabilitySelectorState
+    extends State<KingAdvancedCapabilitySelector> {
+  static const String _auto = 'auto';
+  late String _selectedCapabilityId;
+  late String _selectedFamilyOptionId;
+
+  KingAdvancedCapability? get _selectedCapability {
+    for (final item in widget.capabilities) {
+      if (item.id == _selectedCapabilityId) return item;
+    }
+    return null;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _selectedCapabilityId = _isKnownCapability(widget.initialCapabilityId)
+        ? widget.initialCapabilityId
+        : _auto;
+    _selectedFamilyOptionId = _auto;
+  }
+
+  bool _isKnownCapability(String id) =>
+      widget.capabilities.any((item) => item.id == id);
+
+  bool _isKnownFamilyOption(KingAdvancedCapability capability, String id) =>
+      capability.familyOptions.any((item) => item.id == id);
+
+  @override
+  void didUpdateWidget(covariant KingAdvancedCapabilitySelector oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!_isKnownCapability(_selectedCapabilityId)) {
+      _selectedCapabilityId = _auto;
+      _selectedFamilyOptionId = _auto;
+    } else {
+      final selected = _selectedCapability;
+      if (selected == null ||
+          !selected.hasFamily ||
+          !_isKnownFamilyOption(selected, _selectedFamilyOptionId)) {
+        _selectedFamilyOptionId = _auto;
+      }
+    }
+  }
+
+  void _selectCapability(String? id) {
+    if (id == null) return;
+    setState(() {
+      _selectedCapabilityId = id;
+      _selectedFamilyOptionId = _auto;
+    });
+    widget.onCapabilityChanged?.call(id);
+    widget.onFamilyOptionChanged?.call(_auto);
+  }
+
+  void _selectFamilyOption(String? id) {
+    if (id == null) return;
+    setState(() => _selectedFamilyOptionId = id);
+    widget.onFamilyOptionChanged?.call(id);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final selected = _selectedCapability;
+    final showFamily = selected?.hasFamily ?? false;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _sectionCard(
+          number: '۷',
+          title: 'پیشرفته',
+          subtitle: 'انتخاب قابلیت تخصصی',
+          icon: Icons.tune_rounded,
+          child: DropdownButtonFormField<String>(
+            value: _selectedCapabilityId,
+            isExpanded: true,
+            decoration: _dropdownDecoration('انتخاب قابلیت'),
+            dropdownColor: KingHomePalette.surfaceRaised,
+            items: [
+              const DropdownMenuItem<String>(
+                value: _auto,
+                child: Text('خودکار'),
+              ),
+              for (final capability in widget.capabilities)
+                DropdownMenuItem<String>(
+                  value: capability.id,
+                  child: Text(capability.title),
+                ),
+            ],
+            onChanged: _selectCapability,
+          ),
+        ),
+        if (showFamily) ...[
+          const SizedBox(height: 12),
+          _sectionCard(
+            number: '۸',
+            title: selected!.familyTitle!,
+            subtitle: 'خانواده قابلیت انتخاب‌شده',
+            icon: Icons.account_tree_rounded,
+            child: DropdownButtonFormField<String>(
+              value: _isKnownFamilyOption(
+                selected,
+                _selectedFamilyOptionId,
+              )
+                  ? _selectedFamilyOptionId
+                  : _auto,
+              isExpanded: true,
+              decoration: _dropdownDecoration('انتخاب از خانواده'),
+              dropdownColor: KingHomePalette.surfaceRaised,
+              items: [
+                const DropdownMenuItem<String>(
+                  value: _auto,
+                  child: Text('خودکار'),
+                ),
+                for (final option in selected.familyOptions)
+                  DropdownMenuItem<String>(
+                    value: option.id,
+                    child: Text(option.title),
+                  ),
+              ],
+              onChanged: _selectFamilyOption,
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  InputDecoration _dropdownDecoration(String label) => InputDecoration(
+        labelText: label,
+        labelStyle: const TextStyle(color: KingHomePalette.textMuted),
+        filled: true,
+        fillColor: KingHomePalette.background,
+        contentPadding:
+            const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: const BorderSide(color: KingHomePalette.border),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: const BorderSide(color: KingHomePalette.blueSoft),
+        ),
+      );
+
+  Widget _sectionCard({
+    required String number,
+    required String title,
+    required String subtitle,
+    required IconData icon,
+    required Widget child,
+  }) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: KingHomePalette.surface,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: KingHomePalette.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 34,
+                height: 34,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: KingHomePalette.blue.withOpacity(.14),
+                  borderRadius: BorderRadius.circular(11),
+                ),
+                child: Text(
+                  number,
+                  style: const TextStyle(
+                    color: KingHomePalette.blueSoft,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Icon(icon, color: KingHomePalette.blueSoft, size: 21),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: const TextStyle(
+                        color: KingHomePalette.text,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      subtitle,
+                      style: const TextStyle(
+                        color: KingHomePalette.textMuted,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          child,
+        ],
+      ),
+    );
+  }
+}
+
+/// Neutral project wordmark. No assistant/provider logo is embedded here;
+/// the KING brand remains the visible product identity.
+class KingHomeBrandHeader extends StatelessWidget {
+  const KingHomeBrandHeader({super.key});
+
+  @override
+  Widget build(BuildContext context) => Row(
+        children: [
+          Container(
+            width: 42,
+            height: 42,
+            decoration: BoxDecoration(
+              color: KingHomePalette.surfaceRaised,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: KingHomePalette.border),
+            ),
+            child: const Icon(
+              Icons.workspace_premium_rounded,
+              color: KingHomePalette.blueSoft,
+              size: 24,
+            ),
+          ),
+          const SizedBox(width: 11),
+          const Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'KING VPN',
+                style: TextStyle(
+                  color: KingHomePalette.text,
+                  fontSize: 16,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 1.1,
+                ),
+              ),
+              SizedBox(height: 2),
+              Text(
+                'SMART CONNECTION',
+                style: TextStyle(
+                  color: KingHomePalette.textMuted,
+                  fontSize: 9,
+                  letterSpacing: 1.5,
+                ),
+              ),
+            ],
+          ),
+        ],
+      );
+}
