@@ -945,6 +945,31 @@ class KingFrrConfigTests(unittest.TestCase):
             with self.subTest(profile=profile), self.assertRaises(MODULE.ConfigError):
                 MODULE.compile_frr_config({**base, 'net_melli': profile})
 
+    def test_net_melli_bfd_works_without_any_password_or_keychain(self):
+        config = MODULE.compile_frr_config({
+            "router_id": "192.0.2.1",
+            "bgp": {"local_as": 64512, "neighbors": [
+                {"address": "192.0.2.2", "remote_as": 64513}
+            ]},
+            "net_melli": {
+                "enabled": True,
+                "active_profile": "domestic",
+                "domestic_neighbors": ["192.0.2.2"],
+                "domestic_ospf_interfaces": ["eth0"],
+                "international_ospf_interfaces": ["eth1"]
+            },
+            "ospf": {"v2": {"interfaces": [
+                {"name": "eth0", "area": "0"},
+                {"name": "eth1", "area": "0"}
+            ]}}
+        })
+        self.assertIn("neighbor 192.0.2.2 bfd", config)
+        self.assertIn("ip ospf bfd", config)
+        self.assertIn("interface eth0", config)
+        self.assertNotIn("key chain", config)
+        self.assertNotIn("authentication key-chain", config)
+        self.assertNotIn("key-string", config)
+
     def test_ospfv3_bfd_profile_is_rendered(self):
         config = MODULE.compile_frr_config({
             'router_id': '192.0.2.1',
