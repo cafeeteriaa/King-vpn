@@ -36,7 +36,7 @@ class GomobileXrayPackagePatchTests(unittest.TestCase):
             self.assertIn("Lorg/kingvpn/xray/go/Seq$Ref;", native)
             self.assertIn('FindClass(env, "org/kingvpn/xray/go/Seq$Ref")', native)
             self.assertNotIn("Java_go_Seq_", native)
-            self.assertNotIn("go/Seq", native)
+            self.assertNotIn("go/Seq", native.replace("org/kingvpn/xray/go/Seq", ""))
 
     def test_patch_is_idempotent(self):
         with tempfile.TemporaryDirectory() as tmp:

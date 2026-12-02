@@ -22,6 +22,18 @@ def replace_all(path: Path, old: str, new: str, label: str) -> int:
         raise RuntimeError(f"{label}: expected source anchor in {path}")
     return count
 
+def replace_seq_path(path: Path, replacement: str, label: str) -> None:
+    source = path.read_text(encoding="utf-8")
+    placeholder = "__KING_XRAY_SEQ_PATH__"
+    source = source.replace(replacement, placeholder)
+    count = source.count("go/Seq")
+    if count == 0 and placeholder not in source:
+        raise RuntimeError(f"{label}: expected source anchor in {path}")
+    source = source.replace("go/Seq", replacement)
+    source = source.replace(placeholder, replacement)
+    path.write_text(source, encoding="utf-8")
+
+
 def patch(root: Path, package: str) -> None:
     bind = root / "bind"
     genjava = bind / "genjava.go"
@@ -42,17 +54,23 @@ def patch(root: Path, package: str) -> None:
     replace_once(seq_java, "package go;", f"package {package}.go;", "Xray Seq package")
     replace_once(seq_java, "import go.Universe;", f"import {package}.go.Universe;", "Xray Universe import")
     replace_all(seq_c, "Java_go_Seq_", f"Java_{jni_prefix}_Seq_", "Xray Seq JNI symbols")
-    replace_all(seq_c, "go/Seq", java_path + "/Seq", "Xray Seq JNI class descriptors")
-    replace_all(seq_h, "go/Seq", java_path + "/Seq", "Xray Seq diagnostic tag")
+    replace_seq_path(seq_c, java_path + "/Seq", "Xray Seq JNI class descriptors")
+    replace_seq_path(seq_h, java_path + "/Seq", "Xray Seq diagnostic tag")
     checks = {
         "genjava.go": (genjava.read_text(encoding="utf-8"), ("import go.Seq;", 'if pkg == nil {\n\t\treturn "go"\n\t}')),
         "Seq.java": (seq_java.read_text(encoding="utf-8"), ("package go;", "import go.Universe;")),
-        "seq_android.c.support": (seq_c.read_text(encoding="utf-8"), ("Java_go_Seq_", "go/Seq")),
+        "seq_android.c.support": (seq_c.read_text(encoding="utf-8"), ("Java_go_Seq_",)),
     }
     for name, (source, forbidden) in checks.items():
         for token in forbidden:
             if token in source:
                 raise RuntimeError(f"Xray gomobile relocation incomplete: {name} still contains {token!r}")
+    for path in (seq_c, seq_h):
+        source = path.read_text(encoding="utf-8")
+        if "go/Seq" in source.replace(java_path + "/Seq", ""):
+            raise RuntimeError(f"Xray gomobile relocation incomplete: {path} still has an unqualified go/Seq path")
+        if java_path + "/Seq" not in source:
+            raise RuntimeError(f"Xray gomobile relocation missing expected class path in {path}")
     print(f"OK: isolated Xray gomobile Java/JNI bridge under {package}.go")
 
 def main() -> None:
