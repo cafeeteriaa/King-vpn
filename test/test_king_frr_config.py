@@ -768,5 +768,42 @@ class KingFrrConfigTests(unittest.TestCase):
                 })
 
 
+
+
+    def test_ospfv3_graceful_restart_and_helper_controls(self):
+        config = MODULE.compile_frr_config({
+            'router_id': '192.0.2.1',
+            'ospf': {'v3': {'graceful_restart': {
+                'enabled': True, 'grace_period': 180,
+                'helper_enabled': True, 'helper_router_id': '192.0.2.2',
+                'helper_strict_lsa_checking': True,
+                'helper_supported_grace_time': 300, 'helper_planned_only': True,
+            }}},
+        })
+        for expected in (
+            'graceful-restart grace-period 180',
+            'graceful-restart helper enable 192.0.2.2',
+            'graceful-restart helper strict-lsa-checking',
+            'graceful-restart helper supported-grace-time 300',
+            'graceful-restart helper planned-only',
+        ):
+            self.assertIn(expected, config)
+
+    def test_ospfv3_graceful_restart_rejects_invalid_options(self):
+        invalid = [
+            {'enabled': 'yes'},
+            {'grace_period': 0},
+            {'helper_enabled': 'true'},
+            {'helper_router_id': '2001:db8::1'},
+            {'helper_supported_grace_time': 9},
+            {'helper_enabled': False, 'helper_router_id': '192.0.2.2'},
+        ]
+        for options in invalid:
+            with self.subTest(options=options), self.assertRaises(MODULE.ConfigError):
+                MODULE.compile_frr_config({
+                    'router_id': '192.0.2.1', 'ospf': {'v3': {'graceful_restart': options}},
+                })
+
+
 if __name__ == '__main__':
     unittest.main()

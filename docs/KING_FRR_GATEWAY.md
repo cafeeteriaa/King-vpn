@@ -195,3 +195,12 @@ and notification controls. It also supports the global
 against FRR's documented CLI ranges. Graceful Restart preserves eligible
 forwarding state only when the forwarding plane and peer capabilities support
 it; it is not a substitute for BFD or route/traffic verification.
+
+
+## OSPFv3 Graceful Restart
+
+OSPFv3 supports configurable restarting grace-period and helper operation,
+including per-router-ID helper selection, strict LSA checking, supported grace
+time and planned-only helper mode. These controls follow FRR's OSPFv3 Graceful
+Restart CLI; successful recovery still depends on peer support and retained
+forwarding state and must be validated on the live gateway.

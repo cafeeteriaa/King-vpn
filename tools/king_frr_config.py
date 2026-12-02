@@ -1042,6 +1042,30 @@ def compile_frr_config(document: dict[str, Any]) -> str:
             or not 1 <= v3_maximum_paths <= 64
         ):
             raise ConfigError("OSPFv3 maximum_paths must be between 1 and 64")
+        v3_graceful_restart = v3.get("graceful_restart", {})
+        if isinstance(v3_graceful_restart, bool):
+            v3_graceful_restart = {"enabled": v3_graceful_restart}
+        if not isinstance(v3_graceful_restart, dict) or set(v3_graceful_restart) - {"enabled", "grace_period", "helper_enabled", "helper_router_id", "helper_strict_lsa_checking", "helper_supported_grace_time", "helper_planned_only"}:
+            raise ConfigError("OSPFv3 graceful_restart contains unsupported options")
+        if "enabled" in v3_graceful_restart and not isinstance(v3_graceful_restart["enabled"], bool):
+            raise ConfigError("OSPFv3 graceful_restart.enabled must be a boolean")
+        if "helper_enabled" in v3_graceful_restart and not isinstance(v3_graceful_restart["helper_enabled"], bool):
+            raise ConfigError("OSPFv3 graceful_restart.helper_enabled must be a boolean")
+        for flag in ("helper_strict_lsa_checking", "helper_planned_only"):
+            if flag in v3_graceful_restart and not isinstance(v3_graceful_restart[flag], bool):
+                raise ConfigError(f"OSPFv3 graceful_restart.{flag} must be a boolean")
+        for key, minimum, maximum in (("grace_period", 1, 1800), ("helper_supported_grace_time", 10, 1800)):
+            value = v3_graceful_restart.get(key)
+            if value is not None and (isinstance(value, bool) or not isinstance(value, int) or not minimum <= value <= maximum):
+                raise ConfigError(f"OSPFv3 graceful_restart.{key} must be between {minimum} and {maximum}")
+        helper_router_id = v3_graceful_restart.get("helper_router_id")
+        if helper_router_id is not None:
+            try:
+                helper_router_id = str(ipaddress.IPv4Address(helper_router_id))
+            except ipaddress.AddressValueError as exc:
+                raise ConfigError("OSPFv3 graceful_restart.helper_router_id must be an IPv4 router ID") from exc
+        if helper_router_id is not None and not v3_graceful_restart.get("helper_enabled", True):
+            raise ConfigError("OSPFv3 helper_router_id requires helper_enabled=true")
         v3_write_multiplier = v3.get("write_multiplier")
         if v3_write_multiplier is not None and (
             isinstance(v3_write_multiplier, bool) or not isinstance(v3_write_multiplier, int)
@@ -1161,7 +1185,8 @@ def compile_frr_config(document: dict[str, Any]) -> str:
                 or v3_aggregation_timer is not None or v3_spf_timers
                 or v3_reference_bw is not None or v3_maximum_paths is not None
                 or v3_write_multiplier is not None or v3.get("default_information_originate")
-                or v3.get("stub_router_administrative") or v3.get("log_adjacency_changes")):
+                or v3.get("stub_router_administrative") or v3.get("log_adjacency_changes")
+                or v3_graceful_restart):
             lines += ["router ospf6", f" ospf6 router-id {ospf_id}"]
             if v3_spf_timers:
                 lines.append(f" timers throttle spf {v3_spf_values[0]} {v3_spf_values[1]} {v3_spf_values[2]}")
@@ -1169,6 +1194,22 @@ def compile_frr_config(document: dict[str, Any]) -> str:
                 lines.append(f" auto-cost reference-bandwidth {v3_reference_bw}")
             if v3_maximum_paths is not None:
                 lines.append(f" maximum-paths {v3_maximum_paths}")
+            if v3_graceful_restart.get("enabled", False):
+                command = " graceful-restart"
+                if v3_graceful_restart.get("grace_period") is not None:
+                    command += f" grace-period {v3_graceful_restart['grace_period']}"
+                lines.append(command)
+            if v3_graceful_restart.get("helper_enabled", False):
+                command = " graceful-restart helper enable"
+                if helper_router_id:
+                    command += f" {helper_router_id}"
+                lines.append(command)
+            if v3_graceful_restart.get("helper_strict_lsa_checking"):
+                lines.append(" graceful-restart helper strict-lsa-checking")
+            if v3_graceful_restart.get("helper_supported_grace_time") is not None:
+                lines.append(f" graceful-restart helper supported-grace-time {v3_graceful_restart['helper_supported_grace_time']}")
+            if v3_graceful_restart.get("helper_planned_only"):
+                lines.append(" graceful-restart helper planned-only")
             if v3_write_multiplier is not None:
                 lines.append(f" write-multiplier {v3_write_multiplier}")
             if v3.get("default_information_originate"):
