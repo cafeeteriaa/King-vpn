@@ -5,6 +5,35 @@ import '../lib/king_transport_capabilities.dart';
 
 void main() {
   group('KING transport capability inventory', () {
+    test('master registry has stable unique IDs and broad category coverage', () {
+      final ids = kingTransportCapabilities.map((item) => item.id).toList();
+      expect(ids, everyElement(isNotEmpty));
+      expect(ids.toSet(), hasLength(ids.length));
+      expect(kingTransportCapabilities.length, greaterThanOrEqualTo(300));
+      final categories = kingTransportCapabilities
+          .map((item) => item.category ?? item.layer).toSet();
+      expect(categories, containsAll([
+        'traffic', 'tls', 'reality', 'config', 'transport', 'dns',
+        'reference', 'encapsulation', 'smart', 'security',
+      ]));
+    });
+
+    test('every master registry record serializes the full metadata contract', () {
+      for (final item in kingTransportCapabilities) {
+        final metadata = item.toMetadataJson();
+        expect(metadata.keys, containsAll([
+          'capabilityId', 'displayName', 'category', 'description',
+          'existingEngine', 'adapter', 'supportedCore', 'supportedVersion',
+          'supportedPlatforms', 'requiredParameters', 'defaultConfiguration',
+          'compatibilityRules', 'resourceRequirements', 'securityClassification',
+          'runtimeStatus', 'testStatus', 'evidence', 'failureReason',
+          'recoveryStrategy', 'deprecationInformation', 'aliases',
+        ]), reason: item.id);
+        expect(metadata['capabilityId'], item.id);
+        expect(metadata['evidence'], isNotEmpty);
+      }
+    });
+
     test('metadata contract preserves evidence boundaries and unassessed fields', () {
       const item = KingTransportCapability(
         'metadata_contract_test', 'Metadata Contract', 'test-layer',
