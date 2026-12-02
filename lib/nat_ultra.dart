@@ -19,7 +19,7 @@ const int _natBaseCount = 54; // V13: +4 SNI swap
 // V7: bumped to 3 because the meaning of the port-hopping index changed
 // (port 80 added to the CF port list), so old saved generated variants
 // no longer point at the same meaning.
-const int _natGenVer = 8; // V18: generated DPI strategy space is now dynamically extended and deduplicated.
+const int _natGenVer = 9; // V19: generated DPI tuples now include all legacy transformation families.
 
 final Map<String, int> natVar = {};
 // NORMALCACHE: variant موفق در حالت عادی (جدا از natVar نت ملی).
@@ -566,10 +566,23 @@ int natGrow(int n) {
     _natGrowCursor = BigInt.zero;
   }
 
+  // Include every existing strategy family in the resumable product space.
+  // Values are deliberately protocol-neutral here; the per-server capability
+  // gate decides whether a generated tuple can be applied to a given endpoint.
+  const muxValues = <int>[0, 2, 4, 8, 16];
+  const edValues = <int>[0, 512, 1024, 4096];
+  const mssValues = <int>[0, 1200, 1280, 1360, 1400];
   final radices = <int>[
     fps.length,
-    alpns.length,
     fragCount,
+    _natNoises.length + 1,
+    muxValues.length,
+    edValues.length,
+    mssValues.length,
+    2, // TCP_NODELAY
+    2, // alternate endpoint
+    2, // SNI = Host
+    alpns.length,
     portCount + 1,
     11, // no clean-IP override, or one of ten discovered slots
     dnsPool.length + 1, // no DoH override, or one resolver
@@ -595,8 +608,15 @@ int natGrow(int n) {
     }
 
     final fpIndex = digit(fps.length);
-    final alpnIndex = digit(alpns.length);
     final frag = digit(fragCount);
+    final noiseIndex = digit(_natNoises.length + 1);
+    final muxIndex = digit(muxValues.length);
+    final edIndex = digit(edValues.length);
+    final mssIndex = digit(mssValues.length);
+    final nodelay = digit(2) == 1;
+    final other = digit(2) == 1;
+    final sniHost = digit(2) == 1;
+    final alpnIndex = digit(alpns.length);
     final portIndex = digit(portCount + 1);
     final cleanIndex = digit(11);
     final dnsIndex = digit(dnsPool.length + 1);
@@ -605,10 +625,22 @@ int natGrow(int n) {
     final keepIndex = digit(31);
     final sniIndex = digit(sniCount + 1);
 
+    // Fragment noise is defined only for fragmented TCP payloads.
+    if (noiseIndex != 0 && frag < 0) continue;
     final spec = _natMk(
       fp: fps[fpIndex],
       alpn: alpns[alpnIndex],
       frag: frag,
+      noise: noiseIndex != 0,
+      noiseK: noiseIndex == 0 ? 0 : noiseIndex - 1,
+      mux: muxIndex != 0,
+      muxN: muxValues[muxIndex],
+      ed: edIndex != 0,
+      edN: edIndex == 0 ? null : edValues[edIndex],
+      mss: mssIndex == 0 ? null : mssValues[mssIndex],
+      nodelay: nodelay,
+      other: other,
+      sniHost: sniHost,
       port: portIndex != 0,
       portIdx: portIndex == 0 ? null : portIndex - 1,
       clean: cleanIndex != 0,
