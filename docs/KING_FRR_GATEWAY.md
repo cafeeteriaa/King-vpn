@@ -120,16 +120,20 @@ the host's daemon enablement or firewall policy.
 - OSPFv2 supports network-to-area matching, area range aggregation, passive-interface default/overrides and default-information origination. OSPFv2/v3 interface hello/dead/retransmit/transmit timers, priority and MTU controls are configurable per interface. OSPFv2 additionally supports stub/NSSA area policy, NSSA default origination, per-area default cost, SPF throttle timers, reference bandwidth and ECMP path count. OSPFv3 supports NSSA areas with optional no-summary/default origination and metric controls, IPv6 area-range summarization/filtering, SPF throttle timers, reference bandwidth, up to 64 ECMP paths, write-multiplier tuning, administrative stub-router mode and adjacency-change logging.
 - Per-peer IPv4/IPv6 import/export policy can set local preference, MED, standard communities and outbound AS-path prepend. FRR route-map semantics apply; confirm the intended policy with the upstream before applying.
 - RPKI supports multiple TCP RTR caches with preference-based failover, polling/expiry/retry timers and optional rejection of RPKI-invalid routes. Install the FRR `frr-rpki-rtrlib` package and load the `rpki` module for `bgpd` (for example, `-M rpki` in `bgpd_options`) before enabling it. RPKI cache connectivity and ROA freshness must be monitored; an unavailable cache is not proof that a route is valid.
-- BFD supports reusable profiles (receive/transmit interval, detection
-  multiplier, echo/demand/passive mode and session-change logging), explicit
-  peers with interface/VRF/multihop/local-address selection, per-peer timer
-  overrides and minimum TTL. BGP peers can use ordinary or strict BFD and a
-  named profile; BGP BFD neighbors are materialized as BFD peers automatically
-  unless an explicit peer definition already exists. OSPFv2 supports quick
-  BFD and per-interface multiplier/minimum receive/transmit intervals;
-  OSPFv3 supports named BFD profiles. Enable `bfdd=yes` on the gateway and
-  confirm compatible settings at both ends. Demand mode is accepted only with
-  echo mode to avoid a configuration that can stop periodic failure detection.
+- BFD supports reusable profiles and per-peer overrides for control/echo
+  intervals, detection multiplier, echo/demand/passive modes and session-change
+  logging. Echo receive interval can be explicitly disabled. Explicit peers
+  support interface/VRF/multihop/local-address selection and minimum TTL.
+  BGP peers support ordinary/strict BFD, strict hold-time, BFD profile binding
+  and check-control-plane-failure; BGP BFD peers are materialized automatically
+  with IPv4/IPv6 multihop source handling. OSPFv2 supports quick BFD and
+  per-interface multiplier/minimum receive/transmit intervals; OSPFv3 supports
+  named BFD profiles. BFD-monitored IPv4/IPv6 static routes are also supported,
+  including multihop, source address, IPv6 source prefix and named profile.
+  Enable `bfdd=yes` on the gateway and confirm compatible settings at both
+  ends. Demand mode is available without forcing echo mode; when both ends use
+  demand mode without echo, an independent path-verification mechanism is
+  required or a failed path may not be detected.
 - BGP ECMP supports separately configured eBGP and iBGP maximum paths up to
   the FRR CLI's documented 128-path ceiling, plus AS-path and peer-type
   multipath relaxation. The effective installed path count is still bounded
