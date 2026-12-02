@@ -441,6 +441,46 @@ class KingFrrConfigTests(unittest.TestCase):
                 'bgp': {'local_as': 64512, 'maximum_paths': 129},
             })
 
+    def test_bgp_addpath_controls_are_emitted_per_address_family(self):
+        config = MODULE.compile_frr_config({
+            'router_id': '192.0.2.1',
+            'bgp': {
+                'local_as': 64512,
+                'neighbors': [
+                    {'address': '192.0.2.2', 'remote_as': 64513,
+                     'families': ['ipv4'], 'addpath_tx': 'all',
+                     'addpath_rx_paths_limit': 128},
+                    {'address': '2001:db8::2', 'remote_as': 64514,
+                     'families': ['ipv6'], 'addpath_tx': 3,
+                     'disable_addpath_rx': True},
+                    {'address': '192.0.2.3', 'remote_as': 64515,
+                     'families': ['ipv4'], 'addpath_tx': 'bestpath_per_as'},
+                ],
+            },
+        })
+        self.assertIn('neighbor 192.0.2.2 addpath-tx-all-paths', config)
+        self.assertIn('neighbor 192.0.2.2 addpath-rx-paths-limit 128', config)
+        self.assertIn('neighbor 2001:db8::2 addpath-tx-best-selected 3', config)
+        self.assertIn('neighbor 2001:db8::2 disable-addpath-rx', config)
+        self.assertIn('neighbor 192.0.2.3 addpath-tx-bestpath-per-AS', config)
+
+    def test_bgp_addpath_rejects_invalid_values(self):
+        for peer in (
+            {'addpath_tx': 0},
+            {'addpath_tx': 7},
+            {'addpath_tx': True},
+            {'addpath_rx_paths_limit': 0},
+            {'addpath_rx_paths_limit': 65536},
+            {'disable_addpath_rx': True, 'addpath_rx_paths_limit': 10},
+        ):
+            with self.subTest(peer=peer), self.assertRaises(MODULE.ConfigError):
+                MODULE.compile_frr_config({
+                    'router_id': '192.0.2.1',
+                    'bgp': {'local_as': 64512, 'neighbors': [{
+                        'address': '192.0.2.2', 'remote_as': 64513, **peer,
+                    }]},
+                })
+
     def test_bfd_static_routes_echo_controls_and_bgp_strict_options(self):
         config = MODULE.compile_frr_config({
             'router_id': '192.0.2.1',
