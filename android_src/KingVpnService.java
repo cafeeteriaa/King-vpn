@@ -844,9 +844,9 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
                 }
                 return;
             }
-            Log.w(TAG, "switching to next server");
-            int next = (currentIdx + 1) % servers.size();
-            if (connectFrom(next)) {
+            Log.w(TAG, "switching to the highest-scored eligible backup");
+            int next = bestScoredBackupIndex();
+            if (next >= 0 && connectFrom(next)) {
                 saveState();
                 rescheduleNormal();
             } else {
@@ -854,6 +854,28 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
                 retryWholeListLater();
             }
         }
+    }
+
+    /**
+     * Select the healthiest known backup instead of blindly rotating in list order.
+     * Ties retain deterministic circular order after the active server. The
+     * active server is excluded; connectFrom() still walks the remaining list
+     * if the highest-scored backup cannot be started.
+     */
+    private int bestScoredBackupIndex() {
+        final int count = servers.size();
+        if (count < 2 || currentIdx < 0 || currentIdx >= count) return -1;
+        int best = -1;
+        int bestScore = Integer.MIN_VALUE;
+        for (int offset = 1; offset < count; offset++) {
+            int index = (currentIdx + offset) % count;
+            int score = getScore(servers.get(index));
+            if (best < 0 || score > bestScore) {
+                best = index;
+                bestScore = score;
+            }
+        }
+        return best;
     }
 
     private void rescheduleNormal() {
