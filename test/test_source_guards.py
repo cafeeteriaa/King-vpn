@@ -2986,5 +2986,18 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertIn('unawaited(_personalAdThen(personalFolderConnect));', routes)
 
 
+    def test_country_picker_button_and_full_country_catalogue_remain_available(self):
+        main = (ROOT / 'lib' / 'main.dart').read_text(encoding='utf-8')
+        self.assertIn('onPressed: _countrySheet,', main)
+        self.assertIn("'KP': 'کره شمالی'", main)
+        self.assertIn("'DE': 'آلمان'", main)
+        self.assertIn("'US': 'آمریکا'", main)
+        self.assertIn("'JP': 'ژاپن'", main)
+        self.assertIn("'AQ': 'جنوبگان'", main)
+        self.assertIn('final keys = countryFa.keys.toList()', main)
+        self.assertIn('(selCountry == null || s.country == selCountry)', main)
+        self.assertIn("p.setString('country', c)", main)
+
+
 if __name__ == '__main__':
     unittest.main()
