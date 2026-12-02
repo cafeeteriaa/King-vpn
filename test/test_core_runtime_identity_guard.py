@@ -5,6 +5,24 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class CoreRuntimeIdentityRegression(unittest.TestCase):
+
+    def test_all_seven_requested_full_vpn_core_ids_are_registered(self):
+        service = (ROOT / "android_src" / "KingVpnService.java").read_text(encoding="utf-8")
+        registry = (ROOT / "android_src" / "KingCoreAdapterRegistry.java").read_text(encoding="utf-8")
+        expected = (
+            'coreRegistry.register(xrayCore)',
+            'coreRegistry.register(amneziaWgCore)',
+            'coreRegistry.register(leafCore)',
+            'coreRegistry.register(singBoxCore)',
+            'coreRegistry.register(hysteria2Core)',
+            'coreRegistry.register(shadowsocksCore)',
+            'coreRegistry.register(wireGuardCore)',
+        )
+        for registration in expected:
+            self.assertIn(registration, service)
+        self.assertIn('core runtime unavailable', registry)
+        for core_id in ('"xray"', '"amneziawg"', '"nthlink"', '"sing_box"', '"hysteria2"', '"shadowsocks"', '"wireguard"'):
+            self.assertIn(core_id, service)
     def test_legacy_core_ids_are_migrated_before_failover(self):
         service = (ROOT / "android_src" / "KingVpnService.java").read_text(encoding="utf-8")
         for legacy, canonical in (
