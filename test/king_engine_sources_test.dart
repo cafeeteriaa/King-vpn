@@ -103,7 +103,7 @@ void main() {
           vmess,
           'ftp://invalid.example.org:21',
           'vmess://not-a-valid-base64-profile',
-        ].join('\\n'),
+        ].join('\n'),
       );
       expect(links, hasLength(4));
       expect(links.where((profile) => profile.format == KingServerConfigFormat.mixedShareLinks),
