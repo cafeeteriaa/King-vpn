@@ -61,6 +61,12 @@ class MasterDpiIntegrationSourceGuards(unittest.TestCase):
   self.assertIn('_ipAutoRunOnceImpl(say, manual: manual)',ip)
   self.assertIn('action: _natScanOnlyImpl',main)
   self.assertIn('action: () => _natEscalateImpl(round)',main)
+ def test_connect_preflight_uses_the_unified_pipeline_for_both_policies(self):
+  main=(ROOT/'lib/main.dart').read_text(encoding='utf-8')
+  self.assertIn('await runKingUnifiedNetworkScan(',main)
+  self.assertIn("policy: nationalMode ? KingNetworkPolicy.netMelli : KingNetworkPolicy.globalInternet",main)
+  self.assertIn('tunnelDownConfirmed: true',main)
+  self.assertIn('real VPN tunnel verification',main)
  def test_unified_phase_pipeline_keeps_missing_adapters_explicit(self):
   engine=(ROOT/'lib/king_unified_network_engine.dart').read_text(encoding='utf-8')
   self.assertIn('static const List<KingNetworkPhase> orderedPhases',engine)

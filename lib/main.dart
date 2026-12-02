@@ -13052,14 +13052,36 @@ ListTile( // KINGEXTRAS row
     // Per-server NNIE timers start inside _connectLoop, immediately before each core start.
     // NNIE-DIAG: کوتاه منتظر تشخیص شبکه می‌مانیم تا اولین دسته‌ی نت ملی آگاه باشد.
     // پروب‌ها موازی‌اند و بیشترشان حداکثر ۳ ثانیه؛ مهلت ۵ ثانیه تا تشخیص وسط کار قطع نشود.
-    if (nationalMode && !connected) {
-      if (localPilotOn) {
-        // Unified Pilot uses only its dedicated probe snapshot here.
+    if (!connected) {
+      if (nationalMode && localPilotOn) {
+        // Unified Pilot keeps its dedicated, independent probe snapshot.
         await PilotNetworkProbe.refresh()
             .timeout(const Duration(seconds: 5), onTimeout: () => PilotNetworkProbe.current);
       } else {
-        await NatNetworkDiagnosis.refresh()
-            .timeout(const Duration(seconds: 5), onTimeout: () => NatNetworkDiagnosis.current);
+        // Run the shared pre-connect network pipeline while the previous TUN
+        // has been released. Its reachability/DNS evidence informs diagnostics;
+        // it is never promoted to real VPN tunnel verification.
+        try {
+          final preflight = await runKingUnifiedNetworkScan(
+            profileId: nationalMode ? 'connect-preflight-netmelli' : 'connect-preflight-global',
+            scope: KingConnectionScope.customMode,
+            policy: nationalMode ? KingNetworkPolicy.netMelli : KingNetworkPolicy.globalInternet,
+            networkFingerprint: await _natNetType(),
+            tunnelDownConfirmed: true,
+            priority: 1,
+          );
+          final completed = preflight.phases.values
+              .where((phase) => phase.status == KingNetworkPhaseStatus.completed)
+              .length;
+          final unavailable = preflight.phases.values
+              .where((phase) => phase.status == KingNetworkPhaseStatus.unavailable)
+              .length;
+          dbg('KING network preflight: ${preflight.status.name} • '
+              '$completed completed • $unavailable unavailable • '
+              'policy=${preflight.request.policy.name}');
+        } catch (e, st) {
+          logError(e, st);
+        }
       }
     }
     await _runBusy(() async {
