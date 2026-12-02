@@ -39,7 +39,14 @@ void main() {
     });
   });
 
-    test('registry lookup is stable and never guesses unknown IDs', () {
+    test('Hydra registry reports native watchdog score-based backup selection', () {
+      final item = kingTransportCapabilityById('hydra_gateway_rotation')!;
+      expect(item.state, KingTransportState.applied);
+      expect(item.evidence, contains('highest-scored eligible backup'));
+      expect(item.evidence, contains('deterministic tie-breaker'));
+      expect(item.evidence, contains('not proof of protocol-level DPI'));
+    });
+        test('registry lookup is stable and never guesses unknown IDs', () {
       expect(kingTransportCapabilityById(' TCP_DESYNC ')!.id, 'tcp_desync');
       expect(kingTransportCapabilityById('missing-capability'), isNull);
       expect(kingTransportCapabilityById('   '), isNull);
