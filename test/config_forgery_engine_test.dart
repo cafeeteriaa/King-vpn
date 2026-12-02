@@ -2284,11 +2284,11 @@ void main() {
       expect(
         KingConfigProfileTransformationEngine.reportFrom(result)
             ['TLS/Certificate Security Parameters']['status'],
-        KingConfigProfileTransformationEngine.invalid,
+        KingConfigProfileTransformationEngine.unsupported,
       );
     });
 
-    test('unknown non-secret TLS profile keys remain visible and INVALID', () {
+    test('unknown non-secret TLS profile keys remain visible and UNSUPPORTED', () {
       final profile = KingConfigTransformationProfile.fromJson({
         'tlsParameters': {'unrecognizedTlsOption': 'preserve-for-validation'},
       });
@@ -2303,8 +2303,90 @@ void main() {
       expect(
         KingConfigProfileTransformationEngine.reportFrom(result)
             ['TLS/Certificate Security Parameters']['status'],
-        KingConfigProfileTransformationEngine.invalid,
+        KingConfigProfileTransformationEngine.unsupported,
       );
+    });
+
+    test('applies recognized TLS fields while preserving unknown fields as DEGRADED', () {
+      final profile = KingConfigTransformationProfile.fromJson({
+        'tlsParameters': {
+          'minVersion': '1.2',
+          'curvePreferences': ['x25519'],
+          'echServerKeys': 'preserve-for-next-core',
+        },
+      });
+      final result = KingConfigProfileTransformationEngine.apply(
+        sampleTlsConfig(),
+        profile,
+      );
+      final report = KingConfigProfileTransformationEngine.reportFrom(result);
+      expect(report['TLS/Certificate Security Parameters']['status'],
+          KingConfigProfileTransformationEngine.degraded);
+      final stream = (((result['outbounds'] as List).first as Map)
+          ['streamSettings'] as Map);
+      final tls = stream['tlsSettings'] as Map;
+      expect(tls['minVersion'], '1.2');
+      expect(tls.containsKey('curvePreferences'), isFalse);
+      expect(profile.toJson()['tlsParameters'], {
+        'minVersion': '1.2',
+        'curvePreferences': ['x25519'],
+        'echServerKeys': 'preserve-for-next-core',
+      });
+    });
+
+    test('preserves server-side and future REALITY fields without applying them', () {
+      final source = sampleTlsConfig();
+      final stream = ((source['outbounds'] as List).first as Map)['streamSettings'] as Map;
+      stream
+        ..['security'] = 'reality'
+        ..remove('tlsSettings')
+        ..['realitySettings'] = {
+          'serverName': 'origin.example.com',
+          'publicKey': 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
+          'shortId': 'abcd',
+        };
+      final profile = KingConfigTransformationProfile.fromJson({
+        'realityParameters': {
+          'serverName': 'origin.example.com',
+          'privateKey': 'server-side-secret',
+          'serverNames': ['origin.example.com'],
+          'mldsa65Seed': 'future-core-field',
+        },
+      });
+      final result = KingConfigProfileTransformationEngine.apply(source, profile);
+      final report = KingConfigProfileTransformationEngine.reportFrom(result);
+      expect(report['REALITY Parameters']['status'],
+          KingConfigProfileTransformationEngine.degraded);
+      final outStream = (((result['outbounds'] as List).first as Map)
+          ['streamSettings'] as Map);
+      final reality = outStream['realitySettings'] as Map;
+      expect(reality['serverName'], 'origin.example.com');
+      expect(reality.containsKey('privateKey'), isFalse);
+      expect(reality.containsKey('serverNames'), isFalse);
+      expect(reality.containsKey('mldsa65Seed'), isFalse);
+      expect(profile.toJson()['realityParameters']['mldsa65Seed'],
+          'future-core-field');
+    });
+
+    test('unknown top-level profile parameters are preserved and reported UNSUPPORTED', () {
+      final profile = KingConfigTransformationProfile.fromJson({
+        'target': 'owner-supplied-target',
+        'serverNames': ['one.example.com'],
+        'privateKey': 'owner-private-material',
+      });
+      expect(profile.toJson()['target'], 'owner-supplied-target');
+      expect(profile.toJson()['serverNames'], ['one.example.com']);
+      expect(profile.toJson()['privateKey'], 'owner-private-material');
+      expect(profile.requestedKeys, contains('Unknown Profile Extensions'));
+      final result = KingConfigProfileTransformationEngine.apply(
+        sampleTlsConfig(),
+        profile,
+      );
+      final report = KingConfigProfileTransformationEngine.reportFrom(result);
+      expect(report['Unknown Profile Extensions']['status'],
+          KingConfigProfileTransformationEngine.unsupported);
+      final out = (result['outbounds'] as List).first as Map;
+      expect(out.containsKey('privateKey'), isFalse);
     });
 
     test('complete config-forgery vocabulary aliases preserve canonical evidence', () {

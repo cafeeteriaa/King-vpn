@@ -457,12 +457,23 @@ class KingConfigProfileTransformationEngine {
           (uri.hasPort && uri.port != 443);
     }
     if (capability == 'TLS/Certificate Security Parameters') {
-      return !_validTlsOverrides(profile.tlsParameters, <String, dynamic>{});
+      const allowed = {
+        'minVersion', 'maxVersion', 'cipherSuites', 'disableSystemRoot',
+        'enableSessionResumption', 'preferServerCipherSuites',
+        'pinnedPeerCertSha256', 'verifyPeerCertByName',
+      };
+      final recognized = Map<String, dynamic>.fromEntries(
+        profile.tlsParameters.entries.where((entry) => allowed.contains(entry.key)),
+      );
+      return recognized.isNotEmpty &&
+          !_validTlsOverrides(recognized, <String, dynamic>{});
     }
     if (capability == 'REALITY Parameters') {
       const allowed = {'serverName', 'fingerprint', 'publicKey', 'shortId', 'spiderX', 'show'};
-      if (profile.realityParameters.keys.any((key) => !allowed.contains(key))) return true;
-      final values = profile.realityParameters;
+      final values = Map<String, dynamic>.fromEntries(
+        profile.realityParameters.entries.where((entry) => allowed.contains(entry.key)),
+      );
+      if (values.isEmpty) return false;
       final name = values['serverName'];
       if (name != null && (name is! String || !_host(name) ||
           InternetAddress.tryParse(name.trim()) != null)) return true;
@@ -1352,6 +1363,8 @@ class KingConfigProfileTransformationEngine {
           'preferServerCipherSuites', 'pinnedPeerCertSha256',
           'verifyPeerCertByName'};
         final supplied = Map<String, dynamic>.from(profile.tlsParameters);
+        final unsupportedKeys = supplied.keys
+            .where((key) => !keys.contains(key)).toList()..sort();
         final recognized = Map<String, dynamic>.fromEntries(
             supplied.entries.where((entry) => keys.contains(entry.key)));
         for (final key in const {
@@ -1366,10 +1379,15 @@ class KingConfigProfileTransformationEngine {
                 : value.trim();
           }
         }
-        if (recognized.isEmpty || recognized.length != supplied.length ||
-            !_validTlsOverrides(recognized, tls)) {
+        if (recognized.isEmpty) {
+          mark('TLS/Certificate Security Parameters',
+              unsupportedKeys.isEmpty ? invalid : unsupported,
+              unsupportedKeys.isEmpty
+                  ? 'No recognized TLS parameters were supplied'
+                  : 'Preserved but did not apply unrecognized TLS parameters: ' + unsupportedKeys.join(', '));
+        } else if (!_validTlsOverrides(recognized, tls)) {
           mark('TLS/Certificate Security Parameters', invalid,
-              'TLS versions, certificate pins, names, and typed options must match the pinned Xray schema');
+              'Recognized TLS values do not match the selected Xray TLS schema');
         } else {
           if (tls['echConfigList'] != null && tls['minVersion'] == null) {
             tls['minVersion'] = '1.3';
@@ -1377,7 +1395,11 @@ class KingConfigProfileTransformationEngine {
           tls.addAll(recognized);
           stream['tlsSettings'] = tls;
           streamChanged = true;
-          mark('TLS/Certificate Security Parameters', applied);
+          mark('TLS/Certificate Security Parameters',
+              unsupportedKeys.isEmpty ? applied : degraded,
+              unsupportedKeys.isEmpty
+                  ? 'Validated TLS parameters applied'
+                  : 'Recognized TLS parameters applied; unrecognized fields preserved but not applied: ' + unsupportedKeys.join(', '));
         }
       }
     } else { mark('TLS/Certificate Security Parameters', notApplied); }
@@ -1385,6 +1407,8 @@ class KingConfigProfileTransformationEngine {
     if (profile.realityParameters.isNotEmpty) {
       const keys = {'serverName', 'fingerprint', 'publicKey', 'shortId', 'spiderX', 'show'};
       final supplied = Map<String, dynamic>.from(profile.realityParameters);
+      final unsupportedKeys = supplied.keys
+          .where((key) => !keys.contains(key)).toList()..sort();
       final recognized = Map<String, dynamic>.fromEntries(
           supplied.entries.where((entry) => keys.contains(entry.key)));
       for (final key in const {'serverName', 'fingerprint', 'publicKey', 'shortId', 'spiderX'}) {
@@ -1412,10 +1436,12 @@ class KingConfigProfileTransformationEngine {
           mark('TLS Fingerprint', unsupported,
               'REALITY fingerprint requires a REALITY outbound');
         }
-      } else if (recognized.isEmpty || recognized.length != supplied.length ||
-          conflictingSni || conflictingFingerprint ||
+      } else if (recognized.isEmpty && unsupportedKeys.isNotEmpty) {
+        mark('REALITY Parameters', unsupported,
+            'Preserved but did not apply unrecognized REALITY parameters: ' + unsupportedKeys.join(', '));
+      } else if (recognized.isEmpty || conflictingSni || conflictingFingerprint ||
           !_validRealityOverrides(recognized, reality)) {
-        const detail = 'REALITY identity, public key, shortId, fingerprint, and typed fields must be valid and must not conflict with separate SNI/fingerprint overrides';
+        const detail = 'Recognized REALITY identity, public key, shortId, fingerprint, and typed fields must be valid and must not conflict with separate SNI/fingerprint overrides';
         mark('REALITY Parameters', invalid, detail);
         if (recognized.containsKey('serverName')) {
           mark('SNI Configuration', invalid, detail);
@@ -1427,7 +1453,11 @@ class KingConfigProfileTransformationEngine {
         reality.addAll(recognized);
         stream['realitySettings'] = reality;
         streamChanged = true;
-        mark('REALITY Parameters', applied);
+        mark('REALITY Parameters',
+            unsupportedKeys.isEmpty ? applied : degraded,
+            unsupportedKeys.isEmpty
+                ? 'Validated REALITY parameters applied'
+                : 'Recognized REALITY parameters applied; unrecognized fields preserved but not applied: ' + unsupportedKeys.join(', '));
         if (recognized.containsKey('serverName')) {
           mark('SNI Configuration', applied,
               'REALITY serverName serialized as the selected SNI identity');
@@ -1656,6 +1686,13 @@ class KingConfigProfileTransformationEngine {
       mark('Traffic Transformation Profile', notApplied,
           'Profile label is preserved as metadata only; no named runtime preset is bound to the active Xray variant');
     } else { mark('Traffic Transformation Profile', notApplied); }
+    if (profile.extensionFields.isNotEmpty) {
+      final keys = profile.extensionFields.keys.toList()..sort();
+      mark('Unknown Profile Extensions', unsupported,
+          'Unknown profile fields are preserved for round-trip but are not injected into Xray: ' + keys.join(', '));
+    } else {
+      mark('Unknown Profile Extensions', notApplied);
+    }
 
     final roundTripOk = _jsonRoundTripPreserves(root);
     mark('Config Round-trip', roundTripOk ? applied : invalid,
@@ -1696,10 +1733,12 @@ class KingConfigProfileTransformationEngine {
     final dpiTransformSupported = dpiStates.contains(supported);
     final dpiTransformInvalid = dpiStates.contains(invalid);
     final dpiTransformUnsupported = dpiStates.contains(unsupported);
+    final dpiTransformDegraded = dpiStates.contains(degraded);
     mark('DPI Compatibility',
         !dpiRelevantRequested ? notApplied :
         dpiTransformInvalid ? invalid :
         dpiTransformUnsupported ? unsupported :
+        dpiTransformDegraded ? degraded :
         (dpiTransformApplied || dpiTransformSupported) ? supported : unsupported,
         'Structural transforms are supported where reported; live handshake, tunneled traffic, and network-path evidence are still required for verification');
 
@@ -2126,5 +2165,6 @@ class KingConfigTransformationProfile {
     if (transportProfile != null) 'Transport Compatibility',
     if (protocolProfile != null) 'Protocol Compatibility',
     if (trafficProfile != null) 'Traffic Transformation Profile',
+    if (extensionFields.isNotEmpty) 'Unknown Profile Extensions',
   ];
 }
