@@ -21,6 +21,7 @@ import sys
 import threading
 import time
 from collections import OrderedDict
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -121,7 +122,14 @@ def collect_frr_status() -> dict[str, Any]:
         "ipv4_rib": ["vtysh", "-c", "show ip route"],
         "ipv6_rib": ["vtysh", "-c", "show ipv6 route"],
     }
-    return {name: _run(command) for name, command in commands.items()}
+    # Query independent FRR views concurrently so a large BGP/OSPF/BFD
+    # status snapshot does not serialize dozens of vtysh process startups.
+    with ThreadPoolExecutor(max_workers=8) as executor:
+        pending = {
+            name: executor.submit(_run, command, timeout=5)
+            for name, command in commands.items()
+        }
+        return {name: future.result() for name, future in pending.items()}
 
 
 class AgentState:
@@ -161,7 +169,7 @@ def make_handler(state: AgentState):
         def setup(self) -> None:
             # Bound slow/incomplete request headers and bodies so worker threads
             # cannot be pinned indefinitely by an authenticated client.
-            self.connection.settimeout(10)
+            self.connection.settimeout(30)
             super().setup()
 
         def log_message(self, fmt: str, *args: Any) -> None:
