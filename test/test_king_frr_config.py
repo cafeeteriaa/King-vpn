@@ -31,6 +31,8 @@ class KingFrrConfigTests(unittest.TestCase):
         self.assertIn('network 10.10.0.0/16', config)
         self.assertIn('network 2001:db8:10::/48', config)
         self.assertIn('neighbor 192.0.2.2 bfd', config)
+        self.assertIn('peer 192.0.2.2', config)
+        self.assertIn('no shutdown', config)
         self.assertIn('ip ospf bfd', config)
         self.assertIn('ipv6 ospf6 bfd', config)
         self.assertIn('route-map KING-IPV4-IN-RM-192_0_2_2', config)
