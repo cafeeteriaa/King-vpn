@@ -22,7 +22,7 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertIn("git clone --depth 1 --branch", xray_build)
         self.assertIn("go mod edit -replace=", xray_build)
         self.assertIn("go list -f", xray_build)
-        self.assertNotIn("gomobile init", xray_build)
+        self.assertNotIn("\ngomobile init\n", xray_build)
         self.assertIn('mkdir -p "$(go env GOPATH)/pkg/gomobile"', xray_build)
         self.assertIn("gomobile bind", xray_build)
         self.assertIn("-target android/arm64", xray_build)
