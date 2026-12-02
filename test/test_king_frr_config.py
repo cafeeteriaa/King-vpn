@@ -354,6 +354,98 @@ class KingFrrConfigTests(unittest.TestCase):
             with self.subTest(options=options), self.assertRaises(MODULE.ConfigError):
                 MODULE.compile_frr_config({'router_id': '192.0.2.1', 'ospf': {'v2': options}})
 
+    def test_bfd_profiles_peers_strict_bgp_and_dual_stack_ospf_tuning(self):
+        config = MODULE.compile_frr_config({
+            'router_id': '192.0.2.1',
+            'bfd': {
+                'profiles': [{
+                    'name': 'fast',
+                    'receive_interval': 50,
+                    'transmit_interval': 50,
+                    'detect_multiplier': 3,
+                    'log_session_changes': True,
+                }],
+                'peers': [{
+                    'address': '192.0.2.2',
+                    'profile': 'fast',
+                    'detect_multiplier': 5,
+                }],
+            },
+            'bgp': {
+                'local_as': 64512,
+                'maximum_paths': 32,
+                'maximum_paths_ibgp': 24,
+                'multipath_relax': True,
+                'peer_type_multipath_relax': True,
+                'neighbors': [{
+                    'address': '192.0.2.2', 'remote_as': 64513,
+                    'bfd': True, 'bfd_strict': True, 'bfd_profile': 'fast',
+                }],
+            },
+            'ospf': {
+                'v2': {'interfaces': [{
+                    'name': 'eth0', 'area': '0', 'bfd': True,
+                    'bfd_quick': True, 'bfd_multiplier': 5,
+                    'bfd_min_rx_interval': 100, 'bfd_min_tx_interval': 120,
+                    'bfd_profile': 'fast',
+                }]},
+                'v3': {'interfaces': [{
+                    'name': 'eth1', 'area': '0', 'bfd': True,
+                    'bfd_profile': 'fast',
+                }]},
+            },
+        })
+        for expected in (
+            'bfd', 'profile fast', 'receive-interval 50', 'transmit-interval 50',
+            'detect-multiplier 3', 'log-session-changes',
+            'peer 192.0.2.2', 'detect-multiplier 5', 'no shutdown',
+            'maximum-paths 32', 'maximum-paths ibgp 24',
+            'bgp bestpath as-path multipath-relax',
+            'bgp bestpath peer-type multipath-relax',
+            'neighbor 192.0.2.2 bfd strict',
+            'neighbor 192.0.2.2 bfd profile fast',
+            'ip ospf bfd 5 100 120 quick',
+            'ip ospf bfd profile fast',
+            'ipv6 ospf6 bfd profile fast',
+        ):
+            self.assertIn(expected, config)
+
+    def test_bfd_configuration_rejects_invalid_profiles_and_references(self):
+        invalid_documents = [
+            {'profiles': [{'name': 'bad name'}]},
+            {'profiles': [{'name': 'fast', 'receive_interval': 9}]},
+            {'profiles': [{'name': 'fast', 'demand_mode': True}]},
+            {'profiles': [{'name': 'fast'}], 'peers': [
+                {'address': '192.0.2.2', 'profile': 'missing'},
+            ]},
+            {'peers': [{'address': '2001:db8::2', 'multihop': True}]},
+        ]
+        for bfd in invalid_documents:
+            with self.subTest(bfd=bfd), self.assertRaises(MODULE.ConfigError):
+                MODULE.compile_frr_config({
+                    'router_id': '192.0.2.1',
+                    'bfd': bfd,
+                    'bgp': {'local_as': 64512},
+                })
+        with self.assertRaises(MODULE.ConfigError):
+            MODULE.compile_frr_config({
+                'router_id': '192.0.2.1',
+                'bgp': {'local_as': 64512, 'maximum_paths': 129},
+            })
+
+    def test_ospfv2_bfd_tuning_requires_enabled_bfd_and_valid_intervals(self):
+        invalid = [
+            {'name': 'eth0', 'area': '0', 'bfd_quick': True},
+            {'name': 'eth0', 'area': '0', 'bfd': True, 'bfd_multiplier': 0},
+            {'name': 'eth0', 'area': '0', 'bfd': True, 'bfd_min_rx_interval': 9},
+        ]
+        for interface in invalid:
+            with self.subTest(interface=interface), self.assertRaises(MODULE.ConfigError):
+                MODULE.compile_frr_config({
+                    'router_id': '192.0.2.1',
+                    'ospf': {'v2': {'interfaces': [interface]}},
+                })
+
     def test_requires_at_least_one_routing_protocol(self):
         with self.assertRaises(MODULE.ConfigError):
             MODULE.compile_frr_config({'router_id': '192.0.2.1'})
