@@ -2730,3 +2730,21 @@ class TunReleaseRegression(unittest.TestCase):
         stop_all = service[stop_all_start:stop_all_end]
         self.assertIn('boolean stopped = stopCoreNow();', stop_all)
         self.assertIn('if (stopped) closeTun();', stop_all)
+
+
+    def test_xray_core_start_and_stop_share_one_lifecycle_mutex(self):
+        main = (ROOT / 'lib' / 'main.dart').read_text(encoding='utf-8')
+        self.assertIn('Future<bool> _start(Server s', main)
+        start = main.index('Future<bool> _start(Server s')
+        start_end = main.index('Future<bool> _startLocked(', start)
+        self.assertIn('_coreStartMutex.run(', main[start:start_end])
+        stop = main.index('Future<void> _stopCore() => _coreStartMutex.run(_stopCoreUnlocked);')
+        stop_end = main.index('Future<void> _stopCoreUnlocked() async {', stop)
+        self.assertLess(stop, stop_end)
+        impl = main.index('Future<bool> _startImpl(')
+        impl_end = main.index('\\n  bool _listPartial', impl)
+        body = main[impl:impl_end]
+        self.assertIn('_stopCoreUnlocked()', body)
+        self.assertNotIn('_stopCore()', body)
+        unlocked = main[stop_end:main.index('Future<void> _stopCoreInner()', stop_end)]
+        self.assertIn('await _stopCoreInner();', unlocked)

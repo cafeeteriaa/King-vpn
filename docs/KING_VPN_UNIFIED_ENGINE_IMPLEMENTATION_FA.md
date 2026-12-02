@@ -62,3 +62,9 @@ The fifteen former engine responsibilities are capability families coordinated b
 - Adapter پس از پایان مسیر legacy، موفقیت را فقط در صورت connected/wantVpn و تأیید مجدد ترافیک از مسیر واقعی می‌پذیرد؛ در Proxy mode از آزمون واقعی local proxy استفاده می‌شود.
 - این تغییر در سطح سورس IMPLEMENTED است؛ تست جدید adapter و cancellation افزوده شده، اما نتیجهٔ CI روی head نهایی هنوز در انتظار است. تست دستگاه، اپراتورهای ایران، DNS/IP leak و production verification انجام نشده‌اند.
 - Hysteria 2، sing-box، Shadowsocks، WireGuard، AmneziaWG و nthLink/Leaf همچنان تا زمان وجود adapter اجرایی واقعی UNSUPPORTED هستند؛ هیچ VPN Core جدیدی اضافه نشده است.
+
+
+## الحاقیهٔ ممیزی چرخهٔ هستهٔ Xray — 2026-12-02
+- مسیر اجرایی فعال در Dart از `flutter_v2ray_client 3.5.0` استفاده می‌کند؛ `kOwnVpnService` در حال حاضر `false` است، بنابراین `KingVpnService.java` مسیر جایگزین Native است و نباید با مسیر فعال اشتباه گرفته شود.
+- شروع و توقف هستهٔ فعال اکنون از یک صف/Mutex چرخهٔ عمر مشترک عبور می‌کنند. توقف‌های بیرونی پشت شروع جاری صف می‌شوند؛ rollbackهای داخلیِ `_startImpl` از مسیر unlocked استفاده می‌کنند چون همان قفل را در اختیار دارند. این مانع اجرای `stopV2Ray` هم‌زمان با `startV2Ray` می‌شود.
+- تست source-guard برای حفظ این invariant افزوده شد. نتیجهٔ تست/تحلیل/build باید از CI روی commit جدید تأیید شود؛ تست گوشی و ترافیک واقعی هنوز انجام نشده است.

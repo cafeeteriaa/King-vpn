@@ -6082,7 +6082,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
   // stop the core and wait until it is really down, so the next start
   // (VPN mode after a silent proxy-only test, or another server) is clean
-  Future<void> _stopCore() async {
+  // All external stops queue behind startup on the same lifecycle mutex.
+  // Internal rollback calls use _stopCoreUnlocked because _startImpl already owns it.
+  Future<void> _stopCore() => _coreStartMutex.run(_stopCoreUnlocked);
+
+  Future<void> _stopCoreUnlocked() async {
     _stopping = true;
     try {
       await _stopCoreInner();
@@ -8498,7 +8502,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         }
       }
       Future<bool> stopCoreAndConfirmRelease() async {
-        await _stopCore();
+        await _stopCoreUnlocked();
         if (_staleCoreMayBeUp) {
           lastFail = 'هسته قبلی آزادشدن TUN را تأیید نکرد؛ شروع بعدی متوقف شد';
           if (!proxyOnly) wantVpn = false;
@@ -8538,7 +8542,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         // proxy mode as the real connection: the local proxy port must open
         if (abort || !await waitProxyPort(max: const Duration(seconds: 8))) { // ABORTWAIT
           lastFail = 'پورت پروکسی باز نشد (هسته بالا نیامد)';
-          await _stopCore();
+          await _stopCoreUnlocked();
           return false;
         }
         tunWarn = false;
@@ -8602,7 +8606,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             connSig!.complete(false);
           }
           connSig = null;
-          await _stopCore();
+          await _stopCoreUnlocked();
           // VPNRACE: the plugin's native shutdown callback can clear its service
           // reference AFTER a new service started (NPE in V2rayVPNService). Wait longer.
           await Future.delayed(const Duration(milliseconds: 2500));
@@ -8714,7 +8718,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             connSig!.complete(false);
           }
           connSig = null;
-          await _stopCore();
+          await _stopCoreUnlocked();
         }
       }
       // A config is accepted only after CONNECTED, a confirmed Android TUN,
@@ -8726,7 +8730,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         final pp = await pingAny(total: const Duration(seconds: 5), direct: true, tries: 2, networkAware: true); // PERSMUX: ۶ ثانیه برای شروع کند
         if (!wantVpn || abort) {
           lastFail = 'لغو توسط کاربر';
-          await _stopCore();
+          await _stopCoreUnlocked();
           return false;
         }
         if (nationalMode && nv > 0) natVariantResult(nv, pp != null);
@@ -8738,7 +8742,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         lastFail = 'وصل شد ولی اینترنت رد نشد (ترافیک تونل صفر)';
         lastStartNoTunnel = false;
         dbg('PERSFAST ${s.name}: بعد از ۳ ثانیه ترافیک نداشت؛ سرور شخصی بعدی');
-        await _stopCore();
+        await _stopCoreUnlocked();
         return false;
       }
       if (ready && t == true) {
@@ -8757,7 +8761,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         }
         if (!wantVpn || abort) {
           lastFail = 'لغو توسط کاربر';
-          await _stopCore();
+          await _stopCoreUnlocked();
           return false;
         }
         if (nationalMode && nv > 0) natVariantResult(nv, earlyPing != null);
@@ -8778,7 +8782,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           connSig!.complete(false);
         }
         connSig = null;
-        await _stopCore();
+        await _stopCoreUnlocked();
         await Future.delayed(const Duration(milliseconds: 2500));
         ready = false;
         t = null;
@@ -8820,7 +8824,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       }
       if (trafficFailure && !ready) {
         lastStartNoTunnel = false;
-        await _stopCore();
+        await _stopCoreUnlocked();
         return false;
       }
       if (usedFallback && ready) {
@@ -8838,14 +8842,14 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                     : 'اندروید تونل VPN نساخت (tun پیدا نشد)')
                 : 'وضعیت تونل اندروید قابل تأیید نبود');
         lastStartNoTunnel = true;
-        await _stopCore();
+        await _stopCoreUnlocked();
         return false;
       }
 
       // The config variant already passed the outbound probe inside cfgTries.
       if (!wantVpn || abort) {
         lastFail = 'لغو توسط کاربر';
-        await _stopCore();
+        await _stopCoreUnlocked();
         return false;
       }
       lastStartNoTunnel = false;
