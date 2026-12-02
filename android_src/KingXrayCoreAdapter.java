@@ -1,5 +1,7 @@
 package com.kingvpn.king_vpn;
 
+import android.app.Service;
+
 import dev.amirzr.flutter_v2ray_client.v2ray.core.V2rayCoreManager;
 import dev.amirzr.flutter_v2ray_client.v2ray.interfaces.V2rayServicesListener;
 import dev.amirzr.flutter_v2ray_client.v2ray.utils.V2rayConfig;
@@ -13,17 +15,19 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
     private static final Object WIRE_LOCK = new Object();
     private static volatile boolean wired;
     private final V2rayCoreManager manager = V2rayCoreManager.getInstance();
+    private final Service service;
     private final V2rayServicesListener listener;
 
-    KingXrayCoreAdapter(V2rayServicesListener listener) {
-        if (listener == null) throw new IllegalArgumentException("listener is required");
+    KingXrayCoreAdapter(Service service, V2rayServicesListener listener) {
+        if (service == null || listener == null) throw new IllegalArgumentException("service and listener are required");
+        this.service = service;
         this.listener = listener;
     }
 
     void wireOnce() {
         synchronized (WIRE_LOCK) {
             if (wired) return;
-            manager.setUpListener(listener);
+            manager.setUpListener(service);
             wired = true;
         }
     }

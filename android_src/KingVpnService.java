@@ -26,6 +26,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -79,6 +80,7 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
     public static final String EXTRA_REMARK = "remark";
     public static final String EXTRA_ADDR = "addr";
     public static final String EXTRA_PORT = "port";
+    public static final String EXTRA_CORE_ID = "coreId";
     /** JSON array: [{"config":"...","remark":"...","addr":"...","port":"..."}, ...] */
     public static final String EXTRA_BACKUPS = "backups";
 
@@ -135,8 +137,8 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
     private ParcelFileDescriptor tun = null;
     /** The selected core adapter; Android VPN/TUN ownership stays in this service. */
     private final KingCoreAdapterRegistry coreRegistry = new KingCoreAdapterRegistry();
-    private final KingXrayCoreAdapter xrayCore = new KingXrayCoreAdapter(this);
-    private final KingCoreAdapter activeCore = registerXrayCore();
+    private final KingXrayCoreAdapter xrayCore = new KingXrayCoreAdapter(this, this);
+    private volatile KingCoreAdapter activeCore = registerXrayCore();
 
     private KingCoreAdapter registerXrayCore() {
         coreRegistry.register(xrayCore);
@@ -231,13 +233,19 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
     }
 
     private static class Srv {
-        final String config, remark, addr, port;
+        final String config, remark, addr, port, coreId;
 
         Srv(String config, String remark, String addr, String port) {
+            this(config, remark, addr, port, "xray");
+        }
+
+        Srv(String config, String remark, String addr, String port, String coreId) {
             this.config = config;
             this.remark = remark;
             this.addr = addr;
             this.port = port;
+            String requestedCore = coreId == null ? "" : coreId.trim().toLowerCase(Locale.ROOT);
+            this.coreId = requestedCore.isEmpty() ? "xray" : requestedCore;
         }
 
         String scoreKey() {
@@ -304,7 +312,8 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
                 json,
                 orEmpty(intent.getStringExtra(EXTRA_REMARK)),
                 orEmpty(intent.getStringExtra(EXTRA_ADDR)),
-                orEmpty(intent.getStringExtra(EXTRA_PORT)));
+                orEmpty(intent.getStringExtra(EXTRA_PORT)),
+                orEmpty(intent.getStringExtra(EXTRA_CORE_ID)));
         List<Srv> backups = parseBackups(intent.getStringExtra(EXTRA_BACKUPS));
         sortByScoreDesc(backups);
         nationalMode = intent.getBooleanExtra(EXTRA_NATIONAL, false);
@@ -667,11 +676,24 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
             // A newer attempt, a stop, or a timeout may have superseded us while we waited.
             if (!isCurrent(myAttempt)) return false;
 
-            KingCoreAdapter core = activeCore;
-            // جدید: setUpListener() here rebuilt the CoreController, so the running core was
-            // orphaned (isV2rayCoreRunning() read false on the new one, ports stayed bound).
-            // Only the listener reference is updated now; the controller is never replaced.
-            xrayCore.refreshListener();
+            KingCoreAdapter core = coreRegistry.require(s.coreId);
+            KingCoreAdapter previous = activeCore;
+            if (previous != core && previous != null && previous.isRunning()) {
+                stopCoreNow();
+                long switchDeadline = System.currentTimeMillis() + 1500L;
+                while (previous.isRunning() && !coreStopping && System.currentTimeMillis() < switchDeadline) {
+                    try { Thread.sleep(50); } catch (InterruptedException ie) {
+                        Thread.currentThread().interrupt();
+                        break;
+                    }
+                }
+                if (coreStopping || previous.isRunning()) {
+                    lastError = "previous core is still shutting down: " + previous.id();
+                    return false;
+                }
+            }
+            activeCore = core;
+            if (core == xrayCore) xrayCore.refreshListener();
             if (core.isRunning()) {
                 stopCoreNow();
                 // Poll briefly until the core reports stopped (its flag may lag the call).
@@ -717,7 +739,7 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
             boolean ok;
             try {
                 beginNative("startCore");
-                ok = core.start(new KingCoreSession(s.config, s.remark, s.addr, s.port), (int) fd.getFd());
+                ok = core.start(new KingCoreSession(s.coreId, s.config, s.remark, s.addr, s.port), (int) fd.getFd());
             } catch (Throwable t) {
                 Log.e(TAG, "startCore threw", t);
                 lastError = "startCore: " + t.getMessage();
@@ -1057,6 +1079,7 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
                 o.put("remark", s.remark);
                 o.put("addr", s.addr);
                 o.put("port", s.port);
+                o.put("coreId", s.coreId);
                 arr.put(o);
             }
             SharedPreferences sp = getSharedPreferences(PREFS, MODE_PRIVATE);
@@ -1079,7 +1102,7 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
             for (int i = 0; i < arr.length(); i++) {
                 JSONObject o = arr.getJSONObject(i);
                 servers.add(new Srv(o.optString("config"), o.optString("remark"),
-                        o.optString("addr"), o.optString("port")));
+                        o.optString("addr"), o.optString("port"), o.optString("coreId", "xray")));
             }
             currentIdx = Math.max(0, Math.min(sp.getInt("idx", 0), servers.size() - 1));
             listExhaustedStreak = 0;
@@ -1145,7 +1168,7 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
                 String cfg = o.optString("config", "");
                 if (!cfg.isEmpty()) {
                     out.add(new Srv(cfg, o.optString("remark"),
-                            o.optString("addr"), o.optString("port")));
+                            o.optString("addr"), o.optString("port"), o.optString("coreId", "xray")));
                 }
             }
         } catch (Exception e) {

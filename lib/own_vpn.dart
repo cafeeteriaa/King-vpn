@@ -50,6 +50,7 @@ Future<bool> ownVpnStart({
   required String remark,
   String addr = '',
   String port = '',
+  String coreId = 'xray',
   String backups = '', // KINGFAILOVER: JSON list of backup servers
   bool national = false, // NATPROBE: national mode skips the international health probe
 }) async {
@@ -64,6 +65,7 @@ Future<bool> ownVpnStart({
       'remark': remark,
       'addr': addr,
       'port': port,
+      'coreId': coreId,
       'backups': backups,
       'national': national,
       'attempt': attemptId,

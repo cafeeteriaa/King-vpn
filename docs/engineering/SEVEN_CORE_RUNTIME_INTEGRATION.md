@@ -185,4 +185,9 @@ The official nthlink/nthlink-os-android repository is BSD-3-Clause and describes
 
 Standard WireGuard must remain distinct from AmneziaWG at the profile and configuration level. The stock Android GoBackend also owns a VpnService/TUN lifecycle; it is not a drop-in backend for KING. Prefer the sing-box runtime only where full WireGuard profile and behavior coverage is verified, or a low-level wireguard-go integration that accepts KING's duplicated TUN descriptor and exposes sockets for protect().
 
+
+## Engine identity dispatch plumbing (2026-12-02)
+
+The native start request now carries a stable `coreId` from Dart through the Android method channel, server/back-up state persistence and the immutable `KingCoreSession`. `KingVpnService` resolves the requested ID through `KingCoreAdapterRegistry`; unknown or not-yet-registered IDs fail closed instead of silently running Xray. Older saved profiles and callers without an explicit ID remain backward-compatible and default to Xray. This is selection plumbing only: the registry still contains Xray until each additional runtime has a real adapter and passes the integration gates above. The Xray adapter now passes the owning Android `Service` to the plugin's `setUpListener(Service)` API, matching the actual library signature and fixing the current arm64 Java compilation failure.
+
 These findings are implementation constraints, not evidence that AmneziaWG, sing-box, WireGuard or Leaf has already been integrated into KING.
