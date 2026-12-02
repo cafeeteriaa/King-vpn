@@ -93,7 +93,7 @@ void main() {
       expect(tls['fingerprint'], 'firefox');
       expect(tls['alpn'], ['h2', 'http/1.1']);
       expect(tls['echConfigList'], 'AQID');
-      expect(tls['minVersion'], '1.3');
+      expect(tls['minVersion'], '1.2');
       expect(KingConfigProfileTransformationEngine.reportFrom(result)['ALPN Serialization']['status'],
           KingConfigProfileTransformationEngine.applied);
     });
@@ -2356,10 +2356,10 @@ void main() {
       final stream = (((result['outbounds'] as List).first as Map)
           ['streamSettings'] as Map);
       final tls = stream['tlsSettings'] as Map;
-      expect(tls['minVersion'], '1.2');
+      expect(tls['minVersion'], '1.3');
       expect(tls.containsKey('curvePreferences'), isFalse);
       expect(profile.toJson()['tlsParameters'], {
-        'minVersion': '1.2',
+        'minVersion': '1.3',
         'curvePreferences': ['x25519'],
         'echServerKeys': 'preserve-for-next-core',
       });
