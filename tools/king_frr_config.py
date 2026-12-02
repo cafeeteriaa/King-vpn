@@ -164,7 +164,10 @@ def compile_frr_config(document: dict[str, Any]) -> str:
             ):
                 raise ConfigError("BGP maximum_prefix must be a positive 31-bit integer")
             send_community = peer.get("send_community")
-            if send_community is not None and send_community not in {"standard", "extended", "large", "both"}:
+            if send_community is not None and (
+                not isinstance(send_community, str)
+                or send_community not in {"standard", "extended", "large", "both"}
+            ):
                 raise ConfigError("BGP send_community must be standard, extended, large, or both")
             for flag in ("graceful_restart", "next_hop_self", "route_reflector_client", "soft_reconfiguration_inbound"):
                 if flag in peer and not isinstance(peer[flag], bool):

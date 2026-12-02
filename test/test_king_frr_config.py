@@ -107,6 +107,7 @@ class KingFrrConfigTests(unittest.TestCase):
             {'timers': {'keepalive': 0, 'holdtime': 60}},
             {'maximum_prefix': -1},
             {'send_community': 'unknown'},
+            {'send_community': ['standard']},
             {'graceful_restart': 'yes'},
         ]
         for options in invalid_peers:
