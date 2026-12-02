@@ -55,8 +55,10 @@ The fifteen former engine responsibilities are not fifteen runtime engines; they
 - آزمون source-guard برای جلوگیری از بازگشت محدودیت 100تایی افزوده شد؛ نتیجهٔ CI پس از اجرای commit جدید گزارش می‌شود.
 
 
-## الحاقیهٔ شفاف‌سازی اتصال موتور یکپارچه به مسیر اجرایی — 2026-12-02
-- بازبینی مستقیم lib/main.dart نشان داد KingUnifiedEngine هنوز از مسیر فعال _doConnect، _start/_startLocked/_startImpl و _stopCore فراخوانی نمی‌شود.
-- مسیر اجرایی فعلی همچنان Xray/V2Ray را از طریق flutter_v2ray_client اجرا می‌کند و قفل شروع موجود در _coreStartMutex و چرخهٔ توقف فعلی را به‌کار می‌برد.
-- بنابراین کلاس هماهنگ‌کننده و قرارداد Adapter موجود است، اما ادعای مالکیت کامل چرخهٔ عمر در سطح کل برنامه صحیح نیست؛ اتصال واقعی آن به Smart Pilot و مسیرهای اتصال/بازیابی در وضعیت IN DEVELOPMENT ثبت می‌شود.
-- این شفاف‌سازی برای جلوگیری از ادعای تکمیل ساختگی است و هیچ قابلیت یا هسته‌ای را حذف یا غیرفعال نمی‌کند.
+## الحاقیهٔ اتصال کنترلر یکپارچه به مسیر اجرایی — 2026-12-02
+- مسیر عمومی connect/connectRow اکنون از KingUnifiedEngine عبور می‌کند؛ تنها adapter فعال Xray است و به‌جای افزودن core جدید، همان _doConnectLegacy، _start/_startLocked/_startImpl و _stopCore موجود را فراخوانی می‌کند.
+- مالکیت شروع/تحویل/بازیابی در سطح درخواست اتصال در کنترلر واحد قرار گرفته؛ قفل per-server و منطق Smart Pilot، Net Melli و data-plane فعلی در مسیر اجرایی موجود حفظ شده‌اند.
+- قطع دستی به controller اعلام می‌شود و generation guard از ادامهٔ درخواست اتصال منسوخ پیش از مراحل حساس شروع جلوگیری می‌کند.
+- Adapter پس از پایان مسیر legacy، موفقیت را فقط در صورت connected/wantVpn و تأیید مجدد ترافیک از مسیر واقعی می‌پذیرد؛ در Proxy mode از آزمون واقعی local proxy استفاده می‌شود.
+- این تغییر در سطح سورس IMPLEMENTED است؛ تست جدید adapter و cancellation افزوده شده، اما نتیجهٔ CI روی head نهایی هنوز در انتظار است. تست دستگاه، اپراتورهای ایران، DNS/IP leak و production verification انجام نشده‌اند.
+- Hysteria 2، sing-box، Shadowsocks، WireGuard، AmneziaWG و nthLink/Leaf همچنان تا زمان وجود adapter اجرایی واقعی UNSUPPORTED هستند؛ هیچ VPN Core جدیدی اضافه نشده است.
