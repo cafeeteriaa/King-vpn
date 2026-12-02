@@ -142,6 +142,7 @@ def compile_frr_config(document: dict[str, Any]) -> str:
             raise ConfigError("BFD demand_mode requires echo_mode to preserve periodic path detection")
         normalized_bfd_profiles.append((name, values))
     normalized_bfd_peers = []
+    auto_bfd_peers = []
     seen_bfd_peers = set()
     for index, peer in enumerate(bfd_peers):
         if not isinstance(peer, dict):
@@ -190,53 +191,6 @@ def compile_frr_config(document: dict[str, Any]) -> str:
                     raise ConfigError(f"BFD peer {key} must be between {minimum} and {maximum}")
                 values[key] = value
         normalized_bfd_peers.append((address, multihop, local_address, interface, vrf, profile, values, shutdown))
-    if normalized_bfd_profiles or normalized_bfd_peers:
-        lines.append("bfd")
-        for name, values in normalized_bfd_profiles:
-            lines.append(f" profile {name}")
-            for key, command in (
-                ("receive_interval", "receive-interval"),
-                ("transmit_interval", "transmit-interval"),
-                ("detect_multiplier", "detect-multiplier"),
-                ("echo_receive_interval", "echo receive-interval"),
-                ("echo_transmit_interval", "echo transmit-interval"),
-            ):
-                if key in values:
-                    lines.append(f"  {command} {values[key]}")
-            for key, command in (
-                ("echo_mode", "echo-mode"),
-                ("demand_mode", "demand-mode"),
-                ("passive_mode", "passive-mode"),
-                ("log_session_changes", "log-session-changes"),
-            ):
-                if values[key]:
-                    lines.append(f"  {command}")
-            lines.append(" !")
-        for address, multihop, local_address, interface, vrf, profile, values, shutdown in normalized_bfd_peers:
-            peer_line = f" peer {address}"
-            if multihop:
-                peer_line += " multihop"
-            if local_address:
-                peer_line += f" local-address {local_address}"
-            if interface:
-                peer_line += f" interface {interface}"
-            if vrf:
-                peer_line += f" vrf {vrf}"
-            lines.append(peer_line)
-            if profile:
-                lines.append(f"  profile {profile}")
-            for key, command in (
-                ("receive_interval", "receive-interval"),
-                ("transmit_interval", "transmit-interval"),
-                ("detect_multiplier", "detect-multiplier"),
-                ("minimum_ttl", "minimum-ttl"),
-            ):
-                if key in values:
-                    lines.append(f"  {command} {values[key]}")
-            lines.append("  shutdown" if shutdown else "  no shutdown")
-            lines.append(" !")
-        lines += ["!", ""]
-
     if bgp is not None:
         if not isinstance(bgp, dict):
             raise ConfigError("bgp must be an object")
@@ -333,16 +287,6 @@ def compile_frr_config(document: dict[str, Any]) -> str:
             (address, peer) for address, _, _, enabled, peer in normalized
             if enabled and str(address) not in explicit_bfd_addresses
         ]
-        if auto_bfd_peers:
-            lines += ["bfd"]
-            for address, peer in auto_bfd_peers:
-                lines.append(f" peer {address}")
-                if peer.get("bfd_profile"):
-                    lines.append(f"  profile {peer['bfd_profile']}")
-                lines.append("  no shutdown")
-                lines.append(" !")
-            lines += ["!", ""]
-
         rpki = bgp.get("rpki", {})
         if not isinstance(rpki, dict):
             raise ConfigError("bgp.rpki must be an object")
@@ -529,6 +473,59 @@ def compile_frr_config(document: dict[str, Any]) -> str:
                         f"{'in' if direction == 'import' else 'out'}"
                     )
             lines.append(" exit-address-family")
+        lines += ["!", ""]
+
+    if normalized_bfd_profiles or normalized_bfd_peers or auto_bfd_peers:
+        lines.append("bfd")
+        for name, values in normalized_bfd_profiles:
+            lines.append(f" profile {name}")
+            for key, command in (
+                ("receive_interval", "receive-interval"),
+                ("transmit_interval", "transmit-interval"),
+                ("detect_multiplier", "detect-multiplier"),
+                ("echo_receive_interval", "echo receive-interval"),
+                ("echo_transmit_interval", "echo transmit-interval"),
+            ):
+                if key in values:
+                    lines.append(f"  {command} {values[key]}")
+            for key, command in (
+                ("echo_mode", "echo-mode"),
+                ("demand_mode", "demand-mode"),
+                ("passive_mode", "passive-mode"),
+                ("log_session_changes", "log-session-changes"),
+            ):
+                if values[key]:
+                    lines.append(f"  {command}")
+            lines.append(" !")
+        for address, multihop, local_address, interface, vrf, profile, values, shutdown in normalized_bfd_peers:
+            peer_line = f" peer {address}"
+            if multihop:
+                peer_line += " multihop"
+            if local_address:
+                peer_line += f" local-address {local_address}"
+            if interface:
+                peer_line += f" interface {interface}"
+            if vrf:
+                peer_line += f" vrf {vrf}"
+            lines.append(peer_line)
+            if profile:
+                lines.append(f"  profile {profile}")
+            for key, command in (
+                ("receive_interval", "receive-interval"),
+                ("transmit_interval", "transmit-interval"),
+                ("detect_multiplier", "detect-multiplier"),
+                ("minimum_ttl", "minimum-ttl"),
+            ):
+                if key in values:
+                    lines.append(f"  {command} {values[key]}")
+            lines.append("  shutdown" if shutdown else "  no shutdown")
+            lines.append(" !")
+        for address, peer in auto_bfd_peers:
+            lines.append(f" peer {address}")
+            if peer.get("bfd_profile"):
+                lines.append(f"  profile {peer['bfd_profile']}")
+            lines.append("  no shutdown")
+            lines.append(" !")
         lines += ["!", ""]
 
     if ospf is not None:
