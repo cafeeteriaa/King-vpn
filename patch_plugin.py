@@ -2,7 +2,7 @@
 # Run from build_app/ (the Flutter project folder) AFTER `flutter pub get`.
 # This version matches code with flexible whitespace, and when a critical patch
 # cannot be found it prints the nearby code so the problem can be diagnosed.
-import glob, json, os, re, sys
+import glob, json, os, re, shutil, sys
 from pathlib import Path
 from urllib.parse import unquote, urljoin, urlparse
 
