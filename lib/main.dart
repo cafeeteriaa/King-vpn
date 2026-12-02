@@ -12704,9 +12704,10 @@ ListTile( // KINGEXTRAS row
     await _runBusy(() async {
       if (natForce || _resNext) _resInject(); // NATRESPATCH
       _resNext = false;
-      await _prepNow();
       if (cancelled?.call() ?? false) return;
       abort = false;
+      await _prepNow();
+      if (cancelled?.call() ?? false) return;
       _prepFut = null;
       // NATFLOOR: any national connect (button, auto test or saved mode) runs at
       // level 10. Before, only the one-time button flag set it, so a national
