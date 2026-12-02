@@ -1,5 +1,7 @@
 import 'dart:typed_data';
 
+import 'package:shared_preferences/shared_preferences.dart';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:king_vpn/king_capability_registry.dart';
 import 'package:king_vpn/king_network_engines.dart';
@@ -30,6 +32,46 @@ KingNetworkPhaseContext _context({
 
 void main() {
   group('KING unified runtime phase adapters', () {
+    test('resource pool persists evidence history and keeps verified records on rediscovery', () async {
+      SharedPreferences.setMockInitialValues({});
+      final request = _request();
+      final pool = KingNetworkResourcePool();
+      final adapter = KingPersistentResourcePoolPhaseAdapter(pool: pool);
+      final verified = KingNetworkPhaseResult(
+        phase: KingNetworkPhase.realTransportVerification,
+        status: KingNetworkPhaseStatus.completed,
+        evidence: KingNetworkEvidence(
+          observedAt: DateTime.utc(2026, 12, 2),
+          latencyMs: 42,
+          realTrafficVerified: true,
+          confidence: 1,
+          testReference: 'test-bidirectional-traffic',
+          metadata: const {'upload_bytes': 128, 'download_bytes': 512},
+        ),
+      );
+      await adapter.execute(_context(
+        request: request,
+        phase: KingNetworkPhase.resourcePoolMaintenance,
+        previous: {KingNetworkPhase.realTransportVerification: verified},
+      ));
+      expect(pool.all, hasLength(1));
+      expect(pool.all.single.state, KingNetworkResourceState.verified);
+      expect(pool.all.single.history, hasLength(1));
+
+      final restoredPool = KingNetworkResourcePool();
+      final restoredAdapter = KingPersistentResourcePoolPhaseAdapter(pool: restoredPool);
+      await restoredAdapter.execute(_context(
+        request: request,
+        phase: KingNetworkPhase.resourcePoolMaintenance,
+        previous: {KingNetworkPhase.realTransportVerification: verified},
+      ));
+      expect(restoredPool.all, hasLength(1));
+      expect(restoredPool.all.single.state, KingNetworkResourceState.verified);
+      expect(restoredPool.all.single.history, hasLength(2));
+      expect(restoredPool.all.single.history.last.testReference, 'test-bidirectional-traffic');
+      expect(restoredPool.all.single.history.last.metadata['upload_bytes'], 128);
+    });
+
     test('parses a matching RFC5389 XOR-MAPPED-ADDRESS response', () {
       const transaction = <int>[0,1,2,3,4,5,6,7,8,9,10,11];
       final bytes = Uint8List(32);

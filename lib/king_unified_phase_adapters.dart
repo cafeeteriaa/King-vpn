@@ -655,6 +655,32 @@ class KingPersistentResourcePoolPhaseAdapter implements KingNetworkPhaseAdapter 
               ),
               lastTestAt: DateTime.tryParse(item['last_test']?.toString() ?? '') ?? DateTime.fromMillisecondsSinceEpoch(0),
               independentFailureEvidence: Set<String>.unmodifiable(failures),
+              history: (item['history'] as List? ?? const <Object?>[])
+                  .whereType<Map>()
+                  .map((rawEvidence) {
+                final saved = Map<String, dynamic>.from(rawEvidence);
+                final metadata = saved['metadata'] is Map
+                    ? Map<String, Object?>.from(saved['metadata'] as Map)
+                    : const <String, Object?>{};
+                return KingNetworkEvidence(
+                  observedAt: DateTime.tryParse(saved['observed_at']?.toString() ?? ''),
+                  networkType: saved['network_type']?.toString(),
+                  latencyMs: (saved['latency_ms'] as num?)?.toDouble(),
+                  packetLossRatio: (saved['packet_loss_ratio'] as num?)?.toDouble(),
+                  downloadMbps: (saved['download_mbps'] as num?)?.toDouble(),
+                  uploadMbps: (saved['upload_mbps'] as num?)?.toDouble(),
+                  throughputMbps: (saved['throughput_mbps'] as num?)?.toDouble(),
+                  stabilityRatio: (saved['stability_ratio'] as num?)?.toDouble(),
+                  ipv4Available: saved['ipv4_available'] as bool?,
+                  ipv6Available: saved['ipv6_available'] as bool?,
+                  dnsHealthy: saved['dns_healthy'] as bool?,
+                  realTrafficVerified: saved['real_traffic_verified'] == true,
+                  confidence: (saved['confidence'] as num?)?.toDouble() ?? 0,
+                  failureCode: saved['failure_code']?.toString(),
+                  testReference: saved['test_reference']?.toString(),
+                  metadata: metadata,
+                );
+              }).toList(growable: false),
             ));
           }
         }
@@ -673,6 +699,7 @@ class KingPersistentResourcePoolPhaseAdapter implements KingNetworkPhaseAdapter 
       'id': record.id, 'kind': record.kind.name, 'state': record.state.name,
       'last_test': record.lastTestAt.toIso8601String(),
       'failures': record.independentFailureEvidence.toList(growable: false),
+      'history': record.history.map(_encodeEvidence).toList(growable: false),
       'metrics': <String, Object?>{
         'availability': record.metrics.availabilityRatio,
         'throughput': record.metrics.throughputMbps,
@@ -690,6 +717,25 @@ class KingPersistentResourcePoolPhaseAdapter implements KingNetworkPhaseAdapter 
     await prefs.setString(preferenceKey, jsonEncode(records));
   }
 
+  Map<String, Object?> _encodeEvidence(KingNetworkEvidence evidence) => {
+    'observed_at': evidence.observedAt?.toIso8601String(),
+    'network_type': evidence.networkType,
+    'latency_ms': evidence.latencyMs,
+    'packet_loss_ratio': evidence.packetLossRatio,
+    'download_mbps': evidence.downloadMbps,
+    'upload_mbps': evidence.uploadMbps,
+    'throughput_mbps': evidence.throughputMbps,
+    'stability_ratio': evidence.stabilityRatio,
+    'ipv4_available': evidence.ipv4Available,
+    'ipv6_available': evidence.ipv6Available,
+    'dns_healthy': evidence.dnsHealthy,
+    'real_traffic_verified': evidence.realTrafficVerified,
+    'confidence': evidence.confidence,
+    'failure_code': evidence.failureCode,
+    'test_reference': evidence.testReference,
+    'metadata': evidence.metadata,
+  };
+
   String _resourceId(String kind, String value) =>
       sha256.convert(utf8.encode(kind + ':' + value)).toString();
 
@@ -703,14 +749,23 @@ class KingPersistentResourcePoolPhaseAdapter implements KingNetworkPhaseAdapter 
     if (value.isEmpty) return;
     final id = _resourceId(kind, value);
     final old = pool[id];
+    // A discovery observation must never downgrade an already verified record
+    // or erase a prior rejection/degradation history. Only fresh real-tunnel
+    // verification can promote the record back to VERIFIED.
+    final effectiveState = state == KingNetworkResourceState.verified
+        ? KingNetworkResourceState.verified
+        : old?.state ?? state;
+    final failures = state == KingNetworkResourceState.verified
+        ? const <String>{}
+        : old?.independentFailureEvidence ?? const <String>{};
     pool.upsert(KingNetworkResourceRecord(
       id: id,
       kind: resourceKind,
-      state: state,
+      state: effectiveState,
       metrics: KingNetworkResourceMetrics(
-        availabilityRatio: state == KingNetworkResourceState.verified ? 1 : 0,
+        availabilityRatio: effectiveState == KingNetworkResourceState.verified ? 1 : 0,
         latencyMs: evidence.latencyMs ?? 0,
-        packetLossRatio: evidence.packetLossRatio ?? (state == KingNetworkResourceState.verified ? 0 : 1),
+        packetLossRatio: evidence.packetLossRatio ?? (effectiveState == KingNetworkResourceState.verified ? 0 : 1),
         stabilityRatio: evidence.stabilityRatio ?? 0,
         dnsHealthRatio: evidence.dnsHealthy == true ? 1 : 0,
         ipv4Available: evidence.ipv4Available == true,
@@ -721,7 +776,7 @@ class KingPersistentResourcePoolPhaseAdapter implements KingNetworkPhaseAdapter 
         transportReliability: evidence.realTrafficVerified ? 1 : 0,
       ),
       lastTestAt: evidence.observedAt ?? DateTime.now(),
-      independentFailureEvidence: old?.independentFailureEvidence ?? const <String>{},
+      independentFailureEvidence: Set<String>.unmodifiable(failures),
       history: <KingNetworkEvidence>[...?old?.history, evidence].take(12).toList(growable: false),
     ));
   }
