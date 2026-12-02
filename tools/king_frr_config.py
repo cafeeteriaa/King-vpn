@@ -113,7 +113,8 @@ def compile_frr_config(document: dict[str, Any]) -> str:
     if net_melli:
         if not isinstance(net_melli.get("enabled", True), bool):
             raise ConfigError("net_melli.enabled must be a boolean")
-        if net_melli.get("active_profile", "domestic") not in {"global", "domestic"}:
+        active_net_profile = net_melli.get("active_profile", "domestic")
+        if not isinstance(active_net_profile, str) or active_net_profile not in {"global", "domestic"}:
             raise ConfigError("net_melli.active_profile must be global or domestic")
         for key in ("domestic_neighbors", "international_neighbors"):
             if not isinstance(net_melli.get(key, []), list):
@@ -382,7 +383,10 @@ def compile_frr_config(document: dict[str, Any]) -> str:
                         raise ConfigError(f"Net Melli BFD profile conflicts with BGP peer {address}")
                     peer["bfd_profile"] = role_profile
                 policy_key = "ipv4_import_policy"
-                policy = dict(peer.get(policy_key, {}))
+                raw_policy = peer.get(policy_key, {})
+                if not isinstance(raw_policy, dict):
+                    raise ConfigError(f"{policy_key} must be an object")
+                policy = dict(raw_policy)
                 pref_key = "domestic_local_preference" if role == "domestic" else "international_local_preference"
                 default_preference = (300 if role == "domestic" else 100)
                 if net_melli.get("active_profile", "domestic") == "global":
@@ -573,6 +577,8 @@ def compile_frr_config(document: dict[str, Any]) -> str:
                     checked = sorted({_prefix(p, key, version) for p in prefixes})
                     policy_key = f"{family}_{direction}_policy"
                     policy = peer.get(policy_key, {})
+                    if not isinstance(policy, dict):
+                        raise ConfigError(f"{policy_key} must be an object")
                     if peer.get("_king_net_melli_role") and direction == "import":
                         net_role = peer["_king_net_melli_role"]
                         pref_key = "domestic_local_preference" if net_role == "domestic" else "international_local_preference"

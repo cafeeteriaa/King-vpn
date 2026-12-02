@@ -895,6 +895,25 @@ class KingFrrConfigTests(unittest.TestCase):
         self.assertIn('set local-preference 100', config)
         self.assertIn('set local-preference 300', config)
 
+    def test_net_melli_rejects_malformed_profile_and_peer_policy_types(self):
+        base = {'router_id': '192.0.2.1', 'bgp': {'local_as': 64512, 'neighbors': [
+            {'address': '192.0.2.2', 'remote_as': 64513},
+        ]}}
+        invalid = [
+            {'active_profile': [], 'domestic_neighbors': ['192.0.2.2']},
+        ]
+        for profile in invalid:
+            with self.subTest(profile=profile), self.assertRaises(MODULE.ConfigError):
+                MODULE.compile_frr_config({**base, 'net_melli': profile})
+        malformed_peer = {'address': '192.0.2.2', 'remote_as': 64513,
+                          'ipv4_import_policy': 'not-an-object'}
+        with self.assertRaises(MODULE.ConfigError):
+            MODULE.compile_frr_config({
+                'router_id': '192.0.2.1',
+                'bgp': {'local_as': 64512, 'neighbors': [malformed_peer]},
+                'net_melli': {'enabled': True, 'domestic_neighbors': ['192.0.2.2']},
+            })
+
     def test_net_melli_profile_uses_configured_bfd_profiles(self):
         config = MODULE.compile_frr_config({
             'router_id': '192.0.2.1',
