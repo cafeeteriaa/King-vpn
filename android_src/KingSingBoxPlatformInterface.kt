@@ -47,7 +47,7 @@ internal class KingSingBoxPlatformInterface(
                 val selected = underlyingNetwork()
                 val addresses = if (selected != null) selected.getAllByName(domain) else InetAddress.getAllByName(domain)
                 if (addresses.isEmpty()) ctx.errorCode(3)
-                else ctx.success(addresses.joinToString("\\n") { it.hostAddress ?: "" })
+                else ctx.success(addresses.joinToString("\n") { it.hostAddress ?: "" })
             } catch (_: UnknownHostException) {
                 ctx.errorCode(3)
             } catch (_: Exception) {

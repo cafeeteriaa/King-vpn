@@ -2885,6 +2885,8 @@ class SharedTunCoordinatorRegression(unittest.TestCase):
         self.assertIn('coreRegistry.register(wireGuardCore)', service)
         self.assertIn('KingTunCoordinator.duplicateForCore(tunFd)', platform)
         self.assertIn('service.protect(fd)', platform)
+        self.assertIn('override fun localDNSTransport(): LocalDNSTransport = localDnsTransport', platform)
+        self.assertIn('ctx.success(addresses.joinToString', platform)
         self.assertIn('startOrReloadService(config, OverrideOptions()', runtime)
         self.assertIn('"hysteria2" -> "hysteria2"', runtime)
         self.assertIn('"shadowsocks" -> "shadowsocks"', runtime)
