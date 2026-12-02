@@ -113,6 +113,8 @@ class KingFrrConfigTests(unittest.TestCase):
             {'virtual_links': [{'transit_area': '0.0.0.2', 'router_id': '192.0.2.9'},
                                {'transit_area': '0.0.0.2', 'router_id': '192.0.2.9'}]},
             {'abr_type': 'invalid'},
+            {'abr_type': []},
+            {'abr_type': {}},
             {'shortcut_areas': ['0.0.0.2']},
             {'abr_type': 'shortcut', 'areas': [{'id': '0.0.0.2', 'type': 'nssa'}],
              'shortcut_areas': ['0.0.0.2']},

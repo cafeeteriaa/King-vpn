@@ -1062,7 +1062,9 @@ def compile_frr_config(document: dict[str, Any]) -> str:
         v2_virtual_links = v2.get("virtual_links", [])
         v2_shortcut_areas = v2.get("shortcut_areas", [])
         abr_type = v2.get("abr_type")
-        if abr_type is not None and abr_type not in {"cisco", "ibm", "shortcut", "standard"}:
+        if abr_type is not None and (
+            not isinstance(abr_type, str) or abr_type not in {"cisco", "ibm", "shortcut", "standard"}
+        ):
             raise ConfigError("OSPFv2 abr_type must be cisco, ibm, shortcut or standard")
         if (not isinstance(v2_networks, list) or not isinstance(v2_area_ranges, list)
                 or not isinstance(v2_areas, list) or not isinstance(v2_virtual_links, list)
