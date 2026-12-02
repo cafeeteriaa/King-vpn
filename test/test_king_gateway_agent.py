@@ -200,7 +200,7 @@ class KingGatewayAgentTests(unittest.TestCase):
         self.assertEqual(evidence['ospf_v2_bfd_peer_matches'], 0)
         self.assertEqual(evidence['ospf_v3_matched_peer_addresses'], ['2001:db8::2'])
 
-    def test_runtime_evidence_requires_the_same_peer_in_bfd_and_routing(self):
+    def test_runtime_evidence_keeps_bfd_correlation_separate_from_bgp_adjacency(self):
         status = {
             'bfd_json': {'available': True, 'returncode': 0,
                          'output': '[{"peer":"192.0.2.9","status":"up"}]'},
@@ -210,8 +210,24 @@ class KingGatewayAgentTests(unittest.TestCase):
             'ospf_v3_json': {'available': True, 'returncode': 0, 'output': '{}'},
         }
         evidence = MODULE._runtime_adjacency_evidence(status)
-        self.assertFalse(evidence['runtime_adjacency_verified'])
+        self.assertTrue(evidence['runtime_adjacency_verified'])
+        self.assertTrue(evidence['bgp_adjacency_verified'])
+        self.assertFalse(evidence['bgp_bfd_adjacency_verified'])
         self.assertEqual(evidence['bfd_routing_peer_matches'], 0)
+        self.assertEqual(evidence['routing_peer_addresses'], ['192.0.2.2'])
+
+    def test_runtime_evidence_verifies_ospf_without_configured_bfd(self):
+        evidence = MODULE._runtime_adjacency_evidence({
+            'bfd_json': {'available': True, 'returncode': 0, 'output': '[]'},
+            'bgp_summary_json': {'available': True, 'returncode': 0, 'output': '{"peers":{}}'},
+            'ospf_v2_json': {'available': True, 'returncode': 0,
+                             'output': '{"neighbors":{"192.0.2.3":{"nbrState":"Full"}}}'},
+            'ospf_v3_json': {'available': True, 'returncode': 0, 'output': '{}'},
+        })
+        self.assertTrue(evidence['runtime_adjacency_verified'])
+        self.assertTrue(evidence['ospf_v2_adjacency_verified'])
+        self.assertFalse(evidence['ospf_v2_bfd_adjacency_verified'])
+        self.assertEqual(evidence['routing_peer_addresses'], ['192.0.2.3'])
 
     def test_runtime_evidence_matches_up_bfd_even_when_an_unrelated_peer_is_down(self):
         status = {
