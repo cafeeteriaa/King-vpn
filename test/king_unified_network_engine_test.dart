@@ -159,6 +159,36 @@ void main() {
       expect(pool['endpoint']?.state,KingNetworkResourceState.rejected);
       expect(pool.pruneConfirmedRejected(),1);
     });
+    test('BGP OSPF and BFD phases are explicitly registered and fail closed without an authorized source', () async {
+      final engine = KingUnifiedNetworkEngine(adapters: [
+        for (final protocol in KingRoutingProtocol.values)
+          KingRoutingTelemetryAdapter(
+            protocol: protocol,
+            telemetry: const KingUnavailableAuthorizedRoutingTelemetry(),
+          ),
+      ]);
+      final request = _request();
+      final result = await engine.scan(KingNetworkRunRequest(
+        profile: request.profile,
+        policy: request.policy,
+        networkFingerprint: request.networkFingerprint,
+        allowAuthorizedRoutingTelemetry: true,
+        phases: const {
+          KingNetworkPhase.bgpIntelligence,
+          KingNetworkPhase.ospfIntelligence,
+          KingNetworkPhase.bfdIntelligence,
+        },
+      ));
+      for (final phase in const [
+        KingNetworkPhase.bgpIntelligence,
+        KingNetworkPhase.ospfIntelligence,
+        KingNetworkPhase.bfdIntelligence,
+      ]) {
+        expect(result.phases[phase]?.status, KingNetworkPhaseStatus.unavailable);
+      }
+      await engine.close();
+    });
+
     test('routing telemetry is read-only and authorization-gated', () async {
       final denied=_Router(false);
       final adapter=KingRoutingTelemetryAdapter(protocol:KingRoutingProtocol.bgp,telemetry:denied);
