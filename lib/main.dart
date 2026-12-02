@@ -42,6 +42,7 @@ import 'tg_proxy.dart' show tgProxyRow; // فقط پروکسی تلگرام
 import 'nat_ip_scan.dart'; // اسکن TCP آدرس IP و دامنه
 import 'help_page.dart';
 import 'conn_specs.dart';
+import 'king_engine_sources.dart'; // public-address policy for GeoIP lookups
 import 'config_forgery_engine.dart'; // KING Config Forgery / profile transformation engine
 import 'personal_folder.dart'; // پوشه‌ی «سرورهای شخصی»
 import 'king_extras2.dart'; // KINGEXTRAS: share sheet / UUID / check-host.net
@@ -15060,13 +15061,24 @@ ListTile( // KINGEXTRAS row
     if (todo.isEmpty) return;
 
     await pool<Server>(todo, 4, (server) async {
-      if (server.country != null || server.geoTried) return;
+      if (server.personal || server.country != null || server.geoTried) return;
       try {
         var ip = server.host;
-        if (InternetAddress.tryParse(ip) == null) {
+        final literal = InternetAddress.tryParse(ip);
+        if (literal != null) {
+          if (!KingSourceAddressPolicy.isPublic(literal)) return;
+          ip = literal.address;
+        } else {
           final resolved = await safeLookup(ip);
-          if (resolved.isEmpty) return;
-          ip = resolved.first.address;
+          InternetAddress? publicAddress;
+          for (final address in resolved) {
+            if (KingSourceAddressPolicy.isPublic(address)) {
+              publicAddress = address;
+              break;
+            }
+          }
+          if (publicAddress == null) return;
+          ip = publicAddress.address;
         }
         final response = await http
             .get(Uri.https('ipwho.is', '/$ip', {'fields': 'success,country_code'}))
