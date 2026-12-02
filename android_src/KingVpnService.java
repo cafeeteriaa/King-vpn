@@ -36,9 +36,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.locks.ReentrantLock;
 
-import dev.amirzr.flutter_v2ray_client.v2ray.core.V2rayCoreManager;
 import dev.amirzr.flutter_v2ray_client.v2ray.interfaces.V2rayServicesListener;
-import dev.amirzr.flutter_v2ray_client.v2ray.utils.V2rayConfig;
 
 /**
  * KINGVPN: our own VPN service.
@@ -87,8 +85,6 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
     private static final int NOTIF_ID = 42;
     /** جدید: notification id used by the plugin (V2rayCoreManager.NOTIFICATION_ID). */
     private static final int PLUGIN_NOTIF_ID = 1;
-    /** جدید: libv2ray is wired once per process; see wireCoreOnce(). */
-    private static volatile boolean coreWired = false;
     private static final String CHANNEL_ID = "king_vpn";
     private static final int MTU = 1500;
 
@@ -137,6 +133,8 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
     private final Object lock = new Object();
     private final List<Srv> servers = new ArrayList<>();
     private ParcelFileDescriptor tun = null;
+    /** The selected core adapter; Android VPN/TUN ownership stays in this service. */
+    private final KingXrayCoreAdapter xrayCore = new KingXrayCoreAdapter(this);
     // جدید: ONE scheduler for the whole service (was a new executor per tick, never closed)
     private volatile ScheduledExecutorService scheduler = null;
     // جدید: the pending watchdog tick; cancelled when replaced
@@ -554,7 +552,7 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
      * that call returns, and no start is allowed in the meantime.
      */
     private boolean stopCoreNow() {
-        V2rayCoreManager core = V2rayCoreManager.getInstance();
+        KingXrayCoreAdapter core = xrayCore;
         synchronized (tunLock) {
             if (coreStopping) {
                 closeTunAfterCoreStop = true;
@@ -581,7 +579,7 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
         }
         Thread t = new Thread(() -> {
             try {
-                core.stopCore();
+                core.stop();
             } catch (Throwable ex) {
                 Log.e(TAG, "stopCore failed", ex);
             } finally {
@@ -662,20 +660,11 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
             // A newer attempt, a stop, or a timeout may have superseded us while we waited.
             if (!isCurrent(myAttempt)) return false;
 
-            V2rayConfig cfg = new V2rayConfig();
-            cfg.V2RAY_FULL_JSON_CONFIG = s.config;
-            cfg.REMARK = s.remark;
-            cfg.CONNECTED_V2RAY_SERVER_ADDRESS = s.addr;
-            cfg.CONNECTED_V2RAY_SERVER_PORT = s.port;
-            cfg.APPLICATION_NAME = "King VPN";
-            cfg.NOTIFICATION_DISCONNECT_BUTTON_NAME = "قطع";
-            cfg.ENABLE_TRAFFIC_STATICS = true;
-
             V2rayCoreManager core = V2rayCoreManager.getInstance();
             // جدید: setUpListener() here rebuilt the CoreController, so the running core was
             // orphaned (isV2rayCoreRunning() read false on the new one, ports stayed bound).
             // Only the listener reference is updated now; the controller is never replaced.
-            core.v2rayServicesListener = this;
+            core.refreshListener();
             if (core.isV2rayCoreRunning()) {
                 stopCoreNow();
                 // Poll briefly until the core reports stopped (its flag may lag the call).
@@ -721,7 +710,7 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
             boolean ok;
             try {
                 beginNative("startCore");
-                ok = core.startCore(cfg, fd.getFd());
+                ok = core.start(s.config, s.remark, s.addr, s.port, (int) fd.getFd());
             } catch (Throwable t) {
                 Log.e(TAG, "startCore threw", t);
                 lastError = "startCore: " + t.getMessage();
@@ -944,11 +933,7 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
     }
     /** جدید: wires libv2ray exactly once per process. */
     private void wireCoreOnce() {
-        synchronized (KingVpnService.class) {
-            if (coreWired) return;
-            V2rayCoreManager.getInstance().setUpListener(this);
-            coreWired = true;
-        }
+        xrayCore.wireOnce();
     }
 
     /**
