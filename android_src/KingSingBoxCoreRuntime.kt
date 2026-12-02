@@ -89,7 +89,7 @@ class KingSingBoxCoreRuntime(private val service: VpnService) {
                 raw.startsWith("hy2://", true) || raw.startsWith("hysteria2://", true) ->
                     buildSingleOutbound(parseHysteria2Uri(raw))
                 raw.startsWith("ss://", true) -> buildSingleOutbound(parseShadowsocksUri(raw))
-                raw.startsWith("[Interface]", true) || raw.contains("\\n[Interface]", true) ->
+                raw.startsWith("[Interface]", true) || raw.contains("[Interface]", true) ->
                     buildSingleOutbound(parseWireGuardConfig(raw))
                 else -> throw IllegalArgumentException("Unsupported profile format for ${session.coreId}")
             }
@@ -179,11 +179,11 @@ class KingSingBoxCoreRuntime(private val service: VpnService) {
     }
 
     private fun parseShadowsocksUri(raw: String): JSONObject {
-        val uri = URI(raw)
-        val query = parseQuery(uri.rawQuery)
-        var host = uri.host
-        var port = uri.port
-        var credentials = uri.rawUserInfo?.let { decodeBase64OrPlain(it) }
+        val uri = try { URI(raw) } catch (_: Exception) { null }
+        val query = parseQuery(uri?.rawQuery ?: raw.substringAfter("?", "").substringBefore("#"))
+        var host = uri?.host
+        var port = uri?.port ?: -1
+        var credentials = uri?.rawUserInfo?.let { decodeBase64OrPlain(it) }
         if (host.isNullOrBlank()) {
             val encoded = raw.removePrefix("ss://").substringBefore("?").substringBefore("#")
             val decoded = decodeBase64(encoded)
@@ -216,12 +216,14 @@ class KingSingBoxCoreRuntime(private val service: VpnService) {
     private fun parseWireGuardConfig(raw: String): JSONObject {
         val interfaceValues = linkedMapOf<String, String>()
         val peerValues = linkedMapOf<String, String>()
+        var peerCount = 0
         var section = ""
         raw.lineSequence().forEach { line ->
             val clean = line.substringBefore("#").trim()
             if (clean.isEmpty()) return@forEach
             if (clean.startsWith("[") && clean.endsWith("]")) {
                 section = clean.substring(1, clean.length - 1).lowercase(Locale.ROOT)
+                if (section == "peer") peerCount++
                 return@forEach
             }
             val split = clean.indexOf('=')
@@ -233,6 +235,7 @@ class KingSingBoxCoreRuntime(private val service: VpnService) {
                 "peer" -> peerValues[key] = value
             }
         }
+        if (peerCount != 1) throw IllegalArgumentException("Exactly one WireGuard peer is required per outbound")
         val endpoint = parseHostPort(peerValues["endpoint"]
             ?: throw IllegalArgumentException("WireGuard profile is missing Peer Endpoint"))
         val privateKey = interfaceValues["privatekey"]
