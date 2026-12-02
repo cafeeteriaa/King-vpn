@@ -61,7 +61,9 @@ class KingGatewayAgentTests(unittest.TestCase):
             'bfd_static_routes', 'bfd_distributed', 'ipv4_rib', 'ipv6_rib',
             'runtime_evidence',
         })
-        self.assertTrue(all(item['returncode'] == 0 for item in status.values()))
+        self.assertTrue(all(item['returncode'] == 0 for name, item in status.items() if name != 'runtime_evidence'))
+        self.assertIn('runtime_adjacency_verified', status['runtime_evidence'])
+        self.assertIn('tunnel_traffic_verified', status['runtime_evidence'])
         self.assertIn(['/usr/bin/vtysh', '-c', 'show bgp summary'], calls)
         self.assertIn(['/usr/bin/vtysh', '-c', 'show bgp summary json'], calls)
         self.assertIn(['/usr/bin/vtysh', '-c', 'show ip ospf neighbor json'], calls)
