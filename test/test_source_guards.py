@@ -2699,3 +2699,10 @@ class WorkflowConcurrencyRegression(unittest.TestCase):
         self.assertIn('group: android-${{ github.ref }}', workflow)
         self.assertIn('cancel-in-progress: true', workflow)
 
+class TunReleaseRegression(unittest.TestCase):
+    def test_xray_adapter_requires_confirmed_tun_release_before_reuse(self):
+        main = (ROOT / 'lib' / 'main.dart').read_text(encoding='utf-8')
+        self.assertIn("final wasUp = _staleCoreMayBeUp ||", main)
+        self.assertIn('Existing V2Ray TUN release was not confirmed', main)
+        self.assertIn('stopCoreAndConfirmRelease()', main)
+

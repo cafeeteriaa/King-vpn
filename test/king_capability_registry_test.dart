@@ -201,6 +201,24 @@ void main() {
       expect(stops, 1);
     });
 
+    test('callback adapter propagates an unconfirmed TUN release', () async {
+      final adapter = KingCallbackConnectionAdapter(
+        id: 'xray',
+        connectAndVerify: () async => true,
+        verifyTraffic: () async => true,
+        disconnect: () async {
+          throw StateError('TUN release unconfirmed');
+        },
+      );
+      final engine = KingUnifiedEngine(
+        adapters: [adapter],
+        catalog: KingNetworkEngineCatalog(),
+      );
+      expect((await engine.connect()).connected, isTrue);
+      await expectLater(engine.disconnect(), throwsStateError);
+      expect(engine.activeEngine, isNull);
+    });
+
     test('one lifecycle controller owns all adapter integrations', () {
       final engine = KingUnifiedEngine(
         adapters: const [],

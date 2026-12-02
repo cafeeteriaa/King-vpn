@@ -5098,7 +5098,12 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           if (proxyMode) return await _sitesOpen() == 1;
           return await _tunnelTrafficOk();
         },
-        disconnect: _stopCore,
+        disconnect: () async {
+          await _stopCore();
+          if (_staleCoreMayBeUp) {
+            throw StateError('Existing V2Ray TUN release was not confirmed');
+          }
+        },
       ),
     ],
   );
@@ -6097,7 +6102,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   Future<void> _stopCoreInner() async {
     // جدید: wait for the real DISCONNECTED event (not just a fixed delay), so
     // the next start can never race with the old VPN service still closing
-    final wasUp = lastState == 'CONNECTED' || lastState == 'CONNECTING';
+    final wasUp = _staleCoreMayBeUp ||
+        lastState == 'CONNECTED' || lastState == 'CONNECTING';
     if (wasUp) downSig = Completer<bool>();
     await _stopV2();
     var gotDown = !wasUp;
@@ -8491,17 +8497,32 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           rethrow;
         }
       }
+      Future<bool> stopCoreAndConfirmRelease() async {
+        await _stopCore();
+        if (_staleCoreMayBeUp) {
+          lastFail = 'هسته قبلی آزادشدن TUN را تأیید نکرد؛ شروع بعدی متوقف شد';
+          if (!proxyOnly) wantVpn = false;
+          return false;
+        }
+        return true;
+      }
+
+      // A previous timeout leaves release uncertain even though lastState is
+      // normalized to DISCONNECTED. Retry teardown and require real evidence.
+      if (_staleCoreMayBeUp) {
+        if (!await stopCoreAndConfirmRelease()) return false;
+      }
       if (!proxyOnly) {
         // a silent proxy-only core from the tests must be fully gone before
         // the real VPN service starts, or the tunnel can fail to come up
         if (lastState == 'CONNECTED' || lastState == 'CONNECTING') {
-          await _stopCore();
+          if (!await stopCoreAndConfirmRelease()) return false;
         } else {
           await Future.delayed(const Duration(milliseconds: 200));
         }
         // TUNRESET: بعد از شکست‌های پیاپی، سرویس VPN ریست و مکث بیشتری داده می‌شود
         if (_nativeStartFails > 0) {
-          await _stopCore();
+          if (!await stopCoreAndConfirmRelease()) return false;
           await Future.delayed(Duration(
               milliseconds: 1200 * (_nativeStartFails > 5 ? 5 : _nativeStartFails)));
         }
