@@ -11,7 +11,7 @@ class CoreRuntimeIdentityRegression(unittest.TestCase):
         leaf = (ROOT / "android_src" / "KingLeafCoreAdapter.java").read_text(encoding="utf-8")
         catalog = (ROOT / "lib" / "king_network_engines.dart").read_text(encoding="utf-8")
         self.assertIn('new KingSingBoxCoreAdapter("sing_box", singBoxRuntime)', service)
-        self.assertIn('return "sing_box";', singbox)
+        self.assertIn('return coreId;', singbox)
         self.assertIn("id: 'sing_box'", catalog)
         self.assertIn('return "nthlink";', leaf)
         self.assertIn('if (!"nthlink".equals(session.coreId))', leaf)
