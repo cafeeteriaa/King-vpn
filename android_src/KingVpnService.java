@@ -685,7 +685,7 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
             }
 
             closeTun();
-            ParcelFileDescriptor fd = establish(cfg);
+            ParcelFileDescriptor fd = establish(s.remark);
             if (fd == null) {
                 lastError = "VPN interface not established (permission missing?)";
                 Log.e(TAG, lastError);
