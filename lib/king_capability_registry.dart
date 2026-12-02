@@ -16,7 +16,9 @@ class KingCapabilityDescriptor {
     this.platforms=const['android'],this.requiredParameters=const[],this.resourceNotes='',
     this.adapter,this.defaultConfiguration=const{},this.compatibilityRules=const[],
     this.testStatus='NOT_TESTED',this.deprecationInfo,this.failureReason,this.recoveryStrategy,
-    this.evidence=const KingCapabilityEvidence()});
+    this.evidence=const KingCapabilityEvidence(), this.inputs=const[],
+    this.outputs=const[], this.dependencies=const[], this.testIds=const[],
+    this.sourceReferences=const[]});
   final String id,name,category,description,owner; final KingCapabilityStatus status;
   final KingCapabilitySecurityClass securityClass;
   final List<String> aliases,supportedCores,supportedVersions,platforms,requiredParameters;
@@ -24,6 +26,11 @@ class KingCapabilityDescriptor {
   final Map<String,Object?> defaultConfiguration; final List<String> compatibilityRules;
   final String testStatus;
   final KingCapabilityEvidence evidence;
+  /// Explicit contract metadata. Empty lists mean the inventory entry still
+  /// needs engineering detail; they are not silently inferred as supported.
+  final List<String> inputs, outputs, dependencies, testIds, sourceReferences;
+  bool get hasCompleteContract => inputs.isNotEmpty && outputs.isNotEmpty &&
+      testIds.isNotEmpty && sourceReferences.isNotEmpty;
   bool get isVerified=>status==KingCapabilityStatus.verified&&evidence.supportsVerification;
 }
 class KingCapabilityRegistry {

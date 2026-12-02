@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:crypto/crypto.dart';
 import 'prefs_store.dart';
 import 'king_capability_registry.dart';
+import 'king_scanner_capability_catalog.dart';
 
 enum KingNetworkPolicy { netMelli, globalInternet }
 enum KingDetectedNetworkState { domesticOnly, globalOnly, dualReachable, partiallyRestricted, offline, uncertain }
@@ -511,6 +512,7 @@ class KingUnifiedNetworkEngine {
        capabilities = capabilities ?? KingCapabilityRegistry(),
        _clock = clock ?? DateTime.now {
     KingUnifiedNetworkCapabilityCatalog.installInto(this.capabilities);
+    KingScannerCapabilityCatalog.installInto(this.capabilities);
     for (final adapter in adapters) {
       if (_adapters.containsKey(adapter.phase)) throw ArgumentError('Duplicate adapter for phase ' + adapter.phase.id);
       _adapters[adapter.phase] = adapter;
