@@ -33,7 +33,7 @@ The domains are ownership boundaries under one scheduler, not independent loops:
 
 ## Remaining integration
 
-This change adds the central orchestration kernel and contracts. It does NOT yet wire every legacy scanner function into concrete phase adapters. Missing adapters are reported UNAVAILABLE, not simulated. Existing scanner entry points and storage keys are not deleted or renamed. Next integration must adapt current Net Melli/global DNS/IP/SNI/TCP/UDP/NAT scanners and provide persistent SharedPreferences checkpoint storage.
+This branch now has concrete underlay network-detection, domestic/global reachability-diagnosis, and DNS-verification adapters. The existing automatic DNS refresh and automatic SNI/port scanner entry points share the central serial queue. Reachability and DNS phase adapters require the caller to confirm that the VPN tunnel is down; their evidence is not represented as VPN tunnel verification. Missing adapters are reported UNAVAILABLE, not simulated. Existing scanner entry points and storage keys are not deleted or renamed. Remaining integration includes IP discovery, NAT/CDN, TCP/UDP phase evidence, SNI/TLS phase evidence, protocol/runtime compatibility, configuration transformation, real-tunnel data-plane verification, adaptive recovery, and a production resource-pool adapter.
 
 BGP/OSPF/BFD become operational only when an authorized router telemetry provider is supplied. Public mobile-network reachability cannot expose or control an operator routing control plane.
 
