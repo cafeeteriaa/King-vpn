@@ -117,12 +117,15 @@ class KingEndpointProbeResult {
   Map<String,Object?> toJson() => {
     'endpoint': endpoint.toString(), 'reachable': reachable,
     'latencyMs': latency?.inMilliseconds, 'state': state, 'detail': detail,
-    'evidenceScope': 'tcp_connect_only',
+    'evidenceScope': state == 'HTTP_RESPONDED'
+        ? 'http_response_with_platform_tls_validation'
+        : 'tcp_connect_only',
   };
 }
 
 /// Probes only explicitly supplied endpoints; bounded, deduplicated and cancellable.
-/// TCP reachability is never represented as protocol, TLS, tunnel or DPI verification.
+/// HTTP(S) endpoints use HEAD; HTTPS retains platform certificate validation.
+/// Results prove endpoint reachability only, never tunnel traversal or DPI behavior.
 class KingProtocolAvailabilityRadar {
   const KingProtocolAvailabilityRadar();
   Future<List<KingEndpointProbeResult>> scan(
@@ -132,13 +135,16 @@ class KingProtocolAvailabilityRadar {
     Duration timeout = const Duration(seconds: 4),
     KingProbeCancellation? cancellation,
   }) async {
+    if (timeout <= Duration.zero) throw ArgumentError.value(timeout, 'timeout');
     final token = cancellation ?? KingProbeCancellation();
     final unique = <String,Uri>{};
     for (final uri in endpoints) {
       if (unique.length >= maxEndpoints.clamp(1,64)) break;
       if (const {'tcp','http','https'}.contains(uri.scheme) &&
-          uri.host.isNotEmpty && uri.port > 0 && uri.port <= 65535) {
-        final key = uri.scheme + '://' + uri.host.toLowerCase() + ':' + uri.port.toString();
+          uri.host.isNotEmpty && uri.port > 0 && uri.port <= 65535 &&
+          uri.userInfo.isEmpty) {
+        final key = uri.scheme + '://' + uri.host.toLowerCase() + ':' +
+            uri.port.toString() + uri.path;
         unique.putIfAbsent(key, () => uri);
       }
     }
@@ -161,8 +167,38 @@ class KingProtocolAvailabilityRadar {
   }
 
   Future<KingEndpointProbeResult> _probe(Uri uri, Duration timeout, KingProbeCancellation token) async {
-    if (token.isCancelled) return KingEndpointProbeResult(uri,false,null,'CANCELLED','Cancelled before connect');
+    if (token.isCancelled) return KingEndpointProbeResult(uri,false,null,'CANCELLED','Cancelled before probe');
     final watch = Stopwatch()..start();
+    if (uri.scheme == 'http' || uri.scheme == 'https') {
+      final client = HttpClient()
+        ..connectionTimeout = timeout
+        ..idleTimeout = timeout
+        ..findProxy = ((_) => 'DIRECT');
+      try {
+        final request = await client.openUrl('HEAD', uri).timeout(timeout);
+        request.followRedirects = false;
+        final response = await request.close().timeout(timeout);
+        await response.drain<void>().timeout(timeout);
+        watch.stop();
+        if (token.isCancelled) {
+          return KingEndpointProbeResult(uri,false,watch.elapsed,'CANCELLED','Cancelled after HTTP response');
+        }
+        return KingEndpointProbeResult(uri,true,watch.elapsed,'HTTP_RESPONDED',
+          'HTTP status ' + response.statusCode.toString() +
+          '; HTTPS certificate validation is enforced by the platform');
+      } on TimeoutException {
+        watch.stop();
+        return KingEndpointProbeResult(uri,false,watch.elapsed,'TIMEOUT','HTTP request timed out');
+      } on SocketException catch (error) {
+        watch.stop();
+        return KingEndpointProbeResult(uri,false,watch.elapsed,token.isCancelled?'CANCELLED':'UNREACHABLE',error.message);
+      } on HttpException catch (error) {
+        watch.stop();
+        return KingEndpointProbeResult(uri,false,watch.elapsed,'HTTP_ERROR',error.message);
+      } finally {
+        client.close(force:true);
+      }
+    }
     Socket? socket;
     ConnectionTask<Socket>? task;
     try {
