@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'package:crypto/crypto.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import 'prefs_store.dart';
 import 'king_capability_registry.dart';
 
 enum KingNetworkPolicy { netMelli, globalInternet }
@@ -454,12 +454,12 @@ class KingNetworkResourcePool {
     final loss = 1-unit(m.packetLossRatio);
     final families = [m.ipv4Available,m.ipv6Available].where((v)=>v).length/2;
     if (policy == KingNetworkPolicy.globalInternet) {
-      return unit(speed(m.throughputMbps)*.28 + speed(m.downloadMbps)*.22 + speed(m.uploadMbps)*.10 +
-        latency*.13 + loss*.08 + unit(m.stabilityRatio)*.08 + unit(m.dnsHealthRatio)*.05 +
-        families*.03 + unit(m.transportReliability)*.03);
+      return unit(speed(m.throughputMbps)*0.28 + speed(m.downloadMbps)*0.22 + speed(m.uploadMbps)*0.10 +
+        latency*0.13 + loss*0.08 + unit(m.stabilityRatio)*0.08 + unit(m.dnsHealthRatio)*0.05 +
+        families*0.03 + unit(m.transportReliability)*0.03);
     }
-    return unit(unit(m.availabilityRatio)*.30 + unit(m.stabilityRatio)*.24 + loss*.12 +
-      latency*.10 + unit(m.dnsHealthRatio)*.10 + unit(m.transportReliability)*.08 + families*.06);
+    return unit(unit(m.availabilityRatio)*0.30 + unit(m.stabilityRatio)*0.24 + loss*0.12 +
+      latency*0.10 + unit(m.dnsHealthRatio)*0.10 + unit(m.transportReliability)*0.08 + families*0.06);
   }
 }
 

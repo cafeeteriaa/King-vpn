@@ -67,8 +67,8 @@ void main() {
       expect(resolver.resolve(domestic),KingNetworkPolicy.netMelli);
     });
     test('global scoring emphasizes throughput while Net Melli emphasizes reachability', () {
-      const fast=KingNetworkResourceMetrics(availabilityRatio:.7,throughputMbps:300,downloadMbps:250,uploadMbps:80,
-        latencyMs:30,packetLossRatio:0,stabilityRatio:.8,dnsHealthRatio:1,ipv4Available:true,ipv6Available:true,transportReliability:1);
+      const fast=KingNetworkResourceMetrics(availabilityRatio:0.7,throughputMbps:300,downloadMbps:250,uploadMbps:80,
+        latencyMs:30,packetLossRatio:0,stabilityRatio:0.8,dnsHealthRatio:1,ipv4Available:true,ipv6Available:true,transportReliability:1);
       const stable=KingNetworkResourceMetrics(availabilityRatio:1,throughputMbps:5,downloadMbps:4,uploadMbps:1,
         latencyMs:90,packetLossRatio:0,stabilityRatio:1,dnsHealthRatio:1,ipv4Available:true,transportReliability:1);
       expect(KingNetworkResourcePool.score(fast,KingNetworkPolicy.globalInternet),
