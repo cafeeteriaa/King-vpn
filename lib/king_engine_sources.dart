@@ -137,11 +137,9 @@ class KingServerPayloadParser {
     if (engineId == KingEngineId.wireGuard || engineId == KingEngineId.amneziaWg) {
       final link = Uri.tryParse(text);
       if (engineId == KingEngineId.wireGuard && link != null &&
-          const {'wireguard', 'wg'}.contains(link.scheme) &&
-          link.host.isNotEmpty && link.port > 0 && link.port <= 65535 &&
-          link.userInfo.isNotEmpty) {
-        return [KingServerProfile(sourceId: sourceId,
-            format: KingServerConfigFormat.wireGuardConfig, raw: text)];
+          const {'wireguard', 'wg'}.contains(link.scheme)) {
+        final profile = _parseWireGuardUri(text, sourceId);
+        return profile == null ? const [] : [profile];
       }
       final profile = _parseWireGuard(text, sourceId);
       if (profile == null) return const [];
@@ -244,6 +242,37 @@ class KingServerPayloadParser {
       }
     }
     return true;
+  }
+
+  KingServerProfile? _parseWireGuardUri(String text, String sourceId) {
+    final uri = Uri.tryParse(text);
+    if (uri == null || uri.host.isEmpty || !uri.hasPort ||
+        uri.port < 1 || uri.port > 65535 || uri.userInfo.isEmpty) return null;
+    final query = uri.queryParameters;
+    final privateKey = uri.userInfo;
+    final publicKey = query['publicKey'] ?? query['public_key'] ?? query['publickey'];
+    final address = query['address'];
+    final allowedIps = query['allowedIPs'] ?? query['allowed_ips'] ?? query['allowedips'];
+    bool validKey(String? key) {
+      if (key == null) return false;
+      try { return base64.decode(key).length == 32; } catch (_) { return false; }
+    }
+    final endpointHost = uri.host.contains(':') ? '[${uri.host}]' : uri.host;
+    if (!validKey(privateKey) || !validKey(publicKey) ||
+        address == null || !_validAllowedIps(address) ||
+        allowedIps == null || !_validAllowedIps(allowedIps) ||
+        !_validEndpoint('$endpointHost:${uri.port}')) return null;
+    final psk = query['presharedKey'] ?? query['preshared_key'] ?? query['psk'];
+    if (psk != null && psk.isNotEmpty && !validKey(psk)) return null;
+    final mtu = query['mtu'];
+    if (mtu != null && (int.tryParse(mtu) == null ||
+        int.parse(mtu) < 576 || int.parse(mtu) > 9000)) return null;
+    final keepalive = query['persistentKeepalive'] ??
+        query['persistent_keepalive'] ?? query['keepalive'];
+    if (keepalive != null && (int.tryParse(keepalive) == null ||
+        int.parse(keepalive) < 0 || int.parse(keepalive) > 65535)) return null;
+    return KingServerProfile(sourceId: sourceId,
+        format: KingServerConfigFormat.wireGuardConfig, raw: text);
   }
 
   KingServerProfile? _parseWireGuard(String text, String sourceId) {

@@ -15,10 +15,11 @@ const bool kOwnVpnService = false;
 String ownVpnDetectCoreId(String config) {
   final text = config.trim();
   final lower = text.toLowerCase();
-  if (lower.startsWith('hy2://') || lower.startsWith('hysteria2://')) {
+  if (lower.startsWith('hy2://') || lower.startsWith('hysteria2://') || lower.startsWith('hysteria://')) {
     return 'hysteria2';
   }
-  if (lower.startsWith('ss://')) return 'shadowsocks';
+  if (lower.startsWith('ss://') || lower.startsWith('shadowsocks://')) return 'shadowsocks';
+  if (lower.startsWith('wireguard://') || lower.startsWith('wg://')) return 'wireguard';
   final hasWireGuardSections =
       RegExp(r'^\s*\[Interface\]\s*$', caseSensitive: false, multiLine: true).hasMatch(text) &&
       RegExp(r'^\s*\[Peer\]\s*$', caseSensitive: false, multiLine: true).hasMatch(text);

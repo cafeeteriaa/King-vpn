@@ -8,7 +8,10 @@ void main() {
     test('selects the dedicated runtime for URI and INI profiles', () {
       expect(ownVpnDetectCoreId('hy2://token@example.org:443'), 'hysteria2');
       expect(ownVpnDetectCoreId('hysteria2://token@example.org:443'), 'hysteria2');
+      expect(ownVpnDetectCoreId('hysteria://token@example.org:443'), 'hysteria2');
       expect(ownVpnDetectCoreId('ss://YWVzLTI1Ni1nY206cGFzcw==@example.org:8388'), 'shadowsocks');
+      expect(ownVpnDetectCoreId('shadowsocks://YWVzLTI1Ni1nY206cGFzcw==@example.org:8388'), 'shadowsocks');
+      expect(ownVpnDetectCoreId('wg://private@example.org:51820'), 'wireguard');
 
       const wireGuard = '[Interface]\nPrivateKey = private\nAddress = 10.0.0.2/32\n'
           '[Peer]\nPublicKey = public\nAllowedIPs = 0.0.0.0/0\nEndpoint = vpn.example.org:51820\n';
