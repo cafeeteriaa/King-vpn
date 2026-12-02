@@ -22,9 +22,10 @@ grep -q '^go 1.27$' "${SRC}/go.mod"
 go install "github.com/sagernet/gomobile/cmd/gomobile@${GOMOBILE_VERSION}"
 go install "github.com/sagernet/gomobile/cmd/gobind@${GOMOBILE_VERSION}"
 export PATH="$(go env GOPATH)/bin:$PATH"
-gomobile init
-
 cd "${SRC}"
+# The SagerNet gobind generator emits references to its runtime bind package.
+# Pin that module in the temporary Xray source tree so package loading resolves it.
+go mod edit -require="github.com/sagernet/gomobile@${GOMOBILE_VERSION}"
 go mod download
 mkdir -p "${OUT}"
 gomobile bind -v \
