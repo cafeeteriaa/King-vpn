@@ -39,6 +39,12 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertNotIn("\ngomobile init\n", xray_build)
         self.assertIn('mkdir -p "$(go env GOPATH)/pkg/gomobile"', xray_build)
         self.assertIn("gomobile bind", xray_build)
+        singbox_build = (ROOT / "tools" / "build_singbox_android.sh").read_text(encoding="utf-8")
+        self.assertIn('GOMOBILE_VERSION="v0.1.12"', singbox_build)
+        self.assertIn('git clone --depth 1 --branch "${GOMOBILE_VERSION}"', singbox_build)
+        self.assertIn('go mod edit -replace="github.com/sagernet/gomobile=${GOMOBILE_SRC}"', singbox_build)
+        self.assertIn("go list -f '{{.Dir}}' github.com/sagernet/gomobile/bind", singbox_build)
+
         self.assertIn("-target android/arm64", xray_build)
         workflow = (ROOT / ".github" / "workflows" / "build.yml").read_text(encoding="utf-8")
         self.assertIn("Build Xray libv2ray from pinned source with shared gomobile toolchain", workflow)

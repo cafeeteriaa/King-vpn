@@ -4,6 +4,8 @@ set -euo pipefail
 SING_BOX_COMMIT="21ce047e1941eddc15f3bb99e77f99f3163a1f05"
 SRC="${RUNNER_TEMP:-/tmp}/king-sing-box-src"
 OUT="${RUNNER_TEMP:-/tmp}/king-native-libs"
+GOMOBILE_VERSION="v0.1.12"
+GOMOBILE_SRC="${RUNNER_TEMP:-/tmp}/king-gomobile-src"
 
 git clone --filter=blob:none https://github.com/SagerNet/sing-box.git "$SRC"
 git -C "$SRC" checkout "$SING_BOX_COMMIT"
@@ -46,10 +48,17 @@ test -n "${JAVA_HOME:-}"
 test -n "${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
 test -n "${ANDROID_NDK_HOME:-}"
 grep -q 'Pkg.Revision = 28.2.13676358' "$ANDROID_NDK_HOME/source.properties"
-go install github.com/sagernet/gomobile/cmd/gomobile@v0.1.12
-go install github.com/sagernet/gomobile/cmd/gobind@v0.1.12
+go install "github.com/sagernet/gomobile/cmd/gomobile@${GOMOBILE_VERSION}"
+go install "github.com/sagernet/gomobile/cmd/gobind@${GOMOBILE_VERSION}"
 export PATH="$(go env GOPATH)/bin:$PATH"
+# Both libbox and Xray must resolve the generated gomobile bind runtime from
+# the exact same pinned source tree, not independently resolved module-cache copies.
+git clone --depth 1 --branch "${GOMOBILE_VERSION}" https://github.com/SagerNet/gomobile.git "${GOMOBILE_SRC}"
 cd "$SRC"
+go mod edit -require="github.com/sagernet/gomobile@${GOMOBILE_VERSION}"
+go mod edit -replace="github.com/sagernet/gomobile=${GOMOBILE_SRC}"
+go mod download
+go list -f '{{.Dir}}' github.com/sagernet/gomobile/bind
 go run ./cmd/internal/build_libbox -target=android -platform=android/arm64
 mkdir -p "$OUT"
 cp libbox.aar "$OUT/libbox.aar"
