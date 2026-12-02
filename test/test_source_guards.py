@@ -2773,3 +2773,24 @@ class RuntimeCoreInventoryRegression(unittest.TestCase):
             block = catalog[start:end if end >= 0 else len(catalog)]
             self.assertIn('KingEngineRole.localTransport', block)
             self.assertIn('KingIntegrationState.notAVpnEngine', block)
+
+class SharedTunCoordinatorRegression(unittest.TestCase):
+    def test_native_host_copies_the_single_tun_coordinator(self):
+        prepare = (ROOT / 'prepare_android.py').read_text(encoding='utf-8')
+        self.assertIn("shutil.copy('android_src/KingTunCoordinator.java', ja)", prepare)
+
+    def test_xray_service_delegates_tun_builder_to_shared_coordinator(self):
+        service = (ROOT / 'android_src' / 'KingVpnService.java').read_text(encoding='utf-8')
+        start = service.index('private ParcelFileDescriptor establish(V2rayConfig cfg)')
+        end = service.index('\n    /**', start)
+        method = service[start:end]
+        self.assertIn('KingTunCoordinator.establish(', method)
+        self.assertNotIn('new Builder()', method)
+
+    def test_shared_tun_policy_keeps_dual_stack_routes_and_one_owner(self):
+        coordinator = (ROOT / 'android_src' / 'KingTunCoordinator.java').read_text(encoding='utf-8')
+        self.assertIn('owner.new Builder()', coordinator)
+        self.assertIn('builder.addRoute("0.0.0.0", 0)', coordinator)
+        self.assertIn('builder.addRoute("::", 0)', coordinator)
+        self.assertIn('return builder.establish()', coordinator)
+        self.assertIn('exactly one active core', coordinator)
