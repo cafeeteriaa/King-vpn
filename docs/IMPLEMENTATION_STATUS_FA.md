@@ -45,3 +45,17 @@ Workflow عادی، APK آزمایشی Release-mode با debug key تولید م
 - هفت core موردنظر به‌عنوان قابلیت هدف ثبت شدند؛ این ZIP runtime اندرویدی اجرایی و تأییدشده برای Hysteria 2، sing-box، Shadowsocks، WireGuard، AmneziaWG و nthLink/Leaf ندارد. هیچ Core جدیدی اضافه نشد و این موارد VERIFIED یا operational اعلام نشده‌اند.
 - منبع‌ها: 13 رکورد online در رجیستری پروتکل‌محور؛ Xray legacy دارای 50 URL. هدف 50+ منبع مستقل و زنده برای هر Core هنوز محقق نشده و با URL تکراری یا feed نامعتبر پر نشده است.
 - تست‌های Dart جدید به سورس اضافه شده‌اند، اما در محیط ویرایش Flutter/Dart موجود نیست؛ بنابراین اجرای تست، analyze و APK برای این تغییرات هنوز PENDING CI است. تست گوشی، اپراتورهای ایران، ترافیک واقعی و production انجام نشده است.
+
+
+## الحاقیهٔ رجیستری جامع قابلیت‌ها — 2026-12-02
+
+- رجیستری از قابلیت‌های پایه به 60 Capability ID یکتا گسترش یافت و خانواده‌های Config/TLS/DPI/DNS/Route/Recovery/Resource/Security/Connection Source/Transport Adapter را پوشش می‌دهد.
+- metadata شامل Adapter، نسخه‌های سازگار، پلتفرم، پارامترهای لازم، default configuration، compatibility rules، test status، evidence، failure و recovery/deprecation است.
+- برخورد ID و Alias با نرمال‌سازی حروف کنترل می‌شود و update قبل از تغییر state اعتبارسنجی کامل انجام می‌دهد.
+- این تغییر به معنی فعال‌شدن Runtime برای هسته‌های UNSUPPORTED یا فناوری‌های صرفاً pending نیست؛ تست ترافیک واقعی و تست گوشی همچنان جداگانه لازم است.
+
+
+## الحاقیهٔ ممیزی مسیر اجرایی و پوشهٔ شخصی — 2026-12-02
+- در commitهای این ادامه، مسیر عمومی connect/connectRow در lib/main.dart از KingUnifiedEngine عبور می‌کند؛ تنها adapter فعال Xray است و callback آن مسیر موجود _doConnectLegacy و آزمون data-plane فعلی را فراخوانی می‌کند. قطع دستی نیز به controller اعلام می‌شود تا generation و مالک TUN همگام بمانند. این اتصال در سطح سورس IMPLEMENTED است؛ نتیجهٔ compile/test/analyzer و APK برای head جدید تا اجرای CI در انتظار است.
+- مسیر اتصال پوشهٔ سرورهای شخصی اکنون تمام ورودی‌های ذخیره‌شده را تا سقف فعلی 1000 مورد رتبه‌بندی می‌کند؛ قبلاً فقط 100 ورودی اول وارد این ارزیابی می‌شدند. تعداد workerها همچنان محدود و تحت کنترل دروازهٔ منابع است.
+- این تغییر هنوز منتظر CI دقیق commit نهایی است؛ تست دستگاه، اپراتورهای ایران، ترافیک واقعی و نشت DNS/IP در این مرحله اجرا نشده‌اند.

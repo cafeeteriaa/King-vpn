@@ -654,7 +654,7 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertIn('PilotNetworkProbe.refresh()', nat_detect)
         self.assertNotIn('dnsxAutoPick(', nat_detect)
         self.assertNotIn('ipAutoBackground(', nat_detect)
-        connect_start = main.index('Future<void> _doConnect(')
+        connect_start = main.index('Future<void> _doConnectLegacy(')
         connect_end = main.index('void _cancelNow()', connect_start)
         connect = main[connect_start:connect_end]
         self.assertIn('if (localPilotOn)', connect)
@@ -2692,3 +2692,84 @@ class KingVpnSourceGuardTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+class WorkflowConcurrencyRegression(unittest.TestCase):
+    def test_newer_android_ci_run_supersedes_stale_same_ref_run(self):
+        workflow = (ROOT / '.github' / 'workflows' / 'build.yml').read_text(encoding='utf-8')
+        self.assertIn('group: android-${{ github.ref }}', workflow)
+        self.assertIn('cancel-in-progress: true', workflow)
+
+class TunReleaseRegression(unittest.TestCase):
+    def test_xray_adapter_requires_confirmed_tun_release_before_reuse(self):
+        main = (ROOT / 'lib' / 'main.dart').read_text(encoding='utf-8')
+        self.assertIn("final wasUp = _staleCoreMayBeUp ||", main)
+        self.assertIn('Existing V2Ray TUN release was not confirmed', main)
+        self.assertIn('stopCoreAndConfirmRelease()', main)
+
+
+
+    def test_xray_core_never_releases_tun_before_native_stop_is_confirmed(self):
+        service = (ROOT / 'android_src' / 'KingVpnService.java').read_text(encoding='utf-8')
+        stop_start = service.index('private boolean stopCoreNow()')
+        stop_end = service.index('private boolean bringUp(', stop_start)
+        stop = service[stop_start:stop_end]
+        self.assertIn('coreStopping = true;', stop)
+        self.assertIn('closeTunAfterCoreStop = true;', stop)
+        self.assertIn('stillRunning = core.isV2rayCoreRunning();', stop)
+        self.assertIn('if (!stillRunning && closeTunAfterCoreStop)', stop)
+        self.assertIn('if (stillRunning)', stop)
+        self.assertIn('return false;', stop[stop.index('if (stillRunning)'):])
+        bring_start = service.index('private boolean bringUp(')
+        bring_end = service.index('private void startWatchdog(', bring_start)
+        bring = service[bring_start:bring_end]
+        self.assertIn('coreLock.lock();', bring)
+        self.assertIn('if (coreStopping || core.isV2rayCoreRunning())', bring)
+        self.assertIn('coreLock.unlock();', bring)
+        stop_all_start = service.index('private void stopEverything()')
+        stop_all_end = service.index('private void closeTun()', stop_all_start)
+        stop_all = service[stop_all_start:stop_all_end]
+        self.assertIn('boolean stopped = stopCoreNow();', stop_all)
+        self.assertIn('if (stopped) closeTun();', stop_all)
+
+
+    def test_xray_core_start_and_stop_share_one_lifecycle_mutex(self):
+        main = (ROOT / 'lib' / 'main.dart').read_text(encoding='utf-8')
+        self.assertIn('Future<bool> _start(Server s', main)
+        start = main.index('Future<bool> _start(Server s')
+        start_end = main.index('Future<bool> _startLocked(', start)
+        self.assertIn('_coreStartMutex.run(', main[start:start_end])
+        stop = main.index('Future<void> _stopCore() => _coreStartMutex.run(_stopCoreUnlocked);')
+        stop_end = main.index('Future<void> _stopCoreUnlocked() async {', stop)
+        self.assertLess(stop, stop_end)
+        impl = main.index('Future<bool> _startImpl(')
+        impl_end = main.index('\n  bool _listPartial', impl)
+        body = main[impl:impl_end]
+        self.assertIn('_stopCoreUnlocked()', body)
+        self.assertNotIn('_stopCore()', body)
+        unlocked = main[stop_end:main.index('Future<void> _stopCoreInner()', stop_end)]
+        self.assertIn('await _stopCoreInner();', unlocked)
+
+
+class RuntimeCoreInventoryRegression(unittest.TestCase):
+    def test_only_existing_xray_runtime_is_marked_integrated(self):
+        catalog = (ROOT / 'lib' / 'king_network_engines.dart').read_text(encoding='utf-8')
+        workflow = (ROOT / '.github' / 'workflows' / 'build.yml').read_text(encoding='utf-8')
+        self.assertIn('runtimeAdapterMissing,', catalog)
+        self.assertIn("id: 'hysteria2'", catalog)
+        hysteria = catalog[catalog.index("id: 'hysteria2'"):catalog.index("id: 'sing_box'")]
+        self.assertIn('KingIntegrationState.runtimeAdapterMissing', hysteria)
+        self.assertEqual(catalog.count('state: KingIntegrationState.integrated'), 1)
+        self.assertIn('id: \'xray\'', catalog)
+        self.assertIn('flutter_v2ray_client:3.5.0', workflow)
+        dependency_step = workflow[workflow.index('flutter pub add'):workflow.index('flutter pub get')]
+        for forbidden in ('sing-box', 'hysteria', 'wireguard', 'openvpn', 'amnezia'):
+            self.assertNotIn(forbidden, dependency_step.lower())
+
+    def test_local_dpi_helpers_are_not_full_device_vpn_cores(self):
+        catalog = (ROOT / 'lib' / 'king_network_engines.dart').read_text(encoding='utf-8')
+        for engine_id in ('shroudly', 'byedpi', 'powertunnel'):
+            start = catalog.index("id: '" + engine_id + "'")
+            end = catalog.find('KingEngineDescriptor(', start + 20)
+            block = catalog[start:end if end >= 0 else len(catalog)]
+            self.assertIn('KingEngineRole.localTransport', block)
+            self.assertIn('KingIntegrationState.notAVpnEngine', block)

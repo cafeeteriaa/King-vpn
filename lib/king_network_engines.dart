@@ -8,7 +8,8 @@ enum KingEngineRole {
 
 enum KingIntegrationState {
   integrated,
-  integrationPathVerified,
+  /// Parser/source metadata exists, but no executable runtime adapter is present.
+  runtimeAdapterMissing,
   backendRequired,
   externalClientRequired,
   noPublicEmbeddingApiVerified,
@@ -75,7 +76,7 @@ class KingNetworkEngineCatalog {
     ),
     KingEngineDescriptor(
       id: 'hysteria2', name: 'Hysteria 2', role: KingEngineRole.fullDeviceVpn,
-      state: KingIntegrationState.integrationPathVerified, priority: 10,
+      state: KingIntegrationState.runtimeAdapterMissing, priority: 10,
       summary: 'موتور QUIC مستقل؛ به کانفیگ hysteria2:// یا adapter سازگار و مالکیت انحصاری VPNService نیاز دارد.',
       sourceUrl: 'https://github.com/apernet/hysteria', license: 'MIT',
       requiresSeparateVpnOwner: true,

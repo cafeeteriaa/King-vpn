@@ -38,6 +38,44 @@ abstract interface class KingConnectionAdapter {
   Future<void> disconnect();
 }
 
+/// Callback adapter for wrapping an already-shipped runtime without adding a
+/// second VPN core or a second TUN owner. The wrapped connect callback must
+/// return true only after its existing data-plane checks have passed.
+class KingCallbackConnectionAdapter implements KingConnectionAdapter {
+  const KingCallbackConnectionAdapter({
+    required this.id,
+    required this.connectAndVerify,
+    required Future<bool> Function() verifyTraffic,
+    required Future<void> Function() disconnect,
+    this.available = true,
+  }) : _verifyTraffic = verifyTraffic,
+       _disconnect = disconnect;
+
+  @override
+  final String id;
+  @override
+  final bool available;
+  final Future<bool> Function() connectAndVerify;
+  final Future<bool> Function() _verifyTraffic;
+  final Future<void> Function() _disconnect;
+
+  @override
+  Future<bool> verifyTraffic() => _verifyTraffic();
+
+  @override
+  Future<void> disconnect() => _disconnect();
+
+  @override
+  Future<KingEngineConnectResult> connect() async {
+    final passed = await connectAndVerify();
+    return KingEngineConnectResult(
+      started: passed,
+      trafficVerified: passed,
+      detail: passed ? 'Existing runtime passed its data-plane gate' : 'Existing runtime did not pass its data-plane gate',
+    );
+  }
+}
+
 class KingAutoSwitchResult {
   const KingAutoSwitchResult({
     required this.engine,
@@ -51,13 +89,14 @@ class KingAutoSwitchResult {
   final String detail;
 }
 
-/// KING VPN's single connection-control engine.
-///
-/// Protocol/core integrations are adapters owned by this one controller;
-/// they are not independent orchestration engines. The controller serializes
-/// startup, teardown, recovery and verification and enforces Android's single
-/// TUN-owner invariant. Only adapters backed by a real registered full-device
-/// VPN runtime can be selected.
+/// Unified lifecycle controller for the app's public connect/connectRow
+/// entrypoints. The Xray callback adapter wraps the existing
+/// _doConnectLegacy/_start runtime and its end-to-end data-plane checks; it
+/// does not introduce another VPN core. Protocol/core integrations are
+/// adapters owned by this controller, not independent orchestration engines.
+/// The controller serializes startup, teardown, recovery and verification and
+/// enforces Android's single TUN-owner invariant. Only adapters backed by a
+/// real registered full-device VPN runtime can be selected.
 class KingUnifiedEngine {
   factory KingUnifiedEngine({
     required List<KingConnectionAdapter> adapters,
@@ -93,6 +132,9 @@ class KingUnifiedEngine {
   final KingNetworkEngineCatalog catalog;
   final KingCapabilityRegistry capabilities;
   int get lifecycleOwnerCount => 1;
+  bool get isConnecting => _flight != null;
+  int get generation => _generation;
+  bool isCurrentGeneration(int value) => !_stoppedByUser && value == _generation;
   List<String> get registeredAdapterIds => List.unmodifiable(_adapters.map((adapter) => adapter.id));
   KingConnectionAdapter? _active;
   KingConnectionAdapter? _starting;

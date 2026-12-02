@@ -32,6 +32,7 @@ import 'online_count.dart'; // ONLINECOUNT: شمارش کاربران آنلای
 import 'nnie_core.dart'; // NNIE: کد خالص و قابل تست
 import 'own_vpn.dart'; // KINGVPN: سرویس VPN خودمان (پیش‌فرض خاموش)
 import 'king_connection_source_mode.dart'; // چهار مسیر مستقل انتخاب منبع اتصال
+import 'king_auto_switch.dart'; // تنها مالک چرخه‌عمر اتصال VPN
 import 'package:crypto/crypto.dart'; // فیکس ۱: sha256 برای APK آپدیت
 import 'package:flutter_secure_storage/flutter_secure_storage.dart'; // فیکس ۲: کلیدهای AI
 import 'package:speech_to_text/speech_to_text.dart' as stt;
@@ -5070,6 +5071,42 @@ bool sniCfOn = false;
 
 class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   late final V2ray v2ray;
+  Server? _unifiedRequestedOnly;
+  String? _unifiedRequestedRow;
+  late final KingUnifiedEngine _kingUnifiedEngine = KingUnifiedEngine(
+    adapters: [
+      KingCallbackConnectionAdapter(
+        id: 'xray',
+        connectAndVerify: () async {
+          final generation = _kingUnifiedEngine.generation;
+          await _doConnectLegacy(
+            only: _unifiedRequestedOnly,
+            row: _unifiedRequestedRow,
+            cancelled: () =>
+                !_kingUnifiedEngine.isCurrentGeneration(generation),
+          );
+          // _doConnectLegacy accepts a server only after the existing
+          // _connectLoop/_tunnelTrafficOk data-plane checks have passed.
+          return _kingUnifiedEngine.isCurrentGeneration(generation) &&
+              connected &&
+              wantVpn &&
+              !abort;
+        },
+        verifyTraffic: () async {
+          if (!connected || !wantVpn || abort) return false;
+          // Proxy mode has no device TUN; verify through its actual local proxy.
+          if (proxyMode) return await _sitesOpen() == 1;
+          return await _tunnelTrafficOk();
+        },
+        disconnect: () async {
+          await _stopCore();
+          if (_staleCoreMayBeUp) {
+            throw StateError('Existing V2Ray TUN release was not confirmed');
+          }
+        },
+      ),
+    ],
+  );
   // ALL healthy servers (no count limit). Servers saved from the last session
   // are loaded here too (checkedAt == null) and tested first.
   final List<Server> good = [];
@@ -6045,7 +6082,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
   // stop the core and wait until it is really down, so the next start
   // (VPN mode after a silent proxy-only test, or another server) is clean
-  Future<void> _stopCore() async {
+  // All external stops queue behind startup on the same lifecycle mutex.
+  // Internal rollback calls use _stopCoreUnlocked because _startImpl already owns it.
+  Future<void> _stopCore() => _coreStartMutex.run(_stopCoreUnlocked);
+
+  Future<void> _stopCoreUnlocked() async {
     _stopping = true;
     try {
       await _stopCoreInner();
@@ -6065,7 +6106,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   Future<void> _stopCoreInner() async {
     // جدید: wait for the real DISCONNECTED event (not just a fixed delay), so
     // the next start can never race with the old VPN service still closing
-    final wasUp = lastState == 'CONNECTED' || lastState == 'CONNECTING';
+    final wasUp = _staleCoreMayBeUp ||
+        lastState == 'CONNECTED' || lastState == 'CONNECTING';
     if (wasUp) downSig = Completer<bool>();
     await _stopV2();
     var gotDown = !wasUp;
@@ -8459,17 +8501,32 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           rethrow;
         }
       }
+      Future<bool> stopCoreAndConfirmRelease() async {
+        await _stopCoreUnlocked();
+        if (_staleCoreMayBeUp) {
+          lastFail = 'هسته قبلی آزادشدن TUN را تأیید نکرد؛ شروع بعدی متوقف شد';
+          if (!proxyOnly) wantVpn = false;
+          return false;
+        }
+        return true;
+      }
+
+      // A previous timeout leaves release uncertain even though lastState is
+      // normalized to DISCONNECTED. Retry teardown and require real evidence.
+      if (_staleCoreMayBeUp) {
+        if (!await stopCoreAndConfirmRelease()) return false;
+      }
       if (!proxyOnly) {
         // a silent proxy-only core from the tests must be fully gone before
         // the real VPN service starts, or the tunnel can fail to come up
         if (lastState == 'CONNECTED' || lastState == 'CONNECTING') {
-          await _stopCore();
+          if (!await stopCoreAndConfirmRelease()) return false;
         } else {
           await Future.delayed(const Duration(milliseconds: 200));
         }
         // TUNRESET: بعد از شکست‌های پیاپی، سرویس VPN ریست و مکث بیشتری داده می‌شود
         if (_nativeStartFails > 0) {
-          await _stopCore();
+          if (!await stopCoreAndConfirmRelease()) return false;
           await Future.delayed(Duration(
               milliseconds: 1200 * (_nativeStartFails > 5 ? 5 : _nativeStartFails)));
         }
@@ -8485,7 +8542,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         // proxy mode as the real connection: the local proxy port must open
         if (abort || !await waitProxyPort(max: const Duration(seconds: 8))) { // ABORTWAIT
           lastFail = 'پورت پروکسی باز نشد (هسته بالا نیامد)';
-          await _stopCore();
+          await _stopCoreUnlocked();
           return false;
         }
         tunWarn = false;
@@ -8549,7 +8606,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             connSig!.complete(false);
           }
           connSig = null;
-          await _stopCore();
+          await _stopCoreUnlocked();
           // VPNRACE: the plugin's native shutdown callback can clear its service
           // reference AFTER a new service started (NPE in V2rayVPNService). Wait longer.
           await Future.delayed(const Duration(milliseconds: 2500));
@@ -8661,7 +8718,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             connSig!.complete(false);
           }
           connSig = null;
-          await _stopCore();
+          await _stopCoreUnlocked();
         }
       }
       // A config is accepted only after CONNECTED, a confirmed Android TUN,
@@ -8673,7 +8730,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         final pp = await pingAny(total: const Duration(seconds: 5), direct: true, tries: 2, networkAware: true); // PERSMUX: ۶ ثانیه برای شروع کند
         if (!wantVpn || abort) {
           lastFail = 'لغو توسط کاربر';
-          await _stopCore();
+          await _stopCoreUnlocked();
           return false;
         }
         if (nationalMode && nv > 0) natVariantResult(nv, pp != null);
@@ -8685,7 +8742,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         lastFail = 'وصل شد ولی اینترنت رد نشد (ترافیک تونل صفر)';
         lastStartNoTunnel = false;
         dbg('PERSFAST ${s.name}: بعد از ۳ ثانیه ترافیک نداشت؛ سرور شخصی بعدی');
-        await _stopCore();
+        await _stopCoreUnlocked();
         return false;
       }
       if (ready && t == true) {
@@ -8704,7 +8761,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         }
         if (!wantVpn || abort) {
           lastFail = 'لغو توسط کاربر';
-          await _stopCore();
+          await _stopCoreUnlocked();
           return false;
         }
         if (nationalMode && nv > 0) natVariantResult(nv, earlyPing != null);
@@ -8725,7 +8782,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           connSig!.complete(false);
         }
         connSig = null;
-        await _stopCore();
+        await _stopCoreUnlocked();
         await Future.delayed(const Duration(milliseconds: 2500));
         ready = false;
         t = null;
@@ -8767,7 +8824,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       }
       if (trafficFailure && !ready) {
         lastStartNoTunnel = false;
-        await _stopCore();
+        await _stopCoreUnlocked();
         return false;
       }
       if (usedFallback && ready) {
@@ -8785,14 +8842,14 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                     : 'اندروید تونل VPN نساخت (tun پیدا نشد)')
                 : 'وضعیت تونل اندروید قابل تأیید نبود');
         lastStartNoTunnel = true;
-        await _stopCore();
+        await _stopCoreUnlocked();
         return false;
       }
 
       // The config variant already passed the outbound probe inside cfgTries.
       if (!wantVpn || abort) {
         lastFail = 'لغو توسط کاربر';
-        await _stopCore();
+        await _stopCoreUnlocked();
         return false;
       }
       lastStartNoTunnel = false;
@@ -12013,11 +12070,22 @@ ListTile( // KINGEXTRAS row
     }
   }
 
-  Future<void> connect([Server? only, String? gid]) =>
-      _doConnect(only: only, row: gid);
+  Future<void> connect([Server? only, String? gid]) async {
+    final engine = _kingUnifiedEngine;
+    // Do not let a second tap overwrite the request already owned by an
+    // in-flight lifecycle operation; the controller coalesces that tap.
+    if (!engine.isConnecting) {
+      _unifiedRequestedOnly = only;
+      _unifiedRequestedRow = gid;
+    }
+    final result = await engine.connect();
+    if (!result.connected && result.detail.isNotEmpty) {
+      dbg('KING unified connection: ${result.detail}');
+    }
+  }
 
   // tap a row: connect to its best server, replacements prefer that row
-  Future<void> connectRow(String gid) => _doConnect(row: gid);
+  Future<void> connectRow(String gid) => connect(null, gid);
 
   /// V19 + MODESNAP: تنظیمات حالت nat / خلبان / تست ۴ ساعته.
   /// اگر حالت ویژه فعال شود و snapshot نداشته باشیم، تنظیمات کاربر اول ذخیره می‌شود
@@ -12281,8 +12349,7 @@ ListTile( // KINGEXTRAS row
     return ok;
   }
 
-  /// PERSNOPING (قدیمی): تست پینگ سرورهای شخصی قبلاً حذف شده بود.
-  /// فقط لیست پوشه (تا ۵۰ تای اول) روی صفحه می‌آید و ترتیب اتصال همان ترتیب پوشه است
+  /// PERSNOPING: تمام ورودی‌های پوشه‌ی شخصی (تا سقف ذخیره‌سازی فعلی) برای ارزیابی اتصال بررسی می‌شوند؛ ترتیب اتصال بر اساس پینگ واقعی است
   /// (آخرین سرور سالم اول). هر سرور با تست واقعی هسته امتحان می‌شود؛ اگر خراب بود، بعدی.
   Future<void> _personalPrepWork() async {
     if (busy || searching || _natKeepOn || _natRangeScanBusy) {
@@ -12295,7 +12362,7 @@ ListTile( // KINGEXTRAS row
     final folderCount = personalFolderCache.length;
     final seen = <String>{};
     final list = <Server>[
-      for (final s in personalFolderServers(max: kPersonalShowCap))
+      for (final s in personalFolderServers(max: kPersonalFolderCap))
         if (seen.add(s.link)) s,
     ];
     _personalTotalInFolder = folderCount;
@@ -12307,7 +12374,7 @@ ListTile( // KINGEXTRAS row
       final i = order.indexWhere((x) => x.link == lg);
       if (i > 0) order.insert(0, order.removeAt(i));
     }
-    // PERSPING: پینگ واقعی همین ۱۰۰ سرور؛ فقط سالم‌ها وارد ترتیب اتصال می‌شوند
+    // PERSPING: پینگ واقعی همه‌ی سرورهای ذخیره‌شده‌ی پوشه؛ فقط سالم‌ها وارد ترتیب اتصال می‌شوند
     final okMap = await _personalPingAll(list);
     final okList = [for (final s in order) if (okMap.containsKey(s.link)) s];
     // PERSLOWEST: فقط کمترین پینگ تعیین‌کننده است؛ آخرین سرور موفق فقط در برابر پینگ مساوی جلو می‌افتد
@@ -12332,7 +12399,7 @@ ListTile( // KINGEXTRAS row
   Future<void> personalFolderConnect() async {
     _resetTapCounters(); // تپ کاربر روی پوشه‌ی شخصی (از ماژول تبلیغ هم می‌آید)
     final prep = _personalPrep ?? _personalPrepWork();
-    // PERSLIVE: اول لیست تا ۵۰ سرور روی صفحه می‌آید، بعد پینگ‌ها زنده پر می‌شوند، بعد وصل می‌شود
+    // PERSLIVE: فهرست کامل سرورهای ذخیره‌شده نمایش داده و پینگ‌ها به‌صورت محدود و هم‌زمان به‌روزرسانی می‌شوند، سپس اتصال آغاز می‌شود
     _set('اتصال به سرورهای شخصی...');
     await prep;
     _personalPrep = null;
@@ -12559,7 +12626,12 @@ ListTile( // KINGEXTRAS row
     // که همان لحظه‌ی تپ شخصی شروع شده‌اند (قبل از تبلیغ) لغو می‌کرد و نتیجه «سالم ۰» می‌داد.
   }
 
-  Future<void> _doConnect({Server? only, String? row}) async {
+  Future<void> _doConnectLegacy({
+    Server? only,
+    String? row,
+    bool Function()? cancelled,
+  }) async {
+    if (cancelled?.call() ?? false) return;
     _resetTapCounters();
     _ipNatOnly(); // IPNATONLY: IP تمیز و جایگزینی IP فقط برای نت ملی است؛ در اتصال عادی و خلبان خاموش می‌ماند
     if (!nationalMode) {
@@ -12583,6 +12655,7 @@ ListTile( // KINGEXTRAS row
       if (_automationRunning) wantVpn = false;
       return;
     }
+    if (cancelled?.call() ?? false) return;
     // NATVERIFY-AD: بودجه‌ی تأیید تونل از پایان تبلیغ شروع می‌شود، نه از لحظه‌ی تپ
     natVerifyClock
       ..reset()
@@ -12638,6 +12711,7 @@ ListTile( // KINGEXTRAS row
     }
     // set AFTER _haltAll: stopping the search sets abort, and the background
     // watcher then resets wantVpn when abort is set in manual mode
+    if (cancelled?.call() ?? false) return;
     wantVpn = true;
     // Per-server NNIE timers start inside _connectLoop, immediately before each core start.
     // NNIE-DIAG: کوتاه منتظر تشخیص شبکه می‌مانیم تا اولین دسته‌ی نت ملی آگاه باشد.
@@ -12655,8 +12729,10 @@ ListTile( // KINGEXTRAS row
     await _runBusy(() async {
       if (natForce || _resNext) _resInject(); // NATRESPATCH
       _resNext = false;
+      if (cancelled?.call() ?? false) return;
       abort = false;
       await _prepNow();
+      if (cancelled?.call() ?? false) return;
       _prepFut = null;
       // NATFLOOR: any national connect (button, auto test or saved mode) runs at
       // level 10. Before, only the one-time button flag set it, so a national
@@ -12786,6 +12862,7 @@ ListTile( // KINGEXTRAS row
         _set('برای اتصال باید بهینه‌سازی باتری خاموش شود: دوباره «اتصال» را بزن و روی «اجازه» بزن');
         return;
       }
+      if (cancelled?.call() ?? false) return;
       // QUICKSTART: پیش‌پرواز (DNS و HTTP، تا ۹ ثانیه) مانع شروع تست نمی‌شود؛ پس‌زمینه اجرا می‌شود
       unawaited(runPreflight());
       startNetWatch();
@@ -12806,9 +12883,9 @@ ListTile( // KINGEXTRAS row
             : (row == 'f:mine')
                 // "my configs" row: they are connected directly, no search
                 ? await _connectLoop(_mineList())
-                // پوشه‌ی «سرورهای شخصی»: حداکثر ۵۰ سرور، با ترتیب پوشه و آخرین سرور موفق در اولویت
+                // پوشه‌ی «سرورهای شخصی»: تمام سرورهای ذخیره‌شده، با رتبه‌بندی پینگ و آخرین سرور موفق در حالت تساوی
                 : (row == 'f:pfolder')
-                    ? await _connectLoop(personalFolderServers(max: kPersonalShowCap))
+                    ? await _connectLoop(personalFolderServers(max: kPersonalFolderCap))
                 // DSGETTER: از مقدار مؤثر
                 : await _acquire(strictRow: row != null, speed: effAutoSpeed);
         // AUTONET: the tapped mode found nothing -> the app picks the best
@@ -12881,7 +12958,7 @@ ListTile( // KINGEXTRAS row
     watch?.cancel();
     dropTimer?.cancel();
     try {
-      await _stopV2();
+      await _kingUnifiedEngine.disconnect();
       // ORPHANFIX: a stop sent right after the tunnel came up can be lost;
       // the core then stays CONNECTED with the app showing "disconnected"
       for (var i = 0; i < 3; i++) {
