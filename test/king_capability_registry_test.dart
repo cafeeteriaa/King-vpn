@@ -12,6 +12,10 @@ void main() {
       expect(registry['sni-preservation']?.id, 'tls.sni_host_preservation');
       expect(registry['net-melli-detection']?.id,
           'network.global_domestic_evidence');
+      expect(registry[' TLS.SNI_HOST_PRESERVATION ']?.id,
+          'tls.sni_host_preservation');
+      expect(registry['Tls.Sni_Host_Preservation']?.id,
+          'tls.sni_host_preservation');
     });
 
     test('configuration alone cannot be VERIFIED', () {
