@@ -470,6 +470,8 @@ class KingFrrConfigTests(unittest.TestCase):
             },
             'bgp': {
                 'local_as': 64512,
+                'bestpath_aigp': True,
+                'fast_convergence': True,
                 'neighbors': [{
                     'address': '192.0.2.2', 'remote_as': 64513,
                     'bfd': True, 'bfd_strict': True, 'bfd_strict_hold_time': 0,
@@ -486,6 +488,7 @@ class KingFrrConfigTests(unittest.TestCase):
             'neighbor 192.0.2.2 bfd strict hold-time 0',
             'neighbor 192.0.2.2 bfd check-control-plane-failure',
             'neighbor 192.0.2.2 bfd profile responsive',
+            'bgp bestpath aigp', 'bgp fast-convergence',
         ):
             self.assertIn(expected, config)
 
