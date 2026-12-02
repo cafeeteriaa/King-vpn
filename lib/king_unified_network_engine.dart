@@ -127,6 +127,11 @@ class KingNetworkPolicyResolver {
       case KingDetectedNetworkState.dualReachable:
         return e.globalSamples >= minimumSamplesPerSide && e.globalTlsTrafficVerified ? KingNetworkPolicy.globalInternet : null;
       case KingDetectedNetworkState.partiallyRestricted:
+        // Require independent evidence from both sides before policy selection.
+        if (e.domesticSamples < minimumSamplesPerSide ||
+            e.globalSamples < minimumSamplesPerSide) {
+          return null;
+        }
         if (e.globalTlsTrafficVerified) return KingNetworkPolicy.globalInternet;
         if (e.domesticTlsTrafficVerified) return KingNetworkPolicy.netMelli;
         return null;

@@ -29,6 +29,30 @@ KingNetworkRunRequest _request({KingNetworkPolicy policy=KingNetworkPolicy.netMe
 
 void main() {
   group('KING unified network engine', () {
+    test('does not resolve partial restriction from one-sided sparse evidence', () {
+      const resolver = KingNetworkPolicyResolver(minimumSamplesPerSide: 2);
+      const sparse = KingNetworkReachabilityEvidence(
+        domesticSuccesses: 1, domesticSamples: 1,
+        globalSuccesses: 4, globalSamples: 4,
+        globalTlsTrafficVerified: true,
+        domesticDnsHealthy: true, globalDnsHealthy: true,
+      );
+      expect(sparse.state, KingDetectedNetworkState.partiallyRestricted);
+      expect(resolver.resolve(sparse), isNull);
+    });
+
+    test('resolves partial restriction after both sides meet sample threshold', () {
+      const resolver = KingNetworkPolicyResolver(minimumSamplesPerSide: 2);
+      const corroborated = KingNetworkReachabilityEvidence(
+        domesticSuccesses: 1, domesticSamples: 2,
+        globalSuccesses: 4, globalSamples: 4,
+        globalTlsTrafficVerified: true,
+        domesticDnsHealthy: true, globalDnsHealthy: true,
+      );
+      expect(corroborated.state, KingDetectedNetworkState.partiallyRestricted);
+      expect(resolver.resolve(corroborated), KingNetworkPolicy.globalInternet);
+    });
+
     test('declares nine logical domains and maps all nineteen phases', () {
       expect(KingNetworkEngineDomain.values,hasLength(9));
       expect(KingUnifiedNetworkEngine.orderedPhases,hasLength(19));
