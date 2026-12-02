@@ -184,3 +184,14 @@ on_startup (5–86400 seconds) and on_shutdown (5–100 seconds) windows. Startu
 and shutdown max-metric modes allow the router to join or leave the topology
 without immediately attracting transit traffic; they do not replace BFD or
 prove forwarding continuity by themselves.
+
+
+## BGP Graceful Restart and Long-Lived Graceful Restart
+
+The BGP compiler accepts a `graceful_restart` object (or boolean shorthand)
+with enabled, restart_time, stalepath_time, select_defer_time, rib_stale_time
+and notification controls. It also supports the global
+`long_lived_graceful_restart_stale_time` setting. Timer ranges are validated
+against FRR's documented CLI ranges. Graceful Restart preserves eligible
+forwarding state only when the forwarding plane and peer capabilities support
+it; it is not a substitute for BFD or route/traffic verification.

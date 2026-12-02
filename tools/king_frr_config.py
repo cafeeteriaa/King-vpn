@@ -276,6 +276,24 @@ def compile_frr_config(document: dict[str, Any]) -> str:
         if not isinstance(bgp, dict):
             raise ConfigError("bgp must be an object")
         local_as = _asn(bgp.get("local_as"), "bgp.local_as")
+        graceful_restart = bgp.get("graceful_restart", {})
+        if isinstance(graceful_restart, bool):
+            graceful_restart = {"enabled": graceful_restart}
+        if not isinstance(graceful_restart, dict) or set(graceful_restart) - {"enabled", "restart_time", "stalepath_time", "select_defer_time", "rib_stale_time", "notification"}:
+            raise ConfigError("bgp.graceful_restart contains unsupported options")
+        for flag in ("enabled", "notification"):
+            if flag in graceful_restart and not isinstance(graceful_restart[flag], bool):
+                raise ConfigError(f"bgp.graceful_restart.{flag} must be a boolean")
+        for key, minimum, maximum in (("restart_time", 0, 4095), ("stalepath_time", 1, 4095), ("select_defer_time", 0, 3600), ("rib_stale_time", 1, 3600)):
+            value = graceful_restart.get(key)
+            if value is not None and (isinstance(value, bool) or not isinstance(value, int) or not minimum <= value <= maximum):
+                raise ConfigError(f"bgp.graceful_restart.{key} must be between {minimum} and {maximum}")
+        llgr_stale_time = bgp.get("long_lived_graceful_restart_stale_time")
+        if llgr_stale_time is not None and (
+            isinstance(llgr_stale_time, bool) or not isinstance(llgr_stale_time, int)
+            or not 1 <= llgr_stale_time <= 0xFFFFFFFF
+        ):
+            raise ConfigError("bgp.long_lived_graceful_restart_stale_time must be between 1 and 4294967295")
         for key in ("maximum_paths", "maximum_paths_ibgp"):
             value = bgp.get(key)
             if value is not None and (
@@ -546,6 +564,20 @@ def compile_frr_config(document: dict[str, Any]) -> str:
         if bindings:
             lines.append("!")
         lines += [f"router bgp {local_as}", f" bgp router-id {router_id}"]
+        if graceful_restart.get("enabled", True):
+            lines.append(" bgp graceful-restart")
+            if graceful_restart.get("restart_time") is not None:
+                lines.append(f" bgp graceful-restart restart-time {graceful_restart['restart_time']}")
+            if graceful_restart.get("stalepath_time") is not None:
+                lines.append(f" bgp graceful-restart stalepath-time {graceful_restart['stalepath_time']}")
+            if graceful_restart.get("select_defer_time") is not None:
+                lines.append(f" bgp graceful-restart select-defer-time {graceful_restart['select_defer_time']}")
+            if graceful_restart.get("rib_stale_time") is not None:
+                lines.append(f" bgp graceful-restart rib-stale-time {graceful_restart['rib_stale_time']}")
+            if graceful_restart.get("notification"):
+                lines.append(" bgp graceful-restart notification")
+        if llgr_stale_time is not None:
+            lines.append(f" bgp long-lived-graceful-restart stale-time {llgr_stale_time}")
         if bgp.get("maximum_paths") is not None:
             lines.append(f" maximum-paths {bgp['maximum_paths']}")
         if bgp.get("maximum_paths_ibgp") is not None:

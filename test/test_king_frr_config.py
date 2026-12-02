@@ -725,5 +725,48 @@ class KingFrrConfigTests(unittest.TestCase):
                 })
 
 
+
+
+    def test_bgp_graceful_restart_and_llgr_timers(self):
+        config = MODULE.compile_frr_config({
+            'router_id': '192.0.2.1',
+            'bgp': {
+                'local_as': 64512,
+                'graceful_restart': {
+                    'enabled': True, 'restart_time': 180,
+                    'stalepath_time': 300, 'select_defer_time': 60,
+                    'rib_stale_time': 240, 'notification': True,
+                },
+                'long_lived_graceful_restart_stale_time': 86400,
+            },
+        })
+        for expected in (
+            'bgp graceful-restart',
+            'bgp graceful-restart restart-time 180',
+            'bgp graceful-restart stalepath-time 300',
+            'bgp graceful-restart select-defer-time 60',
+            'bgp graceful-restart rib-stale-time 240',
+            'bgp graceful-restart notification',
+            'bgp long-lived-graceful-restart stale-time 86400',
+        ):
+            self.assertIn(expected, config)
+
+    def test_bgp_graceful_restart_rejects_invalid_timers(self):
+        invalid = [
+            {'graceful_restart': {'restart_time': -1}},
+            {'graceful_restart': {'stalepath_time': 4096}},
+            {'graceful_restart': {'select_defer_time': 3601}},
+            {'graceful_restart': {'rib_stale_time': 0}},
+            {'graceful_restart': {'notification': 'yes'}},
+            {'long_lived_graceful_restart_stale_time': 0},
+            {'long_lived_graceful_restart_stale_time': 4294967296},
+        ]
+        for options in invalid:
+            with self.subTest(options=options), self.assertRaises(MODULE.ConfigError):
+                MODULE.compile_frr_config({
+                    'router_id': '192.0.2.1', 'bgp': {'local_as': 64512, **options},
+                })
+
+
 if __name__ == '__main__':
     unittest.main()
