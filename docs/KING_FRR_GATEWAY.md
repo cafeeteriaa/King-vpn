@@ -259,7 +259,15 @@ international and binds BFD to each classified peer. Example:
 
 Domestic and international peers receive independent IPv4/IPv6 import route
 maps with local-preference values; classified peers have BFD enabled, with an
-optional role-specific BFD profile. Net Melli can also classify OSPF interfaces
+optional role-specific BFD profile. BGP BFD strict mode is independently
+configurable per role using `domestic_bgp_bfd_strict` and
+`international_bgp_bfd_strict`. Optional
+`domestic_bgp_bfd_strict_hold_time` and
+`international_bgp_bfd_strict_hold_time` values (0–65535 seconds) are emitted
+only with the corresponding strict mode enabled. Strict mode prevents BGP
+establishment until BFD is Up; use it only where this fail-closed behavior is
+desired. When strict mode is selected, GR CBIT independence is not auto-enabled
+for that peer because the strict failure policy takes precedence. Net Melli can also classify OSPF interfaces
 using `domestic_ospf_interfaces` and `international_ospf_interfaces`.
 The corresponding OSPFv2/v3 interfaces automatically enable BFD and inherit
 their role's OSPF-specific BFD profile (or the role's general BFD profile).

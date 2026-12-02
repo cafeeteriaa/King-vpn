@@ -112,6 +112,8 @@ def compile_frr_config(document: dict[str, Any]) -> str:
         "domestic_ospf_bfd_profile", "international_ospf_bfd_profile",
         "domestic_ospf_bfd_quick", "international_ospf_bfd_quick",
         "domestic_ospf_cost", "international_ospf_cost",
+        "domestic_bgp_bfd_strict", "international_bgp_bfd_strict",
+        "domestic_bgp_bfd_strict_hold_time", "international_bgp_bfd_strict_hold_time",
     }:
         raise ConfigError("net_melli contains unsupported options")
     if net_melli:
@@ -135,6 +137,19 @@ def compile_frr_config(document: dict[str, Any]) -> str:
                 isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= 65535
             ):
                 raise ConfigError(f"net_melli.{key} must be between 1 and 65535")
+        for role in ("domestic", "international"):
+            strict_key = f"{role}_bgp_bfd_strict"
+            hold_key = f"{role}_bgp_bfd_strict_hold_time"
+            if strict_key in net_melli and not isinstance(net_melli[strict_key], bool):
+                raise ConfigError(f"net_melli.{strict_key} must be a boolean")
+            hold_time = net_melli.get(hold_key)
+            if hold_time is not None and (
+                isinstance(hold_time, bool) or not isinstance(hold_time, int)
+                or not 0 <= hold_time <= 65535
+            ):
+                raise ConfigError(f"net_melli.{hold_key} must be between 0 and 65535 seconds")
+            if hold_time is not None and net_melli.get(strict_key) is not True:
+                raise ConfigError(f"net_melli.{hold_key} requires {strict_key}=true")
         for key in ("domestic_local_preference", "international_local_preference"):
             value = net_melli.get(key)
             if value is not None and (isinstance(value, bool) or not isinstance(value, int) or not 0 <= value <= 0xFFFFFFFF):
@@ -255,6 +270,8 @@ def compile_frr_config(document: dict[str, Any]) -> str:
             profile = net_melli.get(profile_key)
             if profile is not None and (not isinstance(profile, str) or profile not in profile_names):
                 raise ConfigError(f"net_melli.{profile_key} references an unknown BFD profile")
+            strict = net_melli.get(f"{role}_bgp_bfd_strict")
+            strict_hold_time = net_melli.get(f"{role}_bgp_bfd_strict_hold_time")
             for raw_address in net_melli.get(key, []):
                 try:
                     address = str(ipaddress.ip_address(str(raw_address)))
@@ -262,7 +279,7 @@ def compile_frr_config(document: dict[str, Any]) -> str:
                     raise ConfigError(f"net_melli.{key} contains an invalid peer address") from exc
                 if address in net_melli_roles:
                     raise ConfigError(f"Net Melli peer {address} cannot be both domestic and international")
-                net_melli_roles[address] = (role, profile)
+                net_melli_roles[address] = (role, profile, strict, strict_hold_time)
         net_melli_ospf_roles = {}
         for role, key, profile_key in (
             ("domestic", "domestic_ospf_interfaces", "domestic_ospf_bfd_profile"),
@@ -493,8 +510,17 @@ def compile_frr_config(document: dict[str, Any]) -> str:
             remote_as = _asn(peer.get("remote_as"), f"bgp.neighbors[{index}].remote_as")
             net_melli_role = net_melli_roles.get(str(address))
             if net_melli_role:
-                role, role_profile = net_melli_role
+                role, role_profile, role_strict, role_strict_hold_time = net_melli_role
                 peer["bfd"] = True
+                if role_strict is not None:
+                    if "bfd_strict" in peer and peer["bfd_strict"] != role_strict:
+                        raise ConfigError(f"Net Melli BFD strict setting conflicts with BGP peer {address}")
+                    peer["bfd_strict"] = role_strict
+                if role_strict_hold_time is not None:
+                    if ("bfd_strict_hold_time" in peer
+                            and peer["bfd_strict_hold_time"] != role_strict_hold_time):
+                        raise ConfigError(f"Net Melli BFD strict hold-time conflicts with BGP peer {address}")
+                    peer["bfd_strict_hold_time"] = role_strict_hold_time
                 # Preserve eligible GR stale routes when BFD reports a
                 # control-plane-only restart; explicit peer policy wins.
                 global_gr_enabled = graceful_restart.get("enabled", False)

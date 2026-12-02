@@ -1162,6 +1162,42 @@ class KingFrrConfigTests(unittest.TestCase):
         self.assertIn("ipv6 ospf6 cost 7", config)
         self.assertIn("ipv6 ospf6 cost 250", config)
 
+    def test_net_melli_bgp_bfd_strict_is_configurable_per_route_role(self):
+        config = MODULE.compile_frr_config({
+            "router_id": "192.0.2.1",
+            "bgp": {"local_as": 64512, "graceful_restart": {"enabled": True},
+                "neighbors": [
+                    {"address": "192.0.2.2", "remote_as": 64513},
+                    {"address": "192.0.2.3", "remote_as": 64514},
+                ]},
+            "net_melli": {
+                "enabled": True,
+                "domestic_neighbors": ["192.0.2.2"],
+                "international_neighbors": ["192.0.2.3"],
+                "domestic_bgp_bfd_strict": True,
+                "domestic_bgp_bfd_strict_hold_time": 5,
+                "international_bgp_bfd_strict": False,
+            },
+        })
+        self.assertIn("neighbor 192.0.2.2 bfd strict hold-time 5", config)
+        self.assertIn("neighbor 192.0.2.3 bfd", config)
+        self.assertNotIn("neighbor 192.0.2.3 bfd strict", config)
+        self.assertNotIn("neighbor 192.0.2.2 bfd check-control-plane-failure", config)
+        self.assertIn("neighbor 192.0.2.3 bfd check-control-plane-failure", config)
+
+    def test_net_melli_bgp_bfd_strict_hold_time_requires_strict_mode(self):
+        with self.assertRaises(MODULE.ConfigError):
+            MODULE.compile_frr_config({
+                "router_id": "192.0.2.1",
+                "bgp": {"local_as": 64512, "neighbors": [
+                    {"address": "192.0.2.2", "remote_as": 64513},
+                ]},
+                "net_melli": {
+                    "enabled": True, "domestic_neighbors": ["192.0.2.2"],
+                    "domestic_bgp_bfd_strict_hold_time": 5,
+                },
+            })
+
     def test_net_melli_bfd_is_gr_aware_when_graceful_restart_is_enabled(self):
         config = MODULE.compile_frr_config({
             "router_id": "192.0.2.1",
