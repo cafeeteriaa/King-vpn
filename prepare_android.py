@@ -332,6 +332,8 @@ shutil.copy('android_src/KingCoreSession.java', ja)
 shutil.copy('android_src/KingCoreAdapterRegistry.java', ja)
 shutil.copy('android_src/KingXrayCoreAdapter.java', ja)
 shutil.copy('android_src/KingAmneziaWgCoreAdapter.java', ja)
+shutil.copy('android_src/KingLeafCoreAdapter.java', ja)
+shutil.copy('android_src/KingLeafNative.java', ja)
 shutil.copy('android_src/KingDiag.java', ja)
 old_java_main = os.path.join(ja, 'MainActivity.java')
 if os.path.exists(old_java_main):
@@ -339,6 +341,10 @@ if os.path.exists(old_java_main):
 ka = os.path.join(APP, 'android/app/src/main/kotlin/com/kingvpn/king_vpn')
 os.makedirs(ka, exist_ok=True)
 shutil.copy('android_src/MainActivity.kt', os.path.join(ka, 'MainActivity.kt'))
+cpp_dir = os.path.join(APP, 'android/app/src/main/cpp')
+os.makedirs(cpp_dir, exist_ok=True)
+shutil.copy('android_src/KingLeafJni.cpp', os.path.join(cpp_dir, 'KingLeafJni.cpp'))
+shutil.copy('android_src/KingLeafCMakeLists.txt', os.path.join(cpp_dir, 'CMakeLists.txt'))
 xml_dir = os.path.join(APP, 'android/app/src/main/res/xml')
 os.makedirs(xml_dir, exist_ok=True)
 shutil.copy('android_src/king_file_paths.xml', os.path.join(xml_dir, 'king_file_paths.xml'))
@@ -353,6 +359,15 @@ for name in ('build.gradle', 'build.gradle.kts'):
         g = open(gp, encoding='utf-8').read()
         g = g.replace('minSdk = flutter.minSdkVersion', 'minSdk = 24')
         g = g.replace('minSdkVersion flutter.minSdkVersion', 'minSdkVersion 24')
+        if 'externalNativeBuild' not in g:
+            android_match = re.search(r'android\\s*\\{', g)
+            if not android_match:
+                raise SystemExit('HARD FAIL: Android Gradle block not found for Leaf JNI')
+            if name.endswith('.kts'):
+                cmake_block = '\\n    externalNativeBuild {\\n        cmake {\\n            path = file("src/main/cpp/CMakeLists.txt")\\n            version = "3.22.1"\\n        }\\n    }\\n'
+            else:
+                cmake_block = '\\n    externalNativeBuild { cmake { path file("src/main/cpp/CMakeLists.txt"); version "3.22.1" } }\\n'
+            g = g[:android_match.end()] + cmake_block + g[android_match.end():]
         g = g.replace('compileSdk = flutter.compileSdkVersion', 'compileSdk = 37')
         g = g.replace('compileSdkVersion flutter.compileSdkVersion', 'compileSdkVersion 37')
         g = re.sub(r'compileSdk\s*=\s*\d+', 'compileSdk = 37', g)

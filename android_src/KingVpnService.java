@@ -139,11 +139,13 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
     private final KingCoreAdapterRegistry coreRegistry = new KingCoreAdapterRegistry();
     private final KingXrayCoreAdapter xrayCore = new KingXrayCoreAdapter(this, this);
     private final KingAmneziaWgCoreAdapter amneziaWgCore = new KingAmneziaWgCoreAdapter(this);
+    private final KingLeafCoreAdapter leafCore = new KingLeafCoreAdapter();
     private volatile KingCoreAdapter activeCore = registerXrayCore();
 
     private KingCoreAdapter registerXrayCore() {
         coreRegistry.register(xrayCore);
         coreRegistry.register(amneziaWgCore);
+        coreRegistry.register(leafCore);
         return coreRegistry.require("xray");
     }
     // جدید: ONE scheduler for the whole service (was a new executor per tick, never closed)

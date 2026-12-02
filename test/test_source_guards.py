@@ -2856,6 +2856,26 @@ class SharedTunCoordinatorRegression(unittest.TestCase):
         self.assertIn('GO_VERSION := 1.25.0', workflow)
         self.assertIn('GO_HASH_linux-amd64 := 2852af0cb20a13139b3448992e69b868e50ed0f8a1e5940ee1de9e19a123b613', workflow)
 
+    def test_leaf_uses_pinned_ffi_and_shared_tun_descriptor(self):
+        adapter = (ROOT / 'android_src' / 'KingLeafCoreAdapter.java').read_text(encoding='utf-8')
+        native = (ROOT / 'android_src' / 'KingLeafNative.java').read_text(encoding='utf-8')
+        jni = (ROOT / 'android_src' / 'KingLeafJni.cpp').read_text(encoding='utf-8')
+        service = (ROOT / 'android_src' / 'KingVpnService.java').read_text(encoding='utf-8')
+        workflow = (ROOT / '.github' / 'workflows' / 'build.yml').read_text(encoding='utf-8')
+        build_script = (ROOT / 'tools' / 'build_leaf_android.sh').read_text(encoding='utf-8')
+        self.assertIn('KingTunCoordinator.duplicateForCore(tunFd)', adapter)
+        self.assertIn('KingLeafNative.run(RUNTIME_ID, session.config, retained.getFd())', adapter)
+        self.assertIn('KingLeafNative.isRunning(RUNTIME_ID)', adapter)
+        self.assertIn('KingLeafNative.shutdown(RUNTIME_ID)', adapter)
+        self.assertIn('leaf_run_with_config_string_and_tun_fd', jni)
+        self.assertIn('leaf_is_running', jni)
+        self.assertIn('System.loadLibrary("leaf")', native)
+        self.assertIn('coreRegistry.register(leafCore)', service)
+        self.assertIn('aarch64-linux-android', workflow)
+        self.assertIn('0a8ad5d695fdb6dea9746b468865c03e2b92f1fe', build_script)
+        self.assertIn('leaf::config::TunInboundSettings', build_script)
+        self.assertIn('leaf::is_running(rt_id)', build_script)
+
     def test_selected_core_identity_flows_from_flutter_to_fail_closed_registry(self):
         dart = (ROOT / 'lib' / 'own_vpn.dart').read_text(encoding='utf-8')
         activity = (ROOT / 'android_src' / 'MainActivity.kt').read_text(encoding='utf-8')
