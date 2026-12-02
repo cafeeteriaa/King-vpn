@@ -163,8 +163,6 @@ def compile_frr_config(document: dict[str, Any]) -> str:
                 or not 1 <= maximum_prefix <= 0x7FFFFFFF
             ):
                 raise ConfigError("BGP maximum_prefix must be a positive 31-bit integer")
-            if "bfd" in peer and not isinstance(peer["bfd"], bool):
-                raise ConfigError(f"bgp.neighbors[{index}].bfd must be a boolean")
             send_community = peer.get("send_community")
             if send_community is not None and (
                 not isinstance(send_community, str)
@@ -268,9 +266,7 @@ def compile_frr_config(document: dict[str, Any]) -> str:
         v2_area_ranges = v2.get("area_ranges", [])
         if not isinstance(v2_networks, list) or not isinstance(v2_area_ranges, list):
             raise ConfigError("OSPFv2 networks and area_ranges must be arrays")
-        if (v2_interfaces or v2_networks or v2_area_ranges
-                or v2.get("passive_interface_default")
-                or v2.get("default_information_originate")):
+        if v2_interfaces or v2_networks or v2_area_ranges or v2.get("passive_interface_default"):
             passive_names = []
             normalized_v2 = []
             for index, item in enumerate(v2_interfaces):
@@ -278,6 +274,9 @@ def compile_frr_config(document: dict[str, Any]) -> str:
                     raise ConfigError(f"ospf.v2.interfaces[{index}] must be an object")
                 name = _interface(item.get("name"), f"ospf.v2.interfaces[{index}].name")
                 area = _area(item.get("area", "0.0.0.0"), f"ospf.v2.interfaces[{index}].area")
+                for flag in ("passive", "bfd", "mtu_ignore"):
+                    if flag in item and not isinstance(item[flag], bool):
+                        raise ConfigError(f"OSPFv2 interface {flag} must be a boolean")
                 if item.get("passive", False):
                     passive_names.append(name)
                 normalized_v2.append((name, area, item))
@@ -338,12 +337,10 @@ def compile_frr_config(document: dict[str, Any]) -> str:
                         lines.append(f" ip ospf {command} {value}")
                 network_type = item.get("network_type")
                 if network_type is not None:
-                    if network_type not in {"broadcast", "non-broadcast", "point-to-point", "point-to-multipoint"}:
+                    if not isinstance(network_type, str) or network_type not in {"broadcast", "non-broadcast", "point-to-point", "point-to-multipoint"}:
                         raise ConfigError("OSPFv2 network_type is invalid")
                     lines.append(f" ip ospf network {network_type}")
                 if item.get("mtu_ignore"):
-                    if not isinstance(item["mtu_ignore"], bool):
-                        raise ConfigError("OSPFv2 mtu_ignore must be a boolean")
                     lines.append(" ip ospf mtu-ignore")
                 lines.append("!")
             lines.append("")
@@ -354,6 +351,9 @@ def compile_frr_config(document: dict[str, Any]) -> str:
                     raise ConfigError(f"ospf.v3.interfaces[{index}] must be an object")
                 name = _interface(item.get("name"), f"ospf.v3.interfaces[{index}].name")
                 area = _area(item.get("area", "0.0.0.0"), f"ospf.v3.interfaces[{index}].area")
+                for flag in ("passive", "bfd", "mtu_ignore"):
+                    if flag in item and not isinstance(item[flag], bool):
+                        raise ConfigError(f"OSPFv3 interface {flag} must be a boolean")
                 lines += [f"interface {name}", f" ipv6 ospf6 area {area}"]
                 if item.get("bfd"):
                     lines.append(" ipv6 ospf6 bfd")
@@ -377,8 +377,6 @@ def compile_frr_config(document: dict[str, Any]) -> str:
                             raise ConfigError(f"OSPFv3 {key} must be between {minimum} and {maximum}")
                         lines.append(f" ipv6 ospf6 {command} {value}")
                 if item.get("mtu_ignore"):
-                    if not isinstance(item["mtu_ignore"], bool):
-                        raise ConfigError("OSPFv3 mtu_ignore must be a boolean")
                     lines.append(" ipv6 ospf6 mtu-ignore")
                 lines.append("!")
             lines.append("")

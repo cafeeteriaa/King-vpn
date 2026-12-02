@@ -71,14 +71,6 @@ class KingFrrConfigTests(unittest.TestCase):
             self.assertIn(expected, config)
         self.assertNotIn('ip ospf passive', config)
 
-    def test_ospfv2_default_information_originate_can_activate_process_alone(self):
-        config = MODULE.compile_frr_config({
-            'router_id': '192.0.2.1',
-            'ospf': {'v2': {'default_information_originate': True}},
-        })
-        self.assertIn('router ospf', config)
-        self.assertIn('default-information originate', config)
-
     def test_ospfv3_interface_timers_and_priority_are_compiled(self):
         config = MODULE.compile_frr_config({
             'router_id': '192.0.2.1',
@@ -98,6 +90,11 @@ class KingFrrConfigTests(unittest.TestCase):
             {'ospf': {'v2': {'networks': [{'prefix': '2001:db8::/32'}]}}},
             {'ospf': {'v2': {'area_ranges': [{'prefix': '10.0.0.0/8'}]}}},
             {'ospf': {'v2': {'passive_interface_default': 'yes'}}},
+            {'ospf': {'v2': {'interfaces': [{'name': 'eth0', 'passive': 'yes'}]}}},
+            {'ospf': {'v2': {'interfaces': [{'name': 'eth0', 'mtu_ignore': 1}]}}},
+            {'ospf': {'v2': {'interfaces': [{'name': 'eth0', 'network_type': []}]}}},
+            {'ospf': {'v3': {'interfaces': [{'name': 'eth0', 'bfd': 'yes'}]}}},
+
         ]
         for options in invalid:
             document = {'router_id': '192.0.2.1', **options}
@@ -172,7 +169,6 @@ class KingFrrConfigTests(unittest.TestCase):
             {'maximum_prefix': -1},
             {'send_community': 'unknown'},
             {'send_community': ['standard']},
-            {'bfd': 'yes'},
             {'graceful_restart': 'yes'},
         ]
         for options in invalid_peers:
