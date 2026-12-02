@@ -305,7 +305,7 @@ class KingSingBoxCoreRuntime(private val service: VpnService) {
             if (clean.startsWith("[") && clean.endsWith("]")) {
                 section = clean.substring(1, clean.length - 1).lowercase(Locale.ROOT)
                 currentPeer = if (section == "peer") {
-                    linkedMapOf<String, String>().also(peerValues::add)
+                    linkedMapOf<String, String>().also { peerValues.add(it) }
                 } else {
                     null
                 }
