@@ -31,7 +31,7 @@ class KingCapabilityRegistry {
   final Map<String,KingCapabilityDescriptor> _byId={}; final Map<String,String> _aliasToId={};
   List<KingCapabilityDescriptor> get all=>List.unmodifiable(_byId.values);
   static String _key(String value)=>value.trim().toLowerCase();
-  KingCapabilityDescriptor? operator [](String idOrAlias){final key=_key(idOrAlias);final id=_aliasToId[key]??idOrAlias.trim();return _byId[id];}
+  KingCapabilityDescriptor? operator [](String idOrAlias){final key=_key(idOrAlias);final id=_aliasToId[key]??key;return _byId[id];}
   void _validate(KingCapabilityDescriptor capability,{String? replacingId}){
     final id=capability.id.trim();
     if(id!=capability.id||!RegExp(r'^[a-z0-9][a-z0-9._-]*$').hasMatch(id))
