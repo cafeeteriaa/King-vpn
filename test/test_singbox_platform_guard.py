@@ -46,6 +46,21 @@ class SingBoxPlatformIteratorRegression(unittest.TestCase):
         self.assertIn('.put("peers", peers)', runtime)
         self.assertIn('.put("persistent_keepalive_interval", keepalive)', runtime)
 
+    def test_singbox_teardown_unregisters_network_callbacks(self):
+        platform = (ROOT / "android_src" / "KingSingBoxPlatformInterface.kt").read_text(encoding="utf-8")
+        cleanup = platform[platform.index("fun closeTunDescriptors()"):]
+        self.assertIn("callbacks.keys.toList().forEach", cleanup)
+        self.assertIn("closeDefaultInterfaceMonitor(listener)", cleanup)
+        self.assertIn("connectivity.unregisterNetworkCallback(it)", platform)
+
+    def test_singbox_retains_tun_when_shutdown_is_not_confirmed(self):
+        runtime = (ROOT / "android_src" / "KingSingBoxCoreRuntime.kt").read_text(encoding="utf-8")
+        self.assertIn("if (running)", runtime)
+        self.assertIn("libbox shutdown was not confirmed; retaining TUN descriptors", runtime)
+        self.assertIn("running = true", runtime)
+        self.assertIn("if (serviceStopped.get())", runtime)
+        self.assertIn("commandServer = null", runtime)
+
     def test_string_iterator_reports_the_real_collection_length(self):
         source = (ROOT / "android_src" / "KingSingBoxPlatformInterface.kt").read_text(encoding="utf-8")
         self.assertIn("private class KingStringArray(private val values: List<String>)", source)
