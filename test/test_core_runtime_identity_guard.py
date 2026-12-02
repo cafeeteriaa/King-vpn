@@ -10,6 +10,7 @@ class CoreRuntimeIdentityRegression(unittest.TestCase):
         self.assertLess(own_vpn.index("final outbounds = decoded['outbounds']"),
                         own_vpn.index("final inbounds = decoded['inbounds']"))
         self.assertIn("return 'nthlink';", own_vpn)
+        self.assertIn(r"S[1-4]|H[1-4]|I[1-5]", own_vpn)
 
     def test_registered_runtime_ids_match_catalog_ids(self):
         service = (ROOT / "android_src" / "KingVpnService.java").read_text(encoding="utf-8")
