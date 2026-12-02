@@ -108,6 +108,9 @@ def compile_frr_config(document: dict[str, Any]) -> str:
         "enabled", "active_profile", "domestic_neighbors", "international_neighbors",
         "domestic_local_preference", "international_local_preference",
         "domestic_bfd_profile", "international_bfd_profile",
+        "domestic_ospf_interfaces", "international_ospf_interfaces",
+        "domestic_ospf_bfd_profile", "international_ospf_bfd_profile",
+        "domestic_ospf_bfd_quick", "international_ospf_bfd_quick",
     }:
         raise ConfigError("net_melli contains unsupported options")
     if net_melli:
@@ -116,9 +119,15 @@ def compile_frr_config(document: dict[str, Any]) -> str:
         active_net_profile = net_melli.get("active_profile", "domestic")
         if not isinstance(active_net_profile, str) or active_net_profile not in {"global", "domestic"}:
             raise ConfigError("net_melli.active_profile must be global or domestic")
-        for key in ("domestic_neighbors", "international_neighbors"):
+        for key in (
+            "domestic_neighbors", "international_neighbors",
+            "domestic_ospf_interfaces", "international_ospf_interfaces",
+        ):
             if not isinstance(net_melli.get(key, []), list):
                 raise ConfigError(f"net_melli.{key} must be an array")
+        for key in ("domestic_ospf_bfd_quick", "international_ospf_bfd_quick"):
+            if key in net_melli and not isinstance(net_melli[key], bool):
+                raise ConfigError(f"net_melli.{key} must be a boolean")
         for key in ("domestic_local_preference", "international_local_preference"):
             value = net_melli.get(key)
             if value is not None and (isinstance(value, bool) or not isinstance(value, int) or not 0 <= value <= 0xFFFFFFFF):
@@ -246,8 +255,29 @@ def compile_frr_config(document: dict[str, Any]) -> str:
                 if address in net_melli_roles:
                     raise ConfigError(f"Net Melli peer {address} cannot be both domestic and international")
                 net_melli_roles[address] = (role, profile)
-        if not net_melli_roles:
-            raise ConfigError("enabled net_melli requires at least one domestic or international BGP neighbor")
+        net_melli_ospf_roles = {}
+        for role, key, profile_key in (
+            ("domestic", "domestic_ospf_interfaces", "domestic_ospf_bfd_profile"),
+            ("international", "international_ospf_interfaces", "international_ospf_bfd_profile"),
+        ):
+            profile = net_melli.get(profile_key, net_melli.get(
+                "domestic_bfd_profile" if role == "domestic" else "international_bfd_profile"
+            ))
+            if profile is not None and (not isinstance(profile, str) or profile not in profile_names):
+                raise ConfigError(f"net_melli.{profile_key} references an unknown BFD profile")
+            for raw_name in net_melli.get(key, []):
+                name = _interface(raw_name, f"net_melli.{key}")
+                if name in net_melli_ospf_roles:
+                    raise ConfigError(f"Net Melli OSPF interface {name} cannot be both domestic and international")
+                net_melli_ospf_roles[name] = (
+                    role,
+                    profile,
+                    net_melli.get(f"{role}_ospf_bfd_quick", True),
+                )
+        if not net_melli_roles and not net_melli_ospf_roles:
+            raise ConfigError("enabled net_melli requires at least one classified BGP neighbor or OSPF interface")
+    else:
+        net_melli_ospf_roles = {}
     normalized_bfd_peers = []
     auto_bfd_peers = []
     seen_bfd_peers = set()
@@ -962,6 +992,15 @@ def compile_frr_config(document: dict[str, Any]) -> str:
                 if not isinstance(item, dict):
                     raise ConfigError(f"ospf.v2.interfaces[{index}] must be an object")
                 name = _interface(item.get("name"), f"ospf.v2.interfaces[{index}].name")
+                net_role = net_melli_ospf_roles.get(name)
+                if net_role:
+                    role, role_profile, quick = net_role
+                    if item.get("bfd_profile") not in (None, role_profile):
+                        raise ConfigError(f"Net Melli OSPF BFD profile conflicts on interface {name}")
+                    item["bfd"] = True
+                    if role_profile is not None:
+                        item["bfd_profile"] = role_profile
+                    item["bfd_quick"] = quick
                 area = _area(item.get("area", "0.0.0.0"), f"ospf.v2.interfaces[{index}].area")
                 for flag in ("passive", "bfd", "mtu_ignore", "bfd_quick"):
                     if flag in item and not isinstance(item[flag], bool):
@@ -1457,6 +1496,14 @@ def compile_frr_config(document: dict[str, Any]) -> str:
                 if not isinstance(item, dict):
                     raise ConfigError(f"ospf.v3.interfaces[{index}] must be an object")
                 name = _interface(item.get("name"), f"ospf.v3.interfaces[{index}].name")
+                net_role = net_melli_ospf_roles.get(name)
+                if net_role:
+                    role, role_profile, _ = net_role
+                    if item.get("bfd_profile") not in (None, role_profile):
+                        raise ConfigError(f"Net Melli OSPF BFD profile conflicts on interface {name}")
+                    item["bfd"] = True
+                    if role_profile is not None:
+                        item["bfd_profile"] = role_profile
                 area = _area(item.get("area", "0.0.0.0"), f"ospf.v3.interfaces[{index}].area")
                 for flag in ("passive", "bfd", "mtu_ignore"):
                     if flag in item and not isinstance(item[flag], bool):

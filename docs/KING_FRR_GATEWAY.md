@@ -249,7 +249,14 @@ international and binds BFD to each classified peer. Example:
 
 Domestic and international peers receive independent IPv4/IPv6 import route
 maps with local-preference values; classified peers have BFD enabled, with an
-optional role-specific BFD profile. The defaults prefer domestic paths (300)
+optional role-specific BFD profile. Net Melli can also classify OSPF interfaces
+using `domestic_ospf_interfaces` and `international_ospf_interfaces`.
+The corresponding OSPFv2/v3 interfaces automatically enable BFD and inherit
+their role's OSPF-specific BFD profile (or the role's general BFD profile).
+OSPFv2 quick re-adjacency is enabled by default for classified interfaces and
+can be set per role with `domestic_ospf_bfd_quick` /
+`international_ospf_bfd_quick`; OSPFv3 uses the FRR-supported BFD profile
+syntax without an unsupported quick flag. The defaults prefer domestic paths (300)
 over international paths (100), suitable for the domestic-only Net Melli
 profile. Each role may bind a distinct BFD profile, including a separate
 cryptographic key chain, so domestic and international peer authentication and

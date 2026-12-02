@@ -1062,5 +1062,94 @@ class KingFrrConfigTests(unittest.TestCase):
 
 
 
+    def test_net_melli_classifies_ospf_v2_v3_interfaces_and_enables_role_bfd(self):
+        config = MODULE.compile_frr_config({
+            "router_id": "192.0.2.1",
+            "bgp": {"local_as": 64512, "neighbors": [
+                {"address": "192.0.2.2", "remote_as": 64513},
+                {"address": "192.0.2.3", "remote_as": 64514},
+            ]},
+            "bfd": {"profiles": [
+                {"name": "domestic-fast", "receive_interval": 100,
+                 "transmit_interval": 100, "detect_multiplier": 3},
+                {"name": "international-stable", "receive_interval": 1000,
+                 "transmit_interval": 1000, "detect_multiplier": 5},
+            ]},
+            "net_melli": {
+                "enabled": True,
+                "active_profile": "domestic",
+                "domestic_neighbors": ["192.0.2.2"],
+                "international_neighbors": ["192.0.2.3"],
+                "domestic_bfd_profile": "domestic-fast",
+                "international_bfd_profile": "international-stable",
+                "domestic_ospf_interfaces": ["eth0", "eth2"],
+                "international_ospf_interfaces": ["eth1"],
+                "domestic_ospf_bfd_quick": True,
+                "international_ospf_bfd_quick": False,
+            },
+            "ospf": {
+                "v2": {"interfaces": [
+                    {"name": "eth0", "area": "0"},
+                    {"name": "eth1", "area": "0"},
+                ]},
+                "v3": {"interfaces": [
+                    {"name": "eth2", "area": "0.0.0.0"},
+                ]},
+            },
+        })
+        self.assertIn("interface eth0", config)
+        self.assertIn("ip ospf bfd quick", config)
+        self.assertIn("ip ospf bfd profile domestic-fast", config)
+        self.assertIn("interface eth1", config)
+        self.assertIn("ip ospf bfd profile international-stable", config)
+        self.assertNotIn("ip ospf bfd quick", config.split("interface eth1", 1)[1].split("!", 1)[0])
+        self.assertIn("interface eth2", config)
+        self.assertIn("ipv6 ospf6 bfd profile domestic-fast", config)
+        self.assertIn("neighbor 192.0.2.2 bfd", config)
+        self.assertIn("neighbor 192.0.2.3 bfd", config)
+
+    def test_net_melli_rejects_duplicate_or_conflicting_ospf_interface_roles(self):
+        base = {
+            "router_id": "192.0.2.1",
+            "bgp": {"local_as": 64512, "neighbors": [
+                {"address": "192.0.2.2", "remote_as": 64513},
+            ]},
+            "ospf": {"v2": {"interfaces": [
+                {"name": "eth0", "area": "0", "bfd": True,
+                 "bfd_profile": "manual-profile"},
+            ]}},
+        }
+        with self.assertRaises(MODULE.ConfigError):
+            MODULE.compile_frr_config({**base, "net_melli": {
+                "enabled": True, "domestic_neighbors": ["192.0.2.2"],
+                "domestic_ospf_interfaces": ["eth0"],
+                "domestic_ospf_bfd_profile": "role-profile",
+            }, "bfd": {"profiles": [
+                {"name": "manual-profile"}, {"name": "role-profile"},
+            ]}})
+        with self.assertRaises(MODULE.ConfigError):
+            MODULE.compile_frr_config({**base, "net_melli": {
+                "enabled": True, "domestic_neighbors": ["192.0.2.2"],
+                "domestic_ospf_interfaces": ["eth0"],
+                "international_ospf_interfaces": ["eth0"],
+            }})
+
+    def test_net_melli_ospf_quick_requires_boolean(self):
+        with self.assertRaises(MODULE.ConfigError):
+            MODULE.compile_frr_config({
+                "router_id": "192.0.2.1",
+                "bgp": {"local_as": 64512, "neighbors": [
+                    {"address": "192.0.2.2", "remote_as": 64513},
+                ]},
+                "net_melli": {
+                    "enabled": True, "domestic_neighbors": ["192.0.2.2"],
+                    "domestic_ospf_interfaces": ["eth0"],
+                    "domestic_ospf_bfd_quick": "yes",
+                },
+                "ospf": {"v2": {"interfaces": [{"name": "eth0", "area": "0"}]}},
+            })
+
+
+
 if __name__ == '__main__':
     unittest.main()
