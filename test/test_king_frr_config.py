@@ -1105,6 +1105,9 @@ class KingFrrConfigTests(unittest.TestCase):
         self.assertNotIn("ip ospf bfd quick", config.split("interface eth1", 1)[1].split("!", 1)[0])
         self.assertIn("interface eth2", config)
         self.assertIn("ipv6 ospf6 bfd profile domestic-fast", config)
+        self.assertIn("ip ospf cost 10", config.split("interface eth0", 1)[1].split("!", 1)[0])
+        self.assertIn("ip ospf cost 100", config.split("interface eth1", 1)[1].split("!", 1)[0])
+        self.assertIn("ipv6 ospf6 cost 10", config.split("interface eth2", 1)[1].split("!", 1)[0])
         self.assertIn("neighbor 192.0.2.2 bfd", config)
         self.assertIn("neighbor 192.0.2.3 bfd", config)
 
@@ -1133,6 +1136,67 @@ class KingFrrConfigTests(unittest.TestCase):
                 "domestic_ospf_interfaces": ["eth0"],
                 "international_ospf_interfaces": ["eth0"],
             }})
+
+    def test_net_melli_ospf_costs_are_configurable_for_v2_and_v3(self):
+        config = MODULE.compile_frr_config({
+            "router_id": "192.0.2.1",
+            "bgp": {"local_as": 64512, "neighbors": [
+                {"address": "192.0.2.2", "remote_as": 64513},
+            ]},
+            "net_melli": {
+                "enabled": True, "domestic_neighbors": ["192.0.2.2"],
+                "domestic_ospf_interfaces": ["eth0"],
+                "international_ospf_interfaces": ["eth1"],
+                "domestic_ospf_cost": 7, "international_ospf_cost": 250,
+            },
+            "ospf": {"v2": {"interfaces": [
+                {"name": "eth0", "area": "0"},
+                {"name": "eth1", "area": "0"},
+            ]}, "v3": {"interfaces": [
+                {"name": "eth0", "area": "0"},
+                {"name": "eth1", "area": "0"},
+            ]}},
+        })
+        self.assertIn("ip ospf cost 7", config)
+        self.assertIn("ip ospf cost 250", config)
+        self.assertIn("ipv6 ospf6 cost 7", config)
+        self.assertIn("ipv6 ospf6 cost 250", config)
+
+    def test_net_melli_ospf_cost_rejects_conflicting_interface_override(self):
+        base = {
+            "router_id": "192.0.2.1",
+            "bgp": {"local_as": 64512, "neighbors": [
+                {"address": "192.0.2.2", "remote_as": 64513},
+            ]},
+            "net_melli": {
+                "enabled": True, "domestic_neighbors": ["192.0.2.2"],
+                "domestic_ospf_interfaces": ["eth0"], "domestic_ospf_cost": 20,
+            },
+            "ospf": {"v2": {"interfaces": [
+                {"name": "eth0", "area": "0", "cost": 30},
+            ]}},
+        }
+        with self.assertRaises(MODULE.ConfigError):
+            MODULE.compile_frr_config(base)
+
+    def test_net_melli_ospf_cost_requires_valid_frr_interface_cost(self):
+        for invalid in (0, 65536, True, "10"):
+            with self.subTest(invalid=invalid):
+                with self.assertRaises(MODULE.ConfigError):
+                    MODULE.compile_frr_config({
+                        "router_id": "192.0.2.1",
+                        "bgp": {"local_as": 64512, "neighbors": [
+                            {"address": "192.0.2.2", "remote_as": 64513},
+                        ]},
+                        "net_melli": {
+                            "enabled": True, "domestic_neighbors": ["192.0.2.2"],
+                            "domestic_ospf_interfaces": ["eth0"],
+                            "domestic_ospf_cost": invalid,
+                        },
+                        "ospf": {"v2": {"interfaces": [
+                            {"name": "eth0", "area": "0"},
+                        ]}},
+                    })
 
     def test_net_melli_ospf_quick_requires_boolean(self):
         with self.assertRaises(MODULE.ConfigError):

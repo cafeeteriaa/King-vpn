@@ -263,6 +263,13 @@ optional role-specific BFD profile. Net Melli can also classify OSPF interfaces
 using `domestic_ospf_interfaces` and `international_ospf_interfaces`.
 The corresponding OSPFv2/v3 interfaces automatically enable BFD and inherit
 their role's OSPF-specific BFD profile (or the role's general BFD profile).
+They also receive role-specific OSPF interface costs: domestic defaults to 10
+and international to 100 (lower OSPF cost is preferred). Set
+`domestic_ospf_cost` and `international_ospf_cost` independently from 1 to
+65535 to tune this policy. The same role costs are emitted for OSPFv2 and
+OSPFv3; conflicting per-interface cost overrides are rejected rather than
+silently defeating the Net Melli route policy. These costs operate within
+normal OSPF route-selection rules and do not replace BGP local preference.
 OSPFv2 quick re-adjacency is enabled by default for classified interfaces and
 can be set per role with `domestic_ospf_bfd_quick` /
 `international_ospf_bfd_quick`; OSPFv3 uses the FRR-supported BFD profile
