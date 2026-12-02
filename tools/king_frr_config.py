@@ -767,7 +767,35 @@ def compile_frr_config(document: dict[str, Any]) -> str:
                     raise ConfigError("default_information_originate is available only for NSSA areas")
                 if area_type == "nssa" and no_summary:
                     raise ConfigError("OSPFv2 NSSA no_summary is not supported by this FRR configuration compiler")
-                checked_areas.append((area, area_type, no_summary, default_cost, nssa_default))
+                suppress_fa = item.get("suppress_fa", False)
+                if not isinstance(suppress_fa, bool):
+                    raise ConfigError("OSPFv2 area suppress_fa must be a boolean")
+                if suppress_fa and area_type != "nssa":
+                    raise ConfigError("OSPFv2 suppress_fa is valid only for NSSA areas")
+            checked_areas.append((area, area_type, no_summary, default_cost, nssa_default, suppress_fa))
+            v2_nssa_ranges = v2.get("nssa_ranges", [])
+            if not isinstance(v2_nssa_ranges, list):
+                raise ConfigError("OSPFv2 nssa_ranges must be an array")
+            checked_nssa_ranges = []
+            nssa_area_ids = {area for area, area_type, *_ in checked_areas if area_type == "nssa"}
+            for index, item in enumerate(v2_nssa_ranges):
+                if not isinstance(item, dict):
+                    raise ConfigError(f"ospf.v2.nssa_ranges[{index}] must be an object")
+                prefix = _prefix(item.get("prefix"), f"ospf.v2.nssa_ranges[{index}].prefix", 4)
+                area = _area(item.get("area"), f"ospf.v2.nssa_ranges[{index}].area")
+                advertise = item.get("advertise", True)
+                cost = item.get("cost")
+                if area not in nssa_area_ids:
+                    raise ConfigError(f"OSPFv2 NSSA range references an area not configured as NSSA: {area}")
+                if not isinstance(advertise, bool):
+                    raise ConfigError("OSPFv2 NSSA range advertise must be a boolean")
+                if cost is not None and (
+                    isinstance(cost, bool) or not isinstance(cost, int) or not 0 <= cost <= 16777215
+                ):
+                    raise ConfigError("OSPFv2 NSSA range cost must be between 0 and 16777215")
+                if not advertise and cost is not None:
+                    raise ConfigError("OSPFv2 NSSA range cannot combine not-advertise with cost")
+                checked_nssa_ranges.append((area, prefix, advertise, cost))
             spf_timers = v2.get("spf_timers", {})
             if not isinstance(spf_timers, dict) or set(spf_timers) - {"initial_delay", "initial_holdtime", "maximum_holdtime"}:
                 raise ConfigError("OSPFv2 spf_timers must contain initial_delay, initial_holdtime and maximum_holdtime")
@@ -813,15 +841,24 @@ def compile_frr_config(document: dict[str, Any]) -> str:
                 lines.append(f" network {prefix} area {area}")
             for prefix, area in checked_ranges:
                 lines.append(f" area {area} range {prefix}")
-            for area, area_type, no_summary, default_cost, nssa_default in checked_areas:
+            for area, area_type, no_summary, default_cost, nssa_default, suppress_fa in checked_areas:
                 if area_type == "stub":
                     lines.append(f" area {area} stub" + (" no-summary" if no_summary else ""))
                 else:
                     lines.append(f" area {area} nssa" + (" no-summary" if no_summary else ""))
+                    if suppress_fa:
+                        lines.append(f" area {area} nssa suppress-fa")
                     if nssa_default:
                         lines.append(f" area {area} nssa default-information-originate")
                 if default_cost is not None:
                     lines.append(f" area {area} default-cost {default_cost}")
+            for area, prefix, advertise, cost in checked_nssa_ranges:
+                command = f" area {area} nssa range {prefix}"
+                if not advertise:
+                    command += " not-advertise"
+                elif cost is not None:
+                    command += f" cost {cost}"
+                lines.append(command)
             if v2.get("default_information_originate"):
                 if not isinstance(v2["default_information_originate"], bool):
                     raise ConfigError("OSPFv2 default_information_originate must be a boolean")
@@ -962,7 +999,30 @@ def compile_frr_config(document: dict[str, Any]) -> str:
             if not advertise and cost is not None:
                 raise ConfigError("OSPFv3 area range cannot combine not-advertise with cost")
             normalized_v3_ranges.append((area, prefix, advertise, cost))
-        if (v3_interfaces or v3_areas or v3_area_ranges or v3_spf_timers
+        v3_nssa_ranges = v3.get("nssa_ranges", [])
+        if not isinstance(v3_nssa_ranges, list):
+            raise ConfigError("OSPFv3 nssa_ranges must be an array")
+        v3_nssa_area_ids = {area for area, *_ in normalized_v3_areas}
+        normalized_v3_nssa_ranges = []
+        for index, item in enumerate(v3_nssa_ranges):
+            if not isinstance(item, dict):
+                raise ConfigError(f"ospf.v3.nssa_ranges[{index}] must be an object")
+            prefix = _prefix(item.get("prefix"), f"ospf.v3.nssa_ranges[{index}].prefix", 6)
+            area = _area(item.get("area"), f"ospf.v3.nssa_ranges[{index}].area")
+            advertise = item.get("advertise", True)
+            cost = item.get("cost")
+            if area not in v3_nssa_area_ids:
+                raise ConfigError(f"OSPFv3 NSSA range references an area not configured as NSSA: {area}")
+            if not isinstance(advertise, bool):
+                raise ConfigError("OSPFv3 NSSA range advertise must be a boolean")
+            if cost is not None and (
+                isinstance(cost, bool) or not isinstance(cost, int) or not 0 <= cost <= 16777215
+            ):
+                raise ConfigError("OSPFv3 NSSA range cost must be between 0 and 16777215")
+            if not advertise and cost is not None:
+                raise ConfigError("OSPFv3 NSSA range cannot combine not-advertise with cost")
+            normalized_v3_nssa_ranges.append((area, prefix, advertise, cost))
+        if (v3_interfaces or v3_areas or v3_area_ranges or v3_nssa_ranges or v3_spf_timers
                 or v3_reference_bw is not None or v3_maximum_paths is not None
                 or v3_write_multiplier is not None or v3.get("default_information_originate")
                 or v3.get("stub_router_administrative") or v3.get("log_adjacency_changes")):
@@ -994,6 +1054,13 @@ def compile_frr_config(document: dict[str, Any]) -> str:
                 lines.append(command)
             for area, prefix, advertise, cost in normalized_v3_ranges:
                 command = f" area {area} range {prefix}"
+                if not advertise:
+                    command += " not-advertise"
+                elif cost is not None:
+                    command += f" cost {cost}"
+                lines.append(command)
+            for area, prefix, advertise, cost in normalized_v3_nssa_ranges:
+                command = f" area {area} nssa range {prefix}"
                 if not advertise:
                     command += " not-advertise"
                 elif cost is not None:
