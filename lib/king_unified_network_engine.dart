@@ -569,6 +569,39 @@ class KingUnavailableAuthorizedRoutingTelemetry implements KingAuthorizedRouting
   @override
   Future<KingRoutingObservation?> read(KingRoutingProtocol protocol) async => null;
 }
+/// Single injectable, fail-closed gateway shared by BGP, OSPF and BFD.
+/// A source is accepted only when it explicitly reports authorized access;
+/// authorization is re-checked before every read.
+class KingRoutingTelemetryProvider implements KingAuthorizedRoutingTelemetry {
+  KingRoutingTelemetryProvider([KingAuthorizedRoutingTelemetry? source]) {
+    if (source != null) configure(source);
+  }
+
+  KingAuthorizedRoutingTelemetry? _source;
+
+  void configure(KingAuthorizedRoutingTelemetry source) {
+    if (!source.isAuthorized) {
+      throw ArgumentError('Router telemetry source is not authorized');
+    }
+    _source = source;
+  }
+
+  void clear() {
+    _source = null;
+  }
+
+  @override
+  bool get isAuthorized => _source?.isAuthorized ?? false;
+
+  @override
+  Future<KingRoutingObservation?> read(KingRoutingProtocol protocol) async {
+    final source = _source;
+    if (source == null || !source.isAuthorized) return null;
+    final observation = await source.read(protocol);
+    if (!source.isAuthorized || observation?.protocol != protocol) return null;
+    return observation;
+  }
+}
 class KingRoutingTelemetryAdapter implements KingNetworkPhaseAdapter {
   const KingRoutingTelemetryAdapter({required this.protocol, required this.telemetry});
   final KingRoutingProtocol protocol;
