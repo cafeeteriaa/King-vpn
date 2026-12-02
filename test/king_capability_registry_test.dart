@@ -156,6 +156,29 @@ void main() {
   });
 
   group('single unified runtime', () {
+    test('callback adapter delegates existing runtime and verifies its data plane', () async {
+      var starts = 0;
+      var verifications = 0;
+      var stops = 0;
+      final adapter = KingCallbackConnectionAdapter(
+        id: 'xray',
+        connectAndVerify: () async { starts++; return true; },
+        verifyTraffic: () async { verifications++; return true; },
+        disconnect: () async { stops++; },
+      );
+      final engine = KingUnifiedEngine(
+        adapters: [adapter],
+        catalog: KingNetworkEngineCatalog(),
+      );
+      final result = await engine.connect();
+      expect(result.connected, isTrue);
+      expect(result.engine, 'xray');
+      expect(starts, 1);
+      expect(verifications, 1);
+      await engine.disconnect();
+      expect(stops, 1);
+    });
+
     test('one lifecycle controller owns all adapter integrations', () {
       final engine = KingUnifiedEngine(
         adapters: const [],
