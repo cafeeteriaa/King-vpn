@@ -12,7 +12,7 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertEqual(source.count("Future<bool> ownVpnStart("), 1)
         self.assertEqual(source.count("Future<void> ownVpnStop("), 1)
         self.assertTrue(source.rstrip().endswith("}"))
-        self.assertNotIn("\\n, multiLine: true).hasMatch(text);", source)
+        self.assertNotIn("\n, multiLine: true).hasMatch(text);", source)
 
     def test_xray_and_singbox_share_the_pinned_gomobile_generator(self):
         xray_build = (ROOT / "tools" / "build_xray_android.sh").read_text(encoding="utf-8")
