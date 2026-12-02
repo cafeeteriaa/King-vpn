@@ -107,3 +107,10 @@ Upstream reference: https://github.com/SagerNet/sing-box-for-android
 ### Integration gate
 
 The current native service is Xray-specific: its start/stop path directly calls `V2rayCoreManager` and passes its TUN descriptor to libv2ray. A multi-core implementation must first extract the service's TUN/underlay ownership from the Xray-specific start/stop calls into a tested coordinator. Until that refactor exists, bolting another backend onto the current service risks two TUN owners, cross-core shutdown, or a false-connected state. Preserve the existing Xray behavior with regression tests while performing that extraction.
+## Implemented source slice — shared TUN builder extraction
+
+Commit `1a751c7` adds `android_src/KingTunCoordinator.java`; `prepare_android.py` copies it into the generated Flutter Android host; commit `fba284b` routes the existing Xray service's TUN Builder creation through this shared component; commit `294e37b` adds source guards for that wiring.
+
+This is a real source refactor, not a multi-core runtime integration. The current service still owns its existing serialized lifecycle and still calls the Xray-specific `V2rayCoreManager` for start/stop. The coordinator currently centralizes Builder policy (IPv4/IPv6 routes, MTU and session) but does not yet own descriptor state, engine dispatch, socket protection callbacks or cross-core teardown. Do not mark any of the six missing runtimes integrated on the basis of this change.
+
+Next required refactor: move descriptor ownership, establishment/close fencing and underlay protection behind a service-owned coordinator API, then wrap Xray start/stop behind the first adapter without changing its externally observed behavior. Only after that stable boundary is tested should the remaining native backends be attached.
