@@ -41,7 +41,7 @@ jobs:
           SDKMANAGER="$(command -v sdkmanager || find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager | head -n 1)"
           test -x "$SDKMANAGER"
           "$SDKMANAGER" --licenses < <(yes) >/dev/null
-          "$SDKMANAGER" "platforms;android-36" "build-tools;36.0.0" "ndk;26.1.10909125" "cmake;3.22.1"
+          "$SDKMANAGER" "platforms;android-36" "build-tools;36.0.0" "ndk;26.1.10909125" "ndk;28.2.13676358" "cmake;3.22.1"
           echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
           echo "NDK_HOME=$SDK_ROOT/ndk/26.1.10909125" >> "$GITHUB_ENV"
           echo "ANDROID_NDK_HOME=$SDK_ROOT/ndk/26.1.10909125" >> "$GITHUB_ENV"
@@ -78,6 +78,18 @@ jobs:
           cp tunnel/build/outputs/aar/tunnel-release.aar "$RUNNER_TEMP/king-native-libs/amneziawg-tunnel-release.aar"
           test -s "$RUNNER_TEMP/king-native-libs/amneziawg-tunnel-release.aar"
           sha256sum "$RUNNER_TEMP/king-native-libs/amneziawg-tunnel-release.aar"
+
+      - name: Switch Android NDK to pinned 28.2 for Leaf and sing-box
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME}}"
+          NDK="$SDK_ROOT/ndk/28.2.13676358"
+          test -s "$NDK/source.properties"
+          grep -q 'Pkg.Revision = 28.2.13676358' "$NDK/source.properties"
+          echo "NDK_HOME=$NDK" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_HOME=$NDK" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_ROOT=$NDK" >> "$GITHUB_ENV"
 
       - name: Setup Rust for Leaf Android source build
         uses: dtolnay/rust-toolchain@stable

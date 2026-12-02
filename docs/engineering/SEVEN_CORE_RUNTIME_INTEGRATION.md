@@ -199,3 +199,8 @@ For URI/INI profiles converted to sing-box JSON, KING creates a bootstrap resolv
 ### Leaf Android socket protection
 
 Leaf's Android callback is now wired to KING's existing VpnService: the Rust FFI registers the JVM and a protect-socket callback; the JNI bridge calls the static KingLeafNative.protectSocket(fd) method, which delegates to VpnService.protect(fd). The Leaf adapter registers this callback before starting the runtime and retains the service weak reference only while the adapter is active. This prevents Leaf's own outbound sockets from re-entering the shared TUN and creating a routing loop.
+
+
+### sing-box Android linker toolchain
+
+The first pinned source-build attempt reached the native link stage but failed because the bundled Cronet static archive uses relocation type 315, unsupported by NDK 26.1's lld. The workflow now keeps NDK 26.1 for the already-successful AmneziaWG AAR build, then switches Leaf and sing-box to pinned NDK 28.2.13676358; the sing-box build script fails early if the expected NDK revision is not active.

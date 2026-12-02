@@ -45,6 +45,7 @@ PY
 test -n "${JAVA_HOME:-}"
 test -n "${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
 test -n "${ANDROID_NDK_HOME:-}"
+grep -q 'Pkg.Revision = 28.2.13676358' "$ANDROID_NDK_HOME/source.properties"
 go install github.com/sagernet/gomobile/cmd/gomobile@v0.1.12
 go install github.com/sagernet/gomobile/cmd/gobind@v0.1.12
 export PATH="$(go env GOPATH)/bin:$PATH"
