@@ -84,3 +84,26 @@ The public Android project describes Leaf/Outline SDK integration points, but th
 - Do not remove or replace the active Xray path.
 - Keep CI runs observable; do not cancel older runs merely because a newer commit is pushed.
 - Report source implementation, CI, APK build, physical-device tunnel testing and production verification as separate evidence levels.
+## Verified upstream API constraints (2026-12-02)
+
+### WireGuard Android tunnel library
+
+The official `com.wireguard.android:tunnel:1.0.20260102` artifact is published on Maven Central under Apache-2.0. Its stock `GoBackend` is not a drop-in adapter for the current KING service:
+
+- `GoBackend` obtains a process-global `GoBackend.VpnService` instance and calls `VpnService.Builder.establish()` internally, so it creates and owns its own TUN rather than accepting KING's existing descriptor.
+- The stock backend's DOWN path calls `stopSelf()` on that service. Reusing it unchanged could stop the shared KING service and interrupt Xray or another active core.
+- A safe integration therefore needs a KING-owned fork/adapter around the pinned upstream wireguard-go JNI layer that accepts the coordinator's already-established TUN FD, exposes the native socket handles for `protect()`, and never starts/stops a second Android VPN service.
+- Merely adding the Maven dependency is not integration and must not enable WireGuard in the connection picker.
+
+Upstream reference: https://github.com/WireGuard/wireguard-android
+Pinned artifact: https://central.sonatype.com/artifact/com.wireguard.android/tunnel/1.0.20260102
+
+### sing-box Android binding
+
+The official Android app's `libbox` integration uses a platform callback contract, including TUN creation and network/socket lifecycle callbacks. KING must adapt that contract so `OpenTun` delegates to the single coordinator-owned TUN lifecycle; it must not allow libbox to establish an independent interface. Hysteria 2 and Shadowsocks can be represented as sing-box protocol capabilities where their supported configuration semantics are complete, while retaining separate runtime identities only if independently built runtimes are actually shipped.
+
+Upstream reference: https://github.com/SagerNet/sing-box-for-android
+
+### Integration gate
+
+The current native service is Xray-specific: its start/stop path directly calls `V2rayCoreManager` and passes its TUN descriptor to libv2ray. A multi-core implementation must first extract the service's TUN/underlay ownership from the Xray-specific start/stop calls into a tested coordinator. Until that refactor exists, bolting another backend onto the current service risks two TUN owners, cross-core shutdown, or a false-connected state. Preserve the existing Xray behavior with regression tests while performing that extraction.
