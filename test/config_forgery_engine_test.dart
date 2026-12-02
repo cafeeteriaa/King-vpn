@@ -2532,5 +2532,83 @@ void main() {
         KingConfigProfileTransformationEngine.applied,
       );
     });
+
+    test('preserves every owner-required future parameter through config round-trip', () {
+      // These names span multiple Xray/core generations. Preservation is
+      // deliberately separate from claiming that the selected core executes
+      // or supports any of them.
+      final requiredParameters = <String, dynamic>{
+        'target': 'target.example.com',
+        'serverNames': ['one.example.com', 'two.example.com'],
+        'privateKey': 'owner-private-key-material',
+        'shortIds': ['a1b2', 'c3d4'],
+        'fingerprint': 'chrome',
+        'spiderX': '/owner-path',
+        'alpn': ['h2', 'http/1.1'],
+        'minVersion': '1.2',
+        'maxVersion': '1.3',
+        'cipherSuites': ['TLS_AES_128_GCM_SHA256'],
+        'curvePreferences': ['X25519'],
+        'disable_sni': false,
+        'insecure': false,
+        'rejectUnknownSni': true,
+        'echConfigList': 'AQID',
+        'echServerKeys': {'key-id': 'opaque-key-data'},
+        'packets': 'tlshello',
+        'lengths': '50-100',
+        'delays': '5-10',
+        'maxSplit': 4,
+        'type': 'legacy-extension',
+        'rand': true,
+        'randRange': '10-20',
+        'delay': 15,
+        'limitFallbackUpload': 0,
+        'limitFallbackDownload': 0,
+        'mldsa65Seed': 'opaque-seed',
+        'mldsa65Verify': 'opaque-verification-data',
+      };
+      final source = <String, dynamic>{
+        'outbounds': [
+          {
+            'tag': 'proxy',
+            'protocol': 'vless',
+            'settings': {'ownerExtensions': requiredParameters},
+            'streamSettings': {
+              'security': 'reality',
+              'realitySettings': requiredParameters,
+              'tlsSettings': requiredParameters,
+              'wsSettings': {
+                'headers': {'Host': 'origin.example.com'},
+                'futureHeaderMetadata': {'preserve': true},
+              },
+              'futureTransportSettings': {
+                'nested': [1, {'keep': 'exactly'}],
+              },
+            },
+          },
+        ],
+        'futureRootExtension': {
+          'revision': 9,
+          'payload': ['opaque', {'mustRemain': true}],
+        },
+      };
+      final before = jsonDecode(jsonEncode(source));
+      final serialized = KingConfigProfileTransformationEngine.roundTrip(
+        jsonEncode(source),
+      );
+      final restored = jsonDecode(serialized);
+      expect(restored, equals(before));
+      expect(
+        (((restored['outbounds'] as List).first as Map)['streamSettings']
+            as Map)['realitySettings'],
+        equals(requiredParameters),
+      );
+      expect(
+        ((restored['outbounds'] as List).first as Map)['settings']
+            ['ownerExtensions'],
+        equals(requiredParameters),
+      );
+      expect(restored['futureRootExtension'], equals(source['futureRootExtension']));
+    });
   });
 }
