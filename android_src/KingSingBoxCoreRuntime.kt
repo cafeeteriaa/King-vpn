@@ -97,7 +97,11 @@ class KingSingBoxCoreRuntime(private val service: VpnService) {
 
         val outbounds = root.optJSONArray("outbounds")
             ?: throw IllegalArgumentException("sing-box configuration has no outbounds")
-        if (!root.has("dns")) root.put("dns", defaultDnsConfig())
+        if (!root.has("dns")) {
+            val routeFinal = root.optJSONObject("route")?.optString("final")?.takeIf { it.isNotBlank() }
+            val firstOutbound = outbounds.optJSONObject(0)?.optString("tag")?.takeIf { it.isNotBlank() }
+            root.put("dns", defaultDnsConfig(routeFinal ?: firstOutbound ?: "direct"))
+        }
         for (index in 0 until outbounds.length()) {
             val outbound = outbounds.optJSONObject(index) ?: continue
             val serverHost = outbound.optString("server")
@@ -150,18 +154,18 @@ class KingSingBoxCoreRuntime(private val service: VpnService) {
             .put(JSONObject().put("type", "block").put("tag", "block")))
         root.put("route", JSONObject().put("final", "proxy").put("auto_detect_interface", true))
         outbound.put("domain_resolver", "king-bootstrap")
-        root.put("dns", defaultDnsConfig())
+        root.put("dns", defaultDnsConfig("proxy"))
         return root
     }
 
-    private fun defaultDnsConfig(): JSONObject {
+    private fun defaultDnsConfig(detour: String): JSONObject {
         val bootstrap = JSONObject()
             .put("tag", "king-bootstrap")
             .put("address", "local")
         val encrypted = JSONObject()
             .put("tag", "king-doh")
             .put("address", "https://1.1.1.1/dns-query")
-            .put("detour", "proxy")
+            .put("detour", detour)
             .put("tls", JSONObject().put("enabled", true).put("server_name", "cloudflare-dns.com"))
         return JSONObject()
             .put("servers", JSONArray().put(bootstrap).put(encrypted))
