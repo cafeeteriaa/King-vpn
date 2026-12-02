@@ -9,8 +9,10 @@ import android.os.ParcelFileDescriptor
 import android.os.Process
 import android.system.OsConstants
 import io.nekohasekai.libbox.ConnectionOwner
+import io.nekohasekai.libbox.ExchangeContext
 import io.nekohasekai.libbox.InterfaceUpdateListener
 import io.nekohasekai.libbox.Libbox
+import io.nekohasekai.libbox.LocalDNSTransport
 import io.nekohasekai.libbox.NetworkInterface as LibboxNetworkInterface
 import io.nekohasekai.libbox.NetworkInterfaceIterator
 import io.nekohasekai.libbox.PlatformInterfaceWrapperBase
@@ -18,6 +20,8 @@ import io.nekohasekai.libbox.StringIterator
 import io.nekohasekai.libbox.TunOptions
 import java.io.IOException
 import java.net.InetSocketAddress
+import java.net.InetAddress
+import java.net.UnknownHostException
 import java.net.NetworkInterface as JavaNetworkInterface
 import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
@@ -30,6 +34,27 @@ internal class KingSingBoxPlatformInterface(
     private val connectivity = service.getSystemService(ConnectivityManager::class.java)
     private val descriptors = Collections.synchronizedList(mutableListOf<ParcelFileDescriptor>())
     private val callbacks = ConcurrentHashMap<InterfaceUpdateListener, ConnectivityManager.NetworkCallback>()
+
+    private val localDnsTransport = object : LocalDNSTransport {
+        override fun raw(): Boolean = false
+
+        override fun exchange(ctx: ExchangeContext, message: ByteArray) {
+            ctx.errorCode(2)
+        }
+
+        override fun lookup(ctx: ExchangeContext, network: String, domain: String) {
+            try {
+                val selected = underlyingNetwork()
+                val addresses = if (selected != null) selected.getAllByName(domain) else InetAddress.getAllByName(domain)
+                if (addresses.isEmpty()) ctx.errorCode(3)
+                else ctx.success(addresses.joinToString("\\n") { it.hostAddress ?: "" })
+            } catch (_: UnknownHostException) {
+                ctx.errorCode(3)
+            } catch (_: Exception) {
+                ctx.errorCode(2)
+            }
+        }
+    }
 
     override fun usePlatformAutoDetectInterfaceControl(): Boolean = true
 
@@ -86,11 +111,7 @@ internal class KingSingBoxPlatformInterface(
     }
 
     private fun notifyDefaultInterface(listener: InterfaceUpdateListener) {
-        val network = connectivity.allNetworks.firstOrNull { candidate ->
-            val capabilities = connectivity.getNetworkCapabilities(candidate)
-            capabilities != null && !capabilities.hasTransport(NetworkCapabilities.TRANSPORT_VPN) &&
-                capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-        } ?: connectivity.activeNetwork ?: return
+        val network = underlyingNetwork() ?: return
         val properties = connectivity.getLinkProperties(network) ?: return
         val index = try { JavaNetworkInterface.getByName(properties.interfaceName)?.index ?: 0 } catch (_: Exception) { 0 }
         val capabilities = connectivity.getNetworkCapabilities(network)
@@ -99,6 +120,15 @@ internal class KingSingBoxPlatformInterface(
         listener.updateDefaultInterface(name, index, expensive, false)
         listener.updateNetworkPath(name)
     }
+
+    private fun underlyingNetwork(): Network? =
+        connectivity.allNetworks.firstOrNull { candidate ->
+            val capabilities = connectivity.getNetworkCapabilities(candidate)
+            capabilities != null && !capabilities.hasTransport(NetworkCapabilities.TRANSPORT_VPN) &&
+                capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+        }
+
+    override fun localDNSTransport(): LocalDNSTransport = localDnsTransport
 
     override fun getInterfaces(): NetworkInterfaceIterator {
         val interfaces = mutableListOf<LibboxNetworkInterface>()
