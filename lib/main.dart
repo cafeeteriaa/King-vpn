@@ -103,7 +103,9 @@ const sessionLength = Duration(hours: 4);
 String? selCountry;
 
 // One application-wide scanner execution coordinator; adapters are added as legacy phases migrate.
-final KingUnifiedNetworkEngine kingUnifiedNetworkEngine = KingUnifiedNetworkEngine();
+final KingUnifiedNetworkEngine kingUnifiedNetworkEngine = KingUnifiedNetworkEngine(
+  checkpointStore: KingSharedPreferencesCheckpointStore(),
+);
 
 const ownPkg = 'com.kingvpn.king_vpn';
 // native channel: the back button only minimizes the app while the VPN is on

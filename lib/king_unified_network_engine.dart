@@ -1,4 +1,7 @@
 import 'dart:async';
+import 'dart:convert';
+import 'package:crypto/crypto.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'king_capability_registry.dart';
 
 enum KingNetworkPolicy { netMelli, globalInternet }
@@ -185,6 +188,23 @@ class KingMemoryCheckpointStore implements KingNetworkCheckpointStore {
   @override Future<String?> readCursor(String identity, KingNetworkPhase phase) async => _cursors[_key(identity, phase)];
   @override Future<void> commitCursor(String identity, KingNetworkPhase phase, String cursor) async { _cursors[_key(identity, phase)] = cursor; }
 }
+class KingSharedPreferencesCheckpointStore implements KingNetworkCheckpointStore {
+  static const String _prefix = 'king_unified_network_cursor_v1_';
+  String _key(String identity, KingNetworkPhase phase) {
+    final digest = sha256.convert(utf8.encode(identity)).toString();
+    return _prefix + digest + '_' + phase.id;
+  }
+  @override
+  Future<String?> readCursor(String identity, KingNetworkPhase phase) async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getString(_key(identity, phase));
+  }
+  @override
+  Future<void> commitCursor(String identity, KingNetworkPhase phase, String cursor) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_key(identity, phase), cursor);
+  }
+}
 
 abstract class _KingQueuedTask {
   int get priority;
@@ -262,10 +282,12 @@ class KingUnifiedNetworkEngine {
   KingUnifiedNetworkEngine({
     Iterable<KingNetworkPhaseAdapter> adapters = const <KingNetworkPhaseAdapter>[],
     KingNetworkCheckpointStore? checkpointStore, KingCentralExecutionResourceManager? resourceManager,
-    DateTime Function()? clock,
+    KingCapabilityRegistry? capabilities, DateTime Function()? clock,
   }) : checkpointStore = checkpointStore ?? KingMemoryCheckpointStore(),
        resources = resourceManager ?? KingCentralExecutionResourceManager(),
+       capabilities = capabilities ?? KingCapabilityRegistry(),
        _clock = clock ?? DateTime.now {
+    KingUnifiedNetworkCapabilityCatalog.installInto(this.capabilities);
     for (final adapter in adapters) {
       if (_adapters.containsKey(adapter.phase)) throw ArgumentError('Duplicate adapter for phase ' + adapter.phase.id);
       _adapters[adapter.phase] = adapter;
@@ -273,6 +295,7 @@ class KingUnifiedNetworkEngine {
   }
   final KingNetworkCheckpointStore checkpointStore;
   final KingCentralExecutionResourceManager resources;
+  final KingCapabilityRegistry capabilities;
   final DateTime Function() _clock;
   final Map<KingNetworkPhase, KingNetworkPhaseAdapter> _adapters = {};
   final Map<String, DateTime> _lastFailureAt = {};
@@ -333,8 +356,17 @@ class KingUnifiedNetworkEngine {
         final result = await adapter.execute(KingNetworkPhaseContext(request: request, phase: phase,
           cancellation: cancellation, previousResults: Map.unmodifiable(results), cursor: cursor));
         if (result.phase != phase) throw StateError('Adapter phase mismatch for ' + phase.id);
-        if (result.status == KingNetworkPhaseStatus.failed) { hadFailure = true; _lastFailureAt[repeatKey] = _clock(); }
-        else { _lastFailureAt.remove(repeatKey); }
+        if (result.status == KingNetworkPhaseStatus.failed) {
+          hadFailure = true;
+          _lastFailureAt[repeatKey] = _clock();
+        } else {
+          _lastFailureAt.remove(repeatKey);
+          if (result.status == KingNetworkPhaseStatus.partial ||
+              result.status == KingNetworkPhaseStatus.unavailable ||
+              result.status == KingNetworkPhaseStatus.skipped) {
+            hadUnavailable = true;
+          }
+        }
         if (result.committedCursor != null && result.status == KingNetworkPhaseStatus.completed) {
           await checkpointStore.commitCursor(request.identity, phase, result.committedCursor!);
         }
