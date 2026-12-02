@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import ipaddress
 import hmac
 import json
 import os
@@ -127,27 +128,93 @@ def _state_records(result: dict[str, Any], fields: tuple[str, ...]) -> list[str]
     return found
 
 
+def _peer_state_records(
+    result: dict[str, Any],
+    state_fields: tuple[str, ...],
+) -> list[tuple[str, str]]:
+    """Extract (normalized peer IP, state) pairs from FRR's nested JSON views."""
+    if not result.get("available") or result.get("returncode") != 0:
+        return []
+    try:
+        payload = json.loads(result.get("output", ""))
+    except (TypeError, json.JSONDecodeError):
+        return []
+
+    records: list[tuple[str, str]] = []
+    peer_fields = ("peer", "peerAddress", "peer_address", "neighborAddress",
+                   "neighbor_address", "nbrAddress", "address", "remoteAddress")
+    def normalize_peer(value: Any) -> str | None:
+        if not isinstance(value, str):
+            return None
+        try:
+            return str(ipaddress.ip_address(value.strip().strip("[]")))
+        except ValueError:
+            return None
+
+    def visit(value: Any, inherited_peer: str | None = None) -> None:
+        if isinstance(value, dict):
+            peer = next((normalize_peer(value.get(field)) for field in peer_fields
+                         if normalize_peer(value.get(field)) is not None), None)
+            peer = peer or inherited_peer
+            for field in state_fields:
+                state = value.get(field)
+                if isinstance(state, str):
+                    if peer:
+                        records.append((peer, state.strip().lower()))
+                    break
+            for key, child in value.items():
+                child_peer = normalize_peer(key) or peer
+                visit(child, child_peer)
+        elif isinstance(value, list):
+            for child in value:
+                visit(child, inherited_peer)
+    visit(payload)
+    return records
+
+
 def _runtime_adjacency_evidence(status: dict[str, Any]) -> dict[str, Any]:
-    """Require observed BFD-up plus a routing adjacency; never infer from config."""
+    """Verify that an observed BFD-up peer is the same peer as a live route adjacency."""
+    bfd_records = _peer_state_records(status.get("bfd_json", {}), ("status", "state"))
+    bgp_records = _peer_state_records(status.get("bgp_summary_json", {}), ("state", "peerState"))
+    ospf_v2_records = _peer_state_records(
+        status.get("ospf_v2_json", {}), ("nbrState", "neighborState", "state")
+    )
+    ospf_v3_records = _peer_state_records(
+        status.get("ospf_v3_json", {}), ("state", "neighborState", "nbrState")
+    )
     bfd_states = _state_records(status.get("bfd_json", {}), ("status", "state"))
     bgp_states = _state_records(status.get("bgp_summary_json", {}), ("state", "peerState"))
-    ospf_v2_states = _state_records(status.get("ospf_v2_json", {}), ("nbrState", "neighborState", "state"))
-    ospf_v3_states = _state_records(status.get("ospf_v3_json", {}), ("state", "neighborState", "nbrState"))
+    ospf_v2_states = _state_records(
+        status.get("ospf_v2_json", {}), ("nbrState", "neighborState", "state")
+    )
+    ospf_v3_states = _state_records(
+        status.get("ospf_v3_json", {}), ("state", "neighborState", "nbrState")
+    )
+    bfd_up_peers = {peer for peer, state in bfd_records if state == "up"}
+    routing_up_peers = {
+        peer for peer, state in bgp_records if state == "established"
+    } | {
+        peer for peer, state in ospf_v2_records if state in {"full", "full/dr", "full/bdr"}
+    } | {
+        peer for peer, state in ospf_v3_records if state in {"full", "full/dr", "full/bdr"}
+    }
+    matched_peers = bfd_up_peers & routing_up_peers
     bfd_total = len(bfd_states)
     bfd_up = sum(state == "up" for state in bfd_states)
     bgp_established = sum(state == "established" for state in bgp_states)
     ospf_v2_full = sum(state in {"full", "full/dr", "full/bdr"} for state in ospf_v2_states)
     ospf_v3_full = sum(state in {"full", "full/dr", "full/bdr"} for state in ospf_v3_states)
     routing_adjacencies = bgp_established + ospf_v2_full + ospf_v3_full
-    verified = bfd_total > 0 and bfd_up == bfd_total and routing_adjacencies > 0
     return {
-        "runtime_adjacency_verified": verified,
+        "runtime_adjacency_verified": bool(matched_peers),
         "bfd_sessions_observed": bfd_total,
         "bfd_sessions_up": bfd_up,
         "bgp_established_peers": bgp_established,
         "ospf_v2_full_neighbors": ospf_v2_full,
         "ospf_v3_full_neighbors": ospf_v3_full,
         "routing_adjacencies_observed": routing_adjacencies,
+        "bfd_routing_peer_matches": len(matched_peers),
+        "matched_peer_addresses": sorted(matched_peers),
         "evidence_sources": [
             "show bfd peers json", "show bgp summary json",
             "show ip ospf neighbor json", "show ipv6 ospf6 neighbor json",

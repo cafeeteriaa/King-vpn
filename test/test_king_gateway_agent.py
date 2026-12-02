@@ -136,6 +136,7 @@ class KingGatewayAgentTests(unittest.TestCase):
         self.assertTrue(evidence['runtime_adjacency_verified'])
         self.assertEqual(evidence['ospf_v2_full_neighbors'], 1)
         self.assertEqual(evidence['ospf_v3_full_neighbors'], 1)
+        self.assertEqual(evidence['matched_peer_addresses'], ['192.0.2.2'])
 
     def test_runtime_evidence_requires_all_bfd_sessions_up_and_a_routing_adjacency(self):
         evidence = MODULE._runtime_adjacency_evidence({
@@ -150,6 +151,33 @@ class KingGatewayAgentTests(unittest.TestCase):
         self.assertEqual(evidence['bfd_sessions_up'], 1)
         self.assertEqual(evidence['bgp_established_peers'], 1)
         self.assertFalse(evidence['tunnel_traffic_verified'])
+
+    def test_runtime_evidence_requires_the_same_peer_in_bfd_and_routing(self):
+        status = {
+            'bfd_json': {'available': True, 'returncode': 0,
+                         'output': '[{"peer":"192.0.2.9","status":"up"}]'},
+            'bgp_summary_json': {'available': True, 'returncode': 0,
+                                 'output': '{"peers":{"192.0.2.2":{"state":"Established"}}}'},
+            'ospf_v2_json': {'available': True, 'returncode': 0, 'output': '{}'},
+            'ospf_v3_json': {'available': True, 'returncode': 0, 'output': '{}'},
+        }
+        evidence = MODULE._runtime_adjacency_evidence(status)
+        self.assertFalse(evidence['runtime_adjacency_verified'])
+        self.assertEqual(evidence['bfd_routing_peer_matches'], 0)
+
+    def test_runtime_evidence_matches_up_bfd_even_when_an_unrelated_peer_is_down(self):
+        status = {
+            'bfd_json': {'available': True, 'returncode': 0,
+                         'output': '[{"peer":"192.0.2.2","status":"up"},'
+                                   '{"peer":"192.0.2.9","status":"down"}]'},
+            'bgp_summary_json': {'available': True, 'returncode': 0,
+                                 'output': '{"peers":{"192.0.2.2":{"state":"Established"}}}'},
+            'ospf_v2_json': {'available': True, 'returncode': 0, 'output': '{}'},
+            'ospf_v3_json': {'available': True, 'returncode': 0, 'output': '{}'},
+        }
+        evidence = MODULE._runtime_adjacency_evidence(status)
+        self.assertTrue(evidence['runtime_adjacency_verified'])
+        self.assertEqual(evidence['bfd_routing_peer_matches'], 1)
 
     def test_runtime_evidence_rejects_partial_or_missing_adjacencies(self):
         status = {
