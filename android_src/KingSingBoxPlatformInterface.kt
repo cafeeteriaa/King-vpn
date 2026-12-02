@@ -145,7 +145,7 @@ internal class KingSingBoxPlatformInterface(
 
     private class KingStringArray(private val values: List<String>) : StringIterator {
         private val iterator = values.iterator()
-        override fun len(): Int = 0
+        override fun len(): Int = values.size
         override fun hasNext(): Boolean = iterator.hasNext()
         override fun next(): String = iterator.next()
     }
