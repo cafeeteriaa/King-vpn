@@ -168,6 +168,15 @@ internal class KingSingBoxPlatformInterface(
     override fun includeAllNetworks(): Boolean = false
 
     fun closeTunDescriptors() {
+        // Network callbacks are registered with ConnectivityManager and can outlive
+        // the command server unless explicitly unregistered during every stop path.
+        callbacks.keys.toList().forEach { listener ->
+            try {
+                closeDefaultInterfaceMonitor(listener)
+            } catch (error: Exception) {
+                android.util.Log.w("KingSingBox", "Could not unregister default-network callback", error)
+            }
+        }
         synchronized(descriptors) {
             descriptors.forEach { descriptor ->
                 try { descriptor.close() } catch (_: IOException) {}
