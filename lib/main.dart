@@ -579,6 +579,8 @@ void clearKingAuthorizedRoutingTelemetry() {
   _kingRoutingTelemetryProvider.clear();
 }
 
+String? _kingLastNetworkFingerprint;
+
 final KingUnifiedNetworkEngine kingUnifiedNetworkEngine = KingUnifiedNetworkEngine(
   checkpointStore: KingSharedPreferencesCheckpointStore(),
   capabilities: _kingUnifiedCapabilities,
@@ -662,8 +664,15 @@ Future<KingNetworkScanResult> runKingUnifiedNetworkScan({
   String? countryCode,
   String? sourceId,
   int priority = 50,
-}) =>
-    kingUnifiedNetworkEngine.scan(KingNetworkRunRequest(
+}) {
+  if (_kingLastNetworkFingerprint != null &&
+      _kingLastNetworkFingerprint != networkFingerprint) {
+    kingUnifiedNetworkEngine.cancelPendingScans(
+      'underlay network fingerprint changed',
+    );
+  }
+  _kingLastNetworkFingerprint = networkFingerprint;
+  return kingUnifiedNetworkEngine.scan(KingNetworkRunRequest(
       profile: KingConnectionProfile(
         id: profileId,
         scope: scope,
@@ -679,6 +688,7 @@ Future<KingNetworkScanResult> runKingUnifiedNetworkScan({
       phases: phases,
       priority: priority,
     ));
+}
 
 /// Full 19-phase audit entrypoint. Underlay discovery and active-tunnel
 /// verification are intentionally separate runs: their network paths differ.
@@ -12905,6 +12915,7 @@ ListTile( // KINGEXTRAS row
   }
 
   Future<void> connect([Server? only, String? gid]) async {
+    kingUnifiedNetworkEngine.cancelPendingScans('connection requested');
     final engine = _kingUnifiedEngine;
     // Do not let a second tap overwrite the request already owned by an
     // in-flight lifecycle operation; the controller coalesces that tap.
@@ -13816,6 +13827,7 @@ ListTile( // KINGEXTRAS row
   // PILOTKEEP: خلبان فقط با دکمه‌ی قطع/خلبان خودش خاموش می‌شود.
   // قطع خودکار (مثل پایان ۴ ساعت) نباید خلبان را خاموش کند.
   Future<void> disconnect({bool keepPilot = false}) async {
+    kingUnifiedNetworkEngine.cancelPendingScans('disconnect requested');
     aiSession = false;
     aiLoop?.cancel();
     stopNetWatch();

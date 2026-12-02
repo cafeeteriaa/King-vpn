@@ -66,3 +66,10 @@ Focused Flutter tests are added in test/king_unified_network_engine_test.dart, i
 - Added a persistent resource-pool phase using the app's existing preferences store. Resource identifiers are hashed, discovered endpoints remain pending verification, and the adapter performs no automatic pruning.
 - Connected post-connect verification to the existing single connection lifecycle controller. Pre-connect and post-connect phases are deliberately separate because underlay discovery must run with the previous TUN released, while data-plane verification must run through the active tunnel.
 - Exact-head CI is required to validate compilation, tests, analyzer and APK packaging. No device-level or production verification is claimed by this source update.
+
+
+## Central cancellation continuation — 2026-12-02
+- The unified engine now tracks cancellation tokens for both queued and active default scans and exposes one cancellation entrypoint.
+- Connection start and disconnect request cancel stale scan work. A changed underlay network fingerprint also cancels prior queued/active scans before a new network-scoped run is submitted.
+- Adapters remain responsible for bounded I/O timeouts and socket cleanup; cancellation is observed at phase checkpoints and is not misrepresented as forceful interruption of arbitrary native I/O.
+- A focused regression test covers active and queued cancellation. Exact-head CI is pending; physical handover testing remains required.
