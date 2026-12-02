@@ -12917,7 +12917,7 @@ ListTile( // KINGEXTRAS row
     watch?.cancel();
     dropTimer?.cancel();
     try {
-      await _stopV2();
+      await _kingUnifiedEngine.disconnect();
       // ORPHANFIX: a stop sent right after the tunnel came up can be lost;
       // the core then stays CONNECTED with the app showing "disconnected"
       for (var i = 0; i < 3; i++) {
