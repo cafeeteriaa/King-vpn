@@ -196,8 +196,15 @@ class KingSingBoxCoreRuntime(private val service: VpnService) {
             .put("enabled", true)
             .put("server_name", query["sni"] ?: query["peer"] ?: host)
             .put("insecure", query["insecure"].isTruthy())
-        query["alpn"]?.split(",")?.filter { it.isNotBlank() }?.let { values ->
+        query["alpn"]?.split(",")?.map { it.trim() }?.filter { it.isNotBlank() }?.takeIf { it.isNotEmpty() }?.let { values ->
             tls.put("alpn", JSONArray(values))
+        }
+        query["pinSHA256"]?.takeIf { it.isNotBlank() }?.let { pin ->
+            val decodedPin = try { Base64.getDecoder().decode(pin) } catch (error: Exception) {
+                throw IllegalArgumentException("Hysteria 2 pinSHA256 is not valid base64", error)
+            }
+            if (decodedPin.size != 32) throw IllegalArgumentException("Hysteria 2 pinSHA256 must decode to 32 bytes")
+            tls.put("certificate_public_key_sha256", JSONArray().put(pin))
         }
         outbound.put("tls", tls)
         val obfsType = query["obfs"]

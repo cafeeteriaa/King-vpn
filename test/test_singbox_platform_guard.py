@@ -18,6 +18,8 @@ class SingBoxPlatformIteratorRegression(unittest.TestCase):
         self.assertIn("Unsupported Hysteria 2 obfs type", runtime)
         self.assertIn("Hysteria 2 up_mbps is invalid", runtime)
         self.assertIn("Hysteria 2 network is invalid", runtime)
+        self.assertIn('tls.put("certificate_public_key_sha256", JSONArray().put(pin))', runtime)
+        self.assertIn("Hysteria 2 pinSHA256 must decode to 32 bytes", runtime)
     def test_wireguard_interface_dns_is_preserved_in_singbox_runtime(self):
         runtime = (ROOT / "android_src" / "KingSingBoxCoreRuntime.kt").read_text(encoding="utf-8")
         self.assertIn("buildWireGuardConfig(raw)", runtime)
