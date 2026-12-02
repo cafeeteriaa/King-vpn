@@ -49,7 +49,7 @@ Focused Flutter tests are added in test/king_unified_network_engine_test.dart, i
 
 
 ## IP discovery adapter continuation — 2026-12-02
-- Added `KingIpDiscoveryPhaseAdapter` with an injectable resolver, fixed target allowlist, IPv4/IPv6 validation, address deduplication, per-host timeout, cancellation checks, and resumable cursor rotation.
+- Added `KingIpDiscoveryPhaseAdapter` with an injectable resolver, independent Net Melli/Global allowlists, hostname and IPv4/IPv6 validation, address deduplication, per-host timeout, cancellation checks, and resumable cursor rotation.
 - Wired the application resolver to Dart's platform DNS lookup and registered the phase in the unified engine.
 - Added four focused unit tests for allowlist filtering, deduplication, family evidence, tunnel-down gating, cursor resume and cursor wraparound.
 - DNS answers are discovery evidence only; they do not prove a TCP/UDP service, a working VPN tunnel, or bidirectional application traffic. The adapter never reports `realTrafficVerified`.
