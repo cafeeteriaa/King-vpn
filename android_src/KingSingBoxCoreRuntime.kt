@@ -51,10 +51,18 @@ class KingSingBoxCoreRuntime(private val service: VpnService) {
             Log.e("KingSingBox", "Core startup failed for ${session.coreId}", error)
             try { server.closeService() } catch (closeError: Throwable) { error.addSuppressed(closeError) }
             try { server.close() } catch (closeError: Throwable) { error.addSuppressed(closeError) }
-            platformBridge.closeTunDescriptors()
-            commandServer = null
-            platform = null
-            running = false
+
+            if (serviceStopped.get()) {
+                platformBridge.closeTunDescriptors()
+                commandServer = null
+                platform = null
+                running = false
+            } else {
+                // A failed start call is not proof that native startup was cancelled.
+                // Keep the server and TUN owner reachable and report "running/uncertain"
+                // so the service's stop path cannot close the descriptor prematurely.
+                running = true
+            }
             throw IllegalStateException("sing-box runtime failed to start: ${error.message}", error)
         }
     }
