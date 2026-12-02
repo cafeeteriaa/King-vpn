@@ -73,3 +73,9 @@ Focused Flutter tests are added in test/king_unified_network_engine_test.dart, i
 - Connection start and disconnect request cancel stale scan work. A changed underlay network fingerprint also cancels prior queued/active scans before a new network-scoped run is submitted.
 - Adapters remain responsible for bounded I/O timeouts and socket cleanup; cancellation is observed at phase checkpoints and is not misrepresented as forceful interruption of arbitrary native I/O.
 - A focused regression test covers active and queued cancellation. Exact-head CI is pending; physical handover testing remains required.
+
+
+## Scanner capability registry continuation — 2026-12-02
+- Added 44 explicit registry descriptors: 22 scanner families × Automatic/Manual modes, with stable IDs, owner, required parameters, input/output contracts, dependencies, test references and source provenance.
+- All 44 descriptors remain PENDING. The catalog-contract test validates metadata completeness only; it does not claim that every scanner adapter is executable or device-verified.
+- Existing legacy capability descriptors remain additive and unchanged. The wider master inventory still needs exhaustive one-by-one reconciliation before the 400+ acceptance criterion can be claimed.
