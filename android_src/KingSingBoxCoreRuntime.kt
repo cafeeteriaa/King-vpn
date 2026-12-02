@@ -97,6 +97,14 @@ class KingSingBoxCoreRuntime(private val service: VpnService) {
 
         val outbounds = root.optJSONArray("outbounds")
             ?: throw IllegalArgumentException("sing-box configuration has no outbounds")
+        if (!root.has("dns")) root.put("dns", defaultDnsConfig())
+        for (index in 0 until outbounds.length()) {
+            val outbound = outbounds.optJSONObject(index) ?: continue
+            val serverHost = outbound.optString("server")
+            if (serverHost.isNotBlank() && !outbound.has("domain_resolver")) {
+                outbound.put("domain_resolver", "king-bootstrap")
+            }
+        }
         val requiredType = when (session.coreId) {
             "hysteria2" -> "hysteria2"
             "shadowsocks" -> "shadowsocks"
@@ -141,10 +149,24 @@ class KingSingBoxCoreRuntime(private val service: VpnService) {
             .put(JSONObject().put("type", "direct").put("tag", "direct"))
             .put(JSONObject().put("type", "block").put("tag", "block")))
         root.put("route", JSONObject().put("final", "proxy").put("auto_detect_interface", true))
-        root.put("dns", JSONObject()
-            .put("servers", JSONArray().put(JSONObject().put("tag", "king-system").put("address", "local")))
-            .put("final", "king-system"))
+        outbound.put("domain_resolver", "king-bootstrap")
+        root.put("dns", defaultDnsConfig())
         return root
+    }
+
+    private fun defaultDnsConfig(): JSONObject {
+        val bootstrap = JSONObject()
+            .put("tag", "king-bootstrap")
+            .put("address", "local")
+        val encrypted = JSONObject()
+            .put("tag", "king-doh")
+            .put("address", "https://1.1.1.1/dns-query")
+            .put("detour", "proxy")
+            .put("tls", JSONObject().put("enabled", true).put("server_name", "cloudflare-dns.com"))
+        return JSONObject()
+            .put("servers", JSONArray().put(bootstrap).put(encrypted))
+            .put("final", "king-doh")
+            .put("strategy", "prefer_ipv4")
     }
 
     private fun parseHysteria2Uri(raw: String): JSONObject {
