@@ -50,6 +50,15 @@ class CoreRuntimeIdentityRegression(unittest.TestCase):
         self.assertIn("Leaf runtime has not confirmed shutdown; retaining TUN descriptor", leaf)
         self.assertIn("Leaf runtime state is uncertain; retaining TUN descriptor", leaf)
 
+    def test_leaf_start_failure_checks_native_state_before_releasing_tun(self):
+        leaf = (ROOT / "android_src" / "KingLeafCoreAdapter.java").read_text(encoding="utf-8")
+        failure_path = leaf[leaf.index('Log.e(TAG, "Leaf start failed", error);'):]
+        self.assertIn("KingLeafNative.isRunning(RUNTIME_ID)", failure_path)
+        self.assertIn("nativeMayStillBeRunning = true", failure_path)
+        self.assertIn("(failedThread != null && failedThread.isAlive()) || nativeMayStillBeRunning", failure_path)
+        self.assertIn("try { stop(); } catch (Throwable stopError)", failure_path)
+        self.assertIn("KingLeafNative.setVpnService(null);", failure_path)
+
     def test_registered_runtime_ids_match_catalog_ids(self):
         service = (ROOT / "android_src" / "KingVpnService.java").read_text(encoding="utf-8")
         singbox = (ROOT / "android_src" / "KingSingBoxCoreAdapter.java").read_text(encoding="utf-8")

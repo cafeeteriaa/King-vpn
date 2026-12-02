@@ -91,11 +91,23 @@ final class KingLeafCoreAdapter implements KingCoreAdapter {
             throw new IllegalStateException("Leaf did not report a running runtime before timeout");
         } catch (Throwable error) {
             Log.e(TAG, "Leaf start failed", error);
-            if (runtimeThread != null && runtimeThread.isAlive()) {
+            // A returned Java worker is not, by itself, proof that native Leaf released
+            // the duplicated TUN. Query native state as well and route every uncertain
+            // case through stop(), which retains the descriptor unless shutdown is proven.
+            final Thread failedThread = runtimeThread;
+            final boolean nativeMayStillBeRunning;
+            try {
+                nativeMayStillBeRunning = KingLeafNative.isRunning(RUNTIME_ID);
+            } catch (Throwable stateError) {
+                error.addSuppressed(stateError);
+                nativeMayStillBeRunning = true;
+            }
+            if ((failedThread != null && failedThread.isAlive()) || nativeMayStillBeRunning) {
                 try { stop(); } catch (Throwable stopError) { error.addSuppressed(stopError); }
             } else {
                 closeOwnedTun();
                 runtimeThread = null;
+                KingLeafNative.setVpnService(null);
             }
             return false;
         } finally {
