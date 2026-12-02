@@ -148,13 +148,45 @@ class KingHomeBottomNavigation extends StatelessWidget {
 /// Keep action IDs stable so the app shell can bind existing callbacks.
 abstract final class KingSettingsMenu {
   static const List<KingFolderEntry> sections = <KingFolderEntry>[
-    KingFolderEntry(id: 'settings-apps', title: 'برنامه‌ها و مسیریابی', subtitle: 'برنامه‌های خارج از VPN و تنظیمات اپ‌ها', icon: Icons.apps_rounded),
-    KingFolderEntry(id: 'settings-connection', title: 'تنظیمات اتصال و تست', subtitle: 'تنظیمات تست، V2Ray و حالت آفلاین', icon: Icons.tune_rounded),
-    KingFolderEntry(id: 'settings-configs', title: 'مدیریت کانفیگ و منابع', subtitle: 'افزودن کانفیگ، لینک اشتراک و وضعیت منابع', icon: Icons.inventory_2_rounded),
-    KingFolderEntry(id: 'settings-network', title: 'ابزارهای شبکه و IP', subtitle: 'IP تمیز، تشخیص شبکه و جدول DNA اپراتور', icon: Icons.network_check_rounded),
-    KingFolderEntry(id: 'settings-diagnostics', title: 'گزارش و عیب‌یابی', subtitle: 'گزارش خطا، تشخیص کامل و خروجی عیب‌یابی', icon: Icons.monitor_heart_rounded),
-    KingFolderEntry(id: 'settings-maintenance', title: 'پاک‌سازی و بازیابی', subtitle: 'پاک‌سازی لیست سیاه، بازنشانی منابع و حالت اضطراری', icon: Icons.cleaning_services_rounded),
-    KingFolderEntry(id: 'settings-ai', title: 'KING AI', subtitle: 'گفت‌وگوی صوتی/متنی و کنسول هوش مصنوعی', icon: Icons.psychology_rounded),
+    KingFolderEntry(id: 'settings-apps', title: 'برنامه‌ها و مسیریابی', subtitle: 'برنامه‌های خارج از VPN و تنظیمات اپ‌ها', icon: Icons.apps_rounded,
+      children: <KingFolderEntry>[
+        KingFolderEntry(id: 'apps-outside-vpn', title: 'برنامه‌های خارج از VPN', subtitle: 'مدیریت مسیریابی برنامه‌ها', icon: Icons.apps_rounded),
+      ]),
+    KingFolderEntry(id: 'settings-connection', title: 'تنظیمات اتصال و تست', subtitle: 'تنظیمات تست، V2Ray و حالت آفلاین', icon: Icons.tune_rounded,
+      children: <KingFolderEntry>[
+        KingFolderEntry(id: 'connection-test-settings', title: 'تنظیمات تست', subtitle: 'پارامترهای تست و انتخاب سرعت', icon: Icons.speed_rounded),
+        KingFolderEntry(id: 'v2ray-advanced-settings', title: 'تنظیمات پیشرفته V2Ray', subtitle: 'تنظیمات پیشرفته هسته', icon: Icons.settings_ethernet_rounded),
+        KingFolderEntry(id: 'offline-connect', title: 'اتصال از سرورهای ذخیره‌شده', subtitle: 'انتخاب منابع آفلاین', icon: Icons.offline_bolt_rounded),
+      ]),
+    KingFolderEntry(id: 'settings-configs', title: 'مدیریت کانفیگ و منابع', subtitle: 'افزودن کانفیگ، لینک اشتراک و وضعیت منابع', icon: Icons.inventory_2_rounded,
+      children: <KingFolderEntry>[
+        KingFolderEntry(id: 'add-config', title: 'افزودن کانفیگ', subtitle: 'ورود کانفیگ جدید', icon: Icons.add_link_rounded),
+        KingFolderEntry(id: 'add-subscription', title: 'افزودن لینک اشتراک', subtitle: 'مدیریت اشتراک‌ها', icon: Icons.playlist_add_rounded),
+        KingFolderEntry(id: 'copy-healthy-servers', title: 'کپی سرورهای سالم', subtitle: 'خروجی گرفتن از سرورهای تأییدشده', icon: Icons.copy_all_rounded),
+        KingFolderEntry(id: 'resource-status', title: 'وضعیت منابع', subtitle: 'وضعیت منابع آنلاین و ذخیره‌شده', icon: Icons.storage_rounded),
+      ]),
+    KingFolderEntry(id: 'settings-network', title: 'ابزارهای شبکه و IP', subtitle: 'IP تمیز، تشخیص شبکه و جدول DNA اپراتور', icon: Icons.network_check_rounded,
+      children: <KingFolderEntry>[
+        KingFolderEntry(id: 'clean-ip', title: 'IP تمیز', subtitle: 'بررسی و مدیریت IPها', icon: Icons.public_rounded),
+        KingFolderEntry(id: 'network-detection', title: 'تشخیص شبکه', subtitle: 'عیب‌یابی وضعیت شبکه', icon: Icons.network_check_rounded),
+        KingFolderEntry(id: 'operator-dna', title: 'جدول DNA اپراتور و برندگان', subtitle: 'مشاهده نتایج تحلیل اپراتور', icon: Icons.table_chart_rounded),
+      ]),
+    KingFolderEntry(id: 'settings-diagnostics', title: 'گزارش و عیب‌یابی', subtitle: 'گزارش خطا، تشخیص کامل و خروجی عیب‌یابی', icon: Icons.monitor_heart_rounded,
+      children: <KingFolderEntry>[
+        KingFolderEntry(id: 'error-log', title: 'گزارش خطاها', subtitle: 'مشاهده خطاهای ثبت‌شده', icon: Icons.receipt_long_rounded),
+        KingFolderEntry(id: 'full-diagnostics-export', title: 'گزارش کامل تشخیص؛ کپی', subtitle: 'خروجی کامل برای بررسی', icon: Icons.content_copy_rounded),
+      ]),
+    KingFolderEntry(id: 'settings-maintenance', title: 'پاک‌سازی و بازیابی', subtitle: 'پاک‌سازی لیست سیاه، بازنشانی منابع و حالت اضطراری', icon: Icons.cleaning_services_rounded,
+      children: <KingFolderEntry>[
+        KingFolderEntry(id: 'clear-blacklist', title: 'پاک کردن لیست سیاه', subtitle: 'پاک‌سازی وضعیت شکست‌های ذخیره‌شده', icon: Icons.remove_circle_outline_rounded),
+        KingFolderEntry(id: 'panic-mode', title: 'حالت اضطراری', subtitle: 'قطع اتصال و پاک‌سازی ایمن', icon: Icons.warning_amber_rounded),
+        KingFolderEntry(id: 'reset-servers', title: 'پاک کردن سرورها و جستجوی دوباره', subtitle: 'بازنشانی فهرست سرورها', icon: Icons.restart_alt_rounded),
+      ]),
+    KingFolderEntry(id: 'settings-ai', title: 'KING AI', subtitle: 'گفت‌وگوی صوتی/متنی و کنسول هوش مصنوعی', icon: Icons.psychology_rounded,
+      children: <KingFolderEntry>[
+        KingFolderEntry(id: 'king-chat', title: 'گفت‌وگوی آزاد صوتی و متنی با کینگ', subtitle: 'ورود به گفت‌وگوی KING', icon: Icons.chat_rounded),
+        KingFolderEntry(id: 'king-ai-console', title: 'کنسول هوش مصنوعی مهندس محلی', subtitle: 'ابزارهای هوش مصنوعی', icon: Icons.psychology_alt_rounded),
+      ]),
     KingFolderEntry(id: 'settings-plus', title: 'ابزارهای بیشتر', subtitle: 'قابلیت‌های تکمیلی و تنظیمات پیشرفته', icon: Icons.extension_rounded),
   ];
 }
