@@ -220,6 +220,11 @@ void main() {
         KingEngineId.shadowsocks, KingEngineId.openConnect, KingEngineId.wireGuard,
       }));
       expect(catalog[KingEngineId.xray]?.state, KingIntegrationState.integrated);
+      expect(catalog[KingEngineId.hysteria2]?.state,
+          KingIntegrationState.sourceAndLicenseReviewRequired);
+      expect(catalog[KingEngineId.nthLink]?.state,
+          KingIntegrationState.sourceAndLicenseReviewRequired);
+      expect(catalog[KingEngineId.nthLink]?.requiresProviderBackend, isFalse);
       expect(catalog[KingEngineId.wireGuard]?.state,
           KingIntegrationState.sourceAndLicenseReviewRequired);
       expect(catalog.all.where((e) => e.state == KingIntegrationState.integrated)
