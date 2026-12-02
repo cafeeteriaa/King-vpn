@@ -223,3 +223,14 @@ The first pinned source-build attempt reached the native link stage but failed b
 ### Acceptance boundary
 
 The source builds above are build evidence, not proof of an operational VPN connection. The seven adapters are registered in source, but the native path is not activated: `kOwnVpnService` remains false until the integrated APK is installed and tested on physical Android devices. Required outstanding evidence includes the final APK build, actual tunneled HTTP traffic for every profile family, IPv4/IPv6 and DNS leak checks, stop/restart and network-handover tests, and resource measurements. No core is marked production-verified.
+
+### Lifecycle hardening follow-up (2026-12-02)
+
+The latest continuation commits harden the shared sing-box/libbox lifecycle:
+
+- KingSingBoxPlatformInterface.closeTunDescriptors() now unregisters every outstanding ConnectivityManager default-network callback before releasing duplicated TUN descriptors. This prevents network callbacks from retaining the service/platform bridge after the runtime has stopped.
+- KingSingBoxCoreRuntime.stop() attempts both service and command-server closure, but releases platform descriptors and clears runtime references only after the libbox stop callback confirms shutdown. If shutdown is uncertain, it reports the runtime as still active and retains the TUN descriptors for a later recovery attempt.
+- The startup-failure path follows the same ownership rule: an exception from startup is not treated as proof that the native service has stopped. If the stop callback has not arrived, the runtime/server/platform references remain reachable and isRunning() stays conservatively true so the service cannot prematurely close the TUN.
+- Regression guards were added for callback unregistration and uncertain-start/stop descriptor retention. Leaf TUN ownership received parallel restart/shutdown guards in the preceding commits.
+
+These are source-level lifecycle safeguards. They have not yet been promoted to TESTED until the updated Python source guards, Android/Kotlin compilation and complete CI run succeed. No device-level tunnel, DNS/IP leak or production-verification claim is made.
