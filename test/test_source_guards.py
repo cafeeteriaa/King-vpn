@@ -2806,6 +2806,7 @@ class SharedTunCoordinatorRegression(unittest.TestCase):
         self.assertIn('private final KingXrayCoreAdapter xrayCore', service)
         self.assertIn('core.start(new KingCoreSession(s.config, s.remark, s.addr, s.port), (int) fd.getFd())', service)
         self.assertIn('private final KingCoreAdapter activeCore = xrayCore', service)
+        self.assertNotIn('KingXrayCoreAdapter core = xrayCore', service)
         self.assertIn('xrayCore.wireOnce()', service)
         self.assertNotIn('V2rayCoreManager.getInstance()', service)
         self.assertNotIn('new V2rayConfig()', service)
