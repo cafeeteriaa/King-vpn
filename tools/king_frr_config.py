@@ -1030,6 +1030,12 @@ def compile_frr_config(document: dict[str, Any]) -> str:
             or v3_spf_values[0] > v3_spf_values[1] or v3_spf_values[1] > v3_spf_values[2]
         ):
             raise ConfigError("OSPFv3 SPF timers must be ordered values from 0 to 600000 milliseconds")
+        v3_lsa_min_arrival = v3.get("lsa_min_arrival")
+        if v3_lsa_min_arrival is not None and (
+            isinstance(v3_lsa_min_arrival, bool) or not isinstance(v3_lsa_min_arrival, int)
+            or not 0 <= v3_lsa_min_arrival <= 600000
+        ):
+            raise ConfigError("OSPFv3 lsa_min_arrival must be between 0 and 600000 milliseconds")
         v3_reference_bw = v3.get("auto_cost_reference_bandwidth")
         if v3_reference_bw is not None and (
             isinstance(v3_reference_bw, bool) or not isinstance(v3_reference_bw, int)
@@ -1184,12 +1190,15 @@ def compile_frr_config(document: dict[str, Any]) -> str:
         if (v3_interfaces or v3_areas or v3_area_ranges or v3_nssa_ranges or v3_summary_addresses
                 or v3_aggregation_timer is not None or v3_spf_timers
                 or v3_reference_bw is not None or v3_maximum_paths is not None
+                or v3_lsa_min_arrival is not None
                 or v3_write_multiplier is not None or v3.get("default_information_originate")
                 or v3.get("stub_router_administrative") or v3.get("log_adjacency_changes")
                 or v3_graceful_restart):
             lines += ["router ospf6", f" ospf6 router-id {ospf_id}"]
             if v3_spf_timers:
                 lines.append(f" timers throttle spf {v3_spf_values[0]} {v3_spf_values[1]} {v3_spf_values[2]}")
+            if v3_lsa_min_arrival is not None:
+                lines.append(f" timers lsa min-arrival {v3_lsa_min_arrival}")
             if v3_reference_bw is not None:
                 lines.append(f" auto-cost reference-bandwidth {v3_reference_bw}")
             if v3_maximum_paths is not None:
@@ -1199,7 +1208,11 @@ def compile_frr_config(document: dict[str, Any]) -> str:
                 if v3_graceful_restart.get("grace_period") is not None:
                     command += f" grace-period {v3_graceful_restart['grace_period']}"
                 lines.append(command)
-            if v3_graceful_restart.get("helper_enabled", False):
+            if v3_graceful_restart.get("helper_enabled", bool(
+                helper_router_id or v3_graceful_restart.get("helper_strict_lsa_checking")
+                or v3_graceful_restart.get("helper_supported_grace_time") is not None
+                or v3_graceful_restart.get("helper_planned_only")
+            )):
                 command = " graceful-restart helper enable"
                 if helper_router_id:
                     command += f" {helper_router_id}"

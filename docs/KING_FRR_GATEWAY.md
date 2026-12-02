@@ -204,3 +204,8 @@ including per-router-ID helper selection, strict LSA checking, supported grace
 time and planned-only helper mode. These controls follow FRR's OSPFv3 Graceful
 Restart CLI; successful recovery still depends on peer support and retained
 forwarding state and must be validated on the live gateway.
+
+
+OSPFv3 also accepts `lsa_min_arrival` in milliseconds (0–600000), emitted
+as `timers lsa min-arrival`; this controls the minimum interval between
+receiving newer instances of the same LSA.

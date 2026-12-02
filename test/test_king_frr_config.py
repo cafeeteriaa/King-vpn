@@ -805,5 +805,23 @@ class KingFrrConfigTests(unittest.TestCase):
                 })
 
 
+
+
+    def test_ospfv3_lsa_min_arrival_timer(self):
+        config = MODULE.compile_frr_config({
+            'router_id': '192.0.2.1',
+            'ospf': {'v3': {'lsa_min_arrival': 250}},
+        })
+        self.assertIn('timers lsa min-arrival 250', config)
+
+    def test_ospfv3_lsa_min_arrival_timer_rejects_out_of_range(self):
+        for value in (-1, 600001, True):
+            with self.subTest(value=value), self.assertRaises(MODULE.ConfigError):
+                MODULE.compile_frr_config({
+                    'router_id': '192.0.2.1',
+                    'ospf': {'v3': {'lsa_min_arrival': value}},
+                })
+
+
 if __name__ == '__main__':
     unittest.main()
