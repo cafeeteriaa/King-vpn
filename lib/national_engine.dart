@@ -170,6 +170,9 @@ class NatNetworkDiagnosis {
 
   /// Network identity from local interfaces (no native code). Hashed, so the
   /// cache can tell "same network" from "network changed" without storing IPs.
+  /// Hashed interface identity for scan deduplication; raw local IPs are not persisted.
+  static Future<String> networkFingerprint() => _identityHash();
+
   static Future<String> _identityHash() async {
     try {
       final ifs = await NetworkInterface.list(includeLoopback: false);

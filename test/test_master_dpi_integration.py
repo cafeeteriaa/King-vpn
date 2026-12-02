@@ -61,6 +61,11 @@ class MasterDpiIntegrationSourceGuards(unittest.TestCase):
   self.assertIn('_ipAutoRunOnceImpl(say, manual: manual)',ip)
   self.assertIn('action: _natScanOnlyImpl',main)
   self.assertIn('action: () => _natEscalateImpl(round)',main)
+ def test_connect_preflight_uses_hashed_network_identity(self):
+  main=(ROOT/'lib/main.dart').read_text(encoding='utf-8')
+  network=(ROOT/'lib/national_engine.dart').read_text(encoding='utf-8')
+  self.assertIn('NatNetworkDiagnosis.networkFingerprint()',main)
+  self.assertIn('static Future<String> networkFingerprint() => _identityHash();',network)
  def test_pilot_and_quick_nat_detection_share_the_central_queue(self):
   main=(ROOT/'lib/main.dart').read_text(encoding='utf-8')
   self.assertIn("dedupeKey: 'scanner:nat-quick-start:'",main)

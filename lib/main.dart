@@ -13079,7 +13079,7 @@ ListTile( // KINGEXTRAS row
             profileId: nationalMode ? 'connect-preflight-netmelli' : 'connect-preflight-global',
             scope: KingConnectionScope.customMode,
             policy: nationalMode ? KingNetworkPolicy.netMelli : KingNetworkPolicy.globalInternet,
-            networkFingerprint: await _natNetType(),
+            networkFingerprint: await NatNetworkDiagnosis.networkFingerprint(),
             tunnelDownConfirmed: true,
             phases: const <KingNetworkPhase>{
               KingNetworkPhase.networkDetection,
