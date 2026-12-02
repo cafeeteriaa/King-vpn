@@ -324,7 +324,24 @@ def compile_frr_config(document: dict[str, Any]) -> str:
             bfd_profile = peer.get("bfd_profile")
             if bfd_profile is not None and bfd_profile not in profile_names:
                 raise ConfigError(f"BGP peer references unknown BFD profile: {bfd_profile}")
+            if bfd_profile is not None and not peer.get("bfd"):
+                raise ConfigError("BGP bfd_profile requires bfd=true")
             normalized.append((address, remote_as, sorted(set(families)), bool(peer.get("bfd")), peer))
+
+        explicit_bfd_addresses = {str(item[0]) for item in normalized_bfd_peers}
+        auto_bfd_peers = [
+            (address, peer) for address, _, _, enabled, peer in normalized
+            if enabled and str(address) not in explicit_bfd_addresses
+        ]
+        if auto_bfd_peers:
+            lines += ["bfd"]
+            for address, peer in auto_bfd_peers:
+                lines.append(f" peer {address}")
+                if peer.get("bfd_profile"):
+                    lines.append(f"  profile {peer['bfd_profile']}")
+                lines.append("  no shutdown")
+                lines.append(" !")
+            lines += ["!", ""]
 
         rpki = bgp.get("rpki", {})
         if not isinstance(rpki, dict):
@@ -541,7 +558,7 @@ def compile_frr_config(document: dict[str, Any]) -> str:
                     raise ConfigError(f"ospf.v2.interfaces[{index}] must be an object")
                 name = _interface(item.get("name"), f"ospf.v2.interfaces[{index}].name")
                 area = _area(item.get("area", "0.0.0.0"), f"ospf.v2.interfaces[{index}].area")
-                for flag in ("passive", "bfd", "mtu_ignore"):
+                for flag in ("passive", "bfd", "mtu_ignore", "bfd_quick"):
                     if flag in item and not isinstance(item[flag], bool):
                         raise ConfigError(f"OSPFv2 interface {flag} must be a boolean")
                 if item.get("passive", False):
