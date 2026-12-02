@@ -5427,8 +5427,19 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     return DateTime.now().difference(s.badAt!) < win;
   }
 
+  bool _selectorProtocolMatches(Server s, String protocol) {
+    final link = s.link.toLowerCase();
+    switch (protocol) {
+      case 'hysteria2': return link.startsWith('hy2://') || link.startsWith('hysteria2://') || link.startsWith('hysteria://');
+      case 'shadowsocks': return link.startsWith('ss://') || link.startsWith('shadowsocks://');
+      case 'wireguard': return link.startsWith('wireguard://') || link.startsWith('wg://') || ownVpnDetectCoreId(s.useLink) == 'wireguard';
+      case 'amneziawg': return ownVpnDetectCoreId(s.useLink) == 'amneziawg';
+      default: return link.startsWith('$protocol://');
+    }
+  }
+
   bool _protoOk(Server s) =>
-      (protoSel.isEmpty || protoSel.any((p) => s.link.toLowerCase().startsWith('$p://'))) &&
+      (protoSel.isEmpty || protoSel.any((p) => _selectorProtocolMatches(s, p))) &&
       (selCountry == null || s.country == selCountry) &&
       (_uiCore == 'auto' || _uiCore == ownVpnDetectCoreId(s.useLink));
 
