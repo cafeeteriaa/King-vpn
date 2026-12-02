@@ -12019,7 +12019,13 @@ ListTile( // KINGEXTRAS row
   );
 
   // اسکن IP بدون تغییر تنظیمات دیگر: در هر دور نت ملی اجرا می‌شود
-  Future<void> _natScanOnly() async {
+  Future<void> _natScanOnly() =>
+      kingUnifiedNetworkEngine.runExclusive<void>(
+        priority: 10,
+        action: _natScanOnlyImpl,
+      );
+
+  Future<void> _natScanOnlyImpl() async {
     final runNationalMode = nationalMode;
     try {
       if (!runNationalMode || abort) return;
@@ -12054,7 +12060,13 @@ ListTile( // KINGEXTRAS row
     }
   }
 
-  Future<void> _natEscalate(int round) async {
+  Future<void> _natEscalate(int round) =>
+      kingUnifiedNetworkEngine.runExclusive<void>(
+        priority: 8,
+        action: () => _natEscalateImpl(round),
+      );
+
+  Future<void> _natEscalateImpl(int round) async {
     try {
       await _natDetect(); // what does the network look like now?
       if (!nationalMode && !indestructibleMode) return;
