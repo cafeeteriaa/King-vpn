@@ -53,21 +53,42 @@ abstract final class KingHomeFolders {
       ],
     ),
     KingFolderEntry(
+      id: 'automatic-scanners', title: 'اسکنرهای خودکار',
+      subtitle: 'کشف مستقل IP، SNI، DNS، پورت و مسیرها',
+      icon: Icons.radar_rounded,
+      children: <KingFolderEntry>[
+        KingFolderEntry(id: 'auto-ip-scan', title: 'اسکن خودکار IP', subtitle: 'کشف و اعتبارسنجی IPها', icon: Icons.lan_rounded),
+        KingFolderEntry(id: 'auto-sni-port-scan', title: 'اسکن خودکار SNI و پورت', subtitle: 'کشف SNI و پورت‌های قابل استفاده', icon: Icons.settings_ethernet_rounded),
+        KingFolderEntry(id: 'dns-scanner', title: 'اسکنر DNS', subtitle: 'کشف، بررسی و پایش DNS', icon: Icons.dns_rounded),
+        KingFolderEntry(id: 'isp-ranges', title: 'بازه‌های IP اپراتورها و دیتاسنترها', subtitle: 'مدیریت بازه‌ها و محدوده‌های شبکه', icon: Icons.view_week_rounded),
+        KingFolderEntry(id: 'nat-scanner', title: 'اسکنر NAT و مسیر', subtitle: 'بررسی NAT و کیفیت مسیر', icon: Icons.route_rounded),
+        KingFolderEntry(id: 'national-scanner', title: 'اسکنر نت ملی', subtitle: 'کشف و ارزیابی مسیرهای داخلی', icon: Icons.account_tree_rounded),
+        KingFolderEntry(id: 'global-scanner', title: 'اسکنر نت جهانی', subtitle: 'کشف و ارزیابی مسیرهای جهانی با اولویت سرعت', icon: Icons.public_rounded),
+      ],
+    ),
+    KingFolderEntry(
       id: 'manual-scanners', title: 'اسکنرهای دستی',
-      subtitle: 'ورودی دستی و ساخت نتیجه قابل کپی',
+      subtitle: 'تمام ابزارهای ورودی دستی و ساخت نتیجه قابل کپی',
       icon: Icons.tune_rounded,
       children: <KingFolderEntry>[
-        KingFolderEntry(id: 'manual-ip-scan', title: 'اسکن دستی IP و Range', subtitle: 'ورودی و محدوده دلخواه', icon: Icons.lan_rounded),
+        KingFolderEntry(id: 'manual-ip-scan', title: 'اسکن دستی IP و Range', subtitle: 'ورودی IP، بازه و محدوده دلخواه', icon: Icons.lan_rounded),
         KingFolderEntry(id: 'manual-sni-scan', title: 'اسکن دستی SNI و دامنه', subtitle: 'بررسی مقادیر واردشده', icon: Icons.language_rounded),
         KingFolderEntry(id: 'manual-dns-scan', title: 'اسکن دستی DNS', subtitle: 'بررسی و مقایسه DNS', icon: Icons.dns_rounded),
         KingFolderEntry(id: 'manual-port-scan', title: 'اسکن دستی پورت', subtitle: 'پورت‌های تعیین‌شده توسط کاربر', icon: Icons.settings_ethernet_rounded),
+        KingFolderEntry(id: 'manual-alpn-scan', title: 'بررسی دستی ALPN و TLS', subtitle: 'بررسی مقادیر و اثر انگشت TLS', icon: Icons.security_rounded),
+        KingFolderEntry(id: 'manual-cdn-scan', title: 'بررسی دستی CDN و دامنه', subtitle: 'بررسی تنظیمات CDN واردشده', icon: Icons.cloud_queue_rounded),
       ],
     ),
     KingFolderEntry(id: 'manual-server-builder', title: 'ساخت دستی سرور', subtitle: 'ساخت و ویرایش پروفایل با ورودی کاربر', icon: Icons.build_circle_rounded),
-    KingFolderEntry(id: 'cloudflare-personal-server', title: 'سرور شخصی Cloudflare', subtitle: 'تنظیمات و اتصال سرور شخصی', icon: Icons.cloud_rounded),
+    KingFolderEntry(id: 'cloudflare-personal-server', title: 'سرور شخصی Cloudflare', subtitle: 'تنظیمات، ساخت خودکار و اتصال سرور شخصی', icon: Icons.cloud_rounded),
+    KingFolderEntry(id: 'config-share-links', title: 'لینک‌های اشتراک کانفیگ', subtitle: 'مدیریت لینک‌های اشتراک', icon: Icons.link_rounded),
+    KingFolderEntry(id: 'fresh-resources', title: 'پوشه منابع تازه؛ آنلاین و آفلاین', subtitle: 'منابع ذخیره‌شده و تازه‌سازی‌شده', icon: Icons.folder_special_rounded),
+    KingFolderEntry(id: 'server-shop', title: 'خرید سرور شخصی', subtitle: 'دسترسی به فروشگاه سرور', icon: Icons.shopping_cart_outlined),
     KingFolderEntry(id: 'telegram', title: 'کانال‌ها و پروکسی‌های تلگرام', subtitle: 'کانال‌های منتخب و پروکسی‌های تازه‌سازی‌شده', icon: Icons.send_rounded),
-    KingFolderEntry(id: 'support', title: 'حمایت و پشتیبانی', subtitle: 'راهنما، تماس و حمایت از پروژه', icon: Icons.volunteer_activism_rounded),
-    KingFolderEntry(id: 'other-tools', title: 'ابزارهای دیگر', subtitle: 'امکانات جانبی بدون شلوغ‌کردن صفحه اصلی', icon: Icons.widgets_rounded),
+    KingFolderEntry(id: 'admin-contact', title: 'ارتباط با ادمین', subtitle: 'ارتباط و پشتیبانی پروژه', icon: Icons.support_agent_rounded),
+    KingFolderEntry(id: 'support', title: 'حمایت از پروژه', subtitle: 'حمایت و مشارکت در ادامه پروژه', icon: Icons.volunteer_activism_rounded),
+    KingFolderEntry(id: 'help-guide', title: 'راهنمای کامل', subtitle: 'راهنمای استفاده از قابلیت‌ها', icon: Icons.menu_book_rounded),
+    KingFolderEntry(id: 'other-tools', title: 'سایر ابزارهای قبلی', subtitle: 'ابزارهای جانبی منتقل‌شده از منوی متفرقه', icon: Icons.widgets_rounded),
   ];
 }
 
@@ -118,6 +139,51 @@ class KingHomeBottomNavigation extends StatelessWidget {
           selectedIcon: Icon(item.$2, color: KingHomePalette.blueSoft),
           label: item.$3,
         ),
+    ],
+  );
+}
+
+
+/// All former overflow-menu actions are consolidated under the top-right gear.
+/// Keep action IDs stable so the app shell can bind existing callbacks.
+abstract final class KingSettingsMenu {
+  static const List<KingFolderEntry> sections = <KingFolderEntry>[
+    KingFolderEntry(id: 'settings-apps', title: 'برنامه‌ها و مسیریابی', subtitle: 'برنامه‌های خارج از VPN و تنظیمات اپ‌ها', icon: Icons.apps_rounded),
+    KingFolderEntry(id: 'settings-connection', title: 'تنظیمات اتصال و تست', subtitle: 'تنظیمات تست، V2Ray و حالت آفلاین', icon: Icons.tune_rounded),
+    KingFolderEntry(id: 'settings-configs', title: 'مدیریت کانفیگ و منابع', subtitle: 'افزودن کانفیگ، لینک اشتراک و وضعیت منابع', icon: Icons.inventory_2_rounded),
+    KingFolderEntry(id: 'settings-network', title: 'ابزارهای شبکه و IP', subtitle: 'IP تمیز، تشخیص شبکه و جدول DNA اپراتور', icon: Icons.network_check_rounded),
+    KingFolderEntry(id: 'settings-diagnostics', title: 'گزارش و عیب‌یابی', subtitle: 'گزارش خطا، تشخیص کامل و خروجی عیب‌یابی', icon: Icons.monitor_heart_rounded),
+    KingFolderEntry(id: 'settings-maintenance', title: 'پاک‌سازی و بازیابی', subtitle: 'پاک‌سازی لیست سیاه، بازنشانی منابع و حالت اضطراری', icon: Icons.cleaning_services_rounded),
+    KingFolderEntry(id: 'settings-ai', title: 'KING AI', subtitle: 'گفت‌وگوی صوتی/متنی و کنسول هوش مصنوعی', icon: Icons.psychology_rounded),
+    KingFolderEntry(id: 'settings-plus', title: 'ابزارهای بیشتر', subtitle: 'قابلیت‌های تکمیلی و تنظیمات پیشرفته', icon: Icons.extension_rounded),
+  ];
+}
+
+/// Use this in the AppBar: the gear replaces the old hamburger/overflow menu.
+/// The bell remains a separate notification action.
+class KingHomeTopActions extends StatelessWidget {
+  const KingHomeTopActions({
+    super.key,
+    required this.onSettings,
+    required this.onNotifications,
+  });
+  final VoidCallback onSettings;
+  final VoidCallback onNotifications;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      IconButton(
+        tooltip: 'اعلان‌ها',
+        onPressed: onNotifications,
+        icon: const Icon(Icons.notifications_none_rounded, color: KingHomePalette.textMuted),
+      ),
+      IconButton(
+        tooltip: 'تنظیمات و منوی اصلی',
+        onPressed: onSettings,
+        icon: const Icon(Icons.settings_rounded, color: KingHomePalette.blueSoft),
+      ),
     ],
   );
 }
