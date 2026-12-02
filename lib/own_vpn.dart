@@ -25,7 +25,7 @@ String ownVpnDetectCoreId(String config) {
     );
     return awgKeys.hasMatch(text) ? 'amneziawg' : 'wireguard';
   }
-  if (text.contains('[General]') && text.contains('[Proxy]')) return 'leaf';
+  if (text.contains('[General]') && text.contains('[Proxy]')) return 'nthlink';
   try {
     final decoded = jsonDecode(text);
     if (decoded is Map) {
