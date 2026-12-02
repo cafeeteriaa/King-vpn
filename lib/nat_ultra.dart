@@ -2681,6 +2681,73 @@ class KingConfigForgeryEngine {
     }
   }
 
+  /// Applies a complete, structured Xray profile as one atomic operation.
+  ///
+  /// [rootComponents] updates root-level Xray sections such as inbounds, DNS,
+  /// routing, policy, observatory, stats and logging. [proxyComponents]
+  /// updates the selected proxy outbound. [trafficComponents] merges into
+  /// that outbound's streamSettings, allowing transport, TLS/Reality, sockopt
+  /// and protocol-specific transport sections to be composed together.
+  ///
+  /// Maps merge recursively; lists and scalar values replace atomically.
+  /// The complete document must pass the compatibility engine or the
+  /// untouched input is returned. Existing unrelated fields are preserved.
+  static String applyFullProfile(
+    String config, {
+    Map<String, dynamic>? rootComponents,
+    Map<String, dynamic>? proxyComponents,
+    Map<String, dynamic>? trafficComponents,
+  }) {
+    if (rootComponents == null &&
+        proxyComponents == null &&
+        trafficComponents == null) return config;
+    try {
+      final original = jsonDecode(config);
+      if (original is! Map<String, dynamic> ||
+          !KingXrayConfigCompatibilityEngine.isCompatible(config)) {
+        return config;
+      }
+      final decoded = jsonDecode(jsonEncode(original)) as Map<String, dynamic>;
+
+      void mergeInto(Map target, Map<String, dynamic> patch) {
+        for (final entry in patch.entries) {
+          final current = target[entry.key];
+          final value = entry.value;
+          if (current is Map && value is Map<String, dynamic>) {
+            final nested = Map<String, dynamic>.from(current);
+            mergeInto(nested, value);
+            target[entry.key] = nested;
+          } else {
+            target[entry.key] = jsonDecode(jsonEncode(value));
+          }
+        }
+      }
+
+      if (rootComponents != null) mergeInto(decoded, rootComponents);
+      if (proxyComponents != null || trafficComponents != null) {
+        final proxy = _natProxyOut(decoded);
+        if (proxy == null) return config;
+        if (proxyComponents != null) mergeInto(proxy, proxyComponents);
+        if (trafficComponents != null) {
+          final rawStream = proxy['streamSettings'];
+          if (rawStream != null && rawStream is! Map) return config;
+          final stream = rawStream is Map
+              ? Map<String, dynamic>.from(rawStream)
+              : <String, dynamic>{};
+          mergeInto(stream, trafficComponents);
+          proxy['streamSettings'] = stream;
+        }
+      }
+
+      final output = jsonEncode(decoded);
+      return KingXrayConfigCompatibilityEngine.isCompatible(output)
+          ? output
+          : config;
+    } catch (_) {
+      return config;
+    }
+  }
+
   static String applyConfiguration(
     String config, {
     String? address,
