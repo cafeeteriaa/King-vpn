@@ -163,12 +163,6 @@ def compile_frr_config(document: dict[str, Any]) -> str:
                 or not 1 <= maximum_prefix <= 0x7FFFFFFF
             ):
                 raise ConfigError("BGP maximum_prefix must be a positive 31-bit integer")
-            password = peer.get("password")
-            if password is not None and (
-                not isinstance(password, str)
-                or not re.fullmatch(r"[A-Za-z0-9_.-]{8,80}", password)
-            ):
-                raise ConfigError("BGP peer password must be 8-80 safe ASCII characters")
             send_community = peer.get("send_community")
             if send_community is not None and (
                 not isinstance(send_community, str)
@@ -213,8 +207,6 @@ def compile_frr_config(document: dict[str, Any]) -> str:
             lines.append(f" neighbor {address} remote-as {remote_as}")
             if peer.get("description"):
                 lines.append(f" neighbor {address} description {peer['description']}")
-            if peer.get("password") is not None:
-                lines.append(f" neighbor {address} password {peer['password']}")
             if bfd:
                 lines.append(f" neighbor {address} bfd")
             if peer.get("ebgp_multihop") is not None:
@@ -285,15 +277,6 @@ def compile_frr_config(document: dict[str, Any]) -> str:
                 for flag in ("passive", "bfd", "mtu_ignore"):
                     if flag in item and not isinstance(item[flag], bool):
                         raise ConfigError(f"OSPFv2 interface {flag} must be a boolean")
-                auth_key = item.get("authentication_key")
-                auth_key_id = item.get("authentication_key_id", 1)
-                if auth_key is not None:
-                    if (not isinstance(auth_key, str)
-                            or not re.fullmatch(r"[A-Za-z0-9_.-]{8,16}", auth_key)):
-                        raise ConfigError("OSPFv2 authentication_key must be 8-16 safe ASCII characters")
-                    if (isinstance(auth_key_id, bool) or not isinstance(auth_key_id, int)
-                            or not 1 <= auth_key_id <= 255):
-                        raise ConfigError("OSPFv2 authentication_key_id must be between 1 and 255")
                 if item.get("passive", False):
                     passive_names.append(name)
                 normalized_v2.append((name, area, item))
@@ -359,11 +342,6 @@ def compile_frr_config(document: dict[str, Any]) -> str:
                     lines.append(f" ip ospf network {network_type}")
                 if item.get("mtu_ignore"):
                     lines.append(" ip ospf mtu-ignore")
-                if item.get("authentication_key") is not None:
-                    lines += [
-                        " ip ospf authentication message-digest",
-                        f" ip ospf message-digest-key {item.get('authentication_key_id', 1)} md5 {item['authentication_key']}",
-                    ]
                 lines.append("!")
             lines.append("")
         if v3.get("interfaces"):
