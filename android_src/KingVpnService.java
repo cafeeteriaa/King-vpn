@@ -661,7 +661,7 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
             // A newer attempt, a stop, or a timeout may have superseded us while we waited.
             if (!isCurrent(myAttempt)) return false;
 
-            KingXrayCoreAdapter core = xrayCore;
+            KingCoreAdapter core = activeCore;
             // جدید: setUpListener() here rebuilt the CoreController, so the running core was
             // orphaned (isV2rayCoreRunning() read false on the new one, ports stayed bound).
             // Only the listener reference is updated now; the controller is never replaced.
