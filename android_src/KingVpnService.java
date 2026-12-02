@@ -660,7 +660,7 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
             // A newer attempt, a stop, or a timeout may have superseded us while we waited.
             if (!isCurrent(myAttempt)) return false;
 
-            V2rayCoreManager core = V2rayCoreManager.getInstance();
+            KingXrayCoreAdapter core = xrayCore;
             // جدید: setUpListener() here rebuilt the CoreController, so the running core was
             // orphaned (isV2rayCoreRunning() read false on the new one, ports stayed bound).
             // Only the listener reference is updated now; the controller is never replaced.
@@ -778,7 +778,7 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
         }
         // The probe does network I/O (several seconds at worst). It runs OUTSIDE the
         // lock, so a stop request or a server switch is never blocked behind it.
-        V2rayCoreManager core = V2rayCoreManager.getInstance();
+        KingXrayCoreAdapter core = xrayCore;
         final boolean coreUp;
         try {
             coreUp = core.isV2rayCoreRunning();
@@ -921,10 +921,10 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
         }
     }
 
-    private ParcelFileDescriptor establish(V2rayConfig cfg) {
+    private ParcelFileDescriptor establish(String remark) {
         try {
             return KingTunCoordinator.establish(
-                    this, cfg.REMARK, MTU);
+                    this, remark, MTU);
         } catch (Exception e) {
             Log.e(TAG, "establish failed", e);
             lastError = "establish failed: " + e.getMessage();
