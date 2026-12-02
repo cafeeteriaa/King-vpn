@@ -175,8 +175,11 @@ void main() {
       expect(result.engine, 'xray');
       expect(starts, 1);
       expect(verifications, 1);
+      final activeGeneration = engine.generation;
+      expect(engine.isCurrentGeneration(activeGeneration), isTrue);
       await engine.disconnect();
       expect(stops, 1);
+      expect(engine.isCurrentGeneration(activeGeneration), isFalse);
     });
 
     test('one lifecycle controller owns all adapter integrations', () {
