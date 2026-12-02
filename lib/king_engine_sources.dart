@@ -146,20 +146,10 @@ class KingServerPayloadParser {
         }
         return null;
       });
-      final vmess = <KingServerProfile>[];
-      final seenVmess = <String>{};
-      for (final rawLine in text.split(RegExp(r'[\r\n]+'))) {
-        final line = rawLine.trim();
-        if (line.toLowerCase().startsWith('vmess://') &&
-            _isValidVmessShareLink(line) && seenVmess.add(line)) {
-          vmess.add(KingServerProfile(
-            sourceId: sourceId,
-            format: KingServerConfigFormat.mixedShareLinks,
-            raw: line,
-          ));
-        }
-      }
-      return List<KingServerProfile>.unmodifiable([...parsed, ...vmess]);
+      return List<KingServerProfile>.unmodifiable([
+        ...parsed,
+        ..._parseVmessLinks(text, sourceId),
+      ]);
     }
     if (engineId == KingEngineId.hysteria2) {
       if (text.startsWith('{')) {
@@ -174,13 +164,17 @@ class KingServerPayloadParser {
     if (engineId == KingEngineId.singBox) {
       final jsonProfiles = _parseSingBox(text, sourceId);
       if (jsonProfiles.isNotEmpty) return jsonProfiles;
-      return _parseLinks(text, sourceId, (uri) {
+      final parsed = _parseLinks(text, sourceId, (uri) {
         if (uri.host.isEmpty || uri.port < 1 || uri.port > 65535) return null;
         if (const {'hy2', 'hysteria2', 'hysteria'}.contains(uri.scheme)) return KingServerConfigFormat.hysteria2Uri;
         if (uri.scheme == 'ss' || uri.scheme == 'shadowsocks') return KingServerConfigFormat.shadowsocksUri;
-        if (const {'vless', 'vmess', 'trojan'}.contains(uri.scheme)) return KingServerConfigFormat.mixedShareLinks;
+        if (const {'vless', 'trojan'}.contains(uri.scheme)) return KingServerConfigFormat.mixedShareLinks;
         return null;
       });
+      return List<KingServerProfile>.unmodifiable([
+        ...parsed,
+        ..._parseVmessLinks(text, sourceId),
+      ]);
     }
     if (engineId == KingEngineId.openVpn) {
       if (RegExp(r'^\s*client\s*$', caseSensitive: false, multiLine: true).hasMatch(text) &&
@@ -221,6 +215,23 @@ class KingServerPayloadParser {
       });
     }
     return const [];
+  }
+
+  List<KingServerProfile> _parseVmessLinks(String text, String sourceId) {
+    final output = <KingServerProfile>[];
+    final seen = <String>{};
+    for (final rawLine in text.split(RegExp(r'[\r\n]+'))) {
+      final line = rawLine.trim();
+      if (line.toLowerCase().startsWith('vmess://') &&
+          _isValidVmessShareLink(line) && seen.add(line)) {
+        output.add(KingServerProfile(
+          sourceId: sourceId,
+          format: KingServerConfigFormat.mixedShareLinks,
+          raw: line,
+        ));
+      }
+    }
+    return output;
   }
 
   bool _isValidVmessShareLink(String value) {
