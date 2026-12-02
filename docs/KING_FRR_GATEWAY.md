@@ -2,7 +2,7 @@
 
 This module adds a real FRRouting configuration compiler for gateways operated
 by the KING VPN owner. It supports BGP IPv4/IPv6, OSPFv2, OSPFv3, BFD toggles,
-per-peer address-family selection, explicit import/export prefix lists, operator-selected network advertisements, OSPFv2 network statements and area ranges, passive-interface policy, default-route origination, OSPFv2/v3 interface timers, priority, network type and MTU controls, and advanced BGP peer controls including eBGP multihop, update-source, keepalive/hold timers, configurable maximum-prefix, graceful restart, next-hop-self, route-reflector-client, soft inbound refresh, and community propagation.
+per-peer address-family selection, explicit import/export prefix lists, operator-selected network advertisements, OSPFv2 network statements and area ranges, passive-interface policy, default-route origination, OSPFv2/v3 interface timers, priority, network type and MTU controls, and advanced BGP peer controls including eBGP multihop, update-source, keepalive/hold timers, configurable maximum-prefix, graceful restart, next-hop-self, route-reflector-client, soft inbound refresh, community propagation, per-family route-map policy (local preference, MED, communities and AS-path prepend), and RPKI/RTR cache integration with optional invalid-origin rejection.
 
 It is a gateway-side tool. Android does not run FRRouting and must not report a
 BGP/OSPF session as active merely because a configuration was generated.
@@ -106,6 +106,8 @@ the host's daemon enablement or firewall policy.
   routing policy before applying it.
 - BGP peer controls are independently configurable: multihop TTL, local update source, keepalive/hold timers, per-peer maximum-prefix, graceful restart, next-hop-self, iBGP route-reflector role, inbound soft reconfiguration and standard/extended/large community propagation.
 - OSPFv2 supports network-to-area matching, area range aggregation, passive-interface default/overrides and default-information origination. OSPFv2/v3 interface hello/dead/retransmit/transmit timers, priority and MTU controls are configurable per interface.
+- Per-peer IPv4/IPv6 import/export policy can set local preference, MED, standard communities and outbound AS-path prepend. FRR route-map semantics apply; confirm the intended policy with the upstream before applying.
+- RPKI supports multiple TCP RTR caches with preference-based failover, polling/expiry/retry timers and optional rejection of RPKI-invalid routes. Install the FRR `frr-rpki-rtrlib` package and load the `rpki` module for `bgpd` (for example, `-M rpki` in `bgpd_options`) before enabling it. RPKI cache connectivity and ROA freshness must be monitored; an unavailable cache is not proof that a route is valid.
 - BFD is enabled only on the peers/interfaces where the operator requests it.
   The peer must support compatible BFD settings. FRR's BFD daemon must also be
   enabled on the host.
@@ -118,7 +120,7 @@ the host's daemon enablement or firewall policy.
   access. It also does not yet provide an authenticated Android-to-gateway
   control API. The operator must supply a valid peer topology and any required
   BGP/OSPF authentication settings.
-- Live BGP adjacency, OSPF neighbor formation, RPKI validation, route
+- Live BGP adjacency, OSPF neighbor formation, RPKI cache connectivity and validation, route
   convergence, BFD failover and end-to-end tunneled traffic must be verified
   on the actual gateway topology. Unit tests for the compiler are not proof of
   live routing.
