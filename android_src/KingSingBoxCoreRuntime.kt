@@ -86,9 +86,11 @@ class KingSingBoxCoreRuntime(private val service: VpnService) {
             }
         } else {
             when {
-                raw.startsWith("hy2://", true) || raw.startsWith("hysteria2://", true) ->
+                raw.startsWith("hy2://", true) || raw.startsWith("hysteria2://", true) || raw.startsWith("hysteria://", true) ->
                     buildSingleOutbound(parseHysteria2Uri(raw))
-                raw.startsWith("ss://", true) -> buildSingleOutbound(parseShadowsocksUri(raw))
+                raw.startsWith("ss://", true) || raw.startsWith("shadowsocks://", true) -> buildSingleOutbound(parseShadowsocksUri(raw))
+                raw.startsWith("wireguard://", true) || raw.startsWith("wg://", true) ->
+                    buildWireGuardUri(raw)
                 raw.startsWith("[Interface]", true) || raw.contains("[Interface]", true) ->
                     buildWireGuardConfig(raw)
                 else -> throw IllegalArgumentException("Unsupported profile format for ${session.coreId}")
@@ -214,7 +216,7 @@ class KingSingBoxCoreRuntime(private val service: VpnService) {
         var port = uri?.port ?: -1
         var credentials = uri?.rawUserInfo?.let { decodeBase64OrPlain(it) }
         if (host.isNullOrBlank()) {
-            val encoded = raw.removePrefix("ss://").substringBefore("?").substringBefore("#")
+            val encoded = raw.substringAfter("://").substringBefore("?").substringBefore("#")
             val decoded = decodeBase64(encoded)
             val at = decoded.lastIndexOf('@')
             if (at <= 0) throw IllegalArgumentException("Invalid Shadowsocks SIP002 URI")
@@ -240,6 +242,49 @@ class KingSingBoxCoreRuntime(private val service: VpnService) {
             if (parts.size > 1) outbound.put("plugin_opts", parts[1])
         }
         return outbound
+    }
+
+    private fun buildWireGuardUri(raw: String): JSONObject {
+        val uri = try { URI(raw) } catch (error: Exception) {
+            throw IllegalArgumentException("Invalid WireGuard URI", error)
+        }
+        val query = parseQuery(uri.rawQuery)
+        val privateKey = uri.rawUserInfo?.let { decodeCredential(it) }
+            ?: throw IllegalArgumentException("WireGuard URI is missing the Interface private key")
+        val publicKey = query["publicKey"] ?: query["public_key"] ?: query["publickey"]
+            ?: throw IllegalArgumentException("WireGuard URI is missing the Peer publicKey query parameter")
+        val address = query["address"]
+            ?: throw IllegalArgumentException("WireGuard URI is missing the Interface address query parameter")
+        val allowedIps = query["allowedIPs"] ?: query["allowed_ips"] ?: query["allowedips"]
+            ?: throw IllegalArgumentException("WireGuard URI is missing the Peer allowedIPs query parameter")
+        val host = uri.host?.removePrefix("[")?.removeSuffix("]")?.takeIf { it.isNotBlank() }
+            ?: throw IllegalArgumentException("WireGuard URI is missing the endpoint host")
+        val port = uri.port
+        if (port !in 1..65535) throw IllegalArgumentException("WireGuard URI has an invalid endpoint port")
+        val endpointHost = if (host.contains(":")) "[$host]" else host
+        val config = StringBuilder()
+            .append("[Interface]\n")
+            .append("PrivateKey = ").append(privateKey).append('\n')
+            .append("Address = ").append(address).append('\n')
+        query["dns"]?.takeIf { it.isNotBlank() }?.let {
+            config.append("DNS = ").append(it).append('\n')
+        }
+        query["mtu"]?.takeIf { it.isNotBlank() }?.let {
+            config.append("MTU = ").append(it).append('\n')
+        }
+        config.append("[Peer]\n")
+            .append("PublicKey = ").append(publicKey).append('\n')
+            .append("AllowedIPs = ").append(allowedIps).append('\n')
+            .append("Endpoint = ").append(endpointHost).append(':').append(port).append('\n')
+        (query["presharedKey"] ?: query["preshared_key"] ?: query["psk"])
+            ?.takeIf { it.isNotBlank() }?.let {
+                config.append("PresharedKey = ").append(it).append('\n')
+            }
+        (query["persistentKeepalive"] ?: query["persistent_keepalive"] ?: query["keepalive"])
+            ?.takeIf { it.isNotBlank() }?.let {
+                config.append("PersistentKeepalive = ").append(it).append('\n')
+            }
+        return buildWireGuardConfig(config.toString())
     }
 
     private fun buildWireGuardConfig(raw: String): JSONObject {
