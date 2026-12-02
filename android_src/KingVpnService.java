@@ -1226,8 +1226,12 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
                 JSONObject o = arr.getJSONObject(i);
                 String cfg = o.optString("config", "");
                 if (!cfg.isEmpty()) {
+                    String backupCoreId = o.optString("coreId", "");
+                    if (backupCoreId == null || backupCoreId.trim().isEmpty()) {
+                        backupCoreId = defaultCoreId;
+                    }
                     out.add(new Srv(cfg, o.optString("remark"),
-                            o.optString("addr"), o.optString("port"), o.optString("coreId", "xray")));
+                            o.optString("addr"), o.optString("port"), backupCoreId));
                 }
             }
         } catch (Exception e) {

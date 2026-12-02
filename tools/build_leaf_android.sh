@@ -54,7 +54,7 @@ pub unsafe extern "C" fn leaf_set_protect_socket_callback(
     method_name: jni::sys::jstring,
 ) {
     if env_raw.is_null() || callback_class.is_null() || method_name.is_null() { return; }
-    let Ok(mut env) = unsafe { JNIEnv::from_raw(env_raw) } else { return; };
+    let Ok(mut env) = (unsafe { JNIEnv::from_raw(env_raw) }) else { return; };
     let class = unsafe { JClass::from_raw(callback_class) };
     let name = unsafe { JString::from_raw(method_name) };
     let Ok(name) = env.get_string(&name) else { return; };

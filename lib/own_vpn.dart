@@ -32,7 +32,7 @@ String ownVpnDetectCoreId(String config) {
       final inbounds = decoded['inbounds'];
       if (inbounds is List &&
           inbounds.any((item) => item is Map && item['protocol'] == 'tun')) {
-        return 'leaf';
+        return 'nthlink';
       }
       final outbounds = decoded['outbounds'];
       if (outbounds is List) {
