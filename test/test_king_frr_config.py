@@ -600,6 +600,22 @@ class KingFrrConfigTests(unittest.TestCase):
         self.assertIn('area 0.0.0.10 nssa range 198.51.100.0/24 cost 30', config)
         self.assertIn('area 0.0.0.10 nssa range 203.0.113.0/24 not-advertise', config)
 
+    def test_ospfv3_asbr_summary_addresses_and_aggregation_timer(self):
+        config = MODULE.compile_frr_config({
+            'router_id': '192.0.2.1',
+            'ospf': {'v3': {
+                'summary_addresses': [
+                    {'prefix': '2001:db8:feed::/48', 'tag': 65001,
+                     'metric': 80, 'metric_type': 1},
+                    {'prefix': '2001:db8:dead::/48', 'advertise': False},
+                ],
+                'aggregation_timer': 30,
+            }},
+        })
+        self.assertIn('summary-address 2001:db8:feed::/48 tag 65001 metric 80 metric-type 1', config)
+        self.assertIn('summary-address 2001:db8:dead::/48 no-advertise', config)
+        self.assertIn('aggregation timer 30', config)
+
     def test_ospfv3_nssa_external_summarization(self):
         config = MODULE.compile_frr_config({
             'router_id': '192.0.2.1',
@@ -622,6 +638,9 @@ class KingFrrConfigTests(unittest.TestCase):
             {'spf_timers': {'initial_delay': 500, 'initial_holdtime': 200, 'maximum_holdtime': 1000}},
             {'areas': [{'id': '0.0.0.1', 'type': 'unsupported'}]},
             {'areas': [{'id': '0.0.0.1', 'type': 'nssa', 'metric_type': 3}]},
+            {'summary_addresses': [{'prefix': '2001:db8::/32', 'metric_type': 3}]},
+            {'summary_addresses': [{'prefix': '2001:db8::/32', 'advertise': False, 'metric': 5}]},
+            {'aggregation_timer': 4},
             {'area_ranges': [{'area': '0', 'prefix': '192.0.2.0/24'}]},
             {'area_ranges': [{'area': '0', 'prefix': '2001:db8::/32', 'advertise': False, 'cost': 10}]},
         ]
