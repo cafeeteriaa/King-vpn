@@ -370,13 +370,18 @@ for name in ('build.gradle', 'build.gradle.kts'):
     gp = os.path.join(APP, 'android/app', name)
     if os.path.exists(gp):
         g = open(gp, encoding='utf-8').read()
-        dependency = "implementation(files('libs/amneziawg-tunnel-release.aar'))"
-        if dependency not in g:
-            match = re.search(r'dependencies\\s*\\{', g)
+        dependencies = [
+            'implementation(files("libs/amneziawg-tunnel-release.aar"))',
+            'implementation("androidx.annotation:annotation:1.9.1")',
+            'implementation("androidx.collection:collection:1.5.0")',
+        ]
+        missing = [dependency for dependency in dependencies if dependency not in g]
+        if missing:
+            match = re.search(r'dependencies\s*\{', g)
             if not match:
                 raise SystemExit('HARD FAIL: app Gradle dependencies block not found')
             insert_at = match.end()
-            g = g[:insert_at] + "\\n    " + dependency + g[insert_at:]
+            g = g[:insert_at] + "\n    " + "\n    ".join(missing) + g[insert_at:]
             open(gp, 'w', encoding='utf-8').write(g)
 print('OK: AmneziaWG userspace AAR wired as a source-built Android dependency')
 print('OK: Gradle (ABI selection is controlled by Flutter --target-platform/--split-per-abi)')

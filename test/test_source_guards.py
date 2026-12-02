@@ -2852,6 +2852,8 @@ class SharedTunCoordinatorRegression(unittest.TestCase):
         self.assertIn('amneziawg-tunnel-release.aar', prepare)
         self.assertIn('ff15093bf3856fea0947923474870b86efb682f0', workflow)
         self.assertIn('targets("libwg-go.so")', workflow)
+        self.assertIn('GO_VERSION := 1.25.0', workflow)
+        self.assertIn('GO_HASH_linux-amd64 := 2852af0cb20a13139b3448992e69b868e50ed0f8a1e5940ee1de9e19a123b613', workflow)
 
     def test_selected_core_identity_flows_from_flutter_to_fail_closed_registry(self):
         dart = (ROOT / 'lib' / 'own_vpn.dart').read_text(encoding='utf-8')

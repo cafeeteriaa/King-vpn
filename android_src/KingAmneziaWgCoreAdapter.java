@@ -16,14 +16,13 @@ import java.io.StringReader;
 final class KingAmneziaWgCoreAdapter implements KingCoreAdapter {
     private static final String TAG = "KingAmneziaWg";
     private final VpnService service;
-    private final org.amnezia.awg.backend.GoBackend libraryLoader;
-    private volatile int handle = -1;
+        private volatile int handle = -1;
 
     KingAmneziaWgCoreAdapter(VpnService service) {
         if (service == null) throw new IllegalArgumentException("VPN service is required");
         this.service = service;
         // The upstream constructor loads libwg-go; it does not start its own VPN service.
-        this.libraryLoader = new org.amnezia.awg.backend.GoBackend(service);
+        new org.amnezia.awg.backend.GoBackend(service);
     }
 
     @Override
@@ -36,8 +35,7 @@ final class KingAmneziaWgCoreAdapter implements KingCoreAdapter {
         try {
             return org.amnezia.awg.GoBackend.awgGetConfig(current) != null;
         } catch (Throwable error) {
-            Log.e(TAG, "AmneziaWG state query failed", error);
-            return false;
+            throw new IllegalStateException("AmneziaWG state query failed", error);
         }
     }
 
@@ -91,7 +89,9 @@ final class KingAmneziaWgCoreAdapter implements KingCoreAdapter {
             return isRunning();
         } catch (Throwable error) {
             Log.e(TAG, "AmneziaWG start failed", error);
-            if (handle >= 0) stop();
+            if (handle >= 0) {
+                try { stop(); } catch (Throwable cleanupError) { error.addSuppressed(cleanupError); }
+            }
             return false;
         } finally {
             if (duplicate != null) {
@@ -109,7 +109,9 @@ final class KingAmneziaWgCoreAdapter implements KingCoreAdapter {
             handle = -1;
         } catch (Throwable error) {
             Log.e(TAG, "AmneziaWG stop failed; retaining runtime handle", error);
-            throw error;
+            if (error instanceof RuntimeException) throw (RuntimeException) error;
+            if (error instanceof Error) throw (Error) error;
+            throw new IllegalStateException("AmneziaWG stop failed", error);
         }
     }
 }
