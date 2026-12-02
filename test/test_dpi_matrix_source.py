@@ -74,7 +74,7 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         self.assertIn("tls['verifyPeerCertByName'] = expectedName;", NAT)
         self.assertIn("tls.remove('allowInsecure')", NAT)
         self.assertIn("tls['serverName'] = 'cdnjs.cloudflare.com';", NAT)
-        self.assertIn("const int _natGenVer = 8;", NAT)
+        self.assertIn("const int _natGenVer = 9;", NAT)
         self.assertIn("natVarNormal.removeWhere((k, v) => v >= _natBaseCount);", NAT)
         self.assertGreater(NAT.index("for (final echDns"), NAT.index("for (final g in rest)"))
         self.assertIn("int? mss,", NAT)
