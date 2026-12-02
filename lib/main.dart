@@ -546,7 +546,12 @@ KingConfigurationProfileBuilder? _kingConfigurationProfileBuilder;
 String _kingProtocolIdFromLink(String raw) {
   final value = raw.trim().toLowerCase();
   for (final scheme in const <String>['vless', 'vmess', 'trojan', 'ss', 'shadowsocks', 'hy2', 'hysteria2', 'wireguard', 'wg']) {
-    if (value.startsWith(scheme + '://')) return scheme == 'hy2' ? 'hysteria2' : scheme;
+    if (value.startsWith(scheme + '://')) {
+      if (scheme == 'hy2') return 'hysteria2';
+      if (scheme == 'ss') return 'shadowsocks';
+      if (scheme == 'wg') return 'wireguard';
+      return scheme;
+    }
   }
   try {
     final decoded = jsonDecode(raw);

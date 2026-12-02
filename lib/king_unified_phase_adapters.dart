@@ -47,9 +47,10 @@ class KingStunDatagramProbe {
       ).timeout(timeout);
       if (addresses.isEmpty) return null;
       final target = addresses.first;
-      socket = await RawDatagramSocket.bind(
+      final bound = await RawDatagramSocket.bind(
         InternetAddress.anyIPv4, 0,
       ).timeout(timeout);
+      socket = bound;
       final transaction = List<int>.generate(
         12, (_) => Random.secure().nextInt(256),
       );
@@ -60,9 +61,9 @@ class KingStunDatagramProbe {
       view.setUint32(4, _magicCookie, Endian.big);
       packet.setRange(8, 20, transaction);
       final completer = Completer<KingStunProbeResult?>();
-      subscription = socket.listen((event) {
+      subscription = bound.listen((event) {
         if (event != RawSocketEvent.read) return;
-        final datagram = socket?.receive();
+        final datagram = bound.receive();
         if (datagram == null || datagram.address.address != target.address ||
             datagram.port != port) return;
         final parsed = parseBindingResponse(
@@ -73,7 +74,7 @@ class KingStunDatagramProbe {
         );
         if (parsed != null && !completer.isCompleted) completer.complete(parsed);
       });
-      socket.send(packet, target, port);
+      bound.send(packet, target, port);
       return await completer.future.timeout(timeout);
     } catch (_) {
       return null;
