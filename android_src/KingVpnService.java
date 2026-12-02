@@ -567,7 +567,7 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
             }
             final boolean running;
             try {
-                running = core.isV2rayCoreRunning();
+                running = core.isRunning();
             } catch (Throwable stateError) {
                 closeTunAfterCoreStop = true;
                 lastError = "could not read core state before stop";
@@ -593,7 +593,7 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
                 endNative();
                 final boolean stillRunning;
                 try {
-                    stillRunning = core.isV2rayCoreRunning();
+                    stillRunning = core.isRunning();
                 } catch (Throwable checkError) {
                     Log.e(TAG, "could not verify native core stop; retaining TUN", checkError);
                     synchronized (tunLock) {
@@ -635,7 +635,7 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
             }
             final boolean stillRunning;
             try {
-                stillRunning = core.isV2rayCoreRunning();
+                stillRunning = core.isRunning();
             } catch (Throwable stateError) {
                 closeTunAfterCoreStop = true;
                 lastError = "could not verify native core stop";
@@ -672,11 +672,11 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
             // orphaned (isV2rayCoreRunning() read false on the new one, ports stayed bound).
             // Only the listener reference is updated now; the controller is never replaced.
             xrayCore.refreshListener();
-            if (core.isV2rayCoreRunning()) {
+            if (core.isRunning()) {
                 stopCoreNow();
                 // Poll briefly until the core reports stopped (its flag may lag the call).
                 long until = System.currentTimeMillis() + 1500L;
-                while (core.isV2rayCoreRunning() && !coreStopping
+                while (core.isRunning() && !coreStopping
                         && System.currentTimeMillis() < until) {
                     try { Thread.sleep(50); } catch (InterruptedException ie) {
                         Thread.currentThread().interrupt();
@@ -685,7 +685,7 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
                 }
             }
             // Refuse to start on a core that is still shutting down or still running.
-            if (coreStopping || core.isV2rayCoreRunning()) {
+            if (coreStopping || core.isRunning()) {
                 lastError = "core still busy from a previous attempt";
                 Log.e(TAG, lastError);
                 return false;
@@ -788,7 +788,7 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
         KingCoreAdapter core = activeCore;
         final boolean coreUp;
         try {
-            coreUp = core.isV2rayCoreRunning();
+            coreUp = core.isRunning();
         } catch (Throwable stateError) {
             // A transient JNI/state-query failure must not kill the scheduled watchdog.
             // Keep the current TUN and retry on the next tick; never fail over on unknown state.
