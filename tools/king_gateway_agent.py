@@ -205,7 +205,7 @@ def _probe_tunnel_traffic(interface: str | None, target: str | None) -> dict[str
     except (OSError, ValueError, subprocess.TimeoutExpired) as exc:
         return {"verified": False, "reason": type(exc).__name__}
     packet_summary = re.search(
-        r"(\\d+)\\s+packets transmitted,\\s*(\\d+)\\s+(?:packets )?received",
+        r"(\d+)\s+packets transmitted,\s*(\d+)\s+(?:packets )?received",
         result.stdout or "",
         re.IGNORECASE,
     )
