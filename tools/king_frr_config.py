@@ -495,6 +495,14 @@ def compile_frr_config(document: dict[str, Any]) -> str:
             if net_melli_role:
                 role, role_profile = net_melli_role
                 peer["bfd"] = True
+                # Preserve eligible GR stale routes when BFD reports a
+                # control-plane-only restart; explicit peer policy wins.
+                global_gr_enabled = graceful_restart.get("enabled", False)
+                peer_gr_enabled = peer.get("graceful_restart") is True
+                if ((global_gr_enabled or peer_gr_enabled)
+                        and "bfd_check_control_plane_failure" not in peer
+                        and not peer.get("bfd_strict", False)):
+                    peer["bfd_check_control_plane_failure"] = True
                 if role_profile is not None:
                     if peer.get("bfd_profile") not in (None, role_profile):
                         raise ConfigError(f"Net Melli BFD profile conflicts with BGP peer {address}")

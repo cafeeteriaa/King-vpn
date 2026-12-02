@@ -263,6 +263,12 @@ optional role-specific BFD profile. Net Melli can also classify OSPF interfaces
 using `domestic_ospf_interfaces` and `international_ospf_interfaces`.
 The corresponding OSPFv2/v3 interfaces automatically enable BFD and inherit
 their role's OSPF-specific BFD profile (or the role's general BFD profile).
+For classified BGP peers, when BGP Graceful Restart is enabled globally or
+for that peer, the compiler enables FRR's BFD
+`check-control-plane-failure` behavior by default so a peer's advertised
+control-plane restart can retain eligible stale routes. An explicit
+`bfd_check_control_plane_failure: false` on a peer overrides that default;
+strict BFD peers are not automatically switched to this GR-aware behavior.
 They also receive role-specific OSPF interface costs: domestic defaults to 10
 and international to 100 (lower OSPF cost is preferred). Set
 `domestic_ospf_cost` and `international_ospf_cost` independently from 1 to

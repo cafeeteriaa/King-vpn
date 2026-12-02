@@ -1162,6 +1162,29 @@ class KingFrrConfigTests(unittest.TestCase):
         self.assertIn("ipv6 ospf6 cost 7", config)
         self.assertIn("ipv6 ospf6 cost 250", config)
 
+    def test_net_melli_bfd_is_gr_aware_when_graceful_restart_is_enabled(self):
+        config = MODULE.compile_frr_config({
+            "router_id": "192.0.2.1",
+            "bgp": {
+                "local_as": 64512,
+                "graceful_restart": {"enabled": True, "restart_time": 120},
+                "neighbors": [
+                    {"address": "192.0.2.2", "remote_as": 64513},
+                    {"address": "192.0.2.3", "remote_as": 64514,
+                     "bfd_check_control_plane_failure": False},
+                ],
+            },
+            "net_melli": {
+                "enabled": True, "domestic_neighbors": ["192.0.2.2"],
+                "international_neighbors": ["192.0.2.3"],
+            },
+        })
+        domestic = config.split("neighbor 192.0.2.2 remote-as", 1)[1].split("!", 1)[0]
+        international = config.split("neighbor 192.0.2.3 remote-as", 1)[1].split("!", 1)[0]
+        self.assertIn("neighbor 192.0.2.2 bfd check-control-plane-failure", config)
+        self.assertNotIn("neighbor 192.0.2.3 bfd check-control-plane-failure", config)
+        self.assertIn("neighbor 192.0.2.3 bfd", international)
+
     def test_net_melli_global_profile_reverses_default_ospf_cost_preference(self):
         config = MODULE.compile_frr_config({
             "router_id": "192.0.2.1",
