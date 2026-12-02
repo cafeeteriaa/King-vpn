@@ -1162,6 +1162,32 @@ class KingFrrConfigTests(unittest.TestCase):
         self.assertIn("ipv6 ospf6 cost 7", config)
         self.assertIn("ipv6 ospf6 cost 250", config)
 
+    def test_net_melli_global_profile_reverses_default_ospf_cost_preference(self):
+        config = MODULE.compile_frr_config({
+            "router_id": "192.0.2.1",
+            "bgp": {"local_as": 64512, "neighbors": [
+                {"address": "192.0.2.2", "remote_as": 64513},
+                {"address": "192.0.2.3", "remote_as": 64514},
+            ]},
+            "net_melli": {
+                "enabled": True, "active_profile": "global",
+                "domestic_neighbors": ["192.0.2.2"],
+                "international_neighbors": ["192.0.2.3"],
+                "domestic_ospf_interfaces": ["eth0"],
+                "international_ospf_interfaces": ["eth1"],
+            },
+            "ospf": {"v2": {"interfaces": [
+                {"name": "eth0", "area": "0"},
+                {"name": "eth1", "area": "0"},
+            ]}},
+        })
+        domestic = config.split("interface eth0", 1)[1].split("!", 1)[0]
+        international = config.split("interface eth1", 1)[1].split("!", 1)[0]
+        self.assertIn("ip ospf cost 100", domestic)
+        self.assertIn("ip ospf cost 10", international)
+        self.assertIn("set local-preference 100", config)
+        self.assertIn("set local-preference 300", config)
+
     def test_net_melli_ospf_cost_rejects_conflicting_interface_override(self):
         base = {
             "router_id": "192.0.2.1",
