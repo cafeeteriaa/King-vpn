@@ -5,6 +5,7 @@ XRAY_COMMIT="d0c6c4ae1b09c912070c8288bd0dbcc2e492ac29"
 GOMOBILE_VERSION="v0.1.12"
 SRC="${RUNNER_TEMP:-/tmp}/king-xray-src"
 OUT="${RUNNER_TEMP:-/tmp}/king-native-libs"
+GOMOBILE_SRC="${RUNNER_TEMP:-/tmp}/king-gomobile-src"
 
 test -n "${JAVA_HOME:-}"
 test -n "${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
@@ -25,11 +26,13 @@ export PATH="$(go env GOPATH)/bin:$PATH"
 # gomobile bind expects this initialized toolchain directory; avoid gomobile init,
 # which would replace the pinned gobind executable with an unpinned @latest build.
 mkdir -p "$(go env GOPATH)/pkg/gomobile"
+git clone --depth 1 --branch "${GOMOBILE_VERSION}" https://github.com/SagerNet/gomobile.git "${GOMOBILE_SRC}"
 cd "${SRC}"
-# The SagerNet gobind generator emits references to its runtime bind package.
-# Pin that module in the temporary Xray source tree so package loading resolves it.
+# Resolve the fork's generated bind-runtime package from its exact pinned source.
 go mod edit -require="github.com/sagernet/gomobile@${GOMOBILE_VERSION}"
+go mod edit -replace="github.com/sagernet/gomobile=${GOMOBILE_SRC}"
 go mod download
+go list -f '{{.Dir}}' github.com/sagernet/gomobile/bind
 mkdir -p "${OUT}"
 gomobile bind -v \
   -o "${OUT}/libv2ray.aar" \
