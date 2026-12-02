@@ -121,3 +121,8 @@ Commits `bff879d` and `bd3b07e` add `KingXrayCoreAdapter.java` and include it in
 Together with the shared TUN Builder extraction, this creates the first real adapter seam while preserving the existing Xray backend. It is not yet a generic runtime registry: the service still directly selects the Xray adapter, and the coordinator still centralizes Builder policy rather than owning the full TUN descriptor lifecycle. No other runtime is enabled by these changes.
 
 Next implementation work is to introduce a typed, core-neutral adapter contract and a service-owned session/descriptor coordinator, then attach sing-box/libbox as the first non-Xray backend. sing-box must be integrated through its Android library API and the existing TUN FD; a Flutter plugin that starts its own VpnService is not acceptable as a drop-in because it would violate the single-owner invariant.
+## Implemented source slice — neutral adapter contract
+
+Commits `f2a74d2` and `ecc9647` add the core-neutral `KingCoreAdapter` contract and immutable `KingCoreSession`. Commit `73e9000` makes the existing Xray implementation conform to that contract; `0788e59` includes the new contract/session files in generated Android hosts; `55e358b` routes service lifecycle dispatch through the contract while retaining Xray as the only selected backend; `8e85436` adds source guards for the neutral dispatch.
+
+The contract currently defines stable identity, running-state query, start with a core-neutral session plus the service-owned TUN FD, and stop. It deliberately does not pretend that the other six backends exist. The active adapter is still Xray until another backend has a reproducible native build, correct shared-TUN integration, and verified traffic evidence.
