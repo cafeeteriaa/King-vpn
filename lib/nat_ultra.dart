@@ -531,43 +531,103 @@ final Set<String> _natGeneratedSignatures = <String>{
   for (final spec in _natSpecs) _natSig(spec),
 };
 
-int _natGrowCounter = 0;
+// Deterministic mixed-radix traversal replaces probabilistic sampling. Every
+// currently-defined parameter tuple is visited at most once per domain version;
+// calls resume from the previous cursor and stop only at true key-space exhaustion.
+BigInt _natGrowCursor = BigInt.zero;
+String _natGrowDomainKey = '';
+
 int natGrow(int n) {
   if (n <= 0) return 0;
-  final rnd = Random(DateTime.now().microsecondsSinceEpoch ^ _natGrowCounter++);
-  var added = 0;
-  // Random combinations can collide. Keep sampling until the requested batch
-  // is filled or the finite currently-defined parameter space is exhausted.
-  final maxAttempts = n * 16;
-  var attempts = 0;
-  const fps = ['chrome', 'firefox', 'randomized', 'ios', 'android', 'safari', 'edge', 'random', 'qq', '360', 'hellogolang', 'hellochrome', 'hellofirefox', 'hellosafari', 'helloios', 'helloandroid', 'helloedge', 'hello360', 'helloqq', 'hellorandomized', 'hellorandomizedalpn', 'hellorandomizednoalpn'];
+
+  const fps = <String>[
+    'chrome', 'firefox', 'randomized', 'ios', 'android', 'safari', 'edge',
+    'random', 'qq', '360', 'hellogolang', 'hellochrome', 'hellofirefox',
+    'hellosafari', 'helloios', 'helloandroid', 'helloedge', 'hello360',
+    'helloqq', 'hellorandomized', 'hellorandomizedalpn',
+    'hellorandomizednoalpn',
+  ];
   const alpns = <String?>[null, 'h2', 'http/1.1', 'h2,http/1.1'];
-  while (added < n && attempts++ < maxAttempts) {
-    final fp = fps[rnd.nextInt(fps.length)];
-    final alpn = alpns[rnd.nextInt(alpns.length)];
-    final frag = rnd.nextInt(_natFrags.length);
-    final port = rnd.nextBool();
-    final portIdx = port ? rnd.nextInt(_natCfPorts.length) : null;
-    final clean = rnd.nextBool();
-    final cleanIdx = clean ? rnd.nextInt(10) : null;
-    // DNSNAT: جایگزین‌ها از DNSهای سالم اسکن (اگر هست) انتخاب می‌شوند
-    // نیمی از انتخاب‌ها از DNSهای اسکن‌شده و نیمی از لیست ثابت، تا تنوع حفظ شود
-    final dnsPool = (dnsxBestCache.isNotEmpty && rnd.nextBool()) ? dnsxBestCache : _natDnsList;
-    final doh = rnd.nextBool() ? dnsPool[rnd.nextInt(dnsPool.length)] : null;
-    final v4 = rnd.nextBool();
-    final tfo = rnd.nextBool();
-    final keep = rnd.nextBool() ? rnd.nextInt(30) + 1 : null;
-    final sniSwap = rnd.nextBool() ? rnd.nextInt(natFrontSnis.length) : null;
+
+  // Snapshot mutable discovery inputs for a stable traversal domain. A changed
+  // DNS/SNI/port domain starts a new pass; signatures still prevent duplicates.
+  final dnsPool = <String>{
+    ..._natDnsList,
+    ...dnsxBestCache.where((value) => value.trim().isNotEmpty),
+  }.toList(growable: false);
+  final sniCount = natFrontSnis.length;
+  final portCount = _natCfPorts.length;
+  final fragCount = _natFrags.length;
+  final domainKey = jsonEncode(<Object>[
+    fps, alpns, fragCount, portCount, dnsPool, sniCount, 10, 30,
+  ]);
+  if (domainKey != _natGrowDomainKey) {
+    _natGrowDomainKey = domainKey;
+    _natGrowCursor = BigInt.zero;
+  }
+
+  final radices = <int>[
+    fps.length,
+    alpns.length,
+    fragCount,
+    portCount + 1,
+    11, // no clean-IP override, or one of ten discovered slots
+    dnsPool.length + 1, // no DoH override, or one resolver
+    2, // IPv4 preference
+    2, // TCP Fast Open
+    31, // no keep-alive override, or 1..30 seconds
+    sniCount + 1, // no SNI swap, or one discovered SNI
+  ];
+  var total = BigInt.one;
+  for (final radix in radices) {
+    if (radix <= 0) return 0;
+    total *= BigInt.from(radix);
+  }
+
+  var added = 0;
+  while (added < n && _natGrowCursor < total) {
+    var value = _natGrowCursor++;
+    int digit(int radix) {
+      final base = BigInt.from(radix);
+      final result = (value % base).toInt();
+      value ~/= base;
+      return result;
+    }
+
+    final fpIndex = digit(fps.length);
+    final alpnIndex = digit(alpns.length);
+    final frag = digit(fragCount);
+    final portIndex = digit(portCount + 1);
+    final cleanIndex = digit(11);
+    final dnsIndex = digit(dnsPool.length + 1);
+    final v4 = digit(2) == 1;
+    final tfo = digit(2) == 1;
+    final keepIndex = digit(31);
+    final sniIndex = digit(sniCount + 1);
+
     final spec = _natMk(
-      fp: fp, alpn: alpn, frag: frag, port: port, portIdx: portIdx,
-      clean: clean, cleanIdx: cleanIdx, v4: v4, tfo: tfo, keep: keep, doh: doh,
-      sniSwap: sniSwap,
+      fp: fps[fpIndex],
+      alpn: alpns[alpnIndex],
+      frag: frag,
+      port: portIndex != 0,
+      portIdx: portIndex == 0 ? null : portIndex - 1,
+      clean: cleanIndex != 0,
+      cleanIdx: cleanIndex == 0 ? null : cleanIndex - 1,
+      doh: dnsIndex == 0 ? null : dnsPool[dnsIndex - 1],
+      v4: v4,
+      tfo: tfo,
+      keep: keepIndex == 0 ? null : keepIndex,
+      sniSwap: sniIndex == 0 ? null : sniIndex - 1,
     );
     if (!_natGeneratedSignatures.add(_natSig(spec))) continue;
     _natSpecs.add(spec);
     added++;
   }
-  if (added > 0) { _natNamesC = null; _natGenRankKey = ''; }
+
+  if (added > 0) {
+    _natNamesC = null;
+    _natGenRankKey = '';
+  }
   return added;
 }
 
