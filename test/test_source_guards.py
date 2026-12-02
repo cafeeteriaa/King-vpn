@@ -2967,5 +2967,24 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertIn('profile.effectiveIpRangeOffset', engine)
 
 
+    def test_connection_source_picker_exposes_four_distinct_routes(self):
+        source = (ROOT / 'lib' / 'iran_ai_extras.dart').read_text(encoding='utf-8')
+        start = source.index('Future<String?> _pickOnlineOffline() async {')
+        end = source.index('/// همه‌ی دکمه‌های اتصال', start)
+        picker = source[start:end]
+        for mode in ('online', 'offline', 'personal', 'personal_folder'):
+            self.assertIn("Navigator.pop(ctx, '" + mode + "')", picker)
+        self.assertIn('اتصال مستقیم به سرور شخصی اختصاصی ذخیره‌شده', picker)
+        self.assertIn('کشف سرورهای داخل پوشه شخصی', picker)
+
+        route_start = source.index('Future<bool> _askOnlineOfflineMode() async {')
+        route_end = source.index('Future<void> ', route_start + 20)
+        routes = source[route_start:route_end]
+        self.assertIn("if (mode == 'personal')", routes)
+        self.assertIn('unawaited(_personalAdThen(connectPersonal));', routes)
+        self.assertIn("if (mode == 'personal_folder')", routes)
+        self.assertIn('unawaited(_personalAdThen(personalFolderConnect));', routes)
+
+
 if __name__ == '__main__':
     unittest.main()
