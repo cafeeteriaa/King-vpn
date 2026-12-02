@@ -127,6 +127,7 @@ class KingUnifiedEngine {
   final KingNetworkEngineCatalog catalog;
   final KingCapabilityRegistry capabilities;
   int get lifecycleOwnerCount => 1;
+  bool get isConnecting => _flight != null;
   List<String> get registeredAdapterIds => List.unmodifiable(_adapters.map((adapter) => adapter.id));
   KingConnectionAdapter? _active;
   KingConnectionAdapter? _starting;
