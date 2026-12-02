@@ -103,10 +103,10 @@ jobs:
           chmod +x tools/build_leaf_android.sh
           tools/build_leaf_android.sh
 
-      - name: Setup Go 1.26.11 for sing-box source build
+      - name: Setup Go 1.27.0 shared by sing-box and Xray native builds
         uses: actions/setup-go@v6
         with:
-          go-version: '1.26.11'
+          go-version: '1.27.0'
 
       - name: Build sing-box libbox from pinned source
         shell: bash
@@ -114,11 +114,6 @@ jobs:
           set -euo pipefail
           chmod +x tools/build_singbox_android.sh
           tools/build_singbox_android.sh
-
-      - name: Setup Go 1.27.0 for pinned Xray source build
-        uses: actions/setup-go@v6
-        with:
-          go-version: '1.27.0'
 
       - name: Build Xray libv2ray from pinned source with shared gomobile toolchain
         shell: bash
