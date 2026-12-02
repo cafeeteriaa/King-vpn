@@ -248,14 +248,8 @@ def _runtime_adjacency_evidence(
         peer for peer, state in ospf_v3_records if state in {"full", "full/dr", "full/bdr"}
     }
     bgp_up_peers = {peer for peer, state in bgp_records if state == "established"}
-    ospf_v2_up_peers = {
-        peer for peer, state in ospf_v2_records
-        if state in {"full", "full/dr", "full/bdr"}
-    }
-    ospf_v3_up_peers = {
-        peer for peer, state in ospf_v3_records
-        if state in {"full", "full/dr", "full/bdr"}
-    }
+    ospf_v2_up_peers = {peer for peer, state in ospf_v2_records if state in {"full", "full/dr", "full/bdr"}}
+    ospf_v3_up_peers = {peer for peer, state in ospf_v3_records if state in {"full", "full/dr", "full/bdr"}}
     bgp_bfd_matches = bfd_up_peers & bgp_up_peers
     ospf_v2_bfd_matches = bfd_up_peers & ospf_v2_up_peers
     ospf_v3_bfd_matches = bfd_up_peers & ospf_v3_up_peers
