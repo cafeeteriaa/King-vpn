@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'errjournal.dart';
 import 'package:flutter/services.dart';
@@ -7,6 +8,50 @@ import 'package:flutter/services.dart';
 // پیش‌فرض خاموش است. وقتی kOwnVpnService = true باشد، حالت VPN از سرویس خودمان استفاده می‌کند
 // و سرویس پلاگین کنار گذاشته می‌شود. تا زمانی که روی گوشی تست نشده، false بماند.
 const bool kOwnVpnService = false;
+
+
+/// Detects the matching KING native engine from the supplied profile format.
+/// This only selects an adapter; each native core still validates its own config.
+String ownVpnDetectCoreId(String config) {
+  final text = config.trim();
+  final lower = text.toLowerCase();
+  if (lower.startsWith('hy2://') || lower.startsWith('hysteria2://')) {
+    return 'hysteria2';
+  }
+  if (lower.startsWith('ss://')) return 'shadowsocks';
+  if (text.contains('[Interface]') && text.contains('[Peer]')) {
+    final awgKeys = RegExp(
+      r'(?im)^\\s*(?:Jc|Jmin|Jmax|S1|S2|H1|H2|H3|H4|I1|I2|I3|I4|I5)\\s*=',
+    );
+    return awgKeys.hasMatch(text) ? 'amneziawg' : 'wireguard';
+  }
+  if (text.contains('[General]') && text.contains('[Proxy]')) return 'leaf';
+  try {
+    final decoded = jsonDecode(text);
+    if (decoded is Map) {
+      final inbounds = decoded['inbounds'];
+      if (inbounds is List &&
+          inbounds.any((item) => item is Map && item['protocol'] == 'tun')) {
+        return 'leaf';
+      }
+      final outbounds = decoded['outbounds'];
+      if (outbounds is List) {
+        final types = outbounds
+            .whereType<Map>()
+            .map((item) => '${item['type'] ?? ''}'.toLowerCase())
+            .where((type) => type.isNotEmpty)
+            .toSet();
+        if (types.contains('hysteria2')) return 'hysteria2';
+        if (types.contains('shadowsocks')) return 'shadowsocks';
+        if (types.contains('wireguard')) return 'wireguard';
+        if (types.isNotEmpty) return 'sing_box';
+      }
+    }
+  } catch (_) {
+    // Non-JSON formats fall back to the explicit URI/INI checks above.
+  }
+  return 'xray';
+}
 
 const MethodChannel _kingVpnChannel = MethodChannel('king/vpn');
 

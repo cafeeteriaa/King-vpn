@@ -2856,6 +2856,17 @@ class SharedTunCoordinatorRegression(unittest.TestCase):
         self.assertIn('GO_VERSION := 1.25.0', workflow)
         self.assertIn('GO_HASH_linux-amd64 := 2852af0cb20a13139b3448992e69b868e50ed0f8a1e5940ee1de9e19a123b613', workflow)
 
+    def test_flutter_selects_matching_native_core_from_profile(self):
+        own = (ROOT / 'lib' / 'own_vpn.dart').read_text(encoding='utf-8')
+        main = (ROOT / 'lib' / 'main.dart').read_text(encoding='utf-8')
+        self.assertIn('ownVpnDetectCoreId', own)
+        self.assertIn("return 'hysteria2'", own)
+        self.assertIn("return 'shadowsocks'", own)
+        self.assertIn("return 'amneziawg' : 'wireguard'", own)
+        self.assertIn("return 'leaf'", own)
+        self.assertIn("return 'sing_box'", own)
+        self.assertIn('coreId: ownVpnDetectCoreId(sanitizeCfg(cfgTries[ci]))', main)
+
     def test_singbox_profiles_share_source_built_libbox_and_shared_tun(self):
         service = (ROOT / 'android_src' / 'KingVpnService.java').read_text(encoding='utf-8')
         runtime = (ROOT / 'android_src' / 'KingSingBoxCoreRuntime.kt').read_text(encoding='utf-8')

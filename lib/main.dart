@@ -8636,6 +8636,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                 remark: s.name,
                 addr: s.host,
                 port: '${s.port}',
+                coreId: ownVpnDetectCoreId(sanitizeCfg(cfgTries[ci])),
                 backups: _backupsJson(s), // KINGFAILOVER
                 national: nationalMode); // جدید: national flag was never sent, so national mode used the wrong probe
             // جدید: a false result was ignored and the code waited 30 s for CONNECTED; now it fails at once
