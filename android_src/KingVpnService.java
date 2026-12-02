@@ -135,6 +135,7 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
     private ParcelFileDescriptor tun = null;
     /** The selected core adapter; Android VPN/TUN ownership stays in this service. */
     private final KingXrayCoreAdapter xrayCore = new KingXrayCoreAdapter(this);
+    private final KingCoreAdapter activeCore = xrayCore;
     // جدید: ONE scheduler for the whole service (was a new executor per tick, never closed)
     private volatile ScheduledExecutorService scheduler = null;
     // جدید: the pending watchdog tick; cancelled when replaced
@@ -552,7 +553,7 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
      * that call returns, and no start is allowed in the meantime.
      */
     private boolean stopCoreNow() {
-        KingXrayCoreAdapter core = xrayCore;
+        KingCoreAdapter core = activeCore;
         synchronized (tunLock) {
             if (coreStopping) {
                 closeTunAfterCoreStop = true;
@@ -664,7 +665,7 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
             // جدید: setUpListener() here rebuilt the CoreController, so the running core was
             // orphaned (isV2rayCoreRunning() read false on the new one, ports stayed bound).
             // Only the listener reference is updated now; the controller is never replaced.
-            core.refreshListener();
+            xrayCore.refreshListener();
             if (core.isV2rayCoreRunning()) {
                 stopCoreNow();
                 // Poll briefly until the core reports stopped (its flag may lag the call).
@@ -710,7 +711,7 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
             boolean ok;
             try {
                 beginNative("startCore");
-                ok = core.start(s.config, s.remark, s.addr, s.port, (int) fd.getFd());
+                ok = core.start(new KingCoreSession(s.config, s.remark, s.addr, s.port), (int) fd.getFd());
             } catch (Throwable t) {
                 Log.e(TAG, "startCore threw", t);
                 lastError = "startCore: " + t.getMessage();
