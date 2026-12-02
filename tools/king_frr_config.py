@@ -114,6 +114,13 @@ def compile_frr_config(document: dict[str, Any]) -> str:
     for index, profile in enumerate(bfd_profiles):
         if not isinstance(profile, dict):
             raise ConfigError(f"bfd.profiles[{index}] must be an object")
+        allowed_profile_keys = {
+            "name", "receive_interval", "transmit_interval", "detect_multiplier",
+            "echo_receive_interval", "echo_transmit_interval", "echo_mode",
+            "demand_mode", "passive_mode", "log_session_changes",
+        }
+        if set(profile) - allowed_profile_keys:
+            raise ConfigError(f"bfd.profiles[{index}] contains unsupported options")
         name = profile.get("name")
         if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9_.-]{1,32}", name):
             raise ConfigError(f"bfd.profiles[{index}].name is invalid")
@@ -147,6 +154,12 @@ def compile_frr_config(document: dict[str, Any]) -> str:
     for index, peer in enumerate(bfd_peers):
         if not isinstance(peer, dict):
             raise ConfigError(f"bfd.peers[{index}] must be an object")
+        allowed_peer_keys = {
+            "address", "multihop", "local_address", "interface", "vrf", "profile",
+            "receive_interval", "transmit_interval", "detect_multiplier", "minimum_ttl", "shutdown",
+        }
+        if set(peer) - allowed_peer_keys:
+            raise ConfigError(f"bfd.peers[{index}] contains unsupported options")
         try:
             address = ipaddress.ip_address(str(peer.get("address")))
         except ValueError as exc:
@@ -176,8 +189,8 @@ def compile_frr_config(document: dict[str, Any]) -> str:
         if vrf is not None and (not isinstance(vrf, str) or not re.fullmatch(r"[A-Za-z0-9_.-]{1,32}", vrf)):
             raise ConfigError("BFD peer vrf is invalid")
         profile = peer.get("profile")
-        if profile is not None and profile not in profile_names:
-            raise ConfigError(f"BFD peer references unknown profile: {profile}")
+        if profile is not None and (not isinstance(profile, str) or profile not in profile_names):
+            raise ConfigError(f"BFD peer references unknown or invalid profile: {profile}")
         values = {}
         for key, minimum, maximum in (
             ("receive_interval", 10, 4294967),
@@ -190,6 +203,8 @@ def compile_frr_config(document: dict[str, Any]) -> str:
                 if isinstance(value, bool) or not isinstance(value, int) or not minimum <= value <= maximum:
                     raise ConfigError(f"BFD peer {key} must be between {minimum} and {maximum}")
                 values[key] = value
+        if "minimum_ttl" in values and not multihop:
+            raise ConfigError("BFD minimum_ttl is valid only for multihop peers")
         normalized_bfd_peers.append((address, multihop, local_address, interface, vrf, profile, values, shutdown))
     if bgp is not None:
         if not isinstance(bgp, dict):
@@ -276,8 +291,10 @@ def compile_frr_config(document: dict[str, Any]) -> str:
             if peer.get("bfd_strict") and not peer.get("bfd"):
                 raise ConfigError("BGP bfd_strict requires bfd to be enabled")
             bfd_profile = peer.get("bfd_profile")
-            if bfd_profile is not None and bfd_profile not in profile_names:
-                raise ConfigError(f"BGP peer references unknown BFD profile: {bfd_profile}")
+            if bfd_profile is not None and (
+                not isinstance(bfd_profile, str) or bfd_profile not in profile_names
+            ):
+                raise ConfigError(f"BGP peer references unknown or invalid BFD profile: {bfd_profile}")
             if bfd_profile is not None and not peer.get("bfd"):
                 raise ConfigError("BGP bfd_profile requires bfd=true")
             normalized.append((address, remote_as, sorted(set(families)), bool(peer.get("bfd")), peer))
@@ -685,8 +702,8 @@ def compile_frr_config(document: dict[str, Any]) -> str:
                         command += " quick"
                     lines.append(command)
                     if item.get("bfd_profile"):
-                        if item["bfd_profile"] not in profile_names:
-                            raise ConfigError(f"OSPFv2 interface references unknown BFD profile: {item['bfd_profile']}")
+                        if not isinstance(item["bfd_profile"], str) or item["bfd_profile"] not in profile_names:
+                            raise ConfigError(f"OSPFv2 interface references unknown or invalid BFD profile: {item['bfd_profile']}")
                         lines.append(f" ip ospf bfd profile {item['bfd_profile']}")
                 elif any(item.get(key) is not None for key in ("bfd_profile", "bfd_quick", "bfd_multiplier", "bfd_min_rx_interval", "bfd_min_tx_interval")):
                     raise ConfigError("OSPFv2 BFD tuning requires bfd=true")
@@ -847,8 +864,8 @@ def compile_frr_config(document: dict[str, Any]) -> str:
                 lines += [f"interface {name}", f" ipv6 ospf6 area {area}"]
                 if item.get("bfd"):
                     if item.get("bfd_profile"):
-                        if item["bfd_profile"] not in profile_names:
-                            raise ConfigError(f"OSPFv3 interface references unknown BFD profile: {item['bfd_profile']}")
+                        if not isinstance(item["bfd_profile"], str) or item["bfd_profile"] not in profile_names:
+                            raise ConfigError(f"OSPFv3 interface references unknown or invalid BFD profile: {item['bfd_profile']}")
                         lines.append(f" ipv6 ospf6 bfd profile {item['bfd_profile']}")
                     else:
                         lines.append(" ipv6 ospf6 bfd")
