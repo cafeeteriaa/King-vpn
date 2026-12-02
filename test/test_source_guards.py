@@ -6,6 +6,14 @@ ROOT = Path(__file__).resolve().parents[1]
 
 class KingVpnSourceGuardTests(unittest.TestCase):
 
+    def test_own_vpn_bridge_file_has_one_complete_api_block(self):
+        source = (ROOT / "lib" / "own_vpn.dart").read_text(encoding="utf-8")
+        self.assertEqual(source.count("const MethodChannel _kingVpnChannel"), 1)
+        self.assertEqual(source.count("Future<bool> ownVpnStart("), 1)
+        self.assertEqual(source.count("Future<void> ownVpnStop("), 1)
+        self.assertTrue(source.rstrip().endswith("}"))
+        self.assertNotIn(", multiLine: true).hasMatch(text);", source)
+
     def test_xray_and_singbox_share_the_pinned_gomobile_generator(self):
         xray_build = (ROOT / "tools" / "build_xray_android.sh").read_text(encoding="utf-8")
         self.assertIn("d0c6c4ae1b09c912070c8288bd0dbcc2e492ac29", xray_build)
