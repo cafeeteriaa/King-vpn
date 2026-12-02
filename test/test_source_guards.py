@@ -2862,7 +2862,7 @@ class SharedTunCoordinatorRegression(unittest.TestCase):
         self.assertIn('ownVpnDetectCoreId', own)
         self.assertIn("return 'hysteria2'", own)
         self.assertIn("return 'shadowsocks'", own)
-        self.assertIn("return 'amneziawg' : 'wireguard'", own)
+        self.assertIn("awgKeys.hasMatch(text) ? 'amneziawg' : 'wireguard'", own)
         self.assertIn(r"(?im)^\s*(?:Jc|Jmin|Jmax|S1|S2|H1|H2|H3|H4|I1|I2|I3|I4|I5)\s*=", own)
         self.assertIn("return 'leaf'", own)
         self.assertIn("return 'sing_box'", own)
