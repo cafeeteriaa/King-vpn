@@ -35,6 +35,11 @@ class MasterDpiIntegrationSourceGuards(unittest.TestCase):
   self.assertIn('compatibilityRules',s)
   self.assertIn('testStatus',s)
   self.assertIn('Capability ID collision',s)
+ def test_unified_coordinator_runtime_integration_status_is_explicit(self):
+  main=(ROOT/'lib/main.dart').read_text(encoding='utf-8')
+  doc=(ROOT/'docs/KING_VPN_UNIFIED_ENGINE_IMPLEMENTATION_FA.md').read_text(encoding='utf-8')
+  self.assertIn('Future<void> _doConnect(',main)
+  self.assertIn('app-wide runtime integration: IN DEVELOPMENT',doc)
  def test_personal_folder_connect_scans_every_saved_entry(self):
   s=(ROOT/'lib/main.dart').read_text(encoding='utf-8')
   folder=(ROOT/'lib/personal_folder.dart').read_text(encoding='utf-8')
