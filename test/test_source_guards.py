@@ -2779,6 +2779,8 @@ class SharedTunCoordinatorRegression(unittest.TestCase):
         prepare = (ROOT / 'prepare_android.py').read_text(encoding='utf-8')
         self.assertIn("shutil.copy('android_src/KingTunCoordinator.java', ja)", prepare)
         self.assertIn("shutil.copy('android_src/KingXrayCoreAdapter.java', ja)", prepare)
+        self.assertIn("shutil.copy('android_src/KingCoreAdapter.java', ja)", prepare)
+        self.assertIn("shutil.copy('android_src/KingCoreSession.java', ja)", prepare)
 
     def test_xray_service_delegates_tun_builder_to_shared_coordinator(self):
         service = (ROOT / 'android_src' / 'KingVpnService.java').read_text(encoding='utf-8')
@@ -2799,11 +2801,17 @@ class SharedTunCoordinatorRegression(unittest.TestCase):
     def test_xray_runtime_calls_are_isolated_in_the_adapter(self):
         service = (ROOT / 'android_src' / 'KingVpnService.java').read_text(encoding='utf-8')
         adapter = (ROOT / 'android_src' / 'KingXrayCoreAdapter.java').read_text(encoding='utf-8')
+        contract = (ROOT / 'android_src' / 'KingCoreAdapter.java').read_text(encoding='utf-8')
+        session = (ROOT / 'android_src' / 'KingCoreSession.java').read_text(encoding='utf-8')
         self.assertIn('private final KingXrayCoreAdapter xrayCore', service)
-        self.assertIn('core.start(s.config, s.remark, s.addr, s.port, (int) fd.getFd())', service)
+        self.assertIn('core.start(new KingCoreSession(s.config, s.remark, s.addr, s.port), (int) fd.getFd())', service)
+        self.assertIn('private final KingCoreAdapter activeCore = xrayCore', service)
         self.assertIn('xrayCore.wireOnce()', service)
         self.assertNotIn('V2rayCoreManager.getInstance()', service)
         self.assertNotIn('new V2rayConfig()', service)
+        self.assertIn('implements KingCoreAdapter', adapter)
+        self.assertIn('boolean start(KingCoreSession session, int tunFd)', contract)
+        self.assertIn('final String config;', session)
         self.assertIn('manager.startCore(config, tunFd)', adapter)
         self.assertIn('manager.stopCore()', adapter)
         self.assertIn('manager.v2rayServicesListener = listener', adapter)
