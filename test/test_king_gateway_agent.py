@@ -38,7 +38,11 @@ class KingGatewayAgentTests(unittest.TestCase):
         self.assertFalse(guard.accept(str(now - 301), 'B' * 24, now=now))
         self.assertFalse(guard.accept(str(now), 'short', now=now))
         self.assertTrue(guard.accept(str(now), 'C' * 24, now=now))
-        self.assertTrue(guard.accept(str(now), 'D' * 24, now=now))
+        # A full live replay window rejects new entries instead of evicting
+        # an unexpired nonce that could then be replayed.
+        self.assertFalse(guard.accept(str(now), 'D' * 24, now=now))
+        self.assertFalse(guard.accept(str(now), nonce, now=now))
+        self.assertTrue(guard.accept(str(now + 61), 'D' * 24, now=now + 61))
         self.assertLessEqual(len(guard._seen), 2)
 
     def test_status_collects_real_read_only_protocol_commands(self):
