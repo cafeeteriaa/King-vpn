@@ -5078,13 +5078,19 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       KingCallbackConnectionAdapter(
         id: 'xray',
         connectAndVerify: () async {
+          final generation = _kingUnifiedEngine.generation;
           await _doConnectLegacy(
             only: _unifiedRequestedOnly,
             row: _unifiedRequestedRow,
+            cancelled: () =>
+                !_kingUnifiedEngine.isCurrentGeneration(generation),
           );
           // _doConnectLegacy accepts a server only after the existing
           // _connectLoop/_tunnelTrafficOk data-plane checks have passed.
-          return connected && wantVpn && !abort;
+          return _kingUnifiedEngine.isCurrentGeneration(generation) &&
+              connected &&
+              wantVpn &&
+              !abort;
         },
         verifyTraffic: () async {
           if (!connected || !wantVpn || abort) return false;
@@ -12595,7 +12601,12 @@ ListTile( // KINGEXTRAS row
     // که همان لحظه‌ی تپ شخصی شروع شده‌اند (قبل از تبلیغ) لغو می‌کرد و نتیجه «سالم ۰» می‌داد.
   }
 
-  Future<void> _doConnectLegacy({Server? only, String? row}) async {
+  Future<void> _doConnectLegacy({
+    Server? only,
+    String? row,
+    bool Function()? cancelled,
+  }) async {
+    if (cancelled?.call() ?? false) return;
     _resetTapCounters();
     _ipNatOnly(); // IPNATONLY: IP تمیز و جایگزینی IP فقط برای نت ملی است؛ در اتصال عادی و خلبان خاموش می‌ماند
     if (!nationalMode) {
@@ -12619,6 +12630,7 @@ ListTile( // KINGEXTRAS row
       if (_automationRunning) wantVpn = false;
       return;
     }
+    if (cancelled?.call() ?? false) return;
     // NATVERIFY-AD: بودجه‌ی تأیید تونل از پایان تبلیغ شروع می‌شود، نه از لحظه‌ی تپ
     natVerifyClock
       ..reset()
@@ -12674,6 +12686,7 @@ ListTile( // KINGEXTRAS row
     }
     // set AFTER _haltAll: stopping the search sets abort, and the background
     // watcher then resets wantVpn when abort is set in manual mode
+    if (cancelled?.call() ?? false) return;
     wantVpn = true;
     // Per-server NNIE timers start inside _connectLoop, immediately before each core start.
     // NNIE-DIAG: کوتاه منتظر تشخیص شبکه می‌مانیم تا اولین دسته‌ی نت ملی آگاه باشد.
@@ -12691,8 +12704,9 @@ ListTile( // KINGEXTRAS row
     await _runBusy(() async {
       if (natForce || _resNext) _resInject(); // NATRESPATCH
       _resNext = false;
-      abort = false;
       await _prepNow();
+      if (cancelled?.call() ?? false) return;
+      abort = false;
       _prepFut = null;
       // NATFLOOR: any national connect (button, auto test or saved mode) runs at
       // level 10. Before, only the one-time button flag set it, so a national
@@ -12822,6 +12836,7 @@ ListTile( // KINGEXTRAS row
         _set('برای اتصال باید بهینه‌سازی باتری خاموش شود: دوباره «اتصال» را بزن و روی «اجازه» بزن');
         return;
       }
+      if (cancelled?.call() ?? false) return;
       // QUICKSTART: پیش‌پرواز (DNS و HTTP، تا ۹ ثانیه) مانع شروع تست نمی‌شود؛ پس‌زمینه اجرا می‌شود
       unawaited(runPreflight());
       startNetWatch();
