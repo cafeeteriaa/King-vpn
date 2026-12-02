@@ -279,7 +279,7 @@ def compile_frr_config(document: dict[str, Any]) -> str:
                 isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= 128
             ):
                 raise ConfigError(f"bgp.{key} must be between 1 and 128")
-        for key in ("multipath_relax", "peer_type_multipath_relax", "bestpath_compare_routerid", "bestpath_med_missing_as_worst"):
+        for key in ("multipath_relax", "peer_type_multipath_relax", "bestpath_compare_routerid", "bestpath_med_missing_as_worst", "bestpath_aigp", "fast_convergence"):
             if key in bgp and not isinstance(bgp[key], bool):
                 raise ConfigError(f"bgp.{key} must be a boolean")
         raw_networks = bgp.get("networks", [])
@@ -542,6 +542,10 @@ def compile_frr_config(document: dict[str, Any]) -> str:
             lines.append(" bgp bestpath compare-routerid")
         if bgp.get("bestpath_med_missing_as_worst"):
             lines.append(" bgp bestpath med missing-as-worst")
+        if bgp.get("bestpath_aigp"):
+            lines.append(" bgp bestpath aigp")
+        if bgp.get("fast_convergence"):
+            lines.append(" bgp fast-convergence")
         for address, remote_as, _, bfd, peer in normalized:
             lines.append(f" neighbor {address} remote-as {remote_as}")
             if peer.get("description"):
