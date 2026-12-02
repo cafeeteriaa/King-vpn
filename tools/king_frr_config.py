@@ -1173,7 +1173,7 @@ def compile_frr_config(document: dict[str, Any]) -> str:
                     raise ConfigError(f"ospf.v2.virtual_links[{index}] contains unsupported options")
                 transit_area = _area(item.get("transit_area"), f"ospf.v2.virtual_links[{index}].transit_area")
                 peer_router_id = _router_id(item.get("router_id"), f"ospf.v2.virtual_links[{index}].router_id")
-                if transit_area == "0.0.0.0":
+                if transit_area in {"0", "0.0.0.0"}:
                     raise ConfigError("OSPFv2 virtual-link transit_area must be a non-backbone area")
                 if peer_router_id == ospf_id:
                     raise ConfigError("OSPFv2 virtual-link router_id must identify a remote router")
