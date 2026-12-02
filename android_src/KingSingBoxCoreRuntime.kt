@@ -183,6 +183,7 @@ class KingSingBoxCoreRuntime(private val service: VpnService) {
         val query = parseQuery(uri.rawQuery)
         val host = uri.host ?: throw IllegalArgumentException("Hysteria 2 URI is missing a server host")
         val port = if (uri.port > 0) uri.port else query["port"]?.toIntOrNull() ?: 443
+        if (port !in 1..65535) throw IllegalArgumentException("Hysteria 2 URI has an invalid server port")
         val password = uri.rawUserInfo?.let { decodeCredential(it) }
             ?: query["auth"] ?: query["password"]
             ?: throw IllegalArgumentException("Hysteria 2 URI is missing its password")
@@ -230,10 +231,12 @@ class KingSingBoxCoreRuntime(private val service: VpnService) {
         if (separator <= 0 || separator == credentials.lastIndex) {
             throw IllegalArgumentException("Invalid Shadowsocks method/password")
         }
+        val effectivePort = if (port > 0) port else 8388
+        if (effectivePort !in 1..65535) throw IllegalArgumentException("Shadowsocks URI has an invalid server port")
         val outbound = JSONObject()
             .put("type", "shadowsocks")
             .put("server", host)
-            .put("server_port", if (port > 0) port else 8388)
+            .put("server_port", effectivePort)
             .put("method", credentials.substring(0, separator))
             .put("password", credentials.substring(separator + 1))
         query["plugin"]?.let { plugin ->
@@ -368,7 +371,9 @@ class KingSingBoxCoreRuntime(private val service: VpnService) {
         if (peerValues.isEmpty()) throw IllegalArgumentException("WireGuard profile has no Peer section")
         val privateKey = interfaceValues["privatekey"]
             ?: throw IllegalArgumentException("WireGuard profile is missing Interface PrivateKey")
+        requireWireGuardKey(privateKey, "Interface PrivateKey")
         val localAddresses = interfaceValues["address"]?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() }
+            ?.takeIf { it.isNotEmpty() }
             ?: throw IllegalArgumentException("WireGuard profile is missing Interface Address")
         val peers = JSONArray()
         peerValues.forEachIndexed { index, values ->
@@ -376,16 +381,24 @@ class KingSingBoxCoreRuntime(private val service: VpnService) {
                 ?: throw IllegalArgumentException("WireGuard Peer ${index + 1} is missing Endpoint"))
             val publicKey = values["publickey"]
                 ?: throw IllegalArgumentException("WireGuard Peer ${index + 1} is missing PublicKey")
+            requireWireGuardKey(publicKey, "WireGuard Peer ${index + 1} PublicKey")
             val allowedIps = values["allowedips"]?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() }
-                ?: listOf("0.0.0.0/0", "::/0")
+                ?.takeIf { it.isNotEmpty() }
+                ?: throw IllegalArgumentException("WireGuard Peer ${index + 1} is missing AllowedIPs")
             val peer = JSONObject()
                 .put("server", endpoint.first)
                 .put("server_port", endpoint.second)
                 .put("public_key", publicKey)
                 .put("allowed_ips", JSONArray(allowedIps))
-            values["presharedkey"]?.let { peer.put("pre_shared_key", it) }
-            values["persistentkeepalive"]?.toIntOrNull()?.let {
-                peer.put("persistent_keepalive_interval", it)
+            values["presharedkey"]?.let {
+                requireWireGuardKey(it, "WireGuard Peer ${index + 1} PresharedKey")
+                peer.put("pre_shared_key", it)
+            }
+            values["persistentkeepalive"]?.let {
+                val keepalive = it.toIntOrNull()
+                    ?: throw IllegalArgumentException("WireGuard Peer ${index + 1} has invalid PersistentKeepalive")
+                if (keepalive !in 0..65535) throw IllegalArgumentException("WireGuard Peer ${index + 1} PersistentKeepalive is out of range")
+                peer.put("persistent_keepalive_interval", keepalive)
             }
             peers.put(peer)
         }
@@ -394,8 +407,20 @@ class KingSingBoxCoreRuntime(private val service: VpnService) {
             .put("local_address", JSONArray(localAddresses))
             .put("private_key", privateKey)
             .put("peers", peers)
-        interfaceValues["mtu"]?.toIntOrNull()?.let { outbound.put("mtu", it) }
+        interfaceValues["mtu"]?.let {
+            val mtu = it.toIntOrNull()
+                ?: throw IllegalArgumentException("WireGuard Interface MTU is invalid")
+            if (mtu !in 576..9000) throw IllegalArgumentException("WireGuard Interface MTU is out of range")
+            outbound.put("mtu", mtu)
+        }
         return outbound
+    }
+
+    private fun requireWireGuardKey(value: String, label: String) {
+        val decoded = try { Base64.getDecoder().decode(value) } catch (error: Exception) {
+            throw IllegalArgumentException("$label is not valid base64", error)
+        }
+        if (decoded.size != 32) throw IllegalArgumentException("$label must decode to 32 bytes")
     }
 
     private fun parseHostPort(value: String): Pair<String, Int> {
@@ -405,13 +430,17 @@ class KingSingBoxCoreRuntime(private val service: VpnService) {
             if (end <= 1 || end + 2 >= text.length || text[end + 1] != ':') {
                 throw IllegalArgumentException("Invalid bracketed endpoint")
             }
-            return text.substring(1, end) to (text.substring(end + 2).toIntOrNull()
-                ?: throw IllegalArgumentException("Invalid endpoint port"))
+            val port = text.substring(end + 2).toIntOrNull()
+                ?: throw IllegalArgumentException("Invalid endpoint port")
+            if (port !in 1..65535) throw IllegalArgumentException("Endpoint port is out of range")
+            return text.substring(1, end) to port
         }
         val separator = text.lastIndexOf(':')
         if (separator <= 0 || separator == text.lastIndex) throw IllegalArgumentException("Invalid endpoint")
-        return text.substring(0, separator) to (text.substring(separator + 1).toIntOrNull()
-            ?: throw IllegalArgumentException("Invalid endpoint port"))
+        val port = text.substring(separator + 1).toIntOrNull()
+            ?: throw IllegalArgumentException("Invalid endpoint port")
+        if (port !in 1..65535) throw IllegalArgumentException("Endpoint port is out of range")
+        return text.substring(0, separator) to port
     }
 
     private fun parseQuery(raw: String?): Map<String, String> {
