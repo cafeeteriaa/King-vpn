@@ -5233,7 +5233,119 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   bool aiSession = false; // true only after "connect to AI server"
   Timer? aiLoop;
   bool sortSpeed = true;
-  String? selCountry;
+
+  // Persistent primary connection selector. All lists deliberately begin with Auto.
+  String _uiCore = 'auto', _uiProtocol = 'auto', _uiSource = 'auto', _uiNetwork = 'auto';
+  static const Map<String, List<String>> _uiCoreProtocols = {
+    'xray': ['vless','vmess','trojan','shadowsocks','socks','http'],
+    'sing_box': ['vless','vmess','trojan','hysteria2','shadowsocks','wireguard','tuic','anytls','naive'],
+    'amneziawg': ['amneziawg','wireguard'], 'nthlink': ['vmess','shadowsocks','trojan'],
+    'hysteria2': ['hysteria2'], 'wireguard': ['wireguard'], 'shadowsocks': ['shadowsocks'],
+  };
+  List<String> get _uiProtocols => _uiCore == 'auto'
+      ? const ['vless','vmess','trojan','hysteria2','shadowsocks','wireguard','amneziawg','tuic','anytls','naive','socks','http']
+      : (_uiCoreProtocols[_uiCore] ?? const <String>[]);
+
+  Future<void> _loadMainSelector() async {
+    try {
+      final p = await SharedPreferences.getInstance();
+      if (!mounted) return;
+      setState(() {
+        _uiCore = p.getString('king.main.core') ?? 'auto';
+        _uiProtocol = p.getString('king.main.protocol') ?? 'auto';
+        _uiSource = p.getString('king.main.source') ?? 'auto';
+        _uiNetwork = p.getString('king.main.network') ?? 'auto';
+        if (_uiProtocol != 'auto' && !_uiProtocols.contains(_uiProtocol)) _uiProtocol = 'auto';
+      });
+      _applyMainSelector();
+    } catch (e, st) { logError(e, st); }
+  }
+
+  Future<void> _saveMainSelector() async {
+    try {
+      final p = await SharedPreferences.getInstance();
+      await p.setString('king.main.core', _uiCore);
+      await p.setString('king.main.protocol', _uiProtocol);
+      await p.setString('king.main.source', _uiSource);
+      await p.setString('king.main.network', _uiNetwork);
+    } catch (e, st) { logError(e, st); }
+  }
+
+  void _applyMainSelector() {
+    protoSel..clear()..addAll(_uiProtocol == 'auto' ? <String>[] : <String>[_uiProtocol]);
+    if (_uiSource == 'offline') { offlineOnly = true; }
+    if (_uiSource == 'online' || _uiSource == 'auto') { offlineOnly = false; }
+    if (_uiNetwork == 'national') { nationalMode = true; natForce = true; userModeChoice = true; }
+    if (_uiNetwork == 'global') { nationalMode = false; natForce = false; userModeChoice = false; }
+    pending = [];
+    if (!connected && !busy && !searching) unawaited(_loadPending(bg: true));
+  }
+
+  void _changeMainSelector(String key, String value) {
+    setState(() {
+      switch (key) {
+        case 'core':
+          _uiCore = value;
+          if (_uiProtocol != 'auto' && !_uiProtocols.contains(_uiProtocol)) _uiProtocol = 'auto';
+          break;
+        case 'protocol': _uiProtocol = value; break;
+        case 'source': _uiSource = value; break;
+        case 'network': _uiNetwork = value; break;
+      }
+      _applyMainSelector();
+    });
+    unawaited(_saveMainSelector());
+  }
+
+  Widget _mainConnectionSelector() {
+    const fg = Color(0xFFE7EAF0), muted = Color(0xFF9CA3AF), accent = Color(0xFF8BD7FF);
+    List<DropdownMenuItem<String>> items(List<(String,String)> values) =>
+        values.map((e) => DropdownMenuItem<String>(value:e.$1, child:Text(e.$2,overflow:TextOverflow.ellipsis))).toList();
+    Widget row(String label, String value, List<(String,String)> values, ValueChanged<String?> onChanged, IconData icon) =>
+      Row(children:[
+        Icon(icon,size:19,color:muted), const SizedBox(width:8),
+        SizedBox(width:84,child:Text(label,style:const TextStyle(color:fg,fontSize:13))),
+        Expanded(child:DropdownButtonFormField<String>(
+          value:value,isExpanded:true,dropdownColor:const Color(0xFF292B32),
+          style:const TextStyle(color:fg,fontSize:13),iconEnabledColor:accent,
+          decoration:InputDecoration(isDense:true,filled:true,fillColor:const Color(0xFF303139),
+            contentPadding:const EdgeInsets.symmetric(horizontal:10,vertical:8),
+            border:OutlineInputBorder(borderRadius:BorderRadius.circular(20),borderSide:BorderSide.none)),
+          items:items(values),onChanged:onChanged)),
+      ]);
+    final cores=< (String,String) >[
+      ('auto','خودکار'),('xray','Xray'),('sing_box','sing-box'),('amneziawg','AmneziaWG'),
+      ('nthlink','nthLink / Leaf'),('hysteria2','Hysteria 2'),('wireguard','WireGuard'),('shadowsocks','Shadowsocks')];
+    final protocols=< (String,String) >[('auto','خودکار'),..._uiProtocols.map((p)=>(p,p.toUpperCase()))];
+    final sources=< (String,String) >[
+      ('auto','خودکار'),('online','منابع آنلاین'),('offline','منابع آفلاین'),
+      ('personal','سرور شخصی'),('folder','پوشه سرورهای شخصی'),('scanner','اسکنر')];
+    final networks=< (String,String) >[('auto','خودکار'),('national','نت ملی'),('global','نت جهانی')];
+    return Container(margin:const EdgeInsets.fromLTRB(14,8,14,8),padding:const EdgeInsets.all(13),
+      decoration:BoxDecoration(color:const Color(0xFF1D1F25),borderRadius:BorderRadius.circular(20),
+        border:Border.all(color:const Color(0x443F879F))),
+      child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+        const Row(children:[Icon(Icons.tune_rounded,color:accent,size:20),SizedBox(width:8),
+          Text('اتصال اصلی هوشمند',style:TextStyle(color:fg,fontWeight:FontWeight.w700,fontSize:15)),
+          Spacer(),Text('KING',style:TextStyle(color:muted,fontSize:10,letterSpacing:1.4))]),
+        const SizedBox(height:12),
+        row('هسته',_uiCore,cores,(v){if(v!=null)_changeMainSelector('core',v);},Icons.memory),
+        const SizedBox(height:9),
+        row('پروتکل',_uiProtocol,protocols,(v){if(v!=null)_changeMainSelector('protocol',v);},Icons.hub_outlined),
+        const SizedBox(height:9),
+        Row(children:[const Icon(Icons.public,size:19,color:muted),const SizedBox(width:8),
+          const SizedBox(width:84,child:Text('کشور',style:TextStyle(color:fg,fontSize:13))),
+          Expanded(child:OutlinedButton(onPressed:_countrySheet,
+            child:Align(alignment:Alignment.centerRight,child:Text(selCountry==null?'خودکار • همه کشورها':'${flagOf(selCountry)} ${countryFa[selCountry]??selCountry}',overflow:TextOverflow.ellipsis))))]),
+        const SizedBox(height:9),
+        row('منبع اتصال',_uiSource,sources,(v){if(v!=null)_changeMainSelector('source',v);},Icons.folder_open),
+        const SizedBox(height:9),
+        row('نوع شبکه',_uiNetwork,networks,(v){if(v!=null)_changeMainSelector('network',v);},Icons.network_check),
+        const SizedBox(height:7),
+        const Text('خودکار همیشه گزینهٔ اول است؛ با تغییر هسته، فهرست پروتکل‌ها متناسب با آن تغییر می‌کند.',
+          textAlign:TextAlign.center,style:TextStyle(color:muted,fontSize:10)),
+      ]));
+  }
   // source (list) health: rate 0..1, last check, real-test counters
   final Map<String, double> srcRate = {};
   final Map<String, int> srcAt = {};
@@ -5316,9 +5428,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   }
 
   bool _protoOk(Server s) =>
-      (protoSel.isEmpty ||
-          protoSel.any((p) => s.link.toLowerCase().startsWith('$p://'))) &&
-      (selCountry == null || s.country == selCountry);
+      (protoSel.isEmpty || protoSel.any((p) => s.link.toLowerCase().startsWith('$p://'))) &&
+      (selCountry == null || s.country == selCountry) &&
+      (_uiCore == 'auto' || _uiCore == ownVpnDetectCoreId(s.useLink));
 
   bool _recentFail(Server s) {
     final t = failed[s.key];
@@ -5516,6 +5628,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     unawaited(_loadSmartCommandFilters());
+    unawaited(_loadMainSelector());
     natSearchBusyProbe = () => busy || searching; // NATQUOTA-2: برای سهمیه‌ی اسکنرهای دستی نت ملی
     unawaited(NationalNetworkIntelligence.load()); // NNIE: حافظه‌ی شبکه، بدون تأخیر در UI
     // KING-AI-KNOWLEDGE: daily foreground refresh from Google-discovered,
@@ -16321,6 +16434,7 @@ Container(
                     ? (realTested / realTotal).clamp(0.0, 1.0)
                     : null),
           _smartCommandPanel(),
+          _mainConnectionSelector(),
           UiStatus(text: status, on: connected),
           ExpansionTile(
             leading: const Icon(Icons.folder_open, color: Color(0xFFF0C766)),
