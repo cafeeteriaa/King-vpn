@@ -50,6 +50,26 @@ class MasterDpiIntegrationSourceGuards(unittest.TestCase):
   self.assertNotIn('personalFolderServers(max: kPersonalShowCap)',s)
   self.assertIn('const int kPersonalFolderCap = 1000;',folder)
   self.assertIn('PERSPING: پینگ واقعی همه‌ی سرورهای ذخیره‌شده‌ی پوشه',s)
+ def test_automatic_scanners_share_the_central_execution_queue(self):
+  auto=(ROOT/'lib/auto_scanners.dart').read_text(encoding='utf-8')
+  dns=(ROOT/'lib/dns_scanner.dart').read_text(encoding='utf-8')
+  ip=(ROOT/'lib/ip_auto_scan.dart').read_text(encoding='utf-8')
+  main=(ROOT/'lib/main.dart').read_text(encoding='utf-8')
+  self.assertIn('kingUnifiedNetworkEngine.runExclusive<void>',auto)
+  self.assertIn('kingUnifiedNetworkEngine.runExclusive<void>',dns)
+  self.assertIn('kingUnifiedNetworkEngine.runExclusive<bool>',ip)
+  self.assertIn('_ipAutoRunOnceImpl(say, manual: manual)',ip)
+  self.assertIn('action: _natScanOnlyImpl',main)
+  self.assertIn('action: () => _natEscalateImpl(round)',main)
+ def test_unified_phase_pipeline_keeps_missing_adapters_explicit(self):
+  engine=(ROOT/'lib/king_unified_network_engine.dart').read_text(encoding='utf-8')
+  self.assertIn('static const List<KingNetworkPhase> orderedPhases',engine)
+  self.assertIn('KingNetworkPhase.resourcePoolMaintenance',engine)
+  self.assertIn('No executable phase adapter is registered',engine)
+  self.assertIn('KingNetworkPhase.camouflageDiscovery',engine)
+  self.assertIn('KingNetworkPhase.configurationTransformation',engine)
+  self.assertIn('KingNetworkPhase.adaptiveRecovery',engine)
+  self.assertIn('authorized router telemetry',engine.lower())
  def test_country_catalogue_contains_all_iso_alpha2_entries(self):
   import re
   s=(ROOT/'lib/main.dart').read_text(encoding='utf-8')
