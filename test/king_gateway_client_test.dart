@@ -33,6 +33,30 @@ void main() {
       }
     });
 
+    test('rejects non-root gateway base paths instead of silently discarding them', () {
+      expect(
+        () => KingGatewayClient(
+          baseUri: Uri.parse('https://gateway.example:9443/control'),
+          trustedCaPem: const [],
+          ownerCertificatePem: const [],
+          ownerPrivateKeyPem: const [],
+        ),
+        throwsArgumentError,
+      );
+    });
+
+    test('rejects empty credential material before TLS context creation', () {
+      expect(
+        () => KingGatewayClient(
+          baseUri: Uri.parse('https://gateway.example:9443'),
+          trustedCaPem: const [],
+          ownerCertificatePem: const [1],
+          ownerPrivateKeyPem: const [1],
+        ),
+        throwsArgumentError,
+      );
+    });
+
     test('creates URL-safe, sufficiently long, distinct request nonces', () {
       final first = KingGatewayClient.createNonce();
       final second = KingGatewayClient.createNonce();
