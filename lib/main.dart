@@ -12281,8 +12281,7 @@ ListTile( // KINGEXTRAS row
     return ok;
   }
 
-  /// PERSNOPING (قدیمی): تست پینگ سرورهای شخصی قبلاً حذف شده بود.
-  /// فقط لیست پوشه (تا ۵۰ تای اول) روی صفحه می‌آید و ترتیب اتصال همان ترتیب پوشه است
+  /// PERSNOPING: تمام ورودی‌های پوشه‌ی شخصی (تا سقف ذخیره‌سازی فعلی) برای ارزیابی اتصال بررسی می‌شوند؛ ترتیب اتصال بر اساس پینگ واقعی است
   /// (آخرین سرور سالم اول). هر سرور با تست واقعی هسته امتحان می‌شود؛ اگر خراب بود، بعدی.
   Future<void> _personalPrepWork() async {
     if (busy || searching || _natKeepOn || _natRangeScanBusy) {
@@ -12295,7 +12294,7 @@ ListTile( // KINGEXTRAS row
     final folderCount = personalFolderCache.length;
     final seen = <String>{};
     final list = <Server>[
-      for (final s in personalFolderServers(max: kPersonalShowCap))
+      for (final s in personalFolderServers(max: kPersonalFolderCap))
         if (seen.add(s.link)) s,
     ];
     _personalTotalInFolder = folderCount;
@@ -12307,7 +12306,7 @@ ListTile( // KINGEXTRAS row
       final i = order.indexWhere((x) => x.link == lg);
       if (i > 0) order.insert(0, order.removeAt(i));
     }
-    // PERSPING: پینگ واقعی همین ۱۰۰ سرور؛ فقط سالم‌ها وارد ترتیب اتصال می‌شوند
+    // PERSPING: پینگ واقعی همه‌ی سرورهای ذخیره‌شده‌ی پوشه؛ فقط سالم‌ها وارد ترتیب اتصال می‌شوند
     final okMap = await _personalPingAll(list);
     final okList = [for (final s in order) if (okMap.containsKey(s.link)) s];
     // PERSLOWEST: فقط کمترین پینگ تعیین‌کننده است؛ آخرین سرور موفق فقط در برابر پینگ مساوی جلو می‌افتد
@@ -12332,7 +12331,7 @@ ListTile( // KINGEXTRAS row
   Future<void> personalFolderConnect() async {
     _resetTapCounters(); // تپ کاربر روی پوشه‌ی شخصی (از ماژول تبلیغ هم می‌آید)
     final prep = _personalPrep ?? _personalPrepWork();
-    // PERSLIVE: اول لیست تا ۵۰ سرور روی صفحه می‌آید، بعد پینگ‌ها زنده پر می‌شوند، بعد وصل می‌شود
+    // PERSLIVE: فهرست کامل سرورهای ذخیره‌شده نمایش داده و پینگ‌ها به‌صورت محدود و هم‌زمان به‌روزرسانی می‌شوند، سپس اتصال آغاز می‌شود
     _set('اتصال به سرورهای شخصی...');
     await prep;
     _personalPrep = null;
@@ -12806,9 +12805,9 @@ ListTile( // KINGEXTRAS row
             : (row == 'f:mine')
                 // "my configs" row: they are connected directly, no search
                 ? await _connectLoop(_mineList())
-                // پوشه‌ی «سرورهای شخصی»: حداکثر ۵۰ سرور، با ترتیب پوشه و آخرین سرور موفق در اولویت
+                // پوشه‌ی «سرورهای شخصی»: تمام سرورهای ذخیره‌شده، با رتبه‌بندی پینگ و آخرین سرور موفق در حالت تساوی
                 : (row == 'f:pfolder')
-                    ? await _connectLoop(personalFolderServers(max: kPersonalShowCap))
+                    ? await _connectLoop(personalFolderServers(max: kPersonalFolderCap))
                 // DSGETTER: از مقدار مؤثر
                 : await _acquire(strictRow: row != null, speed: effAutoSpeed);
         // AUTONET: the tapped mode found nothing -> the app picks the best
