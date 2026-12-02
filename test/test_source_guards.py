@@ -20,6 +20,7 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertIn("github.com/sagernet/gomobile/cmd/gomobile@", xray_build)
         self.assertIn("go mod edit -require=", xray_build)
         self.assertNotIn("gomobile init", xray_build)
+        self.assertIn('mkdir -p "$(go env GOPATH)/pkg/gomobile"', xray_build)
         self.assertIn("gomobile bind", xray_build)
         workflow = (ROOT / ".github" / "workflows" / "build.yml").read_text(encoding="utf-8")
         self.assertIn("Build Xray libv2ray from pinned source with shared gomobile toolchain", workflow)

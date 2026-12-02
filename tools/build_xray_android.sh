@@ -22,6 +22,9 @@ grep -q '^go 1.27$' "${SRC}/go.mod"
 go install "github.com/sagernet/gomobile/cmd/gomobile@${GOMOBILE_VERSION}"
 go install "github.com/sagernet/gomobile/cmd/gobind@${GOMOBILE_VERSION}"
 export PATH="$(go env GOPATH)/bin:$PATH"
+# gomobile bind expects this initialized toolchain directory; avoid gomobile init,
+# which would replace the pinned gobind executable with an unpinned @latest build.
+mkdir -p "$(go env GOPATH)/pkg/gomobile"
 cd "${SRC}"
 # The SagerNet gobind generator emits references to its runtime bind package.
 # Pin that module in the temporary Xray source tree so package loading resolves it.
