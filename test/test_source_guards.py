@@ -2999,5 +2999,28 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertIn("p.setString('country', c)", main)
 
 
+    def test_country_geoip_classification_scans_discovered_pool_with_resumable_cursor(self):
+        main = (ROOT / 'lib' / 'main.dart').read_text(encoding='utf-8')
+        start = main.index('Future<void> _geoFill() async {')
+        end = main.index('void _pickCountry(String? c, BuildContext ctx)', start)
+        geo = main[start:end]
+        self.assertIn('final all = fetchedAll;', geo)
+        self.assertIn("const cursorKey = 'king_geo_fill_cursor_v2';", geo)
+        self.assertIn('prefs.getInt(cursorKey)', geo)
+        self.assertIn('prefs.setInt(cursorKey, cursor)', geo)
+        self.assertIn('const batchLimit = 50;', geo)
+        self.assertNotIn('final todo = good', geo)
+        self.assertLess(geo.index('server.country = normalized;'),
+                        geo.index('server.geoTried = true;'))
+        self.assertIn("decoded['success'] == false", geo)
+        self.assertIn("if (response.statusCode != 200) return;", geo)
+
+        pick_start = main.index('void _pickCountry(String? c, BuildContext ctx)')
+        pick_end = main.index('void _countrySheet()', pick_start)
+        picker = main[pick_start:pick_end]
+        self.assertIn('unawaited(_geoFill().then(', picker)
+        self.assertIn('await _loadPending(bg: true);', picker)
+
+
 if __name__ == '__main__':
     unittest.main()
