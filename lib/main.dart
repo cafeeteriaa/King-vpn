@@ -269,6 +269,111 @@ class _KingDnsPhaseAdapter implements KingNetworkPhaseAdapter {
 }
 
 
+
+class _KingTcpPortPhaseAdapter implements KingNetworkPhaseAdapter {
+  const _KingTcpPortPhaseAdapter();
+  @override
+  KingNetworkPhase get phase => KingNetworkPhase.tcpPortIntelligence;
+
+  @override
+  Future<KingNetworkPhaseResult> execute(KingNetworkPhaseContext context) async {
+    context.cancellation.throwIfCancelled();
+    if (!context.request.tunnelDownConfirmed) {
+      return KingNetworkPhaseResult(
+        phase: phase,
+        status: KingNetworkPhaseStatus.unavailable,
+        detail: 'TCP port probes require an explicitly confirmed underlay path',
+      );
+    }
+    await goldLoad();
+    context.cancellation.throwIfCancelled();
+    final known = _goldIps.values.map((entry) => entry.ip).where((ip) => ip.isNotEmpty).take(8).toList();
+    final ips = known.isNotEmpty ? known : kAutoFallbackIps.take(4).toList();
+    // Only the app's explicit web-transport allowlist is tested here.
+    final ports = const <int>[80, 443, 8080, 8443].where(kAutoPorts.contains).toList();
+    final hits = <Map<String, Object?>>[];
+    for (final port in ports) {
+      context.cancellation.throwIfCancelled();
+      final attempts = await Future.wait(ips.map((ip) async => MapEntry<String, bool>(ip, await _autoPortOk(ip, port))));
+      for (final attempt in attempts) {
+        if (!attempt.value) continue;
+        hits.add(<String, Object?>{'ip': attempt.key, 'port': port});
+        break;
+      }
+    }
+    context.cancellation.throwIfCancelled();
+    if (hits.isNotEmpty) {
+      final saved = await goldAddScans(
+        <String, List<String>>{'port': hits.map((hit) => hit['port']!.toString()).toSet().toList()},
+        shouldAbort: () => context.cancellation.isCancelled,
+      );
+      if (!saved) {
+        context.cancellation.throwIfCancelled();
+        return KingNetworkPhaseResult(
+          phase: phase,
+          status: KingNetworkPhaseStatus.partial,
+          detail: 'TCP handshakes succeeded but port results were not committed',
+        );
+      }
+    }
+    return KingNetworkPhaseResult(
+      phase: phase,
+      status: hits.isEmpty ? KingNetworkPhaseStatus.partial : KingNetworkPhaseStatus.completed,
+      detail: hits.isEmpty ? 'No allowlisted TCP port accepted a handshake' : 'Allowlisted TCP handshakes completed',
+      evidence: KingNetworkEvidence(
+        observedAt: DateTime.now(),
+        confidence: ports.isEmpty ? 0 : hits.length / ports.length,
+        realTrafficVerified: false,
+        metadata: <String, Object?>{
+          'tested_ports': ports,
+          'open_port_observations': hits,
+          'probe_type': 'tcp_connect_only',
+        },
+      ),
+    );
+  }
+}
+
+class _KingUdpPortPhaseAdapter implements KingNetworkPhaseAdapter {
+  const _KingUdpPortPhaseAdapter();
+  @override
+  KingNetworkPhase get phase => KingNetworkPhase.udpPortIntelligence;
+
+  @override
+  Future<KingNetworkPhaseResult> execute(KingNetworkPhaseContext context) async {
+    context.cancellation.throwIfCancelled();
+    final dns = context.previousResults[KingNetworkPhase.dnsIntelligence];
+    if (dns == null || dns.status == KingNetworkPhaseStatus.skipped ||
+        dns.status == KingNetworkPhaseStatus.unavailable) {
+      return KingNetworkPhaseResult(
+        phase: phase,
+        status: KingNetworkPhaseStatus.unavailable,
+        detail: 'No validated UDP service probe is available in this run',
+      );
+    }
+    final raw = dns.evidence?.metadata['resolver_hits'];
+    final count = raw is List ? raw.length : 0;
+    return KingNetworkPhaseResult(
+      phase: phase,
+      status: count > 0 ? KingNetworkPhaseStatus.completed : KingNetworkPhaseStatus.partial,
+      detail: count > 0
+          ? 'UDP/53 is evidenced by validated DNS responses; other UDP services remain untested'
+          : 'No validated UDP/53 response was observed',
+      evidence: KingNetworkEvidence(
+        observedAt: DateTime.now(),
+        confidence: count > 0 ? 0.6 : 0,
+        realTrafficVerified: false,
+        metadata: <String, Object?>{
+          'transport': 'UDP',
+          'port': 53,
+          'validated_resolvers': count,
+          'source_phase': KingNetworkPhase.dnsIntelligence.id,
+        },
+      ),
+    );
+  }
+}
+
 class _KingSniPhaseAdapter implements KingNetworkPhaseAdapter {
   const _KingSniPhaseAdapter();
   @override
@@ -417,6 +522,8 @@ final KingUnifiedNetworkEngine kingUnifiedNetworkEngine = KingUnifiedNetworkEngi
     _KingNetworkDetectionPhaseAdapter(),
     _KingNetworkReachabilityPhaseAdapter(),
     _KingDnsPhaseAdapter(),
+    _KingTcpPortPhaseAdapter(),
+    _KingUdpPortPhaseAdapter(),
     _KingSniPhaseAdapter(),
     _KingTlsAlpnPhaseAdapter(),
   ],

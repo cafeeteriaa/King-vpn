@@ -61,6 +61,14 @@ class MasterDpiIntegrationSourceGuards(unittest.TestCase):
   self.assertIn('_ipAutoRunOnceImpl(say, manual: manual)',ip)
   self.assertIn('action: _natScanOnlyImpl',main)
   self.assertIn('action: () => _natEscalateImpl(round)',main)
+ def test_tcp_and_udp_phase_adapters_require_real_probe_evidence(self):
+  main=(ROOT/'lib/main.dart').read_text(encoding='utf-8')
+  self.assertIn('class _KingTcpPortPhaseAdapter implements KingNetworkPhaseAdapter',main)
+  self.assertIn('_autoPortOk(ip, port)',main)
+  self.assertIn("'probe_type': 'tcp_connect_only'",main)
+  self.assertIn('class _KingUdpPortPhaseAdapter implements KingNetworkPhaseAdapter',main)
+  self.assertIn('validated UDP/53 response',main)
+  self.assertIn("'port': 53",main)
  def test_sni_and_alpn_phase_adapters_use_real_certificate_checked_tls(self):
   main=(ROOT/'lib/main.dart').read_text(encoding='utf-8')
   scanner=(ROOT/'lib/auto_scanners.dart').read_text(encoding='utf-8')
