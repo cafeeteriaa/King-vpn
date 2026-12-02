@@ -63,8 +63,45 @@ class KingGatewayCredentialStore {
   static void _validatePem(String value, String label, List<String> markers) {
     if (value.trim().isEmpty ||
         !markers.every((marker) => value.contains(marker))) {
-      throw ArgumentError.value(value, label, 'does not contain expected PEM markers');
+      throw ArgumentError.value(
+        value,
+        label,
+        'does not contain expected PEM markers',
+      );
     }
+  }
+
+  static void _validateValues(List<String?> values) {
+    if (values.length != 4 || values.any((value) => value == null)) {
+      throw StateError('Incomplete KING gateway credentials');
+    }
+
+    _validateUri(Uri.parse(values[0]!));
+    _validatePem(values[1]!, 'trustedCaPem', const [
+      '-----BEGIN CERTIFICATE-----',
+      '-----END CERTIFICATE-----',
+    ]);
+    _validatePem(values[2]!, 'ownerCertificatePem', const [
+      '-----BEGIN CERTIFICATE-----',
+      '-----END CERTIFICATE-----',
+    ]);
+    _validatePem(values[3]!, 'ownerPrivateKeyPem', const [
+      '-----BEGIN ',
+      'PRIVATE KEY-----',
+      '-----END ',
+    ]);
+  }
+
+  /// Best-effort cleanup that never replaces the original validation or
+  /// storage exception with a secondary delete failure.
+  Future<void> _clearPreserving(Object error, StackTrace stackTrace) async {
+    try {
+      await clear();
+    } catch (_) {
+      // Preserve the original failure. A later load will validate the slot
+      // again and fail closed rather than returning partial credentials.
+    }
+    Error.throwWithStackTrace(error, stackTrace);
   }
 
   Future<void> save(KingGatewayCredentials credentials) async {
@@ -97,9 +134,8 @@ class KingGatewayCredentialStore {
         key: _privateKeyKey,
         value: credentials.ownerPrivateKeyPem,
       );
-    } catch (_) {
-      await clear();
-      rethrow;
+    } catch (error, stackTrace) {
+      await _clearPreserving(error, stackTrace);
     }
   }
 
@@ -111,32 +147,20 @@ class KingGatewayCredentialStore {
       _storage.read(key: _privateKeyKey),
     ]);
     if (values.every((value) => value == null)) return null;
-    if (values.any((value) => value == null)) {
-      await clear();
-      throw StateError('Incomplete KING gateway credentials were cleared');
+
+    try {
+      _validateValues(values);
+    } catch (error, stackTrace) {
+      await _clearPreserving(error, stackTrace);
     }
 
-    final uri = _validateUri(Uri.parse(values[0]!));
-    final result = KingGatewayCredentials(
-      baseUri: uri,
+    // _validateValues guarantees all four entries are present and valid.
+    return KingGatewayCredentials(
+      baseUri: Uri.parse(values[0]!),
       trustedCaPem: values[1]!,
       ownerCertificatePem: values[2]!,
       ownerPrivateKeyPem: values[3]!,
     );
-    _validatePem(result.trustedCaPem, 'trustedCaPem', const [
-      '-----BEGIN CERTIFICATE-----',
-      '-----END CERTIFICATE-----',
-    ]);
-    _validatePem(result.ownerCertificatePem, 'ownerCertificatePem', const [
-      '-----BEGIN CERTIFICATE-----',
-      '-----END CERTIFICATE-----',
-    ]);
-    _validatePem(result.ownerPrivateKeyPem, 'ownerPrivateKeyPem', const [
-      '-----BEGIN ',
-      'PRIVATE KEY-----',
-      '-----END ',
-    ]);
-    return result;
   }
 
   Future<void> clear() async {
