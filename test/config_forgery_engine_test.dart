@@ -1920,6 +1920,44 @@ void main() {
       );
     });
 
+    test('recognizes lifecycle states and preserves failure precedence', () {
+      const lifecycleStates = [
+        KingConfigProfileTransformationEngine.pending,
+        KingConfigProfileTransformationEngine.degraded,
+        KingConfigProfileTransformationEngine.experimental,
+        KingConfigProfileTransformationEngine.deprecated,
+        KingConfigProfileTransformationEngine.requiresRestart,
+        KingConfigProfileTransformationEngine.validationFailed,
+      ];
+      for (final state in lifecycleStates) {
+        expect(
+          KingConfigProfileTransformationEngine.combineStatuses([state]),
+          state,
+        );
+      }
+      expect(
+        KingConfigProfileTransformationEngine.combineStatuses([
+          KingConfigProfileTransformationEngine.applied,
+          KingConfigProfileTransformationEngine.validationFailed,
+        ]),
+        KingConfigProfileTransformationEngine.validationFailed,
+      );
+      expect(
+        KingConfigProfileTransformationEngine.combineStatuses([
+          KingConfigProfileTransformationEngine.degraded,
+          KingConfigProfileTransformationEngine.pending,
+        ]),
+        KingConfigProfileTransformationEngine.degraded,
+      );
+      expect(
+        KingConfigProfileTransformationEngine.combineStatuses([
+          KingConfigProfileTransformationEngine.applied,
+          'UNKNOWN_STATE',
+        ]),
+        KingConfigProfileTransformationEngine.invalid,
+      );
+    });
+
     test('normalizes whitespace in Host SNI fingerprint and DNS overrides before applying', () {
       final source = sampleTlsConfig();
       final outbound = (source['outbounds'] as List).first as Map;
