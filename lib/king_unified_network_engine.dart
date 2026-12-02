@@ -284,14 +284,21 @@ class KingIpDiscoveryPhaseAdapter implements KingNetworkPhaseAdapter {
         detail: 'IP discovery requires an explicitly confirmed underlay path',
       );
     }
+    bool validHost(String value) {
+      final labels = value.split('.');
+      if (labels.length < 2) return false;
+      if (labels.every((label) => int.tryParse(label) != null)) return false;
+      return labels.every((label) =>
+          label.isNotEmpty &&
+          label.length <= 63 &&
+          !label.startsWith('-') &&
+          !label.endsWith('-') &&
+          label.split('').every((character) =>
+              RegExp(r'[a-z0-9-]').hasMatch(character)));
+    }
     final hosts = allowedHosts
         .map((host) => host.trim().toLowerCase())
-        .where((host) =>
-            host.contains('.') &&
-            !host.contains(' ') &&
-            !host.contains('/') &&
-            !host.startsWith('.') &&
-            !host.endsWith('.'))
+        .where(validHost)
         .toSet()
         .toList(growable: false);
     if (hosts.isEmpty) {
