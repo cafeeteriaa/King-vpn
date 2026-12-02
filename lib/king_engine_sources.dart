@@ -105,6 +105,48 @@ class KingServerPayloadParser {
     var text = payload.trim();
     if (text.isEmpty) return const [];
     text = _decodeBase64(text) ?? text;
+    if (engineId == KingEngineId.xray) {
+      // Xray's current share-link ingestion path accepts only explicit proxy
+      // URI schemes and complete Xray JSON outbounds. Unknown schemes and
+      // malformed JSON remain rejected instead of being relabelled.
+      if (text.startsWith('{')) {
+        try {
+          final decoded = jsonDecode(text);
+          if (decoded is Map && decoded['outbounds'] is List) {
+            final supported = (decoded['outbounds'] as List).where((item) {
+              if (item is! Map) return false;
+              final protocol = item['protocol']?.toString().trim().toLowerCase();
+              return const {'vless', 'vmess', 'trojan', 'shadowsocks', 'socks', 'http'}
+                  .contains(protocol);
+            }).isNotEmpty;
+            if (supported) {
+              return [KingServerProfile(
+                sourceId: sourceId,
+                format: KingServerConfigFormat.xraySubscription,
+                raw: text,
+              )];
+            }
+          }
+        } catch (_) {
+          // Continue to URI parsing; malformed JSON is not a profile.
+        }
+      }
+      return _parseLinks(text, sourceId, (uri) {
+        if (uri.host.isEmpty || uri.port < 1 || uri.port > 65535) return null;
+        if (const {'vless', 'vmess', 'trojan'}.contains(uri.scheme) &&
+            uri.userInfo.isNotEmpty) {
+          return KingServerConfigFormat.mixedShareLinks;
+        }
+        if (const {'ss', 'shadowsocks'}.contains(uri.scheme) &&
+            uri.userInfo.isNotEmpty) {
+          return KingServerConfigFormat.shadowsocksUri;
+        }
+        if (const {'socks', 'socks5', 'http', 'https'}.contains(uri.scheme)) {
+          return KingServerConfigFormat.socksOrHttpProxy;
+        }
+        return null;
+      });
+    }
     if (engineId == KingEngineId.hysteria2) {
       if (text.startsWith('{')) {
         return _parseSingBox(text, sourceId, allowedTypes: const {'hysteria2'});
@@ -611,8 +653,29 @@ class KingEngineServerSourceCatalog {
 
   static const List<KingOfflineImportKind> offline = KingOfflineImportKind.values;
 
-  static List<KingEngineServerSource> forEngine(String engineId) =>
-      List.unmodifiable(online.where((source) => source.engineIds.contains(engineId)));
+  static List<KingEngineServerSource> forEngine(String engineId) {
+    final selected = online.where((source) => source.engineIds.contains(engineId));
+    // The existing 50-entry legacy feed catalog was previously exposed only
+    // through xrayFeeds(), bypassing the newer engine-scoped refresh pipeline.
+    // These are mixed-link feeds: the selected engine's parser must validate
+    // each returned profile. They are safe to share with sing-box because its
+    // parser explicitly accepts the same VLESS/VMess/Trojan/SS/Hy2 URI family.
+    if (engineId != KingEngineId.xray && engineId != KingEngineId.singBox) {
+      return List<KingEngineServerSource>.unmodifiable(selected);
+    }
+    final legacy = KingProxySourceCatalog.online.map((source) =>
+      KingEngineServerSource(
+        id: 'legacy_${source.id}',
+        name: 'Legacy public feed ${source.id}',
+        url: source.url,
+        kind: KingServerSourceKind.publicSubscription,
+        formats: const {KingServerConfigFormat.mixedShareLinks},
+        engineIds: {engineId},
+        notes: 'Existing legacy feed bridged into the engine-scoped refresh path; payload is untrusted and must be parsed for this engine.',
+      ),
+    );
+    return List<KingEngineServerSource>.unmodifiable([...selected, ...legacy]);
+  }
 
   static List<KingProxySource> xrayFeeds() => KingProxySourceCatalog.online;
 
