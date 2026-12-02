@@ -26,7 +26,6 @@ class KingFolderEntry {
     required this.icon,
     this.children = const <KingFolderEntry>[],
   });
-
   final String id;
   final String title;
   final String subtitle;
@@ -34,8 +33,8 @@ class KingFolderEntry {
   final List<KingFolderEntry> children;
 }
 
-/// The centre bottom-navigation item is the Folders hub. All secondary tools
-/// live here so the main connection screen stays focused and uncluttered.
+/// The centre bottom-navigation item is the Folders hub. Secondary tools live
+/// here so the main connection screen stays focused and uncluttered.
 abstract final class KingHomeFolders {
   static const List<KingFolderEntry> all = <KingFolderEntry>[
     KingFolderEntry(
@@ -66,7 +65,7 @@ abstract final class KingHomeFolders {
     ),
     KingFolderEntry(id: 'manual-server-builder', title: 'ساخت دستی سرور', subtitle: 'ساخت و ویرایش پروفایل با ورودی کاربر', icon: Icons.build_circle_rounded),
     KingFolderEntry(id: 'cloudflare-personal-server', title: 'سرور شخصی Cloudflare', subtitle: 'تنظیمات و اتصال سرور شخصی', icon: Icons.cloud_rounded),
-    KingFolderEntry(id: 'telegram', title: 'کانال‌ها و پروکسی‌های تلگرام', subtitle: 'کانال‌های منتخب و پروکسی‌های تازه‌سازی‌شده', icon: Icons.telegram),
+    KingFolderEntry(id: 'telegram', title: 'کانال‌ها و پروکسی‌های تلگرام', subtitle: 'کانال‌های منتخب و پروکسی‌های تازه‌سازی‌شده', icon: Icons.send_rounded),
     KingFolderEntry(id: 'support', title: 'حمایت و پشتیبانی', subtitle: 'راهنما، تماس و حمایت از پروژه', icon: Icons.volunteer_activism_rounded),
     KingFolderEntry(id: 'other-tools', title: 'ابزارهای دیگر', subtitle: 'امکانات جانبی بدون شلوغ‌کردن صفحه اصلی', icon: Icons.widgets_rounded),
   ];
@@ -95,7 +94,6 @@ class KingHomeBottomNavigation extends StatelessWidget {
   const KingHomeBottomNavigation({
     super.key, required this.current, required this.onSelected,
   });
-
   final KingHomeDestination current;
   final ValueChanged<KingHomeDestination> onSelected;
 
@@ -110,7 +108,7 @@ class KingHomeBottomNavigation extends StatelessWidget {
   @override
   Widget build(BuildContext context) => NavigationBar(
     backgroundColor: KingHomePalette.surface,
-    indicatorColor: KingHomePalette.blue.withValues(alpha: .16),
+    indicatorColor: KingHomePalette.blue.withOpacity(.16),
     selectedIndex: items.indexWhere((item) => item.$1 == current),
     onDestinationSelected: (index) => onSelected(items[index].$1),
     destinations: [
