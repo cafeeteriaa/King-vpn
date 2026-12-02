@@ -161,7 +161,7 @@ class KingNetMelliReachability {
     final n = domesticAttempts + internationalAttempts;
     if (n == 0) return 0;
     final success = domesticSuccesses + internationalSuccesses;
-    return ((success / n) * .55 + (domesticRatio - internationalRatio).abs() * .3 + (n / 6).clamp(0.0, 1.0) * .15) * (httpsDataTransferObserved ? 1 : .75);
+    return (((success / n) * .55 + (domesticRatio - internationalRatio).abs() * .3 + (n / 6).clamp(0.0, 1.0) * .15) * (httpsDataTransferObserved ? 1 : .75)).toDouble();
   }
 }
 
@@ -176,7 +176,7 @@ class KingGlobalPerformance {
     final lossScore = (1 - packetLossPercent / 30).clamp(0.0, 1.0) * .1;
     final stable = stability.clamp(0.0, 1.0) * .1;
     final compat = ((ipv4Healthy ? 1 : 0) + (ipv6Healthy ? 1 : 0) + (dnsHealthy ? 1 : 0) + (transportReliable ? 1 : 0)) / 4 * .13;
-    return (throughput + latencyScore + lossScore + stable + compat) * (realTrafficVerified ? 1 : .35);
+    return ((throughput + latencyScore + lossScore + stable + compat) * (realTrafficVerified ? 1 : .35)).toDouble();
   }
 }
 
