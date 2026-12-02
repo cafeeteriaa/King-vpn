@@ -3648,7 +3648,7 @@ KingConfigTransformationProfile _natRuntimeTransformationProfile(
   final tlsParameters = <String, dynamic>{
     if (spec.tlsVersion != null) 'minVersion': spec.tlsVersion,
     if (spec.pinnedCertSha256 != null)
-      'pinnedPeerCertSha256': List<String>.from(spec.pinnedCertSha256!),
+      'pinnedPeerCertSha256': spec.pinnedCertSha256!.join(','),
     if (spec.allowInsecure != null) 'allowInsecure': spec.allowInsecure,
   };
   return KingConfigTransformationProfile(
