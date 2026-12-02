@@ -176,7 +176,26 @@ void main() {
       expect(result.status, KingNetworkPhaseStatus.completed);
     });
 
-    test('IP discovery resumes after its last committed host cursor', () async {
+    test('IP discovery commits an empty completed pass so transient DNS failures do not restart forever', () async {
+      final resolver = _FakeIpResolver(const {});
+      final adapter = KingIpDiscoveryPhaseAdapter(
+        resolver: resolver,
+        allowedHosts: const ['one.example.com', 'two.example.com'],
+      );
+      final result = await adapter.execute(KingNetworkPhaseContext(
+        request: _request(tunnelDown: true),
+        phase: KingNetworkPhase.ipDiscovery,
+        cancellation: KingNetworkCancellationToken(),
+        previousResults: const {},
+      ));
+      expect(resolver.calls, ['one.example.com', 'two.example.com']);
+      expect(result.status, KingNetworkPhaseStatus.completed);
+      expect(result.committedCursor, 'two.example.com');
+      expect(result.evidence.realTrafficVerified, isFalse);
+      expect(result.evidence.metadata['resolved_host_count'], 0);
+    });
+
+    test('IP discovery resumes after its last committed host cursor', async {
       final resolver = _FakeIpResolver({
         'one.example.com': const [KingDiscoveredIp(address: '192.0.2.1', ipv6: false)],
         'two.example.com': const [KingDiscoveredIp(address: '192.0.2.2', ipv6: false)],

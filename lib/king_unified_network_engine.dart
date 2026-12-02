@@ -352,16 +352,17 @@ class KingIpDiscoveryPhaseAdapter implements KingNetworkPhaseAdapter {
     context.cancellation.throwIfCancelled();
     final ipv4 = found.values.any((value) => !value.ipv6);
     final ipv6 = found.values.any((value) => value.ipv6);
-    final complete = found.isNotEmpty;
+    // A full allowlist pass is a completed checkpoint even when every lookup
+    // times out or returns no addresses. Persisting the last attempted host
+    // prevents the next run from restarting at the first host indefinitely.
+    final discovered = found.isNotEmpty;
     return KingNetworkPhaseResult(
       phase: phase,
-      status: complete
-          ? KingNetworkPhaseStatus.completed
-          : KingNetworkPhaseStatus.partial,
-      committedCursor: complete ? lastHost : null,
-      detail: complete
+      status: KingNetworkPhaseStatus.completed,
+      committedCursor: lastHost,
+      detail: discovered
           ? 'Resolved allowlisted service hosts to distinct IP addresses'
-          : 'No allowlisted host resolved; transient failures are retained',
+          : 'Allowlist pass completed without DNS answers; endpoints remain unverified',
       evidence: KingNetworkEvidence(
         observedAt: DateTime.now(),
         ipv4Available: ipv4,
