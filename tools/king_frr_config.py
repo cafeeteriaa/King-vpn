@@ -999,6 +999,45 @@ def compile_frr_config(document: dict[str, Any]) -> str:
             if not advertise and cost is not None:
                 raise ConfigError("OSPFv3 area range cannot combine not-advertise with cost")
             normalized_v3_ranges.append((area, prefix, advertise, cost))
+        v3_summary_addresses = v3.get("summary_addresses", [])
+        if not isinstance(v3_summary_addresses, list):
+            raise ConfigError("OSPFv3 summary_addresses must be an array")
+        normalized_v3_summaries = []
+        seen_v3_summaries = set()
+        for index, item in enumerate(v3_summary_addresses):
+            if not isinstance(item, dict):
+                raise ConfigError(f"ospf.v3.summary_addresses[{index}] must be an object")
+            prefix = _prefix(item.get("prefix"), f"ospf.v3.summary_addresses[{index}].prefix", 6)
+            advertise = item.get("advertise", True)
+            tag = item.get("tag")
+            metric = item.get("metric")
+            metric_type = item.get("metric_type")
+            if prefix in seen_v3_summaries:
+                raise ConfigError(f"duplicate OSPFv3 summary address: {prefix}")
+            seen_v3_summaries.add(prefix)
+            if not isinstance(advertise, bool):
+                raise ConfigError("OSPFv3 summary address advertise must be a boolean")
+            if tag is not None and (
+                isinstance(tag, bool) or not isinstance(tag, int) or not 1 <= tag <= 4294967295
+            ):
+                raise ConfigError("OSPFv3 summary address tag must be between 1 and 4294967295")
+            if metric is not None and (
+                isinstance(metric, bool) or not isinstance(metric, int) or not 0 <= metric <= 16777215
+            ):
+                raise ConfigError("OSPFv3 summary address metric must be between 0 and 16777215")
+            if metric_type is not None and (
+                isinstance(metric_type, bool) or not isinstance(metric_type, int) or metric_type not in (1, 2)
+            ):
+                raise ConfigError("OSPFv3 summary address metric_type must be 1 or 2")
+            if not advertise and any(value is not None for value in (tag, metric, metric_type)):
+                raise ConfigError("OSPFv3 no-advertise summary cannot combine tag or metric attributes")
+            normalized_v3_summaries.append((prefix, advertise, tag, metric, metric_type))
+        v3_aggregation_timer = v3.get("aggregation_timer")
+        if v3_aggregation_timer is not None and (
+            isinstance(v3_aggregation_timer, bool) or not isinstance(v3_aggregation_timer, int)
+            or not 5 <= v3_aggregation_timer <= 1800
+        ):
+            raise ConfigError("OSPFv3 aggregation_timer must be between 5 and 1800 seconds")
         v3_nssa_ranges = v3.get("nssa_ranges", [])
         if not isinstance(v3_nssa_ranges, list):
             raise ConfigError("OSPFv3 nssa_ranges must be an array")
@@ -1022,7 +1061,8 @@ def compile_frr_config(document: dict[str, Any]) -> str:
             if not advertise and cost is not None:
                 raise ConfigError("OSPFv3 NSSA range cannot combine not-advertise with cost")
             normalized_v3_nssa_ranges.append((area, prefix, advertise, cost))
-        if (v3_interfaces or v3_areas or v3_area_ranges or v3_nssa_ranges or v3_spf_timers
+        if (v3_interfaces or v3_areas or v3_area_ranges or v3_nssa_ranges or v3_summary_addresses
+                or v3_aggregation_timer is not None or v3_spf_timers
                 or v3_reference_bw is not None or v3_maximum_paths is not None
                 or v3_write_multiplier is not None or v3.get("default_information_originate")
                 or v3.get("stub_router_administrative") or v3.get("log_adjacency_changes")):
@@ -1041,6 +1081,20 @@ def compile_frr_config(document: dict[str, Any]) -> str:
                 lines.append(" stub-router administrative")
             if v3.get("log_adjacency_changes"):
                 lines.append(" log-adjacency-changes")
+            if v3_aggregation_timer is not None:
+                lines.append(f" aggregation timer {v3_aggregation_timer}")
+            for prefix, advertise, tag, metric, metric_type in normalized_v3_summaries:
+                command = f" summary-address {prefix}"
+                if not advertise:
+                    command += " no-advertise"
+                else:
+                    if tag is not None:
+                        command += f" tag {tag}"
+                    if metric is not None:
+                        command += f" metric {metric}"
+                    if metric_type is not None:
+                        command += f" metric-type {metric_type}"
+                lines.append(command)
             for area, no_summary, default_originate, metric_type, metric in normalized_v3_areas:
                 command = f" area {area} nssa"
                 if no_summary:
