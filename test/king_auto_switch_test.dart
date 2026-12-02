@@ -240,7 +240,7 @@ void main() {
 
     test('uses only sources that declare compatible formats for each engine', () {
       expect(KingEngineServerSourceCatalog.forEngine(KingEngineId.hysteria2), hasLength(4));
-      expect(KingEngineServerSourceCatalog.forEngine(KingEngineId.singBox), hasLength(10));
+      expect(KingEngineServerSourceCatalog.forEngine(KingEngineId.singBox), hasLength(59));
       expect(KingEngineServerSourceCatalog.forEngine(KingEngineId.shadowsocks), hasLength(4));
       expect(KingEngineServerSourceCatalog.forEngine(KingEngineId.openVpn), hasLength(1));
       expect(KingEngineServerSourceCatalog.forEngine(KingEngineId.amneziaWg), isEmpty);
