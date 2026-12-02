@@ -207,7 +207,17 @@ class KingServerPayloadParser {
         final server = item['server']?.toString().trim() ?? '';
         final portValue = item['server_port'];
         final port = portValue is int ? portValue : int.tryParse('$portValue');
-        if (server.isEmpty || port == null || port < 1 || port > 65535) continue;
+        final endpointValid = server.isNotEmpty && port != null && port >= 1 && port <= 65535;
+        if (type == 'wireguard') {
+          final peers = item['peers'];
+          if (peers is List && peers.isNotEmpty) {
+            if (!_validSingBoxWireGuardPeers(peers)) continue;
+          } else if (!endpointValid || (item['peer_public_key']?.toString().trim().isEmpty ?? true)) {
+            continue;
+          }
+        } else if (!endpointValid) {
+          continue;
+        }
         if (!const {'hysteria2', 'shadowsocks', 'vless', 'vmess', 'trojan', 'tuic', 'wireguard', 'http', 'socks'}.contains(type)) continue;
         if (allowedTypes != null && !allowedTypes.contains(type)) continue;
         profiles.add(KingServerProfile(sourceId: sourceId, format: KingServerConfigFormat.singBoxJson, raw: jsonEncode(item)));
@@ -218,25 +228,67 @@ class KingServerPayloadParser {
     }
   }
 
+  bool _validSingBoxWireGuardPeers(List peers) {
+    if (peers.isEmpty) return false;
+    for (final item in peers) {
+      if (item is! Map) return false;
+      final server = item['server']?.toString().trim() ?? '';
+      final portValue = item['server_port'];
+      final port = portValue is int ? portValue : int.tryParse('$portValue');
+      final publicKey = item['public_key']?.toString().trim() ?? '';
+      final allowed = item['allowed_ips'];
+      if (server.isEmpty || port == null || port < 1 || port > 65535 ||
+          publicKey.isEmpty || allowed is! List || allowed.isEmpty ||
+          allowed.any((entry) => entry is! String || !_validAllowedIps(entry))) {
+        return false;
+      }
+    }
+    return true;
+  }
+
   KingServerProfile? _parseWireGuard(String text, String sourceId) {
     final normalized = text.replaceAll(r'\r\n', '\n').replaceAll(r'\n', '\n');
-    if (!RegExp(r'^\s*\[Interface\]\s*$', caseSensitive: false, multiLine: true).hasMatch(normalized) ||
-        !RegExp(r'^\s*\[Peer\]\s*$', caseSensitive: false, multiLine: true).hasMatch(normalized)) return null;
-    String? value(String key) {
-      final match = RegExp(r'^\s*' + RegExp.escape(key) + r'\s*=\s*(.*?)\s*$', caseSensitive: false, multiLine: true).firstMatch(normalized);
-      return match?.group(1)?.trim();
+    if (!RegExp(r'^\s*\[Interface\]\s*$', caseSensitive: false, multiLine: true).hasMatch(normalized)) {
+      return null;
     }
+    final interfaceValues = <String, String>{};
+    final peers = <Map<String, String>>[];
+    Map<String, String>? currentPeer;
+    var section = '';
+    for (final rawLine in normalized.split('\n')) {
+      final line = rawLine.split('#').first.trim();
+      if (line.isEmpty) continue;
+      final sectionMatch = RegExp(r'^\[([^]]+)\]$').firstMatch(line);
+      if (sectionMatch != null) {
+        section = sectionMatch.group(1)!.toLowerCase();
+        currentPeer = section == 'peer' ? <String, String>{} : null;
+        if (currentPeer != null) peers.add(currentPeer);
+        continue;
+      }
+      final split = line.indexOf('=');
+      if (split <= 0) continue;
+      final key = line.substring(0, split).trim().toLowerCase();
+      final value = line.substring(split + 1).trim();
+      if (section == 'interface') interfaceValues[key] = value;
+      if (section == 'peer') currentPeer?[key] = value;
+    }
+    if (peers.isEmpty) return null;
     bool validKey(String? key) {
       if (key == null) return false;
       try { return base64.decode(key).length == 32; } catch (_) { return false; }
     }
-    final privateKey = value('PrivateKey');
-    final publicKey = value('PublicKey');
-    final endpoint = value('Endpoint');
-    final allowed = value('AllowedIPs');
-    if (!validKey(privateKey) || !validKey(publicKey) || endpoint == null ||
-        !_validEndpoint(endpoint) || allowed == null || !_validAllowedIps(allowed)) return null;
-    final awg = RegExp(r'^\s*(S[1-4]|Jc|Jmin|Jmax|H[1-4]|I1)\s*=', caseSensitive: false, multiLine: true).hasMatch(normalized);
+    if (!validKey(interfaceValues['privatekey']) ||
+        interfaceValues['address'] == null ||
+        !_validAllowedIps(interfaceValues['address']!)) return null;
+    for (final peer in peers) {
+      if (!validKey(peer['publickey']) ||
+          peer['endpoint'] == null || !_validEndpoint(peer['endpoint']!) ||
+          peer['allowedips'] == null || !_validAllowedIps(peer['allowedips']!)) {
+        return null;
+      }
+    }
+    final awg = RegExp(r'^\s*(S[1-4]|Jc|Jmin|Jmax|H[1-4]|I1)\s*=',
+        caseSensitive: false, multiLine: true).hasMatch(normalized);
     return KingServerProfile(sourceId: sourceId,
         format: awg ? KingServerConfigFormat.amneziaWgConfig : KingServerConfigFormat.wireGuardConfig,
         raw: text);

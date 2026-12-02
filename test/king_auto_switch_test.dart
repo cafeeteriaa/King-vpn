@@ -365,6 +365,18 @@ void main() {
           hasLength(1));
     });
 
+    test('preserves and validates every WireGuard peer in multi-peer profiles', () {
+      final privateKey = base64Encode(List<int>.filled(32, 7));
+      final publicKey1 = base64Encode(List<int>.filled(32, 9));
+      final publicKey2 = base64Encode(List<int>.filled(32, 11));
+      final multiPeer = '[Interface]\\nPrivateKey = $privateKey\\nAddress = 10.0.0.2/32\\nDNS = 1.1.1.1\\n'
+          '[Peer]\\nPublicKey = $publicKey1\\nAllowedIPs = 10.10.0.0/16\\nEndpoint = one.example.org:51820\\nPersistentKeepalive = 25\\n'
+          '[Peer]\\nPublicKey = $publicKey2\\nAllowedIPs = 0.0.0.0/0, ::/0\\nEndpoint = [2001:db8::2]:51821\\n';
+      expect(parser.parse(engineId: KingEngineId.wireGuard, payload: multiPeer), hasLength(1));
+      final invalidSecondPeer = multiPeer.replaceFirst('PublicKey = $publicKey2', 'PublicKey = invalid');
+      expect(parser.parse(engineId: KingEngineId.wireGuard, payload: invalidSecondPeer), isEmpty);
+    });
+
     test('rejects malformed WireGuard key material and invalid AllowedIPs', () {
       const invalidKey = '[Interface]\nPrivateKey = key\n[Peer]\nPublicKey = key\nAllowedIPs = 0.0.0.0/0\nEndpoint = vpn.example.org:51820\n';
       final privateKey = base64Encode(List<int>.filled(32, 7));
