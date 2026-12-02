@@ -100,13 +100,156 @@ def compile_frr_config(document: dict[str, Any]) -> str:
     lines = [MANAGED_BEGIN, "!"]
     bgp = document.get("bgp")
     ospf = document.get("ospf")
+    bfd = document.get("bfd", {})
     if bgp is None and ospf is None:
         raise ConfigError("configure at least one of bgp or ospf")
+    if not isinstance(bfd, dict) or set(bfd) - {"profiles", "peers"}:
+        raise ConfigError("bfd must contain only profiles and peers")
+    bfd_profiles = bfd.get("profiles", [])
+    bfd_peers = bfd.get("peers", [])
+    if not isinstance(bfd_profiles, list) or not isinstance(bfd_peers, list):
+        raise ConfigError("bfd.profiles and bfd.peers must be arrays")
+    profile_names = set()
+    normalized_bfd_profiles = []
+    for index, profile in enumerate(bfd_profiles):
+        if not isinstance(profile, dict):
+            raise ConfigError(f"bfd.profiles[{index}] must be an object")
+        name = profile.get("name")
+        if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9_.-]{1,32}", name):
+            raise ConfigError(f"bfd.profiles[{index}].name is invalid")
+        if name in profile_names:
+            raise ConfigError(f"duplicate BFD profile: {name}")
+        profile_names.add(name)
+        values = {}
+        for key, minimum, maximum in (
+            ("receive_interval", 10, 4294967),
+            ("transmit_interval", 10, 4294967),
+            ("detect_multiplier", 1, 255),
+            ("echo_receive_interval", 10, 4294967),
+            ("echo_transmit_interval", 10, 4294967),
+        ):
+            value = profile.get(key)
+            if value is not None:
+                if isinstance(value, bool) or not isinstance(value, int) or not minimum <= value <= maximum:
+                    raise ConfigError(f"bfd profile {key} must be between {minimum} and {maximum}")
+                values[key] = value
+        for key in ("echo_mode", "demand_mode", "passive_mode", "log_session_changes"):
+            value = profile.get(key, False)
+            if not isinstance(value, bool):
+                raise ConfigError(f"bfd profile {key} must be a boolean")
+            values[key] = value
+        if values.get("demand_mode") and not values.get("echo_mode"):
+            raise ConfigError("BFD demand_mode requires echo_mode to preserve periodic path detection")
+        normalized_bfd_profiles.append((name, values))
+    normalized_bfd_peers = []
+    seen_bfd_peers = set()
+    for index, peer in enumerate(bfd_peers):
+        if not isinstance(peer, dict):
+            raise ConfigError(f"bfd.peers[{index}] must be an object")
+        try:
+            address = ipaddress.ip_address(str(peer.get("address")))
+        except ValueError as exc:
+            raise ConfigError(f"bfd.peers[{index}].address is invalid") from exc
+        if str(address) in seen_bfd_peers:
+            raise ConfigError(f"duplicate BFD peer: {address}")
+        seen_bfd_peers.add(str(address))
+        multihop = peer.get("multihop", False)
+        shutdown = peer.get("shutdown", False)
+        if not isinstance(multihop, bool) or not isinstance(shutdown, bool):
+            raise ConfigError("BFD peer multihop and shutdown must be booleans")
+        local_address = peer.get("local_address")
+        if local_address is not None:
+            try:
+                local_ip = ipaddress.ip_address(str(local_address))
+            except ValueError as exc:
+                raise ConfigError("BFD peer local_address is invalid") from exc
+            if local_ip.version != address.version:
+                raise ConfigError("BFD peer local_address must use the same IP family as address")
+            local_address = str(local_ip)
+        if address.version == 6 and multihop and local_address is None:
+            raise ConfigError("IPv6 multihop BFD peers require local_address")
+        interface = peer.get("interface")
+        if interface is not None:
+            interface = _interface(interface, f"bfd.peers[{index}].interface")
+        vrf = peer.get("vrf")
+        if vrf is not None and (not isinstance(vrf, str) or not re.fullmatch(r"[A-Za-z0-9_.-]{1,32}", vrf)):
+            raise ConfigError("BFD peer vrf is invalid")
+        profile = peer.get("profile")
+        if profile is not None and profile not in profile_names:
+            raise ConfigError(f"BFD peer references unknown profile: {profile}")
+        values = {}
+        for key, minimum, maximum in (
+            ("receive_interval", 10, 4294967),
+            ("transmit_interval", 10, 4294967),
+            ("detect_multiplier", 1, 255),
+            ("minimum_ttl", 1, 254),
+        ):
+            value = peer.get(key)
+            if value is not None:
+                if isinstance(value, bool) or not isinstance(value, int) or not minimum <= value <= maximum:
+                    raise ConfigError(f"BFD peer {key} must be between {minimum} and {maximum}")
+                values[key] = value
+        normalized_bfd_peers.append((address, multihop, local_address, interface, vrf, profile, values, shutdown))
+    if normalized_bfd_profiles or normalized_bfd_peers:
+        lines.append("bfd")
+        for name, values in normalized_bfd_profiles:
+            lines.append(f" profile {name}")
+            for key, command in (
+                ("receive_interval", "receive-interval"),
+                ("transmit_interval", "transmit-interval"),
+                ("detect_multiplier", "detect-multiplier"),
+                ("echo_receive_interval", "echo receive-interval"),
+                ("echo_transmit_interval", "echo transmit-interval"),
+            ):
+                if key in values:
+                    lines.append(f"  {command} {values[key]}")
+            for key, command in (
+                ("echo_mode", "echo-mode"),
+                ("demand_mode", "demand-mode"),
+                ("passive_mode", "passive-mode"),
+                ("log_session_changes", "log-session-changes"),
+            ):
+                if values[key]:
+                    lines.append(f"  {command}")
+            lines.append(" !")
+        for address, multihop, local_address, interface, vrf, profile, values, shutdown in normalized_bfd_peers:
+            peer_line = f" peer {address}"
+            if multihop:
+                peer_line += " multihop"
+            if local_address:
+                peer_line += f" local-address {local_address}"
+            if interface:
+                peer_line += f" interface {interface}"
+            if vrf:
+                peer_line += f" vrf {vrf}"
+            lines.append(peer_line)
+            if profile:
+                lines.append(f"  profile {profile}")
+            for key, command in (
+                ("receive_interval", "receive-interval"),
+                ("transmit_interval", "transmit-interval"),
+                ("detect_multiplier", "detect-multiplier"),
+                ("minimum_ttl", "minimum-ttl"),
+            ):
+                if key in values:
+                    lines.append(f"  {command} {values[key]}")
+            lines.append("  shutdown" if shutdown else "  no shutdown")
+            lines.append(" !")
+        lines += ["!", ""]
 
     if bgp is not None:
         if not isinstance(bgp, dict):
             raise ConfigError("bgp must be an object")
         local_as = _asn(bgp.get("local_as"), "bgp.local_as")
+        for key in ("maximum_paths", "maximum_paths_ibgp"):
+            value = bgp.get(key)
+            if value is not None and (
+                isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= 128
+            ):
+                raise ConfigError(f"bgp.{key} must be between 1 and 128")
+        for key in ("multipath_relax", "peer_type_multipath_relax", "bestpath_compare_routerid", "bestpath_med_missing_as_worst"):
+            if key in bgp and not isinstance(bgp[key], bool):
+                raise ConfigError(f"bgp.{key} must be a boolean")
         raw_networks = bgp.get("networks", [])
         if not isinstance(raw_networks, list):
             raise ConfigError("bgp.networks must be an array")
@@ -169,11 +312,18 @@ def compile_frr_config(document: dict[str, Any]) -> str:
                 or send_community not in {"standard", "extended", "large", "both"}
             ):
                 raise ConfigError("BGP send_community must be standard, extended, large, or both")
-            for flag in ("graceful_restart", "next_hop_self", "route_reflector_client", "soft_reconfiguration_inbound"):
+            for flag in ("graceful_restart", "next_hop_self", "route_reflector_client", "soft_reconfiguration_inbound", "bfd_strict"):
                 if flag in peer and not isinstance(peer[flag], bool):
                     raise ConfigError(f"BGP {flag} must be a boolean")
             if peer.get("route_reflector_client") and remote_as != local_as:
                 raise ConfigError("BGP route_reflector_client is valid only for an iBGP peer")
+            if "bfd" in peer and not isinstance(peer["bfd"], bool):
+                raise ConfigError("BGP peer bfd must be a boolean")
+            if peer.get("bfd_strict") and not peer.get("bfd"):
+                raise ConfigError("BGP bfd_strict requires bfd to be enabled")
+            bfd_profile = peer.get("bfd_profile")
+            if bfd_profile is not None and bfd_profile not in profile_names:
+                raise ConfigError(f"BGP peer references unknown BFD profile: {bfd_profile}")
             normalized.append((address, remote_as, sorted(set(families)), bool(peer.get("bfd")), peer))
 
         rpki = bgp.get("rpki", {})
@@ -300,12 +450,26 @@ def compile_frr_config(document: dict[str, Any]) -> str:
         if bindings:
             lines.append("!")
         lines += [f"router bgp {local_as}", f" bgp router-id {router_id}"]
+        if bgp.get("maximum_paths") is not None:
+            lines.append(f" maximum-paths {bgp['maximum_paths']}")
+        if bgp.get("maximum_paths_ibgp") is not None:
+            lines.append(f" maximum-paths ibgp {bgp['maximum_paths_ibgp']}")
+        if bgp.get("multipath_relax"):
+            lines.append(" bgp bestpath as-path multipath-relax")
+        if bgp.get("peer_type_multipath_relax"):
+            lines.append(" bgp bestpath peer-type multipath-relax")
+        if bgp.get("bestpath_compare_routerid"):
+            lines.append(" bgp bestpath compare-routerid")
+        if bgp.get("bestpath_med_missing_as_worst"):
+            lines.append(" bgp bestpath med missing-as-worst")
         for address, remote_as, _, bfd, peer in normalized:
             lines.append(f" neighbor {address} remote-as {remote_as}")
             if peer.get("description"):
                 lines.append(f" neighbor {address} description {peer['description']}")
             if bfd:
-                lines.append(f" neighbor {address} bfd")
+                lines.append(f" neighbor {address} bfd strict" if peer.get("bfd_strict") else f" neighbor {address} bfd")
+                if peer.get("bfd_profile"):
+                    lines.append(f" neighbor {address} bfd profile {peer['bfd_profile']}")
             if peer.get("ebgp_multihop") is not None:
                 lines.append(f" neighbor {address} ebgp-multihop {peer['ebgp_multihop']}")
             if peer.get("update_source") is not None:
@@ -488,7 +652,24 @@ def compile_frr_config(document: dict[str, Any]) -> str:
             for index, (name, area, item) in enumerate(normalized_v2):
                 lines += [f"interface {name}", f" ip ospf area {area}"]
                 if item.get("bfd"):
-                    lines.append(" ip ospf bfd")
+                    multiplier = item.get("bfd_multiplier")
+                    min_rx = item.get("bfd_min_rx_interval")
+                    min_tx = item.get("bfd_min_tx_interval")
+                    for key, value in (("bfd_multiplier", multiplier), ("bfd_min_rx_interval", min_rx), ("bfd_min_tx_interval", min_tx)):
+                        if value is not None and (isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= 255 if key == "bfd_multiplier" else isinstance(value, bool) or not isinstance(value, int) or not 10 <= value <= 4294967):
+                            raise ConfigError(f"OSPFv2 {key} is outside its supported range")
+                    command = " ip ospf bfd"
+                    if multiplier is not None or min_rx is not None or min_tx is not None:
+                        command += f" {multiplier or 3} {min_rx or 300} {min_tx or 300}"
+                    if item.get("bfd_quick"):
+                        command += " quick"
+                    lines.append(command)
+                    if item.get("bfd_profile"):
+                        if item["bfd_profile"] not in profile_names:
+                            raise ConfigError(f"OSPFv2 interface references unknown BFD profile: {item['bfd_profile']}")
+                        lines.append(f" ip ospf bfd profile {item['bfd_profile']}")
+                elif any(item.get(key) is not None for key in ("bfd_profile", "bfd_quick", "bfd_multiplier", "bfd_min_rx_interval", "bfd_min_tx_interval")):
+                    raise ConfigError("OSPFv2 BFD tuning requires bfd=true")
                 if item.get("cost") is not None:
                     cost = item["cost"]
                     if isinstance(cost, bool) or not isinstance(cost, int) or not 1 <= cost <= 65535:
@@ -527,7 +708,14 @@ def compile_frr_config(document: dict[str, Any]) -> str:
                         raise ConfigError(f"OSPFv3 interface {flag} must be a boolean")
                 lines += [f"interface {name}", f" ipv6 ospf6 area {area}"]
                 if item.get("bfd"):
-                    lines.append(" ipv6 ospf6 bfd")
+                    if item.get("bfd_profile"):
+                        if item["bfd_profile"] not in profile_names:
+                            raise ConfigError(f"OSPFv3 interface references unknown BFD profile: {item['bfd_profile']}")
+                        lines.append(f" ipv6 ospf6 bfd profile {item['bfd_profile']}")
+                    else:
+                        lines.append(" ipv6 ospf6 bfd")
+                elif item.get("bfd_profile") is not None:
+                    raise ConfigError("OSPFv3 BFD profile requires bfd=true")
                 if item.get("passive"):
                     lines.append(" ipv6 ospf6 passive")
                 if item.get("cost") is not None:
