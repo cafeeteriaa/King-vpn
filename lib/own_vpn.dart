@@ -119,9 +119,9 @@ Future<bool> ownVpnStart({
       errJournalAdd(StateError('king/vpn start returned ${ok ?? 'null'}'), kind: 'OWNVPN');
       return false;
     }
-    // جدید: wait for the real result. 190 s covers up to 9 servers at the native 20 s cap.
+    // Wait for real tunnel evidence; allow server attempts plus the bounded startup traffic probe.
     final state = await waiter.future
-        .timeout(const Duration(seconds: 190), onTimeout: () => 'TIMEOUT');
+        .timeout(const Duration(seconds: 240), onTimeout: () => 'TIMEOUT');
     if (state == 'CONNECTED') return true;
     errJournalAdd(StateError('king/vpn start ended with $state'), kind: 'OWNVPN');
     if (state == 'TIMEOUT') await ownVpnStop();
