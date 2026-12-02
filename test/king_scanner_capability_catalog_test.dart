@@ -48,6 +48,9 @@ void main() {
 
     test('every scanner entry has explicit inputs outputs dependencies tests and provenance', () {
       for (final descriptor in KingScannerCapabilityCatalog.descriptors) {
+        if (descriptor.id.endsWith('.manual')) {
+          expect(descriptor.adapter, isNull, reason: descriptor.id);
+        }
         expect(descriptor.hasCompleteContract, isTrue, reason: descriptor.id);
         expect(descriptor.inputs, isNotEmpty, reason: descriptor.id);
         expect(descriptor.outputs, isNotEmpty, reason: descriptor.id);
