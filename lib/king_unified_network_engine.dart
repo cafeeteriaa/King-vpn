@@ -522,6 +522,9 @@ class KingUnifiedNetworkEngine {
   final DateTime Function() _clock;
   final Map<KingNetworkPhase, KingNetworkPhaseAdapter> _adapters = {};
   final Map<String, DateTime> _lastFailureAt = {};
+  // Includes queued and active default scans so lifecycle events can cancel
+  // work before it starts or at the next phase boundary.
+  final Map<String, KingNetworkCancellationToken> _pendingScanTokens = {};
   final StreamController<KingNetworkEvent> _events = StreamController<KingNetworkEvent>.broadcast(sync: true);
   Stream<KingNetworkEvent> get events => _events.stream;
   int get lifecycleOwnerCount => 1;
@@ -539,16 +542,40 @@ class KingUnifiedNetworkEngine {
     KingNetworkPhase.realTransportVerification, KingNetworkPhase.adaptiveRecovery,
     KingNetworkPhase.resourcePoolMaintenance,
   ];
-  Future<KingNetworkScanResult> scan(KingNetworkRunRequest request, {KingNetworkCancellationToken? cancellation}) =>
-    resources.submit<KingNetworkScanResult>(
+  Future<KingNetworkScanResult> scan(KingNetworkRunRequest request, {KingNetworkCancellationToken? cancellation}) {
+    // Requests with different tunnel/routing authority must never share evidence.
+    // Default scans share one token alongside their in-flight dedupe identity.
+    final dedupeKey = cancellation == null
+        ? 'network-scan:${request.identity}:tun=${request.tunnelDownConfirmed}:route=${request.allowAuthorizedRoutingTelemetry}'
+        : null;
+    final token = cancellation ??
+        (dedupeKey == null
+            ? KingNetworkCancellationToken()
+            : _pendingScanTokens.putIfAbsent(
+                dedupeKey, () => KingNetworkCancellationToken()));
+    return resources.submit<KingNetworkScanResult>(
       priority: request.priority,
-      // Requests with different tunnel/routing authority must never share evidence.
-      // Caller-owned cancellation tokens also remain isolated from deduplicated work.
-      dedupeKey: cancellation == null
-          ? 'network-scan:${request.identity}:tun=${request.tunnelDownConfirmed}:route=${request.allowAuthorizedRoutingTelemetry}'
-          : null,
-      action: () => _scanNow(request, cancellation ?? KingNetworkCancellationToken()),
+      dedupeKey: dedupeKey,
+      action: () async {
+        try {
+          return await _scanNow(request, token);
+        } finally {
+          if (dedupeKey != null &&
+              identical(_pendingScanTokens[dedupeKey], token)) {
+            _pendingScanTokens.remove(dedupeKey);
+          }
+        }
+      },
     );
+  }
+
+  /// Cancels queued and active default scans. Adapters observe cancellation
+  /// at their next checkpoint; active I/O remains bounded by adapter timeouts.
+  void cancelPendingScans([String reason = 'network or connection state changed']) {
+    for (final token in _pendingScanTokens.values.toList(growable: false)) {
+      token.cancel(reason);
+    }
+  }
   Future<KingNetworkScanResult> _scanNow(KingNetworkRunRequest request, KingNetworkCancellationToken cancellation) async {
     final results = <KingNetworkPhase, KingNetworkPhaseResult>{};
     var hadFailure = false, hadUnavailable = false;

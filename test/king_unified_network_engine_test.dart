@@ -14,6 +14,20 @@ class _Recorder implements KingNetworkPhaseAdapter {
       committedCursor:status==KingNetworkPhaseStatus.completed?'cursor-'+phase.id:null);
   }
 }
+class _BlockingRecorder implements KingNetworkPhaseAdapter {
+  _BlockingRecorder(this.phase, this.order, this.entered, this.release);
+  @override final KingNetworkPhase phase;
+  final List<KingNetworkPhase> order;
+  final Completer<void> entered;
+  final Completer<void> release;
+  @override
+  Future<KingNetworkPhaseResult> execute(KingNetworkPhaseContext context) async {
+    order.add(phase);
+    if (!entered.isCompleted) entered.complete();
+    await release.future;
+    return KingNetworkPhaseResult(phase: phase, status: KingNetworkPhaseStatus.completed);
+  }
+}
 class _FakeIpResolver implements KingIpAddressResolver {
   _FakeIpResolver(this.answers);
   final Map<String, List<KingDiscoveredIp>> answers;
@@ -265,6 +279,35 @@ void main() {
       expect(order,[KingNetworkPhase.networkDetection,KingNetworkPhase.networkDetection]);
       await engine.close();
     });
+    test('cancels queued and active default scans through one lifecycle API', () async {
+      final entered = Completer<void>();
+      final release = Completer<void>();
+      final order = <KingNetworkPhase>[];
+      final engine = KingUnifiedNetworkEngine(adapters: [
+        _BlockingRecorder(
+          KingNetworkPhase.networkDetection, order, entered, release,
+        ),
+      ]);
+      final first = engine.scan(_request());
+      await entered.future;
+      final queuedRequest = KingNetworkRunRequest(
+        profile: const KingConnectionProfile(
+          id: 'queued-profile', scope: KingConnectionScope.vpn,
+        ),
+        policy: KingNetworkPolicy.netMelli,
+        networkFingerprint: 'network-a',
+      );
+      final queued = engine.scan(queuedRequest);
+      engine.cancelPendingScans('test network handover');
+      release.complete();
+      final firstResult = await first;
+      final queuedResult = await queued;
+      expect(firstResult.status, KingNetworkRunStatus.cancelled);
+      expect(queuedResult.status, KingNetworkRunStatus.cancelled);
+      expect(queuedResult.phases[KingNetworkPhase.networkDetection], isNull);
+      await engine.close();
+    });
+
     test('phase-filtered preflight skips unrequested heavy phases', () async {
       final order=<KingNetworkPhase>[];
       final engine=KingUnifiedNetworkEngine(adapters:[
