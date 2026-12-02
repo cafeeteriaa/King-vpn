@@ -934,28 +934,14 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
 
     private ParcelFileDescriptor establish(V2rayConfig cfg) {
         try {
-            Builder b = new Builder();
-            b.setSession(cfg.REMARK.isEmpty() ? "King VPN" : cfg.REMARK);
-            b.setMtu(MTU);
-            b.addAddress("26.26.26.1", 30);
-            try {
-                b.addAddress("fd00:1:fd00:1:fd00:1:fd00:1", 126);
-                b.addRoute("::", 0);
-            } catch (Exception e) {
-                Log.w(TAG, "ipv6 sinkhole not supported", e);
-            }
-            b.addRoute("0.0.0.0", 0);
-            // FIX #49: the app is NOT excluded from the tunnel. Its own requests (e.g. the ASN
-            // lookup in nat_ultra.dart, which uses DIRECT) must go through the VPN, otherwise they
-            // show the real IP. Only the core's outbound sockets are exempt, via protect() in onProtect.
-            return b.establish();
+            return KingTunCoordinator.establish(
+                    this, cfg.REMARK, MTU);
         } catch (Exception e) {
             Log.e(TAG, "establish failed", e);
             lastError = "establish failed: " + e.getMessage();
             return null;
         }
     }
-
     /** جدید: wires libv2ray exactly once per process. */
     private void wireCoreOnce() {
         synchronized (KingVpnService.class) {
