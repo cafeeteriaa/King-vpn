@@ -119,7 +119,7 @@ class KingNetworkRunRequest {
   const KingNetworkRunRequest({
     required this.profile, required this.policy, required this.networkFingerprint,
     this.priority = 50, this.noRepeatCooldown = const Duration(minutes: 5),
-    this.allowAuthorizedRoutingTelemetry = true,
+    this.allowAuthorizedRoutingTelemetry = true, this.tunnelDownConfirmed = false,
   });
   final KingConnectionProfile profile;
   final KingNetworkPolicy policy;
@@ -127,6 +127,7 @@ class KingNetworkRunRequest {
   final int priority;
   final Duration noRepeatCooldown;
   final bool allowAuthorizedRoutingTelemetry;
+  final bool tunnelDownConfirmed;
   String get identity => profile.scope.name + ':' + profile.id + ':' + policy.name + ':' + networkFingerprint;
 }
 class KingNetworkCancellationToken {

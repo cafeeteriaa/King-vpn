@@ -159,11 +159,11 @@ class _KingNetworkReachabilityPhaseAdapter implements KingNetworkPhaseAdapter {
   @override
   Future<KingNetworkPhaseResult> execute(KingNetworkPhaseContext context) async {
     context.cancellation.throwIfCancelled();
-    if (connected || wantVpn) {
+    if (!context.request.tunnelDownConfirmed) {
       return KingNetworkPhaseResult(
         phase: phase,
         status: KingNetworkPhaseStatus.unavailable,
-        detail: 'Underlay reachability scan deferred while VPN is active or starting',
+        detail: 'Caller has not confirmed that the VPN tunnel is down',
       );
     }
     final state = await NatNetworkDiagnosis.refresh(force: true);
@@ -206,6 +206,13 @@ class _KingDnsPhaseAdapter implements KingNetworkPhaseAdapter {
   @override
   Future<KingNetworkPhaseResult> execute(KingNetworkPhaseContext context) async {
     context.cancellation.throwIfCancelled();
+    if (!context.request.tunnelDownConfirmed) {
+      return KingNetworkPhaseResult(
+        phase: phase,
+        status: KingNetworkPhaseStatus.unavailable,
+        detail: 'Caller has not confirmed that the VPN tunnel is down',
+      );
+    }
     final saved = await goldDnsList();
     final defaults = context.request.policy == KingNetworkPolicy.netMelli
         ? kDnsxNationalDefaults
@@ -274,12 +281,14 @@ Future<KingNetworkScanResult> runKingUnifiedNetworkScan({
   required KingConnectionScope scope,
   required KingNetworkPolicy policy,
   required String networkFingerprint,
+  required bool tunnelDownConfirmed,
   int priority = 50,
 }) =>
     kingUnifiedNetworkEngine.scan(KingNetworkRunRequest(
       profile: KingConnectionProfile(id: profileId, scope: scope),
       policy: policy,
       networkFingerprint: networkFingerprint,
+      tunnelDownConfirmed: tunnelDownConfirmed,
       priority: priority,
     ));
 
