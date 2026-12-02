@@ -164,7 +164,7 @@ void main() {
         for (final protocol in KingRoutingProtocol.values)
           KingRoutingTelemetryAdapter(
             protocol: protocol,
-            telemetry: const KingUnavailableAuthorizedRoutingTelemetry(),
+            telemetry: KingRoutingTelemetryProvider(),
           ),
       ]);
       final request = _request();
@@ -187,6 +187,22 @@ void main() {
         expect(result.phases[phase]?.status, KingNetworkPhaseStatus.unavailable);
       }
       await engine.close();
+    });
+
+    test('routing telemetry gateway rejects unauthorized sources and can be cleared', () async {
+      final provider = KingRoutingTelemetryProvider();
+      expect(provider.isAuthorized, isFalse);
+      expect(() => provider.configure(_Router(false)), throwsArgumentError);
+      final authorized = _Router(true);
+      provider.configure(authorized);
+      expect(provider.isAuthorized, isTrue);
+      final observation = await provider.read(KingRoutingProtocol.bgp);
+      expect(observation?.protocol, KingRoutingProtocol.bgp);
+      expect(authorized.reads, 1);
+      provider.clear();
+      expect(provider.isAuthorized, isFalse);
+      expect(await provider.read(KingRoutingProtocol.bgp), isNull);
+      expect(authorized.reads, 1);
     });
 
     test('routing telemetry is read-only and authorization-gated', () async {
