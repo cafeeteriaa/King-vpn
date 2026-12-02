@@ -112,6 +112,33 @@ void main() {
       expect(result.committedCursor, 'two.example.com');
     });
 
+    test('IP discovery selects only the allowlist for the active network policy', () async {
+      final resolver = _FakeIpResolver({
+        'domestic.example.ir': const [
+          KingDiscoveredIp(address: '192.0.2.11', ipv6: false),
+        ],
+        'global.example.com': const [
+          KingDiscoveredIp(address: '198.51.100.11', ipv6: false),
+        ],
+      });
+      final adapter = KingIpDiscoveryPhaseAdapter(
+        resolver: resolver,
+        allowedHosts: const ['fallback.example.com'],
+        policyHosts: const {
+          KingNetworkPolicy.netMelli: ['domestic.example.ir'],
+          KingNetworkPolicy.globalInternet: ['global.example.com'],
+        },
+      );
+      final result = await adapter.execute(KingNetworkPhaseContext(
+        request: _request(tunnelDown: true),
+        phase: KingNetworkPhase.ipDiscovery,
+        cancellation: KingNetworkCancellationToken(),
+        previousResults: const {},
+      ));
+      expect(result.status, KingNetworkPhaseStatus.completed);
+      expect(resolver.calls, ['domestic.example.ir']);
+    });
+
     test('IP discovery refuses to probe while the VPN tunnel is not confirmed down', () async {
       final resolver = _FakeIpResolver(const {});
       final adapter = KingIpDiscoveryPhaseAdapter(
