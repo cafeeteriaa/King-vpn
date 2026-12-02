@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import '../lib/king_transport_capabilities.dart';
 
@@ -70,6 +71,23 @@ void main() {
       ], timeout: const Duration(milliseconds:100));
       expect(result, hasLength(1));
       expect(result.single.toJson()['evidenceScope'], 'tcp_connect_only');
+    });
+    test('performs an HTTP HEAD check and labels response evidence separately', () async {
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      server.listen((request) async {
+        request.response.statusCode = HttpStatus.noContent;
+        await request.response.close();
+      });
+      try {
+        final result = await KingProtocolAvailabilityRadar().scan([
+          Uri(scheme: 'http', host: '127.0.0.1', port: server.port, path: '/health'),
+        ]);
+        expect(result.single.state, 'HTTP_RESPONDED');
+        expect(result.single.reachable, isTrue);
+        expect(result.single.toJson()['evidenceScope'], 'http_response_with_platform_tls_validation');
+      } finally {
+        await server.close(force: true);
+      }
     });
     test('honors pre-cancelled scans', () async {
       final cancellation = KingProbeCancellation()..cancel();
