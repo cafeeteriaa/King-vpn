@@ -538,51 +538,134 @@ class _KingAdvancedCapabilitySelectorState
   }
 }
 
-/// Neutral project wordmark. No assistant/provider logo is embedded here;
-/// the KING brand remains the visible product identity.
+/// ChatGPT is identified by its own name and knot mark; KING remains
+/// the product owner/primary brand. The mark is drawn locally, without using
+/// an "OpenAI" wordmark or a third-party icon-font dependency.
+class KingChatGptMark extends StatelessWidget {
+  const KingChatGptMark({super.key, this.size = 25, this.color = KingHomePalette.text});
+
+  final double size;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => CustomPaint(
+        size: Size.square(size),
+        painter: _KingChatGptMarkPainter(color),
+      );
+}
+
+class _KingChatGptMarkPainter extends CustomPainter {
+  const _KingChatGptMarkPainter(this.color);
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final scale = size.width / 48;
+    canvas.save();
+    canvas.scale(scale);
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 3.2
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+
+    // Six interlocking rounded loops form a compact assistant-knot emblem.
+    final paths = <Path>[
+      Path()..moveTo(24, 5)..cubicTo(16, 5, 12, 12, 15, 19)..cubicTo(17, 24, 23, 26, 28, 23)..lineTo(37, 18),
+      Path()..moveTo(37, 18)..cubicTo(41, 11, 36, 5, 29, 5)..cubicTo(23, 5, 19, 10, 20, 16)..lineTo(24, 26),
+      Path()..moveTo(24, 26)..cubicTo(28, 34, 37, 35, 41, 28)..cubicTo(44, 23, 41, 17, 35, 15)..lineTo(25, 10),
+      Path()..moveTo(25, 10)..cubicTo(17, 6, 9, 11, 10, 19)..cubicTo(11, 25, 16, 28, 22, 27)..lineTo(32, 22),
+      Path()..moveTo(32, 22)..cubicTo(39, 18, 39, 9, 32, 6)..cubicTo(27, 4, 22, 7, 20, 12)..lineTo(16, 22),
+      Path()..moveTo(16, 22)..cubicTo(12, 29, 17, 37, 25, 37)..cubicTo(31, 37, 35, 33, 35, 27)..lineTo(31, 17),
+    ];
+    for (final path in paths) {
+      canvas.drawPath(path, paint);
+    }
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant _KingChatGptMarkPainter oldDelegate) =>
+      oldDelegate.color != color;
+}
+
 class KingHomeBrandHeader extends StatelessWidget {
   const KingHomeBrandHeader({super.key});
 
   @override
-  Widget build(BuildContext context) => Row(
+  Widget build(BuildContext context) => Wrap(
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 13,
+        runSpacing: 8,
         children: [
-          Container(
-            width: 42,
-            height: 42,
-            decoration: BoxDecoration(
-              color: KingHomePalette.surfaceRaised,
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: KingHomePalette.border),
-            ),
-            child: const Icon(
-              Icons.workspace_premium_rounded,
-              color: KingHomePalette.blueSoft,
-              size: 24,
-            ),
-          ),
-          const SizedBox(width: 11),
-          const Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          Row(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              Text(
-                'KING VPN',
-                style: TextStyle(
-                  color: KingHomePalette.text,
-                  fontSize: 16,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: 1.1,
+              Container(
+                width: 42,
+                height: 42,
+                decoration: BoxDecoration(
+                  color: KingHomePalette.surfaceRaised,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: KingHomePalette.border),
+                ),
+                child: const Icon(
+                  Icons.workspace_premium_rounded,
+                  color: KingHomePalette.blueSoft,
+                  size: 24,
                 ),
               ),
-              SizedBox(height: 2),
-              Text(
-                'SMART CONNECTION',
-                style: TextStyle(
-                  color: KingHomePalette.textMuted,
-                  fontSize: 9,
-                  letterSpacing: 1.5,
-                ),
+              const SizedBox(width: 10),
+              const Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'KING VPN',
+                    style: TextStyle(
+                      color: KingHomePalette.text,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 1.1,
+                    ),
+                  ),
+                  SizedBox(height: 3),
+                  Text(
+                    'اولین VPN مبتنی بر هوش مصنوعی',
+                    style: TextStyle(
+                      color: KingHomePalette.textMuted,
+                      fontSize: 10,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
               ),
             ],
+          ),
+          Container(
+            height: 34,
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            decoration: BoxDecoration(
+              color: KingHomePalette.surfaceRaised,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: KingHomePalette.border),
+            ),
+            child: const Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                KingChatGptMark(size: 21, color: KingHomePalette.blueSoft),
+                SizedBox(width: 7),
+                Text(
+                  'ChatGPT',
+                  style: TextStyle(
+                    color: KingHomePalette.text,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: .2,
+                  ),
+                ),
+              ],
+            ),
           ),
         ],
       );
