@@ -99,12 +99,14 @@ class KingGatewayClient {
       ..setTrustedCertificatesBytes(Uint8List.fromList(caPem))
       ..useCertificateChainBytes(Uint8List.fromList(certificatePem))
       ..usePrivateKeyBytes(Uint8List.fromList(privateKeyPem));
-    return HttpClient(context: context)
+    final client = HttpClient(context: context);
+    client
       ..connectionTimeout = timeout < const Duration(seconds: 10)
           ? timeout
           : const Duration(seconds: 10)
       ..idleTimeout = timeout
       ..maxConnectionsPerHost = 4;
+    return client;
   }
 
   static String createNonce() {
