@@ -344,11 +344,24 @@ def compile_frr_config(document: dict[str, Any]) -> str:
                 or send_community not in {"standard", "extended", "large", "both"}
             ):
                 raise ConfigError("BGP send_community must be standard, extended, large, or both")
-            for flag in ("graceful_restart", "next_hop_self", "route_reflector_client", "soft_reconfiguration_inbound", "bfd_strict", "bfd_check_control_plane_failure"):
+            for flag in ("graceful_restart", "next_hop_self", "route_reflector_client", "soft_reconfiguration_inbound", "bfd_strict", "bfd_check_control_plane_failure", "disable_addpath_rx"):
                 if flag in peer and not isinstance(peer[flag], bool):
                     raise ConfigError(f"BGP {flag} must be a boolean")
             if peer.get("route_reflector_client") and remote_as != local_as:
                 raise ConfigError("BGP route_reflector_client is valid only for an iBGP peer")
+            addpath_tx = peer.get("addpath_tx")
+            if addpath_tx is not None and addpath_tx not in ("all", "bestpath_per_as") and (
+                isinstance(addpath_tx, bool) or not isinstance(addpath_tx, int) or not 1 <= addpath_tx <= 6
+            ):
+                raise ConfigError("BGP addpath_tx must be all, bestpath_per_as, or an integer from 1 to 6")
+            addpath_rx_limit = peer.get("addpath_rx_paths_limit")
+            if addpath_rx_limit is not None and (
+                isinstance(addpath_rx_limit, bool) or not isinstance(addpath_rx_limit, int)
+                or not 1 <= addpath_rx_limit <= 65535
+            ):
+                raise ConfigError("BGP addpath_rx_paths_limit must be between 1 and 65535")
+            if peer.get("disable_addpath_rx") and addpath_rx_limit is not None:
+                raise ConfigError("BGP disable_addpath_rx cannot be combined with addpath_rx_paths_limit")
             if "bfd" in peer and not isinstance(peer["bfd"], bool):
                 raise ConfigError("BGP peer bfd must be a boolean")
             if peer.get("bfd_strict") and not peer.get("bfd"):
@@ -595,8 +608,19 @@ def compile_frr_config(document: dict[str, Any]) -> str:
             lines.append(f" address-family {family} unicast")
             for network in family_networks:
                 lines.append(f"  network {network}")
-            for address, _, _, _, _ in peers:
+            for address, _, _, _, peer in peers:
                 lines.append(f"  neighbor {address} activate")
+                addpath_tx = peer.get("addpath_tx")
+                if addpath_tx == "all":
+                    lines.append(f"  neighbor {address} addpath-tx-all-paths")
+                elif addpath_tx == "bestpath_per_as":
+                    lines.append(f"  neighbor {address} addpath-tx-bestpath-per-AS")
+                elif isinstance(addpath_tx, int) and not isinstance(addpath_tx, bool):
+                    lines.append(f"  neighbor {address} addpath-tx-best-selected {addpath_tx}")
+                if peer.get("disable_addpath_rx"):
+                    lines.append(f"  neighbor {address} disable-addpath-rx")
+                if peer.get("addpath_rx_paths_limit") is not None:
+                    lines.append(f"  neighbor {address} addpath-rx-paths-limit {peer['addpath_rx_paths_limit']}")
             for address, bound_family, direction, route_map in bindings:
                 if bound_family == family:
                     lines.append(
