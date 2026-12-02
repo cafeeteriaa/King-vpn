@@ -11,7 +11,6 @@ part of 'main.dart';
 
 int natLevel = 1;
 int natRound = 1; // V12: 1 = pass 1 (skip failed), 2 = pass 2 (retry all)
-const int natMaxVariants = 5000; // V8 • فیکس ۱۷: قبلاً 0x7FFFFFFF
 int natFloor = 0;
 List<Server> natRestPending = [];
 
@@ -442,7 +441,7 @@ List<_NatSpec> _natGenerate() {
     add(_natMk(frag: g));
   }
   for (final g in top) {
-    for (final p in fps.take(7)) {
+    for (final p in fps) {
       add(_natMk(frag: g, fp: p));
     }
   }
@@ -483,7 +482,7 @@ List<_NatSpec> _natGenerate() {
     add(m(null, null));
   }
   for (final m in mods) {
-    for (final g in top.take(12)) {
+    for (final g in top) {
       add(m(g, null));
     }
   }
@@ -493,14 +492,14 @@ List<_NatSpec> _natGenerate() {
     }
   }
   for (final m in mods) {
-    for (final g in top.take(6)) {
+    for (final g in top) {
       for (final p in const ['chrome', 'firefox', 'randomized']) {
         add(m(g, p));
       }
     }
   }
-  for (final g in top.take(20)) {
-    for (final p in fps.take(5)) {
+  for (final g in top) {
+    for (final p in fps) {
       for (final a in alpns) {
         add(_natMk(frag: g, fp: p, alpn: a));
       }
@@ -693,10 +692,7 @@ class _NatFacts {
         port = s.port;
 }
 
-const Set<String> _natRetiredNames = {
-  'Fragment ریز و کند',
-  'fp=android',
-};
+const Set<String> _natRetiredNames = <String>{}; // Retain every compatible legacy strategy; no hard retirement list.
 
 bool natRetired(int v) =>
     v > 0 && v < _natSpecs.length && _natRetiredNames.contains(_natSpecs[v].name);
@@ -3224,6 +3220,9 @@ class KingConfigForgeryEngine {
 /// DPI capability assessment for a single Xray configuration variant.
 class KingDpiIntelligenceEngine {
   KingDpiIntelligenceEngine._();
+  static int get variantCount => _natSpecs.length;
+  static List<String> get variantNames => List<String>.unmodifiable(_natVarNames);
+
   static bool supports(Server server, int variant) {
     if (variant < 0 || variant >= _natSpecs.length) return false;
     return _natAppliesF(_NatFacts(server), variant);
