@@ -580,6 +580,40 @@ class KingFrrConfigTests(unittest.TestCase):
         ):
             self.assertIn(expected, config)
 
+    def test_ospfv2_nssa_external_summarization_and_forwarding_address(self):
+        config = MODULE.compile_frr_config({
+            'router_id': '192.0.2.1',
+            'ospf': {'v2': {
+                'areas': [{
+                    'id': '0.0.0.10', 'type': 'nssa',
+                    'suppress_fa': True,
+                    'default_information_originate': True,
+                }],
+                'nssa_ranges': [
+                    {'area': '0.0.0.10', 'prefix': '198.51.100.0/24', 'cost': 30},
+                    {'area': '0.0.0.10', 'prefix': '203.0.113.0/24', 'advertise': False},
+                ],
+            }},
+        })
+        self.assertIn('area 0.0.0.10 nssa suppress-fa', config)
+        self.assertIn('area 0.0.0.10 nssa default-information-originate', config)
+        self.assertIn('area 0.0.0.10 nssa range 198.51.100.0/24 cost 30', config)
+        self.assertIn('area 0.0.0.10 nssa range 203.0.113.0/24 not-advertise', config)
+
+    def test_ospfv3_nssa_external_summarization(self):
+        config = MODULE.compile_frr_config({
+            'router_id': '192.0.2.1',
+            'ospf': {'v3': {
+                'areas': [{'id': '0.0.0.10', 'type': 'nssa'}],
+                'nssa_ranges': [
+                    {'area': '0.0.0.10', 'prefix': '2001:db8:feed::/48', 'cost': 55},
+                    {'area': '0.0.0.10', 'prefix': '2001:db8:dead::/48', 'advertise': False},
+                ],
+            }},
+        })
+        self.assertIn('area 0.0.0.10 nssa range 2001:db8:feed::/48 cost 55', config)
+        self.assertIn('area 0.0.0.10 nssa range 2001:db8:dead::/48 not-advertise', config)
+
     def test_ospfv3_advanced_options_reject_invalid_values(self):
         invalid = [
             {'maximum_paths': 65},
