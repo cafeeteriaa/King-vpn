@@ -134,8 +134,14 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
     private final List<Srv> servers = new ArrayList<>();
     private ParcelFileDescriptor tun = null;
     /** The selected core adapter; Android VPN/TUN ownership stays in this service. */
+    private final KingCoreAdapterRegistry coreRegistry = new KingCoreAdapterRegistry();
     private final KingXrayCoreAdapter xrayCore = new KingXrayCoreAdapter(this);
-    private final KingCoreAdapter activeCore = xrayCore;
+    private final KingCoreAdapter activeCore = registerXrayCore();
+
+    private KingCoreAdapter registerXrayCore() {
+        coreRegistry.register(xrayCore);
+        return coreRegistry.require("xray");
+    }
     // جدید: ONE scheduler for the whole service (was a new executor per tick, never closed)
     private volatile ScheduledExecutorService scheduler = null;
     // جدید: the pending watchdog tick; cancelled when replaced
