@@ -92,8 +92,8 @@ class KingNetworkEngineCatalog {
       id: 'nthlink', name: 'nthLink / Leaf', role: KingEngineRole.fullDeviceVpn,
       state: KingIntegrationState.sourceAndLicenseReviewRequired, priority: 30,
       summary: 'آداپتر اجرایی Leaf متن‌باز با شناسه nthlink ثبت شده است؛ این Runtime با سرویس اختصاصی/میزبانی‌شده nthLink یکی نیست و به پروفایل و سرور سازگار نیاز دارد.',
-      sourceUrl: 'https://github.com/nthlink/nthlink-os-android',
-      license: 'BSD-3-Clause (framework)', requiresSeparateVpnOwner: true,
+      sourceUrl: 'https://github.com/eycorsican/leaf',
+      license: 'Apache-2.0', requiresSeparateVpnOwner: true,
     ),
     KingEngineDescriptor(
       id: 'shroudly', name: 'Shroudly', role: KingEngineRole.localTransport,
