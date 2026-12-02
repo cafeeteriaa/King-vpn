@@ -349,8 +349,8 @@ void main() {
       const ovpn = 'client\nproto udp\nremote vpn.example.org 1194\n';
       final privateKey = base64Encode(List<int>.filled(32, 7));
       final publicKey = base64Encode(List<int>.filled(32, 9));
-      final wg = '[Interface]\nPrivateKey = $privateKey\n[Peer]\nPublicKey = $publicKey\nAllowedIPs = 0.0.0.0/0, ::/0\nEndpoint = vpn.example.org:51820\n';
-      final awg = '[Interface]\nPrivateKey = $privateKey\nS4 = 20\n[Peer]\nPublicKey = $publicKey\nAllowedIPs = 0.0.0.0/0\nEndpoint = vpn.example.org:51820\n';
+      final wg = '[Interface]\nPrivateKey = $privateKey\nAddress = 10.0.0.2/32\n[Peer]\nPublicKey = $publicKey\nAllowedIPs = 0.0.0.0/0, ::/0\nEndpoint = vpn.example.org:51820\n';
+      final awg = '[Interface]\nPrivateKey = $privateKey\nAddress = 10.0.0.2/32\nS4 = 20\n[Peer]\nPublicKey = $publicKey\nAllowedIPs = 0.0.0.0/0\nEndpoint = vpn.example.org:51820\n';
       expect(parser.parse(engineId: KingEngineId.openVpn, payload: ovpn).single.format,
           KingServerConfigFormat.openVpnProfile);
       expect(parser.parse(engineId: KingEngineId.wireGuard, payload: wg).single.format,
