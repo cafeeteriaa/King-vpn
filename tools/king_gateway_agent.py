@@ -172,7 +172,56 @@ def _peer_state_records(
     return records
 
 
-def _runtime_adjacency_evidence(status: dict[str, Any]) -> dict[str, Any]:
+def _read_interface_counters(interface: str) -> tuple[int, int]:
+    """Read Linux interface byte counters without invoking a shell."""
+    if not re.fullmatch(r"[A-Za-z0-9_.:-]{1,15}", interface):
+        raise ValueError("invalid tunnel interface name")
+    root = Path("/sys/class/net") / interface / "statistics"
+    return int((root / "tx_bytes").read_text().strip()), int((root / "rx_bytes").read_text().strip())
+
+
+def _probe_tunnel_traffic(interface: str | None, target: str | None) -> dict[str, Any]:
+    """Run an owner-configured ICMP probe bound to a tunnel interface and correlate byte deltas."""
+    if not interface or not target:
+        return {"verified": False, "reason": "tunnel probe is not configured"}
+    if not re.fullmatch(r"[A-Za-z0-9_.:-]{1,15}", interface):
+        return {"verified": False, "reason": "invalid tunnel interface name"}
+    try:
+        address = ipaddress.ip_address(target)
+    except ValueError:
+        return {"verified": False, "reason": "probe target must be an IP address"}
+    if address.is_unspecified or address.is_loopback or address.is_multicast or address.is_link_local:
+        return {"verified": False, "reason": "probe target must be a non-local unicast address"}
+    ping = shutil.which("ping")
+    if not ping:
+        return {"verified": False, "reason": "ping utility is unavailable"}
+    try:
+        before_tx, before_rx = _read_interface_counters(interface)
+        result = subprocess.run(
+            [ping, "-n", "-I", interface, "-c", "3", "-W", "2", str(address)],
+            capture_output=True, text=True, timeout=9, check=False,
+        )
+        after_tx, after_rx = _read_interface_counters(interface)
+    except (OSError, ValueError, subprocess.TimeoutExpired) as exc:
+        return {"verified": False, "reason": type(exc).__name__}
+    tx_delta = max(0, after_tx - before_tx)
+    rx_delta = max(0, after_rx - before_rx)
+    return {
+        "verified": result.returncode == 0 and tx_delta > 0 and rx_delta > 0,
+        "interface": interface,
+        "target": str(address),
+        "probe_success": result.returncode == 0,
+        "tx_bytes_delta": tx_delta,
+        "rx_bytes_delta": rx_delta,
+        "reason": "probe succeeded with bidirectional interface byte deltas"
+            if result.returncode == 0 and tx_delta > 0 and rx_delta > 0
+            else "probe or bidirectional interface byte-delta check failed",
+    }
+
+
+def _runtime_adjacency_evidence(
+    status: dict[str, Any], traffic_probe: dict[str, Any] | None = None,
+) -> dict[str, Any]:
     """Verify that an observed BFD-up peer is the same peer as a live route adjacency."""
     bfd_records = _peer_state_records(status.get("bfd_json", {}), ("status", "state"))
     bgp_records = _peer_state_records(status.get("bgp_summary_json", {}), ("state", "peerState"))
@@ -219,11 +268,14 @@ def _runtime_adjacency_evidence(status: dict[str, Any]) -> dict[str, Any]:
             "show bfd peers json", "show bgp summary json",
             "show ip ospf neighbor json", "show ipv6 ospf6 neighbor json",
         ],
-        "tunnel_traffic_verified": False,
+        "tunnel_traffic_verified": bool(traffic_probe and traffic_probe.get("verified") is True),
+        "tunnel_traffic_probe": traffic_probe or {"verified": False, "reason": "not configured"},
     }
 
 
-def collect_frr_status() -> dict[str, Any]:
+def collect_frr_status(
+    traffic_interface: str | None = None, traffic_probe_target: str | None = None,
+) -> dict[str, Any]:
     """Collect read-only daemon, BGP, OSPFv2/v3, BFD and RIB evidence."""
     commands = {
         "service": ["systemctl", "is-active", "frr"],
@@ -256,16 +308,22 @@ def collect_frr_status() -> dict[str, Any]:
             for name, command in commands.items()
         }
         snapshot = {name: future.result() for name, future in pending.items()}
-        snapshot["runtime_evidence"] = _runtime_adjacency_evidence(snapshot)
+        traffic_probe = _probe_tunnel_traffic(traffic_interface, traffic_probe_target)
+        snapshot["runtime_evidence"] = _runtime_adjacency_evidence(snapshot, traffic_probe)
         return snapshot
 
 
 class AgentState:
-    def __init__(self, fingerprints: frozenset[str], config_path: Path, backup_dir: Path, audit_path: Path):
+    def __init__(
+        self, fingerprints: frozenset[str], config_path: Path, backup_dir: Path, audit_path: Path,
+        traffic_interface: str | None = None, traffic_probe_target: str | None = None,
+    ):
         self.fingerprints = fingerprints
         self.config_path = config_path
         self.backup_dir = backup_dir
         self.audit_path = audit_path
+        self.traffic_interface = traffic_interface
+        self.traffic_probe_target = traffic_probe_target
         self.nonces = NonceGuard()
         self.lock = threading.RLock()
 
@@ -362,7 +420,9 @@ def make_handler(state: AgentState):
             if self.path == "/v1/health":
                 self._send(200, {"service": "king-gateway-agent", "authenticated": True})
             elif self.path == "/v1/status":
-                self._send(200, {"frr": collect_frr_status()})
+                self._send(200, {"frr": collect_frr_status(
+                    state.traffic_interface, state.traffic_probe_target,
+                )})
             else:
                 self._send(404, {"error": "not found"})
 
@@ -429,6 +489,7 @@ def serve(args: argparse.Namespace) -> None:
     context.minimum_version = ssl.TLSVersion.TLSv1_2
     server = http_server_class(args.host)((args.host, args.port), make_handler(AgentState(
         fingerprints, Path(args.config_path), Path(args.backup_dir), Path(args.audit_log),
+        args.traffic_interface, args.traffic_probe_target,
     )))
     server.daemon_threads = True
     server.socket = context.wrap_socket(server.socket, server_side=True)
@@ -451,7 +512,11 @@ def main() -> int:
     parser.add_argument("--config-path", default="/etc/frr/frr.conf")
     parser.add_argument("--backup-dir", default="/var/backups/king-frr")
     parser.add_argument("--audit-log", default="/var/log/king-gateway/audit.jsonl")
+    parser.add_argument("--traffic-interface", help="owner-managed tunnel interface for active data-plane evidence")
+    parser.add_argument("--traffic-probe-target", help="owner-managed unicast IP reachable through that tunnel")
     args = parser.parse_args()
+    if bool(args.traffic_interface) != bool(args.traffic_probe_target):
+        parser.error("--traffic-interface and --traffic-probe-target must be supplied together")
     if not 1 <= args.port <= 65535:
         parser.error("--port must be between 1 and 65535")
     try:

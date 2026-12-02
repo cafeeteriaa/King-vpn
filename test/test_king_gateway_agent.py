@@ -71,6 +71,7 @@ class KingGatewayAgentTests(unittest.TestCase):
         self.assertIn(['/usr/bin/vtysh', '-c', 'show bfd peers counters json'], calls)
         self.assertFalse(status['runtime_evidence']['runtime_adjacency_verified'])
         self.assertFalse(status['runtime_evidence']['tunnel_traffic_verified'])
+        self.assertFalse(status['runtime_evidence']['tunnel_traffic_probe']['verified'])
         self.assertIn(['/usr/bin/vtysh', '-c', 'show ip ospf neighbor'], calls)
         self.assertIn(['/usr/bin/vtysh', '-c', 'show ipv6 ospf6 neighbor'], calls)
         self.assertIn(['/usr/bin/vtysh', '-c', 'show bfd peers'], calls)
@@ -122,6 +123,29 @@ class KingGatewayAgentTests(unittest.TestCase):
         )
         self.assertEqual(responses, [200])
         self.assertIn(b'"runtime_adjacency_verified": false', handler.wfile.getvalue())
+
+    def test_tunnel_traffic_evidence_requires_successful_probe_and_bidirectional_counters(self):
+        with patch.object(MODULE.shutil, 'which', return_value='/usr/bin/ping'), \\
+             patch.object(MODULE, '_read_interface_counters', side_effect=[(100, 200), (160, 280)]), \\
+             patch.object(MODULE.subprocess, 'run', return_value=subprocess.CompletedProcess(
+                 ['ping'], 0, stdout='3 packets transmitted, 3 received', stderr='',
+             )) as run_probe:
+            evidence = MODULE._probe_tunnel_traffic('tun0', '198.51.100.10')
+        self.assertTrue(evidence['verified'])
+        self.assertEqual(evidence['tx_bytes_delta'], 60)
+        self.assertEqual(evidence['rx_bytes_delta'], 80)
+        self.assertEqual(run_probe.call_args.args[0][-1], '198.51.100.10')
+
+    def test_tunnel_traffic_evidence_rejects_failed_probe_or_one_way_counter(self):
+        with patch.object(MODULE.shutil, 'which', return_value='/usr/bin/ping'), \\
+             patch.object(MODULE, '_read_interface_counters', side_effect=[(100, 200), (160, 200)]), \\
+             patch.object(MODULE.subprocess, 'run', return_value=subprocess.CompletedProcess(
+                 ['ping'], 1, stdout='', stderr='',
+             )):
+            evidence = MODULE._probe_tunnel_traffic('tun0', '198.51.100.10')
+        self.assertFalse(evidence['verified'])
+        self.assertFalse(MODULE._probe_tunnel_traffic('tun0', '127.0.0.1')['verified'])
+        self.assertFalse(MODULE._probe_tunnel_traffic('../tun0', '198.51.100.10')['verified'])
 
     def test_runtime_evidence_accepts_frr_ospf_neighbor_state_field_names(self):
         evidence = MODULE._runtime_adjacency_evidence({

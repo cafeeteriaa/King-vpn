@@ -22,8 +22,13 @@ The owner-authenticated agent gathers BFD/BGP/OSPF JSON state and counters;
 runtime adjacency is marked verified only when all observed BFD sessions are
 Up and at least one routing adjacency is Established/Full. The state parser
 accepts FRR JSON field variants, including OSPFv2 `nbrState`, while requiring
-successful command execution and parseable JSON. This does not prove tunnel
-payload traffic, which remains a separate data-plane verification step.
+successful command execution and parseable JSON. Optional active data-plane
+evidence can be enabled with the agent's paired `--traffic-interface` and
+`--traffic-probe-target` settings. The agent sends three ICMP probes bound
+to the explicitly configured owner-managed tunnel interface and verifies
+successful replies plus both transmit and receive byte-counter deltas. This
+proves traffic traversed that interface during the probe; it does not by itself
+prove application payload delivery or attribute every byte to BGP/OSPF.
 
 The Smart Pilot retry guard applies only to repeated attempts for the same
 Net Melli profile. A domestic/global profile transition is eligible immediately
@@ -177,7 +182,7 @@ discovery step.
 
 ## Owner-authenticated remote management
 
-For an optional mTLS-only management API with owner certificate fingerprint pinning, replay protection, FRR status collection, config validation/apply and an audit log, see [KING Gateway Agent](KING_GATEWAY_AGENT.md). The agent binds to loopback by default; remote binding is an explicit opt-in. It does not claim live adjacency or tunneled traffic without independent runtime evidence.
+For an optional mTLS-only management API with owner certificate fingerprint pinning, replay protection, FRR status collection, config validation/apply and an audit log, see [KING Gateway Agent](KING_GATEWAY_AGENT.md). The agent binds to loopback by default; remote binding is an explicit opt-in. Live tunnel-interface evidence is opt-in and requires both `--traffic-interface` and `--traffic-probe-target`; without them the agent continues to report tunnel traffic as unverified. The target must be an operator-authorized unicast IP reachable through the selected tunnel interface.
 
 
 
