@@ -11,6 +11,12 @@ class KingConfigProfileTransformationEngine {
   static const unsupported = 'UNSUPPORTED';
   static const invalid = 'INVALID';
   static const notApplied = 'NOT_APPLIED';
+  static const pending = 'PENDING';
+  static const degraded = 'DEGRADED';
+  static const experimental = 'EXPERIMENTAL';
+  static const deprecated = 'DEPRECATED';
+  static const requiresRestart = 'REQUIRES_RESTART';
+  static const validationFailed = 'VALIDATION_FAILED';
 
   static const fingerprints = <String>{
     'chrome', 'firefox', 'safari', 'ios', 'android', 'edge', '360', 'qq',
@@ -31,12 +37,22 @@ class KingConfigProfileTransformationEngine {
         .where((value) => !ignoreNotApplied || value != notApplied)
         .toList();
     if (states.isEmpty) return notApplied;
-    const recognized = {applied, verified, supported, unsupported, invalid, notApplied};
+    const recognized = {
+      applied, verified, supported, unsupported, invalid, notApplied,
+      pending, degraded, experimental, deprecated, requiresRestart,
+      validationFailed,
+    };
     // Status aggregation is a trust boundary: never silently downgrade an
     // unknown adapter/report state to NOT_APPLIED or a successful state.
     if (states.any((value) => !recognized.contains(value))) return invalid;
+    if (states.contains(validationFailed)) return validationFailed;
     if (states.contains(invalid)) return invalid;
     if (states.contains(unsupported)) return unsupported;
+    if (states.contains(degraded)) return degraded;
+    if (states.contains(pending)) return pending;
+    if (states.contains(requiresRestart)) return requiresRestart;
+    if (states.contains(deprecated)) return deprecated;
+    if (states.contains(experimental)) return experimental;
     if (states.contains(notApplied)) return notApplied;
     if (states.every((value) => value == verified)) return verified;
     if (states.every((value) => value == applied)) return applied;
@@ -62,10 +78,18 @@ class KingConfigProfileTransformationEngine {
     }
     const recognized = {
       applied, verified, supported, unsupported, invalid, notApplied,
+      pending, degraded, experimental, deprecated, requiresRestart,
+      validationFailed,
     };
     if (states.any((value) => !recognized.contains(value))) return invalid;
+    if (states.contains(validationFailed)) return validationFailed;
     if (states.contains(invalid)) return invalid;
     if (states.contains(unsupported)) return unsupported;
+    if (states.contains(degraded)) return degraded;
+    if (states.contains(pending)) return pending;
+    if (states.contains(requiresRestart)) return requiresRestart;
+    if (states.contains(deprecated)) return deprecated;
+    if (states.contains(experimental)) return experimental;
     if (states.every((value) => value == verified)) return verified;
     if (states.every((value) => value == applied)) return applied;
     if (states.contains(supported) || states.contains(notApplied) ||
