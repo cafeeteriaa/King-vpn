@@ -202,7 +202,13 @@ class KingSingBoxCoreRuntime(private val service: VpnService) {
         outbound.put("tls", tls)
         val obfsType = query["obfs"]
         val obfsPassword = query["obfs-password"] ?: query["obfs_password"]
-        if (!obfsType.isNullOrBlank() && !obfsPassword.isNullOrBlank()) {
+        if (!obfsType.isNullOrBlank() || !obfsPassword.isNullOrBlank()) {
+            if (obfsType.isNullOrBlank() || obfsPassword.isNullOrBlank()) {
+                throw IllegalArgumentException("Hysteria 2 obfs requires both type and password")
+            }
+            if (obfsType !in setOf("salamander", "gecko")) {
+                throw IllegalArgumentException("Unsupported Hysteria 2 obfs type: $obfsType")
+            }
             outbound.put("obfs", JSONObject().put("type", obfsType).put("password", obfsPassword))
         }
         val serverPorts = query["mport"] ?: query["server_ports"]
@@ -213,16 +219,29 @@ class KingSingBoxCoreRuntime(private val service: VpnService) {
         (query["hopInterval"] ?: query["hop_interval"])?.takeIf { it.isNotBlank() }?.let {
             outbound.put("hop_interval", it)
         }
-        (query["up_mbps"] ?: query["upmbps"] ?: query["upMbps"])?.toIntOrNull()?.let {
-            outbound.put("up_mbps", it)
+        (query["up_mbps"] ?: query["upmbps"] ?: query["upMbps"])?.let { rawValue ->
+            val value = rawValue.toIntOrNull()
+                ?: throw IllegalArgumentException("Hysteria 2 up_mbps is invalid")
+            if (value < 0) throw IllegalArgumentException("Hysteria 2 up_mbps is out of range")
+            outbound.put("up_mbps", value)
         }
-        (query["down_mbps"] ?: query["downmbps"] ?: query["downMbps"])?.toIntOrNull()?.let {
-            outbound.put("down_mbps", it)
+        (query["down_mbps"] ?: query["downmbps"] ?: query["downMbps"])?.let { rawValue ->
+            val value = rawValue.toIntOrNull()
+                ?: throw IllegalArgumentException("Hysteria 2 down_mbps is invalid")
+            if (value < 0) throw IllegalArgumentException("Hysteria 2 down_mbps is out of range")
+            outbound.put("down_mbps", value)
         }
-        query["network"]?.lowercase(Locale.ROOT)?.takeIf { it == "tcp" || it == "udp" }?.let {
-            outbound.put("network", it)
+        query["network"]?.let { rawNetwork ->
+            val network = rawNetwork.lowercase(Locale.ROOT)
+            if (network !in setOf("tcp", "udp")) throw IllegalArgumentException("Hysteria 2 network is invalid")
+            outbound.put("network", network)
         }
-        query["bbr_profile"]?.takeIf { it.isNotBlank() }?.let { outbound.put("bbr_profile", it) }
+        query["bbr_profile"]?.takeIf { it.isNotBlank() }?.let {
+            if (it !in setOf("standard", "conservative", "aggressive")) {
+                throw IllegalArgumentException("Hysteria 2 bbr_profile is invalid")
+            }
+            outbound.put("bbr_profile", it)
+        }
         query["brutal_debug"]?.let { outbound.put("brutal_debug", it.isTruthy()) }
         query["disable_chrome_parrot"]?.let { outbound.put("disable_chrome_parrot", it.isTruthy()) }
         return outbound

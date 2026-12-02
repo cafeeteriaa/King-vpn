@@ -14,6 +14,10 @@ class SingBoxPlatformIteratorRegression(unittest.TestCase):
         self.assertIn('query["up_mbps"] ?: query["upmbps"] ?: query["upMbps"]', runtime)
         self.assertIn('query["down_mbps"] ?: query["downmbps"] ?: query["downMbps"]', runtime)
         self.assertIn('.put("disable_chrome_parrot", it.isTruthy())', runtime)
+        self.assertIn("Hysteria 2 obfs requires both type and password", runtime)
+        self.assertIn("Unsupported Hysteria 2 obfs type", runtime)
+        self.assertIn("Hysteria 2 up_mbps is invalid", runtime)
+        self.assertIn("Hysteria 2 network is invalid", runtime)
     def test_wireguard_interface_dns_is_preserved_in_singbox_runtime(self):
         runtime = (ROOT / "android_src" / "KingSingBoxCoreRuntime.kt").read_text(encoding="utf-8")
         self.assertIn("buildWireGuardConfig(raw)", runtime)
