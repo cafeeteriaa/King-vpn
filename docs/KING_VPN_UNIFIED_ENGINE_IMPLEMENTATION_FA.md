@@ -68,3 +68,12 @@ The fifteen former engine responsibilities are capability families coordinated b
 - مسیر اجرایی فعال در Dart از `flutter_v2ray_client 3.5.0` استفاده می‌کند؛ `kOwnVpnService` در حال حاضر `false` است، بنابراین `KingVpnService.java` مسیر جایگزین Native است و نباید با مسیر فعال اشتباه گرفته شود.
 - شروع و توقف هستهٔ فعال اکنون از یک صف/Mutex چرخهٔ عمر مشترک عبور می‌کنند. توقف‌های بیرونی پشت شروع جاری صف می‌شوند؛ rollbackهای داخلیِ `_startImpl` از مسیر unlocked استفاده می‌کنند چون همان قفل را در اختیار دارند. این مانع اجرای `stopV2Ray` هم‌زمان با `startV2Ray` می‌شود.
 - تست source-guard برای حفظ این invariant افزوده شد. نتیجهٔ تست/تحلیل/build باید از CI روی commit جدید تأیید شود؛ تست گوشی و ترافیک واقعی هنوز انجام نشده است.
+
+
+## ممیزی جامع موجودی هسته‌های VPN — 2026-12-02
+- بازبینی درخت کامل مخزن و workflow ساخت نشان داد تنها dependency اجرایی VPN که در build اضافه و به مسیر تمام‌دستگاهی متصل است `flutter_v2ray_client:3.5.0` برای Xray/V2Ray است. پروژه در CI میزبان Flutter را از صفر تولید می‌کند؛ `pubspec.yaml` و Android Gradle میزبان در ریشهٔ مخزن وجود ندارند و باید در `build_app/` تولید شوند.
+- وضعیت `Hysteria 2` از `integrationPathVerified` به `runtimeAdapterMissing` اصلاح شد؛ وجود parser/source و URI به‌هیچ‌وجه اثبات وجود موتور اجرایی نیست.
+- `sing-box`، `AmneziaWG`، `OpenVPN`، `Shadowsocks`، `OpenConnect` و `WireGuard` در این سورس dependency/adapter اجرایی تأییدشده ندارند؛ `nthLink/Leaf` علاوه بر adapter به backend سرویس نیاز دارد.
+- `Shroudly`، `ByeDPI` و `PowerTunnel` ابزارهای transport/local DPI هستند و نباید به‌عنوان VPN Core تمام‌دستگاهی طبقه‌بندی شوند.
+- هیچ core جدید یا dependency جدیدی اضافه نشد. تست‌های Dart و source-guard برای تضمین اینکه تنها Xray integrated بماند و طبقه‌بندی‌ها regress نکنند اضافه شدند.
+- این ممیزی وضعیت سورس/ساخت است؛ CI روی commit جدید، نصب دستگاه، عبور ترافیک واقعی و آزمون شبکه اپراتورها هنوز باید جداگانه تأیید شوند.

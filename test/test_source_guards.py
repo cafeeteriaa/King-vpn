@@ -2748,3 +2748,28 @@ class TunReleaseRegression(unittest.TestCase):
         self.assertNotIn('_stopCore()', body)
         unlocked = main[stop_end:main.index('Future<void> _stopCoreInner()', stop_end)]
         self.assertIn('await _stopCoreInner();', unlocked)
+
+
+class RuntimeCoreInventoryRegression(unittest.TestCase):
+    def test_only_existing_xray_runtime_is_marked_integrated(self):
+        catalog = (ROOT / 'lib' / 'king_network_engines.dart').read_text(encoding='utf-8')
+        workflow = (ROOT / '.github' / 'workflows' / 'build.yml').read_text(encoding='utf-8')
+        self.assertIn('runtimeAdapterMissing,', catalog)
+        self.assertIn("id: 'hysteria2'", catalog)
+        hysteria = catalog[catalog.index("id: 'hysteria2'"):catalog.index("id: 'sing_box'")]
+        self.assertIn('KingIntegrationState.runtimeAdapterMissing', hysteria)
+        self.assertEqual(catalog.count('state: KingIntegrationState.integrated'), 1)
+        self.assertIn('id: \'xray\'', catalog)
+        self.assertIn('flutter_v2ray_client:3.5.0', workflow)
+        dependency_step = workflow[workflow.index('flutter pub add'):workflow.index('flutter pub get')]
+        for forbidden in ('sing-box', 'hysteria', 'wireguard', 'openvpn', 'amnezia'):
+            self.assertNotIn(forbidden, dependency_step.lower())
+
+    def test_local_dpi_helpers_are_not_full_device_vpn_cores(self):
+        catalog = (ROOT / 'lib' / 'king_network_engines.dart').read_text(encoding='utf-8')
+        for engine_id in ('shroudly', 'byedpi', 'powertunnel'):
+            start = catalog.index("id: '" + engine_id + "'")
+            end = catalog.find('KingEngineDescriptor(', start + 20)
+            block = catalog[start:end if end >= 0 else len(catalog)]
+            self.assertIn('KingEngineRole.localTransport', block)
+            self.assertIn('KingIntegrationState.notAVpnEngine', block)
