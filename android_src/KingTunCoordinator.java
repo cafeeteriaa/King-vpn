@@ -41,11 +41,17 @@ public final class KingTunCoordinator {
         builder.setSession(session == null || session.isEmpty() ? "King VPN" : session);
         builder.setMtu(mtu);
         builder.addAddress(IPV4_ADDRESS, 30);
+        // Android system DNS packets are routed into this TUN as well. These are fallback
+        // resolvers only; per-profile DNS in the selected core remains authoritative.
+        builder.addDnsServer("1.1.1.1");
+        builder.addDnsServer("8.8.8.8");
         try {
             builder.addAddress(IPV6_ADDRESS, 126);
             builder.addRoute("::", 0);
+            builder.addDnsServer("2606:4700:4700::1111");
+            builder.addDnsServer("2001:4860:4860::8888");
         } catch (Exception e) {
-            Log.w(TAG, "IPv6 TUN route is unavailable; retaining IPv4", e);
+            Log.w(TAG, "IPv6 TUN route/DNS is unavailable; retaining IPv4", e);
         }
         builder.addRoute("0.0.0.0", 0);
         // Do not exclude the app itself: only the core's outbound sockets are protected.
