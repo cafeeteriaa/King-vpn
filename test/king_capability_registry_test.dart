@@ -97,6 +97,20 @@ void main() {
     test('aliases resolve case-insensitively and updates are atomic', () {
       final registry = KingCapabilityRegistry();
       expect(registry['SNI-PRESERVATION']?.id, 'tls.sni_host_preservation');
+      const conflicting = KingCapabilityDescriptor(
+        id: 'tls.sni_host_preservation',
+        name: 'SNI conflict',
+        category: 'tls',
+        description: 'must not steal another descriptor alias',
+        owner: 'test',
+        status: KingCapabilityStatus.pending,
+        securityClass: KingCapabilitySecurityClass.standard,
+        aliases: ['net-melli-detection'],
+      );
+      expect(() => registry.update(conflicting), throwsArgumentError);
+      expect(registry['sni-preservation']?.id, 'tls.sni_host_preservation');
+      expect(registry['net-melli-detection']?.id,
+          'network.global_domestic_evidence');
       const replacement = KingCapabilityDescriptor(
         id: 'tls.sni_host_preservation',
         name: 'SNI',
