@@ -12046,7 +12046,14 @@ ListTile( // KINGEXTRAS row
   }
 
   // NATFIRSTFAST: آماده‌سازی سریع نت ملی برای دور اول (بدون اسکن سنگین IP و دامنه)
-  Future<void> _natQuickStart() async {
+  Future<void> _natQuickStart() =>
+      kingUnifiedNetworkEngine.runExclusive<void>(
+        priority: 7,
+        dedupeKey: 'scanner:nat-quick-start:' + (nationalMode ? 'netmelli' : 'global'),
+        action: _natQuickStartImpl,
+      );
+
+  Future<void> _natQuickStartImpl() async {
     try {
       await _natDetect();
       if (!nationalMode && !indestructibleMode) return;
@@ -13057,8 +13064,12 @@ ListTile( // KINGEXTRAS row
     if (!connected) {
       if (nationalMode && localPilotOn) {
         // Unified Pilot keeps its dedicated, independent probe snapshot.
-        await PilotNetworkProbe.refresh()
-            .timeout(const Duration(seconds: 5), onTimeout: () => PilotNetworkProbe.current);
+        await kingUnifiedNetworkEngine.runExclusive(
+          priority: 1,
+          dedupeKey: 'scanner:pilot-connect-preflight',
+          action: () => PilotNetworkProbe.refresh()
+              .timeout(const Duration(seconds: 5), onTimeout: () => PilotNetworkProbe.current),
+        );
       } else {
         // Run the shared pre-connect network pipeline while the previous TUN
         // has been released. Its reachability/DNS evidence informs diagnostics;

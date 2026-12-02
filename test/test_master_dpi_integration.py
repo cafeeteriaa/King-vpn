@@ -61,6 +61,11 @@ class MasterDpiIntegrationSourceGuards(unittest.TestCase):
   self.assertIn('_ipAutoRunOnceImpl(say, manual: manual)',ip)
   self.assertIn('action: _natScanOnlyImpl',main)
   self.assertIn('action: () => _natEscalateImpl(round)',main)
+ def test_pilot_and_quick_nat_detection_share_the_central_queue(self):
+  main=(ROOT/'lib/main.dart').read_text(encoding='utf-8')
+  self.assertIn("dedupeKey: 'scanner:nat-quick-start:'",main)
+  self.assertIn("dedupeKey: 'scanner:pilot-connect-preflight'",main)
+  self.assertIn('action: _natQuickStartImpl',main)
  def test_connect_preflight_uses_the_unified_pipeline_for_both_policies(self):
   main=(ROOT/'lib/main.dart').read_text(encoding='utf-8')
   self.assertIn('await runKingUnifiedNetworkScan(',main)
