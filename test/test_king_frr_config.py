@@ -420,7 +420,11 @@ class KingFrrConfigTests(unittest.TestCase):
             {'profiles': [{'name': 'fast'}], 'peers': [
                 {'address': '192.0.2.2', 'profile': 'missing'},
             ]},
+            {'profiles': [{'name': 'fast', 'unknown_mode': True}]},
+            {'peers': [{'address': '192.0.2.2', 'unexpected': True}]},
             {'peers': [{'address': '2001:db8::2', 'multihop': True}]},
+            {'peers': [{'address': '192.0.2.2', 'minimum_ttl': 10}]},
+            {'peers': [{'address': '192.0.2.2', 'profile': ['fast']}]},
         ]
         for bfd in invalid_documents:
             with self.subTest(bfd=bfd), self.assertRaises(MODULE.ConfigError):
