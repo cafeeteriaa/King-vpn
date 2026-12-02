@@ -331,6 +331,7 @@ shutil.copy('android_src/KingCoreAdapter.java', ja)
 shutil.copy('android_src/KingCoreSession.java', ja)
 shutil.copy('android_src/KingCoreAdapterRegistry.java', ja)
 shutil.copy('android_src/KingXrayCoreAdapter.java', ja)
+shutil.copy('android_src/KingAmneziaWgCoreAdapter.java', ja)
 shutil.copy('android_src/KingDiag.java', ja)
 old_java_main = os.path.join(ja, 'MainActivity.java')
 if os.path.exists(old_java_main):
@@ -360,6 +361,24 @@ for name in ('build.gradle', 'build.gradle.kts'):
 # Do not inject ndk.abiFilters when the Flutter build uses --split-per-abi.
 # AGP rejects the combination of ndk abiFilters and splits. The build command
 # already limits target-platform to android-arm64 and creates the matching APK.
+# The AmneziaWG tunnel AAR is built from its pinned Apache-2.0 upstream source
+# before this script runs. Fail closed if it is missing; never leave a UI-only core.
+awg_aar = os.path.join(APP, 'android/app/libs/amneziawg-tunnel-release.aar')
+if not os.path.isfile(awg_aar) or os.path.getsize(awg_aar) == 0:
+    raise SystemExit('HARD FAIL: pinned AmneziaWG userspace AAR is missing')
+for name in ('build.gradle', 'build.gradle.kts'):
+    gp = os.path.join(APP, 'android/app', name)
+    if os.path.exists(gp):
+        g = open(gp, encoding='utf-8').read()
+        dependency = "implementation(files('libs/amneziawg-tunnel-release.aar'))"
+        if dependency not in g:
+            match = re.search(r'dependencies\\s*\\{', g)
+            if not match:
+                raise SystemExit('HARD FAIL: app Gradle dependencies block not found')
+            insert_at = match.end()
+            g = g[:insert_at] + "\\n    " + dependency + g[insert_at:]
+            open(gp, 'w', encoding='utf-8').write(g)
+print('OK: AmneziaWG userspace AAR wired as a source-built Android dependency')
 print('OK: Gradle (ABI selection is controlled by Flutter --target-platform/--split-per-abi)')
 
 # Flutter's Gradle plugin is an included build. Its settings are separate from

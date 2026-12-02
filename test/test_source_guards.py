@@ -2835,6 +2835,24 @@ class SharedTunCoordinatorRegression(unittest.TestCase):
         self.assertIn('manager.setUpListener(service)', adapter)
         self.assertIn('Do not call setUpListener here', adapter)
 
+    def test_amneziawg_uses_pinned_low_level_shared_tun_adapter(self):
+        adapter = (ROOT / 'android_src' / 'KingAmneziaWgCoreAdapter.java').read_text(encoding='utf-8')
+        service = (ROOT / 'android_src' / 'KingVpnService.java').read_text(encoding='utf-8')
+        prepare = (ROOT / 'prepare_android.py').read_text(encoding='utf-8')
+        workflow = (ROOT / '.github' / 'workflows' / 'build.yml').read_text(encoding='utf-8')
+        self.assertIn('awgTurnOn("kingawg", ownedFd, userspaceConfig)', adapter)
+        self.assertIn('awgTurnOff(current)', adapter)
+        self.assertIn('awgGetSocketV4(started)', adapter)
+        self.assertIn('awgGetSocketV6(started)', adapter)
+        self.assertIn('service.protect(socket4)', adapter)
+        self.assertIn('service.protect(socket6)', adapter)
+        self.assertIn('KingTunCoordinator.duplicateForCore(tunFd)', adapter)
+        self.assertIn('coreRegistry.register(amneziaWgCore)', service)
+        self.assertIn('KingAmneziaWgCoreAdapter.java', prepare)
+        self.assertIn('amneziawg-tunnel-release.aar', prepare)
+        self.assertIn('ff15093bf3856fea0947923474870b86efb682f0', workflow)
+        self.assertIn('targets("libwg-go.so")', workflow)
+
     def test_selected_core_identity_flows_from_flutter_to_fail_closed_registry(self):
         dart = (ROOT / 'lib' / 'own_vpn.dart').read_text(encoding='utf-8')
         activity = (ROOT / 'android_src' / 'MainActivity.kt').read_text(encoding='utf-8')

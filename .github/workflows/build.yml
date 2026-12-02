@@ -27,7 +27,54 @@ jobs:
           python3 -m unittest discover -s test -p 'test_*.py' 2>&1 | tee source-guard.log
           python3 -m py_compile tools/king_ai_training/*.py 2>&1 | tee -a source-guard.log
 
-      - name: Setup Java
+      - name: Setup Java 17 for AmneziaWG source build
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install pinned Android NDK for AmneziaWG
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME}}"
+          SDKMANAGER="$(command -v sdkmanager || find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager | head -n 1)"
+          test -x "$SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses >/dev/null
+          "$SDKMANAGER" "platforms;android-36" "build-tools;36.0.0" "ndk;26.1.10909125"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "NDK_HOME=$SDK_ROOT/ndk/26.1.10909125" >> "$GITHUB_ENV"
+
+      - name: Build AmneziaWG low-level userspace AAR from pinned source
+        shell: bash
+        run: |
+          set -euo pipefail
+          SRC="$RUNNER_TEMP/amneziawg-android"
+          git clone --filter=blob:none --recurse-submodules https://github.com/amnezia-vpn/amneziawg-android.git "$SRC"
+          git -C "$SRC" checkout ff15093bf3856fea0947923474870b86efb682f0
+          git -C "$SRC" submodule update --init --recursive
+          python3 - "$SRC/tunnel/build.gradle.kts" <<'PY'
+          import pathlib, sys
+          path = pathlib.Path(sys.argv[1])
+          text = path.read_text()
+          old = 'targets("libwg-go.so", "libwg.so", "libwg-quick.so")'
+          if old not in text:
+              raise SystemExit("Pinned AmneziaWG Gradle target list changed")
+          text = text.replace(old, 'targets("libwg-go.so")', 1)
+          anchor = "android {"
+          if anchor not in text:
+              raise SystemExit("AmneziaWG Android block missing")
+          text = text.replace(anchor, anchor + '\\n    defaultConfig {\\n        ndk { abiFilters += listOf("arm64-v8a") }\\n    }', 1)
+          path.write_text(text)
+          PY
+          cd "$SRC"
+          ./gradlew --no-daemon :tunnel:assembleRelease
+          mkdir -p "$RUNNER_TEMP/king-native-libs"
+          cp tunnel/build/outputs/aar/tunnel-release.aar "$RUNNER_TEMP/king-native-libs/amneziawg-tunnel-release.aar"
+          test -s "$RUNNER_TEMP/king-native-libs/amneziawg-tunnel-release.aar"
+          sha256sum "$RUNNER_TEMP/king-native-libs/amneziawg-tunnel-release.aar"
+
+      - name: Setup Java 21 for KING VPN app build
         uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -53,6 +100,7 @@ jobs:
           flutter create --project-name king_vpn --org com.kingvpn --platforms=android build_app
           test -f lib/main.dart || { echo 'lib/main.dart is missing'; exit 1; }
           mkdir -p build_app/android/app/libs build_app/test
+          cp "$RUNNER_TEMP/king-native-libs/amneziawg-tunnel-release.aar" build_app/android/app/libs/
           rm -f build_app/test/widget_test.dart
           cp -R lib/. build_app/lib/
           cp -R test/. build_app/test/
