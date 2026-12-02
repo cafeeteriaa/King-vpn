@@ -206,15 +206,12 @@ def compile_frr_config(document: dict[str, Any]) -> str:
                 r"(?=.{1,253}$)(?:[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?)", host
             ):
                 raise ConfigError(f"bgp.rpki.caches[{index}].host is invalid")
-            try:
-                port = int(cache.get("port", 3323))
-                preference = int(cache.get("preference", 1))
-            except (TypeError, ValueError) as exc:
-                raise ConfigError("RPKI cache port and preference must be integers") from exc
-            if isinstance(cache.get("port", 3323), bool) or not 1 <= port <= 65535:
-                raise ConfigError("RPKI cache port must be between 1 and 65535")
-            if isinstance(cache.get("preference", 1), bool) or not 1 <= preference <= 255:
-                raise ConfigError("RPKI cache preference must be between 1 and 255")
+            port = cache.get("port", 3323)
+            preference = cache.get("preference", 1)
+            if isinstance(port, bool) or not isinstance(port, int) or not 1 <= port <= 65535:
+                raise ConfigError("RPKI cache port must be an integer between 1 and 65535")
+            if isinstance(preference, bool) or not isinstance(preference, int) or not 1 <= preference <= 255:
+                raise ConfigError("RPKI cache preference must be an integer between 1 and 255")
             normalized_caches.append((host, port, preference))
         if normalized_caches:
             lines += ["rpki"]
@@ -423,6 +420,8 @@ def compile_frr_config(document: dict[str, Any]) -> str:
                     raise ConfigError("OSPFv2 NSSA default_information_originate must be a boolean")
                 if area_type == "stub" and nssa_default:
                     raise ConfigError("default_information_originate is available only for NSSA areas")
+                if area_type == "nssa" and no_summary:
+                    raise ConfigError("OSPFv2 NSSA no_summary is not supported by this FRR configuration compiler")
                 checked_areas.append((area, area_type, no_summary, default_cost, nssa_default))
             spf_timers = v2.get("spf_timers", {})
             if not isinstance(spf_timers, dict) or set(spf_timers) - {"initial_delay", "initial_holdtime", "maximum_holdtime"}:
