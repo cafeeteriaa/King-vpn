@@ -42,7 +42,9 @@ class KingEngineDescriptor {
   final bool requiresSeparateVpnOwner;
 }
 
-/// Extensible registry. Descriptors are not proof of a working adapter.
+/// Technology/adapter inventory only. These descriptors are not fifteen
+/// independent engines, do not own a TUN, and are not proof of a working adapter.
+/// The single lifecycle owner is KingUnifiedEngine.
 class KingNetworkEngineCatalog {
   KingNetworkEngineCatalog([Iterable<KingEngineDescriptor> initial = defaultEngines])
       : _engines = {for (final engine in initial) engine.id: engine};

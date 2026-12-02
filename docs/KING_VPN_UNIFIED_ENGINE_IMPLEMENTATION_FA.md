@@ -1,0 +1,40 @@
+# KING VPN — Unified Engine Integration Record
+
+Date: 2026-12-02
+Baseline: owner-supplied king-vpn-source-6954.zip
+Git baseline: 9fcbc235c3848f6e0610b547fcab8ae5f9027367 on feat/king-unbounded-discovery-20261201.
+
+## Architecture decision
+The fifteen former engine responsibilities are not fifteen runtime engines. They are capability families owned by one KingUnifiedEngine. The legacy KingAutoSwitchCoordinator name is retained as a source-compatible type alias only. The unified controller is the sole lifecycle owner and serializes connection startup, TUN teardown, recovery and traffic verification. Protocol/core implementations remain adapters, not independent orchestration loops.
+
+## Implemented in this ZIP-derived change
+- Renamed the single lifecycle controller to KingUnifiedEngine; retained the old coordinator name as an alias.
+- Only adapters whose registry descriptor is explicitly integrated are eligible for runtime selection. This prevents parser-only and research-only entries from being treated as executable cores.
+- Added KingCapabilityRegistry with stable IDs, aliases, metadata, explicit security classifications and evidence-gated status transitions.
+- Enforced that VERIFIED cannot be registered unless config application, runtime observation, real tunnel traffic, DNS/IP leak checks, a test reference and observation time are present.
+- Added four distinct source choices in the connection dialog: Online, Offline, single Personal Server, Personal Folder Discovery. The previous choice is persisted and can be resumed.
+- Single personal server no longer silently routes into folder discovery; folder discovery is a separate choice. Empty selections return a mode-specific message rather than silently switching source type.
+- Completed the ISO 3166-1 alpha-2 catalogue to 249 official codes while preserving existing aliases and North Korea (KP).
+- Added tests for single-controller ownership, capability alias/evidence rules, source-mode isolation/order, country catalogue coverage and no new core dependencies.
+- Added the owner-supplied master capability inventory as KING_VPN_MASTER_DPI_TRANSPORT_SPEC.md.
+
+## Evidence and honest limitations
+- The supplied ZIP's executable Android VPN path is Xray/V2Ray through flutter_v2ray_client 3.5.0. Hysteria 2, sing-box, Shadowsocks, WireGuard, AmneziaWG and nthLink/Leaf do not have a verified executable Android runtime in this ZIP. No new VPN core is added and these runtimes are not marked operational.
+- Existing protocol-aware online source registry has 13 records: sing-box 10, Hysteria 2 4, Shadowsocks 4, Xray 2, OpenVPN 1, WireGuard 1, AmneziaWG 0 and nthLink/Leaf 0 (mixed records overlap). The legacy Xray list has 50 configured URLs. The 50+ independently validated live-source target is not met for each core; no duplicate or unverified feeds are invented.
+- Packet desynchronization, SYN data injection, sequence overlap and similar destructive/ambiguous techniques are inventory-only isolated-lab/defensive research. They are not enabled as operational third-party packet manipulation.
+- Python source tests pass locally. Flutter/Dart SDKs are unavailable in the editing container; Dart tests, analyzer and APK build are pending GitHub CI. Device, carrier, live tunnel, leak and production tests have not run here.
+
+## Three review passes
+1. Architecture: one lifecycle owner; adapters remain subordinate; no VPN core or dependency added; four source modes have isolated semantics.
+2. Security/stability: no destructive packet feature enabled; no personal-folder upload; no source fallback on invalid mode; VERIFIED requires traffic and leak evidence; unsupported runtimes remain explicitly unsupported.
+3. Final diff/test review: checked compatibility alias, registry collision guards, mode ordering, UI routing, country completeness, and regression/source-guard tests. CI remains authoritative for compile/test results.
+
+## Status summary
+- Unified lifecycle controller: IMPLEMENTED (source-level; existing Smart Pilot remains the active app connection flow).
+- Capability registry and evidence contract: IMPLEMENTED (unit tests added; execution pending CI).
+- Four source-mode UI choices and routing: IMPLEMENTED (compile/test pending CI and device UX validation).
+- Country catalogue: IMPLEMENTED (249 official ISO alpha-2 entries plus preserved aliases; geolocation accuracy still needs device/network validation).
+- Xray/V2Ray path: EXISTING; no new claim of tunnel verification from this change.
+- Other six requested runtime cores: UNSUPPORTED in supplied ZIP until an existing runtime bridge is present.
+- 50+ distinct live sources per each core: PLANNED / NOT MET; current source catalog must be expanded with provenance, not fabricated.
+- Real carrier/device/tunnel/leak tests: NOT RUN.

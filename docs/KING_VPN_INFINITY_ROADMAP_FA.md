@@ -87,3 +87,11 @@
 - تست lifecycle و rollback؛
 - مستندات build و محدودیت‌های شناخته‌شده؛
 - هیچ ادعای تست دستگاه یا موفقیت شبکه بدون اجرای واقعی.
+
+
+## الحاقیهٔ معماری یکپارچه 2026-12-02
+
+- یک KingUnifiedEngine مالک واحد lifecycle/TUN است؛ خانواده‌های Config, DPI, TLS, DNS, Routing, Smart Pilot, Evidence, Recovery و Resource به‌صورت capability/subsystem زیر همین کنترل‌کننده مدیریت می‌شوند، نه 15 موتور موازی.
+- مسیرهای منبع اتصال به چهار گزینه مستقل Online، Offline، Personal Server و Personal Folder Discovery تفکیک می‌شوند.
+- هر core فقط وقتی قابل انتخاب است که runtime واقعی آن در کاتالوگ وضعیت integrated داشته باشد؛ parser، source feed یا descriptor به‌تنهایی runtime محسوب نمی‌شود.
+- کشورها بر اساس ISO 3166-1 alpha-2 کامل هستند؛ فیلتر کشور فقط با metadata یا geolocation معتبر اجازهٔ طبقه‌بندی endpoint دارد.
