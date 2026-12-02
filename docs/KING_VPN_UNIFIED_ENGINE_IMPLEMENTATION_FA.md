@@ -5,7 +5,7 @@ Baseline: owner-supplied king-vpn-source-6954.zip
 Git baseline: 9fcbc235c3848f6e0610b547fcab8ae5f9027367 on feat/king-unbounded-discovery-20261201.
 
 ## Architecture decision
-The fifteen former engine responsibilities are not fifteen runtime engines. They are capability families owned by one KingUnifiedEngine. The legacy KingAutoSwitchCoordinator name is retained as a source-compatible type alias only. The unified controller is the sole lifecycle owner and serializes connection startup, TUN teardown, recovery and traffic verification. Protocol/core implementations remain adapters, not independent orchestration loops.
+The fifteen former engine responsibilities are not fifteen runtime engines; they are capability families that should be coordinated by one KingUnifiedEngine. The legacy KingAutoSwitchCoordinator name is retained as a source-compatible type alias only. The coordinator class implements serialized adapter startup, teardown, recovery and traffic verification in isolation. **It is not yet wired into the application's active connection path**: lib/main.dart still owns _doConnect, _start/_startLocked/_startImpl and _stopCore, with Xray/V2Ray as the executable Android tunnel path. Therefore app-wide single-lifecycle ownership is IN DEVELOPMENT, not complete. Protocol/core implementations must remain subordinate adapters rather than independent orchestration loops.
 
 ## Implemented in this ZIP-derived change
 - Renamed the single lifecycle controller to KingUnifiedEngine; retained the old coordinator name as an alias.
@@ -30,7 +30,7 @@ The fifteen former engine responsibilities are not fifteen runtime engines. They
 3. Final diff/test review: checked compatibility alias, registry collision guards, mode ordering, UI routing, country completeness, and regression/source-guard tests. CI remains authoritative for compile/test results.
 
 ## Status summary
-- Unified lifecycle controller: IMPLEMENTED (source-level; existing Smart Pilot remains the active app connection flow).
+- Unified lifecycle coordinator abstraction: IMPLEMENTED as an isolated class; app-wide runtime integration: IN DEVELOPMENT (the active main.dart connection lifecycle has not yet been routed through it).
 - Capability registry and evidence contract: IMPLEMENTED (unit tests added; execution pending CI).
 - Four source-mode UI choices and routing: IMPLEMENTED (compile/test pending CI and device UX validation).
 - Country catalogue: IMPLEMENTED (249 official ISO alpha-2 entries plus preserved aliases; geolocation accuracy still needs device/network validation).
@@ -53,3 +53,10 @@ The fifteen former engine responsibilities are not fifteen runtime engines. They
 - ارزیابی همچنان با workerهای محدود و دروازهٔ کنترل منابع موجود انجام می‌شود و برای هر سرور، معیار پینگ به‌تنهایی اثبات اتصال نیست؛ تأیید نهایی همچنان به شروع تونل و ترافیک واقعی وابسته است.
 - سقف ذخیره‌سازی پوشه (1000) تغییر نکرده است؛ این تغییر صرفاً پوشش اسکن اتصال را از 100 به تمام ورودی‌های ذخیره‌شده افزایش می‌دهد.
 - آزمون source-guard برای جلوگیری از بازگشت محدودیت 100تایی افزوده شد؛ نتیجهٔ CI پس از اجرای commit جدید گزارش می‌شود.
+
+
+## الحاقیهٔ شفاف‌سازی اتصال موتور یکپارچه به مسیر اجرایی — 2026-12-02
+- بازبینی مستقیم lib/main.dart نشان داد KingUnifiedEngine هنوز از مسیر فعال _doConnect، _start/_startLocked/_startImpl و _stopCore فراخوانی نمی‌شود.
+- مسیر اجرایی فعلی همچنان Xray/V2Ray را از طریق flutter_v2ray_client اجرا می‌کند و قفل شروع موجود در _coreStartMutex و چرخهٔ توقف فعلی را به‌کار می‌برد.
+- بنابراین کلاس هماهنگ‌کننده و قرارداد Adapter موجود است، اما ادعای مالکیت کامل چرخهٔ عمر در سطح کل برنامه صحیح نیست؛ اتصال واقعی آن به Smart Pilot و مسیرهای اتصال/بازیابی در وضعیت IN DEVELOPMENT ثبت می‌شود.
+- این شفاف‌سازی برای جلوگیری از ادعای تکمیل ساختگی است و هیچ قابلیت یا هسته‌ای را حذف یا غیرفعال نمی‌کند.
