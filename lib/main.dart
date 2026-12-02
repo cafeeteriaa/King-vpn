@@ -526,6 +526,20 @@ final KingUnifiedNetworkEngine kingUnifiedNetworkEngine = KingUnifiedNetworkEngi
     _KingUdpPortPhaseAdapter(),
     _KingSniPhaseAdapter(),
     _KingTlsAlpnPhaseAdapter(),
+    // Register the three routing domains explicitly. The default source fails
+    // closed until an owner-authorized router telemetry provider is supplied.
+    KingRoutingTelemetryAdapter(
+      protocol: KingRoutingProtocol.bgp,
+      telemetry: KingUnavailableAuthorizedRoutingTelemetry(),
+    ),
+    KingRoutingTelemetryAdapter(
+      protocol: KingRoutingProtocol.ospf,
+      telemetry: KingUnavailableAuthorizedRoutingTelemetry(),
+    ),
+    KingRoutingTelemetryAdapter(
+      protocol: KingRoutingProtocol.bfd,
+      telemetry: KingUnavailableAuthorizedRoutingTelemetry(),
+    ),
   ],
 );
 
