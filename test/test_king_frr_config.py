@@ -75,6 +75,54 @@ class KingFrrConfigTests(unittest.TestCase):
             self.assertIn(expected, config)
         self.assertNotIn('ip ospf passive', config)
 
+    def test_ospfv2_virtual_links_and_shortcut_abr_are_compiled(self):
+        config = MODULE.compile_frr_config({
+            'router_id': '192.0.2.1',
+            'ospf': {'v2': {
+                'abr_type': 'shortcut',
+                'shortcut_areas': ['0.0.0.2'],
+                'virtual_links': [{
+                    'transit_area': '0.0.0.2',
+                    'router_id': '192.0.2.9',
+                    'hello_interval': 5,
+                    'dead_interval': 20,
+                    'retransmit_interval': 8,
+                    'transmit_delay': 2,
+                }],
+            }},
+        })
+        for expected in (
+            'ospf abr-type shortcut',
+            'area 0.0.0.2 shortcut',
+            'area 0.0.0.2 virtual-link 192.0.2.9',
+            '  hello-interval 5',
+            '  dead-interval 20',
+            '  retransmit-interval 8',
+            '  transmit-delay 2',
+        ):
+            self.assertIn(expected, config)
+
+    def test_ospfv2_virtual_links_reject_invalid_transit_and_timers(self):
+        invalid = [
+            {'virtual_links': [{'transit_area': '0', 'router_id': '192.0.2.9'}]},
+            {'virtual_links': [{'transit_area': '0.0.0.2', 'router_id': '192.0.2.1'}]},
+            {'virtual_links': [{'transit_area': '0.0.0.2', 'router_id': '192.0.2.9',
+                                'hello_interval': 20, 'dead_interval': 20}]},
+            {'virtual_links': [{'transit_area': '0.0.0.2', 'router_id': '192.0.2.9',
+                                'hello_interval': True}]},
+            {'virtual_links': [{'transit_area': '0.0.0.2', 'router_id': '192.0.2.9'},
+                               {'transit_area': '0.0.0.2', 'router_id': '192.0.2.9'}]},
+            {'abr_type': 'invalid'},
+            {'shortcut_areas': ['0.0.0.2']},
+            {'abr_type': 'shortcut', 'areas': [{'id': '0.0.0.2', 'type': 'nssa'}],
+             'shortcut_areas': ['0.0.0.2']},
+        ]
+        for options in invalid:
+            with self.subTest(options=options), self.assertRaises(MODULE.ConfigError):
+                MODULE.compile_frr_config({
+                    'router_id': '192.0.2.1', 'ospf': {'v2': options},
+                })
+
     def test_ospfv3_interface_timers_and_priority_are_compiled(self):
         config = MODULE.compile_frr_config({
             'router_id': '192.0.2.1',

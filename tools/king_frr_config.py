@@ -1059,11 +1059,18 @@ def compile_frr_config(document: dict[str, Any]) -> str:
         v2_networks = v2.get("networks", [])
         v2_area_ranges = v2.get("area_ranges", [])
         v2_areas = v2.get("areas", [])
+        v2_virtual_links = v2.get("virtual_links", [])
+        v2_shortcut_areas = v2.get("shortcut_areas", [])
+        abr_type = v2.get("abr_type")
+        if abr_type is not None and abr_type not in {"cisco", "ibm", "shortcut", "standard"}:
+            raise ConfigError("OSPFv2 abr_type must be cisco, ibm, shortcut or standard")
         if (not isinstance(v2_networks, list) or not isinstance(v2_area_ranges, list)
-                or not isinstance(v2_areas, list)):
-            raise ConfigError("OSPFv2 networks, area_ranges and areas must be arrays")
+                or not isinstance(v2_areas, list) or not isinstance(v2_virtual_links, list)
+                or not isinstance(v2_shortcut_areas, list)):
+            raise ConfigError("OSPFv2 networks, area_ranges, areas, virtual_links and shortcut_areas must be arrays")
         if (
             v2_interfaces or v2_networks or v2_area_ranges or v2_areas
+            or v2_virtual_links or v2_shortcut_areas or abr_type is not None
             or v2.get("passive_interface_default") or v2.get("spf_timers")
             or v2.get("auto_cost_reference_bandwidth") or v2.get("maximum_paths")
             or v2.get("lsa_timers") or v2.get("max_metric_router_lsa")
@@ -1141,6 +1148,51 @@ def compile_frr_config(document: dict[str, Any]) -> str:
                 if suppress_fa and area_type != "nssa":
                     raise ConfigError("OSPFv2 suppress_fa is valid only for NSSA areas")
                 checked_areas.append((area, area_type, no_summary, default_cost, nssa_default, suppress_fa))
+            area_types = {area: area_type for area, area_type, *_ in checked_areas}
+            checked_shortcut_areas = []
+            seen_shortcut_areas = set()
+            for index, raw_area in enumerate(v2_shortcut_areas):
+                area = _area(raw_area, f"ospf.v2.shortcut_areas[{index}]")
+                if area in seen_shortcut_areas:
+                    raise ConfigError(f"duplicate OSPFv2 shortcut area: {area}")
+                if area_types.get(area) in {"stub", "nssa"}:
+                    raise ConfigError(f"OSPFv2 shortcut area {area} cannot be stub or NSSA")
+                if abr_type != "shortcut":
+                    raise ConfigError("OSPFv2 shortcut_areas requires abr_type=shortcut")
+                seen_shortcut_areas.add(area)
+                checked_shortcut_areas.append(area)
+            checked_virtual_links = []
+            seen_virtual_links = set()
+            for index, item in enumerate(v2_virtual_links):
+                if not isinstance(item, dict) or set(item) - {
+                    "transit_area", "router_id", "hello_interval", "dead_interval",
+                    "retransmit_interval", "transmit_delay",
+                }:
+                    raise ConfigError(f"ospf.v2.virtual_links[{index}] contains unsupported options")
+                transit_area = _area(item.get("transit_area"), f"ospf.v2.virtual_links[{index}].transit_area")
+                peer_router_id = _router_id(item.get("router_id"), f"ospf.v2.virtual_links[{index}].router_id")
+                if transit_area == "0.0.0.0":
+                    raise ConfigError("OSPFv2 virtual-link transit_area must be a non-backbone area")
+                if peer_router_id == ospf_id:
+                    raise ConfigError("OSPFv2 virtual-link router_id must identify a remote router")
+                if area_types.get(transit_area) in {"stub", "nssa"}:
+                    raise ConfigError("OSPFv2 virtual-link transit area cannot be stub or NSSA")
+                identity = (transit_area, peer_router_id)
+                if identity in seen_virtual_links:
+                    raise ConfigError(f"duplicate OSPFv2 virtual link: {transit_area}/{peer_router_id}")
+                seen_virtual_links.add(identity)
+                timers = {}
+                for key in ("hello_interval", "dead_interval", "retransmit_interval", "transmit_delay"):
+                    value = item.get(key)
+                    if value is not None and (
+                        isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= 65535
+                    ):
+                        raise ConfigError(f"OSPFv2 virtual-link {key} must be between 1 and 65535")
+                    if value is not None:
+                        timers[key] = value
+                if timers.get("dead_interval", 40) <= timers.get("hello_interval", 10):
+                    raise ConfigError("OSPFv2 virtual-link dead_interval must exceed hello_interval")
+                checked_virtual_links.append((transit_area, peer_router_id, timers))
             v2_nssa_ranges = v2.get("nssa_ranges", [])
             if not isinstance(v2_nssa_ranges, list):
                 raise ConfigError("OSPFv2 nssa_ranges must be an array")
@@ -1214,6 +1266,8 @@ def compile_frr_config(document: dict[str, Any]) -> str:
             if "passive_interface_default" in v2 and not isinstance(v2["passive_interface_default"], bool):
                 raise ConfigError("OSPFv2 passive_interface_default must be a boolean")
             lines += ["router ospf", f" ospf router-id {ospf_id}"]
+            if abr_type is not None:
+                lines.append(f" ospf abr-type {abr_type}")
             if spf_timers:
                 lines.append(f" timers throttle spf {spf_values[0]} {spf_values[1]} {spf_values[2]}")
             if reference_bw is not None:
@@ -1243,6 +1297,18 @@ def compile_frr_config(document: dict[str, Any]) -> str:
                 lines.append(f" network {prefix} area {area}")
             for prefix, area in checked_ranges:
                 lines.append(f" area {area} range {prefix}")
+            for area in checked_shortcut_areas:
+                lines.append(f" area {area} shortcut")
+            for transit_area, peer_router_id, timers in checked_virtual_links:
+                lines.append(f" area {transit_area} virtual-link {peer_router_id}")
+                for key, command in (
+                    ("hello_interval", "hello-interval"),
+                    ("dead_interval", "dead-interval"),
+                    ("retransmit_interval", "retransmit-interval"),
+                    ("transmit_delay", "transmit-delay"),
+                ):
+                    if key in timers:
+                        lines.append(f"  {command} {timers[key]}")
             for area, area_type, no_summary, default_cost, nssa_default, suppress_fa in checked_areas:
                 if area_type == "stub":
                     lines.append(f" area {area} stub" + (" no-summary" if no_summary else ""))
