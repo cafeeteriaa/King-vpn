@@ -7,7 +7,72 @@ enum KingTransportState { implemented, tested, applied, verified, supported, uns
 class KingTransportCapability {
   final String id, label, layer, evidence;
   final KingTransportState state;
-  const KingTransportCapability(this.id, this.label, this.layer, this.state, this.evidence);
+
+  /// Optional, evidence-backed implementation metadata. Null means unassessed;
+  /// callers must not infer support, versions, or platform coverage.
+  final String? category;
+  final String? description;
+  final String? existingEngine;
+  final String? adapter;
+  final String? supportedCore;
+  final String? supportedVersion;
+  final List<String> supportedPlatforms;
+  final List<String> requiredParameters;
+  final Map<String, Object?>? defaultConfiguration;
+  final List<String> compatibilityRules;
+  final String? resourceRequirements;
+  final String? securityClassification;
+  final String? testStatus;
+  final String? failureReason;
+  final String? recoveryStrategy;
+  final String? deprecationInformation;
+  final List<String> aliases;
+
+  const KingTransportCapability(
+    this.id, this.label, this.layer, this.state, this.evidence, {
+    this.category,
+    this.description,
+    this.existingEngine,
+    this.adapter,
+    this.supportedCore,
+    this.supportedVersion,
+    this.supportedPlatforms = const <String>[],
+    this.requiredParameters = const <String>[],
+    this.defaultConfiguration,
+    this.compatibilityRules = const <String>[],
+    this.resourceRequirements,
+    this.securityClassification,
+    this.testStatus,
+    this.failureReason,
+    this.recoveryStrategy,
+    this.deprecationInformation,
+    this.aliases = const <String>[],
+  });
+
+  /// Stable machine-readable contract; unknown values remain null/empty.
+  Map<String, Object?> toMetadataJson() => <String, Object?>{
+    'capabilityId': id,
+    'displayName': label,
+    'category': category ?? layer,
+    'description': description,
+    'existingEngine': existingEngine,
+    'adapter': adapter,
+    'supportedCore': supportedCore,
+    'supportedVersion': supportedVersion,
+    'supportedPlatforms': List<String>.unmodifiable(supportedPlatforms),
+    'requiredParameters': List<String>.unmodifiable(requiredParameters),
+    'defaultConfiguration': defaultConfiguration,
+    'compatibilityRules': List<String>.unmodifiable(compatibilityRules),
+    'resourceRequirements': resourceRequirements,
+    'securityClassification': securityClassification,
+    'runtimeStatus': state.name,
+    'testStatus': testStatus,
+    'evidence': evidence,
+    'failureReason': failureReason,
+    'recoveryStrategy': recoveryStrategy,
+    'deprecationInformation': deprecationInformation,
+    'aliases': List<String>.unmodifiable(aliases),
+  };
 }
 
 /// Canonical inventory. States describe real adapter coverage in this build.
