@@ -21,7 +21,7 @@ String ownVpnDetectCoreId(String config) {
   if (lower.startsWith('ss://')) return 'shadowsocks';
   if (text.contains('[Interface]') && text.contains('[Peer]')) {
     final awgKeys = RegExp(
-      r'(?im)^\\s*(?:Jc|Jmin|Jmax|S1|S2|H1|H2|H3|H4|I1|I2|I3|I4|I5)\\s*=',
+      r'(?im)^\s*(?:Jc|Jmin|Jmax|S1|S2|H1|H2|H3|H4|I1|I2|I3|I4|I5)\s*=',
     );
     return awgKeys.hasMatch(text) ? 'amneziawg' : 'wireguard';
   }
