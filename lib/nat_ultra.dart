@@ -3640,7 +3640,6 @@ class KingNetworkIdentityCamouflageEngine {
 /// checked _NatSpec are forwarded; this adapter never invents credentials,
 /// endpoint identities, transports, or server-side capabilities.
 KingConfigTransformationProfile _natRuntimeTransformationProfile(
-  Server server,
   int variant,
 ) {
   final spec = _natSpecs[variant];
@@ -3649,7 +3648,6 @@ KingConfigTransformationProfile _natRuntimeTransformationProfile(
     if (spec.tlsVersion != null) 'minVersion': spec.tlsVersion,
     if (spec.pinnedCertSha256 != null)
       'pinnedPeerCertSha256': spec.pinnedCertSha256!.join(','),
-    if (spec.allowInsecure != null) 'allowInsecure': spec.allowInsecure,
   };
   return KingConfigTransformationProfile(
     fingerprint: spec.fp,
@@ -3682,7 +3680,7 @@ String _natApplyRuntimeTransformationProfile(
       !KingDpiIntelligenceEngine.supports(server, variant)) {
     return config;
   }
-  final profile = _natRuntimeTransformationProfile(server, variant);
+  final profile = _natRuntimeTransformationProfile(variant);
   if (profile.requestedKeys.isEmpty) return config;
   try {
     final decoded = jsonDecode(config);
