@@ -173,14 +173,49 @@ class KingConfigProfileTransformationEngine {
         (!uri.hasPort || (uri.port >= 1 && uri.port <= 65535));
   }
 
+  /// Decode and validate the ECHConfigList vector framing (RFC 9849).
+  /// Each entry is a 16-bit version followed by a 16-bit, non-empty config
+  /// payload. Unknown versions are retained for forward compatibility; this
+  /// validates framing only, not cryptographic or server-side acceptance.
+  static Uint8List? _decodeEchConfigList(String value) {
+    try {
+      final raw = value.trim();
+      if (raw.isEmpty || raw.length > 87384) return null;
+      final normalized = raw.replaceAll('-', '+').replaceAll('_', '/');
+      final bytes = base64.decode(base64.normalize(normalized));
+      if (bytes.length < 7 || bytes.length > 65537) return null;
+      final declaredLength = (bytes[0] << 8) | bytes[1];
+      if (declaredLength == 0 || declaredLength != bytes.length - 2) {
+        return null;
+      }
+      var offset = 2;
+      var entries = 0;
+      while (offset < bytes.length) {
+        if (bytes.length - offset < 4) return null;
+        // The version is deliberately read as an opaque 16-bit value.
+        final version = (bytes[offset] << 8) | bytes[offset + 1];
+        if (version == 0) return null;
+        final configLength = (bytes[offset + 2] << 8) | bytes[offset + 3];
+        offset += 4;
+        if (configLength == 0 || configLength > bytes.length - offset) {
+          return null;
+        }
+        offset += configLength;
+        entries++;
+      }
+      return entries > 0 && offset == bytes.length
+          ? Uint8List.fromList(bytes)
+          : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
   static bool _validEchConfigList(String value, Map<String, dynamic> tls) {
     final raw = value.trim();
     if (raw.isEmpty) return false;
     if (!raw.contains('://')) {
-      try {
-        final normalized = raw.replaceAll('-', '+').replaceAll('_', '/');
-        return base64.decode(base64.normalize(normalized)).isNotEmpty;
-      } catch (_) { return false; }
+      return _decodeEchConfigList(raw) != null;
     }
     var resolver = raw;
     final plus = raw.indexOf('+');
@@ -467,10 +502,7 @@ class KingConfigProfileTransformationEngine {
       final raw = profile.echConfigList!.trim();
       if (raw.isEmpty) return true;
       if (!raw.contains('://')) {
-        try {
-          final normalized = raw.replaceAll('-', '+').replaceAll('_', '/');
-          return base64.decode(base64.normalize(normalized)).isEmpty;
-        } catch (_) { return true; }
+        return _decodeEchConfigList(raw) == null;
       }
       final resolver = raw.contains('+')
           ? raw.substring(raw.indexOf('+') + 1) : raw;
