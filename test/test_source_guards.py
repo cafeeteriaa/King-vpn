@@ -2891,6 +2891,7 @@ class SharedTunCoordinatorRegression(unittest.TestCase):
         self.assertIn('"wireguard" -> "wireguard"', runtime)
         self.assertIn('go-version: \'1.26.11\'', workflow)
         self.assertIn('21ce047e1941eddc15f3bb99e77f99f3163a1f05', build_script)
+        self.assertIn('github.com/sagernet/gomobile/cmd/gobind@v0.1.12', build_script)
         self.assertIn('with_quic', build_script)
         self.assertIn('with_wireguard', build_script)
         self.assertIn('with_utls', build_script)

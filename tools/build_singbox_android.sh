@@ -45,6 +45,9 @@ PY
 test -n "${JAVA_HOME:-}"
 test -n "${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
 test -n "${ANDROID_NDK_HOME:-}"
+go install github.com/sagernet/gomobile/cmd/gomobile@v0.1.12
+go install github.com/sagernet/gomobile/cmd/gobind@v0.1.12
+export PATH="$(go env GOPATH)/bin:$PATH"
 cd "$SRC"
 go run ./cmd/internal/build_libbox -target=android -platform=android/arm64
 mkdir -p "$OUT"
