@@ -378,10 +378,11 @@ for name in ('build.gradle', 'build.gradle.kts'):
         missing = [dependency for dependency in dependencies if dependency not in g]
         if missing:
             match = re.search(r'dependencies\s*\{', g)
-            if not match:
-                raise SystemExit('HARD FAIL: app Gradle dependencies block not found')
-            insert_at = match.end()
-            g = g[:insert_at] + "\n    " + "\n    ".join(missing) + g[insert_at:]
+            if match:
+                insert_at = match.end()
+                g = g[:insert_at] + "\n    " + "\n    ".join(missing) + g[insert_at:]
+            else:
+                g = g.rstrip() + "\n\ndependencies {\n    " + "\n    ".join(missing) + "\n}\n"
             open(gp, 'w', encoding='utf-8').write(g)
 print('OK: AmneziaWG userspace AAR wired as a source-built Android dependency')
 print('OK: Gradle (ABI selection is controlled by Flutter --target-platform/--split-per-abi)')

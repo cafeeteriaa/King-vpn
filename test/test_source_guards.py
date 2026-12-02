@@ -2850,6 +2850,7 @@ class SharedTunCoordinatorRegression(unittest.TestCase):
         self.assertIn('coreRegistry.register(amneziaWgCore)', service)
         self.assertIn('KingAmneziaWgCoreAdapter.java', prepare)
         self.assertIn('amneziawg-tunnel-release.aar', prepare)
+        self.assertIn('g = g.rstrip() +', prepare)
         self.assertIn('ff15093bf3856fea0947923474870b86efb682f0', workflow)
         self.assertIn('targets("libwg-go.so")', workflow)
         self.assertIn('GO_VERSION := 1.25.0', workflow)
