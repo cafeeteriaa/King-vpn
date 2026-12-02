@@ -719,9 +719,127 @@ def compile_frr_config(document: dict[str, Any]) -> str:
                     lines.append(" ip ospf mtu-ignore")
                 lines.append("!")
             lines.append("")
-        if v3.get("interfaces"):
-            lines += ["router ospf6", f" ospf6 router-id {ospf_id}", "!"]
-            for index, item in enumerate(v3["interfaces"]):
+        v3_interfaces = v3.get("interfaces", [])
+        v3_areas = v3.get("areas", [])
+        v3_area_ranges = v3.get("area_ranges", [])
+        if not isinstance(v3_areas, list) or not isinstance(v3_area_ranges, list):
+            raise ConfigError("OSPFv3 areas and area_ranges must be arrays")
+        v3_spf_timers = v3.get("spf_timers", {})
+        if not isinstance(v3_spf_timers, dict) or set(v3_spf_timers) - {"initial_delay", "initial_holdtime", "maximum_holdtime"}:
+            raise ConfigError("OSPFv3 spf_timers must contain initial_delay, initial_holdtime and maximum_holdtime")
+        v3_spf_values = [v3_spf_timers.get(key, default) for key, default in (
+            ("initial_delay", 200), ("initial_holdtime", 400), ("maximum_holdtime", 10000)
+        )]
+        if v3_spf_timers and (
+            any(isinstance(value, bool) or not isinstance(value, int) or not 0 <= value <= 600000
+                for value in v3_spf_values)
+            or v3_spf_values[0] > v3_spf_values[1] or v3_spf_values[1] > v3_spf_values[2]
+        ):
+            raise ConfigError("OSPFv3 SPF timers must be ordered values from 0 to 600000 milliseconds")
+        v3_reference_bw = v3.get("auto_cost_reference_bandwidth")
+        if v3_reference_bw is not None and (
+            isinstance(v3_reference_bw, bool) or not isinstance(v3_reference_bw, int)
+            or not 1 <= v3_reference_bw <= 4294967
+        ):
+            raise ConfigError("OSPFv3 auto_cost_reference_bandwidth must be between 1 and 4294967 Mbps")
+        v3_maximum_paths = v3.get("maximum_paths")
+        if v3_maximum_paths is not None and (
+            isinstance(v3_maximum_paths, bool) or not isinstance(v3_maximum_paths, int)
+            or not 1 <= v3_maximum_paths <= 64
+        ):
+            raise ConfigError("OSPFv3 maximum_paths must be between 1 and 64")
+        v3_write_multiplier = v3.get("write_multiplier")
+        if v3_write_multiplier is not None and (
+            isinstance(v3_write_multiplier, bool) or not isinstance(v3_write_multiplier, int)
+            or not 1 <= v3_write_multiplier <= 100
+        ):
+            raise ConfigError("OSPFv3 write_multiplier must be between 1 and 100")
+        for flag in ("default_information_originate", "stub_router_administrative", "log_adjacency_changes"):
+            if flag in v3 and not isinstance(v3[flag], bool):
+                raise ConfigError(f"OSPFv3 {flag} must be a boolean")
+        normalized_v3_areas = []
+        seen_v3_areas = set()
+        for index, item in enumerate(v3_areas):
+            if not isinstance(item, dict):
+                raise ConfigError(f"ospf.v3.areas[{index}] must be an object")
+            area = _area(item.get("id"), f"ospf.v3.areas[{index}].id")
+            if area in seen_v3_areas:
+                raise ConfigError(f"duplicate OSPFv3 area definition: {area}")
+            seen_v3_areas.add(area)
+            area_type = item.get("type")
+            if area_type != "nssa":
+                raise ConfigError("OSPFv3 area type currently supports nssa; normal areas need no area stanza")
+            no_summary = item.get("no_summary", False)
+            default_originate = item.get("default_information_originate", False)
+            metric_type = item.get("metric_type")
+            metric = item.get("metric")
+            if not isinstance(no_summary, bool) or not isinstance(default_originate, bool):
+                raise ConfigError("OSPFv3 NSSA flags must be booleans")
+            if metric_type is not None and (
+                isinstance(metric_type, bool) or not isinstance(metric_type, int) or metric_type not in (1, 2)
+            ):
+                raise ConfigError("OSPFv3 NSSA metric_type must be 1 or 2")
+            if metric is not None and (
+                isinstance(metric, bool) or not isinstance(metric, int) or not 0 <= metric <= 16777214
+            ):
+                raise ConfigError("OSPFv3 NSSA metric must be between 0 and 16777214")
+            normalized_v3_areas.append((area, no_summary, default_originate, metric_type, metric))
+        normalized_v3_ranges = []
+        for index, item in enumerate(v3_area_ranges):
+            if not isinstance(item, dict):
+                raise ConfigError(f"ospf.v3.area_ranges[{index}] must be an object")
+            prefix = _prefix(item.get("prefix"), f"ospf.v3.area_ranges[{index}].prefix", 6)
+            area = _area(item.get("area"), f"ospf.v3.area_ranges[{index}].area")
+            advertise = item.get("advertise", True)
+            cost = item.get("cost")
+            if not isinstance(advertise, bool):
+                raise ConfigError("OSPFv3 area range advertise must be a boolean")
+            if cost is not None and (
+                isinstance(cost, bool) or not isinstance(cost, int) or not 0 <= cost <= 16777215
+            ):
+                raise ConfigError("OSPFv3 area range cost must be between 0 and 16777215")
+            if not advertise and cost is not None:
+                raise ConfigError("OSPFv3 area range cannot combine not-advertise with cost")
+            normalized_v3_ranges.append((area, prefix, advertise, cost))
+        if (v3_interfaces or v3_areas or v3_area_ranges or v3_spf_timers
+                or v3_reference_bw is not None or v3_maximum_paths is not None
+                or v3_write_multiplier is not None or v3.get("default_information_originate")
+                or v3.get("stub_router_administrative") or v3.get("log_adjacency_changes")):
+            lines += ["router ospf6", f" ospf6 router-id {ospf_id}"]
+            if v3_spf_timers:
+                lines.append(f" timers throttle spf {v3_spf_values[0]} {v3_spf_values[1]} {v3_spf_values[2]}")
+            if v3_reference_bw is not None:
+                lines.append(f" auto-cost reference-bandwidth {v3_reference_bw}")
+            if v3_maximum_paths is not None:
+                lines.append(f" maximum-paths {v3_maximum_paths}")
+            if v3_write_multiplier is not None:
+                lines.append(f" write-multiplier {v3_write_multiplier}")
+            if v3.get("default_information_originate"):
+                lines.append(" default-information originate")
+            if v3.get("stub_router_administrative"):
+                lines.append(" stub-router administrative")
+            if v3.get("log_adjacency_changes"):
+                lines.append(" log-adjacency-changes")
+            for area, no_summary, default_originate, metric_type, metric in normalized_v3_areas:
+                command = f" area {area} nssa"
+                if no_summary:
+                    command += " no-summary"
+                if default_originate:
+                    command += " default-information-originate"
+                    if metric_type is not None:
+                        command += f" metric-type {metric_type}"
+                    if metric is not None:
+                        command += f" metric {metric}"
+                lines.append(command)
+            for area, prefix, advertise, cost in normalized_v3_ranges:
+                command = f" area {area} range {prefix}"
+                if not advertise:
+                    command += " not-advertise"
+                elif cost is not None:
+                    command += f" cost {cost}"
+                lines.append(command)
+            lines.append("!")
+            for index, item in enumerate(v3_interfaces):
                 if not isinstance(item, dict):
                     raise ConfigError(f"ospf.v3.interfaces[{index}] must be an object")
                 name = _interface(item.get("name"), f"ospf.v3.interfaces[{index}].name")
@@ -758,6 +876,11 @@ def compile_frr_config(document: dict[str, Any]) -> str:
                         if isinstance(value, bool) or not isinstance(value, int) or not minimum <= value <= maximum:
                             raise ConfigError(f"OSPFv3 {key} must be between {minimum} and {maximum}")
                         lines.append(f" ipv6 ospf6 {command} {value}")
+                network_type = item.get("network_type")
+                if network_type is not None:
+                    if not isinstance(network_type, str) or network_type not in {"broadcast", "point-to-point", "point-to-multipoint"}:
+                        raise ConfigError("OSPFv3 network_type is invalid")
+                    lines.append(f" ipv6 ospf6 network {network_type}")
                 if item.get("mtu_ignore"):
                     lines.append(" ipv6 ospf6 mtu-ignore")
                 lines.append("!")
