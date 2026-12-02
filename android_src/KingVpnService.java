@@ -763,8 +763,8 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
                 endNative();
             }
             if (ok) {
-                ProbeResult startupTraffic = probeResult();
-                if (startupTraffic != ProbeResult.OK) {
+                boolean startupTraffic = verifyStartupTraffic();
+                if (!startupTraffic) {
                     lastError = "core started but real tunnel traffic could not be verified";
                     Log.w(TAG, lastError);
                     ok = false;
@@ -957,12 +957,25 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
         return direct;
     }
 
+    private boolean verifyStartupTraffic() {
+        String[] urls = nationalMode ? DOMESTIC_PROBE_URLS : INTERNATIONAL_PROBE_URLS;
+        int checks = Math.min(2, urls.length);
+        for (int i = 0; i < checks; i++) {
+            if (probeOneDirect(urls[i], STARTUP_PROBE_TIMEOUT_MS) == ProbeResult.OK) return true;
+        }
+        return false;
+    }
+
     private ProbeResult probeOneDirect(String url) {
+        return probeOneDirect(url, CHECK_TIMEOUT_MS);
+    }
+
+    private ProbeResult probeOneDirect(String url, int timeoutMs) {
         HttpURLConnection c = null;
         try {
             c = (HttpURLConnection) new URL(url).openConnection(Proxy.NO_PROXY);
-            c.setConnectTimeout(CHECK_TIMEOUT_MS);
-            c.setReadTimeout(CHECK_TIMEOUT_MS);
+            c.setConnectTimeout(timeoutMs);
+            c.setReadTimeout(timeoutMs);
             c.setUseCaches(false);
             c.setInstanceFollowRedirects(false);
             c.setRequestProperty("User-Agent", "Mozilla/5.0 KING-VPN-TUN-PROBE");
