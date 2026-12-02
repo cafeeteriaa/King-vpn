@@ -2998,8 +2998,8 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertIn('final keys = countryFa.keys.toList()', main)
         self.assertIn('(selCountry == null || s.country == selCountry)', main)
         self.assertIn("p.setString('country', c)", main)
-        country_block = main.split('const countryFa = {', 1)[1].split('\\n};', 1)[0]
-        country_codes = re.findall(r"'([A-Z]{2})'\\s*:", country_block)
+        country_block = main.split('const countryFa = {', 1)[1].split('\n};', 1)[0]
+        country_codes = re.findall(r"'([A-Z]{2})'\s*:", country_block)
         self.assertGreaterEqual(len(country_codes), 249)
         self.assertEqual(len(country_codes), len(set(country_codes)),
                          'country catalog keys must be unique')
