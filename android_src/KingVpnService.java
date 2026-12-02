@@ -26,6 +26,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -36,9 +37,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.locks.ReentrantLock;
 
-import dev.amirzr.flutter_v2ray_client.v2ray.core.V2rayCoreManager;
 import dev.amirzr.flutter_v2ray_client.v2ray.interfaces.V2rayServicesListener;
-import dev.amirzr.flutter_v2ray_client.v2ray.utils.V2rayConfig;
 
 /**
  * KINGVPN: our own VPN service.
@@ -81,14 +80,13 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
     public static final String EXTRA_REMARK = "remark";
     public static final String EXTRA_ADDR = "addr";
     public static final String EXTRA_PORT = "port";
+    public static final String EXTRA_CORE_ID = "coreId";
     /** JSON array: [{"config":"...","remark":"...","addr":"...","port":"..."}, ...] */
     public static final String EXTRA_BACKUPS = "backups";
 
     private static final int NOTIF_ID = 42;
     /** جدید: notification id used by the plugin (V2rayCoreManager.NOTIFICATION_ID). */
     private static final int PLUGIN_NOTIF_ID = 1;
-    /** جدید: libv2ray is wired once per process; see wireCoreOnce(). */
-    private static volatile boolean coreWired = false;
     private static final String CHANNEL_ID = "king_vpn";
     private static final int MTU = 1500;
 
@@ -96,6 +94,7 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
     private static final int LOCAL_HTTP_PORT = 10809;
     private static final int CHECK_EVERY_SEC = 30;
     private static final int CHECK_TIMEOUT_MS = 8000;
+    private static final int STARTUP_PROBE_TIMEOUT_MS = 2500;
     /** Soft failures in a row before we switch servers. */
     private static final int FAILS_BEFORE_SWITCH = 2;
     private static final int MAX_BACKUPS = 8;
@@ -137,6 +136,30 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
     private final Object lock = new Object();
     private final List<Srv> servers = new ArrayList<>();
     private ParcelFileDescriptor tun = null;
+    /** The selected core adapter; Android VPN/TUN ownership stays in this service. */
+    private final KingCoreAdapterRegistry coreRegistry = new KingCoreAdapterRegistry();
+    private final KingXrayCoreAdapter xrayCore = new KingXrayCoreAdapter(this, this);
+    private final KingAmneziaWgCoreAdapter amneziaWgCore = new KingAmneziaWgCoreAdapter(this);
+    private final KingLeafCoreAdapter leafCore = new KingLeafCoreAdapter(this);
+    private final KingSingBoxCoreRuntime singBoxRuntime = new KingSingBoxCoreRuntime(this);
+    private final KingSingBoxCoreAdapter singBoxCore = new KingSingBoxCoreAdapter("sing_box", singBoxRuntime);
+    private final KingSingBoxCoreAdapter singBoxHyphenAliasCore = new KingSingBoxCoreAdapter("sing-box", singBoxRuntime);
+    private final KingSingBoxCoreAdapter hysteria2Core = new KingSingBoxCoreAdapter("hysteria2", singBoxRuntime);
+    private final KingSingBoxCoreAdapter shadowsocksCore = new KingSingBoxCoreAdapter("shadowsocks", singBoxRuntime);
+    private final KingSingBoxCoreAdapter wireGuardCore = new KingSingBoxCoreAdapter("wireguard", singBoxRuntime);
+    private volatile KingCoreAdapter activeCore = registerXrayCore();
+
+    private KingCoreAdapter registerXrayCore() {
+        coreRegistry.register(xrayCore);
+        coreRegistry.register(amneziaWgCore);
+        coreRegistry.register(leafCore);
+        coreRegistry.register(singBoxCore);
+        coreRegistry.register(singBoxHyphenAliasCore);
+        coreRegistry.register(hysteria2Core);
+        coreRegistry.register(shadowsocksCore);
+        coreRegistry.register(wireGuardCore);
+        return coreRegistry.require("xray");
+    }
     // جدید: ONE scheduler for the whole service (was a new executor per tick, never closed)
     private volatile ScheduledExecutorService scheduler = null;
     // جدید: the pending watchdog tick; cancelled when replaced
@@ -226,13 +249,28 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
     }
 
     private static class Srv {
-        final String config, remark, addr, port;
+        final String config, remark, addr, port, coreId;
 
         Srv(String config, String remark, String addr, String port) {
+            this(config, remark, addr, port, "xray");
+        }
+
+        Srv(String config, String remark, String addr, String port, String coreId) {
             this.config = config;
             this.remark = remark;
             this.addr = addr;
             this.port = port;
+            String requestedCore = coreId == null ? "" : coreId.trim().toLowerCase(Locale.ROOT);
+            switch (requestedCore) {
+                case "leaf": requestedCore = "nthlink"; break;
+                case "ss": requestedCore = "shadowsocks"; break;
+                case "wg": requestedCore = "wireguard"; break;
+                case "hysteria": requestedCore = "hysteria2"; break;
+                case "sing-box": requestedCore = "sing_box"; break;
+                case "amnezia-wg": requestedCore = "amneziawg"; break;
+                default: break;
+            }
+            this.coreId = requestedCore.isEmpty() ? "xray" : requestedCore;
         }
 
         String scoreKey() {
@@ -299,8 +337,9 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
                 json,
                 orEmpty(intent.getStringExtra(EXTRA_REMARK)),
                 orEmpty(intent.getStringExtra(EXTRA_ADDR)),
-                orEmpty(intent.getStringExtra(EXTRA_PORT)));
-        List<Srv> backups = parseBackups(intent.getStringExtra(EXTRA_BACKUPS));
+                orEmpty(intent.getStringExtra(EXTRA_PORT)),
+                orEmpty(intent.getStringExtra(EXTRA_CORE_ID)));
+        List<Srv> backups = parseBackups(intent.getStringExtra(EXTRA_BACKUPS), first.coreId);
         sortByScoreDesc(backups);
         nationalMode = intent.getBooleanExtra(EXTRA_NATIONAL, false);
         activeAttemptId = intent.getIntExtra(EXTRA_ATTEMPT, 0);
@@ -554,7 +593,7 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
      * that call returns, and no start is allowed in the meantime.
      */
     private boolean stopCoreNow() {
-        V2rayCoreManager core = V2rayCoreManager.getInstance();
+        KingCoreAdapter core = activeCore;
         synchronized (tunLock) {
             if (coreStopping) {
                 closeTunAfterCoreStop = true;
@@ -562,7 +601,7 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
             }
             final boolean running;
             try {
-                running = core.isV2rayCoreRunning();
+                running = core.isRunning();
             } catch (Throwable stateError) {
                 closeTunAfterCoreStop = true;
                 lastError = "could not read core state before stop";
@@ -581,14 +620,14 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
         }
         Thread t = new Thread(() -> {
             try {
-                core.stopCore();
+                core.stop();
             } catch (Throwable ex) {
                 Log.e(TAG, "stopCore failed", ex);
             } finally {
                 endNative();
                 final boolean stillRunning;
                 try {
-                    stillRunning = core.isV2rayCoreRunning();
+                    stillRunning = core.isRunning();
                 } catch (Throwable checkError) {
                     Log.e(TAG, "could not verify native core stop; retaining TUN", checkError);
                     synchronized (tunLock) {
@@ -630,7 +669,7 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
             }
             final boolean stillRunning;
             try {
-                stillRunning = core.isV2rayCoreRunning();
+                stillRunning = core.isRunning();
             } catch (Throwable stateError) {
                 closeTunAfterCoreStop = true;
                 lastError = "could not verify native core stop";
@@ -662,25 +701,29 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
             // A newer attempt, a stop, or a timeout may have superseded us while we waited.
             if (!isCurrent(myAttempt)) return false;
 
-            V2rayConfig cfg = new V2rayConfig();
-            cfg.V2RAY_FULL_JSON_CONFIG = s.config;
-            cfg.REMARK = s.remark;
-            cfg.CONNECTED_V2RAY_SERVER_ADDRESS = s.addr;
-            cfg.CONNECTED_V2RAY_SERVER_PORT = s.port;
-            cfg.APPLICATION_NAME = "King VPN";
-            cfg.NOTIFICATION_DISCONNECT_BUTTON_NAME = "قطع";
-            cfg.ENABLE_TRAFFIC_STATICS = true;
-
-            V2rayCoreManager core = V2rayCoreManager.getInstance();
-            // جدید: setUpListener() here rebuilt the CoreController, so the running core was
-            // orphaned (isV2rayCoreRunning() read false on the new one, ports stayed bound).
-            // Only the listener reference is updated now; the controller is never replaced.
-            core.v2rayServicesListener = this;
-            if (core.isV2rayCoreRunning()) {
+            KingCoreAdapter core = coreRegistry.require(s.coreId);
+            KingCoreAdapter previous = activeCore;
+            if (previous != core && previous != null && previous.isRunning()) {
+                stopCoreNow();
+                long switchDeadline = System.currentTimeMillis() + 1500L;
+                while (previous.isRunning() && !coreStopping && System.currentTimeMillis() < switchDeadline) {
+                    try { Thread.sleep(50); } catch (InterruptedException ie) {
+                        Thread.currentThread().interrupt();
+                        break;
+                    }
+                }
+                if (coreStopping || previous.isRunning()) {
+                    lastError = "previous core is still shutting down: " + previous.id();
+                    return false;
+                }
+            }
+            activeCore = core;
+            if (core == xrayCore) xrayCore.refreshListener();
+            if (core.isRunning()) {
                 stopCoreNow();
                 // Poll briefly until the core reports stopped (its flag may lag the call).
                 long until = System.currentTimeMillis() + 1500L;
-                while (core.isV2rayCoreRunning() && !coreStopping
+                while (core.isRunning() && !coreStopping
                         && System.currentTimeMillis() < until) {
                     try { Thread.sleep(50); } catch (InterruptedException ie) {
                         Thread.currentThread().interrupt();
@@ -689,14 +732,14 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
                 }
             }
             // Refuse to start on a core that is still shutting down or still running.
-            if (coreStopping || core.isV2rayCoreRunning()) {
+            if (coreStopping || core.isRunning()) {
                 lastError = "core still busy from a previous attempt";
                 Log.e(TAG, lastError);
                 return false;
             }
 
             closeTun();
-            ParcelFileDescriptor fd = establish(cfg);
+            ParcelFileDescriptor fd = establish(s.remark);
             if (fd == null) {
                 lastError = "VPN interface not established (permission missing?)";
                 Log.e(TAG, lastError);
@@ -721,13 +764,21 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
             boolean ok;
             try {
                 beginNative("startCore");
-                ok = core.startCore(cfg, fd.getFd());
+                ok = core.start(new KingCoreSession(s.coreId, s.config, s.remark, s.addr, s.port), (int) fd.getFd());
             } catch (Throwable t) {
                 Log.e(TAG, "startCore threw", t);
                 lastError = "startCore: " + t.getMessage();
                 ok = false;
             } finally {
                 endNative();
+            }
+            if (ok) {
+                boolean startupTraffic = verifyStartupTraffic();
+                if (!startupTraffic) {
+                    lastError = "core started but real tunnel traffic could not be verified";
+                    Log.w(TAG, lastError);
+                    ok = false;
+                }
             }
             if (!isCurrent(myAttempt)) {
                 // Superseded while startCore ran. We still hold coreLock, so no other
@@ -789,10 +840,10 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
         }
         // The probe does network I/O (several seconds at worst). It runs OUTSIDE the
         // lock, so a stop request or a server switch is never blocked behind it.
-        V2rayCoreManager core = V2rayCoreManager.getInstance();
+        KingCoreAdapter core = activeCore;
         final boolean coreUp;
         try {
-            coreUp = core.isV2rayCoreRunning();
+            coreUp = core.isRunning();
         } catch (Throwable stateError) {
             // A transient JNI/state-query failure must not kill the scheduled watchdog.
             // Keep the current TUN and retry on the next tick; never fail over on unknown state.
@@ -907,24 +958,39 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
     }
 
     private ProbeResult probeOne(String url) {
+        ProbeResult direct = probeOneDirect(url);
+        if (direct == ProbeResult.OK) return direct;
+        // Legacy Xray profiles may expose the local HTTP inbound; keep that compatibility
+        // fallback, but new TUN-native cores are verified with an unproxied request through TUN.
+        KingCoreAdapter core = activeCore;
+        if (core != null && "xray".equals(core.id())) return probeOneViaLocalProxy(url);
+        return direct;
+    }
+
+    private boolean verifyStartupTraffic() {
+        String[] urls = nationalMode ? DOMESTIC_PROBE_URLS : INTERNATIONAL_PROBE_URLS;
+        int checks = Math.min(2, urls.length);
+        for (int i = 0; i < checks; i++) {
+            if (probeOneDirect(urls[i], STARTUP_PROBE_TIMEOUT_MS) == ProbeResult.OK) return true;
+        }
+        return false;
+    }
+
+    private ProbeResult probeOneDirect(String url) {
+        return probeOneDirect(url, CHECK_TIMEOUT_MS);
+    }
+
+    private ProbeResult probeOneDirect(String url, int timeoutMs) {
         HttpURLConnection c = null;
         try {
-            Proxy p = new Proxy(Proxy.Type.HTTP,
-                    new InetSocketAddress("127.0.0.1", LOCAL_HTTP_PORT));
-            c = (HttpURLConnection) new URL(url).openConnection(p);
-            c.setConnectTimeout(CHECK_TIMEOUT_MS);
-            c.setReadTimeout(CHECK_TIMEOUT_MS);
+            c = (HttpURLConnection) new URL(url).openConnection(Proxy.NO_PROXY);
+            c.setConnectTimeout(timeoutMs);
+            c.setReadTimeout(timeoutMs);
             c.setUseCaches(false);
             c.setInstanceFollowRedirects(false);
-            c.setRequestProperty("User-Agent", "Mozilla/5.0");
-            // Any real HTTP answer (2xx, 3xx, even 403) proves the request went through the tunnel.
+            c.setRequestProperty("User-Agent", "Mozilla/5.0 KING-VPN-TUN-PROBE");
             int code = c.getResponseCode();
             return (code >= 200 && code < 500) ? ProbeResult.OK : ProbeResult.SOFT_FAIL;
-        } catch (ConnectException | NoRouteToHostException e) {
-            // جدید: the core is running (checked before probing), so a refused connection to the
-            // local port means only that this config has no HTTP inbound. That must not switch
-            // servers every 30 s; it counts as a soft failure like any other.
-            return ProbeResult.SOFT_FAIL;
         } catch (Exception e) {
             return ProbeResult.SOFT_FAIL;
         } finally {
@@ -932,37 +998,39 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
         }
     }
 
-    private ParcelFileDescriptor establish(V2rayConfig cfg) {
+    private ProbeResult probeOneViaLocalProxy(String url) {
+        HttpURLConnection c = null;
         try {
-            Builder b = new Builder();
-            b.setSession(cfg.REMARK.isEmpty() ? "King VPN" : cfg.REMARK);
-            b.setMtu(MTU);
-            b.addAddress("26.26.26.1", 30);
-            try {
-                b.addAddress("fd00:1:fd00:1:fd00:1:fd00:1", 126);
-                b.addRoute("::", 0);
-            } catch (Exception e) {
-                Log.w(TAG, "ipv6 sinkhole not supported", e);
-            }
-            b.addRoute("0.0.0.0", 0);
-            // FIX #49: the app is NOT excluded from the tunnel. Its own requests (e.g. the ASN
-            // lookup in nat_ultra.dart, which uses DIRECT) must go through the VPN, otherwise they
-            // show the real IP. Only the core's outbound sockets are exempt, via protect() in onProtect.
-            return b.establish();
+            Proxy proxy = new Proxy(Proxy.Type.HTTP,
+                    new InetSocketAddress("127.0.0.1", LOCAL_HTTP_PORT));
+            c = (HttpURLConnection) new URL(url).openConnection(proxy);
+            c.setConnectTimeout(CHECK_TIMEOUT_MS);
+            c.setReadTimeout(CHECK_TIMEOUT_MS);
+            c.setUseCaches(false);
+            c.setInstanceFollowRedirects(false);
+            c.setRequestProperty("User-Agent", "Mozilla/5.0 KING-VPN-LOCAL-PROBE");
+            int code = c.getResponseCode();
+            return (code >= 200 && code < 500) ? ProbeResult.OK : ProbeResult.SOFT_FAIL;
+        } catch (Exception e) {
+            return ProbeResult.SOFT_FAIL;
+        } finally {
+            if (c != null) c.disconnect();
+        }
+    }
+
+    private ParcelFileDescriptor establish(String remark) {
+        try {
+            return KingTunCoordinator.establish(
+                    this, remark, MTU);
         } catch (Exception e) {
             Log.e(TAG, "establish failed", e);
             lastError = "establish failed: " + e.getMessage();
             return null;
         }
     }
-
     /** جدید: wires libv2ray exactly once per process. */
     private void wireCoreOnce() {
-        synchronized (KingVpnService.class) {
-            if (coreWired) return;
-            V2rayCoreManager.getInstance().setUpListener(this);
-            coreWired = true;
-        }
+        xrayCore.wireOnce();
     }
 
     /**
@@ -1079,6 +1147,7 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
                 o.put("remark", s.remark);
                 o.put("addr", s.addr);
                 o.put("port", s.port);
+                o.put("coreId", s.coreId);
                 arr.put(o);
             }
             SharedPreferences sp = getSharedPreferences(PREFS, MODE_PRIVATE);
@@ -1101,7 +1170,7 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
             for (int i = 0; i < arr.length(); i++) {
                 JSONObject o = arr.getJSONObject(i);
                 servers.add(new Srv(o.optString("config"), o.optString("remark"),
-                        o.optString("addr"), o.optString("port")));
+                        o.optString("addr"), o.optString("port"), o.optString("coreId", defaultCoreId)));
             }
             currentIdx = Math.max(0, Math.min(sp.getInt("idx", 0), servers.size() - 1));
             listExhaustedStreak = 0;
@@ -1157,7 +1226,7 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
         }
     }
 
-    private static List<Srv> parseBackups(String raw) {
+    private static List<Srv> parseBackups(String raw, String defaultCoreId) {
         List<Srv> out = new ArrayList<>();
         if (raw == null || raw.isEmpty()) return out;
         try {
@@ -1166,8 +1235,12 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
                 JSONObject o = arr.getJSONObject(i);
                 String cfg = o.optString("config", "");
                 if (!cfg.isEmpty()) {
+                    String backupCoreId = o.optString("coreId", "");
+                    if (backupCoreId == null || backupCoreId.trim().isEmpty()) {
+                        backupCoreId = defaultCoreId;
+                    }
                     out.add(new Srv(cfg, o.optString("remark"),
-                            o.optString("addr"), o.optString("port")));
+                            o.optString("addr"), o.optString("port"), backupCoreId));
                 }
             }
         } catch (Exception e) {

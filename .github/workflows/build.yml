@@ -8,7 +8,7 @@ on:
 
 concurrency:
   group: android-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 permissions:
   contents: read
@@ -27,7 +27,102 @@ jobs:
           python3 -m unittest discover -s test -p 'test_*.py' 2>&1 | tee source-guard.log
           python3 -m py_compile tools/king_ai_training/*.py 2>&1 | tee -a source-guard.log
 
-      - name: Setup Java
+      - name: Setup Java 17 for AmneziaWG source build
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install pinned Android NDK for AmneziaWG
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME}}"
+          SDKMANAGER="$(command -v sdkmanager || find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager | head -n 1)"
+          test -x "$SDKMANAGER"
+          "$SDKMANAGER" --licenses < <(yes) >/dev/null
+          "$SDKMANAGER" "platforms;android-36" "build-tools;36.0.0" "ndk;26.1.10909125" "ndk;28.2.13676358" "cmake;3.22.1"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "NDK_HOME=$SDK_ROOT/ndk/26.1.10909125" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_HOME=$SDK_ROOT/ndk/26.1.10909125" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_ROOT=$SDK_ROOT/ndk/26.1.10909125" >> "$GITHUB_ENV"
+
+      - name: Build AmneziaWG low-level userspace AAR from pinned source
+        shell: bash
+        run: |
+          set -euo pipefail
+          SRC="$RUNNER_TEMP/amneziawg-android"
+          git clone --filter=blob:none --recurse-submodules https://github.com/amnezia-vpn/amneziawg-android.git "$SRC"
+          git -C "$SRC" checkout ff15093bf3856fea0947923474870b86efb682f0
+          git -C "$SRC" submodule update --init --recursive
+          python3 - "$SRC/tunnel/build.gradle.kts" <<'PY'
+          import pathlib, sys
+          path = pathlib.Path(sys.argv[1])
+          text = path.read_text()
+          old = 'targets("libwg-go.so", "libwg.so", "libwg-quick.so")'
+          if old not in text:
+              raise SystemExit("Pinned AmneziaWG Gradle target list changed")
+          text = text.replace(old, 'targets("libwg-go.so")', 1)
+          makefile = path.parent / "tools/libwg-go/Makefile"
+          make = makefile.read_text()
+          if "GO_VERSION := 1.24.2" not in make or "GO_HASH_linux-amd64 := 68097bd680839cbc9d464a0edce4f7c333975e27a90246890e9f1078c7e702ad" not in make:
+              raise SystemExit("Pinned AmneziaWG Go toolchain pin changed")
+          make = make.replace("GO_VERSION := 1.24.2", "GO_VERSION := 1.25.0", 1)
+          make = make.replace("GO_HASH_linux-amd64 := 68097bd680839cbc9d464a0edce4f7c333975e27a90246890e9f1078c7e702ad", "GO_HASH_linux-amd64 := 2852af0cb20a13139b3448992e69b868e50ed0f8a1e5940ee1de9e19a123b613", 1)
+          makefile.write_text(make)
+          path.write_text(text)
+          PY
+          cd "$SRC"
+          ./gradlew --no-daemon -Pandroid.injected.build.abi=arm64-v8a :tunnel:assembleRelease
+          mkdir -p "$RUNNER_TEMP/king-native-libs"
+          cp tunnel/build/outputs/aar/tunnel-release.aar "$RUNNER_TEMP/king-native-libs/amneziawg-tunnel-release.aar"
+          test -s "$RUNNER_TEMP/king-native-libs/amneziawg-tunnel-release.aar"
+          sha256sum "$RUNNER_TEMP/king-native-libs/amneziawg-tunnel-release.aar"
+
+      - name: Switch Android NDK to pinned 28.2 for Leaf and sing-box
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME}}"
+          NDK="$SDK_ROOT/ndk/28.2.13676358"
+          test -s "$NDK/source.properties"
+          grep -q 'Pkg.Revision = 28.2.13676358' "$NDK/source.properties"
+          echo "NDK_HOME=$NDK" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_HOME=$NDK" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_ROOT=$NDK" >> "$GITHUB_ENV"
+
+      - name: Setup Rust for Leaf Android source build
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - name: Build Leaf userspace library from pinned Apache-2.0 source
+        shell: bash
+        run: |
+          set -euo pipefail
+          chmod +x tools/build_leaf_android.sh
+          tools/build_leaf_android.sh
+
+      - name: Setup Go 1.27.0 shared by sing-box and Xray native builds
+        uses: actions/setup-go@v6
+        with:
+          go-version: '1.27.0'
+
+      - name: Build sing-box libbox from pinned source
+        shell: bash
+        run: |
+          set -euo pipefail
+          chmod +x tools/build_singbox_android.sh
+          tools/build_singbox_android.sh
+
+      - name: Build Xray libv2ray from pinned source with shared gomobile toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          chmod +x tools/build_xray_android.sh
+          tools/build_xray_android.sh
+
+      - name: Setup Java 21 for KING VPN app build
         uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -53,6 +148,10 @@ jobs:
           flutter create --project-name king_vpn --org com.kingvpn --platforms=android build_app
           test -f lib/main.dart || { echo 'lib/main.dart is missing'; exit 1; }
           mkdir -p build_app/android/app/libs build_app/test
+          cp "$RUNNER_TEMP/king-native-libs/amneziawg-tunnel-release.aar" build_app/android/app/libs/
+          cp "$RUNNER_TEMP/king-native-libs/libbox.aar" build_app/android/app/libs/
+          mkdir -p build_app/android/app/src/main/jniLibs/arm64-v8a
+          cp "$RUNNER_TEMP/king-native-libs/libleaf.so" build_app/android/app/src/main/jniLibs/arm64-v8a/libleaf.so
           rm -f build_app/test/widget_test.dart
           cp -R lib/. build_app/lib/
           cp -R test/. build_app/test/
@@ -70,6 +169,8 @@ jobs:
       - name: Patch V2Ray plugin
         id: patch_plugin
         working-directory: build_app
+        env:
+          KING_XRAY_AAR: ${{ runner.temp }}/king-native-libs/libv2ray.aar
         run: python3 ../patch_plugin.py
 
       - name: Run unit tests

@@ -220,6 +220,11 @@ void main() {
         KingEngineId.shadowsocks, KingEngineId.openConnect, KingEngineId.wireGuard,
       }));
       expect(catalog[KingEngineId.xray]?.state, KingIntegrationState.integrated);
+      expect(catalog[KingEngineId.hysteria2]?.state,
+          KingIntegrationState.sourceAndLicenseReviewRequired);
+      expect(catalog[KingEngineId.nthLink]?.state,
+          KingIntegrationState.sourceAndLicenseReviewRequired);
+      expect(catalog[KingEngineId.nthLink]?.requiresProviderBackend, isFalse);
       expect(catalog[KingEngineId.wireGuard]?.state,
           KingIntegrationState.sourceAndLicenseReviewRequired);
       expect(catalog.all.where((e) => e.state == KingIntegrationState.integrated)
@@ -349,8 +354,8 @@ void main() {
       const ovpn = 'client\nproto udp\nremote vpn.example.org 1194\n';
       final privateKey = base64Encode(List<int>.filled(32, 7));
       final publicKey = base64Encode(List<int>.filled(32, 9));
-      final wg = '[Interface]\nPrivateKey = $privateKey\n[Peer]\nPublicKey = $publicKey\nAllowedIPs = 0.0.0.0/0, ::/0\nEndpoint = vpn.example.org:51820\n';
-      final awg = '[Interface]\nPrivateKey = $privateKey\nS4 = 20\n[Peer]\nPublicKey = $publicKey\nAllowedIPs = 0.0.0.0/0\nEndpoint = vpn.example.org:51820\n';
+      final wg = '[Interface]\nPrivateKey = $privateKey\nAddress = 10.0.0.2/32\n[Peer]\nPublicKey = $publicKey\nAllowedIPs = 0.0.0.0/0, ::/0\nEndpoint = vpn.example.org:51820\n';
+      final awg = '[Interface]\nPrivateKey = $privateKey\nAddress = 10.0.0.2/32\nS4 = 20\n[Peer]\nPublicKey = $publicKey\nAllowedIPs = 0.0.0.0/0\nEndpoint = vpn.example.org:51820\n';
       expect(parser.parse(engineId: KingEngineId.openVpn, payload: ovpn).single.format,
           KingServerConfigFormat.openVpnProfile);
       expect(parser.parse(engineId: KingEngineId.wireGuard, payload: wg).single.format,
@@ -358,11 +363,35 @@ void main() {
       expect(parser.parse(engineId: KingEngineId.amneziaWg, payload: awg).single.format,
           KingServerConfigFormat.amneziaWgConfig);
       expect(parser.parse(engineId: KingEngineId.wireGuard,
-          payload: 'wireguard://private-key@example.org:51820').single.format,
+          payload: 'wireguard://$privateKey@example.org:51820?publicKey=${Uri.encodeQueryComponent(publicKey)}&address=10.0.0.2%2F32&allowedIPs=0.0.0.0%2F0').single.format,
           KingServerConfigFormat.wireGuardConfig);
+      expect(parser.parse(engineId: KingEngineId.wireGuard,
+          payload: 'wg://private-key@example.org:51820'), isEmpty);
       final reorderedIpv6 = '[Peer]\\r\\nEndpoint = [2001:db8::1]:51820\\r\\nAllowedIPs = ::/0, 192.0.2.0/24\\r\\nPublicKey = $publicKey\\r\\n[Interface]\\r\\nAddress = 10.0.0.2/32\\r\\nPrivateKey = $privateKey\\r\\n';
       expect(parser.parse(engineId: KingEngineId.wireGuard, payload: reorderedIpv6),
           hasLength(1));
+    });
+
+    test('preserves and validates every WireGuard peer in multi-peer profiles', () {
+      final privateKey = base64Encode(List<int>.filled(32, 7));
+      final publicKey1 = base64Encode(List<int>.filled(32, 9));
+      final publicKey2 = base64Encode(List<int>.filled(32, 11));
+      final multiPeer = '[Interface]\nPrivateKey = $privateKey\nAddress = 10.0.0.2/32\nDNS = 1.1.1.1\n'
+          '[Peer]\nPublicKey = $publicKey1\nAllowedIPs = 10.10.0.0/16\nEndpoint = one.example.org:51820\nPersistentKeepalive = 25\n'
+          '[Peer]\nPublicKey = $publicKey2\nAllowedIPs = 0.0.0.0/0, ::/0\nEndpoint = [2001:db8::2]:51821\n';
+      expect(parser.parse(engineId: KingEngineId.wireGuard, payload: multiPeer), hasLength(1));
+      final invalidSecondPeer = multiPeer.replaceFirst('PublicKey = $publicKey2', 'PublicKey = invalid');
+      expect(parser.parse(engineId: KingEngineId.wireGuard, payload: invalidSecondPeer), isEmpty);
+    });
+
+    test('recognizes every AmneziaWG obfuscation parameter family', () {
+      final privateKey = base64Encode(List<int>.filled(32, 7));
+      final publicKey = base64Encode(List<int>.filled(32, 9));
+      final awg = '[Interface]\nPrivateKey = $privateKey\nAddress = 10.0.0.2/32\nI5 = 123456\n'
+          '[Peer]\nPublicKey = $publicKey\nAllowedIPs = 0.0.0.0/0\nEndpoint = vpn.example.org:51820\n';
+      final parsed = parser.parse(engineId: KingEngineId.amneziaWg, payload: awg);
+      expect(parsed, hasLength(1));
+      expect(parsed.single.format, KingServerConfigFormat.amneziaWgConfig);
     });
 
     test('rejects malformed WireGuard key material and invalid AllowedIPs', () {

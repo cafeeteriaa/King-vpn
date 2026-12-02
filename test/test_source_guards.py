@@ -5,6 +5,53 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class KingVpnSourceGuardTests(unittest.TestCase):
+
+    def test_engine_server_source_catalog_has_one_complete_declaration(self):
+        source = (ROOT / "lib" / "king_engine_sources.dart").read_text(encoding="utf-8")
+        for declaration in (
+            "class KingSourceAddressPolicy {",
+            "class KingHttpSourceFetcher {",
+            "class KingServerSourceSync {",
+            "class KingServerSourceRefreshScheduler {",
+            "class KingEngineServerSourceCatalog {",
+        ):
+            self.assertEqual(source.count(declaration), 1, declaration)
+        self.assertNotIn("\n).firstMatch(line);", source)
+        self.assertIn("id: 'fastnodes_wireguard'", source)
+        self.assertIn("id: 'peasoft_no_more_walls'", source)
+
+    def test_own_vpn_bridge_file_has_one_complete_api_block(self):
+        source = (ROOT / "lib" / "own_vpn.dart").read_text(encoding="utf-8")
+        self.assertEqual(source.count("const MethodChannel _kingVpnChannel"), 1)
+        self.assertEqual(source.count("Future<bool> ownVpnStart("), 1)
+        self.assertEqual(source.count("Future<void> ownVpnStop("), 1)
+        self.assertTrue(source.rstrip().endswith("}"))
+        self.assertNotIn("\n, multiLine: true).hasMatch(text);", source)
+
+    def test_xray_and_singbox_share_the_pinned_gomobile_generator(self):
+        xray_build = (ROOT / "tools" / "build_xray_android.sh").read_text(encoding="utf-8")
+        self.assertIn("d0c6c4ae1b09c912070c8288bd0dbcc2e492ac29", xray_build)
+        self.assertIn("github.com/sagernet/gomobile/cmd/gomobile@", xray_build)
+        self.assertIn("go mod edit -require=", xray_build)
+        self.assertIn("git clone --depth 1 --branch", xray_build)
+        self.assertIn('git -C "${GOMOBILE_SRC}" describe --tags --exact-match HEAD', xray_build)
+        self.assertIn("go mod edit -replace=", xray_build)
+        self.assertIn("go list -f", xray_build)
+        self.assertNotIn("\ngomobile init\n", xray_build)
+        self.assertIn('mkdir -p "$(go env GOPATH)/pkg/gomobile"', xray_build)
+        self.assertIn("gomobile bind", xray_build)
+        singbox_build = (ROOT / "tools" / "build_singbox_android.sh").read_text(encoding="utf-8")
+        self.assertIn('GOMOBILE_VERSION="v0.1.12"', singbox_build)
+        self.assertIn('git clone --depth 1 --branch "${GOMOBILE_VERSION}"', singbox_build)
+        self.assertIn('go mod edit -replace="github.com/sagernet/gomobile=${GOMOBILE_SRC}"', singbox_build)
+        self.assertIn("go list -f '{{.Dir}}' github.com/sagernet/gomobile/bind", singbox_build)
+
+        self.assertIn("-target android/arm64", xray_build)
+        workflow = (ROOT / ".github" / "workflows" / "build.yml").read_text(encoding="utf-8")
+        self.assertIn("Build Xray libv2ray from pinned source with shared gomobile toolchain", workflow)
+        patcher = (ROOT / "patch_plugin.py").read_text(encoding="utf-8")
+        self.assertIn("KING_XRAY_AAR", patcher)
+        self.assertIn("shutil", patcher)
     def test_auto_scan_sheet_forwards_live_vpn_guards(self):
         source = (ROOT / 'lib' / 'auto_scanners.dart').read_text(encoding='utf-8')
         start = source.index('Future<void> autoScanSheet(')
@@ -404,6 +451,12 @@ class KingVpnSourceGuardTests(unittest.TestCase):
 
     def test_gradle_plugin_buildscripts_receive_maven_central_mirror(self):
         patcher = (ROOT / 'patch_plugin.py').read_text(encoding='utf-8')
+        self.assertIn('dedupe_shared_runtime_classes', patcher)
+        self.assertIn('KING_XRAY_AAR', patcher)
+        gomobile = (ROOT / 'tools' / 'gomobile_aar.py').read_text(encoding='utf-8')
+        self.assertIn("name.startswith('go/')", gomobile)
+        self.assertIn('name.startswith("jni/")', gomobile)
+        self.assertIn('byte-identical', gomobile)
         self.assertIn('patch_android_plugin_buildscript_repositories()', patcher)
         self.assertIn('MAVEN_CENTRAL_MIRROR', patcher)
         self.assertIn(r'buildscript\s*\{\s*repositories\s*\{', patcher)
@@ -1417,7 +1470,7 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         end = service.index('private void rescheduleNormal()', start)
         watchdog = service[start:end]
         self.assertIn('try {', watchdog)
-        self.assertIn('coreUp = core.isV2rayCoreRunning();', watchdog)
+        self.assertIn('coreUp = core.isRunning();', watchdog)
         self.assertIn('catch (Throwable stateError)', watchdog)
         self.assertIn('retaining current tunnel', watchdog)
         self.assertIn('if (active && !stopping) rescheduleNormal();', watchdog)
@@ -1430,13 +1483,13 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         end = service.index('/**\n     * Worker-side start of one attempt.', start)
         stop = service[start:end]
         self.assertIn('closeTunAfterCoreStop = true;', stop)
-        self.assertGreaterEqual(stop.count('core.isV2rayCoreRunning()'), 3)
+        self.assertGreaterEqual(stop.count('core.isRunning()'), 3)
         self.assertIn('if (!stillRunning && closeTunAfterCoreStop)', stop)
         self.assertIn('native core remains running; retaining TUN', stop)
         self.assertIn('could not verify native core stop; retaining TUN', stop)
         self.assertIn('could not read core state before stop', stop)
         self.assertIn('could not verify native core stop', stop)
-        self.assertLess(stop.index('core.stopCore();'), stop.index('if (!stillRunning && closeTunAfterCoreStop)'))
+        self.assertLess(stop.index('core.stop();'), stop.index('if (!stillRunning && closeTunAfterCoreStop)'))
         self.assertLess(stop.index('if (coreStopping)'), stop.index('final boolean running;'))
 
     def test_android_backup_excludes_vpn_credentials_and_local_ai_secrets(self):
@@ -2694,10 +2747,10 @@ if __name__ == '__main__':
     unittest.main()
 
 class WorkflowConcurrencyRegression(unittest.TestCase):
-    def test_newer_android_ci_run_supersedes_stale_same_ref_run(self):
+    def test_android_ci_runs_are_not_cancelled_when_new_commits_arrive(self):
         workflow = (ROOT / '.github' / 'workflows' / 'build.yml').read_text(encoding='utf-8')
         self.assertIn('group: android-${{ github.ref }}', workflow)
-        self.assertIn('cancel-in-progress: true', workflow)
+        self.assertIn('cancel-in-progress: false', workflow)
 
 class TunReleaseRegression(unittest.TestCase):
     def test_xray_adapter_requires_confirmed_tun_release_before_reuse(self):
@@ -2715,7 +2768,7 @@ class TunReleaseRegression(unittest.TestCase):
         stop = service[stop_start:stop_end]
         self.assertIn('coreStopping = true;', stop)
         self.assertIn('closeTunAfterCoreStop = true;', stop)
-        self.assertIn('stillRunning = core.isV2rayCoreRunning();', stop)
+        self.assertIn('stillRunning = core.isRunning();', stop)
         self.assertIn('if (!stillRunning && closeTunAfterCoreStop)', stop)
         self.assertIn('if (stillRunning)', stop)
         self.assertIn('return false;', stop[stop.index('if (stillRunning)'):])
@@ -2723,7 +2776,7 @@ class TunReleaseRegression(unittest.TestCase):
         bring_end = service.index('private void startWatchdog(', bring_start)
         bring = service[bring_start:bring_end]
         self.assertIn('coreLock.lock();', bring)
-        self.assertIn('if (coreStopping || core.isV2rayCoreRunning())', bring)
+        self.assertIn('if (coreStopping || core.isRunning())', bring)
         self.assertIn('coreLock.unlock();', bring)
         stop_all_start = service.index('private void stopEverything()')
         stop_all_end = service.index('private void closeTun()', stop_all_start)
@@ -2757,7 +2810,7 @@ class RuntimeCoreInventoryRegression(unittest.TestCase):
         self.assertIn('runtimeAdapterMissing,', catalog)
         self.assertIn("id: 'hysteria2'", catalog)
         hysteria = catalog[catalog.index("id: 'hysteria2'"):catalog.index("id: 'sing_box'")]
-        self.assertIn('KingIntegrationState.runtimeAdapterMissing', hysteria)
+        self.assertIn('KingIntegrationState.sourceAndLicenseReviewRequired', hysteria)
         self.assertEqual(catalog.count('state: KingIntegrationState.integrated'), 1)
         self.assertIn('id: \'xray\'', catalog)
         self.assertIn('flutter_v2ray_client:3.5.0', workflow)
@@ -2773,3 +2826,201 @@ class RuntimeCoreInventoryRegression(unittest.TestCase):
             block = catalog[start:end if end >= 0 else len(catalog)]
             self.assertIn('KingEngineRole.localTransport', block)
             self.assertIn('KingIntegrationState.notAVpnEngine', block)
+
+class SharedTunCoordinatorRegression(unittest.TestCase):
+    def test_native_host_copies_the_single_tun_coordinator(self):
+        prepare = (ROOT / 'prepare_android.py').read_text(encoding='utf-8')
+        self.assertIn("shutil.copy('android_src/KingTunCoordinator.java', ja)", prepare)
+        self.assertIn("shutil.copy('android_src/KingXrayCoreAdapter.java', ja)", prepare)
+        self.assertIn("shutil.copy('android_src/KingCoreAdapter.java', ja)", prepare)
+        self.assertIn("shutil.copy('android_src/KingCoreSession.java', ja)", prepare)
+        self.assertIn("shutil.copy('android_src/KingCoreAdapterRegistry.java', ja)", prepare)
+
+    def test_xray_service_delegates_tun_builder_to_shared_coordinator(self):
+        service = (ROOT / 'android_src' / 'KingVpnService.java').read_text(encoding='utf-8')
+        start = service.index('private ParcelFileDescriptor establish(String remark)')
+        end = service.index('\n    /**', start)
+        method = service[start:end]
+        self.assertIn('KingTunCoordinator.establish(', method)
+        self.assertNotIn('new Builder()', method)
+
+    def test_shared_tun_policy_keeps_dual_stack_routes_and_one_owner(self):
+        coordinator = (ROOT / 'android_src' / 'KingTunCoordinator.java').read_text(encoding='utf-8')
+        self.assertIn('owner.new Builder()', coordinator)
+        self.assertIn('builder.addRoute("0.0.0.0", 0)', coordinator)
+        self.assertIn('builder.addRoute("::", 0)', coordinator)
+        self.assertIn('return builder.establish()', coordinator)
+        self.assertIn('exactly one active core', coordinator)
+
+
+    def test_core_adapters_duplicate_borrowed_tun_fd_without_taking_owner(self):
+        coordinator = (ROOT / 'android_src' / 'KingTunCoordinator.java').read_text(encoding='utf-8')
+        contract = (ROOT / 'android_src' / 'KingCoreAdapter.java').read_text(encoding='utf-8')
+        self.assertIn('ParcelFileDescriptor duplicateForCore(int tunFd)', coordinator)
+        self.assertIn('ParcelFileDescriptor.fromFd(tunFd)', coordinator)
+        self.assertIn('The original descriptor remains owned', coordinator)
+        self.assertIn('The tunFd passed to start() is borrowed', contract)
+        self.assertIn('must never close it', contract)
+
+    def test_xray_runtime_calls_are_isolated_in_the_adapter(self):
+        service = (ROOT / 'android_src' / 'KingVpnService.java').read_text(encoding='utf-8')
+        adapter = (ROOT / 'android_src' / 'KingXrayCoreAdapter.java').read_text(encoding='utf-8')
+        contract = (ROOT / 'android_src' / 'KingCoreAdapter.java').read_text(encoding='utf-8')
+        registry = (ROOT / 'android_src' / 'KingCoreAdapterRegistry.java').read_text(encoding='utf-8')
+        session = (ROOT / 'android_src' / 'KingCoreSession.java').read_text(encoding='utf-8')
+        self.assertIn('private final KingXrayCoreAdapter xrayCore', service)
+        self.assertIn('core.start(new KingCoreSession(s.coreId, s.config, s.remark, s.addr, s.port), (int) fd.getFd())', service)
+        self.assertIn('private volatile KingCoreAdapter activeCore = registerXrayCore()', service)
+        self.assertIn('coreRegistry.register(xrayCore)', service)
+        self.assertIn('coreRegistry.require("xray")', service)
+        self.assertIn('core adapter already registered', registry)
+        self.assertIn('core runtime unavailable', registry)
+        self.assertNotIn('KingXrayCoreAdapter core = xrayCore', service)
+        self.assertIn('xrayCore.wireOnce()', service)
+        self.assertNotIn('V2rayCoreManager.getInstance()', service)
+        self.assertNotIn('new V2rayConfig()', service)
+        self.assertIn('implements KingCoreAdapter', adapter)
+        self.assertIn('boolean start(KingCoreSession session, int tunFd)', contract)
+        self.assertIn('final String config;', session)
+        self.assertIn('manager.startCore(config, tunFd)', adapter)
+        self.assertIn('manager.stopCore()', adapter)
+        self.assertIn('manager.v2rayServicesListener = listener', adapter)
+        self.assertIn('manager.setUpListener(service)', adapter)
+        self.assertIn('Do not call setUpListener here', adapter)
+
+    def test_amneziawg_uses_pinned_low_level_shared_tun_adapter(self):
+        adapter = (ROOT / 'android_src' / 'KingAmneziaWgCoreAdapter.java').read_text(encoding='utf-8')
+        service = (ROOT / 'android_src' / 'KingVpnService.java').read_text(encoding='utf-8')
+        prepare = (ROOT / 'prepare_android.py').read_text(encoding='utf-8')
+        workflow = (ROOT / '.github' / 'workflows' / 'build.yml').read_text(encoding='utf-8')
+        self.assertIn('awgTurnOn("kingawg", ownedFd, userspaceConfig)', adapter)
+        self.assertIn('awgTurnOff(current)', adapter)
+        self.assertIn('awgGetSocketV4(started)', adapter)
+        self.assertIn('awgGetSocketV6(started)', adapter)
+        self.assertIn('service.protect(socket4)', adapter)
+        self.assertIn('service.protect(socket6)', adapter)
+        self.assertIn('KingTunCoordinator.duplicateForCore(tunFd)', adapter)
+        self.assertIn('coreRegistry.register(amneziaWgCore)', service)
+        self.assertIn('KingAmneziaWgCoreAdapter.java', prepare)
+        self.assertIn('amneziawg-tunnel-release.aar', prepare)
+        self.assertIn('g = g.rstrip() +', prepare)
+        self.assertIn('ff15093bf3856fea0947923474870b86efb682f0', workflow)
+        self.assertIn('targets("libwg-go.so")', workflow)
+        self.assertIn('GO_VERSION := 1.25.0', workflow)
+        self.assertIn('GO_HASH_linux-amd64 := 2852af0cb20a13139b3448992e69b868e50ed0f8a1e5940ee1de9e19a123b613', workflow)
+
+    def test_flutter_selects_matching_native_core_from_profile(self):
+        own = (ROOT / 'lib' / 'own_vpn.dart').read_text(encoding='utf-8')
+        main = (ROOT / 'lib' / 'main.dart').read_text(encoding='utf-8')
+        self.assertIn('ownVpnDetectCoreId', own)
+        self.assertIn("return 'hysteria2'", own)
+        self.assertIn("return 'shadowsocks'", own)
+        self.assertIn("awgKeys.hasMatch(text) ? 'amneziawg' : 'wireguard'", own)
+        self.assertIn(r"^\s*(?:Jc|Jmin|Jmax|S[1-4]|H[1-4]|I[1-5])\s*=", own)
+        self.assertIn("caseSensitive: false", own)
+        self.assertIn("return 'nthlink'", own)
+        self.assertIn("return 'sing_box'", own)
+        self.assertIn('coreId: ownVpnDetectCoreId(sanitizeCfg(cfgTries[ci]))', main)
+
+    def test_all_native_cores_require_real_startup_tunnel_traffic(self):
+        service = (ROOT / 'android_src' / 'KingVpnService.java').read_text(encoding='utf-8')
+        self.assertIn('boolean startupTraffic = verifyStartupTraffic()', service)
+        self.assertIn('STARTUP_PROBE_TIMEOUT_MS', service)
+        self.assertIn('private boolean verifyStartupTraffic()', service)
+        self.assertIn('new URL(url).openConnection(Proxy.NO_PROXY)', service)
+        self.assertIn('probeOneViaLocalProxy(url)', service)
+        self.assertIn('real tunnel traffic could not be verified', service)
+
+    def test_singbox_profiles_share_source_built_libbox_and_shared_tun(self):
+        service = (ROOT / 'android_src' / 'KingVpnService.java').read_text(encoding='utf-8')
+        runtime = (ROOT / 'android_src' / 'KingSingBoxCoreRuntime.kt').read_text(encoding='utf-8')
+        platform = (ROOT / 'android_src' / 'KingSingBoxPlatformInterface.kt').read_text(encoding='utf-8')
+        workflow = (ROOT / '.github' / 'workflows' / 'build.yml').read_text(encoding='utf-8')
+        prepare = (ROOT / 'prepare_android.py').read_text(encoding='utf-8')
+        build_script = (ROOT / 'tools' / 'build_singbox_android.sh').read_text(encoding='utf-8')
+        self.assertIn('coreRegistry.register(singBoxCore)', service)
+        self.assertIn('coreRegistry.register(singBoxHyphenAliasCore)', service)
+        self.assertIn('parseHysteria2Uri', runtime)
+        self.assertIn('parseShadowsocksUri', runtime)
+        self.assertIn('parseWireGuardConfig', runtime)
+        self.assertIn('coreRegistry.register(hysteria2Core)', service)
+        self.assertIn('coreRegistry.register(shadowsocksCore)', service)
+        self.assertIn('coreRegistry.register(wireGuardCore)', service)
+        self.assertIn('KingTunCoordinator.duplicateForCore(tunFd)', platform)
+        tun = (ROOT / 'android_src' / 'KingTunCoordinator.java').read_text(encoding='utf-8')
+        self.assertIn('builder.addDnsServer("1.1.1.1")', tun)
+        self.assertIn('builder.addDnsServer("2606:4700:4700::1111")', tun)
+        self.assertIn('service.protect(fd)', platform)
+        self.assertIn('override fun localDNSTransport(): LocalDNSTransport = localDnsTransport', platform)
+        self.assertIn('ctx.success(addresses.joinToString', platform)
+        self.assertIn('localDNSTransport', platform)
+        self.assertIn('"type", "https"', runtime)
+        self.assertIn('"server", "1.1.1.1"', runtime)
+        self.assertIn('"type", "local"', runtime)
+        self.assertIn('domain_resolver', runtime)
+        self.assertIn('startOrReloadService(config, OverrideOptions()', runtime)
+        self.assertIn('"hysteria2" -> "hysteria2"', runtime)
+        self.assertIn('"shadowsocks" -> "shadowsocks"', runtime)
+        self.assertIn('"wireguard" -> "wireguard"', runtime)
+        self.assertIn('go-version: \'1.27.0\'', workflow)
+        self.assertIn('ndk;28.2.13676358', workflow)
+        self.assertIn('Switch Android NDK to pinned 28.2', workflow)
+        self.assertIn('Pkg.Revision = 28.2.13676358', build_script)
+        self.assertIn('21ce047e1941eddc15f3bb99e77f99f3163a1f05', build_script)
+        self.assertIn('go install "github.com/sagernet/gomobile/cmd/gobind@${GOMOBILE_VERSION}"', build_script)
+        self.assertIn('with_quic', build_script)
+        self.assertIn('with_wireguard', build_script)
+        self.assertIn('with_utls', build_script)
+        self.assertIn('libbox.aar', prepare)
+
+    def test_leaf_uses_pinned_ffi_and_shared_tun_descriptor(self):
+        adapter = (ROOT / 'android_src' / 'KingLeafCoreAdapter.java').read_text(encoding='utf-8')
+        native = (ROOT / 'android_src' / 'KingLeafNative.java').read_text(encoding='utf-8')
+        jni = (ROOT / 'android_src' / 'KingLeafJni.cpp').read_text(encoding='utf-8')
+        service = (ROOT / 'android_src' / 'KingVpnService.java').read_text(encoding='utf-8')
+        workflow = (ROOT / '.github' / 'workflows' / 'build.yml').read_text(encoding='utf-8')
+        prepare = (ROOT / 'prepare_android.py').read_text(encoding='utf-8')
+        build_script = (ROOT / 'tools' / 'build_leaf_android.sh').read_text(encoding='utf-8')
+        self.assertIn('KingTunCoordinator.duplicateForCore(tunFd)', adapter)
+        self.assertIn('KingLeafNative.run(RUNTIME_ID, session.config, retained.getFd())', adapter)
+        self.assertIn('KingLeafNative.isRunning(RUNTIME_ID)', adapter)
+        self.assertIn('KingLeafNative.shutdown(RUNTIME_ID)', adapter)
+        self.assertIn('return "nthlink"', adapter)
+        self.assertIn('KingLeafNative.setVpnService(owner)', adapter)
+        self.assertIn('KingLeafNative.setProtectSocketCallback("protectSocket")', adapter)
+        self.assertIn('leaf_run_with_config_string_and_tun_fd', jni)
+        self.assertIn('leaf_is_running', jni)
+        self.assertIn('JNI_OnLoad', jni)
+        self.assertIn('KingLeafNative_setProtectSocketCallback', jni)
+        self.assertIn('jni = "0.21"', build_script)
+        self.assertIn('leaf_set_protect_socket_callback', build_script)
+        self.assertIn('System.loadLibrary("leaf")', native)
+        self.assertIn('service.protect(fd)', native)
+        self.assertIn('setProtectSocketCallback', native)
+        self.assertIn('coreRegistry.register(leafCore)', service)
+        self.assertIn('new KingLeafCoreAdapter(this)', service)
+        self.assertIn('aarch64-linux-android', workflow)
+        self.assertIn('0a8ad5d695fdb6dea9746b468865c03e2b92f1fe', build_script)
+        self.assertIn("re.search(r'android\\s*\\{', g)", prepare)
+        self.assertIn('src/main/cpp/CMakeLists.txt', prepare)
+        self.assertIn('leaf::config::TunInboundSettings', build_script)
+        self.assertIn('leaf::is_running(rt_id)', build_script)
+
+    def test_selected_core_identity_flows_from_flutter_to_fail_closed_registry(self):
+        dart = (ROOT / 'lib' / 'own_vpn.dart').read_text(encoding='utf-8')
+        activity = (ROOT / 'android_src' / 'MainActivity.kt').read_text(encoding='utf-8')
+        service = (ROOT / 'android_src' / 'KingVpnService.java').read_text(encoding='utf-8')
+        session = (ROOT / 'android_src' / 'KingCoreSession.java').read_text(encoding='utf-8')
+        registry = (ROOT / 'android_src' / 'KingCoreAdapterRegistry.java').read_text(encoding='utf-8')
+        self.assertIn("String coreId = 'xray'", dart)
+        self.assertIn("'coreId': coreId", dart)
+        self.assertIn('EXTRA_CORE_ID', activity)
+        self.assertIn('call.argument<String>("coreId") ?: "xray"', activity)
+        self.assertIn('EXTRA_CORE_ID = "coreId"', service)
+        self.assertIn('coreRegistry.require(s.coreId)', service)
+        self.assertIn('o.put("coreId", s.coreId)', service)
+        self.assertIn('o.optString("coreId", "")', service)
+        self.assertIn("backupCoreId = defaultCoreId;", service)
+        self.assertIn('final String coreId;', session)
+        self.assertIn('this.coreId = coreId.trim().toLowerCase', session)
+        self.assertIn('core runtime unavailable', registry)

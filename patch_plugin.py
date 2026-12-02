@@ -2,9 +2,11 @@
 # Run from build_app/ (the Flutter project folder) AFTER `flutter pub get`.
 # This version matches code with flexible whitespace, and when a critical patch
 # cannot be found it prints the nearby code so the problem can be diagnosed.
-import glob, json, os, re, sys
+import glob, json, os, re, shutil, sys
 from pathlib import Path
 from urllib.parse import unquote, urljoin, urlparse
+
+from tools.gomobile_aar import dedupe_shared_runtime_classes
 
 PUB = os.environ.get('PUB_CACHE', os.path.expanduser('~/.pub-cache'))
 
@@ -128,6 +130,20 @@ except Exception as exc:
     print('ERROR resolving flutter_v2ray_client Android source:', exc)
     sys.exit(1)
 print('Plugin source folder:', base)
+
+# Both gomobile AARs contain the shared Java go.Seq bridge. Keep one exact,
+# byte-identical copy in the APK; never strip a class unless its bytes match.
+plugin_root = Path(base).parents[3]
+source_xray_aar = os.environ.get("KING_XRAY_AAR", "").strip()
+if not source_xray_aar or not Path(source_xray_aar).is_file():
+    raise RuntimeError("Pinned source-built Xray AAR is required; KING_XRAY_AAR is missing")
+plugin_xray_aar = plugin_root / 'android' / 'libs' / 'libv2ray.aar'
+shutil.copy2(source_xray_aar, plugin_xray_aar)
+print("Replaced plugin libv2ray.aar with pinned Xray source build:", plugin_xray_aar)
+dedupe_shared_runtime_classes(
+    Path('android/app/libs/libbox.aar'),
+    plugin_xray_aar,
+)
 
 
 def patch_dart_source(name, transform):
