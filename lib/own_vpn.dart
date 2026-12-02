@@ -29,11 +29,6 @@ String ownVpnDetectCoreId(String config) {
   try {
     final decoded = jsonDecode(text);
     if (decoded is Map) {
-      final inbounds = decoded['inbounds'];
-      if (inbounds is List &&
-          inbounds.any((item) => item is Map && item['protocol'] == 'tun')) {
-        return 'nthlink';
-      }
       final outbounds = decoded['outbounds'];
       if (outbounds is List) {
         final types = outbounds
@@ -45,6 +40,11 @@ String ownVpnDetectCoreId(String config) {
         if (types.contains('shadowsocks')) return 'shadowsocks';
         if (types.contains('wireguard')) return 'wireguard';
         if (types.isNotEmpty) return 'sing_box';
+      }
+      final inbounds = decoded['inbounds'];
+      if (inbounds is List &&
+          inbounds.any((item) => item is Map && item['protocol'] == 'tun')) {
+        return 'nthlink';
       }
     }
   } catch (_) {

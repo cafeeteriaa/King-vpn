@@ -90,7 +90,7 @@ class KingSingBoxCoreRuntime(private val service: VpnService) {
                     buildSingleOutbound(parseHysteria2Uri(raw))
                 raw.startsWith("ss://", true) -> buildSingleOutbound(parseShadowsocksUri(raw))
                 raw.startsWith("[Interface]", true) || raw.contains("[Interface]", true) ->
-                    buildSingleOutbound(parseWireGuardConfig(raw))
+                    buildWireGuardConfig(raw)
                 else -> throw IllegalArgumentException("Unsupported profile format for ${session.coreId}")
             }
         }
@@ -240,6 +240,55 @@ class KingSingBoxCoreRuntime(private val service: VpnService) {
             if (parts.size > 1) outbound.put("plugin_opts", parts[1])
         }
         return outbound
+    }
+
+    private fun buildWireGuardConfig(raw: String): JSONObject {
+        val root = buildSingleOutbound(parseWireGuardConfig(raw))
+        var section = ""
+        var interfaceDns: List<String> = emptyList()
+        raw.lineSequence().forEach { line ->
+            val clean = line.substringBefore("#").trim()
+            if (clean.isEmpty()) return@forEach
+            if (clean.startsWith("[") && clean.endsWith("]")) {
+                section = clean.substring(1, clean.length - 1).lowercase(Locale.ROOT)
+                return@forEach
+            }
+            if (section == "interface") {
+                val split = clean.indexOf("=")
+                if (split > 0 && clean.substring(0, split).trim().equals("dns", true)) {
+                    interfaceDns = clean.substring(split + 1).split(",")
+                        .map { it.trim() }.filter { it.isNotEmpty() }
+                }
+            }
+        }
+        if (interfaceDns.isNotEmpty()) {
+            val servers = JSONArray()
+            interfaceDns.forEachIndexed { index, value ->
+                val endpoint = parseDnsEndpoint(value)
+                servers.put(JSONObject()
+                    .put("type", "udp")
+                    .put("tag", "king-wireguard-dns-$index")
+                    .put("server", endpoint.first)
+                    .put("server_port", endpoint.second)
+                    .put("detour", "proxy"))
+            }
+            root.put("dns", JSONObject()
+                .put("servers", servers)
+                .put("final", "king-wireguard-dns-0")
+                .put("strategy", "prefer_ipv4"))
+        }
+        return root
+    }
+
+    private fun parseDnsEndpoint(value: String): Pair<String, Int> {
+        val text = value.trim()
+        if (text.startsWith("[")) return parseHostPort(text)
+        val separator = text.lastIndexOf(":")
+        if (separator > 0 && separator == text.indexOf(":")) {
+            val port = text.substring(separator + 1).toIntOrNull()
+            if (port != null && port in 1..65535) return text.substring(0, separator) to port
+        }
+        return text to 53
     }
 
     private fun parseWireGuardConfig(raw: String): JSONObject {

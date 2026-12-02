@@ -5,6 +5,12 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class CoreRuntimeIdentityRegression(unittest.TestCase):
+    def test_json_core_detection_prefers_singbox_outbounds_before_leaf_ini(self):
+        own_vpn = (ROOT / "lib" / "own_vpn.dart").read_text(encoding="utf-8")
+        self.assertLess(own_vpn.index("final outbounds = decoded['outbounds']"),
+                        own_vpn.index("final inbounds = decoded['inbounds']"))
+        self.assertIn("return 'nthlink';", own_vpn)
+
     def test_registered_runtime_ids_match_catalog_ids(self):
         service = (ROOT / "android_src" / "KingVpnService.java").read_text(encoding="utf-8")
         singbox = (ROOT / "android_src" / "KingSingBoxCoreAdapter.java").read_text(encoding="utf-8")
