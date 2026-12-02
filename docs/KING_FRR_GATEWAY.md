@@ -5,7 +5,7 @@ by the KING VPN owner. It supports dual-stack BGP, OSPFv2, OSPFv3 and BFD;
 BFD profiles and explicit single-/multi-hop peers; BGP strict BFD; OSPFv2 quick
 BFD and per-interface detection intervals; OSPFv3 BFD profiles, NSSA/default origination, IPv6 area summarization,
 SPF throttling, reference bandwidth, ECMP and scheduler write-multiplier;
-BGP ECMP for eBGP/iBGP and multipath best-path controls; per-peer address-family selection,
+BGP ECMP for eBGP/iBGP, AIGP-aware best-path selection and fast-convergence controls; per-peer address-family selection,
 explicit import/export prefix lists, operator-selected network advertisements,
 OSPFv2 network statements and area ranges, passive-interface policy,
 default-route origination, OSPFv2/v3 interface timers, priority, network type
