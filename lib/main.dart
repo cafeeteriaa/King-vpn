@@ -10422,7 +10422,9 @@ ListTile( // KINGEXTRAS row
           final gatewayProfile = strategy == PilotNetworkStrategy.domestic
               ? 'domestic'
               : 'global';
-          await KingNetMelliGatewayCoordinator.instance.applyProfile(gatewayProfile);
+          unawaited(
+            KingNetMelliGatewayCoordinator.instance.applyProfile(gatewayProfile),
+          );
         }
       } else {
         final r = await Future.wait([
