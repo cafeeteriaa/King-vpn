@@ -89,6 +89,26 @@ void main() {
         await server.close(force: true);
       }
     });
+    test('cancellation closes an in-flight HTTP client', () async {
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      final received = Completer<void>();
+      server.listen((request) {
+        if (!received.isCompleted) received.complete();
+      });
+      final cancellation = KingProbeCancellation();
+      try {
+        final scan = KingProtocolAvailabilityRadar().scan([
+          Uri(scheme: 'http', host: '127.0.0.1', port: server.port, path: '/slow'),
+        ], timeout: const Duration(seconds: 10), cancellation: cancellation);
+        await received.future.timeout(const Duration(seconds: 2));
+        cancellation.cancel();
+        final result = await scan.timeout(const Duration(seconds: 2));
+        expect(result.single.state, 'CANCELLED');
+        expect(result.single.reachable, isFalse);
+      } finally {
+        await server.close(force: true);
+      }
+    });
     test('honors pre-cancelled scans', () async {
       final cancellation = KingProbeCancellation()..cancel();
       final result = await KingProtocolAvailabilityRadar().scan(
