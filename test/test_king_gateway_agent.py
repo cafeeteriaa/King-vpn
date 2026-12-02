@@ -180,6 +180,26 @@ class KingGatewayAgentTests(unittest.TestCase):
         self.assertEqual(evidence['bgp_established_peers'], 1)
         self.assertFalse(evidence['tunnel_traffic_verified'])
 
+    def test_runtime_evidence_reports_protocol_specific_bfd_correlations(self):
+        evidence = MODULE._runtime_adjacency_evidence({
+            'bfd_json': {'available': True, 'returncode': 0,
+                         'output': '[{"peer":"192.0.2.2","status":"up"},'
+                                   '{"peer":"2001:db8::2","status":"up"}]'},
+            'bgp_summary_json': {'available': True, 'returncode': 0,
+                                 'output': '{"peers":{"192.0.2.2":{"state":"Established"}}}'},
+            'ospf_v2_json': {'available': True, 'returncode': 0,
+                             'output': '{"neighbors":{"192.0.2.9":{"nbrState":"Full"}}}'},
+            'ospf_v3_json': {'available': True, 'returncode': 0,
+                             'output': '{"neighbors":{"2001:db8::2":{"state":"Full"}}}'},
+        })
+        self.assertTrue(evidence['runtime_adjacency_verified'])
+        self.assertTrue(evidence['bgp_adjacency_verified'])
+        self.assertFalse(evidence['ospf_v2_adjacency_verified'])
+        self.assertTrue(evidence['ospf_v3_adjacency_verified'])
+        self.assertEqual(evidence['bgp_matched_peer_addresses'], ['192.0.2.2'])
+        self.assertEqual(evidence['ospf_v2_bfd_peer_matches'], 0)
+        self.assertEqual(evidence['ospf_v3_matched_peer_addresses'], ['2001:db8::2'])
+
     def test_runtime_evidence_requires_the_same_peer_in_bfd_and_routing(self):
         status = {
             'bfd_json': {'available': True, 'returncode': 0,

@@ -247,7 +247,19 @@ def _runtime_adjacency_evidence(
     } | {
         peer for peer, state in ospf_v3_records if state in {"full", "full/dr", "full/bdr"}
     }
-    matched_peers = bfd_up_peers & routing_up_peers
+    bgp_up_peers = {peer for peer, state in bgp_records if state == "established"}
+    ospf_v2_up_peers = {
+        peer for peer, state in ospf_v2_records
+        if state in {"full", "full/dr", "full/bdr"}
+    }
+    ospf_v3_up_peers = {
+        peer for peer, state in ospf_v3_records
+        if state in {"full", "full/dr", "full/bdr"}
+    }
+    bgp_bfd_matches = bfd_up_peers & bgp_up_peers
+    ospf_v2_bfd_matches = bfd_up_peers & ospf_v2_up_peers
+    ospf_v3_bfd_matches = bfd_up_peers & ospf_v3_up_peers
+    matched_peers = bgp_bfd_matches | ospf_v2_bfd_matches | ospf_v3_bfd_matches
     bfd_total = len(bfd_states)
     bfd_up = sum(state == "up" for state in bfd_states)
     bgp_established = sum(state == "established" for state in bgp_states)
@@ -263,7 +275,16 @@ def _runtime_adjacency_evidence(
         "ospf_v3_full_neighbors": ospf_v3_full,
         "routing_adjacencies_observed": routing_adjacencies,
         "bfd_routing_peer_matches": len(matched_peers),
+        "bgp_bfd_peer_matches": len(bgp_bfd_matches),
+        "ospf_v2_bfd_peer_matches": len(ospf_v2_bfd_matches),
+        "ospf_v3_bfd_peer_matches": len(ospf_v3_bfd_matches),
+        "bgp_adjacency_verified": bool(bgp_bfd_matches),
+        "ospf_v2_adjacency_verified": bool(ospf_v2_bfd_matches),
+        "ospf_v3_adjacency_verified": bool(ospf_v3_bfd_matches),
         "matched_peer_addresses": sorted(matched_peers),
+        "bgp_matched_peer_addresses": sorted(bgp_bfd_matches),
+        "ospf_v2_matched_peer_addresses": sorted(ospf_v2_bfd_matches),
+        "ospf_v3_matched_peer_addresses": sorted(ospf_v3_bfd_matches),
         "evidence_sources": [
             "show bfd peers json", "show bgp summary json",
             "show ip ospf neighbor json", "show ipv6 ospf6 neighbor json",
