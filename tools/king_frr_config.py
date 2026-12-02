@@ -386,13 +386,18 @@ def compile_frr_config(document: dict[str, Any]) -> str:
                 if peer.get("ebgp_multihop", 1) > 1 and not existing[1]:
                     raise ConfigError(f"BGP multihop peer {address} requires a multihop BFD peer")
             if peer.get("ebgp_multihop", 1) > 1 and address.version == 6:
-                source = peer.get("update_source")
-                try:
-                    source_ip = ipaddress.ip_address(str(source))
-                except (ValueError, TypeError):
-                    raise ConfigError(f"IPv6 multihop BFD peer {address} requires an IPv6 update_source address")
-                if source_ip.version != 6:
-                    raise ConfigError(f"IPv6 multihop BFD peer {address} requires an IPv6 update_source address")
+                explicit = next((item for item in normalized_bfd_peers if str(item[0]) == str(address)), None)
+                if explicit is not None:
+                    if not explicit[1] or explicit[2] is None or ipaddress.ip_address(explicit[2]).version != 6:
+                        raise ConfigError(f"IPv6 multihop BFD peer {address} requires a multihop BFD peer with IPv6 local_address")
+                else:
+                    source = peer.get("update_source")
+                    try:
+                        source_ip = ipaddress.ip_address(str(source))
+                    except (ValueError, TypeError):
+                        raise ConfigError(f"IPv6 multihop BFD peer {address} requires an IPv6 update_source address")
+                    if source_ip.version != 6:
+                        raise ConfigError(f"IPv6 multihop BFD peer {address} requires an IPv6 update_source address")
         rpki = bgp.get("rpki", {})
         if not isinstance(rpki, dict):
             raise ConfigError("bgp.rpki must be an object")
