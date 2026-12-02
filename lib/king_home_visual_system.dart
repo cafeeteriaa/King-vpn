@@ -387,6 +387,14 @@ class _KingAdvancedCapabilitySelectorState
   Widget build(BuildContext context) {
     final selected = _selectedCapability;
     final showFamily = selected?.hasFamily ?? false;
+    final selectedFamilyOptions = selected == null
+        ? const <KingAdvancedFamilyOption>[]
+        : selected.familyOptions
+            .where((item) => item.id == _selectedFamilyOptionId)
+            .toList(growable: false);
+    final selectedFamilyTitle = selectedFamilyOptions.isEmpty
+        ? 'خودکار'
+        : selectedFamilyOptions.first.title;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -422,10 +430,7 @@ class _KingAdvancedCapabilitySelectorState
             subtitle: 'خانواده قابلیت انتخاب‌شده',
             icon: Icons.account_tree_rounded,
             child: _pickerButton(
-              selectedTitle: selected.familyOptions
-                  .where((item) => item.id == _selectedFamilyOptionId)
-                  .map((item) => item.title)
-                  .firstOrNull ?? 'خودکار',
+              selectedTitle: selectedFamilyTitle,
               hint: 'برای دیدن اعضای خانواده لمس کن',
               onTap: () async {
                 final choices = <(String, String)>[
