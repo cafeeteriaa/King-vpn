@@ -40,7 +40,7 @@ class KingScannerCapabilityCatalog {
       sourceReferences: const ['KING_VPN_KING_AI_MASTER_PROMPT.md#8.4', 'قابلیت ها_261129_100402.pdf#pages=18-19'],
     ),
     KingCapabilityDescriptor(
-      id: 'scanner.ip_range_cidr.automatic',
+      id: 'scanner.ip-range-cidr.automatic',
       name: 'Automatic IP Range & CIDR Scanner',
       category: 'scanner',
       owner: 'KING Scanner & Discovery',
@@ -57,7 +57,7 @@ class KingScannerCapabilityCatalog {
       sourceReferences: const ['KING_VPN_KING_AI_MASTER_PROMPT.md#8.4.2', 'قابلیت ها_261129_100402.pdf#pages=18-19'],
     ),
     KingCapabilityDescriptor(
-      id: 'scanner.ip_range_cidr.manual',
+      id: 'scanner.ip-range-cidr.manual',
       name: 'Manual IP Range & CIDR Scanner',
       category: 'scanner',
       owner: 'KING Scanner & Discovery',
@@ -74,7 +74,7 @@ class KingScannerCapabilityCatalog {
       sourceReferences: const ['KING_VPN_KING_AI_MASTER_PROMPT.md#8.4.2', 'قابلیت ها_261129_100402.pdf#pages=18-19'],
     ),
     KingCapabilityDescriptor(
-      id: 'scanner.tcp_port.automatic',
+      id: 'scanner.tcp-port.automatic',
       name: 'Automatic TCP Port Scanner',
       category: 'scanner',
       owner: 'KING Scanner & Discovery',
@@ -91,7 +91,7 @@ class KingScannerCapabilityCatalog {
       sourceReferences: const ['KING_VPN_KING_AI_MASTER_PROMPT.md#8.4', 'قابلیت ها_261129_100402.pdf#pages=18-19'],
     ),
     KingCapabilityDescriptor(
-      id: 'scanner.tcp_port.manual',
+      id: 'scanner.tcp-port.manual',
       name: 'Manual TCP Port Scanner',
       category: 'scanner',
       owner: 'KING Scanner & Discovery',
@@ -108,7 +108,7 @@ class KingScannerCapabilityCatalog {
       sourceReferences: const ['KING_VPN_KING_AI_MASTER_PROMPT.md#8.4', 'قابلیت ها_261129_100402.pdf#pages=18-19'],
     ),
     KingCapabilityDescriptor(
-      id: 'scanner.udp_port.automatic',
+      id: 'scanner.udp-port.automatic',
       name: 'Automatic UDP Port Scanner',
       category: 'scanner',
       owner: 'KING Scanner & Discovery',
@@ -125,7 +125,7 @@ class KingScannerCapabilityCatalog {
       sourceReferences: const ['KING_VPN_KING_AI_MASTER_PROMPT.md#8.4', 'قابلیت ها_261129_100402.pdf#pages=18-19'],
     ),
     KingCapabilityDescriptor(
-      id: 'scanner.udp_port.manual',
+      id: 'scanner.udp-port.manual',
       name: 'Manual UDP Port Scanner',
       category: 'scanner',
       owner: 'KING Scanner & Discovery',
@@ -244,7 +244,7 @@ class KingScannerCapabilityCatalog {
       sourceReferences: const ['KING_VPN_KING_AI_MASTER_PROMPT.md#8.4', 'قابلیت ها_261129_100402.pdf#pages=18-19'],
     ),
     KingCapabilityDescriptor(
-      id: 'scanner.tls_certificate.automatic',
+      id: 'scanner.tls-certificate.automatic',
       name: 'Automatic TLS Certificate Scanner',
       category: 'scanner',
       owner: 'KING Scanner & Discovery',
@@ -261,7 +261,7 @@ class KingScannerCapabilityCatalog {
       sourceReferences: const ['KING_VPN_KING_AI_MASTER_PROMPT.md#8.4', 'قابلیت ها_261129_100402.pdf#pages=18-19'],
     ),
     KingCapabilityDescriptor(
-      id: 'scanner.tls_certificate.manual',
+      id: 'scanner.tls-certificate.manual',
       name: 'Manual TLS Certificate Scanner',
       category: 'scanner',
       owner: 'KING Scanner & Discovery',
@@ -278,7 +278,7 @@ class KingScannerCapabilityCatalog {
       sourceReferences: const ['KING_VPN_KING_AI_MASTER_PROMPT.md#8.4', 'قابلیت ها_261129_100402.pdf#pages=18-19'],
     ),
     KingCapabilityDescriptor(
-      id: 'scanner.dpi_diagnostics.automatic',
+      id: 'scanner.dpi-diagnostics.automatic',
       name: 'Automatic DPI Diagnostics Scanner',
       category: 'scanner',
       owner: 'KING Scanner & Discovery',
@@ -295,7 +295,7 @@ class KingScannerCapabilityCatalog {
       sourceReferences: const ['KING_VPN_KING_AI_MASTER_PROMPT.md#8.4', 'قابلیت ها_261129_100402.pdf#pages=18-19'],
     ),
     KingCapabilityDescriptor(
-      id: 'scanner.dpi_diagnostics.manual',
+      id: 'scanner.dpi-diagnostics.manual',
       name: 'Manual DPI Diagnostics Scanner',
       category: 'scanner',
       owner: 'KING Scanner & Discovery',
@@ -380,7 +380,7 @@ class KingScannerCapabilityCatalog {
       sourceReferences: const ['KING_VPN_KING_AI_MASTER_PROMPT.md#8.4', 'قابلیت ها_261129_100402.pdf#pages=18-19'],
     ),
     KingCapabilityDescriptor(
-      id: 'scanner.http_https.automatic',
+      id: 'scanner.http-https.automatic',
       name: 'Automatic HTTP/HTTPS Scanner',
       category: 'scanner',
       owner: 'KING Scanner & Discovery',
@@ -397,7 +397,7 @@ class KingScannerCapabilityCatalog {
       sourceReferences: const ['KING_VPN_KING_AI_MASTER_PROMPT.md#8.4', 'قابلیت ها_261129_100402.pdf#pages=18-19'],
     ),
     KingCapabilityDescriptor(
-      id: 'scanner.http_https.manual',
+      id: 'scanner.http-https.manual',
       name: 'Manual HTTP/HTTPS Scanner',
       category: 'scanner',
       owner: 'KING Scanner & Discovery',
@@ -448,7 +448,7 @@ class KingScannerCapabilityCatalog {
       sourceReferences: const ['KING_VPN_KING_AI_MASTER_PROMPT.md#8.4', 'قابلیت ها_261129_100402.pdf#pages=18-19'],
     ),
     KingCapabilityDescriptor(
-      id: 'scanner.vpn_configuration.automatic',
+      id: 'scanner.vpn-configuration.automatic',
       name: 'Automatic VPN Configuration Scanner',
       category: 'scanner',
       owner: 'KING Scanner & Discovery',
@@ -465,7 +465,7 @@ class KingScannerCapabilityCatalog {
       sourceReferences: const ['KING_VPN_KING_AI_MASTER_PROMPT.md#8.4', 'قابلیت ها_261129_100402.pdf#pages=18-19'],
     ),
     KingCapabilityDescriptor(
-      id: 'scanner.vpn_configuration.manual',
+      id: 'scanner.vpn-configuration.manual',
       name: 'Manual VPN Configuration Scanner',
       category: 'scanner',
       owner: 'KING Scanner & Discovery',
@@ -482,7 +482,7 @@ class KingScannerCapabilityCatalog {
       sourceReferences: const ['KING_VPN_KING_AI_MASTER_PROMPT.md#8.4', 'قابلیت ها_261129_100402.pdf#pages=18-19'],
     ),
     KingCapabilityDescriptor(
-      id: 'scanner.vpn_core_compatibility.automatic',
+      id: 'scanner.vpn-core-compatibility.automatic',
       name: 'Automatic VPN Core Compatibility Scanner',
       category: 'scanner',
       owner: 'KING Scanner & Discovery',
@@ -499,7 +499,7 @@ class KingScannerCapabilityCatalog {
       sourceReferences: const ['KING_VPN_KING_AI_MASTER_PROMPT.md#8.4', 'قابلیت ها_261129_100402.pdf#pages=18-19'],
     ),
     KingCapabilityDescriptor(
-      id: 'scanner.vpn_core_compatibility.manual',
+      id: 'scanner.vpn-core-compatibility.manual',
       name: 'Manual VPN Core Compatibility Scanner',
       category: 'scanner',
       owner: 'KING Scanner & Discovery',
@@ -652,7 +652,7 @@ class KingScannerCapabilityCatalog {
       sourceReferences: const ['KING_VPN_KING_AI_MASTER_PROMPT.md#8.4', 'قابلیت ها_261129_100402.pdf#pages=18-19'],
     ),
     KingCapabilityDescriptor(
-      id: 'scanner.udp_quic_protocol.automatic',
+      id: 'scanner.udp-quic-protocol.automatic',
       name: 'Automatic UDP/QUIC Protocol Scanner',
       category: 'scanner',
       owner: 'KING Scanner & Discovery',
@@ -669,7 +669,7 @@ class KingScannerCapabilityCatalog {
       sourceReferences: const ['KING_VPN_KING_AI_MASTER_PROMPT.md#8.4', 'قابلیت ها_261129_100402.pdf#pages=18-19'],
     ),
     KingCapabilityDescriptor(
-      id: 'scanner.udp_quic_protocol.manual',
+      id: 'scanner.udp-quic-protocol.manual',
       name: 'Manual UDP/QUIC Protocol Scanner',
       category: 'scanner',
       owner: 'KING Scanner & Discovery',
@@ -686,7 +686,7 @@ class KingScannerCapabilityCatalog {
       sourceReferences: const ['KING_VPN_KING_AI_MASTER_PROMPT.md#8.4', 'قابلیت ها_261129_100402.pdf#pages=18-19'],
     ),
     KingCapabilityDescriptor(
-      id: 'scanner.sni_tls_http_compatibility.automatic',
+      id: 'scanner.sni-tls-http-compatibility.automatic',
       name: 'Automatic SNI/TLS/HTTP Compatibility Scanner',
       category: 'scanner',
       owner: 'KING Scanner & Discovery',
@@ -703,7 +703,7 @@ class KingScannerCapabilityCatalog {
       sourceReferences: const ['KING_VPN_KING_AI_MASTER_PROMPT.md#8.4', 'قابلیت ها_261129_100402.pdf#pages=18-19'],
     ),
     KingCapabilityDescriptor(
-      id: 'scanner.sni_tls_http_compatibility.manual',
+      id: 'scanner.sni-tls-http-compatibility.manual',
       name: 'Manual SNI/TLS/HTTP Compatibility Scanner',
       category: 'scanner',
       owner: 'KING Scanner & Discovery',
@@ -720,7 +720,7 @@ class KingScannerCapabilityCatalog {
       sourceReferences: const ['KING_VPN_KING_AI_MASTER_PROMPT.md#8.4', 'قابلیت ها_261129_100402.pdf#pages=18-19'],
     ),
     KingCapabilityDescriptor(
-      id: 'scanner.connection_health.automatic',
+      id: 'scanner.connection-health.automatic',
       name: 'Automatic Connection Health Scanner',
       category: 'scanner',
       owner: 'KING Scanner & Discovery',
@@ -737,7 +737,7 @@ class KingScannerCapabilityCatalog {
       sourceReferences: const ['KING_VPN_KING_AI_MASTER_PROMPT.md#8.4', 'قابلیت ها_261129_100402.pdf#pages=18-19'],
     ),
     KingCapabilityDescriptor(
-      id: 'scanner.connection_health.manual',
+      id: 'scanner.connection-health.manual',
       name: 'Manual Connection Health Scanner',
       category: 'scanner',
       owner: 'KING Scanner & Discovery',
