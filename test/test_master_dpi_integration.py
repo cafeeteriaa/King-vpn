@@ -20,6 +20,21 @@ class MasterDpiIntegrationSourceGuards(unittest.TestCase):
   s=(ROOT/'lib/king_capability_registry.dart').read_text(encoding='utf-8')
   for x in ('configurationApplied','runtimeObserved','tunnelTrafficVerified','dnsLeakCheckPassed','ipLeakCheckPassed','testReference','observedAt'):self.assertIn(x,s)
   self.assertIn('KingCapabilitySecurityClass.isolatedLabOnly',s)
+ def test_capability_catalog_covers_major_families_and_keeps_runtime_gaps_explicit(self):
+  s=(ROOT/'lib/king_capability_registry.dart').read_text(encoding='utf-8')
+  for capability in (
+   'config.unknown_field_retention','config.atomic_override_rollback',
+   'tls.alpn_validation','tls.ech_retry_compatibility','tls.http3_quic_compatibility',
+   'dpi.protocol_availability_radar','dpi.packet_confusion_simulation',
+   'dns.doh_compatibility','dns.dot_compatibility','dns.doq_compatibility',
+   'route.dynamic_mtu_discovery','route.per_app_routing','recovery.network_transition',
+   'source.online_catalog','source.offline_store','source.personal_server',
+   'source.personal_folder_discovery','adapter.masque','adapter.tor_snowflake'):
+   self.assertIn("id:'"+capability+"'",s)
+  self.assertIn('defaultConfiguration',s)
+  self.assertIn('compatibilityRules',s)
+  self.assertIn('testStatus',s)
+  self.assertIn('Capability ID collision',s)
  def test_country_catalogue_contains_all_iso_alpha2_entries(self):
   import re
   s=(ROOT/'lib/main.dart').read_text(encoding='utf-8')

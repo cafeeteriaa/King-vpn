@@ -42,6 +42,41 @@ void main(){
    final e=KingUnifiedEngine(adapters:const [],catalog:KingNetworkEngineCatalog());
    expect(e.lifecycleOwnerCount,1);expect(e.registeredAdapterIds,isEmpty);
    expect(e.capabilities['ech-preservation']?.status,KingCapabilityStatus.supported);
+  test('duplicate IDs, ID-to-alias collisions and alias collisions are rejected',(){
+   final r=KingCapabilityRegistry();
+   const d=KingCapabilityDescriptor(id:'custom.one',name:'One',category:'test',description:'x',
+    owner:'test',status:KingCapabilityStatus.pending,securityClass:KingCapabilitySecurityClass.standard,
+    aliases:['custom-alias']);
+   r.register(d);expect(()=>r.register(d),throwsArgumentError);
+   expect(()=>r.register(const KingCapabilityDescriptor(id:'custom.two',name:'Two',category:'test',
+    description:'x',owner:'test',status:KingCapabilityStatus.pending,
+    securityClass:KingCapabilitySecurityClass.standard,aliases:['custom-alias'])),throwsArgumentError);
+   expect(()=>r.register(const KingCapabilityDescriptor(id:'custom-alias',name:'Collision',category:'test',
+    description:'x',owner:'test',status:KingCapabilityStatus.pending,
+    securityClass:KingCapabilitySecurityClass.standard)),throwsArgumentError);
+  });
+  test('aliases resolve case-insensitively and updates are atomic',(){
+   final r=KingCapabilityRegistry();
+   expect(r['SNI-PRESERVATION']?.id,'tls.sni_host_preservation');
+   const replacement=KingCapabilityDescriptor(id:'tls.sni_host_preservation',name:'SNI',category:'tls',
+    description:'updated',owner:'test',status:KingCapabilityStatus.pending,
+    securityClass:KingCapabilitySecurityClass.standard,aliases:['replacement-alias']);
+   r.update(replacement);
+   expect(r['sni-preservation'],isNull);
+   expect(r['REPLACEMENT-ALIAS']?.id,'tls.sni_host_preservation');
+  });
+  test('master catalog covers source modes, DNS, route, TLS and adapter gaps',(){
+   final r=KingCapabilityRegistry();
+   for(final id in ['source.online_catalog','source.offline_store','source.personal_server',
+    'source.personal_folder_discovery','dns.doh_compatibility','dns.dot_compatibility',
+    'route.dynamic_mtu_discovery','route.per_app_routing','tls.http3_quic_compatibility',
+    'adapter.masque','dpi.packet_confusion_simulation']){
+    expect(r[id],isNotNull,reason:'Missing capability $id');
+   }
+   expect(r['adapter.masque']?.status,KingCapabilityStatus.unsupported);
+   expect(r['dpi.packet_confusion_simulation']?.securityClass,
+    KingCapabilitySecurityClass.isolatedLabOnly);
+  });
   });
  });
 }

@@ -38,3 +38,11 @@ The fifteen former engine responsibilities are not fifteen runtime engines. They
 - Other six requested runtime cores: UNSUPPORTED in supplied ZIP until an existing runtime bridge is present.
 - 50+ distinct live sources per each core: PLANNED / NOT MET; current source catalog must be expanded with provenance, not fabricated.
 - Real carrier/device/tunnel/leak tests: NOT RUN.
+
+
+## الحاقیهٔ تکمیل رجیستری قابلیت‌ها — 2026-12-02
+- کاتالوگ رجیستری از چند قابلیت پایه به 60 شناسهٔ پایدار و یکتا گسترش یافت؛ خانواده‌های Config، TLS، DPI diagnostics، Traffic analysis، DNS، Routing، Recovery، Resource، Security، چهار منبع اتصال و Transport Adapterها پوشش داده شدند.
+- برای هر descriptor فیلدهای adapter، default configuration، compatibility rules، test status و deprecation info به قرارداد داده اضافه شد؛ این metadata به‌تنهایی وضعیت اجرا یا VERIFIED ایجاد نمی‌کند.
+- شناسه‌ها اکنون قالب lowercase ثابت دارند؛ برخورد ID با Alias و برخورد Aliasها، حتی با تفاوت حروف بزرگ/کوچک، رد می‌شود. به‌روزرسانی descriptor ابتدا کامل اعتبارسنجی می‌شود و سپس به‌صورت اتمیک اعمال می‌شود.
+- سازگاری MASQUE و Tor Snowflake/WebTunnel در این ZIP UNSUPPORTED باقی می‌ماند؛ packet confusion و seqovl فقط isolated-lab/defensive هستند. قابلیت‌های pending نیز به‌عنوان runtime فعال معرفی نشده‌اند.
+- این توسعه صرفاً رجیستری و قرارداد metadata را غنی می‌کند؛ ادعای اضافه‌شدن runtime جدید، 50+ feed برای هر core یا عبور ترافیک واقعی ندارد.
