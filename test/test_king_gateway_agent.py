@@ -53,12 +53,25 @@ class KingGatewayAgentTests(unittest.TestCase):
         with patch.object(MODULE.shutil, 'which', side_effect=lambda name: '/usr/bin/' + name), \
              patch.object(MODULE.subprocess, 'run', side_effect=fake_run):
             status = MODULE.collect_frr_status()
-        self.assertEqual(set(status), {'service', 'bgp', 'ospf_v2', 'ospf_v3', 'bfd', 'ipv4_rib', 'ipv6_rib'})
+        self.assertEqual(set(status), {
+            'service', 'bgp', 'bgp_neighbors', 'bgp_ipv4_routes', 'bgp_ipv6_routes',
+            'ospf_v2', 'ospf_v2_interfaces', 'ospf_v3', 'ospf_v3_interfaces',
+            'bfd', 'bfd_json', 'bfd_brief', 'bfd_counters', 'bfd_static_routes',
+            'bfd_distributed', 'ipv4_rib', 'ipv6_rib',
+        })
         self.assertTrue(all(item['returncode'] == 0 for item in status.values()))
         self.assertIn(['/usr/bin/vtysh', '-c', 'show bgp summary'], calls)
         self.assertIn(['/usr/bin/vtysh', '-c', 'show ip ospf neighbor'], calls)
         self.assertIn(['/usr/bin/vtysh', '-c', 'show ipv6 ospf6 neighbor'], calls)
         self.assertIn(['/usr/bin/vtysh', '-c', 'show bfd peers'], calls)
+        self.assertIn(['/usr/bin/vtysh', '-c', 'show bgp neighbors established'], calls)
+        self.assertIn(['/usr/bin/vtysh', '-c', 'show ip ospf interface'], calls)
+        self.assertIn(['/usr/bin/vtysh', '-c', 'show ipv6 ospf6 interface'], calls)
+        self.assertIn(['/usr/bin/vtysh', '-c', 'show bfd peers json'], calls)
+        self.assertIn(['/usr/bin/vtysh', '-c', 'show bfd peers brief json'], calls)
+        self.assertIn(['/usr/bin/vtysh', '-c', 'show bfd peers counters'], calls)
+        self.assertIn(['/usr/bin/vtysh', '-c', 'show bfd static route json'], calls)
+        self.assertIn(['/usr/bin/vtysh', '-c', 'show bfd distributed'], calls)
         self.assertNotIn('apply', ' '.join(' '.join(call) for call in calls))
 
 
