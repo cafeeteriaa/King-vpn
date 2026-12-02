@@ -516,6 +516,21 @@ class _KingTlsAlpnPhaseAdapter implements KingNetworkPhaseAdapter {
   }
 }
 
+final KingRoutingTelemetryProvider _kingRoutingTelemetryProvider =
+    KingRoutingTelemetryProvider();
+
+/// Bind an explicitly authorized, read-only router telemetry source.
+/// The provider re-checks authorization before every BGP/OSPF/BFD read.
+void configureKingAuthorizedRoutingTelemetry(
+  KingAuthorizedRoutingTelemetry provider,
+) {
+  _kingRoutingTelemetryProvider.configure(provider);
+}
+
+void clearKingAuthorizedRoutingTelemetry() {
+  _kingRoutingTelemetryProvider.clear();
+}
+
 final KingUnifiedNetworkEngine kingUnifiedNetworkEngine = KingUnifiedNetworkEngine(
   checkpointStore: KingSharedPreferencesCheckpointStore(),
   adapters: const <KingNetworkPhaseAdapter>[
@@ -530,7 +545,7 @@ final KingUnifiedNetworkEngine kingUnifiedNetworkEngine = KingUnifiedNetworkEngi
     // closed until an owner-authorized router telemetry provider is supplied.
     KingRoutingTelemetryAdapter(
       protocol: KingRoutingProtocol.bgp,
-      telemetry: KingUnavailableAuthorizedRoutingTelemetry(),
+      telemetry: _kingRoutingTelemetryProvider,
     ),
     KingRoutingTelemetryAdapter(
       protocol: KingRoutingProtocol.ospf,
