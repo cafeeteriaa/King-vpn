@@ -56,6 +56,6 @@ Workflow عادی، APK آزمایشی Release-mode با debug key تولید م
 
 
 ## الحاقیهٔ ممیزی مسیر اجرایی و پوشهٔ شخصی — 2026-12-02
-- ممیزی commit فعلی نشان داد KingUnifiedEngine هنوز به مسیر اجرایی اصلی lib/main.dart متصل نشده است؛ اتصال برنامه از _doConnect و _start/_startLocked/_startImpl عبور می‌کند و هستهٔ اجرایی Android در این مسیر Xray/V2Ray است. وضعیت کلاس هماهنگ‌کننده IMPLEMENTED و یکپارچه‌سازی app-wide برابر IN DEVELOPMENT است.
+- در commitهای این ادامه، مسیر عمومی connect/connectRow در lib/main.dart از KingUnifiedEngine عبور می‌کند؛ تنها adapter فعال Xray است و callback آن مسیر موجود _doConnectLegacy و آزمون data-plane فعلی را فراخوانی می‌کند. قطع دستی نیز به controller اعلام می‌شود تا generation و مالک TUN همگام بمانند. این اتصال در سطح سورس IMPLEMENTED است؛ نتیجهٔ compile/test/analyzer و APK برای head جدید تا اجرای CI در انتظار است.
 - مسیر اتصال پوشهٔ سرورهای شخصی اکنون تمام ورودی‌های ذخیره‌شده را تا سقف فعلی 1000 مورد رتبه‌بندی می‌کند؛ قبلاً فقط 100 ورودی اول وارد این ارزیابی می‌شدند. تعداد workerها همچنان محدود و تحت کنترل دروازهٔ منابع است.
 - این تغییر هنوز منتظر CI دقیق commit نهایی است؛ تست دستگاه، اپراتورهای ایران، ترافیک واقعی و نشت DNS/IP در این مرحله اجرا نشده‌اند.
