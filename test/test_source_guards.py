@@ -2931,7 +2931,7 @@ class SharedTunCoordinatorRegression(unittest.TestCase):
         self.assertIn('KingLeafNative.run(RUNTIME_ID, session.config, retained.getFd())', adapter)
         self.assertIn('KingLeafNative.isRunning(RUNTIME_ID)', adapter)
         self.assertIn('KingLeafNative.shutdown(RUNTIME_ID)', adapter)
-        self.assertIn('return "leaf"', adapter)
+        self.assertIn('return "nthlink"', adapter)
         self.assertIn('KingLeafNative.setVpnService(owner)', adapter)
         self.assertIn('KingLeafNative.setProtectSocketCallback("protectSocket")', adapter)
         self.assertIn('leaf_run_with_config_string_and_tun_fd', jni)
