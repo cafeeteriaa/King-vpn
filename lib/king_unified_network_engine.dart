@@ -598,7 +598,11 @@ class KingRoutingTelemetryProvider implements KingAuthorizedRoutingTelemetry {
     final source = _source;
     if (source == null || !source.isAuthorized) return null;
     final observation = await source.read(protocol);
-    if (!source.isAuthorized || observation?.protocol != protocol) return null;
+    if (!identical(_source, source) ||
+        !source.isAuthorized ||
+        observation?.protocol != protocol) {
+      return null;
+    }
     return observation;
   }
 }
