@@ -702,8 +702,11 @@ class KingEngineServerSourceCatalog {
     if (engineId != KingEngineId.xray && engineId != KingEngineId.singBox) {
       return List<KingEngineServerSource>.unmodifiable(selected);
     }
-    final legacy = KingProxySourceCatalog.online.map((source) =>
-      KingEngineServerSource(
+    final byUrl = <String, KingEngineServerSource>{
+      for (final source in selected) source.url.trim(): source,
+    };
+    for (final source in KingProxySourceCatalog.online) {
+      byUrl.putIfAbsent(source.url.trim(), () => KingEngineServerSource(
         id: 'legacy_${source.id}',
         name: 'Legacy public feed ${source.id}',
         url: source.url,
@@ -711,9 +714,9 @@ class KingEngineServerSourceCatalog {
         formats: const {KingServerConfigFormat.mixedShareLinks},
         engineIds: {engineId},
         notes: 'Existing legacy feed bridged into the engine-scoped refresh path; payload is untrusted and must be parsed for this engine.',
-      ),
-    );
-    return List<KingEngineServerSource>.unmodifiable([...selected, ...legacy]);
+      ));
+    }
+    return List<KingEngineServerSource>.unmodifiable(byUrl.values);
   }
 
   static List<KingProxySource> xrayFeeds() => KingProxySourceCatalog.online;
