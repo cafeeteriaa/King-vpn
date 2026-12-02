@@ -148,7 +148,7 @@ class KingServerPayloadParser {
       });
       final vmess = <KingServerProfile>[];
       final seenVmess = <String>{};
-      for (final rawLine in text.split(RegExp(r'[\\r\\n]+'))) {
+      for (final rawLine in text.split(RegExp(r'[\r\n]+'))) {
         final line = rawLine.trim();
         if (line.toLowerCase().startsWith('vmess://') &&
             _isValidVmessShareLink(line) && seenVmess.add(line)) {
