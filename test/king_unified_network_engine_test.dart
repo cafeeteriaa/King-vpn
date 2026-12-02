@@ -14,6 +14,21 @@ class _Recorder implements KingNetworkPhaseAdapter {
       committedCursor:status==KingNetworkPhaseStatus.completed?'cursor-'+phase.id:null);
   }
 }
+class _NoopIpResolver implements KingIpAddressResolver {
+  const _NoopIpResolver();
+  @override
+  Future<List<KingDiscoveredIp>> resolve(String hostname) async => const [];
+}
+class _FakeIpResolver implements KingIpAddressResolver {
+  _FakeIpResolver(this.answers);
+  final Map<String, List<KingDiscoveredIp>> answers;
+  final List<String> calls = <String>[];
+  @override
+  Future<List<KingDiscoveredIp>> resolve(String hostname) async {
+    calls.add(hostname);
+    return answers[hostname] ?? const <KingDiscoveredIp>[];
+  }
+}
 class _DeferredRouter implements KingAuthorizedRoutingTelemetry {
   @override
   bool isAuthorized = true;
@@ -61,6 +76,91 @@ void main() {
       );
       expect(corroborated.state, KingDetectedNetworkState.partiallyRestricted);
       expect(resolver.resolve(corroborated), KingNetworkPolicy.globalInternet);
+    });
+
+    test('IP discovery resolves only allowlisted hosts and deduplicates addresses', () async {
+      final resolver = _FakeIpResolver({
+        'one.example.com': const [
+          KingDiscoveredIp(address: '192.0.2.10', ipv6: false),
+          KingDiscoveredIp(address: '2001:db8::10', ipv6: true),
+          KingDiscoveredIp(address: '999.1.1.1', ipv6: false),
+        ],
+        'two.example.com': const [
+          KingDiscoveredIp(address: '192.0.2.10', ipv6: false),
+          KingDiscoveredIp(address: '198.51.100.20', ipv6: false),
+        ],
+      });
+      const adapter = KingIpDiscoveryPhaseAdapter(
+        resolver: _NoopIpResolver(),
+        allowedHosts: <String>[],
+      );
+      final configured = KingIpDiscoveryPhaseAdapter(
+        resolver: resolver,
+        allowedHosts: const [
+          'ONE.example.com',
+          'two.example.com',
+          'bad host',
+          '192.0.2.1',
+          'one.example.com',
+        ],
+      );
+      final context = KingNetworkPhaseContext(
+        request: _request(tunnelDown: true),
+        phase: KingNetworkPhase.ipDiscovery,
+        cancellation: KingNetworkCancellationToken(),
+        previousResults: const {},
+      );
+      final result = await configured.execute(context);
+      final ips = result.evidence.metadata['discovered_ips'] as List;
+      expect(result.status, KingNetworkPhaseStatus.completed);
+      expect(resolver.calls, ['one.example.com', 'two.example.com']);
+      expect(ips, hasLength(3));
+      expect(result.evidence.ipv4Available, isTrue);
+      expect(result.evidence.ipv6Available, isTrue);
+      expect(result.evidence.realTrafficVerified, isFalse);
+      expect(result.committedCursor, 'two.example.com');
+      expect(adapter.phase, KingNetworkPhase.ipDiscovery);
+    });
+
+    test('IP discovery refuses to probe while the VPN tunnel is not confirmed down', () async {
+      final resolver = _FakeIpResolver(const {});
+      final adapter = KingIpDiscoveryPhaseAdapter(
+        resolver: resolver,
+        allowedHosts: const ['one.example.com'],
+      );
+      final result = await adapter.execute(KingNetworkPhaseContext(
+        request: _request(tunnelDown: false),
+        phase: KingNetworkPhase.ipDiscovery,
+        cancellation: KingNetworkCancellationToken(),
+        previousResults: const {},
+      ));
+      expect(result.status, KingNetworkPhaseStatus.unavailable);
+      expect(resolver.calls, isEmpty);
+    });
+
+    test('IP discovery resumes after its last committed host cursor', () async {
+      final resolver = _FakeIpResolver({
+        'one.example.com': const [KingDiscoveredIp(address: '192.0.2.1', ipv6: false)],
+        'two.example.com': const [KingDiscoveredIp(address: '192.0.2.2', ipv6: false)],
+        'three.example.com': const [KingDiscoveredIp(address: '192.0.2.3', ipv6: false)],
+      });
+      final adapter = KingIpDiscoveryPhaseAdapter(
+        resolver: resolver,
+        allowedHosts: const [
+          'one.example.com',
+          'two.example.com',
+          'three.example.com',
+        ],
+      );
+      final result = await adapter.execute(KingNetworkPhaseContext(
+        request: _request(tunnelDown: true),
+        phase: KingNetworkPhase.ipDiscovery,
+        cancellation: KingNetworkCancellationToken(),
+        previousResults: const {},
+        cursor: 'one.example.com',
+      ));
+      expect(resolver.calls, ['two.example.com', 'three.example.com']);
+      expect(result.committedCursor, 'three.example.com');
     });
 
     test('declares nine logical domains and maps all nineteen phases', () {
