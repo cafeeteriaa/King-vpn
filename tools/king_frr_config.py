@@ -384,7 +384,10 @@ def compile_frr_config(document: dict[str, Any]) -> str:
                 policy_key = "ipv4_import_policy"
                 policy = dict(peer.get(policy_key, {}))
                 pref_key = "domestic_local_preference" if role == "domestic" else "international_local_preference"
-                preference = net_melli.get(pref_key, 300 if role == "domestic" else 100)
+                default_preference = (300 if role == "domestic" else 100)
+                if net_melli.get("active_profile", "global") == "global":
+                    default_preference = 100 if role == "domestic" else 300
+                preference = net_melli.get(pref_key, default_preference)
                 if "local_preference" in policy and policy["local_preference"] != preference:
                     raise ConfigError(f"Net Melli local preference conflicts with {policy_key} for {address}")
                 policy["local_preference"] = preference
@@ -573,7 +576,10 @@ def compile_frr_config(document: dict[str, Any]) -> str:
                     if peer.get("_king_net_melli_role") and direction == "import":
                         net_role = peer["_king_net_melli_role"]
                         pref_key = "domestic_local_preference" if net_role == "domestic" else "international_local_preference"
-                        net_pref = net_melli.get(pref_key, 300 if net_role == "domestic" else 100)
+                        default_preference = (300 if net_role == "domestic" else 100)
+                        if net_melli.get("active_profile", "global") == "global":
+                            default_preference = 100 if net_role == "domestic" else 300
+                        net_pref = net_melli.get(pref_key, default_preference)
                         policy = dict(policy)
                         if "local_preference" in policy and policy["local_preference"] != net_pref:
                             raise ConfigError(f"Net Melli local preference conflicts with {policy_key} for {address}")

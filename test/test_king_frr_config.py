@@ -880,6 +880,21 @@ class KingFrrConfigTests(unittest.TestCase):
         self.assertIn('set local-preference 300', config)
         self.assertIn('set local-preference 100', config)
 
+
+    def test_net_melli_global_profile_prefers_international_paths(self):
+        config = MODULE.compile_frr_config({
+            'router_id': '192.0.2.1',
+            'bgp': {'local_as': 64512, 'neighbors': [
+                {'address': '192.0.2.2', 'remote_as': 64513},
+                {'address': '192.0.2.3', 'remote_as': 64514},
+            ]},
+            'net_melli': {'enabled': True, 'active_profile': 'global',
+                          'domestic_neighbors': ['192.0.2.2'],
+                          'international_neighbors': ['192.0.2.3']},
+        })
+        self.assertIn('set local-preference 100', config)
+        self.assertIn('set local-preference 300', config)
+
     def test_net_melli_profile_uses_configured_bfd_profiles(self):
         config = MODULE.compile_frr_config({
             'router_id': '192.0.2.1',
