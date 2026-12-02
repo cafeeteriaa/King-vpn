@@ -264,6 +264,10 @@ def compile_frr_config(document: dict[str, Any]) -> str:
         if identity in seen_bfd_routes:
             raise ConfigError(f"duplicate BFD monitored static route: {prefix} via {gateway}")
         seen_bfd_routes.add(identity)
+        if multihop and profile is not None:
+            profile_echo = next((values.get("echo_mode", False) for name, values in normalized_bfd_profiles if name == profile), False)
+            if profile_echo:
+                raise ConfigError("BFD echo-mode is not supported for multihop static-route monitoring")
         normalized_bfd_static_routes.append((network.version, prefix, str(gateway), multihop, source, from_prefix, profile))
     if bgp is not None:
         if not isinstance(bgp, dict):
@@ -371,6 +375,24 @@ def compile_frr_config(document: dict[str, Any]) -> str:
             (address, peer) for address, _, _, enabled, peer in normalized
             if enabled and str(address) not in explicit_bfd_addresses
         ]
+        for address, _, _, enabled, peer in normalized:
+            if not enabled:
+                continue
+            if peer.get("bfd_profile") and str(address) in explicit_bfd_addresses:
+                explicit_index = next(i for i, item in enumerate(normalized_bfd_peers) if str(item[0]) == str(address))
+                existing = normalized_bfd_peers[explicit_index]
+                if existing[5] not in (None, peer["bfd_profile"]):
+                    raise ConfigError(f"BGP and explicit BFD peer profiles conflict for {address}")
+                if peer.get("ebgp_multihop", 1) > 1 and not existing[1]:
+                    raise ConfigError(f"BGP multihop peer {address} requires a multihop BFD peer")
+            if peer.get("ebgp_multihop", 1) > 1 and address.version == 6:
+                source = peer.get("update_source")
+                try:
+                    source_ip = ipaddress.ip_address(str(source))
+                except (ValueError, TypeError):
+                    raise ConfigError(f"IPv6 multihop BFD peer {address} requires an IPv6 update_source address")
+                if source_ip.version != 6:
+                    raise ConfigError(f"IPv6 multihop BFD peer {address} requires an IPv6 update_source address")
         rpki = bgp.get("rpki", {})
         if not isinstance(rpki, dict):
             raise ConfigError("bgp.rpki must be an object")
@@ -579,7 +601,8 @@ def compile_frr_config(document: dict[str, Any]) -> str:
                 ("echo_transmit_interval", "echo transmit-interval"),
             ):
                 if key in values:
-                    lines.append(f"  {command} {values[key]}")
+                    rendered = "disabled" if key == "echo_receive_interval" and values[key] == 0 else str(values[key])
+                    lines.append(f"  {command} {rendered}")
             for key, command in (
                 ("echo_mode", "echo-mode"),
                 ("demand_mode", "demand-mode"),
@@ -624,7 +647,11 @@ def compile_frr_config(document: dict[str, Any]) -> str:
             lines.append("  shutdown" if shutdown else "  no shutdown")
             lines.append(" !")
         for address, peer in auto_bfd_peers:
-            lines.append(f" peer {address}")
+            peer_line = f" peer {address}"
+            if peer.get("ebgp_multihop", 1) > 1:
+                peer_line += " multihop"
+                peer_line += f" local-address {peer['update_source']}"
+            lines.append(peer_line)
             if peer.get("bfd_profile"):
                 lines.append(f"  profile {peer['bfd_profile']}")
             lines.append("  no shutdown")
