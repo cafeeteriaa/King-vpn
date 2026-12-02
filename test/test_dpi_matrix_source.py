@@ -53,7 +53,9 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         self.assertIn(": config;", engine)
 
     def test_strategy_code_space_covers_generated_indices(self):
-        code_base = int(re.search(r"const int _natCodeBase = ([0-9]+);", NAT).group(1))
+        code_base_match = re.search(r"const int _natCodeBase = (1 << 52);", NAT)
+        self.assertIsNotNone(code_base_match)
+        code_base = 1 << 52
         self.assertGreater(code_base, 501000)
 
     def test_mux_and_fragment_noise_are_not_globally_disabled(self):
@@ -72,7 +74,7 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         self.assertIn("tls['verifyPeerCertByName'] = expectedName;", NAT)
         self.assertIn("tls.remove('allowInsecure')", NAT)
         self.assertIn("tls['serverName'] = 'cdnjs.cloudflare.com';", NAT)
-        self.assertIn("const int _natGenVer = 7;", NAT)
+        self.assertIn("const int _natGenVer = 8;", NAT)
         self.assertIn("natVarNormal.removeWhere((k, v) => v >= _natBaseCount);", NAT)
         self.assertGreater(NAT.index("for (final echDns"), NAT.index("for (final g in rest)"))
         self.assertIn("int? mss,", NAT)
