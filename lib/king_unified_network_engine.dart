@@ -560,6 +560,15 @@ abstract interface class KingAuthorizedRoutingTelemetry {
   bool get isAuthorized;
   Future<KingRoutingObservation?> read(KingRoutingProtocol protocol);
 }
+/// Explicit fail-closed default used until an owner-authorized router telemetry
+/// provider is configured. It never probes public carrier infrastructure.
+class KingUnavailableAuthorizedRoutingTelemetry implements KingAuthorizedRoutingTelemetry {
+  const KingUnavailableAuthorizedRoutingTelemetry();
+  @override
+  bool get isAuthorized => false;
+  @override
+  Future<KingRoutingObservation?> read(KingRoutingProtocol protocol) async => null;
+}
 class KingRoutingTelemetryAdapter implements KingNetworkPhaseAdapter {
   const KingRoutingTelemetryAdapter({required this.protocol, required this.telemetry});
   final KingRoutingProtocol protocol;
