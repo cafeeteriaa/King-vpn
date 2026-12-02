@@ -85,18 +85,57 @@ void main() {
         const KingConfigTransformationProfile(
           fingerprint: 'firefox',
           alpn: ['h2', 'http/1.1'],
-          echConfigList: 'AQID',
+          echConfigList: 'AAX+DQABAA==',
         ),
       );
       final stream = (((result['outbounds'] as List).first as Map)['streamSettings']) as Map;
       final tls = stream['tlsSettings'] as Map;
       expect(tls['fingerprint'], 'firefox');
       expect(tls['alpn'], ['h2', 'http/1.1']);
-      expect(tls['echConfigList'], 'AQID');
+      expect(tls['echConfigList'], 'AAX+DQABAA==');
       // ECH requires TLS 1.3; the applied config must not advertise 1.2.
       expect(tls['minVersion'], '1.3');
       expect(KingConfigProfileTransformationEngine.reportFrom(result)['ALPN Serialization']['status'],
           KingConfigProfileTransformationEngine.applied);
+    });
+
+    test('rejects malformed ECHConfigList vector lengths before applying', () {
+      for (final malformed in ['AQID', 'AAH+DQABAA==', 'AAX+DQAB']) {
+        final result = KingConfigProfileTransformationEngine.apply(
+          sampleTlsConfig(),
+          KingConfigTransformationProfile(echConfigList: malformed),
+        );
+        final tls = ((((result['outbounds'] as List).first as Map)
+            ['streamSettings'] as Map)['tlsSettings'] as Map);
+        expect(tls['echConfigList'], 'original-ech-payload',
+            reason: 'Malformed ECH payload must not replace the source identity');
+        expect(
+          KingConfigProfileTransformationEngine.reportFrom(result)
+              ['ECH Preservation']['status'],
+          KingConfigProfileTransformationEngine.invalid,
+          reason: malformed,
+        );
+      }
+    });
+
+    test('preserves structurally valid unknown ECH version identifiers', () {
+      // version=0x0000 is intentionally treated as opaque/unknown, not as
+      // malformed framing. ECHConfigList = length(5) + version + config length + 1 byte.
+      const opaqueUnknownVersion = 'AAUAAAABAA==';
+      final result = KingConfigProfileTransformationEngine.apply(
+        sampleTlsConfig(),
+        const KingConfigTransformationProfile(
+          echConfigList: opaqueUnknownVersion,
+        ),
+      );
+      final tls = ((((result['outbounds'] as List).first as Map)
+          ['streamSettings'] as Map)['tlsSettings'] as Map);
+      expect(tls['echConfigList'], opaqueUnknownVersion);
+      expect(
+        KingConfigProfileTransformationEngine.reportFrom(result)
+            ['ECH Preservation']['status'],
+        KingConfigProfileTransformationEngine.applied,
+      );
     });
 
     test('applies Xray TLS fragmentation when no existing dialer proxy conflicts', () {
@@ -2061,11 +2100,11 @@ void main() {
     test('trims ECHConfigList payload before enforcing TLS 1.3', () {
       final result = KingConfigProfileTransformationEngine.apply(
         sampleTlsConfig(),
-        const KingConfigTransformationProfile(echConfigList: ' AQID '),
+        const KingConfigTransformationProfile(echConfigList: ' AAX+DQABAA== '),
       );
       final tls = (((result['outbounds'] as List).first as Map)
           ['streamSettings'] as Map)['tlsSettings'] as Map;
-      expect(tls['echConfigList'], 'AQID');
+      expect(tls['echConfigList'], 'AAX+DQABAA==');
       expect(tls['minVersion'], '1.3');
       expect(
         KingConfigProfileTransformationEngine.reportFrom(result)
@@ -2080,7 +2119,7 @@ void main() {
         const KingConfigTransformationProfile(
           fingerprint: 'chrome',
           alpn: ['h2'],
-          echConfigList: 'AQID',
+          echConfigList: 'AAX+DQABAA==',
         ),
       );
       final result =
@@ -2101,7 +2140,7 @@ void main() {
           'observedAlpn': 'h2',
           'echNegotiated': true,
           'echConfigMatched': true,
-          'observedEchConfigList': 'AQID',
+          'observedEchConfigList': 'AAX+DQABAA==',
           'verifiedCapabilities': [
             'TLS Fingerprint',
             'ALPN Serialization',
@@ -2532,7 +2571,7 @@ void main() {
           host: 'cdn.example.com',
           fingerprint: 'chrome',
           alpn: ['h2'],
-          echConfigList: 'AQID',
+          echConfigList: 'AAX+DQABAA==',
           headers: {'X-King': 'preserve'},
           wsPath: '/king',
           fragmentLength: '50-100',
@@ -2766,7 +2805,7 @@ void main() {
         'disable_sni': false,
         'insecure': false,
         'rejectUnknownSni': true,
-        'echConfigList': 'AQID',
+        'echConfigList': 'AAX+DQABAA==',
         'echServerKeys': {'key-id': 'opaque-key-data'},
         'packets': 'tlshello',
         'lengths': '50-100',

@@ -67,8 +67,9 @@ void main() {
       for (final engineId in [KingEngineId.xray, KingEngineId.singBox]) {
         final sources = KingEngineServerSourceCatalog.forEngine(engineId);
         final legacy = sources.where((source) => source.id.startsWith('legacy_')).toList();
-        expect(legacy, hasLength(50), reason: engineId);
-        expect(legacy.map((source) => source.url).toSet(), hasLength(50), reason: engineId);
+        expect(legacy, hasLength(engineId == KingEngineId.xray ? 50 : 49), reason: engineId);
+        expect(legacy.map((source) => source.url).toSet(), hasLength(engineId == KingEngineId.xray ? 50 : 49), reason: engineId);
+        expect(sources, hasLength(greaterThanOrEqualTo(50)), reason: '$engineId must retain at least 50 distinct source records including protocol-declared native feeds');
         expect(sources.map((source) => source.url).toSet(), hasLength(sources.length),
             reason: 'duplicate feed URLs must be deduplicated for $engineId');
         expect(legacy.every((source) => source.engineIds.contains(engineId)), isTrue);

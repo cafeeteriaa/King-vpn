@@ -42,6 +42,7 @@ import 'tg_proxy.dart' show tgProxyRow; // فقط پروکسی تلگرام
 import 'nat_ip_scan.dart'; // اسکن TCP آدرس IP و دامنه
 import 'help_page.dart';
 import 'conn_specs.dart';
+import 'king_engine_sources.dart'; // public-address policy for GeoIP lookups
 import 'config_forgery_engine.dart'; // KING Config Forgery / profile transformation engine
 import 'personal_folder.dart'; // پوشه‌ی «سرورهای شخصی»
 import 'king_extras2.dart'; // KINGEXTRAS: share sheet / UUID / check-host.net
@@ -3172,7 +3173,7 @@ const countryFa = {
   'MP': 'جزایر ماریانای شمالی',
   'PW': 'پالائو',
   'PN': 'جزایر پیتکرن',
-  'PR': 'پورتوریکو',
+  
   'RE': 'رئونیون',
   'BL': 'سن بارتلمی',
   'SH': 'سنت هلنا',
@@ -15031,30 +15032,74 @@ ListTile( // KINGEXTRAS row
     );
   }
 
-  // find the country of healthy servers whose name has no country info
+  // Classify unknown-country entries before applying a country-specific queue.
+  // The cursor is persistent and walks the full discovered pool, not only
+  // already-healthy servers (which are excluded by a strict country filter).
   Future<void> _geoFill() async {
-    // GEOCAP: ipwho.is در نت ملی بسته است و هر دسته فقط ۱۰ سرور را پر می‌کند
-    // تا دسته کند نشود
-    if (nationalMode) return;
-    final todo = good
-        .where((s) => s.country == null && !s.geoTried)
-        .take(10)
-        .toList();
-    await pool<Server>(todo, 4, (s) async {
-      s.geoTried = true;
+    if (nationalMode || fetchedAll.isEmpty) return;
+
+    const cursorKey = 'king_geo_fill_cursor_v2';
+    const batchLimit = 50;
+    final prefs = await SharedPreferences.getInstance();
+    final all = fetchedAll;
+    var cursor = (prefs.getInt(cursorKey) ?? 0) % all.length;
+    final todo = <Server>[];
+    var scanned = 0;
+
+    // Advance over the complete pool so a failed lookup cannot pin the
+    // cursor to the same first entries forever. Failed entries remain
+    // retryable when the cursor wraps; successful classifications are stable.
+    while (scanned < all.length && todo.length < batchLimit) {
+      final server = all[cursor];
+      cursor = (cursor + 1) % all.length;
+      scanned++;
+      if (server.country == null && !server.geoTried) {
+        todo.add(server);
+      }
+    }
+    await prefs.setInt(cursorKey, cursor);
+    if (todo.isEmpty) return;
+
+    await pool<Server>(todo, 4, (server) async {
+      if (server.personal || server.country != null || server.geoTried) return;
       try {
-        var ip = s.host;
-        if (InternetAddress.tryParse(ip) == null) {
-          final r = await safeLookup(ip);
-          if (r.isEmpty) return;
-          ip = r.first.address;
+        var ip = server.host;
+        final literal = InternetAddress.tryParse(ip);
+        if (literal != null) {
+          if (!KingSourceAddressPolicy.isPublic(literal)) return;
+          ip = literal.address;
+        } else {
+          final resolved = await safeLookup(ip);
+          InternetAddress? publicAddress;
+          for (final address in resolved) {
+            if (KingSourceAddressPolicy.isPublic(address)) {
+              publicAddress = address;
+              break;
+            }
+          }
+          if (publicAddress == null) return;
+          ip = publicAddress.address;
         }
-        final res = await http
-            .get(Uri.parse('https://ipwho.is/$ip?fields=country_code'))
+        final response = await http
+            .get(Uri.https('ipwho.is', '/$ip', {'fields': 'success,country_code'}))
             .timeout(const Duration(seconds: 4));
-        final c = jsonDecode(res.body)['country_code'];
-        if (c is String && c.length == 2) s.country = c;
-      } catch (_swE) { _swl('_geoFill#1', _swE);}
+        if (response.statusCode != 200) return;
+        final decoded = jsonDecode(response.body);
+        if (decoded is! Map || decoded['success'] == false) return;
+        final rawCode = decoded['country_code'];
+        if (rawCode is! String) return;
+        final code = rawCode.trim().toUpperCase();
+        final normalized = code == 'UK' ? 'GB' : code;
+        if (!RegExp(r'^[A-Z]{2}$').hasMatch(normalized) ||
+            !countryFa.containsKey(normalized)) {
+          return;
+        }
+        server.country = normalized;
+        // A failed/timeout lookup is deliberately NOT marked as tried.
+        server.geoTried = true;
+      } catch (_swE) {
+        _swl('_geoFill#2', _swE);
+      }
     });
   }
 
@@ -15071,10 +15116,14 @@ ListTile( // KINGEXTRAS row
         p.setString('country', c);
       }
     });
-    // Rebuild the queue for the new country filter so the next connect/search
-    // does not sit on an empty pending until the user taps something else.
+    // Resolve a bounded page of unknown-country entries before the strict
+    // country filter rebuilds its queue. Further pages resume from the
+    // persisted cursor on subsequent search batches.
     if (!connected && !busy && !searching) {
-      unawaited(_loadPending(bg: true));
+      unawaited(_geoFill().then((_) async {
+        if (!mounted || selCountry != c || connected || busy || searching) return;
+        await _loadPending(bg: true);
+      }));
     }
     _set(c == null
         ? 'فیلتر کشور: همه کشورها'

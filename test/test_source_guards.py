@@ -1,3 +1,4 @@
+import re
 import unittest
 from pathlib import Path
 
@@ -2997,6 +2998,38 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertIn('final keys = countryFa.keys.toList()', main)
         self.assertIn('(selCountry == null || s.country == selCountry)', main)
         self.assertIn("p.setString('country', c)", main)
+        country_block = main.split('const countryFa = {', 1)[1].split('\n};', 1)[0]
+        country_codes = re.findall(r"'([A-Z]{2})'\s*:", country_block)
+        self.assertGreaterEqual(len(country_codes), 249)
+        self.assertEqual(len(country_codes), len(set(country_codes)),
+                         'country catalog keys must be unique')
+
+
+    def test_country_geoip_classification_scans_discovered_pool_with_resumable_cursor(self):
+        main = (ROOT / 'lib' / 'main.dart').read_text(encoding='utf-8')
+        start = main.index('Future<void> _geoFill() async {')
+        end = main.index('void _pickCountry(String? c, BuildContext ctx)', start)
+        geo = main[start:end]
+        self.assertIn('final all = fetchedAll;', geo)
+        self.assertIn("const cursorKey = 'king_geo_fill_cursor_v2';", geo)
+        self.assertIn('prefs.getInt(cursorKey)', geo)
+        self.assertIn('prefs.setInt(cursorKey, cursor)', geo)
+        self.assertIn('const batchLimit = 50;', geo)
+        self.assertNotIn('final todo = good', geo)
+        self.assertLess(geo.index('server.country = normalized;'),
+                        geo.index('server.geoTried = true;'))
+        self.assertIn("decoded['success'] == false", geo)
+        self.assertIn("if (response.statusCode != 200) return;", geo)
+        self.assertIn('if (server.personal || server.country != null || server.geoTried) return;', geo)
+        self.assertIn('KingSourceAddressPolicy.isPublic(literal)', geo)
+        self.assertIn('KingSourceAddressPolicy.isPublic(address)', geo)
+        self.assertIn("import 'king_engine_sources.dart';", main)
+
+        pick_start = main.index('void _pickCountry(String? c, BuildContext ctx)')
+        pick_end = main.index('void _countrySheet()', pick_start)
+        picker = main[pick_start:pick_end]
+        self.assertIn('unawaited(_geoFill().then(', picker)
+        self.assertIn('await _loadPending(bg: true);', picker)
 
 
 if __name__ == '__main__':
