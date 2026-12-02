@@ -122,6 +122,13 @@ void main() {
         engineId: KingEngineId.xray,
         payload: '{"outbounds":[{"protocol":"freedom","settings":{}}]}',
       ), isEmpty);
+      final singBoxVmess = parser.parse(
+        engineId: KingEngineId.singBox,
+        sourceId: 'singbox-vmess-fixture',
+        payload: vmess,
+      );
+      expect(singBoxVmess, hasLength(1));
+      expect(singBoxVmess.single.format, KingServerConfigFormat.mixedShareLinks);
     });
   });
 
