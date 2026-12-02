@@ -92,6 +92,7 @@ void main() {
           'two.example.com',
           'bad host',
           '192.0.2.1',
+          'invalid.123',
           'one.example.com',
         ],
       );
