@@ -20,7 +20,14 @@ String ownVpnDetectCoreId(String config) {
   }
   if (lower.startsWith('ss://')) return 'shadowsocks';
   final hasWireGuardSections =
-      RegExp(r'(?im)^\s*\[Interface\]\s*
+      RegExp(r'^\s*\[Interface\]\s*$', caseSensitive: false, multiLine: true).hasMatch(text) &&
+      RegExp(r'^\s*\[Peer\]\s*$', caseSensitive: false, multiLine: true).hasMatch(text);
+  if (hasWireGuardSections) {
+    final awgKeys = RegExp(
+      r'^\s*(?:Jc|Jmin|Jmax|S[1-4]|H[1-4]|I[1-5])\s*=',
+      caseSensitive: false,
+      multiLine: true,
+    );
     return awgKeys.hasMatch(text) ? 'amneziawg' : 'wireguard';
   }
   if (text.contains('[General]') && text.contains('[Proxy]')) return 'nthlink';
