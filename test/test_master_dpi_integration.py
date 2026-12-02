@@ -51,6 +51,11 @@ class MasterDpiIntegrationSourceGuards(unittest.TestCase):
   self.assertNotIn('_natGenCap',nat)
   self.assertIn('final int _natCodeBase = 1 << 52;',nat)
   self.assertIn('_natGeneratedSignatures.add(_natSig(spec))',nat)
+  self.assertIn('BigInt _natGrowCursor = BigInt.zero;',nat)
+  self.assertIn('while (added < n && _natGrowCursor < total)',nat)
+  self.assertIn('domainKey != _natGrowDomainKey',nat)
+  self.assertNotIn('maxAttempts = n * 16',nat)
+  self.assertNotIn('rnd.nextInt(_natFrags.length)',nat)
   self.assertIn('final end = app.length;',nat)
  def test_unified_coordinator_runtime_integration_status_is_explicit(self):
   main=(ROOT/'lib/main.dart').read_text(encoding='utf-8')
