@@ -141,7 +141,7 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
     private final KingAmneziaWgCoreAdapter amneziaWgCore = new KingAmneziaWgCoreAdapter(this);
     private final KingLeafCoreAdapter leafCore = new KingLeafCoreAdapter();
     private final KingSingBoxCoreRuntime singBoxRuntime = new KingSingBoxCoreRuntime(this);
-    private final KingSingBoxCoreAdapter singBoxCore = new KingSingBoxCoreAdapter("sing-box", singBoxRuntime);
+    private final KingSingBoxCoreAdapter singBoxCore = new KingSingBoxCoreAdapter("sing_box", singBoxRuntime);
     private final KingSingBoxCoreAdapter hysteria2Core = new KingSingBoxCoreAdapter("hysteria2", singBoxRuntime);
     private final KingSingBoxCoreAdapter shadowsocksCore = new KingSingBoxCoreAdapter("shadowsocks", singBoxRuntime);
     private final KingSingBoxCoreAdapter wireGuardCore = new KingSingBoxCoreAdapter("wireguard", singBoxRuntime);
