@@ -40,3 +40,9 @@ BGP/OSPF/BFD become operational only when an authorized router telemetry provide
 ## Verification
 
 Focused Flutter tests are added in test/king_unified_network_engine_test.dart, including phase filtering, nine-domain mapping, queue deduplication, and policy identity isolation. Python source guards cover the legacy scanner entrypoints and connect preflight wiring. Exact-head CI is required for compilation, tests, analyzer and APK. Real-device, Iranian-carrier, real-tunnel throughput, DNS/IP leak and handover checks are separate and have not been performed by this source change.
+
+
+## Latest continuation checkpoint — 2026-12-02
+- The connect preflight keeps the legacy Pilot and NatNetworkDiagnosis source contracts while routing both probes through the shared queue.
+- The Xray gomobile bridge relocation isolates `org.kingvpn.xray.go` from libbox's `go` runtime; Java imports are rewritten to the matching Xray API package. This is a build-time compatibility fix, not a class deletion.
+- Exact-head CI is required to validate the relocation, native AAR merge, Dart analyzer, Flutter tests and APK build. No result is assumed before the workflow reports it.
