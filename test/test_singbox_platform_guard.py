@@ -6,6 +6,12 @@ ROOT = Path(__file__).resolve().parents[1]
 
 class SingBoxPlatformIteratorRegression(unittest.TestCase):
 
+    def test_base64_decoding_supports_the_minimum_android_api(self):
+        runtime = (ROOT / "android_src" / "KingSingBoxCoreRuntime.kt").read_text(encoding="utf-8")
+        self.assertIn("import android.util.Base64", runtime)
+        self.assertNotIn("import java.util.Base64", runtime)
+        self.assertIn("Base64.decode(value.trim(), Base64.DEFAULT)", runtime)
+
     def test_hysteria2_uri_preserves_port_hopping_and_transport_options(self):
         runtime = (ROOT / "android_src" / "KingSingBoxCoreRuntime.kt").read_text(encoding="utf-8")
         self.assertIn('query["mport"] ?: query["server_ports"]', runtime)

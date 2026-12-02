@@ -2,6 +2,7 @@ package com.kingvpn.king_vpn
 
 import android.net.VpnService
 import android.util.Log
+import android.util.Base64
 import io.nekohasekai.libbox.CommandServer
 import io.nekohasekai.libbox.Libbox
 import io.nekohasekai.libbox.OverrideOptions
@@ -13,7 +14,6 @@ import java.util.Locale
 import java.net.URI
 import java.net.URLDecoder
 import java.nio.charset.StandardCharsets
-import java.util.Base64
 import java.util.concurrent.atomic.AtomicBoolean
 
 /** One shared libbox runtime serves sing-box, Hysteria 2, Shadowsocks and WireGuard profiles. */
@@ -200,7 +200,7 @@ class KingSingBoxCoreRuntime(private val service: VpnService) {
             tls.put("alpn", JSONArray(values))
         }
         query["pinSHA256"]?.takeIf { it.isNotBlank() }?.let { pin ->
-            val decodedPin = try { Base64.getDecoder().decode(pin) } catch (error: Exception) {
+            val decodedPin = try { Base64.decode(pin, Base64.DEFAULT) } catch (error: Exception) {
                 throw IllegalArgumentException("Hysteria 2 pinSHA256 is not valid base64", error)
             }
             if (decodedPin.size != 32) throw IllegalArgumentException("Hysteria 2 pinSHA256 must decode to 32 bytes")
@@ -461,7 +461,7 @@ class KingSingBoxCoreRuntime(private val service: VpnService) {
     }
 
     private fun requireWireGuardKey(value: String, label: String) {
-        val decoded = try { Base64.getDecoder().decode(value) } catch (error: Exception) {
+        val decoded = try { Base64.decode(value.trim(), Base64.DEFAULT) } catch (error: Exception) {
             throw IllegalArgumentException("$label is not valid base64", error)
         }
         if (decoded.size != 32) throw IllegalArgumentException("$label must decode to 32 bytes")
@@ -511,8 +511,8 @@ class KingSingBoxCoreRuntime(private val service: VpnService) {
     private fun decodeBase64(value: String): String {
         val normalized = value.replace('-', '+').replace('_', '/')
         val padded = normalized + "=".repeat((4 - normalized.length % 4) % 4)
-        val bytes = try { Base64.getDecoder().decode(padded) } catch (_: IllegalArgumentException) {
-            Base64.getUrlDecoder().decode(value)
+        val bytes = try { Base64.decode(padded, Base64.DEFAULT) } catch (_: IllegalArgumentException) {
+            Base64.decode(value.trim(), Base64.URL_SAFE or Base64.NO_WRAP)
         }
         return String(bytes, StandardCharsets.UTF_8)
     }
