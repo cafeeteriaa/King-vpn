@@ -32,6 +32,7 @@ import 'online_count.dart'; // ONLINECOUNT: شمارش کاربران آنلای
 import 'nnie_core.dart'; // NNIE: کد خالص و قابل تست
 import 'own_vpn.dart'; // KINGVPN: سرویس VPN خودمان (پیش‌فرض خاموش)
 import 'king_connection_source_mode.dart'; // چهار مسیر مستقل انتخاب منبع اتصال
+import 'king_auto_switch.dart'; // تنها مالک چرخه‌عمر اتصال VPN
 import 'package:crypto/crypto.dart'; // فیکس ۱: sha256 برای APK آپدیت
 import 'package:flutter_secure_storage/flutter_secure_storage.dart'; // فیکس ۲: کلیدهای AI
 import 'package:speech_to_text/speech_to_text.dart' as stt;
@@ -5070,6 +5071,31 @@ bool sniCfOn = false;
 
 class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   late final V2ray v2ray;
+  Server? _unifiedRequestedOnly;
+  String? _unifiedRequestedRow;
+  late final KingUnifiedEngine _kingUnifiedEngine = KingUnifiedEngine(
+    adapters: [
+      KingCallbackConnectionAdapter(
+        id: 'xray',
+        connectAndVerify: () async {
+          await _doConnectLegacy(
+            only: _unifiedRequestedOnly,
+            row: _unifiedRequestedRow,
+          );
+          // _doConnectLegacy accepts a server only after the existing
+          // _connectLoop/_tunnelTrafficOk data-plane checks have passed.
+          return connected && wantVpn && !abort;
+        },
+        verifyTraffic: () async {
+          if (!connected || !wantVpn || abort) return false;
+          // Proxy mode has no device TUN; verify through its actual local proxy.
+          if (proxyMode) return await _sitesOpen() == 1;
+          return await _tunnelTrafficOk();
+        },
+        disconnect: _stopCore,
+      ),
+    ],
+  );
   // ALL healthy servers (no count limit). Servers saved from the last session
   // are loaded here too (checkedAt == null) and tested first.
   final List<Server> good = [];
@@ -12013,11 +12039,22 @@ ListTile( // KINGEXTRAS row
     }
   }
 
-  Future<void> connect([Server? only, String? gid]) =>
-      _doConnect(only: only, row: gid);
+  Future<void> connect([Server? only, String? gid]) async {
+    final engine = _kingUnifiedEngine;
+    // Do not let a second tap overwrite the request already owned by an
+    // in-flight lifecycle operation; the controller coalesces that tap.
+    if (!engine.isConnecting) {
+      _unifiedRequestedOnly = only;
+      _unifiedRequestedRow = gid;
+    }
+    final result = await engine.connect();
+    if (!result.connected && result.detail.isNotEmpty) {
+      dbg('KING unified connection: ${result.detail}');
+    }
+  }
 
   // tap a row: connect to its best server, replacements prefer that row
-  Future<void> connectRow(String gid) => _doConnect(row: gid);
+  Future<void> connectRow(String gid) => connect(null, gid);
 
   /// V19 + MODESNAP: تنظیمات حالت nat / خلبان / تست ۴ ساعته.
   /// اگر حالت ویژه فعال شود و snapshot نداشته باشیم، تنظیمات کاربر اول ذخیره می‌شود
@@ -12558,7 +12595,7 @@ ListTile( // KINGEXTRAS row
     // که همان لحظه‌ی تپ شخصی شروع شده‌اند (قبل از تبلیغ) لغو می‌کرد و نتیجه «سالم ۰» می‌داد.
   }
 
-  Future<void> _doConnect({Server? only, String? row}) async {
+  Future<void> _doConnectLegacy({Server? only, String? row}) async {
     _resetTapCounters();
     _ipNatOnly(); // IPNATONLY: IP تمیز و جایگزینی IP فقط برای نت ملی است؛ در اتصال عادی و خلبان خاموش می‌ماند
     if (!nationalMode) {
