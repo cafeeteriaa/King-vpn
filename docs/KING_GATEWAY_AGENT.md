@@ -16,7 +16,8 @@ BGP/OSPF adjacency merely because a config was accepted.
   certificate. Never expose the port to the public Internet.
 - State-changing requests require a timestamp and unique nonce in
   `X-King-Timestamp` and `X-King-Nonce`; stale and replayed requests are
-  rejected. The nonce cache is bounded.
+  rejected. The nonce cache is bounded and fails closed at capacity rather than
+  evicting an unexpired nonce. Request sockets have a bounded read timeout.
 - The API accepts only a JSON FRR topology object. It never accepts shell
   commands, arbitrary file paths, executable names, or arbitrary FRR CLI.
 - Each validate/apply operation is written to a JSONL audit log with the owner
@@ -103,7 +104,10 @@ base-URI user-info/query/fragment values, sends timestamped one-time nonces
 for state-changing requests, bounds response size, applies request timeouts,
 and exposes health/status/validate/apply methods. The transport does not
 persist credentials; the caller must obtain them from the app's secure
-credential workflow and must not log or export private-key material.
+credential workflow and must not log or export private-key material. The
+client accepts only a root HTTPS base URI (host and optional port) so endpoint
+paths cannot silently discard a configured path prefix. Its response byte
+limit and total response-read timeout are enforced while consuming the stream.
 
 This is a client library, not yet a user-facing Android settings screen or
 credential enrollment workflow. No device-to-gateway TLS handshake or live
