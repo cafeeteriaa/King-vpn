@@ -123,8 +123,46 @@ def compile_frr_config(document: dict[str, Any]) -> str:
             value = net_melli.get(key)
             if value is not None and (isinstance(value, bool) or not isinstance(value, int) or not 0 <= value <= 0xFFFFFFFF):
                 raise ConfigError(f"net_melli.{key} must be between 0 and 4294967295")
-    if not isinstance(bfd, dict) or set(bfd) - {"profiles", "peers", "static_routes"}:
-        raise ConfigError("bfd must contain only profiles, peers and static_routes")
+    if not isinstance(bfd, dict) or set(bfd) - {"profiles", "peers", "static_routes", "key_chains"}:
+        raise ConfigError("bfd must contain only profiles, peers, static_routes and key_chains")
+    bfd_key_chains = bfd.get("key_chains", [])
+    if not isinstance(bfd_key_chains, list):
+        raise ConfigError("bfd.key_chains must be an array")
+    normalized_bfd_key_chains = []
+    key_chain_names = set()
+    for index, key_chain in enumerate(bfd_key_chains):
+        if not isinstance(key_chain, dict) or set(key_chain) - {"name", "keys"}:
+            raise ConfigError(f"bfd.key_chains[{index}] must contain only name and keys")
+        chain_name = key_chain.get("name")
+        if not isinstance(chain_name, str) or not re.fullmatch(r"[A-Za-z0-9_.-]{1,32}", chain_name):
+            raise ConfigError(f"bfd.key_chains[{index}].name is invalid")
+        if chain_name in key_chain_names:
+            raise ConfigError(f"duplicate BFD key chain: {chain_name}")
+        key_chain_names.add(chain_name)
+        raw_keys = key_chain.get("keys", [])
+        if not isinstance(raw_keys, list) or not raw_keys:
+            raise ConfigError(f"bfd.key_chains[{index}].keys must be a non-empty array")
+        checked_keys = []
+        seen_key_ids = set()
+        for key_index, key in enumerate(raw_keys):
+            if not isinstance(key, dict) or set(key) - {"id", "key_string", "algorithm"}:
+                raise ConfigError(f"bfd.key_chains[{index}].keys[{key_index}] contains unsupported options")
+            key_id = key.get("id")
+            secret = key.get("key_string")
+            algorithm = key.get("algorithm", "sha-1")
+            if isinstance(key_id, bool) or not isinstance(key_id, int) or not 1 <= key_id <= 255:
+                raise ConfigError("BFD authentication key id must be between 1 and 255")
+            if key_id in seen_key_ids:
+                raise ConfigError(f"duplicate BFD authentication key id {key_id} in {chain_name}")
+            seen_key_ids.add(key_id)
+            if not isinstance(algorithm, str) or algorithm not in {"cleartext", "sha-1", "hmac-sha-1"}:
+                raise ConfigError("BFD authentication algorithm must be cleartext, sha-1 or hmac-sha-1")
+            max_secret_bytes = 16 if algorithm == "cleartext" else 20
+            if (not isinstance(secret, str) or not secret or len(secret.encode("utf-8")) > max_secret_bytes
+                    or not re.fullmatch(r"[A-Za-z0-9._~+/=-]+", secret)):
+                raise ConfigError(f"BFD authentication key for {algorithm} must be 1-{max_secret_bytes} safe UTF-8 bytes")
+            checked_keys.append((key_id, secret, algorithm))
+        normalized_bfd_key_chains.append((chain_name, checked_keys))
     bfd_profiles = bfd.get("profiles", [])
     bfd_peers = bfd.get("peers", [])
     bfd_static_routes = bfd.get("static_routes", [])
@@ -140,6 +178,7 @@ def compile_frr_config(document: dict[str, Any]) -> str:
             "name", "receive_interval", "transmit_interval", "detect_multiplier",
             "echo_receive_interval", "echo_transmit_interval", "echo_mode",
             "demand_mode", "passive_mode", "log_session_changes",
+            "authentication_key_chain", "authentication_meticulous",
         }
         if set(profile) - allowed_profile_keys:
             raise ConfigError(f"bfd.profiles[{index}] contains unsupported options")
@@ -162,11 +201,18 @@ def compile_frr_config(document: dict[str, Any]) -> str:
                 if isinstance(value, bool) or not isinstance(value, int) or not minimum <= value <= maximum:
                     raise ConfigError(f"bfd profile {key} must be between {minimum} and {maximum}")
                 values[key] = value
-        for key in ("echo_mode", "demand_mode", "passive_mode", "log_session_changes"):
+        for key in ("echo_mode", "demand_mode", "passive_mode", "log_session_changes", "authentication_meticulous"):
             value = profile.get(key, False)
             if not isinstance(value, bool):
                 raise ConfigError(f"bfd profile {key} must be a boolean")
             values[key] = value
+        auth_chain = profile.get("authentication_key_chain")
+        if auth_chain is not None and (not isinstance(auth_chain, str) or auth_chain not in key_chain_names):
+            raise ConfigError(f"BFD profile {name} references an unknown authentication key chain")
+        if profile.get("authentication_meticulous", False) and not auth_chain:
+            raise ConfigError(f"BFD profile {name} meticulous authentication requires authentication_key_chain")
+        if auth_chain:
+            values["authentication_key_chain"] = auth_chain
         normalized_bfd_profiles.append((name, values))
     net_melli_roles = {}
     if net_melli.get("enabled", bool(net_melli)):
@@ -200,6 +246,7 @@ def compile_frr_config(document: dict[str, Any]) -> str:
             "receive_interval", "transmit_interval", "detect_multiplier", "minimum_ttl", "shutdown",
             "echo_receive_interval", "echo_transmit_interval", "echo_mode", "demand_mode",
             "passive_mode", "log_session_changes", "label",
+            "authentication_key_chain", "authentication_meticulous",
         }
         if set(peer) - allowed_peer_keys:
             raise ConfigError(f"bfd.peers[{index}] contains unsupported options")
@@ -254,7 +301,7 @@ def compile_frr_config(document: dict[str, Any]) -> str:
         if "minimum_ttl" in values and not multihop:
             raise ConfigError("BFD minimum_ttl is valid only for multihop peers")
         peer_modes = {}
-        for key in ("echo_mode", "demand_mode", "passive_mode", "log_session_changes"):
+        for key in ("echo_mode", "demand_mode", "passive_mode", "log_session_changes", "authentication_meticulous"):
             if key in peer:
                 if not isinstance(peer[key], bool):
                     raise ConfigError(f"BFD peer {key} must be a boolean")
@@ -266,6 +313,14 @@ def compile_frr_config(document: dict[str, Any]) -> str:
         )
         if multihop and effective_echo:
             raise ConfigError("BFD echo-mode is not supported for multihop peers by FRR")
+        auth_chain = peer.get("authentication_key_chain")
+        inherited_auth_chain = next((v.get("authentication_key_chain") for n, v in normalized_bfd_profiles if n == profile), None)
+        if auth_chain is not None and (not isinstance(auth_chain, str) or auth_chain not in key_chain_names):
+            raise ConfigError(f"BFD peer {address} references an unknown authentication key chain")
+        if peer.get("authentication_meticulous", False) and not (auth_chain or inherited_auth_chain):
+            raise ConfigError(f"BFD peer {address} meticulous authentication requires an authentication key chain")
+        if auth_chain:
+            values["authentication_key_chain"] = auth_chain
         values.update(peer_modes)
         normalized_bfd_peers.append((address, multihop, local_address, interface, vrf, profile, values, shutdown, label))
     normalized_bfd_static_routes = []
@@ -762,6 +817,12 @@ def compile_frr_config(document: dict[str, Any]) -> str:
             lines.append(" exit-address-family")
         lines += ["!", ""]
 
+    if normalized_bfd_key_chains:
+        for chain_name, chain_keys in normalized_bfd_key_chains:
+            lines.append(f"key chain {chain_name}")
+            for key_id, secret, algorithm in chain_keys:
+                lines += [f" key {key_id}", f"  key-string {secret}", f"  cryptographic-algorithm {algorithm}"]
+            lines.append("!")
     if normalized_bfd_profiles or normalized_bfd_peers or auto_bfd_peers:
         lines.append("bfd")
         for name, values in normalized_bfd_profiles:
@@ -784,6 +845,10 @@ def compile_frr_config(document: dict[str, Any]) -> str:
             ):
                 if values[key]:
                     lines.append(f"  {command}")
+            if values.get("authentication_key_chain"):
+                lines.append(f"  authentication key-chain {values['authentication_key_chain']}")
+            if values.get("authentication_meticulous"):
+                lines.append("  authentication algorithm meticulous")
             lines.append(" !")
         for address, multihop, local_address, interface, vrf, profile, values, shutdown, label in normalized_bfd_peers:
             peer_line = f" peer {address}"
@@ -811,6 +876,10 @@ def compile_frr_config(document: dict[str, Any]) -> str:
                 if key in values:
                     rendered = "disabled" if key == "echo_receive_interval" and values[key] == 0 else str(values[key])
                     lines.append(f"  {command} {rendered}")
+            if values.get("authentication_key_chain"):
+                lines.append(f"  authentication key-chain {values['authentication_key_chain']}")
+            if values.get("authentication_meticulous"):
+                lines.append("  authentication algorithm meticulous")
             for key, command in (
                 ("echo_mode", "echo-mode"),
                 ("demand_mode", "demand-mode"),

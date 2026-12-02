@@ -122,7 +122,12 @@ the host's daemon enablement or firewall policy.
 - RPKI supports multiple TCP RTR caches with preference-based failover, polling/expiry/retry timers and optional rejection of RPKI-invalid routes. Install the FRR `frr-rpki-rtrlib` package and load the `rpki` module for `bgpd` (for example, `-M rpki` in `bgpd_options`) before enabling it. RPKI cache connectivity and ROA freshness must be monitored; an unavailable cache is not proof that a route is valid.
 - BFD supports reusable profiles and per-peer overrides for control/echo
   intervals, detection multiplier, echo/demand/passive modes and session-change
-  logging. Echo receive interval can be explicitly disabled. Explicit peers
+  logging. It also supports authenticated key chains with cleartext, SHA-1 and
+  HMAC-SHA-1 algorithms, profile/peer key-chain binding and meticulous SHA-1
+  sequencing. Use SHA-1 or HMAC-SHA-1 rather than cleartext for routed links;
+  key strings are emitted into the FRR config and therefore must be provisioned
+  only through the owner-authenticated gateway channel and protected config
+  storage (the compiler writes output with restrictive permissions). Echo receive interval can be explicitly disabled. Explicit peers
   support interface/VRF/multihop/local-address selection and minimum TTL.
   BGP peers support ordinary/strict BFD, strict hold-time, BFD profile binding
   and check-control-plane-failure; BGP BFD peers are materialized automatically
@@ -246,7 +251,9 @@ Domestic and international peers receive independent IPv4/IPv6 import route
 maps with local-preference values; classified peers have BFD enabled, with an
 optional role-specific BFD profile. The defaults prefer domestic paths (300)
 over international paths (100), suitable for the domestic-only Net Melli
-profile. Set `active_profile` to `global` when international reachability is
+profile. Each role may bind a distinct BFD profile, including a separate
+cryptographic key chain, so domestic and international peer authentication and
+failure-detection timers can be managed independently. Set `active_profile` to `global` when international reachability is
 healthy and configure the preference values for that operating policy. The
 compiler does not infer reachability: KING's Net Melli selector must choose
 `active_profile` using independent domestic and international probes over

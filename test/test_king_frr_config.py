@@ -954,6 +954,51 @@ class KingFrrConfigTests(unittest.TestCase):
         })
         self.assertIn('ipv6 ospf6 bfd profile fast', config)
 
+    
+    def test_bfd_keychain_authentication_is_rendered_and_bound_to_net_melli_profiles(self):
+        config = MODULE.compile_frr_config({
+            "router_id": "192.0.2.1",
+            "bgp": {"local_as": 64512, "neighbors": [
+                {"address": "192.0.2.2", "remote_as": 64513, "families": ["ipv4"]}
+            ]},
+            "bfd": {
+                "key_chains": [{"name": "king-domestic-auth", "keys": [
+                    {"id": 7, "key_string": "KingBfdKey2026", "algorithm": "sha-1"}
+                ]}],
+                "profiles": [{"name": "domestic-fast", "receive_interval": 100,
+                    "transmit_interval": 100, "detect_multiplier": 3,
+                    "authentication_key_chain": "king-domestic-auth",
+                    "authentication_meticulous": True}],
+            },
+            "net_melli": {"enabled": True, "active_profile": "domestic",
+                "domestic_neighbors": ["192.0.2.2"],
+                "domestic_bfd_profile": "domestic-fast"},
+            "ospf": {"v2": {"interfaces": [{"name": "eth0", "area": "0",
+                "bfd": True, "bfd_profile": "domestic-fast"}]},
+                "v3": {"interfaces": [{"name": "eth1", "area": "0",
+                "bfd": True, "bfd_profile": "domestic-fast"}]}},
+        })
+        self.assertIn("key chain king-domestic-auth", config)
+        self.assertIn("key-string KingBfdKey2026", config)
+        self.assertIn("cryptographic-algorithm sha-1", config)
+        self.assertIn("authentication key-chain king-domestic-auth", config)
+        self.assertIn("authentication algorithm meticulous", config)
+        self.assertIn("neighbor 192.0.2.2 bfd", config)
+        self.assertIn("profile domestic-fast", config)
+        self.assertIn("ip ospf bfd profile domestic-fast", config)
+        self.assertIn("ipv6 ospf6 bfd profile domestic-fast", config)
+
+    def test_bfd_authentication_rejects_oversized_and_unknown_keychains(self):
+        base = {"router_id": "192.0.2.1", "bgp": {"local_as": 64512}}
+        oversized = {**base, "bfd": {"key_chains": [{"name": "k", "keys": [
+            {"id": 1, "key_string": "x" * 21, "algorithm": "sha-1"}]}]}}
+        with self.assertRaises(MODULE.ConfigError):
+            MODULE.compile_frr_config(oversized)
+        unknown = {**base, "bfd": {"profiles": [{"name": "p",
+            "authentication_key_chain": "missing"}]}}
+        with self.assertRaises(MODULE.ConfigError):
+            MODULE.compile_frr_config(unknown)
+
 
 if __name__ == '__main__':
     unittest.main()
