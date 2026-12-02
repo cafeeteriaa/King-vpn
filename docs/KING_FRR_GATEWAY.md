@@ -209,3 +209,15 @@ forwarding state and must be validated on the live gateway.
 OSPFv3 also accepts `lsa_min_arrival` in milliseconds (0–600000), emitted
 as `timers lsa min-arrival`; this controls the minimum interval between
 receiving newer instances of the same LSA.
+
+
+## BGP forwarding continuity and convergence controls
+
+The BGP compiler additionally supports `preserve_fw_state`,
+`graceful_shutdown`, `advertisement_delay`, `input_queue_limit`, and
+`output_queue_limit`. Advertisement delay holds outbound announcements while
+local best-path/FIB convergence proceeds; graceful shutdown advertises the
+standard graceful-shutdown community to drain traffic for planned maintenance.
+Queue limits are configurable but should be sized against measured memory and
+route-update rates. Preserve-forwarding-state is meaningful only when the
+forwarding plane truly retains routes during the control-plane restart.

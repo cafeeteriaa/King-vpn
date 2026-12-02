@@ -294,6 +294,16 @@ def compile_frr_config(document: dict[str, Any]) -> str:
             or not 1 <= llgr_stale_time <= 0xFFFFFFFF
         ):
             raise ConfigError("bgp.long_lived_graceful_restart_stale_time must be between 1 and 4294967295")
+        for flag in ("preserve_fw_state", "graceful_shutdown"):
+            if flag in bgp and not isinstance(bgp[flag], bool):
+                raise ConfigError(f"bgp.{flag} must be a boolean")
+        for key in ("advertisement_delay", "input_queue_limit", "output_queue_limit"):
+            value = bgp.get(key)
+            maximum = 3600 if key == "advertisement_delay" else 0xFFFFFFFF
+            if value is not None and (
+                isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= maximum
+            ):
+                raise ConfigError(f"bgp.{key} must be between 1 and {maximum}")
         for key in ("maximum_paths", "maximum_paths_ibgp"):
             value = bgp.get(key)
             if value is not None and (
@@ -578,6 +588,16 @@ def compile_frr_config(document: dict[str, Any]) -> str:
                 lines.append(" bgp graceful-restart notification")
         if llgr_stale_time is not None:
             lines.append(f" bgp long-lived-graceful-restart stale-time {llgr_stale_time}")
+        if bgp.get("preserve_fw_state"):
+            lines.append(" bgp graceful-restart preserve-fw-state")
+        if bgp.get("graceful_shutdown"):
+            lines.append(" bgp graceful-shutdown")
+        if bgp.get("advertisement_delay") is not None:
+            lines.append(f" bgp advertisement-delay {bgp['advertisement_delay']}")
+        if bgp.get("input_queue_limit") is not None:
+            lines.append(f" bgp input-queue-limit {bgp['input_queue_limit']}")
+        if bgp.get("output_queue_limit") is not None:
+            lines.append(f" bgp output-queue-limit {bgp['output_queue_limit']}")
         if bgp.get("maximum_paths") is not None:
             lines.append(f" maximum-paths {bgp['maximum_paths']}")
         if bgp.get("maximum_paths_ibgp") is not None:

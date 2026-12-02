@@ -823,5 +823,44 @@ class KingFrrConfigTests(unittest.TestCase):
                 })
 
 
+
+
+    def test_bgp_advanced_restart_and_queue_controls(self):
+        config = MODULE.compile_frr_config({
+            'router_id': '192.0.2.1',
+            'bgp': {
+                'local_as': 64512,
+                'preserve_fw_state': True,
+                'graceful_shutdown': True,
+                'advertisement_delay': 90,
+                'input_queue_limit': 100000,
+                'output_queue_limit': 200000,
+            },
+        })
+        for expected in (
+            'bgp graceful-restart preserve-fw-state',
+            'bgp graceful-shutdown',
+            'bgp advertisement-delay 90',
+            'bgp input-queue-limit 100000',
+            'bgp output-queue-limit 200000',
+        ):
+            self.assertIn(expected, config)
+
+    def test_bgp_advanced_restart_and_queue_controls_reject_invalid_values(self):
+        invalid = [
+            {'preserve_fw_state': 'yes'},
+            {'graceful_shutdown': 1},
+            {'advertisement_delay': 0},
+            {'advertisement_delay': 3601},
+            {'input_queue_limit': 0},
+            {'output_queue_limit': 4294967296},
+        ]
+        for options in invalid:
+            with self.subTest(options=options), self.assertRaises(MODULE.ConfigError):
+                MODULE.compile_frr_config({
+                    'router_id': '192.0.2.1', 'bgp': {'local_as': 64512, **options},
+                })
+
+
 if __name__ == '__main__':
     unittest.main()
