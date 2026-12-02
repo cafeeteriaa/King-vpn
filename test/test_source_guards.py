@@ -2706,3 +2706,27 @@ class TunReleaseRegression(unittest.TestCase):
         self.assertIn('Existing V2Ray TUN release was not confirmed', main)
         self.assertIn('stopCoreAndConfirmRelease()', main)
 
+
+
+    def test_xray_core_never_releases_tun_before_native_stop_is_confirmed(self):
+        service = (ROOT / 'android_src' / 'KingVpnService.java').read_text(encoding='utf-8')
+        stop_start = service.index('private boolean stopCoreNow()')
+        stop_end = service.index('private boolean bringUp(', stop_start)
+        stop = service[stop_start:stop_end]
+        self.assertIn('coreStopping = true;', stop)
+        self.assertIn('closeTunAfterCoreStop = true;', stop)
+        self.assertIn('stillRunning = core.isV2rayCoreRunning();', stop)
+        self.assertIn('if (!stillRunning && closeTunAfterCoreStop)', stop)
+        self.assertIn('if (stillRunning)', stop)
+        self.assertIn('return false;', stop[stop.index('if (stillRunning)'):])
+        bring_start = service.index('private boolean bringUp(')
+        bring_end = service.index('private void startWatchdog(', bring_start)
+        bring = service[bring_start:bring_end]
+        self.assertIn('coreLock.lock();', bring)
+        self.assertIn('if (coreStopping || core.isV2rayCoreRunning())', bring)
+        self.assertIn('coreLock.unlock();', bring)
+        stop_all_start = service.index('private void stopEverything()')
+        stop_all_end = service.index('private void closeTun()', stop_all_start)
+        stop_all = service[stop_all_start:stop_all_end]
+        self.assertIn('boolean stopped = stopCoreNow();', stop_all)
+        self.assertIn('if (stopped) closeTun();', stop_all)
