@@ -697,3 +697,31 @@ class KingFrrConfigTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+    def test_ospfv2_lsa_throttling_and_graceful_max_metric(self):
+        config = MODULE.compile_frr_config({
+            'router_id': '192.0.2.1',
+            'ospf': {'v2': {
+                'lsa_timers': {'throttle_all': 750, 'min_arrival': 125},
+                'max_metric_router_lsa': {'on_startup': 45, 'on_shutdown': 20},
+            }},
+        })
+        self.assertIn('timers throttle lsa all 750', config)
+        self.assertIn('timers lsa min-arrival 125', config)
+        self.assertIn('max-metric router-lsa on-startup 45', config)
+        self.assertIn('max-metric router-lsa on-shutdown 20', config)
+
+    def test_ospfv2_lsa_and_max_metric_options_reject_invalid_values(self):
+        invalid = [
+            {'lsa_timers': {'throttle_all': 5001}},
+            {'lsa_timers': {'min_arrival': -1}},
+            {'max_metric_router_lsa': {'on_startup': 4}},
+            {'max_metric_router_lsa': {'on_shutdown': 101}},
+            {'max_metric_router_lsa': {'administrative': True, 'on_startup': 30}},
+        ]
+        for options in invalid:
+            with self.subTest(options=options), self.assertRaises(MODULE.ConfigError):
+                MODULE.compile_frr_config({
+                    'router_id': '192.0.2.1', 'ospf': {'v2': options},
+                })

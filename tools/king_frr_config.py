@@ -740,6 +740,7 @@ def compile_frr_config(document: dict[str, Any]) -> str:
             v2_interfaces or v2_networks or v2_area_ranges or v2_areas
             or v2.get("passive_interface_default") or v2.get("spf_timers")
             or v2.get("auto_cost_reference_bandwidth") or v2.get("maximum_paths")
+            or v2.get("lsa_timers") or v2.get("max_metric_router_lsa")
         ):
             passive_names = []
             normalized_v2 = []
@@ -849,6 +850,29 @@ def compile_frr_config(document: dict[str, Any]) -> str:
                 or not 1 <= maximum_paths <= 64
             ):
                 raise ConfigError("OSPFv2 maximum_paths must be between 1 and 64")
+            lsa_timers = v2.get("lsa_timers", {})
+            if not isinstance(lsa_timers, dict) or set(lsa_timers) - {"throttle_all", "min_arrival"}:
+                raise ConfigError("OSPFv2 lsa_timers supports throttle_all and min_arrival")
+            for timer_name, timer_value in lsa_timers.items():
+                if (isinstance(timer_value, bool) or not isinstance(timer_value, int)
+                        or not 0 <= timer_value <= 5000):
+                    raise ConfigError(f"OSPFv2 LSA timer {timer_name} must be between 0 and 5000 milliseconds")
+            max_metric = v2.get("max_metric_router_lsa", {})
+            if isinstance(max_metric, bool):
+                max_metric = {"administrative": max_metric}
+            if not isinstance(max_metric, dict) or set(max_metric) - {"administrative", "on_startup", "on_shutdown"}:
+                raise ConfigError("OSPFv2 max_metric_router_lsa supports administrative, on_startup and on_shutdown")
+            administrative = max_metric.get("administrative", False)
+            if not isinstance(administrative, bool):
+                raise ConfigError("OSPFv2 max_metric_router_lsa administrative must be a boolean")
+            if administrative and any(max_metric.get(key) is not None for key in ("on_startup", "on_shutdown")):
+                raise ConfigError("OSPFv2 administrative max-metric cannot be combined with startup/shutdown timers")
+            for key, minimum, maximum in (("on_startup", 5, 86400), ("on_shutdown", 5, 100)):
+                value = max_metric.get(key)
+                if value is not None and (
+                    isinstance(value, bool) or not isinstance(value, int) or not minimum <= value <= maximum
+                ):
+                    raise ConfigError(f"OSPFv2 max_metric_router_lsa {key} must be between {minimum} and {maximum} seconds")
             if "passive_interface_default" in v2 and not isinstance(v2["passive_interface_default"], bool):
                 raise ConfigError("OSPFv2 passive_interface_default must be a boolean")
             lines += ["router ospf", f" ospf router-id {ospf_id}"]
@@ -858,6 +882,17 @@ def compile_frr_config(document: dict[str, Any]) -> str:
                 lines.append(f" auto-cost reference-bandwidth {reference_bw}")
             if maximum_paths is not None:
                 lines.append(f" maximum-paths {maximum_paths}")
+            if "throttle_all" in lsa_timers:
+                lines.append(f" timers throttle lsa all {lsa_timers['throttle_all']}")
+            if "min_arrival" in lsa_timers:
+                lines.append(f" timers lsa min-arrival {lsa_timers['min_arrival']}")
+            if administrative:
+                lines.append(" max-metric router-lsa administrative")
+            else:
+                if max_metric.get("on_startup") is not None:
+                    lines.append(f" max-metric router-lsa on-startup {max_metric['on_startup']}")
+                if max_metric.get("on_shutdown") is not None:
+                    lines.append(f" max-metric router-lsa on-shutdown {max_metric['on_shutdown']}")
             if v2.get("passive_interface_default"):
                 lines.append(" passive-interface default")
                 for name, _, item in normalized_v2:

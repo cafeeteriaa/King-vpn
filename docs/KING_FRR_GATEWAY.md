@@ -173,3 +173,14 @@ inside the peer stanza, allowing FRR daemons and operators to refer to the
 configured BFD session by its supported label where the relevant daemon
 integration exposes that reference. Labels do not create authentication
 secrets or alter the BFD packet security model.
+
+
+## OSPFv2 LSA pacing and graceful transit withdrawal
+
+The OSPFv2 compiler supports the FRR LSA pacing controls
+(lsa_timers.throttle_all and lsa_timers.min_arrival, in milliseconds) and
+max_metric_router_lsa. The latter accepts administrative mode or independent
+on_startup (5–86400 seconds) and on_shutdown (5–100 seconds) windows. Startup
+and shutdown max-metric modes allow the router to join or leave the topology
+without immediately attracting transit traffic; they do not replace BFD or
+prove forwarding continuity by themselves.
