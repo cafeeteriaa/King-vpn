@@ -160,11 +160,14 @@ class KingSingBoxCoreRuntime(private val service: VpnService) {
 
     private fun defaultDnsConfig(detour: String): JSONObject {
         val bootstrap = JSONObject()
+            .put("type", "local")
             .put("tag", "king-bootstrap")
-            .put("address", "local")
         val encrypted = JSONObject()
+            .put("type", "https")
             .put("tag", "king-doh")
-            .put("address", "https://1.1.1.1/dns-query")
+            .put("server", "1.1.1.1")
+            .put("server_port", 443)
+            .put("path", "/dns-query")
             .put("detour", detour)
             .put("tls", JSONObject().put("enabled", true).put("server_name", "cloudflare-dns.com"))
         return JSONObject()
