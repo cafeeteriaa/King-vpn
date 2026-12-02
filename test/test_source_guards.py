@@ -2742,7 +2742,7 @@ class TunReleaseRegression(unittest.TestCase):
         stop_end = main.index('Future<void> _stopCoreUnlocked() async {', stop)
         self.assertLess(stop, stop_end)
         impl = main.index('Future<bool> _startImpl(')
-        impl_end = main.index('\\n  bool _listPartial', impl)
+        impl_end = main.index('\n  bool _listPartial', impl)
         body = main[impl:impl_end]
         self.assertIn('_stopCoreUnlocked()', body)
         self.assertNotIn('_stopCore()', body)
