@@ -695,8 +695,6 @@ class KingFrrConfigTests(unittest.TestCase):
             MODULE.compile_frr_config({'router_id': '192.0.2.1'})
 
 
-if __name__ == '__main__':
-    unittest.main()
 
 
     def test_ospfv2_lsa_throttling_and_graceful_max_metric(self):
@@ -725,3 +723,7 @@ if __name__ == '__main__':
                 MODULE.compile_frr_config({
                     'router_id': '192.0.2.1', 'ospf': {'v2': options},
                 })
+
+
+if __name__ == '__main__':
+    unittest.main()
