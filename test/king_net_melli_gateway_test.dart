@@ -14,6 +14,26 @@ void main() {
       ]},
       'net_melli': <String, dynamic>{'enabled': true, 'active_profile': 'domestic', 'domestic_neighbors': <String>['192.0.2.2'], 'domestic_bfd_profile': 'domestic-fast'},
     };
+    test('runtime is not verified by adjacency without bidirectional tunnel traffic', () {
+      expect(KingNetMelliGatewayCoordinator.hasVerifiedRuntimeEvidence({
+        'runtime_adjacency_verified': true,
+        'tunnel_traffic_verified': false,
+        'tunnel_traffic_probe': {'verified': false},
+      }), isFalse);
+      expect(KingNetMelliGatewayCoordinator.hasVerifiedRuntimeEvidence({
+        'runtime_adjacency_verified': true,
+        'tunnel_traffic_verified': true,
+        'tunnel_traffic_probe': {'verified': false},
+      }), isFalse);
+    });
+    test('runtime requires verified adjacency and bidirectional tunnel probe', () {
+      expect(KingNetMelliGatewayCoordinator.hasVerifiedRuntimeEvidence({
+        'runtime_adjacency_verified': true,
+        'tunnel_traffic_verified': true,
+        'tunnel_traffic_probe': {'verified': true, 'tx_bytes_delta': 100, 'rx_bytes_delta': 120},
+      }), isTrue);
+      expect(KingNetMelliGatewayCoordinator.hasVerifiedRuntimeEvidence(null), isFalse);
+    });
     test('domestic Smart Pilot decision selects domestic FRR policy', () {
       final config = KingNetMelliGatewayCoordinator.configForProfile(template, 'domestic');
       expect((config['net_melli'] as Map<String, dynamic>)['active_profile'], 'domestic');

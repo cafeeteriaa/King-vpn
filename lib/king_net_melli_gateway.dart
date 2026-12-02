@@ -62,6 +62,18 @@ class KingNetMelliGatewayCoordinator {
   DateTime? _lastAttemptAt;
   String? _lastAttemptProfile;
 
+  /// Runtime is verified only when a live routing adjacency and bidirectional
+  /// tunnel traffic evidence are both present. A successful config apply alone
+  /// must not permanently suppress recovery retries.
+  static bool hasVerifiedRuntimeEvidence(Object? value) {
+    if (value is! Map || value['runtime_adjacency_verified'] != true ||
+        value['tunnel_traffic_verified'] != true) {
+      return false;
+    }
+    final probe = value['tunnel_traffic_probe'];
+    return probe is Map && probe['verified'] == true;
+  }
+
   static Map<String, dynamic> configForProfile(Map<String, dynamic> source, String profile) {
     if (profile != 'domestic' && profile != 'global') throw ArgumentError.value(profile, 'profile');
     final config = KingNetMelliGatewayConfigStore.normalize(source);
@@ -104,9 +116,10 @@ class KingNetMelliGatewayCoordinator {
       final runtimeEvidence = frrStatus is Map<String, dynamic>
           ? frrStatus['runtime_evidence']
           : null;
-      final verified = runtimeEvidence is Map<String, dynamic> &&
-          runtimeEvidence['runtime_adjacency_verified'] == true;
-      _lastAppliedProfile = profile;
+      final verified = hasVerifiedRuntimeEvidence(runtimeEvidence);
+      // Do not latch this profile as healthy when only the control-plane
+      // config applied. Allow a later Smart Pilot pass to re-check/recover it.
+      if (verified) _lastAppliedProfile = profile;
       return KingNetMelliGatewayResult(state: KingNetMelliGatewayState.applied, profile: profile, runtimeVerified: verified);
     } catch (_) {
       return KingNetMelliGatewayResult(state: KingNetMelliGatewayState.failed, profile: profile);
