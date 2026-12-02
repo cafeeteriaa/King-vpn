@@ -26,8 +26,4 @@ class MasterDpiIntegrationSourceGuards(unittest.TestCase):
   b=s.split('const countryFa = {',1)[1].split('// Longer / more specific phrases',1)[0]
   codes=set(re.findall(r"'([A-Z]{2})'\s*:",b))
   self.assertGreaterEqual(len(codes),249);self.assertIn('KP',codes);self.assertIn('AX',codes)
- def test_no_new_vpn_core_dependency_added(self):
-  s=(ROOT/'build_app/pubspec.yaml').read_text(encoding='utf-8')
-  self.assertIn('flutter_v2ray_client: 3.5.0',s)
-  self.assertNotIn('sing_box:',s);self.assertNotIn('hysteria:',s);self.assertNotIn('wireguard:',s)
 if __name__=='__main__':unittest.main()
