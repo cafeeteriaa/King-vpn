@@ -14,7 +14,7 @@ BGP/OSPF session as active merely because a configuration was generated.
 - The configured router IDs, ASNs, peer addresses, interfaces, areas and
   advertised prefixes must match your actual assigned topology.
 - BGP peers must be configured on both ends. OSPF neighbors must share a
-  compatible link, area, timers and authentication policy.
+  compatible link, area and timers.
 
 ## Example topology
 
