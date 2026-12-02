@@ -35,6 +35,18 @@ class MasterDpiIntegrationSourceGuards(unittest.TestCase):
   self.assertIn('compatibilityRules',s)
   self.assertIn('testStatus',s)
   self.assertIn('Capability ID collision',s)
+ def test_dpi_matrix_is_available_in_both_policies_without_fixed_variant_slices(self):
+  main=(ROOT/'lib/main.dart').read_text(encoding='utf-8')
+  nat=(ROOT/'lib/nat_ultra.dart').read_text(encoding='utf-8')
+  self.assertIn('final useMatrix = true;',main)
+  self.assertNotIn('natMaxVariants',main)
+  self.assertNotIn('fps.take(7)',nat)
+  self.assertNotIn('top.take(12)',nat)
+  self.assertNotIn('top.take(6)',nat)
+  self.assertNotIn('top.take(20)',nat)
+  self.assertNotIn('fps.take(5)',nat)
+  self.assertIn("'fp=android'",nat)
+  self.assertIn("'Fragment ریز و کند'",nat)
  def test_unified_coordinator_runtime_integration_status_is_explicit(self):
   main=(ROOT/'lib/main.dart').read_text(encoding='utf-8')
   doc=(ROOT/'docs/KING_VPN_UNIFIED_ENGINE_IMPLEMENTATION_FA.md').read_text(encoding='utf-8')
