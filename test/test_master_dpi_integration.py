@@ -47,6 +47,11 @@ class MasterDpiIntegrationSourceGuards(unittest.TestCase):
   self.assertNotIn('fps.take(5)',nat)
   self.assertIn("'fp=android'",nat)
   self.assertIn("'Fragment ریز و کند'",nat)
+  self.assertNotIn('500000',nat)
+  self.assertNotIn('_natGenCap',nat)
+  self.assertIn('final int _natCodeBase = 1 << 52;',nat)
+  self.assertIn('_natGeneratedSignatures.add(_natSig(spec))',nat)
+  self.assertIn('final end = app.length;',nat)
  def test_unified_coordinator_runtime_integration_status_is_explicit(self):
   main=(ROOT/'lib/main.dart').read_text(encoding='utf-8')
   doc=(ROOT/'docs/KING_VPN_UNIFIED_ENGINE_IMPLEMENTATION_FA.md').read_text(encoding='utf-8')
