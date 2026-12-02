@@ -181,10 +181,13 @@ def compile_frr_config(document: dict[str, Any]) -> str:
             raise ConfigError("bgp.rpki must be an object")
         if set(rpki) - {"caches", "polling_period", "expire_interval", "retry_interval", "reject_invalid"}:
             raise ConfigError("bgp.rpki contains unsupported options")
+        reject_invalid = rpki.get("reject_invalid", False)
+        if not isinstance(reject_invalid, bool):
+            raise ConfigError("bgp.rpki.reject_invalid must be a boolean")
         rpki_caches = rpki.get("caches", [])
         if not isinstance(rpki_caches, list):
             raise ConfigError("bgp.rpki.caches must be an array")
-        if rpki.get("reject_invalid", False) and not rpki_caches:
+        if reject_invalid and not rpki_caches:
             raise ConfigError("RPKI invalid-route rejection requires at least one cache")
         rpki_timers = (
             ("polling_period", 1, 3600),
@@ -267,7 +270,7 @@ def compile_frr_config(document: dict[str, Any]) -> str:
                         raise ConfigError(f"{policy_key}.as_path_prepend must contain up to 10 valid ASNs")
                     if direction == "import" and prepend:
                         raise ConfigError(f"{policy_key}.as_path_prepend is supported only for export policy")
-                    needs_rpki = direction == "import" and bool(rpki.get("reject_invalid", False))
+                    needs_rpki = direction == "import" and reject_invalid
                     if checked or policy or needs_rpki:
                         suffix = "IN" if direction == "import" else "OUT"
                         tag = str(address).replace(":", "_").replace(".", "_")
