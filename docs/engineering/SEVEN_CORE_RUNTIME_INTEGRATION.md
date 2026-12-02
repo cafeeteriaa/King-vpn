@@ -195,3 +195,7 @@ These upstream findings explain the integration constraints; current implementat
 ### Generated-profile DNS behavior
 
 For URI/INI profiles converted to sing-box JSON, KING creates a bootstrap resolver using the Android underlay DNS only for resolving the proxy server hostname, then sends ordinary DNS queries through encrypted Cloudflare DoH over the selected proxy outbound. Existing user-supplied DNS blocks are preserved. The Android platform bridge implements libbox LocalDNSTransport using the selected non-VPN Android Network.
+
+### Leaf Android socket protection
+
+Leaf's Android callback is now wired to KING's existing VpnService: the Rust FFI registers the JVM and a protect-socket callback; the JNI bridge calls the static KingLeafNative.protectSocket(fd) method, which delegates to VpnService.protect(fd). The Leaf adapter registers this callback before starting the runtime and retains the service weak reference only while the adapter is active. This prevents Leaf's own outbound sockets from re-entering the shared TUN and creating a routing loop.

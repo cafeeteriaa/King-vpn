@@ -1,6 +1,7 @@
 package com.kingvpn.king_vpn;
 
 import android.os.ParcelFileDescriptor;
+import android.net.VpnService;
 import android.util.Log;
 
 import java.io.IOException;
@@ -15,12 +16,15 @@ final class KingLeafCoreAdapter implements KingCoreAdapter {
     private static final long START_TIMEOUT_MS = 8000L;
     private static final long STOP_TIMEOUT_MS = 8000L;
 
+    private final VpnService owner;
     private volatile Thread runtimeThread;
     private volatile ParcelFileDescriptor tunDescriptor;
     private volatile int exitCode = Integer.MIN_VALUE;
 
+    KingLeafCoreAdapter(VpnService owner) { this.owner = owner; }
+
     @Override
-    public String id() { return "nthlink"; }
+    public String id() { return "leaf"; }
 
     @Override
     public boolean isRunning() {
@@ -30,10 +34,12 @@ final class KingLeafCoreAdapter implements KingCoreAdapter {
 
     @Override
     public synchronized boolean start(KingCoreSession session, int tunFd) {
-        if (!"nthlink".equals(session.coreId)) {
+        if (!"leaf".equals(session.coreId)) {
             throw new IllegalArgumentException("Leaf adapter received core " + session.coreId);
         }
         if (runtimeThread != null && runtimeThread.isAlive()) stop();
+        KingLeafNative.setVpnService(owner);
+        KingLeafNative.setProtectSocketCallback("protectSocket");
 
         ParcelFileDescriptor duplicate = null;
         try {
@@ -88,6 +94,7 @@ final class KingLeafCoreAdapter implements KingCoreAdapter {
         Thread thread = runtimeThread;
         if (thread == null) {
             closeOwnedTun();
+            KingLeafNative.setVpnService(null);
             return;
         }
         if (KingLeafNative.isRunning(RUNTIME_ID) && !KingLeafNative.shutdown(RUNTIME_ID)) {
@@ -104,6 +111,7 @@ final class KingLeafCoreAdapter implements KingCoreAdapter {
         }
         runtimeThread = null;
         closeOwnedTun();
+        KingLeafNative.setVpnService(null);
     }
 
     private synchronized void closeOwnedTun() {

@@ -18,16 +18,56 @@ if anchor not in manifest:
     raise SystemExit("Pinned Leaf FFI dependency anchor changed")
 if 'protobuf = "3.6"' not in manifest:
     manifest = manifest.replace(anchor, anchor + '\nprotobuf = "3.6"\nlibc = "0.2"', 1)
+if 'jni = "0.21"' not in manifest:
+    manifest = manifest.replace('libc = "0.2"', 'libc = "0.2"\njni = "0.21"', 1)
 cargo.write_text(manifest)
 
 source = ffi.read_text()
 if 'use protobuf::Message;' not in source:
     source = source.replace('use std::{ffi::CStr, os::raw::c_char};',
                             'use std::{ffi::CStr, os::raw::c_char};\nuse protobuf::Message;', 1)
+if 'use jni::{JNIEnv, JavaVM};' not in source:
+    source = source.replace('use protobuf::Message;',
+                            'use protobuf::Message;\nuse jni::objects::{JClass, JString};\nuse jni::sys::JNI_VERSION_1_6;\nuse jni::{JNIEnv, JavaVM};', 1)
 marker = '#[no_mangle]\npub extern "C" fn leaf_reload(rt_id: u16) -> i32 {'
 if marker not in source:
     raise SystemExit("Pinned Leaf FFI reload marker changed")
 addition = r'''
+/// Register JavaVM and the Android VpnService socket-protection callback.
+#[no_mangle]
+pub unsafe extern "C" fn leaf_set_jvm(vm: *mut jni::sys::JavaVM) {
+    if vm.is_null() { return; }
+    if let Ok(vm) = unsafe { JavaVM::from_raw(vm) } {
+        leaf::mobile::callback::android::set_jvm(vm);
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn leaf_unset_jvm() {
+    leaf::mobile::callback::android::unset_jvm();
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn leaf_set_protect_socket_callback(
+    env_raw: *mut jni::sys::JNIEnv,
+    callback_class: jni::sys::jclass,
+    method_name: jni::sys::jstring,
+) {
+    if env_raw.is_null() || callback_class.is_null() || method_name.is_null() { return; }
+    let Ok(mut env) = unsafe { JNIEnv::from_raw(env_raw) } else { return; };
+    let class = unsafe { JClass::from_raw(callback_class) };
+    let name = unsafe { JString::from_raw(method_name) };
+    let Ok(name) = env.get_string(&name) else { return; };
+    let name: String = name.into();
+    let Ok(class_global) = env.new_global_ref(class) else { return; };
+    leaf::mobile::callback::android::set_protect_socket_callback(class_global, name);
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn leaf_unset_protect_socket_callback() {
+    leaf::mobile::callback::android::unset_protect_socket_callback();
+}
+
 /// Starts Leaf with a duplicated, KING-owned Android TUN descriptor.
 /// The caller retains tun_fd; the Leaf runtime owns only libc::dup(tun_fd).
 #[no_mangle]

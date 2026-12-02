@@ -1,4 +1,26 @@
 #include <jni.h>
+
+extern "C" void leaf_set_jvm(JavaVM* vm);
+extern "C" void leaf_unset_jvm();
+extern "C" void leaf_set_protect_socket_callback(JNIEnv* env, jclass callback_class, jstring method_name);
+extern "C" void leaf_unset_protect_socket_callback();
+
+JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM* vm, void*) {
+    leaf_set_jvm(vm);
+    return JNI_VERSION_1_6;
+}
+
+JNIEXPORT void JNICALL JNI_OnUnload(JavaVM*, void*) {
+    leaf_unset_protect_socket_callback();
+    leaf_unset_jvm();
+}
+
+JNIEXPORT void JNICALL Java_com_kingvpn_king_1vpn_KingLeafNative_setProtectSocketCallback(
+        JNIEnv* env, jclass callback_class, jstring method_name) {
+    leaf_set_protect_socket_callback(env, callback_class, method_name);
+}
+
+
 #include <cstdint>
 
 extern "C" int32_t leaf_run_with_config_string_and_tun_fd(uint16_t runtime_id, const char* config, int32_t tun_fd);
