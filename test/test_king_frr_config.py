@@ -229,6 +229,37 @@ class KingFrrConfigTests(unittest.TestCase):
                     'bgp': {'local_as': 64512},
                 }),
             )
+    def test_bgp_peer_authentication_and_ospfv2_interface_authentication(self):
+        config = MODULE.compile_frr_config({
+            'router_id': '192.0.2.1',
+            'bgp': {'local_as': 64512, 'neighbors': [{
+                'address': '192.0.2.2', 'remote_as': 64513,
+                'password': 'BGPpeer_Secret9',
+            }]},
+            'ospf': {'v2': {'interfaces': [{
+                'name': 'eth0', 'area': '0',
+                'authentication_key': 'OSPFsecret9',
+                'authentication_key_id': 7,
+            }]}},
+        })
+        self.assertIn('neighbor 192.0.2.2 password BGPpeer_Secret9', config)
+        self.assertIn('ip ospf authentication message-digest', config)
+        self.assertIn('ip ospf message-digest-key 7 md5 OSPFsecret9', config)
+
+    def test_rejects_weak_or_unsafe_routing_authentication_material(self):
+        documents = [
+            {'bgp': {'local_as': 64512, 'neighbors': [
+                {'address': '192.0.2.2', 'remote_as': 64513, 'password': 'short'}]}},
+            {'ospf': {'v2': {'interfaces': [
+                {'name': 'eth0', 'authentication_key': 'bad key value'}]}}},
+            {'ospf': {'v2': {'interfaces': [
+                {'name': 'eth0', 'authentication_key': 'validSecret9',
+                 'authentication_key_id': 256}]}}},
+        ]
+        for options in documents:
+            with self.subTest(options=options), self.assertRaises(MODULE.ConfigError):
+                MODULE.compile_frr_config({'router_id': '192.0.2.1', **options})
+
     def test_requires_at_least_one_routing_protocol(self):
         with self.assertRaises(MODULE.ConfigError):
             MODULE.compile_frr_config({'router_id': '192.0.2.1'})
