@@ -118,6 +118,26 @@ void main() {
       }
     });
 
+    test('preserves structurally valid unknown ECH version identifiers', () {
+      // version=0x0000 is intentionally treated as opaque/unknown, not as
+      // malformed framing. ECHConfigList = length(5) + version + config length + 1 byte.
+      const opaqueUnknownVersion = 'AAUAAAABAA==';
+      final result = KingConfigProfileTransformationEngine.apply(
+        sampleTlsConfig(),
+        const KingConfigTransformationProfile(
+          echConfigList: opaqueUnknownVersion,
+        ),
+      );
+      final tls = ((((result['outbounds'] as List).first as Map)
+          ['streamSettings'] as Map)['tlsSettings'] as Map);
+      expect(tls['echConfigList'], opaqueUnknownVersion);
+      expect(
+        KingConfigProfileTransformationEngine.reportFrom(result)
+            ['ECH Preservation']['status'],
+        KingConfigProfileTransformationEngine.applied,
+      );
+    });
+
     test('applies Xray TLS fragmentation when no existing dialer proxy conflicts', () {
       final result = KingConfigProfileTransformationEngine.apply(
         sampleTlsConfig(),
