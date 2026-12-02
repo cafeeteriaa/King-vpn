@@ -2710,7 +2710,11 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertIn("'ECH is present; changing SNI requires a matching refreshed ECHConfigList'", engine)
         self.assertIn("if (!tlsMode && !realityMode)", engine)
         self.assertIn("if (!realityMode)", engine)
-        self.assertIn("'publicKey', 'shortId', 'spiderX'", engine)
+        # The no-outbound validator must inspect both Xray REALITY client
+        # key spellings and the ML-DSA verification field before classifying
+        # an unavailable adapter as UNSUPPORTED.
+        self.assertIn("'publicKey', 'password',", engine)
+        self.assertIn("'shortId', 'spiderX', 'show', 'mldsa65Verify'", engine)
 
     def test_config_forgery_engine_does_not_claim_dpi_or_packet_segmentation_verified(self):
         engine = (ROOT / 'lib' / 'config_forgery_engine.dart').read_text(encoding='utf-8')
