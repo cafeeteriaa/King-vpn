@@ -8767,9 +8767,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
   Future<int?> _delayOf(Server s, {Duration? t, String? url}) async {
     final tt = t ?? delayTimeout;
-    // NORMAL: only plain config (variant 0). Matrix only if nationalMode.
-    // ultraMode alone no longer enables matrix during ordinary connect tests.
-    final useMatrix = nationalMode;
+    // DPI transformation matrix is available in both policies. _natOrder keeps
+    // Global Internet lightweight-first while Net Melli prioritizes availability.
+    final useMatrix = true;
     final multi = useMatrix;
     final order = useMatrix
         ? <int>[0, ..._natOrder(s, full: _resFull).where((v) => v != 0)]
