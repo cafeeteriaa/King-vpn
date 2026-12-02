@@ -296,49 +296,59 @@ class KingSingBoxCoreRuntime(private val service: VpnService) {
 
     private fun parseWireGuardConfig(raw: String): JSONObject {
         val interfaceValues = linkedMapOf<String, String>()
-        val peerValues = linkedMapOf<String, String>()
-        var peerCount = 0
+        val peerValues = mutableListOf<MutableMap<String, String>>()
+        var currentPeer: MutableMap<String, String>? = null
         var section = ""
         raw.lineSequence().forEach { line ->
             val clean = line.substringBefore("#").trim()
             if (clean.isEmpty()) return@forEach
             if (clean.startsWith("[") && clean.endsWith("]")) {
                 section = clean.substring(1, clean.length - 1).lowercase(Locale.ROOT)
-                if (section == "peer") peerCount++
+                currentPeer = if (section == "peer") {
+                    linkedMapOf<String, String>().also(peerValues::add)
+                } else {
+                    null
+                }
                 return@forEach
             }
-            val split = clean.indexOf('=')
+            val split = clean.indexOf("=")
             if (split <= 0) return@forEach
             val key = clean.substring(0, split).trim().lowercase(Locale.ROOT)
             val value = clean.substring(split + 1).trim()
             when (section) {
                 "interface" -> interfaceValues[key] = value
-                "peer" -> peerValues[key] = value
+                "peer" -> currentPeer?.set(key, value)
             }
         }
-        if (peerCount != 1) throw IllegalArgumentException("Exactly one WireGuard peer is required per outbound")
-        val endpoint = parseHostPort(peerValues["endpoint"]
-            ?: throw IllegalArgumentException("WireGuard profile is missing Peer Endpoint"))
+        if (peerValues.isEmpty()) throw IllegalArgumentException("WireGuard profile has no Peer section")
         val privateKey = interfaceValues["privatekey"]
             ?: throw IllegalArgumentException("WireGuard profile is missing Interface PrivateKey")
-        val publicKey = peerValues["publickey"]
-            ?: throw IllegalArgumentException("WireGuard profile is missing Peer PublicKey")
         val localAddresses = interfaceValues["address"]?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() }
             ?: throw IllegalArgumentException("WireGuard profile is missing Interface Address")
-        val allowedIps = peerValues["allowedips"]?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() }
-            ?: listOf("0.0.0.0/0", "::/0")
+        val peers = JSONArray()
+        peerValues.forEachIndexed { index, values ->
+            val endpoint = parseHostPort(values["endpoint"]
+                ?: throw IllegalArgumentException("WireGuard Peer ${index + 1} is missing Endpoint"))
+            val publicKey = values["publickey"]
+                ?: throw IllegalArgumentException("WireGuard Peer ${index + 1} is missing PublicKey")
+            val allowedIps = values["allowedips"]?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() }
+                ?: listOf("0.0.0.0/0", "::/0")
+            val peer = JSONObject()
+                .put("server", endpoint.first)
+                .put("server_port", endpoint.second)
+                .put("public_key", publicKey)
+                .put("allowed_ips", JSONArray(allowedIps))
+            values["presharedkey"]?.let { peer.put("pre_shared_key", it) }
+            values["persistentkeepalive"]?.toIntOrNull()?.let {
+                peer.put("persistent_keepalive_interval", it)
+            }
+            peers.put(peer)
+        }
         val outbound = JSONObject()
             .put("type", "wireguard")
-            .put("server", endpoint.first)
-            .put("server_port", endpoint.second)
             .put("local_address", JSONArray(localAddresses))
             .put("private_key", privateKey)
-            .put("peer_public_key", publicKey)
-            .put("allowed_ips", JSONArray(allowedIps))
-        peerValues["presharedkey"]?.let { outbound.put("pre_shared_key", it) }
-        peerValues["persistentkeepalive"]?.toIntOrNull()?.let {
-            outbound.put("persistent_keepalive_interval", it)
-        }
+            .put("peers", peers)
         interfaceValues["mtu"]?.toIntOrNull()?.let { outbound.put("mtu", it) }
         return outbound
     }
