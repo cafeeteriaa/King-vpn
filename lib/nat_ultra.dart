@@ -14,12 +14,12 @@ int natRound = 1; // V12: 1 = pass 1 (skip failed), 2 = pass 2 (retry all)
 int natFloor = 0;
 List<Server> natRestPending = [];
 
-const int _natCodeBase = 1000000; // Larger than the complete generated strategy index space (<= 501k).
+const int _natCodeBase = 1 << 52; // Packed URL/variant namespace; generated variants are cursor-driven, not capped at 500k.
 const int _natBaseCount = 54; // V13: +4 SNI swap
 // V7: bumped to 3 because the meaning of the port-hopping index changed
 // (port 80 added to the CF port list), so old saved generated variants
 // no longer point at the same meaning.
-const int _natGenVer = 7; // V17: invalidate generated indices after adding MSS strategy variants.
+const int _natGenVer = 8; // V18: generated DPI strategy space is now dynamically extended and deduplicated.
 
 final Map<String, int> natVar = {};
 // NORMALCACHE: variant موفق در حالت عادی (جدا از natVar نت ملی).
@@ -527,14 +527,22 @@ List<_NatSpec> _natGenerate() {
   return out;
 }
 
+final Set<String> _natGeneratedSignatures = <String>{
+  for (final spec in _natSpecs) _natSig(spec),
+};
+
 int _natGrowCounter = 0;
 int natGrow(int n) {
-  if (_natSpecs.length > 500000) return 0;
-  final rnd = Random(DateTime.now().millisecondsSinceEpoch + _natGrowCounter++);
+  if (n <= 0) return 0;
+  final rnd = Random(DateTime.now().microsecondsSinceEpoch ^ _natGrowCounter++);
   var added = 0;
+  // Random combinations can collide. Keep sampling until the requested batch
+  // is filled or the finite currently-defined parameter space is exhausted.
+  final maxAttempts = n * 16;
+  var attempts = 0;
   const fps = ['chrome', 'firefox', 'randomized', 'ios', 'android', 'safari', 'edge', 'random', 'qq', '360', 'hellogolang', 'hellochrome', 'hellofirefox', 'hellosafari', 'helloios', 'helloandroid', 'helloedge', 'hello360', 'helloqq', 'hellorandomized', 'hellorandomizedalpn', 'hellorandomizednoalpn'];
   const alpns = <String?>[null, 'h2', 'http/1.1', 'h2,http/1.1'];
-  for (var i = 0; i < n; i++) {
+  while (added < n && attempts++ < maxAttempts) {
     final fp = fps[rnd.nextInt(fps.length)];
     final alpn = alpns[rnd.nextInt(alpns.length)];
     final frag = rnd.nextInt(_natFrags.length);
@@ -550,11 +558,13 @@ int natGrow(int n) {
     final tfo = rnd.nextBool();
     final keep = rnd.nextBool() ? rnd.nextInt(30) + 1 : null;
     final sniSwap = rnd.nextBool() ? rnd.nextInt(natFrontSnis.length) : null;
-    _natSpecs.add(_natMk(
+    final spec = _natMk(
       fp: fp, alpn: alpn, frag: frag, port: port, portIdx: portIdx,
       clean: clean, cleanIdx: cleanIdx, v4: v4, tfo: tfo, keep: keep, doh: doh,
       sniSwap: sniSwap,
-    ));
+    );
+    if (!_natGeneratedSignatures.add(_natSig(spec))) continue;
+    _natSpecs.add(spec);
     added++;
   }
   if (added > 0) { _natNamesC = null; _natGenRankKey = ''; }
@@ -899,11 +909,6 @@ Duration natBudget({bool full = false}) {
   return const Duration(seconds: 240);
 }
 
-// فیکس ۱۷: سقف‌ها کاهش یافت (قبلاً: 0, 0, 200, 1200, 6000, 15000, 30000, 60000, 100000, 150000, 200000)
-const List<int> _natGenCap = [
-  0, 0, 100, 500, 1500, 4000, 8000, 15000, 20000, 30000, 40000
-];
-
 // فقط mKCP (UDP) «سنگین و کند» حساب می‌شود؛ Fragment و بقیه در اتصال عادی مجازند
 bool _natIsSlowHeavy(int v) {
   final base = v % _natCodeBase;
@@ -1004,8 +1009,7 @@ List<int> _natOrder(Server s, {bool full = false}) {
   }
 
   final gens = <int>[];
-  final cap = _natGenCap[lvl];
-  if (cap > 0) {
+  {
     final app = <int>[];
     for (final v in _natGenRanked()) {
       if (_natAppliesF(f, v)) app.add(v);
@@ -1035,7 +1039,7 @@ List<int> _natOrder(Server s, {bool full = false}) {
       }
     }
     if (app.isNotEmpty && cursor < app.length) {
-      final end = min(app.length, cursor + cap);
+      final end = app.length;
       for (var k = cursor; k < end; k++) {
         final gv = app[k];
         if (skipHeavy && _natIsSlowHeavy(gv)) continue;
