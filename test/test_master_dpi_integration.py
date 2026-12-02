@@ -38,8 +38,11 @@ class MasterDpiIntegrationSourceGuards(unittest.TestCase):
  def test_unified_coordinator_runtime_integration_status_is_explicit(self):
   main=(ROOT/'lib/main.dart').read_text(encoding='utf-8')
   doc=(ROOT/'docs/KING_VPN_UNIFIED_ENGINE_IMPLEMENTATION_FA.md').read_text(encoding='utf-8')
-  self.assertIn('Future<void> _doConnect(',main)
-  self.assertIn('app-wide runtime integration: IN DEVELOPMENT',doc)
+  self.assertIn('late final KingUnifiedEngine _kingUnifiedEngine = KingUnifiedEngine(',main)
+  self.assertIn('Future<void> _doConnectLegacy(',main)
+  self.assertIn('final result = await engine.connect();',main)
+  self.assertIn('await _kingUnifiedEngine.disconnect();',main)
+  self.assertIn('مسیر عمومی connect/connectRow اکنون از KingUnifiedEngine عبور می‌کند',doc)
  def test_personal_folder_connect_scans_every_saved_entry(self):
   s=(ROOT/'lib/main.dart').read_text(encoding='utf-8')
   folder=(ROOT/'lib/personal_folder.dart').read_text(encoding='utf-8')
