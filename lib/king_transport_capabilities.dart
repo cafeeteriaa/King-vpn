@@ -92,11 +92,14 @@ class KingProbeCancellation {
   bool _cancelled = false;
   final Set<Socket> _sockets = {};
   final Set<ConnectionTask<Socket>> _tasks = {};
+  final Set<HttpClient> _httpClients = {};
   bool get isCancelled => _cancelled;
   void cancel() {
     _cancelled = true;
     for (final task in _tasks.toList()) { task.cancel(); }
     _tasks.clear();
+    for (final client in _httpClients.toList()) { client.close(force: true); }
+    _httpClients.clear();
     for (final socket in _sockets.toList()) { socket.destroy(); }
     _sockets.clear();
   }
@@ -106,6 +109,10 @@ class KingProbeCancellation {
     if (_cancelled) { task.cancel(); } else { _tasks.add(task); }
   }
   void untrackTask(ConnectionTask<Socket> task) => _tasks.remove(task);
+  void trackHttpClient(HttpClient client) {
+    if (_cancelled) { client.close(force: true); } else { _httpClients.add(client); }
+  }
+  void untrackHttpClient(HttpClient client) => _httpClients.remove(client);
 }
 
 class KingEndpointProbeResult {
@@ -174,7 +181,11 @@ class KingProtocolAvailabilityRadar {
         ..connectionTimeout = timeout
         ..idleTimeout = timeout
         ..findProxy = ((_) => 'DIRECT');
+      token.trackHttpClient(client);
       try {
+        if (token.isCancelled) {
+          return KingEndpointProbeResult(uri,false,null,'CANCELLED','Cancelled before HTTP request');
+        }
         final request = await client.openUrl('HEAD', uri).timeout(timeout);
         request.followRedirects = false;
         final response = await request.close().timeout(timeout);
@@ -194,8 +205,10 @@ class KingProtocolAvailabilityRadar {
         return KingEndpointProbeResult(uri,false,watch.elapsed,token.isCancelled?'CANCELLED':'UNREACHABLE',error.message);
       } on HttpException catch (error) {
         watch.stop();
-        return KingEndpointProbeResult(uri,false,watch.elapsed,'HTTP_ERROR',error.message);
+        return KingEndpointProbeResult(uri,false,watch.elapsed,
+          token.isCancelled ? 'CANCELLED' : 'HTTP_ERROR',error.message);
       } finally {
+        token.untrackHttpClient(client);
         client.close(force:true);
       }
     }
