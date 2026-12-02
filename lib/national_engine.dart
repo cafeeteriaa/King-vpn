@@ -161,6 +161,7 @@ class NatNetworkDiagnosis {
   ];
 
   static NatNetworkClass current = NatNetworkClass.unknown;
+  static NatProbeEvidence? latestEvidence;
   static DateTime? _checkedAt;
   static String? _identityAtCheck;
   static bool _running = false;
@@ -253,6 +254,7 @@ class NatNetworkDiagnosis {
         sampleCount: domesticTcp.length + globalTcp.length +
             globalDnsRes.length + domesticDnsRes.length,
       );
+      latestEvidence = ev;
       current = ev.classify();
       _checkedAt = DateTime.now();
       _identityAtCheck = id;

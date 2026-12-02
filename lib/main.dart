@@ -103,9 +103,185 @@ const sessionLength = Duration(hours: 4);
 String? selCountry;
 
 // One application-wide scanner execution coordinator; adapters are added as legacy phases migrate.
+class _KingNetworkDetectionPhaseAdapter implements KingNetworkPhaseAdapter {
+  const _KingNetworkDetectionPhaseAdapter();
+  @override
+  KingNetworkPhase get phase => KingNetworkPhase.networkDetection;
+  @override
+  Future<KingNetworkPhaseResult> execute(KingNetworkPhaseContext context) async {
+    context.cancellation.throwIfCancelled();
+    final networkType = await _natNetType();
+    var ipv4 = false, ipv6 = false;
+    try {
+      final interfaces = await NetworkInterface.list(includeLoopback: false);
+      for (final interface in interfaces) {
+        for (final address in interface.addresses) {
+          if (address.type == InternetAddressType.IPv4) ipv4 = true;
+          if (address.type == InternetAddressType.IPv6) ipv6 = true;
+        }
+      }
+    } catch (error) {
+      return KingNetworkPhaseResult(
+        phase: phase,
+        status: KingNetworkPhaseStatus.partial,
+        detail: 'Network type detected; address-family enumeration failed',
+        failureReason: error.toString(),
+        evidence: KingNetworkEvidence(
+          observedAt: DateTime.now(),
+          networkType: networkType,
+          confidence: 0.35,
+        ),
+      );
+    }
+    return KingNetworkPhaseResult(
+      phase: phase,
+      status: KingNetworkPhaseStatus.completed,
+      detail: 'Underlay type and address families sampled',
+      evidence: KingNetworkEvidence(
+        observedAt: DateTime.now(),
+        networkType: networkType,
+        ipv4Available: ipv4,
+        ipv6Available: ipv6,
+        confidence: 0.65,
+        metadata: <String, Object?>{
+          'national_mode_selected': nationalMode,
+          'probe_scope': 'local_interface_metadata',
+        },
+      ),
+    );
+  }
+}
+
+class _KingNetworkReachabilityPhaseAdapter implements KingNetworkPhaseAdapter {
+  const _KingNetworkReachabilityPhaseAdapter();
+  @override
+  KingNetworkPhase get phase => KingNetworkPhase.domesticGlobalReachability;
+  @override
+  Future<KingNetworkPhaseResult> execute(KingNetworkPhaseContext context) async {
+    context.cancellation.throwIfCancelled();
+    if (connected || wantVpn) {
+      return KingNetworkPhaseResult(
+        phase: phase,
+        status: KingNetworkPhaseStatus.unavailable,
+        detail: 'Underlay reachability scan deferred while VPN is active or starting',
+      );
+    }
+    final state = await NatNetworkDiagnosis.refresh(force: true);
+    final evidence = NatNetworkDiagnosis.latestEvidence;
+    if (evidence == null) {
+      return KingNetworkPhaseResult(
+        phase: phase,
+        status: KingNetworkPhaseStatus.partial,
+        detail: 'Reachability classifier returned no fresh evidence',
+      );
+    }
+    return KingNetworkPhaseResult(
+      phase: phase,
+      status: KingNetworkPhaseStatus.completed,
+      detail: 'Domestic/global TCP and DNS probes completed; this is not tunnel verification',
+      evidence: KingNetworkEvidence(
+        observedAt: DateTime.now(),
+        dnsHealthy: evidence.domesticDnsOk || evidence.globalDnsOk,
+        confidence: (evidence.sampleCount / 8).clamp(0.0, 1.0).toDouble(),
+        realTrafficVerified: false,
+        metadata: <String, Object?>{
+          'classified_state': state.name,
+          'domestic_tcp_443': evidence.domesticTcpOk,
+          'global_tcp_443': evidence.globalTcpOk,
+          'domestic_dns': evidence.domesticDnsOk,
+          'global_dns': evidence.globalDnsOk,
+          'dns_poison_suspected': evidence.dnsPoisonSuspected,
+          'sample_count': evidence.sampleCount,
+          'tls_traffic_verified': false,
+        },
+      ),
+    );
+  }
+}
+
+class _KingDnsPhaseAdapter implements KingNetworkPhaseAdapter {
+  const _KingDnsPhaseAdapter();
+  @override
+  KingNetworkPhase get phase => KingNetworkPhase.dnsIntelligence;
+  @override
+  Future<KingNetworkPhaseResult> execute(KingNetworkPhaseContext context) async {
+    context.cancellation.throwIfCancelled();
+    final saved = await goldDnsList();
+    final defaults = context.request.policy == KingNetworkPolicy.netMelli
+        ? kDnsxNationalDefaults
+        : kDnsxDefaults;
+    final domains = context.request.policy == KingNetworkPolicy.netMelli
+        ? kDnsxNationalProbeDomains
+        : const <String>['google.com', 'www.cloudflare.com', 'www.wikipedia.org', 'github.com'];
+    final resolvers = <String>{...saved, ...defaults}.toList();
+    final hits = await dnsxScan(
+      resolvers,
+      domains: domains,
+      stop: () => context.cancellation.isCancelled,
+    );
+    context.cancellation.throwIfCancelled();
+    if (hits.isNotEmpty) {
+      final persisted = await goldAddDns(
+        hits,
+        shouldAbort: () => context.cancellation.isCancelled,
+      );
+      if (!persisted || context.cancellation.isCancelled) {
+        context.cancellation.throwIfCancelled();
+        return KingNetworkPhaseResult(
+          phase: phase,
+          status: KingNetworkPhaseStatus.partial,
+          detail: 'DNS probes succeeded but the validated result was not committed',
+        );
+      }
+    }
+    return KingNetworkPhaseResult(
+      phase: phase,
+      status: hits.isEmpty ? KingNetworkPhaseStatus.partial : KingNetworkPhaseStatus.completed,
+      detail: hits.isEmpty ? 'No resolver passed the DNS response checks' : 'Validated DNS resolvers stored',
+      evidence: KingNetworkEvidence(
+        observedAt: DateTime.now(),
+        dnsHealthy: hits.isNotEmpty,
+        confidence: resolvers.isEmpty ? 0 : hits.length / resolvers.length,
+        metadata: <String, Object?>{
+          'resolver_count': resolvers.length,
+          'validated_count': hits.length,
+          'resolver_hits': <Map<String, Object?>>[
+            for (final hit in hits)
+              <String, Object?>{
+                'resolver': hit.ip,
+                'average_latency_ms': hit.avgMs,
+                'valid_answers': hit.okCount,
+                'tested_domains': hit.total,
+              },
+          ],
+        },
+      ),
+    );
+  }
+}
+
 final KingUnifiedNetworkEngine kingUnifiedNetworkEngine = KingUnifiedNetworkEngine(
   checkpointStore: KingSharedPreferencesCheckpointStore(),
+  adapters: const <KingNetworkPhaseAdapter>[
+    _KingNetworkDetectionPhaseAdapter(),
+    _KingNetworkReachabilityPhaseAdapter(),
+    _KingDnsPhaseAdapter(),
+  ],
 );
+
+Future<KingNetworkScanResult> runKingUnifiedNetworkScan({
+  required String profileId,
+  required KingConnectionScope scope,
+  required KingNetworkPolicy policy,
+  required String networkFingerprint,
+  int priority = 50,
+}) =>
+    kingUnifiedNetworkEngine.scan(KingNetworkRunRequest(
+      profile: KingConnectionProfile(id: profileId, scope: scope),
+      policy: policy,
+      networkFingerprint: networkFingerprint,
+      priority: priority,
+    ));
 
 const ownPkg = 'com.kingvpn.king_vpn';
 // native channel: the back button only minimizes the app while the VPN is on

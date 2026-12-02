@@ -286,7 +286,13 @@ bool dnsxManualBusy = false;
 
 /// اسکن خودکار: فقط در نت ملی و وقتی VPN قطع است. هر ۲۴ ساعت (یا ۶ ساعت اگر DNS سالمی نبود)، با همه‌ی دامنه‌های پروژه.
 /// اگر وسط کار اتصال برقرار شود (stop=true)، اسکن نیمه‌کاره ذخیره نمی‌شود.
-Future<void> dnsxAutoPick({bool Function()? stop}) async {
+Future<void> dnsxAutoPick({bool Function()? stop}) =>
+    kingUnifiedNetworkEngine.runExclusive<void>(
+      priority: nationalMode ? 15 : 25,
+      action: () => _dnsxAutoPickImpl(stop: stop),
+    );
+
+Future<void> _dnsxAutoPickImpl({bool Function()? stop}) async {
   if (_dnsxAutoBusy || dnsxManualBusy) return;
   _dnsxAutoBusy = true;
   // Snapshot the mode before the first await; never mix national/global scan state.
