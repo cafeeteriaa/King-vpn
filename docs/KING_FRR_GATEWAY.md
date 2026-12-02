@@ -18,7 +18,7 @@ invalid-origin rejection.
 
 It is a gateway-side tool. Android does not run FRRouting and must not report a
 BGP/OSPF session as active merely because a configuration was generated.
-The owner-authenticated agent gathers BFD/BGP/OSPF JSON state and counters;
+The owner-authenticated agent gathers BFD/BGP/OSPF JSON state and counters; BGP/OSPF adjacency evidence is independent of optional BFD, while peer-matched BFD health is reported separately;
 runtime adjacency is marked verified only when all observed BFD sessions are
 Up and at least one routing adjacency is Established/Full. The state parser
 accepts FRR JSON field variants, including OSPFv2 `nbrState`, while requiring
