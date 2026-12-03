@@ -65,6 +65,14 @@ class MasterDpiIntegrationSourceGuards(unittest.TestCase):
   self.assertIn('final result = await engine.connect();',main)
   self.assertIn('await _kingUnifiedEngine.disconnect();',main)
   self.assertIn('مسیر عمومی connect/connectRow اکنون از KingUnifiedEngine عبور می‌کند',doc)
+ def test_nat_runtime_profile_pipeline_includes_atomic_full_config_composition(self):
+  nat=(ROOT/'lib/nat_ultra.dart').read_text(encoding='utf-8')
+  start=nat.index('String _natApplyRuntimeTransformationProfile(')
+  end=nat.index('String _natCfgRaw(',start)
+  pipeline=nat[start:end]
+  self.assertIn("<String>['rootSections', 'outboundComponents', 'outboundAdditions']",pipeline.replace('\n',' ').replace('  ',' '))
+  self.assertIn('KingConfigProfileTransformationEngine.apply(',pipeline)
+  self.assertIn('KingXrayConfigCompatibilityEngine.isCompatible(encodedCandidate)',pipeline)
  def test_full_config_profile_engine_is_imported_by_the_live_nat_pipeline(self):
   main=(ROOT/'lib/main.dart').read_text(encoding='utf-8')
   nat=(ROOT/'lib/nat_ultra.dart').read_text(encoding='utf-8')
