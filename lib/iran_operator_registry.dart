@@ -147,7 +147,7 @@ class KingIranOperatorRegistry {
   /// Parses the source-declared ISP-to-ASN registry. The upstream generator
   /// states that holder names are checked against RIPEstat; KING preserves
   /// that provenance rather than claiming its own route verification.
-  static List<IranOperatorRecord> parseIranIspRegistry(String body) {
+  static List<IranOperatorRecord> parseIranIspRegistry(String body, {String source = sourceIspRegistry}) {
     try {
       final decoded = jsonDecode(body);
       final raw = decoded is Map ? decoded['isps'] : null;
@@ -175,7 +175,7 @@ class KingIranOperatorRegistry {
         out.add(IranOperatorRecord(
           id: 'isp_$id', name: name, aliases: aliases, category: category,
           verification: 'source_registry_claims_ripe_holder_validation',
-          source: sourceIspRegistry,
+          source: source,
         ));
       }
       return List.unmodifiable(out);
