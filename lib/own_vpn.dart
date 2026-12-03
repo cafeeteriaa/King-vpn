@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'errjournal.dart';
 import 'package:flutter/services.dart';
+import 'king_libbox_profile_engine.dart';
 
 // KINGVPN: اتصال VPN با سرویس خود برنامه (کانال king/vpn)
 // پیش‌فرض خاموش است. وقتی kOwnVpnService = true باشد، حالت VPN از سرویس خودمان استفاده می‌کند
@@ -65,6 +66,62 @@ String ownVpnDetectCoreId(String config) {
     // Non-JSON formats fall back to the explicit URI/INI checks above.
   }
   return 'xray';
+}
+
+/// Applies an explicit native libbox profile patch without passing it through
+/// the Xray-specific NAT/config-forgery serializer. The caller must persist or
+/// start the returned config only after checking the returned status.
+Map<String, dynamic> ownVpnApplyLibboxProfileTransformation({
+  required String config,
+  Map<String, dynamic> rootSections = const {},
+  Map<String, dynamic> outboundComponents = const {},
+  List<Map<String, dynamic>> outboundAdditions = const [],
+  String? targetOutboundTag,
+}) {
+  final coreId = ownVpnDetectCoreId(config);
+  if (!KingLibboxProfileTransformationEngine.supportedCores.contains(coreId)) {
+    return <String, dynamic>{
+      'config': config,
+      'status': 'UNSUPPORTED',
+      'detail': 'The detected profile is not a supported native libbox JSON profile: $coreId',
+      'coreId': coreId,
+      'issues': <String>[],
+    };
+  }
+  try {
+    final decoded = jsonDecode(config);
+    if (decoded is! Map) {
+      return <String, dynamic>{
+        'config': config,
+        'status': 'INVALID',
+        'detail': 'Native libbox profile root must be a JSON object',
+        'coreId': coreId,
+        'issues': <String>['invalid_json_root'],
+      };
+    }
+    final result = KingLibboxProfileTransformationEngine.apply(
+      source: decoded,
+      coreId: coreId,
+      rootSections: rootSections,
+      outboundComponents: outboundComponents,
+      outboundAdditions: outboundAdditions,
+      targetOutboundTag: targetOutboundTag,
+    );
+    return <String, dynamic>{
+      ...result,
+      'config': result['status'] == 'APPLIED'
+          ? const JsonEncoder.withIndent('  ').convert(result['config'])
+          : config,
+    };
+  } on FormatException {
+    return <String, dynamic>{
+      'config': config,
+      'status': 'INVALID',
+      'detail': 'Native libbox profile is not valid JSON',
+      'coreId': coreId,
+      'issues': <String>['invalid_json'],
+    };
+  }
 }
 
 const MethodChannel _kingVpnChannel = MethodChannel('king/vpn');
