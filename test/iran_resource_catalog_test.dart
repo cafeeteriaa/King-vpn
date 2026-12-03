@@ -34,7 +34,12 @@ void main() {
       ]));
       expect(KingIranResourceCatalog.sources.length, greaterThanOrEqualTo(29));
       expect(KingIranResourceCatalog.officialRegistryPages.keys,
-          containsAll(['cra-regulator','national-business-licenses','national-license-verification']));
+          containsAll([
+            'cra-regulator','national-business-licenses','national-license-verification',
+            'ssaa-registry-authority','company-registration-office',
+            'company-registration-system','legal-entities-national-id',
+            'official-gazette','iranian-guilds',
+          ]));
       expect(KingIranResourceCatalog.officialRegistryPages['national-business-licenses']!['url'],
           'https://mojavez.ir/search');
       expect(KingIranResourceCatalog.refreshInterval, const Duration(hours: 6));
