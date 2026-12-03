@@ -117,3 +117,12 @@ The application currently registers no native packet-segmentation, padding, alte
 - Added `ownVpnApplyLibboxProfileTransformation` as the profile-facing dispatch entrypoint. It detects the native core, rejects non-libbox formats without rewriting them, applies explicit patches through the libbox composer, and returns a serialized profile only for an `APPLIED` result. This API is not yet wired to a user-facing settings screen or the live connection-start path; no runtime application is claimed.
 
 - Extended libbox outbound preflight for common native component families: server/port, TLS enabled/server name/ALPN/uTLS/Reality/ECH object shapes, transport type/path/headers, and multiplex enablement/protocol/limits. These are structural checks only; version-specific native option semantics still belong to the pinned libbox parser.
+
+
+## Native Leaf JSON profile composition (2026-12-03)
+
+- Added `KingLeafProfileTransformationEngine` for Leaf's JSON profile format, using Leaf's `protocol` discriminator and `router` root rather than libbox's `type` and `route` schema.
+- The composer atomically merges supported Leaf root sections (`log`, `dns`, `router`, `inbounds`), composes one explicitly selected proxy outbound, and appends complete protocol outbounds.
+- Outbound protocol and tag identity are immutable during component patches; ambiguous proxy targets, duplicate tags, unknown root sections and invalid complete candidates are rejected without changing the source.
+- Unknown source fields and vendor extensions survive round-trip composition. Native Leaf `.conf` files are intentionally not passed through the JSON composer and remain unchanged with an explicit `UNSUPPORTED` result.
+- Added a profile-facing dispatch function and Dart/source-guard tests. This is serialized profile composition only; Leaf FFI parsing, runtime startup and real bidirectional tunnel traffic remain separate verification gates.
