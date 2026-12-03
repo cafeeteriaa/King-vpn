@@ -67,3 +67,13 @@ Exact-head GitHub Actions must run Flutter tests, analyzer and Android packaging
 - Dynamic JSON discovery accepts only ISP/ASN-named files and parses a strict recognized schema; arbitrary JSON files are not imported.
 
 This expands source coverage materially but does not establish that every licensed ISP, private network, facility, ASN or public source has been found. Source counts are not reachability tests.
+
+
+## Official Iranian licensing and regulatory portals (additional reference layer)
+
+- Added a separate `officialRegistryPages` inventory so official issuer/verification portals are not confused with machine-readable feed endpoints.
+- Communications Regulatory Authority of Iran (CRA): `https://www.cra.ir/` — regulator reference for telecom license classes, regulatory notices and operator oversight.
+- National Portal of Business Licenses: `https://mojavez.ir/search` — official search portal for license titles, issuing authorities and business-license records.
+- National license QR verification: `https://qr.mojavez.ir/` — official unique-license/QR verification portal.
+- These portals are registered as authoritative lookup references, **not** falsely represented as downloadable CSV/JSON APIs. Their public pages were not confirmed to expose a stable, unauthenticated bulk endpoint in this pass; automatic ingestion must be enabled only after a real endpoint/schema is verified.
+- This layer is separate from the 29 configured machine-ingested feeds. It expands official-source coverage without inflating the feed count or parsing a search page as if it were a provider dataset.
