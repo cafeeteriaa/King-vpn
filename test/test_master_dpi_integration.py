@@ -102,6 +102,16 @@ class MasterDpiIntegrationSourceGuards(unittest.TestCase):
   self.assertIn("outbound['protocol']",leaf)
   self.assertIn("current == 'proxy'",leaf)
   self.assertIn("current == 'proxygroup'",leaf)
+ def test_leaf_native_json_composer_is_atomic_and_never_rewrites_conf_profiles(self):
+  engine=(ROOT/'lib/king_leaf_profile_engine.dart').read_text(encoding='utf-8')
+  own=(ROOT/'lib/own_vpn.dart').read_text(encoding='utf-8')
+  self.assertIn('KingLeafProfileTransformationEngine.apply',own)
+  self.assertIn("config.trimLeft().startsWith('{')",own)
+  self.assertIn("'Leaf-native JSON sections and protocol outbounds were composed atomically'",engine)
+  self.assertIn("outboundComponents.containsKey('protocol')",engine)
+  self.assertIn("'router'",engine)
+  self.assertIn('KingCoreConfigValidation.inspect(jsonEncode(candidate), \'nthlink\')',engine)
+  self.assertIn('original, issues',engine)
  def test_wireguard_preflight_matches_required_native_interface_and_peer_fields(self):
   validator=(ROOT/'lib/king_core_config_validation.dart').read_text(encoding='utf-8')
   body=validator[validator.index('static List<String> _inspectWireGuard('):validator.index('static List<String> _inspectLeaf(')]
