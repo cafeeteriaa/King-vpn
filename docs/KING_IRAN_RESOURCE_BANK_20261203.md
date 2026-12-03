@@ -30,6 +30,8 @@ Branch: `feat/king-iran-resource-bank-final3-20261203`
 - Categories include mobile operators, fixed access, ISPs, telecom/infrastructure, datacenter, cloud and hosting.
 - The catalog exposes this inventory through `KingIranResourceCatalog.operators` and `operatorCount`.
 - Added RIPEstat's `country-resource-list?resource=IR` ASN array to the six-hour refresh cycle. ASN values are normalized (`AS<number>`) and persisted separately from IPv4/IPv6 prefixes.
+- Added bounded RIPE RDAP ASN-holder enrichment: up to 24 ASNs per six-hour pass, at most three concurrent lookups, 30-day successful/no-organization cache, and 12-hour retry cooldown for transient failures. Registrant organization names are added as `asn_holder` records with their exact RDAP source URL and ASN alias.
+- ASN-holder enrichment has a durable per-ASN checked/retry state so one unavailable RDAP record cannot starve the rest of the 862-ASN queue. The entire inventory is progressively enriched over successive scheduled passes.
 - Partial discovery uses additive merge semantics; a partial update cannot replace or erase the 32-entry curated baseline or previously discovered RIPE members.
 - Unknown ASN/CIDR/domain mappings are intentionally left unfilled rather than guessed. The 32 catalogued organizations are a baseline, not a claim that every licensed ISP or every network operator in Iran has been catalogued.
 - The live RIPE country-resource-list response observed on 2026-12-03 reported 862 registered ASNs and 607 routed ASNs for Iran (query data timestamp 2026-12-01). The registry exposes `ripeMemberCount` for raw LIR entries and a deduplicated `operatorCount` for display. Internet Society's 2026 Iran report also lists 607 active networks. ASNs are network identifiers and must not be misrepresented as one-to-one ISP identities.
@@ -40,7 +42,7 @@ Branch: `feat/king-iran-resource-bank-final3-20261203`
 - Classification of recognized feed paths and rejection of unrelated file types.
 - IPv4 line/comma parsing, validation and deduplication.
 - IPv6 parsing and family separation.
-- 32-entry curated provider baseline, RIPE LIR HTML extraction and country filtering, deduplicated additive persistence, and RIPE ASN schema parsing.
+- 32-entry curated provider baseline, RIPE LIR HTML extraction and country filtering, deduplicated additive persistence, RIPE ASN schema parsing, RDAP organization extraction, and bounded enrichment retry behavior.
 - Rejection of malformed prefixes and host-only addresses.
 
 ## Evidence boundary
