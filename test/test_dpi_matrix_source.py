@@ -215,6 +215,11 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         self.assertIn("KingTrafficTransformationEngine.apply(", engine)
         self.assertIn("KingNetworkIdentityCamouflageEngine.applyConfig", engine)
         self.assertIn("_natApplyCompatibleTransform(", engine)
+        helper_start = NAT.index("String _natApplyCompatibleTransform(")
+        helper_end = NAT.index("/// Unified status", helper_start)
+        helper = NAT[helper_start:helper_end]
+        self.assertIn("catch (error, stackTrace)", helper)
+        self.assertIn("return config;", helper)
         traffic_start = NAT.index("class KingTrafficTransformationEngine")
         traffic_end = NAT.index("class KingNetworkIdentityCamouflageEngine")
         traffic = NAT[traffic_start:traffic_end]
