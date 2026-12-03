@@ -68,3 +68,10 @@ The application currently registers no native packet-segmentation, padding, alte
 - The libbox TUN normalizer now preserves explicitly configured TUN addresses and MTU, validates MTU range, and preserves an explicit `route.auto_detect_interface` choice. `auto_route=false` remains an intentional ownership invariant because Android's `VpnService` owns the default routes.
 - Native transformations for libbox, AmneziaWG and Leaf are not claimed as implemented by this change. They must be added through core-native schema adapters and validated against each engine's own parser/runtime. No third-party service identity impersonation is part of the transport-resilience scope.
 - New tests cover non-Xray structural validation, Leaf format gating, NAT Xray-only boundaries and preservation of libbox TUN policy. CI and runtime acceptance remain pending until the current head's workflow completes.
+
+## Unknown profile extension reporting (2026-12-03)
+
+- The NAT profile bridge now forwards dynamically discovered extension keys through the profile engine's extension channel.
+- Unknown fields remain preserved across profile serialization and are explicitly reported as `UNSUPPORTED`; they are not injected into Xray JSON without a schema-specific adapter.
+- This closes a reporting gap where future profile fields could survive storage but be omitted from the runtime capability report.
+- A source-level regression guard verifies that extension keys are added to the NAT component transaction and that the engine reports them without injection.
