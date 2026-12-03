@@ -185,8 +185,10 @@ def patch_xray_protector_api():
     replacement = (
         '            DialerController kingSocketProtector = new DialerController() {\n'
         '                @Override\n'
-        '                public boolean protectFd(int fd) {\n'
-        '                    return v2rayServicesListener != null && v2rayServicesListener.onProtect(fd);\n'
+        '                public boolean protectFd(long fd) {\n'
+        '                    return fd >= Integer.MIN_VALUE && fd <= Integer.MAX_VALUE\n'
+        '                        && v2rayServicesListener != null\n'
+        '                        && v2rayServicesListener.onProtect((int) fd);\n'
         '                }\n'
         '            };\n'
         '            Libv2ray.registerDialerController(kingSocketProtector);\n'
