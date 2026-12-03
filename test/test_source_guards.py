@@ -418,7 +418,7 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertIn('exportDiscovered()', catalog)
         self.assertIn('restoreDiscovered(decoded[\'operators\'])', catalog)
         self.assertIn('parseRipeDirectory(String html)', registry)
-        self.assertIn('RIPE LIR records', registry)
+        self.assertIn('Add new LIR entries', registry)
 
     def test_official_iran_network_research_is_scheduled_automatically(self):
         worker = (ROOT / 'lib' / 'king_ai_background.dart').read_text(encoding='utf-8')
