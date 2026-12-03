@@ -41,7 +41,7 @@ String ownVpnDetectCoreId(String config) {
       final leafOutbounds = decoded['outbounds'];
       if (leafOutbounds is List &&
           leafOutbounds.any((item) => item is Map && item['protocol'] is String) &&
-          (decoded.containsKey('router') || decoded.containsKey('dns'))) {
+          decoded.containsKey('router') && !decoded.containsKey('routing')) {
         return 'nthlink';
       }
       final outbounds = decoded['outbounds'];
