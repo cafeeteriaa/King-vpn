@@ -87,7 +87,7 @@ class KingIranOperatorRegistry {
   ];
 
   static String _normalizeName(String value) =>
-      value.toLowerCase().replaceAll(RegExp(r'[^a-z0-9\\u0600-\\u06FF]'), '');
+      value.toLowerCase().replaceAll(RegExp(r'[^a-z0-9\u0600-\u06FF]'), '');
 
   /// Deduplicated display inventory. Raw RIPE LIR entries remain persisted,
   /// while aliases already represented by curated providers are not double-counted.
