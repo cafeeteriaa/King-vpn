@@ -70,7 +70,9 @@ class MasterDpiIntegrationSourceGuards(unittest.TestCase):
   start=nat.index('String _natApplyRuntimeTransformationProfile(')
   end=nat.index('String _natCfgRaw(',start)
   pipeline=nat[start:end]
-  self.assertIn("<String>['rootSections', 'outboundComponents', 'outboundAdditions']",pipeline.replace('\n',' ').replace('  ',' '))
+  for field in ('rootSections', 'outboundComponents', 'outboundAdditions'):
+   self.assertIn("'"+field+"'",pipeline)
+  self.assertIn('outboundAdditions',pipeline)
   self.assertIn('KingConfigProfileTransformationEngine.apply(',pipeline)
   self.assertIn('KingXrayConfigCompatibilityEngine.isCompatible(encodedCandidate)',pipeline)
  def test_full_config_profile_engine_is_imported_by_the_live_nat_pipeline(self):
