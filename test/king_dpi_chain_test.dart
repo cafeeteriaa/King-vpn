@@ -453,7 +453,11 @@ void main() {
         tunnelVerifier: (_, __) async {
           probes++;
           return probes == 1
-              ? _failure('before recovery')
+              ? const KingDpiAdapterResult(
+                  success: false,
+                  evidence: <KingDpiEvidence>[],
+                  reason: 'before recovery',
+                )
               : _success(
                   KingDpiEvidenceKind.tunnelResponseReceived,
                   sent: 32,
