@@ -16,12 +16,19 @@ void main() {
         'iran-ipv4-daily-ripe',
         'iran-ip-ranges-arastu',
         'ripe-country-resource-list',
-        'iran-asn-ripe',
+        'ripe-iran-lir-directory',
         'ir-resolvers',
       ]));
       expect(KingIranResourceCatalog.refreshInterval, const Duration(hours: 6));
       expect(KingIranResourceCatalog.discoveryInterval, const Duration(days: 7));
       expect(KingIranResourceCatalog.asns, isA<Set<String>>());
+      expect(KingIranResourceCatalog.organizationCount, greaterThanOrEqualTo(32));
+    });
+
+    test('parses ASN values from RIPE country-resource-list schema', () {
+      const payload = '''{"data":{"resources":{"asn":["1756","AS12880","not-an-asn","219544"]}}}''';
+      expect(KingIranResourceCatalog.parseRipeAsnResourceList(payload), {'AS1756', 'AS12880', 'AS219544'});
+      expect(KingIranResourceCatalog.parseRipeAsnResourceList('{bad json'), isEmpty);
     });
 
     test('classifies only recognizable public resource feed paths', () {
