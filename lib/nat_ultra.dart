@@ -2534,11 +2534,18 @@ String _natApplyCompatibleTransform(
   String config,
   String Function(String) transform,
 ) {
-  final candidate = transform(config);
-  if (candidate == config) return config;
-  return KingXrayConfigCompatibilityEngine.isCompatible(candidate)
-      ? candidate
-      : config;
+  try {
+    final candidate = transform(config);
+    if (candidate == config) return config;
+    return KingXrayConfigCompatibilityEngine.isCompatible(candidate)
+        ? candidate
+        : config;
+  } catch (error, stackTrace) {
+    // An adapter exception is local to this component. Preserve the last
+    // valid config and allow the remaining independent components to run.
+    logError(error, stackTrace);
+    return config;
+  }
 }
 
 /// Unified status and lossless JSON round-trip boundary for the complete
