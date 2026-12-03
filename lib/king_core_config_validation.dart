@@ -33,21 +33,21 @@ class KingCoreConfigValidation {
     if (raw.startsWith('{')) {
       return _inspectSingBoxJson(raw, coreId);
     }
-    final hasInterface = RegExp(r'^\\s*\\[Interface\\]\\s*$',
+    final hasInterface = RegExp(r'^\s*\[Interface\]\s*$',
         multiLine: true, caseSensitive: false).hasMatch(raw);
-    final hasPeer = RegExp(r'^\\s*\\[Peer\\]\\s*$',
+    final hasPeer = RegExp(r'^\s*\[Peer\]\s*$',
         multiLine: true, caseSensitive: false).hasMatch(raw);
     if (!hasInterface || !hasPeer) return const <String>['wireguard_sections_missing'];
-    if (!RegExp(r'^\\s*PrivateKey\\s*=\\s*\\S+',
+    if (!RegExp(r'^\s*PrivateKey\s*=\s*\S+',
         multiLine: true, caseSensitive: false).hasMatch(raw)) {
       return const <String>['wireguard_private_key_missing'];
     }
-    if (!RegExp(r'^\\s*PublicKey\\s*=\\s*\\S+',
+    if (!RegExp(r'^\s*PublicKey\s*=\s*\S+',
         multiLine: true, caseSensitive: false).hasMatch(raw)) {
       return const <String>['wireguard_peer_key_missing'];
     }
     if (coreId == 'amneziawg' &&
-        !RegExp(r'^\\s*(?:Jc|Jmin|Jmax|S[1-4]|H[1-4]|I[1-5])\\s*=',
+        !RegExp(r'^\s*(?:Jc|Jmin|Jmax|S[1-4]|H[1-4]|I[1-5])\s*=',
             multiLine: true, caseSensitive: false).hasMatch(raw)) {
       return const <String>['amneziawg_obfuscation_parameters_missing'];
     }
@@ -66,9 +66,9 @@ class KingCoreConfigValidation {
       } catch (_) {}
       return const <String>['leaf_json_tun_inbound_missing'];
     }
-    final hasGeneral = RegExp(r'^\\s*\\[General\\]\\s*$',
+    final hasGeneral = RegExp(r'^\s*\[General\]\s*$',
         multiLine: true, caseSensitive: false).hasMatch(raw);
-    final hasProxy = RegExp(r'^\\s*\\[Proxy\\]\\s*$',
+    final hasProxy = RegExp(r'^\s*\[Proxy\]\s*$',
         multiLine: true, caseSensitive: false).hasMatch(raw);
     return hasGeneral && hasProxy
         ? const <String>[]
