@@ -3928,6 +3928,7 @@ String _natApplyRuntimeTransformationProfile(
         'packetSegmentation',
       ],
       <String>['transportProfile'],
+      <String>['transportSettings'],
       <String>['protocolProfile'],
       <String>['trafficProfile'],
       <String>[
