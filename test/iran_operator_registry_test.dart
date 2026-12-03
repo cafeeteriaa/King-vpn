@@ -44,7 +44,7 @@ void main() {
         source: 'test',
       );
       final merged = KingIranOperatorRegistry.merge([extra]);
-      expect(merged, hasLength(33));
+      expect(merged, hasLength(34));
       expect(merged.map((item) => item.id), contains('mci'));
       expect(merged.map((item) => item.id), contains('future-provider'));
     });
