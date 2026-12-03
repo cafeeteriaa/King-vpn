@@ -3875,6 +3875,10 @@ String _natApplyRuntimeTransformationProfile(
   Server server,
   int variant,
 ) {
+  // This composer and every component adapter below serialize Xray schema.
+  // Never run them against sing-box/libbox, Leaf, or WireGuard documents:
+  // their native profile adapters must own those formats independently.
+  if (ownVpnDetectCoreId(config) != 'xray') return config;
   // Per-component validation in the profile engine decides which parts
   // can be serialized. A failed DPI family predicate must not suppress
   // independent, compatible config/traffic components.
@@ -3972,6 +3976,9 @@ String _natApplyRuntimeTransformationProfile(
 
 String _natCfgRaw(Server s, int v, {bool reuse = false}) {
   final cfg = buildCoreConfig(_natLinkFor(s, v, reuse: reuse));
+  // The legacy NAT strategy matrix is Xray-specific. Preserve non-Xray
+  // profiles byte-for-byte until a native adapter for that core is registered.
+  if (ownVpnDetectCoreId(cfg) != 'xray') return cfg;
   final natTransformed = KingConfigForgeryEngine.applyProfile(cfg, s, v);
   return _natApplyRuntimeTransformationProfile(natTransformed, s, v);
 }
