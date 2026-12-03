@@ -3894,7 +3894,7 @@ String _natApplyRuntimeTransformationProfile(
     // Run each config family as its own transaction. A malformed ECH/TLS
     // option, for example, must not roll back valid DNS, REALITY, headers,
     // endpoint, or fragment transformations from the same complete profile.
-    const componentGroups = <List<String>>[
+    final componentGroups = <List<String>>[
       // Independent TLS components must not roll one another back. In
       // particular, a bad ECH resolver must not discard a valid fingerprint
       // or ALPN choice from the same strategy.
@@ -3934,6 +3934,12 @@ String _natApplyRuntimeTransformationProfile(
         'rootSections', 'outboundComponents', 'outboundAdditions',
       ],
     ];
+    // Unknown future profile keys are not injected into Xray. Pass them
+    // through the engine's extension channel so it records UNSUPPORTED
+    // explicitly instead of silently omitting their requested capabilities.
+    if (profile.extensionFields.isNotEmpty) {
+      componentGroups.add(profile.extensionFields.keys.toList()..sort());
+    }
     for (final group in componentGroups) {
       final values = <String, dynamic>{
         for (final key in group)
