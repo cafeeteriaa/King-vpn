@@ -32,6 +32,8 @@ void main() {
       expect(parsed.first.aliases, ['AS197207', 'AS43358']);
       expect(parsed[1].category, 'research_network');
       expect(parsed.last.aliases, ['AS123']);
+      final attributed = KingIranOperatorRegistry.parseIranIspRegistry(payload, source: 'https://example.test/isps.json');
+      expect(attributed.first.source, 'https://example.test/isps.json');
       expect(KingIranOperatorRegistry.parseIranIspRegistry('{bad json'), isEmpty);
     });
 
