@@ -544,6 +544,10 @@ class KingConfigProfileTransformationEngine {
     if (capability == 'DNS Configuration/Substitution') {
       return profile.dnsServers.any((value) => !_validDnsServer(value));
     }
+    if (capability == 'DNS Query Strategy') {
+      return !const {'UseIP', 'UseIPv4', 'UseIPv6'}
+          .contains(profile.dnsQueryStrategy);
+    }
     if (capability == 'Fragmentation Configuration') {
       return (profile.fragmentLength != null && !validRange(profile.fragmentLength!)) ||
           (profile.fragmentInterval != null &&
@@ -892,6 +896,30 @@ class KingConfigProfileTransformationEngine {
     void mark(String key, String state, [String detail = '']) {
       report[key] = {'status': state, if (detail.isNotEmpty) 'detail': detail};
     }
+    // DNS query strategy is a root-level Xray policy. Keep it independent
+    // from resolver-list edits and proxy-outbound availability.
+    void applyDnsQueryStrategy() {
+      final requested = profile.dnsQueryStrategy;
+      if (requested == null) {
+        mark('DNS Query Strategy', notApplied);
+        return;
+      }
+      if (!const {'UseIP', 'UseIPv4', 'UseIPv6'}.contains(requested)) {
+        mark('DNS Query Strategy', invalid, 'Unsupported Xray DNS queryStrategy');
+        return;
+      }
+      final rawDns = root['dns'];
+      if (rawDns != null && rawDns is! Map) {
+        mark('DNS Query Strategy', invalid, 'Existing root dns section is not an object');
+        return;
+      }
+      final dns = rawDns is Map
+          ? Map<String, dynamic>.from(rawDns)
+          : <String, dynamic>{};
+      dns['queryStrategy'] = requested;
+      root['dns'] = dns;
+      mark('DNS Query Strategy', applied, 'Applied root-level Xray DNS queryStrategy');
+    }
 
     // This layer only serializes JSON; it never creates runtime VERIFIED evidence.
     String aggregateStatus(List<String> keys) =>
@@ -954,7 +982,7 @@ class KingConfigProfileTransformationEngine {
       // DNS is a root-level Xray setting, not a proxy-outbound transform.
       // Keep it independently usable in direct-only / DNS-only configs.
       for (final key in profile.requestedKeys) {
-        if (key != 'DNS Configuration/Substitution') {
+        if (key != 'DNS Configuration/Substitution' && key != 'DNS Query Strategy') {
           final malformed = _invalidWithoutOutbound(profile, key);
           mark(key, malformed ? invalid : unsupported,
               malformed
@@ -994,6 +1022,7 @@ class KingConfigProfileTransformationEngine {
       } else {
         mark('DNS Configuration/Substitution', notApplied);
       }
+      applyDnsQueryStrategy();
       final roundTripOk = _jsonRoundTripPreserves(root);
       mark('Config Round-trip', roundTripOk ? applied : invalid,
           roundTripOk
@@ -1609,6 +1638,7 @@ class KingConfigProfileTransformationEngine {
         );
       }
     } else { mark('DNS Configuration/Substitution', notApplied); }
+    applyDnsQueryStrategy();
 
     if (profile.fragmentLength != null || profile.fragmentInterval != null ||
         profile.fragmentPackets != null) {
@@ -2001,7 +2031,7 @@ class KingConfigProfileTransformationEngine {
 class KingConfigTransformationProfile {
   final String? endpointAddress, selectedIp, host, sni, fingerprint, echConfigList,
       wsPath, cdnEndpointAddress, fragmentLength, fragmentInterval, fragmentPackets,
-      transportProfile, protocolProfile, trafficProfile;
+      transportProfile, protocolProfile, trafficProfile, dnsQueryStrategy;
   final int? endpointPort, cdnEndpointPort;
   final String? endpointPortRaw, cdnEndpointPortRaw;
   final List<String> ipPool, ipRanges, domainPool, alpn, dnsServers;
@@ -2028,6 +2058,7 @@ class KingConfigTransformationProfile {
     this.fragmentLength, this.fragmentInterval,
     this.fragmentPackets, this.packetSegmentation, this.replaceDnsServers = false,
     this.transportProfile, this.protocolProfile, this.trafficProfile,
+    this.dnsQueryStrategy,
     this.ipRangeOffset = 0, this.ipRangeLimit = 256,
     this.ipRangeCursor = '',
     this.extensionFields = const {},
@@ -2062,7 +2093,7 @@ class KingConfigTransformationProfile {
       'replaceDnsServers', 'cdnEndpointAddress', 'cdnEndpointPort',
       'fragmentLength', 'fragmentInterval', 'fragmentPackets',
       'packetSegmentation', 'transportProfile', 'protocolProfile',
-      'trafficProfile',
+      'trafficProfile', 'dnsQueryStrategy',
     };
     final extensions = _cloneJsonMap(Map.fromEntries(
       value.entries.where(
@@ -2118,6 +2149,7 @@ class KingConfigTransformationProfile {
       transportProfile: value['transportProfile']?.toString(),
       protocolProfile: value['protocolProfile']?.toString(),
       trafficProfile: value['trafficProfile']?.toString(),
+      dnsQueryStrategy: value['dnsQueryStrategy']?.toString(),
       extensionFields: extensions,
     );
   }
@@ -2175,6 +2207,7 @@ class KingConfigTransformationProfile {
     'transportProfile': transportProfile,
     'protocolProfile': protocolProfile,
     'trafficProfile': trafficProfile,
+    'dnsQueryStrategy': dnsQueryStrategy,
   };
 
   BigInt? get effectiveIpRangeOffset {
@@ -2214,6 +2247,7 @@ class KingConfigTransformationProfile {
     if (transportProfile != null) 'Transport Compatibility',
     if (protocolProfile != null) 'Protocol Compatibility',
     if (trafficProfile != null) 'Traffic Transformation Profile',
+    if (dnsQueryStrategy != null) 'DNS Query Strategy',
     if (extensionFields.isNotEmpty) 'Unknown Profile Extensions',
   ];
 }
