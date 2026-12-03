@@ -841,7 +841,6 @@ bool _natAppliesF(_NatFacts f, int v) {
   // telemetry/ranking signals only: they never remove a compatible DPI profile
   // from the resumable strategy matrix or impose a timed lockout.
   if (natDisabled.contains(v)) return false;
-  if (natRetired(v)) return false;
   final x = _natSpecs[v];
   if (x.other && !f.hasOther) return false;
   if ((x.fp != null || x.alpn != null || x.frag != null || x.noise) &&
