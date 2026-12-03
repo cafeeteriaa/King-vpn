@@ -254,6 +254,8 @@ class KingDpiRunResult {
     required this.completedStages,
     required this.success,
     required this.recoveryRequired,
+    this.recoveryAttempted = false,
+    this.recoverySucceeded = false,
     this.failureReason = '',
   });
 
