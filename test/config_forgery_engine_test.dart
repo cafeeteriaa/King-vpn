@@ -185,6 +185,27 @@ void main() {
           KingConfigProfileTransformationEngine.applied);
     });
 
+    test('transport and security changes replace incompatible stream subtrees while preserving unrelated settings', () {
+      final result = KingConfigProfileTransformationEngine.apply(
+        sampleTlsConfig(),
+        const KingConfigTransformationProfile(
+          outboundComponents: {
+            'streamSettings': {
+              'network': 'grpc',
+              'grpcSettings': {'serviceName': 'edge-service'},
+            },
+          },
+        ),
+      );
+      final stream = (((result['outbounds'] as List).first as Map)
+          ['streamSettings'] as Map);
+      expect(stream['network'], 'grpc');
+      expect(stream['wsSettings'], isNull);
+      expect((stream['grpcSettings'] as Map)['serviceName'], 'edge-service');
+      expect((stream['tlsSettings'] as Map)['serverName'], 'origin.example.com');
+      expect((stream['sockopt'] as Map)['tcpFastOpen'], true);
+    });
+
     test('full configuration composition rolls back atomically on invalid sections or duplicate tags', () {
       final invalidSection = KingConfigProfileTransformationEngine.apply(
         sampleTlsConfig(),
