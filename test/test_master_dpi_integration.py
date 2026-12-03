@@ -68,8 +68,9 @@ class MasterDpiIntegrationSourceGuards(unittest.TestCase):
 
  def test_libbox_profile_validation_checks_native_section_shapes_and_tag_uniqueness(self):
   validator=(ROOT/'lib/king_core_config_validation.dart').read_text(encoding='utf-8')
-  for token in ('invalid_log_section_for_', 'invalid_dns_servers_for_', 'invalid_route_rules_for_', 'invalid_route_final_for_', 'duplicate_outbound_tag_for_', 'duplicate_inbound_tag_for_', 'invalid_inbound_for_'):
+  for token in ('invalid_dns_servers_for_', 'invalid_route_rules_for_', 'invalid_route_final_for_', 'duplicate_outbound_tag_for_', 'duplicate_inbound_tag_for_', 'invalid_inbound_for_'):
    self.assertIn(token,validator)
+  self.assertIn("invalid_${key}_section_for_$coreId",validator)
   self.assertIn("'inbounds', 'outbounds', 'endpoints'",validator)
   self.assertIn("'log', 'dns', 'route', 'ntp', 'certificate', 'experimental'",validator)
  def test_wireguard_and_amneziawg_ini_validation_is_section_aware(self):
@@ -134,7 +135,7 @@ class MasterDpiIntegrationSourceGuards(unittest.TestCase):
   pipeline_start=nat.index('String _natApplyRuntimeTransformationProfile(')
   pipeline_end=nat.index('String _natCfgRaw(',pipeline_start)
   pipeline=nat[pipeline_start:pipeline_end]
-  grouped_keys=set(re.findall(r"'([A-Za-z][A-Za-z0-9]*)'",pipeline[pipeline.index('const componentGroups'):pipeline.index('for (final group in componentGroups)')]))
+  grouped_keys=set(re.findall(r"'([A-Za-z][A-Za-z0-9]*)'",pipeline[pipeline.index('componentGroups ='):pipeline.index('for (final group in componentGroups)')]))
   missing=sorted(serialized_keys-grouped_keys)
   self.assertEqual(missing, [], 'Serialized config-profile fields are not routed by the live NAT component pipeline')
  def test_nat_runtime_profile_pipeline_includes_atomic_full_config_composition(self):
