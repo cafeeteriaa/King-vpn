@@ -1,0 +1,472 @@
+import 'dart:async';
+
+/// Ordered KING VPN traffic-transformation pipeline.
+///
+/// Concrete protocol-core adapters are required for every executable strategy.
+/// This coordinator does not forge service identities, certificates, TLS
+/// fingerprints, or remote responses. Planning a strategy is not proof of
+/// execution; success requires certificate validation and bidirectional tunnel
+/// traffic evidence.
+enum KingTrafficMode { globalSpeed, netMelli, manual }
+
+enum KingDpiStage {
+  inspectProfile,
+  detectPath,
+  resolveCoreCompatibility,
+  negotiateTransport,
+  applySupportedSegmentation,
+  applySupportedPadding,
+  validateTls,
+  verifyTunnelTraffic,
+  evaluateRecovery,
+}
+
+enum KingDpiStrategy {
+  nativeProtocol,
+  tlsTransport,
+  streamSegmentation,
+  boundedPadding,
+  alternateTransport,
+}
+
+enum KingDpiEvidenceKind {
+  profileValidated,
+  pathObserved,
+  coreCompatible,
+  transportEstablished,
+  transformationApplied,
+  tlsPeerValidated,
+  tunnelRequestSucceeded,
+  tunnelResponseReceived,
+}
+
+class KingDpiProfile {
+  const KingDpiProfile({
+    required this.id,
+    required this.mode,
+    required this.coreId,
+    required this.protocolId,
+    required this.destinationHost,
+    required this.destinationPort,
+    this.alpn = const <String>[],
+    this.allowSegmentation = true,
+    this.allowPadding = true,
+    this.allowAlternateTransport = true,
+    this.requireTlsValidation = true,
+    this.maxPaddingBytes = 256,
+    this.maxExecutionTime = const Duration(seconds: 20),
+  });
+
+  final String id;
+  final KingTrafficMode mode;
+  final String coreId;
+  final String protocolId;
+  final String destinationHost;
+  final int destinationPort;
+  final List<String> alpn;
+  final bool allowSegmentation;
+  final bool allowPadding;
+  final bool allowAlternateTransport;
+  final bool requireTlsValidation;
+  final int maxPaddingBytes;
+  final Duration maxExecutionTime;
+
+  bool get isValid =>
+      id.trim().isNotEmpty &&
+      coreId.trim().isNotEmpty &&
+      protocolId.trim().isNotEmpty &&
+      destinationHost.trim().isNotEmpty &&
+      destinationPort > 0 &&
+      destinationPort <= 65535 &&
+      maxPaddingBytes >= 0 &&
+      maxPaddingBytes <= 4096 &&
+      maxExecutionTime > Duration.zero;
+}
+
+class KingDpiPathEvidence {
+  const KingDpiPathEvidence({
+    required this.isMetered,
+    required this.ipv4Available,
+    required this.ipv6Available,
+    required this.observedAt,
+    this.rtt,
+    this.packetLoss,
+  });
+
+  final bool isMetered;
+  final bool ipv4Available;
+  final bool ipv6Available;
+  final DateTime observedAt;
+  final Duration? rtt;
+  final double? packetLoss;
+}
+
+class KingDpiEvidence {
+  const KingDpiEvidence({
+    required this.kind,
+    required this.at,
+    required this.adapterId,
+    this.detail = '',
+    this.bytesSent = 0,
+    this.bytesReceived = 0,
+    this.latency,
+  });
+
+  final KingDpiEvidenceKind kind;
+  final DateTime at;
+  final String adapterId;
+  final String detail;
+  final int bytesSent;
+  final int bytesReceived;
+  final Duration? latency;
+
+  bool get provesBidirectionalTraffic =>
+      kind == KingDpiEvidenceKind.tunnelResponseReceived &&
+      bytesSent > 0 &&
+      bytesReceived > 0;
+}
+
+class KingDpiStep {
+  const KingDpiStep({
+    required this.stage,
+    required this.strategy,
+    required this.adapterId,
+    required this.required,
+  });
+
+  final KingDpiStage stage;
+  final KingDpiStrategy strategy;
+  final String adapterId;
+  final bool required;
+}
+
+class KingDpiPlan {
+  const KingDpiPlan({
+    required this.profileId,
+    required this.steps,
+    required this.createdAt,
+  });
+
+  final String profileId;
+  final List<KingDpiStep> steps;
+  final DateTime createdAt;
+}
+
+class KingDpiAdapterResult {
+  const KingDpiAdapterResult({
+    required this.success,
+    required this.evidence,
+    this.reason = '',
+  });
+
+  final bool success;
+  final List<KingDpiEvidence> evidence;
+  final String reason;
+}
+
+/// A strategy is runnable only when a concrete core adapter implements it.
+abstract class KingDpiAdapter {
+  String get id;
+  KingDpiStrategy get strategy;
+  bool supports(KingDpiProfile profile);
+
+  Future<KingDpiAdapterResult> execute({
+    required KingDpiProfile profile,
+    required KingDpiStage stage,
+    required KingDpiPathEvidence path,
+    required bool Function() isCancelled,
+  });
+}
+
+class KingDpiRunResult {
+  const KingDpiRunResult({
+    required this.plan,
+    required this.evidence,
+    required this.completedStages,
+    required this.success,
+    required this.recoveryRequired,
+    this.failureReason = '',
+  });
+
+  final KingDpiPlan plan;
+  final List<KingDpiEvidence> evidence;
+  final List<KingDpiStage> completedStages;
+  final bool success;
+  final bool recoveryRequired;
+  final String failureReason;
+
+  bool get hasVerifiedBidirectionalTraffic =>
+      evidence.any((item) => item.provesBidirectionalTraffic);
+
+  bool get tlsPeerValidated => evidence.any(
+        (item) => item.kind == KingDpiEvidenceKind.tlsPeerValidated,
+      );
+}
+
+typedef KingDpiPathProvider = Future<KingDpiPathEvidence> Function();
+typedef KingDpiTunnelVerifier = Future<KingDpiAdapterResult> Function(
+  KingDpiProfile profile,
+  bool Function() isCancelled,
+);
+typedef KingDpiRecoveryHandler = Future<void> Function(
+  KingDpiProfile profile,
+  String reason,
+);
+
+class KingDpiChain {
+  KingDpiChain({
+    required Iterable<KingDpiAdapter> adapters,
+    required KingDpiPathProvider pathProvider,
+    required KingDpiTunnelVerifier tunnelVerifier,
+    required KingDpiRecoveryHandler recoveryHandler,
+    DateTime Function()? clock,
+  })  : _adapters = List<KingDpiAdapter>.unmodifiable(adapters),
+        _pathProvider = pathProvider,
+        _tunnelVerifier = tunnelVerifier,
+        _recoveryHandler = recoveryHandler,
+        _clock = clock ?? DateTime.now;
+
+  final List<KingDpiAdapter> _adapters;
+  final KingDpiPathProvider _pathProvider;
+  final KingDpiTunnelVerifier _tunnelVerifier;
+  final KingDpiRecoveryHandler _recoveryHandler;
+  final DateTime Function() _clock;
+
+  KingDpiPlan plan(KingDpiProfile profile) {
+    if (!profile.isValid) {
+      throw ArgumentError.value(profile.id, 'profile', 'Invalid DPI profile');
+    }
+
+    final steps = <KingDpiStep>[
+      const KingDpiStep(
+        stage: KingDpiStage.inspectProfile,
+        strategy: KingDpiStrategy.nativeProtocol,
+        adapterId: 'king.profile.validator',
+        required: true,
+      ),
+      const KingDpiStep(
+        stage: KingDpiStage.detectPath,
+        strategy: KingDpiStrategy.nativeProtocol,
+        adapterId: 'king.path.observer',
+        required: true,
+      ),
+      const KingDpiStep(
+        stage: KingDpiStage.resolveCoreCompatibility,
+        strategy: KingDpiStrategy.nativeProtocol,
+        adapterId: 'king.core.compatibility',
+        required: true,
+      ),
+    ];
+
+    void addIfSupported(KingDpiStage stage, KingDpiStrategy strategy) {
+      final adapter = _findAdapter(strategy, profile);
+      if (adapter == null) return;
+      steps.add(KingDpiStep(
+        stage: stage,
+        strategy: strategy,
+        adapterId: adapter.id,
+        required: false,
+      ));
+    }
+
+    addIfSupported(
+      KingDpiStage.negotiateTransport,
+      KingDpiStrategy.tlsTransport,
+    );
+    if (profile.allowSegmentation) {
+      addIfSupported(
+        KingDpiStage.applySupportedSegmentation,
+        KingDpiStrategy.streamSegmentation,
+      );
+    }
+    if (profile.allowPadding) {
+      addIfSupported(
+        KingDpiStage.applySupportedPadding,
+        KingDpiStrategy.boundedPadding,
+      );
+    }
+    if (profile.allowAlternateTransport) {
+      addIfSupported(
+        KingDpiStage.negotiateTransport,
+        KingDpiStrategy.alternateTransport,
+      );
+    }
+
+    steps.addAll(const <KingDpiStep>[
+      KingDpiStep(
+        stage: KingDpiStage.validateTls,
+        strategy: KingDpiStrategy.tlsTransport,
+        adapterId: 'king.tls.peer-validator',
+        required: true,
+      ),
+      KingDpiStep(
+        stage: KingDpiStage.verifyTunnelTraffic,
+        strategy: KingDpiStrategy.nativeProtocol,
+        adapterId: 'king.tunnel.verifier',
+        required: true,
+      ),
+      KingDpiStep(
+        stage: KingDpiStage.evaluateRecovery,
+        strategy: KingDpiStrategy.nativeProtocol,
+        adapterId: 'king.recovery.coordinator',
+        required: true,
+      ),
+    ]);
+
+    return KingDpiPlan(
+      profileId: profile.id,
+      steps: List<KingDpiStep>.unmodifiable(steps),
+      createdAt: _clock(),
+    );
+  }
+
+  KingDpiAdapter? _findAdapter(
+    KingDpiStrategy strategy,
+    KingDpiProfile profile,
+  ) {
+    for (final adapter in _adapters) {
+      if (adapter.strategy == strategy && adapter.supports(profile)) {
+        return adapter;
+      }
+    }
+    return null;
+  }
+
+  Future<KingDpiRunResult> run(
+    KingDpiProfile profile, {
+    bool Function()? isCancelled,
+  }) async {
+    final cancelled = isCancelled ?? () => false;
+    final runPlan = plan(profile);
+    final evidence = <KingDpiEvidence>[];
+    final completed = <KingDpiStage>[];
+    final startedAt = _clock();
+
+    bool expired() =>
+        _clock().difference(startedAt) >= profile.maxExecutionTime;
+
+    KingDpiRunResult fail(String reason, {bool recover = true}) =>
+        KingDpiRunResult(
+          plan: runPlan,
+          evidence: List<KingDpiEvidence>.unmodifiable(evidence),
+          completedStages: List<KingDpiStage>.unmodifiable(completed),
+          success: false,
+          recoveryRequired: recover,
+          failureReason: reason,
+        );
+
+    if (cancelled()) return fail('cancelled', recover: false);
+
+    evidence.add(KingDpiEvidence(
+      kind: KingDpiEvidenceKind.profileValidated,
+      at: _clock(),
+      adapterId: 'king.profile.validator',
+    ));
+    completed.add(KingDpiStage.inspectProfile);
+
+    late final KingDpiPathEvidence path;
+    try {
+      path = await _pathProvider();
+    } catch (error) {
+      return fail('path-detection-failed: ' + error.toString());
+    }
+    if (cancelled()) return fail('cancelled', recover: false);
+    if (expired()) return fail('execution-budget-exceeded');
+
+    evidence.add(KingDpiEvidence(
+      kind: KingDpiEvidenceKind.pathObserved,
+      at: _clock(),
+      adapterId: 'king.path.observer',
+      detail: 'ipv4=' +
+          path.ipv4Available.toString() +
+          ';ipv6=' +
+          path.ipv6Available.toString() +
+          ';metered=' +
+          path.isMetered.toString(),
+    ));
+    completed.add(KingDpiStage.detectPath);
+
+    evidence.add(KingDpiEvidence(
+      kind: KingDpiEvidenceKind.coreCompatible,
+      at: _clock(),
+      adapterId: 'king.core.compatibility',
+      detail: profile.coreId + '/' + profile.protocolId,
+    ));
+    completed.add(KingDpiStage.resolveCoreCompatibility);
+
+    for (final step in runPlan.steps) {
+      if (step.stage == KingDpiStage.inspectProfile ||
+          step.stage == KingDpiStage.detectPath ||
+          step.stage == KingDpiStage.resolveCoreCompatibility ||
+          step.stage == KingDpiStage.validateTls ||
+          step.stage == KingDpiStage.verifyTunnelTraffic ||
+          step.stage == KingDpiStage.evaluateRecovery) {
+        continue;
+      }
+
+      if (cancelled()) return fail('cancelled', recover: false);
+      if (expired()) return fail('execution-budget-exceeded');
+
+      final matches = _adapters.where((item) => item.id == step.adapterId);
+      if (matches.isEmpty) continue;
+
+      final result = await matches.first.execute(
+        profile: profile,
+        stage: step.stage,
+        path: path,
+        isCancelled: cancelled,
+      );
+      evidence.addAll(result.evidence);
+      if (!result.success && step.required) {
+        return fail(result.reason.isEmpty
+            ? 'adapter-failed:' + step.adapterId
+            : result.reason);
+      }
+      if (result.success) completed.add(step.stage);
+    }
+
+    if (cancelled()) return fail('cancelled', recover: false);
+    if (expired()) return fail('execution-budget-exceeded');
+
+    final tlsAdapter = _findAdapter(KingDpiStrategy.tlsTransport, profile);
+    if (tlsAdapter == null) {
+      return fail('no-tls-validation-adapter-registered');
+    }
+    final tls = await tlsAdapter.execute(
+      profile: profile,
+      stage: KingDpiStage.validateTls,
+      path: path,
+      isCancelled: cancelled,
+    );
+    evidence.addAll(tls.evidence);
+    final hasTlsProof = tls.evidence.any(
+      (item) => item.kind == KingDpiEvidenceKind.tlsPeerValidated,
+    );
+    if (!tls.success || (profile.requireTlsValidation && !hasTlsProof)) {
+      return fail(tls.reason.isEmpty ? 'tls-peer-validation-failed' : tls.reason);
+    }
+    completed.add(KingDpiStage.validateTls);
+
+    if (cancelled()) return fail('cancelled', recover: false);
+    if (expired()) return fail('execution-budget-exceeded');
+
+    final traffic = await _tunnelVerifier(profile, cancelled);
+    evidence.addAll(traffic.evidence);
+    if (!traffic.success ||
+        !traffic.evidence.any((item) => item.provesBidirectionalTraffic)) {
+      return fail(traffic.reason.isEmpty
+          ? 'bidirectional-tunnel-traffic-not-proven'
+          : traffic.reason);
+    }
+    completed.add(KingDpiStage.verifyTunnelTraffic);
+    completed.add(KingDpiStage.evaluateRecovery);
+
+    return KingDpiRunResult(
+      plan: runPlan,
+      evidence: List<KingDpiEvidence>.unmodifiable(evidence),
+      completedStages: List<KingDpiStage>.unmodifiable(completed),
+      success: true,
+      recoveryRequired: false,
+    );
+  }
+}
