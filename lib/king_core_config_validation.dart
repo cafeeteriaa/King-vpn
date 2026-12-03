@@ -178,31 +178,146 @@ class KingCoreConfigValidation {
   }
 
   static List<String> _inspectLeaf(String raw) {
-    // The pinned Leaf FFI calls leaf::config::from_string; the project
-    // configuration is the native INI/TOML-like Leaf format, not sing-box JSON.
-    final lines = raw.split(RegExp(r'\r?\n'));
-    final generalIndex = lines.indexWhere((line) =>
-        RegExp(r'^\s*\[General\]\s*$', caseSensitive: false).hasMatch(line));
-    final proxyIndex = lines.indexWhere((line) =>
-        RegExp(r'^\s*\[Proxy\]\s*$', caseSensitive: false).hasMatch(line));
-    if (generalIndex < 0 || proxyIndex < 0 || proxyIndex <= generalIndex) {
-      return const <String>['leaf_ini_sections_missing'];
+    // Pinned Leaf FFI config::from_string accepts JSON first, then native .conf.
+    if (raw.startsWith('{')) return _inspectLeafJson(raw);
+    return _inspectLeafConf(raw);
+  }
+
+  static List<String> _inspectLeafJson(String raw) {
+    dynamic decoded;
+    try {
+      decoded = jsonDecode(raw);
+    } catch (_) {
+      return const <String>['leaf_invalid_json'];
     }
-    final proxyEnd = lines.indexWhere((line) {
-      final value = line.trim();
-      return value.startsWith('[') && value.endsWith(']');
-    }, proxyIndex + 1);
-    final end = proxyEnd < 0 ? lines.length : proxyEnd;
-    final proxyEntries = lines
-        .skip(proxyIndex + 1)
-        .take(end - proxyIndex - 1)
-        .map((line) => line.trim())
-        .where((line) => line.isNotEmpty &&
-            !line.startsWith('#') && !line.startsWith(';'));
-    if (!proxyEntries.any((line) => line.contains('='))) {
+    if (decoded is! Map) return const <String>['leaf_invalid_json_root'];
+    final issues = <String>[];
+    for (final key in <String>['log', 'dns', 'router']) {
+      final value = decoded[key];
+      if (value != null && value is! Map) {
+        issues.add('leaf_invalid_\${key}_section');
+      }
+    }
+    for (final key in <String>['inbounds', 'outbounds']) {
+      final value = decoded[key];
+      if (value != null && value is! List) {
+        issues.add('leaf_invalid_\${key}_section');
+      }
+    }
+    final outbounds = decoded['outbounds'];
+    if (outbounds is! List || outbounds.isEmpty) {
+      issues.add('leaf_outbounds_missing');
+    } else {
+      final tags = <String>{};
+      for (var index = 0; index < outbounds.length; index++) {
+        final outbound = outbounds[index];
+        if (outbound is! Map ||
+            outbound['protocol'] is! String ||
+            (outbound['protocol'] as String).trim().isEmpty) {
+          issues.add('leaf_invalid_outbound:$index');
+          continue;
+        }
+        final tag = outbound['tag'];
+        if (tag != null && tag is! String) {
+          issues.add('leaf_invalid_outbound_tag:$index');
+        } else if (tag is String && tag.isNotEmpty && !tags.add(tag)) {
+          issues.add('leaf_duplicate_outbound_tag:$tag');
+        }
+      }
+    }
+    final inbounds = decoded['inbounds'];
+    if (inbounds is List) {
+      for (var index = 0; index < inbounds.length; index++) {
+        final inbound = inbounds[index];
+        if (inbound is! Map ||
+            inbound['protocol'] is! String ||
+            (inbound['protocol'] as String).trim().isEmpty) {
+          issues.add('leaf_invalid_inbound:$index');
+        }
+      }
+    }
+    final dns = decoded['dns'];
+    if (dns is Map && dns['servers'] != null && dns['servers'] is! List) {
+      issues.add('leaf_invalid_dns_servers');
+    }
+    final router = decoded['router'];
+    if (router is Map && router['rules'] != null && router['rules'] is! List) {
+      issues.add('leaf_invalid_router_rules');
+    }
+    return issues;
+  }
+
+  static List<String> _inspectLeafConf(String raw) {
+    final lines = raw.split(RegExp(r'\r?\n'));
+    String? current;
+    final proxyTags = <String>{};
+    var proxySectionSeen = false;
+    var validProxyCount = 0;
+    var invalidProxyCount = 0;
+    final groupTags = <String>{};
+    var proxyGroupSectionSeen = false;
+    var invalidGroupCount = 0;
+
+    for (final sourceLine in lines) {
+      final line = sourceLine.trim();
+      if (line.isEmpty || line.startsWith('#') || line.startsWith(';')) continue;
+      final section = RegExp(r'^\[\s*([^\]]+)\s*\]$').firstMatch(line);
+      if (section != null) {
+        current = section.group(1)!.trim().toLowerCase().replaceAll(' ', '').replaceAll('_', '');
+        if (current == 'proxy') proxySectionSeen = true;
+        if (current == 'proxygroup') proxyGroupSectionSeen = true;
+        continue;
+      }
+      if (current == 'proxy') {
+        final split = line.indexOf('=');
+        if (split <= 0) {
+          invalidProxyCount++;
+          continue;
+        }
+        final tag = line.substring(0, split).trim();
+        final params = line.substring(split + 1).split(',').map((v) => v.trim()).toList();
+        if (tag.isEmpty || !proxyTags.add(tag) || params.isEmpty || params.first.isEmpty) {
+          invalidProxyCount++;
+          continue;
+        }
+        final protocol = params.first.toLowerCase();
+        if (protocol == 'direct' || protocol == 'drop' || protocol == 'reject') {
+          validProxyCount++;
+          continue;
+        }
+        if (params.length < 3) {
+          invalidProxyCount++;
+          continue;
+        }
+        final port = int.tryParse(params[2]);
+        if (params[1].isEmpty || port == null || port < 1 || port > 65535) {
+          invalidProxyCount++;
+          continue;
+        }
+        validProxyCount++;
+      } else if (current == 'proxygroup') {
+        final split = line.indexOf('=');
+        if (split <= 0) {
+          invalidGroupCount++;
+          continue;
+        }
+        final tag = line.substring(0, split).trim();
+        final params = line.substring(split + 1).split(',').map((v) => v.trim()).toList();
+        if (tag.isEmpty || !groupTags.add(tag) || params.length < 2 ||
+            params.first.isEmpty || !params.skip(1).any((value) => value.isNotEmpty && !value.contains('='))) {
+          invalidGroupCount++;
+        }
+      }
+    }
+    if (!proxySectionSeen || validProxyCount == 0) {
       return const <String>['leaf_proxy_entries_missing'];
     }
-    return const <String>[];
+    final issues = <String>[];
+    if (invalidProxyCount > 0) issues.add('leaf_invalid_proxy_entries:$invalidProxyCount');
+    if (proxyGroupSectionSeen && invalidGroupCount > 0) {
+      issues.add('leaf_invalid_proxy_groups:$invalidGroupCount');
+    }
+    return issues;
   }
 
   static List<String> _inspectSingBoxJson(String raw, String coreId) {
