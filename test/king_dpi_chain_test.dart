@@ -335,7 +335,7 @@ void main() {
       expect(result.success, isFalse);
       expect(result.recoveryAttempted, isTrue);
       expect(result.recoverySucceeded, isTrue);
-      expect(result.recoveryRequired, isFalse);
+      expect(result.recoveryRequired, isTrue);
     });
 
     test('rejects duplicate adapter identities', () {
@@ -407,6 +407,66 @@ void main() {
       final result = await chain.run(_profile());
       expect(result.success, isFalse);
       expect(result.failureReason, 'invalid-or-stale-path-evidence');
+    });
+
+    test('records an already-applied configuration transformation', () async {
+      final profile = KingDpiProfile(
+        id: 'transformed-profile',
+        mode: KingTrafficMode.globalSpeed,
+        coreId: 'xray',
+        protocolId: 'vless',
+        destinationHost: 'vpn.example.test',
+        destinationPort: 443,
+        requireTlsValidation: false,
+        configurationTransformed: true,
+        configurationFingerprint: 'sha256:profile',
+      );
+      final chain = _chain(
+        adapters: const <KingDpiAdapter>[],
+        trafficResult: _success(
+          KingDpiEvidenceKind.tunnelResponseReceived,
+          sent: 12,
+          received: 64,
+        ),
+      );
+      final result = await chain.run(profile);
+      expect(result.success, isTrue);
+      expect(result.completedStages, contains(KingDpiStage.applyConfigurationProfile));
+      expect(
+        result.evidence.any((item) =>
+            item.kind == KingDpiEvidenceKind.configurationTransformationApplied),
+        isTrue,
+      );
+    });
+
+    test('recovery succeeds only after a fresh bidirectional verification', () async {
+      var probes = 0;
+      final tlsAdapter = _FakeAdapter(
+        id: 'tls-adapter',
+        strategy: KingDpiStrategy.tlsTransport,
+        resultFor: (_) => _success(KingDpiEvidenceKind.tlsPeerValidated),
+      );
+      final chain = KingDpiChain(
+        adapters: <KingDpiAdapter>[tlsAdapter],
+        pathProvider: () async => _path(),
+        coreCompatibilityCheck: (_) async => true,
+        tunnelVerifier: (_, __) async {
+          probes++;
+          return probes == 1
+              ? _failure('before recovery')
+              : _success(
+                  KingDpiEvidenceKind.tunnelResponseReceived,
+                  sent: 32,
+                  received: 128,
+                );
+        },
+        recoveryHandler: (_, __) async => true,
+      );
+      final result = await chain.run(_profile());
+      expect(result.success, isTrue);
+      expect(result.recoverySucceeded, isTrue);
+      expect(result.recoveryRequired, isFalse);
+      expect(probes, 2);
     });
   });
 }
