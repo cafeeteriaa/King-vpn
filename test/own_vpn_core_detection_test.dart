@@ -22,6 +22,35 @@ void main() {
       expect(ownVpnDetectCoreId('[General]\n[Proxy]\n'), 'nthlink');
     });
 
+    test('routes explicit native libbox transformations through the matching composer', () {
+      final original = jsonEncode({
+        'outbounds': [
+          {'type': 'direct', 'tag': 'direct'},
+          {'type': 'vless', 'tag': 'proxy', 'tls': {'enabled': true}},
+        ],
+      });
+      final applied = ownVpnApplyLibboxProfileTransformation(
+        config: original,
+        outboundComponents: {
+          'tls': {'server_name': 'vpn.example'},
+        },
+        targetOutboundTag: 'proxy',
+      );
+      expect(applied['status'], 'APPLIED');
+      final output = jsonDecode(applied['config'] as String) as Map;
+      final proxy = (output['outbounds'] as List)[1] as Map;
+      expect((proxy['tls'] as Map)['enabled'], isTrue);
+      expect((proxy['tls'] as Map)['server_name'], 'vpn.example');
+
+      final xray = ownVpnApplyLibboxProfileTransformation(
+        config: jsonEncode({
+          'outbounds': [{'protocol': 'vless', 'settings': {}}],
+        }),
+        rootSections: {'dns': {'servers': []}},
+      );
+      expect(xray['status'], 'UNSUPPORTED');
+    });
+
     test('prefers sing-box outbound identity over a Leaf inbound marker', () {
       expect(ownVpnDetectCoreId(jsonEncode({
         'outbounds': [{'type': 'wireguard'}],
