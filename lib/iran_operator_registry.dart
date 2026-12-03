@@ -56,6 +56,13 @@ class KingIranOperatorRegistry {
     IranOperatorRecord(id:'mihanwebhost', name:'میهن‌وب‌هاست', aliases:['MihanWebHost','Netmihan Communication Company'], category:'hosting', source:sourceRipe),
     IranOperatorRecord(id:'liomhost', name:'لیوم‌هاست', aliases:['LiomHost'], category:'hosting', source:sourceRipe),
     IranOperatorRecord(id:'hostiran', name:'هاست‌ایران', aliases:['HostIran'], category:'hosting', source:sourceRipe),
+    // Additional Iranian network-sector members discovered in the RIPE directory.
+    IranOperatorRecord(id:'hiweb', name:'های‌وب', aliases:['HiWeb'], category:'isp', source:sourceRipe),
+    IranOperatorRecord(id:'day_telecom', name:'دی تلکام', aliases:['Day Telecom Company'], category:'network_registry_member', source:sourceRipe),
+    IranOperatorRecord(id:'persia_telecom', name:'پرشیا تلکام', aliases:['Persia Telecom Company'], category:'network_registry_member', source:sourceRipe),
+    IranOperatorRecord(id:'sindad', name:'سینداد', aliases:['Sindad Network Technology'], category:'network_registry_member', source:sourceRipe),
+    IranOperatorRecord(id:'mobin_arvand', name:'مبین اروند', aliases:['Mobin Arvand Infrastructure'], category:'network_registry_member', source:sourceRipe),
+    IranOperatorRecord(id:'arvin_data_transfer', name:'آروین دیتا ترنسفر', aliases:['Arvin Data Transfer'], category:'network_registry_member', source:sourceRipe),
   ];
 
   static List<IranOperatorRecord> get all => List.unmodifiable(records);
