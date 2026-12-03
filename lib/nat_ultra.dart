@@ -130,6 +130,7 @@ class _NatSpec {
   final String? realityFp;
   final String? network;
   final String? queryStrategy;
+  final String? trafficProfile;
 
   const _NatSpec(this.name,
       {this.other = false,
@@ -169,7 +170,8 @@ class _NatSpec {
       this.spx,
       this.realityFp,
       this.network,
-      this.queryStrategy});
+      this.queryStrategy,
+      this.trafficProfile});
 }
 
 const List<_NatSpec> _natBase = [
@@ -277,6 +279,7 @@ String _natSig(_NatSpec x) {
         x.realityFp,
         x.network,
         x.queryStrategy,
+        x.trafficProfile,
       ])}';
 }
 
@@ -318,7 +321,8 @@ _NatSpec _natMk(
     String? spx,
     String? realityFp,
     String? network,
-    String? queryStrategy}) {
+    String? queryStrategy,
+    String? trafficProfile}) {
   final n = <String>[];
   if (other) n.add('آدرس دیگر');
   if (fp != null) n.add('fp=$fp');
@@ -352,6 +356,7 @@ _NatSpec _natMk(
   if (mode != null) n.add(mode);
   if (sniSwap != null) n.add('SNI>CF#${sniSwap + 1}');
   if (echConfigList != null) n.add('ECH TLS 1.3');
+  if (trafficProfile != null) n.add('Traffic:$trafficProfile');
   return _NatSpec(n.isEmpty ? 'عادی+' : n.join(' + '),
       other: other,
       fp: fp,
@@ -390,7 +395,8 @@ _NatSpec _natMk(
       spx: spx,
       realityFp: realityFp,
       network: network,
-      queryStrategy: queryStrategy);
+      queryStrategy: queryStrategy,
+      trafficProfile: trafficProfile);
 }
 
 List<_NatSpec> _natGenerate() {
@@ -549,6 +555,19 @@ int natGrow(int n) {
   ];
   const alpns = <String?>[null, 'h2', 'http/1.1', 'h2,http/1.1'];
   const dnsQueryStrategies = <String?>[null, 'UseIP', 'UseIPv4', 'UseIPv6'];
+  // Every named profile supported by Config Forgery is reachable through the
+  // same resumable DPI matrix; profiles are applied by the real config adapter.
+  const trafficProfiles = <String?>[
+    null, 'tls-chrome', 'tls-firefox', 'tls-safari', 'tls-edge',
+    'tls-android', 'tls-ios', 'tls-randomized', 'fp-random', 'fp-qq',
+    'fp-360', 'alpn-h2', 'alpn-http11', 'alpn-modern',
+    'fragment-small', 'fragment-medium', 'fragment-tiny',
+    'fragment-multi-packet', 'fragment-20-50', 'fragment-slow',
+    'fragment-coarse', 'fragment-1-2-packets', 'fp-chrome-fragment',
+    'fp-firefox-fragment-tiny', 'fp-randomized-fragment-medium',
+    'fp-ios-fragment', 'alpn-h2-fragment', 'fp-chrome-alpn-modern',
+    'doh-cloudflare', 'doh-google', 'doh-quad9', 'doh-cloudflare-fragment',
+  ];
 
   // Snapshot mutable discovery inputs for a stable traversal domain. A changed
   // DNS/SNI/port domain starts a new pass; signatures still prevent duplicates.
@@ -565,7 +584,7 @@ int natGrow(int n) {
   final portCount = _natCfPorts.length;
   final fragCount = _natFrags.length;
   final domainKey = jsonEncode(<Object>[
-    fps, alpns, _natFrags, _natCfPorts, dnsPool, dnsQueryStrategies,
+    trafficProfiles, fps, alpns, _natFrags, _natCfPorts, dnsPool, dnsQueryStrategies,
     cleanPoolKey, natFrontSnis, 10, 30,
   ]);
   if (domainKey != _natGrowDomainKey) {
@@ -580,6 +599,7 @@ int natGrow(int n) {
   const edValues = <int>[0, 512, 1024, 4096];
   const mssValues = <int>[0, 1200, 1280, 1360, 1400];
   final radices = <int>[
+    trafficProfiles.length,
     muxValues.length,
     _natNoises.length + 1,
     edValues.length,
@@ -616,6 +636,7 @@ int natGrow(int n) {
       return result;
     }
 
+    final trafficProfileIndex = digit(trafficProfiles.length);
     final muxIndex = digit(muxValues.length);
     final noiseIndex = digit(_natNoises.length + 1);
     final edIndex = digit(edValues.length);
@@ -659,6 +680,7 @@ int natGrow(int n) {
       tfo: tfo,
       keep: keepIndex == 0 ? null : keepIndex,
       sniSwap: sniIndex == 0 ? null : sniIndex - 1,
+      trafficProfile: trafficProfiles[trafficProfileIndex],
     );
     if (!_natGeneratedSignatures.add(_natSig(spec))) continue;
     _natSpecs.add(spec);
@@ -874,6 +896,7 @@ List<String> _natApplicableComponents(_NatFacts f, int v) {
   add((x.pbk != null || x.sid != null || x.spx != null || x.realityFp != null) &&
       f.reality, 'reality_parameters');
   add(x.queryStrategy != null, 'dns_query_strategy');
+  add(x.trafficProfile != null, 'traffic_profile');
   return List<String>.unmodifiable(components);
 }
 
@@ -916,6 +939,7 @@ List<String> _natDims(_NatSpec x) {
   if (x.keep != null) d.add('ka=${x.keep}');
   if (x.sniSwap != null) d.add('sni=${x.sniSwap}');
   if (x.echConfigList != null) d.add('ech');
+  if (x.trafficProfile != null) d.add('traffic=${x.trafficProfile}');
   return d;
 }
 
@@ -3550,6 +3574,7 @@ class KingDpiIntelligenceEngine {
     }
     if (spec.echConfigList != null) transformations.add('encrypted_client_hello');
     if (spec.queryStrategy != null) transformations.add('dns_query_strategy');
+    if (spec.trafficProfile != null) transformations.add('traffic_profile');
     return <String, Object?>{
       'supported': supported,
       'applicable': supported,
@@ -3803,6 +3828,7 @@ KingConfigTransformationProfile _natRuntimeTransformationProfile(
     fragmentInterval: fragment?[1],
     fragmentPackets: fragment?[2],
     transportProfile: spec.network,
+    trafficProfile: spec.trafficProfile,
   );
 }
 
