@@ -95,6 +95,16 @@ class MasterDpiIntegrationSourceGuards(unittest.TestCase):
   self.assertIn('if (!route.has("auto_detect_interface"))',runtime)
   self.assertIn('tun.put("auto_route", false)',runtime)
   self.assertIn('Android VpnService already owns default routes',runtime)
+ def test_nat_pipeline_reports_unknown_profile_extensions_without_injecting_them(self):
+  nat=(ROOT/'lib/nat_ultra.dart').read_text(encoding='utf-8')
+  start=nat.index('String _natApplyRuntimeTransformationProfile')
+  end=nat.index('String _natCfgRaw',start)
+  body=nat[start:end]
+  self.assertIn('profile.extensionFields.isNotEmpty',body)
+  self.assertIn('componentGroups.add(profile.extensionFields.keys.toList()..sort())',body)
+  engine=(ROOT/'lib/config_forgery_engine.dart').read_text(encoding='utf-8')
+  self.assertIn("mark('Unknown Profile Extensions', unsupported",engine)
+  self.assertIn('are preserved for round-trip but are not injected into Xray',engine)
  def test_nat_component_pipeline_covers_every_serialized_profile_field(self):
   import re
   engine=(ROOT/'lib/config_forgery_engine.dart').read_text(encoding='utf-8')
