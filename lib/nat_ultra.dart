@@ -1023,7 +1023,10 @@ List<int> _natOrder(Server s, {bool full = false}) {
   }
 
   final preferLight = !nationalMode;
-  final skipHeavy = !nationalMode;
+  // Keep KCP/UDP strategies in the full compatible matrix in both modes.
+  // Global mode may rank lightweight transports first, but must not hide a
+  // supported transport family from later resumable passes.
+  const skipHeavy = false;
 
   final knownOk = known != null && _natAppliesF(f, known);
   if (knownOk && (!skipHeavy || !_natIsSlowHeavy(known!))) put(known!);
