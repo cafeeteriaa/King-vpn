@@ -564,7 +564,8 @@ int natGrow(int n) {
   final portCount = _natCfPorts.length;
   final fragCount = _natFrags.length;
   final domainKey = jsonEncode(<Object>[
-    fps, alpns, _natFrags, _natCfPorts, dnsPool, cleanPoolKey, natFrontSnis, 10, 30,
+    fps, alpns, _natFrags, _natCfPorts, dnsPool, dnsQueryStrategies,
+    cleanPoolKey, natFrontSnis, 10, 30,
   ]);
   if (domainKey != _natGrowDomainKey) {
     _natGrowDomainKey = domainKey;
@@ -576,6 +577,7 @@ int natGrow(int n) {
   // gate decides whether a generated tuple can be applied to a given endpoint.
   const muxValues = <int>[0, 2, 4, 8, 16];
   const edValues = <int>[0, 512, 1024, 4096];
+  const dnsQueryStrategies = <String?>[null, 'UseIP', 'UseIPv4', 'UseIPv6'];
   const mssValues = <int>[0, 1200, 1280, 1360, 1400];
   final radices = <int>[
     muxValues.length,
@@ -591,6 +593,7 @@ int natGrow(int n) {
     portCount + 1,
     cleanPoolKey.length + 1, // no clean-IP override, or any discovered clean-IP slot
     dnsPool.length + 1, // no DoH override, or one resolver
+    dnsQueryStrategies.length, // independent root-level Xray DNS query policy
     2, // IPv4 preference
     2, // TCP Fast Open
     31, // no keep-alive override, or 1..30 seconds
@@ -626,6 +629,7 @@ int natGrow(int n) {
     final portIndex = digit(portCount + 1);
     final cleanIndex = digit(cleanPoolKey.length + 1);
     final dnsIndex = digit(dnsPool.length + 1);
+    final dnsQueryStrategyIndex = digit(dnsQueryStrategies.length);
     final v4 = digit(2) == 1;
     final tfo = digit(2) == 1;
     final keepIndex = digit(31);
@@ -650,6 +654,7 @@ int natGrow(int n) {
       clean: cleanIndex != 0,
       cleanIdx: cleanIndex == 0 ? null : cleanIndex - 1,
       doh: dnsIndex == 0 ? null : dnsPool[dnsIndex - 1],
+      queryStrategy: dnsQueryStrategies[dnsQueryStrategyIndex],
       v4: v4,
       tfo: tfo,
       keep: keepIndex == 0 ? null : keepIndex,
@@ -905,6 +910,7 @@ List<String> _natDims(_NatSpec x) {
   if (x.clean) d.add('clean');
   if (x.sniHost) d.add('sni');
   if (x.doh != null) d.add('dns=${x.doh}');
+  if (x.queryStrategy != null) d.add('dns-query=${x.queryStrategy}');
   if (x.mode != null) d.add('mode=${x.mode}');
   if (x.mss != null) d.add('mss=${x.mss}');
   if (x.keep != null) d.add('ka=${x.keep}');
