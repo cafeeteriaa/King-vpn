@@ -6,7 +6,7 @@ Base: `feat/king-unified-network-engine-20261202`
 
 ## Implemented in source
 
-- Expanded the persistent Iranian resource catalog from 8 to 13 configured feed endpoints (15 URL occurrences are not claimed; source IDs are the authoritative count).
+- Expanded the persistent Iranian resource catalog from 8 to 13 configured feed endpoints.
 - Added independently refreshed IPv4 and IPv6 lists from `farshidmousavii/iran-ip-ranges`.
 - Added the daily RIPE-derived IPv4 list from `aminvakil/ir-ip-list`.
 - Added the combined CIDR source from `arastu/iran_ip_ranges`.
