@@ -213,6 +213,14 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         self.assertIn("KingFragmentEngine.apply(config, server, variant)", apply_profile)
         self.assertIn("KingTrafficTransformationEngine.apply(", engine)
         self.assertIn("KingNetworkIdentityCamouflageEngine.applyConfig", engine)
+        self.assertIn("_natApplyCompatibleTransform(", engine)
+        traffic_start = NAT.index("class KingTrafficTransformationEngine")
+        traffic_end = NAT.index("class KingNetworkIdentityCamouflageEngine")
+        traffic = NAT[traffic_start:traffic_end]
+        self.assertIn("_natApplyCompatibleTransform(", traffic)
+        self.assertIn("_natDns(value, spec.doh!)", traffic)
+        self.assertIn("_natMux(value, spec.muxN)", traffic)
+        self.assertIn("_natApplyTlsOptions(value, spec)", traffic)
 
     def test_identity_camouflage_never_disables_certificate_validation_or_rewrites_reality(self):
         start = NAT.index("class KingNetworkIdentityCamouflageEngine")
