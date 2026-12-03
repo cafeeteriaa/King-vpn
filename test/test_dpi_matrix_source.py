@@ -703,6 +703,9 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         self.assertIn("KingXrayConfigCompatibilityEngine.isCompatible(encodedCandidate)", adapter)
         self.assertNotIn("KingDpiIntelligenceEngine.supports(server, variant)", adapter)
         self.assertIn("Run each config family as its own transaction", adapter)
+        self.assertIn("A component family is an isolated transaction", adapter)
+        self.assertIn("Preserve the last known-good config for this family only", adapter)
+        self.assertIn("logError(error, stackTrace)", adapter)
 
         pipeline_start = NAT.index("String _natCfgRaw(")
         pipeline_end = NAT.index("// V13/V16:", pipeline_start)
