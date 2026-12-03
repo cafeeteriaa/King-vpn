@@ -837,8 +837,10 @@ bool natVariantCooling(int v) {
 bool _natAppliesF(_NatFacts f, int v) {
   if (v < 0 || v >= _natSpecs.length) return false;
   if (v == 0) return true;
+  // Explicit owner-disabled variants remain opt-out. Repeated failures are
+  // telemetry/ranking signals only: they never remove a compatible DPI profile
+  // from the resumable strategy matrix or impose a timed lockout.
   if (natDisabled.contains(v)) return false;
-  if (natVariantCooling(v)) return false; // VARCB
   if (natRetired(v)) return false;
   final x = _natSpecs[v];
   if (x.other && !f.hasOther) return false;
@@ -921,18 +923,8 @@ List<int> _natGenRanked() {
   final hb = DateTime.now().hour ~/ 3; // V13: 3-hour bucket
   final key = '$natOpKey|$_natLearnVer|${_natSpecs.length}|h$hb';
   if (key == _natGenRankKey) return _natGenRank;
-  // GENTHROTTLE: اگر کمتر از ۳۰ ثانیه از sort قبلی گذشته و تعداد specها
-  // تغییر نکرده، cache را برگردان (natVarSet پشت‌سرهم می‌آید)
-  final now = DateTime.now();
-  final parts = _natGenRankKey.split('|');
-  if (_natGenRank.isNotEmpty &&
-      _natGenLastSortAt != null &&
-      now.difference(_natGenLastSortAt!) < const Duration(seconds: 30) &&
-      parts.length > 2 &&
-      parts[2] == '${_natSpecs.length}') {
-    _natGenRankKey = key;
-    return _natGenRank;
-  }
+  // Ranking is refreshed whenever its complete cache key changes. There
+  // is no time-based stale-order window that can hide newly learned profiles.
   final idx = <int>[for (var i = _natBaseCount; i < _natSpecs.length; i++) i];
   final sc = <int, int>{};
   for (final i in idx) {
@@ -969,7 +961,7 @@ List<int> _natTopWinners(int n) {
       if (v != null && v > 0 && v < _natSpecs.length) rows.add(MapEntry(v, c));
     });
     rows.sort((a, b) => b.value.compareTo(a.value));
-    _topWinCache = [for (final r in rows.take(30)) r.key];
+    _topWinCache = [for (final r in rows) r.key];
     _topWinKey = key;
   }
   return _topWinCache!.take(n).toList();
