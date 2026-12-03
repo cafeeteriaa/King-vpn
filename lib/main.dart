@@ -671,6 +671,10 @@ final KingUnifiedNetworkEngine kingUnifiedNetworkEngine = KingUnifiedNetworkEngi
     ),
     KingAdaptiveRecoveryPhaseAdapter(
       recover: (context) async => _kingAdaptiveRecoveryAction?.call(context),
+      verifyRecovered: (context) async {
+        if (_kingTunnelIsActive?.call() != true) return null;
+        return _kingTunnelTrafficProbe?.call(context);
+      },
       runDpiChain: (context) async {
         final configResult =
             context.previousResults[KingNetworkPhase.configurationTransformation];
