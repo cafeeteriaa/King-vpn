@@ -819,8 +819,15 @@ extension HomeExtras on _HomePageState {
                 leading: const Icon(Icons.home_outlined),
                 title: const Text('🏠 سرور شخصی'),
                 subtitle: const Text(
-                    'برای ساخت سرور رایگان نامحدود، ساخت خودکار سرور کلودفلر را بزنید'),
+                    'اتصال مستقیم به سرور شخصی اختصاصی ذخیره‌شده'),
                 onTap: () => Navigator.pop(ctx, 'personal'),
+              ),
+              ListTile(
+                leading: const Icon(Icons.folder_special_outlined),
+                title: const Text('🗂 کشف سرورهای داخل پوشه شخصی'),
+                subtitle: const Text(
+                    'فقط سرورهای پوشه شخصی بررسی و رتبه‌بندی می‌شوند'),
+                onTap: () => Navigator.pop(ctx, 'personal_folder'),
               ),
             ],
           ),
@@ -1031,9 +1038,23 @@ extension HomeExtras on _HomePageState {
     var mode = await _pickOnlineOffline();
     if (mode == null) return false;
     if (mode == 'personal') {
-      // سرور شخصی مسیر جدا دارد؛ همین‌جا اجرا می‌شود و جریان آنلاین/آفلاین ادامه نمی‌یابد
-      // ONLYFOLDER: همیشه از «پوشه‌ی سرورهای شخصی»: اول لیست روی صفحه، بعد پینگ، بعد اتصال
-      unawaited(_personalAdThen(personalFolderConnect));
+      // سرور شخصی تکی از پوشه‌ی سرورهای شخصی مستقل است.
+      if (personal == null) {
+        _guideSheet();
+        _set('ابتدا سرور شخصی اختصاصی را بساز یا وارد کن.');
+      } else {
+        unawaited(_personalAdThen(connectPersonal));
+      }
+      return false;
+    }
+    if (mode == 'personal_folder') {
+      // پوشه‌ی شخصی فقط از ورودی‌های ذخیره‌شده‌ی همان پوشه استفاده می‌کند.
+      if (personalFolderCache.isEmpty) {
+        _guideSheet();
+        _set('پوشه‌ی سرورهای شخصی خالی است؛ ابتدا کانفیگ وارد کن.');
+      } else {
+        unawaited(_personalAdThen(personalFolderConnect));
+      }
       return false;
     }
     if (mode == 'offline' && !natHotReady()) {

@@ -61,6 +61,81 @@ void main() {
     });
   });
 
+
+  group('Xray and sing-box legacy source integration', () {
+    test('bridges all 50 unique legacy feeds into the engine refresh catalog', () {
+      for (final engineId in [KingEngineId.xray, KingEngineId.singBox]) {
+        final sources = KingEngineServerSourceCatalog.forEngine(engineId);
+        final legacy = sources.where((source) => source.id.startsWith('legacy_')).toList();
+        expect(legacy, hasLength(50), reason: engineId);
+        expect(legacy.map((source) => source.url).toSet(), hasLength(50), reason: engineId);
+        expect(sources.map((source) => source.url).toSet(), hasLength(sources.length),
+            reason: 'duplicate feed URLs must be deduplicated for $engineId');
+        expect(legacy.every((source) => source.engineIds.contains(engineId)), isTrue);
+      }
+    });
+
+    test('does not mislabel mixed legacy feeds as Hysteria2, WireGuard or AmneziaWG sources', () {
+      for (final engineId in [
+        KingEngineId.hysteria2,
+        KingEngineId.wireGuard,
+        KingEngineId.amneziaWg,
+      ]) {
+        expect(
+          KingEngineServerSourceCatalog.forEngine(engineId)
+              .where((source) => source.id.startsWith('legacy_')),
+          isEmpty,
+          reason: engineId,
+        );
+      }
+    });
+
+    test('Xray parser accepts supported share links and complete Xray JSON only', () {
+      final parser = KingServerPayloadParser();
+      const vmess = 'vmess://eyJ2IjoiMiIsInBzIjoiZml4dHVyZSIsImFkZCI6InZtZXNzLmV4YW1wbGUub3JnIiwicG9ydCI6IjQ0MyIsImlkIjoiMTIzNDU2NzgtMTIzNC0xMjM0LTEyMzQtMTIzNDU2Nzg5MDEyIiwiYWlkIjoiMCIsIm5ldCI6InRjcCIsInR5cGUiOiJub25lIiwidGxzIjoidGxzIn0=';
+      final links = parser.parse(
+        engineId: KingEngineId.xray,
+        sourceId: 'fixture',
+        payload: [
+          'vless://12345678-1234-1234-1234-123456789012@vless.example.org:443?security=tls',
+          'trojan://secret@trojan.example.org:443',
+          'ss://YWVzLTI1Ni1nY206cGFzcw@ss.example.org:8388',
+          vmess,
+          'ftp://invalid.example.org:21',
+          'vmess://not-a-valid-base64-profile',
+        ].join('\n'),
+      );
+      expect(links, hasLength(4));
+      expect(links.where((profile) => profile.format == KingServerConfigFormat.mixedShareLinks),
+          hasLength(3));
+      expect(links.where((profile) => profile.format == KingServerConfigFormat.shadowsocksUri),
+          hasLength(1));
+
+      final json = parser.parse(
+        engineId: KingEngineId.xray,
+        sourceId: 'json-fixture',
+        payload: '{"outbounds":[{"protocol":"vless","settings":{"vnext":[{"address":"node.example.org","port":443}]}}]}',
+      );
+      expect(json, hasLength(1));
+      expect(json.single.format, KingServerConfigFormat.xraySubscription);
+      expect(parser.parse(
+        engineId: KingEngineId.xray,
+        payload: '{"outbounds":[{"protocol":"vless","settings":{}}]}',
+      ), isEmpty);
+      expect(parser.parse(
+        engineId: KingEngineId.xray,
+        payload: '{"outbounds":[{"protocol":"freedom","settings":{}}]}',
+      ), isEmpty);
+      final singBoxVmess = parser.parse(
+        engineId: KingEngineId.singBox,
+        sourceId: 'singbox-vmess-fixture',
+        payload: vmess,
+      );
+      expect(singBoxVmess, hasLength(1));
+      expect(singBoxVmess.single.format, KingServerConfigFormat.mixedShareLinks);
+    });
+  });
+
   group('OpenVPN generated directory ingestion', () {
     test('fetches individual .ovpn profiles and skips non-HTTPS or non-profile entries', () async {
       final requests = <String>[];

@@ -2967,5 +2967,37 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertIn('profile.effectiveIpRangeOffset', engine)
 
 
+    def test_connection_source_picker_exposes_four_distinct_routes(self):
+        source = (ROOT / 'lib' / 'iran_ai_extras.dart').read_text(encoding='utf-8')
+        start = source.index('Future<String?> _pickOnlineOffline() async {')
+        end = source.index('/// همه‌ی دکمه‌های اتصال', start)
+        picker = source[start:end]
+        for mode in ('online', 'offline', 'personal', 'personal_folder'):
+            self.assertIn("Navigator.pop(ctx, '" + mode + "')", picker)
+        self.assertIn('اتصال مستقیم به سرور شخصی اختصاصی ذخیره‌شده', picker)
+        self.assertIn('کشف سرورهای داخل پوشه شخصی', picker)
+
+        route_start = source.index('Future<bool> _askOnlineOfflineMode() async {')
+        route_end = source.index('Future<void> ', route_start + 20)
+        routes = source[route_start:route_end]
+        self.assertIn("if (mode == 'personal')", routes)
+        self.assertIn('unawaited(_personalAdThen(connectPersonal));', routes)
+        self.assertIn("if (mode == 'personal_folder')", routes)
+        self.assertIn('unawaited(_personalAdThen(personalFolderConnect));', routes)
+
+
+    def test_country_picker_button_and_full_country_catalogue_remain_available(self):
+        main = (ROOT / 'lib' / 'main.dart').read_text(encoding='utf-8')
+        self.assertIn('onPressed: _countrySheet,', main)
+        self.assertIn("'KP': 'کره شمالی'", main)
+        self.assertIn("'DE': 'آلمان'", main)
+        self.assertIn("'US': 'آمریکا'", main)
+        self.assertIn("'JP': 'ژاپن'", main)
+        self.assertIn("'AQ': 'جنوبگان'", main)
+        self.assertIn('final keys = countryFa.keys.toList()', main)
+        self.assertIn('(selCountry == null || s.country == selCountry)', main)
+        self.assertIn("p.setString('country', c)", main)
+
+
 if __name__ == '__main__':
     unittest.main()
