@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io' show InternetAddress;
 
 /// Core-aware structural checks for non-Xray profiles.
 ///
@@ -28,6 +29,9 @@ class KingCoreConfigValidation {
 
   static List<String> _inspectWireGuard(String raw, String coreId) {
     if (raw.startsWith('{')) {
+      if (coreId == 'amneziawg') {
+        return const <String>['amneziawg_native_ini_required'];
+      }
       return _inspectSingBoxJson(raw, coreId);
     }
     final sections = <String, List<List<String>>>{};
@@ -73,8 +77,20 @@ class KingCoreConfigValidation {
     } on FormatException {
       return const <String>['wireguard_invalid_interface_fields'];
     }
-    if (interface['privatekey'] == null) {
-      return const <String>['wireguard_private_key_missing'];
+    final privateKey = interface['privatekey'];
+    if (privateKey == null || !_validWireGuardKey(privateKey)) {
+      return const <String>['wireguard_private_key_missing_or_invalid'];
+    }
+    final address = interface['address'];
+    if (address == null || !_validCidrList(address)) {
+      return const <String>['wireguard_interface_address_missing_or_invalid'];
+    }
+    final mtuText = interface['mtu'];
+    if (mtuText != null) {
+      final mtu = int.tryParse(mtuText);
+      if (mtu == null || mtu < 576 || mtu > 9000) {
+        return const <String>['wireguard_interface_mtu_invalid'];
+      }
     }
     for (final peerLines in peerSections) {
       late final Map<String, String> peer;
@@ -83,17 +99,28 @@ class KingCoreConfigValidation {
       } on FormatException {
         return const <String>['wireguard_invalid_peer_fields'];
       }
-      if (peer['publickey'] == null) {
-        return const <String>['wireguard_peer_key_missing'];
+      final publicKey = peer['publickey'];
+      if (publicKey == null || !_validWireGuardKey(publicKey)) {
+        return const <String>['wireguard_peer_key_missing_or_invalid'];
       }
       final endpoint = peer['endpoint'];
-      if (endpoint != null && !_validEndpoint(endpoint)) {
+      if (endpoint == null || !_validEndpoint(endpoint)) {
         return const <String>['wireguard_invalid_peer_endpoint'];
       }
       final allowedIps = peer['allowedips'];
-      if (allowedIps != null && allowedIps.split(',').any((item) =>
-          item.trim().isEmpty || !item.trim().contains('/'))) {
+      if (allowedIps == null || !_validCidrList(allowedIps)) {
         return const <String>['wireguard_invalid_allowed_ips'];
+      }
+      final psk = peer['presharedkey'];
+      if (psk != null && !_validWireGuardKey(psk)) {
+        return const <String>['wireguard_invalid_preshared_key'];
+      }
+      final keepalive = peer['persistentkeepalive'];
+      if (keepalive != null) {
+        final parsed = int.tryParse(keepalive);
+        if (parsed == null || parsed < 0 || parsed > 65535) {
+          return const <String>['wireguard_invalid_persistent_keepalive'];
+        }
       }
     }
     if (coreId == 'amneziawg') {
@@ -117,6 +144,31 @@ class KingCoreConfigValidation {
     return const <String>[];
   }
 
+  static bool _validWireGuardKey(String value) {
+    try {
+      return base64.decode(value.trim()).length == 32;
+    } on FormatException {
+      return false;
+    }
+  }
+
+  static bool _validCidrList(String value) {
+    final entries = value.split(',');
+    if (entries.isEmpty) return false;
+    for (final rawEntry in entries) {
+      final entry = rawEntry.trim();
+      final separator = entry.lastIndexOf('/');
+      if (separator <= 0 || separator == entry.length - 1) return false;
+      final address = entry.substring(0, separator);
+      final prefix = int.tryParse(entry.substring(separator + 1));
+      final parsed = InternetAddress.tryParse(address);
+      if (parsed == null || prefix == null) return false;
+      final maxPrefix = parsed.type == InternetAddressType.IPv4 ? 32 : 128;
+      if (prefix < 0 || prefix > maxPrefix) return false;
+    }
+    return true;
+  }
+
   static bool _validEndpoint(String value) {
     final text = value.trim();
     if (text.isEmpty || text.contains(RegExp(r'\s'))) return false;
@@ -124,6 +176,7 @@ class KingCoreConfigValidation {
     return uri != null && uri.host.isNotEmpty &&
         uri.hasPort && uri.port >= 1 && uri.port <= 65535;
   }
+
   static List<String> _inspectLeaf(String raw) {
     // The pinned Leaf FFI calls leaf::config::from_string; the project
     // configuration is the native INI/TOML-like Leaf format, not sing-box JSON.
