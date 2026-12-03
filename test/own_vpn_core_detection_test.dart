@@ -84,6 +84,10 @@ void main() {
       expect(ownVpnDetectCoreId(jsonEncode({
         'outbounds': [{'protocol': 'vless'}],
       })), 'xray');
+      expect(ownVpnDetectCoreId(jsonEncode({
+        'dns': {'servers': [{'address': '1.1.1.1'}]},
+        'outbounds': [{'protocol': 'vless', 'settings': {}}],
+      })), 'xray');
     });
   });
 }
