@@ -4,6 +4,7 @@ import 'package:king_vpn/prefs_store.dart';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:king_vpn/king_capability_registry.dart';
+import 'package:king_vpn/king_dpi_chain.dart';
 import 'package:king_vpn/king_network_engines.dart';
 import 'package:king_vpn/king_unified_network_engine.dart';
 import 'package:king_vpn/king_unified_phase_adapters.dart';
@@ -140,6 +141,83 @@ void main() {
       expect(result.status, KingNetworkPhaseStatus.completed);
       expect(result.evidence.realTrafficVerified, isTrue);
       expect(result.evidence.metadata['bidirectional_http_request_response'], isTrue);
+    });
+
+
+    test('requires byte-counted bidirectional traffic evidence', () async {
+      final adapter = KingTunnelTrafficVerificationPhaseAdapter(
+        isActive: () => true,
+        verify: (_) async => KingTunnelTrafficEvidence(
+          passed: true,
+          observedAt: DateTime.now(),
+          successfulSamples: 1,
+          totalSamples: 1,
+          testReference: 'boolean-only-probe',
+        ),
+      );
+      final result = await adapter.execute(_context(
+        request: _request(),
+        phase: KingNetworkPhase.realTransportVerification,
+      ));
+      expect(result.status, KingNetworkPhaseStatus.failed);
+      expect(result.evidence.realTrafficVerified, isFalse);
+    });
+
+    test('executes the DPI chain in the unified recovery phase', () async {
+      final chain = KingDpiChain(
+        adapters: const <KingDpiAdapter>[],
+        pathProvider: () async => KingDpiPathEvidence(
+          isMetered: false,
+          ipv4Available: true,
+          ipv6Available: true,
+          observedAt: DateTime.now(),
+        ),
+        coreCompatibilityCheck: (_) async => true,
+        tunnelVerifier: (_, __) async => KingDpiAdapterResult(
+          success: true,
+          evidence: <KingDpiEvidence>[
+            KingDpiEvidence(
+              kind: KingDpiEvidenceKind.tunnelResponseReceived,
+              at: DateTime.now(),
+              adapterId: 'king.tunnel.verifier',
+              bytesSent: 96,
+              bytesReceived: 384,
+            ),
+          ],
+        ),
+        recoveryHandler: (_, __) async => false,
+      );
+      final chainResult = await chain.run(
+        const KingDpiProfile(
+          id: 'phase-test-profile',
+          mode: KingTrafficMode.globalSpeed,
+          coreId: 'xray',
+          protocolId: 'vless',
+          destinationHost: 'vpn.example.test',
+          destinationPort: 443,
+          requireTlsValidation: false,
+          configurationTransformed: true,
+          configurationFingerprint: 'sha256:phase-test',
+        ),
+      );
+      final adapter = KingAdaptiveRecoveryPhaseAdapter(
+        recover: (_) async => const KingAdaptiveRecoveryResult(
+          recovered: false,
+          detail: 'not invoked',
+        ),
+        runDpiChain: (_) async => chainResult,
+      );
+      final result = await adapter.execute(_context(
+        request: _request(),
+        phase: KingNetworkPhase.adaptiveRecovery,
+      ));
+      expect(result.status, KingNetworkPhaseStatus.completed);
+      expect(result.evidence.realTrafficVerified, isTrue);
+      expect(result.evidence.metadata['dpi_chain_success'], isTrue);
+      expect(
+        result.evidence.metadata['dpi_bidirectional_traffic_verified'],
+        isTrue,
+      );
     });
 
     test('does not report a configuration proposal as applied', () async {
