@@ -39,6 +39,19 @@ void main() {
       expect(ownVpnDetectCoreId(jsonEncode({
         'inbounds': [{'protocol': 'tun'}],
       })), 'nthlink');
+
+      expect(ownVpnDetectCoreId(jsonEncode({
+        'outbounds': [
+          {'protocol': 'direct', 'tag': 'direct'},
+          {'protocol': 'shadowsocks', 'tag': 'proxy'},
+        ],
+        'router': {'rules': []},
+        'dns': {'servers': ['1.1.1.1']},
+      })), 'nthlink');
+      expect(ownVpnDetectCoreId(jsonEncode({
+        'outbounds': [{'protocol': 'direct'}],
+        'router': {'rules': []},
+      })), 'nthlink');
       expect(ownVpnDetectCoreId(jsonEncode({
         'outbounds': [{'protocol': 'vless'}],
       })), 'xray');
