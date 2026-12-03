@@ -1,5 +1,3 @@
-import 'dart:async';
-
 /// Ordered KING VPN traffic-transformation pipeline.
 ///
 /// Concrete protocol-core adapters are required for every executable strategy.
@@ -204,32 +202,30 @@ class KingDpiRunResult {
 }
 
 typedef KingDpiPathProvider = Future<KingDpiPathEvidence> Function();
+typedef KingDpiCoreCompatibilityCheck = Future<bool> Function(
+  KingDpiProfile profile,
+);
 typedef KingDpiTunnelVerifier = Future<KingDpiAdapterResult> Function(
   KingDpiProfile profile,
   bool Function() isCancelled,
 );
-typedef KingDpiRecoveryHandler = Future<void> Function(
-  KingDpiProfile profile,
-  String reason,
-);
-
 class KingDpiChain {
   KingDpiChain({
     required Iterable<KingDpiAdapter> adapters,
     required KingDpiPathProvider pathProvider,
+    required KingDpiCoreCompatibilityCheck coreCompatibilityCheck,
     required KingDpiTunnelVerifier tunnelVerifier,
-    required KingDpiRecoveryHandler recoveryHandler,
     DateTime Function()? clock,
   })  : _adapters = List<KingDpiAdapter>.unmodifiable(adapters),
         _pathProvider = pathProvider,
+        _coreCompatibilityCheck = coreCompatibilityCheck,
         _tunnelVerifier = tunnelVerifier,
-        _recoveryHandler = recoveryHandler,
         _clock = clock ?? DateTime.now;
 
   final List<KingDpiAdapter> _adapters;
   final KingDpiPathProvider _pathProvider;
+  final KingDpiCoreCompatibilityCheck _coreCompatibilityCheck;
   final KingDpiTunnelVerifier _tunnelVerifier;
-  final KingDpiRecoveryHandler _recoveryHandler;
   final DateTime Function() _clock;
 
   KingDpiPlan plan(KingDpiProfile profile) {
@@ -386,6 +382,16 @@ class KingDpiChain {
     ));
     completed.add(KingDpiStage.detectPath);
 
+    late final bool compatible;
+    try {
+      compatible = await _coreCompatibilityCheck(profile);
+    } catch (error) {
+      return fail('core-compatibility-check-failed: ' + error.toString());
+    }
+    if (!compatible) return fail('core-protocol-pair-not-supported');
+    if (cancelled()) return fail('cancelled', recover: false);
+    if (expired()) return fail('execution-budget-exceeded');
+
     evidence.add(KingDpiEvidence(
       kind: KingDpiEvidenceKind.coreCompatible,
       at: _clock(),
@@ -417,6 +423,8 @@ class KingDpiChain {
         isCancelled: cancelled,
       );
       evidence.addAll(result.evidence);
+      if (cancelled()) return fail('cancelled', recover: false);
+      if (expired()) return fail('execution-budget-exceeded');
       if (!result.success && step.required) {
         return fail(result.reason.isEmpty
             ? 'adapter-failed:' + step.adapterId
