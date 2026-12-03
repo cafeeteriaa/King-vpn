@@ -672,7 +672,11 @@ final KingUnifiedNetworkEngine kingUnifiedNetworkEngine = KingUnifiedNetworkEngi
         final coreId = metadata['core_id']?.toString() ?? '';
         final fingerprint = metadata['profile_fingerprint']?.toString() ?? '';
         if (configResult == null ||
+            configResult.status != KingNetworkPhaseStatus.completed ||
             metadata['syntactically_valid'] != true ||
+            metadata['transformation_applied'] != true ||
+            metadata['applied'] != true ||
+            metadata['runtime_bound'] != true ||
             host.isEmpty ||
             port < 1 ||
             port > 65535 ||
@@ -721,32 +725,9 @@ final KingUnifiedNetworkEngine kingUnifiedNetworkEngine = KingUnifiedNetworkEngi
                 reason: 'cancelled',
               );
             }
-            final prior =
-                context.previousResults[KingNetworkPhase.realTransportVerification];
-            final priorMetadata = prior?.evidence.metadata ??
-                const <String, Object?>{};
-            final priorSent =
-                (priorMetadata['upload_bytes'] as num?)?.toInt() ?? 0;
-            final priorReceived =
-                (priorMetadata['download_bytes'] as num?)?.toInt() ?? 0;
-            if (prior?.status == KingNetworkPhaseStatus.completed &&
-                prior!.evidence.realTrafficVerified &&
-                priorSent > 0 &&
-                priorReceived > 0) {
-              return KingDpiAdapterResult(
-                success: true,
-                evidence: <KingDpiEvidence>[
-                  KingDpiEvidence(
-                    kind: KingDpiEvidenceKind.tunnelResponseReceived,
-                    at: prior.evidence.observedAt,
-                    adapterId: 'king.tunnel.verifier',
-                    bytesSent: priorSent,
-                    bytesReceived: priorReceived,
-                    detail: 'reused verified active-core HTTP request/response evidence',
-                  ),
-                ],
-              );
-            }
+            // Never reuse the pre-transformation phase's traffic sample here.
+            // A fresh probe is required so this proof belongs to the exact
+            // profile fingerprint that is currently bound to the active core.
             final fresh = await _kingTunnelTrafficProbe?.call(context);
             if (fresh == null ||
                 !fresh.passed ||
