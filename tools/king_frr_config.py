@@ -508,6 +508,16 @@ def compile_frr_config(document: dict[str, Any]) -> str:
                 raise ConfigError(f"duplicate BGP neighbor: {address}")
             seen.add(str(address))
             remote_as = _asn(peer.get("remote_as"), f"bgp.neighbors[{index}].remote_as")
+            # Authentication is explicit opt-in. Never generate or prompt for a
+            # peer secret when the field is absent.
+            bgp_password = peer.get("password")
+            if bgp_password is not None and (
+                not isinstance(bgp_password, str)
+                or not re.fullmatch(r"[A-Za-z0-9._~+/=-]{1,80}", bgp_password)
+            ):
+                raise ConfigError(
+                    f"bgp.neighbors[{index}].password must be 1-80 safe characters"
+                )
             net_melli_role = net_melli_roles.get(str(address))
             if net_melli_role:
                 role, role_profile, role_strict, role_strict_hold_time = net_melli_role
@@ -865,6 +875,8 @@ def compile_frr_config(document: dict[str, Any]) -> str:
             lines.append(f" neighbor {address} remote-as {remote_as}")
             if peer.get("description"):
                 lines.append(f" neighbor {address} description {peer['description']}")
+            if peer.get("password") is not None:
+                lines.append(f" neighbor {address} password {peer['password']}")
             if bfd:
                 if peer.get("bfd_strict"):
                     strict = f" neighbor {address} bfd strict"
@@ -1099,6 +1111,29 @@ def compile_frr_config(document: dict[str, Any]) -> str:
                 for flag in ("passive", "bfd", "mtu_ignore", "bfd_quick"):
                     if flag in item and not isinstance(item[flag], bool):
                         raise ConfigError(f"OSPFv2 interface {flag} must be a boolean")
+                auth_key = item.get("authentication_key")
+                auth_key_id = item.get("authentication_key_id")
+                if auth_key is None and auth_key_id is not None:
+                    raise ConfigError(
+                        "OSPFv2 authentication_key_id requires authentication_key"
+                    )
+                if auth_key is not None and (
+                    not isinstance(auth_key, str)
+                    or not re.fullmatch(r"[A-Za-z0-9._~+/=-]{1,16}", auth_key)
+                ):
+                    raise ConfigError(
+                        "OSPFv2 authentication_key must be 1-16 safe characters"
+                    )
+                if auth_key_id is not None and (
+                    isinstance(auth_key_id, bool)
+                    or not isinstance(auth_key_id, int)
+                    or not 1 <= auth_key_id <= 255
+                ):
+                    raise ConfigError(
+                        "OSPFv2 authentication_key_id must be between 1 and 255"
+                    )
+                if auth_key is not None:
+                    item["authentication_key_id"] = auth_key_id or 1
                 if item.get("passive", False):
                     passive_names.append(name)
                 normalized_v2.append((name, area, item))
@@ -1336,6 +1371,12 @@ def compile_frr_config(document: dict[str, Any]) -> str:
             lines.append("!")
             for index, (name, area, item) in enumerate(normalized_v2):
                 lines += [f"interface {name}", f" ip ospf area {area}"]
+                if item.get("authentication_key") is not None:
+                    lines.append(" ip ospf authentication message-digest")
+                    lines.append(
+                        f" ip ospf message-digest-key {item['authentication_key_id']} "
+                        f"md5 {item['authentication_key']}"
+                    )
                 if item.get("bfd"):
                     multiplier = item.get("bfd_multiplier")
                     min_rx = item.get("bfd_min_rx_interval")
