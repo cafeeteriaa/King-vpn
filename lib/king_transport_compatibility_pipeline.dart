@@ -49,7 +49,7 @@ class KingTransportCompatibilityPipeline {
   static bool _validHost(String value) {
     final host = value.trim();
     if (host.isEmpty || host.length > 253 ||
-        host.contains(RegExp(r'[\\s/@?#]'))) return false;
+        host.contains(RegExp(r'[\s/@?#]'))) return false;
     final labels = host.split('.');
     return labels.length >= 2 && labels.every((label) =>
         label.isNotEmpty && label.length <= 63 &&
