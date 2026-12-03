@@ -19,6 +19,31 @@ void main() {
           containsAll(['mci', 'irancell', 'rightel', 'tci', 'shatel', 'asiatech']));
     });
 
+    test('parses ISP-to-ASN records with source provenance and categories', () {
+      const payload = '''{"isps":[
+        {"id":"mci","category":"mobile","name_en":"Hamrah-e Aval (MCI)","asns":[197207,43358]},
+        {"id":"ipm","category":"research","name_en":"IPM / IRANET","asns":[6736,34837]},
+        {"id":"x","category":"fixed","name_en":"Example ISP","asns":["bad",123]}
+      ]}''';
+      final parsed = KingIranOperatorRegistry.parseIranIspRegistry(payload);
+      expect(parsed, hasLength(3));
+      expect(parsed.first.id, 'isp_mci');
+      expect(parsed.first.category, 'mobile_operator');
+      expect(parsed.first.aliases, ['AS197207', 'AS43358']);
+      expect(parsed[1].category, 'research_network');
+      expect(parsed.last.aliases, ['AS123']);
+      expect(KingIranOperatorRegistry.parseIranIspRegistry('{bad json'), isEmpty);
+    });
+
+    test('parses data-center facilities separately from ISP identities', () {
+      const html = '''<a href="/iran/tehran/sample-dc/"><img alt="Sample DC" src="x"></a><a href="/iran/isfahan/another-site/">Another Site</a><a href="/iran/tehran/">Tehran</a>''';
+      final parsed = KingIranOperatorRegistry.parseDataCenterMapDirectory(html);
+      expect(parsed, hasLength(2));
+      expect(parsed.first.category, 'datacenter_facility');
+      expect(parsed.first.id, 'dcmap_tehran_sample-dc');
+      expect(parsed.first.name, 'Sample DC');
+    });
+
     test('parses Iranian RIPE LIR directory records and excludes foreign LIRs', () {
       const html = '''<a href="/membership/member-support/list-of-members/ir/sample-lir/">Sample &amp; Network Ltd</a><a href="/membership/member-support/list-of-members/de/foreign-lir/">Foreign LIR</a>''';
       final parsed = KingIranOperatorRegistry.parseRipeDirectory(html);
