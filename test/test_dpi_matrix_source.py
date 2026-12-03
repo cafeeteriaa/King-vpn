@@ -227,7 +227,7 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         self.assertIn("_natApplyCompatibleTransform(", traffic)
         self.assertIn("_natDns(value, spec.doh!)", traffic)
         self.assertIn("_natMux(value, spec.muxN)", traffic)
-        self.assertIn("_natApplyTlsOptions(value, spec)", traffic)
+        self.assertIn("_natApplyTlsOptions(value, spec, server: server)", traffic)
 
     def test_identity_camouflage_never_disables_certificate_validation_or_rewrites_reality(self):
         start = NAT.index("class KingNetworkIdentityCamouflageEngine")
@@ -308,7 +308,7 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         traffic = NAT[NAT.index("class KingTrafficTransformationEngine"):NAT.index("class KingNetworkIdentityCamouflageEngine")]
         self.assertNotIn("KingDpiIntelligenceEngine.supports(server, variant)", frag)
         self.assertNotIn("KingDpiIntelligenceEngine.supports(server, variant)", traffic)
-        self.assertIn("if (spec.frag == null) return config", frag)
+        self.assertIn("if (spec.frag == null || !_NatFacts(server).sec) return config", frag)
         self.assertIn("_natFrag(", frag)
         self.assertIn("_natMux(", traffic)
         self.assertIn("_NatFacts(server)", traffic)
