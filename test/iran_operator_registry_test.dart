@@ -33,6 +33,7 @@ void main() {
           '<a href="/membership/member-support/list-of-members/ir/new-lir/">New LIR</a>');
       expect(KingIranOperatorRegistry.mergeDiscovered(discovered), 1);
       expect(KingIranOperatorRegistry.byId('ripe_new-lir')?.name, 'New LIR');
+      expect(KingIranOperatorRegistry.ripeMemberCount, 1);
       expect(KingIranOperatorRegistry.byId('mci'), isNotNull);
     });
 
@@ -47,6 +48,7 @@ void main() {
       );
       expect(KingIranOperatorRegistry.mergeDiscovered([holder]), 1);
       expect(KingIranOperatorRegistry.byId('asn_12880')?.aliases, contains('AS12880'));
+      expect(KingIranOperatorRegistry.asnHolderRecordCount, 1);
     });
 
     test('partial discovery merges without deleting baseline records', () {
