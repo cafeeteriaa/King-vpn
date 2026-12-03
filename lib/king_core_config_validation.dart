@@ -362,6 +362,73 @@ class KingCoreConfigValidation {
           continue;
         }
         types.add((item['type'] as String).trim().toLowerCase());
+        final server = item['server'];
+        if (server != null && (server is! String || server.trim().isEmpty)) {
+          issues.add('invalid_outbound_server_for_$coreId:$index');
+        }
+        final serverPort = item['server_port'];
+        if (serverPort != null &&
+            (serverPort is! int || serverPort < 1 || serverPort > 65535)) {
+          issues.add('invalid_outbound_server_port_for_$coreId:$index');
+        }
+        for (final key in <String>['tls', 'transport', 'multiplex']) {
+          final value = item[key];
+          if (value != null && value is! Map) {
+            issues.add('invalid_outbound_${key}_for_$coreId:$index');
+          }
+        }
+        final tls = item['tls'];
+        if (tls is Map) {
+          if (tls['enabled'] != null && tls['enabled'] is! bool) {
+            issues.add('invalid_outbound_tls_enabled_for_$coreId:$index');
+          }
+          if (tls['server_name'] != null &&
+              (tls['server_name'] is! String ||
+               (tls['server_name'] as String).trim().isEmpty)) {
+            issues.add('invalid_outbound_tls_server_name_for_$coreId:$index');
+          }
+          if (tls['alpn'] != null &&
+              (tls['alpn'] is! List ||
+               (tls['alpn'] as List).any((value) => value is! String || value.trim().isEmpty))) {
+            issues.add('invalid_outbound_tls_alpn_for_$coreId:$index');
+          }
+          for (final key in <String>['utls', 'reality', 'ech']) {
+            if (tls[key] != null && tls[key] is! Map) {
+              issues.add('invalid_outbound_tls_${key}_for_$coreId:$index');
+            }
+          }
+        }
+        final transport = item['transport'];
+        if (transport is Map) {
+          if (transport['type'] != null &&
+              (transport['type'] is! String ||
+               (transport['type'] as String).trim().isEmpty)) {
+            issues.add('invalid_outbound_transport_type_for_$coreId:$index');
+          }
+          if (transport['path'] != null && transport['path'] is! String) {
+            issues.add('invalid_outbound_transport_path_for_$coreId:$index');
+          }
+          if (transport['headers'] != null && transport['headers'] is! Map) {
+            issues.add('invalid_outbound_transport_headers_for_$coreId:$index');
+          }
+        }
+        final multiplex = item['multiplex'];
+        if (multiplex is Map) {
+          if (multiplex['enabled'] != null && multiplex['enabled'] is! bool) {
+            issues.add('invalid_outbound_multiplex_enabled_for_$coreId:$index');
+          }
+          if (multiplex['protocol'] != null &&
+              (multiplex['protocol'] is! String ||
+               (multiplex['protocol'] as String).trim().isEmpty)) {
+            issues.add('invalid_outbound_multiplex_protocol_for_$coreId:$index');
+          }
+          for (final key in <String>['max_connections', 'max_streams']) {
+            final value = multiplex[key];
+            if (value != null && (value is! int || value < 1)) {
+              issues.add('invalid_outbound_multiplex_${key}_for_$coreId:$index');
+            }
+          }
+        }
         final tag = item['tag'];
         if (tag != null && tag is! String) {
           issues.add('invalid_outbound_tag_for_$coreId:$index');
