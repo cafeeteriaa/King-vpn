@@ -834,47 +834,70 @@ bool natVariantCooling(int v) {
   return cd != null && DateTime.now().isBefore(cd);
 }
 
-bool _natAppliesF(_NatFacts f, int v) {
-  if (v < 0 || v >= _natSpecs.length) return false;
-  if (v == 0) return true;
-  // Explicit owner-disabled variants remain opt-out. Repeated failures are
-  // telemetry/ranking signals only: they never remove a compatible DPI profile
-  // from the resumable strategy matrix or impose a timed lockout.
-  if (natDisabled.contains(v)) return false;
+/// Returns every component of a generated strategy that can be applied to
+/// this endpoint. Incompatibility is component-local: an unavailable Mux,
+/// alternate endpoint, or CDN option must not suppress an independent
+/// fingerprint, fragment, DNS, or socket transformation in the same tuple.
+List<String> _natApplicableComponents(_NatFacts f, int v) {
+  if (v < 0 || v >= _natSpecs.length) return const <String>[];
+  if (v == 0) return const <String>['baseline'];
+  // Explicit owner-disabled variants remain opt-out. Failure history is never
+  // an automatic applicability lockout.
+  if (natDisabled.contains(v)) return const <String>[];
   final x = _natSpecs[v];
-  if (x.other && !f.hasOther) return false;
-  if ((x.fp != null || x.alpn != null || x.frag != null || x.noise) &&
-      !f.sec) {
-    return false;
+  final components = <String>[];
+  void add(bool condition, String name) {
+    if (condition) components.add(name);
   }
-  // HTTP/1.1 Upgrade transports cannot complete their upgrade handshake
-  // after negotiating h2. Keep the explicit mixed ALPN option available.
-  if (x.alpn == 'h2' && (f.ws || f.httpUpgrade)) return false;
-  if (x.sniHost && !(f.sec && !f.reality)) return false;
-  if (x.ed && !(f.sec && !f.reality && f.ws)) return false;
-  if (x.port && !(f.sec && !f.reality && f.cdnLike && f.cdnNet && f.cfPort)) return false;
-  final pi = x.portIdx;
-  if (x.port && pi != null && _natCfPorts[pi % _natCfPorts.length] == f.port) {
-    return false;
-  }
-  if (x.clean && !(f.sec && !f.reality && f.hasClean && f.cdnLike)) {
-    return false;
-  }
-  // Xray Mux/XUDP is available for VLESS and VMess only. Do not rank
-  // unsupported Trojan/Shadowsocks variants as usable strategies.
-  if (x.mux && !f.muxProtocol) return false;
-  if ((x.tfo || x.nodelay || x.keep != null || x.mss != null) &&
-      !f.tcpTransport) return false;
-  // Fragment+Noise requires a Fragment helper in the same strategy.
-  if (x.noise && x.frag == null) return false;
-  // ECH is TLS-only and requires a DNS name; never attach it to Reality or IP endpoints.
-  if (x.echConfigList != null && !(f.sec && !f.reality && !f.isIp)) return false;
-  if (x.mode != null && (!x.mode!.startsWith('kcp:') || f.reality)) return false;
-  if (x.doh != null && f.isIp) return false;
-  // V13: SNI swap only makes sense for CDN configs with TLS (not reality).
-  if (x.sniSwap != null && !(f.sec && f.cdnLike && !f.reality)) return false;
-  return true;
+
+  add(x.other && f.hasOther, 'alternate_endpoint');
+  add(x.fp != null && f.sec, f.reality ? 'reality_fingerprint' : 'tls_fingerprint');
+  add(x.alpn != null && f.sec &&
+      !(x.alpn == 'h2' && (f.ws || f.httpUpgrade)), 'alpn');
+  add(x.frag != null && f.sec, 'fragmentation');
+  add(x.noise && x.frag != null && f.sec, 'fragment_noise');
+  add(x.sniHost && f.sec && !f.reality, 'sni_host');
+  add(x.ed && f.sec && !f.reality && f.ws, 'websocket_early_data');
+  final alternatePort = x.port &&
+      f.sec && !f.reality && f.cdnLike && f.cdnNet && f.cfPort &&
+      (x.portIdx == null ||
+          _natCfPorts[x.portIdx! % _natCfPorts.length] != f.port);
+  add(alternatePort, 'cdn_port');
+  add(x.clean && f.sec && !f.reality && f.hasClean && f.cdnLike,
+      'clean_cdn_ip');
+  final host = '';
+  final isWorker = host.endsWith('workers.dev') || host.endsWith('pages.dev');
+  add(x.mux && f.muxProtocol && !isWorker, 'mux');
+  add(x.v4, 'ipv4_preference');
+  add(x.tfo && f.tcpTransport, 'tcp_fast_open');
+  add(x.nodelay && f.tcpTransport, 'tcp_no_delay');
+  add(x.keep != null && f.tcpTransport, 'tcp_keepalive');
+  add(x.mss != null && f.tcpTransport, 'tcp_max_segment');
+  add(x.doh != null && !f.isIp, 'dns_over_https');
+  add(x.echConfigList != null && f.sec && !f.reality && !f.isIp,
+      'encrypted_client_hello');
+  add(x.mode != null && x.mode!.startsWith('kcp:') && !f.reality,
+      'kcp_transport');
+  add(x.sniSwap != null && f.sec && f.cdnLike && !f.reality,
+      'cdn_sni_transformation');
+  add(x.tlsVersion != null && f.sec && !f.reality, 'tls_version');
+  add(x.pinnedCertSha256 != null && f.sec && !f.reality,
+      'pinned_certificate');
+  add((x.headers != null || x.path != null || x.host != null) &&
+      const {'ws', 'httpupgrade', 'xhttp', 'splithttp'}.contains(
+          f.ws ? 'ws' : (f.httpUpgrade ? 'httpupgrade' : '')),
+      'http_transport_headers');
+  add(x.serviceName != null && f.grpc, 'grpc_service_name');
+  add(x.sni != null && f.sec && (f.reality || !f.isIp),
+      f.reality ? 'reality_server_name' : 'tls_server_name');
+  add((x.pbk != null || x.sid != null || x.spx != null || x.realityFp != null) &&
+      f.reality, 'reality_parameters');
+  add(x.queryStrategy != null, 'dns_query_strategy');
+  return List<String>.unmodifiable(components);
 }
+
+bool _natAppliesF(_NatFacts f, int v) =>
+    _natApplicableComponents(f, v).isNotEmpty;
 
 bool _natChangesAddr(int v) {
   if (v <= 0 || v >= _natSpecs.length) return false;
@@ -3439,7 +3462,8 @@ class KingDpiIntelligenceEngine {
     }
     final facts = _NatFacts(server);
     final spec = _natSpecs[variant];
-    final supported = _natAppliesF(facts, variant);
+    final applicableComponents = _natApplicableComponents(facts, variant);
+    final supported = applicableComponents.isNotEmpty;
     final reasons = <String>[];
     if (variant > 0 && natDisabled.contains(variant)) reasons.add('manually_disabled');
     // A recent-failure signal is observable, never an applicability lockout.
@@ -3522,6 +3546,9 @@ class KingDpiIntelligenceEngine {
       'heavy': spec.frag != null || spec.noise ||
           (spec.mode != null && spec.mode!.startsWith('kcp:')),
       'transformations': transformations,
+      'applicableComponents': applicableComponents,
+      'partiallyApplicable': applicableComponents.isNotEmpty &&
+          transformations.length > applicableComponents.length,
       'reasons': reasons,
     };
   }
