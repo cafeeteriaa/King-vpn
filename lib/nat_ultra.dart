@@ -2555,6 +2555,20 @@ class KingXrayConfigCompatibilityEngine {
 
   static bool isCompatible(String config) => inspect(config).isEmpty;
 }
+/// Apply one transformation only when its resulting Xray document remains
+/// structurally valid. This isolates a malformed optional component instead
+/// of rolling back unrelated transformations already applied to the config.
+String _natApplyCompatibleTransform(
+  String config,
+  String Function(String) transform,
+) {
+  final candidate = transform(config);
+  if (candidate == config) return config;
+  return KingXrayConfigCompatibilityEngine.isCompatible(candidate)
+      ? candidate
+      : config;
+}
+
 /// Unified status and lossless JSON round-trip boundary for the complete
 /// configuration-forgery pipeline. This layer never invents or silently drops
 /// caller-owned keys; unsupported or malformed input is reported explicitly.
@@ -2637,13 +2651,24 @@ class KingConfigForgeryEngine {
           ? fallback : config;
     }
     if (!KingXrayConfigCompatibilityEngine.isCompatible(config)) return config;
-    var transformed = KingFragmentEngine.apply(config, server, variant);
-    transformed = KingTrafficTransformationEngine.apply(
-      transformed, server, variant,
+    // Validate each family boundary separately. A malformed optional
+    // component is skipped without discarding earlier valid transformations.
+    var transformed = _natApplyCompatibleTransform(
+      config,
+      (value) => KingFragmentEngine.apply(value, server, variant),
+    );
+    transformed = _natApplyCompatibleTransform(
+      transformed,
+      (value) => KingTrafficTransformationEngine.apply(
+        value, server, variant,
+      ),
     );
     if (_natSpecs[variant].sniSwap == null) {
-      transformed = KingNetworkIdentityCamouflageEngine.applyConfig(
-        transformed, server, forceAll: sniSpoofAll,
+      transformed = _natApplyCompatibleTransform(
+        transformed,
+        (value) => KingNetworkIdentityCamouflageEngine.applyConfig(
+          value, server, forceAll: sniSpoofAll,
+        ),
       );
     }
     return KingXrayConfigCompatibilityEngine.isCompatible(transformed)
@@ -3579,25 +3604,51 @@ class KingTrafficTransformationEngine {
     final spec = _natSpecs[variant];
     final facts = _NatFacts(server);
     var result = config;
-    // Each adapter owns its protocol-specific checks. A mux mismatch must
-    // not suppress DNS, TLS, or independent socket options.
-    if (spec.mux) result = _natMux(result, spec.muxN);
-    if (spec.doh != null) result = _natDns(result, spec.doh!);
-    if (spec.v4 || (facts.tcpTransport &&
-        (spec.tfo || spec.nodelay || spec.keep != null || spec.mss != null))) {
-      result = _natSock(result,
-          v4: spec.v4,
-          tfo: facts.tcpTransport && spec.tfo,
-          nodelay: facts.tcpTransport && spec.nodelay,
-          keep: facts.tcpTransport ? spec.keep : null,
-          mss: facts.tcpTransport ? spec.mss : null);
+    // Apply every transport family independently. A Mux protocol mismatch,
+    // for example, cannot suppress DoH, TLS fingerprint, or TCP options.
+    if (spec.mux) {
+      result = _natApplyCompatibleTransform(
+        result, (value) => _natMux(value, spec.muxN),
+      );
     }
-    result = _natApplyTlsOptions(result, spec);
+    if (spec.doh != null) {
+      result = _natApplyCompatibleTransform(
+        result, (value) => _natDns(value, spec.doh!),
+      );
+    }
+    if (spec.v4) {
+      result = _natApplyCompatibleTransform(
+        result, (value) => _natSock(value, v4: true),
+      );
+    }
+    if (facts.tcpTransport &&
+        (spec.tfo || spec.nodelay || spec.keep != null || spec.mss != null)) {
+      result = _natApplyCompatibleTransform(
+        result,
+        (value) => _natSock(
+          value,
+          tfo: spec.tfo,
+          nodelay: spec.nodelay,
+          keep: spec.keep,
+          mss: spec.mss,
+        ),
+      );
+    }
+    result = _natApplyCompatibleTransform(
+      result, (value) => _natApplyTlsOptions(value, spec),
+    );
     if (spec.echConfigList != null) {
       // Xray v26.9.9 resolves DNS ECH inside ApplyECH before destination fallback.
-      result = _natEnsureEchLookupName(result, server);
+      result = _natApplyCompatibleTransform(
+        result, (value) => _natEnsureEchLookupName(value, server),
+      );
     }
-    if (spec.sniSwap != null) result = _natApplySniSwap(result, spec.sniSwap!, server: server);
+    if (spec.sniSwap != null) {
+      result = _natApplyCompatibleTransform(
+        result,
+        (value) => _natApplySniSwap(value, spec.sniSwap!, server: server),
+      );
+    }
     return result;
   }
 }
