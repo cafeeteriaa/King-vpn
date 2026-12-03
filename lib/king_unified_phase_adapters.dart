@@ -700,7 +700,9 @@ class KingAdaptiveRecoveryPhaseAdapter implements KingNetworkPhaseAdapter {
     final verified = result.recovered &&
         freshEvidence != null &&
         freshEvidence.passed &&
+        freshEvidence.totalSamples > 0 &&
         freshEvidence.successfulSamples > 0 &&
+        freshEvidence.successfulSamples <= freshEvidence.totalSamples &&
         freshEvidence.uploadBytes > 0 &&
         freshEvidence.downloadBytes > 0;
     final detail = verified
@@ -717,7 +719,7 @@ class KingAdaptiveRecoveryPhaseAdapter implements KingNetworkPhaseAdapter {
         observedAt: freshEvidence?.observedAt ?? DateTime.now(),
         latencyMs: freshEvidence?.latencyMs,
         confidence: verified
-            ? (freshEvidence!.successfulSamples / freshEvidence.totalSamples)
+            ? (freshEvidence!.successfulSamples / freshEvidence!.totalSamples)
                 .clamp(0.0, 1.0).toDouble()
             : 0,
         realTrafficVerified: verified,
