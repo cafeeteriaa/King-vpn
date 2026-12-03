@@ -28,6 +28,7 @@ class KingIranResourceCatalog {
   static List<IranOperatorRecord> get operators => KingIranOperatorRegistry.all;
   static int get operatorCount => operators.length;
   static Set<String> get asns => _all('asns');
+  static Set<String> get organizations => _all('organizations');
 
   static const Map<String,String> sources={
     // Iranian domain and service inventories.
@@ -43,7 +44,7 @@ class KingIranResourceCatalog {
     'iran-ipv4-daily-ripe':'https://raw.githubusercontent.com/aminvakil/ir-ip-list/main/ipv4.txt',
     'iran-ip-ranges-arastu':'https://raw.githubusercontent.com/arastu/iran_ip_ranges/master/iran_ip_range.txt',
     'ripe-country-resource-list':'https://stat.ripe.net/data/country-resource-list/data.json?resource=ir',
-    'iran-asn-ripe':'https://stat.ripe.net/data/country-asns/data.json?resource=IR',
+    'ripe-iran-lir-directory':'https://www.ripe.net/membership/member-support/list-of-members/IR/',
     'ir-resolvers':'https://raw.githubusercontent.com/net2share/ir-resolvers/main/resolvers.txt',
     'iwmf-directory':'https://raw.githubusercontent.com/Chocolate4U/iwmf.ir-Mirror/main/data/iwmf.csv',
     'ito-gov-registry':'https://raw.githubusercontent.com/bootmortis/ito-gov-mirror/main/out/domains.csv',
@@ -60,7 +61,7 @@ class KingIranResourceCatalog {
   static Set<String> get ipv4Networks=>_all('networks');
   static Set<String> get ipv6Networks=>_all('ipv6Networks');
   static DateTime? get lastSuccessfulRefresh=>_lastSuccess;
-  static Map<String,int> get sourceCounts=>Map.unmodifiable(_data.map((k,v)=>MapEntry(k,(v['domains']??const <String>{}).length+(v['resolvers']??const <String>{}).length+(v['networks']??const <String>{}).length+(v['ipv6Networks']??const <String>{}).length+(v['asns']??const <String>{}).length)));
+  static Map<String,int> get sourceCounts=>Map.unmodifiable(_data.map((k,v)=>MapEntry(k,(v['domains']??const <String>{}).length+(v['resolvers']??const <String>{}).length+(v['networks']??const <String>{}).length+(v['ipv6Networks']??const <String>{}).length+(v['asns']??const <String>{}).length+(v['organizations']??const <String>{}).length)));
   static Map<String,DateTime> get sourceUpdatedAt=>Map.unmodifiable(_updated);
 
   static Future<void> initialize() async {
@@ -218,32 +219,31 @@ class KingIranResourceCatalog {
 
   static Map<String,Set<String>> _parseSource(String source,String body){
     if(source.startsWith('discovered:'))return _parseDiscoveredSource(source.split(':')[1],body);
-    final result=<String,Set<String>>{'domains':<String>{},'resolvers':<String>{},'networks':<String>{},'ipv6Networks':<String>{}};
-    if(source=='iran-asn-ripe'){
-      try{
-        final decoded=jsonDecode(body);
-        final data=decoded is Map?decoded['data']:null;
-        final entries=data is Map?data['asns']:null;
-        if(entries is List){
-          for(final entry in entries){
-            final raw=entry is Map?(entry['asn']??entry['number']):entry;
-            final value=raw?.toString().trim().toUpperCase()??'';
-            final digits=value.startsWith('AS')?value.substring(2):value;
-            if(RegExp(r'^[0-9]{1,10}$').hasMatch(digits))result['asns']!.add('AS'+digits);
-          }
-        }
-      }catch(_){/* Keep last-known-good ASN inventory on malformed responses. */}
+    final result=<String,Set<String>>{
+      'domains':<String>{},'resolvers':<String>{},'networks':<String>{},
+      'ipv6Networks':<String>{},'asns':<String>{},'organizations':<String>{},
+    };
+    if(source=='ripe-iran-lir-directory'){
+      for(final item in KingIranOperatorRegistry.parseRipeDirectory(body)){
+        result['organizations']!.add(jsonEncode(item.toJson()));
+      }
     }else if(source=='ripe-country-resource-list'){
       try{
         final decoded=jsonDecode(body);
         final data=decoded is Map?decoded['data']:null;
         final resources=data is Map?data['resources']:null;
         if(resources is Map){
-          final ipv4=resources['ipv4'],ipv6=resources['ipv6'];
+          final ipv4=resources['ipv4'],ipv6=resources['ipv6'],asn=resources['asn'];
+          if(asn is List){
+            for(final value in asn){
+              final digits=value.toString().trim().replaceFirst(RegExp(r'^[Aa][Ss]'),'');
+              if(RegExp(r'^[0-9]{1,10}$').hasMatch(digits))result['asns']!.add('AS'+digits);
+            }
+          }
           if(ipv4 is List){for(final value in ipv4){final cidr=value.toString().trim();if(_validCidr(cidr))result['networks']!.add(cidr);}}
           if(ipv6 is List){for(final value in ipv6){final cidr=value.toString().trim();if(_validIpv6Cidr(cidr))result['ipv6Networks']!.add(cidr);}}
         }
-      }catch(_){/* Invalid RIPE payload is rejected without replacing cached data. */}
+      }catch(_){/* Invalid RIPE payload is rejected without replacing last-known-good data. */}
     }else if(source=='iran-ipv6-ripe-derived'||source=='iran-ipv6-xylem'){
       result['ipv6Networks']!.addAll(parseCidrFeed(body,ipv6:true));
     }else if(source=='iran-ip-ranges-arastu'){
@@ -352,7 +352,7 @@ class KingIranResourceCatalog {
       for(final entry in (decoded['sources'] as Map).entries){
         final key=entry.key.toString(),value=entry.value;if(value is! Map)continue;
         final record=<String,Set<String>>{};
-        for(final kind in ['domains','resolvers','networks','ipv6Networks','asns']){
+        for(final kind in ['domains','resolvers','networks','ipv6Networks','asns','organizations']){
           final values=value[kind];
           if(values is List)record[kind]=values.map((x)=>x.toString()).toSet();
         }
@@ -361,6 +361,7 @@ class KingIranResourceCatalog {
         if(value['modified'] is String)_modified[key]=value['modified'];
         if(value['updated'] is String){final date=DateTime.tryParse(value['updated']);if(date!=null)_updated[key]=date.toUtc();}
       }
+      KingIranOperatorRegistry.restoreDiscovered(decoded['operators']);
       if(decoded['last_success'] is String)_lastSuccess=DateTime.tryParse(decoded['last_success'])?.toUtc();
       if(decoded['last_discovery'] is String)_lastDiscovery=DateTime.tryParse(decoded['last_discovery'])?.toUtc();
       if(decoded['discovered_sources'] is Map){for(final entry in (decoded['discovered_sources'] as Map).entries){_discoveredSources[entry.key.toString()]=entry.value.toString();}}
@@ -377,10 +378,11 @@ class KingIranResourceCatalog {
         'networks':(record['networks']??<String>{}).toList()..sort(),
         'ipv6Networks':(record['ipv6Networks']??<String>{}).toList()..sort(),
         'asns':(record['asns']??<String>{}).toList()..sort(),
+        'organizations':(record['organizations']??<String>{}).toList()..sort(),
         'etag':_etags[key],'modified':_modified[key],'updated':_updated[key]?.toIso8601String(),
       };
     }
-    await prefs.setString(_cacheKey,jsonEncode({'version':3,'last_success':_lastSuccess?.toIso8601String(),'last_discovery':_lastDiscovery?.toIso8601String(),'discovered_sources':_discoveredSources,'sources':records}));
+    await prefs.setString(_cacheKey,jsonEncode({'version':4,'last_success':_lastSuccess?.toIso8601String(),'last_discovery':_lastDiscovery?.toIso8601String(),'discovered_sources':_discoveredSources,'operators':KingIranOperatorRegistry.exportDiscovered(),'sources':records}));
   }
   static void dispose(){_timer?.cancel();_timer=null;_client.close();_initialized=false;}
 }
