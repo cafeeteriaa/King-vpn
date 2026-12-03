@@ -61,20 +61,21 @@ typedef KingManualTcpProbe = Future<int?> Function(
 );
 
 /// Manual scanner for targets and ports explicitly supplied by the owner.
-/// Defaults are deliberately bounded; callers may lower but not raise limits.
+/// There is no built-in target/port count ceiling; callers may opt into their
+/// own limits while the scanner retains per-probe timeouts and cancellation.
 class KingManualDiscoveryEngine {
   const KingManualDiscoveryEngine({
     this.timeout = const Duration(seconds: 2),
-    this.maxTargets = 16,
-    this.maxPortsPerTarget = 16,
+    this.maxTargets,
+    this.maxPortsPerTarget,
     this.resolve = _resolveHost,
     this.probe = _probeTcp,
-  }) : assert(maxTargets > 0 && maxTargets <= 16),
-       assert(maxPortsPerTarget > 0 && maxPortsPerTarget <= 16);
+  }) : assert(maxTargets == null || maxTargets > 0),
+       assert(maxPortsPerTarget == null || maxPortsPerTarget > 0);
 
   final Duration timeout;
-  final int maxTargets;
-  final int maxPortsPerTarget;
+  final int? maxTargets;
+  final int? maxPortsPerTarget;
   final KingManualHostResolver resolve;
   final KingManualTcpProbe probe;
 
@@ -126,16 +127,23 @@ class KingManualDiscoveryEngine {
     if (!authorizationConfirmed) {
       throw StateError('Explicit authorization is required for manual discovery');
     }
-    if (targets.isEmpty || targets.length > maxTargets) {
-      throw ArgumentError('Target count must be between 1 and $maxTargets');
+    if (targets.isEmpty || (maxTargets != null && targets.length > maxTargets!)) {
+      throw ArgumentError(
+        'Target list is empty or exceeds the caller-configured limit '
+        '${maxTargets ?? 'none'}',
+      );
     }
 
     final normalized = <String, List<int>>{};
     for (final target in targets) {
       final host = target.host.trim().toLowerCase();
       if (!_validHost(host)) throw ArgumentError('Invalid explicit target: ${target.host}');
-      if (target.ports.isEmpty || target.ports.length > maxPortsPerTarget) {
-        throw ArgumentError('Each target must contain 1 to $maxPortsPerTarget ports');
+      if (target.ports.isEmpty ||
+          (maxPortsPerTarget != null && target.ports.length > maxPortsPerTarget!)) {
+        throw ArgumentError(
+          'Port list is empty or exceeds the caller-configured limit '
+          '${maxPortsPerTarget ?? 'none'}',
+        );
       }
       final ports = target.ports.toSet().toList()..sort();
       if (ports.any((port) => port < 1 || port > 65535)) {

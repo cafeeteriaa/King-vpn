@@ -36,9 +36,18 @@ const List<String> kDnsxNationalProbeDomains = <String>[
   'www.digikala.com',
 ];
 
-/// دامنه‌های اسکن خودکار پس‌زمینه (کوچک، تا نت ملی بی‌جهت بار نشود)
-List<String> dnsxAutoDomains() =>
-    nationalMode ? kDnsxNationalProbeDomains : const ['google.com'];
+/// Independent automatic DNS inventories for domestic and global reachability.
+List<String> dnsxNationalFullDomains() => <String>{
+  ...kDnsxNationalProbeDomains,
+  ...natIrDomains,
+  ..._dnsxHostsFrom(iranDomains),
+  ..._dnsxHostsFrom(_iranMoreDomains),
+  ...KingIranResourceCatalog.domains,
+}.toList(growable: false);
+
+List<String> dnsxAutoDomains() => nationalMode
+    ? dnsxNationalFullDomains()
+    : List<String>.unmodifiable(kDnsxGlobalDomains);
 
 /// تبدیل فهرست‌های پروژه (مثل `domain:divar.ir`) به نام میزبان ساده
 List<String> _dnsxHostsFrom(Iterable<String> src) {
@@ -320,11 +329,13 @@ Future<void> _dnsxAutoPickImpl({bool Function()? stop}) async {
     if (now - last < gapMs) return;
     final savedDns = await goldDnsList();
     if (nationalMode != scanNationalMode) return;
-    final list = {...savedDns, ...(scanNationalMode ? kDnsxNationalDefaults : kDnsxDefaults)}.toList();
+    final list = {...savedDns, ...(scanNationalMode ? kDnsxNationalDefaults : kDnsxDefaults), if (scanNationalMode) ...KingIranResourceCatalog.dnsResolvers}.toList();
     // کامل: همه‌ی دامنه‌های پروژه، با فاصله‌ی ۱۵۰ میلی‌ثانیه بین بسته‌ها
     final r = await dnsxScan(
       list,
-      domains: dnsxFullDomains(),
+      domains: scanNationalMode
+          ? dnsxNationalFullDomains()
+          : List<String>.unmodifiable(kDnsxGlobalDomains),
       gap: const Duration(milliseconds: 150),
       stop: () => nationalMode != scanNationalMode || (stop?.call() ?? false),
     );
