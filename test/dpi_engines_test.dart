@@ -2108,7 +2108,7 @@ void main() {
     test('Xray compatibility validates extended TCP socket options', () {
       final config = _tlsConfig();
       final sockopt = config['outbounds'][0]['streamSettings']['sockopt'] as Map;
-      sockopt.addAll({
+      sockopt.addAll(<String, dynamic>{
         'tcpMaxSeg': 1280,
         'tcpKeepAliveIdle': 45,
         'tcpUserTimeout': 12000,
