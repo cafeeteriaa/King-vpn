@@ -177,7 +177,8 @@ class KingIranResourceCatalog {
     return out.toList(growable: false);
   }
 
-  static Set<String> parseDomainFeed(String input) {    final out=<String>{};
+  static Set<String> parseDomainFeed(String input) {
+    final out=<String>{};
     for(final raw in const LineSplitter().convert(input)){
       var line=raw.trim().toLowerCase();
       if(line.isEmpty||line.startsWith('#')||line.startsWith('//'))continue;
