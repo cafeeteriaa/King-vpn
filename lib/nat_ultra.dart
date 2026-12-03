@@ -2593,8 +2593,8 @@ class KingConfigForgeryEngine {
     }
   }
 
-  /// Applies one selected profile through the complete guarded pipeline.
-  /// Unsupported profiles retain the existing safe identity fallback; invalid
+  /// Applies each compatible component through the guarded pipeline.
+  /// Component adapters decide independently whether they can run; invalid
   /// transformed output is rolled back to the untouched input configuration.
   static String applyProfile(String config, Server server, int variant) {
     // Do not make the entire forgery family all-or-nothing. The fragment and
