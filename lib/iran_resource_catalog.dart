@@ -68,8 +68,8 @@ class KingIranResourceCatalog {
   }
 
   static Future<void> _discoverAndRefresh() async {
-    await discoverSources();
     await refresh();
+    await discoverSources();
   }
 
   static Future<bool> refresh({bool force=false}) async {
@@ -121,7 +121,7 @@ class KingIranResourceCatalog {
           if(items is! List)continue;
           var inspectedRepos=0;
           for(final item in items){
-            if(inspectedRepos>=3||_discoveredSources.length>=100)break;
+            if(inspectedRepos>=2||_discoveredSources.length>=100)break;
             if(item is! Map)continue;
             final fullName=(item['full_name']??'').toString();
             final description=(item['description']??'').toString().toLowerCase();
@@ -132,7 +132,7 @@ class KingIranResourceCatalog {
             inspectedRepos++;
             try{
               final treeUri=Uri.https('api.github.com','/repos/$fullName/git/trees/$branch',{'recursive':'1'});
-              final treeResponse=await _client.get(treeUri,headers:const {'Accept':'application/vnd.github+json','User-Agent':'KING-VPN-Iran-Resource-Discovery/1.0'}).timeout(const Duration(seconds:12));
+              final treeResponse=await _client.get(treeUri,headers:const {'Accept':'application/vnd.github+json','User-Agent':'KING-VPN-Iran-Resource-Discovery/1.0'}).timeout(const Duration(seconds:8));
               if(treeResponse.statusCode!=200||treeResponse.bodyBytes.length>4*1024*1024)continue;
               final treePayload=jsonDecode(utf8.decode(treeResponse.bodyBytes,allowMalformed:false));
               final tree=treePayload is Map?treePayload['tree']:null;
@@ -152,7 +152,7 @@ class KingIranResourceCatalog {
                   final encodedPath=path.split('/').map(Uri.encodeComponent).join('/');
                   final rawUrl='https://raw.githubusercontent.com/'+fullName+'/'+Uri.encodeComponent(branch)+'/'+encodedPath;
                   final rawUri=Uri.parse(rawUrl);
-                  final feed=await _client.get(rawUri,headers:const {'User-Agent':'KING-VPN-Iran-Resource-Discovery/1.0'}).timeout(const Duration(seconds:15));
+                  final feed=await _client.get(rawUri,headers:const {'User-Agent':'KING-VPN-Iran-Resource-Discovery/1.0'}).timeout(const Duration(seconds:10));
                   if(feed.statusCode!=200||feed.bodyBytes.isEmpty||feed.bodyBytes.length>2*1024*1024)continue;
                   final body=utf8.decode(feed.bodyBytes,allowMalformed:false);
                   final parsed=_parseDiscoveredSource(kind,body);
