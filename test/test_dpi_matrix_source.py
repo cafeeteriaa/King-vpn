@@ -275,10 +275,13 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
     def test_fragment_and_transport_adapters_are_capability_gated(self):
         frag = NAT[NAT.index("class KingFragmentEngine"):NAT.index("class KingTrafficTransformationEngine")]
         traffic = NAT[NAT.index("class KingTrafficTransformationEngine"):NAT.index("class KingNetworkIdentityCamouflageEngine")]
-        self.assertIn("KingDpiIntelligenceEngine.supports(server, variant)", frag)
-        self.assertIn("KingDpiIntelligenceEngine.supports(server, variant)", traffic)
+        self.assertNotIn("KingDpiIntelligenceEngine.supports(server, variant)", frag)
+        self.assertNotIn("KingDpiIntelligenceEngine.supports(server, variant)", traffic)
+        self.assertIn("if (spec.frag == null) return config", frag)
         self.assertIn("_natFrag(", frag)
         self.assertIn("_natMux(", traffic)
+        self.assertIn("_NatFacts(server)", traffic)
+        self.assertIn("facts.tcpTransport", traffic)
         self.assertIn("_natSock(", traffic)
         self.assertIn("_natApplyTlsOptions(", traffic)
 
