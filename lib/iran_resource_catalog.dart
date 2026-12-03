@@ -58,6 +58,8 @@ class KingIranResourceCatalog {
     'iran-ipv6-routed-kaajoosh':'https://raw.githubusercontent.com/KAJOOSH/iran-ip-database/main/output/iran_routed_ipv6.txt',
     'iran-ipv4-cidr-mk990':'https://raw.githubusercontent.com/mk990/iran-cidr/master/ir-cidr.txt',
     'iran-ipv4-javid-mask':'https://raw.githubusercontent.com/Iman/javid-mask/main/sifter/ansible/files/iranian-ips.txt',
+    'iran-ipv4-ipverse':'https://raw.githubusercontent.com/ipverse/country-ip-blocks/master/country/ir/ipv4-aggregated.txt',
+    'iran-ipv6-ipverse':'https://raw.githubusercontent.com/ipverse/country-ip-blocks/master/country/ir/ipv6-aggregated.txt',
     // ISP-to-ASN and data-center facility registries.
     'iran-isp-asn-registry':'https://raw.githubusercontent.com/Kiya6955/IR-ISP-Blocker/main/data/isps.json',
     'datacentermap-iran-directory':'https://www.datacentermap.com/iran/',
@@ -411,12 +413,12 @@ class KingIranResourceCatalog {
           if(ipv6 is List){for(final value in ipv6){final cidr=value.toString().trim();if(_validIpv6Cidr(cidr))result['ipv6Networks']!.add(cidr);}}
         }
       }catch(_){/* Invalid RIPE payload is rejected without replacing last-known-good data. */}
-    }else if(source=='iran-ipv6-registered-kaajoosh'||source=='iran-ipv6-routed-kaajoosh'||source=='iran-ipv6-ripe-derived'||source=='iran-ipv6-xylem'){
+    }else if(source=='iran-ipv6-registered-kaajoosh'||source=='iran-ipv6-routed-kaajoosh'||source=='iran-ipv6-ipverse'||source=='iran-ipv6-ripe-derived||source=='iran-ipv6-xylem'){
       result['ipv6Networks']!.addAll(parseCidrFeed(body,ipv6:true));
     }else if(source=='iran-ip-ranges-arastu'){
       result['networks']!.addAll(parseCidrFeed(body));
       result['ipv6Networks']!.addAll(parseCidrFeed(body,ipv6:true));
-    }else if(source=='iran-ipv4-registered-kaajoosh'||source=='iran-ipv4-routed-kaajoosh'||source=='iran-ipv4-cidr-mk990'||source=='iran-ipv4-javid-mask'||source=='iran-ipv4-ripe-derived'||source=='iran-ipv4-daily-ripe'||source=='iran-ipv4-xylem'){
+    }else if(source=='iran-ipv4-registered-kaajoosh'||source=='iran-ipv4-routed-kaajoosh'||source=='iran-ipv4-ipverse'||source=='iran-ipv4-cidr-mk990||source=='iran-ipv4-javid-mask'||source=='iran-ipv4-ripe-derived'||source=='iran-ipv4-daily-ripe'||source=='iran-ipv4-xylem'){
       result['networks']!.addAll(parseCidrFeed(body));
     }else if(source=='ir-resolvers'){
       for(final line in const LineSplitter().convert(body)){
