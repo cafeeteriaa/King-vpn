@@ -3928,7 +3928,6 @@ String _natApplyRuntimeTransformationProfile(
       <String>['endpointAddress', 'endpointPort', 'selectedIp'],
       <String>['ipPool', 'ipRanges', 'ipRangeOffset', 'ipRangeLimit', 'ipRangeCursor'],
       <String>['domainPool'],
-      <String>['cdnEndpointAddress', 'cdnEndpointPort'],
       // The full-profile composer is one atomic family. Keep root policy,
       // selected outbound components and appended outbounds together so a
       // partial invalid composition can never leak into the live profile.
