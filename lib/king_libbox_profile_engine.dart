@@ -64,11 +64,11 @@ class KingLibboxProfileTransformationEngine {
       final rejected = rootSections.keys
           .where((key) => !_rootSections.contains(key)).toList()..sort();
       return result('UNSUPPORTED',
-          'Root section is not in the explicit libbox composition allowlist: \${rejected.join(', ')}');
+          'Root section is not in the explicit libbox composition allowlist: ${rejected.join(', ')}');
     }
     for (final entry in rootSections.entries) {
       if (entry.value is! Map && entry.value is! List) {
-        return result('INVALID', 'Native root section \${entry.key} must be an object or array');
+        return result('INVALID', 'Native root section ${entry.key} must be an object or array');
       }
     }
 
@@ -102,7 +102,7 @@ class KingLibboxProfileTransformationEngine {
       }
       if (matches.length != 1) {
         return result('UNSUPPORTED',
-            'A unique target proxy outbound is required; found \${matches.length}');
+            'A unique target proxy outbound is required; found ${matches.length}');
       }
       final index = matches.single;
       final current = outbounds[index] as Map;
