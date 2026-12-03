@@ -422,7 +422,8 @@ void main() {
         configurationFingerprint: 'sha256:profile',
       );
       final chain = _chain(
-        adapters: const <KingDpiAdapter>[],
+        compatible: true,
+        tlsResult: _success(KingDpiEvidenceKind.tlsPeerValidated),
         trafficResult: _success(
           KingDpiEvidenceKind.tunnelResponseReceived,
           sent: 12,
