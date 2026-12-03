@@ -43,10 +43,10 @@ void main() {
     });
 
     test('validates WireGuard and AmneziaWG INI identity independently', () {
-      const wg = '[Interface]\nPrivateKey = AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\n'
-          '[Peer]\nPublicKey = AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\n';
-      const awg = '[Interface]\nPrivateKey = AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\nJc = 4\n'
-          '[Peer]\nPublicKey = AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\n';
+      const wg = '[Interface]\nPrivateKey = AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\nAddress = 10.0.0.2/32\n'
+          '[Peer]\nPublicKey = AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\nEndpoint = node.example:51820\nAllowedIPs = 0.0.0.0/0\n';
+      const awg = '[Interface]\nPrivateKey = AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\nAddress = 10.0.0.2/32\nJc = 4\n'
+          '[Peer]\nPublicKey = AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\nEndpoint = node.example:51820\nAllowedIPs = 0.0.0.0/0\n';
       expect(KingCoreConfigValidation.inspect(wg, 'wireguard'), isEmpty);
       expect(KingCoreConfigValidation.inspect(wg, 'amneziawg'),
           contains('amneziawg_obfuscation_parameters_missing'));
@@ -54,26 +54,26 @@ void main() {
     });
 
     test('validates repeated WireGuard peers independently and checks endpoints', () {
-      const config = '[Interface]\nPrivateKey = AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\n'
+      const config = '[Interface]\nPrivateKey = AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\nAddress = 10.0.0.2/32\n'
           '[Peer]\nPublicKey = AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\nEndpoint = node.example:51820\n'
           'AllowedIPs = 0.0.0.0/0, ::/0\n'
-          '[Peer]\nPublicKey = AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\nEndpoint = [2001:db8::1]:51820\n';
+          '[Peer]\nPublicKey = AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\nEndpoint = [2001:db8::1]:51820\nAllowedIPs = ::/0\n';
       expect(KingCoreConfigValidation.inspect(config, 'wireguard'), isEmpty);
-      const invalid = '[Interface]\nPrivateKey = AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\n'
-          '[Peer]\nPublicKey = AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\nEndpoint = node.example:70000\n'
-          '[Peer]\nEndpoint = node.example:51820\n';
+      const invalid = '[Interface]\nPrivateKey = AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\nAddress = 10.0.0.2/32\n'
+          '[Peer]\nPublicKey = AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\nEndpoint = node.example:70000\nAllowedIPs = 0.0.0.0/0\n'
+          '[Peer]\nEndpoint = node.example:51820\nAllowedIPs = 10.0.0.0/8\n';
       final issues = KingCoreConfigValidation.inspect(invalid, 'wireguard');
       expect(issues, contains('wireguard_invalid_peer_endpoint'));
       expect(issues, contains('wireguard_peer_key_missing'));
     });
 
     test('requires AmneziaWG obfuscation parameters in the interface section', () {
-      const wrongSection = '[Interface]\nPrivateKey = AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\n'
-          '[Peer]\nPublicKey = AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\nJc = 4\n';
+      const wrongSection = '[Interface]\nPrivateKey = AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\nAddress = 10.0.0.2/32\n'
+          '[Peer]\nPublicKey = AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\nEndpoint = node.example:51820\nAllowedIPs = 0.0.0.0/0\nJc = 4\n';
       expect(KingCoreConfigValidation.inspect(wrongSection, 'amneziawg'),
           contains('amneziawg_obfuscation_parameters_missing'));
-      const invalidJitter = '[Interface]\nPrivateKey = AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\nJc = 200\n'
-          '[Peer]\nPublicKey = AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\n';
+      const invalidJitter = '[Interface]\nPrivateKey = AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\nAddress = 10.0.0.2/32\nJc = 200\n'
+          '[Peer]\nPublicKey = AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\nEndpoint = node.example:51820\nAllowedIPs = 0.0.0.0/0\n';
       expect(KingCoreConfigValidation.inspect(invalidJitter, 'amneziawg'),
           contains('amneziawg_invalid_jitter_parameters'));
     });
