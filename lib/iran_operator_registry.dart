@@ -145,7 +145,7 @@ class KingIranOperatorRegistry {
   static int mergeDiscovered(Iterable<IranOperatorRecord> discovered) {
     var changed = 0;
     for (final item in discovered) {
-      if (!item.id.startsWith('ripe_')) continue;
+      if (!item.id.startsWith('ripe_') && !item.id.startsWith('asn_')) continue;
       final previous = _discovered[item.id];
       if (previous == null || previous.name != item.name || previous.source != item.source) {
         _discovered[item.id] = item;
@@ -162,7 +162,7 @@ class KingIranOperatorRegistry {
     if (raw is! List) return;
     for (final value in raw) {
       final item = IranOperatorRecord.fromJson(value);
-      if (item != null && item.id.startsWith('ripe_')) _discovered.putIfAbsent(item.id, () => item);
+      if (item != null && (item.id.startsWith('ripe_') || item.id.startsWith('asn_'))) _discovered.putIfAbsent(item.id, () => item);
     }
   }
 
