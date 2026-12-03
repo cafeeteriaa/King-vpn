@@ -89,18 +89,49 @@ class KingCoreConfigValidation {
       return <String>['invalid_json_for_$coreId'];
     }
     if (decoded is! Map) return <String>['invalid_root_for_$coreId'];
+
+    final issues = <String>[];
+    const objectSections = <String>[
+      'log', 'dns', 'route', 'ntp', 'certificate', 'experimental',
+    ];
+    for (final key in objectSections) {
+      final value = decoded[key];
+      if (value != null && value is! Map) {
+        issues.add('invalid_\${key}_section_for_$coreId');
+      }
+    }
+    const listSections = <String>['inbounds', 'outbounds', 'endpoints'];
+    for (final key in listSections) {
+      final value = decoded[key];
+      if (value != null && value is! List) {
+        issues.add('invalid_\${key}_section_for_$coreId');
+      }
+    }
+
     final outbounds = decoded['outbounds'];
     if (outbounds is! List || outbounds.isEmpty) {
-      return <String>['outbounds_missing_for_$coreId'];
+      issues.add('outbounds_missing_for_$coreId');
     }
     final types = <String>{};
-    for (final item in outbounds) {
-      if (item is! Map || item['type'] is! String ||
-          (item['type'] as String).trim().isEmpty) {
-        return <String>['invalid_outbound_for_$coreId'];
+    final tags = <String>{};
+    if (outbounds is List) {
+      for (var index = 0; index < outbounds.length; index++) {
+        final item = outbounds[index];
+        if (item is! Map || item['type'] is! String ||
+            (item['type'] as String).trim().isEmpty) {
+          issues.add('invalid_outbound_for_$coreId:$index');
+          continue;
+        }
+        types.add((item['type'] as String).trim().toLowerCase());
+        final tag = item['tag'];
+        if (tag != null && tag is! String) {
+          issues.add('invalid_outbound_tag_for_$coreId:$index');
+        } else if (tag is String && tag.isNotEmpty && !tags.add(tag)) {
+          issues.add('duplicate_outbound_tag_for_$coreId:$tag');
+        }
       }
-      types.add((item['type'] as String).trim().toLowerCase());
     }
+
     final requiredType = switch (coreId) {
       'hysteria2' => 'hysteria2',
       'shadowsocks' => 'shadowsocks',
@@ -108,12 +139,41 @@ class KingCoreConfigValidation {
       _ => null,
     };
     if (requiredType != null && !types.contains(requiredType)) {
-      return <String>['core_outbound_mismatch:$coreId'];
+      issues.add('core_outbound_mismatch:$coreId');
     }
+
     final inbounds = decoded['inbounds'];
-    if (inbounds != null && inbounds is! List) {
-      return <String>['invalid_inbounds_for_$coreId'];
+    final inboundTags = <String>{};
+    if (inbounds is List) {
+      for (var index = 0; index < inbounds.length; index++) {
+        final item = inbounds[index];
+        if (item is! Map || item['type'] is! String ||
+            (item['type'] as String).trim().isEmpty) {
+          issues.add('invalid_inbound_for_$coreId:$index');
+          continue;
+        }
+        final tag = item['tag'];
+        if (tag != null && tag is! String) {
+          issues.add('invalid_inbound_tag_for_$coreId:$index');
+        } else if (tag is String && tag.isNotEmpty && !inboundTags.add(tag)) {
+          issues.add('duplicate_inbound_tag_for_$coreId:$tag');
+        }
+      }
     }
-    return const <String>[];
-  }
-}
+
+    final dns = decoded['dns'];
+    if (dns is Map && dns['servers'] != null && dns['servers'] is! List) {
+      issues.add('invalid_dns_servers_for_$coreId');
+    }
+    final route = decoded['route'];
+    if (route is Map) {
+      if (route['rules'] != null && route['rules'] is! List) {
+        issues.add('invalid_route_rules_for_$coreId');
+      }
+      if (route['final'] != null &&
+          (route['final'] is! String || (route['final'] as String).trim().isEmpty)) {
+        issues.add('invalid_route_final_for_$coreId');
+      }
+    }
+    return issues;
+  }}
