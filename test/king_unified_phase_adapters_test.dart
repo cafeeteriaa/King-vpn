@@ -220,6 +220,69 @@ void main() {
       );
     });
 
+    test('does not call recovery successful without fresh bidirectional traffic proof', () async {
+      final failedVerification = KingNetworkPhaseResult(
+        phase: KingNetworkPhase.realTransportVerification,
+        status: KingNetworkPhaseStatus.failed,
+        evidence: const KingNetworkEvidence(realTrafficVerified: false),
+      );
+      final adapter = KingAdaptiveRecoveryPhaseAdapter(
+        recover: (_) async => const KingAdaptiveRecoveryResult(
+          recovered: true,
+          detail: 'connection lifecycle restarted',
+        ),
+        verifyRecovered: (_) async => KingTunnelTrafficEvidence(
+          passed: true,
+          observedAt: DateTime.utc(2026, 12, 3),
+          successfulSamples: 1,
+          totalSamples: 1,
+          testReference: 'no-byte-proof',
+        ),
+      );
+      final result = await adapter.execute(_context(
+        request: _request(),
+        phase: KingNetworkPhase.adaptiveRecovery,
+        previous: {KingNetworkPhase.realTransportVerification: failedVerification},
+      ));
+      expect(result.status, KingNetworkPhaseStatus.failed);
+      expect(result.evidence.realTrafficVerified, isFalse);
+      expect(result.evidence.metadata['recovery_callback_succeeded'], isTrue);
+      expect(result.evidence.metadata['fresh_verification_passed'], isFalse);
+    });
+
+    test('marks recovery complete only after fresh bidirectional byte evidence', () async {
+      final failedVerification = KingNetworkPhaseResult(
+        phase: KingNetworkPhase.realTransportVerification,
+        status: KingNetworkPhaseStatus.failed,
+        evidence: const KingNetworkEvidence(realTrafficVerified: false),
+      );
+      final adapter = KingAdaptiveRecoveryPhaseAdapter(
+        recover: (_) async => const KingAdaptiveRecoveryResult(
+          recovered: true,
+          detail: 'connection lifecycle restarted',
+        ),
+        verifyRecovered: (_) async => KingTunnelTrafficEvidence(
+          passed: true,
+          observedAt: DateTime.utc(2026, 12, 3),
+          successfulSamples: 2,
+          totalSamples: 2,
+          testReference: 'fresh-bidirectional-proof',
+          uploadBytes: 96,
+          downloadBytes: 384,
+        ),
+      );
+      final result = await adapter.execute(_context(
+        request: _request(),
+        phase: KingNetworkPhase.adaptiveRecovery,
+        previous: {KingNetworkPhase.realTransportVerification: failedVerification},
+      ));
+      expect(result.status, KingNetworkPhaseStatus.completed);
+      expect(result.evidence.realTrafficVerified, isTrue);
+      expect(result.evidence.metadata['fresh_verification_passed'], isTrue);
+      expect(result.evidence.metadata['upload_bytes'], 96);
+      expect(result.evidence.metadata['download_bytes'], 384);
+    });
+
     test('does not report a configuration proposal as applied', () async {
       final adapter = KingConfigurationTransformationPhaseAdapter(
         build: (_) async => const KingConfigurationProfileProposal(
