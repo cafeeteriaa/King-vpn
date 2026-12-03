@@ -917,7 +917,6 @@ List<String> _natDims(_NatSpec x) {
 
 List<int> _natGenRank = [];
 String _natGenRankKey = '';
-DateTime? _natGenLastSortAt; // GENTHROTTLE
 
 List<int> _natGenRanked() {
   final hb = DateTime.now().hour ~/ 3; // V13: 3-hour bucket
@@ -941,7 +940,6 @@ List<int> _natGenRanked() {
   });
   _natGenRank = idx;
   _natGenRankKey = key;
-  _natGenLastSortAt = now; // GENTHROTTLE
   return idx;
 }
 
