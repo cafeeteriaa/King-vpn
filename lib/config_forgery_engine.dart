@@ -1102,6 +1102,19 @@ class KingConfigProfileTransformationEngine {
     return result;
   }
 
+  /// Applies a serialized full profile in one atomic transformation pass.
+  /// Root sections, selected outbound components and traffic presets are
+  /// composed together; INVALID composition returns the untouched source
+  /// (apart from an explicit diagnostic report).
+  static Map<String, dynamic> applyFullProfile(
+    Map source,
+    Map<String, dynamic> fullProfile, {
+    String? outboundTag,
+  }) {
+    final profile = KingConfigTransformationProfile.fromJson(fullProfile);
+    return apply(source, profile, outboundTag: outboundTag);
+  }
+
   static Map<String, dynamic> apply(Map source,
       KingConfigTransformationProfile profile, {String? outboundTag}) {
     if (profile.trafficProfile != null) {
