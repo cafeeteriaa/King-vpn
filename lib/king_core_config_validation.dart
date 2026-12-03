@@ -195,13 +195,13 @@ class KingCoreConfigValidation {
     for (final key in <String>['log', 'dns', 'router']) {
       final value = decoded[key];
       if (value != null && value is! Map) {
-        issues.add('leaf_invalid_\${key}_section');
+        issues.add('leaf_invalid_${key}_section');
       }
     }
     for (final key in <String>['inbounds', 'outbounds']) {
       final value = decoded[key];
       if (value != null && value is! List) {
-        issues.add('leaf_invalid_\${key}_section');
+        issues.add('leaf_invalid_${key}_section');
       }
     }
     final outbounds = decoded['outbounds'];
