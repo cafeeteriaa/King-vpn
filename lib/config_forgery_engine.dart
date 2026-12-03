@@ -146,6 +146,46 @@ class KingConfigProfileTransformationEngine {
     return _jsonRoundTripPreserves(value);
   }
 
+  static Map<String, dynamic> _mergeFullStreamSettings(
+    Map current,
+    Map patch,
+  ) {
+    final result = _deepMergeJsonMaps(current, patch);
+    final oldNetwork = current['network']?.toString().toLowerCase();
+    final newNetwork = patch['network']?.toString().toLowerCase();
+    if (newNetwork != null && newNetwork != oldNetwork) {
+      const transportSections = <String, String>{
+        'ws': 'wsSettings',
+        'grpc': 'grpcSettings',
+        'tcp': 'tcpSettings',
+        'kcp': 'kcpSettings',
+        'http': 'httpSettings',
+        'quic': 'quicSettings',
+        'domainsocket': 'dsSettings',
+        'httpupgrade': 'httpupgradeSettings',
+        'xhttp': 'xhttpSettings',
+        'splithttp': 'splithttpSettings',
+      };
+      final selected = transportSections[newNetwork];
+      for (final section in transportSections.values.toSet()) {
+        if (section != selected) result.remove(section);
+      }
+    }
+    final oldSecurity = current['security']?.toString().toLowerCase();
+    final newSecurity = patch['security']?.toString().toLowerCase();
+    if (newSecurity != null && newSecurity != oldSecurity) {
+      if (newSecurity == 'tls') {
+        result.remove('realitySettings');
+      } else if (newSecurity == 'reality') {
+        result.remove('tlsSettings');
+      } else if (newSecurity == 'none') {
+        result.remove('tlsSettings');
+        result.remove('realitySettings');
+      }
+    }
+    return result;
+  }
+
   static bool _validFullConfigTree(Map candidate) {
     final outbounds = candidate['outbounds'];
     if (outbounds is! List || outbounds.any((item) => !_validFullOutbound(item))) {
@@ -217,6 +257,19 @@ class KingConfigProfileTransformationEngine {
         };
       }
       final patch = Map<String, dynamic>.from(outboundPatch);
+      final streamPatch = patch.remove('streamSettings');
+      if (streamPatch != null) {
+        if (streamPatch is! Map) {
+          return <String, dynamic>{
+            'config': original, 'status': invalid,
+            'detail': 'streamSettings must be a complete JSON object',
+          };
+        }
+        final currentStream = current['streamSettings'];
+        current['streamSettings'] = currentStream is Map
+            ? _mergeFullStreamSettings(currentStream, streamPatch)
+            : _deepMergeJsonMaps(<String, dynamic>{}, streamPatch);
+      }
       if (protocol != null && protocol.toString() != current['protocol']) {
         current['settings'] = _cloneJsonValue(settings);
         patch.remove('settings');
