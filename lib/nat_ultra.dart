@@ -555,11 +555,16 @@ int natGrow(int n) {
     ..._natDnsList,
     ...dnsxBestCache.where((value) => value.trim().isNotEmpty),
   }.toList(growable: false);
+  // Include every verified clean IP in the traversal domain. Discovery can
+  // grow this pool over time, so a fixed slot count silently hid later entries.
+  final cleanPoolKey = cleanIps
+      .map((entry) => <Object>[entry.ip, entry.port])
+      .toList(growable: false);
   final sniCount = natFrontSnis.length;
   final portCount = _natCfPorts.length;
   final fragCount = _natFrags.length;
   final domainKey = jsonEncode(<Object>[
-    fps, alpns, _natFrags, _natCfPorts, dnsPool, natFrontSnis, 10, 30,
+    fps, alpns, _natFrags, _natCfPorts, dnsPool, cleanPoolKey, natFrontSnis, 10, 30,
   ]);
   if (domainKey != _natGrowDomainKey) {
     _natGrowDomainKey = domainKey;
@@ -584,7 +589,7 @@ int natGrow(int n) {
     fragCount,
     alpns.length,
     portCount + 1,
-    11, // no clean-IP override, or one of ten discovered slots
+    cleanPoolKey.length + 1, // no clean-IP override, or any discovered clean-IP slot
     dnsPool.length + 1, // no DoH override, or one resolver
     2, // IPv4 preference
     2, // TCP Fast Open
@@ -619,7 +624,7 @@ int natGrow(int n) {
     final frag = digit(fragCount);
     final alpnIndex = digit(alpns.length);
     final portIndex = digit(portCount + 1);
-    final cleanIndex = digit(11);
+    final cleanIndex = digit(cleanPoolKey.length + 1);
     final dnsIndex = digit(dnsPool.length + 1);
     final v4 = digit(2) == 1;
     final tfo = digit(2) == 1;
