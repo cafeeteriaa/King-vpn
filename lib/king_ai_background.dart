@@ -188,6 +188,8 @@ class KingAiBackgroundSupervisor {
   /// Six-hour best-effort refresh of public Iranian feeds, ASN inventory and RIPE LIR organizations.
   /// WorkManager is best-effort and may defer execution under Android power policy.
   static Future<void> _scheduleResourceCatalogRefresh() async {
+    // Replace any prior daily schedule before installing the six-hour cadence.
+    await Workmanager().cancelByTag(_resourceCatalogTag);
     final constraints = Constraints(
       networkType: NetworkType.connected,
       requiresBatteryNotLow: true,
@@ -197,7 +199,7 @@ class KingAiBackgroundSupervisor {
       _resourceCatalogTaskName,
       frequency: const Duration(hours: 6),
       constraints: constraints,
-      existingWorkPolicy: ExistingPeriodicWorkPolicy.update,
+      existingWorkPolicy: ExistingPeriodicWorkPolicy.keep,
       tag: _resourceCatalogTag,
     );
     await Workmanager().registerOneOffTask(
