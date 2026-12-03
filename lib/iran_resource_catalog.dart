@@ -38,6 +38,31 @@ class KingIranResourceCatalog {
   static int get enrichedAsnHolderCount => _asnHolderNames.length;
   static Map<String,String> get asnHolderNames => Map.unmodifiable(_asnHolderNames);
 
+  /// Official Iranian issuer and license-verification portals.
+  /// These are authoritative lookup pages, not claimed bulk-data APIs.
+  /// They are tracked separately from machine-ingested feeds to avoid
+  /// inflating feed counts or pretending HTML search pages are parsed datasets.
+  static const Map<String,Map<String,String>> officialRegistryPages={
+    'cra-regulator':{
+      'url':'https://www.cra.ir/',
+      'authority':'Communications Regulatory Authority of Iran',
+      'purpose':'Telecom regulator; license classes, regulatory notices and operator oversight',
+      'access':'official_portal_reference',
+    },
+    'national-business-licenses':{
+      'url':'https://mojavez.ir/search',
+      'authority':'National Portal of Business Licenses',
+      'purpose':'Search license titles, issuing authorities, requirements and business-license records',
+      'access':'official_search_portal_not_bulk_feed',
+    },
+    'national-license-verification':{
+      'url':'https://qr.mojavez.ir/',
+      'authority':'National Portal of Business Licenses',
+      'purpose':'Verify a unique business-license identifier and QR record',
+      'access':'official_verification_portal_not_bulk_feed',
+    },
+  };
+
   static const Map<String,String> sources={
     // Iranian domain and service inventories.
     'iran-hosted-domains':'https://cdn.jsdelivr.net/gh/bootmortis/iran-hosted-domains@release/domains.txt',
