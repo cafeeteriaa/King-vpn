@@ -5,7 +5,7 @@ Branch: `feat/king-iran-resource-bank-final3-20261203`
 
 ## Implemented
 
-- Expanded the persistent Iranian resource catalog from 16 to 24 configured feed endpoints, including the live RIPE Iran member directory, four distinct registered/routed IPv4/IPv6 inventories, an additional CIDR aggregator, an independent Iranian IP list, an ISP-to-ASN registry and a data-center facility directory.
+- Expanded the persistent Iranian resource catalog from 16 to 26 configured feed endpoints, including the live RIPE Iran member directory, four distinct registered/routed IPv4/IPv6 inventories, an additional CIDR aggregator, an independent Iranian IP list, an ISP-to-ASN registry and a data-center facility directory.
 - Added independently refreshed IPv4 and IPv6 lists from `farshidmousavii/iran-ip-ranges`.
 - Added independently refreshed IPv4 and IPv6 country lists from `ravenscourt/xylem-ip-db`.
 - Added the daily RIPE-derived IPv4 list from `aminvakil/ir-ip-list`.
@@ -58,8 +58,8 @@ Exact-head GitHub Actions must run Flutter tests, analyzer and Android packaging
 ## Additional coverage correction (2026-12-03)
 
 - Added the independently maintained `KAJOOSH/iran-ip-database` registered IPv4/IPv6 lists and routed IPv4/IPv6 lists as four distinct feeds. Registered allocations and currently routed prefixes remain separately attributable.
-- Added the `mk990/iran-cidr` aggregator and the Iran-specific `iranian-ips.txt` dataset from `Iman/javid-mask`. The latter is the explicitly named Iranian IP file; the repository's unrelated global ad/tracker blocklist is deliberately not imported as an Iran domain list.
-- Added `Kiya6955/IR-ISP-Blocker/data/isps.json`, a 25-entry source-declared ISP-to-ASN registry spanning mobile, fixed, infrastructure, research and datacenter categories. Its upstream generator states that holder names are checked against RIPEstat; KING records that as source provenance and does not mislabel it as its own live route verification. ASN aliases are ingested with each ISP record.
+- Added the `mk990/iran-cidr` aggregator, the Iran-specific `iranian-ips.txt` dataset from `Iman/javid-mask`, and separate IPv4/IPv6 country-allocation feeds from `ipverse/country-ip-blocks`. The latter is the explicitly named Iranian IP file; the repository's unrelated global ad/tracker blocklist is deliberately not imported as an Iran domain list.
+- Added `Kiya6955/IR-ISP-Blocker/data/isps.json`, a 26-entry source-declared ISP-to-ASN registry spanning mobile, fixed, infrastructure, research and datacenter categories. Its upstream generator states that holder names are checked against RIPEstat; KING records that as source provenance and does not mislabel it as its own live route verification. ASN aliases are ingested with each ISP record.
 - Added the DataCenterMap Iran directory as a separate facility inventory. Parsed entries are categorized as `datacenter_facility`, not automatically promoted to ISPs or ASNs.
 - Generalized persistent organization ingestion so RIPE LIR, source-declared ISP/ASN and data-center facility records all use the same additive registry path. Existing records survive partial or failed feed refreshes.
 - Increased automatic GitHub source discovery from three to six focused searches, up to four repositories per query and three recognized data files per repository, with a 500-feed ceiling. Discovery cadence is daily; configured feeds continue their six-hour refresh cycle. GitHub API rate limits, source availability, repository churn and Android background scheduling still apply.
