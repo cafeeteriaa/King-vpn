@@ -771,7 +771,9 @@ class _NatFacts {
       vmess,
       muxProtocol,
       tcpTransport,
-      hasClean;
+      hasClean,
+      workerHost,
+      httpHeaderTransport;
   final int port;
   _NatFacts(Server s)
       : sec = _natIsSecure(s),
@@ -795,6 +797,11 @@ class _NatFacts {
           'xhttp', 'splithttp', 'h2',
         }.contains(s.net.toLowerCase()),
         hasClean = cleanIps.isNotEmpty,
+        workerHost = s.host.toLowerCase().endsWith('workers.dev') ||
+            s.host.toLowerCase().endsWith('pages.dev'),
+        httpHeaderTransport = const {
+          'ws', 'httpupgrade', 'xhttp', 'splithttp',
+        }.contains(s.net.toLowerCase()),
         port = s.port;
 }
 
@@ -865,15 +872,14 @@ List<String> _natApplicableComponents(_NatFacts f, int v) {
   add(alternatePort, 'cdn_port');
   add(x.clean && f.sec && !f.reality && f.hasClean && f.cdnLike,
       'clean_cdn_ip');
-  final host = '';
-  final isWorker = host.endsWith('workers.dev') || host.endsWith('pages.dev');
-  add(x.mux && f.muxProtocol && !isWorker, 'mux');
+  add(x.mux && f.muxProtocol && !f.workerHost, 'mux');
   add(x.v4, 'ipv4_preference');
   add(x.tfo && f.tcpTransport, 'tcp_fast_open');
   add(x.nodelay && f.tcpTransport, 'tcp_no_delay');
   add(x.keep != null && f.tcpTransport, 'tcp_keepalive');
   add(x.mss != null && f.tcpTransport, 'tcp_max_segment');
-  add(x.doh != null && !f.isIp, 'dns_over_https');
+  // DoH is a root-level resolver policy, independent of endpoint address form.
+  add(x.doh != null, 'dns_over_https');
   add(x.echConfigList != null && f.sec && !f.reality && !f.isIp,
       'encrypted_client_hello');
   add(x.mode != null && x.mode!.startsWith('kcp:') && !f.reality,
@@ -884,9 +890,7 @@ List<String> _natApplicableComponents(_NatFacts f, int v) {
   add(x.pinnedCertSha256 != null && f.sec && !f.reality,
       'pinned_certificate');
   add((x.headers != null || x.path != null || x.host != null) &&
-      const {'ws', 'httpupgrade', 'xhttp', 'splithttp'}.contains(
-          f.ws ? 'ws' : (f.httpUpgrade ? 'httpupgrade' : '')),
-      'http_transport_headers');
+      f.httpHeaderTransport, 'http_transport_headers');
   add(x.serviceName != null && f.grpc, 'grpc_service_name');
   add(x.sni != null && f.sec && (f.reality || !f.isIp),
       f.reality ? 'reality_server_name' : 'tls_server_name');
@@ -3503,7 +3507,6 @@ class KingDpiIntelligenceEngine {
     if (spec.mode != null && (!spec.mode!.startsWith('kcp:') || facts.reality)) {
       reasons.add('transport_mode_incompatible');
     }
-    if (spec.doh != null && facts.isIp) reasons.add('dns_hostname_required');
     if (spec.sniSwap != null && !(facts.sec && facts.cdnLike && !facts.reality)) {
       reasons.add('cdn_tls_sni_required');
     }
@@ -3548,7 +3551,7 @@ class KingDpiIntelligenceEngine {
       'transformations': transformations,
       'applicableComponents': applicableComponents,
       'partiallyApplicable': applicableComponents.isNotEmpty &&
-          transformations.length > applicableComponents.length,
+          reasons.any((reason) => reason != 'recent_failures_observed'),
       'reasons': reasons,
     };
   }
