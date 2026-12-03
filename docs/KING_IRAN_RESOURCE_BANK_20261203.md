@@ -5,10 +5,11 @@ Branch: `feat/king-iran-resource-bank-final2-20261203`
 
 ## Implemented
 
-- Expanded the persistent Iranian resource catalog from 8 to 13 configured feed endpoints.
+- Expanded the persistent Iranian resource catalog from 8 to 15 configured feed endpoints.
 - Added independently refreshed IPv4 and IPv6 lists from `farshidmousavii/iran-ip-ranges`.
 - Added the daily RIPE-derived IPv4 list from `aminvakil/ir-ip-list`.
 - Added the combined CIDR source from `arastu/iran_ip_ranges`.
+- Added independent IPv4 and IPv6 feeds from `ravenscourt/xylem-ip-db`, which publishes frequently refreshed country lists.
 - Added the RIPE Stat country-resource-list JSON endpoint as an additional independent IPv4/IPv6 source.
 - Retained all previous Iranian domain, resolver, government/registry and community feeds.
 - Changed refresh cadence from 24 hours to 6 hours. Existing ETag and Last-Modified conditional requests are preserved.
