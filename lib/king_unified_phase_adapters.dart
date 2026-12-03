@@ -426,10 +426,18 @@ class KingConfigurationProfileProposal {
   const KingConfigurationProfileProposal({
     required this.profileId, required this.fingerprint, required this.coreId,
     required this.variantId, required this.syntacticallyValid, required this.applied,
-    required this.rollbackAvailable, this.detail = '',
+    required this.rollbackAvailable, this.transformationApplied = false,
+    this.runtimeBound = false, this.rollbackFingerprint, this.detail = '',
   });
   final String profileId, fingerprint, coreId, variantId;
+  /// The compatible transformation pipeline changed the generated profile.
+  /// This is distinct from a live native-core session binding.
+  final bool transformationApplied;
+  /// True only when this exact fingerprint belongs to the active core session.
+  final bool runtimeBound;
   final bool syntacticallyValid, applied, rollbackAvailable;
+  /// Fingerprint of the valid pre-transformation profile used to reconstruct rollback.
+  final String? rollbackFingerprint;
   final String detail;
 }
 typedef KingConfigurationProfileBuilder =
@@ -453,21 +461,32 @@ class KingConfigurationTransformationPhaseAdapter implements KingNetworkPhaseAda
       );
     }
     final valid = proposal.syntacticallyValid && proposal.fingerprint.isNotEmpty;
-    final complete = valid && proposal.applied;
+    // Preparation is a completed transformation stage; it is not a live-core
+    // binding and must never be treated as real tunnel-traffic verification.
+    final complete = valid && proposal.transformationApplied;
     return KingNetworkPhaseResult(
       phase: phase,
       status: complete ? KingNetworkPhaseStatus.completed : KingNetworkPhaseStatus.partial,
       detail: proposal.detail.isNotEmpty ? proposal.detail :
-        (complete ? 'Configuration profile applied' : 'Compatible proposal generated but not applied'),
+        (complete
+          ? (proposal.runtimeBound
+              ? 'Compatible transformed profile is bound to the active core session'
+              : 'Compatible transformed profile prepared; live core binding and traffic verification remain separate')
+          : 'No validated transformation was applied to the generated profile'),
       evidence: KingNetworkEvidence(
         observedAt: DateTime.now(),
-        confidence: valid ? 0.7 : 0.2,
+        confidence: valid && complete ? 0.85 : (valid ? 0.5 : 0.2),
         realTrafficVerified: false,
         metadata: <String, Object?>{
           'profile_id': proposal.profileId, 'profile_fingerprint': proposal.fingerprint,
           'core_id': proposal.coreId, 'variant_id': proposal.variantId,
-          'syntactically_valid': proposal.syntacticallyValid, 'applied': proposal.applied,
-          'rollback_available': proposal.rollbackAvailable, 'raw_configuration_persisted': false,
+          'syntactically_valid': proposal.syntacticallyValid,
+          'transformation_applied': proposal.transformationApplied,
+          'runtime_bound': proposal.runtimeBound,
+          'applied': proposal.applied,
+          'rollback_available': proposal.rollbackAvailable,
+          'rollback_fingerprint': proposal.rollbackFingerprint,
+          'raw_configuration_persisted': false,
         },
       ),
     );
