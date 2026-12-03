@@ -3783,6 +3783,7 @@ KingConfigTransformationProfile _natRuntimeTransformationProfile(
     sni: serverIsRealityProfile ? null : spec.sni,
     wsPath: spec.path,
     dnsServers: spec.doh == null ? const <String>[] : <String>[spec.doh!],
+    dnsQueryStrategy: spec.queryStrategy,
     fragmentLength: fragment?[0],
     fragmentInterval: fragment?[1],
     fragmentPackets: fragment?[2],
@@ -3828,6 +3829,7 @@ String _natApplyRuntimeTransformationProfile(
       <String>['headers'],
       <String>['wsPath'],
       <String>['dnsServers', 'replaceDnsServers'],
+      <String>['dnsQueryStrategy'],
       // Fragment's packet selector, size and interval form one Xray helper
       // configuration and therefore commit or roll back together.
       <String>[
