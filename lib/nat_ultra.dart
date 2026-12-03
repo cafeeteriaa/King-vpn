@@ -3903,11 +3903,12 @@ String _natApplyRuntimeTransformationProfile(
       <String>['echConfigList'],
       <String>['tlsParameters'],
       <String>['realityParameters'],
-      <String>['host'],
-      // SNI mode and CDN endpoint identity are one atomic family: Cloudflare
-      // mode must never apply a hostname without its explicitly supplied edge.
-      <String>['sni', 'sniMode', 'cdnEndpointAddress', 'cdnEndpointPort'],
-      <String>['headers'],
+      // SNI, Host, headers and the CDN endpoint are one atomic identity
+      // family so Cloudflare mode cannot leave a partially changed hostname.
+      <String>[
+        'sni', 'sniMode', 'host', 'headers',
+        'cdnEndpointAddress', 'cdnEndpointPort',
+      ],
       <String>['wsPath'],
       <String>['dnsServers', 'replaceDnsServers'],
       <String>['dnsQueryStrategy'],
