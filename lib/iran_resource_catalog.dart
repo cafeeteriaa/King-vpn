@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:http/http.dart' as http;
 import 'prefs_store.dart';
+import 'iran_operator_registry.dart';
 
 /// Persistent inventory of public Iranian domain, DNS and IP-range sources.
 /// Every feed is tracked independently so one broken source cannot erase others.
@@ -22,6 +23,10 @@ class KingIranResourceCatalog {
   static final Map<String,Map<String,Set<String>>> _data={};
   static final Map<String,String> _etags={}, _modified={};
   static final Map<String,DateTime> _updated={};
+
+  /// Iranian operator/ISP directory is a separate inventory from URL feeds.
+  static List<IranOperatorRecord> get operators => KingIranOperatorRegistry.all;
+  static int get operatorCount => operators.length;
 
   static const Map<String,String> sources={
     // Iranian domain and service inventories.
