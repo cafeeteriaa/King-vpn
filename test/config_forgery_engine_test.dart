@@ -346,7 +346,7 @@ void main() {
       final source = sampleTlsConfig();
       final result = KingConfigProfileTransformationEngine.apply(
         source,
-        const KingConfigTransformationProfile(dnsQueryStrategy: 'UseIPv6'),
+        const KingConfigTransformationProfile(dnsQueryStrategy: ' UseIPv6 '),
       );
       expect((result['dns'] as Map)['queryStrategy'], 'UseIPv6');
       expect((result['dns'] as Map)['servers'], ['1.1.1.1']);
