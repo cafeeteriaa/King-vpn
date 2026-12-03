@@ -1,0 +1,73 @@
+import 'dart:convert';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:king_vpn/king_core_config_validation.dart';
+
+void main() {
+  group('Core-aware non-Xray profile validation', () {
+    test('validates a sing-box profile without applying Xray schema rules', () {
+      final config = jsonEncode({
+        'inbounds': [{'type': 'tun', 'tag': 'tun-in'}],
+        'outbounds': [
+          {'type': 'direct', 'tag': 'direct'},
+          {'type': 'selector', 'tag': 'proxy', 'outbounds': ['direct']},
+        ],
+        'route': {'auto_detect_interface': true},
+      });
+      expect(KingCoreConfigValidation.inspect(config, 'sing_box'), isEmpty);
+    });
+
+    test('requires matching native outbound types for libbox protocol profiles', () {
+      final wrong = jsonEncode({
+        'outbounds': [{'type': 'direct'}],
+      });
+      expect(KingCoreConfigValidation.inspect(wrong, 'hysteria2'),
+          contains('core_outbound_mismatch:hysteria2'));
+      expect(KingCoreConfigValidation.inspect(wrong, 'shadowsocks'),
+          contains('core_outbound_mismatch:shadowsocks'));
+      expect(KingCoreConfigValidation.inspect(wrong, 'wireguard'),
+          contains('core_outbound_mismatch:wireguard'));
+    });
+
+    test('accepts native Hysteria2, Shadowsocks and WireGuard outbound schemas', () {
+      for (final entry in <MapEntry<String, String>>[
+        const MapEntry('hysteria2', 'hysteria2'),
+        const MapEntry('shadowsocks', 'shadowsocks'),
+        const MapEntry('wireguard', 'wireguard'),
+      ]) {
+        final config = jsonEncode({
+          'outbounds': [{'type': entry.value, 'tag': 'proxy'}],
+        });
+        expect(KingCoreConfigValidation.inspect(config, entry.key), isEmpty);
+      }
+    });
+
+    test('validates WireGuard and AmneziaWG INI identity independently', () {
+      const wg = '[Interface]\nPrivateKey = local-key\n'
+          '[Peer]\nPublicKey = remote-key\n';
+      const awg = '[Interface]\nPrivateKey = local-key\nJc = 4\n'
+          '[Peer]\nPublicKey = remote-key\n';
+      expect(KingCoreConfigValidation.inspect(wg, 'wireguard'), isEmpty);
+      expect(KingCoreConfigValidation.inspect(wg, 'amneziawg'),
+          contains('amneziawg_obfuscation_parameters_missing'));
+      expect(KingCoreConfigValidation.inspect(awg, 'amneziawg'), isEmpty);
+    });
+
+    test('validates Leaf INI and JSON tunnel markers', () {
+      expect(KingCoreConfigValidation.inspect('[General]\n[Proxy]\n', 'nthlink'), isEmpty);
+      expect(KingCoreConfigValidation.inspect(jsonEncode({
+        'inbounds': [{'protocol': 'tun'}],
+      }), 'nthlink'), isEmpty);
+      expect(KingCoreConfigValidation.inspect('[Proxy]\n', 'nthlink'),
+          contains('leaf_ini_sections_missing'));
+    });
+
+    test('rejects malformed, empty and unknown-core profiles explicitly', () {
+      expect(KingCoreConfigValidation.inspect('', 'sing_box'), contains('empty_config'));
+      expect(KingCoreConfigValidation.inspect('{bad', 'sing_box'),
+          contains('invalid_json_for_sing_box'));
+      expect(KingCoreConfigValidation.inspect('{}', 'mystery'),
+          contains('unknown_core:mystery'));
+    });
+  });
+}
