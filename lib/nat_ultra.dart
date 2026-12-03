@@ -2700,7 +2700,7 @@ class KingConfigForgeryEngine {
   /// IPv4 network/broadcast addresses are excluded except for /31 and /32.
   static List<String>? _expandIpCidr(
     String cidr, {
-    BigInt offset = BigInt.zero,
+    BigInt? offset,
     int limit = 4096,
   }) {
     try {
@@ -2727,8 +2727,9 @@ class KingConfigForgeryEngine {
         last -= BigInt.one;
       }
       final count = last - first + BigInt.one;
-      if (count <= BigInt.zero || offset < BigInt.zero || limit <= 0) return null;
-      final pageStart = first + offset;
+      final startOffset = offset ?? BigInt.zero;
+      if (count <= BigInt.zero || startOffset < BigInt.zero || limit <= 0) return null;
+      final pageStart = first + startOffset;
       if (pageStart > last) return <String>[];
       final requestedEnd = pageStart + BigInt.from(limit - 1);
       final pageEnd = requestedEnd < last ? requestedEnd : last;
@@ -2822,7 +2823,7 @@ class KingConfigForgeryEngine {
     List<String>? ipPool,
     List<String>? domainPool,
     String? ipRangeCidr,
-    BigInt ipRangeOffset = BigInt.zero,
+    BigInt? ipRangeOffset,
     int ipRangePageSize = 4096,
     String? serverName,
     String? host,
@@ -2855,7 +2856,7 @@ class KingConfigForgeryEngine {
           ? null
           : _expandIpCidr(
               ipRangeCidr,
-              offset: ipRangeOffset,
+              offset: ipRangeOffset ?? BigInt.zero,
               limit: ipRangePageSize,
             );
       if (ipRangeCidr != null && expandedRange == null) return config;
@@ -4105,6 +4106,16 @@ Timer? _natSaveT;
 
 final Map<int, int> natTryCount = {};
 final Map<int, int> natWinCount = {};
+final Map<int, int> natFailCount = {};
+
+/// Record the result of a real tunneled-traffic probe for one DPI variant.
+/// Probe failures are evidence, not a permanent retirement/disable decision.
+void natVariantResult(int variant, bool success) {
+  if (variant <= 0 || variant >= _natSpecs.length) return;
+  final counters = success ? natWinCount : natFailCount;
+  counters[variant] = (counters[variant] ?? 0) + 1;
+  natSaveSoon();
+}
 
 String _nk(Server s) => '$natOpKey#${s.key}';
 
@@ -4151,6 +4162,8 @@ Future<void> natSavePersisted() async {
           'v': natVar,
           'w': natWins,
           'd': natDimWins,
+          'vw': natWinCount,
+          'vf': natFailCount,
           'g': _natGenVer,
           'n': natVarNormal, // NORMALCACHE: پایدار بین session‌ها
           'lc': _natLadderCursor, // Resume base-strategy rotation after process restart.
@@ -4188,6 +4201,24 @@ Future<void> natLoadPersisted() async {
         ));
     }
     (j['w'] as Map).forEach((k, v) => natWins['$k'] = (v as num).toInt());
+    final variantWins = j['vw'];
+    if (variantWins is Map) {
+      variantWins.forEach((k, v) {
+        final variant = int.tryParse('$k');
+        if (variant != null && v is num && variant > 0 && variant < _natSpecs.length) {
+          natWinCount[variant] = v.toInt();
+        }
+      });
+    }
+    final variantFails = j['vf'];
+    if (variantFails is Map) {
+      variantFails.forEach((k, v) {
+        final variant = int.tryParse('$k');
+        if (variant != null && v is num && variant > 0 && variant < _natSpecs.length) {
+          natFailCount[variant] = v.toInt();
+        }
+      });
+    }
     _natWinsVer++; // TOPWIN
     final d = j['d'];
     if (d is Map) {
