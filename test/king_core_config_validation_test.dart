@@ -53,13 +53,16 @@ void main() {
       expect(KingCoreConfigValidation.inspect(awg, 'amneziawg'), isEmpty);
     });
 
-    test('validates Leaf INI and JSON tunnel markers', () {
-      expect(KingCoreConfigValidation.inspect('[General]\n[Proxy]\n', 'nthlink'), isEmpty);
+    test('validates Leaf native text sections and requires a proxy entry', () {
+      expect(KingCoreConfigValidation.inspect(
+          '[General]\nloglevel = warn\n[Proxy]\nnode = direct\n', 'nthlink'), isEmpty);
+      expect(KingCoreConfigValidation.inspect('[General]\n[Proxy]\n', 'nthlink'),
+          contains('leaf_proxy_entries_missing'));
+      expect(KingCoreConfigValidation.inspect('[Proxy]\nnode = direct\n', 'nthlink'),
+          contains('leaf_ini_sections_missing'));
       expect(KingCoreConfigValidation.inspect(jsonEncode({
         'inbounds': [{'protocol': 'tun'}],
-      }), 'nthlink'), isEmpty);
-      expect(KingCoreConfigValidation.inspect('[Proxy]\n', 'nthlink'),
-          contains('leaf_ini_sections_missing'));
+      }), 'nthlink'), contains('leaf_ini_sections_missing'));
     });
 
     test('rejects malformed, empty and unknown-core profiles explicitly', () {
