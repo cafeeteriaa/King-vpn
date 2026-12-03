@@ -202,8 +202,12 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         engine_start = NAT.index("class KingConfigForgeryEngine")
         engine_end = NAT.index("/// DPI capability assessment", engine_start)
         engine = NAT[engine_start:engine_end]
-        self.assertIn("KingDpiIntelligenceEngine.supports(server, variant)", engine)
-        self.assertIn("KingFragmentEngine.apply(config, server, variant)", engine)
+        apply_start = engine.index("static String applyProfile(")
+        apply_end = engine.index("/// Atomically applies explicit", apply_start)
+        apply_profile = engine[apply_start:apply_end]
+        self.assertNotIn("KingDpiIntelligenceEngine.supports(server, variant)", apply_profile)
+        self.assertIn("variant <= 0 || variant >= _natSpecs.length", apply_profile)
+        self.assertIn("KingFragmentEngine.apply(config, server, variant)", apply_profile)
         self.assertIn("KingTrafficTransformationEngine.apply(", engine)
         self.assertIn("KingNetworkIdentityCamouflageEngine.applyConfig", engine)
 
@@ -616,6 +620,8 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         adapter = NAT[adapter_start:adapter_end]
         self.assertIn("KingConfigProfileTransformationEngine.apply(", adapter)
         self.assertIn("KingXrayConfigCompatibilityEngine.isCompatible(encoded)", adapter)
+        self.assertNotIn("KingDpiIntelligenceEngine.supports(server, variant)", adapter)
+        self.assertIn("Per-component validation in the profile engine", adapter)
 
         pipeline_start = NAT.index("String _natCfgRaw(")
         pipeline_end = NAT.index("// V13/V16:", pipeline_start)
