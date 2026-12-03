@@ -545,6 +545,7 @@ KingConfigurationProfileBuilder? _kingConfigurationProfileBuilder;
 String? _kingActiveAppliedConfigFingerprint;
 String? _kingActiveAppliedConfigServerKey;
 String? _kingActiveAppliedCoreId;
+String? _kingActiveAppliedConfigCompatibilityFailure;
 int? _kingActiveAppliedVariant;
 
 void _kingRecordAppliedConfig(Server server, int variant, String config) {
@@ -553,6 +554,7 @@ void _kingRecordAppliedConfig(Server server, int variant, String config) {
       sha256.convert(utf8.encode(serialized)).toString();
   _kingActiveAppliedConfigServerKey = server.key;
   _kingActiveAppliedCoreId = ownVpnDetectCoreId(serialized);
+  _kingActiveAppliedConfigCompatibilityFailure = coreUnsupportedReason(serialized);
   _kingActiveAppliedVariant = variant;
 }
 
@@ -6300,10 +6302,13 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       if (server == null) return null;
       final variant = natVarFor(server);
       final config = natCfg(server, variant);
-      final compatibilityFailure = coreUnsupportedReason(config);
+      final generatedCompatibilityFailure = coreUnsupportedReason(config);
       final active = connected && wantVpn && !abort &&
           _kingActiveAppliedConfigServerKey == server.key &&
           (_kingActiveAppliedConfigFingerprint?.isNotEmpty ?? false);
+      final compatibilityFailure = active
+          ? _kingActiveAppliedConfigCompatibilityFailure
+          : generatedCompatibilityFailure;
       return KingConfigurationProfileProposal(
         profileId: sha256.convert(utf8.encode(server.key)).toString(),
         fingerprint: active
@@ -6315,7 +6320,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         variantId: active
             ? (_kingActiveAppliedVariant ?? variant).toString()
             : variant.toString(),
-        syntacticallyValid: config.isNotEmpty && compatibilityFailure == null,
+        syntacticallyValid: (active
+                ? _kingActiveAppliedConfigFingerprint?.isNotEmpty == true
+                : config.isNotEmpty) && compatibilityFailure == null,
         applied: active && compatibilityFailure == null,
         rollbackAvailable: false,
         detail: compatibilityFailure ?? (active
@@ -6909,6 +6916,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       _kingActiveAppliedConfigFingerprint = null;
       _kingActiveAppliedConfigServerKey = null;
       _kingActiveAppliedCoreId = null;
+      _kingActiveAppliedConfigCompatibilityFailure = null;
       _kingActiveAppliedVariant = null;
       _stopping = false;
       _lastOwnStop = DateTime.now();
