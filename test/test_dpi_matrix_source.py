@@ -87,6 +87,8 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         self.assertIn("muxProtocol = s.link.toLowerCase().startsWith('vless://')", facts)
         self.assertIn("s.link.toLowerCase().startsWith('vmess://')", facts)
         self.assertIn("tcpTransport = const {", facts)
+        self.assertIn("workerHost", facts)
+        self.assertIn("httpHeaderTransport", facts)
         self.assertNotIn("'domainsocket'", facts)
         self.assertIn("add(x.mux && f.muxProtocol && !f.workerHost, 'mux')", NAT)
         self.assertIn("add(x.tfo && f.tcpTransport, 'tcp_fast_open')", NAT)
@@ -237,7 +239,7 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         applicability = NAT[start:end]
         self.assertIn("add(x.frag != null && f.sec, 'fragmentation')", applicability)
         self.assertIn("add(x.mux && f.muxProtocol && !f.workerHost, 'mux')", applicability)
-        self.assertIn("add(x.doh != null && !f.isIp, 'dns_over_https')", applicability)
+        self.assertIn("add(x.doh != null, 'dns_over_https')", applicability)
         self.assertIn("add(x.tfo && f.tcpTransport, 'tcp_fast_open')", applicability)
         self.assertIn("_natApplicableComponents(f, v).isNotEmpty", applicability)
         self.assertNotIn("if (x.mux && !f.muxProtocol) return false;", applicability)
