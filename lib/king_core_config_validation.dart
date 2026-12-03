@@ -55,24 +55,145 @@ class KingCoreConfigValidation {
   }
 
   static List<String> _inspectLeaf(String raw) {
-    if (raw.startsWith('{')) {
-      try {
-        final decoded = jsonDecode(raw);
-        if (decoded is Map && decoded['inbounds'] is List &&
-            (decoded['inbounds'] as List).any((item) =>
-                item is Map && item['protocol'] == 'tun')) {
-          return const <String>[];
-        }
-      } catch (_) {}
-      return const <String>['leaf_json_tun_inbound_missing'];
+    // The pinned Leaf FFI calls leaf::config::from_string; the project
+    // configuration is the native INI/TOML-like Leaf format, not sing-box JSON.
+    final lines = raw.split(RegExp(r'\r?\n'));
+    final generalIndex = lines.indexWhere((line) =>
+        RegExp(r'^\s*\[General\]\s*
+
+  static List<String> _inspectSingBoxJson(String raw, String coreId) {
+    dynamic decoded;
+    try {
+      decoded = jsonDecode(raw);
+    } catch (_) {
+      return <String>['invalid_json_for_$coreId'];
     }
-    final hasGeneral = RegExp(r'^\s*\[General\]\s*$',
-        multiLine: true, caseSensitive: false).hasMatch(raw);
-    final hasProxy = RegExp(r'^\s*\[Proxy\]\s*$',
-        multiLine: true, caseSensitive: false).hasMatch(raw);
-    return hasGeneral && hasProxy
-        ? const <String>[]
-        : const <String>['leaf_ini_sections_missing'];
+    if (decoded is! Map) return <String>['invalid_root_for_$coreId'];
+    final outbounds = decoded['outbounds'];
+    if (outbounds is! List || outbounds.isEmpty) {
+      return <String>['outbounds_missing_for_$coreId'];
+    }
+    final types = <String>{};
+    for (final item in outbounds) {
+      if (item is! Map || item['type'] is! String ||
+          (item['type'] as String).trim().isEmpty) {
+        return <String>['invalid_outbound_for_$coreId'];
+      }
+      types.add((item['type'] as String).trim().toLowerCase());
+    }
+    final requiredType = switch (coreId) {
+      'hysteria2' => 'hysteria2',
+      'shadowsocks' => 'shadowsocks',
+      'wireguard' => 'wireguard',
+      _ => null,
+    };
+    if (requiredType != null && !types.contains(requiredType)) {
+      return <String>['core_outbound_mismatch:$coreId'];
+    }
+    final inbounds = decoded['inbounds'];
+    if (inbounds != null && inbounds is! List) {
+      return <String>['invalid_inbounds_for_$coreId'];
+    }
+    return const <String>[];
+  }
+}
+, caseSensitive: false).hasMatch(line));
+    final proxyIndex = lines.indexWhere((line) =>
+        RegExp(r'^\s*\[Proxy\]\s*
+
+  static List<String> _inspectSingBoxJson(String raw, String coreId) {
+    dynamic decoded;
+    try {
+      decoded = jsonDecode(raw);
+    } catch (_) {
+      return <String>['invalid_json_for_$coreId'];
+    }
+    if (decoded is! Map) return <String>['invalid_root_for_$coreId'];
+    final outbounds = decoded['outbounds'];
+    if (outbounds is! List || outbounds.isEmpty) {
+      return <String>['outbounds_missing_for_$coreId'];
+    }
+    final types = <String>{};
+    for (final item in outbounds) {
+      if (item is! Map || item['type'] is! String ||
+          (item['type'] as String).trim().isEmpty) {
+        return <String>['invalid_outbound_for_$coreId'];
+      }
+      types.add((item['type'] as String).trim().toLowerCase());
+    }
+    final requiredType = switch (coreId) {
+      'hysteria2' => 'hysteria2',
+      'shadowsocks' => 'shadowsocks',
+      'wireguard' => 'wireguard',
+      _ => null,
+    };
+    if (requiredType != null && !types.contains(requiredType)) {
+      return <String>['core_outbound_mismatch:$coreId'];
+    }
+    final inbounds = decoded['inbounds'];
+    if (inbounds != null && inbounds is! List) {
+      return <String>['invalid_inbounds_for_$coreId'];
+    }
+    return const <String>[];
+  }
+}
+, caseSensitive: false).hasMatch(line));
+    if (generalIndex < 0 || proxyIndex < 0 || proxyIndex <= generalIndex) {
+      return const <String>['leaf_ini_sections_missing'];
+    }
+    final proxyEnd = lines.indexWhere(
+      (line) => RegExp(r'^\s*\[[^]]+\]\s*
+
+  static List<String> _inspectSingBoxJson(String raw, String coreId) {
+    dynamic decoded;
+    try {
+      decoded = jsonDecode(raw);
+    } catch (_) {
+      return <String>['invalid_json_for_$coreId'];
+    }
+    if (decoded is! Map) return <String>['invalid_root_for_$coreId'];
+    final outbounds = decoded['outbounds'];
+    if (outbounds is! List || outbounds.isEmpty) {
+      return <String>['outbounds_missing_for_$coreId'];
+    }
+    final types = <String>{};
+    for (final item in outbounds) {
+      if (item is! Map || item['type'] is! String ||
+          (item['type'] as String).trim().isEmpty) {
+        return <String>['invalid_outbound_for_$coreId'];
+      }
+      types.add((item['type'] as String).trim().toLowerCase());
+    }
+    final requiredType = switch (coreId) {
+      'hysteria2' => 'hysteria2',
+      'shadowsocks' => 'shadowsocks',
+      'wireguard' => 'wireguard',
+      _ => null,
+    };
+    if (requiredType != null && !types.contains(requiredType)) {
+      return <String>['core_outbound_mismatch:$coreId'];
+    }
+    final inbounds = decoded['inbounds'];
+    if (inbounds != null && inbounds is! List) {
+      return <String>['invalid_inbounds_for_$coreId'];
+    }
+    return const <String>[];
+  }
+}
+).hasMatch(line),
+      proxyIndex + 1,
+    );
+    final end = proxyEnd < 0 ? lines.length : proxyEnd;
+    final proxyEntries = lines
+        .skip(proxyIndex + 1)
+        .take(end - proxyIndex - 1)
+        .map((line) => line.trim())
+        .where((line) => line.isNotEmpty && !line.startsWith('#') &&
+            !line.startsWith(';'));
+    if (!proxyEntries.any((line) => line.contains('='))) {
+      return const <String>['leaf_proxy_entries_missing'];
+    }
+    return const <String>[];
   }
 
   static List<String> _inspectSingBoxJson(String raw, String coreId) {
