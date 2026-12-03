@@ -1017,6 +1017,7 @@ class KingConfigProfileTransformationEngine {
       domainPool: requested.domainPool,
       host: requested.host,
       sni: requested.sni,
+      sniMode: requested.sniMode,
       fingerprint: requested.fingerprint ?? preset.fingerprint,
       alpn: requested.alpn.isNotEmpty ? requested.alpn : preset.alpn,
       echConfigList: requested.echConfigList,
@@ -1528,8 +1529,25 @@ class KingConfigProfileTransformationEngine {
       mark('CDN/Endpoint Configuration', notApplied);
     }
 
-    if (profile.host != null) {
-      final host = profile.host!.trim();
+    final selectedSniMode = profile.sniMode?.trim().toLowerCase();
+    final cloudflareHost = profile.sni?.trim().toLowerCase() ?? '';
+    final cloudflareHostMismatch =
+        (profile.host != null &&
+            profile.host!.trim().toLowerCase() != cloudflareHost) ||
+        profile.headers.entries.any((entry) =>
+            entry.key.toLowerCase() == 'host' &&
+            entry.value.trim().toLowerCase() != cloudflareHost);
+    final cloudflareModeValid = profile.sni != null &&
+        _host(profile.sni!.trim()) &&
+        InternetAddress.tryParse(profile.sni!.trim()) == null &&
+        profile.cdnEndpointAddress != null &&
+        _host(profile.cdnEndpointAddress!.trim()) &&
+        !cloudflareHostMismatch;
+    final effectiveHost = profile.host ??
+        (selectedSniMode == 'cloudflare' && cloudflareModeValid
+            ? profile.sni : null);
+    if (effectiveHost != null) {
+      final host = effectiveHost.trim();
       if (!_host(host)) {
         mark('Host Forgery/Configuration', invalid);
       } else if (const {'ws', 'httpupgrade', 'xhttp', 'splithttp'}.contains(network)) {
@@ -1578,7 +1596,14 @@ class KingConfigProfileTransformationEngine {
       }
     } else { mark('Host Forgery/Configuration', notApplied); }
 
-    if (profile.sni != null) {
+    if (profile.sniMode != null &&
+        !const {'simple', 'cloudflare'}.contains(selectedSniMode)) {
+      mark('SNI Configuration', invalid,
+          'Unknown SNI mode; supported modes are simple and cloudflare');
+    } else if (selectedSniMode == 'cloudflare' && !cloudflareModeValid) {
+      mark('SNI Configuration', invalid,
+          'Cloudflare mode requires an explicit Cloudflare-proxied hostname, matching Host value, and explicit CDN endpoint; ownership/edge routing is not inferred');
+    } else if (profile.sni != null) {
       final sni = profile.sni!.trim();
       if (!_host(sni) || InternetAddress.tryParse(sni) != null) {
         mark('SNI Configuration', invalid, 'SNI must be a DNS hostname');
@@ -1594,7 +1619,10 @@ class KingConfigProfileTransformationEngine {
         tls['serverName'] = sni;
         stream['tlsSettings'] = tls;
         streamChanged = true;
-        mark('SNI Configuration', applied);
+        mark('SNI Configuration', applied,
+            selectedSniMode == 'cloudflare'
+                ? 'Cloudflare custom-host SNI serialized; CDN endpoint is separately explicit and not independently verified'
+                : 'Simple explicit SNI serialized');
       } else if (tlsMode) {
         mark('SNI Configuration', unsupported,
             'ECH is present; changing SNI requires a matching refreshed ECHConfigList');
@@ -2371,7 +2399,7 @@ class KingConfigProfileTransformationEngine {
 class KingConfigTransformationProfile {
   final String? endpointAddress, selectedIp, host, sni, fingerprint, echConfigList,
       wsPath, cdnEndpointAddress, fragmentLength, fragmentInterval, fragmentPackets,
-      transportProfile, protocolProfile, trafficProfile, dnsQueryStrategy;
+      transportProfile, protocolProfile, trafficProfile, dnsQueryStrategy, sniMode;
   final int? endpointPort, cdnEndpointPort;
   final String? endpointPortRaw, cdnEndpointPortRaw;
   final List<String> ipPool, ipRanges, domainPool, alpn, dnsServers;
@@ -2411,7 +2439,7 @@ class KingConfigTransformationProfile {
     this.tcpMptcp, this.tcpCongestion,
     this.replaceDnsServers = false,
     this.transportProfile, this.protocolProfile, this.trafficProfile,
-    this.dnsQueryStrategy,
+    this.dnsQueryStrategy, this.sniMode,
     this.ipRangeOffset = 0, this.ipRangeLimit = 256,
     this.ipRangeCursor = '',
     this.extensionFields = const {},
@@ -2452,7 +2480,7 @@ class KingConfigTransformationProfile {
       'tcpKeepAliveInterval', 'tcpKeepAliveIdle', 'tcpUserTimeout',
       'tcpWindowClamp', 'tcpMptcp', 'tcpcongestion',
       'transportProfile', 'protocolProfile', 'trafficProfile',
-      'dnsQueryStrategy', 'rootSections',
+      'dnsQueryStrategy', 'sniMode', 'rootSections',
       'outboundComponents', 'outboundAdditions',
     };
     final extensions = _cloneJsonMap(Map.fromEntries(
@@ -2522,6 +2550,7 @@ class KingConfigTransformationProfile {
       protocolProfile: value['protocolProfile']?.toString(),
       trafficProfile: value['trafficProfile']?.toString(),
       dnsQueryStrategy: value['dnsQueryStrategy']?.toString(),
+      sniMode: value['sniMode']?.toString(),
       extensionFields: extensions,
       rootSections: _object(value['rootSections']),
       outboundComponents: _object(value['outboundComponents']),
@@ -2594,6 +2623,7 @@ class KingConfigTransformationProfile {
     'protocolProfile': protocolProfile,
     'trafficProfile': trafficProfile,
     'dnsQueryStrategy': dnsQueryStrategy,
+    'sniMode': sniMode,
     'rootSections': _cloneJsonMap(rootSections),
     'outboundComponents': _cloneJsonMap(outboundComponents),
     'outboundAdditions': outboundAdditions.map(_cloneJsonMap).toList(),
@@ -2609,7 +2639,7 @@ class KingConfigTransformationProfile {
   bool get dpiRelevantRequested =>
       fragmentLength != null || fragmentInterval != null ||
       fragmentPackets != null || fingerprint != null || alpn.isNotEmpty ||
-      echConfigList != null || sni != null || tlsParameters.isNotEmpty ||
+      echConfigList != null || sni != null || sniMode != null || tlsParameters.isNotEmpty ||
       realityParameters.isNotEmpty || host != null || headers.isNotEmpty ||
       wsPath != null || packetSegmentation == true ||
       tcpMaxSeg != null || tcpFastOpen != null ||
@@ -2628,7 +2658,7 @@ class KingConfigTransformationProfile {
     if (endpointPort != null || endpointPortRaw != null || cdnEndpointPort != null || cdnEndpointPortRaw != null) 'Port Configuration',
     if (cdnEndpointAddress != null || cdnEndpointPort != null || cdnEndpointPortRaw != null) 'CDN/Endpoint Configuration',
     if (host != null) 'Host Forgery/Configuration',
-    if (sni != null || realityParameters.containsKey('serverName')) 'SNI Configuration',
+    if (sni != null || sniMode != null || realityParameters.containsKey('serverName')) 'SNI Configuration',
     if (fingerprint != null || realityParameters.containsKey('fingerprint')) 'TLS Fingerprint',
     if (alpn.isNotEmpty) 'ALPN Serialization',
     if (echConfigList != null) 'ECH Preservation',
