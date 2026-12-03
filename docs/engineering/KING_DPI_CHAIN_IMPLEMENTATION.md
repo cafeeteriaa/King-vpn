@@ -90,3 +90,11 @@ The application currently registers no native packet-segmentation, padding, alte
 - Interface private keys and every peer public key are checked in their proper sections; peer endpoint ports and AllowedIPs structure are checked before runtime handoff.
 - AmneziaWG obfuscation parameters are required in the interface section, with basic jitter-range and ordering checks.
 - These are preflight checks, not a replacement for the native WireGuard/AmneziaWG parser or a live handshake.
+
+## Native WireGuard and AmneziaWG preflight alignment (2026-12-03)
+
+- WireGuard INI preflight now mirrors the actual libbox converter's mandatory fields: a valid 32-byte base64 private key, interface CIDR address, per-peer 32-byte public key, endpoint, and AllowedIPs CIDRs.
+- Optional preshared keys and persistent keepalive values are validated before the Kotlin converter is invoked; MTU is checked against the runtime's accepted range.
+- CIDR parsing uses the platform IP parser and enforces IPv4/IPv6 prefix bounds rather than checking only for a slash.
+- AmneziaWG is kept on its native INI parser path; sing-box JSON is not accepted as an AmneziaWG profile.
+- These checks remain preflight only. The AmneziaWG upstream `Config.parse`, libbox parser, handshake and real tunnel traffic remain the final runtime authorities.
