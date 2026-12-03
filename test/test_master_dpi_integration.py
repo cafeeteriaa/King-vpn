@@ -65,6 +65,16 @@ class MasterDpiIntegrationSourceGuards(unittest.TestCase):
   self.assertIn('final result = await engine.connect();',main)
   self.assertIn('await _kingUnifiedEngine.disconnect();',main)
   self.assertIn('مسیر عمومی connect/connectRow اکنون از KingUnifiedEngine عبور می‌کند',doc)
+ def test_dpi_transformation_claim_matches_the_exact_active_runtime_profile(self):
+  main=(ROOT/'lib/main.dart').read_text(encoding='utf-8')
+  start=main.index('_kingConfigurationProfileBuilder = (context) async {')
+  end=main.index('    };',start)
+  builder=main[start:end]
+  self.assertIn('final activeMatchesGenerated = active &&',builder)
+  self.assertIn('_kingActiveAppliedConfigFingerprint == generatedRuntimeFingerprint',builder)
+  self.assertIn('final transformed = activeMatchesGenerated &&',builder)
+  self.assertIn('did not win the connection attempt',builder)
+  self.assertNotIn('final transformed = config.isNotEmpty && generatedIssues.isEmpty &&',builder)
  def test_personal_folder_connect_scans_every_saved_entry(self):
   s=(ROOT/'lib/main.dart').read_text(encoding='utf-8')
   folder=(ROOT/'lib/personal_folder.dart').read_text(encoding='utf-8')
