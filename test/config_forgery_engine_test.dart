@@ -283,6 +283,7 @@ void main() {
         transportProfile: 'ws',
         protocolProfile: 'vless',
         trafficProfile: 'global-speed',
+        dnsQueryStrategy: 'UseIPv6',
       );
       final restored = KingConfigTransformationProfile.fromJson(profile.toJson());
       expect(restored.toJson(), profile.toJson());
@@ -339,6 +340,44 @@ void main() {
       expect(servers.first, {'address': '1.1.1.1', 'port': 53});
       expect(servers, contains('8.8.8.8'));
       expect(servers, contains('https://dns.example/dns-query'));
+    });
+
+    test('applies DNS query strategy independently of DNS servers and proxy availability', () {
+      final source = sampleTlsConfig();
+      final result = KingConfigProfileTransformationEngine.apply(
+        source,
+        const KingConfigTransformationProfile(dnsQueryStrategy: 'UseIPv6'),
+      );
+      expect((result['dns'] as Map)['queryStrategy'], 'UseIPv6');
+      expect((result['dns'] as Map)['servers'], ['1.1.1.1']);
+      expect(
+        KingConfigProfileTransformationEngine.reportFrom(result)['DNS Query Strategy']['status'],
+        KingConfigProfileTransformationEngine.applied,
+      );
+
+      final dnsOnly = sampleTlsConfig()
+        ..['outbounds'] = <Map<String, dynamic>>[
+          {'tag': 'direct', 'protocol': 'freedom', 'settings': <String, dynamic>{}},
+        ];
+      final noProxy = KingConfigProfileTransformationEngine.apply(
+        dnsOnly,
+        const KingConfigTransformationProfile(dnsQueryStrategy: 'UseIPv4'),
+      );
+      expect((noProxy['dns'] as Map)['queryStrategy'], 'UseIPv4');
+      expect(
+        KingConfigProfileTransformationEngine.reportFrom(noProxy)['DNS Query Strategy']['status'],
+        KingConfigProfileTransformationEngine.applied,
+      );
+
+      final invalid = KingConfigProfileTransformationEngine.apply(
+        source,
+        const KingConfigTransformationProfile(dnsQueryStrategy: 'UseIPv5'),
+      );
+      expect((invalid['dns'] as Map)['queryStrategy'], isNull);
+      expect(
+        KingConfigProfileTransformationEngine.reportFrom(invalid)['DNS Query Strategy']['status'],
+        KingConfigProfileTransformationEngine.invalid,
+      );
     });
 
     test('applies HTTP host/path and preserves SplitHTTP settings independently', () {
