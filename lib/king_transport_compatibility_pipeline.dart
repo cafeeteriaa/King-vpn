@@ -16,7 +16,6 @@ class KingTransportCompatibilityPipeline {
   static const Set<String> _transports = {
     'tcp', 'ws', 'grpc', 'httpupgrade', 'xhttp', 'splithttp'
   };
-  static const Set<String> _rootSections = {'dns', 'routing', 'policy'};
   static const Set<String> _tlsKeys = {
     'serverName', 'minVersion', 'maxVersion', 'alpn', 'echConfigList',
     'pinnedPeerCertSha256', 'verifyPeerCertByName'
@@ -62,8 +61,9 @@ class KingTransportCompatibilityPipeline {
     if (value is! String || value.trim().isEmpty) return false;
     final text = value.trim();
     if (InternetAddressLike.isIp(text)) return true;
+    if (!text.contains('://')) return _validHost(text);
     final uri = Uri.tryParse(text);
-    if (uri == null) return _validHost(text);
+    if (uri == null) return false;
     return (uri.scheme == 'https' || uri.scheme == 'https+local') &&
         _validHost(uri.host) && uri.userInfo.isEmpty &&
         !uri.hasFragment && (!uri.hasPort || (uri.port > 0 && uri.port <= 65535));
