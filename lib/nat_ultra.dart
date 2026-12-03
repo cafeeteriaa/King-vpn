@@ -3535,6 +3535,7 @@ class KingDpiIntelligenceEngine {
       transformations.add('network_identity');
     }
     if (spec.echConfigList != null) transformations.add('encrypted_client_hello');
+    if (spec.queryStrategy != null) transformations.add('dns_query_strategy');
     return <String, Object?>{
       'supported': supported,
       'applicable': supported,
