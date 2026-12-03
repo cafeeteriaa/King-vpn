@@ -16984,6 +16984,19 @@ ListTile( // KINGEXTRAS row
                         (v) { _markUserTouched(const ['proxyMode']); proxyMode = v; },
                         sub:
                             'فقط یک پروکسی محلی روشن می‌شود: SOCKS روی 127.0.0.1:10808 و HTTP روی 127.0.0.1:10809. آیکن کلید VPN نمی‌آید و برنامه‌های دیگر خودکار رد نمی‌شوند؛ باید در آن‌ها (یا در تنظیم پروکسی Wi-Fi) این آدرس را بدهی'),
+                    head('🛡️ حالت SNI'),
+                    sw('SNI ساده', sniSpoofAll, (v) {
+                      sniSpoofAll = v;
+                      if (v) sniCfOn = false;
+                      _saveSettings();
+                    },
+                        sub: 'اعمال سیاست SNI روی CDNهای غیرکلودفلر؛ فقط برای TLS و با حفظ اعتبارسنجی گواهی'),
+                    sw('SNI کلودفلر', sniCfOn, (v) {
+                      sniCfOn = v;
+                      if (v) sniSpoofAll = false;
+                      _saveSettings();
+                    },
+                        sub: 'فعال‌سازی سیاست جداگانه برای IPهای Cloudflare و دامنه‌های workers.dev و pages.dev؛ نتیجه به سازگاری گواهی و مسیر بستگی دارد'),
                     this.resetNumButton(setS),
                     head('🚀 اتصال و تعویض'),
                     sw('تست سرعت چند سرور برتر قبل از اتصال', autoSpeed,
