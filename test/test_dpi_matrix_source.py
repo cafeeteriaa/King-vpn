@@ -88,9 +88,10 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         self.assertIn("s.link.toLowerCase().startsWith('vmess://')", facts)
         self.assertIn("tcpTransport = const {", facts)
         self.assertNotIn("'domainsocket'", facts)
-        self.assertIn("if (x.mux && !f.muxProtocol) return false;", NAT)
-        self.assertIn("if ((x.tfo || x.nodelay || x.keep != null || x.mss != null)", NAT)
-        self.assertIn("!f.tcpTransport) return false;", NAT)
+        self.assertIn("add(x.mux && f.muxProtocol && !f.workerHost, 'mux')", NAT)
+        self.assertIn("add(x.tfo && f.tcpTransport, 'tcp_fast_open')", NAT)
+        self.assertIn("add(x.nodelay && f.tcpTransport, 'tcp_no_delay')", NAT)
+        self.assertIn("add(x.mss != null && f.tcpTransport, 'tcp_max_segment')", NAT)
         mux = NAT[NAT.index("String _natMux("):NAT.index("// V7-DNS:", NAT.index("String _natMux("))]
         self.assertIn("if (!const {'vless', 'vmess'}.contains(o['protocol'])) return cfg;", mux)
         self.assertIn("mux_protocol_unsupported", NAT)
@@ -230,12 +231,25 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         self.assertIn("server.reality", swap)
         self.assertIn("isValidDnsName(disguisedSni)", swap)
 
+    def test_variant_matrix_keeps_independent_components_when_one_is_incompatible(self):
+        start = NAT.index("List<String> _natApplicableComponents")
+        end = NAT.index("bool _natChangesAddr", start)
+        applicability = NAT[start:end]
+        self.assertIn("add(x.frag != null && f.sec, 'fragmentation')", applicability)
+        self.assertIn("add(x.mux && f.muxProtocol && !f.workerHost, 'mux')", applicability)
+        self.assertIn("add(x.doh != null && !f.isIp, 'dns_over_https')", applicability)
+        self.assertIn("add(x.tfo && f.tcpTransport, 'tcp_fast_open')", applicability)
+        self.assertIn("_natApplicableComponents(f, v).isNotEmpty", applicability)
+        self.assertNotIn("if (x.mux && !f.muxProtocol) return false;", applicability)
+        self.assertNotIn("if (x.other && !f.hasOther) return false;", applicability)
+
     def test_dpi_inspection_exposes_applicability_reasons_and_real_transformations(self):
         start = NAT.index("class KingDpiIntelligenceEngine")
         end = NAT.index("class KingFragmentEngine", start)
         engine = NAT[start:end]
         for field in ("'applicable': supported", "'name': spec.name",
-                      "'transformations': transformations", "'reasons': reasons",
+                      "'transformations': transformations", "'applicableComponents': applicableComponents",
+                       "'partiallyApplicable': applicableComponents.isNotEmpty", "'reasons': reasons",
                       "'recent_failures_observed'", "'alternate_endpoint_missing'",
                       "'secure_transport_required'", "'cdn_tls_sni_required'",
                       "'encrypted_client_hello'", "'tcp_max_segment'"):
@@ -331,6 +345,8 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         gate_end = NAT.index("bool _natChangesAddr", gate_start)
         gate = NAT[gate_start:gate_end]
         self.assertIn("x.alpn == 'h2' && (f.ws || f.httpUpgrade)", gate)
+        self.assertIn("bool _natAppliesF(_NatFacts f, int v) =>", gate)
+        self.assertIn("_natApplicableComponents(f, v).isNotEmpty", gate)
         self.assertIn("alpn_h2_incompatible_with_upgrade_transport", NAT)
 
     def test_httpupgrade_receives_host_and_path_camouflage(self):
