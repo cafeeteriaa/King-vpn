@@ -904,7 +904,8 @@ class KingConfigProfileTransformationEngine {
         mark('DNS Query Strategy', notApplied);
         return;
       }
-      if (!const {'UseIP', 'UseIPv4', 'UseIPv6'}.contains(requested)) {
+      final strategy = requested.trim();
+      if (!const {'UseIP', 'UseIPv4', 'UseIPv6'}.contains(strategy)) {
         mark('DNS Query Strategy', invalid, 'Unsupported Xray DNS queryStrategy');
         return;
       }
@@ -916,7 +917,7 @@ class KingConfigProfileTransformationEngine {
       final dns = rawDns is Map
           ? Map<String, dynamic>.from(rawDns)
           : <String, dynamic>{};
-      dns['queryStrategy'] = requested;
+      dns['queryStrategy'] = strategy;
       root['dns'] = dns;
       mark('DNS Query Strategy', applied, 'Applied root-level Xray DNS queryStrategy');
     }
