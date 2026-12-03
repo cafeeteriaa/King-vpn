@@ -183,10 +183,10 @@ class KingIranResourceCatalog {
   static String? classifyDiscoveredFeedPath(String path){
     final value=path.toLowerCase();
     final extension=value.split('.').last;
-    if(!const {'txt','csv','json','yaml','yml','list'}.contains(extension))return null;
+    if(!const {'txt','csv','list'}.contains(extension))return null;
     if(value.contains('resolver')||value.contains('dns'))return 'resolvers';
     if(value.contains('ipv6'))return 'ipv6Networks';
-    if(value.contains('cidr')||value.contains('range')||value.contains('ipv4')||value.contains('ip-list')||value.contains('ips'))return 'networks';
+    if(value.contains('cidr')||value.contains('range')||value.contains('ipv4')||value.contains('ip-list')||value.contains('iran-ip')||value.contains('ips'))return 'networks';
     if(value.contains('domain')||value.contains('geosite')||value.contains('host'))return 'domains';
     return null;
   }
