@@ -659,6 +659,9 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         start = NAT.index("KingConfigTransformationProfile _natRuntimeTransformationProfile(")
         end = NAT.index("String _natApplyRuntimeTransformationProfile(", start)
         profile = NAT[start:end]
+        dpi_start = NAT.index("class KingDpiIntelligenceEngine")
+        dpi_end = NAT.index("class KingFragmentEngine", dpi_start)
+        dpi = NAT[dpi_start:dpi_end]
         self.assertIn("Server server", profile)
         self.assertIn("server.reality", profile)
         self.assertIn("'publicKey': spec.pbk", profile)
