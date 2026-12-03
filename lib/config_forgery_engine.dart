@@ -1947,6 +1947,15 @@ class KingConfigProfileTransformationEngine {
 
     if (profile.transportProfile != null) {
       final requestedTransport = profile.transportProfile!.trim().toLowerCase();
+      final originalIndex = _proxyIndex(_l(source['outbounds']), outboundTag);
+      final originalStream = originalIndex < 0
+          ? <String, dynamic>{}
+          : _m(_m(_l(source['outbounds'])[originalIndex])['streamSettings']);
+      final originalNetwork = originalStream['network']?.toString().trim().toLowerCase() ?? '';
+      final streamPatch = profile.outboundComponents['streamSettings'];
+      final explicitlyTransformed = streamPatch is Map &&
+          streamPatch['network']?.toString().trim().toLowerCase() == requestedTransport &&
+          originalNetwork != requestedTransport;
       if (!_supportedXrayTransports.contains(requestedTransport)) {
         mark('Transport Compatibility', invalid,
             'Unknown Xray transport profile; accepted values: ' +
@@ -1955,16 +1964,27 @@ class KingConfigProfileTransformationEngine {
         mark('Transport Compatibility', unsupported,
             'The selected outbound uses an unrecognized transport: ' + network);
       } else {
-        mark('Transport Compatibility', requestedTransport == network
-            ? supported : unsupported,
-            requestedTransport == network
-                ? 'Requested transport matches the serialized outbound transport'
-                : 'Requested ' + requestedTransport + ' but outbound is configured for ' + network);
+        final matches = requestedTransport == network;
+        mark('Transport Compatibility',
+            !matches ? unsupported : explicitlyTransformed ? applied : supported,
+            !matches
+                ? 'Requested ' + requestedTransport + ' but outbound is configured for ' + network
+                : explicitlyTransformed
+                    ? 'Complete streamSettings transport subtree was serialized into the selected outbound'
+                    : 'Requested transport matches the serialized outbound transport');
       }
     } else { mark('Transport Compatibility', notApplied); }
     if (profile.protocolProfile != null) {
       final requestedProtocol = profile.protocolProfile!.trim().toLowerCase();
       final actualProtocol = outbound['protocol']?.toString().trim().toLowerCase() ?? '';
+      final originalIndex = _proxyIndex(_l(source['outbounds']), outboundTag);
+      final originalProtocol = originalIndex < 0
+          ? ''
+          : _m(_l(source['outbounds'])[originalIndex])['protocol']
+              ?.toString().trim().toLowerCase() ?? '';
+      final explicitlyTransformed = profile.outboundComponents.containsKey('protocol') &&
+          profile.outboundComponents.containsKey('settings') &&
+          originalProtocol != requestedProtocol;
       if (!_supportedXrayProxyProtocols.contains(requestedProtocol)) {
         mark('Protocol Compatibility', invalid,
             'Unknown Xray proxy protocol profile: ' + requestedProtocol);
@@ -1972,11 +1992,14 @@ class KingConfigProfileTransformationEngine {
         mark('Protocol Compatibility', unsupported,
             'The selected outbound protocol is not supported by this adapter: ' + actualProtocol);
       } else {
-        mark('Protocol Compatibility', requestedProtocol == actualProtocol
-            ? supported : unsupported,
-            requestedProtocol == actualProtocol
-                ? 'Requested protocol matches the serialized outbound protocol'
-                : 'Requested ' + requestedProtocol + ' but outbound is ' + actualProtocol);
+        final matches = requestedProtocol == actualProtocol;
+        mark('Protocol Compatibility',
+            !matches ? unsupported : explicitlyTransformed ? applied : supported,
+            !matches
+                ? 'Requested ' + requestedProtocol + ' but outbound is ' + actualProtocol
+                : explicitlyTransformed
+                    ? 'Complete protocol and settings subtree was serialized into the selected outbound'
+                    : 'Requested protocol matches the serialized outbound protocol');
       }
     } else { mark('Protocol Compatibility', notApplied); }
     if (profile.trafficProfile != null) {
