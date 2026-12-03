@@ -73,7 +73,8 @@ class MasterDpiIntegrationSourceGuards(unittest.TestCase):
   to_json_start=engine.index('Map<String, dynamic> toJson() => {')
   to_json_end=engine.index('BigInt? get effectiveIpRangeOffset',to_json_start)
   serialized=engine[to_json_start:to_json_end]
-  serialized_keys=set(re.findall(r"^\\s*'([A-Za-z][A-Za-z0-9]*)':",serialized,re.MULTILINE))
+  serialized_keys=set(re.findall(r"^\s*'([A-Za-z][A-Za-z0-9]*)':",serialized,re.MULTILINE))
+  self.assertGreater(len(serialized_keys), 0, 'Profile serialization parser must not silently match zero fields')
   pipeline_start=nat.index('String _natApplyRuntimeTransformationProfile(')
   pipeline_end=nat.index('String _natCfgRaw(',pipeline_start)
   pipeline=nat[pipeline_start:pipeline_end]
