@@ -1,6 +1,6 @@
 import 'dart:typed_data';
 
-import 'package:shared_preferences/shared_preferences.dart';
+import 'package:king_vpn/prefs_store.dart';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:king_vpn/king_capability_registry.dart';
