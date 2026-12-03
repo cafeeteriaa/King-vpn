@@ -1025,6 +1025,8 @@ class KingConfigProfileTransformationEngine {
           ? requested.tlsParameters : preset.tlsParameters,
       realityParameters: requested.realityParameters.isNotEmpty
           ? requested.realityParameters : preset.realityParameters,
+      transportSettings: requested.transportSettings.isNotEmpty
+          ? requested.transportSettings : preset.transportSettings,
       headers: requested.headers.isNotEmpty ? requested.headers : preset.headers,
       wsPath: requested.wsPath,
       dnsServers: requested.dnsServers.isNotEmpty
@@ -1901,6 +1903,42 @@ class KingConfigProfileTransformationEngine {
       } else { mark('WebSocket Host/Path and HTTP Headers', unsupported); }
     } else { mark('WebSocket Host/Path and HTTP Headers', notApplied); }
 
+    if (profile.transportSettings.isNotEmpty) {
+      const transportSections = <String, String>{
+        'tcp': 'tcpSettings',
+        'kcp': 'kcpSettings',
+        'ws': 'wsSettings',
+        'http': 'httpSettings',
+        'domainsocket': 'dsSettings',
+        'quic': 'quicSettings',
+        'grpc': 'grpcSettings',
+        'httpupgrade': 'httpupgradeSettings',
+        'xhttp': 'xhttpSettings',
+        'splithttp': 'splithttpSettings',
+      };
+      final selectedSection = transportSections[network];
+      final requestedSections = profile.transportSettings.keys.toList()..sort();
+      final validShape = requestedSections.length == 1 &&
+          selectedSection != null &&
+          requestedSections.single == selectedSection &&
+          profile.transportSettings[selectedSection] is Map &&
+          _jsonRoundTripPreserves(profile.transportSettings);
+      if (!validShape) {
+        mark('Transport-specific Settings', invalid,
+            'Supply exactly one JSON object matching the selected Xray network section: ' +
+                (selectedSection ?? 'unsupported transport'));
+      } else {
+        final patch = profile.transportSettings[selectedSection] as Map;
+        final current = _m(stream[selectedSection]);
+        stream[selectedSection] = _deepMergeJsonMaps(current, patch);
+        streamChanged = true;
+        mark('Transport-specific Settings', applied,
+            'Selected transport settings merged losslessly; native Xray validation remains separate');
+      }
+    } else {
+      mark('Transport-specific Settings', notApplied);
+    }
+
     if (profile.dnsServers.isNotEmpty) {
       final invalidDns = profile.dnsServers.where((e) => !_validDnsServer(e)).toList();
       if (invalidDns.isNotEmpty) {
@@ -2179,6 +2217,7 @@ class KingConfigProfileTransformationEngine {
       report['Packet Segmentation']?['status'],
       report['TCP Socket Options']?['status'],
       report['Transport Compatibility']?['status'],
+      report['Transport-specific Settings']?['status'],
       report['Protocol Compatibility']?['status'],
     ];
     final dpiTransformApplied = dpiStates.contains(applied);
@@ -2419,7 +2458,7 @@ class KingConfigTransformationProfile {
   final int? endpointPort, cdnEndpointPort;
   final String? endpointPortRaw, cdnEndpointPortRaw;
   final List<String> ipPool, ipRanges, domainPool, alpn, dnsServers;
-  final Map<String, dynamic> tlsParameters, realityParameters;
+  final Map<String, dynamic> tlsParameters, realityParameters, transportSettings;
   final Map<String, String> headers;
   final bool? packetSegmentation;
   /// Xray socket-level TCP controls. tcpMaxSeg configures MSS; it is not a
@@ -2445,7 +2484,8 @@ class KingConfigTransformationProfile {
     this.ipPool = const [], this.ipRanges = const [], this.domainPool = const [],
     this.host, this.sni, this.fingerprint, this.alpn = const [],
     this.echConfigList, this.tlsParameters = const {},
-    this.realityParameters = const {}, this.headers = const {},
+    this.realityParameters = const {}, this.transportSettings = const {},
+    this.headers = const {},
     this.wsPath, this.dnsServers = const [], this.cdnEndpointAddress,
     this.cdnEndpointPort, this.cdnEndpointPortRaw,
     this.fragmentLength, this.fragmentInterval,
@@ -2489,7 +2529,7 @@ class KingConfigTransformationProfile {
       'endpointAddress', 'endpointPort', 'selectedIp', 'ipPool', 'ipRanges',
       'ipRangeOffset', 'ipRangeLimit', 'ipRangeCursor', 'domainPool', 'host',
       'sni', 'fingerprint', 'alpn', 'echConfigList', 'tlsParameters',
-      'realityParameters', 'headers', 'wsPath', 'dnsServers',
+      'realityParameters', 'transportSettings', 'headers', 'wsPath', 'dnsServers',
       'replaceDnsServers', 'cdnEndpointAddress', 'cdnEndpointPort',
       'fragmentLength', 'fragmentInterval', 'fragmentPackets',
       'packetSegmentation', 'tcpMaxSeg', 'tcpFastOpen',
@@ -2536,6 +2576,7 @@ class KingConfigTransformationProfile {
       echConfigList: value['echConfigList']?.toString(),
       tlsParameters: _safeTlsParameters(_object(value['tlsParameters'])),
       realityParameters: _safeRealityParameters(_object(value['realityParameters'])) ,
+      transportSettings: _object(value['transportSettings']),
       headers: headers,
       wsPath: value['wsPath']?.toString(),
       dnsServers: _strings(value['dnsServers']),
@@ -2617,6 +2658,7 @@ class KingConfigTransformationProfile {
     'echConfigList': echConfigList,
     'tlsParameters': _safeTlsParameters(tlsParameters),
     'realityParameters': _safeRealityParameters(realityParameters),
+    'transportSettings': _cloneJsonMap(transportSettings),
     'headers': Map<String, String>.from(_safeHeaders(headers)),
     'wsPath': wsPath,
     'dnsServers': List<String>.from(dnsServers),
@@ -2656,7 +2698,8 @@ class KingConfigTransformationProfile {
       fragmentLength != null || fragmentInterval != null ||
       fragmentPackets != null || fingerprint != null || alpn.isNotEmpty ||
       echConfigList != null || sni != null || sniMode != null || tlsParameters.isNotEmpty ||
-      realityParameters.isNotEmpty || host != null || headers.isNotEmpty ||
+      realityParameters.isNotEmpty || transportSettings.isNotEmpty ||
+      host != null || headers.isNotEmpty ||
       wsPath != null || packetSegmentation == true ||
       tcpMaxSeg != null || tcpFastOpen != null ||
       tcpKeepAliveInterval != null || tcpKeepAliveIdle != null ||
@@ -2680,6 +2723,7 @@ class KingConfigTransformationProfile {
     if (echConfigList != null) 'ECH Preservation',
     if (tlsParameters.isNotEmpty) 'TLS/Certificate Security Parameters',
     if (realityParameters.isNotEmpty) 'REALITY Parameters',
+    if (transportSettings.isNotEmpty) 'Transport-specific Settings',
     if (headers.isNotEmpty || wsPath != null) 'WebSocket Host/Path and HTTP Headers',
     if (dnsServers.isNotEmpty) 'DNS Configuration/Substitution',
     if (fragmentLength != null || fragmentInterval != null || fragmentPackets != null) 'Fragmentation Configuration',
