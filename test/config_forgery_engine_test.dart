@@ -321,7 +321,7 @@ void main() {
       );
       final stream = (((result['outbounds'] as List).first as Map)
           ['streamSettings'] as Map);
-      expect(stream.containsKey('sockopt'), isFalse);
+      expect(stream['sockopt'], {'tcpFastOpen': true});
       expect(KingConfigProfileTransformationEngine.reportFrom(result)
           ['TCP Socket Options']['status'],
           KingConfigProfileTransformationEngine.invalid);
