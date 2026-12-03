@@ -52,3 +52,9 @@ CI, APK build, physical-device tunneled traffic, DNS/IP leak tests, network hand
 - TLS remains owned by the selected core in this integration. The coordinator does not claim independent TLS peer validation when the core exposes no such telemetry. No per-core packet-level segmentation, padding or alternate-transport adapter is claimed until a concrete adapter is registered and tested.
 - The current Android CI blocker was traced to an app compile-classpath omission for the isolated Xray gomobile `Seq` class and an undefined legacy core fallback in `loadState`. Build preparation now stages the source-built Xray AAR as compile-only (the plugin remains runtime owner) and legacy saved profiles default explicitly to Xray.
 - CI must pass before claiming APK build repair. No physical-device, carrier, leak or production verification is claimed.
+
+## Unified-engine execution boundary
+
+The chain is now invoked from the unified adaptive-recovery phase after profile preparation and transport intelligence. It consumes the selected profile's endpoint/core/protocol metadata, underlay address-family observations, and the active tunnel's byte-counted HTTP request/response probe. The probe uses the local proxy only in proxy mode; full-device VPN mode uses the operating-system VPN route directly. A recovery callback is not accepted as success until a fresh bidirectional probe passes.
+
+The application currently registers no native packet-segmentation, padding, alternate-transport, or independent TLS-peer adapter in this chain. Those stages remain unavailable unless an actual engine-backed adapter is registered. The chain must not report those transformations as applied merely because a profile was generated. TLS performed internally by a protocol core is not independently attested by the Dart-side probe. No third-party service identity impersonation is implemented.
