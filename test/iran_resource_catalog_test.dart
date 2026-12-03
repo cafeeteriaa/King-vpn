@@ -16,10 +16,12 @@ void main() {
         'iran-ipv4-daily-ripe',
         'iran-ip-ranges-arastu',
         'ripe-country-resource-list',
+        'iran-asn-ripe',
         'ir-resolvers',
       ]));
       expect(KingIranResourceCatalog.refreshInterval, const Duration(hours: 6));
       expect(KingIranResourceCatalog.discoveryInterval, const Duration(days: 7));
+      expect(KingIranResourceCatalog.asns, isA<Set<String>>());
     });
 
     test('classifies only recognizable public resource feed paths', () {
