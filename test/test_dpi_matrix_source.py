@@ -619,6 +619,16 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         self.assertIn("[for (final r in rows) r.key]", winners)
         self.assertNotIn("rows.take(30)", winners)
 
+    def test_dpi_variants_have_no_automatic_failure_cooldown(self):
+        self.assertNotIn("_variantCooldown", NAT)
+        self.assertNotIn("_varcbCooldown", NAT)
+        self.assertNotIn("natVariantCooling(", NAT)
+        self.assertNotIn("VARCB:", NAT)
+        self.assertIn("natDisabled.contains(v)", NAT[
+            NAT.index("List<String> _natApplicableComponents"):
+            NAT.index("bool _natChangesAddr")
+        ])
+
     def test_dpi_generated_matrix_remains_resumable_without_global_variant_cap(self):
         start = NAT.index("int natGrow(int n)")
         end = NAT.index("List<String>? _natNamesC", start)
