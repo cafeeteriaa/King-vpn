@@ -61,6 +61,42 @@ class KingIranResourceCatalog {
       'purpose':'Verify a unique business-license identifier and QR record',
       'access':'official_verification_portal_not_bulk_feed',
     },
+    'ssaa-registry-authority':{
+      'url':'https://ssaa.ir/',
+      'authority':'State Organization for Registration of Deeds and Properties',
+      'purpose':'Official authority for legal-entity registration and identity records',
+      'access':'official_portal_reference',
+    },
+    'company-registration-office':{
+      'url':'https://sherkat.ssaa.ir/',
+      'authority':'Directorate General for Registration of Companies and Non-Commercial Institutions',
+      'purpose':'Company registration authority and corporate registration information',
+      'access':'official_search_portal_not_bulk_feed',
+    },
+    'company-registration-system':{
+      'url':'https://irsherkat.ssaa.ir/',
+      'authority':'State Organization for Registration of Deeds and Properties',
+      'purpose':'Company incorporation, amendments and corporate filings',
+      'access':'official_service_portal_not_bulk_feed',
+    },
+    'legal-entities-national-id':{
+      'url':'https://ilenc.ssaa.ir/',
+      'authority':'State Organization for Registration of Deeds and Properties',
+      'purpose':'National identity lookup for registered legal entities',
+      'access':'official_identity_lookup_not_bulk_feed',
+    },
+    'official-gazette':{
+      'url':'https://www.rrk.ir/',
+      'authority':'Official Gazette of the Islamic Republic of Iran',
+      'purpose':'Published company establishment and amendment notices',
+      'access':'official_publication_archive',
+    },
+    'iranian-guilds':{
+      'url':'https://iranianasnaf.ir/',
+      'authority':'Iranian guilds / Ministry of Industry, Mine and Trade',
+      'purpose':'Guild business-license information and inquiry for individual businesses',
+      'access':'official_service_portal_reference',
+    },
   };
 
   static const Map<String,String> sources={
