@@ -3689,11 +3689,12 @@ KingConfigTransformationProfile _natRuntimeTransformationProfile(
   // A REALITY fingerprint/serverName must not be serialized as TLS settings.
   final serverIsRealityProfile = server.reality;
   final realityParameters = <String, dynamic>{
-    if (spec.sni != null) 'serverName': spec.sni,
-    if (spec.pbk != null) 'publicKey': spec.pbk,
-    if (spec.sid != null) 'shortId': spec.sid,
-    if (spec.spx != null) 'spiderX': spec.spx,
-    if (spec.realityFp != null || spec.fp != null)
+    if (serverIsRealityProfile && spec.sni != null) 'serverName': spec.sni,
+    if (serverIsRealityProfile && spec.pbk != null) 'publicKey': spec.pbk,
+    if (serverIsRealityProfile && spec.sid != null) 'shortId': spec.sid,
+    if (serverIsRealityProfile && spec.spx != null) 'spiderX': spec.spx,
+    if (serverIsRealityProfile &&
+        (spec.realityFp != null || spec.fp != null))
       'fingerprint': spec.realityFp ?? spec.fp,
   };
   return KingConfigTransformationProfile(
