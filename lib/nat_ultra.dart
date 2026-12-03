@@ -3857,19 +3857,28 @@ String _natApplyRuntimeTransformationProfile(
           if (serializedProfile.containsKey(key))
             key: serializedProfile[key],
       };
-      final componentProfile = KingConfigTransformationProfile.fromJson(values);
-      if (componentProfile.requestedKeys.isEmpty) continue;
-      final candidate = KingConfigProfileTransformationEngine.apply(
-        transformed,
-        componentProfile,
-      );
-      candidate.remove('kingConfigRequestedCapabilities');
-      candidate.remove('kingConfigVerificationOutboundIndex');
-      candidate.remove('kingConfigTransformationReport');
-      candidate.remove('kingTrafficTransformationProfile');
-      final encodedCandidate = jsonEncode(candidate);
-      if (KingXrayConfigCompatibilityEngine.isCompatible(encodedCandidate)) {
-        transformed = candidate;
+      // A component family is an isolated transaction. Even an unexpected
+      // adapter/parser exception must not abort the remaining independent
+      // families or roll back transformations already committed.
+      try {
+        final componentProfile = KingConfigTransformationProfile.fromJson(values);
+        if (componentProfile.requestedKeys.isEmpty) continue;
+        final candidate = KingConfigProfileTransformationEngine.apply(
+          transformed,
+          componentProfile,
+        );
+        candidate.remove('kingConfigRequestedCapabilities');
+        candidate.remove('kingConfigVerificationOutboundIndex');
+        candidate.remove('kingConfigTransformationReport');
+        candidate.remove('kingTrafficTransformationProfile');
+        final encodedCandidate = jsonEncode(candidate);
+        if (KingXrayConfigCompatibilityEngine.isCompatible(encodedCandidate)) {
+          transformed = candidate;
+        }
+      } catch (error, stackTrace) {
+        // Preserve the last known-good config for this family only.
+        logError(error, stackTrace);
+        continue;
       }
     }
     final encoded = jsonEncode(transformed);
