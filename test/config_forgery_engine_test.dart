@@ -261,6 +261,10 @@ void main() {
 
     test('full configuration profile fields survive JSON serialization', () {
       const profile = KingConfigTransformationProfile(
+        tcpMaxSeg: 1360,
+        tcpFastOpen: true,
+        tcpKeepAliveInterval: 30,
+        tcpCongestion: 'cubic',
         rootSections: {'routing': {'domainStrategy': 'AsIs'}},
         outboundComponents: {'mux': {'enabled': true, 'concurrency': 16}},
         outboundAdditions: [
@@ -269,6 +273,58 @@ void main() {
       );
       final restored = KingConfigTransformationProfile.fromJson(profile.toJson());
       expect(restored.toJson(), profile.toJson());
+      expect(restored.tcpMaxSeg, 1360);
+      expect(restored.tcpFastOpen, isTrue);
+    });
+
+    test('applies Xray TCP socket controls without replacing existing sockopt fields', () {
+      final source = sampleTlsConfig();
+      final outbound = (source['outbounds'] as List).first as Map;
+      final stream = outbound['streamSettings'] as Map;
+      stream['sockopt'] = {'dialerProxy': 'existing-fragment', 'mark': 7};
+      final result = KingConfigProfileTransformationEngine.apply(
+        source,
+        const KingConfigTransformationProfile(
+          tcpMaxSeg: 1280,
+          tcpFastOpen: true,
+          tcpKeepAliveInterval: 20,
+          tcpKeepAliveIdle: 45,
+          tcpUserTimeout: 12000,
+          tcpWindowClamp: 65535,
+          tcpMptcp: false,
+          tcpCongestion: 'bbr',
+        ),
+      );
+      final appliedOutbound = (result['outbounds'] as List).first as Map;
+      final appliedStream = appliedOutbound['streamSettings'] as Map;
+      expect(appliedStream['sockopt'], {
+        'dialerProxy': 'existing-fragment',
+        'mark': 7,
+        'tcpMaxSeg': 1280,
+        'tcpFastOpen': true,
+        'tcpKeepAliveInterval': 20,
+        'tcpKeepAliveIdle': 45,
+        'tcpUserTimeout': 12000,
+        'tcpWindowClamp': 65535,
+        'tcpMptcp': false,
+        'tcpcongestion': 'bbr',
+      });
+      expect(KingConfigProfileTransformationEngine.reportFrom(result)
+          ['TCP Socket Options']['status'],
+          KingConfigProfileTransformationEngine.applied);
+    });
+
+    test('rejects invalid TCP socket ranges and leaves the source socket options intact', () {
+      final result = KingConfigProfileTransformationEngine.apply(
+        sampleTlsConfig(),
+        const KingConfigTransformationProfile(tcpMaxSeg: 70000),
+      );
+      final stream = (((result['outbounds'] as List).first as Map)
+          ['streamSettings'] as Map);
+      expect(stream.containsKey('sockopt'), isFalse);
+      expect(KingConfigProfileTransformationEngine.reportFrom(result)
+          ['TCP Socket Options']['status'],
+          KingConfigProfileTransformationEngine.invalid);
     });
 
     test('rejects invalid ports and unsupported packet segmentation honestly', () {

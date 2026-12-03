@@ -2105,6 +2105,29 @@ void main() {
       expect(app.KingTrafficTransformationEngine.apply(input, plain, 2), input);
     });
 
+    test('Xray compatibility validates extended TCP socket options', () {
+      final config = _tlsConfig();
+      final sockopt = config['outbounds'][0]['streamSettings']['sockopt'] as Map;
+      sockopt.addAll({
+        'tcpMaxSeg': 1280,
+        'tcpKeepAliveIdle': 45,
+        'tcpUserTimeout': 12000,
+        'tcpWindowClamp': 65535,
+        'tcpMptcp': true,
+        'tcpcongestion': 'bbr',
+      });
+      expect(
+        app.KingXrayConfigCompatibilityEngine.inspect(jsonEncode(config)),
+        isEmpty,
+      );
+
+      sockopt['tcpcongestion'] = {'invalid': true};
+      expect(
+        app.KingXrayConfigCompatibilityEngine.inspect(jsonEncode(config)),
+        contains(contains('invalid_tcp_congestion:')),
+      );
+    });
+
     test('malformed core JSON fails closed without throwing', () {
       const malformed = '{not-json';
       expect(app.KingFragmentEngine.apply(malformed, server, 2), malformed);

@@ -2219,13 +2219,41 @@ class KingXrayConfigCompatibilityEngine {
           }
           final maxSeg = socket['tcpMaxSeg'];
           if (maxSeg != null &&
-              (maxSeg is! num || maxSeg <= 0 || maxSeg > 65535)) {
+              (maxSeg is! num || maxSeg < 536 || maxSeg > 65535)) {
             issues.add('invalid_tcp_max_segment:$tag');
           }
           final keepAlive = socket['tcpKeepAliveInterval'];
           if (keepAlive != null &&
               (keepAlive is! num || keepAlive < 0 || keepAlive > 86400)) {
             issues.add('invalid_tcp_keepalive:$tag');
+          }
+          final keepAliveIdle = socket['tcpKeepAliveIdle'];
+          if (keepAliveIdle != null &&
+              (keepAliveIdle is! num || keepAliveIdle < 0 ||
+                  keepAliveIdle > 86400)) {
+            issues.add('invalid_tcp_keepalive_idle:$tag');
+          }
+          final userTimeout = socket['tcpUserTimeout'];
+          if (userTimeout != null &&
+              (userTimeout is! num || userTimeout < 0 ||
+                  userTimeout > 2147483647 || userTimeout % 1 != 0)) {
+            issues.add('invalid_tcp_user_timeout:$tag');
+          }
+          final windowClamp = socket['tcpWindowClamp'];
+          if (windowClamp != null &&
+              (windowClamp is! num || windowClamp < 1 ||
+                  windowClamp > 2147483647 || windowClamp % 1 != 0)) {
+            issues.add('invalid_tcp_window_clamp:$tag');
+          }
+          final mptcp = socket['tcpMptcp'];
+          if (mptcp != null && mptcp is! bool) {
+            issues.add('invalid_tcp_mptcp:$tag');
+          }
+          final congestion = socket['tcpcongestion'];
+          if (congestion != null &&
+              (congestion is! String ||
+                  !RegExp(r'^[A-Za-z0-9_-]{1,64}$').hasMatch(congestion))) {
+            issues.add('invalid_tcp_congestion:$tag');
           }
           for (final option in ['tcpFastOpen', 'tcpNoDelay']) {
             final value = socket[option];
@@ -3384,8 +3412,11 @@ class KingConfigForgeryEngine {
              (tls['fingerprint'] != null || tls['alpn'] is List ||
               tls['echConfigList'] != null))),
       'fragmentation_configuration': fragmentApplied,
-      'packet_segmentation': stream is Map && stream['sockopt'] is Map &&
+      // MSS changes the advertised TCP segment ceiling; it does not split
+      // application writes or prove packet-boundary segmentation.
+      'tcp_mss_tuning': stream is Map && stream['sockopt'] is Map &&
           (stream['sockopt'] as Map)['tcpMaxSeg'] != null,
+      'packet_segmentation': false,
       'tls_fingerprint_profiles': effectiveFingerprint is String &&
           _tlsFingerprintProfiles.contains(effectiveFingerprint.toLowerCase()),
       'tls_handshake_configuration': reality is Map ||
@@ -3829,6 +3860,9 @@ KingConfigTransformationProfile _natRuntimeTransformationProfile(
     fragmentPackets: fragment?[2],
     transportProfile: spec.network,
     trafficProfile: spec.trafficProfile,
+    tcpMaxSeg: spec.mss,
+    tcpFastOpen: spec.tfo ? true : null,
+    tcpKeepAliveInterval: spec.keep,
   );
 }
 
@@ -3880,6 +3914,11 @@ String _natApplyRuntimeTransformationProfile(
       <String>['transportProfile'],
       <String>['protocolProfile'],
       <String>['trafficProfile'],
+      <String>[
+        'tcpMaxSeg', 'tcpFastOpen', 'tcpKeepAliveInterval',
+        'tcpKeepAliveIdle', 'tcpUserTimeout', 'tcpWindowClamp',
+        'tcpMptcp', 'tcpcongestion',
+      ],
       <String>['endpointAddress', 'endpointPort', 'selectedIp'],
       <String>['ipPool', 'ipRanges', 'ipRangeOffset', 'ipRangeLimit', 'ipRangeCursor'],
       <String>['domainPool'],

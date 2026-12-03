@@ -1036,6 +1036,14 @@ class KingConfigProfileTransformationEngine {
       fragmentInterval: requested.fragmentInterval ?? preset.fragmentInterval,
       fragmentPackets: requested.fragmentPackets ?? preset.fragmentPackets,
       packetSegmentation: requested.packetSegmentation ?? preset.packetSegmentation,
+      tcpMaxSeg: requested.tcpMaxSeg ?? preset.tcpMaxSeg,
+      tcpFastOpen: requested.tcpFastOpen ?? preset.tcpFastOpen,
+      tcpKeepAliveInterval: requested.tcpKeepAliveInterval ?? preset.tcpKeepAliveInterval,
+      tcpKeepAliveIdle: requested.tcpKeepAliveIdle ?? preset.tcpKeepAliveIdle,
+      tcpUserTimeout: requested.tcpUserTimeout ?? preset.tcpUserTimeout,
+      tcpWindowClamp: requested.tcpWindowClamp ?? preset.tcpWindowClamp,
+      tcpMptcp: requested.tcpMptcp ?? preset.tcpMptcp,
+      tcpCongestion: requested.tcpCongestion ?? preset.tcpCongestion,
       transportProfile: requested.transportProfile,
       protocolProfile: requested.protocolProfile,
       trafficProfile: null,
@@ -1955,8 +1963,73 @@ class KingConfigProfileTransformationEngine {
 
     if (profile.packetSegmentation == true) {
       mark('Packet Segmentation', unsupported,
-          'tcpMaxSeg is not equivalent to packet segmentation; no portable Xray JSON control');
+          'True packet-boundary segmentation is not exposed by the Xray JSON API; TCP MSS is configured separately when requested');
     } else { mark('Packet Segmentation', notApplied); }
+
+    final tcpSocketRequested = profile.tcpMaxSeg != null ||
+        profile.tcpFastOpen != null ||
+        profile.tcpKeepAliveInterval != null ||
+        profile.tcpKeepAliveIdle != null ||
+        profile.tcpUserTimeout != null ||
+        profile.tcpWindowClamp != null ||
+        profile.tcpMptcp != null ||
+        profile.tcpCongestion != null;
+    if (tcpSocketRequested) {
+      const tcpCarriers = <String>{
+        'tcp', 'ws', 'http', 'grpc', 'httpupgrade', 'xhttp',
+        'splithttp', 'domainsocket',
+      };
+      final valid = (profile.tcpMaxSeg == null ||
+              (profile.tcpMaxSeg! >= 536 && profile.tcpMaxSeg! <= 65535)) &&
+          (profile.tcpKeepAliveInterval == null ||
+              (profile.tcpKeepAliveInterval! >= 0 &&
+                  profile.tcpKeepAliveInterval! <= 86400)) &&
+          (profile.tcpKeepAliveIdle == null ||
+              (profile.tcpKeepAliveIdle! >= 0 &&
+                  profile.tcpKeepAliveIdle! <= 86400)) &&
+          (profile.tcpUserTimeout == null ||
+              (profile.tcpUserTimeout! >= 0 &&
+                  profile.tcpUserTimeout! <= 2147483647)) &&
+          (profile.tcpWindowClamp == null ||
+              (profile.tcpWindowClamp! >= 1 &&
+                  profile.tcpWindowClamp! <= 2147483647)) &&
+          (profile.tcpCongestion == null ||
+              RegExp(r'^[A-Za-z0-9_-]{1,64}$')
+                  .hasMatch(profile.tcpCongestion!));
+      if (!valid) {
+        mark('TCP Socket Options', invalid,
+            'TCP socket values are outside the accepted Xray ranges');
+      } else if (!tcpCarriers.contains(network)) {
+        mark('TCP Socket Options', unsupported,
+            'The selected transport does not use a supported TCP carrier: ' + network);
+      } else {
+        final sockopt = _m(stream['sockopt']);
+        if (profile.tcpMaxSeg != null) sockopt['tcpMaxSeg'] = profile.tcpMaxSeg;
+        if (profile.tcpFastOpen != null) sockopt['tcpFastOpen'] = profile.tcpFastOpen;
+        if (profile.tcpKeepAliveInterval != null) {
+          sockopt['tcpKeepAliveInterval'] = profile.tcpKeepAliveInterval;
+        }
+        if (profile.tcpKeepAliveIdle != null) {
+          sockopt['tcpKeepAliveIdle'] = profile.tcpKeepAliveIdle;
+        }
+        if (profile.tcpUserTimeout != null) {
+          sockopt['tcpUserTimeout'] = profile.tcpUserTimeout;
+        }
+        if (profile.tcpWindowClamp != null) {
+          sockopt['tcpWindowClamp'] = profile.tcpWindowClamp;
+        }
+        if (profile.tcpMptcp != null) sockopt['tcpMptcp'] = profile.tcpMptcp;
+        if (profile.tcpCongestion != null) {
+          sockopt['tcpcongestion'] = profile.tcpCongestion!.trim().toLowerCase();
+        }
+        stream['sockopt'] = sockopt;
+        streamChanged = true;
+        mark('TCP Socket Options', applied,
+            'Serialized validated TCP MSS, Fast Open, keepalive, timeout, window, MPTCP and congestion controls into the selected outbound sockopt; kernel support remains platform-dependent');
+      }
+    } else {
+      mark('TCP Socket Options', notApplied);
+    }
 
     if (profile.transportProfile != null) {
       final requestedTransport = profile.transportProfile!.trim().toLowerCase();
@@ -2060,6 +2133,7 @@ class KingConfigProfileTransformationEngine {
       report['Host Forgery/Configuration']?['status'],
       report['WebSocket Host/Path and HTTP Headers']?['status'],
       report['Packet Segmentation']?['status'],
+      report['TCP Socket Options']?['status'],
       report['Transport Compatibility']?['status'],
       report['Protocol Compatibility']?['status'],
     ];
@@ -2304,6 +2378,12 @@ class KingConfigTransformationProfile {
   final Map<String, dynamic> tlsParameters, realityParameters;
   final Map<String, String> headers;
   final bool? packetSegmentation;
+  /// Xray socket-level TCP controls. tcpMaxSeg configures MSS; it is not a
+  /// user-space packet splitter and is reported separately from segmentation.
+  final int? tcpMaxSeg, tcpKeepAliveInterval, tcpKeepAliveIdle,
+      tcpUserTimeout, tcpWindowClamp;
+  final bool? tcpFastOpen, tcpMptcp;
+  final String? tcpCongestion;
   final bool replaceDnsServers;
   final int ipRangeOffset, ipRangeLimit;
   final String ipRangeCursor;
@@ -2325,7 +2405,11 @@ class KingConfigTransformationProfile {
     this.wsPath, this.dnsServers = const [], this.cdnEndpointAddress,
     this.cdnEndpointPort, this.cdnEndpointPortRaw,
     this.fragmentLength, this.fragmentInterval,
-    this.fragmentPackets, this.packetSegmentation, this.replaceDnsServers = false,
+    this.fragmentPackets, this.packetSegmentation,
+    this.tcpMaxSeg, this.tcpFastOpen, this.tcpKeepAliveInterval,
+    this.tcpKeepAliveIdle, this.tcpUserTimeout, this.tcpWindowClamp,
+    this.tcpMptcp, this.tcpCongestion,
+    this.replaceDnsServers = false,
     this.transportProfile, this.protocolProfile, this.trafficProfile,
     this.dnsQueryStrategy,
     this.ipRangeOffset = 0, this.ipRangeLimit = 256,
@@ -2364,8 +2448,11 @@ class KingConfigTransformationProfile {
       'realityParameters', 'headers', 'wsPath', 'dnsServers',
       'replaceDnsServers', 'cdnEndpointAddress', 'cdnEndpointPort',
       'fragmentLength', 'fragmentInterval', 'fragmentPackets',
-      'packetSegmentation', 'transportProfile', 'protocolProfile',
-      'trafficProfile', 'dnsQueryStrategy', 'rootSections',
+      'packetSegmentation', 'tcpMaxSeg', 'tcpFastOpen',
+      'tcpKeepAliveInterval', 'tcpKeepAliveIdle', 'tcpUserTimeout',
+      'tcpWindowClamp', 'tcpMptcp', 'tcpcongestion',
+      'transportProfile', 'protocolProfile', 'trafficProfile',
+      'dnsQueryStrategy', 'rootSections',
       'outboundComponents', 'outboundAdditions',
     };
     final extensions = _cloneJsonMap(Map.fromEntries(
@@ -2419,6 +2506,18 @@ class KingConfigTransformationProfile {
       fragmentPackets: value['fragmentPackets']?.toString(),
       packetSegmentation: value['packetSegmentation'] is bool
           ? value['packetSegmentation'] as bool : null,
+      tcpMaxSeg: value['tcpMaxSeg'] is num ? (value['tcpMaxSeg'] as num).toInt() : null,
+      tcpFastOpen: value['tcpFastOpen'] is bool ? value['tcpFastOpen'] as bool : null,
+      tcpKeepAliveInterval: value['tcpKeepAliveInterval'] is num
+          ? (value['tcpKeepAliveInterval'] as num).toInt() : null,
+      tcpKeepAliveIdle: value['tcpKeepAliveIdle'] is num
+          ? (value['tcpKeepAliveIdle'] as num).toInt() : null,
+      tcpUserTimeout: value['tcpUserTimeout'] is num
+          ? (value['tcpUserTimeout'] as num).toInt() : null,
+      tcpWindowClamp: value['tcpWindowClamp'] is num
+          ? (value['tcpWindowClamp'] as num).toInt() : null,
+      tcpMptcp: value['tcpMptcp'] is bool ? value['tcpMptcp'] as bool : null,
+      tcpCongestion: value['tcpcongestion']?.toString(),
       transportProfile: value['transportProfile']?.toString(),
       protocolProfile: value['protocolProfile']?.toString(),
       trafficProfile: value['trafficProfile']?.toString(),
@@ -2483,6 +2582,14 @@ class KingConfigTransformationProfile {
     'fragmentInterval': fragmentInterval,
     'fragmentPackets': fragmentPackets,
     'packetSegmentation': packetSegmentation,
+    'tcpMaxSeg': tcpMaxSeg,
+    'tcpFastOpen': tcpFastOpen,
+    'tcpKeepAliveInterval': tcpKeepAliveInterval,
+    'tcpKeepAliveIdle': tcpKeepAliveIdle,
+    'tcpUserTimeout': tcpUserTimeout,
+    'tcpWindowClamp': tcpWindowClamp,
+    'tcpMptcp': tcpMptcp,
+    'tcpcongestion': tcpCongestion,
     'transportProfile': transportProfile,
     'protocolProfile': protocolProfile,
     'trafficProfile': trafficProfile,
@@ -2505,6 +2612,10 @@ class KingConfigTransformationProfile {
       echConfigList != null || sni != null || tlsParameters.isNotEmpty ||
       realityParameters.isNotEmpty || host != null || headers.isNotEmpty ||
       wsPath != null || packetSegmentation == true ||
+      tcpMaxSeg != null || tcpFastOpen != null ||
+      tcpKeepAliveInterval != null || tcpKeepAliveIdle != null ||
+      tcpUserTimeout != null || tcpWindowClamp != null ||
+      tcpMptcp != null || tcpCongestion != null ||
       transportProfile != null || protocolProfile != null ||
       outboundComponents.isNotEmpty;
 
@@ -2527,6 +2638,10 @@ class KingConfigTransformationProfile {
     if (dnsServers.isNotEmpty) 'DNS Configuration/Substitution',
     if (fragmentLength != null || fragmentInterval != null || fragmentPackets != null) 'Fragmentation Configuration',
     if (packetSegmentation == true) 'Packet Segmentation',
+    if (tcpMaxSeg != null || tcpFastOpen != null ||
+        tcpKeepAliveInterval != null || tcpKeepAliveIdle != null ||
+        tcpUserTimeout != null || tcpWindowClamp != null ||
+        tcpMptcp != null || tcpCongestion != null) 'TCP Socket Options',
     if (transportProfile != null) 'Transport Compatibility',
     if (protocolProfile != null) 'Protocol Compatibility',
     if (trafficProfile != null) 'Traffic Transformation Profile',
