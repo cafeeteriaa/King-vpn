@@ -73,6 +73,12 @@ class MasterDpiIntegrationSourceGuards(unittest.TestCase):
   self.assertIn("invalid_${key}_section_for_$coreId",validator)
   self.assertIn("'inbounds', 'outbounds', 'endpoints'",validator)
   self.assertIn("'log', 'dns', 'route', 'ntp', 'certificate', 'experimental'",validator)
+ def test_wireguard_preflight_matches_required_native_interface_and_peer_fields(self):
+  validator=(ROOT/'lib/king_core_config_validation.dart').read_text(encoding='utf-8')
+  body=validator[validator.index('static List<String> _inspectWireGuard('):validator.index('static List<String> _inspectLeaf(')]
+  for token in ("interface['address']", "peer['endpoint']", "peer['allowedips']", "_validWireGuardKey", "_validCidrList", "InternetAddress.tryParse"):
+   self.assertIn(token,body)
+  self.assertIn("amneziawg_native_ini_required",body)
  def test_wireguard_and_amneziawg_ini_validation_is_section_aware(self):
   validator=(ROOT/'lib/king_core_config_validation.dart').read_text(encoding='utf-8')
   start=validator.index('static List<String> _inspectWireGuard(')
