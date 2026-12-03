@@ -5,6 +5,7 @@ import unittest
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 NAT = (ROOT / "lib" / "nat_ultra.dart").read_text(encoding="utf-8")
 MAIN = (ROOT / "lib" / "main.dart").read_text(encoding="utf-8")
+TRANSPORT_CAPABILITIES = (ROOT / "lib" / "king_transport_capabilities.dart").read_text(encoding="utf-8")
 
 
 class DpiStrategyMatrixSourceTests(unittest.TestCase):
@@ -623,6 +624,15 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         winners = NAT[winners_start:winners_end]
         self.assertIn("[for (final r in rows) r.key]", winners)
         self.assertNotIn("rows.take(30)", winners)
+
+    def test_xray_fragmentation_inventory_matches_pinned_runtime_source(self):
+        self.assertIn("KingTransportState.implemented,'Runtime path: KingFragmentEngine", TRANSPORT_CAPABILITIES)
+        self.assertIn("Xray freedom.FragmentWriter", TRANSPORT_CAPABILITIES)
+        self.assertIn("KingTransportState.implemented,'Fragment helper allocates collision-free", TRANSPORT_CAPABILITIES)
+        self.assertIn("KingTransportState.unsupported,'Not conflated with TLS record fragmentation or tcpMaxSeg", TRANSPORT_CAPABILITIES)
+        self.assertIn("KingFragmentEngine.apply(value, server, variant)", NAT)
+        self.assertIn("'protocol': 'freedom'", NAT)
+        self.assertIn("'fragment': {", NAT)
 
     def test_dpi_variants_have_no_automatic_failure_cooldown(self):
         self.assertNotIn("_variantCooldown", NAT)
