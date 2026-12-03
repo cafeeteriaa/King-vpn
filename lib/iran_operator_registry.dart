@@ -47,6 +47,7 @@ class KingIranOperatorRegistry {
   static const String countryCode = 'IR';
   static const String sourceRipe = 'https://www.ripe.net/membership/member-support/list-of-members/ir/';
   static const String sourceIsoc = 'https://pulse.internetsociety.org/en/reports/IR/';
+  static const String sourceIspRegistry = 'https://raw.githubusercontent.com/Kiya6955/IR-ISP-Blocker/main/data/isps.json';
   static final Map<String, IranOperatorRecord> _discovered = {};
 
   /// Recovered curated seed plus six additional sector members.
@@ -106,6 +107,8 @@ class KingIranOperatorRegistry {
 
   static int get ripeMemberCount => _discovered.values.where((item) => item.id.startsWith('ripe_')).length;
   static int get asnHolderRecordCount => _discovered.values.where((item) => item.id.startsWith('asn_')).length;
+  static int get ispRegistryRecordCount => _discovered.values.where((item) => item.id.startsWith('isp_')).length;
+  static int get dataCenterFacilityCount => _discovered.values.where((item) => item.id.startsWith('dcmap_')).length;
   static List<IranOperatorRecord> byCategory(String category) =>
       List.unmodifiable(all.where((item) => item.category == category));
   static IranOperatorRecord? byId(String id) {
@@ -134,6 +137,109 @@ class KingIranOperatorRegistry {
       out.add(IranOperatorRecord(
         id: 'ripe_$slug', name: name, category: 'network_registry_member',
         verification: 'ripe_lir_directory', source: source,
+      ));
+    }
+    final unique = <String, IranOperatorRecord>{};
+    for (final item in out) { unique[item.id] = item; }
+    return List.unmodifiable(unique.values);
+  }
+
+  /// Parses the source-declared ISP-to-ASN registry. The upstream generator
+  /// states that holder names are checked against RIPEstat; KING preserves
+  /// that provenance rather than claiming its own route verification.
+  static List<IranOperatorRecord> parseIranIspRegistry(String body) {
+    try {
+      final decoded = jsonDecode(body);
+      final raw = decoded is Map ? decoded['isps'] : null;
+      if (raw is! List) return const [];
+      const categories = <String, String>{
+        'mobile': 'mobile_operator', 'fixed': 'isp',
+        'infrastructure': 'infrastructure', 'research': 'research_network',
+        'datacenter': 'datacenter',
+      };
+      final out = <IranOperatorRecord>[];
+      for (final entry in raw) {
+        if (entry is! Map) continue;
+        final id = entry['id']?.toString().trim() ?? '';
+        final name = entry['name_en']?.toString().trim() ?? '';
+        if (id.isEmpty || name.isEmpty) continue;
+        final category = categories[entry['category']?.toString()] ?? 'network_registry_member';
+        final aliases = <String>[];
+        final asns = entry['asns'];
+        if (asns is List) {
+          for (final value in asns) {
+            final digits = value.toString().trim();
+            if (RegExp(r'^[0-9]{1,10}  /// records omitted by a partial response. Curated records always remain.
+  static int mergeDiscovered(Iterable<IranOperatorRecord> discovered) {
+    var changed = 0;
+    for (final item in discovered) {
+      if (!item.id.startsWith('ripe_') && !item.id.startsWith('asn_') && !item.id.startsWith('isp_') && !item.id.startsWith('dcmap_')) continue;
+      final previous = _discovered[item.id];
+      if (previous == null || previous.name != item.name || previous.source != item.source) {
+        _discovered[item.id] = item;
+        changed++;
+      }
+    }
+    return changed;
+  }
+
+  static List<Map<String, Object?>> exportDiscovered() =>
+      List.unmodifiable(_discovered.values.map((item) => item.toJson()));
+
+  static void restoreDiscovered(Object? raw) {
+    if (raw is! List) return;
+    for (final value in raw) {
+      final item = IranOperatorRecord.fromJson(value);
+      if (item != null && (item.id.startsWith('ripe_') || item.id.startsWith('asn_') || item.id.startsWith('isp_') || item.id.startsWith('dcmap_'))) _discovered.putIfAbsent(item.id, () => item);
+    }
+  }
+
+  static List<IranOperatorRecord> merge(
+    Iterable<IranOperatorRecord> discovered, {
+    Iterable<IranOperatorRecord> existing = const [],
+  }) {
+    final merged = <String, IranOperatorRecord>{
+      for (final item in records) item.id: item,
+      for (final item in _discovered.values) item.id: item,
+      for (final item in existing) item.id: item,
+    };
+    for (final item in discovered) { merged.putIfAbsent(item.id, () => item); }
+    return List.unmodifiable(merged.values);
+  }
+}
+).hasMatch(digits)) aliases.add('AS$digits');
+          }
+        }
+        out.add(IranOperatorRecord(
+          id: 'isp_$id', name: name, aliases: aliases, category: category,
+          verification: 'source_registry_claims_ripe_holder_validation',
+          source: sourceIspRegistry,
+        ));
+      }
+      return List.unmodifiable(out);
+    } catch (_) { return const []; }
+  }
+
+  /// Extracts facilities from DataCenterMap's Iran directory. These entries
+  /// are facility listings, not proof that each one is an ISP or an ASN holder.
+  static List<IranOperatorRecord> parseDataCenterMapDirectory(String html) {
+    final out = <IranOperatorRecord>[];
+    final anchor = RegExp(r'''<a\b[^>]*href=["']([^"']*/iran/([^/?#]+)/([^/?#]+)/?)["'][^>]*>(.*?)</a>''',
+        caseSensitive: false, dotAll: true);
+    for (final match in anchor.allMatches(html)) {
+      final href = match.group(1) ?? '';
+      final city = (match.group(2) ?? '').toLowerCase();
+      final slug = (match.group(3) ?? '').toLowerCase();
+      final inner = match.group(4) ?? '';
+      final alt = RegExp(r'''alt=["']([^"']+)["']''', caseSensitive: false).firstMatch(inner)?.group(1);
+      final plain = inner.replaceAll(RegExp(r'<[^>]*>'), ' ')
+          .replaceAll('&amp;', '&').replaceAll(RegExp(r'\s+'), ' ').trim();
+      final name = (alt ?? plain).trim();
+      if (city.isEmpty || slug.isEmpty || name.isEmpty || name.length > 120) continue;
+      final source = href.startsWith('http') ? href : 'https://www.datacentermap.com$href';
+      out.add(IranOperatorRecord(
+        id: 'dcmap_${city}_${slug}', name: name, category: 'datacenter_facility',
+        verification: 'third_party_facility_directory', source: source,
       ));
     }
     final unique = <String, IranOperatorRecord>{};
