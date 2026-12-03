@@ -35,6 +35,14 @@ String ownVpnDetectCoreId(String config) {
   try {
     final decoded = jsonDecode(text);
     if (decoded is Map) {
+      // Leaf's pinned FFI accepts its own JSON schema, which is identified
+      // by protocol-based outbounds plus the router root (not sing-box's type/route).
+      final leafOutbounds = decoded['outbounds'];
+      if (leafOutbounds is List &&
+          leafOutbounds.any((item) => item is Map && item['protocol'] is String) &&
+          (decoded.containsKey('router') || decoded.containsKey('dns'))) {
+        return 'nthlink';
+      }
       final outbounds = decoded['outbounds'];
       if (outbounds is List) {
         final types = outbounds
