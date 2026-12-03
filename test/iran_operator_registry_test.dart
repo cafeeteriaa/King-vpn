@@ -19,6 +19,23 @@ void main() {
           containsAll(['mci', 'irancell', 'rightel', 'tci', 'shatel', 'asiatech']));
     });
 
+    test('parses Iranian RIPE LIR directory records and excludes foreign LIRs', () {
+      const html = '''<a href="/membership/member-support/list-of-members/ir/sample-lir/">Sample &amp; Network Ltd</a><a href="/membership/member-support/list-of-members/de/foreign-lir/">Foreign LIR</a>''';
+      final parsed = KingIranOperatorRegistry.parseRipeDirectory(html);
+      expect(parsed, hasLength(1));
+      expect(parsed.single.id, 'ripe_sample-lir');
+      expect(parsed.single.name, 'Sample & Network Ltd');
+      expect(parsed.single.verification, 'ripe_lir_directory');
+    });
+
+    test('RIPE directory refresh merges without deleting earlier records', () {
+      final discovered = KingIranOperatorRegistry.parseRipeDirectory(
+          '<a href="/membership/member-support/list-of-members/ir/new-lir/">New LIR</a>');
+      expect(KingIranOperatorRegistry.mergeDiscovered(discovered), 1);
+      expect(KingIranOperatorRegistry.byId('ripe_new-lir')?.name, 'New LIR');
+      expect(KingIranOperatorRegistry.byId('mci'), isNotNull);
+    });
+
     test('partial discovery merges without deleting baseline records', () {
       const extra = IranOperatorRecord(
         id: 'future-provider',
