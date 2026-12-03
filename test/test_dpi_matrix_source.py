@@ -232,7 +232,7 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         engine = NAT[start:end]
         for field in ("'applicable': supported", "'name': spec.name",
                       "'transformations': transformations", "'reasons': reasons",
-                      "'failure_cooldown'", "'alternate_endpoint_missing'",
+                      "'recent_failures_observed'", "'alternate_endpoint_missing'",
                       "'secure_transport_required'", "'cdn_tls_sni_required'",
                       "'encrypted_client_hello'", "'tcp_max_segment'"):
             self.assertIn(field, engine)
@@ -556,6 +556,38 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         self.assertIn("...retainedEndpoints", engine)
         self.assertIn("KingXrayConfigCompatibilityEngine._legacyPinsToHex(", engine)
         self.assertIn("Uint8List.fromList(raw)", NAT)
+
+
+    def test_dpi_matrix_has_no_automatic_lockout_or_fixed_winner_cap(self):
+        start = NAT.index("bool _natAppliesF(")
+        end = NAT.index("bool _natChangesAddr(", start)
+        applicability = NAT[start:end]
+        self.assertNotIn("natVariantCooling(v)", applicability)
+        self.assertNotIn("natRetired(v)", applicability)
+        self.assertIn("natDisabled.contains(v)", applicability)  # explicit owner opt-out only
+
+        rank_start = NAT.index("List<int> _natGenRanked()")
+        rank_end = NAT.index("// TOPWIN:", rank_start)
+        ranking = NAT[rank_start:rank_end]
+        self.assertNotIn("_natGenLastSortAt", ranking)
+        self.assertNotIn("Duration(seconds: 30)", ranking)
+
+        winners_start = NAT.index("List<int> _natTopWinners(")
+        winners_end = NAT.index("final Map<String, int> _natCursor", winners_start)
+        winners = NAT[winners_start:winners_end]
+        self.assertIn("[for (final r in rows) r.key]", winners)
+        self.assertNotIn("rows.take(30)", winners)
+
+    def test_dpi_generated_matrix_remains_resumable_without_global_variant_cap(self):
+        start = NAT.index("int natGrow(int n)")
+        end = NAT.index("List<String>? _natNamesC", start)
+        generator = NAT[start:end]
+        self.assertIn("while (added < n && _natGrowCursor < total)", generator)
+        self.assertIn("_natGrowCursor += BigInt.one", generator)
+        self.assertIn("final cleanPoolKey = cleanIps", generator)
+        self.assertIn("cleanPoolKey.length + 1", generator)
+        self.assertNotIn("take(1000)", generator)
+        self.assertNotIn("maxVariants", generator)
 
 if __name__ == "__main__":
     unittest.main()
