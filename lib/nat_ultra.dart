@@ -3808,22 +3808,32 @@ String _natApplyRuntimeTransformationProfile(
     // option, for example, must not roll back valid DNS, REALITY, headers,
     // endpoint, or fragment transformations from the same complete profile.
     const componentGroups = <List<String>>[
-      <String>[
-        'fingerprint', 'alpn', 'echConfigList', 'tlsParameters',
-      ],
+      // Independent TLS components must not roll one another back. In
+      // particular, a bad ECH resolver must not discard a valid fingerprint
+      // or ALPN choice from the same strategy.
+      <String>['fingerprint'],
+      <String>['alpn'],
+      <String>['echConfigList'],
+      <String>['tlsParameters'],
       <String>['realityParameters'],
-      <String>['host', 'sni', 'headers', 'wsPath'],
+      <String>['host'],
+      <String>['sni'],
+      <String>['headers'],
+      <String>['wsPath'],
       <String>['dnsServers', 'replaceDnsServers'],
+      // Fragment's packet selector, size and interval form one Xray helper
+      // configuration and therefore commit or roll back together.
       <String>[
         'fragmentLength', 'fragmentInterval', 'fragmentPackets',
         'packetSegmentation',
       ],
-      <String>['transportProfile', 'protocolProfile', 'trafficProfile'],
-      <String>[
-        'endpointAddress', 'endpointPort', 'selectedIp', 'ipPool',
-        'ipRanges', 'ipRangeOffset', 'ipRangeLimit', 'ipRangeCursor',
-        'domainPool', 'cdnEndpointAddress', 'cdnEndpointPort',
-      ],
+      <String>['transportProfile'],
+      <String>['protocolProfile'],
+      <String>['trafficProfile'],
+      <String>['endpointAddress', 'endpointPort', 'selectedIp'],
+      <String>['ipPool', 'ipRanges', 'ipRangeOffset', 'ipRangeLimit', 'ipRangeCursor'],
+      <String>['domainPool'],
+      <String>['cdnEndpointAddress', 'cdnEndpointPort'],
     ];
     for (final group in componentGroups) {
       final values = <String, dynamic>{
