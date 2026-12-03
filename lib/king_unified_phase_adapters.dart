@@ -605,9 +605,13 @@ class KingAdaptiveRecoveryPhaseAdapter implements KingNetworkPhaseAdapter {
   const KingAdaptiveRecoveryPhaseAdapter({
     required this.recover,
     this.runDpiChain,
+    this.verifyRecovered,
   });
   final KingAdaptiveRecoveryAction recover;
   final KingDpiChainPhaseRunner? runDpiChain;
+  /// A recovery callback is only an action acknowledgement. This probe must
+  /// independently prove fresh bidirectional traffic through the recovered tunnel.
+  final KingTunnelTrafficProbe? verifyRecovered;
   @override
   KingNetworkPhase get phase => KingNetworkPhase.adaptiveRecovery;
 
@@ -615,50 +619,48 @@ class KingAdaptiveRecoveryPhaseAdapter implements KingNetworkPhaseAdapter {
   Future<KingNetworkPhaseResult> execute(KingNetworkPhaseContext context) async {
     context.cancellation.throwIfCancelled();
     final dpiRunner = runDpiChain;
+    String? dpiExecutionFailure;
     if (dpiRunner != null) {
-      late final KingDpiRunResult? dpiResult;
+      KingDpiRunResult? dpiResult;
       try {
         dpiResult = await dpiRunner(context);
       } catch (error) {
         context.cancellation.throwIfCancelled();
-        return KingNetworkPhaseResult(
-          phase: phase,
-          status: KingNetworkPhaseStatus.failed,
-          failureReason: 'DPI chain execution failed: $error',
-          detail: 'The DPI chain failed before producing verifiable evidence',
-        );
+        dpiExecutionFailure = 'DPI chain execution failed: $error';
       }
       context.cancellation.throwIfCancelled();
       if (dpiResult != null) {
         final verified = dpiResult.success &&
             dpiResult.hasVerifiedBidirectionalTraffic;
-        return KingNetworkPhaseResult(
-          phase: phase,
-          status: verified
-              ? KingNetworkPhaseStatus.completed
-              : KingNetworkPhaseStatus.failed,
-          failureReason: verified ? null : dpiResult.failureReason,
-          detail: verified
-              ? 'DPI chain verified the transformed profile and bidirectional tunnel traffic'
-              : 'DPI chain could not verify the transformed profile and live tunnel traffic',
-          evidence: KingNetworkEvidence(
-            observedAt: DateTime.now(),
-            confidence: verified ? 1 : 0,
-            realTrafficVerified: verified,
-            metadata: <String, Object?>{
-              'dpi_chain_success': dpiResult.success,
-              'dpi_failure_reason': dpiResult.failureReason,
-              'dpi_completed_stages':
-                  dpiResult.completedStages.map((stage) => stage.name).toList(),
-              'dpi_bidirectional_traffic_verified':
-                  dpiResult.hasVerifiedBidirectionalTraffic,
-              'dpi_tls_peer_validated': dpiResult.tlsPeerValidated,
-              'dpi_recovery_attempted': dpiResult.recoveryAttempted,
-              'dpi_recovery_succeeded': dpiResult.recoverySucceeded,
-              'dpi_recovery_required': dpiResult.recoveryRequired,
-            },
-          ),
-        );
+        if (verified || dpiResult.recoveryAttempted) {
+          return KingNetworkPhaseResult(
+            phase: phase,
+            status: verified
+                ? KingNetworkPhaseStatus.completed
+                : KingNetworkPhaseStatus.failed,
+            failureReason: verified ? null : dpiResult.failureReason,
+            detail: verified
+                ? 'DPI chain verified the transformed profile and bidirectional tunnel traffic'
+                : 'DPI chain attempted recovery but could not verify fresh bidirectional tunnel traffic',
+            evidence: KingNetworkEvidence(
+              observedAt: DateTime.now(),
+              confidence: verified ? 1 : 0,
+              realTrafficVerified: verified,
+              metadata: <String, Object?>{
+                'dpi_chain_success': dpiResult.success,
+                'dpi_failure_reason': dpiResult.failureReason,
+                'dpi_completed_stages':
+                    dpiResult.completedStages.map((stage) => stage.name).toList(),
+                'dpi_bidirectional_traffic_verified':
+                    dpiResult.hasVerifiedBidirectionalTraffic,
+                'dpi_tls_peer_validated': dpiResult.tlsPeerValidated,
+                'dpi_recovery_attempted': dpiResult.recoveryAttempted,
+                'dpi_recovery_succeeded': dpiResult.recoverySucceeded,
+                'dpi_recovery_required': dpiResult.recoveryRequired,
+              },
+            ),
+          );
+        }
       }
     }
     final verification = context.previousResults[KingNetworkPhase.realTransportVerification];
@@ -684,15 +686,52 @@ class KingAdaptiveRecoveryPhaseAdapter implements KingNetworkPhaseAdapter {
         detail: 'No authorized connection lifecycle recovery callback is configured',
       );
     }
+    KingTunnelTrafficEvidence? freshEvidence;
+    String? verificationFailure;
+    if (result.recovered) {
+      try {
+        freshEvidence = await verifyRecovered?.call(context);
+      } catch (error) {
+        context.cancellation.throwIfCancelled();
+        verificationFailure = error.toString();
+      }
+    }
+    context.cancellation.throwIfCancelled();
+    final verified = result.recovered &&
+        freshEvidence != null &&
+        freshEvidence.passed &&
+        freshEvidence.successfulSamples > 0 &&
+        freshEvidence.uploadBytes > 0 &&
+        freshEvidence.downloadBytes > 0;
+    final detail = verified
+        ? result.detail
+        : result.recovered
+            ? 'Recovery callback returned success, but fresh bidirectional tunnel traffic was not verified'
+            : result.detail;
     return KingNetworkPhaseResult(
       phase: phase,
-      status: result.recovered ? KingNetworkPhaseStatus.completed : KingNetworkPhaseStatus.failed,
-      failureReason: result.recovered ? null : result.detail,
-      detail: result.detail,
+      status: verified ? KingNetworkPhaseStatus.completed : KingNetworkPhaseStatus.failed,
+      failureReason: verified ? null : (verificationFailure ?? detail),
+      detail: detail,
       evidence: KingNetworkEvidence(
-        observedAt: DateTime.now(), confidence: result.recovered ? 1 : 0,
-        realTrafficVerified: result.recovered, testReference: result.recoveryReference,
-        metadata: <String, Object?>{'recovered': result.recovered},
+        observedAt: freshEvidence?.observedAt ?? DateTime.now(),
+        latencyMs: freshEvidence?.latencyMs,
+        confidence: verified
+            ? (freshEvidence!.successfulSamples / freshEvidence.totalSamples)
+                .clamp(0.0, 1.0).toDouble()
+            : 0,
+        realTrafficVerified: verified,
+        testReference: freshEvidence?.testReference ?? result.recoveryReference,
+        metadata: <String, Object?>{
+          'recovery_callback_succeeded': result.recovered,
+          'fresh_verification_passed': verified,
+          'successful_samples': freshEvidence?.successfulSamples ?? 0,
+          'total_samples': freshEvidence?.totalSamples ?? 0,
+          'upload_bytes': freshEvidence?.uploadBytes ?? 0,
+          'download_bytes': freshEvidence?.downloadBytes ?? 0,
+          if (dpiExecutionFailure != null)
+            'dpi_execution_failure': dpiExecutionFailure,
+        },
       ),
     );
   }
