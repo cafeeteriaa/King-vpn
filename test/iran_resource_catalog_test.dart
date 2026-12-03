@@ -11,6 +11,8 @@ void main() {
         'iran-ip-ranges',
         'iran-ipv4-ripe-derived',
         'iran-ipv6-ripe-derived',
+        'iran-ipv4-xylem',
+        'iran-ipv6-xylem',
         'iran-ipv4-daily-ripe',
         'iran-ip-ranges-arastu',
         'ripe-country-resource-list',
