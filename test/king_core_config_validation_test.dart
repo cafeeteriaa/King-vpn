@@ -53,6 +53,31 @@ void main() {
       expect(KingCoreConfigValidation.inspect(awg, 'amneziawg'), isEmpty);
     });
 
+    test('validates repeated WireGuard peers independently and checks endpoints', () {
+      const config = '[Interface]\\nPrivateKey = local-key\\n'
+          '[Peer]\\nPublicKey = peer-one\\nEndpoint = node.example:51820\\n'
+          'AllowedIPs = 0.0.0.0/0, ::/0\\n'
+          '[Peer]\\nPublicKey = peer-two\\nEndpoint = [2001:db8::1]:51820\\n';
+      expect(KingCoreConfigValidation.inspect(config, 'wireguard'), isEmpty);
+      const invalid = '[Interface]\\nPrivateKey = local-key\\n'
+          '[Peer]\\nPublicKey = peer-one\\nEndpoint = node.example:70000\\n'
+          '[Peer]\\nEndpoint = node.example:51820\\n';
+      final issues = KingCoreConfigValidation.inspect(invalid, 'wireguard');
+      expect(issues, contains('wireguard_invalid_peer_endpoint'));
+      expect(issues, contains('wireguard_peer_key_missing'));
+    });
+
+    test('requires AmneziaWG obfuscation parameters in the interface section', () {
+      const wrongSection = '[Interface]\\nPrivateKey = local-key\\n'
+          '[Peer]\\nPublicKey = peer-key\\nJc = 4\\n';
+      expect(KingCoreConfigValidation.inspect(wrongSection, 'amneziawg'),
+          contains('amneziawg_obfuscation_parameters_missing'));
+      const invalidJitter = '[Interface]\\nPrivateKey = local-key\\nJc = 200\\n'
+          '[Peer]\\nPublicKey = peer-key\\n';
+      expect(KingCoreConfigValidation.inspect(invalidJitter, 'amneziawg'),
+          contains('amneziawg_invalid_jitter_parameters'));
+    });
+
     test('validates Leaf native text sections and requires a proxy entry', () {
       expect(KingCoreConfigValidation.inspect(
           '[General]\nloglevel = warn\n[Proxy]\nnode = direct\n', 'nthlink'), isEmpty);
