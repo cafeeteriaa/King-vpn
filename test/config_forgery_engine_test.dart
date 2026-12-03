@@ -149,6 +149,80 @@ void main() {
       expect(outs.any((e) => e['tag'] == 'king-fragment-out-1' && e['protocol'] == 'freedom'), isTrue);
     });
 
+    test('composes complete root sections and outbound transport components atomically', () {
+      final result = KingConfigProfileTransformationEngine.apply(
+        sampleTlsConfig(),
+        const KingConfigTransformationProfile(
+          rootSections: {
+            'dns': {'queryStrategy': 'UseIPv4', 'servers': ['9.9.9.9']},
+            'routing': {'domainStrategy': 'IPIfNonMatch', 'rules': []},
+            'policy': {'levels': {'0': {'handshake': 4}}},
+          },
+          outboundComponents: {
+            'streamSettings': {
+              'network': 'ws',
+              'wsSettings': {
+                'path': '/full-profile',
+                'headers': {'Host': 'edge.example.net', 'X-Added': 'yes'},
+              },
+            },
+            'mux': {'enabled': true, 'concurrency': 8},
+          },
+        ),
+      );
+      expect((result['dns'] as Map)['servers'], ['9.9.9.9']);
+      expect((result['dns'] as Map)['queryStrategy'], 'UseIPv4');
+      expect((result['routing'] as Map)['domainStrategy'], 'IPIfNonMatch');
+      expect((result['policy'] as Map)['levels'], isA<Map>());
+      final outbound = (result['outbounds'] as List).first as Map;
+      final stream = outbound['streamSettings'] as Map;
+      expect((stream['wsSettings'] as Map)['path'], '/full-profile');
+      expect(((stream['wsSettings'] as Map)['headers'] as Map)['X-Added'], 'yes');
+      expect((outbound['mux'] as Map)['concurrency'], 8);
+      expect(((stream['tlsSettings'] as Map)['fingerprint']), 'chrome');
+      expect(KingConfigProfileTransformationEngine.reportFrom(result)
+          ['Full Configuration Composition']['status'],
+          KingConfigProfileTransformationEngine.applied);
+    });
+
+    test('full configuration composition rolls back atomically on invalid sections or duplicate tags', () {
+      final invalidSection = KingConfigProfileTransformationEngine.apply(
+        sampleTlsConfig(),
+        const KingConfigTransformationProfile(
+          rootSections: {'dns': 'not-an-object'},
+        ),
+      );
+      expect(invalidSection['dns'], {'servers': ['1.1.1.1']});
+      expect(KingConfigProfileTransformationEngine.reportFrom(invalidSection)
+          ['Full Configuration Composition']['status'],
+          KingConfigProfileTransformationEngine.invalid);
+
+      final duplicateTag = KingConfigProfileTransformationEngine.apply(
+        sampleTlsConfig(),
+        const KingConfigTransformationProfile(
+          outboundAdditions: [
+            {'tag': 'proxy', 'protocol': 'freedom', 'settings': {}},
+          ],
+        ),
+      );
+      expect((duplicateTag['outbounds'] as List).length, 1);
+      expect(KingConfigProfileTransformationEngine.reportFrom(duplicateTag)
+          ['Full Configuration Composition']['status'],
+          KingConfigProfileTransformationEngine.invalid);
+    });
+
+    test('full configuration profile fields survive JSON serialization', () {
+      const profile = KingConfigTransformationProfile(
+        rootSections: {'routing': {'domainStrategy': 'AsIs'}},
+        outboundComponents: {'mux': {'enabled': true, 'concurrency': 16}},
+        outboundAdditions: [
+          {'tag': 'direct-extra', 'protocol': 'freedom', 'settings': {}},
+        ],
+      );
+      final restored = KingConfigTransformationProfile.fromJson(profile.toJson());
+      expect(restored.toJson(), profile.toJson());
+    });
+
     test('rejects invalid ports and unsupported packet segmentation honestly', () {
       final invalidPort = KingConfigProfileTransformationEngine.apply(
         sampleTlsConfig(),
