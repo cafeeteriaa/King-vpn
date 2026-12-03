@@ -1449,5 +1449,58 @@ class KingFrrConfigTests(unittest.TestCase):
                         }]},
                     })
 
+    def test_bgp_peer_password_is_opt_in_and_emitted_per_neighbor(self):
+        config = MODULE.compile_frr_config({
+            "router_id": "192.0.2.1",
+            "bgp": {"local_as": 64512, "neighbors": [
+                {"address": "198.51.100.2", "remote_as": 64513,
+                 "password": "PeerSecret-2026"},
+                {"address": "198.51.100.3", "remote_as": 64514},
+            ]},
+        })
+        self.assertIn("neighbor 198.51.100.2 password PeerSecret-2026", config)
+        self.assertNotIn("neighbor 198.51.100.3 password", config)
+
+    def test_bgp_peer_password_rejects_unsafe_values(self):
+        for value in ("", "has space", "bad;command", True, 123):
+            with self.subTest(value=value), self.assertRaises(MODULE.ConfigError):
+                MODULE.compile_frr_config({
+                    "router_id": "192.0.2.1",
+                    "bgp": {"local_as": 64512, "neighbors": [
+                        {"address": "198.51.100.2", "remote_as": 64513,
+                         "password": value},
+                    ]},
+                })
+
+    def test_ospfv2_message_digest_auth_is_opt_in_per_interface(self):
+        config = MODULE.compile_frr_config({
+            "router_id": "192.0.2.1",
+            "ospf": {"v2": {"interfaces": [
+                {"name": "eth0", "area": "0", "authentication_key": "OspfKey-2026",
+                 "authentication_key_id": 7},
+                {"name": "eth1", "area": "0"},
+            ]}},
+        })
+        self.assertIn("ip ospf authentication message-digest", config)
+        self.assertIn("ip ospf message-digest-key 7 md5 OspfKey-2026", config)
+        self.assertEqual(config.count("ip ospf authentication message-digest"), 1)
+
+    def test_ospfv2_message_digest_auth_rejects_invalid_key_and_key_id(self):
+        invalid_interfaces = [
+            {"name": "eth0", "authentication_key_id": 7},
+            {"name": "eth0", "authentication_key": ""},
+            {"name": "eth0", "authentication_key": "key with spaces"},
+            {"name": "eth0", "authentication_key": "x" * 17},
+            {"name": "eth0", "authentication_key": "valid", "authentication_key_id": 0},
+            {"name": "eth0", "authentication_key": "valid", "authentication_key_id": 256},
+            {"name": "eth0", "authentication_key": "valid", "authentication_key_id": True},
+        ]
+        for interface in invalid_interfaces:
+            with self.subTest(interface=interface), self.assertRaises(MODULE.ConfigError):
+                MODULE.compile_frr_config({
+                    "router_id": "192.0.2.1",
+                    "ospf": {"v2": {"interfaces": [{**interface, "area": "0"}]}},
+                })
+
 if __name__ == '__main__':
     unittest.main()
