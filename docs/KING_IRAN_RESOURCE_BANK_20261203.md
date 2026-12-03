@@ -20,12 +20,24 @@ Branch: `feat/king-iran-resource-bank-final3-20261203`
 - Newly discovered source URLs and parsed records are persisted, then refreshed through the same six-hour feed cycle. Failed discovery requests do not erase existing data.
 - Dynamic discovery is additive and capped at 100 discovered feeds; each search examines at most three repositories and two candidate files per repository.
 
+
+## Separate operator / ISP directory
+
+- Restored the previously inventoried 26 Iranian organizations in `lib/iran_operator_registry.dart`, independently of the feed URL count.
+- Categories include mobile operators, fixed access, ISPs, telecom/infrastructure, datacenter, cloud and hosting.
+- The catalog exposes this inventory through `KingIranResourceCatalog.operators` and `operatorCount`.
+- Added RIPEstat's `country-asns?resource=IR` feed to the six-hour refresh cycle. ASN values are normalized and persisted separately from IPv4/IPv6 prefixes.
+- Partial discovery uses additive merge semantics; a partial update cannot replace or erase the 26-entry baseline.
+- Unknown ASN/CIDR/domain mappings are intentionally left unfilled rather than guessed. The recovered 26 organizations are a baseline, not a claim that every licensed ISP or every network operator in Iran has been catalogued.
+- Internet Society's 2026 Iran report lists 607 active networks; the ASN feed therefore provides a broader network inventory than the curated provider-name directory, but ASNs must not be misrepresented as one-to-one ISP identities.
+
 ## Tests added
 
 - Source inventory presence, six-hour refresh cadence and seven-day discovery cadence.
 - Classification of recognized feed paths and rejection of unrelated file types.
 - IPv4 line/comma parsing, validation and deduplication.
 - IPv6 parsing and family separation.
+- Restored 26-entry operator/provider directory, catalog separation, additive merge behavior and RIPE ASN source registration.
 - Rejection of malformed prefixes and host-only addresses.
 
 ## Evidence boundary
