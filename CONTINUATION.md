@@ -41,3 +41,19 @@ Updated: 2026-12-02
 ## First next action
 
 Inspect the Draft PR's exact-head GitHub Actions run. If a test or build fails, retrieve the failed job log and repair the actual cause without suppressing tests or weakening the mTLS policy.
+
+
+## Final verification update — 2026-12-03
+
+- Fix branch: `fix/king-gateway-mtls-redirect-guard-20261202`
+- Verified fix commit: `9fc83206f2dd899aa129f1c7b81968024b13bf3f`
+- Parent: `c8bc0a6bf49b5fcd6ef439e4bcb68148d8b3e3e5cf` (recorded starting parent; commit metadata is the authority for exact parent)
+- Exact-head CI: [run #7514](https://github.com/cafeeteriaa/King-vpn/actions/runs/46835783798) — completed, conclusion `success`.
+- Jobs: source guard, Flutter unit tests, Dart analyzer, ARM64 release build, source ZIP and artifact upload all completed successfully.
+- APK artifact: `king-vpn-arm64-release-7514`, artifact ID `15582411567`, archive SHA-256 `05153031433c2d93ce8fd5becd917302903c496a565024704ceed6a370bff28f`.
+- Downloaded archive contained exactly `app-arm64-v8a-release.apk` (123,033,214 bytes). Extracted APK SHA-256: `f33b04bdd8875c210e4b3e3ccff596436866d1ccaf457b9069044a91da424528`.
+- APK ZIP inspection found AndroidManifest.xml and 19 native libraries, all under `lib/arm64-v8a/`. This is archive/ABI inspection, not device installation, signature identity verification, or live VPN validation.
+- The artifact belongs to the exact fix commit above; it is not the base-branch artifact.
+- No active run remained for this exact commit at verification time. No run was cancelled.
+- Open: inspect current PR #125 head and PR #127 state after this checkpoint; validate gateway redirects with a real local HTTPS/mTLS integration test; verify FRR adjacency plus bidirectional TUN traffic; run carrier/DNS/IPv4/IPv6/failover and battery tests.
+- First next action: audit the seven-core runtime bridge and determine which advertised core adapters actually establish a single-owner Android TUN data plane; add a focused lifecycle/FD ownership regression before attempting native integration.
