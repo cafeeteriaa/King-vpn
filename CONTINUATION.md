@@ -47,7 +47,7 @@ Inspect the Draft PR's exact-head GitHub Actions run. If a test or build fails, 
 
 - Fix branch: `fix/king-gateway-mtls-redirect-guard-20261202`
 - Verified fix commit: `9fc83206f2dd899aa129f1c7b81968024b13bf3f`
-- Parent: `c8bc0a6bf49b5fcd6ef439e4bcb68148d8b3e3e5cf` (recorded starting parent; commit metadata is the authority for exact parent)
+- Parent: `c8bc0a6bf49b5fcd6ef439e4bcb68148d8b3e5cf` (recorded starting parent; commit metadata is the authority for exact parent)
 - Exact-head CI: [run #7514](https://github.com/cafeeteriaa/King-vpn/actions/runs/46835783798) — completed, conclusion `success`.
 - Jobs: source guard, Flutter unit tests, Dart analyzer, ARM64 release build, source ZIP and artifact upload all completed successfully.
 - APK artifact: `king-vpn-arm64-release-7514`, artifact ID `15582411567`, archive SHA-256 `05153031433c2d93ce8fd5becd917302903c496a565024704ceed6a370bff28f`.
