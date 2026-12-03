@@ -80,6 +80,14 @@ class MasterDpiIntegrationSourceGuards(unittest.TestCase):
   self.assertIn("case 'nthlink':",validator)
   self.assertIn("case 'sing_box':",validator)
   self.assertNotIn('KingXrayConfigCompatibilityEngine.inspect(config);',main[main.index('void _kingRecordAppliedConfig'):main.index('String _kingProtocolIdFromLink')])
+ def test_sing_box_normalization_preserves_explicit_tun_address_mtu_and_route_policy(self):
+  runtime=(ROOT/'android_src/KingSingBoxCoreRuntime.kt').read_text(encoding='utf-8')
+  self.assertIn('if (!tun.has("address"))',runtime)
+  self.assertIn('if (!tun.has("mtu"))',runtime)
+  self.assertIn('sing-box TUN MTU is outside the supported 576..9000 range',runtime)
+  self.assertIn('if (!route.has("auto_detect_interface"))',runtime)
+  self.assertIn('tun.put("auto_route", false)',runtime)
+  self.assertIn('Android VpnService already owns default routes',runtime)
  def test_nat_component_pipeline_covers_every_serialized_profile_field(self):
   import re
   engine=(ROOT/'lib/config_forgery_engine.dart').read_text(encoding='utf-8')
