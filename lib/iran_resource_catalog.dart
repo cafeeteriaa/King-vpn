@@ -66,6 +66,9 @@ class KingIranResourceCatalog {
     'ripe-country-resource-list':'https://stat.ripe.net/data/country-resource-list/data.json?resource=ir',
     'ripe-iran-lir-directory':'https://www.ripe.net/membership/member-support/list-of-members/IR/',
     'ir-resolvers':'https://raw.githubusercontent.com/net2share/ir-resolvers/main/resolvers.txt',
+    'public-dns-info-iran':'https://public-dns.info/nameserver/ir.html',
+    'showdns-iran-resolvers':'https://showdns.net/dnsservers/ir',
+    'aleiwa-iran-resolvers':'https://www.aleiwa.com/nameserver/dnsip.html?code=ir',
     'iwmf-directory':'https://raw.githubusercontent.com/Chocolate4U/iwmf.ir-Mirror/main/data/iwmf.csv',
     'ito-gov-registry':'https://raw.githubusercontent.com/bootmortis/ito-gov-mirror/main/out/domains.csv',
     'enamad-registry':'https://raw.githubusercontent.com/bootmortis/enamad-mirror/main/out/domains.csv',
@@ -420,6 +423,8 @@ class KingIranResourceCatalog {
       result['ipv6Networks']!.addAll(parseCidrFeed(body,ipv6:true));
     }else if(source=='iran-ipv4-registered-kaajoosh'||source=='iran-ipv4-routed-kaajoosh'||source=='iran-ipv4-ipverse'||source=='iran-ipv4-cidr-mk990||source=='iran-ipv4-javid-mask'||source=='iran-ipv4-ripe-derived'||source=='iran-ipv4-daily-ripe'||source=='iran-ipv4-xylem'){
       result['networks']!.addAll(parseCidrFeed(body));
+    }else if(source=='public-dns-info-iran'||source=='showdns-iran-resolvers'||source=='aleiwa-iran-resolvers'){
+      result['resolvers']!.addAll(parseResolverDirectoryFeed(body));
     }else if(source=='ir-resolvers'){
       for(final line in const LineSplitter().convert(body)){
         final value=line.trim();
@@ -495,6 +500,22 @@ class KingIranResourceCatalog {
         if((ipv6?_validIpv6Cidr(value):_validCidr(value)))out.add(value);
       }
       if(out.length>=_maxItems)break;
+    }
+    return Set.unmodifiable(out);
+  }
+
+  /// Extracts public resolver IPs from country-specific HTML directory table rows.
+  /// Only valid IP literals inside table rows are accepted; page chrome is ignored.
+  static Set<String> parseResolverDirectoryFeed(String html) {
+    final out = <String>{};
+    final rows = html.split(RegExp(r'</tr\\s*>', caseSensitive: false));
+    final ipv4 = RegExp(r'\\b(?:[0-9]{1,3}\\.){3}[0-9]{1,3}\\b');
+    for (final row in rows) {
+      if (!row.toLowerCase().contains('<td')) continue;
+      for (final match in ipv4.allMatches(row)) {
+        final parsed = InternetAddress.tryParse(match.group(0)!);
+        if (parsed != null && parsed.type == InternetAddressType.IPv4) out.add(parsed.address);
+      }
     }
     return Set.unmodifiable(out);
   }
