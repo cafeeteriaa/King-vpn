@@ -611,7 +611,18 @@ class KingAdaptiveRecoveryPhaseAdapter implements KingNetworkPhaseAdapter {
     context.cancellation.throwIfCancelled();
     final dpiRunner = runDpiChain;
     if (dpiRunner != null) {
-      final dpiResult = await dpiRunner(context);
+      late final KingDpiRunResult? dpiResult;
+      try {
+        dpiResult = await dpiRunner(context);
+      } catch (error) {
+        context.cancellation.throwIfCancelled();
+        return KingNetworkPhaseResult(
+          phase: phase,
+          status: KingNetworkPhaseStatus.failed,
+          failureReason: 'DPI chain execution failed: $error',
+          detail: 'The DPI chain failed before producing verifiable evidence',
+        );
+      }
       context.cancellation.throwIfCancelled();
       if (dpiResult != null) {
         final verified = dpiResult.success &&
