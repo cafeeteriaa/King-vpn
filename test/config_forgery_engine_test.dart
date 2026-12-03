@@ -189,6 +189,7 @@ void main() {
       final result = KingConfigProfileTransformationEngine.apply(
         sampleTlsConfig(),
         const KingConfigTransformationProfile(
+          transportProfile: 'grpc',
           outboundComponents: {
             'streamSettings': {
               'network': 'grpc',
@@ -204,6 +205,9 @@ void main() {
       expect((stream['grpcSettings'] as Map)['serviceName'], 'edge-service');
       expect((stream['tlsSettings'] as Map)['serverName'], 'origin.example.com');
       expect((stream['sockopt'] as Map)['tcpFastOpen'], true);
+      expect(KingConfigProfileTransformationEngine.reportFrom(result)
+          ['Transport Compatibility']['status'],
+          KingConfigProfileTransformationEngine.applied);
     });
 
     test('full configuration composition rolls back atomically on invalid sections or duplicate tags', () {
