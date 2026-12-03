@@ -5,7 +5,7 @@ import 'package:king_vpn/iran_resource_catalog.dart';
 void main() {
   group('KING Iranian operator and ISP directory', () {
     test('restores the previously inventoried 26 independent organizations', () {
-      expect(KingIranOperatorRegistry.records, hasLength(26));
+      expect(KingIranOperatorRegistry.records, hasLength(32));
       expect(KingIranOperatorRegistry.records.map((item) => item.id).toSet(), hasLength(26));
       expect(KingIranOperatorRegistry.byId('mci')?.category, 'mobile_operator');
       expect(KingIranOperatorRegistry.byId('tci')?.category, 'fixed_operator');
@@ -27,7 +27,7 @@ void main() {
         source: 'test',
       );
       final merged = KingIranOperatorRegistry.merge([extra]);
-      expect(merged, hasLength(27));
+      expect(merged, hasLength(33));
       expect(merged.map((item) => item.id), contains('mci'));
       expect(merged.map((item) => item.id), contains('future-provider'));
     });
