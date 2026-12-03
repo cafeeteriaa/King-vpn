@@ -4987,90 +4987,6 @@ Future<bool> _siteOpens(String url, {bool viaCore = true}) async {
 }
 
 
-Future<KingTunnelTrafficEvidence?> _kingMeasureTunnelTraffic(
-  KingNetworkPhaseContext context,
-) async {
-  if (!connected || !wantVpn || abort || context.cancellation.isCancelled) {
-    return null;
-  }
-  final urls = nationalMode ? _tunnelTestUrlsNational : _tunnelTestUrlsGlobal;
-  var attempted = 0;
-  for (final raw in urls.take(2)) {
-    if (context.cancellation.isCancelled || !connected || !wantVpn || abort) {
-      return null;
-    }
-    final uri = Uri.tryParse(raw);
-    if (uri == null || (uri.scheme != 'https' && uri.scheme != 'http')) {
-      continue;
-    }
-    attempted++;
-    final watch = Stopwatch()..start();
-    final client = HttpClient()
-      ..findProxy = (_) => 'PROXY 127.0.0.1:$httpProxyPort'
-      ..connectionTimeout = const Duration(seconds: 3);
-    try {
-      final request = await client.getUrl(uri).timeout(
-        const Duration(seconds: 4),
-      );
-      request.headers
-        ..set('host', uri.host)
-        ..set('user-agent', 'KING-DPI-Verification/1.0')
-        ..set('accept', '*/*')
-        ..set('connection', 'close');
-      final requestTarget = uri.path.isEmpty
-          ? '/'
-          : uri.path + (uri.hasQuery ? '?\${uri.query}' : '');
-      var uploadBytes = utf8.encode(
-        'GET $requestTarget HTTP/1.1\\r\\n',
-      ).length;
-      request.headers.forEach((name, values) {
-        uploadBytes += utf8.encode(
-          '$name: \${values.join(', ')}\\r\\n',
-        ).length;
-      });
-      uploadBytes += 2;
-      final response = await request.close().timeout(
-        const Duration(seconds: 4),
-      );
-      var downloadBytes = 0;
-      await for (final chunk in response.timeout(
-        const Duration(seconds: 3),
-      )) {
-        downloadBytes += chunk.length;
-        if (downloadBytes >= 65536) break;
-      }
-      watch.stop();
-      final passed = response.statusCode >= 200 &&
-          response.statusCode < 400 &&
-          uploadBytes > 0 &&
-          downloadBytes > 0;
-      if (passed) {
-        return KingTunnelTrafficEvidence(
-          passed: true,
-          observedAt: DateTime.now(),
-          successfulSamples: 1,
-          totalSamples: attempted,
-          testReference: 'active-core-proxy-http-byte-probe',
-          latencyMs: watch.elapsedMilliseconds.toDouble(),
-          uploadBytes: uploadBytes,
-          downloadBytes: downloadBytes,
-        );
-      }
-    } catch (error, stack) {
-      logError(error, stack);
-    } finally {
-      client.close(force: true);
-    }
-  }
-  return KingTunnelTrafficEvidence(
-    passed: false,
-    observedAt: DateTime.now(),
-    successfulSamples: 0,
-    totalSamples: attempted,
-    testReference: 'active-core-proxy-http-byte-probe',
-  );
-}
-
 Future<int> _sitesOpen() async {
   // اگر پورت پروکسی هسته آماده نیست، تست را بی‌اعتبار بدان
   // (قبلاً باعث تعویض الکی «سایت‌ها باز نمی‌شوند» می‌شد)
@@ -6496,6 +6412,91 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     final inRow = u.where((s) => inRowGid(s, g)).toList();
     return [...inRow, ...u.where((s) => !inRow.contains(s))];
   }
+
+  Future<KingTunnelTrafficEvidence?> _kingMeasureTunnelTraffic(
+    KingNetworkPhaseContext context,
+  ) async {
+    if (!connected || !wantVpn || abort || context.cancellation.isCancelled) {
+      return null;
+    }
+    final urls = nationalMode ? _tunnelTestUrlsNational : _tunnelTestUrlsGlobal;
+    var attempted = 0;
+    for (final raw in urls.take(2)) {
+      if (context.cancellation.isCancelled || !connected || !wantVpn || abort) {
+        return null;
+      }
+      final uri = Uri.tryParse(raw);
+      if (uri == null || (uri.scheme != 'https' && uri.scheme != 'http')) {
+        continue;
+      }
+      attempted++;
+      final watch = Stopwatch()..start();
+      final client = HttpClient()
+        ..findProxy = (_) => 'PROXY 127.0.0.1:$httpProxyPort'
+        ..connectionTimeout = const Duration(seconds: 3);
+      try {
+        final request = await client.getUrl(uri).timeout(
+          const Duration(seconds: 4),
+        );
+        request.headers
+          ..set('host', uri.host)
+          ..set('user-agent', 'KING-DPI-Verification/1.0')
+          ..set('accept', '*/*')
+          ..set('connection', 'close');
+        final requestTarget = uri.path.isEmpty
+            ? '/'
+            : uri.path + (uri.hasQuery ? '?${uri.query}' : '');
+        var uploadBytes = utf8.encode(
+          'GET $requestTarget HTTP/1.1\r\n',
+        ).length;
+        request.headers.forEach((name, values) {
+          uploadBytes += utf8.encode(
+            '$name: ${values.join(', ')}\r\n',
+          ).length;
+        });
+        uploadBytes += 2;
+        final response = await request.close().timeout(
+          const Duration(seconds: 4),
+        );
+        var downloadBytes = 0;
+        await for (final chunk in response.timeout(
+          const Duration(seconds: 3),
+        )) {
+          downloadBytes += chunk.length;
+          if (downloadBytes >= 65536) break;
+        }
+        watch.stop();
+        final passed = response.statusCode >= 200 &&
+            response.statusCode < 400 &&
+            uploadBytes > 0 &&
+            downloadBytes > 0;
+        if (passed) {
+          return KingTunnelTrafficEvidence(
+            passed: true,
+            observedAt: DateTime.now(),
+            successfulSamples: 1,
+            totalSamples: attempted,
+            testReference: 'active-core-proxy-http-byte-probe',
+            latencyMs: watch.elapsedMilliseconds.toDouble(),
+            uploadBytes: uploadBytes,
+            downloadBytes: downloadBytes,
+          );
+        }
+      } catch (error, stack) {
+        logError(error, stack);
+      } finally {
+        client.close(force: true);
+      }
+    }
+    return KingTunnelTrafficEvidence(
+      passed: false,
+      observedAt: DateTime.now(),
+      successfulSamples: 0,
+      totalSamples: attempted,
+      testReference: 'active-core-proxy-http-byte-probe',
+    );
+  }
+
 
   @override
   void initState() {
