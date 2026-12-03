@@ -3474,6 +3474,8 @@ class KingDpiIntelligenceEngine {
   static int get variantCount => _natSpecs.length;
   static List<String> get variantNames => List<String>.unmodifiable(_natVarNames);
 
+  /// True when at least one independent component in this strategy can run.
+  /// Use inspect() to see partial applicability and skipped component reasons.
   static bool supports(Server server, int variant) {
     if (variant < 0 || variant >= _natSpecs.length) return false;
     return _natAppliesF(_NatFacts(server), variant);
