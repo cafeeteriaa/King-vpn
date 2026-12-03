@@ -24,6 +24,8 @@ void main() {
 
     test('classifies only recognizable public resource feed paths', () {
       expect(KingIranResourceCatalog.classifyDiscoveredFeedPath('data/iran_ipv4.txt'), 'networks');
+      expect(KingIranResourceCatalog.classifyDiscoveredFeedPath('data/iran-ip.txt'), 'networks');
+      expect(KingIranResourceCatalog.classifyDiscoveredFeedPath('data/iran-ip.json'), isNull);
       expect(KingIranResourceCatalog.classifyDiscoveredFeedPath('lists/ir.ipv6.txt'), 'ipv6Networks');
       expect(KingIranResourceCatalog.classifyDiscoveredFeedPath('data/iran-domains.txt'), 'domains');
       expect(KingIranResourceCatalog.classifyDiscoveredFeedPath('dns/ir-resolvers.txt'), 'resolvers');
