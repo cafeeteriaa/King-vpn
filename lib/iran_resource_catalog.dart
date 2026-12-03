@@ -208,7 +208,7 @@ class KingIranResourceCatalog {
     final prefs = await SharedPreferences.getInstance();
     var cursor = prefs.getInt(key) ?? 0;
     if (cursor < 0 || cursor >= sorted.length) cursor = 0;
-    final end = (cursor + limit).clamp(0, sorted.length);
+    final end = (cursor + limit).clamp(0, sorted.length).toInt();
     final page = sorted.sublist(cursor, end);
     await prefs.setInt(key, end >= sorted.length ? 0 : end);
     return List<String>.unmodifiable(page);
