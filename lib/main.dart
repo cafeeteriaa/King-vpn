@@ -554,7 +554,9 @@ void _kingRecordAppliedConfig(Server server, int variant, String config) {
       sha256.convert(utf8.encode(serialized)).toString();
   _kingActiveAppliedConfigServerKey = server.key;
   _kingActiveAppliedCoreId = ownVpnDetectCoreId(serialized);
-  _kingActiveAppliedConfigCompatibilityFailure = coreUnsupportedReason(serialized);
+  final issues = KingXrayConfigCompatibilityEngine.inspect(serialized);
+  _kingActiveAppliedConfigCompatibilityFailure =
+      issues.isEmpty ? null : issues.join(', ');
   _kingActiveAppliedVariant = variant;
 }
 
@@ -6302,7 +6304,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       if (server == null) return null;
       final variant = natVarFor(server);
       final config = natCfg(server, variant);
-      final generatedCompatibilityFailure = coreUnsupportedReason(config);
+      final generatedIssues = KingXrayConfigCompatibilityEngine.inspect(config);
+      final generatedCompatibilityFailure = generatedIssues.isEmpty
+          ? null : generatedIssues.join(', ');
       final active = connected && wantVpn && !abort &&
           _kingActiveAppliedConfigServerKey == server.key &&
           (_kingActiveAppliedConfigFingerprint?.isNotEmpty ?? false);
