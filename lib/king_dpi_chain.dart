@@ -19,6 +19,77 @@ enum KingDpiStage {
   evaluateRecovery,
 }
 
+
+/// The seven project-owned core identities. Several protocol identities share
+/// the same libbox process, but remain distinct profiles and adapter IDs.
+class KingDpiCoreBinding {
+  const KingDpiCoreBinding({
+    required this.id,
+    required this.runtimeAdapterId,
+    required this.runtimeGroup,
+  });
+
+  final String id;
+  final String runtimeAdapterId;
+  final String runtimeGroup;
+}
+
+class KingDpiCoreMatrix {
+  static const List<KingDpiCoreBinding> targets = <KingDpiCoreBinding>[
+    KingDpiCoreBinding(
+      id: 'xray', runtimeAdapterId: 'xray', runtimeGroup: 'libv2ray',
+    ),
+    KingDpiCoreBinding(
+      id: 'sing_box', runtimeAdapterId: 'sing_box', runtimeGroup: 'libbox',
+    ),
+    KingDpiCoreBinding(
+      id: 'hysteria2', runtimeAdapterId: 'hysteria2', runtimeGroup: 'libbox',
+    ),
+    KingDpiCoreBinding(
+      id: 'shadowsocks', runtimeAdapterId: 'shadowsocks', runtimeGroup: 'libbox',
+    ),
+    KingDpiCoreBinding(
+      id: 'wireguard', runtimeAdapterId: 'wireguard', runtimeGroup: 'libbox',
+    ),
+    KingDpiCoreBinding(
+      id: 'amneziawg', runtimeAdapterId: 'amneziawg', runtimeGroup: 'awg-go',
+    ),
+    KingDpiCoreBinding(
+      id: 'nthlink', runtimeAdapterId: 'nthlink', runtimeGroup: 'leaf',
+    ),
+  ];
+
+  static const Map<String, String> _aliases = <String, String>{
+    'sing-box': 'sing_box',
+    'v2ray': 'xray',
+    'hy2': 'hysteria2',
+    'ss': 'shadowsocks',
+    'wg': 'wireguard',
+    'awg': 'amneziawg',
+    'leaf': 'nthlink',
+  };
+
+  static String canonicalId(String value) {
+    final key = value.trim().toLowerCase();
+    return _aliases[key] ?? key;
+  }
+
+  static KingDpiCoreBinding? resolve(String value) {
+    final id = canonicalId(value);
+    for (final target in targets) {
+      if (target.id == id) return target;
+    }
+    return null;
+  }
+
+  static bool contains(String value) => resolve(value) != null;
+
+  static bool preservesSevenTargets() =>
+      targets.length == 7 &&
+      targets.map((item) => item.id).toSet().length == 7 &&
+      targets.map((item) => item.runtimeAdapterId).toSet().length == 7;
+}
+
 enum KingDpiStrategy {
   nativeProtocol,
   tlsTransport,
@@ -71,7 +142,7 @@ class KingDpiProfile {
 
   bool get isValid =>
       id.trim().isNotEmpty &&
-      coreId.trim().isNotEmpty &&
+      KingDpiCoreMatrix.contains(coreId) &&
       protocolId.trim().isNotEmpty &&
       destinationHost.trim().isNotEmpty &&
       destinationPort > 0 &&
@@ -191,6 +262,8 @@ class KingDpiRunResult {
   final List<KingDpiStage> completedStages;
   final bool success;
   final bool recoveryRequired;
+  final bool recoveryAttempted;
+  final bool recoverySucceeded;
   final String failureReason;
 
   bool get hasVerifiedBidirectionalTraffic =>
@@ -209,23 +282,30 @@ typedef KingDpiTunnelVerifier = Future<KingDpiAdapterResult> Function(
   KingDpiProfile profile,
   bool Function() isCancelled,
 );
+typedef KingDpiRecoveryHandler = Future<bool> Function(
+  KingDpiProfile profile,
+  String reason,
+);
 class KingDpiChain {
   KingDpiChain({
     required Iterable<KingDpiAdapter> adapters,
     required KingDpiPathProvider pathProvider,
     required KingDpiCoreCompatibilityCheck coreCompatibilityCheck,
     required KingDpiTunnelVerifier tunnelVerifier,
+    required KingDpiRecoveryHandler recoveryHandler,
     DateTime Function()? clock,
   })  : _adapters = List<KingDpiAdapter>.unmodifiable(adapters),
         _pathProvider = pathProvider,
         _coreCompatibilityCheck = coreCompatibilityCheck,
         _tunnelVerifier = tunnelVerifier,
+        _recoveryHandler = recoveryHandler,
         _clock = clock ?? DateTime.now;
 
   final List<KingDpiAdapter> _adapters;
   final KingDpiPathProvider _pathProvider;
   final KingDpiCoreCompatibilityCheck _coreCompatibilityCheck;
   final KingDpiTunnelVerifier _tunnelVerifier;
+  final KingDpiRecoveryHandler _recoveryHandler;
   final DateTime Function() _clock;
 
   KingDpiPlan plan(KingDpiProfile profile) {
@@ -265,10 +345,6 @@ class KingDpiChain {
       ));
     }
 
-    addIfSupported(
-      KingDpiStage.negotiateTransport,
-      KingDpiStrategy.tlsTransport,
-    );
     if (profile.allowSegmentation) {
       addIfSupported(
         KingDpiStage.applySupportedSegmentation,
@@ -341,15 +417,32 @@ class KingDpiChain {
     bool expired() =>
         _clock().difference(startedAt) >= profile.maxExecutionTime;
 
-    KingDpiRunResult fail(String reason, {bool recover = true}) =>
-        KingDpiRunResult(
-          plan: runPlan,
-          evidence: List<KingDpiEvidence>.unmodifiable(evidence),
-          completedStages: List<KingDpiStage>.unmodifiable(completed),
-          success: false,
-          recoveryRequired: recover,
-          failureReason: reason,
-        );
+    Future<KingDpiRunResult> fail(
+      String reason, {
+      bool recover = true,
+    }) async {
+      var attempted = false;
+      var recovered = false;
+      var finalReason = reason;
+      if (recover) {
+        attempted = true;
+        try {
+          recovered = await _recoveryHandler(profile, reason);
+        } catch (error) {
+          finalReason = '$reason; recovery-handler-failed: $error';
+        }
+      }
+      return KingDpiRunResult(
+        plan: runPlan,
+        evidence: List<KingDpiEvidence>.unmodifiable(evidence),
+        completedStages: List<KingDpiStage>.unmodifiable(completed),
+        success: false,
+        recoveryRequired: recover && !recovered,
+        recoveryAttempted: attempted,
+        recoverySucceeded: recovered,
+        failureReason: finalReason,
+      );
+    }
 
     if (cancelled()) return fail('cancelled', recover: false);
 
