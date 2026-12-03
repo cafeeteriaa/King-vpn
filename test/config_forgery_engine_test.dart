@@ -45,6 +45,84 @@ void main() {
       };
 
   group('KING config round-trip and preservation', () {
+    test('simple SNI mode applies only the explicit TLS server name', () {
+      final source = sampleTlsConfig();
+      final stream = ((source['outbounds'] as List).first as Map)['streamSettings'] as Map;
+      (stream['tlsSettings'] as Map).remove('echConfigList');
+      final result = KingConfigProfileTransformationEngine.apply(
+        source,
+        const KingConfigTransformationProfile(
+          sniMode: 'simple',
+          sni: 'tls.example.net',
+        ),
+      );
+      final outbound = (result['outbounds'] as List).first as Map;
+      final appliedStream = outbound['streamSettings'] as Map;
+      expect((appliedStream['tlsSettings'] as Map)['serverName'], 'tls.example.net');
+      expect(((appliedStream['wsSettings'] as Map)['headers'] as Map)['Host'],
+          'origin.example.com');
+      expect(KingConfigProfileTransformationEngine.reportFrom(result)
+          ['SNI Configuration']['status'],
+          KingConfigProfileTransformationEngine.applied);
+      expect(KingConfigTransformationProfile.fromJson(
+        const KingConfigTransformationProfile(
+          sniMode: 'simple', sni: 'tls.example.net',
+        ).toJson(),
+      ).sniMode, 'simple');
+    });
+
+    test('Cloudflare SNI mode binds the supplied hostname to Host and explicit CDN endpoint', () {
+      final source = sampleTlsConfig();
+      final stream = ((source['outbounds'] as List).first as Map)['streamSettings'] as Map;
+      (stream['tlsSettings'] as Map).remove('echConfigList');
+      final result = KingConfigProfileTransformationEngine.apply(
+        source,
+        const KingConfigTransformationProfile(
+          sniMode: 'cloudflare',
+          sni: 'edge.example.net',
+          cdnEndpointAddress: '203.0.113.10',
+          cdnEndpointPort: 443,
+        ),
+      );
+      final outbound = (result['outbounds'] as List).first as Map;
+      final appliedStream = outbound['streamSettings'] as Map;
+      final tls = appliedStream['tlsSettings'] as Map;
+      final ws = appliedStream['wsSettings'] as Map;
+      final endpoint = ((((outbound['settings'] as Map)['vnext'] as List)
+          .first as Map));
+      expect(tls['serverName'], 'edge.example.net');
+      expect((ws['headers'] as Map)['Host'], 'edge.example.net');
+      expect(endpoint['address'], '203.0.113.10');
+      expect(endpoint['port'], 443);
+      expect(KingConfigProfileTransformationEngine.reportFrom(result)
+          ['SNI Configuration']['status'],
+          KingConfigProfileTransformationEngine.applied);
+      expect(KingConfigProfileTransformationEngine.reportFrom(result)
+          ['CDN/Endpoint Configuration']['status'],
+          KingConfigProfileTransformationEngine.applied);
+    });
+
+    test('Cloudflare SNI mode rejects missing CDN endpoint instead of guessing one', () {
+      final source = sampleTlsConfig();
+      final stream = ((source['outbounds'] as List).first as Map)['streamSettings'] as Map;
+      (stream['tlsSettings'] as Map).remove('echConfigList');
+      final result = KingConfigProfileTransformationEngine.apply(
+        source,
+        const KingConfigTransformationProfile(
+          sniMode: 'cloudflare',
+          sni: 'edge.example.net',
+        ),
+      );
+      final outbound = (result['outbounds'] as List).first as Map;
+      final appliedStream = outbound['streamSettings'] as Map;
+      expect((appliedStream['tlsSettings'] as Map)['serverName'],
+          'origin.example.com');
+      expect(((appliedStream['wsSettings'] as Map)['headers'] as Map)['Host'],
+          'origin.example.com');
+      expect(KingConfigProfileTransformationEngine.reportFrom(result)
+          ['SNI Configuration']['status'],
+          KingConfigProfileTransformationEngine.invalid);
+    });
     test('retains unknown nested keys through JSON round-trip', () {
       final source = sampleTlsConfig();
       final output = KingConfigProfileTransformationEngine.roundTrip(
