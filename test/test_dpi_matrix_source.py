@@ -149,7 +149,9 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
 
     def test_automatic_scanner_uses_bounded_parallel_probes(self):
         auto = (ROOT / "lib" / "auto_scanners.dart").read_text(encoding="utf-8")
-        self.assertIn("const int _autoScanConcurrency = 32;", auto)
+        self.assertIn("Platform.numberOfProcessors * 8", auto)
+        self.assertIn("clamp(32, 256)", auto)
+        self.assertIn("_autoScanConcurrency", auto)
         self.assertIn("Future<bool> _autoAny<T>(", auto)
         self.assertGreaterEqual(auto.count("shouldStop: cancelled"), 3)
 
