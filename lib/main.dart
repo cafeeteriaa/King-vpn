@@ -38,6 +38,7 @@ import 'king_unified_network_engine.dart'; // تنها زمان‌بند مرک�
 import 'king_unified_phase_adapters.dart';
 import 'king_dpi_chain.dart';
 import 'config_forgery_engine.dart'; // loss-preserving full Xray config profile composer
+import 'king_core_config_validation.dart'; // core-specific non-Xray structural checks
 import 'king_network_engines.dart';
 import 'king_transport_compatibility_pipeline.dart'; // validated DNS/transport/routing composition; no fingerprint impersonation
 import 'king_capability_registry.dart';
@@ -561,13 +562,21 @@ String? _kingActiveAppliedCoreId;
 String? _kingActiveAppliedConfigCompatibilityFailure;
 int? _kingActiveAppliedVariant;
 
+List<String> _kingCompatibilityIssuesForConfig(String config) {
+  final coreId = ownVpnDetectCoreId(config);
+  if (coreId == 'xray') {
+    return KingXrayConfigCompatibilityEngine.inspect(config);
+  }
+  return KingCoreConfigValidation.inspect(config, coreId);
+}
+
 void _kingRecordAppliedConfig(Server server, int variant, String config) {
   final serialized = sanitizeCfg(config);
   _kingActiveAppliedConfigFingerprint =
       sha256.convert(utf8.encode(serialized)).toString();
   _kingActiveAppliedConfigServerKey = server.key;
   _kingActiveAppliedCoreId = ownVpnDetectCoreId(serialized);
-  final issues = KingXrayConfigCompatibilityEngine.inspect(serialized);
+  final issues = _kingCompatibilityIssuesForConfig(serialized);
   _kingActiveAppliedConfigCompatibilityFailure =
       issues.isEmpty ? null : issues.join(', ');
   _kingActiveAppliedVariant = variant;
@@ -6549,8 +6558,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         _natLinkFor(server, variant, reuse: true),
       );
       final config = natCfg(server, variant, reuse: true);
-      final generatedIssues = KingXrayConfigCompatibilityEngine.inspect(config);
-      final baselineIssues = KingXrayConfigCompatibilityEngine.inspect(baselineConfig);
+      final generatedIssues = _kingCompatibilityIssuesForConfig(config);
+      final baselineIssues = _kingCompatibilityIssuesForConfig(baselineConfig);
       final generatedCompatibilityFailure = generatedIssues.isEmpty
           ? null : generatedIssues.join(', ');
       final baselineValid = baselineConfig.isNotEmpty && baselineIssues.isEmpty;
