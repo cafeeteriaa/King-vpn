@@ -59,12 +59,27 @@ void main() {
           'AllowedIPs = 0.0.0.0/0, ::/0\n'
           '[Peer]\nPublicKey = AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\nEndpoint = [2001:db8::1]:51820\nAllowedIPs = ::/0\n';
       expect(KingCoreConfigValidation.inspect(config, 'wireguard'), isEmpty);
-      const invalid = '[Interface]\nPrivateKey = AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\nAddress = 10.0.0.2/32\n'
-          '[Peer]\nPublicKey = AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\nEndpoint = node.example:70000\nAllowedIPs = 0.0.0.0/0\n'
+      const invalidEndpoint = '[Interface]\nPrivateKey = AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\nAddress = 10.0.0.2/32\n'
+          '[Peer]\nPublicKey = AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\nEndpoint = node.example:70000\nAllowedIPs = 0.0.0.0/0\n';
+      expect(KingCoreConfigValidation.inspect(invalidEndpoint, 'wireguard'),
+          contains('wireguard_invalid_peer_endpoint'));
+      const missingPeerKey = '[Interface]\nPrivateKey = AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\nAddress = 10.0.0.2/32\n'
           '[Peer]\nEndpoint = node.example:51820\nAllowedIPs = 10.0.0.0/8\n';
-      final issues = KingCoreConfigValidation.inspect(invalid, 'wireguard');
-      expect(issues, contains('wireguard_invalid_peer_endpoint'));
-      expect(issues, contains('wireguard_peer_key_missing'));
+      expect(KingCoreConfigValidation.inspect(missingPeerKey, 'wireguard'),
+          contains('wireguard_peer_key_missing_or_invalid'));
+    });
+
+    test('rejects invalid WireGuard key material and address', () {
+      const badKey = '[Interface]\nPrivateKey = not-base64\nAddress = 10.0.0.2/32\n'
+          '[Peer]\nPublicKey = AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\n'
+          'Endpoint = node.example:51820\nAllowedIPs = 0.0.0.0/0\n';
+      expect(KingCoreConfigValidation.inspect(badKey, 'wireguard'),
+          contains('wireguard_private_key_missing_or_invalid'));
+      const badAddress = '[Interface]\nPrivateKey = AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\nAddress = invalid/999\n'
+          '[Peer]\nPublicKey = AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\n'
+          'Endpoint = node.example:51820\nAllowedIPs = 0.0.0.0/0\n';
+      expect(KingCoreConfigValidation.inspect(badAddress, 'wireguard'),
+          contains('wireguard_interface_address_missing_or_invalid'));
     });
 
     test('requires AmneziaWG obfuscation parameters in the interface section', () {
