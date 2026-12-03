@@ -148,7 +148,7 @@ class KingDpiProfile {
       protocolId.trim().isNotEmpty &&
       destinationHost.trim().isNotEmpty &&
       destinationHost == destinationHost.trim() &&
-      !destinationHost.contains(RegExp(r'[\\s/?#@]')) &&
+      !destinationHost.contains(RegExp(r'[\s/?#@]')) &&
       alpn.length <= 16 &&
       alpn.every((value) => value.trim().isNotEmpty && value.length <= 255) &&
       alpn.toSet().length == alpn.length &&
@@ -594,15 +594,20 @@ class KingDpiChain {
       if (tlsAdapter == null) {
         return fail('no-tls-validation-adapter-registered');
       }
-      final tls = await withinBudget(
-        tlsAdapter.execute(
-          profile: profile,
-          stage: KingDpiStage.validateTls,
-          path: path,
-          isCancelled: () => cancelled() || expired(),
-        ),
-        'tls-peer-validation',
-      );
+      late final KingDpiAdapterResult tls;
+      try {
+        tls = await withinBudget(
+          tlsAdapter.execute(
+            profile: profile,
+            stage: KingDpiStage.validateTls,
+            path: path,
+            isCancelled: () => cancelled() || expired(),
+          ),
+          'tls-peer-validation',
+        );
+      } catch (error) {
+        return fail('tls-validation-execution-failed:' + error.toString());
+      }
       evidence.addAll(tls.evidence);
       final hasTlsProof = tls.evidence.any(
         (item) => item.kind == KingDpiEvidenceKind.tlsPeerValidated,
@@ -623,10 +628,15 @@ class KingDpiChain {
     if (cancelled()) return fail('cancelled', recover: false);
     if (expired()) return fail('execution-budget-exceeded');
 
-    final traffic = await withinBudget(
-      _tunnelVerifier(profile, () => cancelled() || expired()),
-      'bidirectional-tunnel-verification',
-    );
+    late final KingDpiAdapterResult traffic;
+    try {
+      traffic = await withinBudget(
+        _tunnelVerifier(profile, () => cancelled() || expired()),
+        'bidirectional-tunnel-verification',
+      );
+    } catch (error) {
+      return fail('tunnel-verification-execution-failed:' + error.toString());
+    }
     evidence.addAll(traffic.evidence);
     if (!traffic.success ||
         !traffic.evidence.any((item) => item.provesBidirectionalTraffic)) {
