@@ -14,6 +14,13 @@ class KingIranResourceCatalog {
   static const discoveryInterval=Duration(days:7);
   static const _discoveryCacheKey='king_iran_resource_discovery_v1';
   static const _maxBytes=12*1024*1024, _maxItems=350000;
+  static const _asnHolderBatchSize=24;
+  static const _asnHolderConcurrency=3;
+  static const _asnHolderRetryInterval=Duration(days:30);
+  static bool _asnEnriching=false;
+  static final Map<String,String> _asnHolderNames={};
+  static final Map<String,DateTime> _asnHolderCheckedAt={};
+
   static final _client=http.Client();
   static Timer? _timer;
   static bool _initialized=false, _busy=false, _discovering=false;
@@ -30,6 +37,8 @@ class KingIranResourceCatalog {
   static Set<String> get asns => _all('asns');
   static Set<String> get organizations => Set.unmodifiable(operators.map((item) => item.name));
   static int get organizationCount => operators.length;
+  static int get enrichedAsnHolderCount => _asnHolderNames.length;
+  static Map<String,String> get asnHolderNames => Map.unmodifiable(_asnHolderNames);
 
   static const Map<String,String> sources={
     // Iranian domain and service inventories.
@@ -84,12 +93,14 @@ class KingIranResourceCatalog {
       _initialized=true;
     }
     final refreshed=await refresh();
+    await enrichAsnHolders();
     await discoverSources();
     return refreshed;
   }
 
   static Future<void> _discoverAndRefresh() async {
     await refresh();
+    await enrichAsnHolders();
     await discoverSources();
   }
 
