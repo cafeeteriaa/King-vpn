@@ -28,6 +28,8 @@ class KingIranResourceCatalog {
     // Independent, automatically refreshed IPv4/IPv6 inventories.
     'iran-ipv4-ripe-derived':'https://raw.githubusercontent.com/farshidmousavii/iran-ip-ranges/main/dist/raw/ipv4.txt',
     'iran-ipv6-ripe-derived':'https://raw.githubusercontent.com/farshidmousavii/iran-ip-ranges/main/dist/raw/ipv6.txt',
+    'iran-ipv4-xylem':'https://raw.githubusercontent.com/ravenscourt/xylem-ip-db/main/lists/ir.ipv4.txt',
+    'iran-ipv6-xylem':'https://raw.githubusercontent.com/ravenscourt/xylem-ip-db/main/lists/ir.ipv6.txt',
     'iran-ipv4-daily-ripe':'https://raw.githubusercontent.com/aminvakil/ir-ip-list/main/ipv4.txt',
     'iran-ip-ranges-arastu':'https://raw.githubusercontent.com/arastu/iran_ip_ranges/master/iran_ip_range.txt',
     'ripe-country-resource-list':'https://stat.ripe.net/data/country-resource-list/data.json?resource=ir',
@@ -96,12 +98,12 @@ class KingIranResourceCatalog {
           if(ipv6 is List){for(final value in ipv6){final cidr=value.toString().trim();if(_validIpv6Cidr(cidr))result['ipv6Networks']!.add(cidr);}}
         }
       }catch(_){/* Invalid RIPE payload is rejected without replacing cached data. */}
-    }else if(source=='iran-ipv6-ripe-derived'){
+    }else if(source=='iran-ipv6-ripe-derived'||source=='iran-ipv6-xylem'){
       result['ipv6Networks']!.addAll(parseCidrFeed(body,ipv6:true));
     }else if(source=='iran-ip-ranges-arastu'){
       result['networks']!.addAll(parseCidrFeed(body));
       result['ipv6Networks']!.addAll(parseCidrFeed(body,ipv6:true));
-    }else if(source=='iran-ipv4-ripe-derived'||source=='iran-ipv4-daily-ripe'){
+    }else if(source=='iran-ipv4-ripe-derived'||source=='iran-ipv4-daily-ripe'||source=='iran-ipv4-xylem'){
       result['networks']!.addAll(parseCidrFeed(body));
     }else if(source=='ir-resolvers'){
       for(final line in const LineSplitter().convert(body)){
