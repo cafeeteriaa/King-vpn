@@ -3675,6 +3675,7 @@ class KingNetworkIdentityCamouflageEngine {
 /// checked _NatSpec are forwarded; this adapter never invents credentials,
 /// endpoint identities, transports, or server-side capabilities.
 KingConfigTransformationProfile _natRuntimeTransformationProfile(
+  Server server,
   int variant,
 ) {
   final spec = _natSpecs[variant];
@@ -3686,7 +3687,7 @@ KingConfigTransformationProfile _natRuntimeTransformationProfile(
   };
   // Keep TLS and REALITY identities in their protocol-native sections.
   // A REALITY fingerprint/serverName must not be serialized as TLS settings.
-  final serverIsRealityProfile = variant > 0 && _natSpecs[variant].realityFp != null;
+  final serverIsRealityProfile = server.reality;
   final realityParameters = <String, dynamic>{
     if (spec.sni != null) 'serverName': spec.sni,
     if (spec.pbk != null) 'publicKey': spec.pbk,
@@ -3728,7 +3729,7 @@ String _natApplyRuntimeTransformationProfile(
       !KingDpiIntelligenceEngine.supports(server, variant)) {
     return config;
   }
-  final profile = _natRuntimeTransformationProfile(variant);
+  final profile = _natRuntimeTransformationProfile(server, variant);
   if (profile.requestedKeys.isEmpty) return config;
   try {
     final decoded = jsonDecode(config);
