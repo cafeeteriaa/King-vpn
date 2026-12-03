@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'errjournal.dart';
 import 'package:flutter/services.dart';
 import 'king_libbox_profile_engine.dart';
+import 'king_leaf_profile_engine.dart';
 
 // KINGVPN: اتصال VPN با سرویس خود برنامه (کانال king/vpn)
 // پیش‌فرض خاموش است. وقتی kOwnVpnService = true باشد، حالت VPN از سرویس خودمان استفاده می‌کند
@@ -120,6 +121,60 @@ Map<String, dynamic> ownVpnApplyLibboxProfileTransformation({
       'detail': 'Native libbox profile is not valid JSON',
       'coreId': coreId,
       'issues': <String>['invalid_json'],
+    };
+  }
+}
+
+/// Applies explicit patches to a Leaf-native JSON profile. Native .conf profiles
+/// remain unchanged and report UNSUPPORTED rather than being rewritten as JSON.
+Map<String, dynamic> ownVpnApplyLeafProfileTransformation({
+  required String config,
+  Map<String, dynamic> rootSections = const {},
+  Map<String, dynamic> outboundComponents = const {},
+  List<Map<String, dynamic>> outboundAdditions = const [],
+  String? targetOutboundTag,
+}) {
+  final coreId = ownVpnDetectCoreId(config);
+  if (coreId != 'nthlink' || !config.trimLeft().startsWith('{')) {
+    return <String, dynamic>{
+      'config': config,
+      'status': 'UNSUPPORTED',
+      'detail': 'Leaf transformation requires a Leaf-native JSON profile; native .conf input is preserved unchanged',
+      'coreId': coreId,
+      'issues': <String>[],
+    };
+  }
+  try {
+    final decoded = jsonDecode(config);
+    if (decoded is! Map) {
+      return <String, dynamic>{
+        'config': config,
+        'status': 'INVALID',
+        'detail': 'Leaf JSON profile root must be an object',
+        'coreId': coreId,
+        'issues': <String>['leaf_invalid_json_root'],
+      };
+    }
+    final result = KingLeafProfileTransformationEngine.apply(
+      source: decoded,
+      rootSections: rootSections,
+      outboundComponents: outboundComponents,
+      outboundAdditions: outboundAdditions,
+      targetOutboundTag: targetOutboundTag,
+    );
+    return <String, dynamic>{
+      ...result,
+      'config': result['status'] == 'APPLIED'
+          ? const JsonEncoder.withIndent('  ').convert(result['config'])
+          : config,
+    };
+  } on FormatException {
+    return <String, dynamic>{
+      'config': config,
+      'status': 'INVALID',
+      'detail': 'Leaf profile is not valid JSON',
+      'coreId': coreId,
+      'issues': <String>['leaf_invalid_json'],
     };
   }
 }
