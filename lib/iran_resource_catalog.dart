@@ -9,7 +9,7 @@ import 'prefs_store.dart';
 class KingIranResourceCatalog {
   KingIranResourceCatalog._();
   static const _cacheKey='king_iran_resource_catalog_v2';
-  static const refreshInterval=Duration(hours:24);
+  static const refreshInterval=Duration(hours:6);
   static const _maxBytes=12*1024*1024, _maxItems=350000;
   static final _client=http.Client();
   static Timer? _timer;
@@ -20,10 +20,17 @@ class KingIranResourceCatalog {
   static final Map<String,DateTime> _updated={};
 
   static const Map<String,String> sources={
+    // Iranian domain and service inventories.
     'iran-hosted-domains':'https://cdn.jsdelivr.net/gh/bootmortis/iran-hosted-domains@release/domains.txt',
     'v2fly-category-ir':'https://raw.githubusercontent.com/v2fly/domain-list-community/master/data/category-ir',
     'iran-domain-ip-domains':'https://raw.githubusercontent.com/liketolivefree/iran_domain-ip/main/iran_domains_direct.txt',
     'iran-ip-ranges':'https://raw.githubusercontent.com/liketolivefree/iran_domain-ip/main/iran_ips_direct.txt',
+    // Independent, automatically refreshed IPv4/IPv6 inventories.
+    'iran-ipv4-ripe-derived':'https://raw.githubusercontent.com/farshidmousavii/iran-ip-ranges/main/dist/raw/ipv4.txt',
+    'iran-ipv6-ripe-derived':'https://raw.githubusercontent.com/farshidmousavii/iran-ip-ranges/main/dist/raw/ipv6.txt',
+    'iran-ipv4-daily-ripe':'https://raw.githubusercontent.com/aminvakil/ir-ip-list/main/ipv4.txt',
+    'iran-ip-ranges-arastu':'https://raw.githubusercontent.com/arastu/iran_ip_ranges/master/iran_ip_range.txt',
+    'ripe-country-resource-list':'https://stat.ripe.net/data/country-resource-list/data.json?resource=ir',
     'ir-resolvers':'https://raw.githubusercontent.com/net2share/ir-resolvers/main/resolvers.txt',
     'iwmf-directory':'https://raw.githubusercontent.com/Chocolate4U/iwmf.ir-Mirror/main/data/iwmf.csv',
     'ito-gov-registry':'https://raw.githubusercontent.com/bootmortis/ito-gov-mirror/main/out/domains.csv',
@@ -38,8 +45,9 @@ class KingIranResourceCatalog {
   static Set<String> get domains=>_all('domains');
   static Set<String> get dnsResolvers=>_all('resolvers');
   static Set<String> get ipv4Networks=>_all('networks');
+  static Set<String> get ipv6Networks=>_all('ipv6Networks');
   static DateTime? get lastSuccessfulRefresh=>_lastSuccess;
-  static Map<String,int> get sourceCounts=>Map.unmodifiable(_data.map((k,v)=>MapEntry(k,(v['domains']??const <String>{}).length+(v['resolvers']??const <String>{}).length+(v['networks']??const <String>{}).length)));
+  static Map<String,int> get sourceCounts=>Map.unmodifiable(_data.map((k,v)=>MapEntry(k,(v['domains']??const <String>{}).length+(v['resolvers']??const <String>{}).length+(v['networks']??const <String>{}).length+(v['ipv6Networks']??const <String>{}).length)));
   static Map<String,DateTime> get sourceUpdatedAt=>Map.unmodifiable(_updated);
 
   static Future<void> initialize() async {
@@ -76,18 +84,34 @@ class KingIranResourceCatalog {
   }
 
   static Map<String,Set<String>> _parseSource(String source,String body){
-    final result=<String,Set<String>>{'domains':<String>{},'resolvers':<String>{},'networks':<String>{}};
-    if(source=='ir-resolvers'){
+    final result=<String,Set<String>>{'domains':<String>{},'resolvers':<String>{},'networks':<String>{},'ipv6Networks':<String>{}};
+    if(source=='ripe-country-resource-list'){
+      try{
+        final decoded=jsonDecode(body);
+        final data=decoded is Map?decoded['data']:null;
+        final resources=data is Map?data['resources']:null;
+        if(resources is Map){
+          final ipv4=resources['ipv4'],ipv6=resources['ipv6'];
+          if(ipv4 is List){for(final value in ipv4){final cidr=value.toString().trim();if(_validCidr(cidr))result['networks']!.add(cidr);}}
+          if(ipv6 is List){for(final value in ipv6){final cidr=value.toString().trim();if(_validIpv6Cidr(cidr))result['ipv6Networks']!.add(cidr);}}
+        }
+      }catch(_){/* Invalid RIPE payload is rejected without replacing cached data. */}
+    }else if(source=='iran-ipv6-ripe-derived'){
+      result['ipv6Networks']!.addAll(parseCidrFeed(body,ipv6:true));
+    }else if(source=='iran-ip-ranges-arastu'){
+      result['networks']!.addAll(parseCidrFeed(body));
+      result['ipv6Networks']!.addAll(parseCidrFeed(body,ipv6:true));
+    }else if(source=='iran-ipv4-ripe-derived'||source=='iran-ipv4-daily-ripe'){
+      result['networks']!.addAll(parseCidrFeed(body));
+    }else if(source=='ir-resolvers'){
       for(final line in const LineSplitter().convert(body)){
         final value=line.trim();
         final ip=InternetAddress.tryParse(value);
         if(ip!=null&&ip.type==InternetAddressType.IPv4)result['resolvers']!.add(ip.address);
       }
     }else if(source=='iran-ip-ranges'){
-      for(final line in const LineSplitter().convert(body)){
-        final value=line.trim().split(',').first.trim();
-        if(_validCidr(value))result['networks']!.add(value);
-      }
+      result['networks']!.addAll(parseCidrFeed(body));
+      result['ipv6Networks']!.addAll(parseCidrFeed(body,ipv6:true));
     }else if(source=='ito-gov-registry'||source=='enamad-registry'||source=='iwmf-directory'){
       for(final line in const LineSplitter().convert(body).skip(1)){
         final cells=_csvCells(line);
@@ -137,6 +161,25 @@ class KingIranResourceCatalog {
     final prefix=int.tryParse(parts[1]);
     return ip!=null&&ip.type==InternetAddressType.IPv4&&prefix!=null&&prefix>=0&&prefix<=32;
   }
+  static bool _validIpv6Cidr(String value){
+    final parts=value.split('/');if(parts.length!=2)return false;
+    final ip=InternetAddress.tryParse(parts[0]);
+    final prefix=int.tryParse(parts[1]);
+    return ip!=null&&ip.type==InternetAddressType.IPv6&&prefix!=null&&prefix>=0&&prefix<=128;
+  }
+  static Set<String> parseCidrFeed(String input,{bool ipv6=false}){
+    final out=<String>{};
+    for(final raw in const LineSplitter().convert(input)){
+      final line=raw.trim();
+      if(line.isEmpty||line.startsWith('#')||line.startsWith('//'))continue;
+      for(final item in line.split(',')){
+        final value=item.trim();
+        if((ipv6?_validIpv6Cidr(value):_validCidr(value)))out.add(value);
+      }
+      if(out.length>=_maxItems)break;
+    }
+    return Set.unmodifiable(out);
+  }
 
   static Set<String> parseDomainFeed(String input){
     final out=<String>{};
@@ -161,7 +204,7 @@ class KingIranResourceCatalog {
       for(final entry in (decoded['sources'] as Map).entries){
         final key=entry.key.toString(),value=entry.value;if(value is! Map)continue;
         final record=<String,Set<String>>{};
-        for(final kind in ['domains','resolvers','networks']){
+        for(final kind in ['domains','resolvers','networks','ipv6Networks']){
           final values=value[kind];
           if(values is List)record[kind]=values.map((x)=>x.toString()).toSet();
         }
@@ -182,6 +225,7 @@ class KingIranResourceCatalog {
         'domains':(record['domains']??<String>{}).toList()..sort(),
         'resolvers':(record['resolvers']??<String>{}).toList()..sort(),
         'networks':(record['networks']??<String>{}).toList()..sort(),
+        'ipv6Networks':(record['ipv6Networks']??<String>{}).toList()..sort(),
         'etag':_etags[key],'modified':_modified[key],'updated':_updated[key]?.toIso8601String(),
       };
     }
