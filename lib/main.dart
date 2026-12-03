@@ -542,6 +542,19 @@ KingTunnelActiveCheck? _kingTunnelIsActive;
 KingTunnelTrafficProbe? _kingTunnelTrafficProbe;
 KingAdaptiveRecoveryAction? _kingAdaptiveRecoveryAction;
 KingConfigurationProfileBuilder? _kingConfigurationProfileBuilder;
+String? _kingActiveAppliedConfigFingerprint;
+String? _kingActiveAppliedConfigServerKey;
+String? _kingActiveAppliedCoreId;
+int? _kingActiveAppliedVariant;
+
+void _kingRecordAppliedConfig(Server server, int variant, String config) {
+  final serialized = sanitizeCfg(config);
+  _kingActiveAppliedConfigFingerprint =
+      sha256.convert(utf8.encode(serialized)).toString();
+  _kingActiveAppliedConfigServerKey = server.key;
+  _kingActiveAppliedCoreId = ownVpnDetectCoreId(serialized);
+  _kingActiveAppliedVariant = variant;
+}
 
 String _kingProtocolIdFromLink(String raw) {
   final value = raw.trim().toLowerCase();
@@ -6288,16 +6301,26 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       final variant = natVarFor(server);
       final config = natCfg(server, variant);
       final compatibilityFailure = coreUnsupportedReason(config);
+      final active = connected && wantVpn && !abort &&
+          _kingActiveAppliedConfigServerKey == server.key &&
+          (_kingActiveAppliedConfigFingerprint?.isNotEmpty ?? false);
       return KingConfigurationProfileProposal(
         profileId: sha256.convert(utf8.encode(server.key)).toString(),
-        fingerprint: sha256.convert(utf8.encode(config)).toString(),
-        coreId: ownVpnDetectCoreId(config),
-        variantId: variant.toString(),
+        fingerprint: active
+            ? _kingActiveAppliedConfigFingerprint!
+            : sha256.convert(utf8.encode(config)).toString(),
+        coreId: active
+            ? (_kingActiveAppliedCoreId ?? ownVpnDetectCoreId(config))
+            : ownVpnDetectCoreId(config),
+        variantId: active
+            ? (_kingActiveAppliedVariant ?? variant).toString()
+            : variant.toString(),
         syntacticallyValid: config.isNotEmpty && compatibilityFailure == null,
-        applied: false,
+        applied: active && compatibilityFailure == null,
         rollbackAvailable: false,
-        detail: compatibilityFailure ??
-            'Configuration proposal generated from the existing NAT/traffic transformation engine; not applied during diagnostics',
+        detail: compatibilityFailure ?? (active
+            ? 'Exact serialized config fingerprint is bound to the active server/core session'
+            : 'Compatible config generated, but no matching active-core config fingerprint is available'),
       );
     };
     unawaited(_loadSmartCommandFilters());
@@ -6883,6 +6906,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     try {
       await _stopCoreInner();
     } finally {
+      _kingActiveAppliedConfigFingerprint = null;
+      _kingActiveAppliedConfigServerKey = null;
+      _kingActiveAppliedCoreId = null;
+      _kingActiveAppliedVariant = null;
       _stopping = false;
       _lastOwnStop = DateTime.now();
       _dropDeferred = false; // DROPFIX: این قطع از خود ما بود
@@ -9342,6 +9369,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           return false;
         }
         tunWarn = false;
+        if (!proxyOnly && !abort) _kingRecordAppliedConfig(s, nv, sanitizeCfg(cfg));
         return true;
       }
       bool? t;
@@ -9517,6 +9545,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           connSig = null;
           await _stopCoreUnlocked();
         }
+      }
+      if (ready && t == true && !abort) {
+        _kingRecordAppliedConfig(s, nv, sanitizeCfg(cfgTries[ci]));
       }
       // A config is accepted only after CONNECTED, a confirmed Android TUN,
       // and a successful outbound probe. CONNECTED alone is not proof of traffic.
