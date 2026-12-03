@@ -80,6 +80,13 @@ class MasterDpiIntegrationSourceGuards(unittest.TestCase):
   self.assertIn("case 'nthlink':",validator)
   self.assertIn("case 'sing_box':",validator)
   self.assertNotIn('KingXrayConfigCompatibilityEngine.inspect(config);',main[main.index('void _kingRecordAppliedConfig'):main.index('String _kingProtocolIdFromLink')])
+ def test_nat_xray_transformers_never_rewrite_non_xray_core_profiles(self):
+  nat=(ROOT/'lib/nat_ultra.dart').read_text(encoding='utf-8')
+  raw=nat[nat.index('String _natCfgRaw'):nat.index('// V13/V16: automatically apply SNI swap')]
+  self.assertIn("if (ownVpnDetectCoreId(cfg) != 'xray') return cfg;",raw)
+  profile=nat[nat.index('String _natApplyRuntimeTransformationProfile'):nat.index('String _natCfgRaw')]
+  self.assertIn("if (ownVpnDetectCoreId(config) != 'xray') return config;",profile)
+  self.assertIn('KingConfigForgeryEngine.applyProfile(cfg, s, v)',raw)
  def test_sing_box_normalization_preserves_explicit_tun_address_mtu_and_route_policy(self):
   runtime=(ROOT/'android_src/KingSingBoxCoreRuntime.kt').read_text(encoding='utf-8')
   self.assertIn('if (!tun.has("address"))',runtime)
