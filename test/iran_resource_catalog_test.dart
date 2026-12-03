@@ -18,9 +18,18 @@ void main() {
         'ripe-country-resource-list',
         'ripe-iran-lir-directory',
         'ir-resolvers',
+        'iran-ipv4-registered-kaajoosh',
+        'iran-ipv6-registered-kaajoosh',
+        'iran-ipv4-routed-kaajoosh',
+        'iran-ipv6-routed-kaajoosh',
+        'iran-ipv4-cidr-mk990',
+        'iran-ipv4-javid-mask',
+        'iran-isp-asn-registry',
+        'datacentermap-iran-directory',
       ]));
+      expect(KingIranResourceCatalog.sources.length, greaterThanOrEqualTo(24));
       expect(KingIranResourceCatalog.refreshInterval, const Duration(hours: 6));
-      expect(KingIranResourceCatalog.discoveryInterval, const Duration(days: 7));
+      expect(KingIranResourceCatalog.discoveryInterval, const Duration(days: 1));
       expect(KingIranResourceCatalog.asns, isA<Set<String>>());
       expect(KingIranResourceCatalog.organizationCount, greaterThanOrEqualTo(32));
     });
@@ -50,6 +59,7 @@ void main() {
       expect(KingIranResourceCatalog.classifyDiscoveredFeedPath('lists/ir.ipv6.txt'), 'ipv6Networks');
       expect(KingIranResourceCatalog.classifyDiscoveredFeedPath('data/iran-domains.txt'), 'domains');
       expect(KingIranResourceCatalog.classifyDiscoveredFeedPath('dns/ir-resolvers.txt'), 'resolvers');
+      expect(KingIranResourceCatalog.classifyDiscoveredFeedPath('data/isps.json'), 'ispRegistry');
       expect(KingIranResourceCatalog.classifyDiscoveredFeedPath('README.md'), isNull);
       expect(KingIranResourceCatalog.classifyDiscoveredFeedPath('random.bin'), isNull);
     });
