@@ -3684,21 +3684,34 @@ KingConfigTransformationProfile _natRuntimeTransformationProfile(
     if (spec.pinnedCertSha256 != null)
       'pinnedPeerCertSha256': spec.pinnedCertSha256!.join(','),
   };
+  // Keep TLS and REALITY identities in their protocol-native sections.
+  // A REALITY fingerprint/serverName must not be serialized as TLS settings.
+  final serverIsRealityProfile = variant > 0 && _natSpecs[variant].realityFp != null;
+  final realityParameters = <String, dynamic>{
+    if (spec.sni != null) 'serverName': spec.sni,
+    if (spec.pbk != null) 'publicKey': spec.pbk,
+    if (spec.sid != null) 'shortId': spec.sid,
+    if (spec.spx != null) 'spiderX': spec.spx,
+    if (spec.realityFp != null || spec.fp != null)
+      'fingerprint': spec.realityFp ?? spec.fp,
+  };
   return KingConfigTransformationProfile(
-    fingerprint: spec.fp,
+    fingerprint: serverIsRealityProfile ? null : spec.fp,
     alpn: spec.alpn == null
         ? const <String>[]
         : spec.alpn!.split(',').map((value) => value.trim()).toList(),
     echConfigList: spec.echConfigList,
     tlsParameters: tlsParameters,
+    realityParameters: realityParameters,
     headers: spec.headers ?? const <String, String>{},
     host: spec.host,
-    sni: spec.sni,
+    sni: serverIsRealityProfile ? null : spec.sni,
     wsPath: spec.path,
     dnsServers: spec.doh == null ? const <String>[] : <String>[spec.doh!],
     fragmentLength: fragment?[0],
     fragmentInterval: fragment?[1],
     fragmentPackets: fragment?[2],
+    transportProfile: spec.network,
   );
 }
 
