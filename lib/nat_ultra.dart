@@ -3827,16 +3827,53 @@ String _natApplyRuntimeTransformationProfile(
   final profile = _natRuntimeTransformationProfile(server, variant);
   if (profile.requestedKeys.isEmpty) return config;
   try {
-    final decoded = jsonDecode(config);
-    if (decoded is! Map<String, dynamic>) return config;
-    final transformed = KingConfigProfileTransformationEngine.apply(
-      decoded,
-      profile,
-    );
-    transformed.remove('kingConfigRequestedCapabilities');
-    transformed.remove('kingConfigVerificationOutboundIndex');
-    transformed.remove('kingConfigTransformationReport');
-    transformed.remove('kingTrafficTransformationProfile');
+    final decodedValue = jsonDecode(config);
+    if (decodedValue is! Map<String, dynamic>) return config;
+    var transformed = Map<String, dynamic>.from(decodedValue);
+    final serializedProfile = profile.toJson();
+
+    // Run each config family as its own transaction. A malformed ECH/TLS
+    // option, for example, must not roll back valid DNS, REALITY, headers,
+    // endpoint, or fragment transformations from the same complete profile.
+    const componentGroups = <List<String>>[
+      <String>[
+        'fingerprint', 'alpn', 'echConfigList', 'tlsParameters',
+      ],
+      <String>['realityParameters'],
+      <String>['host', 'sni', 'headers', 'wsPath'],
+      <String>['dnsServers', 'replaceDnsServers'],
+      <String>[
+        'fragmentLength', 'fragmentInterval', 'fragmentPackets',
+        'packetSegmentation',
+      ],
+      <String>['transportProfile', 'protocolProfile', 'trafficProfile'],
+      <String>[
+        'endpointAddress', 'endpointPort', 'selectedIp', 'ipPool',
+        'ipRanges', 'ipRangeOffset', 'ipRangeLimit', 'ipRangeCursor',
+        'domainPool', 'cdnEndpointAddress', 'cdnEndpointPort',
+      ],
+    ];
+    for (final group in componentGroups) {
+      final values = <String, dynamic>{
+        for (final key in group)
+          if (serializedProfile.containsKey(key))
+            key: serializedProfile[key],
+      };
+      final componentProfile = KingConfigTransformationProfile.fromJson(values);
+      if (componentProfile.requestedKeys.isEmpty) continue;
+      final candidate = KingConfigProfileTransformationEngine.apply(
+        transformed,
+        componentProfile,
+      );
+      candidate.remove('kingConfigRequestedCapabilities');
+      candidate.remove('kingConfigVerificationOutboundIndex');
+      candidate.remove('kingConfigTransformationReport');
+      candidate.remove('kingTrafficTransformationProfile');
+      final encodedCandidate = jsonEncode(candidate);
+      if (KingXrayConfigCompatibilityEngine.isCompatible(encodedCandidate)) {
+        transformed = candidate;
+      }
+    }
     final encoded = jsonEncode(transformed);
     return KingXrayConfigCompatibilityEngine.isCompatible(encoded)
         ? encoded
