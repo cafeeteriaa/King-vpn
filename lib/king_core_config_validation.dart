@@ -168,14 +168,14 @@ class KingCoreConfigValidation {
     for (final key in objectSections) {
       final value = decoded[key];
       if (value != null && value is! Map) {
-        issues.add('invalid_\${key}_section_for_$coreId');
+        issues.add('invalid_${key}_section_for_$coreId');
       }
     }
     const listSections = <String>['inbounds', 'outbounds', 'endpoints'];
     for (final key in listSections) {
       final value = decoded[key];
       if (value != null && value is! List) {
-        issues.add('invalid_\${key}_section_for_$coreId');
+        issues.add('invalid_${key}_section_for_$coreId');
       }
     }
 
@@ -247,4 +247,5 @@ class KingCoreConfigValidation {
       }
     }
     return issues;
-  }}
+  }
+}
