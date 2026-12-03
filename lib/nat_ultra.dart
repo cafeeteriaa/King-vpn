@@ -2574,7 +2574,7 @@ class KingConfigForgeryEngine {
     'config_round_trip', 'sni_host_preservation', 'tls_fingerprint_validation',
     'alpn_serialization', 'ech_preservation', 'ip_forgery', 'ip_configuration',
     'ip_range_pool', 'domain_forgery', 'domain_configuration', 'host_forgery', 'sni_forgery',
-    'dns_configuration', 'dns_substitution', 'port_configuration',
+    'dns_configuration', 'dns_substitution', 'dns_query_strategy', 'port_configuration',
     'tls_fingerprint_forgery', 'alpn_configuration', 'ech_configuration',
     'tls_configuration', 'certificate_security_parameters',
     'header_configuration', 'websocket_host_path', 'http_host_headers',
