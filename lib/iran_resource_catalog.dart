@@ -124,9 +124,11 @@ class KingIranResourceCatalog {
             if(inspectedRepos>=3||_discoveredSources.length>=100)break;
             if(item is! Map)continue;
             final fullName=(item['full_name']??'').toString();
+            final description=(item['description']??'').toString().toLowerCase();
             final branch=(item['default_branch']??'').toString();
             final repoParts=fullName.split('/');
-            if(repoParts.length!=2||!repoParts.every(safeSegment)||!safeSegment(branch))continue;
+            if(repoParts.length!=2||!repoParts.every(safeSegment)||!safeSegment(branch)||
+               (!fullName.toLowerCase().contains('iran')&&!description.contains('iran')))continue;
             inspectedRepos++;
             try{
               final treeUri=Uri.https('api.github.com','/repos/$fullName/git/trees/$branch',{'recursive':'1'});
@@ -339,6 +341,8 @@ class KingIranResourceCatalog {
         if(value['updated'] is String){final date=DateTime.tryParse(value['updated']);if(date!=null)_updated[key]=date.toUtc();}
       }
       if(decoded['last_success'] is String)_lastSuccess=DateTime.tryParse(decoded['last_success'])?.toUtc();
+      if(decoded['last_discovery'] is String)_lastDiscovery=DateTime.tryParse(decoded['last_discovery'])?.toUtc();
+      if(decoded['discovered_sources'] is Map){for(final entry in (decoded['discovered_sources'] as Map).entries){_discoveredSources[entry.key.toString()]=entry.value.toString();}}
     }catch(_){/* Static source lists remain the fallback. */}
   }
 
@@ -354,7 +358,7 @@ class KingIranResourceCatalog {
         'etag':_etags[key],'modified':_modified[key],'updated':_updated[key]?.toIso8601String(),
       };
     }
-    await prefs.setString(_cacheKey,jsonEncode({'version':2,'last_success':_lastSuccess?.toIso8601String(),'sources':records}));
+    await prefs.setString(_cacheKey,jsonEncode({'version':3,'last_success':_lastSuccess?.toIso8601String(),'last_discovery':_lastDiscovery?.toIso8601String(),'discovered_sources':_discoveredSources,'sources':records}));
   }
   static void dispose(){_timer?.cancel();_timer=null;_client.close();_initialized=false;}
 }
