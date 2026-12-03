@@ -1537,15 +1537,31 @@ class KingConfigProfileTransformationEngine {
         profile.headers.entries.any((entry) =>
             entry.key.toLowerCase() == 'host' &&
             entry.value.trim().toLowerCase() != cloudflareHost);
-    final cloudflareModeValid = profile.sni != null &&
+    final cloudflarePort = profile.cdnEndpointPort ?? profile.endpointPort;
+    final cloudflarePortValid = profile.cdnEndpointPortRaw == null &&
+        profile.endpointPortRaw == null &&
+        (cloudflarePort == null || _port(cloudflarePort));
+    final cloudflareEchCompatible = !tlsMode ||
+        tls['echConfigList'] == null ||
+        tls['serverName']?.toString().trim() == cloudflareHost ||
+        (profile.echConfigList != null &&
+            profile.echConfigList!.contains('://') &&
+            _validEchConfigList(
+              profile.echConfigList!,
+              <String, dynamic>{...tls, 'serverName': cloudflareHost},
+            ));
+    final cloudflareModeValid = (tlsMode || realityMode) &&
+        profile.sni != null &&
         _host(profile.sni!.trim()) &&
         InternetAddress.tryParse(profile.sni!.trim()) == null &&
         profile.cdnEndpointAddress != null &&
         _host(profile.cdnEndpointAddress!.trim()) &&
+        cloudflarePortValid &&
+        cloudflareEchCompatible &&
         !cloudflareHostMismatch;
-    final effectiveHost = profile.host ??
-        (selectedSniMode == 'cloudflare' && cloudflareModeValid
-            ? profile.sni : null);
+    final effectiveHost = selectedSniMode == 'cloudflare'
+        ? (cloudflareModeValid ? profile.host ?? profile.sni : null)
+        : profile.host;
     if (effectiveHost != null) {
       final host = effectiveHost.trim();
       if (!_host(host)) {
