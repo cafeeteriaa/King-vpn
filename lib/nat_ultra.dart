@@ -1534,21 +1534,34 @@ String _natFrag(String cfg, int fi,
     final sec = (st['security'] ?? 'none').toString();
     if (sec != 'tls' && sec != 'reality') return cfg;
     final existingSockopt = st['sockopt'];
-    if (existingSockopt is Map &&
-        (existingSockopt['dialerProxy'] ?? '').toString().trim().isNotEmpty) {
-      // Fragment needs the selected outbound's dialerProxy slot. Replacing an
-      // existing chain would silently reroute or break the owner's connection.
-      // Until an explicit, core-validated nested chain is available, fail closed.
+    if (existingSockopt != null && existingSockopt is! Map) return cfg;
+    final so = existingSockopt is Map
+        ? Map<String, dynamic>.from(existingSockopt)
+        : <String, dynamic>{};
+    final existingDialer =
+        (so['dialerProxy'] ?? '').toString().trim();
+
+    // Preserve a caller-owned dialerProxy by moving that single existing hop
+    // behind the generated fragment outbound. This composes the path as
+    // selected-proxy -> fragment-out -> original-dialer, without overwriting
+    // the original route or dropping any outbound.
+    final outboundTags = <String>[];
+    for (final outbound in outs) {
+      if (outbound is! Map) continue;
+      final rawTag = (outbound['tag'] ?? '').toString().trim();
+      if (rawTag.isNotEmpty) outboundTags.add(rawTag);
+    }
+    final usedTags = outboundTags.toSet();
+    if (outboundTags.length != usedTags.length) return cfg;
+    if (existingDialer.isNotEmpty &&
+        (!usedTags.contains(existingDialer) ||
+            existingDialer == (proxy['tag'] ?? '').toString())) {
       return cfg;
     }
+
     // Never delete or overwrite a caller-owned outbound just because it
     // uses the conventional "frag-out" tag. Allocate a collision-free tag
     // for this generated helper and leave every existing outbound untouched.
-    final usedTags = <String>{
-      for (final outbound in outs)
-        if (outbound is Map && outbound['tag'] != null)
-          outbound['tag'].toString(),
-    };
     var fragmentTag = 'frag-out';
     var suffix = 1;
     while (usedTags.contains(fragmentTag)) {
@@ -1568,8 +1581,16 @@ String _natFrag(String cfg, int fi,
         {'type': 'rand', 'packet': nz[0], 'delay': nz[1]}
       ];
     }
-    outs.add({'tag': fragmentTag, 'protocol': 'freedom', 'settings': set});
-    final so = st['sockopt'] is Map ? st['sockopt'] as Map : <String, dynamic>{};
+    final fragmentOutbound = <String, dynamic>{
+      'tag': fragmentTag,
+      'protocol': 'freedom',
+      'settings': set,
+      if (existingDialer.isNotEmpty)
+        'streamSettings': <String, dynamic>{
+          'sockopt': <String, dynamic>{'dialerProxy': existingDialer},
+        },
+    };
+    outs.add(fragmentOutbound);
     so['dialerProxy'] = fragmentTag;
     st['sockopt'] = so;
     j['outbounds'] = outs;
