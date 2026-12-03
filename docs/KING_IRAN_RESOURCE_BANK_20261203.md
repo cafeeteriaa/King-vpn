@@ -34,7 +34,7 @@ Branch: `feat/king-iran-resource-bank-final3-20261203`
 - ASN-holder enrichment has a durable per-ASN checked/retry state so one unavailable RDAP record cannot starve the rest of the 862-ASN queue. The entire inventory is progressively enriched over successive scheduled passes.
 - Partial discovery uses additive merge semantics; a partial update cannot replace or erase the 32-entry curated baseline or previously discovered RIPE members.
 - Unknown ASN/CIDR/domain mappings are intentionally left unfilled rather than guessed. The 32 catalogued organizations are a baseline, not a claim that every licensed ISP or every network operator in Iran has been catalogued.
-- The live RIPE country-resource-list response observed on 2026-12-03 reported 862 registered ASNs and 607 routed ASNs for Iran (query data timestamp 2026-12-01). The registry exposes `ripeMemberCount` for raw LIR entries and a deduplicated `operatorCount` for display. Internet Society's 2026 Iran report also lists 607 active networks. ASNs are network identifiers and must not be misrepresented as one-to-one ISP identities.
+- The live RIPE country-resource-list response observed on 2026-12-03 reported 862 registered ASNs and 607 routed ASNs for Iran (query data timestamp 2026-12-01). The registry exposes `ripeMemberCount` for raw LIR entries, `asnHolderRecordCount` for ASN-holder organization records, and a deduplicated `operatorCount` for display. Internet Society's 2026 Iran report also lists 607 active networks. ASNs are network identifiers and must not be misrepresented as one-to-one ISP identities.
 
 ## Tests added
 
