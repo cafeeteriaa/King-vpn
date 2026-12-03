@@ -23,12 +23,12 @@ Branch: `feat/king-iran-resource-bank-final3-20261203`
 
 ## Separate operator / ISP directory
 
-- Restored the previously inventoried 26 Iranian organizations in `lib/iran_operator_registry.dart`, independently of the feed URL count.
+- Restored the 32 Iranian organizations (26 recovered from the earlier project inventory plus 6 additional RIPE-listed network-sector members) in `lib/iran_operator_registry.dart`, independently of the feed URL count.
 - Categories include mobile operators, fixed access, ISPs, telecom/infrastructure, datacenter, cloud and hosting.
 - The catalog exposes this inventory through `KingIranResourceCatalog.operators` and `operatorCount`.
 - Added RIPEstat's `country-asns?resource=IR` feed to the six-hour refresh cycle. ASN values are normalized and persisted separately from IPv4/IPv6 prefixes.
 - Partial discovery uses additive merge semantics; a partial update cannot replace or erase the 26-entry baseline.
-- Unknown ASN/CIDR/domain mappings are intentionally left unfilled rather than guessed. The recovered 26 organizations are a baseline, not a claim that every licensed ISP or every network operator in Iran has been catalogued.
+- Unknown ASN/CIDR/domain mappings are intentionally left unfilled rather than guessed. The 32 catalogued organizations are a baseline, not a claim that every licensed ISP or every network operator in Iran has been catalogued.
 - Internet Society's 2026 Iran report lists 607 active networks; the ASN feed therefore provides a broader network inventory than the curated provider-name directory, but ASNs must not be misrepresented as one-to-one ISP identities.
 
 ## Tests added
