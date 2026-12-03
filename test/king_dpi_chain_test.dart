@@ -106,6 +106,7 @@ KingDpiChain _chain({
       pathProvider: () async => _path(),
       coreCompatibilityCheck: (_) async => compatible,
       tunnelVerifier: (_, __) async => trafficResult,
+      recoveryHandler: (_, __) async => false,
     );
 
 void main() {
@@ -154,6 +155,8 @@ void main() {
       expect(result.success, isFalse);
       expect(result.failureReason, 'core-protocol-pair-not-supported');
       expect(result.recoveryRequired, isTrue);
+      expect(result.recoveryAttempted, isTrue);
+      expect(result.recoverySucceeded, isFalse);
       expect(result.hasVerifiedBidirectionalTraffic, isFalse);
     });
 
@@ -242,6 +245,64 @@ void main() {
       );
 
       expect(() => chain.plan(invalid), throwsArgumentError);
+    });
+
+    test('preserves all seven target core identities and shared-runtime groups', () {
+      expect(KingDpiCoreMatrix.preservesSevenTargets(), isTrue);
+      expect(
+        KingDpiCoreMatrix.targets.map((item) => item.id).toSet(),
+        <String>{
+          'xray', 'sing_box', 'hysteria2', 'shadowsocks',
+          'wireguard', 'amneziawg', 'nthlink',
+        },
+      );
+      expect(KingDpiCoreMatrix.resolve('sing-box')?.id, 'sing_box');
+      expect(KingDpiCoreMatrix.resolve('leaf')?.id, 'nthlink');
+      expect(KingDpiCoreMatrix.resolve('awg')?.id, 'amneziawg');
+      expect(
+        KingDpiCoreMatrix.targets
+            .where((item) => item.runtimeGroup == 'libbox')
+            .map((item) => item.id).toSet(),
+        <String>{'sing_box', 'hysteria2', 'shadowsocks', 'wireguard'},
+      );
+    });
+
+    test('marks unknown core identities invalid before planning', () {
+      const invalid = KingDpiProfile(
+        id: 'unknown-core',
+        mode: KingTrafficMode.manual,
+        coreId: 'made_up_core',
+        protocolId: 'vless',
+        destinationHost: 'vpn.example.test',
+        destinationPort: 443,
+      );
+      final chain = _chain(
+        compatible: true,
+        tlsResult: _success(KingDpiEvidenceKind.tlsPeerValidated),
+        trafficResult: _success(
+          KingDpiEvidenceKind.tunnelResponseReceived,
+          sent: 1,
+          received: 1,
+        ),
+      );
+      expect(() => chain.plan(invalid), throwsArgumentError);
+    });
+
+    test('records successful recovery after a failed core compatibility check', () async {
+      final chain = KingDpiChain(
+        adapters: <KingDpiAdapter>[],
+        pathProvider: () async => _path(),
+        coreCompatibilityCheck: (_) async => false,
+        tunnelVerifier: (_, __) async => const KingDpiAdapterResult(
+          success: false, evidence: <KingDpiEvidence>[],
+        ),
+        recoveryHandler: (_, __) async => true,
+      );
+      final result = await chain.run(_profile());
+      expect(result.success, isFalse);
+      expect(result.recoveryAttempted, isTrue);
+      expect(result.recoverySucceeded, isTrue);
+      expect(result.recoveryRequired, isFalse);
     });
   });
 }
