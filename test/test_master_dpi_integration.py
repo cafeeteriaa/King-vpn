@@ -73,6 +73,12 @@ class MasterDpiIntegrationSourceGuards(unittest.TestCase):
   self.assertIn("invalid_${key}_section_for_$coreId",validator)
   self.assertIn("'inbounds', 'outbounds', 'endpoints'",validator)
   self.assertIn("'log', 'dns', 'route', 'ntp', 'certificate', 'experimental'",validator)
+ def test_own_vpn_exposes_native_libbox_transform_dispatch_without_xray_fallback(self):
+  own=(ROOT/'lib/own_vpn.dart').read_text(encoding='utf-8')
+  self.assertIn('ownVpnApplyLibboxProfileTransformation',own)
+  self.assertIn('KingLibboxProfileTransformationEngine.apply',own)
+  self.assertIn("'status': 'UNSUPPORTED'",own)
+  self.assertIn('king_libbox_profile_engine.dart',own)
  def test_native_libbox_profile_composer_is_loss_preserving_and_schema_scoped(self):
   engine=(ROOT/'lib/king_libbox_profile_engine.dart').read_text(encoding='utf-8')
   self.assertIn("'tls'", engine) if "'tls'" in engine else self.assertIn("outboundComponents", engine)
