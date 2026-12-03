@@ -3424,7 +3424,8 @@ class KingDpiIntelligenceEngine {
     final supported = _natAppliesF(facts, variant);
     final reasons = <String>[];
     if (variant > 0 && natDisabled.contains(variant)) reasons.add('manually_disabled');
-    if (variant > 0 && natVariantCooling(variant)) reasons.add('failure_cooldown');
+    // A recent-failure signal is observable, never an applicability lockout.
+    if (variant > 0 && natVariantCooling(variant)) reasons.add('recent_failures_observed');
     if (natRetired(variant)) reasons.add('retired_strategy');
     if (spec.other && !facts.hasOther) reasons.add('alternate_endpoint_missing');
     if ((spec.fp != null || spec.alpn != null || spec.frag != null || spec.noise) &&
