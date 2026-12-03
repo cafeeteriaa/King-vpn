@@ -165,32 +165,37 @@ dedupe_shared_runtime_classes(
 
 
 def patch_xray_protector_api():
-    """Adapt flutter_v2ray_client 3.5.0 to the pinned gomobile Seq context API."""
+    """Bridge Xray's current dialer/listener controllers to Android VpnService.protect."""
     manager = Path(base) / 'dev' / 'amirzr' / 'flutter_v2ray_client' / 'v2ray' / 'core' / 'V2rayCoreManager.java'
     if not manager.is_file():
         raise RuntimeError('V2rayCoreManager.java not found in resolved plugin source')
     src = manager.read_text(encoding='utf-8')
     old_import = 'import org.kingvpn.xray.libv2ray.V2RayProtector;'
-    new_import = 'import org.kingvpn.xray.go.Seq;'
+    new_import = 'import org.kingvpn.xray.libv2ray.DialerController;'
     if old_import in src:
         src = src.replace(old_import, new_import, 1)
     elif new_import not in src:
-        raise RuntimeError('Expected V2RayProtector import or already-patched Seq import')
+        raise RuntimeError('Expected V2RayProtector import or already-patched DialerController import')
 
     protector_pattern = re.compile(
         r'// Register Android VPN socket protector with libv2ray \(Go\)\s*'
         r'Libv2ray\.useProtector\(new V2RayProtector\(\) \{.*?\n\s*\}\);',
         re.S,
     )
-    if 'Seq.setContext(targetService);' not in src:
-        src, count = protector_pattern.subn(
-            '// Bind the active VpnService to gomobile so native sockets can be protected.\n'
-            '            Seq.setContext(targetService);',
-            src,
-            count=1,
-        )
+    replacement = (
+        '            DialerController kingSocketProtector = new DialerController() {\n'
+        '                @Override\n'
+        '                public boolean protectFd(int fd) {\n'
+        '                    return v2rayServicesListener != null && v2rayServicesListener.onProtect(fd);\n'
+        '                }\n'
+        '            };\n'
+        '            Libv2ray.registerDialerController(kingSocketProtector);\n'
+        '            Libv2ray.registerListenerController(kingSocketProtector);'
+    )
+    if 'Libv2ray.registerDialerController(kingSocketProtector)' not in src:
+        src, count = protector_pattern.subn(replacement, src, count=1)
         if count != 1:
-            raise RuntimeError('Could not replace obsolete V2RayProtector registration')
+            raise RuntimeError('Could not replace obsolete V2RayProtector registration with Xray socket controllers')
 
     server_pattern = re.compile(
         r'\s*try\s*\{\s*String server = .*?'
@@ -205,7 +210,7 @@ def patch_xray_protector_api():
     if 'V2RayProtector' in src or 'Libv2ray.useProtector' in src or 'Libv2ray.setProtectorServer' in src:
         raise RuntimeError('Obsolete Xray protector API references remain in plugin source')
     manager.write_text(src, encoding='utf-8')
-    print('OK: adapted flutter_v2ray_client to relocated gomobile Seq socket protection')
+    print('OK: bridged Xray dialer/listener controllers to Android VpnService.protect')
 
 
 patch_xray_protector_api()

@@ -29,6 +29,7 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
     void wireOnce() {
         synchronized (WIRE_LOCK) {
             if (wired) return;
+            Seq.setContext(service);
             manager.setUpListener(service);
             wired = true;
         }
@@ -65,11 +66,6 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
 
     @Override
     public void stop() {
-        try {
-            manager.stopCore();
-        } finally {
-            // Do not retain a destroyed Service through gomobile's static context.
-            Seq.setContext(service.getApplicationContext());
-        }
+        manager.stopCore();
     }
 }

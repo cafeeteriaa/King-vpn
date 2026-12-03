@@ -17,6 +17,52 @@ rm -rf "${SRC}"
 git clone --filter=blob:none https://github.com/2dust/AndroidLibXrayLite.git "${SRC}"
 git -C "${SRC}" checkout "${XRAY_COMMIT}"
 test "$(git -C "${SRC}" rev-parse HEAD)" = "${XRAY_COMMIT}"
+cat > "${SRC}/king_protector_android.go" <<'GOEOF'
+//go:build android
+
+package libv2ray
+
+import (
+    "errors"
+    "syscall"
+
+    xinternet "github.com/xtls/xray-core/transport/internet"
+)
+
+// DialerController is implemented by Android's VpnService bridge.
+type DialerController interface {
+    ProtectFd(fd int) bool
+}
+
+func protectRawSocket(conn syscall.RawConn, controller DialerController) error {
+    if controller == nil {
+        return errors.New("nil Android socket protector")
+    }
+    var protectErr error
+    if err := conn.Control(func(fd uintptr) {
+        if !controller.ProtectFd(int(fd)) {
+            protectErr = errors.New("Android VpnService.protect rejected socket")
+        }
+    }); err != nil {
+        return err
+    }
+    return protectErr
+}
+
+// RegisterDialerController protects outbound Xray sockets before connect.
+func RegisterDialerController(controller DialerController) error {
+    return xinternet.RegisterDialerController(func(_network, _address string, conn syscall.RawConn) error {
+        return protectRawSocket(conn, controller)
+    })
+}
+
+// RegisterListenerController protects Xray listener sockets before bind.
+func RegisterListenerController(controller DialerController) error {
+    return xinternet.RegisterListenerController(func(_network, _address string, conn syscall.RawConn) error {
+        return protectRawSocket(conn, controller)
+    })
+}
+GOEOF
 grep -q '^go 1.27$' "${SRC}/go.mod"
 
 # Build a pinned gomobile fork with an isolated Xray Java/JNI package.
