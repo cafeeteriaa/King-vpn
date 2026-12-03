@@ -24,10 +24,12 @@ void main() {
         'iran-ipv6-routed-kaajoosh',
         'iran-ipv4-cidr-mk990',
         'iran-ipv4-javid-mask',
+        'iran-ipv4-ipverse',
+        'iran-ipv6-ipverse',
         'iran-isp-asn-registry',
         'datacentermap-iran-directory',
       ]));
-      expect(KingIranResourceCatalog.sources.length, greaterThanOrEqualTo(24));
+      expect(KingIranResourceCatalog.sources.length, greaterThanOrEqualTo(26));
       expect(KingIranResourceCatalog.refreshInterval, const Duration(hours: 6));
       expect(KingIranResourceCatalog.discoveryInterval, const Duration(days: 1));
       expect(KingIranResourceCatalog.asns, isA<Set<String>>());
