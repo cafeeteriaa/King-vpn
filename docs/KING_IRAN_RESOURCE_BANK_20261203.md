@@ -5,7 +5,7 @@ Branch: `feat/king-iran-resource-bank-final3-20261203`
 
 ## Implemented
 
-- Expanded the persistent Iranian resource catalog from 16 to 26 configured feed endpoints, including the live RIPE Iran member directory, four distinct registered/routed IPv4/IPv6 inventories, an additional CIDR aggregator, an independent Iranian IP list, an ISP-to-ASN registry and a data-center facility directory.
+- Expanded the persistent Iranian resource catalog from 16 to 29 configured feed endpoints, including the live RIPE Iran member directory, four distinct registered/routed IPv4/IPv6 inventories, an additional CIDR aggregator, an independent Iranian IP list, an ISP-to-ASN registry and a data-center facility directory.
 - Added independently refreshed IPv4 and IPv6 lists from `farshidmousavii/iran-ip-ranges`.
 - Added independently refreshed IPv4 and IPv6 country lists from `ravenscourt/xylem-ip-db`.
 - Added the daily RIPE-derived IPv4 list from `aminvakil/ir-ip-list`.
@@ -16,9 +16,9 @@ Branch: `feat/king-iran-resource-bank-final3-20261203`
 - Added separate IPv4 and IPv6 network inventories, family-aware validation, comma-separated CIDR parsing, persistence and source counts.
 - Failed, empty, malformed or oversized feeds do not replace that feed's last-known-good data.
 
-- Added weekly automatic GitHub repository discovery for Iranian domain, DNS resolver and IP/CIDR feeds; discovery inspects bounded repository trees and imports only small, recognizable text/data files.
+- Added daily automatic GitHub repository discovery for Iranian domain, DNS resolver, ISP/ASN and IP/CIDR feeds; discovery inspects bounded repository trees and imports only small, recognizable text/data files.
 - Newly discovered source URLs and parsed records are persisted, then refreshed through the same six-hour feed cycle. Failed discovery requests do not erase existing data.
-- Dynamic discovery is additive and capped at 100 discovered feeds; each search examines at most three repositories and two candidate files per repository.
+- Dynamic discovery is additive and capped at 500 discovered feeds; each of six daily searches examines at most four repositories and three candidate files per repository.
 
 
 ## Separate operator / ISP / RIPE member directory
@@ -38,7 +38,7 @@ Branch: `feat/king-iran-resource-bank-final3-20261203`
 
 ## Tests added
 
-- Source inventory presence, six-hour foreground refresh cadence, six-hour Android WorkManager schedule, and seven-day GitHub discovery cadence.
+- Source inventory presence, six-hour foreground refresh cadence, six-hour Android WorkManager schedule, and daily GitHub discovery cadence.
 - Classification of recognized feed paths and rejection of unrelated file types.
 - IPv4 line/comma parsing, validation and deduplication.
 - IPv6 parsing and family separation.
@@ -61,6 +61,7 @@ Exact-head GitHub Actions must run Flutter tests, analyzer and Android packaging
 - Added the `mk990/iran-cidr` aggregator, the Iran-specific `iranian-ips.txt` dataset from `Iman/javid-mask`, and separate IPv4/IPv6 country-allocation feeds from `ipverse/country-ip-blocks`. The latter is the explicitly named Iranian IP file; the repository's unrelated global ad/tracker blocklist is deliberately not imported as an Iran domain list.
 - Added `Kiya6955/IR-ISP-Blocker/data/isps.json`, a 26-entry source-declared ISP-to-ASN registry spanning mobile, fixed, infrastructure, research and datacenter categories. Its upstream generator states that holder names are checked against RIPEstat; KING records that as source provenance and does not mislabel it as its own live route verification. ASN aliases are ingested with each ISP record.
 - Added the DataCenterMap Iran directory as a separate facility inventory. Parsed entries are categorized as `datacenter_facility`, not automatically promoted to ISPs or ASNs.
+- Added three independent public-DNS country directories (Public-DNS.info, ShowDNS and Aleiwa). Their resolver rows are parsed separately from the existing Iranian intranet resolver list; only valid IP literals in table rows are accepted.
 - Generalized persistent organization ingestion so RIPE LIR, source-declared ISP/ASN and data-center facility records all use the same additive registry path. Existing records survive partial or failed feed refreshes.
 - Increased automatic GitHub source discovery from three to six focused searches, up to four repositories per query and three recognized data files per repository, with a 500-feed ceiling. Discovery cadence is daily; configured feeds continue their six-hour refresh cycle. GitHub API rate limits, source availability, repository churn and Android background scheduling still apply.
 - Dynamic JSON discovery accepts only ISP/ASN-named files and parses a strict recognized schema; arbitrary JSON files are not imported.
