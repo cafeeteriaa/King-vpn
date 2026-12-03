@@ -166,144 +166,18 @@ class KingIranResourceCatalog {
     return ip!=null&&ip.type==InternetAddressType.IPv4&&prefix!=null&&prefix>=0&&prefix<=32;
   }
 
-  static List<String> parseCategoryIncludes(String input){
-    final out=<String>{};
-    for(final match in RegExp(r'^\s*include:([a-z0-9-]+)\s*
-    final out=<String>{};
-    for(final raw in const LineSplitter().convert(input)){
-      var line=raw.trim().toLowerCase();
-      if(line.isEmpty||line.startsWith('#')||line.startsWith('//'))continue;
-      if(line.startsWith('domain:'))line=line.substring(7).trim();
-      if(line.startsWith('full:'))line=line.substring(5).trim();
-      if(line.startsWith('regexp:')||line.startsWith('keyword:')||line.startsWith('geosite:')||line.startsWith('geoip:')||line.startsWith('include:')||line.contains('*')||line.contains('/')||line.contains(' ')||line.contains('\t'))continue;
-      line=line.replaceFirst(RegExp(r'\.$'),'');
-      if(line.startsWith('www.'))line=line.substring(4);
-      if(_validDomain(line)){out.add(line);if(out.length>=_maxItems)break;}
+  static List<String> parseCategoryIncludes(String input) {
+    final out = <String>{};
+    for (final raw in const LineSplitter().convert(input)) {
+      final line = raw.trim();
+      if (!line.startsWith('include:')) continue;
+      final name = line.substring('include:'.length).trim();
+      if (RegExp(r'^[a-z0-9-]+$').hasMatch(name)) out.add(name);
     }
-    return out;
+    return out.toList(growable: false);
   }
 
-  static Set<String> domainsFromSource(String source)=>Set.unmodifiable(_data[source]?['domains']??const <String>{});
-
-  static Future<List<String>> nextDomainBatch({int limit=128}) async => _nextBatch(domains,_domainCursorKey,limit);
-  static Future<List<String>> nextDnsResolverBatch({int limit=32}) async => _nextBatch(dnsResolvers,_resolverCursorKey,limit);
-  static Future<List<String>> _nextBatch(Set<String> values,String key,int limit) async {
-    final sorted=values.toList()..sort();
-    if(sorted.isEmpty||limit<1)return const <String>[];
-    final prefs=await SharedPreferences.getInstance();var cursor=prefs.getInt(key)??0;
-    if(cursor<0||cursor>=sorted.length)cursor=0;
-    final end=(cursor+limit).clamp(0,sorted.length);
-    final page=sorted.sublist(cursor,end);
-    await prefs.setInt(key,end>=sorted.length?0:end);
-    return List<String>.unmodifiable(page);
-  }
-  static bool isIpv4InCidr(String address,String cidr){
-    final ip=InternetAddress.tryParse(address),parts=cidr.split('/');
-    if(ip==null||ip.type!=InternetAddressType.IPv4||parts.length!=2)return false;
-    final network=InternetAddress.tryParse(parts[0]),prefix=int.tryParse(parts[1]);
-    if(network==null||network.type!=InternetAddressType.IPv4||prefix==null||prefix<0||prefix>32)return false;
-    int value(List<int> b)=>(b[0]<<24)|(b[1]<<16)|(b[2]<<8)|b[3];
-    final mask=prefix==0?0:((0xffffffff<<(32-prefix))&0xffffffff);
-    return (value(ip.rawAddress)&mask)==(value(network.rawAddress)&mask);
-  }
-  static bool isIranianIpv4(String address)=>ipv4Networks.any((cidr)=>isIpv4InCidr(address,cidr));
-
-  static Future<void> _load() async {
-    try{
-      final prefs=await SharedPreferences.getInstance(),raw=prefs.getString(_cacheKey);
-      if(raw==null||raw.isEmpty)return;
-      final decoded=jsonDecode(raw);if(decoded is! Map||decoded['sources'] is! Map)return;
-      for(final entry in (decoded['sources'] as Map).entries){
-        final key=entry.key.toString(),value=entry.value;if(value is! Map)continue;
-        final record=<String,Set<String>>{};
-        for(final kind in ['domains','resolvers','networks']){
-          final values=value[kind];
-          if(values is List)record[kind]=values.map((x)=>x.toString()).toSet();
-        }
-        _data[key]=record;
-        if(value['etag'] is String)_etags[key]=value['etag'];
-        if(value['modified'] is String)_modified[key]=value['modified'];
-        if(value['updated'] is String){final date=DateTime.tryParse(value['updated']);if(date!=null)_updated[key]=date.toUtc();}
-      }
-      if(decoded['last_success'] is String)_lastSuccess=DateTime.tryParse(decoded['last_success'])?.toUtc();
-    }catch(_){/* Static source lists remain the fallback. */}
-  }
-
-  static Future<void> _save(SharedPreferences prefs) async {
-    final records=<String,Object?>{};
-    for(final key in sources.keys){
-      final record=_data[key]??{};
-      records[key]={
-        'domains':(record['domains']??<String>{}).toList()..sort(),
-        'resolvers':(record['resolvers']??<String>{}).toList()..sort(),
-        'networks':(record['networks']??<String>{}).toList()..sort(),
-        'etag':_etags[key],'modified':_modified[key],'updated':_updated[key]?.toIso8601String(),
-      };
-    }
-    await prefs.setString(_cacheKey,jsonEncode({'version':2,'last_success':_lastSuccess?.toIso8601String(),'sources':records}));
-  }
-  static void dispose(){_timer?.cancel();_timer=null;_client.close();_initialized=false;}
-}
-,multiLine:true).allMatches(input)){
-      final name=match.group(1);
-      if(name!=null&&RegExp(r'^[a-z0-9-]+
-    final out=<String>{};
-    for(final raw in const LineSplitter().convert(input)){
-      var line=raw.trim().toLowerCase();
-      if(line.isEmpty||line.startsWith('#')||line.startsWith('//'))continue;
-      if(line.startsWith('domain:'))line=line.substring(7).trim();
-      if(line.startsWith('full:'))line=line.substring(5).trim();
-      if(line.startsWith('regexp:')||line.startsWith('keyword:')||line.startsWith('geosite:')||line.startsWith('geoip:')||line.startsWith('include:')||line.contains('*')||line.contains('/')||line.contains(' ')||line.contains('\t'))continue;
-      line=line.replaceFirst(RegExp(r'\.$'),'');
-      if(line.startsWith('www.'))line=line.substring(4);
-      if(_validDomain(line)){out.add(line);if(out.length>=_maxItems)break;}
-    }
-    return out;
-  }
-
-  static Future<void> _load() async {
-    try{
-      final prefs=await SharedPreferences.getInstance(),raw=prefs.getString(_cacheKey);
-      if(raw==null||raw.isEmpty)return;
-      final decoded=jsonDecode(raw);if(decoded is! Map||decoded['sources'] is! Map)return;
-      for(final entry in (decoded['sources'] as Map).entries){
-        final key=entry.key.toString(),value=entry.value;if(value is! Map)continue;
-        final record=<String,Set<String>>{};
-        for(final kind in ['domains','resolvers','networks']){
-          final values=value[kind];
-          if(values is List)record[kind]=values.map((x)=>x.toString()).toSet();
-        }
-        _data[key]=record;
-        if(value['etag'] is String)_etags[key]=value['etag'];
-        if(value['modified'] is String)_modified[key]=value['modified'];
-        if(value['updated'] is String){final date=DateTime.tryParse(value['updated']);if(date!=null)_updated[key]=date.toUtc();}
-      }
-      if(decoded['last_success'] is String)_lastSuccess=DateTime.tryParse(decoded['last_success'])?.toUtc();
-    }catch(_){/* Static source lists remain the fallback. */}
-  }
-
-  static Future<void> _save(SharedPreferences prefs) async {
-    final records=<String,Object?>{};
-    for(final key in sources.keys){
-      final record=_data[key]??{};
-      records[key]={
-        'domains':(record['domains']??<String>{}).toList()..sort(),
-        'resolvers':(record['resolvers']??<String>{}).toList()..sort(),
-        'networks':(record['networks']??<String>{}).toList()..sort(),
-        'etag':_etags[key],'modified':_modified[key],'updated':_updated[key]?.toIso8601String(),
-      };
-    }
-    await prefs.setString(_cacheKey,jsonEncode({'version':2,'last_success':_lastSuccess?.toIso8601String(),'sources':records}));
-  }
-  static void dispose(){_timer?.cancel();_timer=null;_client.close();_initialized=false;}
-}
-).hasMatch(name))out.add(name);
-    }
-    return out.toList(growable:false);
-  }
-
-  static Set<String> parseDomainFeed(String input){
-    final out=<String>{};
+  static Set<String> parseDomainFeed(String input) {    final out=<String>{};
     for(final raw in const LineSplitter().convert(input)){
       var line=raw.trim().toLowerCase();
       if(line.isEmpty||line.startsWith('#')||line.startsWith('//'))continue;
