@@ -1,3 +1,5 @@
+import 'dart:async';
+
 /// Ordered KING VPN traffic-transformation pipeline.
 ///
 /// Concrete protocol-core adapters are required for every executable strategy.
@@ -145,6 +147,11 @@ class KingDpiProfile {
       KingDpiCoreMatrix.contains(coreId) &&
       protocolId.trim().isNotEmpty &&
       destinationHost.trim().isNotEmpty &&
+      destinationHost == destinationHost.trim() &&
+      !destinationHost.contains(RegExp(r'[\\s/?#@]')) &&
+      alpn.length <= 16 &&
+      alpn.every((value) => value.trim().isNotEmpty && value.length <= 255) &&
+      alpn.toSet().length == alpn.length &&
       destinationPort > 0 &&
       destinationPort <= 65535 &&
       maxPaddingBytes >= 0 &&
@@ -296,12 +303,21 @@ class KingDpiChain {
     required KingDpiTunnelVerifier tunnelVerifier,
     required KingDpiRecoveryHandler recoveryHandler,
     DateTime Function()? clock,
+    this.recoveryTimeout = const Duration(seconds: 5),
   })  : _adapters = List<KingDpiAdapter>.unmodifiable(adapters),
         _pathProvider = pathProvider,
         _coreCompatibilityCheck = coreCompatibilityCheck,
         _tunnelVerifier = tunnelVerifier,
         _recoveryHandler = recoveryHandler,
-        _clock = clock ?? DateTime.now;
+        _clock = clock ?? DateTime.now {
+    final ids = _adapters.map((adapter) => adapter.id.trim()).toList();
+    if (ids.any((id) => id.isEmpty) || ids.toSet().length != ids.length) {
+      throw ArgumentError('DPI adapter IDs must be non-empty and unique');
+    }
+    if (recoveryTimeout <= Duration.zero) {
+      throw ArgumentError.value(recoveryTimeout, 'recoveryTimeout');
+    }
+  }
 
   final List<KingDpiAdapter> _adapters;
   final KingDpiPathProvider _pathProvider;
@@ -309,6 +325,7 @@ class KingDpiChain {
   final KingDpiTunnelVerifier _tunnelVerifier;
   final KingDpiRecoveryHandler _recoveryHandler;
   final DateTime Function() _clock;
+  final Duration recoveryTimeout;
 
   KingDpiPlan plan(KingDpiProfile profile) {
     if (!profile.isValid) {
@@ -419,6 +436,21 @@ class KingDpiChain {
     bool expired() =>
         _clock().difference(startedAt) >= profile.maxExecutionTime;
 
+    Duration remainingBudget() {
+      final remaining = profile.maxExecutionTime - _clock().difference(startedAt);
+      if (remaining <= Duration.zero) {
+        throw TimeoutException('DPI execution budget exceeded');
+      }
+      return remaining;
+    }
+
+    Future<T> withinBudget<T>(Future<T> future, String stage) {
+      return future.timeout(
+        remainingBudget(),
+        onTimeout: () => throw TimeoutException('DPI stage timed out: $stage'),
+      );
+    }
+
     Future<KingDpiRunResult> fail(
       String reason, {
       bool recover = true,
@@ -429,7 +461,10 @@ class KingDpiChain {
       if (recover) {
         attempted = true;
         try {
-          recovered = await _recoveryHandler(profile, reason);
+          recovered = await _recoveryHandler(profile, reason).timeout(
+            recoveryTimeout,
+            onTimeout: () => throw TimeoutException('DPI recovery timed out'),
+          );
         } catch (error) {
           finalReason = '$reason; recovery-handler-failed: $error';
         }
@@ -457,12 +492,22 @@ class KingDpiChain {
 
     late final KingDpiPathEvidence path;
     try {
-      path = await _pathProvider();
+      path = await withinBudget(_pathProvider(), 'path-detection');
     } catch (error) {
       return fail('path-detection-failed: ' + error.toString());
     }
     if (cancelled()) return fail('cancelled', recover: false);
     if (expired()) return fail('execution-budget-exceeded');
+    final pathAge = _clock().difference(path.observedAt);
+    if ((!path.ipv4Available && !path.ipv6Available) ||
+        pathAge < const Duration(seconds: -30) ||
+        pathAge > const Duration(minutes: 2) ||
+        (path.packetLoss != null &&
+            (!path.packetLoss!.isFinite ||
+                path.packetLoss! < 0 ||
+                path.packetLoss! > 1))) {
+      return fail('invalid-or-stale-path-evidence');
+    }
 
     evidence.add(KingDpiEvidence(
       kind: KingDpiEvidenceKind.pathObserved,
@@ -479,7 +524,9 @@ class KingDpiChain {
 
     late final bool compatible;
     try {
-      compatible = await _coreCompatibilityCheck(profile);
+      compatible = await withinBudget(
+        _coreCompatibilityCheck(profile), 'core-compatibility',
+      );
     } catch (error) {
       return fail('core-compatibility-check-failed: ' + error.toString());
     }
@@ -511,12 +558,23 @@ class KingDpiChain {
       final matches = _adapters.where((item) => item.id == step.adapterId);
       if (matches.isEmpty) continue;
 
-      final result = await matches.first.execute(
-        profile: profile,
-        stage: step.stage,
-        path: path,
-        isCancelled: cancelled,
-      );
+      late final KingDpiAdapterResult result;
+      try {
+        result = await withinBudget(
+          matches.first.execute(
+            profile: profile,
+            stage: step.stage,
+            path: path,
+            isCancelled: () => cancelled() || expired(),
+          ),
+          'adapter:' + step.adapterId,
+        );
+      } catch (error) {
+        if (step.required) {
+          return fail('adapter-execution-failed:' + step.adapterId + ':' + error.toString());
+        }
+        continue;
+      }
       evidence.addAll(result.evidence);
       if (cancelled()) return fail('cancelled', recover: false);
       if (expired()) return fail('execution-budget-exceeded');
@@ -536,11 +594,14 @@ class KingDpiChain {
       if (tlsAdapter == null) {
         return fail('no-tls-validation-adapter-registered');
       }
-      final tls = await tlsAdapter.execute(
-        profile: profile,
-        stage: KingDpiStage.validateTls,
-        path: path,
-        isCancelled: cancelled,
+      final tls = await withinBudget(
+        tlsAdapter.execute(
+          profile: profile,
+          stage: KingDpiStage.validateTls,
+          path: path,
+          isCancelled: () => cancelled() || expired(),
+        ),
+        'tls-peer-validation',
       );
       evidence.addAll(tls.evidence);
       final hasTlsProof = tls.evidence.any(
@@ -562,7 +623,10 @@ class KingDpiChain {
     if (cancelled()) return fail('cancelled', recover: false);
     if (expired()) return fail('execution-budget-exceeded');
 
-    final traffic = await _tunnelVerifier(profile, cancelled);
+    final traffic = await withinBudget(
+      _tunnelVerifier(profile, () => cancelled() || expired()),
+      'bidirectional-tunnel-verification',
+    );
     evidence.addAll(traffic.evidence);
     if (!traffic.success ||
         !traffic.evidence.any((item) => item.provesBidirectionalTraffic)) {
