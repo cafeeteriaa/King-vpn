@@ -245,7 +245,7 @@ class KingIranResourceCatalog {
     return null;
   }
 
-  static Map<String,Set<String>> _parseDiscoveredSource(String kind,String body){
+  static Map<String,Set<String>> _parseDiscoveredSource(String kind,String body,{String sourceUrl=''}){
     final result=<String,Set<String>>{'domains':<String>{},'resolvers':<String>{},'networks':<String>{},'ipv6Networks':<String>{},'asns':<String>{},'organizations':<String>{}};
     if(kind=='domains'){
       result['domains']!.addAll(parseDomainFeed(body));
@@ -260,7 +260,7 @@ class KingIranResourceCatalog {
     }else if(kind=='ipv6Networks'){
       result['ipv6Networks']!.addAll(parseCidrFeed(body,ipv6:true));
     }else if(kind=='ispRegistry'){
-      for(final item in KingIranOperatorRegistry.parseIranIspRegistry(body)){
+      for(final item in KingIranOperatorRegistry.parseIranIspRegistry(body,source:sourceUrl.isEmpty?KingIranOperatorRegistry.sourceIspRegistry:sourceUrl)){
         result['organizations']!.add(jsonEncode(item.toJson()));
         for(final alias in item.aliases){if(RegExp(r'^AS[0-9]{1,10}$').hasMatch(alias))result['asns']!.add(alias);}
       }
@@ -383,7 +383,7 @@ class KingIranResourceCatalog {
   }
 
   static Map<String,Set<String>> _parseSource(String source,String body){
-    if(source.startsWith('discovered:'))return _parseDiscoveredSource(source.split(':')[1],body);
+    if(source.startsWith('discovered:'))return _parseDiscoveredSource(source.split(':')[1],body,sourceUrl:_discoveredSources[source]??'');
     final result=<String,Set<String>>{
       'domains':<String>{},'resolvers':<String>{},'networks':<String>{},
       'ipv6Networks':<String>{},'asns':<String>{},'organizations':<String>{},
