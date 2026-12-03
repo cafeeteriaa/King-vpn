@@ -79,13 +79,19 @@ void main() {
   group('KING DPI and transformation engines', () {
     final server = _tlsWsServer();
 
-    test('generated DPI strategy pool grows dynamically without a fixed 500k ceiling', () {
+    test('generated DPI strategy pool grows dynamically and exposes named traffic profiles', () {
       final before = app.KingDpiIntelligenceEngine.variantCount;
       final added = app.natGrow(64);
       final after = app.KingDpiIntelligenceEngine.variantCount;
       expect(added, greaterThan(0));
       expect(after, before + added);
-      expect(app.KingDpiIntelligenceEngine.variantNames, hasLength(after));
+      final names = app.KingDpiIntelligenceEngine.variantNames;
+      expect(names, hasLength(after));
+      final profileIndex = names.indexWhere((name) =>
+          name.contains('Traffic:tls-chrome'));
+      expect(profileIndex, greaterThan(0));
+      final profile = app.KingDpiIntelligenceEngine.inspect(server, profileIndex);
+      expect(profile['transformations'], contains('traffic_profile'));
     });
 
     test('generated DPI traversal resumes deterministically across batches', () {
