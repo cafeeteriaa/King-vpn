@@ -36,6 +36,7 @@ import 'king_connection_source_mode.dart'; // چهار مسیر مستقل ان�
 import 'king_auto_switch.dart'; // تنها مالک چرخه‌عمر اتصال VPN
 import 'king_unified_network_engine.dart'; // تنها زمان‌بند مرکزی اسکن‌ها
 import 'king_unified_phase_adapters.dart';
+import 'king_dpi_chain.dart';
 import 'king_network_engines.dart';
 import 'king_transport_compatibility_pipeline.dart'; // validated DNS/transport/routing composition; no fingerprint impersonation
 import 'king_capability_registry.dart';
@@ -660,6 +661,133 @@ final KingUnifiedNetworkEngine kingUnifiedNetworkEngine = KingUnifiedNetworkEngi
     ),
     KingAdaptiveRecoveryPhaseAdapter(
       recover: (context) async => _kingAdaptiveRecoveryAction?.call(context),
+      runDpiChain: (context) async {
+        final configResult =
+            context.previousResults[KingNetworkPhase.configurationTransformation];
+        final metadata = configResult?.evidence.metadata ??
+            const <String, Object?>{};
+        final host = metadata['destination_host']?.toString() ?? '';
+        final port = (metadata['destination_port'] as num?)?.toInt() ?? 0;
+        final protocolId = metadata['protocol_id']?.toString() ?? '';
+        final coreId = metadata['core_id']?.toString() ?? '';
+        final fingerprint = metadata['profile_fingerprint']?.toString() ?? '';
+        if (configResult == null ||
+            metadata['syntactically_valid'] != true ||
+            host.isEmpty ||
+            port < 1 ||
+            port > 65535 ||
+            protocolId.isEmpty ||
+            !KingDpiCoreMatrix.contains(coreId) ||
+            fingerprint.isEmpty) {
+          return null;
+        }
+        final networkEvidence =
+            context.previousResults[KingNetworkPhase.networkDetection]?.evidence;
+        final chain = KingDpiChain(
+          adapters: const <KingDpiAdapter>[],
+          pathProvider: () async => KingDpiPathEvidence(
+            isMetered: (networkEvidence?.networkType ?? '').toLowerCase() ==
+                'mobile',
+            ipv4Available: networkEvidence?.ipv4Available ?? false,
+            ipv6Available: networkEvidence?.ipv6Available ?? false,
+            observedAt: networkEvidence?.observedAt ?? DateTime.now(),
+            rtt: networkEvidence?.latencyMs == null
+                ? null
+                : Duration(milliseconds: networkEvidence!.latencyMs!.round()),
+          ),
+          coreCompatibilityCheck: (profile) async {
+            final transport = context.previousResults[
+                KingNetworkPhase.protocolTransportIntelligence];
+            return KingDpiCoreMatrix.contains(profile.coreId) &&
+                transport?.status == KingNetworkPhaseStatus.completed;
+          },
+          tunnelVerifier: (profile, isCancelled) async {
+            if (isCancelled()) {
+              return const KingDpiAdapterResult(
+                success: false,
+                evidence: <KingDpiEvidence>[],
+                reason: 'cancelled',
+              );
+            }
+            final prior =
+                context.previousResults[KingNetworkPhase.realTransportVerification];
+            final priorMetadata = prior?.evidence.metadata ??
+                const <String, Object?>{};
+            final priorSent =
+                (priorMetadata['upload_bytes'] as num?)?.toInt() ?? 0;
+            final priorReceived =
+                (priorMetadata['download_bytes'] as num?)?.toInt() ?? 0;
+            if (prior?.status == KingNetworkPhaseStatus.completed &&
+                prior!.evidence.realTrafficVerified &&
+                priorSent > 0 &&
+                priorReceived > 0) {
+              return KingDpiAdapterResult(
+                success: true,
+                evidence: <KingDpiEvidence>[
+                  KingDpiEvidence(
+                    kind: KingDpiEvidenceKind.tunnelResponseReceived,
+                    at: prior.evidence.observedAt,
+                    adapterId: 'king.tunnel.verifier',
+                    bytesSent: priorSent,
+                    bytesReceived: priorReceived,
+                    detail: 'reused verified active-core HTTP request/response evidence',
+                  ),
+                ],
+              );
+            }
+            final fresh = await _kingTunnelTrafficProbe?.call(context);
+            if (fresh == null ||
+                !fresh.passed ||
+                fresh.uploadBytes <= 0 ||
+                fresh.downloadBytes <= 0) {
+              return KingDpiAdapterResult(
+                success: false,
+                evidence: const <KingDpiEvidence>[],
+                reason: 'fresh-bidirectional-tunnel-traffic-not-verified',
+              );
+            }
+            return KingDpiAdapterResult(
+              success: true,
+              evidence: <KingDpiEvidence>[
+                KingDpiEvidence(
+                  kind: KingDpiEvidenceKind.tunnelResponseReceived,
+                  at: fresh.observedAt,
+                  adapterId: 'king.tunnel.verifier',
+                  bytesSent: fresh.uploadBytes,
+                  bytesReceived: fresh.downloadBytes,
+                  latency: fresh.latencyMs == null
+                      ? null
+                      : Duration(milliseconds: fresh.latencyMs!.round()),
+                  detail: fresh.testReference,
+                ),
+              ],
+            );
+          },
+          recoveryHandler: (profile, reason) async {
+            final recovery = await _kingAdaptiveRecoveryAction?.call(context);
+            return recovery?.recovered ?? false;
+          },
+        );
+        return chain.run(
+          KingDpiProfile(
+            id: context.request.profileId,
+            mode: context.request.policy == KingNetworkPolicy.netMelli
+                ? KingTrafficMode.netMelli
+                : KingTrafficMode.globalSpeed,
+            coreId: coreId,
+            protocolId: protocolId,
+            destinationHost: host,
+            destinationPort: port,
+            requireTlsValidation:
+                metadata['require_tls_validation'] == true,
+            tlsOwnedByCore: metadata['tls_owned_by_core'] != false,
+            configurationTransformed:
+                metadata['transformation_applied'] == true,
+            configurationFingerprint: fingerprint,
+          ),
+          isCancelled: () => context.cancellation.isCancelled,
+        );
+      },
     ),
     KingPersistentResourcePoolPhaseAdapter(pool: _kingNetworkResourcePool),
     // Register the three routing domains explicitly. The default source fails
@@ -4858,6 +4986,91 @@ Future<bool> _siteOpens(String url, {bool viaCore = true}) async {
   }
 }
 
+
+Future<KingTunnelTrafficEvidence?> _kingMeasureTunnelTraffic(
+  KingNetworkPhaseContext context,
+) async {
+  if (!connected || !wantVpn || abort || context.cancellation.isCancelled) {
+    return null;
+  }
+  final urls = nationalMode ? _tunnelTestUrlsNational : _tunnelTestUrlsGlobal;
+  var attempted = 0;
+  for (final raw in urls.take(2)) {
+    if (context.cancellation.isCancelled || !connected || !wantVpn || abort) {
+      return null;
+    }
+    final uri = Uri.tryParse(raw);
+    if (uri == null || (uri.scheme != 'https' && uri.scheme != 'http')) {
+      continue;
+    }
+    attempted++;
+    final watch = Stopwatch()..start();
+    final client = HttpClient()
+      ..findProxy = (_) => 'PROXY 127.0.0.1:$httpProxyPort'
+      ..connectionTimeout = const Duration(seconds: 3);
+    try {
+      final request = await client.getUrl(uri).timeout(
+        const Duration(seconds: 4),
+      );
+      request.headers
+        ..set('host', uri.host)
+        ..set('user-agent', 'KING-DPI-Verification/1.0')
+        ..set('accept', '*/*')
+        ..set('connection', 'close');
+      final requestTarget = uri.path.isEmpty
+          ? '/'
+          : uri.path + (uri.hasQuery ? '?\${uri.query}' : '');
+      var uploadBytes = utf8.encode(
+        'GET $requestTarget HTTP/1.1\\r\\n',
+      ).length;
+      request.headers.forEach((name, values) {
+        uploadBytes += utf8.encode(
+          '$name: \${values.join(', ')}\\r\\n',
+        ).length;
+      });
+      uploadBytes += 2;
+      final response = await request.close().timeout(
+        const Duration(seconds: 4),
+      );
+      var downloadBytes = 0;
+      await for (final chunk in response.timeout(
+        const Duration(seconds: 3),
+      )) {
+        downloadBytes += chunk.length;
+        if (downloadBytes >= 65536) break;
+      }
+      watch.stop();
+      final passed = response.statusCode >= 200 &&
+          response.statusCode < 400 &&
+          uploadBytes > 0 &&
+          downloadBytes > 0;
+      if (passed) {
+        return KingTunnelTrafficEvidence(
+          passed: true,
+          observedAt: DateTime.now(),
+          successfulSamples: 1,
+          totalSamples: attempted,
+          testReference: 'active-core-proxy-http-byte-probe',
+          latencyMs: watch.elapsedMilliseconds.toDouble(),
+          uploadBytes: uploadBytes,
+          downloadBytes: downloadBytes,
+        );
+      }
+    } catch (error, stack) {
+      logError(error, stack);
+    } finally {
+      client.close(force: true);
+    }
+  }
+  return KingTunnelTrafficEvidence(
+    passed: false,
+    observedAt: DateTime.now(),
+    successfulSamples: 0,
+    totalSamples: attempted,
+    testReference: 'active-core-proxy-http-byte-probe',
+  );
+}
+
 Future<int> _sitesOpen() async {
   // اگر پورت پروکسی هسته آماده نیست، تست را بی‌اعتبار بدان
   // (قبلاً باعث تعویض الکی «سایت‌ها باز نمی‌شوند» می‌شد)
@@ -6293,14 +6506,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       final watch = Stopwatch()..start();
       final passed = proxyMode ? await _sitesOpen() == 1 : await _tunnelTrafficOk();
       watch.stop();
-      return KingTunnelTrafficEvidence(
-        passed: passed,
-        observedAt: DateTime.now(),
-        successfulSamples: passed ? 1 : 0,
-        totalSamples: 1,
-        testReference: proxyMode ? 'active-local-proxy-http-check' : 'active-xray-tunnel-http-check',
-        latencyMs: watch.elapsedMilliseconds.toDouble(),
-      );
+      return _kingMeasureTunnelTraffic(context);
+
     };
     _kingAdaptiveRecoveryAction = (context) async {
       if (!connected || !wantVpn || abort) return null;
@@ -6357,6 +6564,13 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         runtimeBound: active && compatibilityFailure == null,
         rollbackAvailable: baselineValid,
         rollbackFingerprint: rollbackFingerprint,
+        destinationHost: server.host,
+        destinationPort: server.port,
+        protocolId: _kingProtocolIdFromLink(server.link),
+        requireTlsValidation: false,
+        tlsOwnedByCore: !const <String>{'wireguard', 'amneziawg'}.contains(
+          _kingProtocolIdFromLink(server.link),
+        ),
         detail: compatibilityFailure ?? (active
             ? 'Validated transformed profile fingerprint is bound to the active server/core session'
             : transformed
