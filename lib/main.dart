@@ -8789,6 +8789,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       if (budget != null && i > 0 && bsw.elapsed > budget) break;
       final code = order[i];
       final v = code % _natCodeBase;
+      // Advance the generated-strategy cursor for every generated entry reached,
+      // including entries rejected by endpoint-specific compatibility checks.
+      // Otherwise skipped REALITY address mutations are revisited forever and
+      // the resumable DPI matrix can starve later compatible strategies.
+      if (v >= _natBaseCount) genTried++;
       // REALITY-SAFE: a REALITY server may fail when the destination address
       // is changed, but that must not stop same-endpoint variants (fingerprint,
       // ALPN, Fragment) from being tested. Skip only variants that actually
@@ -8814,7 +8819,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       final to = attempted == 0
           ? tt
           : Duration(seconds: min(tt.inSeconds, i > 60 ? 5 : (i > 12 ? 6 : 9)));
-      if (v >= _natBaseCount) genTried++;
       attempted++;
       final d = await _delayOnce(s, v, to, u);
       // DEADSRV-FIX: هسته برای این سرور پیاپی جواب نمی‌دهد (مهلت تمام شد)؛
