@@ -26,17 +26,17 @@ Branch: `feat/king-iran-resource-bank-final3-20261203`
 - Restored the 32-entry curated Iranian provider baseline (26 recovered from the earlier project inventory plus 6 additional sector members) in `lib/iran_operator_registry.dart`, independently of feed URL counts.
 - Added live ingestion of the RIPE NCC Iran LIR directory. The live HTML response inspected on 2026-12-03 exposed 651 unique Iran-country member links; the parser accepts only `/ir/` member paths, extracts stable LIR slugs and names, and excludes foreign-country member links.
 - RIPE LIR records are classified as `network_registry_member`, not automatically labelled as ISPs. Individual registrants and non-ISP organizations may also appear in the directory.
-- The RIPE member directory is refreshed with the normal six-hour source cycle. New records and changed names are merged into a persistent registry; missing entries in a partial response do not delete previously stored records. Display counts deduplicate the RIPE names against curated names and aliases.
+- The RIPE member directory is refreshed with the normal six-hour source cycle while the app is active and through Android WorkManager's six-hour best-effort periodic task. A one-off initial task runs at scheduling time. Android may defer background jobs under Doze, battery constraints, network loss or force-stop. New records and changed names are merged into a persistent registry; missing entries in a partial response do not delete previously stored records. Display counts deduplicate the RIPE names against curated names and aliases.
 - Categories include mobile operators, fixed access, ISPs, telecom/infrastructure, datacenter, cloud and hosting.
 - The catalog exposes this inventory through `KingIranResourceCatalog.operators` and `operatorCount`.
 - Added RIPEstat's `country-resource-list?resource=IR` ASN array to the six-hour refresh cycle. ASN values are normalized (`AS<number>`) and persisted separately from IPv4/IPv6 prefixes.
 - Partial discovery uses additive merge semantics; a partial update cannot replace or erase the 32-entry curated baseline or previously discovered RIPE members.
 - Unknown ASN/CIDR/domain mappings are intentionally left unfilled rather than guessed. The 32 catalogued organizations are a baseline, not a claim that every licensed ISP or every network operator in Iran has been catalogued.
-- The live RIPE country-resource-list response observed on 2026-12-03 reported 862 registered ASNs and 607 routed ASNs for Iran (query data timestamp 2026-12-01). Internet Society's 2026 Iran report also lists 607 active networks. ASNs are network identifiers and must not be misrepresented as one-to-one ISP identities.
+- The live RIPE country-resource-list response observed on 2026-12-03 reported 862 registered ASNs and 607 routed ASNs for Iran (query data timestamp 2026-12-01). The registry exposes `ripeMemberCount` for raw LIR entries and a deduplicated `operatorCount` for display. Internet Society's 2026 Iran report also lists 607 active networks. ASNs are network identifiers and must not be misrepresented as one-to-one ISP identities.
 
 ## Tests added
 
-- Source inventory presence, six-hour refresh cadence and seven-day discovery cadence.
+- Source inventory presence, six-hour foreground refresh cadence, six-hour Android WorkManager schedule, and seven-day GitHub discovery cadence.
 - Classification of recognized feed paths and rejection of unrelated file types.
 - IPv4 line/comma parsing, validation and deduplication.
 - IPv6 parsing and family separation.
@@ -51,4 +51,4 @@ This change expands and automatically refreshes the configured source bank and a
 
 ## Verification still required
 
-Exact-head GitHub Actions must run Flutter tests, analyzer and Android packaging. The new parser and persistence tests are committed but have not yet been confirmed by a completed CI run. Real Iranian carrier tests, route correctness, and tunnel traffic verification remain separate requirements.
+Exact-head GitHub Actions must run Flutter tests, analyzer and Android packaging. The new parser, additive persistence, ASN-schema and background-scheduling guards are committed but have not yet been confirmed by a completed CI run. The new parser and persistence tests are committed but have not yet been confirmed by a completed CI run. Real Iranian carrier tests, route correctness, and tunnel traffic verification remain separate requirements.
