@@ -267,6 +267,37 @@ void main() {
       );
     });
 
+
+    test('supports non-TLS core profiles without inventing a TLS handshake', () async {
+      final profile = KingDpiProfile(
+        id: 'wireguard-profile',
+        mode: KingTrafficMode.globalSpeed,
+        coreId: 'wireguard',
+        protocolId: 'wireguard',
+        destinationHost: 'vpn.example.test',
+        destinationPort: 51820,
+        requireTlsValidation: false,
+      );
+      final chain = KingDpiChain(
+        adapters: <KingDpiAdapter>[],
+        pathProvider: () async => _path(),
+        coreCompatibilityCheck: (_) async => true,
+        tunnelVerifier: (_, __) async => _success(
+          KingDpiEvidenceKind.tunnelResponseReceived,
+          sent: 512,
+          received: 1024,
+        ),
+        recoveryHandler: (_, __) async => false,
+      );
+      final result = await chain.run(profile);
+      expect(result.success, isTrue);
+      expect(result.tlsPeerValidated, isFalse);
+      expect(result.hasVerifiedBidirectionalTraffic, isTrue);
+      expect(result.evidence.any(
+        (item) => item.kind == KingDpiEvidenceKind.transportEstablished,
+      ), isTrue);
+    });
+
     test('marks unknown core identities invalid before planning', () {
       const invalid = KingDpiProfile(
         id: 'unknown-core',
