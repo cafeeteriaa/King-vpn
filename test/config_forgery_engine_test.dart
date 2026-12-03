@@ -45,6 +45,74 @@ void main() {
       };
 
   group('KING config round-trip and preservation', () {
+    test('applies complete native gRPC transport settings without losing existing fields', () {
+      final source = sampleTlsConfig();
+      final outbound = (source['outbounds'] as List).first as Map;
+      final stream = outbound['streamSettings'] as Map;
+      stream
+        ..['network'] = 'grpc'
+        ..remove('wsSettings')
+        ..['grpcSettings'] = {
+          'serviceName': 'legacy-service',
+          'authority': 'legacy.example.net',
+          'multiMode': false,
+          'idle_timeout': 30,
+        };
+      final result = KingConfigProfileTransformationEngine.apply(
+        source,
+        const KingConfigTransformationProfile(
+          transportSettings: {
+            'grpcSettings': {
+              'serviceName': 'king-service',
+              'authority': 'edge.example.net',
+              'multiMode': true,
+            },
+          },
+        ),
+      );
+      final resultStream = (((result['outbounds'] as List).first as Map)
+          ['streamSettings'] as Map);
+      expect(resultStream['grpcSettings'], {
+        'serviceName': 'king-service',
+        'authority': 'edge.example.net',
+        'multiMode': true,
+        'idle_timeout': 30,
+      });
+      expect(
+        KingConfigProfileTransformationEngine.reportFrom(result)
+            ['Transport-specific Settings']['status'],
+        KingConfigProfileTransformationEngine.applied,
+      );
+      final restored = KingConfigTransformationProfile.fromJson(
+        const KingConfigTransformationProfile(
+          transportSettings: {
+            'grpcSettings': {'serviceName': 'king-service'},
+          },
+        ).toJson(),
+      );
+      expect(restored.transportSettings['grpcSettings']['serviceName'],
+          'king-service');
+    });
+
+    test('rejects transport settings for a different network without mutation', () {
+      final source = sampleTlsConfig();
+      final before = jsonDecode(jsonEncode(source));
+      final result = KingConfigProfileTransformationEngine.apply(
+        source,
+        const KingConfigTransformationProfile(
+          transportSettings: {
+            'grpcSettings': {'serviceName': 'wrong-transport'},
+          },
+        ),
+      );
+      expect(result['outbounds'], before['outbounds']);
+      expect(
+        KingConfigProfileTransformationEngine.reportFrom(result)
+            ['Transport-specific Settings']['status'],
+        KingConfigProfileTransformationEngine.invalid,
+      );
+    });
+
     test('simple SNI mode applies only the explicit TLS server name', () {
       final source = sampleTlsConfig();
       final stream = ((source['outbounds'] as List).first as Map)['streamSettings'] as Map;
