@@ -401,6 +401,25 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertIn('frequency: const Duration(hours: 24)', worker)
         self.assertIn('await Workmanager().cancelByTag(_auditTag)', worker)
 
+    def test_iran_provider_and_asn_catalog_syncs_in_android_background(self):
+        worker = (ROOT / 'lib' / 'king_ai_background.dart').read_text(encoding='utf-8')
+        catalog = (ROOT / 'lib' / 'iran_resource_catalog.dart').read_text(encoding='utf-8')
+        registry = (ROOT / 'lib' / 'iran_operator_registry.dart').read_text(encoding='utf-8')
+        start = worker.index('static Future<void> _scheduleResourceCatalogRefresh()')
+        end = worker.index('static Future<void> _scheduleOfficialResearch()', start)
+        schedule = worker[start:end]
+        self.assertIn('frequency: const Duration(hours: 6)', schedule)
+        self.assertIn('cancelByTag(_resourceCatalogTag)', schedule)
+        self.assertIn('refreshInBackground()', worker)
+        self.assertIn("'ripe-iran-lir-directory'", catalog)
+        self.assertIn("'ripe-country-resource-list'", catalog)
+        self.assertIn('parseRipeAsnResourceList(body)', catalog)
+        self.assertIn('mergeDiscovered(discovered)', catalog)
+        self.assertIn('exportDiscovered()', catalog)
+        self.assertIn('restoreDiscovered(decoded[\'operators\'])', catalog)
+        self.assertIn('parseRipeDirectory(String html)', registry)
+        self.assertIn('RIPE LIR records', registry)
+
     def test_official_iran_network_research_is_scheduled_automatically(self):
         worker = (ROOT / 'lib' / 'king_ai_background.dart').read_text(encoding='utf-8')
         policy = (ROOT / 'lib' / 'king_ai_autonomy_policy.dart').read_text(encoding='utf-8')
