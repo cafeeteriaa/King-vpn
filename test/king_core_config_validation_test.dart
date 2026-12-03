@@ -93,16 +93,41 @@ void main() {
           contains('amneziawg_invalid_jitter_parameters'));
     });
 
-    test('validates Leaf native text sections and requires a proxy entry', () {
+    test('validates Leaf native conf proxy entries without requiring optional General', () {
       expect(KingCoreConfigValidation.inspect(
           '[General]\nloglevel = warn\n[Proxy]\nnode = direct\n', 'nthlink'), isEmpty);
+      expect(KingCoreConfigValidation.inspect(
+          '[Proxy]\nnode = direct\n', 'nthlink'), isEmpty);
+      expect(KingCoreConfigValidation.inspect(
+          '[Proxy]\nss = shadowsocks, 1.2.3.4, 443, chacha20-ietf-poly1305, secret\n', 'nthlink'), isEmpty);
       expect(KingCoreConfigValidation.inspect('[General]\n[Proxy]\n', 'nthlink'),
           contains('leaf_proxy_entries_missing'));
-      expect(KingCoreConfigValidation.inspect('[Proxy]\nnode = direct\n', 'nthlink'),
-          contains('leaf_ini_sections_missing'));
-      expect(KingCoreConfigValidation.inspect(jsonEncode({
+      expect(KingCoreConfigValidation.inspect(
+          '[Proxy]\nss = shadowsocks, host, invalid-port, cipher, secret\n', 'nthlink'),
+          contains('leaf_invalid_proxy_entries:1'));
+    });
+
+    test('validates Leaf native JSON config format and routing sections', () {
+      final config = jsonEncode({
+        'log': {'level': 'warn'},
         'inbounds': [{'protocol': 'tun'}],
-      }), 'nthlink'), contains('leaf_ini_sections_missing'));
+        'outbounds': [
+          {'protocol': 'direct', 'tag': 'direct'},
+          {'protocol': 'shadowsocks', 'tag': 'proxy'},
+        ],
+        'router': {'rules': []},
+        'dns': {'servers': ['1.1.1.1']},
+      });
+      expect(KingCoreConfigValidation.inspect(config, 'nthlink'), isEmpty);
+      final malformed = jsonEncode({
+        'outbounds': 'not-a-list',
+        'router': {'rules': 'not-a-list'},
+      });
+      final issues = KingCoreConfigValidation.inspect(malformed, 'nthlink');
+      expect(issues, contains('leaf_invalid_outbounds_section'));
+      expect(issues, contains('leaf_invalid_router_rules'));
+      expect(KingCoreConfigValidation.inspect('{}', 'nthlink'),
+          contains('leaf_outbounds_missing'));
     });
 
     test('reports duplicate tags and malformed DNS and route sections', () {
