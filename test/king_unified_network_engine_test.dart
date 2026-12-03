@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:king_vpn/king_capability_registry.dart';
 import 'package:king_vpn/king_unified_network_engine.dart';
+import 'package:king_vpn/king_unified_phase_adapters.dart';
 
 class _Recorder implements KingNetworkPhaseAdapter {
   _Recorder(this.phase,this.order,{this.status=KingNetworkPhaseStatus.completed});
@@ -62,6 +63,78 @@ KingNetworkRunRequest _request({KingNetworkPolicy policy=KingNetworkPolicy.netMe
     policy:policy,networkFingerprint:'network-a',priority:priority,allowAuthorizedRoutingTelemetry:routing,tunnelDownConfirmed:tunnelDown);
 
 void main() {
+
+    test('configuration transformation reports prepared profile separately from live core binding', () async {
+      final adapter = KingConfigurationTransformationPhaseAdapter(
+        build: (_) async => const KingConfigurationProfileProposal(
+          profileId: 'profile-a',
+          fingerprint: 'transformed-fingerprint',
+          coreId: 'xray',
+          variantId: '7',
+          syntacticallyValid: true,
+          applied: false,
+          transformationApplied: true,
+          runtimeBound: false,
+          rollbackAvailable: true,
+          rollbackFingerprint: 'baseline-fingerprint',
+        ),
+      );
+      final request = KingNetworkRunRequest(
+        profile: const KingConnectionProfile(
+          id: 'profile-a', scope: KingConnectionScope.vpn,
+        ),
+        policy: KingNetworkPolicy.netMelli,
+        networkFingerprint: 'test-network',
+        tunnelDownConfirmed: true,
+      );
+      final result = await adapter.execute(KingNetworkPhaseContext(
+        request: request,
+        phase: KingNetworkPhase.configurationTransformation,
+        cancellation: KingNetworkCancellationToken(),
+        previousResults: const <KingNetworkPhase, KingNetworkPhaseResult>{},
+      ));
+
+      expect(result.status, KingNetworkPhaseStatus.completed);
+      expect(result.evidence.realTrafficVerified, isFalse);
+      expect(result.evidence.metadata['transformation_applied'], isTrue);
+      expect(result.evidence.metadata['runtime_bound'], isFalse);
+      expect(result.evidence.metadata['rollback_available'], isTrue);
+      expect(result.evidence.metadata['rollback_fingerprint'], 'baseline-fingerprint');
+    });
+
+    test('configuration phase remains partial when no transformation was applied', () async {
+      final adapter = KingConfigurationTransformationPhaseAdapter(
+        build: (_) async => const KingConfigurationProfileProposal(
+          profileId: 'profile-a',
+          fingerprint: 'valid-fingerprint',
+          coreId: 'xray',
+          variantId: '0',
+          syntacticallyValid: true,
+          applied: false,
+          transformationApplied: false,
+          runtimeBound: false,
+          rollbackAvailable: false,
+        ),
+      );
+      final request = KingNetworkRunRequest(
+        profile: const KingConnectionProfile(
+          id: 'profile-a', scope: KingConnectionScope.vpn,
+        ),
+        policy: KingNetworkPolicy.globalInternet,
+        networkFingerprint: 'test-network',
+        tunnelDownConfirmed: true,
+      );
+      final result = await adapter.execute(KingNetworkPhaseContext(
+        request: request,
+        phase: KingNetworkPhase.configurationTransformation,
+        cancellation: KingNetworkCancellationToken(),
+        previousResults: const <KingNetworkPhase, KingNetworkPhaseResult>{},
+      ));
+
+      expect(result.status, KingNetworkPhaseStatus.partial);
+      expect(result.evidence.metadata['transformation_applied'], isFalse);
+    });
+
   group('KING unified network engine', () {
     test('does not resolve partial restriction from one-sided sparse evidence', () {
       const resolver = KingNetworkPolicyResolver(minimumSamplesPerSide: 2);
