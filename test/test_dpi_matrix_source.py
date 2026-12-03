@@ -661,6 +661,7 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         generator = NAT[start:end]
         self.assertIn("const dnsQueryStrategies = <String?>[null, 'UseIP', 'UseIPv4', 'UseIPv6']", generator)
         self.assertIn("dnsQueryStrategies.length", generator)
+        self.assertLess(generator.index("const dnsQueryStrategies"), generator.index("final domainKey"))
         self.assertIn("queryStrategy: dnsQueryStrategies[dnsQueryStrategyIndex]", generator)
         dims_start = NAT.index("List<String> _natDims(")
         dims_end = NAT.index("List<int> _natGenRanked()", dims_start)
