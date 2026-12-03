@@ -13,6 +13,7 @@ enum KingDpiStage {
   inspectProfile,
   detectPath,
   resolveCoreCompatibility,
+  applyConfigurationProfile,
   negotiateTransport,
   applySupportedSegmentation,
   applySupportedPadding,
@@ -104,6 +105,7 @@ enum KingDpiEvidenceKind {
   profileValidated,
   pathObserved,
   coreCompatible,
+  configurationTransformationApplied,
   transportEstablished,
   transformationApplied,
   tlsPeerValidated,
@@ -124,6 +126,9 @@ class KingDpiProfile {
     this.allowPadding = true,
     this.allowAlternateTransport = true,
     this.requireTlsValidation = true,
+    this.tlsOwnedByCore = true,
+    this.configurationTransformed = false,
+    this.configurationFingerprint = '',
     this.maxPaddingBytes = 256,
     this.maxExecutionTime = const Duration(seconds: 20),
   });
@@ -139,6 +144,9 @@ class KingDpiProfile {
   final bool allowPadding;
   final bool allowAlternateTransport;
   final bool requireTlsValidation;
+  final bool tlsOwnedByCore;
+  final bool configurationTransformed;
+  final String configurationFingerprint;
   final int maxPaddingBytes;
   final Duration maxExecutionTime;
 
@@ -154,6 +162,7 @@ class KingDpiProfile {
       alpn.toSet().length == alpn.length &&
       destinationPort > 0 &&
       destinationPort <= 65535 &&
+      (!configurationTransformed || configurationFingerprint.trim().isNotEmpty) &&
       maxPaddingBytes >= 0 &&
       maxPaddingBytes <= 4096 &&
       maxExecutionTime > Duration.zero;
@@ -304,6 +313,7 @@ class KingDpiChain {
     required KingDpiRecoveryHandler recoveryHandler,
     DateTime Function()? clock,
     this.recoveryTimeout = const Duration(seconds: 5),
+    this.recoveryVerificationTimeout = const Duration(seconds: 8),
   })  : _adapters = List<KingDpiAdapter>.unmodifiable(adapters),
         _pathProvider = pathProvider,
         _coreCompatibilityCheck = coreCompatibilityCheck,
@@ -314,8 +324,8 @@ class KingDpiChain {
     if (ids.any((id) => id.isEmpty) || ids.toSet().length != ids.length) {
       throw ArgumentError('DPI adapter IDs must be non-empty and unique');
     }
-    if (recoveryTimeout <= Duration.zero) {
-      throw ArgumentError.value(recoveryTimeout, 'recoveryTimeout');
+    if (recoveryTimeout <= Duration.zero || recoveryVerificationTimeout <= Duration.zero) {
+      throw ArgumentError('DPI recovery timeouts must be positive');
     }
   }
 
@@ -326,6 +336,7 @@ class KingDpiChain {
   final KingDpiRecoveryHandler _recoveryHandler;
   final DateTime Function() _clock;
   final Duration recoveryTimeout;
+  final Duration recoveryVerificationTimeout;
 
   KingDpiPlan plan(KingDpiProfile profile) {
     if (!profile.isValid) {
@@ -350,6 +361,12 @@ class KingDpiChain {
         strategy: KingDpiStrategy.nativeProtocol,
         adapterId: 'king.core.compatibility',
         required: true,
+      ),
+      const KingDpiStep(
+        stage: KingDpiStage.applyConfigurationProfile,
+        strategy: KingDpiStrategy.nativeProtocol,
+        adapterId: 'king.configuration.transformation',
+        required: false,
       ),
     ];
 
@@ -469,12 +486,39 @@ class KingDpiChain {
           finalReason = '$reason; recovery-handler-failed: $error';
         }
       }
+      if (recovered && !cancelled()) {
+        try {
+          final postRecovery = await _tunnelVerifier(profile, cancelled).timeout(
+            recoveryVerificationTimeout,
+            onTimeout: () => throw TimeoutException('Post-recovery tunnel verification timed out'),
+          );
+          evidence.addAll(postRecovery.evidence);
+          final postRecoveryProof = postRecovery.success &&
+              postRecovery.evidence.any((item) => item.provesBidirectionalTraffic);
+          if (postRecoveryProof) {
+            completed.add(KingDpiStage.verifyTunnelTraffic);
+            completed.add(KingDpiStage.evaluateRecovery);
+            return KingDpiRunResult(
+              plan: runPlan,
+              evidence: List<KingDpiEvidence>.unmodifiable(evidence),
+              completedStages: List<KingDpiStage>.unmodifiable(completed),
+              success: true,
+              recoveryRequired: false,
+              recoveryAttempted: true,
+              recoverySucceeded: true,
+            );
+          }
+          finalReason = '$reason; post-recovery tunnel traffic was not verified';
+        } catch (error) {
+          finalReason = '$reason; post-recovery verification failed: $error';
+        }
+      }
       return KingDpiRunResult(
         plan: runPlan,
         evidence: List<KingDpiEvidence>.unmodifiable(evidence),
         completedStages: List<KingDpiStage>.unmodifiable(completed),
         success: false,
-        recoveryRequired: recover && !recovered,
+        recoveryRequired: recover,
         recoveryAttempted: attempted,
         recoverySucceeded: recovered,
         failureReason: finalReason,
@@ -541,11 +585,21 @@ class KingDpiChain {
       detail: profile.coreId + '/' + profile.protocolId,
     ));
     completed.add(KingDpiStage.resolveCoreCompatibility);
+    if (profile.configurationTransformed) {
+      evidence.add(KingDpiEvidence(
+        kind: KingDpiEvidenceKind.configurationTransformationApplied,
+        at: _clock(),
+        adapterId: 'king.configuration.transformation',
+        detail: profile.configurationFingerprint,
+      ));
+      completed.add(KingDpiStage.applyConfigurationProfile);
+    }
 
     for (final step in runPlan.steps) {
       if (step.stage == KingDpiStage.inspectProfile ||
           step.stage == KingDpiStage.detectPath ||
           step.stage == KingDpiStage.resolveCoreCompatibility ||
+          step.stage == KingDpiStage.applyConfigurationProfile ||
           step.stage == KingDpiStage.validateTls ||
           step.stage == KingDpiStage.verifyTunnelTraffic ||
           step.stage == KingDpiStage.evaluateRecovery) {
@@ -621,7 +675,9 @@ class KingDpiChain {
         kind: KingDpiEvidenceKind.transportEstablished,
         at: _clock(),
         adapterId: 'king.core.transport',
-        detail: 'TLS is not a transport requirement for this selected profile',
+        detail: profile.tlsOwnedByCore
+            ? 'TLS is managed by the selected core; independent peer-validation telemetry is unavailable'
+            : 'TLS is not part of the selected transport',
       ));
     }
 
