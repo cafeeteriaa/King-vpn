@@ -440,6 +440,8 @@ class KingConfigurationProfileProposal {
     required this.variantId, required this.syntacticallyValid, required this.applied,
     required this.rollbackAvailable, this.transformationApplied = false,
     this.runtimeBound = false, this.rollbackFingerprint, this.detail = '',
+    this.destinationHost = '', this.destinationPort = 0, this.protocolId = '',
+    this.requireTlsValidation = false, this.tlsOwnedByCore = true,
   });
   final String profileId, fingerprint, coreId, variantId;
   /// The compatible transformation pipeline changed the generated profile.
@@ -451,6 +453,11 @@ class KingConfigurationProfileProposal {
   /// Fingerprint of the valid pre-transformation profile used to reconstruct rollback.
   final String? rollbackFingerprint;
   final String detail;
+  final String destinationHost;
+  final int destinationPort;
+  final String protocolId;
+  final bool requireTlsValidation;
+  final bool tlsOwnedByCore;
 }
 typedef KingConfigurationProfileBuilder =
     Future<KingConfigurationProfileProposal?> Function(KingNetworkPhaseContext context);
@@ -499,6 +506,11 @@ class KingConfigurationTransformationPhaseAdapter implements KingNetworkPhaseAda
           'rollback_available': proposal.rollbackAvailable,
           'rollback_fingerprint': proposal.rollbackFingerprint,
           'raw_configuration_persisted': false,
+          'destination_host': proposal.destinationHost,
+          'destination_port': proposal.destinationPort,
+          'protocol_id': proposal.protocolId,
+          'require_tls_validation': proposal.requireTlsValidation,
+          'tls_owned_by_core': proposal.tlsOwnedByCore,
         },
       ),
     );
@@ -546,7 +558,8 @@ class KingTunnelTrafficVerificationPhaseAdapter implements KingNetworkPhaseAdapt
         detail: 'The active core did not provide a usable traffic probe result',
       );
     }
-    final passed = evidence.passed && evidence.successfulSamples > 0;
+    final passed = evidence.passed && evidence.successfulSamples > 0 &&
+        evidence.uploadBytes > 0 && evidence.downloadBytes > 0;
     return KingNetworkPhaseResult(
       phase: phase,
       status: passed ? KingNetworkPhaseStatus.completed : KingNetworkPhaseStatus.failed,
@@ -565,7 +578,7 @@ class KingTunnelTrafficVerificationPhaseAdapter implements KingNetworkPhaseAdapt
           'download_bytes': evidence.downloadBytes,
           'upload_bytes': evidence.uploadBytes,
           'probe_scope': 'active_app_owned_tunnel',
-          'bidirectional_http_request_response': true,
+          'bidirectional_http_request_response': evidence.uploadBytes > 0 && evidence.downloadBytes > 0,
         },
       ),
     );
@@ -580,16 +593,58 @@ class KingAdaptiveRecoveryResult {
 }
 typedef KingAdaptiveRecoveryAction =
     Future<KingAdaptiveRecoveryResult?> Function(KingNetworkPhaseContext context);
+typedef KingDpiChainPhaseRunner =
+    Future<KingDpiRunResult?> Function(KingNetworkPhaseContext context);
 
 class KingAdaptiveRecoveryPhaseAdapter implements KingNetworkPhaseAdapter {
-  const KingAdaptiveRecoveryPhaseAdapter({required this.recover});
+  const KingAdaptiveRecoveryPhaseAdapter({
+    required this.recover,
+    this.runDpiChain,
+  });
   final KingAdaptiveRecoveryAction recover;
+  final KingDpiChainPhaseRunner? runDpiChain;
   @override
   KingNetworkPhase get phase => KingNetworkPhase.adaptiveRecovery;
 
   @override
   Future<KingNetworkPhaseResult> execute(KingNetworkPhaseContext context) async {
     context.cancellation.throwIfCancelled();
+    final dpiRunner = runDpiChain;
+    if (dpiRunner != null) {
+      final dpiResult = await dpiRunner(context);
+      context.cancellation.throwIfCancelled();
+      if (dpiResult != null) {
+        final verified = dpiResult.success &&
+            dpiResult.hasVerifiedBidirectionalTraffic;
+        return KingNetworkPhaseResult(
+          phase: phase,
+          status: verified
+              ? KingNetworkPhaseStatus.completed
+              : KingNetworkPhaseStatus.failed,
+          failureReason: verified ? null : dpiResult.failureReason,
+          detail: verified
+              ? 'DPI chain verified the transformed profile and bidirectional tunnel traffic'
+              : 'DPI chain could not verify the transformed profile and live tunnel traffic',
+          evidence: KingNetworkEvidence(
+            observedAt: DateTime.now(),
+            confidence: verified ? 1 : 0,
+            realTrafficVerified: verified,
+            metadata: <String, Object?>{
+              'dpi_chain_success': dpiResult.success,
+              'dpi_failure_reason': dpiResult.failureReason,
+              'dpi_completed_stages':
+                  dpiResult.completedStages.map((stage) => stage.name).toList(),
+              'dpi_bidirectional_traffic_verified':
+                  dpiResult.hasVerifiedBidirectionalTraffic,
+              'dpi_tls_peer_validated': dpiResult.tlsPeerValidated,
+              'dpi_recovery_attempted': dpiResult.recoveryAttempted,
+              'dpi_recovery_succeeded': dpiResult.recoverySucceeded,
+              'dpi_recovery_required': dpiResult.recoveryRequired,
+            },
+          ),
+        );
+      }
+    }
     final verification = context.previousResults[KingNetworkPhase.realTransportVerification];
     if (verification == null || verification.status == KingNetworkPhaseStatus.skipped ||
         verification.status == KingNetworkPhaseStatus.unavailable) {
