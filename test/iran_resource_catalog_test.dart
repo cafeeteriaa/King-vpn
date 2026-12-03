@@ -31,6 +31,18 @@ void main() {
       expect(KingIranResourceCatalog.parseRipeAsnResourceList('{bad json'), isEmpty);
     });
 
+    test('extracts registrant organization name from RIPE RDAP aut-num records', () {
+      const payload = '''{
+        "entities": [
+          {"roles":["technical"],"vcardArray":["vcard",[["fn",{},"text","Network Engineer"],["kind",{},"text","individual"]]]},
+          {"roles":["registrant"],"vcardArray":["vcard",[["fn",{},"text","Iran Information Technology Company PJSC"],["kind",{},"text","org"]]]}
+        ]
+      }''';
+      expect(KingIranResourceCatalog.parseRipeAsnHolder(payload),
+          'Iran Information Technology Company PJSC');
+      expect(KingIranResourceCatalog.parseRipeAsnHolder('{bad json'), isNull);
+    });
+
     test('classifies only recognizable public resource feed paths', () {
       expect(KingIranResourceCatalog.classifyDiscoveredFeedPath('data/iran_ipv4.txt'), 'networks');
       expect(KingIranResourceCatalog.classifyDiscoveredFeedPath('data/iran-ip.txt'), 'networks');
