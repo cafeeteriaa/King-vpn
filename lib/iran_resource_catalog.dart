@@ -219,7 +219,7 @@ class KingIranResourceCatalog {
 
   static Map<String,Set<String>> _parseSource(String source,String body){
     if(source.startsWith('discovered:'))return _parseDiscoveredSource(source.split(':')[1],body);
-    final result=<String,Set<String>>{'domains':<String>{},'resolvers':<String>{},'networks':<String>{},'ipv6Networks':<String>{}};
+    final result=<String,Set<String>>{'domains':<String>{},'resolvers':<String>{},'networks':<String>{},'ipv6Networks':<String>{},'asns':<String>{}};
     if(source=='iran-asn-ripe'){
       try{
         final decoded=jsonDecode(body);
@@ -230,7 +230,11 @@ class KingIranResourceCatalog {
             final raw=entry is Map?(entry['asn']??entry['number']):entry;
             final value=raw?.toString().trim().toUpperCase()??'';
             final digits=value.startsWith('AS')?value.substring(2):value;
-            if(RegExp(r'^\\d{1,10}
+            if(RegExp(r'^\d{1,10}$').hasMatch(digits))result['asns']!.add('AS$digits');
+          }
+        }
+      }catch(_){/* Keep last-known-good ASN inventory on malformed responses. */}
+    }else if(source=='ripe-country-resource-list'){
       try{
         final decoded=jsonDecode(body);
         final data=decoded is Map?decoded['data']:null;
