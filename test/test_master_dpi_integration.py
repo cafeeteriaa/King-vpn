@@ -66,6 +66,12 @@ class MasterDpiIntegrationSourceGuards(unittest.TestCase):
   self.assertIn('await _kingUnifiedEngine.disconnect();',main)
   self.assertIn('مسیر عمومی connect/connectRow اکنون از KingUnifiedEngine عبور می‌کند',doc)
 
+ def test_libbox_profile_validation_checks_native_section_shapes_and_tag_uniqueness(self):
+  validator=(ROOT/'lib/king_core_config_validation.dart').read_text(encoding='utf-8')
+  for token in ('invalid_log_section_for_', 'invalid_dns_servers_for_', 'invalid_route_rules_for_', 'invalid_route_final_for_', 'duplicate_outbound_tag_for_', 'duplicate_inbound_tag_for_', 'invalid_inbound_for_'):
+   self.assertIn(token,validator)
+  self.assertIn("'inbounds', 'outbounds', 'endpoints'",validator)
+  self.assertIn("'log', 'dns', 'route', 'ntp', 'certificate', 'experimental'",validator)
  def test_live_config_compatibility_dispatches_by_detected_core(self):
   main=(ROOT/'lib/main.dart').read_text(encoding='utf-8')
   validator=(ROOT/'lib/king_core_config_validation.dart').read_text(encoding='utf-8')
