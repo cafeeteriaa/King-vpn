@@ -596,5 +596,32 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         self.assertNotIn("take(1000)", generator)
         self.assertNotIn("maxVariants", generator)
 
+    def test_complete_config_and_traffic_profile_reaches_runtime_pipeline(self):
+        start = NAT.index("KingConfigTransformationProfile _natRuntimeTransformationProfile(")
+        end = NAT.index("String _natApplyRuntimeTransformationProfile(", start)
+        profile = NAT[start:end]
+        self.assertIn("Server server", profile)
+        self.assertIn("server.reality", profile)
+        self.assertIn("'publicKey': spec.pbk", profile)
+        self.assertIn("'shortId': spec.sid", profile)
+        self.assertIn("'spiderX': spec.spx", profile)
+        self.assertIn("'fingerprint': spec.realityFp ?? spec.fp", profile)
+        self.assertIn("transportProfile: spec.network", profile)
+        self.assertIn("fragmentLength: fragment?[0]", profile)
+        self.assertIn("fragmentInterval: fragment?[1]", profile)
+        self.assertIn("fragmentPackets: fragment?[2]", profile)
+
+        adapter_start = NAT.index("String _natApplyRuntimeTransformationProfile(")
+        adapter_end = NAT.index("String _natCfgRaw(", adapter_start)
+        adapter = NAT[adapter_start:adapter_end]
+        self.assertIn("KingConfigProfileTransformationEngine.apply(", adapter)
+        self.assertIn("KingXrayConfigCompatibilityEngine.isCompatible(encoded)", adapter)
+
+        pipeline_start = NAT.index("String _natCfgRaw(")
+        pipeline_end = NAT.index("// V13/V16:", pipeline_start)
+        pipeline = NAT[pipeline_start:pipeline_end]
+        self.assertIn("KingConfigForgeryEngine.applyProfile(cfg, s, v)", pipeline)
+        self.assertIn("_natApplyRuntimeTransformationProfile(natTransformed, s, v)", pipeline)
+
 if __name__ == "__main__":
     unittest.main()
