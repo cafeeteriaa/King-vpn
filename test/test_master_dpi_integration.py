@@ -79,6 +79,11 @@ class MasterDpiIntegrationSourceGuards(unittest.TestCase):
   self.assertIn('KingLibboxProfileTransformationEngine.apply',own)
   self.assertIn("'status': 'UNSUPPORTED'",own)
   self.assertIn('king_libbox_profile_engine.dart',own)
+ def test_libbox_outbound_tls_transport_and_multiplex_fields_are_preflighted(self):
+  validator=(ROOT/'lib/king_core_config_validation.dart').read_text(encoding='utf-8')
+  body=validator[validator.index('static List<String> _inspectSingBoxJson('):]
+  for token in ("item['server_port']", "item['tls']", "item['transport']", "item['multiplex']", "tls['alpn']", "transport['headers']", "multiplex['max_streams']"):
+   self.assertIn(token,body)
  def test_native_libbox_profile_composer_is_loss_preserving_and_schema_scoped(self):
   engine=(ROOT/'lib/king_libbox_profile_engine.dart').read_text(encoding='utf-8')
   self.assertIn("'tls'", engine) if "'tls'" in engine else self.assertIn("outboundComponents", engine)
