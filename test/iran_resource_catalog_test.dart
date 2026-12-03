@@ -19,6 +19,16 @@ void main() {
         'ir-resolvers',
       ]));
       expect(KingIranResourceCatalog.refreshInterval, const Duration(hours: 6));
+      expect(KingIranResourceCatalog.discoveryInterval, const Duration(days: 7));
+    });
+
+    test('classifies only recognizable public resource feed paths', () {
+      expect(KingIranResourceCatalog.classifyDiscoveredFeedPath('data/iran_ipv4.txt'), 'networks');
+      expect(KingIranResourceCatalog.classifyDiscoveredFeedPath('lists/ir.ipv6.txt'), 'ipv6Networks');
+      expect(KingIranResourceCatalog.classifyDiscoveredFeedPath('data/iran-domains.txt'), 'domains');
+      expect(KingIranResourceCatalog.classifyDiscoveredFeedPath('dns/ir-resolvers.txt'), 'resolvers');
+      expect(KingIranResourceCatalog.classifyDiscoveredFeedPath('README.md'), isNull);
+      expect(KingIranResourceCatalog.classifyDiscoveredFeedPath('random.bin'), isNull);
     });
 
     test('parses IPv4 CIDRs from line and comma-separated feeds', () {
