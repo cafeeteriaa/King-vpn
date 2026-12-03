@@ -681,20 +681,32 @@ final KingUnifiedNetworkEngine kingUnifiedNetworkEngine = KingUnifiedNetworkEngi
             fingerprint.isEmpty) {
           return null;
         }
+        if (_kingTunnelIsActive?.call() != true) return null;
         final networkEvidence =
             context.previousResults[KingNetworkPhase.networkDetection]?.evidence;
         final chain = KingDpiChain(
           adapters: const <KingDpiAdapter>[],
-          pathProvider: () async => KingDpiPathEvidence(
-            isMetered: (networkEvidence?.networkType ?? '').toLowerCase() ==
-                'mobile',
-            ipv4Available: networkEvidence?.ipv4Available ?? false,
-            ipv6Available: networkEvidence?.ipv6Available ?? false,
-            observedAt: networkEvidence?.observedAt ?? DateTime.now(),
-            rtt: networkEvidence?.latencyMs == null
-                ? null
-                : Duration(milliseconds: networkEvidence!.latencyMs!.round()),
-          ),
+          pathProvider: () async {
+            context.cancellation.throwIfCancelled();
+            var ipv4 = false;
+            var ipv6 = false;
+            final interfaces = await NetworkInterface.list(
+              includeLoopback: false,
+            );
+            for (final interface in interfaces) {
+              for (final address in interface.addresses) {
+                if (address.type == InternetAddressType.IPv4) ipv4 = true;
+                if (address.type == InternetAddressType.IPv6) ipv6 = true;
+              }
+            }
+            return KingDpiPathEvidence(
+              isMetered: (networkEvidence?.networkType ?? '').toLowerCase() ==
+                  'mobile',
+              ipv4Available: ipv4,
+              ipv6Available: ipv6,
+              observedAt: DateTime.now(),
+            );
+          },
           coreCompatibilityCheck: (profile) async {
             final transport = context.previousResults[
                 KingNetworkPhase.protocolTransportIntelligence];
@@ -6426,7 +6438,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         return null;
       }
       final uri = Uri.tryParse(raw);
-      if (uri == null || (uri.scheme != 'https' && uri.scheme != 'http')) {
+      if (uri == null || uri.scheme != 'https') {
         continue;
       }
       attempted++;
@@ -6504,9 +6516,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     _kingTunnelIsActive = () => connected && wantVpn && !abort;
     _kingTunnelTrafficProbe = (context) async {
       if (!connected || !wantVpn || abort) return null;
-      final watch = Stopwatch()..start();
-      final passed = proxyMode ? await _sitesOpen() == 1 : await _tunnelTrafficOk();
-      watch.stop();
       return _kingMeasureTunnelTraffic(context);
 
     };
