@@ -366,20 +366,20 @@ class KingDpiChain {
       );
     }
 
-    steps.addAll(const <KingDpiStep>[
+    steps.addAll(<KingDpiStep>[
       KingDpiStep(
         stage: KingDpiStage.validateTls,
         strategy: KingDpiStrategy.tlsTransport,
         adapterId: 'king.tls.peer-validator',
         required: profile.requireTlsValidation,
       ),
-      KingDpiStep(
+      const KingDpiStep(
         stage: KingDpiStage.verifyTunnelTraffic,
         strategy: KingDpiStrategy.nativeProtocol,
         adapterId: 'king.tunnel.verifier',
         required: true,
       ),
-      KingDpiStep(
+      const KingDpiStep(
         stage: KingDpiStage.evaluateRecovery,
         strategy: KingDpiStrategy.nativeProtocol,
         adapterId: 'king.recovery.coordinator',
