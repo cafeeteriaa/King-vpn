@@ -599,7 +599,8 @@ int natGrow(int n) {
 
   var added = 0;
   while (added < n && _natGrowCursor < total) {
-    var value = _natGrowCursor++;
+    var value = _natGrowCursor;
+    _natGrowCursor += BigInt.one;
     int digit(int radix) {
       final base = BigInt.from(radix);
       final result = (value % base).toInt();

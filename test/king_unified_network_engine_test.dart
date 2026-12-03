@@ -209,7 +209,7 @@ void main() {
       expect(result.evidence.metadata['resolved_host_count'], 0);
     });
 
-    test('IP discovery resumes after its last committed host cursor', async {
+    test('IP discovery resumes after its last committed host cursor', () async {
       final resolver = _FakeIpResolver({
         'one.example.com': const [KingDiscoveredIp(address: '192.0.2.1', ipv6: false)],
         'two.example.com': const [KingDiscoveredIp(address: '192.0.2.2', ipv6: false)],
