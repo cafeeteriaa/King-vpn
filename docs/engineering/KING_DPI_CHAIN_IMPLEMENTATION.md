@@ -98,3 +98,10 @@ The application currently registers no native packet-segmentation, padding, alte
 - CIDR parsing uses the platform IP parser and enforces IPv4/IPv6 prefix bounds rather than checking only for a slash.
 - AmneziaWG is kept on its native INI parser path; sing-box JSON is not accepted as an AmneziaWG profile.
 - These checks remain preflight only. The AmneziaWG upstream `Config.parse`, libbox parser, handshake and real tunnel traffic remain the final runtime authorities.
+
+## Leaf FFI format compatibility correction (2026-12-03)
+
+- The pinned Leaf `config::from_string` implementation attempts its JSON parser first and falls back to the native `.conf` parser. KING's preflight now mirrors both accepted formats rather than incorrectly rejecting JSON.
+- Leaf JSON checks use Leaf's native `protocol` discriminator and `router` schema, not sing-box's `type` and `route` fields.
+- Native `.conf` checks validate Proxy entries, endpoint ports and Proxy Group actor structure. The `[General]` section is optional in the pinned parser and is no longer incorrectly required.
+- The Leaf native parser remains the final authority; these checks do not claim that every optional Leaf setting has been semantically validated.
