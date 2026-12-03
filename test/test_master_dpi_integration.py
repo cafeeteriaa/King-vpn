@@ -73,6 +73,15 @@ class MasterDpiIntegrationSourceGuards(unittest.TestCase):
   self.assertIn("invalid_${key}_section_for_$coreId",validator)
   self.assertIn("'inbounds', 'outbounds', 'endpoints'",validator)
   self.assertIn("'log', 'dns', 'route', 'ntp', 'certificate', 'experimental'",validator)
+ def test_native_libbox_profile_composer_is_loss_preserving_and_schema_scoped(self):
+  engine=(ROOT/'lib/king_libbox_profile_engine.dart').read_text(encoding='utf-8')
+  self.assertIn("'tls'", engine) if "'tls'" in engine else self.assertIn("outboundComponents", engine)
+  self.assertIn("'route'", engine)
+  self.assertIn("'endpoints'", engine)
+  self.assertIn("KingCoreConfigValidation.inspect", engine)
+  self.assertIn("Changing the native outbound protocol requires its dedicated protocol builder", engine)
+  self.assertIn("_deepMerge", engine)
+  self.assertIn("'APPLIED'", engine)
  def test_leaf_preflight_tracks_pinned_ffi_json_and_conf_formats(self):
   validator=(ROOT/'lib/king_core_config_validation.dart').read_text(encoding='utf-8')
   leaf=validator[validator.index('static List<String> _inspectLeaf(String raw)'):validator.index('static List<String> _inspectSingBoxJson(')]
