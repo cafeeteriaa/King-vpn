@@ -75,3 +75,11 @@ The application currently registers no native packet-segmentation, padding, alte
 - Unknown fields remain preserved across profile serialization and are explicitly reported as `UNSUPPORTED`; they are not injected into Xray JSON without a schema-specific adapter.
 - This closes a reporting gap where future profile fields could survive storage but be omitted from the runtime capability report.
 - A source-level regression guard verifies that extension keys are added to the NAT component transaction and that the engine reports them without injection.
+
+## Expanded libbox profile structural validation (2026-12-03)
+
+- The shared libbox profile preflight now validates the JSON object/list shape of common native root sections without rewriting or dropping unknown keys.
+- Inbound and outbound entries require a non-empty native `type`; optional tags must be strings and unique within their respective lists.
+- DNS server collections, route rule collections, and route final tags are checked for native JSON shape.
+- Hysteria 2, Shadowsocks, WireGuard and AmneziaWG still retain their distinct requested core identities and required outbound-type checks.
+- These checks are structural preflight only. The native libbox parser and a successful live connection remain the authority for actual compatibility.
