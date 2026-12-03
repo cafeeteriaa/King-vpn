@@ -272,7 +272,7 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         self.assertIn("tls['verifyPeerCertByName'] = originalName;", adapter)
         self.assertIn("tls.remove('allowInsecure');", adapter)
 
-    def test_fragment_and_transport_adapters_are_capability_gated(self):
+    def test_fragment_and_transport_adapters_validate_components_independently(self):
         frag = NAT[NAT.index("class KingFragmentEngine"):NAT.index("class KingTrafficTransformationEngine")]
         traffic = NAT[NAT.index("class KingTrafficTransformationEngine"):NAT.index("class KingNetworkIdentityCamouflageEngine")]
         self.assertNotIn("KingDpiIntelligenceEngine.supports(server, variant)", frag)
