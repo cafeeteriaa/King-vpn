@@ -704,8 +704,9 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         self.assertIn("<String>['fingerprint']", adapter)
         self.assertIn("<String>['alpn']", adapter)
         self.assertIn("<String>['echConfigList']", adapter)
-        self.assertIn("<String>['headers']", adapter)
-        self.assertIn("<String>['sni']", adapter)
+        self.assertIn(
+            "'sni', 'sniMode', 'host', 'headers',", adapter)
+        self.assertIn("'cdnEndpointAddress', 'cdnEndpointPort',", adapter)
         self.assertIn("<String>['dnsQueryStrategy']", adapter)
         self.assertIn("<String>['trafficProfile']", adapter)
         self.assertIn("KingTransportCapability('dns_query_strategy'", TRANSPORT_CAPABILITIES)
