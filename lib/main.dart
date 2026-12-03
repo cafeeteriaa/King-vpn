@@ -782,7 +782,7 @@ final KingUnifiedNetworkEngine kingUnifiedNetworkEngine = KingUnifiedNetworkEngi
         );
         return chain.run(
           KingDpiProfile(
-            id: context.request.profileId,
+            id: context.request.profile.id,
             mode: context.request.policy == KingNetworkPolicy.netMelli
                 ? KingTrafficMode.netMelli
                 : KingTrafficMode.globalSpeed,
