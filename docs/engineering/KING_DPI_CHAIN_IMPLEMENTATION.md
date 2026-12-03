@@ -105,3 +105,11 @@ The application currently registers no native packet-segmentation, padding, alte
 - Leaf JSON checks use Leaf's native `protocol` discriminator and `router` schema, not sing-box's `type` and `route` fields.
 - Native `.conf` checks validate Proxy entries, endpoint ports and Proxy Group actor structure. The `[General]` section is optional in the pinned parser and is no longer incorrectly required.
 - The Leaf native parser remains the final authority; these checks do not claim that every optional Leaf setting has been semantically validated.
+
+## Native libbox profile transformation engine (2026-12-03)
+
+- Added `KingLibboxProfileTransformationEngine` as a separate composer for the sing-box/libbox native JSON family used by sing-box, Hysteria 2, Shadowsocks and WireGuard profiles.
+- The composer deep-merges DNS, route, log, NTP, certificate, experimental, inbound and endpoint sections; composes selected native outbound components; and appends complete native outbounds. Unknown source fields and vendor extensions survive JSON cloning and merge.
+- It never maps Xray-only fields into libbox. Root sections are allowlisted, outbound identity/type are immutable during component patches, ambiguous target selection is rejected, and additions with duplicate tags are rejected.
+- Composition is atomic: native structural validation runs on the complete candidate and the original profile is returned on any failure. A serialized `APPLIED` result is not native parser acceptance, successful core startup, or verified tunnel traffic.
+- The engine is currently a dedicated composition API with unit coverage; the app's existing NAT/Xray profile builder does not yet invoke it for user-supplied libbox transformation requests. A future UI/settings bridge must supply explicit profile patches before claiming end-to-end integration.
