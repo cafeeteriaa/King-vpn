@@ -714,8 +714,34 @@ final KingUnifiedNetworkEngine kingUnifiedNetworkEngine = KingUnifiedNetworkEngi
           coreCompatibilityCheck: (profile) async {
             final transport = context.previousResults[
                 KingNetworkPhase.protocolTransportIntelligence];
-            return KingDpiCoreMatrix.contains(profile.coreId) &&
-                transport?.status == KingNetworkPhaseStatus.completed;
+            final transportMetadata =
+                transport?.evidence.metadata ?? const <String, Object?>{};
+            final binding = KingDpiCoreMatrix.resolve(profile.coreId);
+            final capabilityIds =
+                transportMetadata['matching_capability_ids'];
+            final runtimeBindingMatches =
+                metadata['runtime_bound'] == true &&
+                metadata['applied'] == true &&
+                metadata['transformation_applied'] == true &&
+                metadata['profile_fingerprint'] == profile.configurationFingerprint &&
+                metadata['core_id'] != null &&
+                KingDpiCoreMatrix.canonicalId(
+                      metadata['core_id'].toString(),
+                    ) == profile.coreId &&
+                metadata['protocol_id']?.toString().toLowerCase() ==
+                    profile.protocolId.toLowerCase();
+            final transportPairMatches =
+                transport?.status == KingNetworkPhaseStatus.completed &&
+                binding != null &&
+                transportMetadata['core_id']?.toString() == binding.id &&
+                transportMetadata['protocol_id']?.toString().toLowerCase() ==
+                    profile.protocolId.toLowerCase() &&
+                transportMetadata['runtime_adapter_id'] ==
+                    binding.runtimeAdapterId &&
+                transportMetadata['runtime_group'] == binding.runtimeGroup &&
+                transportMetadata['core_runtime_eligible'] == true &&
+                capabilityIds is List && capabilityIds.isNotEmpty;
+            return runtimeBindingMatches && transportPairMatches;
           },
           tunnelVerifier: (profile, isCancelled) async {
             if (isCancelled()) {
