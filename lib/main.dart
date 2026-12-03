@@ -6553,11 +6553,30 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       final generatedCompatibilityFailure = generatedIssues.isEmpty
           ? null : generatedIssues.join(', ');
       final baselineValid = baselineConfig.isNotEmpty && baselineIssues.isEmpty;
-      final transformed = config.isNotEmpty && generatedIssues.isEmpty &&
-          config != baselineConfig;
       final active = connected && wantVpn && !abort &&
           _kingActiveAppliedConfigServerKey == server.key &&
           (_kingActiveAppliedConfigFingerprint?.isNotEmpty ?? false);
+
+      // Compare against the exact normalization pipeline used by cfgTries.
+      // A generated NAT profile is not proof that this variant won the
+      // connection race: own-config and plain-config fallbacks may have won.
+      String runtimeFingerprint(String value) {
+        final normalized = sanitizeCfg(withErrLog(
+          sanitizeCfg(withIranRouting(withNpvAmCore(value))),
+        ));
+        return sha256.convert(utf8.encode(normalized)).toString();
+      }
+      final generatedRuntimeFingerprint = config.isEmpty
+          ? ''
+          : runtimeFingerprint(config);
+      final baselineRuntimeFingerprint = baselineConfig.isEmpty
+          ? ''
+          : runtimeFingerprint(baselineConfig);
+      final activeMatchesGenerated = active &&
+          _kingActiveAppliedConfigFingerprint == generatedRuntimeFingerprint;
+      final transformed = activeMatchesGenerated &&
+          generatedIssues.isEmpty &&
+          generatedRuntimeFingerprint != baselineRuntimeFingerprint;
       final compatibilityFailure = active
           ? _kingActiveAppliedConfigCompatibilityFailure
           : generatedCompatibilityFailure;
@@ -6592,10 +6611,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           _kingProtocolIdFromLink(server.link),
         ),
         detail: compatibilityFailure ?? (active
-            ? 'Validated transformed profile fingerprint is bound to the active server/core session'
-            : transformed
-                ? 'All compatible configured transformation stages were applied to the generated profile; a validated baseline fingerprint is available for regeneration. Live core binding and real tunnel verification remain separate.'
-                : 'Generated profile is valid, but no transformation changed this profile; baseline is available for regeneration.'),
+            ? (transformed
+                ? 'The exact generated transformed-profile fingerprint is bound to the active server/core session'
+                : 'The active session is bound, but the generated transformed profile did not win the connection attempt; no transformed-profile claim is made')
+            : 'Generated profile is valid, but it is not the active runtime profile; live core binding and tunnel verification remain separate.'),
       );
     };
     unawaited(_loadSmartCommandFilters());
