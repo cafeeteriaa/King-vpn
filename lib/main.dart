@@ -8,6 +8,8 @@ import 'king_ai_owner_auth.dart';
 import 'king_command_safety.dart';
 import 'fresh_resource_store.dart';
 import 'fresh_resources_page.dart';
+import 'iran_resource_catalog.dart';
+import 'iran_resource_catalog.dart';
 import 'package:local_inference_flutter/local_inference_flutter.dart' as local_inference;
 import 'update_integrity.dart';
 import 'errjournal.dart';
@@ -3622,6 +3624,8 @@ Completer<bool>? downSig;
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  try { await KingIranResourceCatalog.initialize(); } catch (e, st) { logError(e, st); }
+  try { await KingIranResourceCatalog.initialize(); } catch (e, st) { logError(e, st); }
   try {
     await local_inference.LocalInferenceFlutter.installDownloaderStorage();
   } catch (e, st) {
