@@ -73,6 +73,15 @@ class MasterDpiIntegrationSourceGuards(unittest.TestCase):
   self.assertIn("invalid_${key}_section_for_$coreId",validator)
   self.assertIn("'inbounds', 'outbounds', 'endpoints'",validator)
   self.assertIn("'log', 'dns', 'route', 'ntp', 'certificate', 'experimental'",validator)
+ def test_leaf_preflight_tracks_pinned_ffi_json_and_conf_formats(self):
+  validator=(ROOT/'lib/king_core_config_validation.dart').read_text(encoding='utf-8')
+  leaf=validator[validator.index('static List<String> _inspectLeaf(String raw)'):validator.index('static List<String> _inspectSingBoxJson(')]
+  self.assertIn('_inspectLeafJson(raw)',leaf)
+  self.assertIn('_inspectLeafConf(raw)',leaf)
+  self.assertIn("decoded['outbounds']",leaf)
+  self.assertIn("outbound['protocol']",leaf)
+  self.assertIn("current == 'proxy'",leaf)
+  self.assertIn("current == 'proxygroup'",leaf)
  def test_wireguard_preflight_matches_required_native_interface_and_peer_fields(self):
   validator=(ROOT/'lib/king_core_config_validation.dart').read_text(encoding='utf-8')
   body=validator[validator.index('static List<String> _inspectWireGuard('):validator.index('static List<String> _inspectLeaf(')]
