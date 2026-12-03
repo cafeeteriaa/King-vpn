@@ -2598,7 +2598,7 @@ class KingConfigForgeryEngine {
   /// transformed output is rolled back to the untouched input configuration.
   static String applyProfile(String config, Server server, int variant) {
     // Do not make the entire forgery family all-or-nothing. The fragment and
-    // transport adapters retain their own capability checks, while the
+    // transport helpers validate their own protocol requirements, while the
     // profile transformer validates and applies each requested component
     // independently. This lets a TLS/REALITY/header/DNS component survive
     // when an unrelated strategy member is incompatible with this server.
@@ -3533,7 +3533,9 @@ class KingFragmentEngine {
   static String apply(String config, Server server, int variant) {
     if (variant <= 0 || variant >= _natSpecs.length) return config;
     final spec = _natSpecs[variant];
-    if (spec.frag == null || !KingDpiIntelligenceEngine.supports(server, variant)) return config;
+    if (spec.frag == null) return config;
+    // Fragmentation is an independent TLS/REALITY component. _natFrag checks
+    // the selected outbound's actual security and route structure itself.
     return _natFrag(config, spec.frag!, noise: spec.noise,
         noiseK: spec.noiseK, seed: server.key.hashCode ^ variant);
   }
@@ -3543,15 +3545,22 @@ class KingFragmentEngine {
 class KingTrafficTransformationEngine {
   KingTrafficTransformationEngine._();
   static String apply(String config, Server server, int variant) {
-    if (variant <= 0 || variant >= _natSpecs.length ||
-        !KingDpiIntelligenceEngine.supports(server, variant)) return config;
+    if (variant <= 0 || variant >= _natSpecs.length) return config;
     final spec = _natSpecs[variant];
+    final facts = _NatFacts(server);
     var result = config;
+    // Each adapter owns its protocol-specific checks. A mux mismatch must
+    // not suppress DNS, TLS, or independent socket options.
     if (spec.mux) result = _natMux(result, spec.muxN);
     if (spec.doh != null) result = _natDns(result, spec.doh!);
-    if (spec.v4 || spec.tfo || spec.nodelay || spec.keep != null || spec.mss != null) {
-      result = _natSock(result, v4: spec.v4, tfo: spec.tfo,
-          nodelay: spec.nodelay, keep: spec.keep, mss: spec.mss);
+    if (spec.v4 || (facts.tcpTransport &&
+        (spec.tfo || spec.nodelay || spec.keep != null || spec.mss != null))) {
+      result = _natSock(result,
+          v4: spec.v4,
+          tfo: facts.tcpTransport && spec.tfo,
+          nodelay: facts.tcpTransport && spec.nodelay,
+          keep: facts.tcpTransport ? spec.keep : null,
+          mss: facts.tcpTransport ? spec.mss : null);
     }
     result = _natApplyTlsOptions(result, spec);
     if (spec.echConfigList != null) {
