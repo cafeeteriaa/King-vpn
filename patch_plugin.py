@@ -165,12 +165,7 @@ dedupe_shared_runtime_classes(
 
 
 def patch_xray_protector_api():
-    """Adapt flutter_v2ray_client 3.5.0 to the pinned gomobile Seq context API.
-
-    The pinned AAR no longer exports V2RayProtector/useProtector or
-    setProtectorServer. Its relocated gomobile bridge exposes Seq.setContext;
-    binding the actual VpnService lets the native bridge protect its sockets.
-    """
+    """Adapt flutter_v2ray_client 3.5.0 to the pinned gomobile Seq context API."""
     manager = Path(base) / 'dev' / 'amirzr' / 'flutter_v2ray_client' / 'v2ray' / 'core' / 'V2rayCoreManager.java'
     if not manager.is_file():
         raise RuntimeError('V2rayCoreManager.java not found in resolved plugin source')
@@ -183,13 +178,13 @@ def patch_xray_protector_api():
         raise RuntimeError('Expected V2RayProtector import or already-patched Seq import')
 
     protector_pattern = re.compile(
-        r'// Register Android VPN socket protector with libv2ray \(Go\)\\s*'
-        r'Libv2ray\\.useProtector\\(new V2RayProtector\\(\\) \\{.*?\\n\\s*\\}\\);',
+        r'// Register Android VPN socket protector with libv2ray \(Go\)\s*'
+        r'Libv2ray\.useProtector\(new V2RayProtector\(\) \{.*?\n\s*\}\);',
         re.S,
     )
     if 'Seq.setContext(targetService);' not in src:
         src, count = protector_pattern.subn(
-            '// Bind the active VpnService to gomobile so native sockets can be protected.\\n'
+            '// Bind the active VpnService to gomobile so native sockets can be protected.\n'
             '            Seq.setContext(targetService);',
             src,
             count=1,
@@ -198,9 +193,9 @@ def patch_xray_protector_api():
             raise RuntimeError('Could not replace obsolete V2RayProtector registration')
 
     server_pattern = re.compile(
-        r'\\s*try\\s*\\{\\s*String server = .*?'
-        r'Libv2ray\\.setProtectorServer\\(server,\\s*false\\);\\s*'
-        r'\\}\\s*catch\\s*\\(Exception ignored\\)\\s*\\{\\s*\\}',
+        r'\s*try\s*\{\s*String server = .*?'
+        r'Libv2ray\.setProtectorServer\(server,\s*false\);\s*'
+        r'\}\s*catch\s*\(Exception ignored\)\s*\{\s*\}',
         re.S,
     )
     if 'Libv2ray.setProtectorServer(' in src:
