@@ -562,14 +562,15 @@ exact_replace(vpn, '''        // Keep this process outside the VPN so outbound s
         // The core's outbound sockets are exempt through protect() in the protector below.
 ''', 'V3 #49 do not exclude app from VPN')
 
-# 5b) FIX #49: the current Xray bridge uses DialerController.protectFd(int),
-# not the retired V2RayProtector.protect(long) callback. The earlier
-# patch_xray_protector_api() step installs this adapter and it must fail closed
+# 5b) FIX #49: the current Xray bridge uses DialerController.protectFd(long),
+# not the retired V2RayProtector.protect(long) callback. The adapter range-checks
+# the descriptor before passing it to Android VpnService.protect(int), and fails closed
 # when the Android VPN service reference is absent.
 src_core = open(core, encoding='utf-8').read()
 if ('Libv2ray.registerDialerController(kingSocketProtector)' not in src_core or
-        'public boolean protectFd(int fd)' not in src_core or
-        'return v2rayServicesListener != null && v2rayServicesListener.onProtect(fd);' not in src_core):
+        'public boolean protectFd(long fd)' not in src_core or
+        'fd >= Integer.MIN_VALUE && fd <= Integer.MAX_VALUE' not in src_core or
+        'v2rayServicesListener.onProtect((int) fd)' not in src_core):
     raise RuntimeError('V3 #49: current Xray DialerController protector is missing or does not fail closed')
 print('OK: V3 #49 DialerController protector fails when service is missing')
 
