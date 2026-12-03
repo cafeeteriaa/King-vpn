@@ -83,3 +83,10 @@ The application currently registers no native packet-segmentation, padding, alte
 - DNS server collections, route rule collections, and route final tags are checked for native JSON shape.
 - Hysteria 2, Shadowsocks, WireGuard and AmneziaWG still retain their distinct requested core identities and required outbound-type checks.
 - These checks are structural preflight only. The native libbox parser and a successful live connection remain the authority for actual compatibility.
+
+## WireGuard and AmneziaWG INI validation (2026-12-03)
+
+- INI parsing is now section-aware: the interface block is distinct from each peer block, and repeated peer blocks are retained independently.
+- Interface private keys and every peer public key are checked in their proper sections; peer endpoint ports and AllowedIPs structure are checked before runtime handoff.
+- AmneziaWG obfuscation parameters are required in the interface section, with basic jitter-range and ordering checks.
+- These are preflight checks, not a replacement for the native WireGuard/AmneziaWG parser or a live handshake.
