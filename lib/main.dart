@@ -37,6 +37,7 @@ import 'king_auto_switch.dart'; // تنها مالک چرخه‌عمر اتصا�
 import 'king_unified_network_engine.dart'; // تنها زمان‌بند مرکزی اسکن‌ها
 import 'king_unified_phase_adapters.dart';
 import 'king_dpi_chain.dart';
+import 'config_forgery_engine.dart'; // loss-preserving full Xray config profile composer
 import 'king_network_engines.dart';
 import 'king_transport_compatibility_pipeline.dart'; // validated DNS/transport/routing composition; no fingerprint impersonation
 import 'king_capability_registry.dart';
