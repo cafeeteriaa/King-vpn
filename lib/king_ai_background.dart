@@ -24,7 +24,7 @@ const String _auditInitialName = 'king-ai-iran-network-audit-initial';
 const String _auditTag = 'king-ai-iran-network-audit';
 
 const String _resourceCatalogTaskName = 'kingIranResourceCatalogRefresh';
-const String _resourceCatalogUniqueName = 'king-iran-resource-catalog-daily';
+const String _resourceCatalogUniqueName = 'king-iran-resource-catalog-six-hourly';
 const String _resourceCatalogInitialName = 'king-iran-resource-catalog-initial';
 const String _resourceCatalogTag = 'king-iran-resource-catalog';
 const String _researchQuery =
@@ -47,7 +47,7 @@ void kingAiBackgroundDispatcher() {
     if (task == _resourceCatalogTaskName) {
       // Read-only public-feed refresh; no AI model or owner token is required.
       try {
-        await KingIranResourceCatalog.refresh().timeout(const Duration(minutes: 8));
+        await KingIranResourceCatalog.refreshInBackground().timeout(const Duration(minutes: 8));
         return true;
       } catch (_) {
         return false;
@@ -185,7 +185,7 @@ class KingAiBackgroundSupervisor {
     await _scheduleResourceCatalogRefresh();
   }
 
-  /// Daily, read-only refresh of public Iranian domain, DNS and IP inventories.
+  /// Six-hour best-effort refresh of public Iranian feeds, ASN inventory and RIPE LIR organizations.
   /// WorkManager is best-effort and may defer execution under Android power policy.
   static Future<void> _scheduleResourceCatalogRefresh() async {
     final constraints = Constraints(
@@ -195,9 +195,9 @@ class KingAiBackgroundSupervisor {
     await Workmanager().registerPeriodicTask(
       _resourceCatalogUniqueName,
       _resourceCatalogTaskName,
-      frequency: const Duration(hours: 24),
+      frequency: const Duration(hours: 6),
       constraints: constraints,
-      existingWorkPolicy: ExistingPeriodicWorkPolicy.keep,
+      existingWorkPolicy: ExistingPeriodicWorkPolicy.update,
       tag: _resourceCatalogTag,
     );
     await Workmanager().registerOneOffTask(
