@@ -65,6 +65,40 @@ void main() {
       }), 'nthlink'), contains('leaf_ini_sections_missing'));
     });
 
+    test('reports duplicate tags and malformed DNS and route sections', () {
+      final config = jsonEncode({
+        'inbounds': [
+          {'type': 'tun', 'tag': 'same'},
+          {'type': 'mixed', 'tag': 'same'},
+        ],
+        'outbounds': [
+          {'type': 'direct', 'tag': 'dup'},
+          {'type': 'selector', 'tag': 'dup', 'outbounds': ['direct']},
+        ],
+        'dns': {'servers': 'not-a-list'},
+        'route': {'rules': 'not-a-list', 'final': 42},
+      });
+      final issues = KingCoreConfigValidation.inspect(config, 'sing_box');
+      expect(issues, contains('duplicate_inbound_tag_for_sing_box:same'));
+      expect(issues, contains('duplicate_outbound_tag_for_sing_box:dup'));
+      expect(issues, contains('invalid_dns_servers_for_sing_box'));
+      expect(issues, contains('invalid_route_rules_for_sing_box'));
+      expect(issues, contains('invalid_route_final_for_sing_box'));
+    });
+
+    test('rejects malformed native section and inbound item types', () {
+      final config = jsonEncode({
+        'log': [],
+        'inbounds': [{'tag': 'missing-type'}],
+        'outbounds': [{'type': 'direct'}],
+        'route': [],
+      });
+      final issues = KingCoreConfigValidation.inspect(config, 'sing_box');
+      expect(issues, contains('invalid_log_section_for_sing_box'));
+      expect(issues, contains('invalid_inbound_for_sing_box:0'));
+      expect(issues, contains('invalid_route_section_for_sing_box'));
+    });
+
     test('rejects malformed, empty and unknown-core profiles explicitly', () {
       expect(KingCoreConfigValidation.inspect('', 'sing_box'), contains('empty_config'));
       expect(KingCoreConfigValidation.inspect('{bad', 'sing_box'),
