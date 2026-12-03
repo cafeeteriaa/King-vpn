@@ -648,9 +648,11 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         adapter_end = NAT.index("String _natCfgRaw(", adapter_start)
         adapter = NAT[adapter_start:adapter_end]
         self.assertIn("KingConfigProfileTransformationEngine.apply(", adapter)
-        self.assertIn("KingXrayConfigCompatibilityEngine.isCompatible(encoded)", adapter)
+        self.assertIn("componentGroups", adapter)
+        self.assertIn("componentProfile.requestedKeys.isEmpty", adapter)
+        self.assertIn("KingXrayConfigCompatibilityEngine.isCompatible(encodedCandidate)", adapter)
         self.assertNotIn("KingDpiIntelligenceEngine.supports(server, variant)", adapter)
-        self.assertIn("Per-component validation in the profile engine", adapter)
+        self.assertIn("Each config family as its own transaction", adapter)
 
         pipeline_start = NAT.index("String _natCfgRaw(")
         pipeline_end = NAT.index("// V13/V16:", pipeline_start)
