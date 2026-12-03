@@ -64,10 +64,10 @@ class KingCoreConfigValidation {
     if (generalIndex < 0 || proxyIndex < 0 || proxyIndex <= generalIndex) {
       return const <String>['leaf_ini_sections_missing'];
     }
-    final proxyEnd = lines.indexWhere(
-      (line) => RegExp(r'^\s*\[[^]]+\]\s*$').hasMatch(line),
-      proxyIndex + 1,
-    );
+    final proxyEnd = lines.indexWhere((line) {
+      final value = line.trim();
+      return value.startsWith('[') && value.endsWith(']');
+    }, proxyIndex + 1);
     final end = proxyEnd < 0 ? lines.length : proxyEnd;
     final proxyEntries = lines
         .skip(proxyIndex + 1)
