@@ -236,6 +236,29 @@ void main() {
           KingConfigProfileTransformationEngine.invalid);
     });
 
+    test('public applyFullProfile composes root, outbound and named traffic profile in one pass', () {
+      final result = KingConfigProfileTransformationEngine.applyFullProfile(
+        sampleTlsConfig(),
+        {
+          'rootSections': {
+            'routing': {'domainStrategy': 'IPIfNonMatch'},
+          },
+          'outboundComponents': {
+            'mux': {'enabled': true, 'concurrency': 12},
+          },
+          'trafficProfile': 'global-speed',
+        },
+      );
+      expect((result['routing'] as Map)['domainStrategy'], 'IPIfNonMatch');
+      expect(((result['outbounds'] as List).first as Map)['mux'], {
+        'enabled': true, 'concurrency': 12,
+      });
+      expect(result['kingTrafficTransformationProfile'], 'global-speed');
+      expect(KingConfigProfileTransformationEngine.reportFrom(result)
+          ['Full Configuration Composition']['status'],
+          KingConfigProfileTransformationEngine.applied);
+    });
+
     test('full configuration profile fields survive JSON serialization', () {
       const profile = KingConfigTransformationProfile(
         rootSections: {'routing': {'domainStrategy': 'AsIs'}},
