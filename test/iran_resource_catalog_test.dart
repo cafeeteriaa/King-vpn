@@ -33,6 +33,10 @@ void main() {
         'datacentermap-iran-directory',
       ]));
       expect(KingIranResourceCatalog.sources.length, greaterThanOrEqualTo(29));
+      expect(KingIranResourceCatalog.officialRegistryPages.keys,
+          containsAll(['cra-regulator','national-business-licenses','national-license-verification']));
+      expect(KingIranResourceCatalog.officialRegistryPages['national-business-licenses']!['url'],
+          'https://mojavez.ir/search');
       expect(KingIranResourceCatalog.refreshInterval, const Duration(hours: 6));
       expect(KingIranResourceCatalog.discoveryInterval, const Duration(days: 1));
       expect(KingIranResourceCatalog.asns, isA<Set<String>>());
