@@ -30,7 +30,7 @@ class KingCoreConfigValidation {
     if (raw.startsWith('{')) {
       return _inspectSingBoxJson(raw, coreId);
     }
-    final sections = <String, List<String>>{};
+    final sections = <String, List<List<String>>>{};
     String? current;
     for (final sourceLine in raw.split(RegExp(r'\r?\n'))) {
       final line = sourceLine.trim();
@@ -38,20 +38,17 @@ class KingCoreConfigValidation {
       final section = RegExp(r'^\[([^\]]+)\]$').firstMatch(line);
       if (section != null) {
         current = section.group(1)!.trim().toLowerCase();
-        sections.putIfAbsent(current, () => <String>[]);
+        sections.putIfAbsent(current, () => <List<String>>[]).add(<String>[]);
         continue;
       }
       if (current == null || !line.contains('=')) {
         return <String>['wireguard_invalid_line'];
       }
-      sections[current]!.add(line);
+      sections[current]!.last.add(line);
     }
-    final interfaceLines = sections['interface'];
-    final peerSections = sections.entries
-        .where((entry) => entry.key == 'peer')
-        .map((entry) => entry.value)
-        .toList(growable: false);
-    if (interfaceLines == null || peerSections.isEmpty) {
+    final interfaceBlocks = sections['interface'];
+    final peerSections = sections['peer'] ?? const <List<String>>[];
+    if (interfaceBlocks == null || interfaceBlocks.length != 1 || peerSections.isEmpty) {
       return const <String>['wireguard_sections_missing'];
     }
 
@@ -72,7 +69,7 @@ class KingCoreConfigValidation {
 
     late final Map<String, String> interface;
     try {
-      interface = parseFields(interfaceLines, 'Interface');
+      interface = parseFields(interfaceBlocks.first, 'Interface');
     } on FormatException {
       return const <String>['wireguard_invalid_interface_fields'];
     }
