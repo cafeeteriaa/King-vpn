@@ -50,7 +50,7 @@ KingDpiPathEvidence _path() => KingDpiPathEvidence(
       isMetered: false,
       ipv4Available: true,
       ipv6Available: true,
-      observedAt: DateTime.utc(2026, 12, 3),
+      observedAt: DateTime.now(),
     );
 
 KingDpiEvidence _proof(
@@ -334,6 +334,77 @@ void main() {
       expect(result.recoveryAttempted, isTrue);
       expect(result.recoverySucceeded, isTrue);
       expect(result.recoveryRequired, isFalse);
+    });
+
+    test('rejects duplicate adapter identities', () {
+      final adapter = _FakeAdapter(
+        id: 'duplicate',
+        strategy: KingDpiStrategy.streamSegmentation,
+        resultFor: (_) => _success(KingDpiEvidenceKind.transformationApplied),
+      );
+      expect(
+        () => KingDpiChain(
+          adapters: <KingDpiAdapter>[adapter, adapter],
+          pathProvider: () async => _path(),
+          coreCompatibilityCheck: (_) async => true,
+          tunnelVerifier: (_, __) async => _success(
+            KingDpiEvidenceKind.tunnelResponseReceived,
+            sent: 1,
+            received: 1,
+          ),
+          recoveryHandler: (_, __) async => false,
+        ),
+        throwsArgumentError,
+      );
+    });
+
+    test('bounds a stalled path provider by the profile execution budget', () async {
+      final profile = KingDpiProfile(
+        id: 'deadline-profile',
+        mode: KingTrafficMode.manual,
+        coreId: 'xray',
+        protocolId: 'vless',
+        destinationHost: 'vpn.example.test',
+        destinationPort: 443,
+        maxExecutionTime: const Duration(milliseconds: 25),
+      );
+      final chain = KingDpiChain(
+        adapters: <KingDpiAdapter>[],
+        pathProvider: () => Completer<KingDpiPathEvidence>().future,
+        coreCompatibilityCheck: (_) async => true,
+        tunnelVerifier: (_, __) async => _success(
+          KingDpiEvidenceKind.tunnelResponseReceived,
+          sent: 1,
+          received: 1,
+        ),
+        recoveryHandler: (_, __) async => false,
+      );
+      final result = await chain.run(profile);
+      expect(result.success, isFalse);
+      expect(result.failureReason, contains('timed out'));
+      expect(result.recoveryAttempted, isTrue);
+    });
+
+    test('rejects path evidence without an available address family', () async {
+      final chain = KingDpiChain(
+        adapters: <KingDpiAdapter>[],
+        pathProvider: () async => KingDpiPathEvidence(
+          isMetered: false,
+          ipv4Available: false,
+          ipv6Available: false,
+          observedAt: DateTime.now(),
+        ),
+        coreCompatibilityCheck: (_) async => true,
+        tunnelVerifier: (_, __) async => _success(
+          KingDpiEvidenceKind.tunnelResponseReceived,
+          sent: 1,
+          received: 1,
+        ),
+        recoveryHandler: (_, __) async => false,
+      );
+      final result = await chain.run(_profile());
+      expect(result.success, isFalse);
+      expect(result.failureReason, 'invalid-or-stale-path-evidence');
     });
   });
 }
