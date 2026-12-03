@@ -76,6 +76,18 @@ class KingIranResourceCatalog {
     });
   }
 
+  /// WorkManager entry point. Loads persisted ETags and last-known-good data
+  /// before refreshing, without creating a foreground timer or racing initialize().
+  static Future<bool> refreshInBackground() async {
+    if(!_initialized){
+      await _load();
+      _initialized=true;
+    }
+    final refreshed=await refresh();
+    await discoverSources();
+    return refreshed;
+  }
+
   static Future<void> _discoverAndRefresh() async {
     await refresh();
     await discoverSources();
