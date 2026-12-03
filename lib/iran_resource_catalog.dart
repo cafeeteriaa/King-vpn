@@ -192,6 +192,49 @@ class KingIranResourceCatalog {
     return out;
   }
 
+  static Set<String> domainsFromSource(String source) =>
+      Set<String>.unmodifiable(_data[source]?['domains'] ?? const <String>{});
+
+  static Future<List<String>> nextDomainBatch({int limit = 128}) async =>
+      _nextBatch(domains, _domainCursorKey, limit);
+
+  static Future<List<String>> nextDnsResolverBatch({int limit = 32}) async =>
+      _nextBatch(dnsResolvers, _resolverCursorKey, limit);
+
+  static Future<List<String>> _nextBatch(
+      Set<String> values, String key, int limit) async {
+    final sorted = values.toList()..sort();
+    if (sorted.isEmpty || limit < 1) return const <String>[];
+    final prefs = await SharedPreferences.getInstance();
+    var cursor = prefs.getInt(key) ?? 0;
+    if (cursor < 0 || cursor >= sorted.length) cursor = 0;
+    final end = (cursor + limit).clamp(0, sorted.length);
+    final page = sorted.sublist(cursor, end);
+    await prefs.setInt(key, end >= sorted.length ? 0 : end);
+    return List<String>.unmodifiable(page);
+  }
+
+  static bool isIpv4InCidr(String address, String cidr) {
+    final ip = InternetAddress.tryParse(address);
+    final parts = cidr.split('/');
+    if (ip == null || ip.type != InternetAddressType.IPv4 || parts.length != 2) {
+      return false;
+    }
+    final network = InternetAddress.tryParse(parts[0]);
+    final prefix = int.tryParse(parts[1]);
+    if (network == null || network.type != InternetAddressType.IPv4 ||
+        prefix == null || prefix < 0 || prefix > 32) {
+      return false;
+    }
+    int asInt(List<int> bytes) =>
+        (bytes[0] << 24) | (bytes[1] << 16) | (bytes[2] << 8) | bytes[3];
+    final mask = prefix == 0 ? 0 : ((0xffffffff << (32 - prefix)) & 0xffffffff);
+    return (asInt(ip.rawAddress) & mask) == (asInt(network.rawAddress) & mask);
+  }
+
+  static bool isIranianIpv4(String address) =>
+      ipv4Networks.any((cidr) => isIpv4InCidr(address, cidr));
+
   static Future<void> _load() async {
     try{
       final prefs=await SharedPreferences.getInstance(),raw=prefs.getString(_cacheKey);
