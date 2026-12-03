@@ -10008,6 +10008,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         coreId: ownVpnDetectCoreId(server.link),
         protocolId: _kingProtocolIdFromLink(server.link),
         phases: const <KingNetworkPhase>{
+          KingNetworkPhase.networkDetection,
+          KingNetworkPhase.protocolTransportIntelligence,
           KingNetworkPhase.configurationTransformation,
           KingNetworkPhase.realTransportVerification,
           KingNetworkPhase.adaptiveRecovery,
