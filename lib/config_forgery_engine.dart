@@ -102,6 +102,170 @@ class KingConfigProfileTransformationEngine {
   static Map<String, dynamic> clone(Map source) =>
       Map<String, dynamic>.from(jsonDecode(jsonEncode(source)) as Map);
 
+  static dynamic _cloneJsonValue(Object? value) =>
+      jsonDecode(jsonEncode(value));
+
+  static Map<String, dynamic> _deepMergeJsonMaps(Map base, Map patch) {
+    final result = clone(base);
+    for (final entry in patch.entries) {
+      final key = entry.key.toString();
+      final previous = result[key];
+      final next = entry.value;
+      result[key] = previous is Map && next is Map
+          ? _deepMergeJsonMaps(previous, next)
+          : _cloneJsonValue(next);
+    }
+    return result;
+  }
+
+  static const Set<String> _fullConfigObjectSections = {
+    'log', 'dns', 'routing', 'policy', 'api', 'stats', 'metrics',
+    'reverse', 'observatory', 'burstObservatory', 'transport',
+  };
+
+  static bool _validFullConfigSection(String key, Object? value) {
+    if (key.isEmpty || key.startsWith('king') || key == 'outbounds') {
+      return false;
+    }
+    if (_fullConfigObjectSections.contains(key) && value is! Map) {
+      return false;
+    }
+    if (key == 'inbounds' && value is! List) return false;
+    return value != null && _jsonRoundTripPreserves(value);
+  }
+
+  static bool _validFullOutbound(Object? value) {
+    if (value is! Map) return false;
+    final protocol = value['protocol'];
+    if (protocol is! String || protocol.trim().isEmpty) return false;
+    if (value['settings'] != null && value['settings'] is! Map) return false;
+    if (value['streamSettings'] != null && value['streamSettings'] is! Map) {
+      return false;
+    }
+    if (value['mux'] != null && value['mux'] is! Map) return false;
+    return _jsonRoundTripPreserves(value);
+  }
+
+  static bool _validFullConfigTree(Map candidate) {
+    final outbounds = candidate['outbounds'];
+    if (outbounds is! List || outbounds.any((item) => !_validFullOutbound(item))) {
+      return false;
+    }
+    final inbounds = candidate['inbounds'];
+    if (inbounds != null && (inbounds is! List || inbounds.any((item) {
+      if (item is! Map || item['protocol'] is! String ||
+          (item['protocol'] as String).trim().isEmpty) return true;
+      return item['settings'] != null && item['settings'] is! Map;
+    }))) return false;
+    return _jsonRoundTripPreserves(candidate);
+  }
+
+  static Map<String, dynamic> _composeFullConfig(
+    Map source,
+    KingConfigTransformationProfile profile, {
+    String? outboundTag,
+  }) {
+    final original = clone(source);
+    final candidate = clone(source);
+    final sections = profile.rootSections;
+    final outboundPatch = profile.outboundComponents;
+    final additions = profile.outboundAdditions;
+    if (sections.isEmpty && outboundPatch.isEmpty && additions.isEmpty) {
+      return <String, dynamic>{
+        'config': candidate, 'status': notApplied,
+        'detail': 'No full-config sections requested',
+      };
+    }
+    for (final entry in sections.entries) {
+      if (!_validFullConfigSection(entry.key, entry.value)) {
+        return <String, dynamic>{
+          'config': original, 'status': invalid,
+          'detail': 'Rejected invalid or reserved root section: ${entry.key}',
+        };
+      }
+    }
+    for (final entry in sections.entries) {
+      final previous = candidate[entry.key];
+      final value = entry.value;
+      candidate[entry.key] = previous is Map && value is Map
+          ? _deepMergeJsonMaps(previous, value)
+          : _cloneJsonValue(value);
+    }
+    if (outboundPatch.isNotEmpty) {
+      if (outboundPatch.containsKey('tag')) {
+        return <String, dynamic>{
+          'config': original, 'status': invalid,
+          'detail': 'Outbound identity tag is selected by outboundTag and cannot be overwritten',
+        };
+      }
+      final outbounds = _l(candidate['outbounds']);
+      final index = _proxyIndex(outbounds, outboundTag);
+      if (index < 0 || outbounds[index] is! Map) {
+        return <String, dynamic>{
+          'config': original, 'status': unsupported,
+          'detail': 'No matching proxy outbound is available for full component composition',
+        };
+      }
+      final current = clone(outbounds[index] as Map);
+      final protocol = outboundPatch['protocol'];
+      final settings = outboundPatch['settings'];
+      if (protocol != null && protocol.toString() != current['protocol'] &&
+          settings is! Map) {
+        return <String, dynamic>{
+          'config': original, 'status': invalid,
+          'detail': 'Changing outbound protocol requires its complete settings object',
+        };
+      }
+      final patch = Map<String, dynamic>.from(outboundPatch);
+      if (protocol != null && protocol.toString() != current['protocol']) {
+        current['settings'] = _cloneJsonValue(settings);
+        patch.remove('settings');
+      }
+      final merged = _deepMergeJsonMaps(current, patch);
+      if (!_validFullOutbound(merged)) {
+        return <String, dynamic>{
+          'config': original, 'status': invalid,
+          'detail': 'Composed outbound failed structural validation',
+        };
+      }
+      outbounds[index] = merged;
+      candidate['outbounds'] = outbounds;
+    }
+    if (additions.isNotEmpty) {
+      final outbounds = _l(candidate['outbounds']);
+      final tags = outbounds.whereType<Map>()
+          .map((item) => item['tag']?.toString())
+          .whereType<String>().where((tag) => tag.isNotEmpty).toSet();
+      for (final addition in additions) {
+        if (!_validFullOutbound(addition)) {
+          return <String, dynamic>{
+            'config': original, 'status': invalid,
+            'detail': 'An appended outbound failed structural validation',
+          };
+        }
+        final tag = addition['tag']?.toString();
+        if (tag != null && tag.isNotEmpty && !tags.add(tag)) {
+          return <String, dynamic>{
+            'config': original, 'status': invalid,
+            'detail': 'Duplicate outbound tag: ' + tag,
+          };
+        }
+        outbounds.add(_cloneJsonValue(addition));
+      }
+      candidate['outbounds'] = outbounds;
+    }
+    if (!_validFullConfigTree(candidate)) {
+      return <String, dynamic>{
+        'config': original, 'status': invalid,
+        'detail': 'Composed Xray tree failed structural/JSON validation',
+      };
+    }
+    return <String, dynamic>{
+      'config': candidate, 'status': applied,
+      'detail': 'Root sections, selected outbound components and appended outbounds were composed atomically; native Xray runtime compatibility remains a separate validation',
+    };
+  }
+
   /// Compares the complete JSON value tree after an encode/decode cycle.
   /// This is structural round-trip evidence, not network/runtime verification.
   static bool _deepJsonEquals(Object? left, Object? right) {
@@ -823,6 +987,9 @@ class KingConfigProfileTransformationEngine {
       protocolProfile: requested.protocolProfile,
       trafficProfile: null,
       extensionFields: requested.extensionFields,
+      rootSections: requested.rootSections,
+      outboundComponents: requested.outboundComponents,
+      outboundAdditions: requested.outboundAdditions,
     );
   }
 
@@ -889,7 +1056,7 @@ class KingConfigProfileTransformationEngine {
         source, profile, outboundTag: outboundTag,
       );
     }
-    final root = clone(source);
+    var root = clone(source);
     root['kingConfigRequestedCapabilities'] = profile.requestedKeys;
     final dpiRelevantRequested = profile.dpiRelevantRequested;
     final report = <String, Map<String, String>>{};
@@ -968,6 +1135,14 @@ class KingConfigProfileTransformationEngine {
           ignoreNotApplied: false));
     }
 
+    final fullComposition = _composeFullConfig(
+      root, profile, outboundTag: outboundTag,
+    );
+    root = Map<String, dynamic>.from(fullComposition['config'] as Map);
+    mark('Full Configuration Composition',
+        fullComposition['status'] as String,
+        fullComposition['detail']?.toString() ?? '');
+
     final outs = _l(root['outbounds']);
     final outboundIndex = _proxyIndex(outs, outboundTag);
     final outbound = outboundIndex < 0
@@ -983,7 +1158,8 @@ class KingConfigProfileTransformationEngine {
       // DNS is a root-level Xray setting, not a proxy-outbound transform.
       // Keep it independently usable in direct-only / DNS-only configs.
       for (final key in profile.requestedKeys) {
-        if (key != 'DNS Configuration/Substitution' && key != 'DNS Query Strategy') {
+        if (key != 'DNS Configuration/Substitution' && key != 'DNS Query Strategy' &&
+            key != 'Full Configuration Composition') {
           final malformed = _invalidWithoutOutbound(profile, key);
           mark(key, malformed ? invalid : unsupported,
               malformed
@@ -2046,6 +2222,9 @@ class KingConfigTransformationProfile {
   /// Unknown non-secret profile fields are retained for forward-compatible
   /// save/load cycles. The transformation adapter only applies fields it knows.
   final Map<String, dynamic> extensionFields;
+  final Map<String, dynamic> rootSections;
+  final Map<String, dynamic> outboundComponents;
+  final List<Map<String, dynamic>> outboundAdditions;
 
   const KingConfigTransformationProfile({
     this.endpointAddress, this.endpointPort, this.endpointPortRaw,
@@ -2063,6 +2242,9 @@ class KingConfigTransformationProfile {
     this.ipRangeOffset = 0, this.ipRangeLimit = 256,
     this.ipRangeCursor = '',
     this.extensionFields = const {},
+    this.rootSections = const {},
+    this.outboundComponents = const {},
+    this.outboundAdditions = const [],
   });
 
   static List<String> _strings(Object? value) =>
@@ -2094,7 +2276,8 @@ class KingConfigTransformationProfile {
       'replaceDnsServers', 'cdnEndpointAddress', 'cdnEndpointPort',
       'fragmentLength', 'fragmentInterval', 'fragmentPackets',
       'packetSegmentation', 'transportProfile', 'protocolProfile',
-      'trafficProfile', 'dnsQueryStrategy',
+      'trafficProfile', 'dnsQueryStrategy', 'rootSections',
+      'outboundComponents', 'outboundAdditions',
     };
     final extensions = _cloneJsonMap(Map.fromEntries(
       value.entries.where(
@@ -2152,6 +2335,12 @@ class KingConfigTransformationProfile {
       trafficProfile: value['trafficProfile']?.toString(),
       dnsQueryStrategy: value['dnsQueryStrategy']?.toString(),
       extensionFields: extensions,
+      rootSections: _object(value['rootSections']),
+      outboundComponents: _object(value['outboundComponents']),
+      outboundAdditions: value['outboundAdditions'] is List
+          ? (value['outboundAdditions'] as List)
+              .whereType<Map>().map(_cloneJsonMap).toList()
+          : <Map<String, dynamic>>[],
     );
   }
 
@@ -2209,6 +2398,9 @@ class KingConfigTransformationProfile {
     'protocolProfile': protocolProfile,
     'trafficProfile': trafficProfile,
     'dnsQueryStrategy': dnsQueryStrategy,
+    'rootSections': _cloneJsonMap(rootSections),
+    'outboundComponents': _cloneJsonMap(outboundComponents),
+    'outboundAdditions': outboundAdditions.map(_cloneJsonMap).toList(),
   };
 
   BigInt? get effectiveIpRangeOffset {
@@ -2224,7 +2416,8 @@ class KingConfigTransformationProfile {
       echConfigList != null || sni != null || tlsParameters.isNotEmpty ||
       realityParameters.isNotEmpty || host != null || headers.isNotEmpty ||
       wsPath != null || packetSegmentation == true ||
-      transportProfile != null || protocolProfile != null;
+      transportProfile != null || protocolProfile != null ||
+      outboundComponents.isNotEmpty;
 
   List<String> get requestedKeys => [
     if (dpiRelevantRequested) 'DPI Compatibility',
@@ -2250,5 +2443,7 @@ class KingConfigTransformationProfile {
     if (trafficProfile != null) 'Traffic Transformation Profile',
     if (dnsQueryStrategy != null) 'DNS Query Strategy',
     if (extensionFields.isNotEmpty) 'Unknown Profile Extensions',
+    if (rootSections.isNotEmpty || outboundComponents.isNotEmpty ||
+        outboundAdditions.isNotEmpty) 'Full Configuration Composition',
   ];
 }
