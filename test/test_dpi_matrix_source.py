@@ -47,7 +47,7 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         engine_start = NAT.index("class KingConfigForgeryEngine")
         engine_end = NAT.index("/// DPI capability assessment", engine_start)
         engine = NAT[engine_start:engine_end]
-        self.assertIn("KingFragmentEngine.apply(config, server, variant)", engine)
+        self.assertIn("KingFragmentEngine.apply(value, server, variant)", engine)
         self.assertIn("KingTrafficTransformationEngine.apply(", engine)
         self.assertIn("KingXrayConfigCompatibilityEngine.isCompatible(transformed)", engine)
         self.assertIn(": config;", engine)
@@ -61,8 +61,9 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
     def test_mux_and_fragment_noise_are_not_globally_disabled(self):
         self.assertNotIn("if (x.mux) return false;", NAT)
         self.assertNotIn("if (x.noise) return false;", NAT)
-        self.assertIn("if (x.noise && x.frag == null) return false;", NAT)
-        self.assertIn("if (x.echConfigList != null && !(f.sec && !f.reality && !f.isIp)) return false;", NAT)
+        applicability = NAT[NAT.index("List<String> _natApplicableComponents"):NAT.index("bool _natChangesAddr")]
+        self.assertIn("add(x.noise && x.frag != null && f.sec, 'fragment_noise')", applicability)
+        self.assertIn("add(x.echConfigList != null && f.sec && !f.reality && !f.isIp,", applicability)
         self.assertIn("tls['echConfigList'] = x.echConfigList", NAT)
         self.assertIn("tls['minVersion'] = '1.3'", NAT)
         self.assertNotIn("tls['allowInsecure'] = true", NAT)
@@ -210,7 +211,7 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         apply_profile = engine[apply_start:apply_end]
         self.assertNotIn("KingDpiIntelligenceEngine.supports(server, variant)", apply_profile)
         self.assertIn("variant <= 0 || variant >= _natSpecs.length", apply_profile)
-        self.assertIn("KingFragmentEngine.apply(config, server, variant)", apply_profile)
+        self.assertIn("KingFragmentEngine.apply(value, server, variant)", apply_profile)
         self.assertIn("KingTrafficTransformationEngine.apply(", engine)
         self.assertIn("KingNetworkIdentityCamouflageEngine.applyConfig", engine)
         self.assertIn("_natApplyCompatibleTransform(", engine)
@@ -354,7 +355,7 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         gate_start = NAT.index("bool _natAppliesF")
         gate_end = NAT.index("bool _natChangesAddr", gate_start)
         gate = NAT[gate_start:gate_end]
-        self.assertIn("x.alpn == 'h2' && (f.ws || f.httpUpgrade)", gate)
+        self.assertIn("x.alpn == 'h2' && (f.ws || f.httpUpgrade)", NAT[NAT.index("List<String> _natApplicableComponents"):NAT.index("bool _natChangesAddr")])
         self.assertIn("bool _natAppliesF(_NatFacts f, int v) =>", gate)
         self.assertIn("_natApplicableComponents(f, v).isNotEmpty", gate)
         self.assertIn("alpn_h2_incompatible_with_upgrade_transport", NAT)
@@ -420,7 +421,7 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         traffic_start = NAT.index("class KingTrafficTransformationEngine")
         traffic_end = NAT.index("String _natEnsureEchLookupName")
         traffic = NAT[traffic_start:traffic_end]
-        self.assertIn("_natEnsureEchLookupName(result, server)", traffic)
+        self.assertIn("_natEnsureEchLookupName(value, server)", traffic)
         gate_start = NAT.index("class KingXrayConfigCompatibilityEngine")
         gate_end = NAT.index("class KingDpiIntelligenceEngine", gate_start)
         gate = NAT[gate_start:gate_end]
@@ -604,7 +605,7 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         applicability = NAT[start:end]
         self.assertNotIn("natVariantCooling(v)", applicability)
         self.assertNotIn("natRetired(v)", applicability)
-        self.assertIn("natDisabled.contains(v)", applicability)  # explicit owner opt-out only
+        self.assertIn("natDisabled.contains(v)", NAT[NAT.index("List<String> _natApplicableComponents"):NAT.index("bool _natChangesAddr")])  # explicit owner opt-out only
 
         rank_start = NAT.index("List<int> _natGenRanked()")
         rank_end = NAT.index("// TOPWIN:", rank_start)
@@ -652,7 +653,7 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         self.assertIn("componentProfile.requestedKeys.isEmpty", adapter)
         self.assertIn("KingXrayConfigCompatibilityEngine.isCompatible(encodedCandidate)", adapter)
         self.assertNotIn("KingDpiIntelligenceEngine.supports(server, variant)", adapter)
-        self.assertIn("Each config family as its own transaction", adapter)
+        self.assertIn("Run each config family as its own transaction", adapter)
 
         pipeline_start = NAT.index("String _natCfgRaw(")
         pipeline_end = NAT.index("// V13/V16:", pipeline_start)
