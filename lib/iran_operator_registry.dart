@@ -104,7 +104,8 @@ class KingIranOperatorRegistry {
     return List.unmodifiable(result);
   }
 
-  static int get ripeMemberCount => _discovered.length;
+  static int get ripeMemberCount => _discovered.values.where((item) => item.id.startsWith('ripe_')).length;
+  static int get asnHolderRecordCount => _discovered.values.where((item) => item.id.startsWith('asn_')).length;
   static List<IranOperatorRecord> byCategory(String category) =>
       List.unmodifiable(all.where((item) => item.category == category));
   static IranOperatorRecord? byId(String id) {
