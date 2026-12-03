@@ -425,8 +425,13 @@ class KingProtocolTransportPhaseAdapter implements KingNetworkPhaseAdapter {
         observedAt: DateTime.now(),
         confidence: supported ? 0.7 : 0.3,
         metadata: <String, Object?>{
-          'core_id': coreId, 'protocol_id': protocolId,
+          'core_id': canonicalCoreId,
+          'protocol_id': protocolId,
+          'runtime_adapter_id': binding.runtimeAdapterId,
+          'runtime_group': binding.runtimeGroup,
+          'core_runtime_eligible': true,
           'matching_capability_ids': matching.map((item) => item.id).toList(growable: false),
+          // A catalogue match is not itself a live runtime validation.
           'profile_specific_runtime_validated': false,
         },
       ),
