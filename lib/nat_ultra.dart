@@ -548,6 +548,7 @@ int natGrow(int n) {
     'hellorandomizednoalpn',
   ];
   const alpns = <String?>[null, 'h2', 'http/1.1', 'h2,http/1.1'];
+  const dnsQueryStrategies = <String?>[null, 'UseIP', 'UseIPv4', 'UseIPv6'];
 
   // Snapshot mutable discovery inputs for a stable traversal domain. A changed
   // DNS/SNI/port domain starts a new pass; signatures still prevent duplicates.
@@ -577,7 +578,6 @@ int natGrow(int n) {
   // gate decides whether a generated tuple can be applied to a given endpoint.
   const muxValues = <int>[0, 2, 4, 8, 16];
   const edValues = <int>[0, 512, 1024, 4096];
-  const dnsQueryStrategies = <String?>[null, 'UseIP', 'UseIPv4', 'UseIPv6'];
   const mssValues = <int>[0, 1200, 1280, 1360, 1400];
   final radices = <int>[
     muxValues.length,
