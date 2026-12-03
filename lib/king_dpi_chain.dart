@@ -5,8 +5,8 @@ import 'dart:async';
 /// Concrete protocol-core adapters are required for every executable strategy.
 /// This coordinator does not forge service identities, certificates, TLS
 /// fingerprints, or remote responses. Planning a strategy is not proof of
-/// execution; success requires certificate validation and bidirectional tunnel
-/// traffic evidence.
+/// execution; success requires bidirectional tunnel traffic evidence and TLS
+/// peer validation whenever the selected profile explicitly requires it.
 enum KingTrafficMode { globalSpeed, netMelli, manual }
 
 enum KingDpiStage {
@@ -284,8 +284,10 @@ class KingDpiRunResult {
   final bool recoverySucceeded;
   final String failureReason;
 
-  bool get hasVerifiedBidirectionalTraffic =>
-      evidence.any((item) => item.provesBidirectionalTraffic);
+  bool get hasVerifiedBidirectionalTraffic => evidence.any(
+        (item) => item.adapterId == 'king.tunnel.verifier' &&
+            item.provesBidirectionalTraffic,
+      );
 
   bool get tlsPeerValidated => evidence.any(
         (item) => item.kind == KingDpiEvidenceKind.tlsPeerValidated,
@@ -494,7 +496,9 @@ class KingDpiChain {
           );
           evidence.addAll(postRecovery.evidence);
           final postRecoveryProof = postRecovery.success &&
-              postRecovery.evidence.any((item) => item.provesBidirectionalTraffic);
+              postRecovery.evidence.any((item) =>
+                  item.adapterId == 'king.tunnel.verifier' &&
+                  item.provesBidirectionalTraffic);
           if (postRecoveryProof) {
             completed.add(KingDpiStage.verifyTunnelTraffic);
             completed.add(KingDpiStage.evaluateRecovery);
@@ -629,6 +633,14 @@ class KingDpiChain {
         }
         continue;
       }
+      final evidenceProvenanceValid = result.evidence.isNotEmpty &&
+          result.evidence.every((item) => item.adapterId == matches.first.id);
+      if (result.evidence.isNotEmpty && !evidenceProvenanceValid) {
+        return fail('adapter-evidence-provenance-mismatch:' + step.adapterId);
+      }
+      if (result.success && !evidenceProvenanceValid) {
+        return fail('adapter-success-without-evidence:' + step.adapterId);
+      }
       evidence.addAll(result.evidence);
       if (cancelled()) return fail('cancelled', recover: false);
       if (expired()) return fail('execution-budget-exceeded');
@@ -664,7 +676,8 @@ class KingDpiChain {
       }
       evidence.addAll(tls.evidence);
       final hasTlsProof = tls.evidence.any(
-        (item) => item.kind == KingDpiEvidenceKind.tlsPeerValidated,
+        (item) => item.kind == KingDpiEvidenceKind.tlsPeerValidated &&
+            item.adapterId == tlsAdapter.id,
       );
       if (!tls.success || !hasTlsProof) {
         return fail(tls.reason.isEmpty ? 'tls-peer-validation-failed' : tls.reason);
@@ -695,7 +708,9 @@ class KingDpiChain {
     }
     evidence.addAll(traffic.evidence);
     if (!traffic.success ||
-        !traffic.evidence.any((item) => item.provesBidirectionalTraffic)) {
+        !traffic.evidence.any((item) =>
+            item.adapterId == 'king.tunnel.verifier' &&
+            item.provesBidirectionalTraffic)) {
       return fail(traffic.reason.isEmpty
           ? 'bidirectional-tunnel-traffic-not-proven'
           : traffic.reason);
