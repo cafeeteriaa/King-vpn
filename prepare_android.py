@@ -388,6 +388,9 @@ if not os.path.isfile(awg_aar) or os.path.getsize(awg_aar) == 0:
 libbox_aar = os.path.join(APP, 'android/app/libs/libbox.aar')
 if not os.path.isfile(libbox_aar) or os.path.getsize(libbox_aar) == 0:
     raise SystemExit('HARD FAIL: source-built libbox AAR is missing')
+libv2ray_aar = os.path.join(APP, 'android/app/libs/libv2ray.aar')
+if not os.path.isfile(libv2ray_aar) or os.path.getsize(libv2ray_aar) == 0:
+    raise SystemExit('HARD FAIL: source-built libv2ray AAR is missing for the app compile classpath')
 for name in ('build.gradle', 'build.gradle.kts'):
     gp = os.path.join(APP, 'android/app', name)
     if os.path.exists(gp):
@@ -395,6 +398,7 @@ for name in ('build.gradle', 'build.gradle.kts'):
         dependencies = [
             'implementation(files("libs/amneziawg-tunnel-release.aar"))',
             'implementation(files("libs/libbox.aar"))',
+            'compileOnly(files("libs/libv2ray.aar"))',
             'implementation("androidx.annotation:annotation:1.9.1")',
             'implementation("androidx.collection:collection:1.5.0")',
         ]
