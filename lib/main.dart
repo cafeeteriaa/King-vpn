@@ -727,7 +727,8 @@ final KingUnifiedNetworkEngine kingUnifiedNetworkEngine = KingUnifiedNetworkEngi
                 metadata['core_id'] != null &&
                 KingDpiCoreMatrix.canonicalId(
                       metadata['core_id'].toString(),
-                    ) == profile.coreId &&
+                    ) ==
+                    KingDpiCoreMatrix.canonicalId(profile.coreId) &&
                 metadata['protocol_id']?.toString().toLowerCase() ==
                     profile.protocolId.toLowerCase();
             final transportPairMatches =
