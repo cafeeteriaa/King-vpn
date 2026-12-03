@@ -115,3 +115,5 @@ The application currently registers no native packet-segmentation, padding, alte
 - The engine is currently a dedicated composition API with unit coverage; the app's existing NAT/Xray profile builder does not yet invoke it for user-supplied libbox transformation requests. A future UI/settings bridge must supply explicit profile patches before claiming end-to-end integration.
 
 - Added `ownVpnApplyLibboxProfileTransformation` as the profile-facing dispatch entrypoint. It detects the native core, rejects non-libbox formats without rewriting them, applies explicit patches through the libbox composer, and returns a serialized profile only for an `APPLIED` result. This API is not yet wired to a user-facing settings screen or the live connection-start path; no runtime application is claimed.
+
+- Extended libbox outbound preflight for common native component families: server/port, TLS enabled/server name/ALPN/uTLS/Reality/ECH object shapes, transport type/path/headers, and multiplex enablement/protocol/limits. These are structural checks only; version-specific native option semantics still belong to the pinned libbox parser.
