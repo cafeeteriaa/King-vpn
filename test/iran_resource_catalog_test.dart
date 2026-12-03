@@ -18,6 +18,9 @@ void main() {
         'ripe-country-resource-list',
         'ripe-iran-lir-directory',
         'ir-resolvers',
+        'public-dns-info-iran',
+        'showdns-iran-resolvers',
+        'aleiwa-iran-resolvers',
         'iran-ipv4-registered-kaajoosh',
         'iran-ipv6-registered-kaajoosh',
         'iran-ipv4-routed-kaajoosh',
@@ -29,7 +32,7 @@ void main() {
         'iran-isp-asn-registry',
         'datacentermap-iran-directory',
       ]));
-      expect(KingIranResourceCatalog.sources.length, greaterThanOrEqualTo(26));
+      expect(KingIranResourceCatalog.sources.length, greaterThanOrEqualTo(29));
       expect(KingIranResourceCatalog.refreshInterval, const Duration(hours: 6));
       expect(KingIranResourceCatalog.discoveryInterval, const Duration(days: 1));
       expect(KingIranResourceCatalog.asns, isA<Set<String>>());
@@ -64,6 +67,14 @@ void main() {
       expect(KingIranResourceCatalog.classifyDiscoveredFeedPath('data/isps.json'), 'ispRegistry');
       expect(KingIranResourceCatalog.classifyDiscoveredFeedPath('README.md'), isNull);
       expect(KingIranResourceCatalog.classifyDiscoveredFeedPath('random.bin'), isNull);
+    });
+
+    test('extracts valid public DNS resolver IPs from HTML table rows only', () {
+      const html = '''<table><tr><td>2.189.1.1</td><td>AS49666</td><td>valid</td></tr>
+      <tr><td>217.218.127.127</td><td>AS12880</td><td>valid</td></tr>
+      <tr><td>not-an-ip</td><td>invalid</td></tr></table><footer>1.1.1.1</footer>''';
+      expect(KingIranResourceCatalog.parseResolverDirectoryFeed(html),
+          {'2.189.1.1', '217.218.127.127'});
     });
 
     test('parses IPv4 CIDRs from line and comma-separated feeds', () {
