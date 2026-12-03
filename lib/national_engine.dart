@@ -221,13 +221,18 @@ class NatNetworkDiagnosis {
       // All probes start together. Awaiting the groups one after another made
       // the total time the SUM of their timeouts (a black-holed TCP connect
       // waits the full timeout), so the caller's deadline usually expired first.
-      final domesticF = Future.wait(_domesticHosts.map(_tcpOk));
+      await KingIranResourceCatalog.initialize();
+      final bankHosts = KingIranResourceCatalog.domainsFromSource('v2fly-category-ir').take(6);
+      final domesticHosts = <String>{..._domesticHosts, ...bankHosts}.toList(growable: false);
+      final domesticResolvers = <String>{..._domesticResolvers, ...KingIranResourceCatalog.dnsResolvers.take(5)}.toList(growable: false);
+      final domesticDnsNames = <String>{..._domesticDnsNames, ...bankHosts}.toList(growable: false);
+      final domesticF = Future.wait(domesticHosts.map(_tcpOk));
       final globalF = Future.wait(_globalHosts.map(_tcpOk));
       final globalDnsF = Future.wait(
           _globalResolvers.map((r) => NatDnsWireProbe.probe(r, 'google.com')));
       final domesticDnsF = Future.wait([
-        for (final resolver in _domesticResolvers)
-          for (final domain in _domesticDnsNames)
+        for (final resolver in domesticResolvers)
+          for (final domain in domesticDnsNames)
             NatDnsWireProbe.probe(resolver, domain),
       ]);
       final domesticTcp = await domesticF;

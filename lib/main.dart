@@ -234,13 +234,22 @@ class _KingDnsPhaseAdapter implements KingNetworkPhaseAdapter {
       );
     }
     final saved = await goldDnsList();
-    final defaults = context.request.policy == KingNetworkPolicy.netMelli
-        ? kDnsxNationalDefaults
-        : kDnsxDefaults;
-    final domains = context.request.policy == KingNetworkPolicy.netMelli
-        ? kDnsxNationalProbeDomains
+    final isNational = context.request.policy == KingNetworkPolicy.netMelli;
+    if (isNational) {
+      await KingIranResourceCatalog.refreshIfDue();
+      if (context.cancellation.isCancelled) context.cancellation.throwIfCancelled();
+    }
+    final defaults = isNational ? kDnsxNationalDefaults : kDnsxDefaults;
+    final bankDomains = isNational
+        ? await KingIranResourceCatalog.nextDomainBatch(limit: 64)
+        : const <String>[];
+    final bankResolvers = isNational
+        ? await KingIranResourceCatalog.nextDnsResolverBatch(limit: 8)
+        : const <String>[];
+    final domains = isNational
+        ? <String>{...kDnsxNationalProbeDomains, ...bankDomains}.toList(growable: false)
         : const <String>['google.com', 'www.cloudflare.com', 'www.wikipedia.org', 'github.com'];
-    final resolvers = <String>{...saved, ...defaults}.toList();
+    final resolvers = <String>{...saved, ...defaults, ...bankResolvers}.toList();
     final hits = await dnsxScan(
       resolvers,
       domains: domains,
@@ -3623,7 +3632,6 @@ Completer<bool>? downSig;
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  try { await KingIranResourceCatalog.initialize(); } catch (e, st) { logError(e, st); }
   try { await KingIranResourceCatalog.initialize(); } catch (e, st) { logError(e, st); }
   try {
     await local_inference.LocalInferenceFlutter.installDownloaderStorage();

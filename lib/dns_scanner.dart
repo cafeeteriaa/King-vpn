@@ -327,14 +327,34 @@ Future<void> _dnsxAutoPickImpl({bool Function()? stop}) async {
     // اگر DNS سالمی نداریم، زودتر دوباره اسکن می‌شود (۶ ساعت)؛ وگرنه هر ۲۴ ساعت
     final gapMs = dnsxBestCache.isEmpty ? 6 * 3600 * 1000 : 24 * 3600 * 1000;
     if (now - last < gapMs) return;
+    if (scanNationalMode) {
+      await KingIranResourceCatalog.refreshIfDue();
+      if (nationalMode != scanNationalMode || (stop?.call() ?? false)) return;
+    }
     final savedDns = await goldDnsList();
     if (nationalMode != scanNationalMode) return;
-    final list = {...savedDns, ...(scanNationalMode ? kDnsxNationalDefaults : kDnsxDefaults), if (scanNationalMode) ...KingIranResourceCatalog.dnsResolvers}.toList();
-    // کامل: همه‌ی دامنه‌های پروژه، با فاصله‌ی ۱۵۰ میلی‌ثانیه بین بسته‌ها
+    final bankDomains = scanNationalMode
+        ? await KingIranResourceCatalog.nextDomainBatch(limit: 128)
+        : const <String>[];
+    final bankResolvers = scanNationalMode
+        ? await KingIranResourceCatalog.nextDnsResolverBatch(limit: 32)
+        : const <String>[];
+    final list = {
+      ...savedDns,
+      ...(scanNationalMode ? kDnsxNationalDefaults : kDnsxDefaults),
+      ...bankResolvers,
+    }.toList();
+    final nationalPage = <String>{
+      ...kDnsxNationalProbeDomains,
+      ...natIrDomains,
+      ..._dnsxHostsFrom(iranDomains),
+      ..._dnsxHostsFrom(_iranMoreDomains),
+      ...bankDomains,
+    }.toList(growable: false);
     final r = await dnsxScan(
       list,
       domains: scanNationalMode
-          ? dnsxNationalFullDomains()
+          ? nationalPage
           : List<String>.unmodifiable(kDnsxGlobalDomains),
       gap: const Duration(milliseconds: 150),
       stop: () => nationalMode != scanNationalMode || (stop?.call() ?? false),
