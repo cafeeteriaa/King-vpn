@@ -97,6 +97,16 @@ class KingIranResourceCatalog {
           final parsed=_parseSource(key,utf8.decode(response.bodyBytes,allowMalformed:false));
           if(parsed.values.every((v)=>v.isEmpty))continue;
           _data[key]=parsed;
+          if(key=='ripe-iran-lir-directory'){
+            final discovered=<IranOperatorRecord>[];
+            for(final encoded in parsed['organizations']??const <String>{}){
+              try{
+                final item=IranOperatorRecord.fromJson(jsonDecode(encoded));
+                if(item!=null)discovered.add(item);
+              }catch(_){/* Ignore malformed individual registry records. */}
+            }
+            if(KingIranOperatorRegistry.mergeDiscovered(discovered)>0)changed=true;
+          }
           final etag=response.headers['etag'],modified=response.headers['last-modified'];
           if(etag!=null)_etags[key]=etag;if(modified!=null)_modified[key]=modified;
           _updated[key]=DateTime.now().toUtc();changed=true;
