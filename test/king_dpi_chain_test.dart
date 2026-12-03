@@ -35,7 +35,22 @@ class _FakeAdapter extends KingDpiAdapter {
         reason: 'cancelled',
       );
     }
-    return resultFor(stage);
+    final result = resultFor(stage);
+    return KingDpiAdapterResult(
+      success: result.success,
+      evidence: result.evidence
+          .map((item) => KingDpiEvidence(
+                kind: item.kind,
+                at: item.at,
+                adapterId: id,
+                detail: item.detail,
+                bytesSent: item.bytesSent,
+                bytesReceived: item.bytesReceived,
+                latency: item.latency,
+              ))
+          .toList(growable: false),
+      reason: result.reason,
+    );
   }
 }
 
@@ -63,7 +78,7 @@ KingDpiEvidence _proof(
     KingDpiEvidence(
       kind: kind,
       at: DateTime.utc(2026, 12, 3),
-      adapterId: 'fake',
+      adapterId: 'king.tunnel.verifier',
       bytesSent: sent,
       bytesReceived: received,
     );
