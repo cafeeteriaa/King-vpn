@@ -325,7 +325,7 @@ _NatSpec _natMk(
   if (alpn != null) n.add('alpn=$alpn');
   if (frag != null) {
     final f = _natFrags[frag];
-    n.add('Frag ${f[0]}/${f[1]}/${f[2]}');
+    n.add('Fragment ${f[0]}/${f[1]}/${f[2]}');
   }
   if (noise) n.add('Noise${noiseK + 1}');
   if (mux) n.add('Mux${muxN > 0 ? muxN : 8}');
@@ -1721,7 +1721,7 @@ String _stripWorkerMux(String cfg) {
   }
 }
 
-String _natApplyTlsOptions(String cfg, _NatSpec x) {
+String _natApplyTlsOptions(String cfg, _NatSpec x, {required Server server}) {
   if (x.tlsVersion == null && x.echConfigList == null) return cfg;
   try {
     final j = jsonDecode(cfg);
@@ -1736,6 +1736,13 @@ String _natApplyTlsOptions(String cfg, _NatSpec x) {
     if (tls is! Map) return cfg;
     if (x.tlsVersion != null) tls['minVersion'] = x.tlsVersion;
     if (x.echConfigList != null && !tlsHasEch(tls)) {
+      final currentName = (tls['serverName'] ?? '').toString().trim();
+      if (currentName.isEmpty) {
+        final certificateName = KingNetworkIdentityCamouflageEngine.certificateName(server);
+        if (!KingNetworkIdentityCamouflageEngine.isValidDnsName(certificateName)) return cfg;
+        // Supply the authenticated origin name before Xray validates ApplyECH.
+        tls['serverName'] = certificateName;
+      }
       tls['echConfigList'] = x.echConfigList;
       // ECH is defined for TLS 1.3; retain normal certificate verification.
       tls['minVersion'] = '1.3';
@@ -3575,7 +3582,7 @@ class KingFragmentEngine {
   static String apply(String config, Server server, int variant) {
     if (variant <= 0 || variant >= _natSpecs.length) return config;
     final spec = _natSpecs[variant];
-    if (spec.frag == null) return config;
+    if (spec.frag == null || !_NatFacts(server).sec) return config;
     // Fragmentation is an independent TLS/REALITY component. _natFrag checks
     // the selected outbound's actual security and route structure itself.
     return _natFrag(config, spec.frag!, noise: spec.noise,
@@ -3622,7 +3629,7 @@ class KingTrafficTransformationEngine {
       );
     }
     result = _natApplyCompatibleTransform(
-      result, (value) => _natApplyTlsOptions(value, spec),
+      result, (value) => _natApplyTlsOptions(value, spec, server: server),
     );
     if (spec.echConfigList != null) {
       // Xray v26.9.9 resolves DNS ECH inside ApplyECH before destination fallback.
@@ -3630,7 +3637,7 @@ class KingTrafficTransformationEngine {
         result, (value) => _natEnsureEchLookupName(value, server),
       );
     }
-    if (spec.sniSwap != null) {
+    if (spec.sniSwap != null && facts.cdnLike) {
       result = _natApplyCompatibleTransform(
         result,
         (value) => _natApplySniSwap(value, spec.sniSwap!, server: server),
