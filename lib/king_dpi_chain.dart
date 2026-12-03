@@ -371,7 +371,7 @@ class KingDpiChain {
         stage: KingDpiStage.validateTls,
         strategy: KingDpiStrategy.tlsTransport,
         adapterId: 'king.tls.peer-validator',
-        required: true,
+        required: profile.requireTlsValidation,
       ),
       KingDpiStep(
         stage: KingDpiStage.verifyTunnelTraffic,
@@ -531,24 +531,33 @@ class KingDpiChain {
     if (cancelled()) return fail('cancelled', recover: false);
     if (expired()) return fail('execution-budget-exceeded');
 
-    final tlsAdapter = _findAdapter(KingDpiStrategy.tlsTransport, profile);
-    if (tlsAdapter == null) {
-      return fail('no-tls-validation-adapter-registered');
+    if (profile.requireTlsValidation) {
+      final tlsAdapter = _findAdapter(KingDpiStrategy.tlsTransport, profile);
+      if (tlsAdapter == null) {
+        return fail('no-tls-validation-adapter-registered');
+      }
+      final tls = await tlsAdapter.execute(
+        profile: profile,
+        stage: KingDpiStage.validateTls,
+        path: path,
+        isCancelled: cancelled,
+      );
+      evidence.addAll(tls.evidence);
+      final hasTlsProof = tls.evidence.any(
+        (item) => item.kind == KingDpiEvidenceKind.tlsPeerValidated,
+      );
+      if (!tls.success || !hasTlsProof) {
+        return fail(tls.reason.isEmpty ? 'tls-peer-validation-failed' : tls.reason);
+      }
+      completed.add(KingDpiStage.validateTls);
+    } else {
+      evidence.add(KingDpiEvidence(
+        kind: KingDpiEvidenceKind.transportEstablished,
+        at: _clock(),
+        adapterId: 'king.core.transport',
+        detail: 'TLS is not a transport requirement for this selected profile',
+      ));
     }
-    final tls = await tlsAdapter.execute(
-      profile: profile,
-      stage: KingDpiStage.validateTls,
-      path: path,
-      isCancelled: cancelled,
-    );
-    evidence.addAll(tls.evidence);
-    final hasTlsProof = tls.evidence.any(
-      (item) => item.kind == KingDpiEvidenceKind.tlsPeerValidated,
-    );
-    if (!tls.success || (profile.requireTlsValidation && !hasTlsProof)) {
-      return fail(tls.reason.isEmpty ? 'tls-peer-validation-failed' : tls.reason);
-    }
-    completed.add(KingDpiStage.validateTls);
 
     if (cancelled()) return fail('cancelled', recover: false);
     if (expired()) return fail('execution-budget-exceeded');
