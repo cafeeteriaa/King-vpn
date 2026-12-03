@@ -420,14 +420,18 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         self.assertIn("'runtime_traffic_verified': false", engine)
         self.assertIn("KingXrayConfigCompatibilityEngine.isCompatible(transformed)", engine)
 
-    def test_config_forgery_engine_supports_bounded_cidr_and_domain_pools(self):
+    def test_config_forgery_engine_supports_paginated_unbounded_cidr_and_domain_pools(self):
         start = NAT.index("class KingConfigForgeryEngine")
         end = NAT.index("/// DPI capability assessment", start)
         engine = NAT[start:end]
-        self.assertIn("static List<String>? _expandIpCidr(String cidr)", engine)
-        self.assertIn("count > BigInt.from(4096)", engine)
+        self.assertIn("static List<String>? _expandIpCidr(", engine)
+        self.assertIn("BigInt offset = BigInt.zero", engine)
+        self.assertIn("int limit = 4096", engine)
+        self.assertIn("final pageStart = first + offset", engine)
+        self.assertNotIn("count > BigInt.from(4096)", engine)
         self.assertIn("List<String>? domainPool", engine)
-        self.assertIn("final expandedRange = ipRangeCidr == null ? null : _expandIpCidr(ipRangeCidr);", engine)
+        self.assertIn("offset: ipRangeOffset", engine)
+        self.assertIn("limit: ipRangePageSize", engine)
 
     def test_reality_forgery_validates_identity_material_without_dropping_unknown_fields(self):
         start = NAT.index("class KingConfigForgeryEngine")
