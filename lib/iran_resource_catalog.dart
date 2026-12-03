@@ -79,7 +79,7 @@ class KingIranResourceCatalog {
     await _load();
     unawaited(_discoverAndRefresh());
     _timer=Timer.periodic(refreshInterval,(_){
-      unawaited(refresh());
+      unawaited(refresh().then((_)=>enrichAsnHolders()));
       final last=_lastDiscovery;
       if(last==null||DateTime.now().toUtc().difference(last)>=discoveryInterval){unawaited(discoverSources());}
     });
