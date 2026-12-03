@@ -3852,6 +3852,15 @@ KingConfigTransformationProfile _natRuntimeTransformationProfile(
     headers: spec.headers ?? const <String, String>{},
     host: spec.host,
     sni: serverIsRealityProfile ? null : spec.sni,
+    sniMode: serverIsRealityProfile || spec.sni == null
+        ? null
+        : sniCfOn
+            ? 'cloudflare'
+            : sniSpoofAll ? 'simple' : null,
+    cdnEndpointAddress: sniCfOn && !serverIsRealityProfile
+        ? server.host : null,
+    cdnEndpointPort: sniCfOn && !serverIsRealityProfile
+        ? server.port : null,
     wsPath: spec.path,
     dnsServers: spec.doh == null ? const <String>[] : <String>[spec.doh!],
     dnsQueryStrategy: spec.queryStrategy,
