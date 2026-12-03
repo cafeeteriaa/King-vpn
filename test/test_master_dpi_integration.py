@@ -65,6 +65,11 @@ class MasterDpiIntegrationSourceGuards(unittest.TestCase):
   self.assertIn('final result = await engine.connect();',main)
   self.assertIn('await _kingUnifiedEngine.disconnect();',main)
   self.assertIn('مسیر عمومی connect/connectRow اکنون از KingUnifiedEngine عبور می‌کند',doc)
+ def test_full_config_profile_engine_is_imported_by_the_live_nat_pipeline(self):
+  main=(ROOT/'lib/main.dart').read_text(encoding='utf-8')
+  nat=(ROOT/'lib/nat_ultra.dart').read_text(encoding='utf-8')
+  self.assertIn("import 'config_forgery_engine.dart';",main)
+  self.assertIn('KingConfigProfileTransformationEngine.apply(',nat)
  def test_dpi_transformation_claim_matches_the_exact_active_runtime_profile(self):
   main=(ROOT/'lib/main.dart').read_text(encoding='utf-8')
   start=main.index('_kingConfigurationProfileBuilder = (context) async {')
