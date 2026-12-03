@@ -65,6 +65,16 @@ void main() {
       expect(first, isNot(second));
     });
 
+    test('rejects redirect status codes as successful gateway responses', () {
+      for (final status in <int>[300, 301, 302, 303, 307, 308]) {
+        expect(
+          KingGatewayResponse(statusCode: status, body: const {}).isSuccess,
+          isFalse,
+          reason: 'HTTP $status must not be accepted as a successful response',
+        );
+      }
+    });
+
     test('typed transport exception never implies runtime verification', () {
       const error = KingGatewayException('not connected');
       expect(error.statusCode, isNull);

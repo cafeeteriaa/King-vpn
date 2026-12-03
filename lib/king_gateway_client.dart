@@ -247,6 +247,11 @@ class KingGatewayClient {
     );
     try {
       final request = await _httpClient.openUrl(method, uri).timeout(timeout);
+      // This client carries the owner's mTLS identity. Never follow a gateway
+      // redirect: doing so could present that identity to a different origin.
+      request
+        ..followRedirects = false
+        ..maxRedirects = 0;
       request.headers
         ..set(HttpHeaders.acceptHeader, 'application/json')
         ..set(HttpHeaders.cacheControlHeader, 'no-store');
@@ -261,6 +266,13 @@ class KingGatewayClient {
           ..set('X-King-Nonce', createNonce());
       }
       final response = await request.close().timeout(timeout);
+      if (response.statusCode >= 300 && response.statusCode < 400) {
+        await response.drain<void>().timeout(timeout);
+        throw KingGatewayException(
+          'gateway redirect response rejected',
+          statusCode: response.statusCode,
+        );
+      }
       final bytes = await response.fold<List<int>>(
         <int>[],
         (buffer, chunk) {
