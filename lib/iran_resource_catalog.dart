@@ -20,6 +20,7 @@ class KingIranResourceCatalog {
   static bool _asnEnriching=false;
   static final Map<String,String> _asnHolderNames={};
   static final Map<String,DateTime> _asnHolderCheckedAt={};
+  static final Map<String,DateTime> _asnHolderRetryAt={};
 
   static final _client=http.Client();
   static Timer? _timer;
@@ -404,6 +405,7 @@ class KingIranResourceCatalog {
       KingIranOperatorRegistry.restoreDiscovered(decoded['operators']);
       if(decoded['asn_holder_names'] is Map){for(final entry in (decoded['asn_holder_names'] as Map).entries){_asnHolderNames[entry.key.toString()]=entry.value.toString();}}
       if(decoded['asn_holder_checked_at'] is Map){for(final entry in (decoded['asn_holder_checked_at'] as Map).entries){final date=DateTime.tryParse(entry.value.toString());if(date!=null)_asnHolderCheckedAt[entry.key.toString()]=date.toUtc();}}
+      if(decoded['asn_holder_retry_at'] is Map){for(final entry in (decoded['asn_holder_retry_at'] as Map).entries){final date=DateTime.tryParse(entry.value.toString());if(date!=null)_asnHolderRetryAt[entry.key.toString()]=date.toUtc();}}
       if(decoded['last_success'] is String)_lastSuccess=DateTime.tryParse(decoded['last_success'])?.toUtc();
       if(decoded['last_discovery'] is String)_lastDiscovery=DateTime.tryParse(decoded['last_discovery'])?.toUtc();
       if(decoded['discovered_sources'] is Map){for(final entry in (decoded['discovered_sources'] as Map).entries){_discoveredSources[entry.key.toString()]=entry.value.toString();}}
@@ -424,7 +426,7 @@ class KingIranResourceCatalog {
         'etag':_etags[key],'modified':_modified[key],'updated':_updated[key]?.toIso8601String(),
       };
     }
-    await prefs.setString(_cacheKey,jsonEncode({'version':4,'last_success':_lastSuccess?.toIso8601String(),'last_discovery':_lastDiscovery?.toIso8601String(),'discovered_sources':_discoveredSources,'operators':KingIranOperatorRegistry.exportDiscovered(),'asn_holder_names':_asnHolderNames,'asn_holder_checked_at':_asnHolderCheckedAt.map((key,value)=>MapEntry(key,value.toIso8601String())),'sources':records}));
+    await prefs.setString(_cacheKey,jsonEncode({'version':4,'last_success':_lastSuccess?.toIso8601String(),'last_discovery':_lastDiscovery?.toIso8601String(),'discovered_sources':_discoveredSources,'operators':KingIranOperatorRegistry.exportDiscovered(),'asn_holder_names':_asnHolderNames,'asn_holder_checked_at':_asnHolderCheckedAt.map((key,value)=>MapEntry(key,value.toIso8601String())),'asn_holder_retry_at':_asnHolderRetryAt.map((key,value)=>MapEntry(key,value.toIso8601String())),'sources':records}));
   }
   static void dispose(){_timer?.cancel();_timer=null;_client.close();_initialized=false;}
 }
@@ -486,6 +488,8 @@ class KingIranResourceCatalog {
         ..sort((a,b)=>int.parse(a.substring(2)).compareTo(int.parse(b.substring(2))));
       final queue=pending.where((asn){
         if(_asnHolderNames.containsKey(asn))return false;
+        final retryAt=_asnHolderRetryAt[asn];
+        if(retryAt!=null&&retryAt.isAfter(now))return false;
         final checked=_asnHolderCheckedAt[asn];
         return checked==null||now.difference(checked)>=_asnHolderRetryInterval;
       }).take(batchSize).toList();
@@ -497,14 +501,16 @@ class KingIranResourceCatalog {
               Uri.https('rdap.db.ripe.net','/autnum/'+asn.substring(2)),
               headers:const {'Accept':'application/rdap+json, application/json','User-Agent':'KING-VPN-Iran-ASN-Enrichment/1.0'},
             ).timeout(const Duration(seconds:12));
-            if(response.statusCode!=200||response.bodyBytes.isEmpty||response.bodyBytes.length>1024*1024)return null;
+            if(response.statusCode!=200||response.bodyBytes.isEmpty||response.bodyBytes.length>1024*1024)return <String,Object?>{'asn':asn,'success':false};
             final name=parseRipeAsnHolder(utf8.decode(response.bodyBytes,allowMalformed:false));
-            return <String,Object?>{'asn':asn,'name':name};
-          }catch(_){return null;}
+            return <String,Object?>{'asn':asn,'name':name,'success':true};
+          }catch(_){return <String,Object?>{'asn':asn,'success':false};}
         }));
         for(final result in results){
           if(result==null)continue;
           final asn=result['asn'] as String;
+          if(result['success']!=true){_asnHolderRetryAt[asn]=now.add(const Duration(hours:12));continue;}
+          _asnHolderRetryAt.remove(asn);
           _asnHolderCheckedAt[asn]=now;
           final name=result['name'] as String?;
           if(name==null||name.isEmpty)continue;
