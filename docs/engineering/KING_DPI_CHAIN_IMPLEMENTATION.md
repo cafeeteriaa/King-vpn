@@ -44,8 +44,11 @@ CI, APK build, physical-device tunneled traffic, DNS/IP leak tests, network hand
 
 ## Reliability hardening added in the continuation
 
-- The chain now rejects duplicate adapter IDs, malformed ALPN lists, stale/invalid path observations and underlays without an available address family.
-- Every path, compatibility, transformation, TLS and tunnel-verification await is bounded by the profile execution budget; recovery has its own finite timeout.
-- Adapter execution exceptions are handled according to the stage's required/optional contract. Cancellation is propagated to adapters through the cancellation predicate.
-- The current Android CI blocker was traced to an app compile-classpath omission for the isolated Xray gomobile `Seq` class and an undefined legacy core fallback in `loadState`. The build preparation now adds the source-built Xray AAR as compile-only (the plugin remains the runtime owner) and legacy saved profiles default explicitly to Xray.
-- These are source changes; CI must rerun before claiming the APK build is repaired. No live DPI adapter is claimed until a concrete core adapter and byte-counted tunnel probe are registered.
+- The chain rejects duplicate adapter IDs, malformed ALPN lists, stale/invalid path observations and underlays without an available address family.
+- Path detection, core compatibility, strategy adapters, TLS validation and tunnel verification are bounded by the profile execution budget; recovery and post-recovery verification have separate finite deadlines.
+- Recovery is not reported as successful until a fresh bidirectional tunnel check succeeds. A recovery callback returning `true` alone is not sufficient.
+- The chain is now wired into the unified recovery phase. It consumes the existing `natCfg`/configuration-profile result, retains its fingerprint and transformation status, checks the seven-core compatibility matrix, and reuses or refreshes the active tunnel's HTTP request/response evidence.
+- The live probe is pinned to the app-owned local HTTP proxy (no direct-network fallback). It records application-layer request-line/header bytes and actual response-body bytes; these are not claimed to be TCP packet counters or proof of a particular on-wire segmentation pattern.
+- TLS remains owned by the selected core in this integration. The coordinator does not claim independent TLS peer validation when the core exposes no such telemetry. No per-core packet-level segmentation, padding or alternate-transport adapter is claimed until a concrete adapter is registered and tested.
+- The current Android CI blocker was traced to an app compile-classpath omission for the isolated Xray gomobile `Seq` class and an undefined legacy core fallback in `loadState`. Build preparation now stages the source-built Xray AAR as compile-only (the plugin remains runtime owner) and legacy saved profiles default explicitly to Xray.
+- CI must pass before claiming APK build repair. No physical-device, carrier, leak or production verification is claimed.
