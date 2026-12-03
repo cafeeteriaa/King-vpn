@@ -65,6 +65,21 @@ class MasterDpiIntegrationSourceGuards(unittest.TestCase):
   self.assertIn('final result = await engine.connect();',main)
   self.assertIn('await _kingUnifiedEngine.disconnect();',main)
   self.assertIn('مسیر عمومی connect/connectRow اکنون از KingUnifiedEngine عبور می‌کند',doc)
+
+ def test_nat_component_pipeline_covers_every_serialized_profile_field(self):
+  import re
+  engine=(ROOT/'lib/config_forgery_engine.dart').read_text(encoding='utf-8')
+  nat=(ROOT/'lib/nat_ultra.dart').read_text(encoding='utf-8')
+  to_json_start=engine.index('Map<String, dynamic> toJson() => {')
+  to_json_end=engine.index('BigInt? get effectiveIpRangeOffset',to_json_start)
+  serialized=engine[to_json_start:to_json_end]
+  serialized_keys=set(re.findall(r"^\\s*'([A-Za-z][A-Za-z0-9]*)':",serialized,re.MULTILINE))
+  pipeline_start=nat.index('String _natApplyRuntimeTransformationProfile(')
+  pipeline_end=nat.index('String _natCfgRaw(',pipeline_start)
+  pipeline=nat[pipeline_start:pipeline_end]
+  grouped_keys=set(re.findall(r"'([A-Za-z][A-Za-z0-9]*)'",pipeline[pipeline.index('const componentGroups'):pipeline.index('for (final group in componentGroups)')]))
+  missing=sorted(serialized_keys-grouped_keys)
+  self.assertEqual(missing, [], 'Serialized config-profile fields are not routed by the live NAT component pipeline')
  def test_nat_runtime_profile_pipeline_includes_atomic_full_config_composition(self):
   nat=(ROOT/'lib/nat_ultra.dart').read_text(encoding='utf-8')
   start=nat.index('String _natApplyRuntimeTransformationProfile(')
