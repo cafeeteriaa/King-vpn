@@ -169,45 +169,7 @@ class KingIranOperatorRegistry {
         if (asns is List) {
           for (final value in asns) {
             final digits = value.toString().trim();
-            if (RegExp(r'^[0-9]{1,10}  /// records omitted by a partial response. Curated records always remain.
-  static int mergeDiscovered(Iterable<IranOperatorRecord> discovered) {
-    var changed = 0;
-    for (final item in discovered) {
-      if (!item.id.startsWith('ripe_') && !item.id.startsWith('asn_') && !item.id.startsWith('isp_') && !item.id.startsWith('dcmap_')) continue;
-      final previous = _discovered[item.id];
-      if (previous == null || previous.name != item.name || previous.source != item.source) {
-        _discovered[item.id] = item;
-        changed++;
-      }
-    }
-    return changed;
-  }
-
-  static List<Map<String, Object?>> exportDiscovered() =>
-      List.unmodifiable(_discovered.values.map((item) => item.toJson()));
-
-  static void restoreDiscovered(Object? raw) {
-    if (raw is! List) return;
-    for (final value in raw) {
-      final item = IranOperatorRecord.fromJson(value);
-      if (item != null && (item.id.startsWith('ripe_') || item.id.startsWith('asn_') || item.id.startsWith('isp_') || item.id.startsWith('dcmap_'))) _discovered.putIfAbsent(item.id, () => item);
-    }
-  }
-
-  static List<IranOperatorRecord> merge(
-    Iterable<IranOperatorRecord> discovered, {
-    Iterable<IranOperatorRecord> existing = const [],
-  }) {
-    final merged = <String, IranOperatorRecord>{
-      for (final item in records) item.id: item,
-      for (final item in _discovered.values) item.id: item,
-      for (final item in existing) item.id: item,
-    };
-    for (final item in discovered) { merged.putIfAbsent(item.id, () => item); }
-    return List.unmodifiable(merged.values);
-  }
-}
-).hasMatch(digits)) aliases.add('AS$digits');
+            if (RegExp(r'^[0-9]{1,10}$').hasMatch(digits)) aliases.add('AS$digits');
           }
         }
         out.add(IranOperatorRecord(
@@ -252,7 +214,7 @@ class KingIranOperatorRegistry {
   static int mergeDiscovered(Iterable<IranOperatorRecord> discovered) {
     var changed = 0;
     for (final item in discovered) {
-      if (!item.id.startsWith('ripe_') && !item.id.startsWith('asn_')) continue;
+      if (!item.id.startsWith('ripe_') && !item.id.startsWith('asn_') && !item.id.startsWith('isp_') && !item.id.startsWith('dcmap_')) continue;
       final previous = _discovered[item.id];
       if (previous == null || previous.name != item.name || previous.source != item.source) {
         _discovered[item.id] = item;
@@ -269,7 +231,7 @@ class KingIranOperatorRegistry {
     if (raw is! List) return;
     for (final value in raw) {
       final item = IranOperatorRecord.fromJson(value);
-      if (item != null && (item.id.startsWith('ripe_') || item.id.startsWith('asn_'))) _discovered.putIfAbsent(item.id, () => item);
+      if (item != null && (item.id.startsWith('ripe_') || item.id.startsWith('asn_') || item.id.startsWith('isp_') || item.id.startsWith('dcmap_'))) _discovered.putIfAbsent(item.id, () => item);
     }
   }
 
