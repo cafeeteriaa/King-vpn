@@ -40,3 +40,12 @@ The unified protocol-transport phase now resolves core IDs through the same seve
 This checkpoint does not claim that every inventory item is an executable packet-level transformation. Concrete adapters must be registered by the actual selected core and must report evidence. Unsupported kernel/native packet hooks, third-party traffic disruption, route/channel hijacking and covert extraction remain non-operational and confined to isolated defensive research/simulation. Do not mark catalog-only entries APPLIED or VERIFIED.
 
 CI, APK build, physical-device tunneled traffic, DNS/IP leak tests, network handover, resource measurements and production verification are separate acceptance gates. The active Xray path and all seven target identities must remain preserved. No main-branch change is part of this checkpoint.
+
+
+## Reliability hardening added in the continuation
+
+- The chain now rejects duplicate adapter IDs, malformed ALPN lists, stale/invalid path observations and underlays without an available address family.
+- Every path, compatibility, transformation, TLS and tunnel-verification await is bounded by the profile execution budget; recovery has its own finite timeout.
+- Adapter execution exceptions are handled according to the stage's required/optional contract. Cancellation is propagated to adapters through the cancellation predicate.
+- The current Android CI blocker was traced to an app compile-classpath omission for the isolated Xray gomobile `Seq` class and an undefined legacy core fallback in `loadState`. The build preparation now adds the source-built Xray AAR as compile-only (the plugin remains the runtime owner) and legacy saved profiles default explicitly to Xray.
+- These are source changes; CI must rerun before claiming the APK build is repaired. No live DPI adapter is claimed until a concrete core adapter and byte-counted tunnel probe are registered.
