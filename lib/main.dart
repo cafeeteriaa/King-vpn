@@ -6303,16 +6303,28 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       final server = _unifiedRequestedOnly ?? current;
       if (server == null) return null;
       final variant = natVarFor(server);
-      final config = natCfg(server, variant);
+      // Reuse the same selected endpoint/port for the baseline and transformed
+      // profile so the comparison is meaningful and rollback is reproducible.
+      final baselineConfig = buildCoreConfig(
+        _natLinkFor(server, variant, reuse: true),
+      );
+      final config = natCfg(server, variant, reuse: true);
       final generatedIssues = KingXrayConfigCompatibilityEngine.inspect(config);
+      final baselineIssues = KingXrayConfigCompatibilityEngine.inspect(baselineConfig);
       final generatedCompatibilityFailure = generatedIssues.isEmpty
           ? null : generatedIssues.join(', ');
+      final baselineValid = baselineConfig.isNotEmpty && baselineIssues.isEmpty;
+      final transformed = config.isNotEmpty && generatedIssues.isEmpty &&
+          config != baselineConfig;
       final active = connected && wantVpn && !abort &&
           _kingActiveAppliedConfigServerKey == server.key &&
           (_kingActiveAppliedConfigFingerprint?.isNotEmpty ?? false);
       final compatibilityFailure = active
           ? _kingActiveAppliedConfigCompatibilityFailure
           : generatedCompatibilityFailure;
+      final rollbackFingerprint = baselineValid
+          ? sha256.convert(utf8.encode(baselineConfig)).toString()
+          : null;
       return KingConfigurationProfileProposal(
         profileId: sha256.convert(utf8.encode(server.key)).toString(),
         fingerprint: active
@@ -6327,11 +6339,17 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         syntacticallyValid: (active
                 ? _kingActiveAppliedConfigFingerprint?.isNotEmpty == true
                 : config.isNotEmpty) && compatibilityFailure == null,
+        // Existing applied remains the live-session binding signal.
         applied: active && compatibilityFailure == null,
-        rollbackAvailable: false,
+        transformationApplied: transformed && compatibilityFailure == null,
+        runtimeBound: active && compatibilityFailure == null,
+        rollbackAvailable: baselineValid,
+        rollbackFingerprint: rollbackFingerprint,
         detail: compatibilityFailure ?? (active
-            ? 'Exact serialized config fingerprint is bound to the active server/core session'
-            : 'Compatible config generated, but no matching active-core config fingerprint is available'),
+            ? 'Validated transformed profile fingerprint is bound to the active server/core session'
+            : transformed
+                ? 'All compatible configured transformation stages were applied to the generated profile; a validated baseline fingerprint is available for regeneration. Live core binding and real tunnel verification remain separate.'
+                : 'Generated profile is valid, but no transformation changed this profile; baseline is available for regeneration.'),
       );
     };
     unawaited(_loadSmartCommandFilters());
