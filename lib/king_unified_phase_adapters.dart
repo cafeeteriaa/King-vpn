@@ -7,6 +7,7 @@ import 'dart:typed_data';
 import 'package:crypto/crypto.dart';
 
 import 'king_capability_registry.dart';
+import 'king_dpi_chain.dart';
 import 'king_network_engines.dart';
 import 'king_unified_network_engine.dart';
 import 'prefs_store.dart';
@@ -363,14 +364,25 @@ class KingProtocolTransportPhaseAdapter implements KingNetworkPhaseAdapter {
         detail: 'The selected connection did not provide a core identity',
       );
     }
-    final core = catalog[coreId];
+    final binding = KingDpiCoreMatrix.resolve(coreId);
+    if (binding == null) {
+      return KingNetworkPhaseResult(
+        phase: phase, status: KingNetworkPhaseStatus.unavailable,
+        detail: 'The selected core identity is not one of the seven project targets',
+        evidence: KingNetworkEvidence(metadata: <String, Object?>{
+          'core_id': coreId, 'known_project_core': false,
+        }),
+      );
+    }
+    final canonicalCoreId = binding.id;
+    final core = catalog[canonicalCoreId] ?? catalog[coreId];
     if (core == null || core.role != KingEngineRole.fullDeviceVpn ||
         core.state != KingIntegrationState.integrated) {
       return KingNetworkPhaseResult(
         phase: phase, status: KingNetworkPhaseStatus.unavailable,
         detail: 'The selected core has no integrated full-device runtime adapter',
         evidence: KingNetworkEvidence(metadata: <String, Object?>{
-          'core_id': coreId, 'catalog_state': core?.state.name ?? 'not_registered',
+          'core_id': canonicalCoreId, 'runtime_adapter_id': binding.runtimeAdapterId, 'runtime_group': binding.runtimeGroup, 'catalog_state': core?.state.name ?? 'not_registered',
         }),
       );
     }
@@ -386,7 +398,7 @@ class KingProtocolTransportPhaseAdapter implements KingNetworkPhaseAdapter {
       );
     }
     final matching = capabilities.all.where((item) =>
-      item.supportedCores.contains(coreId) &&
+      item.supportedCores.contains(canonicalCoreId) &&
       (item.id.toLowerCase() == protocolId ||
        item.aliases.any((alias) => alias.toLowerCase() == protocolId))).toList(growable: false);
     if (matching.isEmpty) {
@@ -394,7 +406,7 @@ class KingProtocolTransportPhaseAdapter implements KingNetworkPhaseAdapter {
         phase: phase, status: KingNetworkPhaseStatus.unavailable,
         detail: 'No protocol-specific capability record binds this protocol to the selected core',
         evidence: KingNetworkEvidence(metadata: <String, Object?>{
-          'core_id': coreId, 'protocol_id': protocolId,
+          'core_id': canonicalCoreId, 'runtime_adapter_id': binding.runtimeAdapterId, 'runtime_group': binding.runtimeGroup, 'protocol_id': protocolId,
           'core_runtime_eligible': true,
         }),
       );
