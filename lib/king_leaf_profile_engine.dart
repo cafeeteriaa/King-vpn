@@ -132,7 +132,8 @@ class KingLeafProfileTransformationEngine {
           original, issues);
     }
     return result('APPLIED',
-        'Leaf-native JSON sections and protocol outbounds were composed atomically; native FFI parsing, startup and tunnel traffic verification are still required',
+        'Leaf-native JSON sections and protocol outbounds were composed atomically' +
+        '; native FFI parsing, startup and tunnel traffic verification are still required',
         candidate);
   }
 }
