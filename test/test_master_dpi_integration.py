@@ -66,6 +66,20 @@ class MasterDpiIntegrationSourceGuards(unittest.TestCase):
   self.assertIn('await _kingUnifiedEngine.disconnect();',main)
   self.assertIn('مسیر عمومی connect/connectRow اکنون از KingUnifiedEngine عبور می‌کند',doc)
 
+ def test_live_config_compatibility_dispatches_by_detected_core(self):
+  main=(ROOT/'lib/main.dart').read_text(encoding='utf-8')
+  validator=(ROOT/'lib/king_core_config_validation.dart').read_text(encoding='utf-8')
+  self.assertIn("import 'king_core_config_validation.dart';",main)
+  self.assertIn("if (coreId == 'xray')",main)
+  self.assertIn('KingCoreConfigValidation.inspect(config, coreId)',main)
+  self.assertIn('_kingCompatibilityIssuesForConfig(serialized)',main)
+  self.assertIn('_kingCompatibilityIssuesForConfig(config)',main)
+  self.assertIn('_kingCompatibilityIssuesForConfig(baselineConfig)',main)
+  self.assertIn("case 'amneziawg':",validator)
+  self.assertIn("case 'wireguard':",validator)
+  self.assertIn("case 'nthlink':",validator)
+  self.assertIn("case 'sing_box':",validator)
+  self.assertNotIn('KingXrayConfigCompatibilityEngine.inspect(config);',main[main.index('void _kingRecordAppliedConfig'):main.index('String _kingProtocolIdFromLink')])
  def test_nat_component_pipeline_covers_every_serialized_profile_field(self):
   import re
   engine=(ROOT/'lib/config_forgery_engine.dart').read_text(encoding='utf-8')
