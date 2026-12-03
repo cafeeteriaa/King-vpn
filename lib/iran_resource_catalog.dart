@@ -508,8 +508,8 @@ class KingIranResourceCatalog {
   /// Only valid IP literals inside table rows are accepted; page chrome is ignored.
   static Set<String> parseResolverDirectoryFeed(String html) {
     final out = <String>{};
-    final rows = html.split(RegExp(r'</tr\\s*>', caseSensitive: false));
-    final ipv4 = RegExp(r'\\b(?:[0-9]{1,3}\\.){3}[0-9]{1,3}\\b');
+    final rows = html.split(RegExp(r'</tr\s*>', caseSensitive: false));
+    final ipv4 = RegExp(r'\b(?:[0-9]{1,3}\.){3}[0-9]{1,3}\b');
     for (final row in rows) {
       if (!row.toLowerCase().contains('<td')) continue;
       for (final match in ipv4.allMatches(row)) {
