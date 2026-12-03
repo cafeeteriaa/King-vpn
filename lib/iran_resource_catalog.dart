@@ -402,6 +402,8 @@ class KingIranResourceCatalog {
         if(value['updated'] is String){final date=DateTime.tryParse(value['updated']);if(date!=null)_updated[key]=date.toUtc();}
       }
       KingIranOperatorRegistry.restoreDiscovered(decoded['operators']);
+      if(decoded['asn_holder_names'] is Map){for(final entry in (decoded['asn_holder_names'] as Map).entries){_asnHolderNames[entry.key.toString()]=entry.value.toString();}}
+      if(decoded['asn_holder_checked_at'] is Map){for(final entry in (decoded['asn_holder_checked_at'] as Map).entries){final date=DateTime.tryParse(entry.value.toString());if(date!=null)_asnHolderCheckedAt[entry.key.toString()]=date.toUtc();}}
       if(decoded['last_success'] is String)_lastSuccess=DateTime.tryParse(decoded['last_success'])?.toUtc();
       if(decoded['last_discovery'] is String)_lastDiscovery=DateTime.tryParse(decoded['last_discovery'])?.toUtc();
       if(decoded['discovered_sources'] is Map){for(final entry in (decoded['discovered_sources'] as Map).entries){_discoveredSources[entry.key.toString()]=entry.value.toString();}}
@@ -422,7 +424,7 @@ class KingIranResourceCatalog {
         'etag':_etags[key],'modified':_modified[key],'updated':_updated[key]?.toIso8601String(),
       };
     }
-    await prefs.setString(_cacheKey,jsonEncode({'version':4,'last_success':_lastSuccess?.toIso8601String(),'last_discovery':_lastDiscovery?.toIso8601String(),'discovered_sources':_discoveredSources,'operators':KingIranOperatorRegistry.exportDiscovered(),'sources':records}));
+    await prefs.setString(_cacheKey,jsonEncode({'version':4,'last_success':_lastSuccess?.toIso8601String(),'last_discovery':_lastDiscovery?.toIso8601String(),'discovered_sources':_discoveredSources,'operators':KingIranOperatorRegistry.exportDiscovered(),'asn_holder_names':_asnHolderNames,'asn_holder_checked_at':_asnHolderCheckedAt.map((key,value)=>MapEntry(key,value.toIso8601String())),'sources':records}));
   }
   static void dispose(){_timer?.cancel();_timer=null;_client.close();_initialized=false;}
 }
@@ -431,6 +433,98 @@ class KingIranResourceCatalog {
       }
     }catch(_){/* Invalid RIPE data is rejected. */}
     return Set.unmodifiable(out);
+  }
+
+  /// Returns the registrant organization name from a RIPE RDAP aut-num object.
+  static String? parseRipeAsnHolder(String body){
+    try{
+      final decoded=jsonDecode(body);
+      final entities=decoded is Map?decoded['entities']:null;
+      if(entities is! List)return null;
+      String? readOrganization(Object? entity){
+        if(entity is! Map)return null;
+        final vcard=entity['vcardArray'];
+        if(vcard is! List||vcard.length<2||vcard[1] is! List)return null;
+        String? kind,name;
+        for(final field in vcard[1] as List){
+          if(field is! List||field.length<4)continue;
+          final key=field[0].toString().toLowerCase();
+          final value=field[3]?.toString().trim();
+          if(key=='kind')kind=value?.toLowerCase();
+          if(key=='fn')name=value;
+        }
+        return kind=='org'&&name!=null&&name.isNotEmpty?name:null;
+      }
+      for(final role in ['registrant','administrative','technical']){
+        for(final entity in entities){
+          if(entity is Map){
+            final roles=entity['roles'];
+            if(roles is List&&roles.any((x)=>x.toString().toLowerCase()==role)){
+              final name=readOrganization(entity);
+              if(name!=null)return name;
+            }
+          }
+        }
+      }
+      for(final entity in entities){
+        final name=readOrganization(entity);
+        if(name!=null)return name;
+      }
+    }catch(_){/* Malformed RDAP data is rejected. */}
+    return null;
+  }
+
+  /// Enriches a bounded batch of Iranian ASNs using RIPE's public RDAP API.
+  /// Successful lookups are cached for 30 days; transient HTTP errors retry.
+  static Future<int> enrichAsnHolders({int batchSize=_asnHolderBatchSize}) async {
+    if(_asnEnriching||batchSize<1)return 0;
+    _asnEnriching=true;
+    var updated=0;
+    try{
+      final now=DateTime.now().toUtc();
+      final pending=asns.toList()
+        ..sort((a,b)=>int.parse(a.substring(2)).compareTo(int.parse(b.substring(2))));
+      final queue=pending.where((asn){
+        if(_asnHolderNames.containsKey(asn))return false;
+        final checked=_asnHolderCheckedAt[asn];
+        return checked==null||now.difference(checked)>=_asnHolderRetryInterval;
+      }).take(batchSize).toList();
+      for(var offset=0;offset<queue.length;offset+=_asnHolderConcurrency){
+        final group=queue.skip(offset).take(_asnHolderConcurrency).toList();
+        final results=await Future.wait(group.map((asn) async {
+          try{
+            final response=await _client.get(
+              Uri.https('rdap.db.ripe.net','/autnum/'+asn.substring(2)),
+              headers:const {'Accept':'application/rdap+json, application/json','User-Agent':'KING-VPN-Iran-ASN-Enrichment/1.0'},
+            ).timeout(const Duration(seconds:12));
+            if(response.statusCode!=200||response.bodyBytes.isEmpty||response.bodyBytes.length>1024*1024)return null;
+            final name=parseRipeAsnHolder(utf8.decode(response.bodyBytes,allowMalformed:false));
+            return <String,Object?>{'asn':asn,'name':name};
+          }catch(_){return null;}
+        }));
+        for(final result in results){
+          if(result==null)continue;
+          final asn=result['asn'] as String;
+          _asnHolderCheckedAt[asn]=now;
+          final name=result['name'] as String?;
+          if(name==null||name.isEmpty)continue;
+          _asnHolderNames[asn]=name;
+          KingIranOperatorRegistry.mergeDiscovered([
+            IranOperatorRecord(
+              id:'asn_'+asn.substring(2),name:name,aliases:[asn],
+              category:'asn_holder',verification:'ripe_rdap_autnum',
+              source:'https://rdap.db.ripe.net/autnum/'+asn.substring(2),
+            ),
+          ]);
+          updated++;
+        }
+      }
+      if(queue.isNotEmpty){
+        final prefs=await SharedPreferences.getInstance();
+        await _save(prefs);
+      }
+      return updated;
+    }finally{_asnEnriching=false;}
   }
 
   static Map<String,Set<String>> _parseSource(String source,String body){
