@@ -2653,12 +2653,15 @@ class KingConfigForgeryEngine {
     }
   }
 
-  /// Atomically applies explicit owner-supplied overrides; any invalid value
-  /// or Xray incompatibility rolls the entire operation back.
-  /// Expands a bounded CIDR range without inventing addresses. IPv4 network
-  /// and broadcast addresses are excluded except for /31 and /32; IPv6 is
-  /// expanded inclusively. Ranges larger than 4096 usable addresses are rejected.
-  static List<String>? _expandIpCidr(String cidr) {
+  /// Atomically materializes one page of a CIDR range for Xray endpoint
+  /// pools. The range itself is unbounded and resumable through [offset];
+  /// [limit] bounds only this in-memory page, never the total address space.
+  /// IPv4 network/broadcast addresses are excluded except for /31 and /32.
+  static List<String>? _expandIpCidr(
+    String cidr, {
+    BigInt offset = BigInt.zero,
+    int limit = 4096,
+  }) {
     try {
       final parts = cidr.trim().split('/');
       if (parts.length != 2) return null;
@@ -2683,9 +2686,13 @@ class KingConfigForgeryEngine {
         last -= BigInt.one;
       }
       final count = last - first + BigInt.one;
-      if (count <= BigInt.zero || count > BigInt.from(4096)) return null;
+      if (count <= BigInt.zero || offset < BigInt.zero || limit <= 0) return null;
+      final pageStart = first + offset;
+      if (pageStart > last) return <String>[];
+      final requestedEnd = pageStart + BigInt.from(limit - 1);
+      final pageEnd = requestedEnd < last ? requestedEnd : last;
       final result = <String>[];
-      for (var value = first; value <= last; value += BigInt.one) {
+      for (var value = pageStart; value <= pageEnd; value += BigInt.one) {
         var remaining = value;
         final output = List<int>.filled(bytes.length, 0);
         for (var i = bytes.length - 1; i >= 0; i--) {
@@ -2774,6 +2781,8 @@ class KingConfigForgeryEngine {
     List<String>? ipPool,
     List<String>? domainPool,
     String? ipRangeCidr,
+    BigInt ipRangeOffset = BigInt.zero,
+    int ipRangePageSize = 4096,
     String? serverName,
     String? host,
     String? path,
@@ -2801,7 +2810,13 @@ class KingConfigForgeryEngine {
       final endpoints = settings[endpointKey];
       final primary = endpoints is List && endpoints.isNotEmpty &&
           endpoints.first is Map ? endpoints.first as Map : null;
-      final expandedRange = ipRangeCidr == null ? null : _expandIpCidr(ipRangeCidr);
+      final expandedRange = ipRangeCidr == null
+          ? null
+          : _expandIpCidr(
+              ipRangeCidr,
+              offset: ipRangeOffset,
+              limit: ipRangePageSize,
+            );
       if (ipRangeCidr != null && expandedRange == null) return config;
       if ((address != null || port != null || ipPool != null ||
           domainPool != null || ipRangeCidr != null) && primary == null) return config;
