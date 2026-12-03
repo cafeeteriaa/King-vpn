@@ -2597,8 +2597,12 @@ class KingConfigForgeryEngine {
   /// Unsupported profiles retain the existing safe identity fallback; invalid
   /// transformed output is rolled back to the untouched input configuration.
   static String applyProfile(String config, Server server, int variant) {
-    if (variant <= 0 || variant >= _natSpecs.length ||
-        !KingDpiIntelligenceEngine.supports(server, variant)) {
+    // Do not make the entire forgery family all-or-nothing. The fragment and
+    // transport adapters retain their own capability checks, while the
+    // profile transformer validates and applies each requested component
+    // independently. This lets a TLS/REALITY/header/DNS component survive
+    // when an unrelated strategy member is incompatible with this server.
+    if (variant <= 0 || variant >= _natSpecs.length) {
       final fallback = KingNetworkIdentityCamouflageEngine.applyConfig(
         config, server, forceAll: sniSpoofAll,
       );
@@ -3726,10 +3730,10 @@ String _natApplyRuntimeTransformationProfile(
   Server server,
   int variant,
 ) {
-  if (variant <= 0 || variant >= _natSpecs.length ||
-      !KingDpiIntelligenceEngine.supports(server, variant)) {
-    return config;
-  }
+  // Per-component validation in the profile engine decides which parts
+  // can be serialized. A failed DPI family predicate must not suppress
+  // independent, compatible config/traffic components.
+  if (variant <= 0 || variant >= _natSpecs.length) return config;
   final profile = _natRuntimeTransformationProfile(server, variant);
   if (profile.requestedKeys.isEmpty) return config;
   try {
