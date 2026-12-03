@@ -468,7 +468,7 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         self.assertIn("BigInt? offset", engine)
         self.assertIn("offset ?? BigInt.zero", engine)
         self.assertIn("int limit = 4096", engine)
-        self.assertIn("final pageStart = first + offset", engine)
+        self.assertIn("final pageStart = first + startOffset", engine)
         self.assertNotIn("count > BigInt.from(4096)", engine)
         self.assertIn("List<String>? domainPool", engine)
         self.assertIn("offset: ipRangeOffset", engine)
