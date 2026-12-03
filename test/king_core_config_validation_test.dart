@@ -151,6 +151,71 @@ void main() {
       expect(issues, contains('invalid_route_final_for_sing_box'));
     });
 
+    test('validates native libbox server, TLS, transport and multiplex shapes', () {
+      final valid = jsonEncode({
+        'outbounds': [{
+          'type': 'vless',
+          'tag': 'proxy',
+          'server': 'vpn.example',
+          'server_port': 443,
+          'tls': {
+            'enabled': true,
+            'server_name': 'vpn.example',
+            'alpn': ['h2', 'http/1.1'],
+            'utls': {'enabled': true},
+            'reality': {'enabled': true},
+            'ech': {'enabled': false},
+          },
+          'transport': {
+            'type': 'ws',
+            'path': '/tunnel',
+            'headers': {'Host': 'vpn.example'},
+          },
+          'multiplex': {
+            'enabled': true,
+            'protocol': 'smux',
+            'max_connections': 4,
+            'max_streams': 32,
+          },
+        }],
+      });
+      expect(KingCoreConfigValidation.inspect(valid, 'sing_box'), isEmpty);
+
+      final malformed = jsonEncode({
+        'outbounds': [{
+          'type': 'vless',
+          'tag': 'proxy',
+          'server': '',
+          'server_port': 70000,
+          'tls': {
+            'enabled': 'yes',
+            'server_name': '',
+            'alpn': ['h2', 42],
+            'utls': [],
+          },
+          'transport': {
+            'type': '',
+            'path': 42,
+            'headers': [],
+          },
+          'multiplex': {
+            'enabled': 'yes',
+            'max_connections': 0,
+            'max_streams': 'many',
+          },
+        }],
+      });
+      final issues = KingCoreConfigValidation.inspect(malformed, 'sing_box');
+      expect(issues, contains('invalid_outbound_server_for_sing_box:0'));
+      expect(issues, contains('invalid_outbound_server_port_for_sing_box:0'));
+      expect(issues, contains('invalid_outbound_tls_enabled_for_sing_box:0'));
+      expect(issues, contains('invalid_outbound_tls_alpn_for_sing_box:0'));
+      expect(issues, contains('invalid_outbound_tls_utls_for_sing_box:0'));
+      expect(issues, contains('invalid_outbound_transport_headers_for_sing_box:0'));
+      expect(issues, contains('invalid_outbound_multiplex_enabled_for_sing_box:0'));
+      expect(issues, contains('invalid_outbound_multiplex_max_streams_for_sing_box:0'));
+    });
+
     test('rejects malformed native section and inbound item types', () {
       final config = jsonEncode({
         'log': [],
