@@ -660,6 +660,11 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         adapter = NAT[adapter_start:adapter_end]
         self.assertIn("KingConfigProfileTransformationEngine.apply(", adapter)
         self.assertIn("componentGroups", adapter)
+        self.assertIn("<String>['fingerprint']", adapter)
+        self.assertIn("<String>['alpn']", adapter)
+        self.assertIn("<String>['echConfigList']", adapter)
+        self.assertIn("<String>['headers']", adapter)
+        self.assertIn("<String>['sni']", adapter)
         self.assertIn("componentProfile.requestedKeys.isEmpty", adapter)
         self.assertIn("KingXrayConfigCompatibilityEngine.isCompatible(encodedCandidate)", adapter)
         self.assertNotIn("KingDpiIntelligenceEngine.supports(server, variant)", adapter)
