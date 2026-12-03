@@ -30,29 +30,103 @@ class KingCoreConfigValidation {
     if (raw.startsWith('{')) {
       return _inspectSingBoxJson(raw, coreId);
     }
-    final hasInterface = RegExp(r'^\s*\[Interface\]\s*$',
-        multiLine: true, caseSensitive: false).hasMatch(raw);
-    final hasPeer = RegExp(r'^\s*\[Peer\]\s*$',
-        multiLine: true, caseSensitive: false).hasMatch(raw);
-    if (!hasInterface || !hasPeer) {
+    final sections = <String, List<String>>{};
+    String? current;
+    for (final sourceLine in raw.split(RegExp(r'\r?\n'))) {
+      final line = sourceLine.trim();
+      if (line.isEmpty || line.startsWith('#') || line.startsWith(';')) continue;
+      final section = RegExp(r'^\[([^\]]+)\]$').firstMatch(line);
+      if (section != null) {
+        current = section.group(1)!.trim().toLowerCase();
+        sections.putIfAbsent(current, () => <String>[]);
+        continue;
+      }
+      if (current == null || !line.contains('=')) {
+        return <String>['wireguard_invalid_line'];
+      }
+      sections[current]!.add(line);
+    }
+    final interfaceLines = sections['interface'];
+    final peerSections = sections.entries
+        .where((entry) => entry.key == 'peer')
+        .map((entry) => entry.value)
+        .toList(growable: false);
+    if (interfaceLines == null || peerSections.isEmpty) {
       return const <String>['wireguard_sections_missing'];
     }
-    if (!RegExp(r'^\s*PrivateKey\s*=\s*\S+',
-        multiLine: true, caseSensitive: false).hasMatch(raw)) {
+
+    Map<String, String> parseFields(List<String> lines, String section) {
+      final fields = <String, String>{};
+      for (final line in lines) {
+        final split = line.indexOf('=');
+        if (split <= 0) continue;
+        final key = line.substring(0, split).trim().toLowerCase();
+        final value = line.substring(split + 1).trim();
+        if (key.isEmpty || value.isEmpty || fields.containsKey(key)) {
+          throw FormatException('invalid or duplicate $section field');
+        }
+        fields[key] = value;
+      }
+      return fields;
+    }
+
+    late final Map<String, String> interface;
+    try {
+      interface = parseFields(interfaceLines, 'Interface');
+    } on FormatException {
+      return const <String>['wireguard_invalid_interface_fields'];
+    }
+    if (interface['privatekey'] == null) {
       return const <String>['wireguard_private_key_missing'];
     }
-    if (!RegExp(r'^\s*PublicKey\s*=\s*\S+',
-        multiLine: true, caseSensitive: false).hasMatch(raw)) {
-      return const <String>['wireguard_peer_key_missing'];
+    for (final peerLines in peerSections) {
+      late final Map<String, String> peer;
+      try {
+        peer = parseFields(peerLines, 'Peer');
+      } on FormatException {
+        return const <String>['wireguard_invalid_peer_fields'];
+      }
+      if (peer['publickey'] == null) {
+        return const <String>['wireguard_peer_key_missing'];
+      }
+      final endpoint = peer['endpoint'];
+      if (endpoint != null && !_validEndpoint(endpoint)) {
+        return const <String>['wireguard_invalid_peer_endpoint'];
+      }
+      final allowedIps = peer['allowedips'];
+      if (allowedIps != null && allowedIps.split(',').any((item) =>
+          item.trim().isEmpty || !item.trim().contains('/'))) {
+        return const <String>['wireguard_invalid_allowed_ips'];
+      }
     }
-    if (coreId == 'amneziawg' &&
-        !RegExp(r'^\s*(?:Jc|Jmin|Jmax|S[1-4]|H[1-4]|I[1-5])\s*=',
-            multiLine: true, caseSensitive: false).hasMatch(raw)) {
-      return const <String>['amneziawg_obfuscation_parameters_missing'];
+    if (coreId == 'amneziawg') {
+      const obfuscationKeys = <String>{
+        'jc', 'jmin', 'jmax', 's1', 's2', 's3', 's4',
+        'h1', 'h2', 'h3', 'h4', 'i1', 'i2', 'i3', 'i4', 'i5',
+      };
+      if (!interface.keys.any(obfuscationKeys.contains)) {
+        return const <String>['amneziawg_obfuscation_parameters_missing'];
+      }
+      final jc = int.tryParse(interface['jc'] ?? '');
+      final jmin = int.tryParse(interface['jmin'] ?? '');
+      final jmax = int.tryParse(interface['jmax'] ?? '');
+      if ((interface.containsKey('jc') && (jc == null || jc < 0 || jc > 128)) ||
+          (interface.containsKey('jmin') && (jmin == null || jmin < 0)) ||
+          (interface.containsKey('jmax') && (jmax == null || jmax < 0)) ||
+          (jmin != null && jmax != null && jmin > jmax)) {
+        return const <String>['amneziawg_invalid_jitter_parameters'];
+      }
     }
     return const <String>[];
   }
 
+  static bool _validEndpoint(String value) {
+    final text = value.trim();
+    if (text.isEmpty || text.contains(RegExp(r'\s'))) return false;
+    final uri = Uri.tryParse('udp://$text');
+    return uri != null && uri.host.isNotEmpty &&
+        uri.hasPort && uri.port >= 1 && uri.port <= 65535;
+  }
   static List<String> _inspectLeaf(String raw) {
     // The pinned Leaf FFI calls leaf::config::from_string; the project
     // configuration is the native INI/TOML-like Leaf format, not sing-box JSON.
