@@ -99,7 +99,7 @@ class KingIranOperatorRegistry {
   static List<IranOperatorRecord> parseRipeDirectory(String html) {
     final out = <IranOperatorRecord>[];
     final anchor = RegExp(r'''<a\b[^>]*href=["']([^"']+)["'][^>]*>(.*?)</a>''',
-        caseSensitive: false, dotAll: true)
+        caseSensitive: false, dotAll: true);
     for (final match in anchor.allMatches(html)) {
       final href = match.group(1) ?? '';
       if (!href.contains('/membership/member-support/list-of-members/ir/')) continue;
