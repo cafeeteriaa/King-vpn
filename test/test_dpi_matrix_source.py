@@ -655,6 +655,17 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         self.assertNotIn("take(1000)", generator)
         self.assertNotIn("maxVariants", generator)
 
+    def test_dns_query_strategy_is_a_resumable_dpi_matrix_dimension(self):
+        start = NAT.index("int natGrow(int n)")
+        end = NAT.index("List<String>? _natNamesC", start)
+        generator = NAT[start:end]
+        self.assertIn("const dnsQueryStrategies = <String?>[null, 'UseIP', 'UseIPv4', 'UseIPv6']", generator)
+        self.assertIn("dnsQueryStrategies.length", generator)
+        self.assertIn("queryStrategy: dnsQueryStrategies[dnsQueryStrategyIndex]", generator)
+        dims_start = NAT.index("List<String> _natDims(")
+        dims_end = NAT.index("List<int> _natGenRanked()", dims_start)
+        self.assertIn("dns-query=${x.queryStrategy}", NAT[dims_start:dims_end])
+
     def test_complete_config_and_traffic_profile_reaches_runtime_pipeline(self):
         start = NAT.index("KingConfigTransformationProfile _natRuntimeTransformationProfile(")
         end = NAT.index("String _natApplyRuntimeTransformationProfile(", start)
