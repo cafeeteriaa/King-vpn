@@ -36,6 +36,19 @@ void main() {
       expect(KingIranOperatorRegistry.byId('mci'), isNotNull);
     });
 
+    test('ASN registrant records merge into the same persistent registry', () {
+      const holder = IranOperatorRecord(
+        id: 'asn_12880',
+        name: 'Iran Information Technology Company PJSC',
+        aliases: ['AS12880'],
+        category: 'asn_holder',
+        verification: 'ripe_rdap_autnum',
+        source: 'https://rdap.db.ripe.net/autnum/12880',
+      );
+      expect(KingIranOperatorRegistry.mergeDiscovered([holder]), 1);
+      expect(KingIranOperatorRegistry.byId('asn_12880')?.aliases, contains('AS12880'));
+    });
+
     test('partial discovery merges without deleting baseline records', () {
       const extra = IranOperatorRecord(
         id: 'future-provider',
