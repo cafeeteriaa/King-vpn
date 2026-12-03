@@ -86,7 +86,25 @@ class KingIranOperatorRegistry {
     IranOperatorRecord(id:'arvin_data_transfer', name:'آروین دیتا ترنسفر', aliases:['Arvin Data Transfer'], category:'network_registry_member', source:sourceRipe),
   ];
 
-  static List<IranOperatorRecord> get all => List.unmodifiable([...records, ..._discovered.values]);
+  static String _normalizeName(String value) =>
+      value.toLowerCase().replaceAll(RegExp(r'[^a-z0-9\\u0600-\\u06FF]'), '');
+
+  /// Deduplicated display inventory. Raw RIPE LIR entries remain persisted,
+  /// while aliases already represented by curated providers are not double-counted.
+  static List<IranOperatorRecord> get all {
+    final result = <IranOperatorRecord>[...records];
+    final names = <String>{
+      for (final item in records) _normalizeName(item.name),
+      for (final item in records) ...item.aliases.map(_normalizeName),
+    };
+    for (final item in _discovered.values) {
+      final normalized = _normalizeName(item.name);
+      if (normalized.isNotEmpty && names.add(normalized)) result.add(item);
+    }
+    return List.unmodifiable(result);
+  }
+
+  static int get ripeMemberCount => _discovered.length;
   static List<IranOperatorRecord> byCategory(String category) =>
       List.unmodifiable(all.where((item) => item.category == category));
   static IranOperatorRecord? byId(String id) {
