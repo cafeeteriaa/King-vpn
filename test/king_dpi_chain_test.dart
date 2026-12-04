@@ -314,8 +314,11 @@ void main() {
       expect(result.tlsPeerValidated, isFalse);
       expect(result.hasVerifiedBidirectionalTraffic, isTrue);
       expect(result.evidence.any(
-        (item) => item.kind == KingDpiEvidenceKind.transportEstablished,
+        (item) => item.kind == KingDpiEvidenceKind.coreManagedTransportUnverified,
       ), isTrue);
+      expect(result.evidence.any(
+        (item) => item.kind == KingDpiEvidenceKind.transportEstablished,
+      ), isFalse);
     });
 
     test('marks unknown core identities invalid before planning', () {
