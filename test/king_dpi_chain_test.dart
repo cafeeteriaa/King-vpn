@@ -297,6 +297,7 @@ void main() {
         destinationHost: 'vpn.example.test',
         destinationPort: 51820,
         requireTlsValidation: false,
+        tlsOwnedByCore: false,
       );
       final chain = KingDpiChain(
         adapters: <KingDpiAdapter>[],

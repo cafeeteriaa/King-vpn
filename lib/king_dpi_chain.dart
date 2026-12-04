@@ -107,8 +107,8 @@ enum KingDpiEvidenceKind {
   coreCompatible,
   configurationTransformationApplied,
   transportEstablished,
-  /// The selected core owns transport setup, but this chain has no independent
-  /// peer-validation telemetry for that transport.
+  /// Transport ownership or TLS peer-validation state is not independently
+  /// attested by this coordinator.
   transportStateUnverified,
   transformationApplied,
   tlsPeerValidated,
