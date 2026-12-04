@@ -3193,7 +3193,7 @@ class KingUnifiedForgeryTrafficIdentityEngine {
     53: 'Virtual-host compatibility is represented by the supported Host header adapter.',
     55: 'Domain syntax is validated before an explicit domain is serialized.',
     56: 'DNS resolver entries are validated and merged while preserving existing DNS settings.',
-    57: 'HTTPS DNS resolver URI input is accepted; actual DoH negotiation still depends on the selected core.',
+    57: 'Xray HTTPS DNS and h2c DNS-over-HTTPS request URIs are validated; h2c is cleartext and requires an explicitly configured TLS-wrapping outbound for secure transport.',
     59: 'Xray DNS-over-QUIC local resolver URI is accepted only in the documented quic+local form.',
     61: 'Encrypted DNS is limited to documented HTTPS and QUIC-local resolver forms; DNS-over-TLS and HTTP/3 are not implied.',
     62: 'DNS cache disablement, stale-cache serving and bounded serveExpiredTTL are serialized with dependency validation.',
