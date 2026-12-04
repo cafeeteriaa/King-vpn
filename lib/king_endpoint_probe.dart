@@ -164,7 +164,8 @@ class KingEndpointDiagnosticResult {
 /// Additional endpoint diagnostics. HTTP uses GET only, does not accept
 /// caller-supplied identity headers, follows at most five redirects, and uses
 /// the platform's normal TLS certificate validation.
-extension KingEndpointDiagnostics on KingEndpointProbe {
+class KingEndpointDiagnostics {
+  const KingEndpointDiagnostics._();
   static Duration _bounded(Duration timeout) => Duration(
     milliseconds: timeout.inMilliseconds.clamp(250, 15000).toInt(),
   );
