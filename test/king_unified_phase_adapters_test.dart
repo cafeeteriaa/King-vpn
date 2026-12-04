@@ -112,7 +112,7 @@ void main() {
       final adapter = KingTunnelTrafficVerificationPhaseAdapter(
         isActive: () => true,
         verify: (_) async => KingTunnelTrafficEvidence(
-          passed: true, observedAt: DateTime.utc(2026,12,2),
+          passed: true, observedAt: DateTime.now(),
           successfulSamples: 1, totalSamples: 1, testReference: 'fixture',
         ),
       );
@@ -128,7 +128,7 @@ void main() {
       final adapter = KingTunnelTrafficVerificationPhaseAdapter(
         isActive: () => true,
         verify: (_) async => KingTunnelTrafficEvidence(
-          passed: true, observedAt: DateTime.utc(2026,12,2),
+          passed: true, observedAt: DateTime.now(),
           successfulSamples: 2, totalSamples: 2,
           testReference: 'fixture-http-through-tun',
           downloadBytes: 512, uploadBytes: 128,
@@ -233,7 +233,7 @@ void main() {
         ),
         verifyRecovered: (_) async => KingTunnelTrafficEvidence(
           passed: true,
-          observedAt: DateTime.utc(2026, 12, 3),
+          observedAt: DateTime.now(),
           successfulSamples: 1,
           totalSamples: 1,
           testReference: 'no-byte-proof',
@@ -263,7 +263,7 @@ void main() {
         ),
         verifyRecovered: (_) async => KingTunnelTrafficEvidence(
           passed: true,
-          observedAt: DateTime.utc(2026, 12, 3),
+          observedAt: DateTime.now(),
           successfulSamples: 2,
           totalSamples: 2,
           testReference: 'fresh-bidirectional-proof',

@@ -426,7 +426,7 @@ class KingProtocolTransportPhaseAdapter implements KingNetworkPhaseAdapter {
           : 'Protocol capability is present but not enabled by evidence-backed registry status',
       evidence: KingNetworkEvidence(
         observedAt: DateTime.now(),
-        confidence: supported ? 0.7 : 0.3,
+        confidence: cataloguedAsAvailable ? 0.7 : 0.3,
         metadata: <String, Object?>{
           'core_id': canonicalCoreId,
           'protocol_id': protocolId,
