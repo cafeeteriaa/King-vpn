@@ -1073,7 +1073,7 @@ bool _validDnsServer(String value) {
               'skipFallback', 'finalQuery', 'timeoutMs', 'port',
               'queryStrategy', 'clientIP', 'disableCache', 'tag',
             }.contains(entry.key))
-              entry.key: _cloneJsonValue(entry.value),
+              entry.key: KingConfigTransformationProfile._cloneJsonValue(entry.value),
         };
         final address = normalized['address']?.toString().toLowerCase();
         final domains = (normalized['domains'] as List)
