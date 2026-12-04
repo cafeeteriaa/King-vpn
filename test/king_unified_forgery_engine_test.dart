@@ -104,6 +104,8 @@ void main() {
         'dnsDisableFallbackIfMatch': true,
         'dnsEnableParallelQuery': true,
         'dnsUseSystemHosts': false,
+        'dnsServeStale': true,
+        'dnsServeExpiredTtl': 300,
         'futureTransportOption': {'preserve': true},
       });
       final restored = KingConfigTransformationProfile.fromJson(profile.toJson());
@@ -125,6 +127,8 @@ void main() {
       expect(restored.dnsDisableFallbackIfMatch, true);
       expect(restored.dnsEnableParallelQuery, true);
       expect(restored.dnsUseSystemHosts, false);
+      expect(restored.dnsServeStale, true);
+      expect(restored.dnsServeExpiredTtl, 300);
       expect(restored.extensionFields['futureTransportOption'], {'preserve': true});
     });
 
@@ -212,7 +216,7 @@ void main() {
               'address': 'https://1.1.1.1/dns-query',
               'domains': ['domain:example.com'],
               'expectedIPs': ['203.0.113.0/24'],
-              'unexpectedIPs': ['198.51.100.0/24'],
+              'unexpectedIPs': ['geoip:private'],
               'skipFallback': true,
               'finalQuery': true,
               'timeoutMs': 2500,
@@ -246,7 +250,7 @@ void main() {
       expect(splitRules.first['address'], 'https://1.1.1.1/dns-query');
       expect(splitRules.first['domains'], ['domain:example.com']);
       expect(splitRules.first['expectedIPs'], ['203.0.113.0/24']);
-      expect(splitRules.first['unexpectedIPs'], ['198.51.100.0/24']);
+      expect(splitRules.first['unexpectedIPs'], ['geoip:private']);
       expect(splitRules.last['expectedIPs'], ['198.51.100.0/24']);
       final rows = (result['coverage'] as Map)['components'] as List;
       for (final id in [56, 57, 59, 61, 62, 63, 64, 65, 66, 67, 70]) {
@@ -254,6 +258,39 @@ void main() {
         expect(row['requested'], isTrue, reason: 'component $id');
         expect(row['configStatus'], 'APPLIED', reason: 'component $id');
       }
+    });
+
+    test('supports stale DNS cache only with valid TTL and enabled cache', () {
+      final result = KingUnifiedForgeryTrafficIdentityEngine.transformAndInspect(
+        sampleConfig(),
+        const KingConfigTransformationProfile(
+          dnsServeStale: true,
+          dnsServeExpiredTtl: 300,
+        ),
+        outboundTag: 'proxy',
+      );
+      final dns = (result['config'] as Map)['dns'] as Map;
+      expect(dns['serveStale'], true);
+      expect(dns['serveExpiredTTL'], 300);
+      final rows = (result['coverage'] as Map)['components'] as List;
+      final cache = rows.cast<Map>().firstWhere((item) => item['id'] == 62);
+      expect(cache['requested'], isTrue);
+      expect(cache['configStatus'], 'APPLIED');
+    });
+
+    test('rejects stale-cache settings when DNS caching is disabled', () {
+      final result = KingUnifiedForgeryTrafficIdentityEngine.transformAndInspect(
+        sampleConfig(),
+        const KingConfigTransformationProfile(
+          dnsDisableCache: true,
+          dnsServeStale: true,
+          dnsServeExpiredTtl: 300,
+        ),
+        outboundTag: 'proxy',
+      );
+      final report = result['adapterReport'] as Map;
+      expect((report['DNS Configuration/Substitution'] as Map)['status'], 'INVALID');
+      expect((result['config'] as Map).containsKey('dns'), isFalse);
     });
 
     test('unknown scoped DNS rule fields are preserved in profile but not applied', () {
