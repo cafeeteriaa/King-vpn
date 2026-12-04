@@ -216,6 +216,31 @@ void main() {
       expect(issues, contains('invalid_outbound_multiplex_max_streams_for_sing_box:0'));
     });
 
+    test('validates remote server host syntax and transport header safety', () {
+      final invalidServer = jsonEncode({
+        'outbounds': [{
+          'type': 'vless',
+          'server': 'bad host/name',
+          'transport': {
+            'type': 'ws',
+            'headers': {'Host': 'edge.example', 'X-Bad': 'line\\r\\ninjection'},
+          },
+        }],
+      });
+      final issues = KingCoreConfigValidation.inspect(invalidServer, 'sing_box');
+      expect(issues, contains('invalid_outbound_server_for_sing_box:0'));
+      expect(issues, contains('invalid_outbound_transport_headers_for_sing_box:0'));
+
+      final validAddresses = jsonEncode({
+        'outbounds': [
+          {'type': 'vless', 'server': 'vpn.example'},
+          {'type': 'wireguard', 'server': '2001:db8::1'},
+          {'type': 'hysteria2', 'server': '203.0.113.8'},
+        ],
+      });
+      expect(KingCoreConfigValidation.inspect(validAddresses, 'sing_box'), isEmpty);
+    });
+
     test('rejects malformed native section and inbound item types', () {
       final config = jsonEncode({
         'log': [],
