@@ -62,6 +62,21 @@ void main() {
       expect(counts.values.fold<int>(0, (sum, value) => sum + value), 190);
     });
 
+    test('malformed numeric transport options fail closed instead of disappearing', () {
+      final profile = KingConfigTransformationProfile.fromJson({
+        'muxConcurrency': 'not-a-number',
+        'tcpKeepAliveInterval': 'invalid',
+      });
+      expect(profile.muxConcurrency, 0);
+      expect(profile.tcpKeepAliveInterval, -1);
+      final result = KingUnifiedForgeryTrafficIdentityEngine.transformAndInspect(
+        sampleConfig(), profile, outboundTag: 'proxy',
+      );
+      final report = result['adapterReport'] as Map;
+      expect((report['Multiplexing Configuration'] as Map)['status'], 'INVALID');
+      expect((report['Socket Options'] as Map)['status'], 'INVALID');
+    });
+
     test('new transport and socket profile fields survive secure profile JSON round-trip', () {
       final profile = KingConfigTransformationProfile.fromJson({
         'transportNetwork': 'ws',
