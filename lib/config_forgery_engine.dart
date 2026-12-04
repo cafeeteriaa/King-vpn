@@ -1082,7 +1082,7 @@ bool _validDnsServer(String value) {
         dns['useSystemHosts'] = profile.dnsUseSystemHosts;
       }
       final malformedServeExpiredTtl = profile.dnsServeExpiredTtl != null &&
-          (profile.dnsServeExpiredTtl! < 0 || profile.dnsServeExpiredTtl! > 604800);
+          (profile.dnsServeExpiredTtl! < 0 || profile.dnsServeExpiredTtl! > 2147483647);
       final staleCacheConflict = profile.dnsDisableCache == true &&
           (profile.dnsServeStale == true ||
            (profile.dnsServeExpiredTtl != null && profile.dnsServeExpiredTtl! > 0));
@@ -1090,7 +1090,7 @@ bool _validDnsServer(String value) {
           profile.dnsServeExpiredTtl! > 0 && profile.dnsServeStale != true;
       if (malformedServeExpiredTtl || staleCacheConflict || ttlWithoutStale) {
         mark('DNS Configuration/Substitution', invalid,
-            'serveExpiredTTL must be 0..604800, requires serveStale=true, and cannot be used while DNS cache is disabled');
+            'serveExpiredTTL must be a non-negative 32-bit integer, requires serveStale=true, and cannot be used while DNS cache is disabled');
         return;
       }
       if (profile.dnsServeStale != null) {
