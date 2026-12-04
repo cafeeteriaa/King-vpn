@@ -108,6 +108,7 @@ class KingGatewayAgentTests(unittest.TestCase):
         handler.headers['Content-Length'] = str(len(body))
         handler.headers['X-King-Timestamp'] = str(int(time.time()))
         handler.headers['X-King-Nonce'] = 'N' * 24
+        handler.headers['X-King-Request-Nonce'] = 'R' * 43
         handler.rfile = io.BytesIO(body)
         handler.wfile = io.BytesIO()
         handler.path = '/v1/config/apply'
@@ -126,6 +127,7 @@ class KingGatewayAgentTests(unittest.TestCase):
         )
         self.assertEqual(responses, [200])
         self.assertIn(b'"runtime_adjacency_verified": false', handler.wfile.getvalue())
+        self.assertIn(b'"request_nonce": "' + b'R' * 43 + b'"', handler.wfile.getvalue())
 
     def test_tunnel_traffic_evidence_requires_successful_probe_and_bidirectional_counters(self):
         with (
