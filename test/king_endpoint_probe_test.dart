@@ -129,7 +129,8 @@ void main() {
     test('TLS diagnostic rejects a plaintext listener using normal certificate checks', () async {
       final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
       final subscription = server.listen((socket) {
-        socket.listen((_) {}, onDone: socket.destroy);
+        socket.add('HTTP/1.1 400 Bad Request\\r\\n\\r\\n'.codeUnits);
+        socket.flush().whenComplete(socket.destroy);
       });
       try {
         final result = await KingEndpointDiagnostics.tlsHandshake(
