@@ -38,12 +38,32 @@ void main() {
     final outbound = (config['outbounds'] as List).single as Map;
     final stream = outbound['streamSettings'] as Map;
     expect(stream['network'], 'grpc');
-    expect(stream['wsSettings'], isNull);
+    expect((stream['wsSettings'] as Map)['path'], '/old');
     expect((stream['grpcSettings'] as Map)['serviceName'], 'king-edge');
     expect((stream['tlsSettings'] as Map)['alpn'], ['h2']);
     expect((config['dns'] as Map)['servers'], ['1.1.1.1', 'https://dns.google/dns-query']);
     expect((config['routing'] as Map)['domainStrategy'], 'IPIfNonMatch');
     expect(result['baselineSha256'], isNot(result['resultSha256']));
+  });
+
+  test('preserves unknown TLS extensions and inactive transport settings', () {
+    final original = source();
+    final result = KingTransportCompatibilityPipeline.run(original, {
+      'transport': {
+        'network': 'grpc',
+        'grpcSettings': {'serviceName': 'future-compatible'},
+      },
+      'tls': {
+        'minVersion': '1.3',
+        'maxVersion': '1.3',
+        'futureExtension': {'opaque': [1, 2, 3]},
+      },
+    }, outboundTag: 'proxy');
+    expect(result['status'], 'APPLIED');
+    final config = result['config'] as Map;
+    final stream = ((config['outbounds'] as List).single as Map)['streamSettings'] as Map;
+    expect((stream['wsSettings'] as Map)['path'], '/old');
+    expect((stream['tlsSettings'] as Map)['futureExtension'], {'opaque': [1, 2, 3]});
   });
 
   test('fails closed and returns the untouched source for invalid TLS', () {
