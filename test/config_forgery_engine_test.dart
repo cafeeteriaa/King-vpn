@@ -2889,4 +2889,53 @@ void main() {
       expect(restored['futureRootExtension'], equals(source['futureRootExtension']));
     });
   });
+
+  group('KING outbound network preferences', () {
+    test('applies explicit source IP and target strategy to selected outbound', () {
+      final result = KingConfigProfileTransformationEngine.apply(
+        sampleTlsConfig(),
+        const KingConfigTransformationProfile(
+          sourceIp: '192.0.2.10',
+          routePreference: 'UseIPv4',
+        ),
+      );
+      final outbound = (result['outbounds'] as List).first as Map;
+      expect(outbound['sendThrough'], '192.0.2.10');
+      expect(outbound['targetStrategy'], 'UseIPv4');
+      expect(
+        KingConfigProfileTransformationEngine.reportFrom(result)
+            ['Outbound Network Preferences']?['status'],
+        KingConfigProfileTransformationEngine.applied,
+      );
+    });
+
+    test('rejects invalid source IP and unsupported target strategy atomically', () {
+      final result = KingConfigProfileTransformationEngine.apply(
+        sampleTlsConfig(),
+        const KingConfigTransformationProfile(
+          sourceIp: 'not-an-ip',
+          routePreference: 'PretendIPv4',
+        ),
+      );
+      final outbound = (result['outbounds'] as List).first as Map;
+      expect(outbound.containsKey('sendThrough'), isFalse);
+      expect(outbound.containsKey('targetStrategy'), isFalse);
+      expect(
+        KingConfigProfileTransformationEngine.reportFrom(result)
+            ['Outbound Network Preferences']?['status'],
+        KingConfigProfileTransformationEngine.invalid,
+      );
+    });
+
+    test('profile JSON round-trip preserves source and route preferences', () {
+      final profile = KingConfigTransformationProfile.fromJson({
+        'sourceIp': '2001:db8::10',
+        'routePreference': 'ForceIPv6',
+      });
+      final restored = KingConfigTransformationProfile.fromJson(profile.toJson());
+      expect(restored.sourceIp, '2001:db8::10');
+      expect(restored.routePreference, 'ForceIPv6');
+    });
+  });
+
 }
