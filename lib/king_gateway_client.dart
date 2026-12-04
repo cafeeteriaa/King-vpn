@@ -310,7 +310,9 @@ class KingGatewayClient {
       if (decoded is! Map<String, dynamic>) {
         throw const KingGatewayException('gateway returned a non-object JSON response');
       }
-      if (decoded['request_nonce'] != requestNonce) {
+      if (response.statusCode >= 200 &&
+          response.statusCode < 300 &&
+          decoded['request_nonce'] != requestNonce) {
         throw const KingGatewayException(
           'gateway response is not bound to the active request',
         );
