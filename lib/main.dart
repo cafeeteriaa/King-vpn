@@ -828,7 +828,10 @@ final KingUnifiedNetworkEngine kingUnifiedNetworkEngine = KingUnifiedNetworkEngi
               evidence: <KingDpiEvidence>[
                 KingDpiEvidence(
                   kind: KingDpiEvidenceKind.configurationTransformationApplied,
-                  at: DateTime.now(),
+                  // Preserve the source phase timestamp. Re-dating old
+                  // configuration evidence here would let a stale profile
+                  // appear fresh merely because the DPI chain ran later.
+                  at: configResult.evidence.observedAt,
                   adapterId: 'king.configuration.transformation',
                   detail: profile.configurationFingerprint,
                 ),
