@@ -201,3 +201,11 @@ Current evidence is limited to committed source and added automated test cases. 
 - The Dart-to-native attempt ID was previously a 32-bit process-local counter. After an Android process restart, the counter could restart at 1 while a sticky service still had a delayed status from an earlier process; a coincidental ID match could misattribute that old event to a new start.
 - Attempt IDs now use a 64-bit Android `Long` end-to-end and the Dart counter is seeded from the current epoch-microsecond value before incrementing. The internal native `AtomicInteger` remains a separate per-service operation-generation guard.
 - This reduces cross-process collision risk and preserves exact stop/start correlation. It is not a cryptographic identity mechanism.
+
+## Static traffic consistency and anomaly analysis — 2026-12-04
+
+- Components 149 (Traffic Consistency Validation) and 150 (Anomaly Detection) now have a read-only Xray configuration analyzer.
+- Checks include outbound/stream object shape, recognized transport and security values, TLS/REALITY setting compatibility, TLS server-name syntax, ALPN token validity/duplicates, WebSocket path syntax, Host-header validity and duplicate case-insensitive Host keys.
+- Named traffic profiles request both components and expose their findings in the 190-component inventory. Findings are structural configuration diagnostics only; they do not inspect live packets, identify remote applications, prove a TLS handshake, or claim DPI bypass.
+- The analyzer does not mutate the source config and preserves all existing profile fields.
+- Regression tests cover a clean profile, conflicting Host/TLS settings, and missing outbound data. Exact-head CI is pending; these components are IMPLEMENTED, not yet TESTED/VERIFIED.
