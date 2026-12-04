@@ -5008,6 +5008,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   int total = 0, realTested = 0, realTotal = 0;
   String status = 'آماده';
   bool busy = false, connected = false;
+  // One Dart-side owner for all failover entry points (watchdog, core events,
+  // self-heal and manual recovery). Prevents overlapping personal-folder and
+  // normal-pool transitions.
+  bool _failoverInFlight = false;
+  bool _failoverRetryScheduled = false;
   bool wantVpn = false, abort = false;
   // true while the app itself starts/stops the VPN: status events are ignored
   bool _switching = false;
@@ -13103,6 +13108,19 @@ ListTile( // KINGEXTRAS row
   }
 
   Future<void> _failover() async {
+    if (_failoverInFlight) {
+      dbg('FAILOVER-COALESCE: درخواست هم‌زمان تعویض ادغام شد');
+      return;
+    }
+    _failoverInFlight = true;
+    try {
+      await _performFailover();
+    } finally {
+      _failoverInFlight = false;
+    }
+  }
+
+  Future<void> _performFailover() async {
     if (_uiJoinDone != null) {
       // UIJOIN-GUARD: failover دقیقاً وقتی دیالوگ کانال بسته شود اجرا می‌شود
       dbg('E-FAILOVER-JOIN-DEFER: دیالوگ کانال باز است؛ failover بعد از بسته شدن اجرا می‌شود');
@@ -13115,11 +13133,14 @@ ListTile( // KINGEXTRAS row
       return;
     }
     if (busy) {
-      // BUSYDROP: busy → try again in 10 s (max 30 times) instead of dropping it
-      if (_failoverRetries < 30) {
+      // BUSYDROP: retain one bounded retry instead of queuing one timer per
+      // event source while a connect/search operation owns the critical section.
+      if (_failoverRetries < 30 && !_failoverRetryScheduled) {
         _failoverRetries++;
+        _failoverRetryScheduled = true;
         Future.delayed(const Duration(seconds: 10), () {
-          if (mounted && wantVpn && !connected && !busy) {
+          _failoverRetryScheduled = false;
+          if (mounted && wantVpn && !connected && !busy && !switching) {
             unawaited(_failover().catchError((e) => logError(e)));
           }
         });
@@ -13127,6 +13148,9 @@ ListTile( // KINGEXTRAS row
       return;
     }
     _failoverRetries = 0;
+    // A switch can have a short unlock grace period after busy becomes false.
+    // Never start a second transition inside that ownership window.
+    if (switching) return;
     // STOP-RACE: a switch must not undo a stop the user already asked for
     if (!wantVpn) return;
     // FAILOVER-BREAKER: تعویض پشت‌سرهم (حلقه) → بعد از ۶ تعویض در ۵ دقیقه،
@@ -13150,7 +13174,7 @@ ListTile( // KINGEXTRAS row
       current?.badAt = DateTime.now();
       if (nextIdx < _personalRanked.length) {
         dbg('PERSFAILOVER → سرور شخصی بعدی ($nextIdx)');
-        unawaited(_personalConnectAt(nextIdx));
+        await _personalConnectAt(nextIdx);
       } else {
         dbg('PERSFAILOVER → تست دوباره‌ی پوشه‌ی شخصی');
         unawaited(() async {
@@ -14042,6 +14066,9 @@ ListTile( // KINGEXTRAS row
       } else {
         _swSince = null;
       }
+      // When the native KingVpnService is selected, its Java watchdog is the
+      // sole tunnel-health/failover owner. Do not run a second Dart controller.
+      if (kOwnVpnService) return;
       if (watchBusy || !wantVpn || busy || switching) return;
       // WATCHGUARD: قفل قبل از اولین await ست می‌شود تا tick بعدی وارد نشود
       watchBusy = true;
