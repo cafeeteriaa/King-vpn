@@ -2710,9 +2710,14 @@ class KingConfigTransformationProfile {
     if (tlsParameters['enableSessionResumption'] != null) ids.add(87);
     if (tlsParameters.containsKey('pinnedPeerCertSha256') ||
         tlsParameters.containsKey('verifyPeerCertByName')) ids.add(89);
-    if (dnsServers.isNotEmpty || replaceDnsServers) {
+    if (dnsServers.isNotEmpty || dnsServerRules.isNotEmpty ||
+        replaceDnsServers) {
       ids.add(56);
-      final schemes = dnsServers.map((value) =>
+      final dnsAddresses = <String>[
+        ...dnsServers,
+        ...dnsServerRules.map((rule) => rule['address']?.toString() ?? ''),
+      ];
+      final schemes = dnsAddresses.map((value) =>
           Uri.tryParse(value.trim())?.scheme.toLowerCase() ?? '').toSet();
       if (schemes.contains('https') || schemes.contains('https+local') ||
           schemes.contains('h2c')) {
