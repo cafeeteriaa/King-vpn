@@ -98,7 +98,7 @@ class MainActivity : FlutterActivity() {
                             i.putExtra(KingVpnService.EXTRA_NATIONAL,
                                 call.argument<Boolean>("national") ?: false)
                             i.putExtra(KingVpnService.EXTRA_ATTEMPT,
-                                call.argument<Int>("attempt") ?: 0)
+                                call.argument<Long>("attempt") ?: 0L)
                             ContextCompat.startForegroundService(this, i)
                             result.success(true)
                         }
