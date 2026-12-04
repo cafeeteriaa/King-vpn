@@ -14,24 +14,50 @@ void main() {
       ]},
       'net_melli': <String, dynamic>{'enabled': true, 'active_profile': 'domestic', 'domestic_neighbors': <String>['192.0.2.2'], 'domestic_bfd_profile': 'domestic-fast'},
     };
-    test('runtime is not verified by adjacency without bidirectional tunnel traffic', () {
-      expect(KingNetMelliGatewayCoordinator.hasVerifiedRuntimeEvidence({
-        'runtime_adjacency_verified': true,
-        'tunnel_traffic_verified': false,
-        'tunnel_traffic_probe': {'verified': false},
-      }), isFalse);
-      expect(KingNetMelliGatewayCoordinator.hasVerifiedRuntimeEvidence({
-        'runtime_adjacency_verified': true,
-        'tunnel_traffic_verified': true,
-        'tunnel_traffic_probe': {'verified': false},
-      }), isFalse);
-    });
-    test('runtime requires verified adjacency and bidirectional tunnel probe', () {
-      expect(KingNetMelliGatewayCoordinator.hasVerifiedRuntimeEvidence({
-        'runtime_adjacency_verified': true,
-        'tunnel_traffic_verified': true,
-        'tunnel_traffic_probe': {'verified': true, 'tx_bytes_delta': 100, 'rx_bytes_delta': 120},
-      }), isTrue);
+    test('runtime is not verified by adjacency without fresh bidirectional tunnel traffic', () {
+      final capturedAt = DateTime.now().toUtc().toIso8601String();
+      Map<String, dynamic> evidence({
+        bool adjacency = true,
+        bool tunnel = true,
+        bool probeVerified = true,
+        int tx = 100,
+        int rx = 120,
+        String interfaceName = 'tun0',
+        String target = '198.51.100.10',
+        String? timestamp,
+      }) => {
+        'captured_at': timestamp ?? capturedAt,
+        'runtime_adjacency_verified': adjacency,
+        'tunnel_traffic_verified': tunnel,
+        'tunnel_traffic_probe': {
+          'verified': probeVerified,
+          'interface': interfaceName,
+          'target': target,
+          'tx_bytes_delta': tx,
+          'rx_bytes_delta': rx,
+        },
+      };
+
+      expect(KingNetMelliGatewayCoordinator.hasVerifiedRuntimeEvidence(
+        evidence(tunnel: false)), isFalse);
+      expect(KingNetMelliGatewayCoordinator.hasVerifiedRuntimeEvidence(
+        evidence(probeVerified: false)), isFalse);
+      expect(KingNetMelliGatewayCoordinator.hasVerifiedRuntimeEvidence(
+        evidence(adjacency: false)), isFalse);
+      expect(KingNetMelliGatewayCoordinator.hasVerifiedRuntimeEvidence(
+        evidence(tx: 0)), isFalse);
+      expect(KingNetMelliGatewayCoordinator.hasVerifiedRuntimeEvidence(
+        evidence(rx: 0)), isFalse);
+      expect(KingNetMelliGatewayCoordinator.hasVerifiedRuntimeEvidence(
+        evidence(interfaceName: '  ')), isFalse);
+      expect(KingNetMelliGatewayCoordinator.hasVerifiedRuntimeEvidence(
+        evidence(target: '')), isFalse);
+      expect(KingNetMelliGatewayCoordinator.hasVerifiedRuntimeEvidence(
+        evidence(timestamp: '2020-01-01T00:00:00Z')), isFalse);
+      expect(KingNetMelliGatewayCoordinator.hasVerifiedRuntimeEvidence(
+        evidence(timestamp: 'not-a-time')), isFalse);
+      expect(KingNetMelliGatewayCoordinator.hasVerifiedRuntimeEvidence(
+        evidence()), isTrue);
       expect(KingNetMelliGatewayCoordinator.hasVerifiedRuntimeEvidence(null), isFalse);
     });
     test('domestic Smart Pilot decision selects domestic FRR policy', () {
