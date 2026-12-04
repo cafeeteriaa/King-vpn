@@ -405,7 +405,19 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
             servers.add(first);
             for (Srv b : backups) {
                 if (servers.size() > MAX_BACKUPS) break;
-                if (!b.config.equals(first.config)) servers.add(b);
+                // A failover target is the (config, core) pair, not config text alone.
+                // The same native profile may be intentionally retried by another compatible
+                // runtime after the selected core fails; do not discard that cross-core attempt.
+                if (!b.config.equals(first.config) || !b.coreId.equals(first.coreId)) {
+                    boolean duplicateRuntimeTarget = false;
+                    for (Srv existing : servers) {
+                        if (existing.config.equals(b.config) && existing.coreId.equals(b.coreId)) {
+                            duplicateRuntimeTarget = true;
+                            break;
+                        }
+                    }
+                    if (!duplicateRuntimeTarget) servers.add(b);
+                }
             }
             currentIdx = 0; // جدید: new list starts at 0; a stale index from the last session was saved before
             fails = 0;      // جدید
