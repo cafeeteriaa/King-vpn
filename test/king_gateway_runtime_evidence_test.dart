@@ -9,6 +9,7 @@ void main() {
         body: {
           'frr': {
             'runtime_evidence': {
+              'captured_at': DateTime.now().toUtc().toIso8601String(),
               'runtime_adjacency_verified': true,
               'bfd_sessions_observed': 3,
               'bfd_sessions_up': 2,
@@ -35,6 +36,7 @@ void main() {
       final evidence = response.runtimeEvidence!;
       expect(evidence.runtimeAdjacencyVerified, isTrue);
       expect(evidence.tunnelTrafficVerified, isTrue);
+      expect(evidence.isFresh(), isTrue);
       expect(evidence.bfdSessionsObserved, 3);
       expect(evidence.bfdSessionsUp, 2);
       expect(evidence.bgpEstablishedPeers, 1);
@@ -83,6 +85,38 @@ void main() {
           isFalse,
         );
       }
+    });
+
+    test('fails closed for missing, stale and future-dated evidence timestamps', () {
+      const now = '2026-12-04T12:00:00.000Z';
+      KingGatewayRuntimeEvidence parse(String? timestamp) {
+        return KingGatewayResponse(
+          statusCode: 200,
+          body: {
+            'frr': {
+              'runtime_evidence': {
+                if (timestamp != null) 'captured_at': timestamp,
+              },
+            },
+          },
+        ).runtimeEvidence!;
+      }
+
+      final reference = DateTime.parse(now);
+      expect(parse(null).isFresh(now: reference), isFalse);
+      expect(
+        parse('2026-12-04T11:59:00.000Z').isFresh(now: reference),
+        isFalse,
+      );
+      expect(
+        parse('2026-12-04T12:00:40.000Z').isFresh(now: reference),
+        isFalse,
+      );
+      expect(
+        parse('2026-12-04T12:00:03.000Z').isFresh(now: reference),
+        isTrue,
+      );
+      expect(parse('not-a-timestamp').isFresh(now: reference), isFalse);
     });
 
     test('does not promote missing, malformed or one-sided traffic evidence', () {
