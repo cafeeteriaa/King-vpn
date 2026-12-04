@@ -184,6 +184,7 @@ static bool _validDnsDomainMatcher(String value) {
 static bool _validDnsServer(String value) {
     final v = value.trim();
     if (v.isEmpty) return false;
+    if (v.toLowerCase() == 'fakedns') return true;
     if (InternetAddress.tryParse(v) != null || _host(v)) return true;
     try {
       final hostPort = Uri.parse('dns://$v');
@@ -198,7 +199,7 @@ static bool _validDnsServer(String value) {
     }
     final uri = Uri.tryParse(v);
     const supportedSchemes = {
-      'https', 'https+local', 'quic+local', 'tcp', 'tcp+local',
+      'https', 'https+local', 'h2c', 'quic+local', 'tcp', 'tcp+local',
     };
     return uri != null &&
         supportedSchemes.contains(uri.scheme.toLowerCase()) &&
@@ -206,7 +207,7 @@ static bool _validDnsServer(String value) {
         uri.userInfo.isEmpty &&
         !uri.hasFragment &&
         (!uri.hasPort || (uri.port >= 1 && uri.port <= 65535)) &&
-        ((uri.scheme == 'https' || uri.scheme == 'https+local')
+        ((const {'https', 'https+local', 'h2c'}.contains(uri.scheme.toLowerCase()))
             ? uri.path.isNotEmpty
             : uri.path.isEmpty);
   }
@@ -2713,7 +2714,8 @@ class KingConfigTransformationProfile {
       ids.add(56);
       final schemes = dnsServers.map((value) =>
           Uri.tryParse(value.trim())?.scheme.toLowerCase() ?? '').toSet();
-      if (schemes.contains('https') || schemes.contains('https+local')) {
+      if (schemes.contains('https') || schemes.contains('https+local') ||
+          schemes.contains('h2c')) {
         ids.add(57);
       }
       if (schemes.contains('quic+local')) ids.add(59);
