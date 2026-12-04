@@ -1,0 +1,86 @@
+import 'dart:convert';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:king_vpn/king_forgery_remaining_components.dart';
+
+void main() {
+  group('KING remaining component structural analyzer', () {
+    test('covers the complete 82-item planned inventory without duplicates', () {
+      expect(KingForgeryRemainingComponentAnalyzer.componentIds, hasLength(82));
+      expect(
+        KingForgeryRemainingComponentAnalyzer.componentIds.toSet(),
+        hasLength(82),
+      );
+      expect(
+        KingForgeryRemainingComponentAnalyzer.componentIds.toSet(),
+        containsAll(const [1, 2, 6, 7, 10, 18, 20, 21, 28, 29, 36, 39,
+          46, 48, 50, 51, 58, 60, 77, 78, 79, 80, 82, 83, 88, 90, 91,
+          94, 95, 109, 110, 113, 114, 115, 116, 117, 118, 119, 120, 121,
+          122, 124, 125, 126, 127, 128, 129, 130, 133, 134, 135, 136, 137,
+          138, 139, 140, 141, 142, 143, 144, 145, 151, 154, 159, 160, 161,
+          162, 164, 166, 167, 168, 169, 170, 171, 172, 173, 176, 177, 178,
+          179, 180, 184]),
+      );
+    });
+
+    test('inspects static config fields without mutating owner input', () {
+      final config = <String, dynamic>{
+        'outbounds': [
+          {
+            'protocol': 'vless',
+            'settings': {'encryption': 'none'},
+            'streamSettings': {
+              'network': 'ws',
+              'security': 'tls',
+              'tlsSettings': {
+                'fingerprint': 'chrome',
+                'alpn': ['h2'],
+                'curvePreferences': ['X25519'],
+              },
+              'wsSettings': {
+                'path': '/edge',
+                'headers': {'Host': 'edge.example.test'},
+              },
+              'sockopt': {'tcpFastOpen': true},
+            },
+          },
+        ],
+        'routing': {'rules': [
+          {'type': 'field', 'domain': ['domain:example.test'], 'outboundTag': 'proxy'},
+        ]},
+      };
+      final before = jsonEncode(config);
+      final result = KingForgeryRemainingComponentAnalyzer.analyze(config);
+      final rows = {
+        for (final row in result['components'] as List)
+          row['id'] as int: row,
+      };
+
+      expect(rows[1]?['status'], 'STRUCTURE_PRESENT');
+      expect(rows[7]?['status'], 'STRUCTURE_PRESENT');
+      expect(rows[77]?['status'], 'NEEDS_RUNTIME_EVIDENCE');
+      expect(rows[79]?['structuralEvidence'], isFalse);
+      expect(rows[109]?['structuralEvidence'], isTrue);
+      expect(rows[169]?['structuralEvidence'], isTrue);
+      expect(result['runtimeTrafficVerified'], isFalse);
+      expect(result['dpiBypassVerified'], isFalse);
+      expect(result['sourceUnchanged'], isTrue);
+      expect(jsonEncode(config), before);
+    });
+
+    test('does not convert live network measurements into static claims', () {
+      final result = KingForgeryRemainingComponentAnalyzer.analyze({
+        'outbounds': [{'protocol': 'vless'}],
+      });
+      final rows = {
+        for (final row in result['components'] as List)
+          row['id'] as int: row,
+      };
+      for (final id in const [20, 21, 77, 78, 118, 126, 127, 128, 129,
+        130, 134, 135, 136, 137, 138, 139, 140, 141, 142, 143, 144, 145,
+        151, 154, 162, 164, 171, 172, 173, 176, 177, 178, 179, 180]) {
+        expect(rows[id]?['status'], 'NEEDS_RUNTIME_EVIDENCE');
+      }
+    });
+  });
+}
