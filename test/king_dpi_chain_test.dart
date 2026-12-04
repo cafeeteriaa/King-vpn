@@ -543,7 +543,7 @@ void main() {
       final result = await chain.run(profile);
 
       expect(result.success, isFalse);
-      expect(result.reason, contains('adapter-evidence-kind-mismatch'));
+      expect(result.failureReason, contains('adapter-evidence-kind-mismatch'));
       expect(result.completedStages,
           isNot(contains(KingDpiStage.applySupportedSegmentation)));
     });
