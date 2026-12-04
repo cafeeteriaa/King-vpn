@@ -3055,12 +3055,12 @@ class KingUnifiedForgeryTrafficIdentityEngine {
 
   // Only these components have concrete configuration adapters in the current
   // Xray transformation layer. This is implementation scope, not live proof.
-  static const Set<int> _implementedIds = {3, 4, 5, 8, 9, 11, 12, 13, 14, 15, 16, 17, 19, 22, 23, 24, 25, 26, 27, 30, 31, 32, 33, 34, 35, 37, 38, 40, 41, 42, 43, 44, 45, 47, 49, 52, 53, 54, 55, 56, 57, 59, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 81, 84, 85, 86, 87, 89, 92, 93, 96, 97, 98, 99, 100, 101, 102, 103, 104, 105, 106, 108, 111, 112, 123, 131, 132, 146, 152, 153, 155, 156, 157, 158, 163, 165, 174, 175, 183, 185, 186, 187};
+  static const Set<int> _implementedIds = {3, 4, 5, 8, 9, 11, 12, 13, 14, 15, 16, 17, 19, 22, 23, 24, 25, 26, 27, 30, 31, 32, 33, 34, 35, 37, 38, 40, 41, 42, 43, 44, 45, 47, 49, 52, 53, 54, 55, 56, 57, 59, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 81, 84, 85, 86, 87, 89, 92, 93, 96, 97, 98, 99, 100, 101, 102, 103, 104, 105, 106, 107, 108, 111, 112, 123, 131, 132, 146, 152, 153, 155, 156, 157, 158, 163, 165, 174, 175, 183, 185, 186, 187};
   // These require runtime/data-plane engines outside the current Xray config adapter.
   // They are explicitly unavailable here until those adapters are connected.
   static const Set<int> _unavailableIds = {181, 182, 188, 189, 190};
   // These have an identified implementation path but no complete adapter yet.
-  static const Set<int> _plannedIds = {1, 2, 6, 7, 10, 18, 20, 21, 28, 29, 36, 39, 46, 48, 50, 51, 58, 60, 77, 78, 79, 80, 82, 83, 88, 90, 91, 94, 95, 107, 109, 110, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 124, 125, 126, 127, 128, 129, 130, 133, 134, 135, 136, 137, 138, 139, 140, 141, 142, 143, 144, 145, 147, 148, 149, 150, 151, 154, 159, 160, 161, 162, 164, 166, 167, 168, 169, 170, 171, 172, 173, 176, 177, 178, 179, 180, 184};
+  static const Set<int> _plannedIds = {1, 2, 6, 7, 10, 18, 20, 21, 28, 29, 36, 39, 46, 48, 50, 51, 58, 60, 77, 78, 79, 80, 82, 83, 88, 90, 91, 94, 95, 109, 110, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 124, 125, 126, 127, 128, 129, 130, 133, 134, 135, 136, 137, 138, 139, 140, 141, 142, 143, 144, 145, 147, 148, 149, 150, 151, 154, 159, 160, 161, 162, 164, 166, 167, 168, 169, 170, 171, 172, 173, 176, 177, 178, 179, 180, 184};
 
   static const Map<int, String> _adapterOverrides = {
     3: 'Transport Compatibility',
@@ -3151,6 +3151,7 @@ class KingUnifiedForgeryTrafficIdentityEngine {
     96: 'Endpoint HTTP Diagnostics',
     105: 'Endpoint HTTP Diagnostics',
     108: 'Endpoint HTTP Diagnostics',
+    107: 'Endpoint HTTP Diagnostics',
     132: 'Endpoint TCP Probe',
     156: 'IP/Domain Configuration',
     157: 'Host Forgery/Configuration',
@@ -3252,6 +3253,7 @@ class KingUnifiedForgeryTrafficIdentityEngine {
     96: 'Only GET, HEAD and OPTIONS diagnostic methods are permitted; request bodies and arbitrary methods are intentionally not supported.',
     105: 'The response Content-Length header is captured when present; it is not inferred when the server omits it.',
     108: 'A small allowlist of non-sensitive response headers and a capped response-byte count are captured; cookies and authorization headers are excluded.',
+    107: 'A sequential GET/HEAD/OPTIONS request sequence is bounded to five requests, one-second spacing and five-second per-request timeout; this is endpoint stability evidence, not packet timing.',
     132: 'TCP, DNS, TLS and HTTP diagnostic operations use a bounded timeout clamped to 250 ms..15 s.',
     156: 'An explicit origin endpoint may be serialized without inventing origin details.',
     157: 'Origin host uses the supported Host adapter.',
