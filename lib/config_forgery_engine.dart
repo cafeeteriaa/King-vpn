@@ -2424,21 +2424,6 @@ class KingUnifiedForgeryTrafficIdentityEngine {
     '190|Recovery and Failover Verification',
   ];
 
-  static const List<String> _sectionRows = [
-    'A|Protocol and connection identity',
-    'B|Addressing and IP',
-    'C|Ports and transport',
-    'D|Domain and host',
-    'E|DNS',
-    'F|TLS and ClientHello',
-    'G|HTTP and application behavior',
-    'H|Packets and transport behavior',
-    'I|Traffic behavior and simulation',
-    'J|CDN and edge infrastructure',
-    'K|Routing, NAT and network',
-    'L|Control, compatibility and verification',
-  ];
-
   // Only these components have concrete configuration adapters in the current
   // Xray transformation layer. This is implementation scope, not live proof.
   static const Set<int> _implementedIds = {8, 11, 12, 13, 14, 16, 17, 19, 23, 24, 26, 27, 30, 37, 41, 42, 43, 44, 45, 47, 49, 52, 53, 55, 56, 57, 61, 71, 72, 73, 76, 84, 85, 86, 87, 89, 97, 98, 99, 100, 101, 102, 103, 104, 106, 146, 152, 153, 156, 157, 158, 165, 183, 185, 186, 187};
