@@ -515,9 +515,12 @@ class KingConfigurationTransformationPhaseAdapter implements KingNetworkPhaseAda
       );
     }
     final valid = proposal.syntacticallyValid && proposal.fingerprint.isNotEmpty;
-    // Preparation is a completed transformation stage; it is not a live-core
-    // binding and must never be treated as real tunnel-traffic verification.
-    final complete = valid && proposal.transformationApplied;
+    // A prepared profile is not an applied runtime transformation. Mark this
+    // phase complete only when the exact transformed fingerprint is bound to
+    // the active core session and a valid baseline is available for rollback.
+    // Tunnel traffic verification remains a separate phase and is never inferred.
+    final complete = valid && proposal.transformationApplied &&
+        proposal.applied && proposal.runtimeBound && proposal.rollbackAvailable;
     return KingNetworkPhaseResult(
       phase: phase,
       status: complete ? KingNetworkPhaseStatus.completed : KingNetworkPhaseStatus.partial,
