@@ -498,6 +498,38 @@ void main() {
       );
     });
 
+    test('reports missing TLS peer-validation adapter instead of implying validation', () async {
+      final profile = KingDpiProfile(
+        id: 'missing-tls-adapter',
+        mode: KingTrafficMode.globalSpeed,
+        coreId: 'xray',
+        protocolId: 'vless',
+        destinationHost: 'vpn.example.test',
+        destinationPort: 443,
+        requireTlsValidation: true,
+      );
+      final chain = KingDpiChain(
+        adapters: const <KingDpiAdapter>[],
+        pathProvider: () async => _path(),
+        coreCompatibilityCheck: (_) async => true,
+        tunnelVerifier: (_, __) async => _success(
+          KingDpiEvidenceKind.tunnelResponseReceived,
+          sent: 64,
+          received: 128,
+        ),
+        recoveryHandler: (_, __) async => false,
+      );
+
+      final result = await chain.run(profile);
+
+      expect(result.success, isFalse);
+      expect(result.failureReason, 'no-tls-validation-adapter-registered');
+      expect(
+        result.unavailableStrategies,
+        contains(KingDpiStrategy.tlsTransport),
+      );
+    });
+
     test('recovery succeeds only after a fresh bidirectional verification', () async {
       var probes = 0;
       final tlsAdapter = _FakeAdapter(
