@@ -318,6 +318,31 @@ void main() {
       expect(result.status, KingNetworkPhaseStatus.skipped);
     });
 
+    test('does not promote catalogue-only protocol support to runtime completion', () async {
+      final adapter = KingProtocolTransportPhaseAdapter(
+        catalog: KingNetworkEngineCatalog(),
+        capabilities: KingCapabilityRegistry(<KingCapabilityDescriptor>[
+          const KingCapabilityDescriptor(
+            id: 'vless',
+            name: 'VLESS',
+            category: 'protocol',
+            owner: 'test',
+            description: 'Catalogue-only fixture',
+            status: KingCapabilityStatus.supported,
+            securityClass: KingCapabilitySecurityClass.standard,
+            supportedCores: <String>['xray'],
+          ),
+        ]),
+      );
+      final result = await adapter.execute(_context(
+        request: _request(coreId: 'xray'),
+        phase: KingNetworkPhase.protocolTransportIntelligence,
+      ));
+      expect(result.status, KingNetworkPhaseStatus.partial);
+      expect(result.evidence.metadata['profile_specific_runtime_validated'], isFalse);
+      expect(result.detail, contains('real tunnel traffic are still required'));
+    });
+
     test('does not treat an unintegrated full-device core as runnable', () async {
       final adapter = KingProtocolTransportPhaseAdapter(
         catalog: KingNetworkEngineCatalog(),
