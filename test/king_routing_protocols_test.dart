@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import '../lib/king_routing_protocols.dart';
-import '../lib/king_unified_network_engine.dart' show KingRoutingProtocol;
+import '../lib/king_routing_types.dart' show KingRoutingProtocol;
 
 void main() {
   group('BGP / OSPF / BFD offline profiles', () {
@@ -115,6 +115,23 @@ void main() {
           protocol: KingRoutingProtocol.bgp, state: 'Established'),
       ], now: now);
       expect(selected.route?.prefix, '10.1.0.0/16');
+    });
+
+    test('retains ordered eligible standby routes for failover planning', () {
+      final selected = const KingRouteSelector().select([
+        route(prefix: '10.0.0.0/8', nextHop: '192.0.2.1',
+          protocol: KingRoutingProtocol.bgp, state: 'Established',
+          distance: 20, metric: 10),
+        route(prefix: '10.0.0.0/8', nextHop: '192.0.2.2',
+          protocol: KingRoutingProtocol.ospf, state: 'Full',
+          distance: 110, metric: 20),
+        route(prefix: '10.0.0.0/8', nextHop: '192.0.2.3',
+          protocol: KingRoutingProtocol.bgp, state: 'Established',
+          distance: 20, metric: 30),
+      ], now: now);
+      expect(selected.route?.nextHop, '192.0.2.1');
+      expect(selected.standbyRoutes.map((item) => item.nextHop),
+          ['192.0.2.3', '192.0.2.2']);
     });
 
     test('rejects BFD-required route unless BFD is Up', () {
