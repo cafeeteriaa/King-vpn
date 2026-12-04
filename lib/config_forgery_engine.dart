@@ -3461,16 +3461,22 @@ class KingUnifiedForgeryTrafficIdentityEngine {
       final evidenceMap = evidence is Map
           ? Map<String, dynamic>.from(evidence)
           : <String, dynamic>{};
+      var configStatus = 'NOT_APPLIED';
+      if (requestedIds.contains(id)) {
+        if (id == 149) {
+          configStatus =
+              (trafficAnalysis['consistency']?['status'] ?? 'NOT_APPLIED').toString();
+        } else if (id == 150) {
+          configStatus =
+              (trafficAnalysis['anomalyDetection']?['status'] ?? 'NOT_APPLIED').toString();
+        } else {
+          configStatus = (evidenceMap['status'] ?? 'NOT_APPLIED').toString();
+        }
+      }
       rows.add(<String, dynamic>{
         ...component,
         'requested': requestedIds.contains(id),
-        'configStatus': requestedIds.contains(id)
-            ? (id == 149
-                ? trafficAnalysis['consistency']?['status'] ?? 'NOT_APPLIED'
-                : id == 150
-                    ? trafficAnalysis['anomalyDetection']?['status'] ?? 'NOT_APPLIED'
-                    : evidenceMap['status'] ?? 'NOT_APPLIED')
-            : 'NOT_APPLIED',
+        'configStatus': configStatus,
         if (requestedIds.contains(id) && id == 149)
           'configDetail': trafficAnalysis['consistency']?['findings'],
         if (requestedIds.contains(id) && id == 150)
