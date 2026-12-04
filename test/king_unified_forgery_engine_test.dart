@@ -56,9 +56,15 @@ void main() {
         final status = row['status'] as String;
         counts[status] = (counts[status] ?? 0) + 1;
       }
-      expect(counts[KingUnifiedForgeryTrafficIdentityEngine.statusImplemented], 75);
-      expect(counts[KingUnifiedForgeryTrafficIdentityEngine.statusPlanned], 110);
+      expect(counts[KingUnifiedForgeryTrafficIdentityEngine.statusImplemented], 103);
+      expect(counts[KingUnifiedForgeryTrafficIdentityEngine.statusPlanned], 82);
       expect(counts[KingUnifiedForgeryTrafficIdentityEngine.statusUnavailable], 5);
+      final implementedIds = rows
+          .where((row) => row['status'] ==
+              KingUnifiedForgeryTrafficIdentityEngine.statusImplemented)
+          .map((row) => row['id'])
+          .toSet();
+      expect(implementedIds, containsAll([147, 148, 149, 150]));
       expect(counts.values.fold<int>(0, (sum, value) => sum + value), 190);
     });
 
