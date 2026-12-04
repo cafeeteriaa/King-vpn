@@ -410,6 +410,81 @@ void main() {
           KingConfigProfileTransformationEngine.invalid);
     });
 
+    test('full outbound validation checks TLS ECH version and REALITY key structure atomically', () {
+      final source = sampleTlsConfig();
+      final outbound = (source['outbounds'] as List).first as Map;
+      final stream = outbound['streamSettings'] as Map;
+      stream['tlsSettings'] = {
+        'serverName': 'origin.example.com',
+        'echConfigList': 'AQID',
+        'minVersion': '1.2',
+        'maxVersion': '1.3',
+      };
+      final invalidEch = KingConfigProfileTransformationEngine.apply(
+        source,
+        const KingConfigTransformationProfile(
+          outboundComponents: {'mux': {'enabled': true}},
+        ),
+      );
+      expect(KingConfigProfileTransformationEngine.reportFrom(invalidEch)
+          ['Full Configuration Composition']['status'],
+          KingConfigProfileTransformationEngine.invalid);
+
+      final realitySource = sampleTlsConfig();
+      final realityStream =
+          ((realitySource['outbounds'] as List).first as Map)['streamSettings'] as Map;
+      realityStream['realitySettings'] = {
+        'serverName': 'reality.example.com',
+        'password': 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
+        'shortId': 'xyz1',
+      };
+      final invalidReality = KingConfigProfileTransformationEngine.apply(
+        realitySource,
+        const KingConfigTransformationProfile(
+          outboundComponents: {'mux': {'enabled': true}},
+        ),
+      );
+      expect(KingConfigProfileTransformationEngine.reportFrom(invalidReality)
+          ['Full Configuration Composition']['status'],
+          KingConfigProfileTransformationEngine.invalid);
+      expect(((realitySource['outbounds'] as List).first as Map)
+          ['streamSettings']['realitySettings']['shortId'], 'xyz1');
+    });
+
+    test('full outbound validation preserves TLS and REALITY blocks without imposing global exclusivity', () {
+      final source = sampleTlsConfig();
+      final outbound = (source['outbounds'] as List).first as Map;
+      final stream = outbound['streamSettings'] as Map;
+      stream
+        ..['security'] = 'reality'
+        ..['tlsSettings'] = {
+          'serverName': 'tls.example.com',
+          'echConfigList': 'AQID',
+          'minVersion': '1.3',
+          'maxVersion': '1.3',
+          'futureTlsExtension': {'keep': true},
+        }
+        ..['realitySettings'] = {
+          'serverName': 'reality.example.com',
+          'password': 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
+          'shortId': 'a1b2',
+          'futureRealityExtension': {'keep': true},
+        };
+      final result = KingConfigProfileTransformationEngine.apply(
+        source,
+        const KingConfigTransformationProfile(
+          outboundComponents: {'mux': {'enabled': true}},
+        ),
+      );
+      expect(KingConfigProfileTransformationEngine.reportFrom(result)
+          ['Full Configuration Composition']['status'],
+          KingConfigProfileTransformationEngine.applied);
+      final appliedStream = (((result['outbounds'] as List).first as Map)
+          ['streamSettings'] as Map);
+      expect(appliedStream['tlsSettings']['futureTlsExtension'], {'keep': true});
+      expect(appliedStream['realitySettings']['futureRealityExtension'], {'keep': true});
+    });
+
     test('full configuration composition rolls back atomically on invalid sections or duplicate tags', () {
       final invalidSection = KingConfigProfileTransformationEngine.apply(
         sampleTlsConfig(),
