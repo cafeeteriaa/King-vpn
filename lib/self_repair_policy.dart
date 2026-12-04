@@ -48,6 +48,12 @@ enum RepairAction {
 }
 enum PatchGateStatus { accepted, rejected }
 
+/// Exactly one tunnel-health watchdog may control recovery at a time.
+bool shouldRunFlutterTunnelWatchdog({
+  required bool nativeVpnServiceOwnsTunnel,
+}) =>
+    !nativeVpnServiceOwnsTunnel;
+
 /// A remembered core-drop message is actionable only while the app still
 /// wants a VPN connection and the connection is actually down. This prevents
 /// stale diagnostic text from repeatedly triggering failover after recovery.
