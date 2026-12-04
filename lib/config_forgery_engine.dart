@@ -572,7 +572,7 @@ class KingConfigProfileTransformationEngine {
     if (capability == 'Network Interface Configuration') {
       final value = profile.networkInterface?.trim() ?? '';
       return value.isEmpty || value.length > 128 ||
-          value.contains(RegExp(r'[\\r\\n\\x00]'));
+          value.contains(RegExp(r'[\r\n\x00]'));
     }
     return false;
   }
@@ -1139,7 +1139,7 @@ class KingConfigProfileTransformationEngine {
       final interfaceName = profile.networkInterface?.trim() ?? '';
       final invalidInterface = networkInterfaceRequested &&
           (interfaceName.isEmpty || interfaceName.length > 128 ||
-           interfaceName.contains(RegExp(r'[\\r\\n\\x00]')));
+           interfaceName.contains(RegExp(r'[\r\n\x00]')));
       if (invalidTcpOptions || invalidInterface) {
         mark('Socket Options',
             invalidTcpOptions ? invalid : notApplied,
