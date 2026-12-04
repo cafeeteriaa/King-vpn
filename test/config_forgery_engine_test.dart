@@ -356,6 +356,35 @@ void main() {
           KingConfigProfileTransformationEngine.applied);
     });
 
+    test('full configuration composition rejects unsafe transport headers atomically', () {
+      final source = sampleTlsConfig();
+      final original = jsonEncode(source);
+      final result = KingConfigProfileTransformationEngine.apply(
+        source,
+        const KingConfigTransformationProfile(
+          outboundComponents: {
+            'streamSettings': {
+              'network': 'ws',
+              'wsSettings': {
+                'path': '/safe-path',
+                'headers': {'Host': 'edge.example', 'X-Injected': 'bad\\r\\nvalue'},
+              },
+            },
+          },
+        ),
+      );
+      expect(jsonEncode({
+        'outbounds': result['outbounds'],
+        'dns': result['dns'],
+      }), jsonEncode({
+        'outbounds': jsonDecode(original)['outbounds'],
+        'dns': jsonDecode(original)['dns'],
+      }));
+      expect(KingConfigProfileTransformationEngine.reportFrom(result)
+          ['Full Configuration Composition']['status'],
+          KingConfigProfileTransformationEngine.invalid);
+    });
+
     test('full configuration composition rolls back atomically on invalid sections or duplicate tags', () {
       final invalidSection = KingConfigProfileTransformationEngine.apply(
         sampleTlsConfig(),
