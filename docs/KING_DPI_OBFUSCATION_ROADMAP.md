@@ -195,3 +195,9 @@ Current evidence is limited to committed source and added automated test cases. 
 - The service now snapshots the attempt ID when stop is requested and emits the terminal event for that exact attempt. A later start cannot accidentally receive an older stop event.
 - Sticky service recovery remains attempt `0`; it is not correlated to an in-flight Dart start.
 - This fixes event correlation, not service-state replay after process death. Activity recreation and real Android revocation still need device validation.
+
+### Cross-process attempt-ID uniqueness — 2026-12-04
+
+- The Dart-to-native attempt ID was previously a 32-bit process-local counter. After an Android process restart, the counter could restart at 1 while a sticky service still had a delayed status from an earlier process; a coincidental ID match could misattribute that old event to a new start.
+- Attempt IDs now use a 64-bit Android `Long` end-to-end and the Dart counter is seeded from the current epoch-microsecond value before incrementing. The internal native `AtomicInteger` remains a separate per-service operation-generation guard.
+- This reduces cross-process collision risk and preserves exact stop/start correlation. It is not a cryptographic identity mechanism.
