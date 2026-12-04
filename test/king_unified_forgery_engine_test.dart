@@ -112,6 +112,21 @@ void main() {
       expect(rows.every((item) => item.containsKey('requested')), isTrue);
     });
 
+    test('named traffic presets are tracked as component 146', () {
+      final result = KingUnifiedForgeryTrafficIdentityEngine.transformAndInspect(
+        sampleConfig(),
+        const KingConfigTransformationProfile(trafficProfile: 'chrome'),
+        outboundTag: 'proxy',
+      );
+      final rows = (result['coverage'] as Map)['components'] as List;
+      final profileRow = rows.cast<Map>().firstWhere((item) => item['id'] == 146);
+      final fingerprintRow = rows.cast<Map>().firstWhere((item) => item['id'] == 76);
+      expect(profileRow['requested'], isTrue);
+      expect(profileRow['configStatus'], 'APPLIED');
+      expect(fingerprintRow['requested'], isTrue);
+      expect(fingerprintRow['configStatus'], 'APPLIED');
+    });
+
     test('inspection does not mutate source config or trust imported VERIFIED labels', () {
       final source = sampleConfig();
       source['kingConfigTransformationReport'] = {
