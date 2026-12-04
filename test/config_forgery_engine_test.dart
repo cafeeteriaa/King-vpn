@@ -2071,6 +2071,22 @@ void main() {
       );
     });
 
+    test('named traffic profile preserves DNS query strategy through preset merge', () {
+      final result = KingConfigProfileTransformationEngine.apply(
+        sampleTlsConfig(),
+        const KingConfigTransformationProfile(
+          trafficProfile: 'chrome',
+          dnsQueryStrategy: 'UseIPv6',
+        ),
+      );
+      expect((result['dns'] as Map)['queryStrategy'], 'UseIPv6');
+      expect(
+        KingConfigProfileTransformationEngine.reportFrom(result)
+            ['DNS Query Strategy']['status'],
+        KingConfigProfileTransformationEngine.applied,
+      );
+    });
+
     test('executes named Chrome traffic profile through TLS fingerprint adapter', () {
       final result = KingConfigProfileTransformationEngine.apply(
         sampleTlsConfig(),
