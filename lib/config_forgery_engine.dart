@@ -2739,7 +2739,7 @@ class KingConfigRuntimeTransaction {
   /// Stable FNV-1a 64-bit fingerprint for optimistic concurrency checks.
   /// This is an identity checksum, not a cryptographic security primitive.
   static String fingerprint(String serializedConfig) {
-    const mask = (BigInt.one << 64) - BigInt.one;
+    final mask = (BigInt.one << 64) - BigInt.one;
     const prime = 1099511628211;
     var hash = BigInt.parse('14695981039346656037');
     for (final byte in utf8.encode(serializedConfig)) {
