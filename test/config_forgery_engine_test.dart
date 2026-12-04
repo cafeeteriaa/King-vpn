@@ -2488,7 +2488,7 @@ void main() {
       expect(tls['curvePreferences'], ['X25519']);
       expect(profile.toJson()['tlsParameters'], {
         'minVersion': '1.3',
-        'curvePreferences': ['x25519'],
+        'curvePreferences': ['X25519'],
         'echServerKeys': 'preserve-for-next-core',
       });
     });
