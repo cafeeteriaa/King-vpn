@@ -223,4 +223,39 @@ void main() {
     });
   });
 
+
+    test('blocks redirects to a different origin', () async {
+      final destination = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      var destinationRequests = 0;
+      final destinationSub = destination.listen((request) async {
+        destinationRequests++;
+        request.response.statusCode = HttpStatus.ok;
+        await request.response.close();
+      });
+      final source = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      final sourceSub = source.listen((request) async {
+        request.response.statusCode = HttpStatus.found;
+        request.response.headers.set(
+          HttpHeaders.locationHeader,
+          'http://127.0.0.1:' + destination.port.toString() + '/private',
+        );
+        await request.response.close();
+      });
+      try {
+        final result = await KingEndpointDiagnostics.httpRequest(
+          host: InternetAddress.loopbackIPv4.address,
+          port: source.port,
+          secure: false,
+        );
+        expect(result.successful, isFalse);
+        expect(result.failureCode, 'CROSS_ORIGIN_REDIRECT_BLOCKED');
+        expect(destinationRequests, 0);
+      } finally {
+        await sourceSub.cancel();
+        await destinationSub.cancel();
+        await source.close(force: true);
+        await destination.close(force: true);
+      }
+    });
+
 }
