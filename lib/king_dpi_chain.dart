@@ -109,7 +109,7 @@ enum KingDpiEvidenceKind {
   transportEstablished,
   /// The selected core owns transport setup, but this chain has no independent
   /// peer-validation telemetry for that transport.
-  coreManagedTransportUnverified,
+  transportStateUnverified,
   transformationApplied,
   tlsPeerValidated,
   tunnelRequestSucceeded,
@@ -764,12 +764,12 @@ class KingDpiChain {
       completed.add(KingDpiStage.validateTls);
     } else {
       evidence.add(KingDpiEvidence(
-        kind: KingDpiEvidenceKind.coreManagedTransportUnverified,
+        kind: KingDpiEvidenceKind.transportStateUnverified,
         at: _clock(),
         adapterId: 'king.core.transport',
         detail: profile.tlsOwnedByCore
-            ? 'The selected core owns transport setup; independent peer-validation telemetry is unavailable'
-            : 'The selected transport does not expose an independent TLS peer-validation stage',
+            ? 'The selected core owns TLS transport setup; independent peer-validation telemetry is unavailable'
+            : 'The selected transport does not use TLS; TLS peer validation is not applicable',
       ));
     }
 

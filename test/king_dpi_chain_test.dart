@@ -313,9 +313,10 @@ void main() {
       expect(result.success, isTrue);
       expect(result.tlsPeerValidated, isFalse);
       expect(result.hasVerifiedBidirectionalTraffic, isTrue);
-      expect(result.evidence.any(
-        (item) => item.kind == KingDpiEvidenceKind.coreManagedTransportUnverified,
-      ), isTrue);
+      final transportState = result.evidence.singleWhere(
+        (item) => item.kind == KingDpiEvidenceKind.transportStateUnverified,
+      );
+      expect(transportState.detail, contains('does not use TLS'));
       expect(result.evidence.any(
         (item) => item.kind == KingDpiEvidenceKind.transportEstablished,
       ), isFalse);
