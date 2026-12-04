@@ -232,10 +232,19 @@ extension KingHealEngine on _HomePageState {
 
     // علت آخرین تعویض / وضعیت
     final why = lastWhy;
-    if (why.contains('هسته/اندروید') || why.contains('CORE')) {
+    if (isActionableCoreDrop(
+      lastWhy: why,
+      wantVpn: wantVpn,
+      connected: connected,
+      busy: busy,
+      switching: switching,
+    )) {
       _hCoreDrop++;
       out.add(_HealSignal('core_drop', 8, why));
     } else {
+      // lastWhy is historical diagnostic context, not a live health signal.
+      // Clear its streak as soon as the tunnel is back or the user no longer
+      // requests a VPN, so a successful recovery cannot retrigger failover.
       _hCoreDrop = 0;
     }
 
