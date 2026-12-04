@@ -277,8 +277,7 @@ class KingConfigProfileTransformationEngine {
         if (verifyName != null &&
             (verifyName is! String || verifyName.trim().isEmpty ||
              verifyName.split(',').any((name) =>
-                 !_host(name.trim()) ||
-                 name.contains(RegExp(r'[\\r\\n\\x00]'))))) return false;
+                 !_host(name.trim()) || !_validHeaderValue(name)))) return false;
         final pins = tls['pinnedPeerCertSha256'];
         if (pins != null &&
             (pins is! String || pins.trim().isEmpty ||
