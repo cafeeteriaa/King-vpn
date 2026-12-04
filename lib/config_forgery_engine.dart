@@ -2281,10 +2281,13 @@ class KingConfigTransformationProfile {
       securityMode: value['securityMode']?.toString(),
       networkInterface: value['networkInterface']?.toString(),
       muxEnabled: value['muxEnabled'] is bool ? value['muxEnabled'] as bool : null,
-      muxConcurrency: int.tryParse(value['muxConcurrency']?.toString() ?? ''),
+      muxConcurrency: value['muxConcurrency'] == null
+          ? null : (int.tryParse(value['muxConcurrency'].toString()) ?? 0),
       tcpFastOpen: value['tcpFastOpen'] is bool ? value['tcpFastOpen'] as bool : null,
-      tcpKeepAliveInterval: int.tryParse(value['tcpKeepAliveInterval']?.toString() ?? ''),
-      tcpKeepAliveIdle: int.tryParse(value['tcpKeepAliveIdle']?.toString() ?? ''),
+      tcpKeepAliveInterval: value['tcpKeepAliveInterval'] == null
+          ? null : (int.tryParse(value['tcpKeepAliveInterval'].toString()) ?? -1),
+      tcpKeepAliveIdle: value['tcpKeepAliveIdle'] == null
+          ? null : (int.tryParse(value['tcpKeepAliveIdle'].toString()) ?? -1),
       extensionFields: extensions,
     );
   }
