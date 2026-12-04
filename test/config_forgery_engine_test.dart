@@ -485,6 +485,60 @@ void main() {
       expect(appliedStream['realitySettings']['futureRealityExtension'], {'keep': true});
     });
 
+    test('validates recognized transport block shapes while preserving inactive and future settings', () {
+      final source = sampleTlsConfig();
+      final stream = ((source['outbounds'] as List).first as Map)
+          ['streamSettings'] as Map;
+      stream.addAll({
+        'tcpSettings': {
+          'header': {'type': 'http', 'request': {}},
+          'futureTcpOption': {'keep': true},
+        },
+        'kcpSettings': {
+          'mtu': 1350, 'tti': 20, 'uplinkCapacity': 5,
+          'downlinkCapacity': 20, 'congestion': false, 'seed': 'owner-seed',
+        },
+        'httpSettings': {'host': ['edge.example.com'], 'path': '/tunnel'},
+        'quicSettings': {
+          'security': 'aes-128-gcm', 'key': 'owner-key',
+          'header': {'type': 'srtp'},
+        },
+        'dsSettings': {'path': '/tmp/king.sock'},
+        'httpupgradeSettings': {'host': 'edge.example.com', 'path': '/upgrade'},
+        'xhttpSettings': {'host': 'edge.example.com', 'path': '/xhttp', 'mode': 'auto'},
+        'splithttpSettings': {'host': 'edge.example.com', 'path': '/split', 'mode': 'stream-up'},
+      });
+      final valid = KingConfigProfileTransformationEngine.apply(
+        source,
+        const KingConfigTransformationProfile(
+          outboundComponents: {'mux': {'enabled': true}},
+        ),
+      );
+      expect(KingConfigProfileTransformationEngine.reportFrom(valid)
+          ['Full Configuration Composition']['status'],
+          KingConfigProfileTransformationEngine.applied);
+      final validStream = (((valid['outbounds'] as List).first as Map)
+          ['streamSettings'] as Map);
+      expect(validStream['tcpSettings']['futureTcpOption'], {'keep': true});
+      expect(validStream['splithttpSettings']['mode'], 'stream-up');
+
+      final invalidSource = sampleTlsConfig();
+      final invalidStream = ((invalidSource['outbounds'] as List).first as Map)
+          ['streamSettings'] as Map;
+      invalidStream['httpSettings'] = {'host': 42, 'path': '/invalid'};
+      final original = jsonEncode(invalidSource);
+      final rejected = KingConfigProfileTransformationEngine.apply(
+        invalidSource,
+        const KingConfigTransformationProfile(
+          outboundComponents: {'mux': {'enabled': true}},
+        ),
+      );
+      expect(KingConfigProfileTransformationEngine.reportFrom(rejected)
+          ['Full Configuration Composition']['status'],
+          KingConfigProfileTransformationEngine.invalid);
+      expect(jsonEncode(rejected['outbounds']), jsonEncode(jsonDecode(original)['outbounds']));
+    });
+
     test('full configuration composition rolls back atomically on invalid sections or duplicate tags', () {
       final invalidSection = KingConfigProfileTransformationEngine.apply(
         sampleTlsConfig(),
