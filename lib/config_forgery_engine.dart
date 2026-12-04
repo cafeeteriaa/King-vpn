@@ -160,7 +160,11 @@ class KingConfigProfileTransformationEngine {
   }
 
   static bool _validDnsIpRange(String value) {
-  final parts = value.trim().split('/');
+  final candidate = value.trim();
+  if (RegExp(r'^geoip:[a-z0-9_-]+$', caseSensitive: false).hasMatch(candidate)) {
+    return true;
+  }
+  final parts = candidate.split('/');
   if (parts.length > 2) return false;
   final address = InternetAddress.tryParse(parts.first);
   if (address == null) return false;
@@ -1062,6 +1066,24 @@ bool _validDnsServer(String value) {
       }
       if (profile.dnsUseSystemHosts != null) {
         dns['useSystemHosts'] = profile.dnsUseSystemHosts;
+      }
+      final malformedServeExpiredTtl = profile.dnsServeExpiredTtl != null &&
+          (profile.dnsServeExpiredTtl! < 0 || profile.dnsServeExpiredTtl! > 604800);
+      final staleCacheConflict = profile.dnsDisableCache == true &&
+          (profile.dnsServeStale == true ||
+           (profile.dnsServeExpiredTtl != null && profile.dnsServeExpiredTtl! > 0));
+      final ttlWithoutStale = profile.dnsServeExpiredTtl != null &&
+          profile.dnsServeExpiredTtl! > 0 && profile.dnsServeStale != true;
+      if (malformedServeExpiredTtl || staleCacheConflict || ttlWithoutStale) {
+        mark('DNS Configuration/Substitution', invalid,
+            'serveExpiredTTL must be 0..604800, requires serveStale=true, and cannot be used while DNS cache is disabled');
+        return;
+      }
+      if (profile.dnsServeStale != null) {
+        dns['serveStale'] = profile.dnsServeStale;
+      }
+      if (profile.dnsServeExpiredTtl != null) {
+        dns['serveExpiredTTL'] = profile.dnsServeExpiredTtl;
       }
       final existing = _l(dns['servers']);
       final servers = profile.replaceDnsServers
@@ -2281,7 +2303,9 @@ class KingConfigTransformationProfile {
   final List<Map<String, dynamic>> dnsServerRules;
   final String? dnsQueryStrategy, dnsClientIp, dnsTag;
   final bool? dnsDisableCache, dnsDisableFallback,
-      dnsDisableFallbackIfMatch, dnsEnableParallelQuery, dnsUseSystemHosts;
+      dnsDisableFallbackIfMatch, dnsEnableParallelQuery, dnsUseSystemHosts,
+      dnsServeStale;
+  final int? dnsServeExpiredTtl;
   final Map<String, dynamic> tlsParameters, realityParameters;
   final Map<String, String> headers;
   final bool? packetSegmentation;
@@ -2304,7 +2328,8 @@ class KingConfigTransformationProfile {
     this.dnsQueryStrategy, this.dnsClientIp, this.dnsTag,
     this.dnsDisableCache, this.dnsDisableFallback,
     this.dnsDisableFallbackIfMatch, this.dnsEnableParallelQuery,
-    this.dnsUseSystemHosts, this.cdnEndpointAddress,
+    this.dnsUseSystemHosts, this.dnsServeStale, this.dnsServeExpiredTtl,
+    this.cdnEndpointAddress,
     this.cdnEndpointPort, this.cdnEndpointPortRaw,
     this.fragmentLength, this.fragmentInterval,
     this.fragmentPackets, this.packetSegmentation, this.replaceDnsServers = false,
@@ -2346,6 +2371,7 @@ class KingConfigTransformationProfile {
       'dnsServerRules', 'dnsQueryStrategy', 'dnsClientIp', 'dnsTag',
       'dnsDisableCache', 'dnsDisableFallback', 'dnsDisableFallbackIfMatch',
       'dnsEnableParallelQuery', 'dnsUseSystemHosts',
+      'dnsServeStale', 'dnsServeExpiredTtl',
       'replaceDnsServers', 'cdnEndpointAddress', 'cdnEndpointPort',
       'fragmentLength', 'fragmentInterval', 'fragmentPackets',
       'packetSegmentation', 'transportProfile', 'protocolProfile',
@@ -2412,6 +2438,10 @@ class KingConfigTransformationProfile {
           ? value['dnsEnableParallelQuery'] as bool : null,
       dnsUseSystemHosts: value['dnsUseSystemHosts'] is bool
           ? value['dnsUseSystemHosts'] as bool : null,
+      dnsServeStale: value['dnsServeStale'] is bool
+          ? value['dnsServeStale'] as bool : null,
+      dnsServeExpiredTtl: value['dnsServeExpiredTtl'] == null
+          ? null : (int.tryParse(value['dnsServeExpiredTtl'].toString()) ?? -1),
       replaceDnsServers: value['replaceDnsServers'] == true,
       cdnEndpointAddress: value['cdnEndpointAddress']?.toString(),
       cdnEndpointPort: parsedCdnEndpointPort,
@@ -2493,6 +2523,8 @@ class KingConfigTransformationProfile {
     'dnsDisableFallbackIfMatch': dnsDisableFallbackIfMatch,
     'dnsEnableParallelQuery': dnsEnableParallelQuery,
     'dnsUseSystemHosts': dnsUseSystemHosts,
+    'dnsServeStale': dnsServeStale,
+    'dnsServeExpiredTtl': dnsServeExpiredTtl,
     'replaceDnsServers': replaceDnsServers,
     'cdnEndpointAddress': cdnEndpointAddress,
     'cdnEndpointPort': cdnEndpointPortRaw ?? cdnEndpointPort,
@@ -2611,6 +2643,7 @@ class KingConfigTransformationProfile {
             rule['queryStrategy'] != null || rule['clientIP'] != null ||
             rule['tag'] != null)) ids.add(65);
     if (dnsUseSystemHosts != null) ids.add(66);
+    if (dnsServeStale != null || dnsServeExpiredTtl != null) ids.add(62);
     if (dnsServerRules.any((rule) =>
         rule['skipFallback'] != null || rule['finalQuery'] != null)) ids.add(63);
     if (dnsServerRules.any((rule) =>
@@ -2678,7 +2711,8 @@ class KingConfigTransformationProfile {
       dnsQueryStrategy != null || dnsClientIp != null || dnsTag != null ||
       dnsDisableCache != null || dnsDisableFallback != null ||
       dnsDisableFallbackIfMatch != null || dnsEnableParallelQuery != null ||
-      dnsUseSystemHosts != null || replaceDnsServers;
+      dnsUseSystemHosts != null || dnsServeStale != null ||
+      dnsServeExpiredTtl != null || replaceDnsServers;
 
   List<String> get requestedKeys => [
     if (dpiRelevantRequested) 'DPI Compatibility',
@@ -2700,7 +2734,8 @@ class KingConfigTransformationProfile {
         dnsQueryStrategy != null || dnsClientIp != null || dnsTag != null ||
         dnsDisableCache != null || dnsDisableFallback != null ||
         dnsDisableFallbackIfMatch != null || dnsEnableParallelQuery != null ||
-        dnsUseSystemHosts != null || replaceDnsServers) 'DNS Configuration/Substitution',
+        dnsUseSystemHosts != null || dnsServeStale != null ||
+        dnsServeExpiredTtl != null || replaceDnsServers) 'DNS Configuration/Substitution',
     if (fragmentLength != null || fragmentInterval != null || fragmentPackets != null) 'Fragmentation Configuration',
     if (packetSegmentation == true) 'Packet Segmentation',
     if (transportProfile != null) 'Transport Compatibility',
