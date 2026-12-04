@@ -66,12 +66,16 @@ class KingNetMelliGatewayCoordinator {
   /// tunnel traffic evidence are both present. A successful config apply alone
   /// must not permanently suppress recovery retries.
   static bool hasVerifiedRuntimeEvidence(Object? value) {
-    if (value is! Map || value['runtime_adjacency_verified'] != true ||
-        value['tunnel_traffic_verified'] != true) {
-      return false;
-    }
-    final probe = value['tunnel_traffic_probe'];
-    return probe is Map && probe['verified'] == true;
+    if (value is! Map) return false;
+    final evidence = KingGatewayRuntimeEvidence.fromStatusBody({
+      'frr': {'runtime_evidence': value},
+    });
+    // The coordinator must use the same strict parser as the status API:
+    // recent timestamp, adjacency, bidirectional counters, interface and
+    // target are all mandatory. A stale snapshot cannot latch a profile.
+    return evidence.isFresh() &&
+        evidence.runtimeAdjacencyVerified &&
+        evidence.tunnelTrafficVerified;
   }
 
   static Map<String, dynamic> configForProfile(Map<String, dynamic> source, String profile) {
