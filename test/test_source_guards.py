@@ -1385,7 +1385,7 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertLess(action_start.index('if (!startForegroundSafe(first.remark))'),
                         action_start.index('submit(() -> startFlow(first, backups, attempt))'))
         failure = action_start[action_start.index('if (!startForegroundSafe(first.remark))'):
-                               action_start.index('final int attempt = activeAttemptId')]
+                               action_start.index('final long attempt = activeAttemptId')]
         self.assertIn('emit("FAILED", lastError, activeAttemptId);', failure)
         self.assertIn('return START_NOT_STICKY;', failure)
         self.assertIn('Unable to enter foreground mode', failure)
@@ -2688,6 +2688,285 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertIn("addresses.any((address) => !KingSourceAddressPolicy.isPublic(address))", fetcher)
         self.assertNotIn("Socket.startConnect(uri.host, uri.port)", fetcher)
         self.assertNotIn("onBadCertificate", fetcher)
+
+
+    def test_config_forgery_engine_is_exported_and_wired_into_real_vpn_config_path(self):
+        engine = (ROOT / 'lib' / 'config_forgery_engine.dart').read_text(encoding='utf-8')
+        extras = (ROOT / 'lib' / 'npv_am_extras.dart').read_text(encoding='utf-8')
+        specs = (ROOT / 'lib' / 'conn_specs.dart').read_text(encoding='utf-8')
+        self.assertIn("export 'config_forgery_engine.dart';", specs)
+        self.assertIn('KingConfigProfileTransformationEngine.apply(', extras)
+        self.assertIn('_kingApplyConfigTransformations(cfg)', extras)
+        self.assertIn('_kingApplyConfigTransformations(jsonEncode(j))', extras)
+        for status in ('APPLIED', 'VERIFIED', 'SUPPORTED', 'UNSUPPORTED', 'INVALID', 'NOT_APPLIED'):
+            self.assertIn("= '" + status + "'", engine)
+        self.assertIn('jsonDecode(jsonEncode(source))', engine)
+        self.assertIn('kingConfigLastReport', extras)
+
+    def test_config_forgery_engine_preserves_tls_ech_and_reality_boundaries(self):
+        engine = (ROOT / 'lib' / 'config_forgery_engine.dart').read_text(encoding='utf-8')
+        self.assertIn("tls['echConfigList'] = profile.echConfigList!.trim();", engine)
+        self.assertIn("tls['echConfigList'] == null", engine)
+        self.assertIn("'ECH is present; changing SNI requires a matching refreshed ECHConfigList'", engine)
+        self.assertIn("if (!tlsMode && !realityMode)", engine)
+        self.assertIn("if (!realityMode)", engine)
+        # The no-outbound validator must inspect both Xray REALITY client
+        # key spellings and the ML-DSA verification field before classifying
+        # an unavailable adapter as UNSUPPORTED.
+        self.assertIn("'publicKey', 'password',", engine)
+        self.assertIn("'shortId', 'spiderX', 'show', 'mldsa65Verify'", engine)
+
+    def test_config_forgery_engine_does_not_claim_dpi_or_packet_segmentation_verified(self):
+        engine = (ROOT / 'lib' / 'config_forgery_engine.dart').read_text(encoding='utf-8')
+        self.assertIn("'Packet Segmentation', unsupported", engine)
+        self.assertIn("'DPI Compatibility',", engine)
+        self.assertIn("'Structural transforms are supported where reported; live handshake, tunneled traffic, and network-path evidence are still required for verification'", engine)
+        self.assertIn("'tcpMaxSeg is not equivalent to packet segmentation", engine)
+        self.assertNotIn("mark('DPI Compatibility', verified", engine)
+        self.assertIn("static Map<String, dynamic> _runtimeVerificationContext(Map config)", engine)
+        self.assertIn("'identity': security == 'reality' ? reality : tls", engine)
+        self.assertIn("static Map<String, dynamic> withRuntimeVerificationEvidence(", engine)
+        self.assertIn("Caller-supplied evidence is untrusted", engine)
+        self.assertIn("_downgradeUntrustedVerifiedStatuses(report)", engine)
+        extras = (ROOT / 'lib' / 'npv_am_extras.dart').read_text(encoding='utf-8')
+        self.assertIn("transformed.remove('kingConfigVerificationOutboundIndex');", extras)
+        self.assertIn("decoded.remove('kingConfigVerificationOutboundIndex');", extras)
+        self.assertIn("transformed.remove('kingConfigRequestedComponentIds');", extras)
+        self.assertIn("decoded.remove('kingConfigRequestedComponentIds');", extras)
+
+    def test_config_forgery_inspection_does_not_confuse_mss_or_structure_with_runtime_verification(self):
+        nat = (ROOT / 'lib' / 'nat_ultra.dart').read_text(encoding='utf-8')
+        self.assertIn("'packet_segmentation': false", nat)
+        self.assertIn("final unsupportedForConfig = <String>{'packet_segmentation'};", nat)
+        self.assertIn("'overall': issues.isEmpty && roundTripped != null ? 'SUPPORTED' : 'INVALID'", nat)
+        self.assertIn("'runtime_traffic_verified': false", nat)
+        self.assertIn("'verification_scope': 'structural_only'", nat)
+        self.assertIn("'runtime_verified_features': <String>[]", nat)
+        self.assertIn("'roundTrip': roundTripped == null ? 'INVALID' : 'APPLIED'", nat)
+        self.assertNotIn("'roundTrip': roundTripped == null ? 'INVALID' : 'VERIFIED'", nat)
+        inspect_start = nat.index('static Map<String, Object?> inspect(')
+        inspect_end = nat.index('/// DPI capability assessment', inspect_start)
+        inspector = nat[inspect_start:inspect_end]
+        self.assertIn('Set<String>? appliedFeatures', inspector)
+        self.assertIn('Set<String>? requestedFeatures', inspector)
+        self.assertIn('...?requestedFeatures', inspector)
+        self.assertIn('...?appliedFeatures', inspector)
+        self.assertIn("if (issues.isNotEmpty || roundTripped == null)", inspector)
+        self.assertIn("statuses[feature] = 'NOT_APPLIED';", inspector)
+        self.assertIn("'overall': issues.isEmpty && roundTripped != null ? 'SUPPORTED' : 'INVALID'", inspector)
+        self.assertLess(inspector.index("if (issues.isNotEmpty || roundTripped == null)"), inspector.index("unsupportedForConfig.contains(feature)"))
+
+    def test_config_forgery_profile_is_persisted_loaded_before_startup_and_editable(self):
+        engine = (ROOT / 'lib' / 'config_forgery_engine.dart').read_text(encoding='utf-8')
+        extras = (ROOT / 'lib' / 'npv_am_extras.dart').read_text(encoding='utf-8')
+        main = (ROOT / 'lib' / 'main.dart').read_text(encoding='utf-8')
+        self.assertIn('KingConfigTransformationProfile.fromJson', engine)
+        self.assertIn('Map<String, dynamic> toJson()', engine)
+        self.assertIn("'king_config_forgery_profile_v1'", extras)
+        self.assertIn('saveKingConfigTransformationProfile(profile)', extras)
+        self.assertIn('loadKingConfigTransformationProfile();', main)
+        self.assertIn('showKingConfigProfileEditor()', extras)
+        self.assertIn("domainPool: _strings(value['domainPool'])", engine)
+        self.assertIn("'domainPool': List<String>.from(domainPool)", engine)
+        self.assertIn("'Domain Forgery/Configuration'", engine)
+        self.assertIn('اعتبارسنجی و ذخیره', extras)
+
+
+    def test_config_forgery_engine_merges_dns_and_rejects_header_injection(self):
+        engine = (ROOT / 'lib' / 'config_forgery_engine.dart').read_text(encoding='utf-8')
+        self.assertIn('_validDnsServer', engine)
+        self.assertIn('.map((value) => value.trim().toLowerCase()).toSet()', engine)
+        self.assertIn('List<dynamic>.from(existing)', engine)
+        self.assertIn('_validHeaderName', engine)
+        self.assertIn('_validHeaderValue', engine)
+        self.assertIn("'Existing dialerProxy and its outbound are preserved'", engine)
+        self.assertIn("network == 'splithttp' ? 'splithttpSettings'", engine)
+
+
+
+    def test_config_forgery_engine_prefers_primary_xray_outbound(self):
+        engine = (ROOT / 'lib' / 'config_forgery_engine.dart').read_text(encoding='utf-8')
+        self.assertIn("const ['proxy', 'proxy-out', 'main-proxy']", engine)
+        self.assertIn('final selectedTag = outbound[\'tag\']?.toString();', engine)
+        self.assertIn('if (eligible(item)) return Map<String, dynamic>.from(item as Map);', engine)
+
+
+
+    def test_config_forgery_engine_never_replaces_existing_fragment_outbound(self):
+        engine = (ROOT / 'lib' / 'config_forgery_engine.dart').read_text(encoding='utf-8')
+        self.assertIn("while (outs.whereType<Map>().any(", engine)
+        self.assertIn("helperTag = 'king-fragment-out-' + suffix.toString()", engine)
+        self.assertIn("'Existing dialerProxy and its outbound are preserved'", engine)
+
+
+    def test_config_forgery_profile_does_not_store_private_certificate_material(self):
+        engine = (ROOT / 'lib' / 'config_forgery_engine.dart').read_text(encoding='utf-8')
+        self.assertIn("'pinnedPeerCertSha256', 'verifyPeerCertByName'", engine)
+        self.assertIn('_safeRealityParameters', engine)
+        self.assertIn('_safeHeaders', engine)
+        self.assertIn("'tlsParameters': _safeTlsParameters(tlsParameters)", engine)
+        self.assertNotIn("'certificates'};", engine)
+
+
+
+    def test_config_forgery_profile_preserves_credentials_in_verified_secure_storage(self):
+        engine = (ROOT / 'lib' / 'config_forgery_engine.dart').read_text(encoding='utf-8')
+        extras = (ROOT / 'lib' / 'npv_am_extras.dart').read_text(encoding='utf-8')
+        self.assertIn('return _cloneJsonMap(source);', engine)
+        self.assertIn('_safeTlsParameters(tlsParameters)', engine)
+        self.assertIn('_safeRealityParameters(realityParameters)', engine)
+        self.assertIn('FlutterSecureStorage()', extras)
+        self.assertIn('_kingConfigProfileSecureStorage.write(', extras)
+        self.assertIn('persisted != encoded', extras)
+        self.assertIn('legacyRemoved', extras)
+
+    def test_config_forgery_family_aggregate_marks_partial_coverage_supported(self):
+        engine = (ROOT / 'lib' / 'config_forgery_engine.dart').read_text(encoding='utf-8')
+        self.assertIn('static String _aggregateFamilyStatuses(Iterable<String> values)', engine)
+        self.assertIn('_aggregateFamilyStatuses(keys.map(', engine)
+        self.assertIn('states.contains(notApplied)', engine)
+        self.assertIn('states.every((value) => value == applied)', engine)
+
+
+
+    def test_config_forgery_profile_validates_security_and_transport_edges(self):
+        engine = (ROOT / 'lib' / 'config_forgery_engine.dart').read_text(encoding='utf-8')
+        self.assertIn('static bool _validEchConfigList(', engine)
+        self.assertIn('static bool _validTlsOverrides(', engine)
+        self.assertIn('static bool _validRealityOverrides(', engine)
+        self.assertIn('static bool _validFragmentPackets(', engine)
+        self.assertIn('_validTlsOverrides(recognized, tls)', engine)
+        self.assertIn('_validRealityOverrides(recognized, reality)', engine)
+        self.assertIn('_validFragmentPackets(profile.fragmentPackets ??', engine)
+        self.assertIn("profile.alpn.single.trim() == 'h2'", engine)
+        self.assertIn('final dpiTransformInvalid = dpiStates.contains(invalid);', engine)
+        self.assertIn('DPI Compatibility', engine)
+
+
+    def test_config_forgery_report_is_visible_and_stale_status_is_cleared(self):
+        extras = (ROOT / 'lib' / 'npv_am_extras.dart').read_text(encoding='utf-8')
+        self.assertIn('kingConfigLastReport = <String, Map<String, String>>{};', extras)
+        self.assertIn('if (kingConfigLastReport.isNotEmpty) ...[', extras)
+        self.assertIn('APPLIED فقط ثبت ساختاری در کانفیگ است', extras)
+
+    def test_report_from_downgrades_untrusted_verified_labels(self):
+        engine = (ROOT / 'lib' / 'config_forgery_engine.dart').read_text(encoding='utf-8')
+        self.assertIn('_downgradeUntrustedVerifiedStatuses(report)', engine)
+        helper_start = engine.index('static void _downgradeUntrustedVerifiedStatuses(')
+        helper_end = engine.index('static Map<String, dynamic> reportFrom(', helper_start)
+        helper = engine[helper_start:helper_end]
+        self.assertIn("value['status'] = applied", helper)
+        self.assertIn('no authenticated native evidence source', helper)
+        report_start = helper_end
+        report_end = engine.index('class KingConfigTransformationProfile', report_start)
+        report_from = engine[report_start:report_end]
+        self.assertIn('_downgradeUntrustedVerifiedStatuses(report)', report_from)
+        self.assertIn('final rawReport = config[\'kingConfigTransformationReport\'];', report_from)
+        self.assertIn('clone(rawReport)', report_from)
+        self.assertIn('Report inspection is a read operation', report_from)
+        self.assertIn('Unknown or malformed capability status rejected', engine)
+        self.assertIn('Malformed capability report entry; expected an object', engine)
+        self.assertIn('clone(source)', report_from)
+
+    def test_caller_supplied_runtime_maps_cannot_create_verified_status(self):
+        engine = (ROOT / 'lib' / 'config_forgery_engine.dart').read_text(encoding='utf-8')
+        start = engine.index('static Map<String, dynamic> withRuntimeVerificationEvidence(')
+        end = engine.index('static const Map<String, String> capabilityReportAliases', start)
+        verifier = engine[start:end]
+        self.assertIn("'status': unsupported", verifier)
+        self.assertIn('Caller-supplied evidence is untrusted', verifier)
+        self.assertIn("result.remove('kingConfigRuntimeVerification')", verifier)
+        self.assertNotIn("current['status'] = verified", verifier)
+        self.assertNotIn("'status': accepted.isNotEmpty ? verified", verifier)
+
+    def test_runtime_traffic_profile_evidence_is_scoped_to_its_config(self):
+        nat = (ROOT / 'lib' / 'nat_ultra.dart').read_text(encoding='utf-8')
+        extras = (ROOT / 'lib' / 'npv_am_extras.dart').read_text(encoding='utf-8')
+        self.assertIn("decoded['kingRuntimeTrafficProfileEvidence'] = token", nat)
+        self.assertIn("decoded.remove('kingRuntimeTrafficProfileEvidence')", extras)
+        self.assertIn('_kingPendingTrafficProfileReports[token]', nat)
+        self.assertIn('_kingPendingTrafficProfileReports.remove(runtimeEvidence)', extras)
+        self.assertIn('if (runtimeEvidence is String)', extras)
+        self.assertNotIn('runtimeEvidence is Map', extras)
+        self.assertIn('Random.secure()', nat)
+        self.assertIn('Map<String, String>? runtimeTrafficProfileReport;', nat)
+        self.assertIn('if (reuse && requestedTrafficProfile != null &&', nat)
+        self.assertIn('Scanner/delay probes use reuse=false', nat)
+        self.assertNotIn('kingConfigRuntimeTrafficProfileReport', nat)
+        self.assertNotIn('kingConfigRuntimeTrafficProfileReport', extras)
+        self.assertIn('_kingStripRuntimeTrafficProfileEvidence(cfg)', extras)
+
+    def test_traffic_profile_fallback_cannot_claim_applied_and_aggregate_errors_win(self):
+        nat = (ROOT / 'lib' / 'nat_ultra.dart').read_text(encoding='utf-8')
+        extras = (ROOT / 'lib' / 'npv_am_extras.dart').read_text(encoding='utf-8')
+        self.assertIn('Compatibility guard restored the base strategy; named profile was not retained', nat)
+        merge_start = extras.index("if (runtimeTrafficReport != null)")
+        merge_end = extras.index('// Keep diagnostic metadata outside the JSON passed to Xray.', merge_start)
+        merge = extras[merge_start:merge_end]
+        engine = (ROOT / 'lib' / 'config_forgery_engine.dart').read_text(encoding='utf-8')
+        self.assertIn('KingConfigProfileTransformationEngine.combineStatuses(', merge)
+        self.assertIn('ignoreNotApplied: false', merge)
+        self.assertIn('if (states.contains(invalid)) return invalid;', engine)
+        self.assertIn('if (states.contains(unsupported)) return unsupported;', engine)
+
+
+    def test_config_forgery_secret_fields_are_preserved_in_encrypted_profiles(self):
+        engine = (ROOT / 'lib' / 'config_forgery_engine.dart').read_text(encoding='utf-8')
+        extras = (ROOT / 'lib' / 'npv_am_extras.dart').read_text(encoding='utf-8')
+        self.assertIn('Map<String, dynamic> _safeTlsParameters(Map<String, dynamic> source)', engine)
+        self.assertIn('Map<String, dynamic> _safeRealityParameters(Map<String, dynamic> source)', engine)
+        self.assertIn('return _cloneJsonMap(source);', engine)
+        self.assertIn('FlutterSecureStorage()', extras)
+        self.assertIn('_kingConfigProfileSecureStorage.write(', extras)
+        self.assertIn('persisted != encoded', extras)
+        self.assertIn('Authentication, cookies and provider-specific headers are legitimate', engine)
+
+    def test_untrusted_verified_downgrade_recomputes_config_engine_aggregate(self):
+        engine = (ROOT / 'lib' / 'config_forgery_engine.dart').read_text(encoding='utf-8')
+        self.assertIn('_recomputeUntrustedAggregates(result, report);', engine)
+        self.assertIn('_recomputeUntrustedAggregates(config, report);', engine)
+        self.assertIn("'detail': 'Recomputed after untrusted VERIFIED claims were downgraded'", engine)
+        self.assertIn("states.add(status is String ? status : notApplied);", engine)
+
+
+    def test_config_forgery_round_trip_and_alias_registry_are_evidence_preserving(self):
+        engine = (ROOT / 'lib' / 'config_forgery_engine.dart').read_text(encoding='utf-8')
+        self.assertIn('static bool _deepJsonEquals(', engine)
+        self.assertIn('static bool _jsonRoundTripPreserves(Object value)', engine)
+        self.assertIn('_jsonRoundTripPreserves(root)', engine)
+        self.assertIn('static const Map<String, String> capabilityReportAliases', engine)
+        self.assertIn("'SNI Forgery': 'SNI Configuration'", engine)
+        self.assertIn("'TLS Fingerprint Forgery': 'TLS Fingerprint'", engine)
+        self.assertIn("'REALITY compatibility': 'REALITY Compatibility'", engine)
+        self.assertIn("'status': notApplied", engine)
+        self.assertIn('Complete JSON tree survived encode/decode', engine)
+        self.assertNotIn("mark('Config Round-trip', supported", engine)
+
+
+    def test_config_forgery_registry_covers_full_public_capability_vocabulary(self):
+        engine = (ROOT / 'lib' / 'config_forgery_engine.dart').read_text(encoding='utf-8')
+        aliases_start = engine.index('static const Map<String, String> capabilityReportAliases')
+        aliases_end = engine.index('/// Returns a compatibility-complete view', aliases_start)
+        aliases = engine[aliases_start:aliases_end]
+        for alias in (
+            'IP Forgery', 'IP Configuration', 'IP Pool Configuration',
+            'IP Range Configuration', 'Domain Forgery / Domain Configuration',
+            'TLS Fingerprint Profiles', 'ALPN Selection', 'ECH Configuration',
+            'TLS Handshake', 'SNI and Host Transformation',
+            'Header Transformation', 'WebSocket Host and Path',
+            'HTTP Host and Header Parameters', 'Fragment Configuration',
+        ):
+            self.assertIn("'" + alias + "':", aliases)
+
+
+    def test_ip_range_page_size_has_no_arbitrary_4096_ceiling(self):
+        engine = (ROOT / 'lib' / 'config_forgery_engine.dart').read_text(encoding='utf-8')
+        self.assertIn('profile.ipRangeLimit < 1', engine)
+        self.assertIn('profile.ipRangeLimit >= 1', engine)
+        self.assertNotIn('profile.ipRangeLimit > 4096', engine)
+        self.assertNotIn('profile.ipRangeLimit <= 4096', engine)
+        self.assertIn('static List<String> _ipRangePage(', engine)
+        self.assertIn('profile.effectiveIpRangeOffset', engine)
 
 
 if __name__ == '__main__':

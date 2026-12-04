@@ -48,6 +48,38 @@ enum RepairAction {
 }
 enum PatchGateStatus { accepted, rejected }
 
+/// Exactly one tunnel-health watchdog may control recovery at a time.
+/// A watchdog tick must yield if self-heal took ownership or another heal
+/// cycle is still active; otherwise both controllers can act on one failure.
+bool shouldYieldWatchdogAfterSelfHeal({
+  required bool healActed,
+  required bool selfHealBusy,
+  required bool busy,
+  required bool switching,
+  required bool wantVpn,
+}) =>
+    healActed || selfHealBusy || busy || switching || !wantVpn;
+
+bool shouldRunFlutterTunnelWatchdog({
+  required bool nativeVpnServiceOwnsTunnel,
+}) =>
+    !nativeVpnServiceOwnsTunnel;
+
+/// A remembered core-drop message is actionable only while the app still
+/// wants a VPN connection and the connection is actually down. This prevents
+/// stale diagnostic text from repeatedly triggering failover after recovery.
+bool isActionableCoreDrop({
+  required String lastWhy,
+  required bool wantVpn,
+  required bool connected,
+  required bool busy,
+  required bool switching,
+}) {
+  final coreFailure = lastWhy.contains('هسته/اندروید') ||
+      lastWhy.contains('CORE');
+  return coreFailure && wantVpn && !connected && !busy && !switching;
+}
+
 class RepairObservation {
   const RepairObservation({
     required this.code,

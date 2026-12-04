@@ -1567,20 +1567,113 @@ String _natSock(String cfg,
   }
 }
 
+// One-shot, in-memory evidence handoff. The serialized config carries only
+// an unpredictable nonce; the report itself never becomes caller-controlled
+// JSON. The nonce survives the existing config rewrite pipeline and is consumed
+// once, so copied/imported JSON cannot manufacture or replay a report.
+final Map<String, Map<String, String>> _kingPendingTrafficProfileReports = {};
+
+String _kingAttachRuntimeTrafficProfileEvidence(
+  String cfg, Map<String, String>? evidence,
+) {
+  if (evidence == null) return cfg;
+  try {
+    final decoded = jsonDecode(cfg);
+    if (decoded is! Map<String, dynamic>) return cfg;
+    final random = Random.secure();
+    final token = base64Url.encode(
+      List<int>.generate(32, (_) => random.nextInt(256)),
+    );
+    decoded['kingRuntimeTrafficProfileEvidence'] = token;
+    final serialized = jsonEncode(decoded);
+    _kingPendingTrafficProfileReports[token] =
+        Map<String, String>.from(evidence);
+    // Bound transient memory if a generated config is abandoned before use.
+    while (_kingPendingTrafficProfileReports.length > 64) {
+      _kingPendingTrafficProfileReports.remove(
+        _kingPendingTrafficProfileReports.keys.first,
+      );
+    }
+    return serialized;
+  } catch (e, stk) {
+    logError(e, stk);
+    return cfg;
+  }
+}
+
 String natCfg(Server s, int v, {bool reuse = false}) {
-  final transformed = _stripWorkerMux(
+  var transformed = _stripWorkerMux(
     sanitizeCfg(_natCfgRaw(s, v, reuse: reuse)),
   );
-  if (v <= 0) return transformed;
+
+  // Keep runtime evidence attached to this exact config, not in a process-wide
+  // mutable slot that can be overwritten by scanner probes or another server.
+  Map<String, String>? runtimeTrafficProfileReport;
+  final requestedTrafficProfile =
+      kingConfigTransformationProfile.trafficProfile?.trim();
+  // Scanner/delay probes use reuse=false and must stay byte-for-byte free of
+  // owner-selected overrides and diagnostic metadata. Apply only to the
+  // connection config rebuilt from the already selected successful variant.
+  if (reuse && requestedTrafficProfile != null &&
+      requestedTrafficProfile.isNotEmpty) {
+    final profileVariant =
+        KingTrafficTransformationEngine.resolveNamedProfile(requestedTrafficProfile);
+    if (profileVariant == null) {
+      runtimeTrafficProfileReport = <String, String>{
+        'status': KingConfigProfileTransformationEngine.unsupported,
+        'detail': 'No executable KING/Xray traffic preset matches this profile name',
+      };
+    } else if (!KingDpiIntelligenceEngine.supports(s, profileVariant)) {
+      runtimeTrafficProfileReport = <String, String>{
+        'status': KingConfigProfileTransformationEngine.unsupported,
+        'detail': 'The selected traffic preset is incompatible with this server transport',
+      };
+    } else {
+      final profiled = KingConfigForgeryEngine.applyProfile(
+        transformed, s, profileVariant,
+      );
+      if ((profiled != transformed || v == profileVariant) &&
+          KingXrayConfigCompatibilityEngine.isCompatible(profiled)) {
+        transformed = profiled;
+        runtimeTrafficProfileReport = <String, String>{
+          'status': KingConfigProfileTransformationEngine.applied,
+          'detail': 'Named preset executed and serialized through the active Xray transformation pipeline; runtime tunnel verification is still required',
+        };
+      } else {
+        runtimeTrafficProfileReport = <String, String>{
+          'status': KingConfigProfileTransformationEngine.notApplied,
+          'detail': 'Preset produced no compatible config change; original config retained',
+        };
+      }
+    }
+  }
+
+  if (v <= 0) {
+    return _kingAttachRuntimeTrafficProfileEvidence(
+      transformed, runtimeTrafficProfileReport,
+    );
+  }
 
   final issues = KingXrayConfigCompatibilityEngine.inspect(transformed);
-  if (issues.isEmpty) return transformed;
+  if (issues.isEmpty) {
+    return _kingAttachRuntimeTrafficProfileEvidence(
+      transformed, runtimeTrafficProfileReport,
+    );
+  }
 
   // A malformed optional transformation must never break the user's base
   // connection. Fall back without deleting or rewriting the source profile.
   dbg('NATCFG compatibility guard: ${issues.join(', ')}; using base strategy');
-  final base = _natCfgRaw(s, 0, reuse: reuse);
-  return _stripWorkerMux(sanitizeCfg(base));
+  final base = _stripWorkerMux(sanitizeCfg(_natCfgRaw(s, 0, reuse: reuse)));
+  if (runtimeTrafficProfileReport != null) {
+    runtimeTrafficProfileReport = <String, String>{
+      'status': KingConfigProfileTransformationEngine.notApplied,
+      'detail': 'Compatibility guard restored the base strategy; named profile was not retained',
+    };
+  }
+  return _kingAttachRuntimeTrafficProfileEvidence(
+    base, runtimeTrafficProfileReport,
+  );
 }
 
 // MUXWORKER: هر حالت (عادی و نت ملی) هنگام شروع هسته از این مسیر می‌گذرد.
@@ -2963,8 +3056,8 @@ class KingConfigForgeryEngine {
 
   static Map<String, Object?> inspect(
     String config, {
-    Set<String> requestedFeatures = const <String>{},
-    Set<String> appliedFeatures = const <String>{},
+    Set<String>? requestedFeatures,
+    Set<String>? appliedFeatures,
   }) {
     dynamic decoded;
     try {
@@ -3120,8 +3213,9 @@ class KingConfigForgeryEngine {
              (tls['fingerprint'] != null || tls['alpn'] is List ||
               tls['echConfigList'] != null))),
       'fragmentation_configuration': fragmentApplied,
-      'packet_segmentation': stream is Map && stream['sockopt'] is Map &&
-          (stream['sockopt'] as Map)['tcpMaxSeg'] != null,
+      // tcpMaxSeg is TCP MSS tuning, not packet segmentation.
+      // This Xray JSON adapter has no portable packet-splitting control.
+      'packet_segmentation': false,
       'tls_fingerprint_profiles': effectiveFingerprint is String &&
           _tlsFingerprintProfiles.contains(effectiveFingerprint.toLowerCase()),
       'tls_handshake_configuration': reality is Map ||
@@ -3167,8 +3261,7 @@ class KingConfigForgeryEngine {
       'tls_fingerprint_profiles', 'tls_handshake_configuration',
       'sni_host_transformation', 'alpn_selection',
     };
-    final tcpOnlyFeatures = <String>{'packet_segmentation'};
-    final unsupportedForConfig = <String>{};
+    final unsupportedForConfig = <String>{'packet_segmentation'};
     if (security != 'tls') {
       unsupportedForConfig.addAll(tlsFeatures);
     }
@@ -3185,36 +3278,39 @@ class KingConfigForgeryEngine {
     if (!const {'http', 'httpupgrade', 'xhttp', 'splithttp'}.contains(network)) {
       unsupportedForConfig.add('http_host_headers');
     }
-    if (!const {'tcp', 'raw', 'ws', 'grpc', 'http', 'httpupgrade',
-      'xhttp', 'splithttp'}.contains(network)) {
-      unsupportedForConfig.addAll(tcpOnlyFeatures);
-    }
+    // Caller-supplied feature sets are intent hints only. They never create
+    // APPLIED/VERIFIED evidence; only the inspected serialized config can do so.
+    final requested = <String>{
+      ...?requestedFeatures,
+      ...?appliedFeatures,
+    };
     final statuses = <String, String>{};
     for (final feature in supportedFeatures) {
-      if (unsupportedForConfig.contains(feature)) {
-        statuses[feature] = 'UNSUPPORTED';
-      } else if (issues.isNotEmpty) {
+      // Invalid source/configuration always outranks adapter capability limits.
+      if (issues.isNotEmpty || roundTripped == null) {
         statuses[feature] = 'INVALID';
-      } else if (appliedFeatures.contains(feature) && configured[feature] == true) {
-        statuses[feature] = 'VERIFIED';
+      } else if (unsupportedForConfig.contains(feature)) {
+        statuses[feature] = 'UNSUPPORTED';
+      } else if (feature == 'dpi_compatibility') {
+        // This inspector has structural JSON only. Runtime DPI compatibility
+        // must be published by a separate live verifier, never inferred here.
+        statuses[feature] = 'NOT_APPLIED';
       } else if (configured[feature] == true) {
-        // Existing valid configuration is already applied even when this
-        // inspection was requested for that same feature. Only explicit
-        // appliedFeatures evidence upgrades structural APPLIED to VERIFIED.
         statuses[feature] = 'APPLIED';
-      } else if (appliedFeatures.contains(feature) || requestedFeatures.contains(feature)) {
+      } else if (requested.contains(feature)) {
         statuses[feature] = 'NOT_APPLIED';
       } else {
         statuses[feature] = 'SUPPORTED';
       }
     }
     return <String, Object?>{
-      // This report proves structural compatibility/serialization only.
-      // It does not claim a live TLS handshake, tunnel, or packet-path test.
-      'overall': issues.isEmpty && roundTripped != null ? 'VERIFIED' : 'INVALID',
+      // This API is intentionally structural-only. No caller-supplied feature
+      // name/set can manufacture VERIFIED evidence.
+      'overall': issues.isEmpty && roundTripped != null ? 'SUPPORTED' : 'INVALID',
       'verification_scope': 'structural_only',
       'runtime_traffic_verified': false,
-      'roundTrip': roundTripped == null ? 'INVALID' : 'VERIFIED',
+      'runtime_verified_features': <String>[],
+      'roundTrip': roundTripped == null ? 'INVALID' : 'APPLIED',
       'issues': issues,
       'features': statuses,
     };
@@ -3343,6 +3439,41 @@ class KingFragmentEngine {
 /// Applies selected Xray transport changes through the existing safe adapters.
 class KingTrafficTransformationEngine {
   KingTrafficTransformationEngine._();
+
+  /// Resolves explicit profile names to existing, real Xray strategy variants.
+  /// Unknown labels intentionally remain unsupported instead of silently
+  /// selecting an arbitrary transport configuration.
+  static int? resolveNamedProfile(String profile) {
+    final key = profile.trim().toLowerCase();
+    if (key.isEmpty) return null;
+    const aliases = <String, String>{
+      'chrome': 'fp=chrome',
+      'firefox': 'fp=firefox',
+      'safari': 'fp=safari',
+      'edge': 'fp=edge',
+      'android': 'fp=android',
+      'ios': 'fp=ios',
+      'randomized': 'fp=randomized + Fragment',
+      'fragment-small': 'Fragment ریز',
+      'fragment-medium': 'Fragment متوسط',
+      'fragment-tiny': 'Fragment خیلی ریز',
+      'fragment-multi-packet': 'Fragment چندبسته‌ای',
+      'tcp-fast-open': 'TCP FastOpen',
+      'alpn-h2': 'alpn=h2',
+      'alpn-http11': 'alpn=http/1.1',
+      'mux': 'Mux',
+      'ipv4': 'فقط IPv4',
+      'doh-cloudflare': 'DoH کلودفلر',
+      'doh-google': 'DoH گوگل',
+      'doh-quad9': 'DoH Quad9',
+    };
+    final target = aliases[key]?.toLowerCase() ?? key;
+    final index = _natSpecs.indexWhere(
+      (spec) => spec.name.trim().toLowerCase() == target,
+    );
+    return index > 0 ? index : null;
+  }
+
   static String apply(String config, Server server, int variant) {
     if (variant <= 0 || variant >= _natSpecs.length ||
         !KingDpiIntelligenceEngine.supports(server, variant)) return config;

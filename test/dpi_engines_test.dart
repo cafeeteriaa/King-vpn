@@ -1321,13 +1321,15 @@ void main() {
           'ech_preservation', 'header_preservation',
         },
       );
-      expect(report['overall'], 'VERIFIED');
-      expect(report['roundTrip'], 'VERIFIED');
+      expect(report['overall'], 'SUPPORTED');
+      expect(report['roundTrip'], 'APPLIED');
+      expect(report['verification_scope'], 'structural_only');
+      expect(report['runtime_traffic_verified'], isFalse);
       final statuses = report['features'] as Map<String, String>;
-      expect(statuses['tls_fingerprint_validation'], 'VERIFIED');
-      expect(statuses['alpn_serialization'], 'VERIFIED');
-      expect(statuses['ech_preservation'], 'VERIFIED');
-      expect(statuses['header_preservation'], 'VERIFIED');
+      expect(statuses['tls_fingerprint_validation'], 'APPLIED');
+      expect(statuses['alpn_serialization'], 'APPLIED');
+      expect(statuses['ech_preservation'], 'APPLIED');
+      expect(statuses['header_preservation'], 'APPLIED');
       expect(statuses['ip_range_pool'], 'SUPPORTED');
     });
 
@@ -1750,7 +1752,7 @@ void main() {
     test('Config Forgery Engine does not mark a plain compatible config DPI-applied', () {
       final report = app.KingConfigForgeryEngine.inspect(jsonEncode(_tlsConfig()));
       final statuses = report['features'] as Map<String, String>;
-      expect(statuses['dpi_compatibility'], 'SUPPORTED');
+      expect(statuses['dpi_compatibility'], 'NOT_APPLIED');
     });
 
     test('Config Forgery Engine marks malformed configs INVALID without throwing', () {

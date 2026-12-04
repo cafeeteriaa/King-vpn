@@ -17,7 +17,9 @@ bool _handlerSet = false;
 // FIX #83: each start gets an id. The native service echoes it in every status message,
 // so a late CONNECTED/FAILED from an earlier attempt cannot complete the current waiter.
 // Id 0 (service restart/resume) and -1 (stop) never complete a waiter (مشکل ۹).
-int _ownAttemptSeq = 0;
+// Seed from wall-clock microseconds so a process restart cannot reuse a small
+// counter value while the sticky native service is still delivering old events.
+int _ownAttemptSeq = DateTime.now().microsecondsSinceEpoch;
 int _ownAttemptCurrent = 0;
 
 void _ensureStatusHandler() {

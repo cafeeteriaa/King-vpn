@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'network_health.dart';
+import 'king_net_melli_gateway.dart';
 import 'king_local_ai.dart';
 import 'king_ai_console.dart';
 import 'king_chat_page.dart';
@@ -31,6 +32,7 @@ import 'prefs_store.dart';
 import 'online_count.dart'; // ONLINECOUNT: شمارش کاربران آنلاین
 import 'nnie_core.dart'; // NNIE: کد خالص و قابل تست
 import 'own_vpn.dart'; // KINGVPN: سرویس VPN خودمان (پیش‌فرض خاموش)
+import 'self_repair_policy.dart'; // KING recovery/watchdog ownership policy
 import 'package:crypto/crypto.dart'; // فیکس ۱: sha256 برای APK آپدیت
 import 'package:flutter_secure_storage/flutter_secure_storage.dart'; // فیکس ۲: کلیدهای AI
 import 'package:speech_to_text/speech_to_text.dart' as stt;
@@ -41,6 +43,7 @@ import 'tg_proxy.dart' show tgProxyRow; // فقط پروکسی تلگرام
 import 'nat_ip_scan.dart'; // اسکن TCP آدرس IP و دامنه
 import 'help_page.dart';
 import 'conn_specs.dart';
+import 'config_forgery_engine.dart'; // KING Config Forgery / profile transformation engine
 import 'personal_folder.dart'; // پوشه‌ی «سرورهای شخصی»
 import 'king_extras2.dart'; // KINGEXTRAS: share sheet / UUID / check-host.net
 part 'iran_ai_extras.dart';
@@ -2983,6 +2986,11 @@ Completer<bool>? downSig;
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   try {
+    await loadKingConfigTransformationProfile();
+  } catch (e, st) {
+    logError(e, st);
+  }
+  try {
     await local_inference.LocalInferenceFlutter.installDownloaderStorage();
   } catch (e, st) {
     logError(e, st);
@@ -5001,6 +5009,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   int total = 0, realTested = 0, realTotal = 0;
   String status = 'آماده';
   bool busy = false, connected = false;
+  // One Dart-side owner for all failover entry points (watchdog, core events,
+  // self-heal and manual recovery). Prevents overlapping personal-folder and
+  // normal-pool transitions.
+  bool _failoverInFlight = false;
+  bool _failoverRetryScheduled = false;
   bool wantVpn = false, abort = false;
   // true while the app itself starts/stops the VPN: status events are ignored
   bool _switching = false;
@@ -10410,6 +10423,15 @@ ListTile( // KINGEXTRAS row
         // Unknown/dual-failure evidence preserves the previous strategy.
         natForce = nationalMode;
         userModeChoice = nationalMode;
+        if (strategy == PilotNetworkStrategy.domestic ||
+            strategy == PilotNetworkStrategy.global) {
+          final gatewayProfile = strategy == PilotNetworkStrategy.domestic
+              ? 'domestic'
+              : 'global';
+          unawaited(
+            KingNetMelliGatewayCoordinator.instance.applyProfile(gatewayProfile),
+          );
+        }
       } else {
         final r = await Future.wait([
           _natOpen('https://www.gstatic.com/generate_204'),
@@ -13087,6 +13109,25 @@ ListTile( // KINGEXTRAS row
   }
 
   Future<void> _failover() async {
+    // The native service has its own backup list and recovery watchdog. Do not
+    // let Dart event/self-heal callers start a competing server transition.
+    if (kOwnVpnService) {
+      dbg('NATIVE-FAILOVER-OWNER: درخواست تعویض به watchdog سرویس بومی واگذار شد');
+      return;
+    }
+    if (_failoverInFlight) {
+      dbg('FAILOVER-COALESCE: درخواست هم‌زمان تعویض ادغام شد');
+      return;
+    }
+    _failoverInFlight = true;
+    try {
+      await _performFailover();
+    } finally {
+      _failoverInFlight = false;
+    }
+  }
+
+  Future<void> _performFailover() async {
     if (_uiJoinDone != null) {
       // UIJOIN-GUARD: failover دقیقاً وقتی دیالوگ کانال بسته شود اجرا می‌شود
       dbg('E-FAILOVER-JOIN-DEFER: دیالوگ کانال باز است؛ failover بعد از بسته شدن اجرا می‌شود');
@@ -13099,11 +13140,14 @@ ListTile( // KINGEXTRAS row
       return;
     }
     if (busy) {
-      // BUSYDROP: busy → try again in 10 s (max 30 times) instead of dropping it
-      if (_failoverRetries < 30) {
+      // BUSYDROP: retain one bounded retry instead of queuing one timer per
+      // event source while a connect/search operation owns the critical section.
+      if (_failoverRetries < 30 && !_failoverRetryScheduled) {
         _failoverRetries++;
+        _failoverRetryScheduled = true;
         Future.delayed(const Duration(seconds: 10), () {
-          if (mounted && wantVpn && !connected && !busy) {
+          _failoverRetryScheduled = false;
+          if (mounted && wantVpn && !connected && !busy && !switching) {
             unawaited(_failover().catchError((e) => logError(e)));
           }
         });
@@ -13111,6 +13155,9 @@ ListTile( // KINGEXTRAS row
       return;
     }
     _failoverRetries = 0;
+    // A switch can have a short unlock grace period after busy becomes false.
+    // Never start a second transition inside that ownership window.
+    if (switching) return;
     // STOP-RACE: a switch must not undo a stop the user already asked for
     if (!wantVpn) return;
     // FAILOVER-BREAKER: تعویض پشت‌سرهم (حلقه) → بعد از ۶ تعویض در ۵ دقیقه،
@@ -13134,7 +13181,7 @@ ListTile( // KINGEXTRAS row
       current?.badAt = DateTime.now();
       if (nextIdx < _personalRanked.length) {
         dbg('PERSFAILOVER → سرور شخصی بعدی ($nextIdx)');
-        unawaited(_personalConnectAt(nextIdx));
+        await _personalConnectAt(nextIdx);
       } else {
         dbg('PERSFAILOVER → تست دوباره‌ی پوشه‌ی شخصی');
         unawaited(() async {
@@ -14026,6 +14073,11 @@ ListTile( // KINGEXTRAS row
       } else {
         _swSince = null;
       }
+      // When the native KingVpnService is selected, its Java watchdog is the
+      // sole tunnel-health/failover owner. Do not run a second Dart controller.
+      if (!shouldRunFlutterTunnelWatchdog(
+        nativeVpnServiceOwnsTunnel: kOwnVpnService,
+      )) return;
       if (watchBusy || !wantVpn || busy || switching) return;
       // WATCHGUARD: قفل قبل از اولین await ست می‌شود تا tick بعدی وارد نشود
       watchBusy = true;
@@ -14034,8 +14086,14 @@ ListTile( // KINGEXTRAS row
         if (_syncCore()) return; // SELFHEALPATCH
         // خودترمیمی اول اجرا شود؛ اگر وارد عمل شد واچ‌داگ این تیک را رد کند
         // تا دو موتور هم‌زمان تعویض نکنند
-        await kingSelfHeal(reason: 'watch');
-        if (busy || switching || !wantVpn) return;
+        final healActed = await kingSelfHeal(reason: 'watch');
+        if (shouldYieldWatchdogAfterSelfHeal(
+          healActed: healActed,
+          selfHealBusy: kingHealBusy.value,
+          busy: busy,
+          switching: switching,
+          wantVpn: wantVpn,
+        )) return;
         if (!connected) {
           // connection lost and the last replacement attempt failed: retry
           if (DateTime.now().difference(lastSwitch) >

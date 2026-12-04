@@ -34,6 +34,65 @@ void main() {
     });
   });
 
+  group('Core-drop recovery signal', () {
+    const reason = 'هسته/اندروید اتصال را قطع کرد';
+
+    test('activates only while VPN is requested and actually disconnected', () {
+      expect(isActionableCoreDrop(
+        lastWhy: reason,
+        wantVpn: true,
+        connected: false,
+        busy: false,
+        switching: false,
+      ), isTrue);
+    });
+
+    test('does not retrigger failover after a successful reconnection', () {
+      expect(isActionableCoreDrop(
+        lastWhy: reason,
+        wantVpn: true,
+        connected: true,
+        busy: false,
+        switching: false,
+      ), isFalse);
+    });
+
+    test('does not start VPN recovery after user cancellation', () {
+      expect(isActionableCoreDrop(
+        lastWhy: reason,
+        wantVpn: false,
+        connected: false,
+        busy: false,
+        switching: false,
+      ), isFalse);
+    });
+
+    test('does not compete with an active connect or switch operation', () {
+      for (final state in [
+        (busy: true, switching: false),
+        (busy: false, switching: true),
+      ]) {
+        expect(isActionableCoreDrop(
+          lastWhy: reason,
+          wantVpn: true,
+          connected: false,
+          busy: state.busy,
+          switching: state.switching,
+        ), isFalse);
+      }
+    });
+
+    test('ignores unrelated historical reasons', () {
+      expect(isActionableCoreDrop(
+        lastWhy: 'پینگ بد',
+        wantVpn: true,
+        connected: false,
+        busy: false,
+        switching: false,
+      ), isFalse);
+    });
+  });
+
   group('Source patch gate', () {
     PatchGateInput safeInput(List<String> paths) => PatchGateInput(
           signedByTrustedKey: true,

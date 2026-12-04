@@ -236,6 +236,214 @@ const _lanCidrs = <String>[
 ];
 bool iranMore = true;
 
+// KING CONFIG FORGERY: default profile is intentionally empty; existing behavior
+// is unchanged until an explicit profile is supplied by settings or an owner action.
+KingConfigTransformationProfile kingConfigTransformationProfile =
+    const KingConfigTransformationProfile();
+Map<String, Map<String, String>> kingConfigLastReport = <String, Map<String, String>>{};
+
+const String _kingConfigProfileStorageKey = 'king_config_forgery_profile_v1';
+const FlutterSecureStorage _kingConfigProfileSecureStorage = FlutterSecureStorage();
+
+void setKingConfigTransformationProfile(KingConfigTransformationProfile profile) {
+  kingConfigTransformationProfile = profile;
+}
+
+Future<void> saveKingConfigTransformationProfile(
+    KingConfigTransformationProfile profile) async {
+  try {
+    final safeProfile =
+        KingConfigTransformationProfile.fromJson(profile.toJson());
+    final encoded = jsonEncode(safeProfile.toJson());
+
+    // Profiles can contain owner-supplied TLS/REALITY credentials and HTTP
+    // authentication headers. Store the complete profile in encrypted storage,
+    // verify the write, and only then retire the legacy plaintext preference.
+    await _kingConfigProfileSecureStorage.write(
+      key: _kingConfigProfileStorageKey,
+      value: encoded,
+    );
+    final persisted = await _kingConfigProfileSecureStorage.read(
+      key: _kingConfigProfileStorageKey,
+    );
+    if (persisted != encoded) {
+      dbg('KING Config Forgery: encrypted profile write was not verified');
+      return;
+    }
+
+    final prefs = await SharedPreferences.getInstance();
+    final legacyRemoved = await prefs.remove(_kingConfigProfileStorageKey);
+    kingConfigTransformationProfile = safeProfile;
+    dbg(legacyRemoved
+        ? 'KING Config Forgery: encrypted transformation profile saved'
+        : 'KING Config Forgery: encrypted profile saved; legacy plaintext copy could not be retired');
+  } catch (e, stk) {
+    logError(e, stk);
+  }
+}
+
+Future<void> loadKingConfigTransformationProfile() async {
+  try {
+    final prefs = await SharedPreferences.getInstance();
+    String? secureRaw;
+    try {
+      secureRaw = await _kingConfigProfileSecureStorage.read(
+        key: _kingConfigProfileStorageKey,
+      );
+    } catch (e, stk) {
+      // Keep legacy profile loading available if secure storage is temporarily
+      // unavailable; never delete the legacy copy unless migration verifies.
+      logError(e, stk);
+    }
+
+    String? raw;
+    Map? decoded;
+    var secureProfileLoaded = false;
+    if (secureRaw != null && secureRaw.trim().isNotEmpty) {
+      try {
+        final candidate = jsonDecode(secureRaw);
+        if (candidate is Map) {
+          raw = secureRaw;
+          decoded = candidate;
+          secureProfileLoaded = true;
+        }
+      } catch (e, stk) {
+        // A corrupt encrypted value must not hide a valid legacy profile.
+        logError(e, stk);
+      }
+    }
+
+    if (decoded == null) {
+      raw = prefs.getString(_kingConfigProfileStorageKey);
+      if (raw == null || raw.trim().isEmpty) return;
+      final candidate = jsonDecode(raw);
+      if (candidate is! Map) return;
+      decoded = candidate;
+    }
+
+    kingConfigTransformationProfile =
+        KingConfigTransformationProfile.fromJson(decoded);
+    dbg(secureProfileLoaded
+        ? 'KING Config Forgery: encrypted transformation profile loaded'
+        : 'KING Config Forgery: legacy transformation profile loaded');
+
+    if (!secureProfileLoaded && raw != null) {
+      try {
+        await _kingConfigProfileSecureStorage.write(
+          key: _kingConfigProfileStorageKey,
+          value: raw,
+        );
+        final persisted = await _kingConfigProfileSecureStorage.read(
+          key: _kingConfigProfileStorageKey,
+        );
+        if (persisted == raw) {
+          final legacyRemoved = await prefs.remove(_kingConfigProfileStorageKey);
+          dbg(legacyRemoved
+              ? 'KING Config Forgery: legacy profile migrated to encrypted storage'
+              : 'KING Config Forgery: encrypted migration verified; legacy plaintext copy could not be retired');
+        } else {
+          dbg('KING Config Forgery: legacy profile retained; migration not verified');
+        }
+      } catch (e, stk) {
+        // Legacy data remains intact so a transient keystore failure cannot
+        // destroy the user's saved profile.
+        logError(e, stk);
+      }
+    }
+  } catch (e, stk) {
+    logError(e, stk);
+  }
+}
+
+String _kingApplyConfigTransformations(String cfg) {
+  if (kingConfigTransformationProfile.requestedKeys.isEmpty) {
+    kingConfigLastReport = <String, Map<String, String>>{};
+    return _kingStripRuntimeTrafficProfileEvidence(cfg);
+  }
+  kingConfigLastReport = <String, Map<String, String>>{};
+  try {
+    final decoded = jsonDecode(cfg);
+    if (decoded is! Map) {
+      kingConfigLastReport = <String, Map<String, String>>{
+        'Config Round-trip': <String, String>{
+          'status': KingConfigProfileTransformationEngine.invalid,
+          'detail': 'Config root must be a JSON object',
+        },
+      };
+      return cfg;
+    }
+    // Runtime evidence travels with the exact config produced by natCfg.
+    // Consume it once, preventing cross-server/scanner state leakage.
+    final runtimeEvidence = decoded.remove('kingRuntimeTrafficProfileEvidence');
+    Map<String, String>? runtimeTrafficReport;
+    if (runtimeEvidence is String) {
+      // Only a live, process-local nonce created by natCfg can yield a report.
+      // Consume it once; arbitrary or replayed JSON metadata is ignored.
+      final pending = _kingPendingTrafficProfileReports.remove(runtimeEvidence);
+      if (pending != null) {
+        runtimeTrafficReport = Map<String, String>.from(pending);
+      }
+    }
+    final transformed = KingConfigProfileTransformationEngine.apply(
+        decoded, kingConfigTransformationProfile);
+    kingConfigLastReport = KingConfigProfileTransformationEngine.reportFrom(transformed)
+        .map((key, value) => MapEntry(key, Map<String, String>.from(value as Map)));
+    if (runtimeTrafficReport != null) {
+      kingConfigLastReport['Traffic Transformation Profile'] =
+          Map<String, String>.from(runtimeTrafficReport);
+      kingConfigLastReport['Traffic Transformation Profiles'] =
+          Map<String, String>.from(runtimeTrafficReport);
+      final aggregate = kingConfigLastReport['Config Forgery Engine'];
+      if (aggregate != null) {
+        aggregate['status'] =
+            KingConfigProfileTransformationEngine.combineStatuses(
+          <String>[
+            aggregate['status'] ?? KingConfigProfileTransformationEngine.notApplied,
+            runtimeTrafficReport['status'] ??
+                KingConfigProfileTransformationEngine.notApplied,
+          ],
+          ignoreNotApplied: false,
+        );
+      }
+    }
+    // Keep diagnostic metadata outside the JSON passed to Xray.
+    transformed.remove('kingConfigTransformationReport');
+    transformed.remove('kingConfigRequestedCapabilities');
+      transformed.remove('kingConfigRequestedComponentIds');
+    transformed.remove('kingConfigRuntimeVerification');
+    transformed.remove('kingConfigVerificationOutboundIndex');
+    transformed.remove('kingTrafficTransformationProfile');
+    transformed.remove('kingRuntimeTrafficProfileEvidence');
+    return jsonEncode(transformed);
+  } catch (e, stk) {
+    logError(e, stk);
+    kingConfigLastReport = <String, Map<String, String>>{
+      'Config Round-trip': <String, String>{
+        'status': KingConfigProfileTransformationEngine.invalid,
+        'detail': 'Config transformation failed safely',
+      },
+    };
+    return _kingStripRuntimeTrafficProfileEvidence(cfg);
+  }
+}
+
+String _kingStripRuntimeTrafficProfileEvidence(String cfg) {
+  try {
+    final decoded = jsonDecode(cfg);
+    if (decoded is! Map) return cfg;
+    decoded.remove('kingRuntimeTrafficProfileEvidence');
+    decoded.remove('kingConfigTransformationReport');
+    decoded.remove('kingConfigRequestedCapabilities');
+      decoded.remove('kingConfigRequestedComponentIds');
+    decoded.remove('kingConfigRuntimeVerification');
+    decoded.remove('kingConfigVerificationOutboundIndex');
+    decoded.remove('kingTrafficTransformationProfile');
+    return jsonEncode(decoded);
+  } catch (_) {
+    return cfg;
+  }
+}
+
 final List<String> _npvUrls = [
   'https://raw.githubusercontent.com/ebrasha/free-v2ray-public-list/refs/heads/main/vless_configs.txt',
   'https://raw.githubusercontent.com/ebrasha/free-v2ray-public-list/refs/heads/main/vmess_configs.txt',
@@ -969,7 +1177,7 @@ String withNpvAmCore(String cfg) {
       !blockQuic &&
       !lanDirect &&
       !routeOnly) {
-    return cfg;
+    return _kingApplyConfigTransformations(cfg);
   }
   try {
     final j = jsonDecode(cfg);
@@ -1128,7 +1336,7 @@ String withNpvAmCore(String cfg) {
       rt['domainStrategy'] = rt['domainStrategy'] ?? 'AsIs';
       j['routing'] = rt;
     }
-    return jsonEncode(j);
+    return _kingApplyConfigTransformations(jsonEncode(j));
   } catch (e, stk) {
     logError(e, stk);
     return cfg;
@@ -1188,6 +1396,113 @@ List<Widget> npvAmSettingsItems(
     ];
 
 extension NpvAmExtras on _HomePageState {
+  void showKingConfigProfileEditor() {
+    final controller = TextEditingController(
+      text: const JsonEncoder.withIndent('  ').convert(
+          kingConfigTransformationProfile.toJson()),
+    );
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: AlertDialog(
+          title: const Text('KING Config Forgery / Transformation Profile'),
+          content: SizedBox(
+            width: 560,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'پروفایل JSON برای IP/Domain، Host/SNI، TLS/REALITY، ALPN/ECH، DNS، Header، WebSocket و Fragment. '
+                    'فقط فیلدهای صریح تغییر می‌کنند؛ کلیدهای ناشناخته کانفیگ اصلی حفظ می‌شوند.',
+                    style: TextStyle(fontSize: 12),
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: controller,
+                    minLines: 12,
+                    maxLines: 22,
+                    keyboardType: TextInputType.multiline,
+                    textDirection: TextDirection.ltr,
+                    style: const TextStyle(
+                        fontFamily: 'monospace', fontSize: 12),
+                    decoration: const InputDecoration(
+                      border: OutlineInputBorder(),
+                      hintText: '{ "host": "cdn.example.com", "sni": "edge.example.com" }',
+                      helperText: 'نمونه و همه کلیدهای مجاز در JSON فعلی پروفایل نمایش داده می‌شوند.',
+                    ),
+                  ),
+                  if (kingConfigLastReport.isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    const Divider(),
+                    const Text('آخرین گزارش اعمال پروفایل'),
+                    for (final entry in kingConfigLastReport.entries)
+                      ListTile(
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(entry.key),
+                        subtitle: entry.value['detail'] == null
+                            ? null
+                            : Text(entry.value['detail']!),
+                        trailing: Text(entry.value['status'] ?? 'UNKNOWN'),
+                      ),
+                    const Text(
+                      'APPLIED فقط ثبت ساختاری در کانفیگ است؛ VERIFIED به شواهد واقعی تونل نیاز دارد.',
+                      style: TextStyle(fontSize: 11),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () async {
+                await Clipboard.setData(ClipboardData(text: controller.text));
+                if (ctx.mounted) {
+                  ScaffoldMessenger.of(ctx).showSnackBar(
+                    const SnackBar(content: Text('JSON پروفایل کپی شد')),
+                  );
+                }
+              },
+              child: const Text('کپی JSON'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('انصراف'),
+            ),
+            FilledButton(
+              onPressed: () async {
+                try {
+                  final decoded = jsonDecode(controller.text);
+                  if (decoded is! Map) {
+                    throw const FormatException('ریشه JSON باید object باشد');
+                  }
+                  final profile =
+                      KingConfigTransformationProfile.fromJson(decoded);
+                  await saveKingConfigTransformationProfile(profile);
+                  if (!mounted || !ctx.mounted) return;
+                  Navigator.pop(ctx);
+                  _set('پروفایل ذخیره شد؛ در اتصال بعدی اعمال می‌شود');
+                } catch (e, stk) {
+                  logError(e, stk);
+                  if (ctx.mounted) {
+                    ScaffoldMessenger.of(ctx).showSnackBar(
+                      SnackBar(content: Text('پروفایل نامعتبر است: $e')),
+                    );
+                  }
+                }
+              },
+              child: const Text('اعتبارسنجی و ذخیره'),
+            ),
+          ],
+        ),
+      ),
+    ).whenComplete(controller.dispose);
+  }
+
   void npvAdvDialog() {
     final customDnsC = TextEditingController(text: customDnsAddr);
     showDialog(
@@ -1245,6 +1560,11 @@ extension NpvAmExtras on _HomePageState {
                         ),
                       ),
                     const SizedBox(height: 8),
+                    OutlinedButton.icon(
+                      onPressed: showKingConfigProfileEditor,
+                      icon: const Icon(Icons.tune),
+                      label: const Text('پروفایل کامل Config Forgery / TLS / ECH'),
+                    ),
                     const Text(
                         'این مقدارها فقط وقتی اثر دارند که سوئیچ مربوطه در تنظیمات روشن باشد.',
                         style: TextStyle(fontSize: 12)),

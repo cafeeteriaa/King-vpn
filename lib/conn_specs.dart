@@ -3,6 +3,11 @@ import 'errjournal.dart';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 
+export 'config_forgery_engine.dart';
+export 'king_transport_capabilities.dart';
+export 'king_dpi_advanced_models.dart';
+export 'king_routing_control_plane.dart';
+
 // conn_specs.dart
 // مشخصات کامل کانفیگ برای گزارش خطا + راهنمای رفع.
 

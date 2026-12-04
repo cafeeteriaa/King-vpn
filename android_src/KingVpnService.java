@@ -142,7 +142,9 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
     // جدید: the pending watchdog tick; cancelled when replaced
     private volatile ScheduledFuture<?> watchdogTask = null;
     /** Attempt id of the start that is currently active; sent with every status message. */
-    private volatile int activeAttemptId = 0;
+    private volatile long activeAttemptId = 0L;
+    /** Attempt whose stop/revoke is being finalized; prevents stale stop events matching a newer start. */
+    private volatile long stoppedAttemptId = -1L;
     private int currentIdx = 0;
     private int fails = 0;
     private int listExhaustedStreak = 0;
@@ -201,7 +203,7 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
 
     /** جدید: receives start/stop outcomes; MainActivity forwards them to Dart. */
     public interface StatusSink {
-        void onStatus(String state, String error, int attempt);
+        void onStatus(String state, String error, long attempt);
     }
     /** جدید: set by MainActivity. States: CONNECTED, FAILED, STOPPED. */
     public static volatile StatusSink statusSink = null;
@@ -209,7 +211,7 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
     public static volatile KingVpnService instance = null;
 
     /** جدید: sends a status to Dart if a sink is registered. Never throws. */
-    private void emit(String state, String error, int attempt) {
+    private void emit(String state, String error, long attempt) {
         StatusSink s = statusSink;
         if (s == null) return;
         try {
@@ -265,8 +267,9 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
                 submit(this::stopEverything);
                 return START_NOT_STICKY;
             }
-            // No Dart attempt is waiting for it, so its status uses attempt 0 (accepted by all).
+            // No Dart start waiter belongs to a sticky restart.
             activeAttemptId = 0;
+            stoppedAttemptId = -1;
             submit(this::resumeSaved);
             return START_STICKY;
         }
@@ -303,7 +306,7 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
         List<Srv> backups = parseBackups(intent.getStringExtra(EXTRA_BACKUPS));
         sortByScoreDesc(backups);
         nationalMode = intent.getBooleanExtra(EXTRA_NATIONAL, false);
-        activeAttemptId = intent.getIntExtra(EXTRA_ATTEMPT, 0);
+        activeAttemptId = intent.getLongExtra(EXTRA_ATTEMPT, 0L);
         userStopped = false;
 
         if (!startForegroundSafe(first.remark)) {
@@ -314,7 +317,7 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
             submit(this::stopEverything);
             return START_NOT_STICKY;
         }
-        final int attempt = activeAttemptId; // مشکل ۹: شناسه‌ی همین شروع، نه فیلد سراسری بعدی
+        final long attempt = activeAttemptId; // شناسه‌ی ۶۴ بیتی همین شروع
         submit(() -> startFlow(first, backups, attempt));
         return START_STICKY;
     }
@@ -347,7 +350,7 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
     }
 
     /** Worker side of ACTION_START: builds the list and connects. */
-    private void startFlow(Srv first, List<Srv> backups, int attempt) {
+    private void startFlow(Srv first, List<Srv> backups, long attempt) {
         synchronized (lock) {
             if (stopping) return; // a stop request arrived first
             // جدید: without the user's VPN consent, establish() fails for every server one by one.
@@ -406,6 +409,9 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
      * flags and cancels the running attempt. The real work runs on the worker.
      */
     private void requestStop() {
+        // Snapshot the owner before a later ACTION_START can replace activeAttemptId.
+        // The matching STOPPED event then releases only that start's Dart waiter.
+        stoppedAttemptId = activeAttemptId;
         userStopped = true;
         stopping = true;
         active = false;
@@ -844,9 +850,9 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
                 }
                 return;
             }
-            Log.w(TAG, "switching to next server");
-            int next = (currentIdx + 1) % servers.size();
-            if (connectFrom(next)) {
+            Log.w(TAG, "switching to the highest-scored eligible backup");
+            int next = bestScoredBackupIndex();
+            if (next >= 0 && connectFrom(next)) {
                 saveState();
                 rescheduleNormal();
             } else {
@@ -854,6 +860,28 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
                 retryWholeListLater();
             }
         }
+    }
+
+    /**
+     * Select the healthiest known backup instead of blindly rotating in list order.
+     * Ties retain deterministic circular order after the active server. The
+     * active server is excluded; connectFrom() still walks the remaining list
+     * if the highest-scored backup cannot be started.
+     */
+    private int bestScoredBackupIndex() {
+        final int count = servers.size();
+        if (count < 2 || currentIdx < 0 || currentIdx >= count) return -1;
+        int best = -1;
+        int bestScore = Integer.MIN_VALUE;
+        for (int offset = 1; offset < count; offset++) {
+            int index = (currentIdx + offset) % count;
+            int score = getScore(servers.get(index));
+            if (best < 0 || score > bestScore) {
+                best = index;
+                bestScore = score;
+            }
+        }
+        return best;
     }
 
     private void rescheduleNormal() {
@@ -1059,7 +1087,9 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
             }
             stopSelf();
             stopping = false;
-            emit("STOPPED", "", -1); // جدید: با هیچ تلاشی تطابق ندارد
+            final long stoppedAttempt = stoppedAttemptId;
+            stoppedAttemptId = -1;
+            emit("STOPPED", "", stoppedAttempt);
         }
     }
 

@@ -62,21 +62,22 @@ int _hSyncFix = 0;
 extension KingHealEngine on _HomePageState {
   /// نقطهٔ ورود اصلی — از واچ‌داگ، خلبان، و بعد از خطا
   /// نسخهٔ تهاجمی: سریع‌تر حس می‌کند، زودتر وارد عمل می‌شود، کمتر صبر می‌کند
-  Future<void> kingSelfHeal({String reason = ''}) async {
-    if (!mounted || kingHealBusy.value) return; // حقیقی: جلوگیری از هم‌پوشانی چرخه‌های ترمیم
+  Future<bool> kingSelfHeal({String reason = ''}) async {
+    if (!mounted || kingHealBusy.value) return false; // حقیقی: جلوگیری از هم‌پوشانی چرخه‌های ترمیم
     final now = DateTime.now();
     // فاصلهٔ بین چرخه‌ها کمتر شد (۸ → ۴ ثانیه)
     if (_healLastRun != null &&
         now.difference(_healLastRun!) < const Duration(seconds: 4)) {
-      return;
+      return false;
     }
     // اگر مشغول یا در حال تعویض است، دخالت نکن (قبلاً فقط وقتی هر دو true بود)
-    if ((busy || switching) && reason != 'force') return;
+    if ((busy || switching) && reason != 'force') return false;
     _healLastRun = now;
     _healCycle++;
     kingHealBusy.value = true;
     _healPhase = _HealPhase.sense;
 
+    var acted = false;
     try {
       // ----- ۱) حسگر -----
       final signals = await _healSense();
@@ -90,7 +91,7 @@ extension KingHealEngine on _HomePageState {
                 '🛡 پایدار ${up}s • چرخه #$_healCycle • هیچ تهدیدی نیست';
           }
         }
-        return;
+        return false;
       }
 
       // ----- ۲) تشخیص -----
@@ -107,19 +108,20 @@ extension KingHealEngine on _HomePageState {
       // ----- ۳) اقدام (با حداقل فاصله بین اقدامات سنگین) -----
       if (plan.$1 == 'none') {
         _healPhase = _HealPhase.idle;
-        return;
+        return false;
       }
       // فاصلهٔ بین اقدامات تکراری کمتر شد (۲۰ → ۱۰ ثانیه)
       if (_healLastAct != null &&
           now.difference(_healLastAct!) < const Duration(seconds: 10) &&
           plan.$1 == _healLastAction) {
         kingHealText.value = '⏳ همان اقدام اخیراً انجام شد — صبر کوتاه';
-        return;
+        return false;
       }
 
       _healPhase = _HealPhase.act;
       _healLastAct = now;
       _healLastAction = plan.$1;
+      acted = true; // The action owns this watchdog tick even if verification later fails.
       healActive = true; // ADAUTO: کار خودکار خلبان، تبلیغ نشان نمی‌دهد
       final bool ok;
       try {
@@ -176,9 +178,11 @@ extension KingHealEngine on _HomePageState {
               'چند ترمیم محلی کافی نبود. نسخه‌ی جدید ممکن است ریشه‌ی مشکل را بسته باشد.'));
         }
       }
+      return acted;
     } catch (e, stk) {
       logError(e, stk);
       kingHealText.value = 'خطای موتور ترمیم: $e';
+      return acted;
     } finally {
       _healPhase = _HealPhase.idle;
       kingHealBusy.value = false;
@@ -232,10 +236,19 @@ extension KingHealEngine on _HomePageState {
 
     // علت آخرین تعویض / وضعیت
     final why = lastWhy;
-    if (why.contains('هسته/اندروید') || why.contains('CORE')) {
+    if (isActionableCoreDrop(
+      lastWhy: why,
+      wantVpn: wantVpn,
+      connected: connected,
+      busy: busy,
+      switching: switching,
+    )) {
       _hCoreDrop++;
       out.add(_HealSignal('core_drop', 8, why));
     } else {
+      // lastWhy is historical diagnostic context, not a live health signal.
+      // Clear its streak as soon as the tunnel is back or the user no longer
+      // requests a VPN, so a successful recovery cannot retrigger failover.
       _hCoreDrop = 0;
     }
 
