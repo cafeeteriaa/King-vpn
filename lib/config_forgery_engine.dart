@@ -2210,7 +2210,10 @@ class KingConfigTransformationProfile {
       ...ipPool,
     ];
     if (tlsParameters.containsKey('cipherSuites')) ids.add(8);
-    if (endpointAddress != null) { ids.add(11); ids.add(23); }
+    if (endpointAddress != null) {
+      ids.addAll(const [11, 23]);
+      if (InternetAddress.tryParse(endpointAddress!) != null) ids.add(12);
+    }
     if (selectedIp != null) { ids.add(12); ids.add(19); ids.add(23); }
     if (hasIp(endpointValues, InternetAddressType.IPv4)) ids.add(13);
     if (hasIp(endpointValues, InternetAddressType.IPv6)) ids.add(14);
