@@ -385,6 +385,31 @@ void main() {
           KingConfigProfileTransformationEngine.invalid);
     });
 
+    test('full configuration composition validates DNS and routing section shapes atomically', () {
+      final source = sampleTlsConfig();
+      final invalidDns = KingConfigProfileTransformationEngine.apply(
+        source,
+        const KingConfigTransformationProfile(
+          rootSections: {'dns': {'servers': ['https://bad host/dns']}},
+        ),
+      );
+      expect(invalidDns['dns'], {'servers': ['1.1.1.1']});
+      expect(KingConfigProfileTransformationEngine.reportFrom(invalidDns)
+          ['Full Configuration Composition']['status'],
+          KingConfigProfileTransformationEngine.invalid);
+
+      final invalidRouting = KingConfigProfileTransformationEngine.apply(
+        source,
+        const KingConfigTransformationProfile(
+          rootSections: {'routing': {'rules': ['not-an-object']}},
+        ),
+      );
+      expect(invalidRouting['routing'], {'rules': []});
+      expect(KingConfigProfileTransformationEngine.reportFrom(invalidRouting)
+          ['Full Configuration Composition']['status'],
+          KingConfigProfileTransformationEngine.invalid);
+    });
+
     test('full configuration composition rolls back atomically on invalid sections or duplicate tags', () {
       final invalidSection = KingConfigProfileTransformationEngine.apply(
         sampleTlsConfig(),
