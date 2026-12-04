@@ -287,6 +287,8 @@ class KingDpiRunResult {
   final bool recoveryAttempted;
   final bool recoverySucceeded;
   final String failureReason;
+  /// Backward-compatible diagnostic alias used by older callers and tests.
+  String get reason => failureReason;
   /// Requested optional transformations that have no compatible native adapter.
   /// Tunnel health can still be verified, but the DPI transformation set is partial.
   final List<KingDpiStrategy> unavailableStrategies;
