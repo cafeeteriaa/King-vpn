@@ -553,8 +553,10 @@ class KingUnifiedNetworkEngine {
     KingNetworkPhase.tcpPortIntelligence, KingNetworkPhase.udpPortIntelligence,
     KingNetworkPhase.sniIntelligence, KingNetworkPhase.tlsAlpnIntelligence,
     KingNetworkPhase.camouflageDiscovery, KingNetworkPhase.protocolTransportIntelligence,
-    KingNetworkPhase.bgpIntelligence, KingNetworkPhase.ospfIntelligence,
-    KingNetworkPhase.bfdIntelligence, KingNetworkPhase.configurationTransformation,
+    // BFD observations are collected first so BGP/OSPF route evaluation can
+    // require a matching live BFD session when a route declares that dependency.
+    KingNetworkPhase.bfdIntelligence, KingNetworkPhase.bgpIntelligence,
+    KingNetworkPhase.ospfIntelligence, KingNetworkPhase.configurationTransformation,
     KingNetworkPhase.realTransportVerification, KingNetworkPhase.adaptiveRecovery,
     KingNetworkPhase.resourcePoolMaintenance,
   ];
@@ -860,8 +862,36 @@ class KingRoutingTelemetryAdapter implements KingNetworkPhaseAdapter {
     return List.unmodifiable(result);
   }
 
+  String? _bfdStateForNextHop(
+    Map<KingNetworkPhase, KingNetworkPhaseResult> previousResults,
+    String nextHop,
+  ) {
+    final result = previousResults[KingNetworkPhase.bfdIntelligence];
+    if (result == null ||
+        result.status != KingNetworkPhaseStatus.completed) {
+      return null;
+    }
+    final raw = result.evidence.metadata['peers'] ??
+        result.evidence.metadata['sessions'];
+    if (raw is! List) return null;
+    for (final item in raw) {
+      if (item is! Map) continue;
+      final address = (item['peer_address'] ??
+              item['remote_address'] ??
+              item['address'] ??
+              item['neighbor'])
+          ?.toString()
+          .trim();
+      if (address != nextHop) continue;
+      final state = item['state'] ?? item['session_state'] ?? item['status'];
+      return state == null ? null : _state(state);
+    }
+    return null;
+  }
+
   List<KingRouteCandidate> _routeCandidates(
     KingRoutingObservation observation,
+    Map<KingNetworkPhase, KingNetworkPhaseResult> previousResults,
   ) {
     if (protocol == KingRoutingProtocol.bfd) {
       return const <KingRouteCandidate>[];
@@ -900,7 +930,8 @@ class KingRoutingTelemetryAdapter implements KingNetworkPhaseAdapter {
             100,
         observedAt: _observedAt(item['observed_at'], observation.observedAt),
         bfdRequired: item['bfd_required'] == true,
-        bfdState: item['bfd_state']?.toString(),
+        bfdState: item['bfd_state']?.toString() ??
+            _bfdStateForNextHop(previousResults, nextHop),
       ));
     }
     return List.unmodifiable(result);
@@ -934,7 +965,7 @@ class KingRoutingTelemetryAdapter implements KingNetworkPhaseAdapter {
       peers,
       now: DateTime.now().toUtc(),
     );
-    final candidates = _routeCandidates(observation);
+    final candidates = _routeCandidates(observation, context.previousResults);
     final selection = const KingRouteSelector().select(candidates);
     final selected = selection.route;
     final metadata = <String, Object?>{
