@@ -102,6 +102,7 @@ KingDpiChain _chain({
   required bool compatible,
   required KingDpiAdapterResult tlsResult,
   required KingDpiAdapterResult trafficResult,
+  KingDpiConfigurationTransformer? configurationTransformer,
 }) =>
     KingDpiChain(
       adapters: <KingDpiAdapter>[
@@ -126,6 +127,7 @@ KingDpiChain _chain({
       pathProvider: () async => _path(),
       coreCompatibilityCheck: (_) async => compatible,
       tunnelVerifier: (_, __) async => trafficResult,
+      configurationTransformer: configurationTransformer,
       recoveryHandler: (_, __) async => false,
     );
 
@@ -435,7 +437,7 @@ void main() {
       expect(result.failureReason, 'invalid-or-stale-path-evidence');
     });
 
-    test('records an already-applied configuration transformation', () async {
+    test('does not treat a caller boolean as proof of configuration transformation', () async {
       final profile = KingDpiProfile(
         id: 'transformed-profile',
         mode: KingTrafficMode.globalSpeed,
@@ -458,12 +460,53 @@ void main() {
       );
       final result = await chain.run(profile);
       expect(result.success, isTrue);
-      expect(result.completedStages, contains(KingDpiStage.applyConfigurationProfile));
+      expect(result.completedStages, isNot(contains(KingDpiStage.applyConfigurationProfile)));
+      expect(result.transformationsComplete, isFalse);
+      expect(result.unavailableStrategies,
+          contains(KingDpiStrategy.configurationTransform));
       expect(
         result.evidence.any((item) =>
             item.kind == KingDpiEvidenceKind.configurationTransformationApplied),
-        isTrue,
+        isFalse,
       );
+    });
+
+    test('accepts configuration transformation only with fresh adapter evidence', () async {
+      final profile = KingDpiProfile(
+        id: 'adapter-transformed-profile',
+        mode: KingTrafficMode.globalSpeed,
+        coreId: 'xray',
+        protocolId: 'vless',
+        destinationHost: 'vpn.example.test',
+        destinationPort: 443,
+        requireTlsValidation: false,
+        configurationTransformed: true,
+        configurationFingerprint: 'sha256:profile',
+      );
+      final chain = _chain(
+        compatible: true,
+        tlsResult: _success(KingDpiEvidenceKind.tlsPeerValidated),
+        trafficResult: _success(
+          KingDpiEvidenceKind.tunnelResponseReceived,
+          sent: 12,
+          received: 64,
+        ),
+        configurationTransformer: (_, __) async => KingDpiAdapterResult(
+          success: true,
+          evidence: <KingDpiEvidence>[
+            KingDpiEvidence(
+              kind: KingDpiEvidenceKind.configurationTransformationApplied,
+              at: DateTime.now(),
+              adapterId: 'king.configuration.transformation',
+              detail: 'sha256:profile',
+            ),
+          ],
+        ),
+      );
+      final result = await chain.run(profile);
+      expect(result.completedStages, contains(KingDpiStage.applyConfigurationProfile));
+      expect(result.unavailableStrategies,
+          isNot(contains(KingDpiStrategy.configurationTransform)));
     });
 
     test('reports requested transformations without registered native adapters', () async {
