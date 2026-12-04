@@ -1,5 +1,5 @@
 import 'dart:convert';
-import 'dart:io' show InternetAddress;
+import 'dart:io' show InternetAddress, InternetAddressType;
 
 /// Core-aware structural checks for non-Xray profiles.
 ///
