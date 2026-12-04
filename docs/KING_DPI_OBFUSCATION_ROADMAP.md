@@ -126,3 +126,11 @@ Current evidence is limited to committed source and added automated test cases. 
 - tunnelTrafficVerified additionally requires positive TX and RX byte deltas and non-empty interface and probe-target identities. This rejects one-sided counters and incomplete probe records.
 - Added regression coverage for the positive case and each rejected case (zero TX, zero RX, blank interface, blank target).
 - This validates the client-side evidence contract only. The gateway remains an authenticated evidence source; freshness, per-session cryptographic binding, and actual Android-to-gateway live traffic still require integration tests. No real tunnel, route convergence, DPI, device, or production verification is implied.
+
+## Runtime evidence freshness — 2026-12-04
+
+- The gateway agent now attaches an ISO-8601 UTC `captured_at` timestamp to each runtime-evidence snapshot after collecting FRR and tunnel-probe data.
+- The Android parser exposes the parsed UTC timestamp and a separate `isFresh` check. The default freshness window is 30 seconds, with a 5-second future-clock tolerance; absent, malformed, stale, and implausibly future-dated timestamps fail closed.
+- Freshness is intentionally separate from structural `tunnelTrafficVerified`: a validly formed old snapshot is not silently rewritten as a current live verification. Callers must require both the relevant evidence predicate and `isFresh()` before presenting a current status.
+- Regression tests cover fresh, stale, missing, malformed, and future-dated snapshots, and the Python gateway test asserts the emitted UTC timestamp.
+- This adds snapshot-age evidence, not cryptographic per-session binding. A replayed complete status payload can still be recognized only as old after its timestamp expires; cryptographic response binding and live-device validation remain separate integration gates.
