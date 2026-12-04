@@ -2577,7 +2577,7 @@ class KingConfigTransformationProfile {
     if (tlsParameters['enableSessionResumption'] != null) ids.add(87);
     if (tlsParameters.containsKey('pinnedPeerCertSha256') ||
         tlsParameters.containsKey('verifyPeerCertByName')) ids.add(89);
-    if (dnsServers.isNotEmpty) {
+    if (dnsServers.isNotEmpty || replaceDnsServers) {
       ids.add(56);
       final schemes = dnsServers.map((value) =>
           Uri.tryParse(value.trim())?.scheme.toLowerCase() ?? '').toSet();
@@ -2590,10 +2590,14 @@ class KingConfigTransformationProfile {
         ids.add(61);
       }
     }
-    if (dnsDisableCache != null) ids.add(62);
+    if (dnsDisableCache != null ||
+        dnsServerRules.any((rule) => rule['disableCache'] != null)) ids.add(62);
     if (dnsDisableFallback != null || dnsDisableFallbackIfMatch != null) ids.add(63);
     if (dnsEnableParallelQuery != null) ids.add(64);
-    if (dnsTag != null || dnsQueryStrategy != null || dnsClientIp != null) ids.add(65);
+    if (dnsTag != null || dnsQueryStrategy != null || dnsClientIp != null ||
+        dnsServerRules.any((rule) =>
+            rule['queryStrategy'] != null || rule['clientIP'] != null ||
+            rule['tag'] != null)) ids.add(65);
     if (dnsUseSystemHosts != null) ids.add(66);
     if (dnsServerRules.any((rule) =>
         rule['skipFallback'] != null || rule['finalQuery'] != null)) ids.add(63);
