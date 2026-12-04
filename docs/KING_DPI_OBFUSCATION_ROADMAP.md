@@ -188,3 +188,10 @@ Current evidence is limited to committed source and added automated test cases. 
 - `kingSelfHeal()` now returns whether it actually entered an action phase. The watchdog yields when an action ran, another self-heal cycle still owns recovery, or the VPN state changed while awaiting.
 - Added policy tests for action ownership, concurrent self-heal ownership and the idle/no-action path.
 - This is a control-flow/race fix. Runtime Android event delivery, native service recovery and real tunnel traffic still require CI and device/network validation.
+
+### Native stop/revoke event correlation — 2026-12-04
+
+- Native `stopEverything()` previously emitted every terminal `STOPPED` event with attempt ID `-1`. The Dart bridge intentionally ignores non-current attempt IDs, so an Android VPN revocation or external stop could leave the active `ownVpnStart()` waiter waiting until its 190-second timeout.
+- The service now snapshots the attempt ID when stop is requested and emits the terminal event for that exact attempt. A later start cannot accidentally receive an older stop event.
+- Sticky service recovery remains attempt `0`; it is not correlated to an in-flight Dart start.
+- This fixes event correlation, not service-state replay after process death. Activity recreation and real Android revocation still need device validation.
