@@ -173,6 +173,45 @@ class KingEndpointDiagnosticResult {
   };
 }
 
+
+
+/// Bounded repeated HTTP diagnostics. This is a request/response stability
+/// check, not packet timing, traffic impersonation, or tunnel verification.
+class KingHttpSequenceResult {
+  final String host;
+  final int port;
+  final String method;
+  final int requestsAttempted;
+  final int successfulResponses;
+  final int totalElapsedMs;
+  final String? failureCode;
+  final List<KingEndpointDiagnosticResult> responses;
+
+  const KingHttpSequenceResult({
+    required this.host,
+    required this.port,
+    required this.method,
+    required this.requestsAttempted,
+    required this.successfulResponses,
+    required this.totalElapsedMs,
+    required this.responses,
+    this.failureCode,
+  });
+
+  Map<String, dynamic> toJson() => {
+    'host': host,
+    'port': port,
+    'method': method,
+    'requestsAttempted': requestsAttempted,
+    'successfulResponses': successfulResponses,
+    'totalElapsedMs': totalElapsedMs,
+    'failureCode': failureCode,
+    'responses': responses.map((item) => item.toJson()).toList(),
+    'tunnelVerified': false,
+    'evidenceType': 'BOUNDED_HTTP_REQUEST_SEQUENCE',
+  };
+}
+
 /// Additional endpoint diagnostics. HTTP uses GET only, does not accept
 /// caller-supplied identity headers, follows at most five redirects, and uses
 /// the platform's normal TLS certificate validation.
@@ -438,4 +477,62 @@ class KingEndpointDiagnostics {
       client.close(force: true);
     }
   }
+  /// Runs a small, sequential HTTP request pattern for endpoint stability.
+  /// Count, spacing and per-request timeout are deliberately bounded.
+  static Future<KingHttpSequenceResult> httpSequence({
+    required String host,
+    required int port,
+    String method = 'GET',
+    int count = 3,
+    Duration interval = const Duration(milliseconds: 200),
+    bool secure = true,
+    String path = '/',
+    Duration timeout = const Duration(seconds: 5),
+  }) async {
+    final normalizedMethod = method.toUpperCase();
+    final started = Stopwatch()..start();
+    final value = host.trim();
+    if (!_valid(value) || port < 1 || port > 65535 ||
+        !const {'GET', 'HEAD', 'OPTIONS'}.contains(normalizedMethod) ||
+        count < 1 || count > 5 ||
+        interval.isNegative || interval > const Duration(seconds: 1)) {
+      return KingHttpSequenceResult(
+        host: value, port: port, method: normalizedMethod,
+        requestsAttempted: 0, successfulResponses: 0,
+        totalElapsedMs: 0, responses: const [],
+        failureCode: 'INVALID_SEQUENCE',
+      );
+    }
+    final boundedTimeout = Duration(
+      milliseconds: timeout.inMilliseconds.clamp(250, 5000).toInt(),
+    );
+    final responses = <KingEndpointDiagnosticResult>[];
+    var successful = 0;
+    for (var index = 0; index < count; index++) {
+      final result = await httpRequest(
+        host: value,
+        port: port,
+        method: normalizedMethod,
+        secure: secure,
+        path: path,
+        timeout: boundedTimeout,
+        maxResponseBytes: 16384,
+      );
+      responses.add(result);
+      if (result.successful) successful++;
+      if (index + 1 < count && interval > Duration.zero) {
+        await Future<void>.delayed(interval);
+      }
+    }
+    started.stop();
+    return KingHttpSequenceResult(
+      host: value, port: port, method: normalizedMethod,
+      requestsAttempted: responses.length,
+      successfulResponses: successful,
+      totalElapsedMs: started.elapsedMilliseconds,
+      responses: List.unmodifiable(responses),
+      failureCode: successful == count ? null : 'PARTIAL_HTTP_SEQUENCE',
+    );
+  }
+
 }
