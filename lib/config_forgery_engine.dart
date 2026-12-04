@@ -887,6 +887,7 @@ class KingConfigProfileTransformationEngine {
     }
     final root = clone(source);
     root['kingConfigRequestedCapabilities'] = profile.requestedKeys;
+    root['kingConfigRequestedComponentIds'] = profile.requestedComponentIds;
     final dpiRelevantRequested = profile.dpiRelevantRequested;
     final report = <String, Map<String, String>>{};
     void mark(String key, String state, [String detail = '']) {
@@ -2184,6 +2185,111 @@ class KingConfigTransformationProfile {
     return BigInt.tryParse(cursor);
   }
 
+  /// Exact component-level request inventory. Family adapters are shared,
+  /// but a request for one field must never mark every sibling component as
+  /// requested/applied in the 190-row report.
+  List<int> get requestedComponentIds {
+    final ids = <int>{};
+    bool hasHeader(String name) => headers.keys.any(
+      (key) => key.toLowerCase() == name.toLowerCase(),
+    );
+    bool hasIp(Iterable<String> values, InternetAddressType type) =>
+        values.any((value) =>
+            InternetAddress.tryParse(value.trim())?.type == type);
+    final endpointValues = <String>[
+      if (endpointAddress != null) endpointAddress!,
+      if (selectedIp != null) selectedIp!,
+      ...ipPool,
+    ];
+    if (tlsParameters.containsKey('cipherSuites')) ids.add(8);
+    if (endpointAddress != null) { ids.add(11); ids.add(23); }
+    if (selectedIp != null) { ids.add(12); ids.add(19); ids.add(23); }
+    if (hasIp(endpointValues, InternetAddressType.IPv4)) ids.add(13);
+    if (hasIp(endpointValues, InternetAddressType.IPv6)) ids.add(14);
+    if (ipPool.isNotEmpty) ids.add(16);
+    if (ipRanges.isNotEmpty) ids.add(17);
+    if (endpointPort != null || endpointPortRaw != null ||
+        cdnEndpointPort != null || cdnEndpointPortRaw != null) {
+      ids.addAll(const [26, 27, 30]);
+    }
+    if (host != null) ids.addAll(const [41, 47, 53, 157]);
+    if (host != null || hasHeader('host')) ids.add(42);
+    if (domainPool.isNotEmpty) {
+      ids.addAll(const [43, 55]);
+      if (domainPool.any((value) => value.trim().split('.').length > 2)) {
+        ids.add(44);
+      }
+    }
+    if (wsPath != null) ids.add(49);
+    if (headers.isNotEmpty) ids.addAll(const [52, 97]);
+    if (hasHeader('user-agent')) ids.add(98);
+    if (hasHeader('accept')) ids.add(99);
+    if (hasHeader('accept-encoding')) ids.add(100);
+    if (hasHeader('accept-language')) ids.add(101);
+    if (hasHeader('cache-control')) ids.add(102);
+    if (hasHeader('connection')) ids.add(103);
+    if (hasHeader('content-type')) ids.add(104);
+    if ((host != null && hasHeader('host')) ||
+        (headers.containsKey('Host') && host != null)) ids.add(106);
+    if (sni != null || realityParameters.containsKey('serverName')) {
+      ids.addAll(const [45, 85]);
+    }
+    if (fingerprint != null ||
+        realityParameters.containsKey('fingerprint')) ids.add(76);
+    if (alpn.isNotEmpty) ids.add(84);
+    if (echConfigList != null) ids.add(86);
+    if (tlsParameters.containsKey('minVersion') ||
+        tlsParameters.containsKey('maxVersion')) {
+      ids.add(71);
+      final versions = [
+        tlsParameters['minVersion']?.toString(),
+        tlsParameters['maxVersion']?.toString(),
+      ];
+      if (versions.contains('1.2')) ids.add(72);
+      if (versions.contains('1.3')) ids.add(73);
+    }
+    if (tlsParameters['enableSessionResumption'] != null) ids.add(87);
+    if (tlsParameters.containsKey('pinnedPeerCertSha256') ||
+        tlsParameters.containsKey('verifyPeerCertByName')) ids.add(89);
+    if (dnsServers.isNotEmpty) {
+      ids.add(56);
+      final schemes = dnsServers.map((value) =>
+          Uri.tryParse(value.trim())?.scheme.toLowerCase() ?? '').toSet();
+      if (schemes.contains('https') || schemes.contains('https+local')) {
+        ids.add(57);
+      }
+      if (schemes.contains('tls')) ids.add(58);
+      if (schemes.contains('quic')) ids.add(59);
+      if (schemes.contains('h3') || schemes.contains('https3')) ids.add(60);
+      if (schemes.any(const {'https', 'https+local', 'tls', 'quic', 'h3', 'https3'}.contains)) {
+        ids.add(61);
+      }
+    }
+    if (trafficProfile != null) ids.add(146);
+    if (transportProfile != null) ids.add(147);
+    if (protocolProfile != null) ids.add(148);
+    if (cdnEndpointAddress != null) {
+      ids.addAll(const [152, 158, 165]);
+      if (InternetAddress.tryParse(cdnEndpointAddress!) != null) ids.add(153);
+    }
+    if (fragmentLength != null || fragmentInterval != null ||
+        fragmentPackets != null) ids.add(183);
+    if (packetSegmentation == true) ids.addAll(const [124, 125]);
+    if (endpointAddress != null || selectedIp != null || ipPool.isNotEmpty ||
+        ipRanges.isNotEmpty || domainPool.isNotEmpty || host != null ||
+        sni != null || fingerprint != null || alpn.isNotEmpty ||
+        echConfigList != null || tlsParameters.isNotEmpty ||
+        realityParameters.isNotEmpty || headers.isNotEmpty || wsPath != null ||
+        dnsServers.isNotEmpty || cdnEndpointAddress != null ||
+        fragmentLength != null || fragmentInterval != null ||
+        fragmentPackets != null || packetSegmentation == true ||
+        transportProfile != null || protocolProfile != null ||
+        trafficProfile != null) {
+      ids.addAll(const [185, 186, 187]);
+    }
+    return ids.toList()..sort();
+  }
+
   bool get dpiRelevantRequested =>
       fragmentLength != null || fragmentInterval != null ||
       fragmentPackets != null || fingerprint != null || alpn.isNotEmpty ||
@@ -2636,6 +2742,13 @@ class KingUnifiedForgeryTrafficIdentityEngine {
   static Map<String, dynamic> inspect(Map config) {
     final adapterReport =
         KingConfigProfileTransformationEngine.reportFrom(config);
+    final rawRequestedIds = config['kingConfigRequestedComponentIds'];
+    final requestedIds = rawRequestedIds is List
+        ? rawRequestedIds
+            .map((value) => int.tryParse(value.toString()))
+            .whereType<int>()
+            .toSet()
+        : <int>{};
     final rows = <Map<String, dynamic>>[];
     for (final component in catalog) {
       final id = component['id'] as int;
@@ -2646,8 +2759,11 @@ class KingUnifiedForgeryTrafficIdentityEngine {
           : <String, dynamic>{};
       rows.add(<String, dynamic>{
         ...component,
-        'configStatus': evidenceMap['status'] ?? 'NOT_APPLIED',
-        if (evidenceMap['detail'] != null)
+        'requested': requestedIds.contains(id),
+        'configStatus': requestedIds.contains(id)
+            ? evidenceMap['status'] ?? 'NOT_APPLIED'
+            : 'NOT_APPLIED',
+        if (requestedIds.contains(id) && evidenceMap['detail'] != null)
           'configDetail': evidenceMap['detail'].toString(),
         'runtimeVerified': false,
         if (_detailById.containsKey(id))
