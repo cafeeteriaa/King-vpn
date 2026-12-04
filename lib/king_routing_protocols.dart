@@ -306,12 +306,19 @@ class KingRouteCandidate {
 }
 
 class KingRouteSelection {
-  const KingRouteSelection({required this.route, required this.reason});
+  const KingRouteSelection({
+    required this.route,
+    required this.reason,
+    this.standbyRoutes = const <KingRouteCandidate>[],
+  });
   final KingRouteCandidate? route;
   final String reason;
+  /// Ordered, independently eligible alternatives for failover planning.
+  final List<KingRouteCandidate> standbyRoutes;
 }
 
-/// Deterministic local route ranking; it does not install routes in the OS.
+/// Deterministic local route ranking and standby planning; it does not install
+/// routes in the OS or claim that a selected next hop is currently reachable.
 class KingRouteSelector {
   const KingRouteSelector();
 
@@ -341,7 +348,8 @@ class KingRouteSelector {
     });
     return KingRouteSelection(
       route: eligible.first,
-      reason: 'انتخاب محلی بر اساس طولانی‌ترین Prefix، فاصله مدیریتی، ترجیح و Metric',
+      standbyRoutes: List.unmodifiable(eligible.skip(1)),
+      reason: 'انتخاب مسیر اصلی و مسیرهای آماده جایگزین بر اساس طولانی‌ترین Prefix، فاصله مدیریتی، ترجیح و Metric',
     );
   }
 }
