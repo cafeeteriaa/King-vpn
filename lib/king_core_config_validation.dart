@@ -323,12 +323,30 @@ class KingCoreConfigValidation {
   static bool _validServerAddress(String value) {
     final host = value.trim();
     if (host.isEmpty || host.length > 253 ||
-        host.contains(RegExp(r'[\\s/@?#]'))) return false;
+        host.contains(RegExp(r'[\s/@?#]'))) return false;
     if (InternetAddress.tryParse(host) != null) return true;
     final labels = host.split('.');
     return labels.length >= 2 && labels.every((label) =>
         label.isNotEmpty && label.length <= 63 &&
-        RegExp(r'^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?
+        RegExp(r'^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?$')
+            .hasMatch(label));
+  }
+
+  static bool _validTransportHeaders(Object? value) {
+    if (value is! Map) return false;
+    for (final entry in value.entries) {
+      final key = entry.key;
+      final headerValue = entry.value;
+      if (key is! String || key.isEmpty ||
+          !RegExp(r"^[A-Za-z0-9!#$%&'*+.^_|~-]+$").hasMatch(key) ||
+          headerValue is! String ||
+          headerValue.contains('\r') || headerValue.contains('\n')) {
+        return false;
+      }
+    }
+    return true;
+  }
+
     dynamic decoded;
     try {
       decoded = jsonDecode(raw);
