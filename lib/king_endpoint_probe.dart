@@ -187,7 +187,7 @@ class KingEndpointDiagnostics {
     if (value == 'localhost') return true;
     if (InternetAddress.tryParse(value) != null) return true;
     if (value.isEmpty || value.length > 253 ||
-        value.contains(RegExp(r'[\\s/@?#]'))) return false;
+        value.contains(RegExp(r'[\s/@?#]'))) return false;
     final labels = value.split('.');
     return labels.length >= 2 && labels.every((label) =>
       label.isNotEmpty && label.length <= 63 &&
@@ -308,7 +308,7 @@ class KingEndpointDiagnostics {
     if (!_valid(value) || port < 1 || port > 65535 ||
         !const {'GET', 'HEAD', 'OPTIONS'}.contains(normalizedMethod) ||
         !path.startsWith('/') || path.startsWith('//') ||
-        path.contains(RegExp(r'[\\r\\n\\x00]'))) {
+        path.contains(RegExp(r'[\r\n\x00]'))) {
       return KingEndpointDiagnosticResult(
         host: value, port: port, diagnostic: 'HTTP_${normalizedMethod}',
         successful: false, failureCode: 'INVALID_ENDPOINT',
