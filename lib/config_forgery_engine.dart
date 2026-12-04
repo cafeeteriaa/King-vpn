@@ -1785,7 +1785,7 @@ static bool _validDnsServer(String value) {
         const keys = {'minVersion', 'maxVersion', 'cipherSuites',
           'disableSystemRoot', 'enableSessionResumption',
           'preferServerCipherSuites', 'pinnedPeerCertSha256',
-          'verifyPeerCertByName'};
+          'verifyPeerCertByName', 'curvePreferences'};
         final supplied = Map<String, dynamic>.from(profile.tlsParameters);
         final unsupportedKeys = supplied.keys
             .where((key) => !keys.contains(key)).toList()..sort();
