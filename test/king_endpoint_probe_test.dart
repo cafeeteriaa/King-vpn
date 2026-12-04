@@ -76,7 +76,7 @@ void main() {
         await request.response.close();
       });
       try {
-        final result = await KingEndpointDiagnostics.httpGet(
+        final result = await KingEndpointDiagnostics.httpRequest(
           host: InternetAddress.loopbackIPv4.address,
           port: server.port,
           secure: false,
@@ -99,7 +99,7 @@ void main() {
         await request.response.close();
       });
       try {
-        final result = await KingEndpointDiagnostics.httpGet(
+        final result = await KingEndpointDiagnostics.httpRequest(
           host: InternetAddress.loopbackIPv4.address,
           port: server.port,
           secure: false,
@@ -114,7 +114,7 @@ void main() {
     });
 
     test('rejects unsafe HTTP paths and invalid ports', () async {
-      final badPath = await KingEndpointDiagnostics.httpGet(
+      final badPath = await KingEndpointDiagnostics.httpRequest(
         host: '127.0.0.1', port: 80, secure: false, path: '//evil.example',
       );
       final badPort = await KingEndpointDiagnostics.tlsHandshake(
@@ -145,5 +145,82 @@ void main() {
         await server.close();
       }
     });
+
+
+  group('bounded HTTP method and response metadata', () {
+    test('supports HEAD and OPTIONS without sending a request body', () async {
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      final seen = <String>[];
+      final subscription = server.listen((request) async {
+        seen.add(request.method);
+        request.response.headers.contentType = ContentType.text;
+        request.response.headers.set(HttpHeaders.cacheControlHeader, 'no-store');
+        request.response.headers.set(HttpHeaders.contentLengthHeader, '123');
+        request.response.statusCode = HttpStatus.ok;
+        if (request.method != 'HEAD') {
+          request.response.write('ok');
+        }
+        await request.response.close();
+      });
+      try {
+        final head = await KingEndpointDiagnostics.httpRequest(
+          host: InternetAddress.loopbackIPv4.address,
+          port: server.port,
+          secure: false,
+          method: 'HEAD',
+        );
+        final options = await KingEndpointDiagnostics.httpRequest(
+          host: InternetAddress.loopbackIPv4.address,
+          port: server.port,
+          secure: false,
+          method: 'OPTIONS',
+        );
+        expect(head.successful, isTrue);
+        expect(head.requestMethod, 'HEAD');
+        expect(head.contentLength, 123);
+        expect(head.responseHeaders['content-type'], contains('text/plain'));
+        expect(head.responseBytesRead, 0);
+        expect(options.successful, isTrue);
+        expect(options.requestMethod, 'OPTIONS');
+        expect(seen, ['HEAD', 'OPTIONS']);
+      } finally {
+        await subscription.cancel();
+        await server.close(force: true);
+      }
+    });
+
+    test('rejects unsupported or body-capable HTTP methods', () async {
+      for (final method in ['POST', 'PUT', 'PATCH', 'DELETE', 'TRACE', 'CONNECT']) {
+        final result = await KingEndpointDiagnostics.httpRequest(
+          host: '127.0.0.1', port: 80, method: method,
+        );
+        expect(result.successful, isFalse);
+        expect(result.failureCode, 'INVALID_ENDPOINT');
+      }
+    });
+
+    test('caps response body reads at one mebibyte', () async {
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      final subscription = server.listen((request) async {
+        request.response.headers.contentLength = 2 * 1024 * 1024;
+        request.response.add(List<int>.filled(2 * 1024 * 1024, 65));
+        await request.response.close();
+      });
+      try {
+        final result = await KingEndpointDiagnostics.httpRequest(
+          host: InternetAddress.loopbackIPv4.address,
+          port: server.port,
+          secure: false,
+          maxResponseBytes: 2 * 1024 * 1024,
+        );
+        expect(result.successful, isTrue);
+        expect(result.responseBytesRead, lessThanOrEqualTo(1024 * 1024));
+        expect(result.contentLength, 2 * 1024 * 1024);
+      } finally {
+        await subscription.cancel();
+        await server.close(force: true);
+      }
+    });
+  });
 
 }
