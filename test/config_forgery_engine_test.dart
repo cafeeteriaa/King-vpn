@@ -2938,4 +2938,47 @@ void main() {
     });
   });
 
+
+  group('KING 190-component transport and routing coverage', () {
+    test('dual-stack route preference is mapped to the exact requested components', () {
+      final result = KingConfigProfileTransformationEngine.apply(
+        sampleTlsConfig(),
+        const KingConfigTransformationProfile(routePreference: 'UseIPv4v6'),
+      );
+      final requested = (result['kingConfigRequestedComponentIds'] as List)
+          .cast<int>();
+      expect(requested, containsAll([15, 25, 174]));
+      final outbound = (result['outbounds'] as List).first as Map;
+      expect(outbound['targetStrategy'], 'UseIPv4v6');
+    });
+
+    test('QUIC and gRPC selections identify UDP and HTTP/2 transport components', () {
+      final quic = KingConfigProfileTransformationEngine.apply(
+        sampleTlsConfig(),
+        const KingConfigTransformationProfile(transportNetwork: 'quic'),
+      );
+      final quicIds = (quic['kingConfigRequestedComponentIds'] as List)
+          .cast<int>();
+      expect(quicIds, containsAll([32, 33]));
+
+      final grpc = KingConfigProfileTransformationEngine.apply(
+        sampleTlsConfig(),
+        const KingConfigTransformationProfile(transportNetwork: 'grpc'),
+      );
+      final grpcIds = (grpc['kingConfigRequestedComponentIds'] as List)
+          .cast<int>();
+      expect(grpcIds, containsAll([35, 38]));
+    });
+
+    test('implemented inventory remains disjoint and covers exactly 190 IDs', () {
+      final catalog = KingUnifiedForgeryTrafficIdentityEngine.catalog;
+      expect(catalog, hasLength(190));
+      expect(catalog.map((row) => row['id']).toSet(), hasLength(190));
+      for (final id in [15, 22, 25, 32, 35, 174]) {
+        final row = catalog.singleWhere((item) => item['id'] == id);
+        expect(row['status'], KingUnifiedForgeryTrafficIdentityEngine.statusImplemented);
+      }
+    });
+  });
+
 }
