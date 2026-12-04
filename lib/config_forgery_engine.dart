@@ -164,7 +164,7 @@ class KingConfigProfileTransformationEngine {
     if (v.isEmpty) return false;
     if (InternetAddress.tryParse(v) != null || _host(v)) return true;
     final uri = Uri.tryParse(v);
-    const supportedSchemes = {'https', 'https+local'};
+    const supportedSchemes = {'https', 'https+local', 'quic+local'};
     return uri != null &&
         supportedSchemes.contains(uri.scheme.toLowerCase()) &&
         _host(uri.host) &&
@@ -2165,6 +2165,10 @@ class KingConfigTransformationProfile {
   final int? endpointPort, cdnEndpointPort;
   final String? endpointPortRaw, cdnEndpointPortRaw;
   final List<String> ipPool, ipRanges, domainPool, alpn, dnsServers;
+  final List<Map<String, dynamic>> dnsServerRules;
+  final String? dnsQueryStrategy, dnsClientIp, dnsTag;
+  final bool? dnsDisableCache, dnsDisableFallback,
+      dnsDisableFallbackIfMatch, dnsEnableParallelQuery, dnsUseSystemHosts;
   final Map<String, dynamic> tlsParameters, realityParameters;
   final Map<String, String> headers;
   final bool? packetSegmentation;
@@ -2183,7 +2187,11 @@ class KingConfigTransformationProfile {
     this.host, this.sni, this.fingerprint, this.alpn = const [],
     this.echConfigList, this.tlsParameters = const {},
     this.realityParameters = const {}, this.headers = const {},
-    this.wsPath, this.dnsServers = const [], this.cdnEndpointAddress,
+    this.wsPath, this.dnsServers = const [], this.dnsServerRules = const [],
+    this.dnsQueryStrategy, this.dnsClientIp, this.dnsTag,
+    this.dnsDisableCache, this.dnsDisableFallback,
+    this.dnsDisableFallbackIfMatch, this.dnsEnableParallelQuery,
+    this.dnsUseSystemHosts, this.cdnEndpointAddress,
     this.cdnEndpointPort, this.cdnEndpointPortRaw,
     this.fragmentLength, this.fragmentInterval,
     this.fragmentPackets, this.packetSegmentation, this.replaceDnsServers = false,
@@ -2222,6 +2230,9 @@ class KingConfigTransformationProfile {
       'ipRangeOffset', 'ipRangeLimit', 'ipRangeCursor', 'domainPool', 'host',
       'sni', 'fingerprint', 'alpn', 'echConfigList', 'tlsParameters',
       'realityParameters', 'headers', 'wsPath', 'dnsServers',
+      'dnsServerRules', 'dnsQueryStrategy', 'dnsClientIp', 'dnsTag',
+      'dnsDisableCache', 'dnsDisableFallback', 'dnsDisableFallbackIfMatch',
+      'dnsEnableParallelQuery', 'dnsUseSystemHosts',
       'replaceDnsServers', 'cdnEndpointAddress', 'cdnEndpointPort',
       'fragmentLength', 'fragmentInterval', 'fragmentPackets',
       'packetSegmentation', 'transportProfile', 'protocolProfile',
@@ -2269,6 +2280,25 @@ class KingConfigTransformationProfile {
       headers: headers,
       wsPath: value['wsPath']?.toString(),
       dnsServers: _strings(value['dnsServers']),
+      dnsServerRules: value['dnsServerRules'] is List
+          ? (value['dnsServerRules'] as List)
+              .whereType<Map>()
+              .map((item) => _cloneJsonMap(item))
+              .toList()
+          : const [],
+      dnsQueryStrategy: value['dnsQueryStrategy']?.toString(),
+      dnsClientIp: value['dnsClientIp']?.toString(),
+      dnsTag: value['dnsTag']?.toString(),
+      dnsDisableCache: value['dnsDisableCache'] is bool
+          ? value['dnsDisableCache'] as bool : null,
+      dnsDisableFallback: value['dnsDisableFallback'] is bool
+          ? value['dnsDisableFallback'] as bool : null,
+      dnsDisableFallbackIfMatch: value['dnsDisableFallbackIfMatch'] is bool
+          ? value['dnsDisableFallbackIfMatch'] as bool : null,
+      dnsEnableParallelQuery: value['dnsEnableParallelQuery'] is bool
+          ? value['dnsEnableParallelQuery'] as bool : null,
+      dnsUseSystemHosts: value['dnsUseSystemHosts'] is bool
+          ? value['dnsUseSystemHosts'] as bool : null,
       replaceDnsServers: value['replaceDnsServers'] == true,
       cdnEndpointAddress: value['cdnEndpointAddress']?.toString(),
       cdnEndpointPort: parsedCdnEndpointPort,
@@ -2341,6 +2371,15 @@ class KingConfigTransformationProfile {
     'headers': Map<String, String>.from(_safeHeaders(headers)),
     'wsPath': wsPath,
     'dnsServers': List<String>.from(dnsServers),
+    'dnsServerRules': dnsServerRules.map(_cloneJsonMap).toList(),
+    'dnsQueryStrategy': dnsQueryStrategy,
+    'dnsClientIp': dnsClientIp,
+    'dnsTag': dnsTag,
+    'dnsDisableCache': dnsDisableCache,
+    'dnsDisableFallback': dnsDisableFallback,
+    'dnsDisableFallbackIfMatch': dnsDisableFallbackIfMatch,
+    'dnsEnableParallelQuery': dnsEnableParallelQuery,
+    'dnsUseSystemHosts': dnsUseSystemHosts,
     'replaceDnsServers': replaceDnsServers,
     'cdnEndpointAddress': cdnEndpointAddress,
     'cdnEndpointPort': cdnEndpointPortRaw ?? cdnEndpointPort,
@@ -2444,14 +2483,24 @@ class KingConfigTransformationProfile {
       if (schemes.contains('https') || schemes.contains('https+local')) {
         ids.add(57);
       }
-      if (schemes.contains('tls')) ids.add(58);
-      if (schemes.contains('quic')) ids.add(59);
-      if (schemes.contains('h3') || schemes.contains('https3')) ids.add(60);
+      if (schemes.contains('quic+local')) ids.add(59);
       if (schemes.contains('https') || schemes.contains('https+local') ||
-          schemes.contains('tls') || schemes.contains('quic') ||
-          schemes.contains('h3') || schemes.contains('https3')) {
+          schemes.contains('quic+local')) {
         ids.add(61);
       }
+    }
+    if (dnsDisableCache != null) ids.add(62);
+    if (dnsDisableFallback != null || dnsDisableFallbackIfMatch != null) ids.add(63);
+    if (dnsEnableParallelQuery != null) ids.add(64);
+    if (dnsTag != null) ids.add(65);
+    if (dnsServerRules.any((rule) =>
+        (rule['expectedIPs'] is List && (rule['expectedIPs'] as List).isNotEmpty) ||
+        (rule['unexpectedIPs'] is List && (rule['unexpectedIPs'] as List).isNotEmpty))) {
+      ids.add(67);
+    }
+    if (dnsServerRules.any((rule) =>
+        rule['domains'] is List && (rule['domains'] as List).isNotEmpty)) {
+      ids.add(70);
     }
     if (transportNetwork != null) {
       ids.addAll(const [3, 4]);
@@ -2483,7 +2532,11 @@ class KingConfigTransformationProfile {
         sni != null || fingerprint != null || alpn.isNotEmpty ||
         echConfigList != null || tlsParameters.isNotEmpty ||
         realityParameters.isNotEmpty || headers.isNotEmpty || wsPath != null ||
-        dnsServers.isNotEmpty || cdnEndpointAddress != null ||
+        dnsServers.isNotEmpty || dnsServerRules.isNotEmpty ||
+        dnsQueryStrategy != null || dnsClientIp != null || dnsTag != null ||
+        dnsDisableCache != null || dnsDisableFallback != null ||
+        dnsDisableFallbackIfMatch != null || dnsEnableParallelQuery != null ||
+        dnsUseSystemHosts != null || cdnEndpointAddress != null ||
         fragmentLength != null || fragmentInterval != null ||
         fragmentPackets != null || packetSegmentation == true ||
         transportProfile != null || protocolProfile != null ||
@@ -2517,7 +2570,11 @@ class KingConfigTransformationProfile {
     if (tlsParameters.isNotEmpty) 'TLS/Certificate Security Parameters',
     if (realityParameters.isNotEmpty) 'REALITY Parameters',
     if (headers.isNotEmpty || wsPath != null) 'WebSocket Host/Path and HTTP Headers',
-    if (dnsServers.isNotEmpty) 'DNS Configuration/Substitution',
+    if (dnsServers.isNotEmpty || dnsServerRules.isNotEmpty ||
+        dnsQueryStrategy != null || dnsClientIp != null || dnsTag != null ||
+        dnsDisableCache != null || dnsDisableFallback != null ||
+        dnsDisableFallbackIfMatch != null || dnsEnableParallelQuery != null ||
+        dnsUseSystemHosts != null) 'DNS Configuration/Substitution',
     if (fragmentLength != null || fragmentInterval != null || fragmentPackets != null) 'Fragmentation Configuration',
     if (packetSegmentation == true) 'Packet Segmentation',
     if (transportProfile != null) 'Transport Compatibility',
@@ -2610,8 +2667,8 @@ class KingUnifiedForgeryTrafficIdentityEngine {
     '61|Encrypted DNS',
     '62|DNS Cache',
     '63|DNS Fallback',
-    '64|DNS Rotation',
-    '65|DNS Routing',
+    '64|DNS Parallel Query',
+    '65|DNS Routing Tag',
     '66|DNS Leak Prevention',
     '67|DNS Response Validation',
     '68|DNS Latency',
@@ -2786,7 +2843,14 @@ class KingUnifiedForgeryTrafficIdentityEngine {
     55: 'Domain Forgery/Configuration',
     56: 'DNS Configuration/Substitution',
     57: 'DNS Configuration/Substitution',
+    59: 'DNS Configuration/Substitution',
     61: 'DNS Configuration/Substitution',
+    62: 'DNS Configuration/Substitution',
+    63: 'DNS Configuration/Substitution',
+    64: 'DNS Configuration/Substitution',
+    65: 'DNS Configuration/Substitution',
+    67: 'DNS Configuration/Substitution',
+    70: 'DNS Configuration/Substitution',
     71: 'TLS/Certificate Security Parameters',
     72: 'TLS/Certificate Security Parameters',
     73: 'TLS/Certificate Security Parameters',
@@ -2856,7 +2920,14 @@ class KingUnifiedForgeryTrafficIdentityEngine {
     55: 'Domain syntax is validated before an explicit domain is serialized.',
     56: 'DNS resolver entries are validated and merged while preserving existing DNS settings.',
     57: 'HTTPS DNS resolver URI input is accepted; actual DoH negotiation still depends on the selected core.',
-    61: 'Encrypted DNS is limited to supported HTTPS resolver configuration; other encrypted DNS transports are not implied.',
+    59: 'Xray DNS-over-QUIC local resolver URI is accepted only in the documented quic+local form.',
+    61: 'Encrypted DNS is limited to documented HTTPS and QUIC-local resolver forms; DNS-over-TLS and HTTP/3 are not implied.',
+    62: 'Global DNS cache disablement is serialized into the Xray DNS object.',
+    63: 'Global DNS fallback and fallback-if-match controls are serialized into the Xray DNS object.',
+    64: 'Xray parallel DNS query mode is enabled or disabled explicitly; this is not random rotation.',
+    65: 'A DNS outbound tag is serialized for routing rules; leak prevention is not inferred.',
+    67: 'DNS response validation uses explicit expectedIPs/unexpectedIPs filters on scoped upstreams.',
+    70: 'Domain-scoped DNS upstream rules are serialized without replacing unrelated DNS servers.',
     71: 'TLS minVersion/maxVersion are validated against the existing Xray TLS schema.',
     72: 'TLS 1.2 can be selected through the validated TLS version fields.',
     73: 'TLS 1.3 can be selected; ECH enforces TLS 1.3 compatibility.',
