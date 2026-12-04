@@ -706,23 +706,18 @@ final KingUnifiedNetworkEngine kingUnifiedNetworkEngine = KingUnifiedNetworkEngi
           adapters: const <KingDpiAdapter>[],
           pathProvider: () async {
             context.cancellation.throwIfCancelled();
-            var ipv4 = false;
-            var ipv6 = false;
-            final interfaces = await NetworkInterface.list(
-              includeLoopback: false,
-            );
-            for (final interface in interfaces) {
-              for (final address in interface.addresses) {
-                if (address.type == InternetAddressType.IPv4) ipv4 = true;
-                if (address.type == InternetAddressType.IPv6) ipv6 = true;
-              }
-            }
+            // The chain runs after the VPN is active. Enumerating interfaces at
+            // this point can mistake the app-owned TUN address family for the
+            // physical underlay. Bind path evidence to the pre-tunnel network
+            // detection snapshot instead; the chain's freshness gate rejects
+            // a missing or stale snapshot rather than accepting TUN-only data.
             return KingDpiPathEvidence(
               isMetered: (networkEvidence?.networkType ?? '').toLowerCase() ==
                   'mobile',
-              ipv4Available: ipv4,
-              ipv6Available: ipv6,
-              observedAt: DateTime.now(),
+              ipv4Available: networkEvidence?.ipv4Available == true,
+              ipv6Available: networkEvidence?.ipv6Available == true,
+              observedAt: networkEvidence?.observedAt ??
+                  DateTime.fromMillisecondsSinceEpoch(0),
             );
           },
           coreCompatibilityCheck: (profile) async {
