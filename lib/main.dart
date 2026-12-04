@@ -785,6 +785,56 @@ final KingUnifiedNetworkEngine kingUnifiedNetworkEngine = KingUnifiedNetworkEngi
               ],
             );
           },
+          configurationTransformationVerifier: (profile, isCancelled) async {
+            if (isCancelled()) {
+              return const KingDpiAdapterResult(
+                success: false,
+                evidence: <KingDpiEvidence>[],
+                reason: 'cancelled',
+              );
+            }
+            // The configuration phase runs before the DPI chain and is the
+            // component that performs the actual transformation/runtime bind.
+            // Re-check its exact fingerprint and core/protocol binding here;
+            // never infer an applied transformation from the profile boolean.
+            final proof = configResult.evidence.metadata;
+            final verified = configResult.status ==
+                    KingNetworkPhaseStatus.completed &&
+                proof['syntactically_valid'] == true &&
+                proof['transformation_applied'] == true &&
+                proof['applied'] == true &&
+                proof['runtime_bound'] == true &&
+                proof['profile_fingerprint'] ==
+                    profile.configurationFingerprint &&
+                KingDpiCoreMatrix.canonicalId(
+                      proof['core_id']?.toString() ?? '',
+                    ) ==
+                    KingDpiCoreMatrix.canonicalId(profile.coreId) &&
+                proof['protocol_id']?.toString().toLowerCase() ==
+                    profile.protocolId.toLowerCase() &&
+                proof['destination_host']?.toString() ==
+                    profile.destinationHost &&
+                (proof['destination_port'] as num?)?.toInt() ==
+                    profile.destinationPort;
+            if (!verified) {
+              return const KingDpiAdapterResult(
+                success: false,
+                evidence: <KingDpiEvidence>[],
+                reason: 'configuration-phase-runtime-binding-not-verified',
+              );
+            }
+            return KingDpiAdapterResult(
+              success: true,
+              evidence: <KingDpiEvidence>[
+                KingDpiEvidence(
+                  kind: KingDpiEvidenceKind.configurationTransformationApplied,
+                  at: DateTime.now(),
+                  adapterId: 'king.configuration.transformation',
+                  detail: profile.configurationFingerprint,
+                ),
+              ],
+            );
+          },
           recoveryHandler: (profile, reason) async {
             final recovery = await _kingAdaptiveRecoveryAction?.call(context);
             return recovery?.recovered ?? false;
