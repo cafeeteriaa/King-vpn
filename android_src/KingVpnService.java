@@ -142,9 +142,9 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
     // جدید: the pending watchdog tick; cancelled when replaced
     private volatile ScheduledFuture<?> watchdogTask = null;
     /** Attempt id of the start that is currently active; sent with every status message. */
-    private volatile int activeAttemptId = 0;
+    private volatile long activeAttemptId = 0L;
     /** Attempt whose stop/revoke is being finalized; prevents stale stop events matching a newer start. */
-    private volatile int stoppedAttemptId = -1;
+    private volatile long stoppedAttemptId = -1L;
     private int currentIdx = 0;
     private int fails = 0;
     private int listExhaustedStreak = 0;
@@ -203,7 +203,7 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
 
     /** جدید: receives start/stop outcomes; MainActivity forwards them to Dart. */
     public interface StatusSink {
-        void onStatus(String state, String error, int attempt);
+        void onStatus(String state, String error, long attempt);
     }
     /** جدید: set by MainActivity. States: CONNECTED, FAILED, STOPPED. */
     public static volatile StatusSink statusSink = null;
@@ -211,7 +211,7 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
     public static volatile KingVpnService instance = null;
 
     /** جدید: sends a status to Dart if a sink is registered. Never throws. */
-    private void emit(String state, String error, int attempt) {
+    private void emit(String state, String error, long attempt) {
         StatusSink s = statusSink;
         if (s == null) return;
         try {
@@ -306,7 +306,7 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
         List<Srv> backups = parseBackups(intent.getStringExtra(EXTRA_BACKUPS));
         sortByScoreDesc(backups);
         nationalMode = intent.getBooleanExtra(EXTRA_NATIONAL, false);
-        activeAttemptId = intent.getIntExtra(EXTRA_ATTEMPT, 0);
+        activeAttemptId = intent.getLongExtra(EXTRA_ATTEMPT, 0L);
         userStopped = false;
 
         if (!startForegroundSafe(first.remark)) {
@@ -317,7 +317,7 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
             submit(this::stopEverything);
             return START_NOT_STICKY;
         }
-        final int attempt = activeAttemptId; // مشکل ۹: شناسه‌ی همین شروع، نه فیلد سراسری بعدی
+        final long attempt = activeAttemptId; // شناسه‌ی ۶۴ بیتی همین شروع
         submit(() -> startFlow(first, backups, attempt));
         return START_STICKY;
     }
@@ -350,7 +350,7 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
     }
 
     /** Worker side of ACTION_START: builds the list and connects. */
-    private void startFlow(Srv first, List<Srv> backups, int attempt) {
+    private void startFlow(Srv first, List<Srv> backups, long attempt) {
         synchronized (lock) {
             if (stopping) return; // a stop request arrived first
             // جدید: without the user's VPN consent, establish() fails for every server one by one.
@@ -1087,7 +1087,7 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
             }
             stopSelf();
             stopping = false;
-            final int stoppedAttempt = stoppedAttemptId;
+            final long stoppedAttempt = stoppedAttemptId;
             stoppedAttemptId = -1;
             emit("STOPPED", "", stoppedAttempt);
         }
