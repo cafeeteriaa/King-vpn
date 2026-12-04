@@ -273,6 +273,7 @@ class KingDpiRunResult {
     this.recoveryAttempted = false,
     this.recoverySucceeded = false,
     this.failureReason = '',
+    this.unavailableStrategies = const <KingDpiStrategy>[],
   });
 
   final KingDpiPlan plan;
@@ -283,6 +284,10 @@ class KingDpiRunResult {
   final bool recoveryAttempted;
   final bool recoverySucceeded;
   final String failureReason;
+  /// Requested optional transformations that have no compatible native adapter.
+  /// Tunnel health can still be verified, but the DPI transformation set is partial.
+  final List<KingDpiStrategy> unavailableStrategies;
+  bool get transformationsComplete => unavailableStrategies.isEmpty;
 
   bool get hasVerifiedBidirectionalTraffic => evidence.any(
         (item) => item.adapterId == 'king.tunnel.verifier' &&
@@ -448,6 +453,17 @@ class KingDpiChain {
   }) async {
     final cancelled = isCancelled ?? () => false;
     final runPlan = plan(profile);
+    final unavailableStrategies = <KingDpiStrategy>[
+      if (profile.allowSegmentation &&
+          _findAdapter(KingDpiStrategy.streamSegmentation, profile) == null)
+        KingDpiStrategy.streamSegmentation,
+      if (profile.allowPadding &&
+          _findAdapter(KingDpiStrategy.boundedPadding, profile) == null)
+        KingDpiStrategy.boundedPadding,
+      if (profile.allowAlternateTransport &&
+          _findAdapter(KingDpiStrategy.alternateTransport, profile) == null)
+        KingDpiStrategy.alternateTransport,
+    ];
     final evidence = <KingDpiEvidence>[];
     final completed = <KingDpiStage>[];
     final startedAt = _clock();
@@ -512,6 +528,9 @@ class KingDpiChain {
               recoveryRequired: false,
               recoveryAttempted: true,
               recoverySucceeded: true,
+              unavailableStrategies: List<KingDpiStrategy>.unmodifiable(
+                unavailableStrategies,
+              ),
             );
           }
           finalReason = '$reason; post-recovery tunnel traffic was not verified';
@@ -528,6 +547,9 @@ class KingDpiChain {
         recoveryAttempted: attempted,
         recoverySucceeded: recoveryTrafficVerified,
         failureReason: finalReason,
+        unavailableStrategies: List<KingDpiStrategy>.unmodifiable(
+          unavailableStrategies,
+        ),
       );
     }
 
@@ -726,6 +748,9 @@ class KingDpiChain {
       completedStages: List<KingDpiStage>.unmodifiable(completed),
       success: true,
       recoveryRequired: false,
+      unavailableStrategies: List<KingDpiStrategy>.unmodifiable(
+        unavailableStrategies,
+      ),
     );
   }
 }
