@@ -520,7 +520,8 @@ class KingConfigurationTransformationPhaseAdapter implements KingNetworkPhaseAda
     // the active core session and a valid baseline is available for rollback.
     // Tunnel traffic verification remains a separate phase and is never inferred.
     final complete = valid && proposal.transformationApplied &&
-        proposal.applied && proposal.runtimeBound && proposal.rollbackAvailable;
+        proposal.applied && proposal.runtimeBound && proposal.rollbackAvailable &&
+        (proposal.rollbackFingerprint?.isNotEmpty ?? false);
     return KingNetworkPhaseResult(
       phase: phase,
       status: complete ? KingNetworkPhaseStatus.completed : KingNetworkPhaseStatus.partial,
