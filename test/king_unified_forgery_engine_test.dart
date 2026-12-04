@@ -141,7 +141,8 @@ void main() {
       final fingerprint = (coverage['components'] as List)
           .cast<Map>()
           .firstWhere((row) => row['id'] == 76);
-      expect(fingerprint['configStatus'], 'APPLIED');
+      expect(fingerprint['requested'], isFalse);
+      expect(fingerprint['configStatus'], 'NOT_APPLIED');
     });
   });
 }
