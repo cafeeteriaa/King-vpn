@@ -2644,7 +2644,13 @@ class KingConfigTransformationProfile {
     }
     if (selectedIp != null) { ids.add(12); ids.add(19); ids.add(23); }
     if (sourceIp != null) ids.add(22);
-    if (routePreference != null) ids.add(25);
+    if (routePreference != null) {
+      ids.add(25);
+      if (const {'UseIPv4v6', 'UseIPv6v4'}.contains(routePreference!.trim())) {
+        ids.add(15);
+      }
+      if (routePreference!.trim() != 'AsIs') ids.add(174);
+    }
     if (hasIp(endpointValues, InternetAddressType.IPv4)) ids.add(13);
     if (hasIp(endpointValues, InternetAddressType.IPv6)) ids.add(14);
     if (ipPool.isNotEmpty) ids.add(16);
@@ -2730,10 +2736,10 @@ class KingConfigTransformationProfile {
       ids.addAll(const [3, 4]);
       switch (transportNetwork!.trim().toLowerCase()) {
         case 'tcp': ids.add(31); break;
-        case 'quic': ids.add(33); break;
+        case 'quic': ids.addAll(const [32, 33]); break;
         case 'http': ids.add(34); break;
         case 'ws': ids.add(37); break;
-        case 'grpc': ids.add(38); break;
+        case 'grpc': ids.addAll(const [35, 38]); break;
       }
     }
     if (securityMode != null) ids.add(5);
@@ -3031,12 +3037,12 @@ class KingUnifiedForgeryTrafficIdentityEngine {
 
   // Only these components have concrete configuration adapters in the current
   // Xray transformation layer. This is implementation scope, not live proof.
-  static const Set<int> _implementedIds = {3, 4, 5, 8, 11, 12, 13, 14, 16, 17, 19, 22, 23, 24, 25, 26, 27, 30, 31, 33, 34, 37, 38, 40, 41, 42, 43, 44, 45, 47, 49, 52, 53, 55, 56, 57, 59, 61, 62, 63, 64, 65, 66, 67, 70, 71, 72, 73, 76, 84, 85, 86, 87, 89, 97, 98, 99, 100, 101, 102, 103, 104, 106, 123, 131, 146, 152, 153, 156, 157, 158, 165, 175, 183, 185, 186, 187};
+  static const Set<int> _implementedIds = {3, 4, 5, 8, 11, 12, 13, 14, 15, 16, 17, 19, 22, 23, 24, 25, 26, 27, 30, 31, 32, 33, 34, 35, 37, 38, 40, 41, 42, 43, 44, 45, 47, 49, 52, 53, 55, 56, 57, 59, 61, 62, 63, 64, 65, 66, 67, 70, 71, 72, 73, 76, 84, 85, 86, 87, 89, 97, 98, 99, 100, 101, 102, 103, 104, 106, 123, 131, 146, 152, 153, 156, 157, 158, 165, 174, 175, 183, 185, 186, 187};
   // These require runtime/data-plane engines outside the current Xray config adapter.
   // They are explicitly unavailable here until those adapters are connected.
   static const Set<int> _unavailableIds = {181, 182, 188, 189, 190};
   // These have an identified implementation path but no complete adapter yet.
-  static const Set<int> _plannedIds = {1, 2, 6, 7, 9, 10, 15, 18, 20, 21, 28, 29, 32, 35, 36, 39, 46, 48, 50, 51, 54, 58, 60, 68, 69, 74, 75, 77, 78, 79, 80, 81, 82, 83, 88, 90, 91, 92, 93, 94, 95, 96, 105, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 124, 125, 126, 127, 128, 129, 130, 132, 133, 134, 135, 136, 137, 138, 139, 140, 141, 142, 143, 144, 145, 147, 148, 149, 150, 151, 154, 155, 159, 160, 161, 162, 163, 164, 166, 167, 168, 169, 170, 171, 172, 173, 174, 176, 177, 178, 179, 180, 184};
+  static const Set<int> _plannedIds = {1, 2, 6, 7, 9, 10, 18, 20, 21, 28, 29, 36, 39, 46, 48, 50, 51, 54, 58, 60, 68, 69, 74, 75, 77, 78, 79, 80, 81, 82, 83, 88, 90, 91, 92, 93, 94, 95, 96, 105, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 124, 125, 126, 127, 128, 129, 130, 132, 133, 134, 135, 136, 137, 138, 139, 140, 141, 142, 143, 144, 145, 147, 148, 149, 150, 151, 154, 155, 159, 160, 161, 162, 163, 164, 166, 167, 168, 169, 170, 171, 172, 173, 176, 177, 178, 179, 180, 184};
 
   static const Map<int, String> _adapterOverrides = {
     3: 'Transport Compatibility',
@@ -3051,8 +3057,12 @@ class KingUnifiedForgeryTrafficIdentityEngine {
     123: 'Socket Options',
     131: 'Socket Options',
     175: 'Network Interface Configuration',
+    15: 'Outbound Network Preferences',
     22: 'Outbound Network Preferences',
     25: 'Outbound Network Preferences',
+    32: 'Transport Compatibility',
+    35: 'Transport Compatibility',
+    174: 'Outbound Network Preferences',
     11: 'IP/Domain Configuration',
     12: 'IP/Domain Configuration',
     13: 'IP/Domain Configuration',
@@ -3130,8 +3140,12 @@ class KingUnifiedForgeryTrafficIdentityEngine {
     123: 'TCP Fast Open is applied through the selected outbound sockopt when requested.',
     131: 'TCP keepalive interval/idle values are applied through Xray sockopt where supported by the runtime.',
     175: 'An explicit interface binding is applied through Xray sockopt.interface; OS acceptance is runtime-specific.',
+    15: 'UseIPv4v6 or UseIPv6v4 selects dual-stack fallback preference in Xray targetStrategy; actual dual-stack reachability remains a runtime check.',
     22: 'A literal source IP is serialized as the selected outbound sendThrough address; OS binding and reachability require runtime validation.',
     25: 'An explicit Xray targetStrategy controls remote destination resolution preference; it does not prove DNS or route health.',
+    32: 'Selecting Xray QUIC configures its UDP-based transport; actual UDP reachability is not inferred.',
+    35: 'Selecting gRPC configures an HTTP/2-based transport; arbitrary HTTP/2 settings and successful negotiation are not implied.',
+    174: 'A non-default Xray targetStrategy selects IPv4/IPv6 resolution preference; route health is verified separately.',
     11: 'Explicit endpoint address is serialized into the selected Xray outbound.',
     12: 'An explicit IP endpoint is supported; reachability and reputation are not inferred.',
     13: 'IPv4 endpoint values are validated and serialized.',
