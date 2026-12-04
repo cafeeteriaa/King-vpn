@@ -211,7 +211,9 @@ void main() {
         request: _request(),
         phase: KingNetworkPhase.adaptiveRecovery,
       ));
-      expect(result.status, KingNetworkPhaseStatus.completed);
+      // Tunnel verification can succeed while the optional transformation set
+      // remains partial because this fixture intentionally registers no adapters.
+      expect(result.status, KingNetworkPhaseStatus.partial);
       expect(result.evidence.realTrafficVerified, isTrue);
       expect(result.evidence.metadata['dpi_chain_success'], isTrue);
       expect(
