@@ -370,9 +370,13 @@ class KingGatewayClient {
         if (path == '/v1/status') {
           final frr = decoded['frr'];
           final runtime = frr is Map ? frr['runtime_evidence'] : null;
-          if (runtime is! Map ||
-              runtime['request_nonce'] != requestNonce ||
-              runtime['gateway_instance_id'] != instanceId) {
+          // A gateway may legitimately have no FRR telemetry configured.
+          // Preserve the status response as unverified in that case; if it
+          // supplies evidence, however, bind it to this exact request/session.
+          if (runtime != null &&
+              (runtime is! Map ||
+                  runtime['request_nonce'] != requestNonce ||
+                  runtime['gateway_instance_id'] != instanceId)) {
             throw const KingGatewayException(
               'runtime evidence is not bound to the active request and gateway session',
             );
