@@ -3138,4 +3138,34 @@ void main() {
     );
   });
 
+  test('catalog binds executable transport and protocol profiles to their real adapters', () {
+    final result = KingConfigProfileTransformationEngine.apply(
+      sampleTlsConfig(),
+      const KingConfigTransformationProfile(
+        transportProfile: 'ws',
+        protocolProfile: 'vless',
+      ),
+    );
+    final report = KingConfigProfileTransformationEngine.reportFrom(result);
+    expect(report['Transport Compatibility']?['status'],
+        KingConfigProfileTransformationEngine.supported);
+    expect(report['Protocol Compatibility']?['status'],
+        KingConfigProfileTransformationEngine.supported);
+
+    final inventory = KingUnifiedForgeryTrafficIdentityEngine.inspect(result);
+    final components = {
+      for (final row in inventory['components'] as List)
+        row['id'] as int: row,
+    };
+    for (final id in [147, 148]) {
+      expect(components[id]?['status'],
+          KingUnifiedForgeryTrafficIdentityEngine.statusImplemented);
+      expect(components[id]?['requested'], isTrue);
+      expect(components[id]?['configStatus'],
+          KingConfigProfileTransformationEngine.supported);
+    }
+    expect(components[147]?['adapter'], 'Transport Compatibility');
+    expect(components[148]?['adapter'], 'Protocol Compatibility');
+  });
+
 }
