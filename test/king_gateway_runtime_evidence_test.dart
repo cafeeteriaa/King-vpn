@@ -45,6 +45,46 @@ void main() {
       expect(evidence.rxBytesDelta, 240);
     });
 
+    test('requires positive TX and RX plus interface and target identity', () {
+      Map<String, dynamic> body({
+        required int tx,
+        required int rx,
+        String interfaceName = 'tun0',
+        String target = '198.51.100.10',
+      }) => {
+        'frr': {
+          'runtime_evidence': {
+            'tunnel_traffic_verified': true,
+            'tunnel_traffic_probe': {
+              'verified': true,
+              'interface': interfaceName,
+              'target': target,
+              'tx_bytes_delta': tx,
+              'rx_bytes_delta': rx,
+            },
+          },
+        },
+      };
+
+      expect(
+        KingGatewayResponse(statusCode: 200, body: body(tx: 10, rx: 12))
+            .runtimeEvidence!.tunnelTrafficVerified,
+        isTrue,
+      );
+      for (final invalid in <Map<String, dynamic>>[
+        body(tx: 10, rx: 0),
+        body(tx: 0, rx: 12),
+        body(tx: 10, rx: 12, interfaceName: '  '),
+        body(tx: 10, rx: 12, target: ''),
+      ]) {
+        expect(
+          KingGatewayResponse(statusCode: 200, body: invalid)
+              .runtimeEvidence!.tunnelTrafficVerified,
+          isFalse,
+        );
+      }
+    });
+
     test('does not promote missing, malformed or one-sided traffic evidence', () {
       final response = KingGatewayResponse(
         statusCode: 200,
