@@ -129,6 +129,10 @@ class KingEndpointDiagnosticResult {
   final int? latencyMs;
   final List<String> addresses;
   final int? httpStatus;
+  final int? contentLength;
+  final int? responseBytesRead;
+  final String? requestMethod;
+  final Map<String, String> responseHeaders;
   final int redirectCount;
   final String? failureCode;
   final DateTime checkedAtUtc;
@@ -142,6 +146,10 @@ class KingEndpointDiagnosticResult {
     this.latencyMs,
     this.addresses = const [],
     this.httpStatus,
+    this.contentLength,
+    this.responseBytesRead,
+    this.requestMethod,
+    this.responseHeaders = const {},
     this.redirectCount = 0,
     this.failureCode,
   });
@@ -154,6 +162,10 @@ class KingEndpointDiagnosticResult {
     'latencyMs': latencyMs,
     'addresses': addresses,
     'httpStatus': httpStatus,
+    'contentLength': contentLength,
+    'responseBytesRead': responseBytesRead,
+    'requestMethod': requestMethod,
+    'responseHeaders': responseHeaders,
     'redirectCount': redirectCount,
     'failureCode': failureCode,
     'checkedAtUtc': checkedAtUtc.toIso8601String(),
@@ -280,21 +292,25 @@ class KingEndpointDiagnostics {
     }
   }
 
-  static Future<KingEndpointDiagnosticResult> httpGet({
+  static Future<KingEndpointDiagnosticResult> httpRequest({
     required String host,
     required int port,
+    String method = 'GET',
     bool secure = true,
     String path = '/',
     bool followRedirects = true,
+    int maxResponseBytes = 65536,
     Duration timeout = const Duration(seconds: 5),
   }) async {
     final value = host.trim();
     final now = DateTime.now().toUtc();
+    final normalizedMethod = method.toUpperCase();
     if (!_valid(value) || port < 1 || port > 65535 ||
+        !const {'GET', 'HEAD', 'OPTIONS'}.contains(normalizedMethod) ||
         !path.startsWith('/') || path.startsWith('//') ||
         path.contains(RegExp(r'[\\r\\n\\x00]'))) {
       return KingEndpointDiagnosticResult(
-        host: value, port: port, diagnostic: 'HTTP_GET',
+        host: value, port: port, diagnostic: 'HTTP_${normalizedMethod}',
         successful: false, failureCode: 'INVALID_ENDPOINT',
         checkedAtUtc: now,
       );
@@ -308,33 +324,60 @@ class KingEndpointDiagnostics {
     try {
       final scheme = secure ? 'https' : 'http';
       final uri = Uri(scheme: scheme, host: value, port: port, path: path);
-      final request = await client.getUrl(uri).timeout(bounded);
+      final request = await client.openUrl(normalizedMethod, uri).timeout(bounded);
       request.followRedirects = followRedirects;
       request.maxRedirects = 5;
       final response = await request.close().timeout(bounded);
-      await response.drain<void>().timeout(bounded);
+      final contentLength = response.contentLength >= 0
+          ? response.contentLength : null;
+      final safeHeaders = <String, String>{};
+      for (final name in const [
+        'content-type', 'content-length', 'cache-control',
+        'connection', 'date', 'alt-svc', 'via',
+      ]) {
+        final value = response.headers.value(name);
+        if (value != null) safeHeaders[name] = value;
+      }
+      var responseBytesRead = 0;
+      final byteLimit = maxResponseBytes.clamp(0, 1048576).toInt();
+      if (normalizedMethod != 'HEAD' && byteLimit > 0) {
+        final iterator = StreamIterator<List<int>>(response);
+        try {
+          while (responseBytesRead < byteLimit &&
+              await iterator.moveNext().timeout(bounded)) {
+            responseBytesRead += iterator.current.length;
+          }
+        } finally {
+          await iterator.cancel();
+        }
+      } else {
+        await response.detachSocket().then((socket) => socket.destroy());
+      }
       timer.stop();
       final status = response.statusCode;
       final redirects = response.redirects.length;
       return KingEndpointDiagnosticResult(
-        host: value, port: port, diagnostic: 'HTTP_GET',
+        host: value, port: port, diagnostic: 'HTTP_${normalizedMethod}',
         successful: status >= 200 && status < 400,
         latencyMs: timer.elapsedMilliseconds,
-        httpStatus: status, redirectCount: redirects,
+        httpStatus: status, contentLength: contentLength,
+        responseBytesRead: responseBytesRead,
+        requestMethod: normalizedMethod, responseHeaders: safeHeaders,
+        redirectCount: redirects,
         failureCode: status >= 400 ? 'HTTP_STATUS_REJECTED' : null,
         checkedAtUtc: DateTime.now().toUtc(),
       );
     } on TimeoutException {
       timer.stop();
       return KingEndpointDiagnosticResult(
-        host: value, port: port, diagnostic: 'HTTP_GET',
+        host: value, port: port, diagnostic: 'HTTP_${normalizedMethod}',
         successful: false, latencyMs: timer.elapsedMilliseconds,
         failureCode: 'HTTP_TIMEOUT', checkedAtUtc: DateTime.now().toUtc(),
       );
     } on SocketException catch (error) {
       timer.stop();
       return KingEndpointDiagnosticResult(
-        host: value, port: port, diagnostic: 'HTTP_GET',
+        host: value, port: port, diagnostic: 'HTTP_${normalizedMethod}',
         successful: false, latencyMs: timer.elapsedMilliseconds,
         failureCode: error.osError?.errorCode.toString() ?? 'HTTP_SOCKET_ERROR',
         checkedAtUtc: DateTime.now().toUtc(),
@@ -342,7 +385,7 @@ class KingEndpointDiagnostics {
     } on HttpException {
       timer.stop();
       return KingEndpointDiagnosticResult(
-        host: value, port: port, diagnostic: 'HTTP_GET',
+        host: value, port: port, diagnostic: 'HTTP_${normalizedMethod}',
         successful: false, latencyMs: timer.elapsedMilliseconds,
         failureCode: 'HTTP_PROTOCOL_ERROR', checkedAtUtc: DateTime.now().toUtc(),
       );
