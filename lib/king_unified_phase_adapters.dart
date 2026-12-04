@@ -347,6 +347,33 @@ class KingCamouflageDiscoveryPhaseAdapter implements KingNetworkPhaseAdapter {
   }
 }
 
+/// Allows the DPI chain to perform its own profile-bound runtime and
+/// traffic verification when protocol inventory is eligible but not yet
+/// profile-validated. PARTIAL is never promoted to COMPLETED here.
+bool kingProtocolTransportEligibleForDpiRuntimeVerification({
+  required KingNetworkPhaseResult? result,
+  required String expectedCoreId,
+  required String expectedProtocolId,
+  required String expectedRuntimeAdapterId,
+  required String expectedRuntimeGroup,
+}) {
+  if (result == null ||
+      result.phase != KingNetworkPhase.protocolTransportIntelligence ||
+      (result.status != KingNetworkPhaseStatus.partial &&
+          result.status != KingNetworkPhaseStatus.completed)) {
+    return false;
+  }
+  final metadata = result.evidence.metadata;
+  final capabilityIds = metadata['matching_capability_ids'];
+  return metadata['core_id']?.toString() == expectedCoreId &&
+      metadata['protocol_id']?.toString().toLowerCase() ==
+          expectedProtocolId.toLowerCase() &&
+      metadata['runtime_adapter_id'] == expectedRuntimeAdapterId &&
+      metadata['runtime_group'] == expectedRuntimeGroup &&
+      metadata['core_runtime_eligible'] == true &&
+      capabilityIds is List && capabilityIds.isNotEmpty;
+}
+
 class KingProtocolTransportPhaseAdapter implements KingNetworkPhaseAdapter {
   const KingProtocolTransportPhaseAdapter({required this.catalog, required this.capabilities});
   final KingNetworkEngineCatalog catalog;

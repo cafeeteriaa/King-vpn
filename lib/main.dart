@@ -745,17 +745,14 @@ final KingUnifiedNetworkEngine kingUnifiedNetworkEngine = KingUnifiedNetworkEngi
                     KingDpiCoreMatrix.canonicalId(profile.coreId) &&
                 metadata['protocol_id']?.toString().toLowerCase() ==
                     profile.protocolId.toLowerCase();
-            final transportPairMatches =
-                transport?.status == KingNetworkPhaseStatus.completed &&
-                binding != null &&
-                transportMetadata['core_id']?.toString() == binding.id &&
-                transportMetadata['protocol_id']?.toString().toLowerCase() ==
-                    profile.protocolId.toLowerCase() &&
-                transportMetadata['runtime_adapter_id'] ==
-                    binding.runtimeAdapterId &&
-                transportMetadata['runtime_group'] == binding.runtimeGroup &&
-                transportMetadata['core_runtime_eligible'] == true &&
-                capabilityIds is List && capabilityIds.isNotEmpty;
+            final transportPairMatches = binding != null &&
+                kingProtocolTransportEligibleForDpiRuntimeVerification(
+                  result: transport,
+                  expectedCoreId: binding.id,
+                  expectedProtocolId: profile.protocolId,
+                  expectedRuntimeAdapterId: binding.runtimeAdapterId,
+                  expectedRuntimeGroup: binding.runtimeGroup,
+                );
             return runtimeBindingMatches && transportPairMatches;
           },
           tunnelVerifier: (profile, isCancelled) async {

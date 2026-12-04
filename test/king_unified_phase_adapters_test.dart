@@ -343,6 +343,54 @@ void main() {
       expect(result.detail, contains('real tunnel traffic are still required'));
     });
 
+    test('allows eligible PARTIAL protocol inventory to reach independent DPI verification', () {
+      final partial = KingNetworkPhaseResult(
+        phase: KingNetworkPhase.protocolTransportIntelligence,
+        status: KingNetworkPhaseStatus.partial,
+        evidence: KingNetworkEvidence(metadata: <String, Object?>{
+          'core_id': 'xray',
+          'protocol_id': 'vless',
+          'runtime_adapter_id': 'xray.runtime',
+          'runtime_group': 'xray',
+          'core_runtime_eligible': true,
+          'matching_capability_ids': <String>['vless'],
+          'profile_specific_runtime_validated': false,
+        }),
+      );
+      expect(kingProtocolTransportEligibleForDpiRuntimeVerification(
+        result: partial,
+        expectedCoreId: 'xray',
+        expectedProtocolId: 'VLESS',
+        expectedRuntimeAdapterId: 'xray.runtime',
+        expectedRuntimeGroup: 'xray',
+      ), isTrue);
+      expect(partial.status, KingNetworkPhaseStatus.partial);
+      expect(partial.evidence.metadata['profile_specific_runtime_validated'], isFalse);
+    });
+
+    test('rejects protocol eligibility when the core, adapter or capability binding differs', () {
+      final partial = KingNetworkPhaseResult(
+        phase: KingNetworkPhase.protocolTransportIntelligence,
+        status: KingNetworkPhaseStatus.partial,
+        evidence: KingNetworkEvidence(metadata: <String, Object?>{
+          'core_id': 'xray', 'protocol_id': 'vless',
+          'runtime_adapter_id': 'xray.runtime', 'runtime_group': 'xray',
+          'core_runtime_eligible': true,
+          'matching_capability_ids': <String>['vless'],
+        }),
+      );
+      expect(kingProtocolTransportEligibleForDpiRuntimeVerification(
+        result: partial, expectedCoreId: 'sing-box',
+        expectedProtocolId: 'vless', expectedRuntimeAdapterId: 'xray.runtime',
+        expectedRuntimeGroup: 'xray',
+      ), isFalse);
+      expect(kingProtocolTransportEligibleForDpiRuntimeVerification(
+        result: partial, expectedCoreId: 'xray',
+        expectedProtocolId: 'vless', expectedRuntimeAdapterId: 'wrong.adapter',
+        expectedRuntimeGroup: 'xray',
+      ), isFalse);
+    });
+
     test('does not treat an unintegrated full-device core as runnable', () async {
       final adapter = KingProtocolTransportPhaseAdapter(
         catalog: KingNetworkEngineCatalog(),
