@@ -58,7 +58,6 @@ class KingNetMelliGatewayCoordinator {
   final KingGatewayCredentialStore _credentials;
   final KingNetMelliGatewayConfigStore _configs;
   bool _applying = false;
-  String? _lastAppliedProfile;
   DateTime? _lastAttemptAt;
   String? _lastAttemptProfile;
 
@@ -89,7 +88,7 @@ class KingNetMelliGatewayCoordinator {
 
   Future<KingNetMelliGatewayResult> applyProfile(String profile) async {
     if (profile != 'domestic' && profile != 'global') throw ArgumentError.value(profile, 'profile');
-    if (_applying || _lastAppliedProfile == profile ||
+    if (_applying ||
         (_lastAttemptProfile == profile &&
             _lastAttemptAt != null &&
             DateTime.now().difference(_lastAttemptAt!) < const Duration(seconds: 30))) {
@@ -121,9 +120,9 @@ class KingNetMelliGatewayCoordinator {
           ? frrStatus['runtime_evidence']
           : null;
       final verified = hasVerifiedRuntimeEvidence(runtimeEvidence);
-      // Do not latch this profile as healthy when only the control-plane
-      // config applied. Allow a later Smart Pilot pass to re-check/recover it.
-      if (verified) _lastAppliedProfile = profile;
+      // Never permanently latch a profile from one status snapshot. Every
+      // eligible retry re-applies/rechecks after the bounded cooldown, so a
+      // later loss of adjacency or tunnel traffic can trigger recovery.
       return KingNetMelliGatewayResult(state: KingNetMelliGatewayState.applied, profile: profile, runtimeVerified: verified);
     } catch (_) {
       return KingNetMelliGatewayResult(state: KingNetMelliGatewayState.failed, profile: profile);
