@@ -112,6 +112,40 @@ void main() {
       expect(rows.every((item) => item.containsKey('requested')), isTrue);
     });
 
+    test('applies supported Xray transport, security, mux and socket controls', () {
+      final result = KingUnifiedForgeryTrafficIdentityEngine.transformAndInspect(
+        sampleConfig(),
+        const KingConfigTransformationProfile(
+          transportNetwork: 'ws',
+          securityMode: 'tls',
+          muxEnabled: true,
+          muxConcurrency: 8,
+          tcpFastOpen: true,
+          tcpKeepAliveInterval: 30,
+          tcpKeepAliveIdle: 120,
+          networkInterface: 'wlan0',
+        ),
+        outboundTag: 'proxy',
+      );
+      final config = result['config'] as Map;
+      final outbound = (config['outbounds'] as List).first as Map;
+      final stream = outbound['streamSettings'] as Map;
+      final sockopt = stream['sockopt'] as Map;
+      expect(stream['network'], 'ws');
+      expect(stream['security'], 'tls');
+      expect(outbound['mux'], {'enabled': true, 'concurrency': 8});
+      expect(sockopt['tcpFastOpen'], true);
+      expect(sockopt['tcpKeepAliveInterval'], 30);
+      expect(sockopt['tcpKeepAliveIdle'], 120);
+      expect(sockopt['interface'], 'wlan0');
+      final rows = (result['coverage'] as Map)['components'] as List;
+      for (final id in [3, 4, 5, 37, 40, 123, 131, 175]) {
+        final row = rows.cast<Map>().firstWhere((item) => item['id'] == id);
+        expect(row['requested'], isTrue, reason: 'component $id');
+        expect(row['configStatus'], 'APPLIED', reason: 'component $id');
+      }
+    });
+
     test('named traffic presets are tracked as component 146', () {
       final result = KingUnifiedForgeryTrafficIdentityEngine.transformAndInspect(
         sampleConfig(),
