@@ -6466,9 +6466,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       attempted++;
       final watch = Stopwatch()..start();
       final client = HttpClient()
-        ..findProxy = (_) => proxyMode
-            ? 'PROXY 127.0.0.1:$httpProxyPort'
-            : 'DIRECT'
+        ..findProxy = (_) {
+          return proxyMode
+              ? 'PROXY 127.0.0.1:$httpProxyPort'
+              : 'DIRECT';
+        }
         ..connectionTimeout = const Duration(seconds: 3);
       try {
         final request = await client.getUrl(uri).timeout(
