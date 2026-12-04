@@ -340,18 +340,18 @@ class KingEndpointDiagnostics {
       }
       var responseBytesRead = 0;
       final byteLimit = maxResponseBytes.clamp(0, 1048576).toInt();
-      if (normalizedMethod != 'HEAD' && byteLimit > 0) {
-        final iterator = StreamIterator<List<int>>(response);
-        try {
+      final iterator = StreamIterator<List<int>>(response);
+      try {
+        if (normalizedMethod != 'HEAD') {
           while (responseBytesRead < byteLimit &&
               await iterator.moveNext().timeout(bounded)) {
-            responseBytesRead += iterator.current.length;
+            final remaining = byteLimit - responseBytesRead;
+            responseBytesRead += iterator.current.length < remaining
+                ? iterator.current.length : remaining;
           }
-        } finally {
-          await iterator.cancel();
         }
-      } else {
-        await response.detachSocket().then((socket) => socket.destroy());
+      } finally {
+        await iterator.cancel();
       }
       timer.stop();
       final status = response.statusCode;
