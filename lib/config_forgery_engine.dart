@@ -3055,12 +3055,12 @@ class KingUnifiedForgeryTrafficIdentityEngine {
 
   // Only these components have concrete configuration adapters in the current
   // Xray transformation layer. This is implementation scope, not live proof.
-  static const Set<int> _implementedIds = {3, 4, 5, 8, 9, 11, 12, 13, 14, 15, 16, 17, 19, 22, 23, 24, 25, 26, 27, 30, 31, 32, 33, 34, 35, 37, 38, 40, 41, 42, 43, 44, 45, 47, 49, 52, 53, 54, 55, 56, 57, 59, 61, 62, 63, 64, 65, 66, 67, 70, 71, 72, 73, 74, 75, 76, 81, 84, 85, 86, 87, 89, 97, 98, 99, 100, 101, 102, 103, 104, 106, 123, 131, 146, 152, 153, 156, 157, 158, 165, 174, 175, 183, 185, 186, 187};
+  static const Set<int> _implementedIds = {3, 4, 5, 8, 9, 11, 12, 13, 14, 15, 16, 17, 19, 22, 23, 24, 25, 26, 27, 30, 31, 32, 33, 34, 35, 37, 38, 40, 41, 42, 43, 44, 45, 47, 49, 52, 53, 54, 55, 56, 57, 59, 61, 62, 63, 64, 65, 66, 67, 70, 71, 72, 73, 74, 75, 76, 81, 84, 85, 86, 87, 89, 97, 98, 99, 100, 101, 102, 103, 104, 106, 123, 131, 146, 152, 153, 155, 156, 157, 158, 163, 165, 174, 175, 183, 185, 186, 187};
   // These require runtime/data-plane engines outside the current Xray config adapter.
   // They are explicitly unavailable here until those adapters are connected.
   static const Set<int> _unavailableIds = {181, 182, 188, 189, 190};
   // These have an identified implementation path but no complete adapter yet.
-  static const Set<int> _plannedIds = {1, 2, 6, 7, 10, 18, 20, 21, 28, 29, 36, 39, 46, 48, 50, 51, 58, 60, 68, 69, 77, 78, 79, 80, 82, 83, 88, 90, 91, 92, 93, 94, 95, 96, 105, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 124, 125, 126, 127, 128, 129, 130, 132, 133, 134, 135, 136, 137, 138, 139, 140, 141, 142, 143, 144, 145, 147, 148, 149, 150, 151, 154, 155, 159, 160, 161, 162, 163, 164, 166, 167, 168, 169, 170, 171, 172, 173, 176, 177, 178, 179, 180, 184};
+  static const Set<int> _plannedIds = {1, 2, 6, 7, 10, 18, 20, 21, 28, 29, 36, 39, 46, 48, 50, 51, 58, 60, 68, 69, 77, 78, 79, 80, 82, 83, 88, 90, 91, 92, 93, 94, 95, 96, 105, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 124, 125, 126, 127, 128, 129, 130, 132, 133, 134, 135, 136, 137, 138, 139, 140, 141, 142, 143, 144, 145, 147, 148, 149, 150, 151, 154, 159, 160, 161, 162, 164, 166, 167, 168, 169, 170, 171, 172, 173, 176, 177, 178, 179, 180, 184};
 
   static const Map<int, String> _adapterOverrides = {
     3: 'Transport Compatibility',
@@ -3140,6 +3140,8 @@ class KingUnifiedForgeryTrafficIdentityEngine {
     146: 'Traffic Transformation Profile',
     152: 'CDN/Endpoint Configuration',
     153: 'CDN/Endpoint Configuration',
+    155: 'Endpoint TCP Probe',
+    163: 'Endpoint TCP Probe',
     156: 'IP/Domain Configuration',
     157: 'Host Forgery/Configuration',
     158: 'CDN/Endpoint Configuration',
@@ -3229,6 +3231,8 @@ class KingUnifiedForgeryTrafficIdentityEngine {
     146: 'Named traffic-profile labels resolve only to existing Xray strategies; this is not full application impersonation.',
     152: 'CDN endpoint host can be supplied explicitly; provider identity is not inferred.',
     153: 'An explicit CDN IP endpoint can be serialized; edge reachability is not inferred.',
+    155: 'A bounded TCP connect probe reports endpoint reachability only; it does not prove CDN application health or tunnel traversal.',
+    163: 'TCP connection-establishment latency is measured for an explicit endpoint; it is not HTTP response time or verified CDN performance.',
     156: 'An explicit origin endpoint may be serialized without inventing origin details.',
     157: 'Origin host uses the supported Host adapter.',
     158: 'CDN endpoint syntax and port dependencies are validated before application.',
