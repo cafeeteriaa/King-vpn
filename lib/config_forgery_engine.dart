@@ -453,6 +453,16 @@ static bool _validDnsServer(String value) {
       return low != null && high != null && low >= minimum &&
           high >= low && high <= 2147483647;
     }
+    if (capability == 'Outbound Network Preferences') {
+      final source = profile.sourceIp?.trim();
+      const strategies = {
+        'AsIs', 'UseIP', 'UseIPv6v4', 'UseIPv6', 'UseIPv4v6', 'UseIPv4',
+        'ForceIP', 'ForceIPv6v4', 'ForceIPv6', 'ForceIPv4v6', 'ForceIPv4',
+      };
+      return (source != null && InternetAddress.tryParse(source) == null) ||
+          (profile.routePreference != null &&
+              !strategies.contains(profile.routePreference!.trim()));
+    }
     if (capability == 'IP/Domain Configuration') {
       return <String>[
         if (profile.endpointAddress != null) profile.endpointAddress!,
@@ -1236,6 +1246,31 @@ static bool _validDnsServer(String value) {
           'No compatible proxy outbound; runtime DPI evidence is unavailable');
       root['kingConfigTransformationReport'] = report;
       return root;
+    }
+
+    if (profile.sourceIp != null || profile.routePreference != null) {
+      final source = profile.sourceIp?.trim();
+      const strategies = {
+        'AsIs', 'UseIP', 'UseIPv6v4', 'UseIPv6', 'UseIPv4v6', 'UseIPv4',
+        'ForceIP', 'ForceIPv6v4', 'ForceIPv6', 'ForceIPv4v6', 'ForceIPv4',
+      };
+      final invalidSource = source != null && InternetAddress.tryParse(source) == null;
+      final invalidStrategy = profile.routePreference != null &&
+          !strategies.contains(profile.routePreference!.trim());
+      if (invalidSource || invalidStrategy) {
+        mark('Outbound Network Preferences', invalid,
+            'Source binding must be a literal IP address and route preference must be a supported Xray targetStrategy');
+      } else {
+        if (source != null) outbound['sendThrough'] = source;
+        if (profile.routePreference != null) {
+          outbound['targetStrategy'] = profile.routePreference!.trim();
+        }
+        outboundChanged = true;
+        mark('Outbound Network Preferences', applied,
+            'Explicit source-address binding and/or Xray targetStrategy applied to the selected proxy outbound');
+      }
+    } else {
+      mark('Outbound Network Preferences', notApplied);
     }
 
     final stream = _m(outbound['streamSettings']);
@@ -2320,7 +2355,7 @@ static bool _validDnsServer(String value) {
 }
 
 class KingConfigTransformationProfile {
-  final String? endpointAddress, selectedIp, host, sni, fingerprint, echConfigList,
+  final String? endpointAddress, selectedIp, sourceIp, routePreference, host, sni, fingerprint, echConfigList,
       wsPath, cdnEndpointAddress, fragmentLength, fragmentInterval, fragmentPackets,
       transportProfile, protocolProfile, trafficProfile, transportNetwork,
       securityMode, networkInterface;
@@ -2348,7 +2383,7 @@ class KingConfigTransformationProfile {
 
   const KingConfigTransformationProfile({
     this.endpointAddress, this.endpointPort, this.endpointPortRaw,
-    this.selectedIp,
+    this.selectedIp, this.sourceIp, this.routePreference,
     this.ipPool = const [], this.ipRanges = const [], this.domainPool = const [],
     this.host, this.sni, this.fingerprint, this.alpn = const [],
     this.echConfigList, this.tlsParameters = const {},
@@ -2393,7 +2428,7 @@ class KingConfigTransformationProfile {
 
   factory KingConfigTransformationProfile.fromJson(Map value) {
     const knownProfileKeys = <String>{
-      'endpointAddress', 'endpointPort', 'selectedIp', 'ipPool', 'ipRanges',
+      'endpointAddress', 'endpointPort', 'selectedIp', 'sourceIp', 'routePreference', 'ipPool', 'ipRanges',
       'ipRangeOffset', 'ipRangeLimit', 'ipRangeCursor', 'domainPool', 'host',
       'sni', 'fingerprint', 'alpn', 'echConfigList', 'tlsParameters',
       'realityParameters', 'headers', 'wsPath', 'dnsServers',
@@ -2430,6 +2465,8 @@ class KingConfigTransformationProfile {
       endpointPortRaw: rawEndpointPort != null && parsedEndpointPort == null
           ? rawEndpointPort : null,
       selectedIp: value['selectedIp']?.toString(),
+      sourceIp: value['sourceIp']?.toString(),
+      routePreference: value['routePreference']?.toString(),
       ipPool: _strings(value['ipPool']),
       ipRanges: _strings(value['ipRanges']),
       ipRangeOffset: parsedOffset ?? 0,
@@ -2527,6 +2564,8 @@ class KingConfigTransformationProfile {
     'endpointAddress': endpointAddress,
     'endpointPort': endpointPortRaw ?? endpointPort,
     'selectedIp': selectedIp,
+    'sourceIp': sourceIp,
+    'routePreference': routePreference,
     'ipPool': List<String>.from(ipPool),
     'ipRanges': List<String>.from(ipRanges),
     'ipRangeOffset': ipRangeOffset,
@@ -2603,6 +2642,8 @@ class KingConfigTransformationProfile {
       if (InternetAddress.tryParse(endpointAddress!) != null) ids.add(12);
     }
     if (selectedIp != null) { ids.add(12); ids.add(19); ids.add(23); }
+    if (sourceIp != null) ids.add(22);
+    if (routePreference != null) ids.add(25);
     if (hasIp(endpointValues, InternetAddressType.IPv4)) ids.add(13);
     if (hasIp(endpointValues, InternetAddressType.IPv6)) ids.add(14);
     if (ipPool.isNotEmpty) ids.add(16);
@@ -2776,6 +2817,7 @@ class KingConfigTransformationProfile {
     if (tcpFastOpen != null || tcpKeepAliveInterval != null ||
         tcpKeepAliveIdle != null) 'Socket Options',
     if (networkInterface != null) 'Network Interface Configuration',
+    if (sourceIp != null || routePreference != null) 'Outbound Network Preferences',
     if (extensionFields.isNotEmpty) 'Unknown Profile Extensions',
   ];
 }
@@ -2988,7 +3030,7 @@ class KingUnifiedForgeryTrafficIdentityEngine {
 
   // Only these components have concrete configuration adapters in the current
   // Xray transformation layer. This is implementation scope, not live proof.
-  static const Set<int> _implementedIds = {3, 4, 5, 8, 11, 12, 13, 14, 16, 17, 19, 23, 24, 26, 27, 30, 31, 33, 34, 37, 38, 40, 41, 42, 43, 44, 45, 47, 49, 52, 53, 55, 56, 57, 59, 61, 62, 63, 64, 65, 66, 67, 70, 71, 72, 73, 76, 84, 85, 86, 87, 89, 97, 98, 99, 100, 101, 102, 103, 104, 106, 123, 131, 146, 152, 153, 156, 157, 158, 165, 175, 183, 185, 186, 187};
+  static const Set<int> _implementedIds = {3, 4, 5, 8, 11, 12, 13, 14, 16, 17, 19, 22, 23, 24, 25, 26, 27, 30, 31, 33, 34, 37, 38, 40, 41, 42, 43, 44, 45, 47, 49, 52, 53, 55, 56, 57, 59, 61, 62, 63, 64, 65, 66, 67, 70, 71, 72, 73, 76, 84, 85, 86, 87, 89, 97, 98, 99, 100, 101, 102, 103, 104, 106, 123, 131, 146, 152, 153, 156, 157, 158, 165, 175, 183, 185, 186, 187};
   // These require runtime/data-plane engines outside the current Xray config adapter.
   // They are explicitly unavailable here until those adapters are connected.
   static const Set<int> _unavailableIds = {181, 182, 188, 189, 190};
@@ -3008,6 +3050,8 @@ class KingUnifiedForgeryTrafficIdentityEngine {
     123: 'Socket Options',
     131: 'Socket Options',
     175: 'Network Interface Configuration',
+    22: 'Outbound Network Preferences',
+    25: 'Outbound Network Preferences',
     11: 'IP/Domain Configuration',
     12: 'IP/Domain Configuration',
     13: 'IP/Domain Configuration',
@@ -3085,6 +3129,8 @@ class KingUnifiedForgeryTrafficIdentityEngine {
     123: 'TCP Fast Open is applied through the selected outbound sockopt when requested.',
     131: 'TCP keepalive interval/idle values are applied through Xray sockopt where supported by the runtime.',
     175: 'An explicit interface binding is applied through Xray sockopt.interface; OS acceptance is runtime-specific.',
+    22: 'A literal source IP is serialized as the selected outbound sendThrough address; OS binding and reachability require runtime validation.',
+    25: 'An explicit Xray targetStrategy controls remote destination resolution preference; it does not prove DNS or route health.',
     11: 'Explicit endpoint address is serialized into the selected Xray outbound.',
     12: 'An explicit IP endpoint is supported; reachability and reputation are not inferred.',
     13: 'IPv4 endpoint values are validated and serialized.',
