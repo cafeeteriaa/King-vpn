@@ -134,3 +134,12 @@ Current evidence is limited to committed source and added automated test cases. 
 - Freshness is intentionally separate from structural `tunnelTrafficVerified`: a validly formed old snapshot is not silently rewritten as a current live verification. Callers must require both the relevant evidence predicate and `isFresh()` before presenting a current status.
 - Regression tests cover fresh, stale, missing, malformed, and future-dated snapshots, and the Python gateway test asserts the emitted UTC timestamp.
 - This adds snapshot-age evidence, not cryptographic per-session binding. A replayed complete status payload can still be recognized only as old after its timestamp expires; cryptographic response binding and live-device validation remain separate integration gates.
+
+## Per-request runtime response binding — 2026-12-04
+
+- Every Android gateway API request now carries a fresh 256-bit URL-safe request nonce in `X-King-Request-Nonce`.
+- The gateway validates the nonce format and echoes it in successful JSON responses. The client accepts a successful response only when the echoed nonce exactly matches the nonce generated for that in-flight request.
+- This prevents a previously captured successful response from being accepted as the answer to a different request, while the existing mTLS channel authenticates the gateway and protects the exchange in transit.
+- State-changing POST requests retain their independent `X-King-Timestamp` / `X-King-Nonce` replay guard; response binding does not replace that guard.
+- Missing or malformed request-binding nonces are rejected by the gateway. HTTP error responses remain reportable without a response nonce so authentication and validation failures are not obscured.
+- This is per-request freshness binding, not a digital signature over telemetry and not protection against a compromised or dishonest gateway. Snapshot timestamp validation remains required, and live-device / operator-gateway verification is still outstanding.
