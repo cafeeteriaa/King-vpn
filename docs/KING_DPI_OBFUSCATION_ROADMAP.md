@@ -159,3 +159,10 @@ Current evidence is limited to committed source and added automated test cases. 
 - The status response embeds the active request nonce and process identity inside the runtime-evidence object. The client requires both to match the current response before accepting the status snapshot.
 - This closes accidental cross-response/session mixing within one client transaction. It is not a signed telemetry attestation and cannot make a compromised or dishonest gateway trustworthy. A new client transaction pins the currently observed process identity afresh.
 - Automated source/agent tests are added; CI and live gateway/device verification remain separate and must be checked before claiming validation.
+
+### Smart Pilot gateway evidence consumer audit — 2026-12-04
+
+- The status client no longer rejects an otherwise valid status response solely because FRR runtime telemetry is absent. Absence remains explicitly unverified; any supplied telemetry must still match the active request nonce and gateway process identity.
+- Removed the permanent same-profile success latch from the Net Melli coordinator. A prior verified snapshot cannot suppress future health/recovery checks indefinitely; the existing 30-second per-profile attempt cooldown and in-flight guard remain.
+- Smart Pilot's domestic/global decision continues to come from its independent network probe. Gateway config application is an auxiliary control-plane action and does not override the local reachability decision or claim a verified tunnel.
+- Regression coverage added for missing FRR telemetry. This is source-level behavior; CI, live gateway, Android device and production-network validation remain outstanding.
