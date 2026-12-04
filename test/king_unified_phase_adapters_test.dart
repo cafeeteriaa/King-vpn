@@ -319,6 +319,24 @@ void main() {
       expect(result.evidence.metadata['runtime_bound'], isFalse);
     });
 
+    test('does not mark transformation complete when rollback fingerprint is missing', () async {
+      final adapter = KingConfigurationTransformationPhaseAdapter(
+        build: (_) async => const KingConfigurationProfileProposal(
+          profileId: 'profile-hash', fingerprint: 'transformed-config-hash',
+          coreId: 'xray', variantId: 'transformed',
+          syntacticallyValid: true, transformationApplied: true,
+          applied: true, runtimeBound: true, rollbackAvailable: true,
+        ),
+      );
+      final result = await adapter.execute(_context(
+        request: _request(), phase: KingNetworkPhase.configurationTransformation,
+      ));
+      expect(result.status, KingNetworkPhaseStatus.partial);
+      expect(result.evidence.metadata['rollback_available'], isTrue);
+      expect(result.evidence.metadata['rollback_fingerprint'], isNull);
+      expect(result.evidence.realTrafficVerified, isFalse);
+    });
+
     test('does not invoke recovery after successful traffic verification', () async {
       var called = false;
       final verified = KingNetworkPhaseResult(
