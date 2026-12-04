@@ -174,14 +174,14 @@ class KingConfigProfileTransformationEngine {
   return prefix != null && prefix >= 0 && prefix <= maximum;
 }
 
-bool _validDnsDomainMatcher(String value) {
+static bool _validDnsDomainMatcher(String value) {
   final candidate = value.trim();
   return candidate.isNotEmpty && candidate.length <= 256 &&
       !candidate.runes.any((r) => r < 32 || r == 127) &&
       !candidate.contains(RegExp(r'\s'));
 }
 
-bool _validDnsServer(String value) {
+static bool _validDnsServer(String value) {
     final v = value.trim();
     if (v.isEmpty) return false;
     if (InternetAddress.tryParse(v) != null || _host(v)) return true;
@@ -193,7 +193,9 @@ bool _validDnsServer(String value) {
           !hostPort.hasQuery && !hostPort.hasFragment) {
         return true;
       }
-    } catch (_) {}
+    } catch (_) {
+      // A malformed host:port entry may still be a supported URI form below.
+    }
     final uri = Uri.tryParse(v);
     const supportedSchemes = {
       'https', 'https+local', 'quic+local', 'tcp', 'tcp+local',
