@@ -64,6 +64,9 @@ class KingGatewayAgentTests(unittest.TestCase):
         self.assertTrue(all(item['returncode'] == 0 for name, item in status.items() if name != 'runtime_evidence'))
         self.assertIn('runtime_adjacency_verified', status['runtime_evidence'])
         self.assertIn('tunnel_traffic_verified', status['runtime_evidence'])
+        captured_at = status['runtime_evidence']['captured_at']
+        self.assertTrue(captured_at.endswith('Z'))
+        self.assertIsNotNone(MODULE.datetime.fromisoformat(captured_at.replace('Z', '+00:00')))
         self.assertIn(['/usr/bin/vtysh', '-c', 'show bgp summary'], calls)
         self.assertIn(['/usr/bin/vtysh', '-c', 'show bgp summary json'], calls)
         self.assertIn(['/usr/bin/vtysh', '-c', 'show ip ospf neighbor json'], calls)
