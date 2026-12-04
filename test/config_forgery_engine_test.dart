@@ -2981,4 +2981,51 @@ void main() {
     });
   });
 
+
+  group('KING TLS supported-group configuration', () {
+    test('validates and serializes explicit ECDHE curve preferences', () {
+      final result = KingConfigProfileTransformationEngine.apply(
+        sampleTlsConfig(),
+        const KingConfigTransformationProfile(
+          tlsParameters: {
+            'curvePreferences': ['X25519', 'CurveP256'],
+          },
+        ),
+      );
+      final outbound = (result['outbounds'] as List).first as Map;
+      final tls = ((outbound['streamSettings'] as Map)['tlsSettings'] as Map);
+      expect(tls['curvePreferences'], ['X25519', 'CurveP256']);
+      final requested = (result['kingConfigRequestedComponentIds'] as List)
+          .cast<int>();
+      expect(requested, containsAll([9, 81]));
+      expect(
+        KingConfigProfileTransformationEngine.reportFrom(result)
+            ['TLS/Certificate Security Parameters']?['status'],
+        KingConfigProfileTransformationEngine.applied,
+      );
+    });
+
+    test('rejects unknown or duplicate TLS curve identifiers', () {
+      for (final curves in [
+        ['UnknownCurve'],
+        ['X25519', 'X25519'],
+      ]) {
+        final result = KingConfigProfileTransformationEngine.apply(
+          sampleTlsConfig(),
+          KingConfigTransformationProfile(
+            tlsParameters: {'curvePreferences': curves},
+          ),
+        );
+        final outbound = (result['outbounds'] as List).first as Map;
+        final tls = ((outbound['streamSettings'] as Map)['tlsSettings'] as Map);
+        expect(tls.containsKey('curvePreferences'), isFalse);
+        expect(
+          KingConfigProfileTransformationEngine.reportFrom(result)
+              ['TLS/Certificate Security Parameters']?['status'],
+          KingConfigProfileTransformationEngine.invalid,
+        );
+      }
+    });
+  });
+
 }
