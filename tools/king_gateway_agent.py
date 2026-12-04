@@ -277,6 +277,7 @@ def _runtime_adjacency_evidence(
         # BFD is optional in BGP/OSPF deployments. A protocol adjacency is
         # verified from its own live FRR state; BFD correlation is reported
         # separately and never fabricated when BFD is not configured.
+        "captured_at": datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z"),
         "runtime_adjacency_verified": bool(routing_peers),
         "bfd_sessions_observed": bfd_total,
         "bfd_sessions_up": bfd_up,
