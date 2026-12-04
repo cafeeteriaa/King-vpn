@@ -70,7 +70,8 @@ class KingTransportCompatibilityPipeline {
   }
 
   static bool _validTls(Map tls) {
-    if (tls.keys.any((key) => !_tlsKeys.contains(key.toString()))) return false;
+    // Validate fields owned by this adapter, but preserve unknown/future
+    // TLS extensions untouched for forward compatibility.
     final serverName = tls['serverName'];
     if (serverName != null &&
         (serverName is! String || !_validHost(serverName))) return false;
@@ -171,9 +172,9 @@ class KingTransportCompatibilityPipeline {
       if (section is Map) stream[sectionName] = _deepMerge(
           stream[sectionName] is Map ? stream[sectionName] as Map : <String, dynamic>{},
           section);
-      for (final name in _transportSections.values.toSet()) {
-        if (name != sectionName) stream.remove(name);
-      }
+      // Keep inactive transport blocks intact. Only the network selector and
+      // selected block are updated; switching profiles must not erase saved
+      // settings that may be needed when the user switches back.
     }
     stages['transport'] = applied;
 
