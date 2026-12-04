@@ -1290,6 +1290,7 @@ class KingConfigProfileTransformationEngine {
       dnsServers: requested.dnsServers.isNotEmpty
           ? requested.dnsServers : preset.dnsServers,
       replaceDnsServers: requested.replaceDnsServers,
+      dnsQueryStrategy: requested.dnsQueryStrategy ?? preset.dnsQueryStrategy,
       cdnEndpointAddress: requested.cdnEndpointAddress,
       cdnEndpointPort: requested.cdnEndpointPort,
       cdnEndpointPortRaw: requested.cdnEndpointPortRaw,
