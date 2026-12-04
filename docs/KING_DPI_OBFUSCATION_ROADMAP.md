@@ -151,3 +151,11 @@ Current evidence is limited to committed source and added automated test cases. 
 - Numeric counters reject fractional values instead of silently truncating them.
 - Regression coverage includes stale/malformed timestamps, missing adjacency, one-sided traffic, missing interface/target, and fractional counters.
 - This remains client-side validation of gateway-reported evidence. It does not prove that the gateway is honest, cryptographically sign telemetry, or establish Android-to-gateway production traffic. Device, live gateway, and network verification remain outstanding.
+
+### Gateway process-session and per-response evidence binding — 2026-12-04
+
+- Each gateway-agent process now creates a cryptographically random 256-bit instance identity.
+- Successful API responses expose that identity; the client pins it for the lifetime of its HTTPS/mTLS client transaction and rejects a process restart or identity change mid-transaction.
+- The status response embeds the active request nonce and process identity inside the runtime-evidence object. The client requires both to match the current response before accepting the status snapshot.
+- This closes accidental cross-response/session mixing within one client transaction. It is not a signed telemetry attestation and cannot make a compromised or dishonest gateway trustworthy. A new client transaction pins the currently observed process identity afresh.
+- Automated source/agent tests are added; CI and live gateway/device verification remain separate and must be checked before claiming validation.
