@@ -129,7 +129,7 @@ void main() {
     test('TLS diagnostic rejects a plaintext listener using normal certificate checks', () async {
       final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
       final subscription = server.listen((socket) {
-        socket.add('HTTP/1.1 400 Bad Request\\r\\n\\r\\n'.codeUnits);
+        socket.add('HTTP/1.1 400 Bad Request\r\n\r\n'.codeUnits);
         socket.flush().whenComplete(socket.destroy);
       });
       try {
@@ -157,8 +157,8 @@ void main() {
         request.response.headers.set(HttpHeaders.cacheControlHeader, 'no-store');
         request.response.headers.set(HttpHeaders.contentLengthHeader, '123');
         request.response.statusCode = HttpStatus.ok;
-        if (request.method != 'HEAD') {
-          request.response.write('ok');
+        if (request.method == 'OPTIONS') {
+          request.response.add(List<int>.filled(123, 65));
         }
         await request.response.close();
       });
