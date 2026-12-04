@@ -3110,4 +3110,32 @@ void main() {
     });
   });
 
+
+  test('scoped DNS resolver URIs contribute resolver and protocol component IDs', () {
+    final result = KingConfigProfileTransformationEngine.apply(
+      sampleTlsConfig(),
+      const KingConfigTransformationProfile(
+        dnsServerRules: [
+          {
+            'address': 'h2c://dns.google/dns-query',
+            'domains': ['domain:example.com'],
+          },
+          {
+            'address': 'quic+local://dns.adguard.com',
+            'domains': ['domain:example.net'],
+          },
+        ],
+      ),
+    );
+    final requested = (result['kingConfigRequestedComponentIds'] as List)
+        .cast<int>();
+    expect(requested, containsAll([56, 57, 59, 61, 70]));
+    expect(requested, isNot(contains(61)) == false);
+    expect(
+      KingConfigProfileTransformationEngine.reportFrom(result)
+          ['DNS Configuration/Substitution']?['status'],
+      KingConfigProfileTransformationEngine.applied,
+    );
+  });
+
 }
