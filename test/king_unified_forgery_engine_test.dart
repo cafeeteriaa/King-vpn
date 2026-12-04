@@ -1,0 +1,108 @@
+import 'package:flutter_test/flutter_test.dart';
+import '../lib/config_forgery_engine.dart';
+
+void main() {
+  Map<String, dynamic> sampleConfig() => {
+        'outbounds': [
+          {
+            'tag': 'proxy',
+            'protocol': 'vless',
+            'settings': {
+              'vnext': [
+                {
+                  'address': 'origin.example.com',
+                  'port': 443,
+                  'users': [
+                    {'id': '00000000-0000-4000-8000-000000000001', 'encryption': 'none'}
+                  ]
+                }
+              ]
+            },
+            'streamSettings': {
+              'network': 'ws',
+              'security': 'tls',
+              'wsSettings': {
+                'path': '/',
+                'headers': {'Host': 'origin.example.com', 'X-Keep': 'yes'}
+              },
+              'tlsSettings': {
+                'serverName': 'origin.example.com',
+                'fingerprint': 'chrome',
+                'alpn': ['h2']
+              }
+            }
+          }
+        ]
+      };
+
+  group('KING unified 190-component forgery engine', () {
+    test('catalog contains exactly 190 stable, unique components', () {
+      final catalog = KingUnifiedForgeryTrafficIdentityEngine.catalog;
+      expect(catalog, hasLength(190));
+      expect(catalog.map((row) => row['id']).toSet(), hasLength(190));
+      expect(catalog.first['name'], 'Protocol');
+      expect(catalog.last['name'], 'Recovery and Failover Verification');
+      expect(catalog.map((row) => row['status']).toSet(), containsAll({
+        KingUnifiedForgeryTrafficIdentityEngine.statusImplemented,
+        KingUnifiedForgeryTrafficIdentityEngine.statusPlanned,
+        KingUnifiedForgeryTrafficIdentityEngine.statusUnavailable,
+      }));
+    });
+
+    test('section boundaries cover A through L without gaps', () {
+      final catalog = KingUnifiedForgeryTrafficIdentityEngine.catalog;
+      expect(catalog.where((row) => row['section'] == 'A'), hasLength(10));
+      expect(catalog.where((row) => row['section'] == 'B'), hasLength(15));
+      expect(catalog.where((row) => row['section'] == 'F'), hasLength(25));
+      expect(catalog.where((row) => row['section'] == 'L'), hasLength(10));
+      expect(catalog.every((row) => (row['adapter'] as String).isNotEmpty), isTrue);
+    });
+
+    test('unified facade delegates real transformations and returns separate evidence', () {
+      final result = KingUnifiedForgeryTrafficIdentityEngine.transformAndInspect(
+        sampleConfig(),
+        const KingConfigTransformationProfile(
+          host: 'edge.example.net',
+          wsPath: '/tunnel',
+          headers: {'User-Agent': 'King-Test/1.0'},
+          sni: 'edge.example.net',
+          fingerprint: 'chrome',
+          alpn: ['h2'],
+          dnsServers: ['https://dns.example.net/dns-query'],
+        ),
+        outboundTag: 'proxy',
+      );
+
+      final config = result['config'] as Map;
+      final coverage = result['coverage'] as Map;
+      final outbounds = config['outbounds'] as List;
+      final stream = (outbounds.first as Map)['streamSettings'] as Map;
+      final ws = stream['wsSettings'] as Map;
+
+      expect(ws['path'], '/tunnel');
+      expect((ws['headers'] as Map)['Host'], 'edge.example.net');
+      expect((ws['headers'] as Map)['User-Agent'], 'King-Test/1.0');
+      expect(coverage['componentCount'], 190);
+      expect(coverage['runtimeTrafficVerified'], isFalse);
+      expect(coverage['dpiBypassVerified'], isFalse);
+      expect((coverage['components'] as List), hasLength(190));
+    });
+
+    test('inspection does not mutate source config or trust imported VERIFIED labels', () {
+      final source = sampleConfig();
+      source['kingConfigTransformationReport'] = {
+        'TLS Fingerprint': {'status': 'VERIFIED', 'detail': 'caller claim'}
+      };
+      final before = source['outbounds'].toString();
+
+      final coverage = KingUnifiedForgeryTrafficIdentityEngine.inspect(source);
+
+      expect(source['outbounds'].toString(), before);
+      expect(coverage['runtimeTrafficVerified'], isFalse);
+      final fingerprint = (coverage['components'] as List)
+          .cast<Map>()
+          .firstWhere((row) => row['id'] == 76);
+      expect(fingerprint['configStatus'], 'APPLIED');
+    });
+  });
+}
