@@ -247,7 +247,7 @@ static bool _validDnsServer(String value) {
     const allowed = {
       'minVersion', 'maxVersion', 'cipherSuites', 'disableSystemRoot',
       'enableSessionResumption', 'preferServerCipherSuites',
-      'pinnedPeerCertSha256', 'verifyPeerCertByName',
+      'pinnedPeerCertSha256', 'verifyPeerCertByName', 'curvePreferences',
     };
     if (overrides.keys.any((key) => !allowed.contains(key))) return false;
     const versions = {'1.0': 10, '1.1': 11, '1.2': 12, '1.3': 13};
@@ -272,6 +272,16 @@ static bool _validDnsServer(String value) {
       'disableSystemRoot', 'enableSessionResumption', 'preferServerCipherSuites',
     }) {
       if (overrides.containsKey(key) && overrides[key] is! bool) return false;
+    }
+    if (overrides.containsKey('curvePreferences')) {
+      const supportedCurves = {
+        'CurveP256', 'CurveP384', 'CurveP521', 'X25519',
+        'X25519MLKEM768', 'SecP256r1MLKEM768', 'SecP384r1MLKEM1024',
+      };
+      final curves = overrides['curvePreferences'];
+      if (curves is! List || curves.isEmpty || curves.length > supportedCurves.length ||
+          curves.any((value) => value is! String || !supportedCurves.contains(value)) ||
+          curves.toSet().length != curves.length) return false;
     }
     if (overrides.containsKey('cipherSuites')) {
       final suites = overrides['cipherSuites'];
@@ -531,7 +541,7 @@ static bool _validDnsServer(String value) {
       const allowed = {
         'minVersion', 'maxVersion', 'cipherSuites', 'disableSystemRoot',
         'enableSessionResumption', 'preferServerCipherSuites',
-        'pinnedPeerCertSha256', 'verifyPeerCertByName',
+        'pinnedPeerCertSha256', 'verifyPeerCertByName', 'curvePreferences',
       };
       final recognized = Map<String, dynamic>.fromEntries(
         profile.tlsParameters.entries.where((entry) => allowed.contains(entry.key)),
@@ -2638,6 +2648,7 @@ class KingConfigTransformationProfile {
       ...ipPool,
     ];
     if (tlsParameters.containsKey('cipherSuites')) ids.add(8);
+    if (tlsParameters.containsKey('curvePreferences')) ids.addAll(const [9, 81]);
     if (endpointAddress != null) {
       ids.addAll(const [11, 23]);
       if (InternetAddress.tryParse(endpointAddress!) != null) ids.add(12);
@@ -3037,12 +3048,12 @@ class KingUnifiedForgeryTrafficIdentityEngine {
 
   // Only these components have concrete configuration adapters in the current
   // Xray transformation layer. This is implementation scope, not live proof.
-  static const Set<int> _implementedIds = {3, 4, 5, 8, 11, 12, 13, 14, 15, 16, 17, 19, 22, 23, 24, 25, 26, 27, 30, 31, 32, 33, 34, 35, 37, 38, 40, 41, 42, 43, 44, 45, 47, 49, 52, 53, 55, 56, 57, 59, 61, 62, 63, 64, 65, 66, 67, 70, 71, 72, 73, 76, 84, 85, 86, 87, 89, 97, 98, 99, 100, 101, 102, 103, 104, 106, 123, 131, 146, 152, 153, 156, 157, 158, 165, 174, 175, 183, 185, 186, 187};
+  static const Set<int> _implementedIds = {3, 4, 5, 8, 9, 11, 12, 13, 14, 15, 16, 17, 19, 22, 23, 24, 25, 26, 27, 30, 31, 32, 33, 34, 35, 37, 38, 40, 41, 42, 43, 44, 45, 47, 49, 52, 53, 55, 56, 57, 59, 61, 62, 63, 64, 65, 66, 67, 70, 71, 72, 73, 76, 81, 84, 85, 86, 87, 89, 97, 98, 99, 100, 101, 102, 103, 104, 106, 123, 131, 146, 152, 153, 156, 157, 158, 165, 174, 175, 183, 185, 186, 187};
   // These require runtime/data-plane engines outside the current Xray config adapter.
   // They are explicitly unavailable here until those adapters are connected.
   static const Set<int> _unavailableIds = {181, 182, 188, 189, 190};
   // These have an identified implementation path but no complete adapter yet.
-  static const Set<int> _plannedIds = {1, 2, 6, 7, 9, 10, 18, 20, 21, 28, 29, 36, 39, 46, 48, 50, 51, 54, 58, 60, 68, 69, 74, 75, 77, 78, 79, 80, 81, 82, 83, 88, 90, 91, 92, 93, 94, 95, 96, 105, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 124, 125, 126, 127, 128, 129, 130, 132, 133, 134, 135, 136, 137, 138, 139, 140, 141, 142, 143, 144, 145, 147, 148, 149, 150, 151, 154, 155, 159, 160, 161, 162, 163, 164, 166, 167, 168, 169, 170, 171, 172, 173, 176, 177, 178, 179, 180, 184};
+  static const Set<int> _plannedIds = {1, 2, 6, 7, 10, 18, 20, 21, 28, 29, 36, 39, 46, 48, 50, 51, 54, 58, 60, 68, 69, 74, 75, 77, 78, 79, 80, 82, 83, 88, 90, 91, 92, 93, 94, 95, 96, 105, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 124, 125, 126, 127, 128, 129, 130, 132, 133, 134, 135, 136, 137, 138, 139, 140, 141, 142, 143, 144, 145, 147, 148, 149, 150, 151, 154, 155, 159, 160, 161, 162, 163, 164, 166, 167, 168, 169, 170, 171, 172, 173, 176, 177, 178, 179, 180, 184};
 
   static const Map<int, String> _adapterOverrides = {
     3: 'Transport Compatibility',
@@ -3058,8 +3069,10 @@ class KingUnifiedForgeryTrafficIdentityEngine {
     131: 'Socket Options',
     175: 'Network Interface Configuration',
     15: 'Outbound Network Preferences',
+    9: 'TLS/Certificate Security Parameters',
     22: 'Outbound Network Preferences',
     25: 'Outbound Network Preferences',
+    81: 'TLS/Certificate Security Parameters',
     32: 'Transport Compatibility',
     35: 'Transport Compatibility',
     174: 'Outbound Network Preferences',
@@ -3132,6 +3145,8 @@ class KingUnifiedForgeryTrafficIdentityEngine {
     4: 'The Xray transport network is applied only from its supported transport registry.',
     5: 'Security mode is applied only when the selected TLS/REALITY settings are already valid or explicitly configured.',
     8: 'Cipher-suite values are accepted only through the existing TLS parameter validator; wire-order control is not implied.',
+    9: 'Explicit TLS curvePreferences constrain supported ECDHE groups; actual key exchange is negotiated by the peer and is not guaranteed.',
+    81: 'Explicit Xray TLS curvePreferences are validated and serialized; supported groups in the live ClientHello require runtime capture.',
     31: 'TCP transport selection is serialized into streamSettings.network.',
     33: 'QUIC transport selection is serialized into streamSettings.network; UDP reachability is separately verified.',
     34: 'HTTP transport selection is serialized; HTTP/2 or HTTP/3 negotiation is not inferred.',
