@@ -406,6 +406,9 @@ def make_handler(state: AgentState):
             return fingerprint if any(hmac.compare_digest(fingerprint, allowed) for allowed in state.fingerprints) else None
 
         def _send(self, status: int, payload: dict[str, Any]) -> None:
+            request_nonce = self.headers.get("X-King-Request-Nonce", "")
+            if re.fullmatch(r"[A-Za-z0-9_-]{43}", request_nonce):
+                payload = {**payload, "request_nonce": request_nonce}
             body = json.dumps(payload, ensure_ascii=False, sort_keys=True).encode("utf-8")
             self.send_response(status)
             self.send_header("Content-Type", "application/json; charset=utf-8")
@@ -419,6 +422,12 @@ def make_handler(state: AgentState):
             fingerprint = self._identity()
             if fingerprint is None:
                 self._send(403, {"error": "owner certificate is not authorized"})
+                return None
+            if not re.fullmatch(
+                r"[A-Za-z0-9_-]{43}",
+                self.headers.get("X-King-Request-Nonce", ""),
+            ):
+                self._send(400, {"error": "missing or malformed request binding nonce"})
                 return None
             if state_change and not state.nonces.accept(
                 self.headers.get("X-King-Timestamp", ""),
