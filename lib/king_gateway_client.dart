@@ -320,12 +320,6 @@ class KingGatewayClient {
           );
         }
         final instanceId = decoded['gateway_instance_id'];
-      if (response.statusCode >= 200 && response.statusCode < 300) {
-        if (decoded['request_nonce'] != requestNonce) {
-          throw const KingGatewayException(
-            'gateway response is not bound to the active request',
-          );
-        }
         if (instanceId is! String ||
             !RegExp(r'^[A-Za-z0-9_-]{43}$').hasMatch(instanceId)) {
           throw const KingGatewayException(
