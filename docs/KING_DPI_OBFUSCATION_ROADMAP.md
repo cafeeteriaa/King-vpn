@@ -143,3 +143,11 @@ Current evidence is limited to committed source and added automated test cases. 
 - State-changing POST requests retain their independent `X-King-Timestamp` / `X-King-Nonce` replay guard; response binding does not replace that guard.
 - Missing or malformed request-binding nonces are rejected by the gateway. HTTP error responses remain reportable without a response nonce so authentication and validation failures are not obscured.
 - This is per-request freshness binding, not a digital signature over telemetry and not protection against a compromised or dishonest gateway. Snapshot timestamp validation remains required, and live-device / operator-gateway verification is still outstanding.
+
+### Freshness-gated Net Melli runtime promotion — 2026-12-04
+
+- Net Melli gateway profile promotion now uses the shared strict runtime-evidence parser rather than trusting a subset of raw JSON booleans.
+- A profile is latched as runtime-verified only when the snapshot timestamp is fresh (30-second maximum age, 5-second future skew), routing adjacency is verified, and the tunnel probe has positive TX and RX deltas plus non-empty interface and target identities.
+- Numeric counters reject fractional values instead of silently truncating them.
+- Regression coverage includes stale/malformed timestamps, missing adjacency, one-sided traffic, missing interface/target, and fractional counters.
+- This remains client-side validation of gateway-reported evidence. It does not prove that the gateway is honest, cryptographically sign telemetry, or establish Android-to-gateway production traffic. Device, live gateway, and network verification remain outstanding.
