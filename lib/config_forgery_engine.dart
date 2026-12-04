@@ -185,14 +185,28 @@ bool _validDnsServer(String value) {
     final v = value.trim();
     if (v.isEmpty) return false;
     if (InternetAddress.tryParse(v) != null || _host(v)) return true;
+    try {
+      final hostPort = Uri.parse('dns://$v');
+      if (hostPort.hasPort && _host(hostPort.host) &&
+          hostPort.port >= 1 && hostPort.port <= 65535 &&
+          hostPort.path.isEmpty && hostPort.userInfo.isEmpty &&
+          !hostPort.hasQuery && !hostPort.hasFragment) {
+        return true;
+      }
+    } catch (_) {}
     final uri = Uri.tryParse(v);
-    const supportedSchemes = {'https', 'https+local', 'quic+local'};
+    const supportedSchemes = {
+      'https', 'https+local', 'quic+local', 'tcp', 'tcp+local',
+    };
     return uri != null &&
         supportedSchemes.contains(uri.scheme.toLowerCase()) &&
         _host(uri.host) &&
         uri.userInfo.isEmpty &&
         !uri.hasFragment &&
-        (!uri.hasPort || (uri.port >= 1 && uri.port <= 65535));
+        (!uri.hasPort || (uri.port >= 1 && uri.port <= 65535)) &&
+        ((uri.scheme == 'https' || uri.scheme == 'https+local')
+            ? uri.path.isNotEmpty
+            : uri.path.isEmpty);
   }
 
   static bool _validEchConfigList(String value, Map<String, dynamic> tls) {
