@@ -126,3 +126,11 @@ The application currently registers no native packet-segmentation, padding, alte
 - Outbound protocol and tag identity are immutable during component patches; ambiguous proxy targets, duplicate tags, unknown root sections and invalid complete candidates are rejected without changing the source.
 - Unknown source fields and vendor extensions survive round-trip composition. Native Leaf `.conf` files are intentionally not passed through the JSON composer and remain unchanged with an explicit `UNSUPPORTED` result.
 - Added a profile-facing dispatch function and Dart/source-guard tests. This is serialized profile composition only; Leaf FFI parsing, runtime startup and real bidirectional tunnel traffic remain separate verification gates.
+
+
+## Fresh runtime-evidence acceptance (2026-12-04)
+
+- DPI strategy, TLS peer-validation and tunnel-verifier evidence must be observed during the current run. Observations older than two minutes or more than 30 seconds in the future are rejected.
+- Tunnel-verifier evidence must originate from the registered tunnel verifier; TLS evidence must originate from the selected TLS adapter; strategy evidence must match the selected adapter identity.
+- Post-recovery verification uses a new observation window. A recovery callback or cached pre-recovery byte counters cannot mark recovery successful.
+- This hardening improves evidence provenance only. It does not claim that native packet segmentation, padding, alternate-transport, or independent TLS adapters are implemented.

@@ -482,6 +482,17 @@ class KingDpiChain {
       return remaining;
     }
 
+    // Accept only observations from this run. This prevents cached counters
+    // from a previous connection from proving the health of the current tunnel.
+    bool isFreshEvidence(KingDpiEvidence item, {DateTime? notBefore}) {
+      final now = _clock();
+      final earliest = (notBefore ?? startedAt)
+          .subtract(const Duration(seconds: 30));
+      return !item.at.isBefore(earliest) &&
+          !item.at.isAfter(now.add(const Duration(seconds: 30))) &&
+          now.difference(item.at) <= const Duration(minutes: 2);
+    }
+
     Future<T> withinBudget<T>(Future<T> future, String stage) {
       return future.timeout(
         remainingBudget(),
@@ -510,14 +521,20 @@ class KingDpiChain {
       }
       if (recovered && !cancelled()) {
         try {
+          final verificationStartedAt = _clock();
           final postRecovery = await _tunnelVerifier(profile, cancelled).timeout(
             recoveryVerificationTimeout,
             onTimeout: () => throw TimeoutException('Post-recovery tunnel verification timed out'),
           );
           evidence.addAll(postRecovery.evidence);
-          final postRecoveryProof = postRecovery.success &&
-              postRecovery.evidence.any((item) =>
+          final postRecoveryEvidenceValid =
+              postRecovery.evidence.isNotEmpty &&
+              postRecovery.evidence.every((item) =>
                   item.adapterId == 'king.tunnel.verifier' &&
+                  isFreshEvidence(item, notBefore: verificationStartedAt));
+          final postRecoveryProof = postRecovery.success &&
+              postRecoveryEvidenceValid &&
+              postRecovery.evidence.any((item) =>
                   item.provesBidirectionalTraffic);
           if (postRecoveryProof) {
             recoveryTrafficVerified = true;
@@ -665,6 +682,10 @@ class KingDpiChain {
       if (result.evidence.isNotEmpty && !evidenceProvenanceValid) {
         return fail('adapter-evidence-provenance-mismatch:' + step.adapterId);
       }
+      if (result.evidence.isNotEmpty &&
+          !result.evidence.every(isFreshEvidence)) {
+        return fail('adapter-evidence-timestamp-invalid:' + step.adapterId);
+      }
       if (result.success && !evidenceProvenanceValid) {
         return fail('adapter-success-without-evidence:' + step.adapterId);
       }
@@ -701,8 +722,14 @@ class KingDpiChain {
       } catch (error) {
         return fail('tls-validation-execution-failed:' + error.toString());
       }
+      final tlsEvidenceValid = tls.evidence.isNotEmpty &&
+          tls.evidence.every((item) =>
+              item.adapterId == tlsAdapter.id && isFreshEvidence(item));
+      if (tls.evidence.isNotEmpty && !tlsEvidenceValid) {
+        return fail('tls-evidence-provenance-or-timestamp-invalid');
+      }
       evidence.addAll(tls.evidence);
-      final hasTlsProof = tls.evidence.any(
+      final hasTlsProof = tlsEvidenceValid && tls.evidence.any(
         (item) => item.kind == KingDpiEvidenceKind.tlsPeerValidated &&
             item.adapterId == tlsAdapter.id,
       );
@@ -733,8 +760,16 @@ class KingDpiChain {
     } catch (error) {
       return fail('tunnel-verification-execution-failed:' + error.toString());
     }
+    final trafficEvidenceValid = traffic.evidence.isNotEmpty &&
+        traffic.evidence.every((item) =>
+            item.adapterId == 'king.tunnel.verifier' &&
+            isFreshEvidence(item));
+    if (traffic.evidence.isNotEmpty && !trafficEvidenceValid) {
+      return fail('tunnel-verifier-evidence-provenance-or-timestamp-invalid');
+    }
     evidence.addAll(traffic.evidence);
     if (!traffic.success ||
+        !trafficEvidenceValid ||
         !traffic.evidence.any((item) =>
             item.adapterId == 'king.tunnel.verifier' &&
             item.provesBidirectionalTraffic)) {

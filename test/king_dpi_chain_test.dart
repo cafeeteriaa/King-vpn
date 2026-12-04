@@ -77,7 +77,7 @@ KingDpiEvidence _proof(
 }) =>
     KingDpiEvidence(
       kind: kind,
-      at: DateTime.utc(2026, 12, 3),
+      at: DateTime.now(),
       adapterId: 'king.tunnel.verifier',
       bytesSent: sent,
       bytesReceived: received,
@@ -528,6 +528,90 @@ void main() {
         result.unavailableStrategies,
         contains(KingDpiStrategy.tlsTransport),
       );
+    });
+
+    test('rejects stale and future tunnel-verifier evidence', () async {
+      for (final observedAt in <DateTime>[
+        DateTime.now().subtract(const Duration(minutes: 3)),
+        DateTime.now().add(const Duration(minutes: 2)),
+      ]) {
+        final chain = KingDpiChain(
+          adapters: const <KingDpiAdapter>[],
+          pathProvider: () async => _path(),
+          coreCompatibilityCheck: (_) async => true,
+          tunnelVerifier: (_, __) async => KingDpiAdapterResult(
+            success: true,
+            evidence: <KingDpiEvidence>[
+              KingDpiEvidence(
+                kind: KingDpiEvidenceKind.tunnelResponseReceived,
+                at: observedAt,
+                adapterId: 'king.tunnel.verifier',
+                bytesSent: 32,
+                bytesReceived: 64,
+              ),
+            ],
+          ),
+          recoveryHandler: (_, __) async => false,
+        );
+        final profile = KingDpiProfile(
+          id: 'freshness-profile',
+          mode: KingTrafficMode.globalSpeed,
+          coreId: 'wireguard',
+          protocolId: 'wireguard',
+          destinationHost: 'vpn.example.test',
+          destinationPort: 51820,
+          requireTlsValidation: false,
+        );
+        final result = await chain.run(profile);
+        expect(result.success, isFalse);
+        expect(result.failureReason,
+            'tunnel-verifier-evidence-provenance-or-timestamp-invalid');
+        expect(result.hasVerifiedBidirectionalTraffic, isFalse);
+      }
+    });
+
+    test('does not accept cached pre-recovery bytes as fresh recovery proof', () async {
+      var probes = 0;
+      final stale = KingDpiEvidence(
+        kind: KingDpiEvidenceKind.tunnelResponseReceived,
+        at: DateTime.now().subtract(const Duration(minutes: 3)),
+        adapterId: 'king.tunnel.verifier',
+        bytesSent: 32,
+        bytesReceived: 128,
+      );
+      final chain = KingDpiChain(
+        adapters: const <KingDpiAdapter>[],
+        pathProvider: () async => _path(),
+        coreCompatibilityCheck: (_) async => true,
+        tunnelVerifier: (_, __) async {
+          probes++;
+          return probes == 1
+              ? const KingDpiAdapterResult(
+                  success: false,
+                  evidence: <KingDpiEvidence>[],
+                  reason: 'before recovery',
+                )
+              : KingDpiAdapterResult(
+                  success: true,
+                  evidence: <KingDpiEvidence>[stale],
+                );
+        },
+        recoveryHandler: (_, __) async => true,
+      );
+      final profile = KingDpiProfile(
+        id: 'stale-recovery-profile',
+        mode: KingTrafficMode.globalSpeed,
+        coreId: 'wireguard',
+        protocolId: 'wireguard',
+        destinationHost: 'vpn.example.test',
+        destinationPort: 51820,
+        requireTlsValidation: false,
+      );
+      final result = await chain.run(profile);
+      expect(result.success, isFalse);
+      expect(result.recoverySucceeded, isFalse);
+      expect(result.recoveryRequired, isTrue);
+      expect(probes, 2);
     });
 
     test('recovery succeeds only after a fresh bidirectional verification', () async {
