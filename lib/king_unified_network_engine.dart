@@ -889,6 +889,41 @@ class KingRoutingTelemetryAdapter implements KingNetworkPhaseAdapter {
     return null;
   }
 
+  List<KingRouteCandidate> _decodeRouteCandidates(Object? raw) {
+    if (raw is! List) return const <KingRouteCandidate>[];
+    final decoded = <KingRouteCandidate>[];
+    for (final item in raw) {
+      if (item is! Map) continue;
+      final protocolName = item['protocol']?.toString();
+      KingRoutingProtocol? protocol;
+      for (final value in KingRoutingProtocol.values) {
+        if (value.name == protocolName) protocol = value;
+      }
+      final prefix = item['prefix']?.toString() ?? '';
+      final nextHop = item['next_hop']?.toString() ?? '';
+      final state = item['protocol_state']?.toString() ?? '';
+      final metric = (item['metric'] as num?)?.toInt();
+      final distance = (item['administrative_distance'] as num?)?.toInt();
+      final observedAt = DateTime.tryParse(item['observed_at']?.toString() ?? '');
+      if (protocol == null || prefix.isEmpty || nextHop.isEmpty ||
+          state.isEmpty || metric == null || distance == null ||
+          observedAt == null) continue;
+      decoded.add(KingRouteCandidate(
+        prefix: prefix,
+        nextHop: nextHop,
+        protocol: protocol,
+        protocolState: state,
+        metric: metric,
+        administrativeDistance: distance,
+        localPreference: (item['local_preference'] as num?)?.toInt() ?? 100,
+        observedAt: observedAt,
+        bfdRequired: item['bfd_required'] == true,
+        bfdState: item['bfd_state']?.toString(),
+      ));
+    }
+    return List.unmodifiable(decoded);
+  }
+
   List<KingRouteCandidate> _routeCandidates(
     KingRoutingObservation observation,
     Map<KingNetworkPhase, KingNetworkPhaseResult> previousResults,
@@ -966,8 +1001,30 @@ class KingRoutingTelemetryAdapter implements KingNetworkPhaseAdapter {
       now: DateTime.now().toUtc(),
     );
     final candidates = _routeCandidates(observation, context.previousResults);
-    final selection = const KingRouteSelector().select(candidates);
+    // OSPF is the final routing phase, so it can compare fresh BGP and OSPF
+    // alternatives together and emit one cross-protocol route decision.
+    final allCandidates = <KingRouteCandidate>[
+      ...candidates,
+      if (protocol == KingRoutingProtocol.ospf)
+        ..._decodeRouteCandidates(
+          context.previousResults[KingNetworkPhase.bgpIntelligence]
+              ?.evidence.metadata['routing_route_candidates'],
+        ),
+    ];
+    final selection = const KingRouteSelector().select(allCandidates);
     final selected = selection.route;
+    final candidateRecords = allCandidates.map((route) => <String, Object?>{
+      'prefix': route.prefix,
+      'next_hop': route.nextHop,
+      'protocol': route.protocol.name,
+      'protocol_state': route.protocolState,
+      'metric': route.metric,
+      'administrative_distance': route.administrativeDistance,
+      'local_preference': route.localPreference,
+      'observed_at': route.observedAt.toIso8601String(),
+      'bfd_required': route.bfdRequired,
+      'bfd_state': route.bfdState,
+    }).toList(growable: false);
     final metadata = <String, Object?>{
       ...observation.fields,
       'routing_protocol': protocol.name,
@@ -978,7 +1035,11 @@ class KingRoutingTelemetryAdapter implements KingNetworkPhaseAdapter {
       'routing_stale_peer_count': health.staleObservations,
       'routing_down_peer_count': health.downPeers,
       'routing_peer_evidence_verified': health.hasOperationalEvidence,
-      'routing_route_count': candidates.length,
+      'routing_route_count': allCandidates.length,
+      'routing_route_candidates': candidateRecords,
+      'routing_decision_scope': protocol == KingRoutingProtocol.ospf
+          ? 'cross_protocol_bgp_ospf'
+          : protocol.name,
       'routing_selected_route': selected == null
           ? null
           : <String, Object?>{
@@ -1007,10 +1068,10 @@ class KingRoutingTelemetryAdapter implements KingNetworkPhaseAdapter {
         testReference: observation.sourceId,
         metadata: Map.unmodifiable(metadata),
       ),
-      detail: '\${protocol.name.toUpperCase()} telemetry evaluated: '
-          '\${health.operationalPeers} operational peers, '
-          '\${health.staleObservations} stale observations, '
-          '\${candidates.length} route records',
+      detail: '${protocol.name.toUpperCase()} telemetry evaluated: '
+          '${health.operationalPeers} operational peers, '
+          '${health.staleObservations} stale observations, '
+          '${allCandidates.length} route records',
     );
   }
 }
