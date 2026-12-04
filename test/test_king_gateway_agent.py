@@ -129,6 +129,29 @@ class KingGatewayAgentTests(unittest.TestCase):
         self.assertIn(b'"runtime_adjacency_verified": false', handler.wfile.getvalue())
         self.assertIn(b'"request_nonce": "' + b'R' * 43 + b'"', handler.wfile.getvalue())
 
+    def test_status_endpoint_rejects_missing_request_binding_nonce(self):
+        fingerprint = hashlib.sha256(b'owner-cert-fixture').hexdigest()
+        state = MODULE.AgentState(
+            frozenset({fingerprint}), Path('/tmp/frr.conf'), Path('/tmp/frr-backups'),
+            Path('/tmp/king-gateway-audit.jsonl'),
+        )
+        handler_type = MODULE.make_handler(state)
+        handler = handler_type.__new__(handler_type)
+        class Connection:
+            def getpeercert(self, binary_form=False):
+                return b'owner-cert-fixture' if binary_form else None
+        handler.connection = Connection()
+        handler.headers = Message()
+        handler.wfile = io.BytesIO()
+        handler.path = '/v1/status'
+        responses = []
+        handler.send_response = lambda status: responses.append(status)
+        handler.send_header = lambda *args: None
+        handler.end_headers = lambda: None
+        handler.do_GET()
+        self.assertEqual(responses, [400])
+        self.assertIn(b'malformed request binding nonce', handler.wfile.getvalue())
+
     def test_tunnel_traffic_evidence_requires_successful_probe_and_bidirectional_counters(self):
         with (
             patch.object(MODULE.shutil, 'which', return_value='/usr/bin/ping'),
