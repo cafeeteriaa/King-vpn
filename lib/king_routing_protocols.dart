@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import 'king_unified_network_engine.dart' show KingRoutingProtocol;
+import 'king_routing_types.dart' show KingRoutingProtocol;
 
 /// Offline configuration and evidence models for BGP, OSPF and BFD.
 ///
