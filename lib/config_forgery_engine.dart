@@ -3083,7 +3083,7 @@ class KingUnifiedForgeryTrafficIdentityEngine {
     57: 'HTTPS DNS resolver URI input is accepted; actual DoH negotiation still depends on the selected core.',
     59: 'Xray DNS-over-QUIC local resolver URI is accepted only in the documented quic+local form.',
     61: 'Encrypted DNS is limited to documented HTTPS and QUIC-local resolver forms; DNS-over-TLS and HTTP/3 are not implied.',
-    62: 'Global DNS cache disablement is serialized into the Xray DNS object.',
+    62: 'DNS cache disablement, stale-cache serving and bounded serveExpiredTTL are serialized with dependency validation.',
     63: 'Global DNS fallback and fallback-if-match controls are serialized into the Xray DNS object.',
     64: 'Xray parallel DNS query mode is enabled or disabled explicitly; this is not random rotation.',
     65: 'DNS query strategy, EDNS client subnet and DNS outbound tag are serialized as explicit Xray DNS policy.',
