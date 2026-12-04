@@ -2470,7 +2470,7 @@ void main() {
           // ECH requires TLS 1.3; keep the valid combination while
           // exercising lossless preservation of unsupported future keys.
           'minVersion': '1.3',
-          'curvePreferences': ['x25519'],
+          'curvePreferences': ['X25519'],
           'echServerKeys': 'preserve-for-next-core',
         },
       });
@@ -2485,7 +2485,7 @@ void main() {
           ['streamSettings'] as Map);
       final tls = stream['tlsSettings'] as Map;
       expect(tls['minVersion'], '1.3');
-      expect(tls.containsKey('curvePreferences'), isFalse);
+      expect(tls['curvePreferences'], ['X25519']);
       expect(profile.toJson()['tlsParameters'], {
         'minVersion': '1.3',
         'curvePreferences': ['x25519'],
