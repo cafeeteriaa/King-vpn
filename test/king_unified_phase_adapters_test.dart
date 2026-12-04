@@ -211,9 +211,10 @@ void main() {
         request: _request(),
         phase: KingNetworkPhase.adaptiveRecovery,
       ));
-      expect(result.status, KingNetworkPhaseStatus.completed);
+      expect(result.status, KingNetworkPhaseStatus.partial);
       expect(result.evidence.realTrafficVerified, isTrue);
       expect(result.evidence.metadata['dpi_chain_success'], isTrue);
+      expect(result.evidence.metadata['dpi_transformations_complete'], isFalse);
       expect(
         result.evidence.metadata['dpi_bidirectional_traffic_verified'],
         isTrue,
