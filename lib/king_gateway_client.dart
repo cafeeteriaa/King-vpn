@@ -43,6 +43,7 @@ class KingGatewayRuntimeEvidence {
     required this.txBytesDelta,
     required this.rxBytesDelta,
     required this.probeReason,
+    required this.capturedAt,
   });
 
   final bool runtimeAdjacencyVerified;
@@ -60,6 +61,23 @@ class KingGatewayRuntimeEvidence {
   final int txBytesDelta;
   final int rxBytesDelta;
   final String? probeReason;
+  final DateTime? capturedAt;
+
+  /// True only when the gateway supplied a parseable, recent snapshot time.
+  /// Missing, stale, or implausibly future-dated evidence fails closed.
+  bool isFresh({
+    DateTime? now,
+    Duration maxAge = const Duration(seconds: 30),
+    Duration allowedFutureSkew = const Duration(seconds: 5),
+  }) {
+    final timestamp = capturedAt;
+    if (timestamp == null || maxAge < Duration.zero ||
+        allowedFutureSkew < Duration.zero) {
+      return false;
+    }
+    final age = (now ?? DateTime.now().toUtc()).toUtc().difference(timestamp);
+    return age <= maxAge && age >= -allowedFutureSkew;
+  }
 
   static int _count(Map<String, dynamic> value, String key) {
     final raw = value[key];
@@ -114,6 +132,9 @@ class KingGatewayRuntimeEvidence {
       txBytesDelta: _count(probe, 'tx_bytes_delta'),
       rxBytesDelta: _count(probe, 'rx_bytes_delta'),
       probeReason: probe['reason'] is String ? probe['reason'] as String : null,
+      capturedAt: runtime['captured_at'] is String
+          ? DateTime.tryParse(runtime['captured_at'] as String)?.toUtc()
+          : null,
     );
   }
 }
