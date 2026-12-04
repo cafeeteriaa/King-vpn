@@ -2710,6 +2710,229 @@ class KingConfigProfileTransformationEngine {
   }
 }
 
+
+/// Runtime bridge for applying a prepared Xray config transformation atomically.
+///
+/// The transformation engine only serializes a candidate. This bridge is the
+/// explicit boundary that asks the active core to reload it, preserves the
+/// previous serialized config for rollback, and never labels a successful
+/// reload as network-verified traffic.
+typedef KingConfigRuntimeApplier = Future<bool> Function(
+  String serializedConfig,
+);
+
+class KingConfigRuntimeTransaction {
+  static const String runtimeApplied = 'RUNTIME_APPLIED';
+  static const String rolledBack = 'ROLLED_BACK';
+  static const String rollbackFailed = 'ROLLBACK_FAILED';
+  static const String rejected = 'REJECTED';
+  static const String staleSource = 'STALE_SOURCE';
+  static const String noChange = 'NO_CHANGE';
+
+  static const Set<String> _engineMetadataKeys = <String>{
+    'kingConfigRequestedCapabilities',
+    'kingConfigTransformationReport',
+    'kingConfigVerificationOutboundIndex',
+    'kingTrafficTransformationProfile',
+  };
+
+  /// Stable FNV-1a 64-bit fingerprint for optimistic concurrency checks.
+  /// This is an identity checksum, not a cryptographic security primitive.
+  static String fingerprint(String serializedConfig) {
+    const mask = (BigInt.one << 64) - BigInt.one;
+    const prime = 1099511628211;
+    var hash = BigInt.parse('14695981039346656037');
+    for (final byte in utf8.encode(serializedConfig)) {
+      hash = ((hash ^ BigInt.from(byte)) * BigInt.from(prime)) & mask;
+    }
+    return hash.toRadixString(16).padLeft(16, '0');
+  }
+
+  static Map<String, dynamic> _runtimeProjection(Map source) {
+    final value = KingConfigProfileTransformationEngine.clone(source);
+    for (final key in _engineMetadataKeys) {
+      value.remove(key);
+    }
+    return value;
+  }
+
+  static Future<Map<String, dynamic>> apply({
+    required Map sourceConfig,
+    required KingConfigTransformationProfile profile,
+    required KingConfigRuntimeApplier applyToRuntime,
+    String? outboundTag,
+    String? expectedSourceFingerprint,
+  }) async {
+    final source = KingConfigProfileTransformationEngine.clone(sourceConfig);
+    final sourceSerialized =
+        KingConfigProfileTransformationEngine.roundTrip(jsonEncode(source));
+    final sourceFingerprint = fingerprint(sourceSerialized);
+    if (expectedSourceFingerprint != null &&
+        expectedSourceFingerprint != sourceFingerprint) {
+      return <String, dynamic>{
+        'status': staleSource,
+        'detail': 'The active config changed after the caller inspected it',
+        'sourceFingerprint': sourceFingerprint,
+      };
+    }
+
+    final requested = profile.requestedKeys
+        .where((key) =>
+            key != 'DPI Compatibility' &&
+            key != 'Unknown Profile Extensions')
+        .toList(growable: false);
+    if (requested.isEmpty) {
+      return <String, dynamic>{
+        'status': rejected,
+        'detail': 'No executable config transformation was requested',
+        'sourceFingerprint': sourceFingerprint,
+      };
+    }
+
+    final candidate = KingConfigProfileTransformationEngine.apply(
+      source,
+      profile,
+      outboundTag: outboundTag,
+    );
+    final report = KingConfigProfileTransformationEngine.reportFrom(candidate);
+    final states = <String, String>{};
+    for (final key in requested) {
+      final item = report[key];
+      final state = item is Map ? item['status']?.toString() : null;
+      states[key] = state ?? KingConfigProfileTransformationEngine.notApplied;
+    }
+    final failed = states.entries
+        .where((entry) => entry.value !=
+            KingConfigProfileTransformationEngine.applied)
+        .map((entry) => '${entry.key}=${entry.value}')
+        .toList(growable: false);
+    if (failed.isNotEmpty) {
+      return <String, dynamic>{
+        'status': rejected,
+        'detail': 'Atomic apply refused; every requested config component must be APPLIED',
+        'capabilities': states,
+        'sourceFingerprint': sourceFingerprint,
+        'transformationReport': report,
+      };
+    }
+
+    if (!KingConfigProfileTransformationEngine._validFullConfigTree(candidate)) {
+      return <String, dynamic>{
+        'status': rejected,
+        'detail': 'Transformed Xray config failed structural validation',
+        'capabilities': states,
+        'sourceFingerprint': sourceFingerprint,
+        'transformationReport': report,
+      };
+    }
+
+    final beforeRuntime = _runtimeProjection(source);
+    final afterRuntime = _runtimeProjection(candidate);
+    if (KingConfigProfileTransformationEngine._deepJsonEquals(
+      beforeRuntime,
+      afterRuntime,
+    )) {
+      return <String, dynamic>{
+        'status': noChange,
+        'detail': 'No runtime config fields changed; core reload was skipped',
+        'capabilities': states,
+        'sourceFingerprint': sourceFingerprint,
+        'transformationReport': report,
+      };
+    }
+
+    final candidateSerialized =
+        KingConfigProfileTransformationEngine.roundTrip(jsonEncode(candidate));
+    final appliedFingerprint = fingerprint(candidateSerialized);
+    var runtimeAccepted = false;
+    Object? applyError;
+    try {
+      runtimeAccepted = await applyToRuntime(candidateSerialized);
+    } catch (error) {
+      applyError = error;
+    }
+    if (runtimeAccepted) {
+      return <String, dynamic>{
+        'status': runtimeApplied,
+        'detail': 'The active-core apply callback accepted the serialized config; tunnel traffic is not yet VERIFIED',
+        'capabilities': states,
+        'sourceFingerprint': sourceFingerprint,
+        'appliedFingerprint': appliedFingerprint,
+        'rollbackConfig': sourceSerialized,
+        'rollbackFingerprint': sourceFingerprint,
+        'appliedConfig': candidateSerialized,
+        'transformationReport': report,
+      };
+    }
+
+    var restored = false;
+    Object? rollbackError;
+    try {
+      restored = await applyToRuntime(sourceSerialized);
+    } catch (error) {
+      rollbackError = error;
+    }
+    return <String, dynamic>{
+      'status': restored ? rolledBack : rollbackFailed,
+      'detail': restored
+          ? 'Core rejected the candidate; previous config was reapplied'
+          : 'Core rejected the candidate and automatic restoration failed',
+      'capabilities': states,
+      'sourceFingerprint': sourceFingerprint,
+      'appliedFingerprint': appliedFingerprint,
+      'rollbackFingerprint': sourceFingerprint,
+      'rollbackAttempted': true,
+      'rollbackSucceeded': restored,
+      if (applyError != null) 'applyError': applyError.toString(),
+      if (rollbackError != null) 'rollbackError': rollbackError.toString(),
+      'transformationReport': report,
+    };
+  }
+
+  /// Restores a prior snapshot only if the caller confirms the current runtime
+  /// config still matches the fingerprint produced by the transaction.
+  static Future<Map<String, dynamic>> rollback({
+    required String rollbackConfig,
+    required String currentSerializedConfig,
+    required String expectedCurrentFingerprint,
+    required KingConfigRuntimeApplier applyToRuntime,
+  }) async {
+    final currentFingerprint = fingerprint(
+      KingConfigProfileTransformationEngine.roundTrip(
+        currentSerializedConfig,
+      ),
+    );
+    if (currentFingerprint != expectedCurrentFingerprint) {
+      return <String, dynamic>{
+        'status': staleSource,
+        'detail': 'Rollback refused because the active config has changed',
+        'currentFingerprint': currentFingerprint,
+      };
+    }
+    final previous = KingConfigProfileTransformationEngine.roundTrip(
+      rollbackConfig,
+    );
+    try {
+      final restored = await applyToRuntime(previous);
+      return <String, dynamic>{
+        'status': restored ? rolledBack : rollbackFailed,
+        'detail': restored
+            ? 'Previous config snapshot was accepted by the active core'
+            : 'Active core did not accept the previous config snapshot',
+        'currentFingerprint': currentFingerprint,
+        'restoredFingerprint': fingerprint(previous),
+      };
+    } catch (error) {
+      return <String, dynamic>{
+        'status': rollbackFailed,
+        'detail': 'Rollback callback threw an error',
+        'currentFingerprint': currentFingerprint,
+        'error': error.toString(),
+      };
+    }
+  }
+}
+
 class KingConfigTransformationProfile {
   final String? endpointAddress, selectedIp, host, sni, fingerprint, echConfigList,
       wsPath, cdnEndpointAddress, fragmentLength, fragmentInterval, fragmentPackets,
