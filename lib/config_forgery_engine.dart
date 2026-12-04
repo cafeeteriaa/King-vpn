@@ -551,6 +551,29 @@ class KingConfigProfileTransformationEngine {
           (profile.fragmentPackets != null &&
               !_validFragmentPackets(profile.fragmentPackets!));
     }
+    if (capability == 'Transport Compatibility') {
+      return profile.transportNetwork != null &&
+          !_supportedXrayTransports.contains(profile.transportNetwork!.trim().toLowerCase());
+    }
+    if (capability == 'Security Configuration') {
+      return profile.securityMode != null &&
+          !const {'none', 'tls', 'reality'}.contains(profile.securityMode!.trim().toLowerCase());
+    }
+    if (capability == 'Multiplexing Configuration') {
+      final value = profile.muxConcurrency;
+      return value != null && (value == 0 || value < -1 || value > 1024);
+    }
+    if (capability == 'Socket Options') {
+      return (profile.tcpKeepAliveInterval != null &&
+              (profile.tcpKeepAliveInterval! < 0 || profile.tcpKeepAliveInterval! > 86400)) ||
+          (profile.tcpKeepAliveIdle != null &&
+              (profile.tcpKeepAliveIdle! < 0 || profile.tcpKeepAliveIdle! > 86400));
+    }
+    if (capability == 'Network Interface Configuration') {
+      final value = profile.networkInterface?.trim() ?? '';
+      return value.isEmpty || value.length > 128 ||
+          value.contains(RegExp(r'[\\r\\n\\x00]'));
+    }
     return false;
   }
   static const _supportedXrayTransports = <String>{
@@ -818,6 +841,14 @@ class KingConfigProfileTransformationEngine {
       transportProfile: requested.transportProfile,
       protocolProfile: requested.protocolProfile,
       trafficProfile: null,
+      transportNetwork: requested.transportNetwork,
+      securityMode: requested.securityMode,
+      networkInterface: requested.networkInterface,
+      muxEnabled: requested.muxEnabled,
+      muxConcurrency: requested.muxConcurrency,
+      tcpFastOpen: requested.tcpFastOpen,
+      tcpKeepAliveInterval: requested.tcpKeepAliveInterval,
+      tcpKeepAliveIdle: requested.tcpKeepAliveIdle,
       extensionFields: requested.extensionFields,
     );
   }
@@ -1034,6 +1065,106 @@ class KingConfigProfileTransformationEngine {
     final reality = _m(stream['realitySettings']);
     var streamChanged = false;
     var outboundChanged = false;
+
+    if (profile.transportNetwork != null) {
+      final requested = profile.transportNetwork!.trim().toLowerCase();
+      if (!_supportedXrayTransports.contains(requested)) {
+        mark('Transport Compatibility', invalid, 'Unsupported Xray transport network');
+      } else {
+        stream['network'] = requested;
+        streamChanged = true;
+        mark('Transport Compatibility', applied,
+            'Selected Xray transport network serialized; existing transport settings preserved');
+      }
+    } else {
+      mark('Transport Compatibility', notApplied);
+    }
+
+    if (profile.securityMode != null) {
+      final requested = profile.securityMode!.trim().toLowerCase();
+      if (!const {'none', 'tls', 'reality'}.contains(requested)) {
+        mark('Security Configuration', invalid, 'Security mode must be none, tls, or reality');
+      } else if (requested == 'tls' &&
+          tls.isEmpty && profile.sni == null && profile.fingerprint == null &&
+          profile.alpn.isEmpty && profile.echConfigList == null &&
+          profile.tlsParameters.isEmpty) {
+        mark('Security Configuration', unsupported,
+            'TLS mode requires existing TLS settings or explicit TLS parameters');
+      } else if (requested == 'reality' &&
+          reality.isEmpty && profile.realityParameters.isEmpty) {
+        mark('Security Configuration', unsupported,
+            'REALITY mode requires existing REALITY settings or explicit REALITY parameters');
+      } else {
+        stream['security'] = requested;
+        streamChanged = true;
+        mark('Security Configuration', applied,
+            'Explicit security mode serialized without deleting preserved TLS/REALITY settings');
+      }
+    } else {
+      mark('Security Configuration', notApplied);
+    }
+
+    if (profile.muxEnabled != null || profile.muxConcurrency != null) {
+      final concurrency = profile.muxConcurrency;
+      if (concurrency != null &&
+          (concurrency == 0 || concurrency < -1 || concurrency > 1024)) {
+        mark('Multiplexing Configuration', invalid,
+            'Mux concurrency must be -1 or between 1 and 1024');
+      } else {
+        final mux = _m(outbound['mux']);
+        if (profile.muxEnabled != null) mux['enabled'] = profile.muxEnabled;
+        if (concurrency != null) mux['concurrency'] = concurrency;
+        outbound['mux'] = mux;
+        outboundChanged = true;
+        mark('Multiplexing Configuration', applied,
+            'Explicit Xray outbound mux settings applied while preserving other mux fields');
+      }
+    } else {
+      mark('Multiplexing Configuration', notApplied);
+    }
+
+    final socketOptionsRequested = profile.tcpFastOpen != null ||
+        profile.tcpKeepAliveInterval != null || profile.tcpKeepAliveIdle != null ||
+        profile.networkInterface != null;
+    if (socketOptionsRequested) {
+      final invalidSocketOptions =
+          (profile.tcpKeepAliveInterval != null &&
+              (profile.tcpKeepAliveInterval! < 0 || profile.tcpKeepAliveInterval! > 86400)) ||
+          (profile.tcpKeepAliveIdle != null &&
+              (profile.tcpKeepAliveIdle! < 0 || profile.tcpKeepAliveIdle! > 86400)) ||
+          (profile.networkInterface != null &&
+              (profile.networkInterface!.trim().isEmpty ||
+               profile.networkInterface!.trim().length > 128 ||
+               profile.networkInterface!.contains(RegExp(r'[\\r\\n\\x00]'))));
+      if (invalidSocketOptions) {
+        mark('Socket Options', invalid, 'Invalid TCP keepalive or interface option');
+        mark('Network Interface Configuration',
+            profile.networkInterface == null ? notApplied : invalid);
+      } else {
+        final sockopt = _m(stream['sockopt']);
+        if (profile.tcpFastOpen != null) sockopt['tcpFastOpen'] = profile.tcpFastOpen;
+        if (profile.tcpKeepAliveInterval != null) {
+          sockopt['tcpKeepAliveInterval'] = profile.tcpKeepAliveInterval;
+        }
+        if (profile.tcpKeepAliveIdle != null) {
+          sockopt['tcpKeepAliveIdle'] = profile.tcpKeepAliveIdle;
+        }
+        if (profile.networkInterface != null) {
+          sockopt['interface'] = profile.networkInterface!.trim();
+          mark('Network Interface Configuration', applied,
+              'Explicit interface binding serialized into Xray sockopt');
+        } else {
+          mark('Network Interface Configuration', notApplied);
+        }
+        stream['sockopt'] = sockopt;
+        streamChanged = true;
+        mark('Socket Options', applied,
+            'Supported TCP Fast Open/keepalive sockopt values serialized');
+      }
+    } else {
+      mark('Socket Options', notApplied);
+      mark('Network Interface Configuration', notApplied);
+    }
 
     // Endpoint pools are explicit owner input. Build alternatives from the
     // selected endpoint plus supplied IP/domain pools; never synthesize hosts.
@@ -2010,7 +2141,10 @@ class KingConfigProfileTransformationEngine {
 class KingConfigTransformationProfile {
   final String? endpointAddress, selectedIp, host, sni, fingerprint, echConfigList,
       wsPath, cdnEndpointAddress, fragmentLength, fragmentInterval, fragmentPackets,
-      transportProfile, protocolProfile, trafficProfile;
+      transportProfile, protocolProfile, trafficProfile, transportNetwork,
+      securityMode, networkInterface;
+  final bool? muxEnabled, tcpFastOpen;
+  final int? muxConcurrency, tcpKeepAliveInterval, tcpKeepAliveIdle;
   final int? endpointPort, cdnEndpointPort;
   final String? endpointPortRaw, cdnEndpointPortRaw;
   final List<String> ipPool, ipRanges, domainPool, alpn, dnsServers;
@@ -2037,6 +2171,9 @@ class KingConfigTransformationProfile {
     this.fragmentLength, this.fragmentInterval,
     this.fragmentPackets, this.packetSegmentation, this.replaceDnsServers = false,
     this.transportProfile, this.protocolProfile, this.trafficProfile,
+    this.transportNetwork, this.securityMode, this.networkInterface,
+    this.muxEnabled, this.muxConcurrency, this.tcpFastOpen,
+    this.tcpKeepAliveInterval, this.tcpKeepAliveIdle,
     this.ipRangeOffset = 0, this.ipRangeLimit = 256,
     this.ipRangeCursor = '',
     this.extensionFields = const {},
@@ -2071,7 +2208,9 @@ class KingConfigTransformationProfile {
       'replaceDnsServers', 'cdnEndpointAddress', 'cdnEndpointPort',
       'fragmentLength', 'fragmentInterval', 'fragmentPackets',
       'packetSegmentation', 'transportProfile', 'protocolProfile',
-      'trafficProfile',
+      'trafficProfile', 'transportNetwork', 'securityMode',
+      'networkInterface', 'muxEnabled', 'muxConcurrency', 'tcpFastOpen',
+      'tcpKeepAliveInterval', 'tcpKeepAliveIdle',
     };
     final extensions = _cloneJsonMap(Map.fromEntries(
       value.entries.where(
@@ -2127,6 +2266,14 @@ class KingConfigTransformationProfile {
       transportProfile: value['transportProfile']?.toString(),
       protocolProfile: value['protocolProfile']?.toString(),
       trafficProfile: value['trafficProfile']?.toString(),
+      transportNetwork: value['transportNetwork']?.toString(),
+      securityMode: value['securityMode']?.toString(),
+      networkInterface: value['networkInterface']?.toString(),
+      muxEnabled: value['muxEnabled'] is bool ? value['muxEnabled'] as bool : null,
+      muxConcurrency: int.tryParse(value['muxConcurrency']?.toString() ?? ''),
+      tcpFastOpen: value['tcpFastOpen'] is bool ? value['tcpFastOpen'] as bool : null,
+      tcpKeepAliveInterval: int.tryParse(value['tcpKeepAliveInterval']?.toString() ?? ''),
+      tcpKeepAliveIdle: int.tryParse(value['tcpKeepAliveIdle']?.toString() ?? ''),
       extensionFields: extensions,
     );
   }
@@ -2184,6 +2331,14 @@ class KingConfigTransformationProfile {
     'transportProfile': transportProfile,
     'protocolProfile': protocolProfile,
     'trafficProfile': trafficProfile,
+    'transportNetwork': transportNetwork,
+    'securityMode': securityMode,
+    'networkInterface': networkInterface,
+    'muxEnabled': muxEnabled,
+    'muxConcurrency': muxConcurrency,
+    'tcpFastOpen': tcpFastOpen,
+    'tcpKeepAliveInterval': tcpKeepAliveInterval,
+    'tcpKeepAliveIdle': tcpKeepAliveIdle,
   };
 
   BigInt? get effectiveIpRangeOffset {
@@ -2278,6 +2433,21 @@ class KingConfigTransformationProfile {
         ids.add(61);
       }
     }
+    if (transportNetwork != null) {
+      ids.addAll(const [3, 4]);
+      switch (transportNetwork!.trim().toLowerCase()) {
+        case 'tcp': ids.add(31); break;
+        case 'quic': ids.add(33); break;
+        case 'http': ids.add(34); break;
+        case 'ws': ids.add(37); break;
+        case 'grpc': ids.add(38); break;
+      }
+    }
+    if (securityMode != null) ids.add(5);
+    if (muxEnabled != null || muxConcurrency != null) ids.add(40);
+    if (tcpFastOpen != null) ids.add(123);
+    if (tcpKeepAliveInterval != null || tcpKeepAliveIdle != null) ids.add(131);
+    if (networkInterface != null) ids.add(175);
     if (trafficProfile != null) ids.add(146);
     if (transportProfile != null) ids.add(147);
     if (protocolProfile != null) ids.add(148);
@@ -2333,6 +2503,12 @@ class KingConfigTransformationProfile {
     if (transportProfile != null) 'Transport Compatibility',
     if (protocolProfile != null) 'Protocol Compatibility',
     if (trafficProfile != null) 'Traffic Transformation Profile',
+    if (transportNetwork != null) 'Transport Compatibility',
+    if (securityMode != null) 'Security Configuration',
+    if (muxEnabled != null || muxConcurrency != null) 'Multiplexing Configuration',
+    if (tcpFastOpen != null || tcpKeepAliveInterval != null ||
+        tcpKeepAliveIdle != null) 'Socket Options',
+    if (networkInterface != null) 'Network Interface Configuration',
     if (extensionFields.isNotEmpty) 'Unknown Profile Extensions',
   ];
 }
@@ -2545,7 +2721,7 @@ class KingUnifiedForgeryTrafficIdentityEngine {
 
   // Only these components have concrete configuration adapters in the current
   // Xray transformation layer. This is implementation scope, not live proof.
-  static const Set<int> _implementedIds = {8, 11, 12, 13, 14, 16, 17, 19, 23, 24, 26, 27, 30, 37, 41, 42, 43, 44, 45, 47, 49, 52, 53, 55, 56, 57, 61, 71, 72, 73, 76, 84, 85, 86, 87, 89, 97, 98, 99, 100, 101, 102, 103, 104, 106, 146, 152, 153, 156, 157, 158, 165, 183, 185, 186, 187};
+  static const Set<int> _implementedIds = {3, 4, 5, 8, 11, 12, 13, 14, 16, 17, 19, 23, 24, 26, 27, 30, 31, 33, 34, 37, 38, 40, 41, 42, 43, 44, 45, 47, 49, 52, 53, 55, 56, 57, 61, 71, 72, 73, 76, 84, 85, 86, 87, 89, 97, 98, 99, 100, 101, 102, 103, 104, 106, 123, 131, 146, 152, 153, 156, 157, 158, 165, 175, 183, 185, 186, 187};
   // These require runtime/data-plane engines outside the current Xray config adapter.
   // They are explicitly unavailable here until those adapters are connected.
   static const Set<int> _unavailableIds = {181, 182, 188, 189, 190};
@@ -2553,7 +2729,18 @@ class KingUnifiedForgeryTrafficIdentityEngine {
   static const Set<int> _plannedIds = {1, 2, 3, 4, 5, 6, 7, 9, 10, 15, 18, 20, 21, 22, 25, 28, 29, 31, 32, 33, 34, 35, 36, 38, 39, 40, 46, 48, 50, 51, 54, 58, 59, 60, 62, 63, 64, 65, 66, 67, 68, 69, 70, 74, 75, 77, 78, 79, 80, 81, 82, 83, 88, 90, 91, 92, 93, 94, 95, 96, 105, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126, 127, 128, 129, 130, 131, 132, 133, 134, 135, 136, 137, 138, 139, 140, 141, 142, 143, 144, 145, 147, 148, 149, 150, 151, 154, 155, 159, 160, 161, 162, 163, 164, 166, 167, 168, 169, 170, 171, 172, 173, 174, 175, 176, 177, 178, 179, 180, 184};
 
   static const Map<int, String> _adapterOverrides = {
+    3: 'Transport Compatibility',
+    4: 'Transport Compatibility',
+    5: 'Security Configuration',
     8: 'TLS/Certificate Security Parameters',
+    31: 'Transport Compatibility',
+    33: 'Transport Compatibility',
+    34: 'Transport Compatibility',
+    38: 'Transport Compatibility',
+    40: 'Multiplexing Configuration',
+    123: 'Socket Options',
+    131: 'Socket Options',
+    175: 'Network Interface Configuration',
     11: 'IP/Domain Configuration',
     12: 'IP/Domain Configuration',
     13: 'IP/Domain Configuration',
@@ -2612,7 +2799,18 @@ class KingUnifiedForgeryTrafficIdentityEngine {
   };
 
   static const Map<int, String> _detailById = {
+    3: 'Connection transport is explicitly selected on the Xray outbound; transport-specific settings are preserved, not fabricated.',
+    4: 'The Xray transport network is applied only from its supported transport registry.',
+    5: 'Security mode is applied only when the selected TLS/REALITY settings are already valid or explicitly configured.',
     8: 'Cipher-suite values are accepted only through the existing TLS parameter validator; wire-order control is not implied.',
+    31: 'TCP transport selection is serialized into streamSettings.network.',
+    33: 'QUIC transport selection is serialized into streamSettings.network; UDP reachability is separately verified.',
+    34: 'HTTP transport selection is serialized; HTTP/2 or HTTP/3 negotiation is not inferred.',
+    38: 'gRPC transport selection is serialized while existing service settings are preserved.',
+    40: 'Xray outbound mux enabled/concurrency settings are applied with bounded validation.',
+    123: 'TCP Fast Open is applied through the selected outbound sockopt when requested.',
+    131: 'TCP keepalive interval/idle values are applied through Xray sockopt where supported by the runtime.',
+    175: 'An explicit interface binding is applied through Xray sockopt.interface; OS acceptance is runtime-specific.',
     11: 'Explicit endpoint address is serialized into the selected Xray outbound.',
     12: 'An explicit IP endpoint is supported; reachability and reputation are not inferred.',
     13: 'IPv4 endpoint values are validated and serialized.',
