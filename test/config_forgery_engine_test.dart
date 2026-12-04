@@ -165,6 +165,55 @@ void main() {
           KingConfigProfileTransformationEngine.unsupported);
     });
 
+    test('applies valid raw endpoint port strings', () {
+      final result = KingConfigProfileTransformationEngine.apply(
+        sampleTlsConfig(),
+        const KingConfigTransformationProfile(endpointPortRaw: '8443'),
+      );
+      final endpoints = ((((result['outbounds'] as List).first as Map)
+          ['settings'] as Map)['vnext'] as List).cast<Map>();
+      expect(endpoints.first['port'], 8443);
+      expect(KingConfigProfileTransformationEngine.reportFrom(result)
+          ['Port Configuration']['status'],
+          KingConfigProfileTransformationEngine.applied);
+    });
+
+    test('applies valid raw CDN port strings to explicit CDN endpoints', () {
+      final result = KingConfigProfileTransformationEngine.apply(
+        sampleTlsConfig(),
+        const KingConfigTransformationProfile(
+          cdnEndpointAddress: 'cdn.example.com',
+          cdnEndpointPortRaw: '443',
+        ),
+      );
+      final endpoints = ((((result['outbounds'] as List).first as Map)
+          ['settings'] as Map)['vnext'] as List).cast<Map>();
+      expect(endpoints.first['address'], 'cdn.example.com');
+      expect(endpoints.first['port'], 443);
+      expect(KingConfigProfileTransformationEngine.reportFrom(result)
+          ['Port Configuration']['status'],
+          KingConfigProfileTransformationEngine.applied);
+      expect(KingConfigProfileTransformationEngine.reportFrom(result)
+          ['CDN/Endpoint Configuration']['status'],
+          KingConfigProfileTransformationEngine.applied);
+    });
+
+    test('rejects conflicting typed and raw endpoint ports atomically', () {
+      final source = sampleTlsConfig();
+      final before = jsonEncode(source['outbounds']);
+      final result = KingConfigProfileTransformationEngine.apply(
+        source,
+        const KingConfigTransformationProfile(
+          endpointPort: 443,
+          endpointPortRaw: '8443',
+        ),
+      );
+      expect(jsonEncode(result['outbounds']), before);
+      expect(KingConfigProfileTransformationEngine.reportFrom(result)
+          ['Port Configuration']['status'],
+          KingConfigProfileTransformationEngine.invalid);
+    });
+
     test('applies explicit IP and domain pools as endpoint alternatives', () {
       final source = sampleTlsConfig();
       final proxy = (source['outbounds'] as List).first as Map;
