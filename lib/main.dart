@@ -815,7 +815,8 @@ final KingUnifiedNetworkEngine kingUnifiedNetworkEngine = KingUnifiedNetworkEngi
                 proof['destination_host']?.toString() ==
                     profile.destinationHost &&
                 (proof['destination_port'] as num?)?.toInt() ==
-                    profile.destinationPort;
+                    profile.destinationPort &&
+                configResult.evidence.observedAt != null;
             if (!verified) {
               return const KingDpiAdapterResult(
                 success: false,
@@ -831,7 +832,7 @@ final KingUnifiedNetworkEngine kingUnifiedNetworkEngine = KingUnifiedNetworkEngi
                   // Preserve the source phase timestamp. Re-dating old
                   // configuration evidence here would let a stale profile
                   // appear fresh merely because the DPI chain ran later.
-                  at: configResult.evidence.observedAt,
+                  at: configResult.evidence.observedAt!,
                   adapterId: 'king.configuration.transformation',
                   detail: profile.configurationFingerprint,
                 ),

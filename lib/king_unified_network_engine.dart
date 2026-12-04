@@ -4,6 +4,10 @@ import 'package:crypto/crypto.dart';
 import 'prefs_store.dart';
 import 'king_capability_registry.dart';
 import 'king_scanner_capability_catalog.dart';
+import 'king_routing_types.dart';
+import 'king_routing_protocols.dart';
+
+export 'king_routing_types.dart' show KingRoutingProtocol;
 
 enum KingNetworkPolicy { netMelli, globalInternet }
 enum KingDetectedNetworkState { domesticOnly, globalOnly, dualReachable, partiallyRestricted, offline, uncertain }
@@ -549,8 +553,10 @@ class KingUnifiedNetworkEngine {
     KingNetworkPhase.tcpPortIntelligence, KingNetworkPhase.udpPortIntelligence,
     KingNetworkPhase.sniIntelligence, KingNetworkPhase.tlsAlpnIntelligence,
     KingNetworkPhase.camouflageDiscovery, KingNetworkPhase.protocolTransportIntelligence,
-    KingNetworkPhase.bgpIntelligence, KingNetworkPhase.ospfIntelligence,
-    KingNetworkPhase.bfdIntelligence, KingNetworkPhase.configurationTransformation,
+    // BFD observations are collected first so BGP/OSPF route evaluation can
+    // require a matching live BFD session when a route declares that dependency.
+    KingNetworkPhase.bfdIntelligence, KingNetworkPhase.bgpIntelligence,
+    KingNetworkPhase.ospfIntelligence, KingNetworkPhase.configurationTransformation,
     KingNetworkPhase.realTransportVerification, KingNetworkPhase.adaptiveRecovery,
     KingNetworkPhase.resourcePoolMaintenance,
   ];
@@ -742,7 +748,6 @@ class KingNetworkResourcePool {
   }
 }
 
-enum KingRoutingProtocol { bgp, ospf, bfd }
 class KingRoutingObservation {
   const KingRoutingObservation({required this.protocol, required this.observedAt, required this.fields, this.sourceId});
   final KingRoutingProtocol protocol;
@@ -805,22 +810,327 @@ class KingRoutingTelemetryAdapter implements KingNetworkPhaseAdapter {
   const KingRoutingTelemetryAdapter({required this.protocol, required this.telemetry});
   final KingRoutingProtocol protocol;
   final KingAuthorizedRoutingTelemetry telemetry;
-  @override KingNetworkPhase get phase => switch (protocol) {
+
+  @override
+  KingNetworkPhase get phase => switch (protocol) {
     KingRoutingProtocol.bgp => KingNetworkPhase.bgpIntelligence,
     KingRoutingProtocol.ospf => KingNetworkPhase.ospfIntelligence,
     KingRoutingProtocol.bfd => KingNetworkPhase.bfdIntelligence,
   };
-  @override Future<KingNetworkPhaseResult> execute(KingNetworkPhaseContext context) async {
-    if (!context.request.allowAuthorizedRoutingTelemetry || !telemetry.isAuthorized) {
-      return KingNetworkPhaseResult(phase:phase,status:KingNetworkPhaseStatus.unavailable,detail:'No authorized router telemetry source is available');
+
+  DateTime _observedAt(Object? value, DateTime fallback) {
+    if (value is DateTime) return value.toUtc();
+    if (value is String) return DateTime.tryParse(value)?.toUtc() ?? fallback.toUtc();
+    return fallback.toUtc();
+  }
+
+  String _state(Object? value) {
+    final state = (value ?? 'unknown').toString().trim().toLowerCase();
+    if (state.startsWith('full')) return 'full';
+    if (state == 'established') return 'established';
+    if (state == 'up') return 'up';
+    return state;
+  }
+
+  List<KingRoutingPeerObservation> _peerObservations(
+    KingRoutingObservation observation,
+  ) {
+    final raw = observation.fields['peers'] ??
+        observation.fields['neighbors'] ??
+        observation.fields['sessions'];
+    if (raw is! List) return const <KingRoutingPeerObservation>[];
+    final result = <KingRoutingPeerObservation>[];
+    for (final item in raw) {
+      if (item is! Map) continue;
+      final address = (item['peer_address'] ??
+              item['neighbor_address'] ??
+              item['remote_address'] ??
+              item['address'] ??
+              item['neighbor'])
+          ?.toString()
+          .trim();
+      final state = item['state'] ?? item['session_state'] ?? item['status'];
+      if (address == null || address.isEmpty || state == null) continue;
+      result.add(KingRoutingPeerObservation(
+        protocol: protocol,
+        peerAddress: address,
+        state: _state(state),
+        observedAt: _observedAt(item['observed_at'], observation.observedAt),
+        detail: item['detail']?.toString(),
+      ));
     }
+    return List.unmodifiable(result);
+  }
+
+  String? _bfdStateForNextHop(
+    Map<KingNetworkPhase, KingNetworkPhaseResult> previousResults,
+    String nextHop,
+  ) {
+    final result = previousResults[KingNetworkPhase.bfdIntelligence];
+    if (result == null ||
+        result.status != KingNetworkPhaseStatus.completed) {
+      return null;
+    }
+    final raw = result.evidence.metadata['peers'] ??
+        result.evidence.metadata['sessions'];
+    if (raw is! List) return null;
+
+    final now = DateTime.now().toUtc();
+    for (final item in raw) {
+      if (item is! Map) continue;
+      final address = (item['peer_address'] ??
+              item['remote_address'] ??
+              item['address'] ??
+              item['neighbor'])
+          ?.toString()
+          .trim();
+      if (address != nextHop) continue;
+
+      // A BFD-Up flag without a timestamp is not sufficient evidence. Prefer
+      // the session timestamp, falling back only to the containing
+      // authorized telemetry observation timestamp.
+      final observedAt = DateTime.tryParse(
+            item['observed_at']?.toString() ?? '',
+          ) ??
+          result.evidence.observedAt?.toUtc();
+      if (observedAt == null) return null;
+      final age = now.difference(observedAt.toUtc());
+      if (age > const Duration(seconds: 30) ||
+          age < const Duration(seconds: -5)) {
+        return null;
+      }
+      final state = item['state'] ?? item['session_state'] ?? item['status'];
+      return state == null ? null : _state(state);
+    }
+    return null;
+  }
+
+  List<KingRouteCandidate> _decodeRouteCandidates(Object? raw) {
+    if (raw is! List) return const <KingRouteCandidate>[];
+    final decoded = <KingRouteCandidate>[];
+    for (final item in raw) {
+      if (item is! Map) continue;
+      final protocolName = item['protocol']?.toString();
+      KingRoutingProtocol? protocol;
+      for (final value in KingRoutingProtocol.values) {
+        if (value.name == protocolName) protocol = value;
+      }
+      final prefix = item['prefix']?.toString() ?? '';
+      final nextHop = item['next_hop']?.toString() ?? '';
+      final state = item['protocol_state']?.toString() ?? '';
+      final metric = (item['metric'] as num?)?.toInt();
+      final distance = (item['administrative_distance'] as num?)?.toInt();
+      final observedAt = DateTime.tryParse(item['observed_at']?.toString() ?? '');
+      if (protocol == null || prefix.isEmpty || nextHop.isEmpty ||
+          state.isEmpty || metric == null || distance == null ||
+          observedAt == null) continue;
+      decoded.add(KingRouteCandidate(
+        prefix: prefix,
+        nextHop: nextHop,
+        protocol: protocol,
+        protocolState: state,
+        metric: metric,
+        administrativeDistance: distance,
+        localPreference: (item['local_preference'] as num?)?.toInt() ?? 100,
+        observedAt: observedAt,
+        bfdRequired: item['bfd_required'] == true,
+        bfdState: item['bfd_state']?.toString(),
+      ));
+    }
+    return List.unmodifiable(decoded);
+  }
+
+  KingRouteCandidate? _decodeActiveRoute(Object? raw) {
+    final values = _decodeRouteCandidates(
+      raw is Map ? <Object?>[raw] : const <Object?>[],
+    );
+    return values.isEmpty ? null : values.first;
+  }
+
+  List<KingRouteCandidate> _routeCandidates(
+    KingRoutingObservation observation,
+    Map<KingNetworkPhase, KingNetworkPhaseResult> previousResults,
+  ) {
+    if (protocol == KingRoutingProtocol.bfd) {
+      return const <KingRouteCandidate>[];
+    }
+    final raw = observation.fields['routes'];
+    if (raw is! List) return const <KingRouteCandidate>[];
+    final result = <KingRouteCandidate>[];
+    for (final item in raw) {
+      if (item is! Map) continue;
+      final declaredProtocol = item['protocol']?.toString().toLowerCase();
+      if (declaredProtocol != null && declaredProtocol != protocol.name) continue;
+      final prefix = item['prefix']?.toString().trim() ?? '';
+      final nextHop = (item['next_hop'] ?? item['nexthop'])?.toString().trim() ?? '';
+      final state = item['protocol_state'] ??
+          item['peer_state'] ??
+          item['neighbor_state'] ??
+          item['state'];
+      final metric = num.tryParse((item['metric'] ?? '').toString())?.toInt();
+      final distance = num.tryParse(
+        (item['administrative_distance'] ?? item['distance'] ?? '').toString(),
+      )?.toInt();
+      if (prefix.isEmpty || nextHop.isEmpty || state == null ||
+          metric == null || distance == null) {
+        continue;
+      }
+      result.add(KingRouteCandidate(
+        prefix: prefix,
+        nextHop: nextHop,
+        protocol: protocol,
+        protocolState: _state(state),
+        metric: metric,
+        administrativeDistance: distance,
+        localPreference: num.tryParse(
+              (item['local_preference'] ?? 100).toString(),
+            )?.toInt() ??
+            100,
+        observedAt: _observedAt(item['observed_at'], observation.observedAt),
+        bfdRequired: item['bfd_required'] == true,
+        // A route record cannot self-assert BFD-Up. Required BFD state must
+        // come from the separate, timestamp-validated BFD phase.
+        bfdState: item['bfd_required'] == true
+            ? _bfdStateForNextHop(previousResults, nextHop)
+            : item['bfd_state']?.toString(),
+      ));
+    }
+    return List.unmodifiable(result);
+  }
+
+  @override
+  Future<KingNetworkPhaseResult> execute(
+    KingNetworkPhaseContext context,
+  ) async {
+    if (!context.request.allowAuthorizedRoutingTelemetry ||
+        !telemetry.isAuthorized) {
+      return KingNetworkPhaseResult(
+        phase: phase,
+        status: KingNetworkPhaseStatus.unavailable,
+        detail: 'No authorized router telemetry source is available',
+      );
+    }
+    context.cancellation.throwIfCancelled();
     final observation = await telemetry.read(protocol);
+    context.cancellation.throwIfCancelled();
     if (observation == null || observation.protocol != protocol) {
-      return KingNetworkPhaseResult(phase:phase,status:KingNetworkPhaseStatus.unavailable,detail:'Router telemetry did not provide a matching observation');
+      return KingNetworkPhaseResult(
+        phase: phase,
+        status: KingNetworkPhaseStatus.unavailable,
+        detail: 'Router telemetry did not provide a matching observation',
+      );
     }
-    return KingNetworkPhaseResult(phase:phase,status:KingNetworkPhaseStatus.completed,
-      evidence:KingNetworkEvidence(observedAt:observation.observedAt,confidence:1,testReference:observation.sourceId,metadata:Map.unmodifiable(observation.fields)),
-      detail:protocol.name.toUpperCase() + ' read-only telemetry received');
+
+    final peers = _peerObservations(observation);
+    final health = const KingRoutingHealthEvaluator().evaluate(
+      peers,
+      now: DateTime.now().toUtc(),
+    );
+    final candidates = _routeCandidates(observation, context.previousResults);
+    // OSPF is the final routing phase, so it can compare fresh BGP and OSPF
+    // alternatives together and emit one cross-protocol route decision.
+    final allCandidates = <KingRouteCandidate>[
+      ...candidates,
+      if (protocol == KingRoutingProtocol.ospf)
+        ..._decodeRouteCandidates(
+          context.previousResults[KingNetworkPhase.bgpIntelligence]
+              ?.evidence.metadata['routing_route_candidates'],
+        ),
+    ];
+    final selection = const KingRouteSelector().select(allCandidates);
+    final selected = selection.route;
+    final activeRoute = _decodeActiveRoute(observation.fields['active_route']);
+    final failoverDecision = const KingRouteFailoverPlanner().evaluate(
+      activeRoute: activeRoute,
+      candidates: allCandidates,
+    );
+    final failoverTarget = failoverDecision.route;
+    final candidateRecords = allCandidates.map((route) => <String, Object?>{
+      'prefix': route.prefix,
+      'next_hop': route.nextHop,
+      'protocol': route.protocol.name,
+      'protocol_state': route.protocolState,
+      'metric': route.metric,
+      'administrative_distance': route.administrativeDistance,
+      'local_preference': route.localPreference,
+      'observed_at': route.observedAt.toIso8601String(),
+      'bfd_required': route.bfdRequired,
+      'bfd_state': route.bfdState,
+    }).toList(growable: false);
+    final metadata = <String, Object?>{
+      ...observation.fields,
+      'routing_protocol': protocol.name,
+      'routing_source_id': observation.sourceId,
+      'routing_peer_count': peers.length,
+      'routing_fresh_peer_count': health.freshObservations,
+      'routing_operational_peer_count': health.operationalPeers,
+      'routing_stale_peer_count': health.staleObservations,
+      'routing_down_peer_count': health.downPeers,
+      'routing_peer_evidence_verified': health.hasOperationalEvidence,
+      'routing_route_count': allCandidates.length,
+      'routing_route_candidates': candidateRecords,
+      'routing_decision_scope': protocol == KingRoutingProtocol.ospf
+          ? 'cross_protocol_bgp_ospf'
+          : protocol.name,
+      'routing_selected_route': selected == null
+          ? null
+          : <String, Object?>{
+              'prefix': selected.prefix,
+              'next_hop': selected.nextHop,
+              'protocol': selected.protocol.name,
+              'metric': selected.metric,
+              'administrative_distance': selected.administrativeDistance,
+              'local_preference': selected.localPreference,
+              'bfd_required': selected.bfdRequired,
+              'bfd_state': selected.bfdState,
+            },
+      'routing_selection_reason': selection.reason,
+      'routing_standby_routes': selection.standbyRoutes.map((route) =>
+        <String, Object?>{
+          'prefix': route.prefix,
+          'next_hop': route.nextHop,
+          'protocol': route.protocol.name,
+          'metric': route.metric,
+          'administrative_distance': route.administrativeDistance,
+          'local_preference': route.localPreference,
+          'bfd_required': route.bfdRequired,
+          'bfd_state': route.bfdState,
+        }).toList(growable: false),
+      'routing_failover_plan_available':
+          selection.standbyRoutes.isNotEmpty ||
+          failoverDecision.requiresRuntimeSwitch,
+      'routing_active_route_observed': activeRoute != null,
+      'routing_failover_action': failoverDecision.action.name,
+      'routing_failover_required': failoverDecision.requiresRuntimeSwitch,
+      'routing_failover_target': failoverTarget == null
+          ? null
+          : <String, Object?>{
+              'prefix': failoverTarget.prefix,
+              'next_hop': failoverTarget.nextHop,
+              'protocol': failoverTarget.protocol.name,
+            },
+      // The app computes a plan only; it does not install OS routes or
+      // claim that the tunnel runtime has switched to the standby route.
+      'routing_failover_execution_performed': false,
+      'routing_route_installation_performed': false,
+      'routing_real_traffic_verified': false,
+    };
+
+    return KingNetworkPhaseResult(
+      phase: phase,
+      status: KingNetworkPhaseStatus.completed,
+      evidence: KingNetworkEvidence(
+        observedAt: observation.observedAt,
+        confidence: peers.isEmpty && candidates.isEmpty ? 0.25 : 0.75,
+        realTrafficVerified: false,
+        testReference: observation.sourceId,
+        metadata: Map.unmodifiable(metadata),
+      ),
+      detail: '${protocol.name.toUpperCase()} telemetry evaluated: '
+          '${health.operationalPeers} operational peers, '
+          '${health.staleObservations} stale observations, '
+          '${allCandidates.length} route records',
+    );
   }
 }
 
