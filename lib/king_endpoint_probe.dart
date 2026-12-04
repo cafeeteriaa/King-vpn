@@ -324,10 +324,48 @@ class KingEndpointDiagnostics {
     try {
       final scheme = secure ? 'https' : 'http';
       final uri = Uri(scheme: scheme, host: value, port: port, path: path);
-      final request = await client.openUrl(normalizedMethod, uri).timeout(bounded);
-      request.followRedirects = followRedirects;
-      request.maxRedirects = 5;
-      final response = await request.close().timeout(bounded);
+      var currentUri = uri;
+      var redirectCount = 0;
+      late HttpClientResponse response;
+      while (true) {
+        final request = await client.openUrl(normalizedMethod, currentUri)
+            .timeout(bounded);
+        request.followRedirects = false;
+        response = await request.close().timeout(bounded);
+        final redirectStatus = const {301, 302, 303, 307, 308}
+            .contains(response.statusCode);
+        final location = response.headers.value(HttpHeaders.locationHeader);
+        if (!followRedirects || !redirectStatus || location == null) break;
+        if (redirectCount >= 5) {
+          timer.stop();
+          return KingEndpointDiagnosticResult(
+            host: value, port: port, diagnostic: 'HTTP_' + normalizedMethod,
+            successful: false, latencyMs: timer.elapsedMilliseconds,
+            httpStatus: response.statusCode, redirectCount: redirectCount,
+            requestMethod: normalizedMethod,
+            failureCode: 'HTTP_REDIRECT_LIMIT',
+            checkedAtUtc: DateTime.now().toUtc(),
+          );
+        }
+        final nextUri = currentUri.resolve(location);
+        if (nextUri.scheme != currentUri.scheme ||
+            nextUri.host.toLowerCase() != currentUri.host.toLowerCase() ||
+            nextUri.port != currentUri.port) {
+          timer.stop();
+          return KingEndpointDiagnosticResult(
+            host: value, port: port, diagnostic: 'HTTP_' + normalizedMethod,
+            successful: false, latencyMs: timer.elapsedMilliseconds,
+            httpStatus: response.statusCode, redirectCount: redirectCount,
+            requestMethod: normalizedMethod,
+            failureCode: 'CROSS_ORIGIN_REDIRECT_BLOCKED',
+            checkedAtUtc: DateTime.now().toUtc(),
+          );
+        }
+        final discard = StreamIterator<List<int>>(response);
+        await discard.cancel();
+        redirectCount++;
+        currentUri = nextUri;
+      }
       final contentLength = response.contentLength >= 0
           ? response.contentLength : null;
       final safeHeaders = <String, String>{};
@@ -355,7 +393,7 @@ class KingEndpointDiagnostics {
       }
       timer.stop();
       final status = response.statusCode;
-      final redirects = response.redirects.length;
+      final redirects = redirectCount;
       return KingEndpointDiagnosticResult(
         host: value, port: port, diagnostic: 'HTTP_${normalizedMethod}',
         successful: status >= 200 && status < 400,
