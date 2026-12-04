@@ -1,12 +1,12 @@
 import 'dart:io';
 
+import 'king_unified_network_engine.dart' show KingRoutingProtocol;
+
 /// Offline configuration and evidence models for BGP, OSPF and BFD.
 ///
 /// This library deliberately does not claim to run routing daemons or create
 /// live adjacencies. It validates settings and evaluates timestamped runtime
 /// observations supplied by a real platform adapter or gateway.
-enum KingRoutingProtocol { bgp, ospf, bfd }
-
 enum KingBgpPeerState { idle, connect, active, openSent, openConfirm, established, unknown }
 enum KingOspfNeighborState { down, attempt, init, twoWay, exStart, exchange, loading, full, unknown }
 enum KingBfdSessionState { down, init, up, adminDown, unknown }
