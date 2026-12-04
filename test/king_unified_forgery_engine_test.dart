@@ -202,6 +202,8 @@ void main() {
           dnsServers: [
             'https://dns.example.net/dns-query',
             'quic+local://dns.adguard.com',
+            'tcp://8.8.8.8:53',
+            '8.8.4.4:53',
           ],
           dnsQueryStrategy: 'UseIPv4',
           dnsClientIp: '1.2.3.4',
@@ -245,6 +247,8 @@ void main() {
       final servers = dns['servers'] as List;
       expect(servers, contains('https://dns.example.net/dns-query'));
       expect(servers, contains('quic+local://dns.adguard.com'));
+      expect(servers, contains('tcp://8.8.8.8:53'));
+      expect(servers, contains('8.8.4.4:53'));
       final splitRules = servers.whereType<Map>().toList();
       expect(splitRules, hasLength(2));
       expect(splitRules.first['address'], 'https://1.1.1.1/dns-query');
