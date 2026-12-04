@@ -278,9 +278,11 @@ class KingGatewayClient {
     );
     try {
       final request = await _httpClient.openUrl(method, uri).timeout(timeout);
+      final requestNonce = createNonce();
       request.headers
         ..set(HttpHeaders.acceptHeader, 'application/json')
-        ..set(HttpHeaders.cacheControlHeader, 'no-store');
+        ..set(HttpHeaders.cacheControlHeader, 'no-store')
+        ..set('X-King-Request-Nonce', requestNonce);
       if (payload != null) {
         request.headers.contentType = ContentType.json;
         request.write(jsonEncode(payload));
@@ -307,6 +309,11 @@ class KingGatewayClient {
       final decoded = jsonDecode(utf8.decode(bytes));
       if (decoded is! Map<String, dynamic>) {
         throw const KingGatewayException('gateway returned a non-object JSON response');
+      }
+      if (decoded['request_nonce'] != requestNonce) {
+        throw const KingGatewayException(
+          'gateway response is not bound to the active request',
+        );
       }
       final result = KingGatewayResponse(
         statusCode: response.statusCode,
