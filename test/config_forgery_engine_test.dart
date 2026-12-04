@@ -492,7 +492,7 @@ void main() {
       final source = sampleTlsConfig();
       final stream = ((source['outbounds'] as List).first as Map)
           ['streamSettings'] as Map;
-      stream.addAll({
+      stream.addAll(<String, Object>{
         'tcpSettings': {
           'header': {'type': 'http', 'request': {}},
           'futureTcpOption': {'keep': true},
