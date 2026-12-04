@@ -49,6 +49,43 @@ void main() {
       }));
     });
 
+    test('implementation counts remain complete and internally consistent', () {
+      final rows = KingUnifiedForgeryTrafficIdentityEngine.catalog;
+      final counts = <String, int>{};
+      for (final row in rows) {
+        final status = row['status'] as String;
+        counts[status] = (counts[status] ?? 0) + 1;
+      }
+      expect(counts[KingUnifiedForgeryTrafficIdentityEngine.statusImplemented], 67);
+      expect(counts[KingUnifiedForgeryTrafficIdentityEngine.statusPlanned], 118);
+      expect(counts[KingUnifiedForgeryTrafficIdentityEngine.statusUnavailable], 5);
+      expect(counts.values.fold<int>(0, (sum, value) => sum + value), 190);
+    });
+
+    test('new transport and socket profile fields survive secure profile JSON round-trip', () {
+      final profile = KingConfigTransformationProfile.fromJson({
+        'transportNetwork': 'ws',
+        'securityMode': 'tls',
+        'networkInterface': 'wlan0',
+        'muxEnabled': true,
+        'muxConcurrency': 8,
+        'tcpFastOpen': true,
+        'tcpKeepAliveInterval': 30,
+        'tcpKeepAliveIdle': 120,
+        'futureTransportOption': {'preserve': true},
+      });
+      final restored = KingConfigTransformationProfile.fromJson(profile.toJson());
+      expect(restored.transportNetwork, 'ws');
+      expect(restored.securityMode, 'tls');
+      expect(restored.networkInterface, 'wlan0');
+      expect(restored.muxEnabled, true);
+      expect(restored.muxConcurrency, 8);
+      expect(restored.tcpFastOpen, true);
+      expect(restored.tcpKeepAliveInterval, 30);
+      expect(restored.tcpKeepAliveIdle, 120);
+      expect(restored.extensionFields['futureTransportOption'], {'preserve': true});
+    });
+
     test('section boundaries cover A through L without gaps', () {
       final catalog = KingUnifiedForgeryTrafficIdentityEngine.catalog;
       expect(catalog.where((row) => row['section'] == 'A'), hasLength(10));
