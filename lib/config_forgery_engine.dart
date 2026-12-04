@@ -1583,7 +1583,8 @@ static bool _validDnsServer(String value) {
       final cdnApplied =
           report['IP/Domain Configuration']?['status'] == applied ||
           (profile.cdnEndpointAddress == null &&
-              profile.cdnEndpointPort != null &&
+              (profile.cdnEndpointPort != null ||
+                  profile.cdnEndpointPortRaw != null) &&
               report['Port Configuration']?['status'] == applied);
       mark('CDN/Endpoint Configuration',
           invalidEndpointIdentity || invalidPort ? invalid :
