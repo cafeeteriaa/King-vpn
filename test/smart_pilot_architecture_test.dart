@@ -4,6 +4,38 @@ import '../lib/self_repair_policy.dart';
 import '../lib/errjournal.dart';
 
 void main() {
+  group('Self-heal/watchdog handoff', () {
+    test('watchdog yields when self-heal starts an action', () {
+      expect(shouldYieldWatchdogAfterSelfHeal(
+        healActed: true,
+        selfHealBusy: false,
+        busy: false,
+        switching: false,
+        wantVpn: true,
+      ), isTrue);
+    });
+
+    test('watchdog yields while another self-heal cycle owns recovery', () {
+      expect(shouldYieldWatchdogAfterSelfHeal(
+        healActed: false,
+        selfHealBusy: true,
+        busy: false,
+        switching: false,
+        wantVpn: true,
+      ), isTrue);
+    });
+
+    test('watchdog continues only when self-heal did not act and VPN is idle', () {
+      expect(shouldYieldWatchdogAfterSelfHeal(
+        healActed: false,
+        selfHealBusy: false,
+        busy: false,
+        switching: false,
+        wantVpn: true,
+      ), isFalse);
+    });
+  });
+
   group('Watchdog ownership policy', () {
     test('native VPN service owns tunnel recovery when enabled', () {
       expect(shouldRunFlutterTunnelWatchdog(
