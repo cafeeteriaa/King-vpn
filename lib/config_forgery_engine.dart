@@ -589,9 +589,9 @@ bool _validDnsServer(String value) {
                 (strategy != null &&
                     !const {'UseIP', 'UseIPv4', 'UseIPv6', 'UseSystem'}.contains(strategy)) ||
                 (clientIp != null && InternetAddress.tryParse(clientIp) == null) ||
-                (timeout != null && (timeout is! num || timeout < 1 || timeout > 60000)) ||
-                (port != null && (port is! num || port < 1 || port > 65535)) ||
-                (tag != null && (tag.isEmpty || tag.length > 128 ||
+                (timeout != null && (timeout is! int || timeout < 1 || timeout > 60000)) ||
+                (port != null && (port is! int || port < 1 || port > 65535)) ||
+                (tag != null && (tag.trim().isEmpty || tag.length > 128 ||
                     tag.runes.any((r) => r < 32 || r == 127))) ||
                 const ['skipFallback', 'finalQuery', 'disableCache'].any(
                     (key) => rule.containsKey(key) && rule[key] is! bool);
@@ -1002,6 +1002,13 @@ bool _validDnsServer(String value) {
       final invalidTag = profile.dnsTag != null &&
           (profile.dnsTag!.trim().isEmpty || profile.dnsTag!.length > 128 ||
            profile.dnsTag!.runes.any((r) => r < 32 || r == 127));
+      const dnsRuleKeys = {
+        'address', 'domains', 'expectedIPs', 'unexpectedIPs',
+        'skipFallback', 'finalQuery', 'timeoutMs', 'port',
+        'queryStrategy', 'clientIP', 'disableCache', 'tag',
+      };
+      final hasUnsupportedRuleFields = profile.dnsServerRules.any(
+          (rule) => rule.keys.any((key) => !dnsRuleKeys.contains(key)));
       final invalidRules = profile.dnsServerRules.any((rule) {
         final address = rule['address']?.toString() ?? '';
         final domains = rule['domains'];
@@ -1022,9 +1029,9 @@ bool _validDnsServer(String value) {
             (strategy != null &&
                 !const {'UseIP', 'UseIPv4', 'UseIPv6', 'UseSystem'}.contains(strategy)) ||
             (clientIp != null && InternetAddress.tryParse(clientIp) == null) ||
-            (timeout != null && (timeout is! num || timeout < 1 || timeout > 60000)) ||
-            (port != null && (port is! num || port < 1 || port > 65535)) ||
-            (tag != null && (tag.isEmpty || tag.length > 128 ||
+            (timeout != null && (timeout is! int || timeout < 1 || timeout > 60000)) ||
+            (port != null && (port is! int || port < 1 || port > 65535)) ||
+            (tag != null && (tag.trim().isEmpty || tag.length > 128 ||
                 tag.runes.any((r) => r < 32 || r == 127))) ||
             const ['skipFallback', 'finalQuery', 'disableCache'].any(
                 (key) => rule.containsKey(key) && rule[key] is! bool);
@@ -1068,24 +1075,26 @@ bool _validDnsServer(String value) {
       for (final rule in profile.dnsServerRules) {
         final normalized = <String, dynamic>{
           for (final entry in rule.entries)
-            if (const {
-              'address', 'domains', 'expectedIPs', 'unexpectedIPs',
-              'skipFallback', 'finalQuery', 'timeoutMs', 'port',
-              'queryStrategy', 'clientIP', 'disableCache', 'tag',
-            }.contains(entry.key))
+            if (dnsRuleKeys.contains(entry.key))
               entry.key: KingConfigTransformationProfile._cloneJsonValue(entry.value),
         };
-        final address = normalized['address']?.toString().toLowerCase();
-        final domains = (normalized['domains'] as List)
-            .map((value) => value.toString().trim().toLowerCase()).toSet();
-        final duplicate = servers.whereType<Map>().any((server) =>
-            server['address']?.toString().toLowerCase() == address &&
-            server['domains'] is List &&
-            (server['domains'] as List).map(
-                (value) => value.toString().trim().toLowerCase()).toSet()
-                .containsAll(domains) &&
-            domains.containsAll((server['domains'] as List).map(
-                (value) => value.toString().trim().toLowerCase())));
+        normalized['address'] = normalized['address'].toString().trim();
+        normalized['domains'] = (normalized['domains'] as List)
+            .map((value) => value.toString().trim()).toList();
+        for (final key in const ['expectedIPs', 'unexpectedIPs']) {
+          if (normalized[key] is List) {
+            normalized[key] = (normalized[key] as List)
+                .map((value) => value.toString().trim()).toList();
+          }
+        }
+        if (normalized['clientIP'] is String) {
+          normalized['clientIP'] = (normalized['clientIP'] as String).trim();
+        }
+        if (normalized['tag'] is String) {
+          normalized['tag'] = (normalized['tag'] as String).trim();
+        }
+        final duplicate = servers.whereType<Map>().any(
+            (server) => jsonEncode(server) == jsonEncode(normalized));
         if (!duplicate) servers.add(normalized);
       }
       if (profile.dnsServers.isNotEmpty || profile.dnsServerRules.isNotEmpty ||
@@ -1093,8 +1102,11 @@ bool _validDnsServer(String value) {
         dns['servers'] = servers;
       }
       root['dns'] = dns;
-      mark('DNS Configuration/Substitution', applied,
-          'Validated Xray DNS policy applied; existing resolvers and unrelated DNS fields preserved');
+      mark('DNS Configuration/Substitution',
+          hasUnsupportedRuleFields ? degraded : applied,
+          hasUnsupportedRuleFields
+              ? 'Recognized DNS settings applied; unknown scoped-rule keys were preserved in the saved profile but not sent to Xray'
+              : 'Validated Xray DNS policy applied; existing resolvers and unrelated DNS fields preserved');
     }
 
     String aggregateStatus(List<String> keys) =>
