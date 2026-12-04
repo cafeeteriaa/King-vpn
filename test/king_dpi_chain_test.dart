@@ -8,6 +8,7 @@ class _FakeAdapter extends KingDpiAdapter {
     required this.id,
     required this.strategy,
     required this.resultFor,
+    this.throwOnExecute = false,
   });
 
   @override
@@ -17,6 +18,7 @@ class _FakeAdapter extends KingDpiAdapter {
   final KingDpiStrategy strategy;
 
   final KingDpiAdapterResult Function(KingDpiStage stage) resultFor;
+  final bool throwOnExecute;
 
   @override
   bool supports(KingDpiProfile profile) => true;
@@ -35,6 +37,7 @@ class _FakeAdapter extends KingDpiAdapter {
         reason: 'cancelled',
       );
     }
+    if (throwOnExecute) throw StateError('simulated optional adapter failure');
     final result = resultFor(stage);
     return KingDpiAdapterResult(
       success: result.success,
@@ -496,6 +499,58 @@ void main() {
           KingDpiStrategy.alternateTransport,
         ]),
       );
+    });
+
+    test('reports optional transformations as unavailable when execution fails', () async {
+      for (final throwOnExecute in <bool>[false, true]) {
+        final adapter = _FakeAdapter(
+          id: 'fragment-adapter',
+          strategy: KingDpiStrategy.streamSegmentation,
+          throwOnExecute: throwOnExecute,
+          resultFor: (_) => const KingDpiAdapterResult(
+            success: false,
+            evidence: <KingDpiEvidence>[],
+            reason: 'segmentation-not-applied',
+          ),
+        );
+        final profile = KingDpiProfile(
+          id: 'optional-adapter-failure',
+          mode: KingTrafficMode.globalSpeed,
+          coreId: 'xray',
+          protocolId: 'vless',
+          destinationHost: 'vpn.example.test',
+          destinationPort: 443,
+          requireTlsValidation: false,
+          allowSegmentation: true,
+          allowPadding: false,
+          allowAlternateTransport: false,
+        );
+        final chain = KingDpiChain(
+          adapters: <KingDpiAdapter>[adapter],
+          pathProvider: () async => _path(),
+          coreCompatibilityCheck: (_) async => true,
+          tunnelVerifier: (_, __) async => _success(
+            KingDpiEvidenceKind.tunnelResponseReceived,
+            sent: 64,
+            received: 128,
+          ),
+          recoveryHandler: (_, __) async => false,
+        );
+
+        final result = await chain.run(profile);
+
+        expect(result.success, isTrue);
+        expect(result.hasVerifiedBidirectionalTraffic, isTrue);
+        expect(result.transformationsComplete, isFalse);
+        expect(
+          result.unavailableStrategies,
+          contains(KingDpiStrategy.streamSegmentation),
+        );
+        expect(
+          result.completedStages,
+          isNot(contains(KingDpiStage.applySupportedSegmentation)),
+        );
+      }
     });
 
     test('reports missing TLS peer-validation adapter instead of implying validation', () async {

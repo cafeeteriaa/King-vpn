@@ -675,6 +675,10 @@ class KingDpiChain {
         if (step.required) {
           return fail('adapter-execution-failed:' + step.adapterId + ':' + error.toString());
         }
+        // Optional strategies remain incomplete when a registered adapter fails.
+        if (!unavailableStrategies.contains(step.strategy)) {
+          unavailableStrategies.add(step.strategy);
+        }
         continue;
       }
       final evidenceProvenanceValid = result.evidence.isNotEmpty &&
@@ -692,12 +696,18 @@ class KingDpiChain {
       evidence.addAll(result.evidence);
       if (cancelled()) return fail('cancelled', recover: false);
       if (expired()) return fail('execution-budget-exceeded');
-      if (!result.success && step.required) {
-        return fail(result.reason.isEmpty
-            ? 'adapter-failed:' + step.adapterId
-            : result.reason);
+      if (!result.success) {
+        if (step.required) {
+          return fail(result.reason.isEmpty
+              ? 'adapter-failed:' + step.adapterId
+              : result.reason);
+        }
+        if (!unavailableStrategies.contains(step.strategy)) {
+          unavailableStrategies.add(step.strategy);
+        }
+        continue;
       }
-      if (result.success) completed.add(step.stage);
+      completed.add(step.stage);
     }
 
     if (cancelled()) return fail('cancelled', recover: false);
