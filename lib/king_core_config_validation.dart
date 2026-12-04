@@ -309,7 +309,7 @@ class KingCoreConfigValidation {
         }
       }
     }
-    if (!proxySectionSeen || validProxyCount == 0) {
+    if (!proxySectionSeen || (validProxyCount == 0 && invalidProxyCount == 0)) {
       return const <String>['leaf_proxy_entries_missing'];
     }
     final issues = <String>[];
