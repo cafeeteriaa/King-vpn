@@ -1845,6 +1845,9 @@ class KingConfigProfileTransformationEngine {
       } else if (!_supportedXrayTransports.contains(network)) {
         mark('Transport Compatibility', unsupported,
             'The selected outbound uses an unrecognized transport: ' + network);
+      } else if (profile.transportNetwork != null &&
+          !_supportedXrayTransports.contains(profile.transportNetwork!.trim().toLowerCase())) {
+        // Preserve the INVALID state recorded for the explicit network change.
       } else {
         mark('Transport Compatibility', requestedTransport == network
             ? (profile.transportNetwork != null ? applied : supported)
