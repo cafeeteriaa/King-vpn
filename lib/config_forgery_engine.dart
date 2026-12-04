@@ -2853,6 +2853,9 @@ class KingConfigTransformationProfile {
 /// or claims that a remote handshake or live tunnel has been verified.
 class KingTrafficConsistencyAnalyzer {
   static bool _isObject(Object? value) => value is Map;
+  static Map<String, dynamic> _stringMap(Map source) => {
+    for (final entry in source.entries) entry.key.toString(): entry.value,
+  };
   static bool _validDomain(String value) {
     if (value.isEmpty || value.trim() != value || value.length > 253 || InternetAddress.tryParse(value) != null) return false;
     final normalized = value.endsWith('.') ? value.substring(0, value.length - 1) : value;
@@ -2876,13 +2879,13 @@ class KingTrafficConsistencyAnalyzer {
       for (var index = 0; index < rawOutbounds.length; index++) {
         final raw = rawOutbounds[index];
         if (!_isObject(raw)) { add('malformed_outbound', 'error', index, 'Outbound entry must be an object'); continue; }
-        final outbound = Map<String, dynamic>.from(raw as Map);
+        final outbound = _stringMap(raw as Map);
         final protocol = outbound['protocol']?.toString().trim().toLowerCase() ?? '';
         if (protocol.isEmpty) add('missing_protocol', 'error', index, 'Outbound protocol is missing');
         if (const {'freedom', 'blackhole', 'dns'}.contains(protocol)) continue;
         final rawStream = outbound['streamSettings'];
         if (rawStream != null && !_isObject(rawStream)) { add('malformed_stream_settings', 'error', index, 'streamSettings must be an object'); continue; }
-        final stream = rawStream is Map ? Map<String, dynamic>.from(rawStream) : <String, dynamic>{};
+        final stream = rawStream is Map ? _stringMap(rawStream) : <String, dynamic>{};
         final rawNetwork = stream['network']?.toString().trim().toLowerCase();
         final network = rawNetwork == null || rawNetwork.isEmpty ? 'tcp' : rawNetwork;
         const knownNetworks = {'tcp', 'raw', 'kcp', 'ws', 'http', 'domainsocket', 'quic', 'grpc', 'httpupgrade', 'xhttp'};
@@ -2897,7 +2900,7 @@ class KingTrafficConsistencyAnalyzer {
         if (security == 'none' && rawTls is Map && rawTls.isNotEmpty) add('inactive_tls_settings', 'warning', index, 'TLS parameters exist while stream security is set to none');
         if (security == 'reality' && rawTls is Map && rawTls.isNotEmpty) add('mixed_tls_reality_settings', 'warning', index, 'Both TLS and REALITY settings are present; confirm the selected core schema');
         if (rawTls is Map) {
-          final tls = Map<String, dynamic>.from(rawTls); final serverName = tls['serverName'];
+          final tls = _stringMap(rawTls); final serverName = tls['serverName'];
           if (serverName != null && serverName.toString().isNotEmpty && !_validDomain(serverName.toString())) add('invalid_tls_server_name', 'error', index, 'TLS serverName must be a DNS hostname, not an IP literal');
           final alpn = tls['alpn'];
           if (alpn != null) {
@@ -2909,12 +2912,12 @@ class KingTrafficConsistencyAnalyzer {
           final rawWs = stream['wsSettings'];
           if (rawWs != null && !_isObject(rawWs)) add('malformed_ws_settings', 'error', index, 'wsSettings must be an object');
           else if (rawWs is Map) {
-            final ws = Map<String, dynamic>.from(rawWs); final path = ws['path'];
+            final ws = _stringMap(rawWs); final path = ws['path'];
             if (path != null && path.toString().isNotEmpty && !path.toString().startsWith('/')) add('invalid_ws_path', 'warning', index, 'WebSocket path should begin with a slash');
             final rawHeaders = ws['headers'];
             if (rawHeaders != null && !_isObject(rawHeaders)) add('malformed_ws_headers', 'error', index, 'WebSocket headers must be an object');
             else if (rawHeaders is Map) {
-              final headers = Map<String, dynamic>.from(rawHeaders);
+              final headers = _stringMap(rawHeaders);
               final hostKeys = headers.keys.where((key) => key.toLowerCase() == 'host').toList();
               if (hostKeys.length > 1) add('duplicate_host_header', 'error', index, 'WebSocket headers contain duplicate Host keys with different casing');
               if (hostKeys.isNotEmpty) { final host = headers[hostKeys.first]; if (host is! String || !_validDomain(host)) add('invalid_ws_host', 'error', index, 'WebSocket Host must be a valid DNS hostname'); }
