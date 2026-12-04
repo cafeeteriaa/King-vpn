@@ -578,6 +578,61 @@ void main() {
       expect(router.reads, 1);
     });
 
+    test('OSPF phase makes one cross-protocol BGP and OSPF route decision', () async {
+      final now = DateTime.now().toUtc();
+      final bgpCandidate = <String, Object?>{
+        'prefix': '10.40.0.0/16',
+        'next_hop': '192.0.2.40',
+        'protocol': 'bgp',
+        'protocol_state': 'Established',
+        'metric': 5,
+        'administrative_distance': 20,
+        'local_preference': 100,
+        'observed_at': now.toIso8601String(),
+        'bfd_required': false,
+        'bfd_state': null,
+      };
+      final bgpResult = KingNetworkPhaseResult(
+        phase: KingNetworkPhase.bgpIntelligence,
+        status: KingNetworkPhaseStatus.completed,
+        evidence: KingNetworkEvidence(metadata: {
+          'routing_route_candidates': [bgpCandidate],
+        }),
+      );
+      final ospfRouter = _Router(true, fields: {
+        'routes': [
+          {
+            'prefix': '10.40.0.0/16',
+            'next_hop': '192.0.2.41',
+            'protocol': 'ospf',
+            'protocol_state': 'Full',
+            'metric': 10,
+            'administrative_distance': 110,
+            'observed_at': now.toIso8601String(),
+          },
+        ],
+      });
+      final adapter = KingRoutingTelemetryAdapter(
+        protocol: KingRoutingProtocol.ospf,
+        telemetry: KingRoutingTelemetryProvider()..configure(ospfRouter),
+      );
+      final result = await adapter.execute(KingNetworkPhaseContext(
+        request: _request(),
+        phase: KingNetworkPhase.ospfIntelligence,
+        cancellation: KingNetworkCancellationToken(),
+        previousResults: {
+          KingNetworkPhase.bgpIntelligence: bgpResult,
+        },
+      ));
+
+      expect(result.evidence.metadata['routing_decision_scope'],
+          'cross_protocol_bgp_ospf');
+      expect(result.evidence.metadata['routing_route_count'], 2);
+      final selected = result.evidence.metadata['routing_selected_route'] as Map;
+      expect(selected['protocol'], 'bgp');
+      expect(selected['next_hop'], '192.0.2.40');
+    });
+
     test('BFD evidence gates BGP routes and runs before route evaluation phases', () async {
       final order = KingUnifiedNetworkEngine.orderedPhases;
       expect(order.indexOf(KingNetworkPhase.bfdIntelligence),
