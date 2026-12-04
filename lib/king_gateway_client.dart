@@ -320,42 +320,14 @@ class KingGatewayClient {
           );
         }
         final instanceId = decoded['gateway_instance_id'];
+      if (response.statusCode >= 200 && response.statusCode < 300) {
+        if (decoded['request_nonce'] != requestNonce) {
+          throw const KingGatewayException(
+            'gateway response is not bound to the active request',
+          );
+        }
         if (instanceId is! String ||
-            !RegExp(r'^[A-Za-z0-9_-]{43}
-      final result = KingGatewayResponse(
-        statusCode: response.statusCode,
-        body: decoded,
-      );
-      if (!result.isSuccess) {
-        throw KingGatewayException(
-          decoded['error']?.toString() ?? 'gateway rejected the request',
-          statusCode: response.statusCode,
-          details: decoded,
-        );
-      }
-      return result;
-    } on KingGatewayException {
-      rethrow;
-    } on TimeoutException {
-      throw const KingGatewayException('gateway request timed out');
-    } on FormatException {
-      throw const KingGatewayException('gateway returned invalid JSON');
-    } on SocketException catch (error) {
-      throw KingGatewayException('gateway connection failed: ${error.message}');
-    } on HandshakeException catch (error) {
-      throw KingGatewayException('gateway TLS/mTLS handshake failed: ${error.message}');
-    } on HttpException catch (error) {
-      throw KingGatewayException('gateway HTTP transport failed: ${error.message}');
-    }
-  }
-
-  void close() {
-    if (_closed) return;
-    _closed = true;
-    _httpClient.close(force: true);
-  }
-}
-).hasMatch(instanceId)) {
+            !RegExp(r'^[A-Za-z0-9_-]{43}$').hasMatch(instanceId)) {
           throw const KingGatewayException(
             'gateway response has no valid process-session identity',
           );
@@ -370,9 +342,8 @@ class KingGatewayClient {
         if (path == '/v1/status') {
           final frr = decoded['frr'];
           final runtime = frr is Map ? frr['runtime_evidence'] : null;
-          // A gateway may legitimately have no FRR telemetry configured.
-          // Preserve the status response as unverified in that case; if it
-          // supplies evidence, however, bind it to this exact request/session.
+          // If runtime telemetry is supplied, bind it to this request and
+          // process session. Absence of telemetry remains explicitly unverified.
           if (runtime != null &&
               (runtime is! Map ||
                   runtime['request_nonce'] != requestNonce ||
