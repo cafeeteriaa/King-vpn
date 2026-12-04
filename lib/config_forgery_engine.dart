@@ -131,6 +131,38 @@ class KingConfigProfileTransformationEngine {
       return false;
     }
     if (key == 'inbounds' && value is! List) return false;
+    if (value is Map) {
+      if (key == 'dns') {
+        final servers = value['servers'];
+        if (servers != null &&
+            (servers is! List || servers.any((server) =>
+                server is! String && server is! Map ||
+                server is String && !_validDnsServer(server)))) {
+          return false;
+        }
+        for (final flag in const ['disableCache', 'disableFallback',
+          'disableFallbackIfMatch']) {
+          if (value[flag] != null && value[flag] is! bool) return false;
+        }
+        for (final field in const ['queryStrategy', 'clientIp',
+          'tag', 'fallbackStrategy']) {
+          if (value[field] != null && value[field] is! String) return false;
+        }
+      } else if (key == 'routing') {
+        if (value['rules'] != null &&
+            (value['rules'] is! List ||
+             (value['rules'] as List).any((rule) => rule is! Map))) {
+          return false;
+        }
+        for (final field in const ['domainStrategy', 'domainMatcher']) {
+          if (value[field] != null && value[field] is! String) return false;
+        }
+      } else if (key == 'policy') {
+        for (final field in const ['levels', 'system']) {
+          if (value[field] != null && value[field] is! Map) return false;
+        }
+      }
+    }
     return value != null && _jsonRoundTripPreserves(value);
   }
 
