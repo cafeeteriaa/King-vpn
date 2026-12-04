@@ -89,8 +89,18 @@ class KingGatewayRuntimeEvidence {
         : <String>[];
     return KingGatewayRuntimeEvidence(
       runtimeAdjacencyVerified: _flag(runtime, 'runtime_adjacency_verified'),
-      tunnelTrafficVerified: _flag(runtime, 'tunnel_traffic_verified') &&
-          _flag(probe, 'verified'),
+      // A gateway boolean alone is not enough: require the probe's own
+      // success flag, bidirectional byte movement, and concrete interface /
+      // target identity before exposing tunnel traffic as verified.
+      tunnelTrafficVerified:
+          _flag(runtime, 'tunnel_traffic_verified') &&
+          _flag(probe, 'verified') &&
+          _count(probe, 'tx_bytes_delta') > 0 &&
+          _count(probe, 'rx_bytes_delta') > 0 &&
+          probe['interface'] is String &&
+          (probe['interface'] as String).trim().isNotEmpty &&
+          probe['target'] is String &&
+          (probe['target'] as String).trim().isNotEmpty,
       bfdSessionsObserved: _count(runtime, 'bfd_sessions_observed'),
       bfdSessionsUp: _count(runtime, 'bfd_sessions_up'),
       bgpEstablishedPeers: _count(runtime, 'bgp_established_peers'),
