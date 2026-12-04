@@ -143,6 +143,73 @@ class KingConfigProfileTransformationEngine {
       return false;
     }
     if (value['mux'] != null && value['mux'] is! Map) return false;
+
+    final stream = value['streamSettings'];
+    if (stream is Map) {
+      final network = stream['network'];
+      if (network != null &&
+          (network is! String ||
+           !_supportedXrayTransports.contains(network.trim().toLowerCase()))) {
+        return false;
+      }
+      final security = stream['security'];
+      if (security != null &&
+          (security is! String ||
+           !const {'none', 'tls', 'reality'}.contains(security.toLowerCase()))) {
+        return false;
+      }
+      final ws = stream['wsSettings'];
+      if (ws != null) {
+        if (ws is! Map) return false;
+        final path = ws['path'];
+        if (path != null &&
+            (path is! String || !path.startsWith('/') ||
+             !_validHeaderValue(path))) return false;
+        final headers = ws['headers'];
+        if (headers != null) {
+          if (headers is! Map || headers.entries.any((entry) =>
+              entry.key is! String || entry.value is! String ||
+              !_validHeaderName(entry.key as String) ||
+              !_validHeaderValue(entry.value as String))) return false;
+        }
+      }
+      final grpc = stream['grpcSettings'];
+      if (grpc != null) {
+        if (grpc is! Map) return false;
+        final serviceName = grpc['serviceName'];
+        if (serviceName != null &&
+            (serviceName is! String || !_validHeaderValue(serviceName))) {
+          return false;
+        }
+        final multiMode = grpc['multiMode'];
+        if (multiMode != null && multiMode is! bool) return false;
+      }
+      final tls = stream['tlsSettings'];
+      if (tls != null) {
+        if (tls is! Map) return false;
+        final serverName = tls['serverName'];
+        if (serverName != null &&
+            (serverName is! String || !_host(serverName))) return false;
+        final alpn = tls['alpn'];
+        if (alpn != null &&
+            (alpn is! List || alpn.any((item) =>
+                item is! String || !_validAlpnToken(item)))) return false;
+        final fingerprint = tls['fingerprint'];
+        if (fingerprint != null &&
+            (fingerprint is! String ||
+             !fingerprints.contains(fingerprint.toLowerCase()))) return false;
+        final allowInsecure = tls['allowInsecure'];
+        if (allowInsecure != null && allowInsecure is! bool) return false;
+      }
+      final reality = stream['realitySettings'];
+      if (reality != null) {
+        if (reality is! Map) return false;
+        for (final key in const ['serverName', 'publicKey', 'password',
+          'shortId', 'spiderX', 'fingerprint']) {
+          if (reality[key] != null && reality[key] is! String) return false;
+        }
+      }
+    }
     return _jsonRoundTripPreserves(value);
   }
 
