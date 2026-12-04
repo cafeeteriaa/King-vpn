@@ -600,6 +600,15 @@ void main() {
         }),
       );
       final ospfRouter = _Router(true, fields: {
+        'active_route': {
+          'prefix': '10.40.0.0/16',
+          'next_hop': '192.0.2.41',
+          'protocol': 'ospf',
+          'protocol_state': 'Full',
+          'metric': 10,
+          'administrative_distance': 110,
+          'observed_at': now.subtract(const Duration(minutes: 2)).toIso8601String(),
+        },
         'routes': [
           {
             'prefix': '10.40.0.0/16',
@@ -631,6 +640,12 @@ void main() {
       final selected = result.evidence.metadata['routing_selected_route'] as Map;
       expect(selected['protocol'], 'bgp');
       expect(selected['next_hop'], '192.0.2.40');
+      expect(result.evidence.metadata['routing_active_route_observed'], isTrue);
+      expect(result.evidence.metadata['routing_failover_action'], 'switchToStandby');
+      expect(result.evidence.metadata['routing_failover_required'], isTrue);
+      expect(result.evidence.metadata['routing_failover_execution_performed'], isFalse);
+      final failoverTarget = result.evidence.metadata['routing_failover_target'] as Map;
+      expect(failoverTarget['next_hop'], '192.0.2.40');
     });
 
     test('BFD evidence gates BGP routes and runs before route evaluation phases', () async {

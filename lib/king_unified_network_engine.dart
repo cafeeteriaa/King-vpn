@@ -940,6 +940,13 @@ class KingRoutingTelemetryAdapter implements KingNetworkPhaseAdapter {
     return List.unmodifiable(decoded);
   }
 
+  KingRouteCandidate? _decodeActiveRoute(Object? raw) {
+    final values = _decodeRouteCandidates(
+      raw is Map ? <Object?>[raw] : const <Object?>[],
+    );
+    return values.isEmpty ? null : values.first;
+  }
+
   List<KingRouteCandidate> _routeCandidates(
     KingRoutingObservation observation,
     Map<KingNetworkPhase, KingNetworkPhaseResult> previousResults,
@@ -1029,6 +1036,12 @@ class KingRoutingTelemetryAdapter implements KingNetworkPhaseAdapter {
     ];
     final selection = const KingRouteSelector().select(allCandidates);
     final selected = selection.route;
+    final activeRoute = _decodeActiveRoute(observation.fields['active_route']);
+    final failoverDecision = const KingRouteFailoverPlanner().evaluate(
+      activeRoute: activeRoute,
+      candidates: allCandidates,
+    );
+    final failoverTarget = failoverDecision.route;
     final candidateRecords = allCandidates.map((route) => <String, Object?>{
       'prefix': route.prefix,
       'next_hop': route.nextHop,
@@ -1080,8 +1093,22 @@ class KingRoutingTelemetryAdapter implements KingNetworkPhaseAdapter {
           'bfd_required': route.bfdRequired,
           'bfd_state': route.bfdState,
         }).toList(growable: false),
-      'routing_failover_plan_available': selection.standbyRoutes.isNotEmpty,
-      // Selection is analysis only; never claim an OS route was installed.
+      'routing_failover_plan_available':
+          selection.standbyRoutes.isNotEmpty ||
+          failoverDecision.requiresRuntimeSwitch,
+      'routing_active_route_observed': activeRoute != null,
+      'routing_failover_action': failoverDecision.action.name,
+      'routing_failover_required': failoverDecision.requiresRuntimeSwitch,
+      'routing_failover_target': failoverTarget == null
+          ? null
+          : <String, Object?>{
+              'prefix': failoverTarget.prefix,
+              'next_hop': failoverTarget.nextHop,
+              'protocol': failoverTarget.protocol.name,
+            },
+      // The app computes a plan only; it does not install OS routes or
+      // claim that the tunnel runtime has switched to the standby route.
+      'routing_failover_execution_performed': false,
       'routing_route_installation_performed': false,
       'routing_real_traffic_verified': false,
     };
