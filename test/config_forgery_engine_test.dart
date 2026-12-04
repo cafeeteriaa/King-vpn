@@ -3130,7 +3130,7 @@ void main() {
     final requested = (result['kingConfigRequestedComponentIds'] as List)
         .cast<int>();
     expect(requested, containsAll([56, 57, 59, 61, 70]));
-    expect(requested, isNot(contains(61)) == false);
+    expect(requested, contains(61));
     expect(
       KingConfigProfileTransformationEngine.reportFrom(result)
           ['DNS Configuration/Substitution']?['status'],
