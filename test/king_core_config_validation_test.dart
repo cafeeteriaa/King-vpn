@@ -223,7 +223,7 @@ void main() {
           'server': 'bad host/name',
           'transport': {
             'type': 'ws',
-            'headers': {'Host': 'edge.example', 'X-Bad': 'line\\r\\ninjection'},
+            'headers': {'Host': 'edge.example', 'X-Bad': 'line\r\ninjection'},
           },
         }],
       });
