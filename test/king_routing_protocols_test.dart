@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import '../lib/king_routing_protocols.dart';
+import '../lib/king_unified_network_engine.dart' show KingRoutingProtocol;
 
 void main() {
   group('BGP / OSPF / BFD offline profiles', () {
