@@ -251,6 +251,21 @@ void main() {
           KingConfigProfileTransformationEngine.applied);
     });
 
+    test('reports a raw CDN port applied to an existing endpoint', () {
+      final result = KingConfigProfileTransformationEngine.apply(
+        sampleTlsConfig(),
+        const KingConfigTransformationProfile(cdnEndpointPortRaw: '9443'),
+      );
+      final endpoints = ((((result['outbounds'] as List).first as Map)
+          ['settings'] as Map)['vnext'] as List).cast<Map>();
+      expect(endpoints.first['port'], 9443);
+      final report = KingConfigProfileTransformationEngine.reportFrom(result);
+      expect(report['Port Configuration']['status'],
+          KingConfigProfileTransformationEngine.applied);
+      expect(report['CDN/Endpoint Configuration']['status'],
+          KingConfigProfileTransformationEngine.applied);
+    });
+
     test('does not report port or CDN as applied without an endpoint', () {
       final source = sampleTlsConfig();
       final proxy = (source['outbounds'] as List).first as Map;
