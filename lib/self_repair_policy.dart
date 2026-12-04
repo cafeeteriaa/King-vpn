@@ -48,6 +48,21 @@ enum RepairAction {
 }
 enum PatchGateStatus { accepted, rejected }
 
+/// A remembered core-drop message is actionable only while the app still
+/// wants a VPN connection and the connection is actually down. This prevents
+/// stale diagnostic text from repeatedly triggering failover after recovery.
+bool isActionableCoreDrop({
+  required String lastWhy,
+  required bool wantVpn,
+  required bool connected,
+  required bool busy,
+  required bool switching,
+}) {
+  final coreFailure = lastWhy.contains('هسته/اندروید') ||
+      lastWhy.contains('CORE');
+  return coreFailure && wantVpn && !connected && !busy && !switching;
+}
+
 class RepairObservation {
   const RepairObservation({
     required this.code,
