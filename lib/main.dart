@@ -728,11 +728,7 @@ final KingUnifiedNetworkEngine kingUnifiedNetworkEngine = KingUnifiedNetworkEngi
           coreCompatibilityCheck: (profile) async {
             final transport = context.previousResults[
                 KingNetworkPhase.protocolTransportIntelligence];
-            final transportMetadata =
-                transport?.evidence.metadata ?? const <String, Object?>{};
             final binding = KingDpiCoreMatrix.resolve(profile.coreId);
-            final capabilityIds =
-                transportMetadata['matching_capability_ids'];
             final runtimeBindingMatches =
                 metadata['runtime_bound'] == true &&
                 metadata['applied'] == true &&
