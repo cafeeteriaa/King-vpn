@@ -13108,6 +13108,12 @@ ListTile( // KINGEXTRAS row
   }
 
   Future<void> _failover() async {
+    // The native service has its own backup list and recovery watchdog. Do not
+    // let Dart event/self-heal callers start a competing server transition.
+    if (kOwnVpnService) {
+      dbg('NATIVE-FAILOVER-OWNER: درخواست تعویض به watchdog سرویس بومی واگذار شد');
+      return;
+    }
     if (_failoverInFlight) {
       dbg('FAILOVER-COALESCE: درخواست هم‌زمان تعویض ادغام شد');
       return;
