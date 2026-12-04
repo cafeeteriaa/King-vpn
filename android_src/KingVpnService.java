@@ -774,12 +774,16 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
             }
 
             boolean ok;
+            // Each attempt owns its diagnostic. Do not let an earlier core's error
+            // leak into this attempt, and do not overwrite adapter-specific failures
+            // with a generic "returned false" message below.
+            lastError = "";
             try {
                 beginNative("startCore");
                 ok = core.start(new KingCoreSession(s.coreId, s.config, s.remark, s.addr, s.port), (int) fd.getFd());
             } catch (Throwable t) {
-                Log.e(TAG, "startCore threw", t);
-                lastError = "startCore: " + t.getMessage();
+                Log.e(TAG, "startCore threw for " + s.coreId, t);
+                lastError = "core " + s.coreId + " start failed: " + t.getMessage();
                 ok = false;
             } finally {
                 endNative();
@@ -800,7 +804,11 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
                 return false;
             }
             if (!ok) {
-                lastError = "core startCore returned false";
+                if (lastError == null || lastError.trim().isEmpty()) {
+                    lastError = "core " + s.coreId + " start returned false without an adapter error";
+                } else if (!lastError.startsWith("core " + s.coreId + " ")) {
+                    lastError = "core " + s.coreId + ": " + lastError;
+                }
                 boolean stopped = stopCoreNow();
                 if (stopped) closeTun();
             }
