@@ -99,6 +99,7 @@ enum KingDpiStrategy {
   streamSegmentation,
   boundedPadding,
   alternateTransport,
+  configurationTransform,
 }
 
 enum KingDpiEvidenceKind {
@@ -310,6 +311,10 @@ typedef KingDpiTunnelVerifier = Future<KingDpiAdapterResult> Function(
   KingDpiProfile profile,
   bool Function() isCancelled,
 );
+typedef KingDpiConfigurationTransformer = Future<KingDpiAdapterResult> Function(
+  KingDpiProfile profile,
+  bool Function() isCancelled,
+);
 typedef KingDpiRecoveryHandler = Future<bool> Function(
   KingDpiProfile profile,
   String reason,
@@ -320,6 +325,7 @@ class KingDpiChain {
     required KingDpiPathProvider pathProvider,
     required KingDpiCoreCompatibilityCheck coreCompatibilityCheck,
     required KingDpiTunnelVerifier tunnelVerifier,
+    this.configurationTransformer,
     required KingDpiRecoveryHandler recoveryHandler,
     DateTime Function()? clock,
     this.recoveryTimeout = const Duration(seconds: 5),
@@ -343,6 +349,7 @@ class KingDpiChain {
   final KingDpiPathProvider _pathProvider;
   final KingDpiCoreCompatibilityCheck _coreCompatibilityCheck;
   final KingDpiTunnelVerifier _tunnelVerifier;
+  final KingDpiConfigurationTransformer? configurationTransformer;
   final KingDpiRecoveryHandler _recoveryHandler;
   final DateTime Function() _clock;
   final Duration recoveryTimeout;
@@ -372,12 +379,13 @@ class KingDpiChain {
         adapterId: 'king.core.compatibility',
         required: true,
       ),
-      const KingDpiStep(
-        stage: KingDpiStage.applyConfigurationProfile,
-        strategy: KingDpiStrategy.nativeProtocol,
-        adapterId: 'king.configuration.transformation',
-        required: false,
-      ),
+      if (profile.configurationTransformed)
+        const KingDpiStep(
+          stage: KingDpiStage.applyConfigurationProfile,
+          strategy: KingDpiStrategy.configurationTransform,
+          adapterId: 'king.configuration.transformation',
+          required: false,
+        ),
     ];
 
     void addIfSupported(KingDpiStage stage, KingDpiStrategy strategy) {
@@ -457,6 +465,8 @@ class KingDpiChain {
     final cancelled = isCancelled ?? () => false;
     final runPlan = plan(profile);
     final unavailableStrategies = <KingDpiStrategy>[
+      if (profile.configurationTransformed && configurationTransformer == null)
+        KingDpiStrategy.configurationTransform,
       if (profile.allowSegmentation &&
           _findAdapter(KingDpiStrategy.streamSegmentation, profile) == null)
         KingDpiStrategy.streamSegmentation,
@@ -636,14 +646,33 @@ class KingDpiChain {
       detail: profile.coreId + '/' + profile.protocolId,
     ));
     completed.add(KingDpiStage.resolveCoreCompatibility);
-    if (profile.configurationTransformed) {
-      evidence.add(KingDpiEvidence(
-        kind: KingDpiEvidenceKind.configurationTransformationApplied,
-        at: _clock(),
-        adapterId: 'king.configuration.transformation',
-        detail: profile.configurationFingerprint,
-      ));
-      completed.add(KingDpiStage.applyConfigurationProfile);
+    if (profile.configurationTransformed && configurationTransformer != null) {
+      try {
+        final transformed = await withinBudget(
+          configurationTransformer!(
+            profile,
+            () => cancelled() || expired(),
+          ),
+          'configuration-transformation',
+        );
+        final validEvidence = transformed.evidence.isNotEmpty &&
+            transformed.evidence.every((item) =>
+                item.adapterId == 'king.configuration.transformation' &&
+                item.kind == KingDpiEvidenceKind.configurationTransformationApplied &&
+                isFreshEvidence(item));
+        if (transformed.success && validEvidence) {
+          evidence.addAll(transformed.evidence);
+          completed.add(KingDpiStage.applyConfigurationProfile);
+        } else if (!unavailableStrategies.contains(
+            KingDpiStrategy.configurationTransform)) {
+          unavailableStrategies.add(KingDpiStrategy.configurationTransform);
+        }
+      } catch (_) {
+        if (!unavailableStrategies.contains(
+            KingDpiStrategy.configurationTransform)) {
+          unavailableStrategies.add(KingDpiStrategy.configurationTransform);
+        }
+      }
     }
 
     for (final step in runPlan.steps) {
