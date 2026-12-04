@@ -463,6 +463,9 @@ class KingDpiChain {
       if (profile.allowAlternateTransport &&
           _findAdapter(KingDpiStrategy.alternateTransport, profile) == null)
         KingDpiStrategy.alternateTransport,
+      if (profile.requireTlsValidation &&
+          _findAdapter(KingDpiStrategy.tlsTransport, profile) == null)
+        KingDpiStrategy.tlsTransport,
     ];
     final evidence = <KingDpiEvidence>[];
     final completed = <KingDpiStage>[];
