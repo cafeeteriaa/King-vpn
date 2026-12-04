@@ -73,7 +73,26 @@ jobs:
           path.write_text(text)
           PY
           cd "$SRC"
-          ./gradlew --no-daemon -Pandroid.injected.build.abi=arm64-v8a :tunnel:assembleRelease
+          # Maven Central/Gradle Plugin Portal occasionally return HTTP 429
+          # under shared-runner load. Retry only transient repository failures;
+          # source, compiler, and configuration errors still fail immediately.
+          for attempt in 1 2 3; do
+            attempt_log="$RUNNER_TEMP/amneziawg-gradle-${attempt}.log"
+            if ./gradlew --no-daemon -Pandroid.injected.build.abi=arm64-v8a :tunnel:assembleRelease 2>&1 | tee "$attempt_log"; then
+              break
+            fi
+            if ! grep -Eq 'Received status code (429|5[0-9][0-9])|Read timed out|Connection reset|Temporary failure in name resolution' "$attempt_log"; then
+              echo "AmneziaWG build failed for a non-transient reason; stopping retries."
+              exit 1
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              echo "AmneziaWG dependency resolution remained unavailable after three attempts."
+              exit 1
+            fi
+            delay=$((attempt * 30))
+            echo "Transient Maven/Gradle repository failure; retrying in ${delay}s."
+            sleep "$delay"
+          done
           mkdir -p "$RUNNER_TEMP/king-native-libs"
           cp tunnel/build/outputs/aar/tunnel-release.aar "$RUNNER_TEMP/king-native-libs/amneziawg-tunnel-release.aar"
           test -s "$RUNNER_TEMP/king-native-libs/amneziawg-tunnel-release.aar"
