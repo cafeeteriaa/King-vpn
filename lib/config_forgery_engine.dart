@@ -2217,3 +2217,475 @@ class KingConfigTransformationProfile {
     if (extensionFields.isNotEmpty) 'Unknown Profile Extensions',
   ];
 }
+
+
+/// Unified, evidence-aware facade for the 190 requested configuration components.
+/// It delegates actual Xray transformations to the existing loss-preserving
+/// engine above; the catalog never pretends that an unimplemented Core/OS
+/// capability is active. Runtime verification remains a separate evidence gate.
+class KingUnifiedForgeryTrafficIdentityEngine {
+  static const int componentCount = 190;
+  static const String statusImplemented = 'IMPLEMENTED';
+  static const String statusTested = 'TESTED';
+  static const String statusVerified = 'VERIFIED';
+  static const String statusUnavailable = 'UNAVAILABLE';
+  static const String statusPlanned = 'PLANNED';
+
+  static const List<String> _componentRows = [
+    '1|Protocol',
+    '2|Protocol Version',
+    '3|Connection Type',
+    '4|Network Type',
+    '5|Security Mode',
+    '6|Authentication Mode',
+    '7|Encryption Mode',
+    '8|Cipher Suite',
+    '9|Key Exchange',
+    '10|Session Mode',
+    '11|Server Address',
+    '12|Server IP',
+    '13|IPv4',
+    '14|IPv6',
+    '15|Dual Stack',
+    '16|IP Pool',
+    '17|IP Range',
+    '18|IP Rotation',
+    '19|IP Selection',
+    '20|IP Reputation',
+    '21|IP Geolocation',
+    '22|Source IP',
+    '23|Destination IP',
+    '24|Address Family',
+    '25|Route Preference',
+    '26|Server Port',
+    '27|Destination Port',
+    '28|Source Port',
+    '29|Port Range',
+    '30|Port Selection',
+    '31|TCP',
+    '32|UDP',
+    '33|QUIC',
+    '34|HTTP',
+    '35|HTTP/2',
+    '36|HTTP/3',
+    '37|WebSocket',
+    '38|gRPC',
+    '39|Raw Transport',
+    '40|Multiplexing',
+    '41|Host',
+    '42|Host Header',
+    '43|Domain',
+    '44|Subdomain',
+    '45|Server Name',
+    '46|Authority',
+    '47|Destination Host',
+    '48|Origin',
+    '49|Path',
+    '50|URL',
+    '51|Query Parameters',
+    '52|Header Compatibility',
+    '53|Virtual Host',
+    '54|Domain Resolution',
+    '55|Domain Validation',
+    '56|DNS Server',
+    '57|DNS-over-HTTPS',
+    '58|DNS-over-TLS',
+    '59|DNS-over-QUIC',
+    '60|DNS-over-HTTP/3',
+    '61|Encrypted DNS',
+    '62|DNS Cache',
+    '63|DNS Fallback',
+    '64|DNS Rotation',
+    '65|DNS Routing',
+    '66|DNS Leak Prevention',
+    '67|DNS Response Validation',
+    '68|DNS Latency',
+    '69|DNS Availability',
+    '70|Split DNS',
+    '71|TLS Version',
+    '72|TLS 1.2',
+    '73|TLS 1.3',
+    '74|ClientHello',
+    '75|ClientHello Profile',
+    '76|TLS Fingerprint',
+    '77|JA3 Compatibility',
+    '78|JA4 Compatibility',
+    '79|Cipher Ordering',
+    '80|Extension Ordering',
+    '81|Supported Groups',
+    '82|Signature Algorithms',
+    '83|Key Share',
+    '84|ALPN',
+    '85|SNI',
+    '86|ECH Compatibility',
+    '87|Session Resumption',
+    '88|Session Tickets',
+    '89|Certificate Validation',
+    '90|Certificate Chain',
+    '91|OCSP',
+    '92|TLS Handshake',
+    '93|Handshake Timing',
+    '94|TLS Record Compatibility',
+    '95|TLS Error Recovery',
+    '96|HTTP Method',
+    '97|HTTP Headers',
+    '98|User-Agent',
+    '99|Accept',
+    '100|Accept-Encoding',
+    '101|Accept-Language',
+    '102|Cache-Control',
+    '103|Connection Header',
+    '104|Content-Type',
+    '105|Content-Length',
+    '106|Host Header Consistency',
+    '107|HTTP Request Pattern',
+    '108|HTTP Response Pattern',
+    '109|Keep-Alive',
+    '110|Cookie Handling',
+    '111|Redirect Handling',
+    '112|HTTP Status Validation',
+    '113|HTTP/2 Settings',
+    '114|HTTP/2 Stream Management',
+    '115|HTTP/3 Settings',
+    '116|MTU',
+    '117|MSS',
+    '118|PMTU Discovery',
+    '119|TCP Window',
+    '120|Window Scaling',
+    '121|TCP Timestamp',
+    '122|TCP Options',
+    '123|TCP Fast Open',
+    '124|TCP Segmentation',
+    '125|Packet Fragmentation Compatibility',
+    '126|Packet Size Distribution',
+    '127|Packet Timing',
+    '128|Retransmission',
+    '129|Congestion Control',
+    '130|Flow Control',
+    '131|Keepalive',
+    '132|Connection Timeout',
+    '133|Idle Timeout',
+    '134|UDP Behavior',
+    '135|UDP Fragmentation Compatibility',
+    '136|Traffic Pattern Analysis',
+    '137|Traffic Classification',
+    '138|Flow Metadata',
+    '139|Packet Sequence Analysis',
+    '140|Burst Pattern Analysis',
+    '141|Inter-Packet Timing',
+    '142|Directional Traffic Pattern',
+    '143|Upload/Download Ratio',
+    '144|Connection Duration',
+    '145|Session Behavior',
+    '146|Protocol Behavior Profile',
+    '147|Transport Compatibility Profile',
+    '148|Application Compatibility Profile',
+    '149|Traffic Consistency Validation',
+    '150|Anomaly Detection',
+    '151|CDN Provider',
+    '152|CDN Host',
+    '153|CDN IP',
+    '154|Edge Selection',
+    '155|Edge Availability',
+    '156|Origin Server',
+    '157|Origin Host',
+    '158|Origin Validation',
+    '159|Reverse Proxy',
+    '160|Proxy Compatibility',
+    '161|Domain-to-CDN Mapping',
+    '162|CDN Health',
+    '163|CDN Latency',
+    '164|CDN Failover',
+    '165|Custom Domain Compatibility',
+    '166|Routing Profile',
+    '167|Default Gateway',
+    '168|Static Route',
+    '169|Split Tunneling',
+    '170|Full Tunneling',
+    '171|NAT Type',
+    '172|NAT Traversal',
+    '173|UDP Hole Punching Compatibility',
+    '174|IPv4/IPv6 Route Selection',
+    '175|Network Interface',
+    '176|Wi-Fi Compatibility',
+    '177|Mobile Network Compatibility',
+    '178|MTU Path Compatibility',
+    '179|Route Health',
+    '180|Path Failover',
+    '181|DPI Classification Analysis',
+    '182|DPI Compatibility Profile',
+    '183|Obfuscation Compatibility',
+    '184|Protocol Adaptation',
+    '185|Configuration Normalization',
+    '186|Configuration Consistency',
+    '187|Parameter Dependency Validation',
+    '188|Real Tunnel Traffic Verification',
+    '189|Leak and Privacy Verification',
+    '190|Recovery and Failover Verification',
+  ];
+
+  static const List<String> _sectionRows = [
+    'A|Protocol and connection identity',
+    'B|Addressing and IP',
+    'C|Ports and transport',
+    'D|Domain and host',
+    'E|DNS',
+    'F|TLS and ClientHello',
+    'G|HTTP and application behavior',
+    'H|Packets and transport behavior',
+    'I|Traffic behavior and simulation',
+    'J|CDN and edge infrastructure',
+    'K|Routing, NAT and network',
+    'L|Control, compatibility and verification',
+  ];
+
+  // Only these components have concrete configuration adapters in the current
+  // Xray transformation layer. This is implementation scope, not live proof.
+  static const Set<int> _implementedIds = {8, 11, 12, 13, 14, 16, 17, 19, 23, 24, 26, 27, 30, 37, 41, 42, 43, 44, 45, 47, 49, 52, 53, 55, 56, 57, 61, 71, 72, 73, 76, 84, 85, 86, 87, 89, 97, 98, 99, 100, 101, 102, 103, 104, 106, 146, 152, 153, 156, 157, 158, 165, 183, 185, 186, 187};
+  // These have an identified implementation path but no complete adapter yet.
+  static const Set<int> _plannedIds = {1, 2, 3, 4, 5, 6, 7, 9, 10, 15, 18, 20, 21, 22, 25, 28, 29, 31, 32, 33, 34, 35, 36, 38, 39, 40, 46, 48, 50, 51, 54, 58, 59, 60, 62, 63, 64, 65, 66, 67, 68, 69, 70, 74, 75, 77, 78, 79, 80, 81, 82, 83, 88, 90, 91, 92, 93, 94, 95, 96, 105, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126, 127, 128, 129, 130, 131, 132, 133, 134, 135, 136, 137, 138, 139, 140, 141, 142, 143, 144, 145, 147, 148, 149, 150, 151, 154, 155, 159, 160, 161, 162, 163, 164, 166, 167, 168, 169, 170, 171, 172, 173, 174, 175, 176, 177, 178, 179, 180, 181, 182, 184, 188, 189, 190};
+
+  static const Map<int, String> _adapterOverrides = {
+    8: 'TLS/Certificate Security Parameters',
+    11: 'IP/Domain Configuration',
+    12: 'IP/Domain Configuration',
+    13: 'IP/Domain Configuration',
+    14: 'IP/Domain Configuration',
+    16: 'IP Pool',
+    17: 'IP Range',
+    19: 'IP/Domain Configuration',
+    23: 'IP/Domain Configuration',
+    24: 'IP/Domain Configuration',
+    26: 'Port Configuration',
+    27: 'Port Configuration',
+    30: 'Port Configuration',
+    37: 'WebSocket Host/Path and HTTP Headers',
+    41: 'Host Forgery/Configuration',
+    42: 'Host Forgery/Configuration',
+    43: 'Domain Forgery/Configuration',
+    44: 'Domain Forgery/Configuration',
+    45: 'SNI Configuration',
+    47: 'Host Forgery/Configuration',
+    49: 'WebSocket Host/Path and HTTP Headers',
+    52: 'WebSocket Host/Path and HTTP Headers',
+    53: 'Host Forgery/Configuration',
+    55: 'Domain Forgery/Configuration',
+    56: 'DNS Configuration/Substitution',
+    57: 'DNS Configuration/Substitution',
+    61: 'DNS Configuration/Substitution',
+    71: 'TLS/Certificate Security Parameters',
+    72: 'TLS/Certificate Security Parameters',
+    73: 'TLS/Certificate Security Parameters',
+    76: 'TLS Fingerprint',
+    84: 'ALPN Serialization',
+    85: 'SNI Configuration',
+    86: 'ECH Preservation',
+    87: 'TLS/Certificate Security Parameters',
+    89: 'TLS/Certificate Security Parameters',
+    97: 'WebSocket Host/Path and HTTP Headers',
+    98: 'WebSocket Host/Path and HTTP Headers',
+    99: 'WebSocket Host/Path and HTTP Headers',
+    100: 'WebSocket Host/Path and HTTP Headers',
+    101: 'WebSocket Host/Path and HTTP Headers',
+    102: 'WebSocket Host/Path and HTTP Headers',
+    103: 'WebSocket Host/Path and HTTP Headers',
+    104: 'WebSocket Host/Path and HTTP Headers',
+    106: 'WebSocket Host/Path and HTTP Headers',
+    146: 'Traffic Transformation Profile',
+    152: 'CDN/Endpoint Configuration',
+    153: 'CDN/Endpoint Configuration',
+    156: 'IP/Domain Configuration',
+    157: 'Host Forgery/Configuration',
+    158: 'CDN/Endpoint Configuration',
+    165: 'CDN/Endpoint Configuration',
+    183: 'Fragmentation Configuration',
+    185: 'Config Round-trip',
+    186: 'Config Round-trip',
+    187: 'Config Forgery Engine',
+  };
+
+  static const Map<int, String> _detailById = {
+    8: 'Cipher-suite values are accepted only through the existing TLS parameter validator; wire-order control is not implied.',
+    11: 'Explicit endpoint address is serialized into the selected Xray outbound.',
+    12: 'An explicit IP endpoint is supported; reachability and reputation are not inferred.',
+    13: 'IPv4 endpoint values are validated and serialized.',
+    14: 'IPv6 endpoint values are validated and serialized; end-to-end IPv6 route health is not implied.',
+    16: 'Explicit IP alternatives are serialized into the selected endpoint list.',
+    17: 'CIDR ranges are validated and materialized through bounded, resumable pages.',
+    19: 'Explicit owner-selected endpoint alternatives are serialized; automatic rotation is not implied.',
+    23: 'Destination endpoint address is applied only when explicitly supplied.',
+    24: 'Address family is inferred from a validated literal IP; dual-stack connectivity is not implied.',
+    26: 'Explicit destination port is validated in the 1..65535 range and serialized.',
+    27: 'Destination port is applied to the selected endpoint object.',
+    30: 'A single explicit port can be applied; range scanning/rotation is not part of this adapter.',
+    37: 'WebSocket transport path and headers are applied only for compatible outbound schemas.',
+    41: 'Host is applied only to supported transport settings.',
+    42: 'Host header is merged case-insensitively while preserving unrelated headers.',
+    43: 'Explicit domain alternatives are validated and serialized; DNS resolution is separate.',
+    44: 'Subdomains are accepted as validated explicit domain alternatives.',
+    45: 'SNI is applied only when TLS/REALITY and ECH constraints remain compatible.',
+    47: 'Destination host uses the supported Host adapter; origin routing is not inferred.',
+    49: 'Transport path is applied only to supported WebSocket/HTTP-compatible settings.',
+    52: 'Header names/values are validated and merged without deleting unrelated user headers.',
+    53: 'Virtual-host compatibility is represented by the supported Host header adapter.',
+    55: 'Domain syntax is validated before an explicit domain is serialized.',
+    56: 'DNS resolver entries are validated and merged while preserving existing DNS settings.',
+    57: 'HTTPS DNS resolver URI input is accepted; actual DoH negotiation still depends on the selected core.',
+    61: 'Encrypted DNS is limited to supported HTTPS resolver configuration; other encrypted DNS transports are not implied.',
+    71: 'TLS minVersion/maxVersion are validated against the existing Xray TLS schema.',
+    72: 'TLS 1.2 can be selected through the validated TLS version fields.',
+    73: 'TLS 1.3 can be selected; ECH enforces TLS 1.3 compatibility.',
+    76: 'Supported Xray fingerprint labels are serialized; the emitted ClientHello is not independently verified.',
+    84: 'ALPN tokens are validated and serialized into compatible TLS settings.',
+    85: 'SNI is serialized only when TLS/REALITY and ECH identity constraints pass.',
+    86: 'ECH configuration is validated and preserved; successful negotiation is not claimed.',
+    87: 'The Xray TLS session-resumption toggle is supported when accepted by the selected TLS schema.',
+    89: 'Peer-name validation and SHA-256 certificate pin fields are schema-validated.',
+    97: 'User-supplied HTTP headers are applied only on supported transports.',
+    98: 'User-Agent can be supplied as an ordinary header on supported transports.',
+    99: 'Accept can be supplied as an ordinary header on supported transports.',
+    100: 'Accept-Encoding can be supplied as an ordinary header on supported transports.',
+    101: 'Accept-Language can be supplied as an ordinary header on supported transports.',
+    102: 'Cache-Control can be supplied as an ordinary header on supported transports.',
+    103: 'Connection can be supplied as an ordinary header on supported transports.',
+    104: 'Content-Type can be supplied as an ordinary header on supported transports.',
+    106: 'Host consistency is checked against the separately supplied host value.',
+    146: 'Named traffic-profile labels resolve only to existing Xray strategies; this is not full application impersonation.',
+    152: 'CDN endpoint host can be supplied explicitly; provider identity is not inferred.',
+    153: 'An explicit CDN IP endpoint can be serialized; edge reachability is not inferred.',
+    156: 'An explicit origin endpoint may be serialized without inventing origin details.',
+    157: 'Origin host uses the supported Host adapter.',
+    158: 'CDN endpoint syntax and port dependencies are validated before application.',
+    165: 'Custom domain values are supported only through explicit host/domain adapters.',
+    183: 'Xray TLS fragmentation configuration is available; it is not IP packet fragmentation.',
+    185: 'JSON round-trip normalization preserves unknown nested keys and value types.',
+    186: 'Known configuration dependencies and conflicting values are checked before application.',
+    187: 'Parameter dependencies are validated by the existing transformation pipeline.',
+  };
+
+  static String _sectionFor(int id) {
+    for (final row in _sectionRows) {
+      final parts = row.split('|');
+      final start = int.parse(parts[0]);
+      final end = int.parse(parts[1]);
+      if (id >= start && id <= end) return parts[2];
+    }
+    return 'Unknown';
+  }
+
+  static const List<String> _sectionBounds = [
+    '1|10|A', '11|25|B', '26|40|C', '41|55|D',
+    '56|70|E', '71|95|F', '96|115|G', '116|135|H',
+    '136|150|I', '151|165|J', '166|180|K', '181|190|L',
+  ];
+
+  static String _adapterFor(int id) {
+    final override = _adapterOverrides[id];
+    if (override != null) return override;
+    if (id >= 1 && id <= 10) return 'Protocol Compatibility';
+    if (id >= 11 && id <= 25) return 'IP/Domain Configuration';
+    if (id >= 26 && id <= 30) return 'Port Configuration';
+    if (id >= 31 && id <= 40) return 'Transport Compatibility';
+    if (id >= 41 && id <= 55) return 'Domain Forgery/Configuration';
+    if (id >= 56 && id <= 70) return 'DNS Configuration/Substitution';
+    if (id >= 71 && id <= 95) return 'TLS Configuration';
+    if (id >= 96 && id <= 115) return 'HTTP Host/Header Parameters';
+    if (id >= 116 && id <= 135) return 'Packet Segmentation';
+    if (id >= 136 && id <= 150) return 'Traffic Transformation Profile';
+    if (id >= 151 && id <= 165) return 'CDN/Endpoint Configuration';
+    if (id >= 166 && id <= 180) return 'Routing Profile';
+    return 'DPI Compatibility';
+  }
+
+  static String _implementationStatus(int id) {
+    if (_implementedIds.contains(id)) return statusImplemented;
+    if (_plannedIds.contains(id)) return statusPlanned;
+    return statusUnavailable;
+  }
+
+  static List<Map<String, dynamic>> get catalog {
+    return List<Map<String, dynamic>>.unmodifiable([
+      for (var index = 0; index < _componentRows.length; index++)
+        () {
+          final parts = _componentRows[index].split('|');
+          final id = index + 1;
+          return <String, dynamic>{
+            'id': id,
+            'section': _sectionFor(id),
+            'name': parts[1],
+            'adapter': _adapterFor(id),
+            'status': _implementationStatus(id),
+            'detail': _detailById[id] ??
+                'No dedicated executable adapter is currently connected for this component.',
+          };
+        }(),
+    ]);
+  }
+
+  /// Executes the existing loss-preserving Xray transformation and returns
+  /// its output together with a 190-row capability/evidence report.
+  /// The envelope keeps diagnostics outside the core config payload.
+  static Map<String, dynamic> transformAndInspect(
+    Map source,
+    KingConfigTransformationProfile profile, {
+    String? outboundTag,
+  }) {
+    final transformed = KingConfigProfileTransformationEngine.apply(
+      source, profile, outboundTag: outboundTag,
+    );
+    return <String, dynamic>{
+      'config': transformed,
+      'coverage': inspect(transformed),
+      'adapterReport':
+          KingConfigProfileTransformationEngine.reportFrom(transformed),
+    };
+  }
+
+  /// Reports implementation readiness separately from per-config adapter
+  /// evidence. Neither a catalog status nor serialized config can prove a
+  /// successful handshake, tunneled traffic, leak-free routing, or DPI bypass.
+  static Map<String, dynamic> inspect(Map config) {
+    final adapterReport =
+        KingConfigProfileTransformationEngine.reportFrom(config);
+    final rows = <Map<String, dynamic>>[];
+    for (final component in catalog) {
+      final id = component['id'] as int;
+      final adapter = component['adapter'] as String;
+      final evidence = adapterReport[adapter];
+      final evidenceMap = evidence is Map
+          ? Map<String, dynamic>.from(evidence)
+          : <String, dynamic>{};
+      rows.add(<String, dynamic>{
+        ...component,
+        'configStatus': evidenceMap['status'] ?? 'NOT_APPLIED',
+        if (evidenceMap['detail'] != null)
+          'configDetail': evidenceMap['detail'].toString(),
+        'runtimeVerified': false,
+        if (_detailById.containsKey(id))
+          'implementationNote': _detailById[id],
+      });
+    }
+    final counts = <String, int>{
+      statusImplemented: 0,
+      statusTested: 0,
+      statusVerified: 0,
+      statusUnavailable: 0,
+      statusPlanned: 0,
+    };
+    for (final row in rows) {
+      final state = row['status'] as String;
+      counts[state] = (counts[state] ?? 0) + 1;
+    }
+    return <String, dynamic>{
+      'engine': 'KING Unified Forgery & Traffic Identity Simulation Engine',
+      'schemaVersion': 1,
+      'componentCount': rows.length,
+      'counts': counts,
+      'runtimeTrafficVerified': false,
+      'dpiBypassVerified': false,
+      'components': rows,
+      'evidenceBoundary':
+          'IMPLEMENTED describes code-path availability only. TESTED requires a passing test record. VERIFIED requires authenticated live tunnel evidence bound to this session. Config serialization is never runtime proof.',
+    };
+  }
+}
