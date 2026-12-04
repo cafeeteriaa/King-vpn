@@ -166,3 +166,10 @@ Current evidence is limited to committed source and added automated test cases. 
 - Removed the permanent same-profile success latch from the Net Melli coordinator. A prior verified snapshot cannot suppress future health/recovery checks indefinitely; the existing 30-second per-profile attempt cooldown and in-flight guard remain.
 - Smart Pilot's domestic/global decision continues to come from its independent network probe. Gateway config application is an auxiliary control-plane action and does not override the local reachability decision or claim a verified tunnel.
 - Regression coverage added for missing FRR telemetry. This is source-level behavior; CI, live gateway, Android device and production-network validation remain outstanding.
+
+### Core-drop self-heal stale-reason guard — 2026-12-04
+
+- The self-heal engine previously treated a historical `lastWhy` core-drop message as a live signal even after the VPN had reconnected. That could repeatedly schedule failover while the connection was healthy.
+- Core-drop recovery is now actionable only while a VPN is still requested, the app is disconnected, and no connect/switch operation is already active.
+- Added policy unit tests for successful reconnection, user cancellation, active operations and unrelated historical reasons.
+- This is a local recovery-policy guard; it does not claim that a real Android tunnel or network was exercised.
