@@ -411,15 +411,18 @@ class KingProtocolTransportPhaseAdapter implements KingNetworkPhaseAdapter {
         }),
       );
     }
-    final supported = matching.any((item) =>
+    final cataloguedAsAvailable = matching.any((item) =>
       item.status == KingCapabilityStatus.supported ||
       item.status == KingCapabilityStatus.applied ||
       item.status == KingCapabilityStatus.verified);
+    // A registry label is inventory metadata, not proof that this exact
+    // profile parsed, started, negotiated its transport, or carried traffic.
+    // Keep this phase PARTIAL until a profile-bound runtime probe exists.
     return KingNetworkPhaseResult(
       phase: phase,
-      status: supported ? KingNetworkPhaseStatus.completed : KingNetworkPhaseStatus.partial,
-      detail: supported
-          ? 'Protocol capability is catalogued for the integrated core; profile-specific runtime validation remains separate'
+      status: KingNetworkPhaseStatus.partial,
+      detail: cataloguedAsAvailable
+          ? 'Protocol is catalogued for this core; profile-specific runtime validation and real tunnel traffic are still required'
           : 'Protocol capability is present but not enabled by evidence-backed registry status',
       evidence: KingNetworkEvidence(
         observedAt: DateTime.now(),
