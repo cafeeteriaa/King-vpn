@@ -82,7 +82,9 @@ class KingGatewayRuntimeEvidence {
   static int _count(Map<String, dynamic> value, String key) {
     final raw = value[key];
     if (raw is int && raw >= 0) return raw;
-    if (raw is num && raw.isFinite && raw >= 0) return raw.toInt();
+    if (raw is num && raw.isFinite && raw >= 0 && raw == raw.roundToDouble()) {
+      return raw.toInt();
+    }
     return 0;
   }
 
