@@ -49,13 +49,14 @@ class _DeferredRouter implements KingAuthorizedRoutingTelemetry {
       response.future;
 }
 class _Router implements KingAuthorizedRoutingTelemetry {
-  _Router(this.isAuthorized);
+  _Router(this.isAuthorized, {this.fields = const {'neighbor_count': 2}});
   @override bool isAuthorized;
+  final Map<String, Object?> fields;
   int reads=0;
   @override Future<KingRoutingObservation?> read(KingRoutingProtocol p) async {
     reads++;
-    return KingRoutingObservation(protocol:p,observedAt:DateTime.utc(2026,12,2),
-      sourceId:'router-lab',fields:const {'neighbor_count':2});
+    return KingRoutingObservation(protocol:p,observedAt:DateTime.now().toUtc(),
+      sourceId:'router-lab',fields:fields);
   }
 }
 KingNetworkRunRequest _request({KingNetworkPolicy policy=KingNetworkPolicy.netMelli,int priority=50,bool routing=true,bool tunnelDown=false}) =>
@@ -521,6 +522,62 @@ void main() {
       expect(ok.status,KingNetworkPhaseStatus.completed);
       expect(allowed.reads,1);
     });
+    test('routing telemetry adapter evaluates typed peers and selects a usable route', () async {
+      final now = DateTime.now().toUtc();
+      final router = _Router(true, fields: {
+        'peers': [
+          {
+            'peer_address': '192.0.2.2',
+            'state': 'Established',
+            'observed_at': now.toIso8601String(),
+          },
+        ],
+        'routes': [
+          {
+            'prefix': '10.20.0.0/16',
+            'next_hop': '192.0.2.2',
+            'protocol': 'bgp',
+            'protocol_state': 'Established',
+            'metric': 20,
+            'administrative_distance': 20,
+            'local_preference': 150,
+            'observed_at': now.toIso8601String(),
+          },
+          {
+            'prefix': '10.0.0.0/8',
+            'next_hop': '192.0.2.3',
+            'protocol': 'bgp',
+            'protocol_state': 'Active',
+            'metric': 5,
+            'administrative_distance': 20,
+            'observed_at': now.toIso8601String(),
+          },
+        ],
+      });
+      final provider = KingRoutingTelemetryProvider()..configure(router);
+      final adapter = KingRoutingTelemetryAdapter(
+        protocol: KingRoutingProtocol.bgp,
+        telemetry: provider,
+      );
+      final result = await adapter.execute(KingNetworkPhaseContext(
+        request: _request(),
+        phase: KingNetworkPhase.bgpIntelligence,
+        cancellation: KingNetworkCancellationToken(),
+        previousResults: const {},
+      ));
+
+      expect(result.status, KingNetworkPhaseStatus.completed);
+      expect(result.evidence.realTrafficVerified, isFalse);
+      expect(result.evidence.metadata['routing_peer_count'], 1);
+      expect(result.evidence.metadata['routing_operational_peer_count'], 1);
+      expect(result.evidence.metadata['routing_peer_evidence_verified'], isTrue);
+      expect(result.evidence.metadata['routing_route_count'], 2);
+      final selected = result.evidence.metadata['routing_selected_route'] as Map;
+      expect(selected['prefix'], '10.20.0.0/16');
+      expect(result.evidence.metadata['routing_route_installation_performed'], isFalse);
+      expect(router.reads, 1);
+    });
+
     test('adds capability descriptors without marking them verified', () {
       final registry=KingCapabilityRegistry();
       final before=registry.all.length;
