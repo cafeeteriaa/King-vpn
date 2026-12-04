@@ -88,6 +88,30 @@ void main() {
       expect((coverage['components'] as List), hasLength(190));
     });
 
+    test('190-row report only marks the exact requested components', () {
+      final result = KingUnifiedForgeryTrafficIdentityEngine.transformAndInspect(
+        sampleConfig(),
+        const KingConfigTransformationProfile(
+          host: 'edge.example.net',
+          headers: {'User-Agent': 'King-Test/1.0'},
+        ),
+        outboundTag: 'proxy',
+      );
+      final rows = (result['coverage'] as Map)['components'] as List;
+      Map row(int id) => rows.cast<Map>().firstWhere((item) => item['id'] == id);
+      expect(row(41)['requested'], isTrue);
+      expect(row(42)['requested'], isTrue);
+      expect(row(98)['requested'], isTrue);
+      expect(row(97)['requested'], isTrue);
+      expect(row(45)['requested'], isFalse);
+      expect(row(76)['requested'], isFalse);
+      expect(row(45)['configStatus'], 'NOT_APPLIED');
+      expect(row(76)['configStatus'], 'NOT_APPLIED');
+      expect(row(183)['requested'], isFalse);
+      expect(row(146)['requested'], isFalse);
+      expect(rows.every((item) => item.containsKey('requested')), isTrue);
+    });
+
     test('inspection does not mutate source config or trust imported VERIFIED labels', () {
       final source = sampleConfig();
       source['kingConfigTransformationReport'] = {
