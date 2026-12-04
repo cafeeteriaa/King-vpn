@@ -1847,12 +1847,15 @@ class KingConfigProfileTransformationEngine {
             'The selected outbound uses an unrecognized transport: ' + network);
       } else {
         mark('Transport Compatibility', requestedTransport == network
-            ? supported : unsupported,
+            ? (profile.transportNetwork != null ? applied : supported)
+            : unsupported,
             requestedTransport == network
                 ? 'Requested transport matches the serialized outbound transport'
                 : 'Requested ' + requestedTransport + ' but outbound is configured for ' + network);
       }
-    } else { mark('Transport Compatibility', notApplied); }
+    } else if (profile.transportNetwork == null) {
+      mark('Transport Compatibility', notApplied);
+    }
     if (profile.protocolProfile != null) {
       final requestedProtocol = profile.protocolProfile!.trim().toLowerCase();
       final actualProtocol = outbound['protocol']?.toString().trim().toLowerCase() ?? '';
