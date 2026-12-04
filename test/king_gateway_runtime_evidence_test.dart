@@ -45,6 +45,15 @@ void main() {
       expect(evidence.matchedPeerAddresses, ['192.0.2.2', '2001:db8::2']);
       expect(evidence.txBytesDelta, 180);
       expect(evidence.rxBytesDelta, 240);
+      final fractional = KingGatewayResponse(
+        statusCode: 200,
+        body: {'frr': {'runtime_evidence': {
+          'bfd_sessions_observed': 1.7,
+          'tunnel_traffic_probe': {'tx_bytes_delta': 2.5},
+        }}},
+      ).runtimeEvidence!;
+      expect(fractional.bfdSessionsObserved, 0);
+      expect(fractional.txBytesDelta, 0);
     });
 
     test('requires positive TX and RX plus interface and target identity', () {
