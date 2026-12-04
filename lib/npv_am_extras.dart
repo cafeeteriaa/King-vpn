@@ -409,6 +409,7 @@ String _kingApplyConfigTransformations(String cfg) {
     // Keep diagnostic metadata outside the JSON passed to Xray.
     transformed.remove('kingConfigTransformationReport');
     transformed.remove('kingConfigRequestedCapabilities');
+      transformed.remove('kingConfigRequestedComponentIds');
     transformed.remove('kingConfigRuntimeVerification');
     transformed.remove('kingConfigVerificationOutboundIndex');
     transformed.remove('kingTrafficTransformationProfile');
@@ -433,6 +434,7 @@ String _kingStripRuntimeTrafficProfileEvidence(String cfg) {
     decoded.remove('kingRuntimeTrafficProfileEvidence');
     decoded.remove('kingConfigTransformationReport');
     decoded.remove('kingConfigRequestedCapabilities');
+      decoded.remove('kingConfigRequestedComponentIds');
     decoded.remove('kingConfigRuntimeVerification');
     decoded.remove('kingConfigVerificationOutboundIndex');
     decoded.remove('kingTrafficTransformationProfile');
