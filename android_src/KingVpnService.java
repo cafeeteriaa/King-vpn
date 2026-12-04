@@ -143,6 +143,8 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
     private volatile ScheduledFuture<?> watchdogTask = null;
     /** Attempt id of the start that is currently active; sent with every status message. */
     private volatile int activeAttemptId = 0;
+    /** Attempt whose stop/revoke is being finalized; prevents stale stop events matching a newer start. */
+    private volatile int stoppedAttemptId = -1;
     private int currentIdx = 0;
     private int fails = 0;
     private int listExhaustedStreak = 0;
@@ -265,8 +267,9 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
                 submit(this::stopEverything);
                 return START_NOT_STICKY;
             }
-            // No Dart attempt is waiting for it, so its status uses attempt 0 (accepted by all).
+            // No Dart start waiter belongs to a sticky restart.
             activeAttemptId = 0;
+            stoppedAttemptId = -1;
             submit(this::resumeSaved);
             return START_STICKY;
         }
@@ -406,6 +409,9 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
      * flags and cancels the running attempt. The real work runs on the worker.
      */
     private void requestStop() {
+        // Snapshot the owner before a later ACTION_START can replace activeAttemptId.
+        // The matching STOPPED event then releases only that start's Dart waiter.
+        stoppedAttemptId = activeAttemptId;
         userStopped = true;
         stopping = true;
         active = false;
@@ -1081,7 +1087,9 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
             }
             stopSelf();
             stopping = false;
-            emit("STOPPED", "", -1); // جدید: با هیچ تلاشی تطابق ندارد
+            final int stoppedAttempt = stoppedAttemptId;
+            stoppedAttemptId = -1;
+            emit("STOPPED", "", stoppedAttempt);
         }
     }
 
