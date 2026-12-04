@@ -1053,6 +1053,18 @@ class KingRoutingTelemetryAdapter implements KingNetworkPhaseAdapter {
               'bfd_state': selected.bfdState,
             },
       'routing_selection_reason': selection.reason,
+      'routing_standby_routes': selection.standbyRoutes.map((route) =>
+        <String, Object?>{
+          'prefix': route.prefix,
+          'next_hop': route.nextHop,
+          'protocol': route.protocol.name,
+          'metric': route.metric,
+          'administrative_distance': route.administrativeDistance,
+          'local_preference': route.localPreference,
+          'bfd_required': route.bfdRequired,
+          'bfd_state': route.bfdState,
+        }).toList(growable: false),
+      'routing_failover_plan_available': selection.standbyRoutes.isNotEmpty,
       // Selection is analysis only; never claim an OS route was installed.
       'routing_route_installation_performed': false,
       'routing_real_traffic_verified': false,
