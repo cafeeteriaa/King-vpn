@@ -12,9 +12,14 @@ const String _ipAutoKeyNat = 'ipauto_nat_v1';
 const String _ipAutoKeyGlob = 'ipauto_glob_v1';
 const String _ipAutoCursorKey = 'ipauto_cursor_v1';
 const String _ipAutoPosKey = 'ipauto_pos_v1'; // جای فعلی در فهرست آدرس‌ها
-const int _ipAutoBatch = 6000; // آدرس در هر اجرا
 const String _ipAutoAtKey = 'ipauto_at_v1'; // زمان آخرین اسکن خودکار نت ملی
-const int _ipAutoConc = 48; // اتصال TCP همزمان
+
+// Adaptive fan-out: no fixed address-count cap; socket concurrency follows
+// device CPU capacity and is still bounded to protect Android's descriptor pool.
+int _ipAutoConcurrency() {
+  final scaled = (Platform.numberOfProcessors * 8).clamp(48, 256).toInt();
+  return scaled < kNatManualConc ? kNatManualConc : scaled;
+}
 
 bool ipAutoBusy = false;
 bool ipAutoStopFlag = false;
@@ -138,9 +143,10 @@ Future<List<String>> _ipAutoNextAddrs(Iterable<Server> knownServers, {bool Funct
     ..clear()
     ..addAll(generatedCursors);
   if (all.isEmpty) return const <String>[];
-  // فقط یک تکه‌ی _ipAutoBatch تایی در هر اجرا؛ جای فعلی ذخیره می‌شود تا اجرای بعدی ادامه دهد
+  // Process the complete remaining inventory in this run. The persistent
+  // cursor still supports restart/resume if the operation is cancelled.
   final start = startPosSnapshot % all.length;
-  final slice = all.skip(start).take(_ipAutoBatch).toList();
+  final slice = all.skip(start).toList(growable: false);
   ipAutoPos = start + slice.length;
   return slice;
 }
@@ -224,7 +230,14 @@ extension IpAutoExt on _HomePageState {
     }
   }
 
-  Future<bool> _ipAutoRunOnce(void Function(String) say, {bool manual = false}) async {
+  Future<bool> _ipAutoRunOnce(void Function(String) say, {bool manual = false}) =>
+      kingUnifiedNetworkEngine.runExclusive<bool>(
+        priority: manual ? 5 : (nationalMode ? 20 : 30),
+        dedupeKey: 'scanner:ip-auto:' + (nationalMode ? 'netmelli' : 'global'),
+        action: () => _ipAutoRunOnceImpl(say, manual: manual),
+      );
+
+  Future<bool> _ipAutoRunOnceImpl(void Function(String) say, {bool manual = false}) async {
     final runNationalMode = nationalMode;
     bool halted() => _ipAutoHalt(modeSnapshot: runNationalMode);
     if (halted()) return false;
@@ -281,15 +294,19 @@ extension IpAutoExt on _HomePageState {
 
     // مرحله‌ی ۱: TCP روی همه‌ی آدرس‌ها
     final candidates = <String>[];
+    final scanConcurrency = _ipAutoConcurrency();
+    final scanBudget = Duration(
+      milliseconds: (((addrs.length / scanConcurrency).ceil() * 1500 * 2) + 15000),
+    );
     for (final port in ports) {
       if (halted()) break;
       say('بررسی TCP روی پورت $port (${addrs.length} آدرس)...');
       final hits = await natScanIps(
         addrs,
         port: port,
-        concurrency: (manual && runNationalMode) ? kNatManualConc : _ipAutoConc,
+        concurrency: scanConcurrency,
         want: addrs.length,
-        budget: const Duration(minutes: 5),
+        budget: scanBudget,
         timeout: const Duration(milliseconds: 1500),
         cancelled: halted,
       );
@@ -308,7 +325,7 @@ extension IpAutoExt on _HomePageState {
     // Every discovered open endpoint is validated by the VPN core; cancellation
     // and per-attempt timeouts remain the safety controls, not a result-count cap.
     final toTest = candidates;
-    say('${candidates.length} پورت باز (تست ${toTest.length} تای اول)؛ تست با هسته‌ی VPN...');
+    say('${candidates.length} پورت باز؛ اعتبارسنجی کامل با هسته‌ی VPN...');
     for (final c in toTest) {
       if (halted()) break;
       checked++;

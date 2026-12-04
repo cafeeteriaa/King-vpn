@@ -5,6 +5,7 @@ import unittest
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 NAT = (ROOT / "lib" / "nat_ultra.dart").read_text(encoding="utf-8")
 MAIN = (ROOT / "lib" / "main.dart").read_text(encoding="utf-8")
+TRANSPORT_CAPABILITIES = (ROOT / "lib" / "king_transport_capabilities.dart").read_text(encoding="utf-8")
 
 
 class DpiStrategyMatrixSourceTests(unittest.TestCase):
@@ -47,20 +48,23 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         engine_start = NAT.index("class KingConfigForgeryEngine")
         engine_end = NAT.index("/// DPI capability assessment", engine_start)
         engine = NAT[engine_start:engine_end]
-        self.assertIn("KingFragmentEngine.apply(config, server, variant)", engine)
+        self.assertIn("KingFragmentEngine.apply(value, server, variant)", engine)
         self.assertIn("KingTrafficTransformationEngine.apply(", engine)
         self.assertIn("KingXrayConfigCompatibilityEngine.isCompatible(transformed)", engine)
         self.assertIn(": config;", engine)
 
     def test_strategy_code_space_covers_generated_indices(self):
-        code_base = int(re.search(r"const int _natCodeBase = ([0-9]+);", NAT).group(1))
+        code_base_match = re.search(r"const int _natCodeBase = (1 << 52);", NAT)
+        self.assertIsNotNone(code_base_match)
+        code_base = 1 << 52
         self.assertGreater(code_base, 501000)
 
     def test_mux_and_fragment_noise_are_not_globally_disabled(self):
         self.assertNotIn("if (x.mux) return false;", NAT)
         self.assertNotIn("if (x.noise) return false;", NAT)
-        self.assertIn("if (x.noise && x.frag == null) return false;", NAT)
-        self.assertIn("if (x.echConfigList != null && !(f.sec && !f.reality && !f.isIp)) return false;", NAT)
+        applicability = NAT[NAT.index("List<String> _natApplicableComponents"):NAT.index("bool _natChangesAddr")]
+        self.assertIn("add(x.noise && x.frag != null && f.sec, 'fragment_noise')", applicability)
+        self.assertIn("add(x.echConfigList != null && f.sec && !f.reality && !f.isIp,", applicability)
         self.assertIn("tls['echConfigList'] = x.echConfigList", NAT)
         self.assertIn("tls['minVersion'] = '1.3'", NAT)
         self.assertNotIn("tls['allowInsecure'] = true", NAT)
@@ -72,7 +76,7 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         self.assertIn("tls['verifyPeerCertByName'] = expectedName;", NAT)
         self.assertIn("tls.remove('allowInsecure')", NAT)
         self.assertIn("tls['serverName'] = 'cdnjs.cloudflare.com';", NAT)
-        self.assertIn("const int _natGenVer = 7;", NAT)
+        self.assertIn("const int _natGenVer = 9;", NAT)
         self.assertIn("natVarNormal.removeWhere((k, v) => v >= _natBaseCount);", NAT)
         self.assertGreater(NAT.index("for (final echDns"), NAT.index("for (final g in rest)"))
         self.assertIn("int? mss,", NAT)
@@ -85,10 +89,13 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         self.assertIn("muxProtocol = s.link.toLowerCase().startsWith('vless://')", facts)
         self.assertIn("s.link.toLowerCase().startsWith('vmess://')", facts)
         self.assertIn("tcpTransport = const {", facts)
+        self.assertIn("workerHost", facts)
+        self.assertIn("httpHeaderTransport", facts)
         self.assertNotIn("'domainsocket'", facts)
-        self.assertIn("if (x.mux && !f.muxProtocol) return false;", NAT)
-        self.assertIn("if ((x.tfo || x.nodelay || x.keep != null || x.mss != null)", NAT)
-        self.assertIn("!f.tcpTransport) return false;", NAT)
+        self.assertIn("add(x.mux && f.muxProtocol && !f.workerHost, 'mux')", NAT)
+        self.assertIn("add(x.tfo && f.tcpTransport, 'tcp_fast_open')", NAT)
+        self.assertIn("add(x.nodelay && f.tcpTransport, 'tcp_no_delay')", NAT)
+        self.assertIn("add(x.mss != null && f.tcpTransport, 'tcp_max_segment')", NAT)
         mux = NAT[NAT.index("String _natMux("):NAT.index("// V7-DNS:", NAT.index("String _natMux("))]
         self.assertIn("if (!const {'vless', 'vmess'}.contains(o['protocol'])) return cfg;", mux)
         self.assertIn("mux_protocol_unsupported", NAT)
@@ -142,8 +149,11 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
 
     def test_automatic_scanner_uses_bounded_parallel_probes(self):
         auto = (ROOT / "lib" / "auto_scanners.dart").read_text(encoding="utf-8")
-        self.assertIn("const int _autoScanConcurrency = 32;", auto)
+        self.assertIn("final int _autoScanConcurrency =", auto)
+        self.assertIn("(Platform.numberOfProcessors * 8).clamp(32, 256).toInt()", auto)
+        self.assertIn("for (var start = 0; start < items.length; start += _autoScanConcurrency)", auto)
         self.assertIn("Future<bool> _autoAny<T>(", auto)
+        self.assertIn("return anySucceeded", auto)
         self.assertGreaterEqual(auto.count("shouldStop: cancelled"), 3)
 
     def test_automatic_scanner_checkpoints_each_verified_result(self):
@@ -200,10 +210,27 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         engine_start = NAT.index("class KingConfigForgeryEngine")
         engine_end = NAT.index("/// DPI capability assessment", engine_start)
         engine = NAT[engine_start:engine_end]
-        self.assertIn("KingDpiIntelligenceEngine.supports(server, variant)", engine)
-        self.assertIn("KingFragmentEngine.apply(config, server, variant)", engine)
+        apply_start = engine.index("static String applyProfile(")
+        apply_end = engine.index("/// Atomically applies explicit", apply_start)
+        apply_profile = engine[apply_start:apply_end]
+        self.assertNotIn("KingDpiIntelligenceEngine.supports(server, variant)", apply_profile)
+        self.assertIn("variant <= 0 || variant >= _natSpecs.length", apply_profile)
+        self.assertIn("KingFragmentEngine.apply(value, server, variant)", apply_profile)
         self.assertIn("KingTrafficTransformationEngine.apply(", engine)
         self.assertIn("KingNetworkIdentityCamouflageEngine.applyConfig", engine)
+        self.assertIn("_natApplyCompatibleTransform(", engine)
+        helper_start = NAT.index("String _natApplyCompatibleTransform(")
+        helper_end = NAT.index("/// Unified status", helper_start)
+        helper = NAT[helper_start:helper_end]
+        self.assertIn("catch (error, stackTrace)", helper)
+        self.assertIn("return config;", helper)
+        traffic_start = NAT.index("class KingTrafficTransformationEngine")
+        traffic_end = NAT.index("class KingNetworkIdentityCamouflageEngine")
+        traffic = NAT[traffic_start:traffic_end]
+        self.assertIn("_natApplyCompatibleTransform(", traffic)
+        self.assertIn("_natDns(value, spec.doh!)", traffic)
+        self.assertIn("_natMux(value, spec.muxN)", traffic)
+        self.assertIn("_natApplyTlsOptions(value, spec, server: server)", traffic)
 
     def test_identity_camouflage_never_disables_certificate_validation_or_rewrites_reality(self):
         start = NAT.index("class KingNetworkIdentityCamouflageEngine")
@@ -224,13 +251,26 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         self.assertIn("server.reality", swap)
         self.assertIn("isValidDnsName(disguisedSni)", swap)
 
+    def test_variant_matrix_keeps_independent_components_when_one_is_incompatible(self):
+        start = NAT.index("List<String> _natApplicableComponents")
+        end = NAT.index("bool _natChangesAddr", start)
+        applicability = NAT[start:end]
+        self.assertIn("add(x.frag != null && f.sec, 'fragmentation')", applicability)
+        self.assertIn("add(x.mux && f.muxProtocol && !f.workerHost, 'mux')", applicability)
+        self.assertIn("add(x.doh != null, 'dns_over_https')", applicability)
+        self.assertIn("add(x.tfo && f.tcpTransport, 'tcp_fast_open')", applicability)
+        self.assertIn("_natApplicableComponents(f, v).isNotEmpty", applicability)
+        self.assertNotIn("if (x.mux && !f.muxProtocol) return false;", applicability)
+        self.assertNotIn("if (x.other && !f.hasOther) return false;", applicability)
+
     def test_dpi_inspection_exposes_applicability_reasons_and_real_transformations(self):
         start = NAT.index("class KingDpiIntelligenceEngine")
         end = NAT.index("class KingFragmentEngine", start)
         engine = NAT[start:end]
         for field in ("'applicable': supported", "'name': spec.name",
-                      "'transformations': transformations", "'reasons': reasons",
-                      "'failure_cooldown'", "'alternate_endpoint_missing'",
+                      "'transformations': transformations", "'applicableComponents': applicableComponents",
+                       "'partiallyApplicable': applicableComponents.isNotEmpty", "'reasons': reasons",
+                      "'recent_failures_observed'", "'alternate_endpoint_missing'",
                       "'secure_transport_required'", "'cdn_tls_sni_required'",
                       "'encrypted_client_hello'", "'tcp_max_segment'"):
             self.assertIn(field, engine)
@@ -266,13 +306,16 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         self.assertIn("tls['verifyPeerCertByName'] = originalName;", adapter)
         self.assertIn("tls.remove('allowInsecure');", adapter)
 
-    def test_fragment_and_transport_adapters_are_capability_gated(self):
+    def test_fragment_and_transport_adapters_validate_components_independently(self):
         frag = NAT[NAT.index("class KingFragmentEngine"):NAT.index("class KingTrafficTransformationEngine")]
         traffic = NAT[NAT.index("class KingTrafficTransformationEngine"):NAT.index("class KingNetworkIdentityCamouflageEngine")]
-        self.assertIn("KingDpiIntelligenceEngine.supports(server, variant)", frag)
-        self.assertIn("KingDpiIntelligenceEngine.supports(server, variant)", traffic)
+        self.assertNotIn("KingDpiIntelligenceEngine.supports(server, variant)", frag)
+        self.assertNotIn("KingDpiIntelligenceEngine.supports(server, variant)", traffic)
+        self.assertIn("if (spec.frag == null || !_NatFacts(server).sec) return config", frag)
         self.assertIn("_natFrag(", frag)
         self.assertIn("_natMux(", traffic)
+        self.assertIn("_NatFacts(server)", traffic)
+        self.assertIn("facts.tcpTransport", traffic)
         self.assertIn("_natSock(", traffic)
         self.assertIn("_natApplyTlsOptions(", traffic)
 
@@ -321,7 +364,9 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         gate_start = NAT.index("bool _natAppliesF")
         gate_end = NAT.index("bool _natChangesAddr", gate_start)
         gate = NAT[gate_start:gate_end]
-        self.assertIn("x.alpn == 'h2' && (f.ws || f.httpUpgrade)", gate)
+        self.assertIn("x.alpn == 'h2' && (f.ws || f.httpUpgrade)", NAT[NAT.index("List<String> _natApplicableComponents"):NAT.index("bool _natChangesAddr")])
+        self.assertIn("bool _natAppliesF(_NatFacts f, int v) =>", gate)
+        self.assertIn("_natApplicableComponents(f, v).isNotEmpty", gate)
         self.assertIn("alpn_h2_incompatible_with_upgrade_transport", NAT)
 
     def test_httpupgrade_receives_host_and_path_camouflage(self):
@@ -349,14 +394,19 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         self.assertIn("relayHopTag = 'relay-hop-$relayHopSuffix';", chain)
         self.assertIn("so['dialerProxy'] = relayHopTag;", chain)
 
-    def test_fragment_transform_preserves_existing_dialer_proxy_chain(self):
+    def test_fragment_transform_composes_and_preserves_existing_dialer_proxy_chain(self):
         start = NAT.index("String _natFrag(")
         end = NAT.index("String _natMux(", start)
         fragment = NAT[start:end]
         self.assertIn("final existingSockopt = st['sockopt'];", fragment)
-        self.assertIn("existingSockopt['dialerProxy']", fragment)
-        self.assertIn("fail closed", fragment)
+        self.assertIn("existingSockopt is! Map", fragment)
+        self.assertIn("(so['dialerProxy'] ?? '').toString().trim()", fragment)
+        self.assertIn("usedTags.contains(existingDialer)", fragment)
+        self.assertIn("outboundTags.length != usedTags.length", fragment)
+        self.assertIn("'streamSettings': <String, dynamic>{", fragment)
+        self.assertIn("'sockopt': <String, dynamic>{'dialerProxy': existingDialer}", fragment)
         self.assertIn("so['dialerProxy'] = fragmentTag;", fragment)
+        self.assertIn("selected-proxy -> fragment-out -> original-dialer", fragment)
 
     def test_fragment_validation_matches_xray_2699_freedom_parser(self):
         start = NAT.index("class KingXrayConfigCompatibilityEngine")
@@ -380,7 +430,7 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         traffic_start = NAT.index("class KingTrafficTransformationEngine")
         traffic_end = NAT.index("String _natEnsureEchLookupName")
         traffic = NAT[traffic_start:traffic_end]
-        self.assertIn("_natEnsureEchLookupName(result, server)", traffic)
+        self.assertIn("_natEnsureEchLookupName(value, server)", traffic)
         gate_start = NAT.index("class KingXrayConfigCompatibilityEngine")
         gate_end = NAT.index("class KingDpiIntelligenceEngine", gate_start)
         gate = NAT[gate_start:gate_end]
@@ -413,14 +463,19 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         self.assertIn("'runtime_traffic_verified': false", engine)
         self.assertIn("KingXrayConfigCompatibilityEngine.isCompatible(transformed)", engine)
 
-    def test_config_forgery_engine_supports_bounded_cidr_and_domain_pools(self):
+    def test_config_forgery_engine_supports_paginated_unbounded_cidr_and_domain_pools(self):
         start = NAT.index("class KingConfigForgeryEngine")
         end = NAT.index("/// DPI capability assessment", start)
         engine = NAT[start:end]
-        self.assertIn("static List<String>? _expandIpCidr(String cidr)", engine)
-        self.assertIn("count > BigInt.from(4096)", engine)
+        self.assertIn("static List<String>? _expandIpCidr(", engine)
+        self.assertIn("BigInt? offset", engine)
+        self.assertIn("offset ?? BigInt.zero", engine)
+        self.assertIn("int limit = 4096", engine)
+        self.assertIn("final pageStart = first + startOffset", engine)
+        self.assertNotIn("count > BigInt.from(4096)", engine)
         self.assertIn("List<String>? domainPool", engine)
-        self.assertIn("final expandedRange = ipRangeCidr == null ? null : _expandIpCidr(ipRangeCidr);", engine)
+        self.assertIn("offset: ipRangeOffset", engine)
+        self.assertIn("limit: ipRangePageSize", engine)
 
     def test_reality_forgery_validates_identity_material_without_dropping_unknown_fields(self):
         start = NAT.index("class KingConfigForgeryEngine")
@@ -493,13 +548,17 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         engine = NAT[start:end]
         self.assertIn("static String applyConfiguration(", engine)
         self.assertIn("final endpointKey = settings['vnext'] is List ? 'vnext' : 'servers'", engine)
-        self.assertIn("static List<String>? _expandIpCidr(String cidr)", engine)
-        self.assertIn("count > BigInt.from(4096)", engine)
+        self.assertIn("static List<String>? _expandIpCidr(", engine)
+        self.assertIn("BigInt? offset", engine)
+        self.assertIn("offset ?? BigInt.zero", engine)
+        self.assertIn("int limit = 4096", engine)
+        self.assertNotIn("count > BigInt.from(4096)", engine)
         self.assertIn("if (ipPool.isEmpty) return config", engine)
         self.assertNotIn("ipPool.length > 4096", engine)
         self.assertNotIn("domainPool.length > 4096", engine)
         self.assertIn("List<String>? domainPool", engine)
-        self.assertIn("final expandedRange = ipRangeCidr == null ? null : _expandIpCidr(ipRangeCidr);", engine)
+        self.assertIn("offset: ipRangeOffset", engine)
+        self.assertIn("limit: ipRangePageSize", engine)
         self.assertIn("InternetAddress.tryParse(value)", engine)
         self.assertIn("KingXrayConfigCompatibilityEngine.isCompatible(output) ? output : config", engine)
         self.assertIn("'ip_range_pool': endpoints is List && endpoints.length > 1", engine)
@@ -517,7 +576,7 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
 
     def test_config_forgery_engine_keeps_lazy_cidr_expansion_uncapped(self):
         start = NAT.index("static Iterable<String> expandIpRange(")
-        end = NAT.index("/// Atomically applies explicit owner-supplied overrides;", start)
+        end = NAT.index("static List<String>? _expandIpCidr(", start)
         lazy_api = NAT[start:end]
         self.assertIn("sync*", lazy_api)
         self.assertIn("yield InternetAddress.fromRawAddress", lazy_api)
@@ -549,6 +608,121 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         self.assertIn("...retainedEndpoints", engine)
         self.assertIn("KingXrayConfigCompatibilityEngine._legacyPinsToHex(", engine)
         self.assertIn("Uint8List.fromList(raw)", NAT)
+
+
+    def test_dpi_matrix_has_no_automatic_lockout_or_fixed_winner_cap(self):
+        start = NAT.index("bool _natAppliesF(")
+        end = NAT.index("bool _natChangesAddr(", start)
+        applicability = NAT[start:end]
+        self.assertNotIn("natVariantCooling(v)", applicability)
+        self.assertNotIn("natRetired(v)", applicability)
+        self.assertIn("natDisabled.contains(v)", NAT[NAT.index("List<String> _natApplicableComponents"):NAT.index("bool _natChangesAddr")])  # explicit owner opt-out only
+
+        rank_start = NAT.index("List<int> _natGenRanked()")
+        rank_end = NAT.index("// TOPWIN:", rank_start)
+        ranking = NAT[rank_start:rank_end]
+        self.assertNotIn("_natGenLastSortAt", ranking)
+        self.assertNotIn("Duration(seconds: 30)", ranking)
+
+        winners_start = NAT.index("List<int> _natTopWinners(")
+        winners_end = NAT.index("final Map<String, int> _natCursor", winners_start)
+        winners = NAT[winners_start:winners_end]
+        self.assertIn("[for (final r in rows) r.key]", winners)
+        self.assertNotIn("rows.take(30)", winners)
+
+    def test_xray_fragmentation_inventory_matches_pinned_runtime_source(self):
+        self.assertIn("KingTransportState.implemented,'Runtime path: KingFragmentEngine", TRANSPORT_CAPABILITIES)
+        self.assertIn("Xray freedom.FragmentWriter", TRANSPORT_CAPABILITIES)
+        self.assertIn("KingTransportState.implemented,'Fragment helper allocates collision-free", TRANSPORT_CAPABILITIES)
+        self.assertIn("KingTransportState.unsupported,'Not conflated with TLS record fragmentation or tcpMaxSeg", TRANSPORT_CAPABILITIES)
+        self.assertIn("KingFragmentEngine.apply(value, server, variant)", NAT)
+        self.assertIn("'protocol': 'freedom'", NAT)
+        self.assertIn("'fragment': {", NAT)
+
+    def test_dpi_variants_have_no_automatic_failure_cooldown(self):
+        self.assertNotIn("_variantCooldown", NAT)
+        self.assertNotIn("_varcbCooldown", NAT)
+        self.assertNotIn("natVariantCooling(", NAT)
+        self.assertNotIn("VARCB:", NAT)
+        self.assertIn("natDisabled.contains(v)", NAT[
+            NAT.index("List<String> _natApplicableComponents"):
+            NAT.index("bool _natChangesAddr")
+        ])
+
+    def test_dpi_generated_matrix_remains_resumable_without_global_variant_cap(self):
+        start = NAT.index("int natGrow(int n)")
+        end = NAT.index("List<String>? _natNamesC", start)
+        generator = NAT[start:end]
+        self.assertIn("while (added < n && _natGrowCursor < total)", generator)
+        self.assertIn("_natGrowCursor += BigInt.one", generator)
+        self.assertIn("final cleanPoolKey = cleanIps", generator)
+        self.assertIn("cleanPoolKey.length + 1", generator)
+        self.assertNotIn("take(1000)", generator)
+        self.assertNotIn("maxVariants", generator)
+
+    def test_dns_query_strategy_is_a_resumable_dpi_matrix_dimension(self):
+        start = NAT.index("int natGrow(int n)")
+        end = NAT.index("List<String>? _natNamesC", start)
+        generator = NAT[start:end]
+        self.assertIn("const dnsQueryStrategies = <String?>[null, 'UseIP', 'UseIPv4', 'UseIPv6']", generator)
+        self.assertIn("dnsQueryStrategies.length", generator)
+        self.assertLess(generator.index("const dnsQueryStrategies"), generator.index("final domainKey"))
+        self.assertIn("queryStrategy: dnsQueryStrategies[dnsQueryStrategyIndex]", generator)
+        self.assertIn("trafficProfiles.length", generator)
+        self.assertIn("trafficProfile: trafficProfiles[trafficProfileIndex]", generator)
+        dims_start = NAT.index("List<String> _natDims(")
+        dims_end = NAT.index("List<int> _natGenRanked()", dims_start)
+        self.assertIn("dns-query=${x.queryStrategy}", NAT[dims_start:dims_end])
+
+    def test_complete_config_and_traffic_profile_reaches_runtime_pipeline(self):
+        start = NAT.index("KingConfigTransformationProfile _natRuntimeTransformationProfile(")
+        end = NAT.index("String _natApplyRuntimeTransformationProfile(", start)
+        profile = NAT[start:end]
+        dpi_start = NAT.index("class KingDpiIntelligenceEngine")
+        dpi_end = NAT.index("class KingFragmentEngine", dpi_start)
+        dpi = NAT[dpi_start:dpi_end]
+        self.assertIn("Server server", profile)
+        self.assertIn("server.reality", profile)
+        self.assertIn("'publicKey': spec.pbk", profile)
+        self.assertIn("'shortId': spec.sid", profile)
+        self.assertIn("'spiderX': spec.spx", profile)
+        self.assertIn("'fingerprint': spec.realityFp ?? spec.fp", profile)
+        self.assertIn("transportProfile: spec.network", profile)
+        self.assertIn("trafficProfile: spec.trafficProfile", profile)
+        self.assertIn("dnsQueryStrategy: spec.queryStrategy", profile)
+        self.assertIn("if (spec.queryStrategy != null) transformations.add('dns_query_strategy')", dpi)
+        self.assertIn("if (spec.trafficProfile != null) transformations.add('traffic_profile')", dpi)
+        self.assertIn("fragmentLength: fragment?[0]", profile)
+        self.assertIn("fragmentInterval: fragment?[1]", profile)
+        self.assertIn("fragmentPackets: fragment?[2]", profile)
+
+        adapter_start = NAT.index("String _natApplyRuntimeTransformationProfile(")
+        adapter_end = NAT.index("String _natCfgRaw(", adapter_start)
+        adapter = NAT[adapter_start:adapter_end]
+        self.assertIn("KingConfigProfileTransformationEngine.apply(", adapter)
+        self.assertIn("componentGroups", adapter)
+        self.assertIn("<String>['fingerprint']", adapter)
+        self.assertIn("<String>['alpn']", adapter)
+        self.assertIn("<String>['echConfigList']", adapter)
+        self.assertIn(
+            "'sni', 'sniMode', 'host', 'headers',", adapter)
+        self.assertIn("'cdnEndpointAddress', 'cdnEndpointPort',", adapter)
+        self.assertIn("<String>['dnsQueryStrategy']", adapter)
+        self.assertIn("<String>['trafficProfile']", adapter)
+        self.assertIn("KingTransportCapability('dns_query_strategy'", TRANSPORT_CAPABILITIES)
+        self.assertIn("componentProfile.requestedKeys.isEmpty", adapter)
+        self.assertIn("KingXrayConfigCompatibilityEngine.isCompatible(encodedCandidate)", adapter)
+        self.assertNotIn("KingDpiIntelligenceEngine.supports(server, variant)", adapter)
+        self.assertIn("Run each config family as its own transaction", adapter)
+        self.assertIn("A component family is an isolated transaction", adapter)
+        self.assertIn("Preserve the last known-good config for this family only", adapter)
+        self.assertIn("logError(error, stackTrace)", adapter)
+
+        pipeline_start = NAT.index("String _natCfgRaw(")
+        pipeline_end = NAT.index("// V13/V16:", pipeline_start)
+        pipeline = NAT[pipeline_start:pipeline_end]
+        self.assertIn("KingConfigForgeryEngine.applyProfile(cfg, s, v)", pipeline)
+        self.assertIn("_natApplyRuntimeTransformationProfile(natTransformed, s, v)", pipeline)
 
 if __name__ == "__main__":
     unittest.main()

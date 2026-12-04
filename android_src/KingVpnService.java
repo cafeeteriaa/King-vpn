@@ -405,7 +405,19 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
             servers.add(first);
             for (Srv b : backups) {
                 if (servers.size() > MAX_BACKUPS) break;
-                if (!b.config.equals(first.config)) servers.add(b);
+                // A failover target is the (config, core) pair, not config text alone.
+                // The same native profile may be intentionally retried by another compatible
+                // runtime after the selected core fails; do not discard that cross-core attempt.
+                if (!b.config.equals(first.config) || !b.coreId.equals(first.coreId)) {
+                    boolean duplicateRuntimeTarget = false;
+                    for (Srv existing : servers) {
+                        if (existing.config.equals(b.config) && existing.coreId.equals(b.coreId)) {
+                            duplicateRuntimeTarget = true;
+                            break;
+                        }
+                    }
+                    if (!duplicateRuntimeTarget) servers.add(b);
+                }
             }
             currentIdx = 0; // جدید: new list starts at 0; a stale index from the last session was saved before
             fails = 0;      // جدید
@@ -415,7 +427,11 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
                 startWatchdog(CHECK_EVERY_SEC);
                 emit("CONNECTED", "", attempt); // جدید
             } else {
-                lastError = "no server could be started";
+                // connectFrom() keeps the per-server/per-core failure chain. Do not
+                // erase the useful native adapter error with a generic final message.
+                if (lastError == null || lastError.trim().isEmpty()) {
+                    lastError = "no compatible server/core attempt could be started";
+                }
                 Log.e(TAG, lastError);
                 emit("FAILED", lastError, attempt); // جدید
                 stopEverything();
@@ -456,11 +472,13 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
     /** Try each server starting at [first]; the first one that comes up wins. */
     private boolean connectFrom(int first) {
         int n = servers.size();
+        StringBuilder failureChain = new StringBuilder();
         for (int k = 0; k < n; k++) {
             if (stopping) return false; // جدید: a Stop stops the list walk at once; no next server starts
             int idx = (first + k) % n;
             Srv s = servers.get(idx);
-            Log.i(TAG, "starting server " + idx + "/" + n + " " + s.remark);
+            Log.i(TAG, "starting server " + idx + "/" + n + " " + s.remark
+                    + " via core=" + s.coreId);
             if (bringUpWithTimeout(s)) {
                 currentIdx = idx;
                 fails = 0;
@@ -470,7 +488,16 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
                 cancelPluginNotification(); // جدید
                 return true;
             }
-            Log.w(TAG, "server failed to start: " + s.remark);
+            String reason = lastError == null || lastError.trim().isEmpty()
+                    ? "startup failed without diagnostic" : lastError.trim();
+            if (failureChain.length() > 0) failureChain.append(" | ");
+            failureChain.append(s.coreId).append(" [").append(s.remark).append("]: ")
+                    .append(reason);
+            Log.w(TAG, "server/core attempt failed: " + s.remark + " via "
+                    + s.coreId + "; " + reason);
+        }
+        if (failureChain.length() > 0 && !stopping) {
+            lastError = "all " + n + " server/core attempts failed: " + failureChain;
         }
         return false;
     }
@@ -762,12 +789,16 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
             }
 
             boolean ok;
+            // Each attempt owns its diagnostic. Do not let an earlier core's error
+            // leak into this attempt, and do not overwrite adapter-specific failures
+            // with a generic "returned false" message below.
+            lastError = "";
             try {
                 beginNative("startCore");
                 ok = core.start(new KingCoreSession(s.coreId, s.config, s.remark, s.addr, s.port), (int) fd.getFd());
             } catch (Throwable t) {
-                Log.e(TAG, "startCore threw", t);
-                lastError = "startCore: " + t.getMessage();
+                Log.e(TAG, "startCore threw for " + s.coreId, t);
+                lastError = "core " + s.coreId + " start failed: " + t.getMessage();
                 ok = false;
             } finally {
                 endNative();
@@ -788,7 +819,11 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
                 return false;
             }
             if (!ok) {
-                lastError = "core startCore returned false";
+                if (lastError == null || lastError.trim().isEmpty()) {
+                    lastError = "core " + s.coreId + " start returned false without an adapter error";
+                } else if (!lastError.startsWith("core " + s.coreId + " ")) {
+                    lastError = "core " + s.coreId + ": " + lastError;
+                }
                 boolean stopped = stopCoreNow();
                 if (stopped) closeTun();
             }
@@ -1169,8 +1204,12 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
             servers.clear();
             for (int i = 0; i < arr.length(); i++) {
                 JSONObject o = arr.getJSONObject(i);
+                String savedCoreId = o.optString("coreId", "xray");
+                if (savedCoreId == null || savedCoreId.trim().isEmpty()) {
+                    savedCoreId = "xray";
+                }
                 servers.add(new Srv(o.optString("config"), o.optString("remark"),
-                        o.optString("addr"), o.optString("port"), o.optString("coreId", defaultCoreId)));
+                        o.optString("addr"), o.optString("port"), savedCoreId));
             }
             currentIdx = Math.max(0, Math.min(sp.getInt("idx", 0), servers.size() - 1));
             listExhaustedStreak = 0;

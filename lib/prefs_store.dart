@@ -36,6 +36,15 @@ class SharedPreferences {
   };
   final Map<String, String> _lastWritten = <String, String>{};
 
+  /// Test-only in-memory initialization; production storage remains unchanged.
+  static void setMockInitialValues(Map<String, Object> values) {
+    _inst?._saveT?.cancel();
+    _inst = SharedPreferences._(
+      File('${Directory.systemTemp.path}/kingvpn-prefs-test-$pid.json'),
+      Map<String, dynamic>.from(values),
+    );
+  }
+
   static Future<SharedPreferences> getInstance() async {
     final cached = _inst;
     if (cached != null) return cached;

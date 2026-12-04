@@ -2,6 +2,8 @@ package com.kingvpn.king_vpn;
 
 import android.app.Service;
 
+import org.kingvpn.xray.go.Seq;
+
 import dev.amirzr.flutter_v2ray_client.v2ray.core.V2rayCoreManager;
 import dev.amirzr.flutter_v2ray_client.v2ray.interfaces.V2rayServicesListener;
 import dev.amirzr.flutter_v2ray_client.v2ray.utils.V2rayConfig;
@@ -27,12 +29,16 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
     void wireOnce() {
         synchronized (WIRE_LOCK) {
             if (wired) return;
+            Seq.setContext(service);
             manager.setUpListener(service);
             wired = true;
         }
     }
 
     void refreshListener() {
+        // Rebind the current VpnService after Android recreates the service.
+        // The gomobile bridge uses this context for native socket protection.
+        Seq.setContext(service);
         // Do not call setUpListener here: it rebuilds the native controller.
         manager.v2rayServicesListener = listener;
     }

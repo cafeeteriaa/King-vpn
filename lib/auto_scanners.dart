@@ -19,15 +19,18 @@ const List<String> kAutoFallbackIps = [
   '172.67.0.1', '162.159.0.1', '188.114.96.1', '188.114.97.1', '141.101.113.1',
 ];
 
-const int _autoScanConcurrency = 32;
+// Scale parallelism with available CPU while retaining a finite socket fan-out.
+final int _autoScanConcurrency =
+    (Platform.numberOfProcessors * 8).clamp(32, 256).toInt();
 
 Future<bool> _autoAny<T>(
   List<T> items,
   Future<bool> Function(T item) probe, {
   required bool Function() shouldStop,
 }) async {
+  var anySucceeded = false;
   for (var start = 0; start < items.length; start += _autoScanConcurrency) {
-    if (shouldStop()) return false;
+    if (shouldStop()) return anySucceeded;
     final batch = items.skip(start).take(_autoScanConcurrency);
     final results = await Future.wait(batch.map((item) async {
       if (shouldStop()) return false;
@@ -37,9 +40,11 @@ Future<bool> _autoAny<T>(
         return false;
       }
     }));
-    if (results.any((ok) => ok)) return true;
+    // Keep scanning the complete inventory; a first hit must not hide
+    // additional working IPs/ports behind the same SNI or transport probe.
+    anySucceeded = anySucceeded || results.any((ok) => ok);
   }
-  return false;
+  return anySucceeded;
 }
 
 bool _autoScanRunning = false;
@@ -94,6 +99,18 @@ Future<bool> _autoPortOk(String ip, int port) async {
 }
 
 Future<void> autoScanRun(void Function(String) say,
+    {bool Function()? isVpnActive, bool Function()? isVpnWanted}) =>
+    kingUnifiedNetworkEngine.runExclusive<void>(
+      priority: nationalMode ? 25 : 35,
+      dedupeKey: 'scanner:auto-sni-port:' + (nationalMode ? 'netmelli' : 'global'),
+      action: () => _autoScanRunImpl(
+        say,
+        isVpnActive: isVpnActive,
+        isVpnWanted: isVpnWanted,
+      ),
+    );
+
+Future<void> _autoScanRunImpl(void Function(String) say,
     {bool Function()? isVpnActive, bool Function()? isVpnWanted}) async {
   bool vpnActive() => isVpnActive?.call() ?? false;
   bool vpnWanted() => isVpnWanted?.call() ?? false;

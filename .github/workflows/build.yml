@@ -2,7 +2,7 @@ name: King VPN Android CI
 
 on:
   push:
-    branches: [main, master]
+    branches: [main, master, feat/king-unified-network-engine-20261202]
   pull_request:
   workflow_dispatch:
 
@@ -73,7 +73,26 @@ jobs:
           path.write_text(text)
           PY
           cd "$SRC"
-          ./gradlew --no-daemon -Pandroid.injected.build.abi=arm64-v8a :tunnel:assembleRelease
+          # Maven Central/Gradle Plugin Portal occasionally return HTTP 429
+          # under shared-runner load. Retry only transient repository failures;
+          # source, compiler, and configuration errors still fail immediately.
+          for attempt in 1 2 3; do
+            attempt_log="$RUNNER_TEMP/amneziawg-gradle-${attempt}.log"
+            if ./gradlew --no-daemon -Pandroid.injected.build.abi=arm64-v8a :tunnel:assembleRelease 2>&1 | tee "$attempt_log"; then
+              break
+            fi
+            if ! grep -Eq 'Received status code (429|5[0-9][0-9])|Read timed out|Connection reset|Temporary failure in name resolution' "$attempt_log"; then
+              echo "AmneziaWG build failed for a non-transient reason; stopping retries."
+              exit 1
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              echo "AmneziaWG dependency resolution remained unavailable after three attempts."
+              exit 1
+            fi
+            delay=$((attempt * 30))
+            echo "Transient Maven/Gradle repository failure; retrying in ${delay}s."
+            sleep "$delay"
+          done
           mkdir -p "$RUNNER_TEMP/king-native-libs"
           cp tunnel/build/outputs/aar/tunnel-release.aar "$RUNNER_TEMP/king-native-libs/amneziawg-tunnel-release.aar"
           test -s "$RUNNER_TEMP/king-native-libs/amneziawg-tunnel-release.aar"
@@ -150,6 +169,7 @@ jobs:
           mkdir -p build_app/android/app/libs build_app/test
           cp "$RUNNER_TEMP/king-native-libs/amneziawg-tunnel-release.aar" build_app/android/app/libs/
           cp "$RUNNER_TEMP/king-native-libs/libbox.aar" build_app/android/app/libs/
+          cp "$RUNNER_TEMP/king-native-libs/libv2ray.aar" build_app/android/app/libs/
           mkdir -p build_app/android/app/src/main/jniLibs/arm64-v8a
           cp "$RUNNER_TEMP/king-native-libs/libleaf.so" build_app/android/app/src/main/jniLibs/arm64-v8a/libleaf.so
           rm -f build_app/test/widget_test.dart
@@ -172,6 +192,15 @@ jobs:
         env:
           KING_XRAY_AAR: ${{ runner.temp }}/king-native-libs/libv2ray.aar
         run: python3 ../patch_plugin.py
+
+      - name: Upload native runtime AARs for ABI diagnosis
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: king-native-runtime-aars-${{ github.run_number }}
+          path: ${{ runner.temp }}/king-native-libs/*.aar
+          if-no-files-found: ignore
+          retention-days: 7
 
       - name: Run unit tests
         working-directory: build_app

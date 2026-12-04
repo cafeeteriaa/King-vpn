@@ -5,6 +5,7 @@ XRAY_COMMIT="d0c6c4ae1b09c912070c8288bd0dbcc2e492ac29"
 GOMOBILE_VERSION="v0.1.12"
 SRC="${RUNNER_TEMP:-/tmp}/king-xray-src"
 OUT="${RUNNER_TEMP:-/tmp}/king-native-libs"
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 GOMOBILE_SRC="${RUNNER_TEMP:-/tmp}/king-gomobile-src"
 
 test -n "${JAVA_HOME:-}"
@@ -16,21 +17,74 @@ rm -rf "${SRC}"
 git clone --filter=blob:none https://github.com/2dust/AndroidLibXrayLite.git "${SRC}"
 git -C "${SRC}" checkout "${XRAY_COMMIT}"
 test "$(git -C "${SRC}" rev-parse HEAD)" = "${XRAY_COMMIT}"
+cat > "${SRC}/king_protector_android.go" <<'GOEOF'
+//go:build android
+
+package libv2ray
+
+import (
+    "errors"
+    "syscall"
+
+    xinternet "github.com/xtls/xray-core/transport/internet"
+)
+
+// DialerController is implemented by Android's VpnService bridge.
+type DialerController interface {
+    ProtectFd(fd int) bool
+}
+
+func protectRawSocket(conn syscall.RawConn, controller DialerController) error {
+    if controller == nil {
+        return errors.New("nil Android socket protector")
+    }
+    var protectErr error
+    if err := conn.Control(func(fd uintptr) {
+        if !controller.ProtectFd(int(fd)) {
+            protectErr = errors.New("Android VpnService.protect rejected socket")
+        }
+    }); err != nil {
+        return err
+    }
+    return protectErr
+}
+
+// RegisterDialerController protects outbound Xray sockets before connect.
+func RegisterDialerController(controller DialerController) error {
+    return xinternet.RegisterDialerController(func(_network, _address string, conn syscall.RawConn) error {
+        return protectRawSocket(conn, controller)
+    })
+}
+
+// RegisterListenerController protects Xray listener sockets before bind.
+func RegisterListenerController(controller DialerController) error {
+    return xinternet.RegisterListenerController(func(_network, _address string, conn syscall.RawConn) error {
+        return protectRawSocket(conn, controller)
+    })
+}
+GOEOF
 grep -q '^go 1.27$' "${SRC}/go.mod"
 
-# Use the same gomobile generator as libbox so both AARs ship one compatible
-# go.Seq bridge implementation. Xray source/API remains pinned to v26.9.9.
-go install "github.com/sagernet/gomobile/cmd/gomobile@${GOMOBILE_VERSION}"
-go install "github.com/sagernet/gomobile/cmd/gobind@${GOMOBILE_VERSION}"
+# Build a pinned gomobile fork with an isolated Xray Java/JNI package.
+# The two Go runtimes cannot share go.Seq.class: each class loads a different
+# native runtime. Relocate Xray's bridge instead of deleting either class.
+if [[ ! -d "${GOMOBILE_SRC}/.git" ]]; then
+  git clone --depth 1 --branch "${GOMOBILE_VERSION}" https://github.com/SagerNet/gomobile.git "${GOMOBILE_SRC}"
+else
+  git -C "${GOMOBILE_SRC}" fetch --depth 1 origin "refs/tags/${GOMOBILE_VERSION}:refs/tags/${GOMOBILE_VERSION}"
+  git -C "${GOMOBILE_SRC}" checkout --detach "${GOMOBILE_VERSION}"
+  git -C "${GOMOBILE_SRC}" reset --hard "${GOMOBILE_VERSION}"
+  git -C "${GOMOBILE_SRC}" clean -fdx
+fi
+python3 "${ROOT}/tools/patch_gomobile_xray_package.py" "${GOMOBILE_SRC}" --package org.kingvpn.xray
+(
+  cd "${GOMOBILE_SRC}"
+  go install ./cmd/gomobile ./cmd/gobind
+)
 export PATH="$(go env GOPATH)/bin:$PATH"
 # gomobile bind expects this initialized toolchain directory; avoid gomobile init,
 # which would replace the pinned gobind executable with an unpinned @latest build.
 mkdir -p "$(go env GOPATH)/pkg/gomobile"
-if [[ ! -d "${GOMOBILE_SRC}/.git" ]]; then
-  git clone --depth 1 --branch "${GOMOBILE_VERSION}" https://github.com/SagerNet/gomobile.git "${GOMOBILE_SRC}"
-else
-  test "$(git -C "${GOMOBILE_SRC}" describe --tags --exact-match HEAD)" = "${GOMOBILE_VERSION}"
-fi
 cd "${SRC}"
 # Resolve the fork's generated bind-runtime package from its exact pinned source.
 go mod edit -require="github.com/sagernet/gomobile@${GOMOBILE_VERSION}"
@@ -39,6 +93,7 @@ go mod download
 go list -f '{{.Dir}}' github.com/sagernet/gomobile/bind
 mkdir -p "${OUT}"
 gomobile bind -v \
+  -javapkg=org.kingvpn.xray \
   -o "${OUT}/libv2ray.aar" \
   -target android/arm64 \
   -androidapi 24 \

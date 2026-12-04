@@ -79,6 +79,58 @@ void main() {
   group('KING DPI and transformation engines', () {
     final server = _tlsWsServer();
 
+    test('generated DPI strategy pool grows dynamically and exposes named traffic profiles', () {
+      final before = app.KingDpiIntelligenceEngine.variantCount;
+      final added = app.natGrow(64);
+      final after = app.KingDpiIntelligenceEngine.variantCount;
+      expect(added, greaterThan(0));
+      expect(after, before + added);
+      final names = app.KingDpiIntelligenceEngine.variantNames;
+      expect(names, hasLength(after));
+      final profileIndex = names.indexWhere((name) =>
+          name.contains('Traffic:tls-chrome'));
+      expect(profileIndex, greaterThan(0));
+      final profile = app.KingDpiIntelligenceEngine.inspect(server, profileIndex);
+      expect(profile['transformations'], contains('traffic_profile'));
+    });
+
+    test('generated DPI traversal resumes deterministically across batches', () {
+      final before = app.KingDpiIntelligenceEngine.variantCount;
+      final first = app.natGrow(32);
+      final middle = app.KingDpiIntelligenceEngine.variantCount;
+      final second = app.natGrow(32);
+      final after = app.KingDpiIntelligenceEngine.variantCount;
+      expect(first, greaterThan(0));
+      expect(second, greaterThan(0));
+      expect(middle, before + first);
+      expect(after, middle + second);
+      expect(app.KingDpiIntelligenceEngine.variantNames, hasLength(after));
+    });
+
+    test('dynamic DPI matrix generates mux, noise, early-data and MSS combinations', () {
+      final added = app.natGrow(50000);
+      expect(added, greaterThan(0));
+      final names = app.KingDpiIntelligenceEngine.variantNames;
+      expect(names.any((name) => name.contains('fp=') && name.contains('Mux')), isTrue);
+      expect(names.any((name) => name.contains('fp=') && name.contains('Noise')), isTrue);
+      expect(names.any((name) => name.contains('fp=') && name.contains('ED')), isTrue);
+      expect(names.any((name) => name.contains('fp=') && name.contains('MSS')), isTrue);
+    });
+
+    test('complete compatible strategy matrix retains all legacy families', () {
+      final names = app.KingDpiIntelligenceEngine.variantNames;
+      expect(names, contains('fp=android'));
+      expect(names, contains('Fragment ریز و کند'));
+      expect(names, contains('fp=chrome'));
+      expect(names, contains('alpn=h2'));
+      expect(
+        names.where((name) => name.contains('Fragment') && name.contains('fp=')).length,
+        greaterThan(50),
+      );
+      expect(app.KingDpiIntelligenceEngine.variantCount, names.length);
+    });
+
+
     test('HTTP/2-only ALPN is rejected for WebSocket and HTTPUpgrade', () {
       var h2Variant = -1;
       var mixedVariant = -1;
@@ -1437,6 +1489,43 @@ void main() {
         '00000000-0000-0000-0000-000000000002');
     });
 
+    test('full profile composer merges root, protocol and traffic components atomically', () {
+      final input = jsonEncode(_tlsConfig());
+      final output = app.KingConfigForgeryEngine.applyFullProfile(
+        input,
+        rootComponents: <String, dynamic>{
+          'dns': <String, dynamic>{'servers': <dynamic>['1.1.1.1']},
+          'routing': <String, dynamic>{'domainStrategy': 'IPIfNonMatch'},
+        },
+        proxyComponents: <String, dynamic>{
+          'mux': <String, dynamic>{'enabled': true, 'concurrency': 8},
+        },
+        trafficComponents: <String, dynamic>{
+          'network': 'ws',
+          'wsSettings': <String, dynamic>{
+            'path': '/full-profile',
+            'headers': <String, dynamic>{'Host': 'front.example.net'},
+          },
+          'sockopt': <String, dynamic>{'tcpFastOpen': true},
+        },
+      );
+      expect(app.KingXrayConfigCompatibilityEngine.isCompatible(output), isTrue);
+      final changed = jsonDecode(output) as Map<String, dynamic>;
+      expect(changed['dns']['servers'], <dynamic>['1.1.1.1']);
+      expect(changed['routing']['domainStrategy'], 'IPIfNonMatch');
+      final proxy = changed['outbounds'][0] as Map;
+      expect(proxy['mux']['concurrency'], 8);
+      final stream = proxy['streamSettings'] as Map;
+      expect(stream['network'], 'ws');
+      expect(stream['wsSettings']['path'], '/full-profile');
+      expect(stream['wsSettings']['headers']['Host'], 'front.example.net');
+      expect(stream['sockopt']['tcpFastOpen'], isTrue);
+      expect(app.KingConfigForgeryEngine.applyFullProfile(
+        input,
+        trafficComponents: <String, dynamic>{'sockopt': 'invalid-shape'},
+      ), input);
+    });
+
     test('Config Forgery Engine applies an isolated SNI override', () {
       final output = app.KingConfigForgeryEngine.applyConfiguration(
         jsonEncode(_tlsConfig()),
@@ -2014,6 +2103,29 @@ void main() {
       expect(app.KingDpiIntelligenceEngine.supports(plain, 2), isFalse);
       expect(app.KingFragmentEngine.apply(input, plain, 2), input);
       expect(app.KingTrafficTransformationEngine.apply(input, plain, 2), input);
+    });
+
+    test('Xray compatibility validates extended TCP socket options', () {
+      final config = _tlsConfig();
+      final sockopt = config['outbounds'][0]['streamSettings']['sockopt'] as Map;
+      sockopt.addAll(<String, dynamic>{
+        'tcpMaxSeg': 1280,
+        'tcpKeepAliveIdle': 45,
+        'tcpUserTimeout': 12000,
+        'tcpWindowClamp': 65535,
+        'tcpMptcp': true,
+        'tcpcongestion': 'bbr',
+      });
+      expect(
+        app.KingXrayConfigCompatibilityEngine.inspect(jsonEncode(config)),
+        isEmpty,
+      );
+
+      sockopt['tcpcongestion'] = {'invalid': true};
+      expect(
+        app.KingXrayConfigCompatibilityEngine.inspect(jsonEncode(config)),
+        contains(contains('invalid_tcp_congestion:')),
+      );
     });
 
     test('malformed core JSON fails closed without throwing', () {

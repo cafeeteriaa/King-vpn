@@ -15,7 +15,7 @@ import io.nekohasekai.libbox.Libbox
 import io.nekohasekai.libbox.LocalDNSTransport
 import io.nekohasekai.libbox.NetworkInterface as LibboxNetworkInterface
 import io.nekohasekai.libbox.NetworkInterfaceIterator
-import io.nekohasekai.libbox.PlatformInterfaceWrapperBase
+import io.nekohasekai.libbox.PlatformInterface
 import io.nekohasekai.libbox.StringIterator
 import io.nekohasekai.libbox.TunOptions
 import java.io.IOException
@@ -29,7 +29,7 @@ import java.util.concurrent.ConcurrentHashMap
 internal class KingSingBoxPlatformInterface(
     private val service: VpnService,
     private val tunFd: Int,
-) : PlatformInterfaceWrapperBase() {
+) : PlatformInterface {
     private val connectivity = service.getSystemService(ConnectivityManager::class.java)
     private val descriptors = Collections.synchronizedList(mutableListOf<ParcelFileDescriptor>())
     private val callbacks = ConcurrentHashMap<InterfaceUpdateListener, ConnectivityManager.NetworkCallback>()
@@ -166,6 +166,66 @@ internal class KingSingBoxPlatformInterface(
 
     override fun underNetworkExtension(): Boolean = false
     override fun includeAllNetworks(): Boolean = false
+
+    // Optional libbox PlatformInterface operations are deliberately explicit.
+    // KING VPN does not advertise shell, bridge, auto-redirect or neighbor services.
+    override fun clearDNSCache() = Unit
+
+    override fun readWIFIState(): io.nekohasekai.libbox.WIFIState? = null
+
+    override fun sendNotification(notification: io.nekohasekai.libbox.Notification) = Unit
+
+    override fun cancelNotification(identifier: String, typeID: Int) = Unit
+
+    override fun registerMyInterface(name: String) = Unit
+
+    override fun startNeighborMonitor(listener: io.nekohasekai.libbox.NeighborUpdateListener) = Unit
+
+    override fun closeNeighborMonitor(listener: io.nekohasekai.libbox.NeighborUpdateListener) = Unit
+
+    override fun usePlatformShell(): Boolean = false
+
+    override fun checkPlatformShell() = Unit
+
+    override fun openShellSession(
+        user: io.nekohasekai.libbox.PlatformUser,
+        command: String,
+        environ: StringIterator,
+        term: String,
+        rows: Int,
+        cols: Int,
+    ): io.nekohasekai.libbox.ShellSession {
+        throw UnsupportedOperationException("Platform shell is not provided by KING VPN")
+    }
+
+    override fun lookupUser(username: String): io.nekohasekai.libbox.PlatformUser {
+        throw UnsupportedOperationException("Platform user lookup is not provided by KING VPN")
+    }
+
+    override fun lookupSFTPServer(): String {
+        throw UnsupportedOperationException("SFTP server lookup is not provided by KING VPN")
+    }
+
+    override fun readSystemSSHHostKey(): String {
+        throw UnsupportedOperationException("System SSH host keys are not provided by KING VPN")
+    }
+
+    override fun tailscaleHostname(): String = ""
+
+    override fun usePlatformBridge(): Boolean = false
+
+    override fun createBridge(options: io.nekohasekai.libbox.BridgeOptions): io.nekohasekai.libbox.BridgeSession {
+        throw UnsupportedOperationException("Platform bridge is not provided by KING VPN")
+    }
+
+    override fun usePlatformAutoRedirect(): Boolean = false
+
+    override fun createAutoRedirect(
+        options: ByteArray,
+        handler: io.nekohasekai.libbox.AutoRedirectHandler,
+    ): io.nekohasekai.libbox.AutoRedirectSession {
+        throw UnsupportedOperationException("Platform auto-redirect is not provided by KING VPN")
+    }
 
     fun closeTunDescriptors() {
         // Network callbacks are registered with ConnectivityManager and can outlive

@@ -168,15 +168,27 @@ class KingSingBoxCoreRuntime(private val service: VpnService) {
             it.put("tag", "king-tun")
             inbounds.put(it)
         }
-        tun.put("address", JSONArray()
-            .put("26.26.26.1/30")
-            .put("fd00:1:fd00:1:fd00:1:fd00:1/126"))
-        tun.put("mtu", 1500)
+        // Preserve user-supplied native TUN addressing and MTU. Defaults are
+        // injected only when absent; silently replacing profile values loses
+        // legitimate per-profile configuration during normalization.
+        if (!tun.has("address")) {
+            tun.put("address", JSONArray()
+                .put("26.26.26.1/30")
+                .put("fd00:1:fd00:1:fd00:1:fd00:1/126"))
+        }
+        val mtu = if (tun.has("mtu")) tun.optInt("mtu", -1) else 1500
+        if (mtu !in 576..9000) {
+            throw IllegalArgumentException("sing-box TUN MTU is outside the supported 576..9000 range")
+        }
+        if (!tun.has("mtu")) tun.put("mtu", mtu)
         // Android VpnService already owns default routes; libbox consumes the shared TUN only.
+        // This is a deliberate runtime ownership invariant, not a profile rewrite.
         tun.put("auto_route", false)
         root.put("inbounds", inbounds)
         val route = root.optJSONObject("route") ?: JSONObject()
-        route.put("auto_detect_interface", true)
+        if (!route.has("auto_detect_interface")) {
+            route.put("auto_detect_interface", true)
+        }
         root.put("route", route)
         return root.toString()
     }

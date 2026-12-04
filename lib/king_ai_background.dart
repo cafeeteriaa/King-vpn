@@ -6,6 +6,7 @@ import 'package:workmanager/workmanager.dart';
 import 'king_local_ai.dart';
 import 'king_ai_autonomy_policy.dart';
 import 'king_ai_owner_auth.dart';
+import 'iran_resource_catalog.dart';
 
 const String _taskName = 'kingAiCiRepair';
 const String _uniqueName = 'king-ai-ci-repair-periodic';
@@ -21,6 +22,11 @@ const String _auditTaskName = 'kingAiIranNetworkAudit';
 const String _auditUniqueName = 'king-ai-iran-network-audit-periodic';
 const String _auditInitialName = 'king-ai-iran-network-audit-initial';
 const String _auditTag = 'king-ai-iran-network-audit';
+
+const String _resourceCatalogTaskName = 'kingIranResourceCatalogRefresh';
+const String _resourceCatalogUniqueName = 'king-iran-resource-catalog-daily';
+const String _resourceCatalogInitialName = 'king-iran-resource-catalog-initial';
+const String _resourceCatalogTag = 'king-iran-resource-catalog';
 const String _researchQuery =
     'Iran mobile internet domestic routing national network DNS IPv4 IPv6 '
     'Android VPNService network changes DoH TLS SNI Xray V2Ray sing-box '
@@ -35,7 +41,18 @@ void kingAiBackgroundDispatcher() {
     DartPluginRegistrant.ensureInitialized();
     if (task != _taskName &&
         task != _researchTaskName &&
-        task != _auditTaskName) return true;
+        task != _auditTaskName &&
+        task != _resourceCatalogTaskName) return true;
+
+    if (task == _resourceCatalogTaskName) {
+      // Read-only public-feed refresh; no AI model or owner token is required.
+      try {
+        await KingIranResourceCatalog.refresh().timeout(const Duration(minutes: 8));
+        return true;
+      } catch (_) {
+        return false;
+      }
+    }
 
     final ai = KingLocalAi.instance;
     try {
@@ -165,6 +182,34 @@ class KingAiBackgroundSupervisor {
   static Future<void> initialize() async {
     await Workmanager().initialize(kingAiBackgroundDispatcher);
     await _scheduleOfficialResearch();
+    await _scheduleResourceCatalogRefresh();
+  }
+
+  /// Daily, read-only refresh of public Iranian domain, DNS and IP inventories.
+  /// WorkManager is best-effort and may defer execution under Android power policy.
+  static Future<void> _scheduleResourceCatalogRefresh() async {
+    final constraints = Constraints(
+      networkType: NetworkType.connected,
+      requiresBatteryNotLow: true,
+    );
+    await Workmanager().registerPeriodicTask(
+      _resourceCatalogUniqueName,
+      _resourceCatalogTaskName,
+      frequency: const Duration(hours: 24),
+      constraints: constraints,
+      existingWorkPolicy: ExistingPeriodicWorkPolicy.keep,
+      tag: _resourceCatalogTag,
+    );
+    await Workmanager().registerOneOffTask(
+      _resourceCatalogInitialName,
+      _resourceCatalogTaskName,
+      initialDelay: Duration.zero,
+      constraints: constraints,
+      existingWorkPolicy: ExistingWorkPolicy.keep,
+      backoffPolicy: BackoffPolicy.exponential,
+      backoffPolicyDelay: const Duration(minutes: 30),
+      tag: _resourceCatalogTag,
+    );
   }
 
   /// Research runs automatically without an owner session because it is

@@ -95,12 +95,12 @@ final class KingLeafCoreAdapter implements KingCoreAdapter {
             // the duplicated TUN. Query native state as well and route every uncertain
             // case through stop(), which retains the descriptor unless shutdown is proven.
             final Thread failedThread = runtimeThread;
-            final boolean nativeMayStillBeRunning;
+            boolean nativeMayStillBeRunning = true;
             try {
                 nativeMayStillBeRunning = KingLeafNative.isRunning(RUNTIME_ID);
             } catch (Throwable stateError) {
                 error.addSuppressed(stateError);
-                nativeMayStillBeRunning = true;
+                // Keep the fail-safe default: an unreadable native state is uncertain.
             }
             if ((failedThread != null && failedThread.isAlive()) || nativeMayStillBeRunning) {
                 try { stop(); } catch (Throwable stopError) { error.addSuppressed(stopError); }

@@ -11,16 +11,15 @@ part of 'main.dart';
 
 int natLevel = 1;
 int natRound = 1; // V12: 1 = pass 1 (skip failed), 2 = pass 2 (retry all)
-const int natMaxVariants = 5000; // V8 • فیکس ۱۷: قبلاً 0x7FFFFFFF
 int natFloor = 0;
 List<Server> natRestPending = [];
 
-const int _natCodeBase = 1000000; // Larger than the complete generated strategy index space (<= 501k).
+const int _natCodeBase = 1 << 52; // Packed URL/variant namespace; generated variants are cursor-driven, not capped at 500k.
 const int _natBaseCount = 54; // V13: +4 SNI swap
 // V7: bumped to 3 because the meaning of the port-hopping index changed
 // (port 80 added to the CF port list), so old saved generated variants
 // no longer point at the same meaning.
-const int _natGenVer = 7; // V17: invalidate generated indices after adding MSS strategy variants.
+const int _natGenVer = 9; // V19: generated DPI tuples now include all legacy transformation families.
 
 final Map<String, int> natVar = {};
 // NORMALCACHE: variant موفق در حالت عادی (جدا از natVar نت ملی).
@@ -131,6 +130,7 @@ class _NatSpec {
   final String? realityFp;
   final String? network;
   final String? queryStrategy;
+  final String? trafficProfile;
 
   const _NatSpec(this.name,
       {this.other = false,
@@ -170,7 +170,8 @@ class _NatSpec {
       this.spx,
       this.realityFp,
       this.network,
-      this.queryStrategy});
+      this.queryStrategy,
+      this.trafficProfile});
 }
 
 const List<_NatSpec> _natBase = [
@@ -278,6 +279,7 @@ String _natSig(_NatSpec x) {
         x.realityFp,
         x.network,
         x.queryStrategy,
+        x.trafficProfile,
       ])}';
 }
 
@@ -319,14 +321,15 @@ _NatSpec _natMk(
     String? spx,
     String? realityFp,
     String? network,
-    String? queryStrategy}) {
+    String? queryStrategy,
+    String? trafficProfile}) {
   final n = <String>[];
   if (other) n.add('آدرس دیگر');
   if (fp != null) n.add('fp=$fp');
   if (alpn != null) n.add('alpn=$alpn');
   if (frag != null) {
     final f = _natFrags[frag];
-    n.add('Frag ${f[0]}/${f[1]}/${f[2]}');
+    n.add('Fragment ${f[0]}/${f[1]}/${f[2]}');
   }
   if (noise) n.add('Noise${noiseK + 1}');
   if (mux) n.add('Mux${muxN > 0 ? muxN : 8}');
@@ -353,6 +356,7 @@ _NatSpec _natMk(
   if (mode != null) n.add(mode);
   if (sniSwap != null) n.add('SNI>CF#${sniSwap + 1}');
   if (echConfigList != null) n.add('ECH TLS 1.3');
+  if (trafficProfile != null) n.add('Traffic:$trafficProfile');
   return _NatSpec(n.isEmpty ? 'عادی+' : n.join(' + '),
       other: other,
       fp: fp,
@@ -391,7 +395,8 @@ _NatSpec _natMk(
       spx: spx,
       realityFp: realityFp,
       network: network,
-      queryStrategy: queryStrategy);
+      queryStrategy: queryStrategy,
+      trafficProfile: trafficProfile);
 }
 
 List<_NatSpec> _natGenerate() {
@@ -442,7 +447,7 @@ List<_NatSpec> _natGenerate() {
     add(_natMk(frag: g));
   }
   for (final g in top) {
-    for (final p in fps.take(7)) {
+    for (final p in fps) {
       add(_natMk(frag: g, fp: p));
     }
   }
@@ -483,7 +488,7 @@ List<_NatSpec> _natGenerate() {
     add(m(null, null));
   }
   for (final m in mods) {
-    for (final g in top.take(12)) {
+    for (final g in top) {
       add(m(g, null));
     }
   }
@@ -493,14 +498,14 @@ List<_NatSpec> _natGenerate() {
     }
   }
   for (final m in mods) {
-    for (final g in top.take(6)) {
+    for (final g in top) {
       for (final p in const ['chrome', 'firefox', 'randomized']) {
         add(m(g, p));
       }
     }
   }
-  for (final g in top.take(20)) {
-    for (final p in fps.take(5)) {
+  for (final g in top) {
+    for (final p in fps) {
       for (final a in alpns) {
         add(_natMk(frag: g, fp: p, alpn: a));
       }
@@ -528,37 +533,164 @@ List<_NatSpec> _natGenerate() {
   return out;
 }
 
-int _natGrowCounter = 0;
+final Set<String> _natGeneratedSignatures = <String>{
+  for (final spec in _natSpecs) _natSig(spec),
+};
+
+// Deterministic mixed-radix traversal replaces probabilistic sampling. Every
+// currently-defined parameter tuple is visited at most once per domain version;
+// calls resume from the previous cursor and stop only at true key-space exhaustion.
+BigInt _natGrowCursor = BigInt.zero;
+String _natGrowDomainKey = '';
+
 int natGrow(int n) {
-  if (_natSpecs.length > 500000) return 0;
-  final rnd = Random(DateTime.now().millisecondsSinceEpoch + _natGrowCounter++);
-  var added = 0;
-  const fps = ['chrome', 'firefox', 'randomized', 'ios', 'android', 'safari', 'edge', 'random', 'qq', '360', 'hellogolang', 'hellochrome', 'hellofirefox', 'hellosafari', 'helloios', 'helloandroid', 'helloedge', 'hello360', 'helloqq', 'hellorandomized', 'hellorandomizedalpn', 'hellorandomizednoalpn'];
+  if (n <= 0) return 0;
+
+  const fps = <String>[
+    'chrome', 'firefox', 'randomized', 'ios', 'android', 'safari', 'edge',
+    'random', 'qq', '360', 'hellogolang', 'hellochrome', 'hellofirefox',
+    'hellosafari', 'helloios', 'helloandroid', 'helloedge', 'hello360',
+    'helloqq', 'hellorandomized', 'hellorandomizedalpn',
+    'hellorandomizednoalpn',
+  ];
   const alpns = <String?>[null, 'h2', 'http/1.1', 'h2,http/1.1'];
-  for (var i = 0; i < n; i++) {
-    final fp = fps[rnd.nextInt(fps.length)];
-    final alpn = alpns[rnd.nextInt(alpns.length)];
-    final frag = rnd.nextInt(_natFrags.length);
-    final port = rnd.nextBool();
-    final portIdx = port ? rnd.nextInt(_natCfPorts.length) : null;
-    final clean = rnd.nextBool();
-    final cleanIdx = clean ? rnd.nextInt(10) : null;
-    // DNSNAT: جایگزین‌ها از DNSهای سالم اسکن (اگر هست) انتخاب می‌شوند
-    // نیمی از انتخاب‌ها از DNSهای اسکن‌شده و نیمی از لیست ثابت، تا تنوع حفظ شود
-    final dnsPool = (dnsxBestCache.isNotEmpty && rnd.nextBool()) ? dnsxBestCache : _natDnsList;
-    final doh = rnd.nextBool() ? dnsPool[rnd.nextInt(dnsPool.length)] : null;
-    final v4 = rnd.nextBool();
-    final tfo = rnd.nextBool();
-    final keep = rnd.nextBool() ? rnd.nextInt(30) + 1 : null;
-    final sniSwap = rnd.nextBool() ? rnd.nextInt(natFrontSnis.length) : null;
-    _natSpecs.add(_natMk(
-      fp: fp, alpn: alpn, frag: frag, port: port, portIdx: portIdx,
-      clean: clean, cleanIdx: cleanIdx, v4: v4, tfo: tfo, keep: keep, doh: doh,
-      sniSwap: sniSwap,
-    ));
+  const dnsQueryStrategies = <String?>[null, 'UseIP', 'UseIPv4', 'UseIPv6'];
+  // Every named profile supported by Config Forgery is reachable through the
+  // same resumable DPI matrix; profiles are applied by the real config adapter.
+  const trafficProfiles = <String?>[
+    null, 'tls-chrome', 'tls-firefox', 'tls-safari', 'tls-edge',
+    'tls-android', 'tls-ios', 'tls-randomized', 'fp-random', 'fp-qq',
+    'fp-360', 'alpn-h2', 'alpn-http11', 'alpn-modern',
+    'fragment-small', 'fragment-medium', 'fragment-tiny',
+    'fragment-multi-packet', 'fragment-20-50', 'fragment-slow',
+    'fragment-coarse', 'fragment-1-2-packets', 'fp-chrome-fragment',
+    'fp-firefox-fragment-tiny', 'fp-randomized-fragment-medium',
+    'fp-ios-fragment', 'alpn-h2-fragment', 'fp-chrome-alpn-modern',
+    'doh-cloudflare', 'doh-google', 'doh-quad9', 'doh-cloudflare-fragment',
+  ];
+
+  // Snapshot mutable discovery inputs for a stable traversal domain. A changed
+  // DNS/SNI/port domain starts a new pass; signatures still prevent duplicates.
+  final dnsPool = <String>{
+    ..._natDnsList,
+    ...dnsxBestCache.where((value) => value.trim().isNotEmpty),
+  }.toList(growable: false);
+  // Include every verified clean IP in the traversal domain. Discovery can
+  // grow this pool over time, so a fixed slot count silently hid later entries.
+  final cleanPoolKey = cleanIps
+      .map((entry) => <Object>[entry.ip, entry.port])
+      .toList(growable: false);
+  final sniCount = natFrontSnis.length;
+  final portCount = _natCfPorts.length;
+  final fragCount = _natFrags.length;
+  final domainKey = jsonEncode(<Object>[
+    trafficProfiles, fps, alpns, _natFrags, _natCfPorts, dnsPool, dnsQueryStrategies,
+    cleanPoolKey, natFrontSnis, 10, 30,
+  ]);
+  if (domainKey != _natGrowDomainKey) {
+    _natGrowDomainKey = domainKey;
+    _natGrowCursor = BigInt.zero;
+  }
+
+  // Include every existing strategy family in the resumable product space.
+  // Values are deliberately protocol-neutral here; the per-server capability
+  // gate decides whether a generated tuple can be applied to a given endpoint.
+  const muxValues = <int>[0, 2, 4, 8, 16];
+  const edValues = <int>[0, 512, 1024, 4096];
+  const mssValues = <int>[0, 1200, 1280, 1360, 1400];
+  final radices = <int>[
+    trafficProfiles.length,
+    muxValues.length,
+    _natNoises.length + 1,
+    edValues.length,
+    mssValues.length,
+    2, // TCP_NODELAY
+    2, // alternate endpoint
+    2, // SNI = Host
+    fps.length,
+    fragCount,
+    alpns.length,
+    portCount + 1,
+    cleanPoolKey.length + 1, // no clean-IP override, or any discovered clean-IP slot
+    dnsPool.length + 1, // no DoH override, or one resolver
+    dnsQueryStrategies.length, // independent root-level Xray DNS query policy
+    2, // IPv4 preference
+    2, // TCP Fast Open
+    31, // no keep-alive override, or 1..30 seconds
+    sniCount + 1, // no SNI swap, or one discovered SNI
+  ];
+  var total = BigInt.one;
+  for (final radix in radices) {
+    if (radix <= 0) return 0;
+    total *= BigInt.from(radix);
+  }
+
+  var added = 0;
+  while (added < n && _natGrowCursor < total) {
+    var value = _natGrowCursor;
+    _natGrowCursor += BigInt.one;
+    int digit(int radix) {
+      final base = BigInt.from(radix);
+      final result = (value % base).toInt();
+      value ~/= base;
+      return result;
+    }
+
+    final trafficProfileIndex = digit(trafficProfiles.length);
+    final muxIndex = digit(muxValues.length);
+    final noiseIndex = digit(_natNoises.length + 1);
+    final edIndex = digit(edValues.length);
+    final mssIndex = digit(mssValues.length);
+    final nodelay = digit(2) == 1;
+    final other = digit(2) == 1;
+    final sniHost = digit(2) == 1;
+    final fpIndex = digit(fps.length);
+    final frag = digit(fragCount);
+    final alpnIndex = digit(alpns.length);
+    final portIndex = digit(portCount + 1);
+    final cleanIndex = digit(cleanPoolKey.length + 1);
+    final dnsIndex = digit(dnsPool.length + 1);
+    final dnsQueryStrategyIndex = digit(dnsQueryStrategies.length);
+    final v4 = digit(2) == 1;
+    final tfo = digit(2) == 1;
+    final keepIndex = digit(31);
+    final sniIndex = digit(sniCount + 1);
+
+    final spec = _natMk(
+      fp: fps[fpIndex],
+      alpn: alpns[alpnIndex],
+      frag: frag,
+      noise: noiseIndex != 0,
+      noiseK: noiseIndex == 0 ? 0 : noiseIndex - 1,
+      mux: muxIndex != 0,
+      muxN: muxValues[muxIndex],
+      ed: edIndex != 0,
+      edN: edIndex == 0 ? null : edValues[edIndex],
+      mss: mssIndex == 0 ? null : mssValues[mssIndex],
+      nodelay: nodelay,
+      other: other,
+      sniHost: sniHost,
+      port: portIndex != 0,
+      portIdx: portIndex == 0 ? null : portIndex - 1,
+      clean: cleanIndex != 0,
+      cleanIdx: cleanIndex == 0 ? null : cleanIndex - 1,
+      doh: dnsIndex == 0 ? null : dnsPool[dnsIndex - 1],
+      queryStrategy: dnsQueryStrategies[dnsQueryStrategyIndex],
+      v4: v4,
+      tfo: tfo,
+      keep: keepIndex == 0 ? null : keepIndex,
+      sniSwap: sniIndex == 0 ? null : sniIndex - 1,
+      trafficProfile: trafficProfiles[trafficProfileIndex],
+    );
+    if (!_natGeneratedSignatures.add(_natSig(spec))) continue;
+    _natSpecs.add(spec);
     added++;
   }
-  if (added > 0) { _natNamesC = null; _natGenRankKey = ''; }
+
+  if (added > 0) {
+    _natNamesC = null;
+    _natGenRankKey = '';
+  }
   return added;
 }
 
@@ -666,7 +798,9 @@ class _NatFacts {
       vmess,
       muxProtocol,
       tcpTransport,
-      hasClean;
+      hasClean,
+      workerHost,
+      httpHeaderTransport;
   final int port;
   _NatFacts(Server s)
       : sec = _natIsSecure(s),
@@ -690,88 +824,84 @@ class _NatFacts {
           'xhttp', 'splithttp', 'h2',
         }.contains(s.net.toLowerCase()),
         hasClean = cleanIps.isNotEmpty,
+        workerHost = s.host.toLowerCase().endsWith('workers.dev') ||
+            s.host.toLowerCase().endsWith('pages.dev'),
+        httpHeaderTransport = const {
+          'ws', 'httpupgrade', 'xhttp', 'splithttp',
+        }.contains(s.net.toLowerCase()),
         port = s.port;
 }
 
-const Set<String> _natRetiredNames = {
-  'Fragment ریز و کند',
-  'fp=android',
-};
+const Set<String> _natRetiredNames = <String>{}; // Retain every compatible legacy strategy; no hard retirement list.
 
 bool natRetired(int v) =>
     v > 0 && v < _natSpecs.length && _natRetiredNames.contains(_natSpecs[v].name);
 
-// VARCB: circuit breaker برای variantها (فقط نت ملی)
-// هر variant بعد از ۲۰ شکست پشت‌سرهم، یک ساعت غیرفعال می‌شود
-const int _varcbLimit = 20;
-const Duration _varcbCooldown = Duration(hours: 1);
-final Map<int, int> _variantFailStreak = {};
-final Map<int, DateTime> _variantCooldown = {};
+// Strategy failures remain telemetry only; they never impose a timed
+// per-variant lockout or remove a strategy from the resumable matrix.
 
-void natVariantResult(int v, bool ok) {
-  if (v <= 0) return;
-  final cd = _variantCooldown[v];
-  if (cd != null && DateTime.now().isBefore(cd)) return;
-  if (ok) {
-    _variantFailStreak.remove(v);
-    _variantCooldown.remove(v);
-    return;
-  }
-  final n = (_variantFailStreak[v] ?? 0) + 1;
-  if (n >= _varcbLimit) {
-    _variantFailStreak.remove(v);
-    _variantCooldown[v] = DateTime.now().add(_varcbCooldown);
-    dbg('VARCB: حالت #$v بعد از $n شکست پیاپی، یک ساعت غیرفعال شد');
-  } else {
-    _variantFailStreak[v] = n;
-  }
-}
-
-bool natVariantCooling(int v) {
-  final cd = _variantCooldown[v];
-  return cd != null && DateTime.now().isBefore(cd);
-}
-
-bool _natAppliesF(_NatFacts f, int v) {
-  if (v < 0 || v >= _natSpecs.length) return false;
-  if (v == 0) return true;
-  if (natDisabled.contains(v)) return false;
-  if (natVariantCooling(v)) return false; // VARCB
-  if (natRetired(v)) return false;
+/// Returns every component of a generated strategy that can be applied to
+/// this endpoint. Incompatibility is component-local: an unavailable Mux,
+/// alternate endpoint, or CDN option must not suppress an independent
+/// fingerprint, fragment, DNS, or socket transformation in the same tuple.
+List<String> _natApplicableComponents(_NatFacts f, int v) {
+  if (v < 0 || v >= _natSpecs.length) return const <String>[];
+  if (v == 0) return const <String>['baseline'];
+  // Explicit owner-disabled variants remain opt-out. Failure history is never
+  // an automatic applicability lockout.
+  if (natDisabled.contains(v)) return const <String>[];
   final x = _natSpecs[v];
-  if (x.other && !f.hasOther) return false;
-  if ((x.fp != null || x.alpn != null || x.frag != null || x.noise) &&
-      !f.sec) {
-    return false;
+  final components = <String>[];
+  void add(bool condition, String name) {
+    if (condition) components.add(name);
   }
-  // HTTP/1.1 Upgrade transports cannot complete their upgrade handshake
-  // after negotiating h2. Keep the explicit mixed ALPN option available.
-  if (x.alpn == 'h2' && (f.ws || f.httpUpgrade)) return false;
-  if (x.sniHost && !(f.sec && !f.reality)) return false;
-  if (x.ed && !(f.sec && !f.reality && f.ws)) return false;
-  if (x.port && !(f.sec && !f.reality && f.cdnLike && f.cdnNet && f.cfPort)) return false;
-  final pi = x.portIdx;
-  if (x.port && pi != null && _natCfPorts[pi % _natCfPorts.length] == f.port) {
-    return false;
-  }
-  if (x.clean && !(f.sec && !f.reality && f.hasClean && f.cdnLike)) {
-    return false;
-  }
-  // Xray Mux/XUDP is available for VLESS and VMess only. Do not rank
-  // unsupported Trojan/Shadowsocks variants as usable strategies.
-  if (x.mux && !f.muxProtocol) return false;
-  if ((x.tfo || x.nodelay || x.keep != null || x.mss != null) &&
-      !f.tcpTransport) return false;
-  // Fragment+Noise requires a Fragment helper in the same strategy.
-  if (x.noise && x.frag == null) return false;
-  // ECH is TLS-only and requires a DNS name; never attach it to Reality or IP endpoints.
-  if (x.echConfigList != null && !(f.sec && !f.reality && !f.isIp)) return false;
-  if (x.mode != null && (!x.mode!.startsWith('kcp:') || f.reality)) return false;
-  if (x.doh != null && f.isIp) return false;
-  // V13: SNI swap only makes sense for CDN configs with TLS (not reality).
-  if (x.sniSwap != null && !(f.sec && f.cdnLike && !f.reality)) return false;
-  return true;
+
+  add(x.other && f.hasOther, 'alternate_endpoint');
+  add(x.fp != null && f.sec, f.reality ? 'reality_fingerprint' : 'tls_fingerprint');
+  add(x.alpn != null && f.sec &&
+      !(x.alpn == 'h2' && (f.ws || f.httpUpgrade)), 'alpn');
+  add(x.frag != null && f.sec, 'fragmentation');
+  add(x.noise && x.frag != null && f.sec, 'fragment_noise');
+  add(x.sniHost && f.sec && !f.reality, 'sni_host');
+  add(x.ed && f.sec && !f.reality && f.ws, 'websocket_early_data');
+  final alternatePort = x.port &&
+      f.sec && !f.reality && f.cdnLike && f.cdnNet && f.cfPort &&
+      (x.portIdx == null ||
+          _natCfPorts[x.portIdx! % _natCfPorts.length] != f.port);
+  add(alternatePort, 'cdn_port');
+  add(x.clean && f.sec && !f.reality && f.hasClean && f.cdnLike,
+      'clean_cdn_ip');
+  add(x.mux && f.muxProtocol && !f.workerHost, 'mux');
+  add(x.v4, 'ipv4_preference');
+  add(x.tfo && f.tcpTransport, 'tcp_fast_open');
+  add(x.nodelay && f.tcpTransport, 'tcp_no_delay');
+  add(x.keep != null && f.tcpTransport, 'tcp_keepalive');
+  add(x.mss != null && f.tcpTransport, 'tcp_max_segment');
+  // DoH is a root-level resolver policy, independent of endpoint address form.
+  add(x.doh != null, 'dns_over_https');
+  add(x.echConfigList != null && f.sec && !f.reality && !f.isIp,
+      'encrypted_client_hello');
+  add(x.mode != null && x.mode!.startsWith('kcp:') && !f.reality,
+      'kcp_transport');
+  add(x.sniSwap != null && f.sec && f.cdnLike && !f.reality,
+      'cdn_sni_transformation');
+  add(x.tlsVersion != null && f.sec && !f.reality, 'tls_version');
+  add(x.pinnedCertSha256 != null && f.sec && !f.reality,
+      'pinned_certificate');
+  add((x.headers != null || x.path != null || x.host != null) &&
+      f.httpHeaderTransport, 'http_transport_headers');
+  add(x.serviceName != null && f.grpc, 'grpc_service_name');
+  add(x.sni != null && f.sec && (f.reality || !f.isIp),
+      f.reality ? 'reality_server_name' : 'tls_server_name');
+  add((x.pbk != null || x.sid != null || x.spx != null || x.realityFp != null) &&
+      f.reality, 'reality_parameters');
+  add(x.queryStrategy != null, 'dns_query_strategy');
+  add(x.trafficProfile != null, 'traffic_profile');
+  return List<String>.unmodifiable(components);
 }
+
+bool _natAppliesF(_NatFacts f, int v) =>
+    _natApplicableComponents(f, v).isNotEmpty;
 
 bool _natChangesAddr(int v) {
   if (v <= 0 || v >= _natSpecs.length) return false;
@@ -803,34 +933,25 @@ List<String> _natDims(_NatSpec x) {
   if (x.clean) d.add('clean');
   if (x.sniHost) d.add('sni');
   if (x.doh != null) d.add('dns=${x.doh}');
+  if (x.queryStrategy != null) d.add('dns-query=${x.queryStrategy}');
   if (x.mode != null) d.add('mode=${x.mode}');
   if (x.mss != null) d.add('mss=${x.mss}');
   if (x.keep != null) d.add('ka=${x.keep}');
   if (x.sniSwap != null) d.add('sni=${x.sniSwap}');
   if (x.echConfigList != null) d.add('ech');
+  if (x.trafficProfile != null) d.add('traffic=${x.trafficProfile}');
   return d;
 }
 
 List<int> _natGenRank = [];
 String _natGenRankKey = '';
-DateTime? _natGenLastSortAt; // GENTHROTTLE
 
 List<int> _natGenRanked() {
   final hb = DateTime.now().hour ~/ 3; // V13: 3-hour bucket
   final key = '$natOpKey|$_natLearnVer|${_natSpecs.length}|h$hb';
   if (key == _natGenRankKey) return _natGenRank;
-  // GENTHROTTLE: اگر کمتر از ۳۰ ثانیه از sort قبلی گذشته و تعداد specها
-  // تغییر نکرده، cache را برگردان (natVarSet پشت‌سرهم می‌آید)
-  final now = DateTime.now();
-  final parts = _natGenRankKey.split('|');
-  if (_natGenRank.isNotEmpty &&
-      _natGenLastSortAt != null &&
-      now.difference(_natGenLastSortAt!) < const Duration(seconds: 30) &&
-      parts.length > 2 &&
-      parts[2] == '${_natSpecs.length}') {
-    _natGenRankKey = key;
-    return _natGenRank;
-  }
+  // Ranking is refreshed whenever its complete cache key changes. There
+  // is no time-based stale-order window that can hide newly learned profiles.
   final idx = <int>[for (var i = _natBaseCount; i < _natSpecs.length; i++) i];
   final sc = <int, int>{};
   for (final i in idx) {
@@ -847,7 +968,6 @@ List<int> _natGenRanked() {
   });
   _natGenRank = idx;
   _natGenRankKey = key;
-  _natGenLastSortAt = now; // GENTHROTTLE
   return idx;
 }
 
@@ -867,7 +987,7 @@ List<int> _natTopWinners(int n) {
       if (v != null && v > 0 && v < _natSpecs.length) rows.add(MapEntry(v, c));
     });
     rows.sort((a, b) => b.value.compareTo(a.value));
-    _topWinCache = [for (final r in rows.take(30)) r.key];
+    _topWinCache = [for (final r in rows) r.key];
     _topWinKey = key;
   }
   return _topWinCache!.take(n).toList();
@@ -903,11 +1023,6 @@ Duration natBudget({bool full = false}) {
   return const Duration(seconds: 240);
 }
 
-// فیکس ۱۷: سقف‌ها کاهش یافت (قبلاً: 0, 0, 200, 1200, 6000, 15000, 30000, 60000, 100000, 150000, 200000)
-const List<int> _natGenCap = [
-  0, 0, 100, 500, 1500, 4000, 8000, 15000, 20000, 30000, 40000
-];
-
 // فقط mKCP (UDP) «سنگین و کند» حساب می‌شود؛ Fragment و بقیه در اتصال عادی مجازند
 bool _natIsSlowHeavy(int v) {
   final base = v % _natCodeBase;
@@ -932,7 +1047,10 @@ List<int> _natOrder(Server s, {bool full = false}) {
   }
 
   final preferLight = !nationalMode;
-  final skipHeavy = !nationalMode;
+  // Keep KCP/UDP strategies in the full compatible matrix in both modes.
+  // Global mode may rank lightweight transports first, but must not hide a
+  // supported transport family from later resumable passes.
+  const skipHeavy = false;
 
   final knownOk = known != null && _natAppliesF(f, known);
   if (knownOk && (!skipHeavy || !_natIsSlowHeavy(known!))) put(known!);
@@ -1008,8 +1126,7 @@ List<int> _natOrder(Server s, {bool full = false}) {
   }
 
   final gens = <int>[];
-  final cap = _natGenCap[lvl];
-  if (cap > 0) {
+  {
     final app = <int>[];
     for (final v in _natGenRanked()) {
       if (_natAppliesF(f, v)) app.add(v);
@@ -1039,7 +1156,7 @@ List<int> _natOrder(Server s, {bool full = false}) {
       }
     }
     if (app.isNotEmpty && cursor < app.length) {
-      final end = min(app.length, cursor + cap);
+      final end = app.length;
       for (var k = cursor; k < end; k++) {
         final gv = app[k];
         if (skipHeavy && _natIsSlowHeavy(gv)) continue;
@@ -1435,21 +1552,34 @@ String _natFrag(String cfg, int fi,
     final sec = (st['security'] ?? 'none').toString();
     if (sec != 'tls' && sec != 'reality') return cfg;
     final existingSockopt = st['sockopt'];
-    if (existingSockopt is Map &&
-        (existingSockopt['dialerProxy'] ?? '').toString().trim().isNotEmpty) {
-      // Fragment needs the selected outbound's dialerProxy slot. Replacing an
-      // existing chain would silently reroute or break the owner's connection.
-      // Until an explicit, core-validated nested chain is available, fail closed.
+    if (existingSockopt != null && existingSockopt is! Map) return cfg;
+    final so = existingSockopt is Map
+        ? Map<String, dynamic>.from(existingSockopt)
+        : <String, dynamic>{};
+    final existingDialer =
+        (so['dialerProxy'] ?? '').toString().trim();
+
+    // Preserve a caller-owned dialerProxy by moving that single existing hop
+    // behind the generated fragment outbound. This composes the path as
+    // selected-proxy -> fragment-out -> original-dialer, without overwriting
+    // the original route or dropping any outbound.
+    final outboundTags = <String>[];
+    for (final outbound in outs) {
+      if (outbound is! Map) continue;
+      final rawTag = (outbound['tag'] ?? '').toString().trim();
+      if (rawTag.isNotEmpty) outboundTags.add(rawTag);
+    }
+    final usedTags = outboundTags.toSet();
+    if (outboundTags.length != usedTags.length) return cfg;
+    if (existingDialer.isNotEmpty &&
+        (!usedTags.contains(existingDialer) ||
+            existingDialer == (proxy['tag'] ?? '').toString())) {
       return cfg;
     }
+
     // Never delete or overwrite a caller-owned outbound just because it
     // uses the conventional "frag-out" tag. Allocate a collision-free tag
     // for this generated helper and leave every existing outbound untouched.
-    final usedTags = <String>{
-      for (final outbound in outs)
-        if (outbound is Map && outbound['tag'] != null)
-          outbound['tag'].toString(),
-    };
     var fragmentTag = 'frag-out';
     var suffix = 1;
     while (usedTags.contains(fragmentTag)) {
@@ -1469,8 +1599,16 @@ String _natFrag(String cfg, int fi,
         {'type': 'rand', 'packet': nz[0], 'delay': nz[1]}
       ];
     }
-    outs.add({'tag': fragmentTag, 'protocol': 'freedom', 'settings': set});
-    final so = st['sockopt'] is Map ? st['sockopt'] as Map : <String, dynamic>{};
+    final fragmentOutbound = <String, dynamic>{
+      'tag': fragmentTag,
+      'protocol': 'freedom',
+      'settings': set,
+      if (existingDialer.isNotEmpty)
+        'streamSettings': <String, dynamic>{
+          'sockopt': <String, dynamic>{'dialerProxy': existingDialer},
+        },
+    };
+    outs.add(fragmentOutbound);
     so['dialerProxy'] = fragmentTag;
     st['sockopt'] = so;
     j['outbounds'] = outs;
@@ -1607,7 +1745,7 @@ String _stripWorkerMux(String cfg) {
   }
 }
 
-String _natApplyTlsOptions(String cfg, _NatSpec x) {
+String _natApplyTlsOptions(String cfg, _NatSpec x, {required Server server}) {
   if (x.tlsVersion == null && x.echConfigList == null) return cfg;
   try {
     final j = jsonDecode(cfg);
@@ -1622,6 +1760,13 @@ String _natApplyTlsOptions(String cfg, _NatSpec x) {
     if (tls is! Map) return cfg;
     if (x.tlsVersion != null) tls['minVersion'] = x.tlsVersion;
     if (x.echConfigList != null && !tlsHasEch(tls)) {
+      final currentName = (tls['serverName'] ?? '').toString().trim();
+      if (currentName.isEmpty) {
+        final certificateName = KingNetworkIdentityCamouflageEngine.certificateName(server);
+        if (!KingNetworkIdentityCamouflageEngine.isValidDnsName(certificateName)) return cfg;
+        // Supply the authenticated origin name before Xray validates ApplyECH.
+        tls['serverName'] = certificateName;
+      }
       tls['echConfigList'] = x.echConfigList;
       // ECH is defined for TLS 1.3; retain normal certificate verification.
       tls['minVersion'] = '1.3';
@@ -2074,13 +2219,41 @@ class KingXrayConfigCompatibilityEngine {
           }
           final maxSeg = socket['tcpMaxSeg'];
           if (maxSeg != null &&
-              (maxSeg is! num || maxSeg <= 0 || maxSeg > 65535)) {
+              (maxSeg is! num || maxSeg < 536 || maxSeg > 65535)) {
             issues.add('invalid_tcp_max_segment:$tag');
           }
           final keepAlive = socket['tcpKeepAliveInterval'];
           if (keepAlive != null &&
               (keepAlive is! num || keepAlive < 0 || keepAlive > 86400)) {
             issues.add('invalid_tcp_keepalive:$tag');
+          }
+          final keepAliveIdle = socket['tcpKeepAliveIdle'];
+          if (keepAliveIdle != null &&
+              (keepAliveIdle is! num || keepAliveIdle < 0 ||
+                  keepAliveIdle > 86400)) {
+            issues.add('invalid_tcp_keepalive_idle:$tag');
+          }
+          final userTimeout = socket['tcpUserTimeout'];
+          if (userTimeout != null &&
+              (userTimeout is! num || userTimeout < 0 ||
+                  userTimeout > 2147483647 || userTimeout % 1 != 0)) {
+            issues.add('invalid_tcp_user_timeout:$tag');
+          }
+          final windowClamp = socket['tcpWindowClamp'];
+          if (windowClamp != null &&
+              (windowClamp is! num || windowClamp < 1 ||
+                  windowClamp > 2147483647 || windowClamp % 1 != 0)) {
+            issues.add('invalid_tcp_window_clamp:$tag');
+          }
+          final mptcp = socket['tcpMptcp'];
+          if (mptcp != null && mptcp is! bool) {
+            issues.add('invalid_tcp_mptcp:$tag');
+          }
+          final congestion = socket['tcpcongestion'];
+          if (congestion != null &&
+              (congestion is! String ||
+                  !RegExp(r'^[A-Za-z0-9_-]{1,64}$').hasMatch(congestion))) {
+            issues.add('invalid_tcp_congestion:$tag');
           }
           for (final option in ['tcpFastOpen', 'tcpNoDelay']) {
             final value = socket[option];
@@ -2419,6 +2592,27 @@ class KingXrayConfigCompatibilityEngine {
 
   static bool isCompatible(String config) => inspect(config).isEmpty;
 }
+/// Apply one transformation only when its resulting Xray document remains
+/// structurally valid. This isolates a malformed optional component instead
+/// of rolling back unrelated transformations already applied to the config.
+String _natApplyCompatibleTransform(
+  String config,
+  String Function(String) transform,
+) {
+  try {
+    final candidate = transform(config);
+    if (candidate == config) return config;
+    return KingXrayConfigCompatibilityEngine.isCompatible(candidate)
+        ? candidate
+        : config;
+  } catch (error, stackTrace) {
+    // An adapter exception is local to this component. Preserve the last
+    // valid config and allow the remaining independent components to run.
+    logError(error, stackTrace);
+    return config;
+  }
+}
+
 /// Unified status and lossless JSON round-trip boundary for the complete
 /// configuration-forgery pipeline. This layer never invents or silently drops
 /// caller-owned keys; unsupported or malformed input is reported explicitly.
@@ -2439,7 +2633,7 @@ class KingConfigForgeryEngine {
     'config_round_trip', 'sni_host_preservation', 'tls_fingerprint_validation',
     'alpn_serialization', 'ech_preservation', 'ip_forgery', 'ip_configuration',
     'ip_range_pool', 'domain_forgery', 'domain_configuration', 'host_forgery', 'sni_forgery',
-    'dns_configuration', 'dns_substitution', 'port_configuration',
+    'dns_configuration', 'dns_substitution', 'dns_query_strategy', 'port_configuration',
     'tls_fingerprint_forgery', 'alpn_configuration', 'ech_configuration',
     'tls_configuration', 'certificate_security_parameters',
     'header_configuration', 'websocket_host_path', 'http_host_headers',
@@ -2484,12 +2678,16 @@ class KingConfigForgeryEngine {
     }
   }
 
-  /// Applies one selected profile through the complete guarded pipeline.
-  /// Unsupported profiles retain the existing safe identity fallback; invalid
+  /// Applies each compatible component through the guarded pipeline.
+  /// Component adapters decide independently whether they can run; invalid
   /// transformed output is rolled back to the untouched input configuration.
   static String applyProfile(String config, Server server, int variant) {
-    if (variant <= 0 || variant >= _natSpecs.length ||
-        !KingDpiIntelligenceEngine.supports(server, variant)) {
+    // Do not make the entire forgery family all-or-nothing. The fragment and
+    // transport helpers validate their own protocol requirements, while the
+    // profile transformer validates and applies each requested component
+    // independently. This lets a TLS/REALITY/header/DNS component survive
+    // when an unrelated strategy member is incompatible with this server.
+    if (variant <= 0 || variant >= _natSpecs.length) {
       final fallback = KingNetworkIdentityCamouflageEngine.applyConfig(
         config, server, forceAll: sniSpoofAll,
       );
@@ -2497,13 +2695,24 @@ class KingConfigForgeryEngine {
           ? fallback : config;
     }
     if (!KingXrayConfigCompatibilityEngine.isCompatible(config)) return config;
-    var transformed = KingFragmentEngine.apply(config, server, variant);
-    transformed = KingTrafficTransformationEngine.apply(
-      transformed, server, variant,
+    // Validate each family boundary separately. A malformed optional
+    // component is skipped without discarding earlier valid transformations.
+    var transformed = _natApplyCompatibleTransform(
+      config,
+      (value) => KingFragmentEngine.apply(value, server, variant),
+    );
+    transformed = _natApplyCompatibleTransform(
+      transformed,
+      (value) => KingTrafficTransformationEngine.apply(
+        value, server, variant,
+      ),
     );
     if (_natSpecs[variant].sniSwap == null) {
-      transformed = KingNetworkIdentityCamouflageEngine.applyConfig(
-        transformed, server, forceAll: sniSpoofAll,
+      transformed = _natApplyCompatibleTransform(
+        transformed,
+        (value) => KingNetworkIdentityCamouflageEngine.applyConfig(
+          value, server, forceAll: sniSpoofAll,
+        ),
       );
     }
     return KingXrayConfigCompatibilityEngine.isCompatible(transformed)
@@ -2544,12 +2753,15 @@ class KingConfigForgeryEngine {
     }
   }
 
-  /// Atomically applies explicit owner-supplied overrides; any invalid value
-  /// or Xray incompatibility rolls the entire operation back.
-  /// Expands a bounded CIDR range without inventing addresses. IPv4 network
-  /// and broadcast addresses are excluded except for /31 and /32; IPv6 is
-  /// expanded inclusively. Ranges larger than 4096 usable addresses are rejected.
-  static List<String>? _expandIpCidr(String cidr) {
+  /// Atomically materializes one page of a CIDR range for Xray endpoint
+  /// pools. The range itself is unbounded and resumable through [offset];
+  /// [limit] bounds only this in-memory page, never the total address space.
+  /// IPv4 network/broadcast addresses are excluded except for /31 and /32.
+  static List<String>? _expandIpCidr(
+    String cidr, {
+    BigInt? offset,
+    int limit = 4096,
+  }) {
     try {
       final parts = cidr.trim().split('/');
       if (parts.length != 2) return null;
@@ -2574,9 +2786,14 @@ class KingConfigForgeryEngine {
         last -= BigInt.one;
       }
       final count = last - first + BigInt.one;
-      if (count <= BigInt.zero || count > BigInt.from(4096)) return null;
+      final startOffset = offset ?? BigInt.zero;
+      if (count <= BigInt.zero || startOffset < BigInt.zero || limit <= 0) return null;
+      final pageStart = first + startOffset;
+      if (pageStart > last) return <String>[];
+      final requestedEnd = pageStart + BigInt.from(limit - 1);
+      final pageEnd = requestedEnd < last ? requestedEnd : last;
       final result = <String>[];
-      for (var value = first; value <= last; value += BigInt.one) {
+      for (var value = pageStart; value <= pageEnd; value += BigInt.one) {
         var remaining = value;
         final output = List<int>.filled(bytes.length, 0);
         for (var i = bytes.length - 1; i >= 0; i--) {
@@ -2591,6 +2808,73 @@ class KingConfigForgeryEngine {
     }
   }
 
+  /// Applies a complete, structured Xray profile as one atomic operation.
+  ///
+  /// [rootComponents] updates root-level Xray sections such as inbounds, DNS,
+  /// routing, policy, observatory, stats and logging. [proxyComponents]
+  /// updates the selected proxy outbound. [trafficComponents] merges into
+  /// that outbound's streamSettings, allowing transport, TLS/Reality, sockopt
+  /// and protocol-specific transport sections to be composed together.
+  ///
+  /// Maps merge recursively; lists and scalar values replace atomically.
+  /// The complete document must pass the compatibility engine or the
+  /// untouched input is returned. Existing unrelated fields are preserved.
+  static String applyFullProfile(
+    String config, {
+    Map<String, dynamic>? rootComponents,
+    Map<String, dynamic>? proxyComponents,
+    Map<String, dynamic>? trafficComponents,
+  }) {
+    if (rootComponents == null &&
+        proxyComponents == null &&
+        trafficComponents == null) return config;
+    try {
+      final original = jsonDecode(config);
+      if (original is! Map<String, dynamic> ||
+          !KingXrayConfigCompatibilityEngine.isCompatible(config)) {
+        return config;
+      }
+      final decoded = jsonDecode(jsonEncode(original)) as Map<String, dynamic>;
+
+      void mergeInto(Map target, Map<String, dynamic> patch) {
+        for (final entry in patch.entries) {
+          final current = target[entry.key];
+          final value = entry.value;
+          if (current is Map && value is Map<String, dynamic>) {
+            final nested = Map<String, dynamic>.from(current);
+            mergeInto(nested, value);
+            target[entry.key] = nested;
+          } else {
+            target[entry.key] = jsonDecode(jsonEncode(value));
+          }
+        }
+      }
+
+      if (rootComponents != null) mergeInto(decoded, rootComponents);
+      if (proxyComponents != null || trafficComponents != null) {
+        final proxy = _natProxyOut(decoded);
+        if (proxy == null) return config;
+        if (proxyComponents != null) mergeInto(proxy, proxyComponents);
+        if (trafficComponents != null) {
+          final rawStream = proxy['streamSettings'];
+          if (rawStream != null && rawStream is! Map) return config;
+          final stream = rawStream is Map
+              ? Map<String, dynamic>.from(rawStream)
+              : <String, dynamic>{};
+          mergeInto(stream, trafficComponents);
+          proxy['streamSettings'] = stream;
+        }
+      }
+
+      final output = jsonEncode(decoded);
+      return KingXrayConfigCompatibilityEngine.isCompatible(output)
+          ? output
+          : config;
+    } catch (_) {
+      return config;
+    }
+  }
+
   static String applyConfiguration(
     String config, {
     String? address,
@@ -2598,6 +2882,8 @@ class KingConfigForgeryEngine {
     List<String>? ipPool,
     List<String>? domainPool,
     String? ipRangeCidr,
+    BigInt? ipRangeOffset,
+    int ipRangePageSize = 4096,
     String? serverName,
     String? host,
     String? path,
@@ -2625,7 +2911,13 @@ class KingConfigForgeryEngine {
       final endpoints = settings[endpointKey];
       final primary = endpoints is List && endpoints.isNotEmpty &&
           endpoints.first is Map ? endpoints.first as Map : null;
-      final expandedRange = ipRangeCidr == null ? null : _expandIpCidr(ipRangeCidr);
+      final expandedRange = ipRangeCidr == null
+          ? null
+          : _expandIpCidr(
+              ipRangeCidr,
+              offset: ipRangeOffset ?? BigInt.zero,
+              limit: ipRangePageSize,
+            );
       if (ipRangeCidr != null && expandedRange == null) return config;
       if ((address != null || port != null || ipPool != null ||
           domainPool != null || ipRangeCidr != null) && primary == null) return config;
@@ -3120,8 +3412,11 @@ class KingConfigForgeryEngine {
              (tls['fingerprint'] != null || tls['alpn'] is List ||
               tls['echConfigList'] != null))),
       'fragmentation_configuration': fragmentApplied,
-      'packet_segmentation': stream is Map && stream['sockopt'] is Map &&
+      // MSS changes the advertised TCP segment ceiling; it does not split
+      // application writes or prove packet-boundary segmentation.
+      'tcp_mss_tuning': stream is Map && stream['sockopt'] is Map &&
           (stream['sockopt'] as Map)['tcpMaxSeg'] != null,
+      'packet_segmentation': false,
       'tls_fingerprint_profiles': effectiveFingerprint is String &&
           _tlsFingerprintProfiles.contains(effectiveFingerprint.toLowerCase()),
       'tls_handshake_configuration': reality is Map ||
@@ -3224,6 +3519,11 @@ class KingConfigForgeryEngine {
 /// DPI capability assessment for a single Xray configuration variant.
 class KingDpiIntelligenceEngine {
   KingDpiIntelligenceEngine._();
+  static int get variantCount => _natSpecs.length;
+  static List<String> get variantNames => List<String>.unmodifiable(_natVarNames);
+
+  /// True when at least one independent component in this strategy can run.
+  /// Use inspect() to see partial applicability and skipped component reasons.
   static bool supports(Server server, int variant) {
     if (variant < 0 || variant >= _natSpecs.length) return false;
     return _natAppliesF(_NatFacts(server), variant);
@@ -3241,10 +3541,10 @@ class KingDpiIntelligenceEngine {
     }
     final facts = _NatFacts(server);
     final spec = _natSpecs[variant];
-    final supported = _natAppliesF(facts, variant);
+    final applicableComponents = _natApplicableComponents(facts, variant);
+    final supported = applicableComponents.isNotEmpty;
     final reasons = <String>[];
     if (variant > 0 && natDisabled.contains(variant)) reasons.add('manually_disabled');
-    if (variant > 0 && natVariantCooling(variant)) reasons.add('failure_cooldown');
     if (natRetired(variant)) reasons.add('retired_strategy');
     if (spec.other && !facts.hasOther) reasons.add('alternate_endpoint_missing');
     if ((spec.fp != null || spec.alpn != null || spec.frag != null || spec.noise) &&
@@ -3280,7 +3580,6 @@ class KingDpiIntelligenceEngine {
     if (spec.mode != null && (!spec.mode!.startsWith('kcp:') || facts.reality)) {
       reasons.add('transport_mode_incompatible');
     }
-    if (spec.doh != null && facts.isIp) reasons.add('dns_hostname_required');
     if (spec.sniSwap != null && !(facts.sec && facts.cdnLike && !facts.reality)) {
       reasons.add('cdn_tls_sni_required');
     }
@@ -3305,6 +3604,8 @@ class KingDpiIntelligenceEngine {
       transformations.add('network_identity');
     }
     if (spec.echConfigList != null) transformations.add('encrypted_client_hello');
+    if (spec.queryStrategy != null) transformations.add('dns_query_strategy');
+    if (spec.trafficProfile != null) transformations.add('traffic_profile');
     return <String, Object?>{
       'supported': supported,
       'applicable': supported,
@@ -3323,6 +3624,9 @@ class KingDpiIntelligenceEngine {
       'heavy': spec.frag != null || spec.noise ||
           (spec.mode != null && spec.mode!.startsWith('kcp:')),
       'transformations': transformations,
+      'applicableComponents': applicableComponents,
+      'partiallyApplicable': applicableComponents.isNotEmpty &&
+          reasons.any((reason) => reason != 'recent_failures_observed'),
       'reasons': reasons,
     };
   }
@@ -3334,7 +3638,9 @@ class KingFragmentEngine {
   static String apply(String config, Server server, int variant) {
     if (variant <= 0 || variant >= _natSpecs.length) return config;
     final spec = _natSpecs[variant];
-    if (spec.frag == null || !KingDpiIntelligenceEngine.supports(server, variant)) return config;
+    if (spec.frag == null || !_NatFacts(server).sec) return config;
+    // Fragmentation is an independent TLS/REALITY component. _natFrag checks
+    // the selected outbound's actual security and route structure itself.
     return _natFrag(config, spec.frag!, noise: spec.noise,
         noiseK: spec.noiseK, seed: server.key.hashCode ^ variant);
   }
@@ -3344,22 +3650,55 @@ class KingFragmentEngine {
 class KingTrafficTransformationEngine {
   KingTrafficTransformationEngine._();
   static String apply(String config, Server server, int variant) {
-    if (variant <= 0 || variant >= _natSpecs.length ||
-        !KingDpiIntelligenceEngine.supports(server, variant)) return config;
+    if (variant <= 0 || variant >= _natSpecs.length) return config;
     final spec = _natSpecs[variant];
+    final facts = _NatFacts(server);
     var result = config;
-    if (spec.mux) result = _natMux(result, spec.muxN);
-    if (spec.doh != null) result = _natDns(result, spec.doh!);
-    if (spec.v4 || spec.tfo || spec.nodelay || spec.keep != null || spec.mss != null) {
-      result = _natSock(result, v4: spec.v4, tfo: spec.tfo,
-          nodelay: spec.nodelay, keep: spec.keep, mss: spec.mss);
+    // Apply every transport family independently. A Mux protocol mismatch,
+    // for example, cannot suppress DoH, TLS fingerprint, or TCP options.
+    if (spec.mux) {
+      result = _natApplyCompatibleTransform(
+        result, (value) => _natMux(value, spec.muxN),
+      );
     }
-    result = _natApplyTlsOptions(result, spec);
+    if (spec.doh != null) {
+      result = _natApplyCompatibleTransform(
+        result, (value) => _natDns(value, spec.doh!),
+      );
+    }
+    if (spec.v4) {
+      result = _natApplyCompatibleTransform(
+        result, (value) => _natSock(value, v4: true),
+      );
+    }
+    if (facts.tcpTransport &&
+        (spec.tfo || spec.nodelay || spec.keep != null || spec.mss != null)) {
+      result = _natApplyCompatibleTransform(
+        result,
+        (value) => _natSock(
+          value,
+          tfo: spec.tfo,
+          nodelay: spec.nodelay,
+          keep: spec.keep,
+          mss: spec.mss,
+        ),
+      );
+    }
+    result = _natApplyCompatibleTransform(
+      result, (value) => _natApplyTlsOptions(value, spec, server: server),
+    );
     if (spec.echConfigList != null) {
       // Xray v26.9.9 resolves DNS ECH inside ApplyECH before destination fallback.
-      result = _natEnsureEchLookupName(result, server);
+      result = _natApplyCompatibleTransform(
+        result, (value) => _natEnsureEchLookupName(value, server),
+      );
     }
-    if (spec.sniSwap != null) result = _natApplySniSwap(result, spec.sniSwap!, server: server);
+    if (spec.sniSwap != null && facts.cdnLike) {
+      result = _natApplyCompatibleTransform(
+        result,
+        (value) => _natApplySniSwap(value, spec.sniSwap!, server: server),
+      );
+    }
     return result;
   }
 }
@@ -3475,9 +3814,191 @@ class KingNetworkIdentityCamouflageEngine {
   }
 }
 
+/// Bridges the loss-preserving profile transformer into the live NAT/DPI
+/// variant path. Only values already present in the selected, compatibility-
+/// checked _NatSpec are forwarded; this adapter never invents credentials,
+/// endpoint identities, transports, or server-side capabilities.
+KingConfigTransformationProfile _natRuntimeTransformationProfile(
+  Server server,
+  int variant,
+) {
+  final spec = _natSpecs[variant];
+  final fragment = spec.frag == null ? null : _natFrags[spec.frag!];
+  final tlsParameters = <String, dynamic>{
+    if (spec.tlsVersion != null) 'minVersion': spec.tlsVersion,
+    if (spec.pinnedCertSha256 != null)
+      'pinnedPeerCertSha256': spec.pinnedCertSha256!.join(','),
+  };
+  // Keep TLS and REALITY identities in their protocol-native sections.
+  // A REALITY fingerprint/serverName must not be serialized as TLS settings.
+  final serverIsRealityProfile = server.reality;
+  final realityParameters = <String, dynamic>{
+    if (serverIsRealityProfile && spec.sni != null) 'serverName': spec.sni,
+    if (serverIsRealityProfile && spec.pbk != null) 'publicKey': spec.pbk,
+    if (serverIsRealityProfile && spec.sid != null) 'shortId': spec.sid,
+    if (serverIsRealityProfile && spec.spx != null) 'spiderX': spec.spx,
+    if (serverIsRealityProfile &&
+        (spec.realityFp != null || spec.fp != null))
+      'fingerprint': spec.realityFp ?? spec.fp,
+  };
+  return KingConfigTransformationProfile(
+    fingerprint: serverIsRealityProfile ? null : spec.fp,
+    alpn: spec.alpn == null
+        ? const <String>[]
+        : spec.alpn!.split(',').map((value) => value.trim()).toList(),
+    echConfigList: spec.echConfigList,
+    tlsParameters: tlsParameters,
+    realityParameters: realityParameters,
+    headers: spec.headers ?? const <String, String>{},
+    host: spec.host,
+    sni: serverIsRealityProfile ? null : spec.sni,
+    sniMode: serverIsRealityProfile || spec.sni == null
+        ? null
+        : sniCfOn
+            ? 'cloudflare'
+            : sniSpoofAll ? 'simple' : null,
+    cdnEndpointAddress: sniCfOn && !serverIsRealityProfile
+        ? server.host : null,
+    cdnEndpointPort: sniCfOn && !serverIsRealityProfile
+        ? server.port : null,
+    wsPath: spec.path,
+    dnsServers: spec.doh == null ? const <String>[] : <String>[spec.doh!],
+    dnsQueryStrategy: spec.queryStrategy,
+    fragmentLength: fragment?[0],
+    fragmentInterval: fragment?[1],
+    fragmentPackets: fragment?[2],
+    transportProfile: spec.network,
+    trafficProfile: spec.trafficProfile,
+    tcpMaxSeg: spec.mss,
+    tcpFastOpen: spec.tfo ? true : null,
+    tcpKeepAliveInterval: spec.keep,
+  );
+}
+
+/// Apply the explicit profile adapter after the existing DPI/NAT adapters.
+/// The profile engine emits diagnostic metadata alongside Xray JSON; metadata
+/// is removed before handing the result to Xray. Any invalid or incompatible
+/// result falls back atomically to the already-validated NAT/DPI config.
+String _natApplyRuntimeTransformationProfile(
+  String config,
+  Server server,
+  int variant,
+) {
+  // This composer and every component adapter below serialize Xray schema.
+  // Never run them against sing-box/libbox, Leaf, or WireGuard documents:
+  // their native profile adapters must own those formats independently.
+  if (ownVpnDetectCoreId(config) != 'xray') return config;
+  // Per-component validation in the profile engine decides which parts
+  // can be serialized. A failed DPI family predicate must not suppress
+  // independent, compatible config/traffic components.
+  if (variant <= 0 || variant >= _natSpecs.length) return config;
+  final profile = _natRuntimeTransformationProfile(server, variant);
+  if (profile.requestedKeys.isEmpty) return config;
+  try {
+    final decodedValue = jsonDecode(config);
+    if (decodedValue is! Map<String, dynamic>) return config;
+    var transformed = Map<String, dynamic>.from(decodedValue);
+    final serializedProfile = profile.toJson();
+
+    // Run each config family as its own transaction. A malformed ECH/TLS
+    // option, for example, must not roll back valid DNS, REALITY, headers,
+    // endpoint, or fragment transformations from the same complete profile.
+    final componentGroups = <List<String>>[
+      // Independent TLS components must not roll one another back. In
+      // particular, a bad ECH resolver must not discard a valid fingerprint
+      // or ALPN choice from the same strategy.
+      <String>['fingerprint'],
+      <String>['alpn'],
+      <String>['echConfigList'],
+      <String>['tlsParameters'],
+      <String>['realityParameters'],
+      // SNI, Host, headers and the CDN endpoint are one atomic identity
+      // family so Cloudflare mode cannot leave a partially changed hostname.
+      <String>[
+        'sni', 'sniMode', 'host', 'headers',
+        'cdnEndpointAddress', 'cdnEndpointPort',
+      ],
+      <String>['wsPath'],
+      <String>['dnsServers', 'replaceDnsServers'],
+      <String>['dnsQueryStrategy'],
+      // Fragment's packet selector, size and interval form one Xray helper
+      // configuration and therefore commit or roll back together.
+      <String>[
+        'fragmentLength', 'fragmentInterval', 'fragmentPackets',
+        'packetSegmentation',
+      ],
+      <String>['transportProfile'],
+      <String>['transportSettings'],
+      <String>['protocolProfile'],
+      <String>['trafficProfile'],
+      <String>[
+        'tcpMaxSeg', 'tcpFastOpen', 'tcpKeepAliveInterval',
+        'tcpKeepAliveIdle', 'tcpUserTimeout', 'tcpWindowClamp',
+        'tcpMptcp', 'tcpcongestion',
+      ],
+      <String>['endpointAddress', 'endpointPort', 'selectedIp'],
+      <String>['ipPool', 'ipRanges', 'ipRangeOffset', 'ipRangeLimit', 'ipRangeCursor'],
+      <String>['domainPool'],
+      // The full-profile composer is one atomic family. Keep root policy,
+      // selected outbound components and appended outbounds together so a
+      // partial invalid composition can never leak into the live profile.
+      <String>[
+        'rootSections', 'outboundComponents', 'outboundAdditions',
+      ],
+    ];
+    // Unknown future profile keys are not injected into Xray. Pass them
+    // through the engine's extension channel so it records UNSUPPORTED
+    // explicitly instead of silently omitting their requested capabilities.
+    if (profile.extensionFields.isNotEmpty) {
+      componentGroups.add(profile.extensionFields.keys.toList()..sort());
+    }
+    for (final group in componentGroups) {
+      final values = <String, dynamic>{
+        for (final key in group)
+          if (serializedProfile.containsKey(key))
+            key: serializedProfile[key],
+      };
+      // A component family is an isolated transaction. Even an unexpected
+      // adapter/parser exception must not abort the remaining independent
+      // families or roll back transformations already committed.
+      try {
+        final componentProfile = KingConfigTransformationProfile.fromJson(values);
+        if (componentProfile.requestedKeys.isEmpty) continue;
+        final candidate = KingConfigProfileTransformationEngine.apply(
+          transformed,
+          componentProfile,
+        );
+        candidate.remove('kingConfigRequestedCapabilities');
+        candidate.remove('kingConfigVerificationOutboundIndex');
+        candidate.remove('kingConfigTransformationReport');
+        candidate.remove('kingTrafficTransformationProfile');
+        final encodedCandidate = jsonEncode(candidate);
+        if (KingXrayConfigCompatibilityEngine.isCompatible(encodedCandidate)) {
+          transformed = candidate;
+        }
+      } catch (error, stackTrace) {
+        // Preserve the last known-good config for this family only.
+        logError(error, stackTrace);
+        continue;
+      }
+    }
+    final encoded = jsonEncode(transformed);
+    return KingXrayConfigCompatibilityEngine.isCompatible(encoded)
+        ? encoded
+        : config;
+  } catch (error, stackTrace) {
+    logError(error, stackTrace);
+    return config;
+  }
+}
+
 String _natCfgRaw(Server s, int v, {bool reuse = false}) {
   final cfg = buildCoreConfig(_natLinkFor(s, v, reuse: reuse));
-  return KingConfigForgeryEngine.applyProfile(cfg, s, v);
+  // The legacy NAT strategy matrix is Xray-specific. Preserve non-Xray
+  // profiles byte-for-byte until a native adapter for that core is registered.
+  if (ownVpnDetectCoreId(cfg) != 'xray') return cfg;
+  final natTransformed = KingConfigForgeryEngine.applyProfile(cfg, s, v);
+  return _natApplyRuntimeTransformationProfile(natTransformed, s, v);
 }
 
 // V13/V16: automatically apply SNI swap if the host is workers.dev
@@ -3688,6 +4209,16 @@ Timer? _natSaveT;
 
 final Map<int, int> natTryCount = {};
 final Map<int, int> natWinCount = {};
+final Map<int, int> natFailCount = {};
+
+/// Record the result of a real tunneled-traffic probe for one DPI variant.
+/// Probe failures are evidence, not a permanent retirement/disable decision.
+void natVariantResult(int variant, bool success) {
+  if (variant <= 0 || variant >= _natSpecs.length) return;
+  final counters = success ? natWinCount : natFailCount;
+  counters[variant] = (counters[variant] ?? 0) + 1;
+  natSaveSoon();
+}
 
 String _nk(Server s) => '$natOpKey#${s.key}';
 
@@ -3734,6 +4265,8 @@ Future<void> natSavePersisted() async {
           'v': natVar,
           'w': natWins,
           'd': natDimWins,
+          'vw': natWinCount,
+          'vf': natFailCount,
           'g': _natGenVer,
           'n': natVarNormal, // NORMALCACHE: پایدار بین session‌ها
           'lc': _natLadderCursor, // Resume base-strategy rotation after process restart.
@@ -3771,6 +4304,24 @@ Future<void> natLoadPersisted() async {
         ));
     }
     (j['w'] as Map).forEach((k, v) => natWins['$k'] = (v as num).toInt());
+    final variantWins = j['vw'];
+    if (variantWins is Map) {
+      variantWins.forEach((k, v) {
+        final variant = int.tryParse('$k');
+        if (variant != null && v is num && variant > 0 && variant < _natSpecs.length) {
+          natWinCount[variant] = v.toInt();
+        }
+      });
+    }
+    final variantFails = j['vf'];
+    if (variantFails is Map) {
+      variantFails.forEach((k, v) {
+        final variant = int.tryParse('$k');
+        if (variant != null && v is num && variant > 0 && variant < _natSpecs.length) {
+          natFailCount[variant] = v.toInt();
+        }
+      });
+    }
     _natWinsVer++; // TOPWIN
     final d = j['d'];
     if (d is Map) {

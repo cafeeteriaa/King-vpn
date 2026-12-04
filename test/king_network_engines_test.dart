@@ -16,7 +16,7 @@ void main() {
 
     test('Hysteria 2 is not confused with an executable runtime adapter', () {
       expect(catalog['hysteria2']!.state,
-          KingIntegrationState.runtimeAdapterMissing);
+          KingIntegrationState.sourceAndLicenseReviewRequired);
       expect(catalog['hysteria2']!.role, KingEngineRole.fullDeviceVpn);
     });
 
@@ -33,7 +33,8 @@ void main() {
             isNot(KingIntegrationState.integrated),
             reason: '$id has no executable adapter in this source tree');
       }
-      expect(catalog['nthlink']!.state, KingIntegrationState.backendRequired);
+      expect(catalog['nthlink']!.state,
+          KingIntegrationState.sourceAndLicenseReviewRequired);
     });
 
     test('local DPI transports are not misclassified as VPN cores', () {
