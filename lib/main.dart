@@ -6578,9 +6578,15 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           : runtimeFingerprint(baselineConfig);
       final activeMatchesGenerated = active &&
           _kingActiveAppliedConfigFingerprint == generatedRuntimeFingerprint;
-      final transformed = activeMatchesGenerated &&
+      // NAT variant selection is not the config-forgery engine. Until the
+      // typed KingConfigTransformationProfile is actually applied to this exact
+      // core input and its output is what the active session starts, do not
+      // advertise this as an applied transformation or unlock the DPI chain.
+      // Keep the fingerprint comparison as diagnostic evidence only.
+      final natVariantDiffersFromBaseline = activeMatchesGenerated &&
           generatedIssues.isEmpty &&
           generatedRuntimeFingerprint != baselineRuntimeFingerprint;
+      const transformed = false;
       final compatibilityFailure = active
           ? _kingActiveAppliedConfigCompatibilityFailure
           : generatedCompatibilityFailure;
@@ -6616,8 +6622,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         ),
         detail: compatibilityFailure ?? (active
             ? (transformed
-                ? 'The exact generated transformed-profile fingerprint is bound to the active server/core session'
-                : 'The active session is bound, but the generated transformed profile did not win the connection attempt; no transformed-profile claim is made')
+                ? 'The typed configuration transformation is bound to the active core session'
+                : (natVariantDiffersFromBaseline
+                    ? 'A NAT variant is active, but the config-forgery engine output is not yet applied to this core session'
+                    : 'The active session is bound, but no config-forgery engine transformation is applied'))
             : 'Generated profile is valid, but it is not the active runtime profile; live core binding and tunnel verification remain separate.'),
       );
     };
