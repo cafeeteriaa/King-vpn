@@ -56,8 +56,8 @@ void main() {
         final status = row['status'] as String;
         counts[status] = (counts[status] ?? 0) + 1;
       }
-      expect(counts[KingUnifiedForgeryTrafficIdentityEngine.statusImplemented], 67);
-      expect(counts[KingUnifiedForgeryTrafficIdentityEngine.statusPlanned], 118);
+      expect(counts[KingUnifiedForgeryTrafficIdentityEngine.statusImplemented], 75);
+      expect(counts[KingUnifiedForgeryTrafficIdentityEngine.statusPlanned], 110);
       expect(counts[KingUnifiedForgeryTrafficIdentityEngine.statusUnavailable], 5);
       expect(counts.values.fold<int>(0, (sum, value) => sum + value), 190);
     });
@@ -87,6 +87,23 @@ void main() {
         'tcpFastOpen': true,
         'tcpKeepAliveInterval': 30,
         'tcpKeepAliveIdle': 120,
+        'dnsServers': ['https://dns.example.net/dns-query'],
+        'dnsServerRules': [
+          {
+            'address': 'https://dns.example.net/dns-query',
+            'domains': ['domain:example.com'],
+            'expectedIPs': ['203.0.113.0/24'],
+            'skipFallback': true,
+          }
+        ],
+        'dnsQueryStrategy': 'UseIPv6',
+        'dnsClientIp': '2001:db8::1',
+        'dnsTag': 'king-dns',
+        'dnsDisableCache': true,
+        'dnsDisableFallback': true,
+        'dnsDisableFallbackIfMatch': true,
+        'dnsEnableParallelQuery': true,
+        'dnsUseSystemHosts': false,
         'futureTransportOption': {'preserve': true},
       });
       final restored = KingConfigTransformationProfile.fromJson(profile.toJson());
@@ -98,6 +115,16 @@ void main() {
       expect(restored.tcpFastOpen, true);
       expect(restored.tcpKeepAliveInterval, 30);
       expect(restored.tcpKeepAliveIdle, 120);
+      expect(restored.dnsServers, ['https://dns.example.net/dns-query']);
+      expect(restored.dnsServerRules.single['domains'], ['domain:example.com']);
+      expect(restored.dnsQueryStrategy, 'UseIPv6');
+      expect(restored.dnsClientIp, '2001:db8::1');
+      expect(restored.dnsTag, 'king-dns');
+      expect(restored.dnsDisableCache, true);
+      expect(restored.dnsDisableFallback, true);
+      expect(restored.dnsDisableFallbackIfMatch, true);
+      expect(restored.dnsEnableParallelQuery, true);
+      expect(restored.dnsUseSystemHosts, false);
       expect(restored.extensionFields['futureTransportOption'], {'preserve': true});
     });
 
@@ -162,6 +189,109 @@ void main() {
       expect(row(183)['requested'], isFalse);
       expect(row(146)['requested'], isFalse);
       expect(rows.every((item) => item.containsKey('requested')), isTrue);
+    });
+
+    test('applies Xray DNS policy, QUIC-local resolver, response filters and split DNS', () {
+      final result = KingUnifiedForgeryTrafficIdentityEngine.transformAndInspect(
+        sampleConfig(),
+        const KingConfigTransformationProfile(
+          dnsServers: [
+            'https://dns.example.net/dns-query',
+            'quic+local://dns.adguard.com',
+          ],
+          dnsQueryStrategy: 'UseIPv4',
+          dnsClientIp: '1.2.3.4',
+          dnsTag: 'king-dns',
+          dnsDisableCache: true,
+          dnsDisableFallback: true,
+          dnsDisableFallbackIfMatch: true,
+          dnsEnableParallelQuery: true,
+          dnsUseSystemHosts: true,
+          dnsServerRules: [
+            {
+              'address': 'https://1.1.1.1/dns-query',
+              'domains': ['domain:example.com'],
+              'expectedIPs': ['203.0.113.0/24'],
+              'unexpectedIPs': ['198.51.100.0/24'],
+              'skipFallback': true,
+              'finalQuery': true,
+              'timeoutMs': 2500,
+              'queryStrategy': 'UseIPv4',
+            }
+          ],
+        ),
+        outboundTag: 'proxy',
+      );
+      final config = result['config'] as Map;
+      final dns = config['dns'] as Map;
+      expect(dns['queryStrategy'], 'UseIPv4');
+      expect(dns['clientIp'], '1.2.3.4');
+      expect(dns['tag'], 'king-dns');
+      expect(dns['disableCache'], true);
+      expect(dns['disableFallback'], true);
+      expect(dns['disableFallbackIfMatch'], true);
+      expect(dns['enableParallelQuery'], true);
+      expect(dns['useSystemHosts'], true);
+      final servers = dns['servers'] as List;
+      expect(servers, contains('https://dns.example.net/dns-query'));
+      expect(servers, contains('quic+local://dns.adguard.com'));
+      final splitRule = servers.whereType<Map>().single;
+      expect(splitRule['address'], 'https://1.1.1.1/dns-query');
+      expect(splitRule['domains'], ['domain:example.com']);
+      expect(splitRule['expectedIPs'], ['203.0.113.0/24']);
+      expect(splitRule['unexpectedIPs'], ['198.51.100.0/24']);
+      final rows = (result['coverage'] as Map)['components'] as List;
+      for (final id in [56, 57, 59, 61, 62, 63, 64, 65, 66, 67, 70]) {
+        final row = rows.cast<Map>().firstWhere((item) => item['id'] == id);
+        expect(row['requested'], isTrue, reason: 'component $id');
+        expect(row['configStatus'], 'APPLIED', reason: 'component $id');
+      }
+    });
+
+    test('DNS-only policy works without a proxy outbound', () {
+      final result = KingUnifiedForgeryTrafficIdentityEngine.transformAndInspect(
+        {'outbounds': [{'tag': 'direct', 'protocol': 'freedom'}]},
+        const KingConfigTransformationProfile(
+          dnsQueryStrategy: 'UseIPv6',
+          dnsDisableCache: true,
+        ),
+        outboundTag: 'proxy',
+      );
+      final config = result['config'] as Map;
+      expect((config['dns'] as Map)['queryStrategy'], 'UseIPv6');
+      expect((config['dns'] as Map)['disableCache'], true);
+      final rows = (result['coverage'] as Map)['components'] as List;
+      for (final id in [62, 65]) {
+        final row = rows.cast<Map>().firstWhere((item) => item['id'] == id);
+        expect(row['configStatus'], 'APPLIED', reason: 'component $id');
+      }
+    });
+
+    test('invalid split-DNS response filters fail closed without partial DNS mutation', () {
+      final source = {
+        'dns': {'servers': ['1.1.1.1'], 'disableCache': false},
+        'outbounds': [{'tag': 'proxy', 'protocol': 'vless'}],
+      };
+      final result = KingUnifiedForgeryTrafficIdentityEngine.transformAndInspect(
+        source,
+        const KingConfigTransformationProfile(
+          dnsDisableCache: true,
+          dnsServerRules: [
+            {
+              'address': 'https://dns.example.net/dns-query',
+              'domains': ['domain:example.com'],
+              'expectedIPs': ['not-an-ip'],
+            }
+          ],
+        ),
+        outboundTag: 'proxy',
+      );
+      final config = result['config'] as Map;
+      final dns = config['dns'] as Map;
+      expect(dns['disableCache'], false);
+      expect(dns['servers'], ['1.1.1.1']);
+      final report = result['adapterReport'] as Map;
+      expect((report['DNS Configuration/Substitution'] as Map)['status'], 'INVALID');
     });
 
     test('applies supported Xray transport, security, mux and socket controls', () {
