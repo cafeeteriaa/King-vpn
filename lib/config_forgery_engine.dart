@@ -1393,7 +1393,12 @@ static bool _validDnsServer(String value) {
         profile.domainPool.isNotEmpty ||
         (profile.ipRanges.isNotEmpty && rangeInputsValid &&
             rangePagingValid && rangePage.isNotEmpty);
-    final endpointPort = profile.cdnEndpointPort ?? profile.endpointPort;
+    int? parseRawPort(String? value) =>
+        value == null ? null : int.tryParse(value.trim());
+    final rawEndpointPort = parseRawPort(profile.endpointPortRaw);
+    final rawCdnEndpointPort = parseRawPort(profile.cdnEndpointPortRaw);
+    final endpointPort = profile.cdnEndpointPort ?? rawCdnEndpointPort ??
+        profile.endpointPort ?? rawEndpointPort;
     final endpointPortRequested = profile.endpointPort != null ||
         profile.endpointPortRaw != null || profile.cdnEndpointPort != null ||
         profile.cdnEndpointPortRaw != null;
@@ -1406,8 +1411,15 @@ static bool _validDnsServer(String value) {
     }).toList();
     final invalidAddresses = requestedAddresses.where((value) => !_host(value)).toList();
     final invalidAddress = invalidAddresses.isNotEmpty;
-    final invalidPort = profile.endpointPortRaw != null ||
-        profile.cdnEndpointPortRaw != null ||
+    final invalidPort =
+        (profile.endpointPort != null && !_port(profile.endpointPort)) ||
+        (profile.cdnEndpointPort != null && !_port(profile.cdnEndpointPort)) ||
+        (profile.endpointPortRaw != null && !_port(profile.endpointPortRaw)) ||
+        (profile.cdnEndpointPortRaw != null && !_port(profile.cdnEndpointPortRaw)) ||
+        (profile.endpointPort != null && profile.endpointPortRaw != null &&
+            rawEndpointPort != profile.endpointPort) ||
+        (profile.cdnEndpointPort != null && profile.cdnEndpointPortRaw != null &&
+            rawCdnEndpointPort != profile.cdnEndpointPort) ||
         (endpointPort != null && !_port(endpointPort));
     final invalidEndpointIdentity = invalidIps.isNotEmpty ||
         invalidDomains.isNotEmpty || invalidAddress;
