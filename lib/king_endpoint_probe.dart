@@ -118,3 +118,234 @@ class KingEndpointProbe {
     }
   }
 }
+
+/// Result of a bounded DNS, TLS, or HTTP diagnostic. These checks report
+/// endpoint behavior only; none is evidence that traffic traversed the VPN.
+class KingEndpointDiagnosticResult {
+  final String host;
+  final int port;
+  final String diagnostic;
+  final bool successful;
+  final int? latencyMs;
+  final List<String> addresses;
+  final int? httpStatus;
+  final int redirectCount;
+  final String? failureCode;
+  final DateTime checkedAtUtc;
+
+  const KingEndpointDiagnosticResult({
+    required this.host,
+    required this.port,
+    required this.diagnostic,
+    required this.successful,
+    required this.checkedAtUtc,
+    this.latencyMs,
+    this.addresses = const [],
+    this.httpStatus,
+    this.redirectCount = 0,
+    this.failureCode,
+  });
+
+  Map<String, dynamic> toJson() => {
+    'host': host,
+    'port': port,
+    'diagnostic': diagnostic,
+    'successful': successful,
+    'latencyMs': latencyMs,
+    'addresses': addresses,
+    'httpStatus': httpStatus,
+    'redirectCount': redirectCount,
+    'failureCode': failureCode,
+    'checkedAtUtc': checkedAtUtc.toIso8601String(),
+    'tunnelVerified': false,
+  };
+}
+
+/// Additional endpoint diagnostics. HTTP uses GET only, does not accept
+/// caller-supplied identity headers, follows at most five redirects, and uses
+/// the platform's normal TLS certificate validation.
+extension KingEndpointDiagnostics on KingEndpointProbe {
+  static Duration _bounded(Duration timeout) => Duration(
+    milliseconds: timeout.inMilliseconds.clamp(250, 15000).toInt(),
+  );
+
+  static bool _valid(String host) {
+    final value = host.trim();
+    if (value == 'localhost') return true;
+    if (InternetAddress.tryParse(value) != null) return true;
+    if (value.isEmpty || value.length > 253 ||
+        value.contains(RegExp(r'[\\s/@?#]'))) return false;
+    final labels = value.split('.');
+    return labels.length >= 2 && labels.every((label) =>
+      label.isNotEmpty && label.length <= 63 &&
+      RegExp(r'^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?$')
+          .hasMatch(label));
+  }
+
+  static Future<KingEndpointDiagnosticResult> resolve({
+    required String host,
+    Duration timeout = const Duration(seconds: 5),
+  }) async {
+    final value = host.trim();
+    final started = Stopwatch()..start();
+    final now = DateTime.now().toUtc();
+    if (!_valid(value)) {
+      return KingEndpointDiagnosticResult(
+        host: value, port: 0, diagnostic: 'DNS_RESOLUTION',
+        successful: false, failureCode: 'INVALID_HOST', checkedAtUtc: now,
+      );
+    }
+    try {
+      final result = await InternetAddress.lookup(value)
+          .timeout(_bounded(timeout));
+      started.stop();
+      final addresses = result.map((item) => item.address).toSet().toList();
+      return KingEndpointDiagnosticResult(
+        host: value, port: 0, diagnostic: 'DNS_RESOLUTION',
+        successful: addresses.isNotEmpty, latencyMs: started.elapsedMilliseconds,
+        addresses: addresses, failureCode: addresses.isEmpty ? 'NO_ADDRESS' : null,
+        checkedAtUtc: DateTime.now().toUtc(),
+      );
+    } on TimeoutException {
+      started.stop();
+      return KingEndpointDiagnosticResult(
+        host: value, port: 0, diagnostic: 'DNS_RESOLUTION',
+        successful: false, latencyMs: started.elapsedMilliseconds,
+        failureCode: 'DNS_TIMEOUT', checkedAtUtc: DateTime.now().toUtc(),
+      );
+    } on SocketException catch (error) {
+      started.stop();
+      return KingEndpointDiagnosticResult(
+        host: value, port: 0, diagnostic: 'DNS_RESOLUTION',
+        successful: false, latencyMs: started.elapsedMilliseconds,
+        failureCode: error.osError?.errorCode.toString() ?? 'DNS_ERROR',
+        checkedAtUtc: DateTime.now().toUtc(),
+      );
+    }
+  }
+
+  static Future<KingEndpointDiagnosticResult> tlsHandshake({
+    required String host,
+    required int port,
+    Duration timeout = const Duration(seconds: 5),
+  }) async {
+    final value = host.trim();
+    final now = DateTime.now().toUtc();
+    if (!_valid(value) || port < 1 || port > 65535) {
+      return KingEndpointDiagnosticResult(
+        host: value, port: port, diagnostic: 'TLS_HANDSHAKE',
+        successful: false, failureCode: 'INVALID_ENDPOINT', checkedAtUtc: now,
+      );
+    }
+    final bounded = _bounded(timeout);
+    final timer = Stopwatch()..start();
+    Socket? raw;
+    SecureSocket? secure;
+    try {
+      raw = await Socket.connect(value, port, timeout: bounded);
+      secure = await SecureSocket.secure(raw, host: value).timeout(bounded);
+      timer.stop();
+      return KingEndpointDiagnosticResult(
+        host: value, port: port, diagnostic: 'TLS_HANDSHAKE',
+        successful: true, latencyMs: timer.elapsedMilliseconds,
+        checkedAtUtc: DateTime.now().toUtc(),
+      );
+    } on TimeoutException {
+      timer.stop();
+      return KingEndpointDiagnosticResult(
+        host: value, port: port, diagnostic: 'TLS_HANDSHAKE',
+        successful: false, latencyMs: timer.elapsedMilliseconds,
+        failureCode: 'TLS_TIMEOUT', checkedAtUtc: DateTime.now().toUtc(),
+      );
+    } on TlsException {
+      timer.stop();
+      return KingEndpointDiagnosticResult(
+        host: value, port: port, diagnostic: 'TLS_HANDSHAKE',
+        successful: false, latencyMs: timer.elapsedMilliseconds,
+        failureCode: 'TLS_VALIDATION_FAILED', checkedAtUtc: DateTime.now().toUtc(),
+      );
+    } on SocketException catch (error) {
+      timer.stop();
+      return KingEndpointDiagnosticResult(
+        host: value, port: port, diagnostic: 'TLS_HANDSHAKE',
+        successful: false, latencyMs: timer.elapsedMilliseconds,
+        failureCode: error.osError?.errorCode.toString() ?? 'SOCKET_ERROR',
+        checkedAtUtc: DateTime.now().toUtc(),
+      );
+    } finally {
+      secure?.destroy();
+      raw?.destroy();
+    }
+  }
+
+  static Future<KingEndpointDiagnosticResult> httpGet({
+    required String host,
+    required int port,
+    bool secure = true,
+    String path = '/',
+    bool followRedirects = true,
+    Duration timeout = const Duration(seconds: 5),
+  }) async {
+    final value = host.trim();
+    final now = DateTime.now().toUtc();
+    if (!_valid(value) || port < 1 || port > 65535 ||
+        !path.startsWith('/') || path.startsWith('//') ||
+        path.contains(RegExp(r'[\\r\\n\\x00]'))) {
+      return KingEndpointDiagnosticResult(
+        host: value, port: port, diagnostic: 'HTTP_GET',
+        successful: false, failureCode: 'INVALID_ENDPOINT',
+        checkedAtUtc: now,
+      );
+    }
+    final bounded = _bounded(timeout);
+    final client = HttpClient()
+      ..connectionTimeout = bounded
+      ..idleTimeout = bounded
+      ..maxConnectionsPerHost = 1;
+    final timer = Stopwatch()..start();
+    try {
+      final scheme = secure ? 'https' : 'http';
+      final uri = Uri(scheme: scheme, host: value, port: port, path: path);
+      final request = await client.getUrl(uri).timeout(bounded);
+      request.followRedirects = followRedirects;
+      request.maxRedirects = 5;
+      final response = await request.close().timeout(bounded);
+      await response.drain<void>().timeout(bounded);
+      timer.stop();
+      final status = response.statusCode;
+      final redirects = response.redirects.length;
+      return KingEndpointDiagnosticResult(
+        host: value, port: port, diagnostic: 'HTTP_GET',
+        successful: status >= 200 && status < 400,
+        latencyMs: timer.elapsedMilliseconds,
+        httpStatus: status, redirectCount: redirects,
+        failureCode: status >= 400 ? 'HTTP_STATUS_REJECTED' : null,
+        checkedAtUtc: DateTime.now().toUtc(),
+      );
+    } on TimeoutException {
+      timer.stop();
+      return KingEndpointDiagnosticResult(
+        host: value, port: port, diagnostic: 'HTTP_GET',
+        successful: false, latencyMs: timer.elapsedMilliseconds,
+        failureCode: 'HTTP_TIMEOUT', checkedAtUtc: DateTime.now().toUtc(),
+      );
+    } on SocketException catch (error) {
+      timer.stop();
+      return KingEndpointDiagnosticResult(
+        host: value, port: port, diagnostic: 'HTTP_GET',
+        successful: false, latencyMs: timer.elapsedMilliseconds,
+        failureCode: error.osError?.errorCode.toString() ?? 'HTTP_SOCKET_ERROR',
+        checkedAtUtc: DateTime.now().toUtc(),
+      );
+    } on HttpException {
+      timer.stop();
+      return KingEndpointDiagnosticResult(
+        host: value, port: port, diagnostic: 'HTTP_GET',
+        successful: false, latencyMs: timer.elapsedMilliseconds,
+        failureCode: 'HTTP_PROTOCOL_ERROR', checkedAtUtc: DateTime.now().toUtc(),
+      );
+    } finally {
+      client.close(force: true);
+    }
+  }
+}
