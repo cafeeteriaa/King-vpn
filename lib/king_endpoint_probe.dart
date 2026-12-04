@@ -271,6 +271,13 @@ class KingEndpointDiagnostics {
         successful: false, latencyMs: timer.elapsedMilliseconds,
         failureCode: 'TLS_TIMEOUT', checkedAtUtc: DateTime.now().toUtc(),
       );
+    } on HandshakeException {
+      timer.stop();
+      return KingEndpointDiagnosticResult(
+        host: value, port: port, diagnostic: 'TLS_HANDSHAKE',
+        successful: false, latencyMs: timer.elapsedMilliseconds,
+        failureCode: 'TLS_VALIDATION_FAILED', checkedAtUtc: DateTime.now().toUtc(),
+      );
     } on TlsException {
       timer.stop();
       return KingEndpointDiagnosticResult(
