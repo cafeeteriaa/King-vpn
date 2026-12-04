@@ -14,6 +14,7 @@ import hmac
 import json
 import os
 import re
+import secrets
 import shutil
 import socket
 import ssl
@@ -361,6 +362,8 @@ class AgentState:
         self.traffic_interface = traffic_interface
         self.traffic_probe_target = traffic_probe_target
         self.nonces = NonceGuard()
+        # Random per-process identity; a client pins it for its full control transaction.
+        self.instance_id = secrets.token_urlsafe(32)
         self.lock = threading.RLock()
 
     def audit(self, action: str, fingerprint: str, digest: str | None, outcome: str, detail: str = "") -> None:
@@ -409,6 +412,16 @@ def make_handler(state: AgentState):
             request_nonce = self.headers.get("X-King-Request-Nonce", "")
             if re.fullmatch(r"[A-Za-z0-9_-]{43}", request_nonce):
                 payload = {**payload, "request_nonce": request_nonce}
+                frr_status = payload.get("frr")
+                if isinstance(frr_status, dict):
+                    runtime = frr_status.get("runtime_evidence")
+                    if isinstance(runtime, dict):
+                        frr_status = dict(frr_status)
+                        runtime = {**runtime, "request_nonce": request_nonce,
+                                   "gateway_instance_id": state.instance_id}
+                        frr_status["runtime_evidence"] = runtime
+                        payload = {**payload, "frr": frr_status}
+            payload = {**payload, "gateway_instance_id": state.instance_id}
             body = json.dumps(payload, ensure_ascii=False, sort_keys=True).encode("utf-8")
             self.send_response(status)
             self.send_header("Content-Type", "application/json; charset=utf-8")
