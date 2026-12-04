@@ -159,7 +159,25 @@ class KingConfigProfileTransformationEngine {
         RegExp(r'^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?$').hasMatch(e));
   }
 
-  static bool _validDnsServer(String value) {
+  static bool _validDnsIpRange(String value) {
+  final parts = value.trim().split('/');
+  if (parts.length > 2) return false;
+  final address = InternetAddress.tryParse(parts.first);
+  if (address == null) return false;
+  if (parts.length == 1) return true;
+  final prefix = int.tryParse(parts.last);
+  final maximum = address.type == InternetAddressType.IPv4 ? 32 : 128;
+  return prefix != null && prefix >= 0 && prefix <= maximum;
+}
+
+bool _validDnsDomainMatcher(String value) {
+  final candidate = value.trim();
+  return candidate.isNotEmpty && candidate.length <= 256 &&
+      !candidate.runes.any((r) => r < 32 || r == 127) &&
+      !candidate.contains(RegExp(r'\s'));
+}
+
+bool _validDnsServer(String value) {
     final v = value.trim();
     if (v.isEmpty) return false;
     if (InternetAddress.tryParse(v) != null || _host(v)) return true;
@@ -542,7 +560,42 @@ class KingConfigProfileTransformationEngine {
               entry.value.trim().toLowerCase() != profile.host!.trim().toLowerCase()));
     }
     if (capability == 'DNS Configuration/Substitution') {
-      return profile.dnsServers.any((value) => !_validDnsServer(value));
+      return profile.dnsServers.any((value) => !_validDnsServer(value)) ||
+          (profile.dnsQueryStrategy != null &&
+              !const {'UseIP', 'UseIPv4', 'UseIPv6', 'UseSystem'}
+                  .contains(profile.dnsQueryStrategy!.trim())) ||
+          (profile.dnsClientIp != null &&
+              InternetAddress.tryParse(profile.dnsClientIp!.trim()) == null) ||
+          (profile.dnsTag != null &&
+              (profile.dnsTag!.trim().isEmpty || profile.dnsTag!.length > 128 ||
+               profile.dnsTag!.runes.any((r) => r < 32 || r == 127))) ||
+          profile.dnsServerRules.any((rule) {
+            final address = rule['address']?.toString() ?? '';
+            final domains = rule['domains'];
+            final expected = rule['expectedIPs'];
+            final unexpected = rule['unexpectedIPs'];
+            final strategy = rule['queryStrategy']?.toString();
+            final clientIp = rule['clientIP']?.toString();
+            final timeout = rule['timeoutMs'];
+            final port = rule['port'];
+            final tag = rule['tag']?.toString();
+            return !_validDnsServer(address) ||
+                domains is! List || domains.isEmpty ||
+                domains.any((value) => !_validDnsDomainMatcher(value.toString())) ||
+                (expected != null && (expected is! List ||
+                    expected.any((value) => !_validDnsIpRange(value.toString())))) ||
+                (unexpected != null && (unexpected is! List ||
+                    unexpected.any((value) => !_validDnsIpRange(value.toString())))) ||
+                (strategy != null &&
+                    !const {'UseIP', 'UseIPv4', 'UseIPv6', 'UseSystem'}.contains(strategy)) ||
+                (clientIp != null && InternetAddress.tryParse(clientIp) == null) ||
+                (timeout != null && (timeout is! num || timeout < 1 || timeout > 60000)) ||
+                (port != null && (port is! num || port < 1 || port > 65535)) ||
+                (tag != null && (tag.isEmpty || tag.length > 128 ||
+                    tag.runes.any((r) => r < 32 || r == 127))) ||
+                const ['skipFallback', 'finalQuery', 'disableCache'].any(
+                    (key) => rule.containsKey(key) && rule[key] is! bool);
+          });
     }
     if (capability == 'Fragmentation Configuration') {
       return (profile.fragmentLength != null && !validRange(profile.fragmentLength!)) ||
@@ -934,6 +987,116 @@ class KingConfigProfileTransformationEngine {
     }
 
     // This layer only serializes JSON; it never creates runtime VERIFIED evidence.
+    void applyDnsConfiguration() {
+      if (!profile.hasDnsChanges) {
+        mark('DNS Configuration/Substitution', notApplied);
+        return;
+      }
+      final invalidDnsServers =
+          profile.dnsServers.where((value) => !_validDnsServer(value)).toList();
+      final invalidQueryStrategy = profile.dnsQueryStrategy != null &&
+          !const {'UseIP', 'UseIPv4', 'UseIPv6', 'UseSystem'}
+              .contains(profile.dnsQueryStrategy!.trim());
+      final invalidClientIp = profile.dnsClientIp != null &&
+          InternetAddress.tryParse(profile.dnsClientIp!.trim()) == null;
+      final invalidTag = profile.dnsTag != null &&
+          (profile.dnsTag!.trim().isEmpty || profile.dnsTag!.length > 128 ||
+           profile.dnsTag!.runes.any((r) => r < 32 || r == 127));
+      final invalidRules = profile.dnsServerRules.any((rule) {
+        final address = rule['address']?.toString() ?? '';
+        final domains = rule['domains'];
+        final expected = rule['expectedIPs'];
+        final unexpected = rule['unexpectedIPs'];
+        final strategy = rule['queryStrategy']?.toString();
+        final clientIp = rule['clientIP']?.toString();
+        final timeout = rule['timeoutMs'];
+        final port = rule['port'];
+        final tag = rule['tag']?.toString();
+        return !_validDnsServer(address) ||
+            domains is! List || domains.isEmpty ||
+            domains.any((value) => !_validDnsDomainMatcher(value.toString())) ||
+            (expected != null && (expected is! List ||
+                expected.any((value) => !_validDnsIpRange(value.toString())))) ||
+            (unexpected != null && (unexpected is! List ||
+                unexpected.any((value) => !_validDnsIpRange(value.toString())))) ||
+            (strategy != null &&
+                !const {'UseIP', 'UseIPv4', 'UseIPv6', 'UseSystem'}.contains(strategy)) ||
+            (clientIp != null && InternetAddress.tryParse(clientIp) == null) ||
+            (timeout != null && (timeout is! num || timeout < 1 || timeout > 60000)) ||
+            (port != null && (port is! num || port < 1 || port > 65535)) ||
+            (tag != null && (tag.isEmpty || tag.length > 128 ||
+                tag.runes.any((r) => r < 32 || r == 127))) ||
+            const ['skipFallback', 'finalQuery', 'disableCache'].any(
+                (key) => rule.containsKey(key) && rule[key] is! bool);
+      });
+      if (invalidDnsServers.isNotEmpty || invalidQueryStrategy ||
+          invalidClientIp || invalidTag || invalidRules) {
+        mark('DNS Configuration/Substitution', invalid,
+            'Invalid DNS resolver, query strategy, client IP, tag, or scoped DNS rule; no DNS changes were applied');
+        return;
+      }
+      final dns = _m(root['dns']);
+      if (profile.dnsQueryStrategy != null) {
+        dns['queryStrategy'] = profile.dnsQueryStrategy!.trim();
+      }
+      if (profile.dnsClientIp != null) dns['clientIp'] = profile.dnsClientIp!.trim();
+      if (profile.dnsTag != null) dns['tag'] = profile.dnsTag!.trim();
+      if (profile.dnsDisableCache != null) {
+        dns['disableCache'] = profile.dnsDisableCache;
+      }
+      if (profile.dnsDisableFallback != null) {
+        dns['disableFallback'] = profile.dnsDisableFallback;
+      }
+      if (profile.dnsDisableFallbackIfMatch != null) {
+        dns['disableFallbackIfMatch'] = profile.dnsDisableFallbackIfMatch;
+      }
+      if (profile.dnsEnableParallelQuery != null) {
+        dns['enableParallelQuery'] = profile.dnsEnableParallelQuery;
+      }
+      if (profile.dnsUseSystemHosts != null) {
+        dns['useSystemHosts'] = profile.dnsUseSystemHosts;
+      }
+      final existing = _l(dns['servers']);
+      final servers = profile.replaceDnsServers
+          ? <dynamic>[] : List<dynamic>.from(existing);
+      final existingStrings = servers.whereType<String>()
+          .map((value) => value.trim().toLowerCase()).toSet();
+      for (final server in profile.dnsServers) {
+        final normalized = server.trim();
+        if (existingStrings.add(normalized.toLowerCase())) servers.add(normalized);
+      }
+      for (final rule in profile.dnsServerRules) {
+        final normalized = <String, dynamic>{
+          for (final entry in rule.entries)
+            if (const {
+              'address', 'domains', 'expectedIPs', 'unexpectedIPs',
+              'skipFallback', 'finalQuery', 'timeoutMs', 'port',
+              'queryStrategy', 'clientIP', 'disableCache', 'tag',
+            }.contains(entry.key))
+              entry.key: _cloneJsonValue(entry.value),
+        };
+        final address = normalized['address']?.toString().toLowerCase();
+        final domains = (normalized['domains'] as List)
+            .map((value) => value.toString().trim().toLowerCase()).toSet();
+        final duplicate = servers.whereType<Map>().any((server) =>
+            server['address']?.toString().toLowerCase() == address &&
+            server['domains'] is List &&
+            (server['domains'] as List).map(
+                (value) => value.toString().trim().toLowerCase()).toSet()
+                .containsAll(domains) &&
+            domains.containsAll((server['domains'] as List).map(
+                (value) => value.toString().trim().toLowerCase())));
+        if (!duplicate) servers.add(normalized);
+      }
+      if (profile.dnsServers.isNotEmpty || profile.dnsServerRules.isNotEmpty ||
+          profile.replaceDnsServers) {
+        dns['servers'] = servers;
+      }
+      root['dns'] = dns;
+      mark('DNS Configuration/Substitution', applied,
+          'Validated Xray DNS policy applied; existing resolvers and unrelated DNS fields preserved');
+    }
+
     String aggregateStatus(List<String> keys) =>
         _aggregateFamilyStatuses(keys.map(
           (key) => report[key]?['status'] ?? notApplied,
@@ -1002,38 +1165,7 @@ class KingConfigProfileTransformationEngine {
                   : 'No compatible proxy outbound');
         }
       }
-      if (profile.dnsServers.isNotEmpty) {
-        final invalidDns = profile.dnsServers
-            .where((server) => !_validDnsServer(server)).toList();
-        if (invalidDns.isNotEmpty) {
-          mark('DNS Configuration/Substitution', invalid,
-              'Invalid DNS server entries: ' + invalidDns.join(','));
-        } else {
-          final dns = _m(root['dns']);
-          final existing = _l(dns['servers']);
-          final knownStrings = profile.replaceDnsServers
-              ? <String>{}
-              : existing.whereType<String>()
-                  .map((value) => value.trim().toLowerCase()).toSet();
-          final merged = profile.replaceDnsServers
-              ? <dynamic>[]
-              : List<dynamic>.from(existing);
-          for (final server in profile.dnsServers) {
-            final normalized = server.trim();
-            if (knownStrings.add(normalized.toLowerCase())) {
-              merged.add(normalized);
-            }
-          }
-          dns['servers'] = merged;
-          root['dns'] = dns;
-          mark('DNS Configuration/Substitution', applied,
-              profile.replaceDnsServers
-                  ? 'Explicit replacement applied without a proxy outbound'
-                  : 'Merged DNS resolvers while preserving existing entries');
-        }
-      } else {
-        mark('DNS Configuration/Substitution', notApplied);
-      }
+      applyDnsConfiguration();
       final roundTripOk = _jsonRoundTripPreserves(root);
       mark('Config Round-trip', roundTripOk ? applied : invalid,
           roundTripOk
@@ -1728,38 +1860,7 @@ class KingConfigProfileTransformationEngine {
       } else { mark('WebSocket Host/Path and HTTP Headers', unsupported); }
     } else { mark('WebSocket Host/Path and HTTP Headers', notApplied); }
 
-    if (profile.dnsServers.isNotEmpty) {
-      final invalidDns = profile.dnsServers.where((e) => !_validDnsServer(e)).toList();
-      if (invalidDns.isNotEmpty) {
-        mark('DNS Configuration/Substitution', invalid,
-            'Invalid DNS server entries: ' + invalidDns.join(','));
-      } else {
-        final dns = _m(root['dns']);
-        final existing = _l(dns['servers']);
-        final knownStrings = profile.replaceDnsServers
-            ? <String>{}
-            : existing.whereType<String>()
-                .map((value) => value.trim().toLowerCase()).toSet();
-        final merged = profile.replaceDnsServers
-            ? <dynamic>[]
-            : List<dynamic>.from(existing);
-        for (final server in profile.dnsServers) {
-          final normalized = server.trim();
-          if (knownStrings.add(normalized.toLowerCase())) {
-            merged.add(normalized);
-          }
-        }
-        dns['servers'] = merged;
-        root['dns'] = dns;
-        mark(
-          'DNS Configuration/Substitution',
-          applied,
-          profile.replaceDnsServers
-              ? 'Explicit replacement applied; non-DNS root settings preserved'
-              : 'Merged without deleting existing string or object-form DNS servers',
-        );
-      }
-    } else { mark('DNS Configuration/Substitution', notApplied); }
+    applyDnsConfiguration();
 
     if (profile.fragmentLength != null || profile.fragmentInterval != null ||
         profile.fragmentPackets != null) {
@@ -2492,7 +2593,8 @@ class KingConfigTransformationProfile {
     if (dnsDisableCache != null) ids.add(62);
     if (dnsDisableFallback != null || dnsDisableFallbackIfMatch != null) ids.add(63);
     if (dnsEnableParallelQuery != null) ids.add(64);
-    if (dnsTag != null) ids.add(65);
+    if (dnsTag != null || dnsQueryStrategy != null || dnsClientIp != null) ids.add(65);
+    if (dnsUseSystemHosts != null) ids.add(66);
     if (dnsServerRules.any((rule) =>
         (rule['expectedIPs'] is List && (rule['expectedIPs'] as List).isNotEmpty) ||
         (rule['unexpectedIPs'] is List && (rule['unexpectedIPs'] as List).isNotEmpty))) {
@@ -2553,6 +2655,12 @@ class KingConfigTransformationProfile {
       realityParameters.isNotEmpty || host != null || headers.isNotEmpty ||
       wsPath != null || packetSegmentation == true ||
       transportProfile != null || protocolProfile != null;
+
+  bool get hasDnsChanges => dnsServers.isNotEmpty || dnsServerRules.isNotEmpty ||
+      dnsQueryStrategy != null || dnsClientIp != null || dnsTag != null ||
+      dnsDisableCache != null || dnsDisableFallback != null ||
+      dnsDisableFallbackIfMatch != null || dnsEnableParallelQuery != null ||
+      dnsUseSystemHosts != null;
 
   List<String> get requestedKeys => [
     if (dpiRelevantRequested) 'DPI Compatibility',
@@ -2669,7 +2777,7 @@ class KingUnifiedForgeryTrafficIdentityEngine {
     '63|DNS Fallback',
     '64|DNS Parallel Query',
     '65|DNS Routing Tag',
-    '66|DNS Leak Prevention',
+    '66|System Hosts Integration',
     '67|DNS Response Validation',
     '68|DNS Latency',
     '69|DNS Availability',
@@ -2925,7 +3033,8 @@ class KingUnifiedForgeryTrafficIdentityEngine {
     62: 'Global DNS cache disablement is serialized into the Xray DNS object.',
     63: 'Global DNS fallback and fallback-if-match controls are serialized into the Xray DNS object.',
     64: 'Xray parallel DNS query mode is enabled or disabled explicitly; this is not random rotation.',
-    65: 'A DNS outbound tag is serialized for routing rules; leak prevention is not inferred.',
+    65: 'DNS query strategy, EDNS client subnet and DNS outbound tag are serialized as explicit Xray DNS policy.',
+    66: 'Xray useSystemHosts is enabled or disabled explicitly; this does not prove DNS leak prevention.',
     67: 'DNS response validation uses explicit expectedIPs/unexpectedIPs filters on scoped upstreams.',
     70: 'Domain-scoped DNS upstream rules are serialized without replacing unrelated DNS servers.',
     71: 'TLS minVersion/maxVersion are validated against the existing Xray TLS schema.',
