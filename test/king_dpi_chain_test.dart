@@ -501,6 +501,48 @@ void main() {
       );
     });
 
+    test('rejects successful optional adapters with evidence for the wrong stage', () async {
+      final adapter = _FakeAdapter(
+        id: 'fragment-adapter',
+        strategy: KingDpiStrategy.streamSegmentation,
+        resultFor: (_) => _success(
+          KingDpiEvidenceKind.tunnelResponseReceived,
+          sent: 64,
+          received: 128,
+        ),
+      );
+      final profile = KingDpiProfile(
+        id: 'wrong-stage-evidence',
+        mode: KingTrafficMode.globalSpeed,
+        coreId: 'xray',
+        protocolId: 'vless',
+        destinationHost: 'vpn.example.test',
+        destinationPort: 443,
+        requireTlsValidation: false,
+        allowSegmentation: true,
+        allowPadding: false,
+        allowAlternateTransport: false,
+      );
+      final chain = KingDpiChain(
+        adapters: <KingDpiAdapter>[adapter],
+        pathProvider: () async => _path(),
+        coreCompatibilityCheck: (_) async => true,
+        tunnelVerifier: (_, __) async => _success(
+          KingDpiEvidenceKind.tunnelResponseReceived,
+          sent: 64,
+          received: 128,
+        ),
+        recoveryHandler: (_, __) async => false,
+      );
+
+      final result = await chain.run(profile);
+
+      expect(result.success, isFalse);
+      expect(result.reason, contains('adapter-evidence-kind-mismatch'));
+      expect(result.completedStages,
+          isNot(contains(KingDpiStage.applySupportedSegmentation)));
+    });
+
     test('reports optional transformations as unavailable when execution fails', () async {
       for (final throwOnExecute in <bool>[false, true]) {
         final adapter = _FakeAdapter(

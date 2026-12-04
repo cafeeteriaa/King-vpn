@@ -683,6 +683,15 @@ class KingDpiChain {
       }
       final evidenceProvenanceValid = result.evidence.isNotEmpty &&
           result.evidence.every((item) => item.adapterId == matches.first.id);
+      final stageEvidenceValid = switch (step.stage) {
+        KingDpiStage.applySupportedSegmentation ||
+        KingDpiStage.applySupportedPadding =>
+          result.evidence.any((item) =>
+              item.kind == KingDpiEvidenceKind.transformationApplied),
+        KingDpiStage.negotiateTransport => result.evidence.any((item) =>
+            item.kind == KingDpiEvidenceKind.transportEstablished),
+        _ => true,
+      };
       if (result.evidence.isNotEmpty && !evidenceProvenanceValid) {
         return fail('adapter-evidence-provenance-mismatch:' + step.adapterId);
       }
@@ -692,6 +701,9 @@ class KingDpiChain {
       }
       if (result.success && !evidenceProvenanceValid) {
         return fail('adapter-success-without-evidence:' + step.adapterId);
+      }
+      if (result.success && !stageEvidenceValid) {
+        return fail('adapter-evidence-kind-mismatch:' + step.adapterId);
       }
       evidence.addAll(result.evidence);
       if (cancelled()) return fail('cancelled', recover: false);
