@@ -2564,7 +2564,7 @@ class KingUnifiedForgeryTrafficIdentityEngine {
   };
 
   static String _sectionFor(int id) {
-    for (final row in _sectionRows) {
+    for (final row in _sectionBounds) {
       final parts = row.split('|');
       final start = int.parse(parts[0]);
       final end = int.parse(parts[1]);
