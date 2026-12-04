@@ -125,4 +125,24 @@ void main() {
     });
   });
 
+
+    test('TLS diagnostic rejects a plaintext listener using normal certificate checks', () async {
+      final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+      final subscription = server.listen((socket) {
+        socket.listen((_) {}, onDone: socket.destroy);
+      });
+      try {
+        final result = await KingEndpointDiagnostics.tlsHandshake(
+          host: InternetAddress.loopbackIPv4.address,
+          port: server.port,
+        );
+        expect(result.successful, isFalse);
+        expect(result.failureCode, 'TLS_VALIDATION_FAILED');
+        expect(result.toJson()['tunnelVerified'], isFalse);
+      } finally {
+        await subscription.cancel();
+        await server.close();
+      }
+    });
+
 }
