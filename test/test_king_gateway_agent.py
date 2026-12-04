@@ -128,6 +128,7 @@ class KingGatewayAgentTests(unittest.TestCase):
         self.assertEqual(responses, [200])
         self.assertIn(b'"runtime_adjacency_verified": false', handler.wfile.getvalue())
         self.assertIn(b'"request_nonce": "' + b'R' * 43 + b'"', handler.wfile.getvalue())
+        self.assertIn(b'"gateway_instance_id": "' + state.instance_id.encode() + b'"', handler.wfile.getvalue())
 
     def test_status_endpoint_rejects_missing_request_binding_nonce(self):
         fingerprint = hashlib.sha256(b'owner-cert-fixture').hexdigest()
