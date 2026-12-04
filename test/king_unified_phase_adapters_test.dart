@@ -300,6 +300,25 @@ void main() {
       expect(result.evidence.metadata['applied'], isFalse);
     });
 
+    test('keeps transformed proposals partial until exact runtime binding and rollback exist', () async {
+      final adapter = KingConfigurationTransformationPhaseAdapter(
+        build: (_) async => const KingConfigurationProfileProposal(
+          profileId: 'profile-hash', fingerprint: 'transformed-config-hash',
+          coreId: 'xray', variantId: 'transformed',
+          syntacticallyValid: true, transformationApplied: true,
+          applied: true, runtimeBound: false, rollbackAvailable: true,
+          rollbackFingerprint: 'baseline-config-hash',
+        ),
+      );
+      final result = await adapter.execute(_context(
+        request: _request(), phase: KingNetworkPhase.configurationTransformation,
+      ));
+      expect(result.status, KingNetworkPhaseStatus.partial);
+      expect(result.evidence.realTrafficVerified, isFalse);
+      expect(result.evidence.metadata['transformation_applied'], isTrue);
+      expect(result.evidence.metadata['runtime_bound'], isFalse);
+    });
+
     test('does not invoke recovery after successful traffic verification', () async {
       var called = false;
       final verified = KingNetworkPhaseResult(
