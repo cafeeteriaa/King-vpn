@@ -4,6 +4,20 @@ import '../lib/self_repair_policy.dart';
 import '../lib/errjournal.dart';
 
 void main() {
+  group('Watchdog ownership policy', () {
+    test('native VPN service owns tunnel recovery when enabled', () {
+      expect(shouldRunFlutterTunnelWatchdog(
+        nativeVpnServiceOwnsTunnel: true,
+      ), isFalse);
+    });
+
+    test('Flutter watchdog owns recovery when plugin engine is selected', () {
+      expect(shouldRunFlutterTunnelWatchdog(
+        nativeVpnServiceOwnsTunnel: false,
+      ), isTrue);
+    });
+  });
+
   group('Domestic/global health separation', () {
     test('global outage does not invalidate proven domestic-only tunnel', () {
       const evidence = NetworkEvidence(
