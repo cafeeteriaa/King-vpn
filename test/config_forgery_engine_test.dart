@@ -2947,7 +2947,7 @@ void main() {
       );
       final requested = (result['kingConfigRequestedComponentIds'] as List)
           .cast<int>();
-      expect(requested, containsAll([15, 25, 174]));
+      expect(requested, containsAll([15, 25, 54, 174]));
       final outbound = (result['outbounds'] as List).first as Map;
       expect(outbound['targetStrategy'], 'UseIPv4v6');
     });
@@ -3026,6 +3026,20 @@ void main() {
         );
       }
     });
+  });
+
+
+  test('TLS fingerprint selects and reports ClientHello profile components', () {
+    final result = KingConfigProfileTransformationEngine.apply(
+      sampleTlsConfig(),
+      const KingConfigTransformationProfile(fingerprint: 'chrome'),
+    );
+    final requested = (result['kingConfigRequestedComponentIds'] as List)
+        .cast<int>();
+    expect(requested, containsAll([74, 75, 76]));
+    final tls = (((result['outbounds'] as List).first as Map)
+        ['streamSettings'] as Map)['tlsSettings'] as Map;
+    expect(tls['fingerprint'], 'chrome');
   });
 
 }
