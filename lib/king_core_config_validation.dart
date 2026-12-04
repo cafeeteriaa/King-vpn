@@ -347,6 +347,7 @@ class KingCoreConfigValidation {
     return true;
   }
 
+  static List<String> _inspectSingBoxJson(String raw, String coreId) {
     dynamic decoded;
     try {
       decoded = jsonDecode(raw);
