@@ -578,6 +578,69 @@ void main() {
       expect(router.reads, 1);
     });
 
+    test('BFD evidence gates BGP routes and runs before route evaluation phases', () async {
+      final order = KingUnifiedNetworkEngine.orderedPhases;
+      expect(order.indexOf(KingNetworkPhase.bfdIntelligence),
+          lessThan(order.indexOf(KingNetworkPhase.bgpIntelligence)));
+      expect(order.indexOf(KingNetworkPhase.bfdIntelligence),
+          lessThan(order.indexOf(KingNetworkPhase.ospfIntelligence)));
+
+      final now = DateTime.now().toUtc();
+      final router = _Router(true, fields: {
+        'routes': [
+          {
+            'prefix': '10.30.0.0/16',
+            'next_hop': '192.0.2.30',
+            'protocol': 'bgp',
+            'protocol_state': 'Established',
+            'metric': 10,
+            'administrative_distance': 20,
+            'bfd_required': true,
+            'observed_at': now.toIso8601String(),
+          },
+        ],
+      });
+      final adapter = KingRoutingTelemetryAdapter(
+        protocol: KingRoutingProtocol.bgp,
+        telemetry: KingRoutingTelemetryProvider()..configure(router),
+      );
+      final bfdUp = KingNetworkPhaseResult(
+        phase: KingNetworkPhase.bfdIntelligence,
+        status: KingNetworkPhaseStatus.completed,
+        evidence: const KingNetworkEvidence(metadata: {
+          'sessions': [
+            {'peer_address': '192.0.2.30', 'state': 'Up'},
+          ],
+        }),
+      );
+      final context = KingNetworkPhaseContext(
+        request: _request(),
+        phase: KingNetworkPhase.bgpIntelligence,
+        cancellation: KingNetworkCancellationToken(),
+        previousResults: {KingNetworkPhase.bfdIntelligence: bfdUp},
+      );
+      final accepted = await adapter.execute(context);
+      final selected = accepted.evidence.metadata['routing_selected_route'] as Map;
+      expect(selected['prefix'], '10.30.0.0/16');
+
+      final bfdDown = KingNetworkPhaseResult(
+        phase: KingNetworkPhase.bfdIntelligence,
+        status: KingNetworkPhaseStatus.completed,
+        evidence: const KingNetworkEvidence(metadata: {
+          'sessions': [
+            {'peer_address': '192.0.2.30', 'state': 'Down'},
+          ],
+        }),
+      );
+      final rejected = await adapter.execute(KingNetworkPhaseContext(
+        request: _request(),
+        phase: KingNetworkPhase.bgpIntelligence,
+        cancellation: KingNetworkCancellationToken(),
+        previousResults: {KingNetworkPhase.bfdIntelligence: bfdDown},
+      ));
+      expect(rejected.evidence.metadata['routing_selected_route'], isNull);
+    });
+
     test('adds capability descriptors without marking them verified', () {
       final registry=KingCapabilityRegistry();
       final before=registry.all.length;
