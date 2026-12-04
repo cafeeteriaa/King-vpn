@@ -282,7 +282,51 @@ class KingConfigProfileTransformationEngine {
         if (pins != null &&
             (pins is! String || pins.trim().isEmpty ||
              !pins.split(',').every((pin) =>
-                 RegExp(r'^(?:[0-9a-fA-F]{2}:?){32}
+                 RegExp(r'^(?:[0-9a-fA-F]{2}:?){32}$').hasMatch(pin.trim())))) {
+          return false;
+        }
+      }
+      final reality = stream['realitySettings'];
+      if (reality != null) {
+        if (reality is! Map) return false;
+        for (final key in const [
+          'serverName', 'publicKey', 'password', 'shortId',
+          'spiderX', 'fingerprint', 'mldsa65Verify',
+        ]) {
+          if (reality[key] != null && reality[key] is! String) return false;
+        }
+        final serverName = reality['serverName'];
+        if (serverName != null &&
+            (!_host(serverName as String) ||
+             InternetAddress.tryParse(serverName) != null)) return false;
+        final publicKey = reality['publicKey'];
+        final password = reality['password'];
+        if (publicKey != null && password != null && publicKey != password) {
+          return false;
+        }
+        final keyMaterial = password ?? publicKey;
+        if (keyMaterial != null && !_validBase64ByteLength(keyMaterial, 32)) {
+          return false;
+        }
+        final shortId = reality['shortId'];
+        if (shortId != null &&
+            ((shortId as String).length > 16 ||
+             shortId.length.isOdd ||
+             !RegExp(r'^[0-9a-fA-F]*$').hasMatch(shortId))) return false;
+        final spiderX = reality['spiderX'];
+        if (spiderX != null &&
+            (!(spiderX as String).startsWith('/') ||
+             spiderX.length > 2048 ||
+             spiderX.contains(RegExp(r'[\r\n\x00]')))) return false;
+        final fingerprint = reality['fingerprint'];
+        if (fingerprint != null &&
+            !fingerprints.contains((fingerprint as String).toLowerCase())) {
+          return false;
+        }
+        if (reality['show'] != null && reality['show'] is! bool) return false;
+        final mldsa = reality['mldsa65Verify'];
+        if (mldsa != null && !_validMldsa65Verify(mldsa)) return false;
+      }
     }
     return _jsonRoundTripPreserves(value);
   }
