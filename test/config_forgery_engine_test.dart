@@ -404,7 +404,10 @@ void main() {
           rootSections: {'routing': {'rules': ['not-an-object']}},
         ),
       );
-      expect(invalidRouting['routing'], {'rules': []});
+      // Invalid root-section composition is atomic: because the source has
+      // no routing section, reject the patch and preserve that absence.
+      expect(invalidRouting['routing'], isNull);
+      expect(invalidRouting['outbounds'], source['outbounds']);
       expect(KingConfigProfileTransformationEngine.reportFrom(invalidRouting)
           ['Full Configuration Composition']['status'],
           KingConfigProfileTransformationEngine.invalid);

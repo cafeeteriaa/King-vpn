@@ -512,10 +512,6 @@ class KingCoreConfigValidation {
     }
     return issues;
   }
-}
-)
-            .hasMatch(label));
-  }
 
   static bool _validTransportHeaders(Object? value) {
     if (value is! Map) return false;
