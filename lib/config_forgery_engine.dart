@@ -2472,7 +2472,7 @@ class KingConfigTransformationProfile {
     'headers': Map<String, String>.from(_safeHeaders(headers)),
     'wsPath': wsPath,
     'dnsServers': List<String>.from(dnsServers),
-    'dnsServerRules': dnsServerRules.map(_cloneJsonMap).toList(),
+    'dnsServerRules': dnsServerRules.map(KingConfigTransformationProfile._cloneJsonMap).toList(),
     'dnsQueryStrategy': dnsQueryStrategy,
     'dnsClientIp': dnsClientIp,
     'dnsTag': dnsTag,
@@ -2596,6 +2596,8 @@ class KingConfigTransformationProfile {
     if (dnsTag != null || dnsQueryStrategy != null || dnsClientIp != null) ids.add(65);
     if (dnsUseSystemHosts != null) ids.add(66);
     if (dnsServerRules.any((rule) =>
+        rule['skipFallback'] != null || rule['finalQuery'] != null)) ids.add(63);
+    if (dnsServerRules.any((rule) =>
         (rule['expectedIPs'] is List && (rule['expectedIPs'] as List).isNotEmpty) ||
         (rule['unexpectedIPs'] is List && (rule['unexpectedIPs'] as List).isNotEmpty))) {
       ids.add(67);
@@ -2660,7 +2662,7 @@ class KingConfigTransformationProfile {
       dnsQueryStrategy != null || dnsClientIp != null || dnsTag != null ||
       dnsDisableCache != null || dnsDisableFallback != null ||
       dnsDisableFallbackIfMatch != null || dnsEnableParallelQuery != null ||
-      dnsUseSystemHosts != null;
+      dnsUseSystemHosts != null || replaceDnsServers;
 
   List<String> get requestedKeys => [
     if (dpiRelevantRequested) 'DPI Compatibility',
@@ -2682,7 +2684,7 @@ class KingConfigTransformationProfile {
         dnsQueryStrategy != null || dnsClientIp != null || dnsTag != null ||
         dnsDisableCache != null || dnsDisableFallback != null ||
         dnsDisableFallbackIfMatch != null || dnsEnableParallelQuery != null ||
-        dnsUseSystemHosts != null) 'DNS Configuration/Substitution',
+        dnsUseSystemHosts != null || replaceDnsServers) 'DNS Configuration/Substitution',
     if (fragmentLength != null || fragmentInterval != null || fragmentPackets != null) 'Fragmentation Configuration',
     if (packetSegmentation == true) 'Packet Segmentation',
     if (transportProfile != null) 'Transport Compatibility',
@@ -2906,12 +2908,12 @@ class KingUnifiedForgeryTrafficIdentityEngine {
 
   // Only these components have concrete configuration adapters in the current
   // Xray transformation layer. This is implementation scope, not live proof.
-  static const Set<int> _implementedIds = {3, 4, 5, 8, 11, 12, 13, 14, 16, 17, 19, 23, 24, 26, 27, 30, 31, 33, 34, 37, 38, 40, 41, 42, 43, 44, 45, 47, 49, 52, 53, 55, 56, 57, 61, 71, 72, 73, 76, 84, 85, 86, 87, 89, 97, 98, 99, 100, 101, 102, 103, 104, 106, 123, 131, 146, 152, 153, 156, 157, 158, 165, 175, 183, 185, 186, 187};
+  static const Set<int> _implementedIds = {3, 4, 5, 8, 11, 12, 13, 14, 16, 17, 19, 23, 24, 26, 27, 30, 31, 33, 34, 37, 38, 40, 41, 42, 43, 44, 45, 47, 49, 52, 53, 55, 56, 57, 59, 61, 62, 63, 64, 65, 66, 67, 70, 71, 72, 73, 76, 84, 85, 86, 87, 89, 97, 98, 99, 100, 101, 102, 103, 104, 106, 123, 131, 146, 152, 153, 156, 157, 158, 165, 175, 183, 185, 186, 187};
   // These require runtime/data-plane engines outside the current Xray config adapter.
   // They are explicitly unavailable here until those adapters are connected.
   static const Set<int> _unavailableIds = {181, 182, 188, 189, 190};
   // These have an identified implementation path but no complete adapter yet.
-  static const Set<int> _plannedIds = {1, 2, 6, 7, 9, 10, 15, 18, 20, 21, 22, 25, 28, 29, 32, 35, 36, 39, 46, 48, 50, 51, 54, 58, 59, 60, 62, 63, 64, 65, 66, 67, 68, 69, 70, 74, 75, 77, 78, 79, 80, 81, 82, 83, 88, 90, 91, 92, 93, 94, 95, 96, 105, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 124, 125, 126, 127, 128, 129, 130, 132, 133, 134, 135, 136, 137, 138, 139, 140, 141, 142, 143, 144, 145, 147, 148, 149, 150, 151, 154, 155, 159, 160, 161, 162, 163, 164, 166, 167, 168, 169, 170, 171, 172, 173, 174, 176, 177, 178, 179, 180, 184};
+  static const Set<int> _plannedIds = {1, 2, 6, 7, 9, 10, 15, 18, 20, 21, 22, 25, 28, 29, 32, 35, 36, 39, 46, 48, 50, 51, 54, 58, 60, 68, 69, 74, 75, 77, 78, 79, 80, 81, 82, 83, 88, 90, 91, 92, 93, 94, 95, 96, 105, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 124, 125, 126, 127, 128, 129, 130, 132, 133, 134, 135, 136, 137, 138, 139, 140, 141, 142, 143, 144, 145, 147, 148, 149, 150, 151, 154, 155, 159, 160, 161, 162, 163, 164, 166, 167, 168, 169, 170, 171, 172, 173, 174, 176, 177, 178, 179, 180, 184};
 
   static const Map<int, String> _adapterOverrides = {
     3: 'Transport Compatibility',
