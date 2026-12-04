@@ -217,6 +217,12 @@ void main() {
               'finalQuery': true,
               'timeoutMs': 2500,
               'queryStrategy': 'UseIPv4',
+            },
+            {
+              'address': 'https://1.1.1.1/dns-query',
+              'domains': ['domain:example.com'],
+              'expectedIPs': ['198.51.100.0/24'],
+              'skipFallback': true,
             }
           ],
         ),
@@ -235,17 +241,40 @@ void main() {
       final servers = dns['servers'] as List;
       expect(servers, contains('https://dns.example.net/dns-query'));
       expect(servers, contains('quic+local://dns.adguard.com'));
-      final splitRule = servers.whereType<Map>().single;
-      expect(splitRule['address'], 'https://1.1.1.1/dns-query');
-      expect(splitRule['domains'], ['domain:example.com']);
-      expect(splitRule['expectedIPs'], ['203.0.113.0/24']);
-      expect(splitRule['unexpectedIPs'], ['198.51.100.0/24']);
+      final splitRules = servers.whereType<Map>().toList();
+      expect(splitRules, hasLength(2));
+      expect(splitRules.first['address'], 'https://1.1.1.1/dns-query');
+      expect(splitRules.first['domains'], ['domain:example.com']);
+      expect(splitRules.first['expectedIPs'], ['203.0.113.0/24']);
+      expect(splitRules.first['unexpectedIPs'], ['198.51.100.0/24']);
+      expect(splitRules.last['expectedIPs'], ['198.51.100.0/24']);
       final rows = (result['coverage'] as Map)['components'] as List;
       for (final id in [56, 57, 59, 61, 62, 63, 64, 65, 66, 67, 70]) {
         final row = rows.cast<Map>().firstWhere((item) => item['id'] == id);
         expect(row['requested'], isTrue, reason: 'component $id');
         expect(row['configStatus'], 'APPLIED', reason: 'component $id');
       }
+    });
+
+    test('unknown scoped DNS rule fields are preserved in profile but not applied', () {
+      final profile = KingConfigTransformationProfile.fromJson({
+        'dnsServerRules': [
+          {
+            'address': 'https://dns.example.net/dns-query',
+            'domains': ['domain:example.com'],
+            'futureDnsOption': {'retain': true},
+          }
+        ],
+      });
+      final result = KingUnifiedForgeryTrafficIdentityEngine.transformAndInspect(
+        sampleConfig(), profile, outboundTag: 'proxy',
+      );
+      final report = result['adapterReport'] as Map;
+      expect((report['DNS Configuration/Substitution'] as Map)['status'], 'DEGRADED');
+      expect(profile.toJson()['dnsServerRules'][0]['futureDnsOption'], {'retain': true});
+      final dns = (result['config'] as Map)['dns'] as Map;
+      final rule = (dns['servers'] as List).whereType<Map>().single;
+      expect(rule.containsKey('futureDnsOption'), isFalse);
     });
 
     test('DNS-only policy works without a proxy outbound', () {
