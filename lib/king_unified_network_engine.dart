@@ -874,6 +874,8 @@ class KingRoutingTelemetryAdapter implements KingNetworkPhaseAdapter {
     final raw = result.evidence.metadata['peers'] ??
         result.evidence.metadata['sessions'];
     if (raw is! List) return null;
+
+    final now = DateTime.now().toUtc();
     for (final item in raw) {
       if (item is! Map) continue;
       final address = (item['peer_address'] ??
@@ -883,6 +885,20 @@ class KingRoutingTelemetryAdapter implements KingNetworkPhaseAdapter {
           ?.toString()
           .trim();
       if (address != nextHop) continue;
+
+      // A BFD-Up flag without a timestamp is not sufficient evidence. Prefer
+      // the session timestamp, falling back only to the containing
+      // authorized telemetry observation timestamp.
+      final observedAt = DateTime.tryParse(
+            item['observed_at']?.toString() ?? '',
+          ) ??
+          result.evidence.observedAt?.toUtc();
+      if (observedAt == null) return null;
+      final age = now.difference(observedAt.toUtc());
+      if (age > const Duration(seconds: 30) ||
+          age < const Duration(seconds: -5)) {
+        return null;
+      }
       final state = item['state'] ?? item['session_state'] ?? item['status'];
       return state == null ? null : _state(state);
     }

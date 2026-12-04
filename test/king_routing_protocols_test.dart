@@ -12,6 +12,14 @@ void main() {
         routerId: '192.0.2.1',
       ).validate(), isEmpty);
       expect(const KingBgpPeerConfig(
+        neighborAddress: '192.0.2.2',
+        localAs: 64512,
+        remoteAs: 64513,
+        routerId: '192.0.2.1',
+        holdSeconds: 0,
+        keepaliveSeconds: 10,
+      ).validate().any((issue) => issue.field == 'keepaliveSeconds'), isTrue);
+      expect(const KingBgpPeerConfig(
         neighborAddress: 'not-an-ip',
         localAs: 0,
         remoteAs: 64513,
@@ -152,6 +160,44 @@ void main() {
           observedAt: now.subtract(const Duration(minutes: 1))),
       ], now: now);
       expect(selected.route, isNull);
+    });
+
+    test('plans failover to a fresh standby when the active route is stale', () {
+      final active = route(
+        prefix: '10.0.0.0/8', nextHop: '192.0.2.1',
+        protocol: KingRoutingProtocol.bgp, state: 'Established',
+        distance: 20,
+        observedAt: now.subtract(const Duration(minutes: 2)),
+      );
+      final standby = route(
+        prefix: '10.0.0.0/8', nextHop: '192.0.2.2',
+        protocol: KingRoutingProtocol.ospf, state: 'Full', distance: 110,
+      );
+      final decision = const KingRouteFailoverPlanner().evaluate(
+        activeRoute: active, candidates: [active, standby], now: now,
+      );
+      expect(decision.action, KingRouteFailoverAction.switchToStandby);
+      expect(decision.requiresRuntimeSwitch, isTrue);
+      expect(decision.route?.nextHop, '192.0.2.2');
+    });
+
+    test('keeps a healthy active route to prevent route flapping', () {
+      final active = route(
+        prefix: '10.0.0.0/8', nextHop: '192.0.2.1',
+        protocol: KingRoutingProtocol.bgp, state: 'Established', distance: 20,
+      );
+      final preferredAlternative = route(
+        prefix: '10.0.0.0/8', nextHop: '192.0.2.2',
+        protocol: KingRoutingProtocol.bgp, state: 'Established', distance: 10,
+      );
+      final decision = const KingRouteFailoverPlanner().evaluate(
+        activeRoute: active,
+        candidates: [preferredAlternative, active],
+        now: now,
+      );
+      expect(decision.action, KingRouteFailoverAction.keepCurrent);
+      expect(decision.route?.nextHop, '192.0.2.1');
+      expect(decision.standbyRoutes.single.nextHop, '192.0.2.2');
     });
   });
 }

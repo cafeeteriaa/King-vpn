@@ -65,8 +65,12 @@ class KingBgpPeerConfig {
       issues.add(const KingRoutingValidationIssue('holdSeconds', 'Hold timer باید صفر یا حداقل ۳ ثانیه باشد'));
     }
     if (keepaliveSeconds < 0 ||
+        (holdSeconds == 0 && keepaliveSeconds != 0) ||
         (holdSeconds > 0 && keepaliveSeconds > holdSeconds ~/ 3)) {
-      issues.add(const KingRoutingValidationIssue('keepaliveSeconds', 'Keepalive باید صفر یا حداکثر یک‌سوم Hold باشد'));
+      issues.add(const KingRoutingValidationIssue(
+        'keepaliveSeconds',
+        'وقتی Hold صفر است Keepalive نیز باید صفر باشد؛ در غیر این صورت حداکثر یک‌سوم Hold مجاز است',
+      ));
     }
     if (description != null && description!.length > 80) {
       issues.add(const KingRoutingValidationIssue('description', 'توضیح نباید بیش از ۸۰ نویسه باشد'));
@@ -352,4 +356,93 @@ class KingRouteSelector {
       reason: 'انتخاب مسیر اصلی و مسیرهای آماده جایگزین بر اساس طولانی‌ترین Prefix، فاصله مدیریتی، ترجیح و Metric',
     );
   }
+}
+
+
+enum KingRouteFailoverAction {
+  initialSelection,
+  keepCurrent,
+  switchToStandby,
+  noHealthyRoute,
+}
+
+/// A local failover decision. The owning tunnel/runtime must consume this
+/// plan; creating it never changes OS routes or tunnel state.
+class KingRouteFailoverDecision {
+  const KingRouteFailoverDecision({
+    required this.action,
+    required this.route,
+    required this.reason,
+    this.standbyRoutes = const <KingRouteCandidate>[],
+  });
+
+  final KingRouteFailoverAction action;
+  final KingRouteCandidate? route;
+  final String reason;
+  final List<KingRouteCandidate> standbyRoutes;
+
+  bool get requiresRuntimeSwitch =>
+      action == KingRouteFailoverAction.switchToStandby;
+}
+
+/// Plans deterministic failover from fresh route evidence. A healthy active
+/// route is sticky to prevent route flapping; stale/down routes are replaced
+/// by the best eligible alternative. No route is installed by this planner.
+class KingRouteFailoverPlanner {
+  const KingRouteFailoverPlanner({this.selector = const KingRouteSelector()});
+
+  final KingRouteSelector selector;
+
+  KingRouteFailoverDecision evaluate({
+    required KingRouteCandidate? activeRoute,
+    required Iterable<KingRouteCandidate> candidates,
+    DateTime? now,
+    Duration maxAge = const Duration(seconds: 30),
+  }) {
+    final eligible = candidates
+        .where((route) => route.isEligible(now: now, maxAge: maxAge))
+        .toList(growable: false);
+
+    if (activeRoute != null &&
+        activeRoute.isEligible(now: now, maxAge: maxAge)) {
+      final alternatives = selector.select(
+        eligible.where((route) => !_sameRoute(route, activeRoute)),
+        now: now,
+        maxAge: maxAge,
+      );
+      return KingRouteFailoverDecision(
+        action: KingRouteFailoverAction.keepCurrent,
+        route: activeRoute,
+        standbyRoutes: <KingRouteCandidate>[
+          if (alternatives.route != null) alternatives.route!,
+          ...alternatives.standbyRoutes,
+        ],
+        reason: 'مسیر فعال هنوز شواهد عملیاتی تازه دارد؛ برای جلوگیری از نوسان حفظ شد',
+      );
+    }
+
+    final selection = selector.select(eligible, now: now, maxAge: maxAge);
+    if (selection.route == null) {
+      return const KingRouteFailoverDecision(
+        action: KingRouteFailoverAction.noHealthyRoute,
+        route: null,
+        reason: 'هیچ مسیر جایگزین سالم و دارای شواهد تازه وجود ندارد',
+      );
+    }
+    return KingRouteFailoverDecision(
+      action: activeRoute == null
+          ? KingRouteFailoverAction.initialSelection
+          : KingRouteFailoverAction.switchToStandby,
+      route: selection.route,
+      standbyRoutes: selection.standbyRoutes,
+      reason: activeRoute == null
+          ? 'مسیر اولیه از میان مسیرهای دارای شواهد تازه انتخاب شد'
+          : 'مسیر فعال نامعتبر یا منقضی است؛ بهترین مسیر جایگزین انتخاب شد',
+    );
+  }
+
+  bool _sameRoute(KingRouteCandidate a, KingRouteCandidate b) =>
+      a.prefix == b.prefix &&
+      a.nextHop == b.nextHop &&
+      a.protocol == b.protocol;
 }

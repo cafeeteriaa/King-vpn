@@ -662,11 +662,14 @@ void main() {
       final bfdUp = KingNetworkPhaseResult(
         phase: KingNetworkPhase.bfdIntelligence,
         status: KingNetworkPhaseStatus.completed,
-        evidence: const KingNetworkEvidence(metadata: {
-          'sessions': [
-            {'peer_address': '192.0.2.30', 'state': 'Up'},
-          ],
-        }),
+        evidence: KingNetworkEvidence(
+          observedAt: now,
+          metadata: const {
+            'sessions': [
+              {'peer_address': '192.0.2.30', 'state': 'Up'},
+            ],
+          },
+        ),
       );
       final context = KingNetworkPhaseContext(
         request: _request(),
@@ -694,6 +697,26 @@ void main() {
         previousResults: {KingNetworkPhase.bfdIntelligence: bfdDown},
       ));
       expect(rejected.evidence.metadata['routing_selected_route'], isNull);
+
+      final staleBfd = KingNetworkPhaseResult(
+        phase: KingNetworkPhase.bfdIntelligence,
+        status: KingNetworkPhaseStatus.completed,
+        evidence: KingNetworkEvidence(
+          observedAt: now.subtract(const Duration(minutes: 2)),
+          metadata: const {
+            'sessions': [
+              {'peer_address': '192.0.2.30', 'state': 'Up'},
+            ],
+          },
+        ),
+      );
+      final staleRejected = await adapter.execute(KingNetworkPhaseContext(
+        request: _request(),
+        phase: KingNetworkPhase.bgpIntelligence,
+        cancellation: KingNetworkCancellationToken(),
+        previousResults: {KingNetworkPhase.bfdIntelligence: staleBfd},
+      ));
+      expect(staleRejected.evidence.metadata['routing_selected_route'], isNull);
     });
 
     test('adds capability descriptors without marking them verified', () {
