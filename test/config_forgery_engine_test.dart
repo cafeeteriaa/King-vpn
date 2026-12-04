@@ -3042,4 +3042,72 @@ void main() {
     expect(tls['fingerprint'], 'chrome');
   });
 
+
+  group('KING DNS resolver schema compatibility', () {
+    test('accepts documented h2c DNS-over-HTTPS request format without claiming encryption', () {
+      final result = KingConfigProfileTransformationEngine.apply(
+        sampleTlsConfig(),
+        const KingConfigTransformationProfile(
+          dnsServers: ['h2c://dns.google/dns-query'],
+        ),
+      );
+      final dns = result['dns'] as Map;
+      expect(dns['servers'], contains('h2c://dns.google/dns-query'));
+      final requested = (result['kingConfigRequestedComponentIds'] as List)
+          .cast<int>();
+      expect(requested, contains(57));
+      expect(requested, isNot(contains(61)));
+      expect(
+        KingConfigProfileTransformationEngine.reportFrom(result)
+            ['DNS Configuration/Substitution']?['status'],
+        KingConfigProfileTransformationEngine.applied,
+      );
+    });
+
+    test('accepts the documented FakeDNS resolver token', () {
+      final result = KingConfigProfileTransformationEngine.apply(
+        sampleTlsConfig(),
+        const KingConfigTransformationProfile(dnsServers: ['fakedns']),
+      );
+      expect((result['dns'] as Map)['servers'], contains('fakedns'));
+      expect(
+        KingConfigProfileTransformationEngine.reportFrom(result)
+            ['DNS Configuration/Substitution']?['status'],
+        KingConfigProfileTransformationEngine.applied,
+      );
+    });
+
+    test('DNS URI scheme matching is case-insensitive for HTTPS path rules', () {
+      final result = KingConfigProfileTransformationEngine.apply(
+        sampleTlsConfig(),
+        const KingConfigTransformationProfile(
+          dnsServers: ['HTTPS://dns.google/dns-query'],
+        ),
+      );
+      expect(
+        (result['dns'] as Map)['servers'],
+        contains('HTTPS://dns.google/dns-query'),
+      );
+      expect(
+        KingConfigProfileTransformationEngine.reportFrom(result)
+            ['DNS Configuration/Substitution']?['status'],
+        KingConfigProfileTransformationEngine.applied,
+      );
+    });
+
+    test('rejects h2c without a DNS query path and malformed FakeDNS variants', () {
+      for (final server in ['h2c://dns.google', 'fakedns://resolver']) {
+        final result = KingConfigProfileTransformationEngine.apply(
+          sampleTlsConfig(),
+          KingConfigTransformationProfile(dnsServers: [server]),
+        );
+        expect(
+          KingConfigProfileTransformationEngine.reportFrom(result)
+              ['DNS Configuration/Substitution']?['status'],
+          KingConfigProfileTransformationEngine.invalid,
+        );
+      }
+    });
+  });
+
 }
