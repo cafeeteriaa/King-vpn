@@ -258,4 +258,49 @@ void main() {
       }
     });
 
+
+  group('bounded HTTP request sequence', () {
+    test('executes a bounded sequence and reports each response', () async {
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      var requests = 0;
+      final subscription = server.listen((request) async {
+        requests++;
+        request.response.statusCode = HttpStatus.noContent;
+        await request.response.close();
+      });
+      try {
+        final result = await KingEndpointDiagnostics.httpSequence(
+          host: InternetAddress.loopbackIPv4.address,
+          port: server.port,
+          secure: false,
+          count: 3,
+          interval: Duration.zero,
+        );
+        expect(result.requestsAttempted, 3);
+        expect(result.successfulResponses, 3);
+        expect(result.responses, hasLength(3));
+        expect(result.failureCode, isNull);
+        expect(result.totalElapsedMs, greaterThanOrEqualTo(0));
+        expect(result.toJson()['tunnelVerified'], isFalse);
+        expect(requests, 3);
+      } finally {
+        await subscription.cancel();
+        await server.close(force: true);
+      }
+    });
+
+    test('rejects unbounded request counts and delays', () async {
+      final tooMany = await KingEndpointDiagnostics.httpSequence(
+        host: '127.0.0.1', port: 80, count: 99,
+      );
+      final tooSlow = await KingEndpointDiagnostics.httpSequence(
+        host: '127.0.0.1', port: 80, interval: const Duration(seconds: 10),
+      );
+      expect(tooMany.failureCode, 'INVALID_SEQUENCE');
+      expect(tooSlow.failureCode, 'INVALID_SEQUENCE');
+      expect(tooMany.requestsAttempted, 0);
+      expect(tooSlow.requestsAttempted, 0);
+    });
+  });
+
 }
