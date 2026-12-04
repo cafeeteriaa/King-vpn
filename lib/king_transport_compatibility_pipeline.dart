@@ -16,10 +16,6 @@ class KingTransportCompatibilityPipeline {
   static const Set<String> _transports = {
     'tcp', 'ws', 'grpc', 'httpupgrade', 'xhttp', 'splithttp'
   };
-  static const Set<String> _tlsKeys = {
-    'serverName', 'minVersion', 'maxVersion', 'alpn', 'echConfigList',
-    'pinnedPeerCertSha256', 'verifyPeerCertByName'
-  };
   static const Map<String, String> _transportSections = {
     'ws': 'wsSettings',
     'grpc': 'grpcSettings',
