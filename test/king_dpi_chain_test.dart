@@ -102,7 +102,7 @@ KingDpiChain _chain({
   required bool compatible,
   required KingDpiAdapterResult tlsResult,
   required KingDpiAdapterResult trafficResult,
-  KingDpiConfigurationTransformer? configurationTransformer,
+  KingDpiConfigurationTransformationVerifier? configurationTransformationVerifier,
 }) =>
     KingDpiChain(
       adapters: <KingDpiAdapter>[
@@ -127,7 +127,7 @@ KingDpiChain _chain({
       pathProvider: () async => _path(),
       coreCompatibilityCheck: (_) async => compatible,
       tunnelVerifier: (_, __) async => trafficResult,
-      configurationTransformer: configurationTransformer,
+      configurationTransformationVerifier: configurationTransformationVerifier,
       recoveryHandler: (_, __) async => false,
     );
 
@@ -491,7 +491,7 @@ void main() {
           sent: 12,
           received: 64,
         ),
-        configurationTransformer: (_, __) async => KingDpiAdapterResult(
+        configurationTransformationVerifier: (_, __) async => KingDpiAdapterResult(
           success: true,
           evidence: <KingDpiEvidence>[
             KingDpiEvidence(
