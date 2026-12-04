@@ -14086,8 +14086,14 @@ ListTile( // KINGEXTRAS row
         if (_syncCore()) return; // SELFHEALPATCH
         // خودترمیمی اول اجرا شود؛ اگر وارد عمل شد واچ‌داگ این تیک را رد کند
         // تا دو موتور هم‌زمان تعویض نکنند
-        await kingSelfHeal(reason: 'watch');
-        if (busy || switching || !wantVpn) return;
+        final healActed = await kingSelfHeal(reason: 'watch');
+        if (shouldYieldWatchdogAfterSelfHeal(
+          healActed: healActed,
+          selfHealBusy: kingHealBusy.value,
+          busy: busy,
+          switching: switching,
+          wantVpn: wantVpn,
+        )) return;
         if (!connected) {
           // connection lost and the last replacement attempt failed: retry
           if (DateTime.now().difference(lastSwitch) >
