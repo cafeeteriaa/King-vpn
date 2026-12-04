@@ -2974,7 +2974,7 @@ void main() {
       final catalog = KingUnifiedForgeryTrafficIdentityEngine.catalog;
       expect(catalog, hasLength(190));
       expect(catalog.map((row) => row['id']).toSet(), hasLength(190));
-      for (final id in [15, 22, 25, 32, 35, 68, 69, 92, 93, 96, 105, 108, 111, 112, 132, 155, 163, 174]) {
+      for (final id in [15, 22, 25, 32, 35, 68, 69, 92, 93, 96, 105, 107, 108, 111, 112, 132, 155, 163, 174]) {
         final row = catalog.singleWhere((item) => item['id'] == id);
         expect(row['status'], KingUnifiedForgeryTrafficIdentityEngine.statusImplemented);
       }
