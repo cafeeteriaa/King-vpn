@@ -226,6 +226,19 @@ class KingConfigProfileTransformationEngine {
         final multiMode = grpc['multiMode'];
         if (multiMode != null && multiMode is! bool) return false;
       }
+      // Validate every recognized transport block, including inactive
+      // alternatives. Inactive blocks are preserved, not silently trusted.
+      const transportKeys = <String>[
+        'tcpSettings', 'kcpSettings', 'httpSettings', 'quicSettings',
+        'dsSettings', 'httpupgradeSettings', 'xhttpSettings',
+        'splithttpSettings',
+      ];
+      for (final key in transportKeys) {
+        final settings = stream[key];
+        if (settings != null && !_validFullTransportSettings(key, settings)) {
+          return false;
+        }
+      }
       final tls = stream['tlsSettings'];
       if (tls != null) {
         if (tls is! Map) return false;
@@ -329,6 +342,66 @@ class KingConfigProfileTransformationEngine {
       }
     }
     return _jsonRoundTripPreserves(value);
+  }
+
+  static bool _validStringOrStringList(Object? value) =>
+      value is String ||
+      value is List && value.every((item) => item is String);
+
+  static bool _validOptionalMap(Map value, String key) =>
+      value[key] == null || value[key] is Map;
+
+  /// Conservative shape checks for Xray transport blocks. Unknown extension
+  /// keys remain untouched; known fields are type-checked without imposing
+  /// transport exclusivity on a stored full configuration.
+  static bool _validFullTransportSettings(String key, Object? raw) {
+    if (raw is! Map || !_jsonRoundTripPreserves(raw)) return false;
+    switch (key) {
+      case 'tcpSettings':
+        if (!_validOptionalMap(raw, 'header')) return false;
+        final header = raw['header'];
+        if (header is Map) {
+          if (header['type'] != null && header['type'] is! String) {
+            return false;
+          }
+          if (!_validOptionalMap(header, 'request')) return false;
+        }
+        return true;
+      case 'kcpSettings':
+        for (final field in const [
+          'mtu', 'tti', 'uplinkCapacity', 'downlinkCapacity',
+          'readBufferSize', 'writeBufferSize',
+        ]) {
+          final value = raw[field];
+          if (value != null && (value is! int || value <= 0)) return false;
+        }
+        if (raw['congestion'] != null && raw['congestion'] is! bool) {
+          return false;
+        }
+        if (raw['seed'] != null && raw['seed'] is! String) return false;
+        return _validOptionalMap(raw, 'header');
+      case 'httpSettings':
+        if (raw['host'] != null &&
+            !_validStringOrStringList(raw['host'])) return false;
+        if (raw['path'] != null && raw['path'] is! String) return false;
+        return true;
+      case 'quicSettings':
+        for (final field in const ['security', 'key']) {
+          if (raw[field] != null && raw[field] is! String) return false;
+        }
+        return _validOptionalMap(raw, 'header');
+      case 'dsSettings':
+        return raw['path'] == null || raw['path'] is String;
+      case 'httpupgradeSettings':
+      case 'xhttpSettings':
+      case 'splithttpSettings':
+        for (final field in const ['host', 'path', 'mode']) {
+          if (raw[field] != null && raw[field] is! String) return false;
+        }
+        return true;
+      default:
+        return false;
+    }
   }
 
   static Map<String, dynamic> _mergeFullStreamSettings(
