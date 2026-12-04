@@ -2731,6 +2731,8 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         extras = (ROOT / 'lib' / 'npv_am_extras.dart').read_text(encoding='utf-8')
         self.assertIn("transformed.remove('kingConfigVerificationOutboundIndex');", extras)
         self.assertIn("decoded.remove('kingConfigVerificationOutboundIndex');", extras)
+        self.assertIn("transformed.remove('kingConfigRequestedComponentIds');", extras)
+        self.assertIn("decoded.remove('kingConfigRequestedComponentIds');", extras)
 
     def test_config_forgery_inspection_does_not_confuse_mss_or_structure_with_runtime_verification(self):
         nat = (ROOT / 'lib' / 'nat_ultra.dart').read_text(encoding='utf-8')
