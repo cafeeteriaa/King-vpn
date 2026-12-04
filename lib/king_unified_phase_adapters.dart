@@ -635,15 +635,20 @@ class KingAdaptiveRecoveryPhaseAdapter implements KingNetworkPhaseAdapter {
       if (dpiResult != null) {
         final verified = dpiResult.success &&
             dpiResult.hasVerifiedBidirectionalTraffic;
+        final transformationsComplete = dpiResult.transformationsComplete;
         if (verified || dpiResult.recoveryAttempted) {
           return KingNetworkPhaseResult(
             phase: phase,
             status: verified
-                ? KingNetworkPhaseStatus.completed
+                ? (transformationsComplete
+                    ? KingNetworkPhaseStatus.completed
+                    : KingNetworkPhaseStatus.partial)
                 : KingNetworkPhaseStatus.failed,
             failureReason: verified ? null : dpiResult.failureReason,
             detail: verified
-                ? 'DPI chain verified the transformed profile and bidirectional tunnel traffic'
+                ? (transformationsComplete
+                    ? 'DPI chain and bidirectional tunnel traffic verified'
+                    : 'Tunnel traffic verified; requested transformations lack native adapters')
                 : 'DPI chain attempted recovery but could not verify fresh bidirectional tunnel traffic',
             evidence: KingNetworkEvidence(
               observedAt: DateTime.now(),
@@ -651,6 +656,9 @@ class KingAdaptiveRecoveryPhaseAdapter implements KingNetworkPhaseAdapter {
               realTrafficVerified: verified,
               metadata: <String, Object?>{
                 'dpi_chain_success': dpiResult.success,
+                'dpi_transformations_complete': transformationsComplete,
+                'dpi_unavailable_strategies': dpiResult.unavailableStrategies
+                    .map((strategy) => strategy.name).toList(),
                 'dpi_failure_reason': dpiResult.failureReason,
                 'dpi_completed_stages':
                     dpiResult.completedStages.map((stage) => stage.name).toList(),
