@@ -3139,17 +3139,19 @@ class KingUnifiedForgeryTrafficIdentityEngine {
 
   // Only these components have concrete configuration adapters in the current
   // Xray transformation layer. This is implementation scope, not live proof.
-  static const Set<int> _implementedIds = {3, 4, 5, 8, 9, 11, 12, 13, 14, 15, 16, 17, 19, 22, 23, 24, 25, 26, 27, 30, 31, 32, 33, 34, 35, 37, 38, 40, 41, 42, 43, 44, 45, 47, 49, 52, 53, 54, 55, 56, 57, 59, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 81, 84, 85, 86, 87, 89, 92, 93, 96, 97, 98, 99, 100, 101, 102, 103, 104, 105, 106, 107, 108, 111, 112, 123, 131, 132, 146, 147, 148, 152, 153, 155, 156, 157, 158, 163, 165, 174, 175, 183, 185, 186, 187};
+  static const Set<int> _implementedIds = {3, 4, 5, 8, 9, 11, 12, 13, 14, 15, 16, 17, 19, 22, 23, 24, 25, 26, 27, 30, 31, 32, 33, 34, 35, 37, 38, 40, 41, 42, 43, 44, 45, 47, 49, 52, 53, 54, 55, 56, 57, 59, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 81, 84, 85, 86, 87, 89, 92, 93, 96, 97, 98, 99, 100, 101, 102, 103, 104, 105, 106, 107, 108, 111, 112, 123, 131, 132, 146, 147, 148, 149, 150, 152, 153, 155, 156, 157, 158, 163, 165, 174, 175, 183, 185, 186, 187};
   // These require runtime/data-plane engines outside the current Xray config adapter.
   // They are explicitly unavailable here until those adapters are connected.
   static const Set<int> _unavailableIds = {181, 182, 188, 189, 190};
   // These have an identified implementation path but no complete adapter yet.
-  static const Set<int> _plannedIds = {1, 2, 6, 7, 10, 18, 20, 21, 28, 29, 36, 39, 46, 48, 50, 51, 58, 60, 77, 78, 79, 80, 82, 83, 88, 90, 91, 94, 95, 109, 110, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 124, 125, 126, 127, 128, 129, 130, 133, 134, 135, 136, 137, 138, 139, 140, 141, 142, 143, 144, 145, 149, 150, 151, 154, 159, 160, 161, 162, 164, 166, 167, 168, 169, 170, 171, 172, 173, 176, 177, 178, 179, 180, 184};
+  static const Set<int> _plannedIds = {1, 2, 6, 7, 10, 18, 20, 21, 28, 29, 36, 39, 46, 48, 50, 51, 58, 60, 77, 78, 79, 80, 82, 83, 88, 90, 91, 94, 95, 109, 110, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 124, 125, 126, 127, 128, 129, 130, 133, 134, 135, 136, 137, 138, 139, 140, 141, 142, 143, 144, 145, 151, 154, 159, 160, 161, 162, 164, 166, 167, 168, 169, 170, 171, 172, 173, 176, 177, 178, 179, 180, 184};
 
   static const Map<int, String> _adapterOverrides = {
     3: 'Transport Compatibility',
     147: 'Transport Compatibility',
     148: 'Protocol Compatibility',
+    149: 'Traffic Consistency Analysis',
+    150: 'Traffic Consistency Analysis',
     4: 'Transport Compatibility',
     5: 'Security Configuration',
     8: 'TLS/Certificate Security Parameters',
@@ -3253,6 +3255,8 @@ class KingUnifiedForgeryTrafficIdentityEngine {
     3: 'Connection transport is explicitly selected on the Xray outbound; transport-specific settings are preserved, not fabricated.',
     147: 'A named transport compatibility profile is checked against the selected outbound transport; a match is config-level evidence, not a negotiated runtime handshake.',
     148: 'A named application protocol profile is checked against the selected Xray outbound protocol; a match does not prove remote authentication or live traffic.',
+    149: 'Read-only structural checks validate consistency among selected Xray outbound, transport, security and header settings; no live traffic is inspected.',
+    150: 'Read-only anomaly checks report malformed or conflicting Xray configuration fields; they do not classify a remote application or network traffic.',
     4: 'The Xray transport network is applied only from its supported transport registry.',
     5: 'Security mode is applied only when the selected TLS/REALITY settings are already valid or explicitly configured.',
     8: 'Cipher-suite values are accepted only through the existing TLS parameter validator; wire-order control is not implied.',
@@ -3438,6 +3442,7 @@ class KingUnifiedForgeryTrafficIdentityEngine {
   static Map<String, dynamic> inspect(Map config) {
     final adapterReport =
         KingConfigProfileTransformationEngine.reportFrom(config);
+    final trafficAnalysis = KingTrafficConsistencyAnalyzer.analyze(config);
     final rawRequestedIds = config['kingConfigRequestedComponentIds'];
     final requestedIds = rawRequestedIds is List
         ? rawRequestedIds
@@ -3457,9 +3462,18 @@ class KingUnifiedForgeryTrafficIdentityEngine {
         ...component,
         'requested': requestedIds.contains(id),
         'configStatus': requestedIds.contains(id)
-            ? evidenceMap['status'] ?? 'NOT_APPLIED'
+            ? (id == 149
+                ? trafficAnalysis['consistency']?['status'] ?? 'NOT_APPLIED'
+                : id == 150
+                    ? trafficAnalysis['anomalyDetection']?['status'] ?? 'NOT_APPLIED'
+                    : evidenceMap['status'] ?? 'NOT_APPLIED')
             : 'NOT_APPLIED',
-        if (requestedIds.contains(id) && evidenceMap['detail'] != null)
+        if (requestedIds.contains(id) && id == 149)
+          'configDetail': trafficAnalysis['consistency']?['findings'],
+        if (requestedIds.contains(id) && id == 150)
+          'configDetail': trafficAnalysis['anomalyDetection']?['findings'],
+        if (requestedIds.contains(id) && id != 149 && id != 150 &&
+            evidenceMap['detail'] != null)
           'configDetail': evidenceMap['detail'].toString(),
         'runtimeVerified': false,
         if (_detailById.containsKey(id))
