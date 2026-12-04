@@ -458,6 +458,46 @@ void main() {
       );
     });
 
+    test('reports requested transformations without registered native adapters', () async {
+      final profile = KingDpiProfile(
+        id: 'adapter-gap-profile',
+        mode: KingTrafficMode.globalSpeed,
+        coreId: 'xray',
+        protocolId: 'vless',
+        destinationHost: 'vpn.example.test',
+        destinationPort: 443,
+        requireTlsValidation: false,
+        allowSegmentation: true,
+        allowPadding: true,
+        allowAlternateTransport: true,
+      );
+      final chain = KingDpiChain(
+        adapters: const <KingDpiAdapter>[],
+        pathProvider: () async => _path(),
+        coreCompatibilityCheck: (_) async => true,
+        tunnelVerifier: (_, __) async => _success(
+          KingDpiEvidenceKind.tunnelResponseReceived,
+          sent: 64,
+          received: 128,
+        ),
+        recoveryHandler: (_, __) async => false,
+      );
+
+      final result = await chain.run(profile);
+
+      expect(result.success, isTrue);
+      expect(result.hasVerifiedBidirectionalTraffic, isTrue);
+      expect(result.transformationsComplete, isFalse);
+      expect(
+        result.unavailableStrategies,
+        containsAll(<KingDpiStrategy>[
+          KingDpiStrategy.streamSegmentation,
+          KingDpiStrategy.boundedPadding,
+          KingDpiStrategy.alternateTransport,
+        ]),
+      );
+    });
+
     test('recovery succeeds only after a fresh bidirectional verification', () async {
       var probes = 0;
       final tlsAdapter = _FakeAdapter(
