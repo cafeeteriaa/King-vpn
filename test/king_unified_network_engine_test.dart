@@ -666,6 +666,7 @@ void main() {
             'metric': 10,
             'administrative_distance': 20,
             'bfd_required': true,
+            'bfd_state': 'Up',
             'observed_at': now.toIso8601String(),
           },
         ],

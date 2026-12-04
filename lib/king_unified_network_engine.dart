@@ -988,8 +988,11 @@ class KingRoutingTelemetryAdapter implements KingNetworkPhaseAdapter {
             100,
         observedAt: _observedAt(item['observed_at'], observation.observedAt),
         bfdRequired: item['bfd_required'] == true,
-        bfdState: item['bfd_state']?.toString() ??
-            _bfdStateForNextHop(previousResults, nextHop),
+        // A route record cannot self-assert BFD-Up. Required BFD state must
+        // come from the separate, timestamp-validated BFD phase.
+        bfdState: item['bfd_required'] == true
+            ? _bfdStateForNextHop(previousResults, nextHop)
+            : item['bfd_state']?.toString(),
       ));
     }
     return List.unmodifiable(result);
