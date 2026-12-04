@@ -367,7 +367,7 @@ void main() {
               'network': 'ws',
               'wsSettings': {
                 'path': '/safe-path',
-                'headers': {'Host': 'edge.example', 'X-Injected': 'bad\\r\\nvalue'},
+                'headers': {'Host': 'edge.example', 'X-Injected': 'bad\r\nvalue'},
               },
             },
           },
