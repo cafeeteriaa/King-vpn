@@ -128,6 +128,17 @@ void main() {
       expect(parse('not-a-timestamp').isFresh(now: reference), isFalse);
     });
 
+    test('missing FRR telemetry remains absent rather than becoming verified', () {
+      final response = KingGatewayResponse(
+        statusCode: 200,
+        body: {'status': 'ok', 'frr': {'enabled': false}},
+      );
+      expect(response.runtimeEvidence, isNotNull);
+      expect(response.runtimeEvidence!.runtimeAdjacencyVerified, isFalse);
+      expect(response.runtimeEvidence!.tunnelTrafficVerified, isFalse);
+      expect(response.runtimeEvidence!.isFresh(), isFalse);
+    });
+
     test('does not promote missing, malformed or one-sided traffic evidence', () {
       final response = KingGatewayResponse(
         statusCode: 200,
