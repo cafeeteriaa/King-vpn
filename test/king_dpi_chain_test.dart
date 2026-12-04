@@ -349,8 +349,11 @@ void main() {
       final result = await chain.run(_profile());
       expect(result.success, isFalse);
       expect(result.recoveryAttempted, isTrue);
-      expect(result.recoverySucceeded, isTrue);
+      // The recovery callback only confirms that its lifecycle action ran.
+      // Without fresh bidirectional tunnel bytes, recovery is not verified.
+      expect(result.recoverySucceeded, isFalse);
       expect(result.recoveryRequired, isTrue);
+      expect(result.failureReason, contains('post-recovery tunnel traffic was not verified'));
     });
 
     test('rejects duplicate adapter identities', () {
