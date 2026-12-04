@@ -245,6 +245,7 @@ class KingEndpointDiagnostics {
     try {
       raw = await Socket.connect(value, port, timeout: bounded);
       secure = await SecureSocket.secure(raw, host: value).timeout(bounded);
+      raw = null; // SecureSocket.secure takes ownership of the connected socket.
       timer.stop();
       return KingEndpointDiagnosticResult(
         host: value, port: port, diagnostic: 'TLS_HANDSHAKE',
