@@ -1248,6 +1248,16 @@ static bool _validDnsServer(String value) {
       return root;
     }
 
+    final stream = _m(outbound['streamSettings']);
+    var network = (stream['network']?.toString() ?? 'tcp').toLowerCase();
+    var security = (stream['security']?.toString() ?? 'none').toLowerCase();
+    var tlsMode = security == 'tls';
+    var realityMode = security == 'reality';
+    final tls = _m(stream['tlsSettings']);
+    final reality = _m(stream['realitySettings']);
+    var streamChanged = false;
+    var outboundChanged = false;
+
     if (profile.sourceIp != null || profile.routePreference != null) {
       final source = profile.sourceIp?.trim();
       const strategies = {
@@ -1273,15 +1283,6 @@ static bool _validDnsServer(String value) {
       mark('Outbound Network Preferences', notApplied);
     }
 
-    final stream = _m(outbound['streamSettings']);
-    var network = (stream['network']?.toString() ?? 'tcp').toLowerCase();
-    var security = (stream['security']?.toString() ?? 'none').toLowerCase();
-    var tlsMode = security == 'tls';
-    var realityMode = security == 'reality';
-    final tls = _m(stream['tlsSettings']);
-    final reality = _m(stream['realitySettings']);
-    var streamChanged = false;
-    var outboundChanged = false;
 
     if (profile.transportNetwork != null) {
       final requested = profile.transportNetwork!.trim().toLowerCase();
