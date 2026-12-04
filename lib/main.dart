@@ -32,6 +32,7 @@ import 'prefs_store.dart';
 import 'online_count.dart'; // ONLINECOUNT: شمارش کاربران آنلاین
 import 'nnie_core.dart'; // NNIE: کد خالص و قابل تست
 import 'own_vpn.dart'; // KINGVPN: سرویس VPN خودمان (پیش‌فرض خاموش)
+import 'self_repair_policy.dart'; // KING recovery/watchdog ownership policy
 import 'package:crypto/crypto.dart'; // فیکس ۱: sha256 برای APK آپدیت
 import 'package:flutter_secure_storage/flutter_secure_storage.dart'; // فیکس ۲: کلیدهای AI
 import 'package:speech_to_text/speech_to_text.dart' as stt;
@@ -14074,7 +14075,9 @@ ListTile( // KINGEXTRAS row
       }
       // When the native KingVpnService is selected, its Java watchdog is the
       // sole tunnel-health/failover owner. Do not run a second Dart controller.
-      if (kOwnVpnService) return;
+      if (!shouldRunFlutterTunnelWatchdog(
+        nativeVpnServiceOwnsTunnel: kOwnVpnService,
+      )) return;
       if (watchBusy || !wantVpn || busy || switching) return;
       // WATCHGUARD: قفل قبل از اولین await ست می‌شود تا tick بعدی وارد نشود
       watchBusy = true;
