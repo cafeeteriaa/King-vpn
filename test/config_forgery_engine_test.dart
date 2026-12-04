@@ -3168,4 +3168,59 @@ void main() {
     expect(components[148]?['adapter'], 'Protocol Compatibility');
   });
 
+  group('KING traffic consistency and anomaly analysis', () {
+    test('named traffic profile reports clean structural consistency without runtime claims', () {
+      final result = KingConfigProfileTransformationEngine.apply(
+        sampleTlsConfig(),
+        const KingConfigTransformationProfile(trafficProfile: 'chrome'),
+      );
+      final inventory = KingUnifiedForgeryTrafficIdentityEngine.inspect(result);
+      final components = {
+        for (final row in inventory['components'] as List)
+          row['id'] as int: row,
+      };
+      expect(components[149]?['status'],
+          KingUnifiedForgeryTrafficIdentityEngine.statusImplemented);
+      expect(components[150]?['status'],
+          KingUnifiedForgeryTrafficIdentityEngine.statusImplemented);
+      expect(components[149]?['requested'], isTrue);
+      expect(components[150]?['requested'], isTrue);
+      expect(components[149]?['configStatus'], 'CONSISTENT');
+      expect(components[150]?['configStatus'], 'CLEAN');
+      expect(components[149]?['runtimeVerified'], isFalse);
+      expect(inventory['runtimeTrafficVerified'], isFalse);
+      expect(inventory['dpiBypassVerified'], isFalse);
+    });
+
+    test('detects duplicate Host headers and inactive TLS settings', () {
+      final result = KingConfigProfileTransformationEngine.apply(
+        sampleTlsConfig(),
+        const KingConfigTransformationProfile(trafficProfile: 'chrome'),
+      );
+      final outbound = (result['outbounds'] as List).first as Map;
+      final stream = outbound['streamSettings'] as Map;
+      stream['security'] = 'none';
+      final ws = stream['wsSettings'] as Map;
+      final headers = ws['headers'] as Map;
+      headers['host'] = 'other.example.com';
+
+      final inventory = KingUnifiedForgeryTrafficIdentityEngine.inspect(result);
+      final components = {
+        for (final row in inventory['components'] as List)
+          row['id'] as int: row,
+      };
+      expect(components[149]?['configStatus'], 'INCONSISTENT');
+      expect(components[150]?['configStatus'], 'ANOMALIES_FOUND');
+      final findings = components[150]?['configDetail'] as List;
+      expect(findings.map((item) => item['code']),
+          containsAll(['duplicate_host_header', 'inactive_tls_settings']));
+    });
+
+    test('reports missing outbound data as an invalid consistency result', () {
+      final result = KingTrafficConsistencyAnalyzer.analyze({'outbounds': []});
+      expect(result['consistency']?['status'], 'INCONSISTENT');
+      expect(result['anomalyDetection']?['status'], 'ANOMALIES_FOUND');
+    });
+  });
+
 }
