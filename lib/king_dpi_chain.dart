@@ -476,6 +476,7 @@ class KingDpiChain {
     }) async {
       var attempted = false;
       var recovered = false;
+      var recoveryTrafficVerified = false;
       var finalReason = reason;
       if (recover) {
         attempted = true;
@@ -500,6 +501,7 @@ class KingDpiChain {
                   item.adapterId == 'king.tunnel.verifier' &&
                   item.provesBidirectionalTraffic);
           if (postRecoveryProof) {
+            recoveryTrafficVerified = true;
             completed.add(KingDpiStage.verifyTunnelTraffic);
             completed.add(KingDpiStage.evaluateRecovery);
             return KingDpiRunResult(
@@ -524,7 +526,7 @@ class KingDpiChain {
         success: false,
         recoveryRequired: recover,
         recoveryAttempted: attempted,
-        recoverySucceeded: recovered,
+        recoverySucceeded: recoveryTrafficVerified,
         failureReason: finalReason,
       );
     }
