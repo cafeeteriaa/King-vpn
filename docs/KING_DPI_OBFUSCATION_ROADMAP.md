@@ -173,3 +173,11 @@ Current evidence is limited to committed source and added automated test cases. 
 - Core-drop recovery is now actionable only while a VPN is still requested, the app is disconnected, and no connect/switch operation is already active.
 - Added policy unit tests for successful reconnection, user cancellation, active operations and unrelated historical reasons.
 - This is a local recovery-policy guard; it does not claim that a real Android tunnel or network was exercised.
+
+### Watchdog ownership and failover single-flight — 2026-12-04
+
+- Added one Dart-side failover flight guard shared by watchdog, core-status, self-heal and other callers. Concurrent requests coalesce instead of launching parallel transitions.
+- Busy-state retry is now deduplicated to one delayed retry, and a pending switch/unlock window blocks a second transition.
+- Personal-folder failover is awaited under the same guard instead of launching an untracked asynchronous connection.
+- When `kOwnVpnService` is enabled, the native `KingVpnService` watchdog becomes the sole tunnel-health/failover controller; the Flutter tunnel watchdog exits before its independent probe/repair/failover path. With the current default `kOwnVpnService = false`, Flutter remains the active controller.
+- Added policy tests for exclusive watchdog ownership. These are source-level safeguards; CI and real Android/device/network validation are still required.
