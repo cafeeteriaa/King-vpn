@@ -181,3 +181,10 @@ Current evidence is limited to committed source and added automated test cases. 
 - Personal-folder failover is awaited under the same guard instead of launching an untracked asynchronous connection.
 - When `kOwnVpnService` is enabled, Dart's periodic tunnel watchdog exits before its independent probe/repair path, and the central Dart `_failover()` entry point yields to the native service's backup-list watchdog so these two controllers cannot launch competing failovers. With the current default `kOwnVpnService = false`, Flutter remains the active controller. Other explicit/manual tunnel operations still require device-level validation before enabling the native mode.
 - Added policy tests for exclusive watchdog ownership. These are source-level safeguards; CI and real Android/device/network validation are still required.
+
+### Self-heal/watchdog handoff — 2026-12-04
+
+- The watchdog previously awaited `kingSelfHeal()` but the method returned `void`, so the watchdog could not know whether self-heal had already started a recovery action. This contradicted the adjacent comment and allowed a second probe/failover/restart in the same tick.
+- `kingSelfHeal()` now returns whether it actually entered an action phase. The watchdog yields when an action ran, another self-heal cycle still owns recovery, or the VPN state changed while awaiting.
+- Added policy tests for action ownership, concurrent self-heal ownership and the idle/no-action path.
+- This is a control-flow/race fix. Runtime Android event delivery, native service recovery and real tunnel traffic still require CI and device/network validation.
