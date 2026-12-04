@@ -1057,10 +1057,10 @@ class KingConfigProfileTransformationEngine {
     }
 
     final stream = _m(outbound['streamSettings']);
-    final network = (stream['network']?.toString() ?? 'tcp').toLowerCase();
-    final security = (stream['security']?.toString() ?? 'none').toLowerCase();
-    final tlsMode = security == 'tls';
-    final realityMode = security == 'reality';
+    var network = (stream['network']?.toString() ?? 'tcp').toLowerCase();
+    var security = (stream['security']?.toString() ?? 'none').toLowerCase();
+    var tlsMode = security == 'tls';
+    var realityMode = security == 'reality';
     final tls = _m(stream['tlsSettings']);
     final reality = _m(stream['realitySettings']);
     var streamChanged = false;
@@ -1072,6 +1072,7 @@ class KingConfigProfileTransformationEngine {
         mark('Transport Compatibility', invalid, 'Unsupported Xray transport network');
       } else {
         stream['network'] = requested;
+        network = requested;
         streamChanged = true;
         mark('Transport Compatibility', applied,
             'Selected Xray transport network serialized; existing transport settings preserved');
@@ -1096,6 +1097,9 @@ class KingConfigProfileTransformationEngine {
             'REALITY mode requires existing REALITY settings or explicit REALITY parameters');
       } else {
         stream['security'] = requested;
+        security = requested;
+        tlsMode = security == 'tls';
+        realityMode = security == 'reality';
         streamChanged = true;
         mark('Security Configuration', applied,
             'Explicit security mode serialized without deleting preserved TLS/REALITY settings');
@@ -1124,22 +1128,25 @@ class KingConfigProfileTransformationEngine {
     }
 
     final socketOptionsRequested = profile.tcpFastOpen != null ||
-        profile.tcpKeepAliveInterval != null || profile.tcpKeepAliveIdle != null ||
-        profile.networkInterface != null;
-    if (socketOptionsRequested) {
-      final invalidSocketOptions =
+        profile.tcpKeepAliveInterval != null || profile.tcpKeepAliveIdle != null;
+    final networkInterfaceRequested = profile.networkInterface != null;
+    if (socketOptionsRequested || networkInterfaceRequested) {
+      final invalidTcpOptions =
           (profile.tcpKeepAliveInterval != null &&
               (profile.tcpKeepAliveInterval! < 0 || profile.tcpKeepAliveInterval! > 86400)) ||
           (profile.tcpKeepAliveIdle != null &&
-              (profile.tcpKeepAliveIdle! < 0 || profile.tcpKeepAliveIdle! > 86400)) ||
-          (profile.networkInterface != null &&
-              (profile.networkInterface!.trim().isEmpty ||
-               profile.networkInterface!.trim().length > 128 ||
-               profile.networkInterface!.contains(RegExp(r'[\\r\\n\\x00]'))));
-      if (invalidSocketOptions) {
-        mark('Socket Options', invalid, 'Invalid TCP keepalive or interface option');
+              (profile.tcpKeepAliveIdle! < 0 || profile.tcpKeepAliveIdle! > 86400));
+      final interfaceName = profile.networkInterface?.trim() ?? '';
+      final invalidInterface = networkInterfaceRequested &&
+          (interfaceName.isEmpty || interfaceName.length > 128 ||
+           interfaceName.contains(RegExp(r'[\\r\\n\\x00]')));
+      if (invalidTcpOptions || invalidInterface) {
+        mark('Socket Options',
+            invalidTcpOptions ? invalid : notApplied,
+            invalidTcpOptions ? 'TCP keepalive values must be between 0 and 86400 seconds' : '');
         mark('Network Interface Configuration',
-            profile.networkInterface == null ? notApplied : invalid);
+            invalidInterface ? invalid : notApplied,
+            invalidInterface ? 'Interface name is empty, too long, or contains control characters' : '');
       } else {
         final sockopt = _m(stream['sockopt']);
         if (profile.tcpFastOpen != null) sockopt['tcpFastOpen'] = profile.tcpFastOpen;
@@ -1149,17 +1156,21 @@ class KingConfigProfileTransformationEngine {
         if (profile.tcpKeepAliveIdle != null) {
           sockopt['tcpKeepAliveIdle'] = profile.tcpKeepAliveIdle;
         }
-        if (profile.networkInterface != null) {
-          sockopt['interface'] = profile.networkInterface!.trim();
+        if (networkInterfaceRequested) {
+          sockopt['interface'] = interfaceName;
           mark('Network Interface Configuration', applied,
               'Explicit interface binding serialized into Xray sockopt');
         } else {
           mark('Network Interface Configuration', notApplied);
         }
+        if (socketOptionsRequested) {
+          mark('Socket Options', applied,
+              'Supported TCP Fast Open/keepalive sockopt values serialized');
+        } else {
+          mark('Socket Options', notApplied);
+        }
         stream['sockopt'] = sockopt;
         streamChanged = true;
-        mark('Socket Options', applied,
-            'Supported TCP Fast Open/keepalive sockopt values serialized');
       }
     } else {
       mark('Socket Options', notApplied);
@@ -2753,7 +2764,7 @@ class KingUnifiedForgeryTrafficIdentityEngine {
     26: 'Port Configuration',
     27: 'Port Configuration',
     30: 'Port Configuration',
-    37: 'WebSocket Host/Path and HTTP Headers',
+    37: 'Transport Compatibility',
     41: 'Host Forgery/Configuration',
     42: 'Host Forgery/Configuration',
     43: 'Domain Forgery/Configuration',
@@ -2823,7 +2834,7 @@ class KingUnifiedForgeryTrafficIdentityEngine {
     26: 'Explicit destination port is validated in the 1..65535 range and serialized.',
     27: 'Destination port is applied to the selected endpoint object.',
     30: 'A single explicit port can be applied; range scanning/rotation is not part of this adapter.',
-    37: 'WebSocket transport path and headers are applied only for compatible outbound schemas.',
+    37: 'WebSocket transport selection is serialized into streamSettings.network; path and headers remain separately validated.',
     41: 'Host is applied only to supported transport settings.',
     42: 'Host header is merged case-insensitively while preserving unrelated headers.',
     43: 'Explicit domain alternatives are validated and serialized; DNS resolution is separate.',
