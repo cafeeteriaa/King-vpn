@@ -46,7 +46,7 @@ class KingEndpointProbe {
   static bool _validHost(String input) {
     final host = input.trim();
     if (host.isEmpty || host.length > 253 ||
-        host.contains(RegExp(r'[\\s/@?#]'))) return false;
+        host.contains(RegExp(r'[\s/@?#]'))) return false;
     if (InternetAddress.tryParse(host) != null) return true;
     final labels = host.split('.');
     return labels.length >= 2 && labels.every((label) =>
@@ -74,7 +74,7 @@ class KingEndpointProbe {
       );
     }
     final boundedTimeout = Duration(
-      milliseconds: timeout.inMilliseconds.clamp(250, 15000),
+      milliseconds: timeout.inMilliseconds.clamp(250, 15000).toInt(),
     );
     final stopwatch = Stopwatch()..start();
     Socket? socket;
