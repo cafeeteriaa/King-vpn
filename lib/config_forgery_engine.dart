@@ -964,7 +964,7 @@ static bool _validDnsServer(String value) {
             .map((value) => int.tryParse(value.toString()))
             .whereType<int>()
             .toSet()
-          ..add(146);
+          ..addAll(const [146, 149, 150]);
     result['kingConfigRequestedComponentIds'] =
         requestedComponentIds.toList()..sort();
     result['kingConfigRequestedCapabilities'] = <String>{
@@ -3371,6 +3371,7 @@ class KingUnifiedForgeryTrafficIdentityEngine {
   static Map<String, dynamic> inspect(Map config) {
     final adapterReport =
         KingConfigProfileTransformationEngine.reportFrom(config);
+    final trafficAnalysis = KingTrafficConsistencyAnalyzer.analyze(config);
     final rawRequestedIds = config['kingConfigRequestedComponentIds'];
     final requestedIds = rawRequestedIds is List
         ? rawRequestedIds
@@ -3390,9 +3391,18 @@ class KingUnifiedForgeryTrafficIdentityEngine {
         ...component,
         'requested': requestedIds.contains(id),
         'configStatus': requestedIds.contains(id)
-            ? evidenceMap['status'] ?? 'NOT_APPLIED'
+            ? (id == 149
+                ? trafficAnalysis['consistency']?['status'] ?? 'NOT_APPLIED'
+                : id == 150
+                    ? trafficAnalysis['anomalyDetection']?['status'] ?? 'NOT_APPLIED'
+                    : evidenceMap['status'] ?? 'NOT_APPLIED')
             : 'NOT_APPLIED',
-        if (requestedIds.contains(id) && evidenceMap['detail'] != null)
+        if (requestedIds.contains(id) && id == 149)
+          'configDetail': trafficAnalysis['consistency']?['findings'],
+        if (requestedIds.contains(id) && id == 150)
+          'configDetail': trafficAnalysis['anomalyDetection']?['findings'],
+        if (requestedIds.contains(id) && id != 149 && id != 150 &&
+            evidenceMap['detail'] != null)
           'configDetail': evidenceMap['detail'].toString(),
         'runtimeVerified': false,
         if (_detailById.containsKey(id))
