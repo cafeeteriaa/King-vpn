@@ -834,6 +834,14 @@ class KingConfigProfileTransformationEngine {
     );
     final result = apply(source, baseProfile, outboundTag: outboundTag);
     result['kingTrafficTransformationProfile'] = profile.trafficProfile;
+    final requestedComponentIds =
+        (result['kingConfigRequestedComponentIds'] as List? ?? <int>[])
+            .map((value) => int.tryParse(value.toString()))
+            .whereType<int>()
+            .toSet()
+          ..add(146);
+    result['kingConfigRequestedComponentIds'] =
+        requestedComponentIds.toList()..sort();
     result['kingConfigRequestedCapabilities'] = <String>{
       ...baseProfile.requestedKeys,
       'Traffic Transformation Profile',
@@ -2261,7 +2269,9 @@ class KingConfigTransformationProfile {
       if (schemes.contains('tls')) ids.add(58);
       if (schemes.contains('quic')) ids.add(59);
       if (schemes.contains('h3') || schemes.contains('https3')) ids.add(60);
-      if (schemes.any(const {'https', 'https+local', 'tls', 'quic', 'h3', 'https3'}.contains)) {
+      if (schemes.contains('https') || schemes.contains('https+local') ||
+          schemes.contains('tls') || schemes.contains('quic') ||
+          schemes.contains('h3') || schemes.contains('https3')) {
         ids.add(61);
       }
     }
