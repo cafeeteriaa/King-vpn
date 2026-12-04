@@ -311,7 +311,7 @@ typedef KingDpiTunnelVerifier = Future<KingDpiAdapterResult> Function(
   KingDpiProfile profile,
   bool Function() isCancelled,
 );
-typedef KingDpiConfigurationTransformer = Future<KingDpiAdapterResult> Function(
+typedef KingDpiConfigurationTransformationVerifier = Future<KingDpiAdapterResult> Function(
   KingDpiProfile profile,
   bool Function() isCancelled,
 );
@@ -325,7 +325,7 @@ class KingDpiChain {
     required KingDpiPathProvider pathProvider,
     required KingDpiCoreCompatibilityCheck coreCompatibilityCheck,
     required KingDpiTunnelVerifier tunnelVerifier,
-    this.configurationTransformer,
+    this.configurationTransformationVerifier,
     required KingDpiRecoveryHandler recoveryHandler,
     DateTime Function()? clock,
     this.recoveryTimeout = const Duration(seconds: 5),
@@ -349,7 +349,7 @@ class KingDpiChain {
   final KingDpiPathProvider _pathProvider;
   final KingDpiCoreCompatibilityCheck _coreCompatibilityCheck;
   final KingDpiTunnelVerifier _tunnelVerifier;
-  final KingDpiConfigurationTransformer? configurationTransformer;
+  final KingDpiConfigurationTransformationVerifier? configurationTransformationVerifier;
   final KingDpiRecoveryHandler _recoveryHandler;
   final DateTime Function() _clock;
   final Duration recoveryTimeout;
@@ -465,7 +465,7 @@ class KingDpiChain {
     final cancelled = isCancelled ?? () => false;
     final runPlan = plan(profile);
     final unavailableStrategies = <KingDpiStrategy>[
-      if (profile.configurationTransformed && configurationTransformer == null)
+      if (profile.configurationTransformed && configurationTransformationVerifier == null)
         KingDpiStrategy.configurationTransform,
       if (profile.allowSegmentation &&
           _findAdapter(KingDpiStrategy.streamSegmentation, profile) == null)
@@ -646,10 +646,10 @@ class KingDpiChain {
       detail: profile.coreId + '/' + profile.protocolId,
     ));
     completed.add(KingDpiStage.resolveCoreCompatibility);
-    if (profile.configurationTransformed && configurationTransformer != null) {
+    if (profile.configurationTransformed && configurationTransformationVerifier != null) {
       try {
         final transformed = await withinBudget(
-          configurationTransformer!(
+          configurationTransformationVerifier!(
             profile,
             () => cancelled() || expired(),
           ),
