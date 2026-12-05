@@ -123,12 +123,19 @@ void main() {
     test('extracts readable files from ZIP locally and skips binary entries',
         () async {
       final archiveFile = File(temporaryDirectory.path + '/bundle.zip');
-      await _writeZip(archiveFile.path, <String, List<int>>{
+      final archiveEntries = <String, List<int>>{
         'README.md': utf8.encode('Archive readme local analysis marker'),
         'lib/example.dart':
             utf8.encode('void main() { print("local-only"); }'),
-        'assets/picture.png': <int>[0x89, 0x50, 0x4e, 0x47, 0x00, 0x01],
-      });
+      };
+      // Binary entries sort before the source files. The analysis must classify
+      // all entries first instead of exhausting its file budget on media.
+      for (var index = 0; index < 70; index++) {
+        final suffix = index.toString().padLeft(3, '0');
+        archiveEntries['00-assets/picture-' + suffix + '.png'] =
+            <int>[0x89, 0x50, 0x4e, 0x47, 0x00, index];
+      }
+      await _writeZip(archiveFile.path, archiveEntries);
       final original = await archiveFile.readAsBytes();
       final managed = KingAiManagedFile(
         name: 'bundle.zip',

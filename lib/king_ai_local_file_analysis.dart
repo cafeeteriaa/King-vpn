@@ -162,23 +162,43 @@ class KingAiLocalFileAnalysis {
       ];
       var skippedFiles = 0;
       var truncated = false;
-      var inspectedFiles = 0;
+      final readableCandidates = <File>[];
 
+      // Classify all extracted entries before applying the model-context file
+      // count. A large number of early binary assets must not starve later
+      // README, source or document files.
       for (final extractedFile in files) {
-        if (inspectedFiles >= maxArchiveFiles) {
-          skippedFiles += files.length - inspectedFiles;
-          truncated = true;
-          break;
-        }
-        inspectedFiles++;
-
         final stat = await extractedFile.stat();
         if (stat.type != FileSystemEntityType.file ||
             stat.size > maxArchiveReadableFileBytes) {
           skippedFiles++;
           continue;
         }
+        final name = p.basename(extractedFile.path);
+        final kind = KingAiFileVault.classify(
+          name,
+          'application/octet-stream',
+        );
+        if (kind == KingAiFileKind.text ||
+            kind == KingAiFileKind.code ||
+            kind == KingAiFileKind.document) {
+          readableCandidates.add(extractedFile);
+        } else {
+          skippedFiles++;
+        }
+      }
 
+      if (readableCandidates.length > maxArchiveFiles) {
+        skippedFiles += readableCandidates.length - maxArchiveFiles;
+        readableCandidates.removeRange(
+          maxArchiveFiles,
+          readableCandidates.length,
+        );
+        truncated = true;
+      }
+
+      for (final extractedFile in readableCandidates) {
+        final stat = await extractedFile.stat();
         final relativePath = p.relative(
           extractedFile.path,
           from: extracted.path,
@@ -188,13 +208,6 @@ class KingAiLocalFileAnalysis {
           name,
           'application/octet-stream',
         );
-        if (kind != KingAiFileKind.text &&
-            kind != KingAiFileKind.code &&
-            kind != KingAiFileKind.document) {
-          skippedFiles++;
-          continue;
-        }
-
         final managed = KingAiManagedFile(
           name: name,
           path: extractedFile.path,
@@ -222,16 +235,16 @@ class KingAiLocalFileAnalysis {
 
           final remaining = maxContextCharacters - content.length;
           if (remaining <= 0) {
-            skippedFiles += files.length - inspectedFiles + 1;
+            skippedFiles++;
             truncated = true;
             break;
           }
-          final chunk = '\n--- ' + relativePath + ' ---\n' + safe + '\n';
+          final chunk = '\\n--- ' + relativePath + ' ---\\n' + safe + '\\n';
           if (chunk.length > remaining) {
             content.write(chunk.substring(0, remaining));
             sourceNames.add(relativePath);
             truncated = true;
-            skippedFiles += files.length - inspectedFiles;
+            skippedFiles++;
             break;
           }
           content.write(chunk);
