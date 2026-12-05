@@ -38,3 +38,24 @@ Updated: 2026-12-04
 
 ## First next action
 Inspect the exact-head CI for this fix branch. Repair any actual test/build failure without suppressing tests or changing truthful PARTIAL semantics.
+
+
+## Update 2026-12-05 — Leaf .conf diagnostics
+- Fix branch: fix/leaf-conf-invalid-entry-diagnostics-20261205
+- Starting HEAD / parent checked before edit: 85f00d55255d6adaa1c1a29f07929f730a1f4c02
+- Exact-head workflow lookup for that starting SHA returned no runs; the new fix branch had no active build before the edit.
+- Inspected failed run #8584 (https://github.com/cafeeteriaa/King-vpn/actions/runs/47287356141). Its unit-test failure is in test/king_core_config_validation_test.dart: the malformed Leaf proxy fixture expected leaf_invalid_proxy_entries:1 but got leaf_proxy_entries_missing.
+- Root cause in lib/king_core_config_validation.dart: the missing-entry guard treated validProxyCount == 0 as an empty section even when invalidProxyCount > 0, masking the specific malformed-entry diagnostic.
+- Changed the guard to consider the section empty only when validProxyCount + invalidProxyCount == 0. Existing invalid-entry accounting now returns leaf_invalid_proxy_entries:N.
+- Exact production diff committed as 18147397755dc73721233b3db25b51b6c90418c4.
+- No test was suppressed; no sources, ranges, ports, cursors, or IP Clean/NAT behavior changed.
+- Local Flutter/Dart tests were not run in this environment. Exact-head CI lookup for the new commit returned no runs at checkpoint time.
+
+## Open issues
+1. Run targeted Leaf config-validation tests, full Flutter tests, flutter analyze and ARM64 build on the new exact commit.
+2. The prior failing workflow did build and upload an APK despite unit-test failure; that artifact is not a passing release and must not be presented as one.
+3. Device-level validation of all seven runtime adapters, TUN FD ownership, protect() coverage, Android service lifecycle, real Iranian carrier reachability, DNS, IPv4/IPv6, failover, CPU and battery remains outstanding.
+4. A root CONTINUATION.md is not present on the seven-core runtime bridge branch; its latest SHA and native integration claims need a separate direct audit.
+
+## First next action
+Create a draft PR for this isolated Leaf diagnostic fix and inspect its exact-head CI. Do not make another commit on the branch while its build is active.
