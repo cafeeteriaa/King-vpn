@@ -15,6 +15,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart' show compute, ValueListenable;
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -522,7 +523,7 @@ bool autoCycle = true; // BEST: لیست تمام شد → لیست تازه و 
 // ULTRA: multi-variant matrix (Fragment/fp/ALPN/DNS/port/cleanIP/Mux/Noise...)
 // default OFF so normal search only tests the plain config (much faster).
 // Turn on from Settings → «حالت فوق‌العاده» when a hard network needs variants.
-bool ultraMode = false;
+bool ultraMode = true; // DPI-FAMILY: enable the existing real Xray transformation matrix by default
 // INDESTRUCTIBLE: endless search — default ON (national search never stops).
 // Saved under key 'idm2' so older saved 'off' values do not override this.
 bool indestructibleMode = true;
@@ -2820,14 +2821,19 @@ void logError(Object e, [StackTrace? st]) {
 // Iranian / operator DNS that the matrix found (overwriting with 1.1.1.1/8.8.8.8
 // made many servers "CONNECTED" while no traffic passed on filtered networks).
 String _reliableVpnCfg(String cfg) {
-  // TUNFIX: remove dialerProxy that points to a missing outbound first;
-  // otherwise the core connects and then passes no traffic at all
-  cfg = sanitizeCfg(cfg);
-  // Apply user-selected routing and transport policies only to the real VPN
-  // configuration. Scanner/delay configs remain unchanged for fair diagnostics.
-  cfg = withIranRouting(cfg);
-  cfg = withNpvAmCore(cfg);
+  // Keep a valid rollback value even if sanitization or a policy adapter throws.
+  // Refresh it after user-selected routing/NPV policies so rollback never
+  // silently discards those explicit user choices.
+  var safeBaseConfig = cfg;
   try {
+    // TUNFIX: remove dialerProxy that points to a missing outbound first;
+    // otherwise the core connects and then passes no traffic at all
+    cfg = sanitizeCfg(cfg);
+    // Apply user-selected routing and transport policies only to the real VPN
+    // configuration. Scanner/delay configs remain unchanged for fair diagnostics.
+    cfg = withIranRouting(cfg);
+    cfg = withNpvAmCore(cfg);
+    safeBaseConfig = cfg;
     final j = jsonDecode(cfg);
     if (j is! Map<String, dynamic>) return cfg;
     final d = j['dns'] is Map
@@ -2852,7 +2858,7 @@ String _reliableVpnCfg(String cfg) {
       }
       d['servers'] = merged;
     } else if (secureDns && !ultraMode && !indestructibleMode) {
-      d['servers'] = <dynamic>[
+      final curated = <dynamic>[
         '1.1.1.1', '1.0.0.1', '8.8.8.8', '8.8.4.4',
         '9.9.9.9', '149.112.112.112', '208.67.222.222',
         '208.67.220.220', '94.140.14.14', '94.140.15.15',
@@ -2860,14 +2866,21 @@ String _reliableVpnCfg(String cfg) {
         'https://1.1.1.1/dns-query', 'https://8.8.8.8/dns-query',
         'https://9.9.9.9/dns-query', 'https://dns.adguard-dns.com/dns-query',
       ];
+      final merged = <dynamic>[];
+      final seen = <String>{};
+      for (final item in [...curated, ...(existing is List ? existing : const <dynamic>[])]) {
+        final key = item is Map ? jsonEncode(item) : item.toString();
+        if (key.trim().isNotEmpty && seen.add(key)) merged.add(item);
+      }
+      d['servers'] = merged;
     }
     // UseIP = هم IPv4 و هم IPv6 (هر کدام در دسترس باشد)
-    d['queryStrategy'] = 'UseIP';
+    d['queryStrategy'] = d['queryStrategy'] ?? 'UseIP';
     j['dns'] = d;
     final rt = j['routing'] is Map
         ? Map<String, dynamic>.from(j['routing'] as Map)
         : <String, dynamic>{};
-    rt['domainStrategy'] = 'AsIs';
+    rt['domainStrategy'] = rt['domainStrategy'] ?? 'AsIs';
     j['routing'] = rt;
     // Keep local SOCKS/HTTP so post-connect social checks (TG/IG/YT) go through
     // the REAL core path — not the app's direct network (often bypasses VPN).
@@ -2877,22 +2890,32 @@ String _reliableVpnCfg(String cfg) {
       j['inbounds'] = inbounds;
     }
     var hasHttp = false, hasSocks = false;
+    var socksPortOccupied = false, httpPortOccupied = false;
     for (final ib in inbounds) {
       if (ib is! Map) continue;
-      final p = ib['port'];
+      final p = int.tryParse('${ib['port'] ?? ''}');
       final proto = '${ib['protocol'] ?? ''}'.toLowerCase();
-      if (p == httpProxyPort || p == 10809) hasHttp = true;
-      if (p == 10808 || proto.contains('socks')) hasSocks = true;
-      final sn = ib['sniffing'];
-      if (sn is! Map || sn['enabled'] != true) {
-        ib['sniffing'] = {
-          'enabled': true,
-          'destOverride': ['http', 'tls'],
-          'routeOnly': true,
-        };
+      if (p == httpProxyPort && proto == 'http') hasHttp = true;
+      if (p == 10808 && proto == 'socks') hasSocks = true;
+      if (p == 10808) socksPortOccupied = true;
+      if (p == httpProxyPort) httpPortOccupied = true;
+
+      // Preserve an explicit sniffing policy (including enabled:false). Fill
+      // only absent fields so routing helpers can opt in when they need it.
+      final rawSn = ib['sniffing'];
+      final sniffing = rawSn is Map
+          ? Map<String, dynamic>.from(rawSn)
+          : <String, dynamic>{};
+      if (!sniffing.containsKey('enabled')) sniffing['enabled'] = true;
+      if (!sniffing.containsKey('destOverride')) {
+        sniffing['destOverride'] = ['http', 'tls'];
+      }
+      if (!sniffing.containsKey('routeOnly')) sniffing['routeOnly'] = true;
+      if (rawSn is! Map || sniffing.length != rawSn.length) {
+        ib['sniffing'] = sniffing;
       }
     }
-    if (!hasSocks) {
+    if (!hasSocks && !socksPortOccupied) {
       inbounds.add({
         'tag': 'socks-in',
         'listen': '127.0.0.1',
@@ -2905,8 +2928,10 @@ String _reliableVpnCfg(String cfg) {
           'routeOnly': true,
         },
       });
+    } else if (!hasSocks) {
+      dbg('CFG compatibility: port 10808 is occupied by a non-SOCKS inbound; preserving it');
     }
-    if (!hasHttp) {
+    if (!hasHttp && !httpPortOccupied) {
       inbounds.add({
         'tag': 'http-in',
         'listen': '127.0.0.1',
@@ -2919,13 +2944,31 @@ String _reliableVpnCfg(String cfg) {
           'routeOnly': true,
         },
       });
+    } else if (!hasHttp) {
+      dbg('CFG compatibility: HTTP proxy port $httpProxyPort is occupied; preserving existing inbound');
     }
-    return jsonEncode(j);
+    final output = jsonEncode(j);
+    final issues = KingXrayConfigCompatibilityEngine.inspect(output);
+    if (issues.isNotEmpty) {
+      dbg('CFG compatibility rejected generated config: ${issues.join(', ')}');
+      final baseIssues = KingXrayConfigCompatibilityEngine.inspect(safeBaseConfig);
+      if (baseIssues.isNotEmpty) {
+        dbg('CFG rollback base has pre-existing issues: ${baseIssues.join(', ')}');
+      }
+      // Fail closed on generated transformations, but do not delete or rewrite
+      // the caller's original profile. Existing settings remain available.
+      return safeBaseConfig;
+    }
+    return output;
   } catch (e, stk) {
     logError(e, stk);
-    return cfg;
+    return safeBaseConfig;
   }
 }
+
+// Public entry point used by the configuration compatibility tests and
+// diagnostics. Production connection flow continues to use the same pipeline.
+String normalizeVpnConfig(String cfg) => _reliableVpnCfg(cfg);
 
 // completes when the VPN tunnel reports CONNECTED
 Completer<bool>? connSig;
@@ -6075,7 +6118,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           savedFirst = j['sf'] as bool? ?? savedFirst;
           smartOrder = j['so'] as bool? ?? smartOrder;
           autoCycle = j['ac'] as bool? ?? autoCycle;
-          ultraMode = false; // plain-only: ignore old saved Ultra flag
+          ultraMode = j['um'] as bool? ?? true; // DPI-FAMILY: migrate old installs to executable transformation matrix
           indestructibleMode = j['idm2'] as bool? ?? true;
           // توربو سرعت بعد از اتصال: پیش‌فرض و ترجیح همیشه روشن
           turboSpeed = j['tb'] as bool? ?? true;
@@ -7736,7 +7779,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           dbg('NATVERIFY: سقف زمان تأیید تونل (${kNatVerifyBudget.inMinutes} دقیقه) در این تپ تمام شد؛ نردبان برای ${s.name} اجرا نشد');
         } else if (!natOk && wantVpn && !abort) {
           await _stopCore();
-          natOk = await _natLadder(s, socialGate: _tunnelTrafficOk, maxTries: 6);
+          natOk = await _natLadder(s, socialGate: _tunnelTrafficOk);
         } else if (!natOk && !wantVpn) {
           natOk = true; // جستجوی بی‌اتصال: رفتار قبلی (فقط پینگ) حفظ شود
         }
@@ -8819,62 +8862,122 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   // server that almost works is not discarded after one failed traffic check.
   Future<bool> _natLadder(Server s,
       {Future<bool> Function()? socialGate, int? maxTries}) async {
-    // NATONLYLADDER: نردبان حالت‌ها فقط در نت ملی اجرا می‌شود
-    if (!nationalMode) return false;
-    if (abort || !wantVpn) return false; // FIXLADDERABORT: قبل از هر کار سنگین
+    // One adaptive ladder covers both Global and Net Melli. It explores the
+    // fixed strategies and generated matrix, not only the first six presets.
+    if (abort || !wantVpn) return false;
     final first = natVarFor(s);
-    // CACHEGUARD: نسخه‌ی کش‌شده همین الان fail شد (فقط بعد از fail به
-    // _natLadder می‌رسیم). پاکش کن تا دفعه‌ی بعد از variant تازه شروع شود.
-    // NORMALKEY: keyed by s.key only (see natVarNormal comment).
     if (!nationalMode) natVarNormal.remove(s.key);
-    // IPSWEEP-PROJECT: فقط در نت ملی
+    // Include optional clean-IP discovery in the same watchdog budget.
+    final budget = natBudget(full: true);
+    final clock = Stopwatch()..start();
+
+    // Clean-IP discovery is optional: it must never block the regular DPI matrix.
     if (nationalMode && socialGate != null && cleanIps.isEmpty) {
-      final w = await _atIpSweep(_usable(), const Duration(seconds: 45)); // کوتاه: قبلاً ۲۰ دقیقه بود و اتصال را قفل می‌کرد
-      if (abort || !wantVpn) return false; // FIXLADDERABORT: کاربر وسط اسکن لغو کرده
+      final w = await _atIpSweep(_usable(), const Duration(seconds: 45));
+      if (abort || !wantVpn) return false;
       if (w.isNotEmpty) {
         cleanIps = List<CleanIp>.of(w);
         cleanIpsAt = DateTime.now();
         await _saveCleanIps();
       } else {
         await _doRefreshClean();
-        if (abort || !wantVpn) return false; // FIXLADDERABORT
+        if (abort || !wantVpn) return false;
       }
     }
+
+    var baseTried = 0;
+    var generatedTried = 0;
+    var baseCandidates = <int>[];
+    var baseStart = 0;
+    final cursorKey = _natCk(s);
+    void advanceCursors() {
+      if (baseCandidates.isNotEmpty && baseTried > 0) {
+        _natLadderCursor[cursorKey] =
+            (baseStart + baseTried) % baseCandidates.length;
+      }
+      if (generatedTried > 0) natCursorAdvance(s, generatedTried);
+      if (_natLadderCursor.length > 4000) {
+        _natLadderCursor.remove(_natLadderCursor.keys.first);
+      }
+      natSaveSoon();
+    }
+
     try {
       final tried = <int>{first};
-      final takeN = maxTries ??
-          (nationalMode ? 6 : (ultraMode ? 6 : 3));
-      final cand = _natOrder(s, full: true)
-          .where((c) => c < _natCodeBase)
-          .where((c) =>
-              !nationalMode || socialGate == null || _atIsSubst(c))
-          .where((v) => tried.add(v))
-          .take(takeN)
-          .toList();
-      for (final v in cand) {
+      // _natCodeBase exceeds every generated strategy index. Codes at or above
+      // it encode alternate probe URLs, not a distinct connection strategy.
+      final ordered = _natOrder(s, full: true)
+          .where((code) => code < _natCodeBase)
+          .map((code) => code % _natCodeBase)
+          .where((variant) => tried.add(variant))
+          .toList(growable: false);
+      baseCandidates = ordered.where((v) => v < _natBaseCount).toList();
+      final generatedCandidates =
+          ordered.where((v) => v >= _natBaseCount).toList();
+      if (baseCandidates.isNotEmpty) {
+        baseStart = (_natLadderCursor[cursorKey] ?? 0) % baseCandidates.length;
+      }
+      final rotatedBase = baseCandidates.isEmpty
+          ? <int>[]
+          : <int>[
+              ...baseCandidates.skip(baseStart),
+              ...baseCandidates.take(baseStart),
+            ];
+      final candidates = <int>[...rotatedBase, ...generatedCandidates];
+      final attemptCount = maxTries == null
+          ? candidates.length
+          : min(maxTries, candidates.length);
+      // Time is the safety boundary; strategies not reached remain resumable.
+      for (final v in candidates.take(attemptCount)) {
         if (abort || !wantVpn) break;
+        if (clock.elapsed >= budget) break;
+        if (v < _natBaseCount) {
+          baseTried++;
+        } else {
+          generatedTried++;
+        }
+
         _set('اتصال به ${s.name} با حالت «${_natSpecs[v].name}»...');
         if (!await natDohUsable(v)) {
           dbg('نردبان: DNS حالت «${_natSpecs[v].name}» از گوشی باز نیست؛ رد شد');
           continue;
         }
+        if (abort || !wantVpn) break;
         natTryCount[v] = (natTryCount[v] ?? 0) + 1;
         _nnieBeginAttempt(s);
         if (!await _start(s, variant: v)) {
           _nnieClearAttempt(s);
           continue;
         }
-        // مشکل ۴: وقتی socialGate هست، نتیجه‌ی ping قبلی دور ریخته می‌شد؛ حالا فقط در
-        // غیاب socialGate ping اجرا می‌شود.
-        final accepted = socialGate != null
-            ? await socialGate()
-            : await pingAny(
-                    total: Duration(seconds: nationalMode ? 12 : 9),
-                    direct: true, networkAware: true) != null;
+
+        if (abort || !wantVpn) {
+          await _stopV2();
+          _nnieClearAttempt(s);
+          break;
+        }
+
+        // A strategy wins only after traffic is observed through its tunnel.
+        var accepted = false;
+        try {
+          accepted = socialGate != null
+              ? await socialGate()
+              : await pingAny(
+                      total: Duration(seconds: nationalMode ? 12 : 9),
+                      direct: true,
+                      networkAware: true) != null;
+        } catch (e, stk) {
+          logError(e, stk);
+        }
+        // A cancelled or disconnected attempt must never be learned as a win/failure.
+        if (abort || !wantVpn) {
+          await _stopV2();
+          _nnieClearAttempt(s);
+          break;
+        }
         if (!accepted) {
+          natVariantResult(v, false);
           final failedElapsedMs = _nnieFinishAttempt(s) ?? 0;
           dbg('نردبان: ${s.name} با حالت «${_natSpecs[v].name}» ترافیک تونل نداد؛ حالت بعدی');
-          // NNIE: only a started candidate with failed tunnel traffic is a server failure.
           unawaited(NationalNetworkIntelligence.record(
             endpointKey: NationalNetworkIntelligence.keyOfServer(s),
             success: false,
@@ -8884,27 +8987,32 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           await _stopV2();
           continue;
         }
+
+        natVariantResult(v, true);
         if (nationalMode) {
           natVarSet(s, v);
         } else {
-          // NORMALCACHE: برای اتصال بعدی هم به خاطر بسپار
           if (natVarNormal.length > 3000) {
             natVarNormal.remove(natVarNormal.keys.first);
           }
-          // NORMALKEY: keyed by s.key only so the cache survives operator
-          // changes and restarts (natOpKey is 'x' at startup).
           natVarNormal[s.key] = v;
-          natSaveSoon(); // NORMALCACHE: پایدار کن
+          natSaveSoon();
         }
         natWinCount[v] = (natWinCount[v] ?? 0) + 1;
+        advanceCursors();
         dbg('نردبان: ${s.name} با حالت «${_natSpecs[v].name}» از تونل واقعی جواب داد');
         return true;
       }
     } catch (e, stk) {
       logError(e, stk);
+      // A thrown start/probe must not leave a half-started core behind.
+      try {
+        await _stopV2();
+      } catch (stopError, stopStack) {
+        logError(stopError, stopStack);
+      }
     }
-    // GUARD: در حالت عادی یادگیری نت ملی را پاک نکن (نسخه‌ی قدیمی این گارد را
-    // داشت و با حذف آن، ladder حالت عادی variant ذخیره‌شده‌ی نت ملی را پاک می‌کرد).
+    advanceCursors();
     if (nationalMode) natVar.remove(_nk(s));
     return false;
   }
@@ -9195,7 +9303,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           if (!abort && wantVpn && _ladderUsedThisConnect < 2) {
             _ladderUsedThisConnect++;
             final ladderOk = await _natLadder(s,
-                socialGate: _tunnelTrafficOk, maxTries: 3);
+                socialGate: _tunnelTrafficOk);
             if (abort || !wantVpn) {
               _nnieClearAttempt(s);
               return false;
@@ -9284,7 +9392,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             _ladderUsedThisConnect++;
             await _stopV2();
             ladderOk = await _natLadder(s,
-                socialGate: _tunnelTrafficOk, maxTries: 3);
+                socialGate: _tunnelTrafficOk);
             if (abort) return false;
           }
           if (ladderOk) {
@@ -11821,9 +11929,8 @@ ListTile( // KINGEXTRAS row
       // (فقط جعل SNI و تنظیمات عمومی مثل Mux می‌مانند). در حافظه خاموش می‌شوند؛ ذخیره‌ی تنظیم دست نمی‌خورد.
       ipMode = false;
       cleanIpMode = false;
-      ultraMode = false;
+      // DPI-FAMILY: preserve the owner's selected transformation profile in global mode.
       indestructibleMode = false;
-      fragEnabled = false;
     }
   }
 
@@ -11902,7 +12009,7 @@ ListTile( // KINGEXTRAS row
     } else {
       fragEnabled = false;
       sniSpoofAll = true; // SNIALL: جعل SNI برای همه‌ی اتصال‌ها روشن است
-      ultraMode = false;
+      ultraMode = true;
       indestructibleMode = false;
       muxEnabled = true;
       muxConc = 32;
@@ -12490,8 +12597,8 @@ ListTile( // KINGEXTRAS row
       natForce = false;
       // Force PLAIN connect: no matrix, no ultra, no folder race
       if (!nationalMode && !indestructibleMode) {
-        ultraMode = false;
-        natLevel = 0;
+        // DPI-FAMILY: do not silently disable the configured transformation matrix.
+        natLevel = max(natLevel, 1);
         _resBusy = false;
         _resFull = false;
         // F5-FIX: fragEnabled preserved; user's Fragment setting is respected in normal connect

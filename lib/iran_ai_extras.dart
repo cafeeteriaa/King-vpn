@@ -43,13 +43,23 @@ String withIranRouting(String cfg) {
     final outs = (j['outbounds'] as List?) ?? <dynamic>[];
     var tag = '';
     for (final o in outs) {
-      if (o is Map && o['protocol'] == 'freedom' && o['tag'] != null) {
-        tag = o['tag'].toString();
-        break;
-      }
+      if (o is! Map || o['protocol'] != 'freedom' || o['tag'] == null) continue;
+      final currentTag = o['tag'].toString();
+      final settings = o['settings'];
+      final isFragmentHelper = currentTag == 'frag-out' ||
+          (settings is Map && settings['fragment'] is Map);
+      if (isFragmentHelper) continue;
+      tag = currentTag;
+      break;
     }
     if (tag.isEmpty) {
-      tag = 'ir-direct';
+      var base = 'ir-direct';
+      tag = base;
+      var suffix = 2;
+      while (outs.any((o) => o is Map && o['tag'] == tag)) {
+        tag = '$base-$suffix';
+        suffix++;
+      }
       outs.add({
         'tag': tag,
         'protocol': 'freedom',
