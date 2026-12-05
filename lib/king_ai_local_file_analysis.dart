@@ -239,7 +239,7 @@ class KingAiLocalFileAnalysis {
             truncated = true;
             break;
           }
-          final chunk = '\\n--- ' + relativePath + ' ---\\n' + safe + '\\n';
+          final chunk = '\n--- ' + relativePath + ' ---\n' + safe + '\n';
           if (chunk.length > remaining) {
             content.write(chunk.substring(0, remaining));
             sourceNames.add(relativePath);
