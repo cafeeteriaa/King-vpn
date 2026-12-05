@@ -54,6 +54,12 @@ void main() {
       );
       expect(
         KingAiLocalFileAnalysis.supports(
+          managed('legacy.doc', KingAiFileKind.document),
+        ),
+        isFalse,
+      );
+      expect(
+        KingAiLocalFileAnalysis.supports(
           managed('bundle.zip', KingAiFileKind.archive),
         ),
         isTrue,

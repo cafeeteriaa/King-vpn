@@ -7,6 +7,7 @@ import 'king_ai_ci_policy.dart';
 import 'king_ai_file_vault.dart';
 import 'king_local_ai.dart';
 import 'king_ai_office_document_reader.dart';
+import 'king_ai_text_document_reader.dart';
 
 typedef KingAiLocalInference = Future<String> Function(String prompt);
 
@@ -29,11 +30,20 @@ class KingAiLocalFileAnalysis {
 
   final KingAiLocalInference _infer;
 
-  static bool supports(KingAiManagedFile file) =>
-      file.kind == KingAiFileKind.text ||
-      file.kind == KingAiFileKind.code ||
-      file.kind == KingAiFileKind.document ||
-      file.kind == KingAiFileKind.archive;
+  static bool supports(KingAiManagedFile file) {
+    if (file.kind == KingAiFileKind.text ||
+        file.kind == KingAiFileKind.code) {
+      return KingAiTextDocumentReader.supportsName(file.name);
+    }
+    if (file.kind == KingAiFileKind.document) {
+      final extension = p.extension(file.name).toLowerCase();
+      final mime = file.mimeType.toLowerCase().split(';').first.trim();
+      return extension == '.pdf' ||
+          mime == 'application/pdf' ||
+          KingAiOfficeDocumentReader.supportsName(file.name);
+    }
+    return file.kind == KingAiFileKind.archive;
+  }
 
   Future<KingAiLocalFileAnalysisResult> analyze(
     KingAiManagedFile file, {
