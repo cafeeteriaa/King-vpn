@@ -4,6 +4,7 @@ import 'king_ai_file_vault.dart';
 import 'king_ai_office_document_reader.dart';
 import 'king_ai_file_ai_service.dart';
 import 'king_ai_provider_cost_policy.dart';
+import 'king_ai_local_file_analysis.dart';
 
 class KingAiFileCenterPage extends StatefulWidget {
   const KingAiFileCenterPage({super.key});
@@ -126,6 +127,87 @@ class _KingAiFileCenterPageState extends State<KingAiFileCenterPage> {
     } catch (error) {
       if (mounted) {
         setState(() => status = 'خواندن سند انجام نشد: $error');
+      }
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+
+  Future<String?> _askLocalAnalysisTask(KingAiManagedFile file) async {
+    final controller = TextEditingController(
+      text: 'این فایل را تحلیل کن، خلاصهٔ دقیق بده و نکات مهم، ساختار، خطاهای احتمالی و پیشنهادهای عملی را مشخص کن.',
+    );
+    final task = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text('تحلیل محلی ' + file.name),
+        content: TextField(
+          controller: controller,
+          minLines: 3,
+          maxLines: 6,
+          autofocus: true,
+          decoration: const InputDecoration(
+            labelText: 'درخواست تحلیل',
+            border: OutlineInputBorder(),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('لغو'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, controller.text.trim()),
+            child: const Text('تحلیل با مدل داخلی'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    return task;
+  }
+
+  Future<void> analyzeLocally(KingAiManagedFile file) async {
+    if (busy) return;
+    final task = await _askLocalAnalysisTask(file);
+    if (task == null || task.trim().isEmpty || !mounted) return;
+
+    setState(() => busy = true);
+    try {
+      KingAiLocalFileAnalysisResult result;
+      try {
+        result = await KingAiLocalFileAnalysis.instance.analyze(
+          file,
+          task: task,
+        );
+      } on KingAiLocalFilePasswordRequired {
+        final password = await _askArchivePassword();
+        if (password == null || password.isEmpty || !mounted) return;
+        result = await KingAiLocalFileAnalysis.instance.analyze(
+          file,
+          task: task,
+          password: password,
+        );
+      }
+
+      final saved = await KingAiFileVault.instance.saveGeneratedBytes(
+        fileName: file.name + '.king-ai-analysis.md',
+        bytes: utf8.encode(result.toMarkdown()),
+        mimeType: 'text/markdown',
+      );
+      await refresh();
+      if (!mounted) return;
+      setState(() => status = 'تحلیل کاملاً محلی ذخیره شد: ' + saved.name);
+      await _showReaderPreview(
+        title: 'تحلیل محلی KING AI: ' + file.name,
+        format: 'LOCAL AI',
+        content: result.analysis,
+        warnings: result.warnings,
+      );
+    } catch (error) {
+      if (mounted) {
+        setState(() => status = 'تحلیل محلی انجام نشد: ' + error.toString());
       }
     } finally {
       if (mounted) setState(() => busy = false);
@@ -316,6 +398,7 @@ class _KingAiFileCenterPageState extends State<KingAiFileCenterPage> {
           if(f.kind==KingAiFileKind.text||f.kind==KingAiFileKind.code) TextButton.icon(onPressed:()=>read(f),icon:const Icon(Icons.visibility_outlined),label:const Text('خواندن')),
           if(f.kind==KingAiFileKind.document && (f.name.toLowerCase().endsWith('.pdf') || KingAiOfficeDocumentReader.supportsName(f.name))) TextButton.icon(onPressed:busy?null:()=>readDocument(f),icon:const Icon(Icons.menu_book_outlined),label:const Text('خواندن سند')),
           if(f.kind==KingAiFileKind.archive) TextButton.icon(onPressed:busy?null:()=>archive(f),icon:const Icon(Icons.folder_open),label:const Text('بررسی / استخراج')),
+          if(KingAiLocalFileAnalysis.supports(f)) TextButton.icon(onPressed:busy?null:()=>analyzeLocally(f),icon:const Icon(Icons.psychology_alt_outlined),label:const Text('تحلیل محلی با KING AI')),
           if(KingAiFileAiService.supportsDeepSeek(f)) TextButton.icon(onPressed:busy||!KingAiProviderCostPolicy.isProviderEnabled('deepseek')?null:()=>_analyzeDeepSeek(f),icon:const Icon(Icons.psychology_outlined),label:const Text('تحلیل با DeepSeek')),
           if(KingAiFileAiService.supportsGemini(f)) TextButton.icon(onPressed:busy||!KingAiProviderCostPolicy.isProviderEnabled('gemini')?null:()=>_analyzeGemini(f),icon:const Icon(Icons.auto_awesome),label:const Text('تحلیل با Gemini')),
           TextButton.icon(onPressed:()=>export(f),icon:const Icon(Icons.download),label:const Text('دریافت / اشتراک')),
