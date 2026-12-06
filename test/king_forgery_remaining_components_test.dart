@@ -60,7 +60,9 @@ void main() {
       expect(rows[7]?['status'], 'STRUCTURE_PRESENT');
       expect(rows[77]?['status'], 'NEEDS_RUNTIME_EVIDENCE');
       expect(rows[79]?['structuralEvidence'], isFalse);
-      expect(rows[109]?['structuralEvidence'], isTrue);
+      // tcpFastOpen is a TCP option, not keep-alive evidence.
+      expect(rows[109]?['structuralEvidence'], isFalse);
+      expect(rows[122]?['structuralEvidence'], isTrue);
       expect(rows[169]?['structuralEvidence'], isTrue);
       expect(result['runtimeTrafficVerified'], isFalse);
       expect(result['dpiBypassVerified'], isFalse);
