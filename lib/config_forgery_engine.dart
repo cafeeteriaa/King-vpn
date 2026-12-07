@@ -2690,6 +2690,7 @@ class KingConfigTransformationProfile {
     if (hasHeader('cache-control')) ids.add(102);
     if (hasHeader('connection')) ids.add(103);
     if (hasHeader('content-type')) ids.add(104);
+    if (hasHeader('content-length')) ids.add(105);
     if (hasHeader('keep-alive')) ids.add(109);
     if (hasHeader('cookie')) ids.add(110);
     if ((host != null && hasHeader('host')) ||
