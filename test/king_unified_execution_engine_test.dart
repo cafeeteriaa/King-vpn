@@ -62,6 +62,43 @@ void main() {
       expect(next.traffic?.uploadBytesPerSecond, 1000);
     });
 
+    test('delayed disconnect preserves active-session runtime evidence', () {
+      engine.beginSession(sessionId: 's-evidence-monotonic', coreId: 'xray', now: start);
+      engine.observeCoreStatus(
+        coreId: 'xray', state: 'CONNECTED',
+        downloadBytes: 1200, uploadBytes: 600,
+        now: start.add(const Duration(seconds: 2)),
+      );
+      final evidence = engine.recordRuntimeEvidence(
+        KingRuntimeEvidenceSnapshot(
+          evidenceId: 'e-active',
+          sessionId: 's-evidence-monotonic',
+          coreId: 'xray',
+          observedAt: start.add(const Duration(seconds: 2)),
+          tunnelEstablished: true,
+          handshakeAt: start.add(const Duration(seconds: 2)),
+          trafficProbeCompleted: true,
+          txBytes: 1200,
+          rxBytes: 600,
+          leakProbeCompleted: false,
+          routeLeakCount: 0,
+          dnsLeakCount: 0,
+          failoverAttempts: 0,
+          recoveryCompleted: false,
+        ),
+        now: start.add(const Duration(seconds: 2)),
+      );
+      final latestBeforeStale = engine.latest;
+      final delayed = engine.observeCoreStatus(
+        coreId: 'xray', state: 'DISCONNECTED',
+        downloadBytes: 0, uploadBytes: 0,
+        now: start.add(const Duration(seconds: 1)),
+      );
+      expect(delayed, same(latestBeforeStale));
+      expect(engine.state, 'CONNECTED');
+      expect(engine.latest?.evidence, same(evidence));
+    });
+
     test('rejects cross-session and cross-core evidence', () {
       engine.beginSession(sessionId: 's-current', coreId: 'xray', now: start);
       expect(
