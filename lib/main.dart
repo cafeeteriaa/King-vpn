@@ -5479,7 +5479,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         // samples are tagged to that same Xray session until the next stop.
         final kingExecution = KingUnifiedExecutionEngine.instance;
         final coreState = st.state.toString().toUpperCase();
-        if (coreState == 'CONNECTED' && kingExecution.sessionId.isEmpty) {
+        if (coreState == 'CONNECTED' &&
+            (kingExecution.sessionId.isEmpty || kingExecution.state != 'CONNECTED')) {
           kingExecution.beginSession(
             sessionId: 'xray-${DateTime.now().microsecondsSinceEpoch}',
             coreId: 'xray',
