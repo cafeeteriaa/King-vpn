@@ -745,7 +745,7 @@ def ensure_duration_disconnect_guard():
         raise RuntimeError('P1-36: malformed sendDisconnectedBroadCast method')
     method = source[start:close_brace + 1]
     cancellation = re.search(
-        r'countDownTimer\\.cancel\\(\\)\\s*;\\s*countDownTimer\\s*=\\s*null\\s*;',
+        r'countDownTimer\.cancel\(\)\s*;\s*countDownTimer\s*=\s*null\s*;',
         method,
     )
     disconnected = method.find('V2RAY_STATE = AppConfigs.V2RAY_STATES.V2RAY_DISCONNECTED')
