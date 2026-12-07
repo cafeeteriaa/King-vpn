@@ -119,6 +119,43 @@ void main() {
       expect(decision.rejected, hasLength(1));
     });
 
+    test('session lifecycle and runtime evidence accept legacy core aliases', () {
+      engine.beginSession(
+        sessionId: 'session-alias',
+        coreId: 'sing_box',
+        now: start,
+      );
+      final status = engine.observeCoreStatus(
+        coreId: 'sing-box',
+        state: 'CONNECTED',
+        downloadBytes: 100,
+        uploadBytes: 50,
+        now: start.add(const Duration(seconds: 1)),
+      );
+      expect(status.coreId, 'sing-box');
+      final evidence = engine.recordRuntimeEvidence(
+        KingRuntimeEvidenceSnapshot(
+          evidenceId: 'alias-evidence',
+          sessionId: 'session-alias',
+          coreId: 'sing_box',
+          observedAt: start.add(const Duration(seconds: 1)),
+          tunnelEstablished: true,
+          handshakeAt: start,
+          trafficProbeCompleted: true,
+          txBytes: 100,
+          rxBytes: 50,
+          leakProbeCompleted: true,
+          routeLeakCount: 0,
+          dnsLeakCount: 0,
+          failoverAttempts: 1,
+          recoveryCompleted: true,
+        ),
+        now: start.add(const Duration(seconds: 1)),
+      );
+      expect(evidence.allVerified, isTrue);
+      expect(evidence.coreId, 'sing-box');
+    });
+
     test('one coordinator owns session lifecycle and live core telemetry', () {
       final started = engine.beginSession(
         sessionId: 'session-1', coreId: 'xray', now: start,
