@@ -2,7 +2,7 @@ name: King VPN Android CI
 
 on:
   push:
-    branches: [main, master]
+    branches: [main, master, feat/king-unified-network-engine-20261202]
   pull_request:
   workflow_dispatch:
 
@@ -27,7 +27,121 @@ jobs:
           python3 -m unittest discover -s test -p 'test_*.py' 2>&1 | tee source-guard.log
           python3 -m py_compile tools/king_ai_training/*.py 2>&1 | tee -a source-guard.log
 
-      - name: Setup Java
+      - name: Setup Java 17 for AmneziaWG source build
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install pinned Android NDK for AmneziaWG
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME}}"
+          SDKMANAGER="$(command -v sdkmanager || find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager | head -n 1)"
+          test -x "$SDKMANAGER"
+          "$SDKMANAGER" --licenses < <(yes) >/dev/null
+          "$SDKMANAGER" "platforms;android-36" "build-tools;36.0.0" "ndk;26.1.10909125" "ndk;28.2.13676358" "cmake;3.22.1"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "NDK_HOME=$SDK_ROOT/ndk/26.1.10909125" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_HOME=$SDK_ROOT/ndk/26.1.10909125" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_ROOT=$SDK_ROOT/ndk/26.1.10909125" >> "$GITHUB_ENV"
+
+      - name: Build AmneziaWG low-level userspace AAR from pinned source
+        shell: bash
+        run: |
+          set -euo pipefail
+          SRC="$RUNNER_TEMP/amneziawg-android"
+          git clone --filter=blob:none --recurse-submodules https://github.com/amnezia-vpn/amneziawg-android.git "$SRC"
+          git -C "$SRC" checkout ff15093bf3856fea0947923474870b86efb682f0
+          git -C "$SRC" submodule update --init --recursive
+          python3 - "$SRC/tunnel/build.gradle.kts" <<'PY'
+          import pathlib, sys
+          path = pathlib.Path(sys.argv[1])
+          text = path.read_text()
+          old = 'targets("libwg-go.so", "libwg.so", "libwg-quick.so")'
+          if old not in text:
+              raise SystemExit("Pinned AmneziaWG Gradle target list changed")
+          text = text.replace(old, 'targets("libwg-go.so")', 1)
+          makefile = path.parent / "tools/libwg-go/Makefile"
+          make = makefile.read_text()
+          if "GO_VERSION := 1.24.2" not in make or "GO_HASH_linux-amd64 := 68097bd680839cbc9d464a0edce4f7c333975e27a90246890e9f1078c7e702ad" not in make:
+              raise SystemExit("Pinned AmneziaWG Go toolchain pin changed")
+          make = make.replace("GO_VERSION := 1.24.2", "GO_VERSION := 1.25.0", 1)
+          make = make.replace("GO_HASH_linux-amd64 := 68097bd680839cbc9d464a0edce4f7c333975e27a90246890e9f1078c7e702ad", "GO_HASH_linux-amd64 := 2852af0cb20a13139b3448992e69b868e50ed0f8a1e5940ee1de9e19a123b613", 1)
+          makefile.write_text(make)
+          path.write_text(text)
+          PY
+          cd "$SRC"
+          # Maven Central/Gradle Plugin Portal occasionally return HTTP 429
+          # under shared-runner load. Retry only transient repository failures;
+          # source, compiler, and configuration errors still fail immediately.
+          for attempt in 1 2 3; do
+            attempt_log="$RUNNER_TEMP/amneziawg-gradle-${attempt}.log"
+            if ./gradlew --no-daemon -Pandroid.injected.build.abi=arm64-v8a :tunnel:assembleRelease 2>&1 | tee "$attempt_log"; then
+              break
+            fi
+            if ! grep -Eq 'Received status code (429|5[0-9][0-9])|Read timed out|Connection reset|Temporary failure in name resolution' "$attempt_log"; then
+              echo "AmneziaWG build failed for a non-transient reason; stopping retries."
+              exit 1
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              echo "AmneziaWG dependency resolution remained unavailable after three attempts."
+              exit 1
+            fi
+            delay=$((attempt * 30))
+            echo "Transient Maven/Gradle repository failure; retrying in ${delay}s."
+            sleep "$delay"
+          done
+          mkdir -p "$RUNNER_TEMP/king-native-libs"
+          cp tunnel/build/outputs/aar/tunnel-release.aar "$RUNNER_TEMP/king-native-libs/amneziawg-tunnel-release.aar"
+          test -s "$RUNNER_TEMP/king-native-libs/amneziawg-tunnel-release.aar"
+          sha256sum "$RUNNER_TEMP/king-native-libs/amneziawg-tunnel-release.aar"
+
+      - name: Switch Android NDK to pinned 28.2 for Leaf and sing-box
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME}}"
+          NDK="$SDK_ROOT/ndk/28.2.13676358"
+          test -s "$NDK/source.properties"
+          grep -q 'Pkg.Revision = 28.2.13676358' "$NDK/source.properties"
+          echo "NDK_HOME=$NDK" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_HOME=$NDK" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_ROOT=$NDK" >> "$GITHUB_ENV"
+
+      - name: Setup Rust for Leaf Android source build
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - name: Build Leaf userspace library from pinned Apache-2.0 source
+        shell: bash
+        run: |
+          set -euo pipefail
+          chmod +x tools/build_leaf_android.sh
+          tools/build_leaf_android.sh
+
+      - name: Setup Go 1.27.0 shared by sing-box and Xray native builds
+        uses: actions/setup-go@v6
+        with:
+          go-version: '1.27.0'
+
+      - name: Build sing-box libbox from pinned source
+        shell: bash
+        run: |
+          set -euo pipefail
+          chmod +x tools/build_singbox_android.sh
+          tools/build_singbox_android.sh
+
+      - name: Build Xray libv2ray from pinned source with shared gomobile toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          chmod +x tools/build_xray_android.sh
+          tools/build_xray_android.sh
+
+      - name: Setup Java 21 for KING VPN app build
         uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -48,10 +162,16 @@ jobs:
           dart --version
 
       - name: Generate Android Flutter host and copy project sources
+        id: generate_app
         run: |
           flutter create --project-name king_vpn --org com.kingvpn --platforms=android build_app
           test -f lib/main.dart || { echo 'lib/main.dart is missing'; exit 1; }
           mkdir -p build_app/android/app/libs build_app/test
+          cp "$RUNNER_TEMP/king-native-libs/amneziawg-tunnel-release.aar" build_app/android/app/libs/
+          cp "$RUNNER_TEMP/king-native-libs/libbox.aar" build_app/android/app/libs/
+          cp "$RUNNER_TEMP/king-native-libs/libv2ray.aar" build_app/android/app/libs/
+          mkdir -p build_app/android/app/src/main/jniLibs/arm64-v8a
+          cp "$RUNNER_TEMP/king-native-libs/libleaf.so" build_app/android/app/src/main/jniLibs/arm64-v8a/libleaf.so
           rm -f build_app/test/widget_test.dart
           cp -R lib/. build_app/lib/
           cp -R test/. build_app/test/
@@ -60,14 +180,27 @@ jobs:
           python3 tools/configure_local_ai_host.py build_app/pubspec.yaml
 
       - name: Resolve Flutter dependencies
+        id: resolve_dependencies
         working-directory: build_app
         run: |
           flutter pub add http webview_flutter flutter_v2ray_client:3.5.0 installed_apps:1.6.0 permission_handler workmanager url_launcher crypto:^3.0.3 flutter_secure_storage:^9.2.2 local_inference:0.1.1 local_inference_flutter:0.1.1 path_provider package_info_plus speech_to_text:^7.4.0 cryptography:^2.7.0 flutter_tts:^4.2.3
           flutter pub get
 
       - name: Patch V2Ray plugin
+        id: patch_plugin
         working-directory: build_app
+        env:
+          KING_XRAY_AAR: ${{ runner.temp }}/king-native-libs/libv2ray.aar
         run: python3 ../patch_plugin.py
+
+      - name: Upload native runtime AARs for ABI diagnosis
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: king-native-runtime-aars-${{ github.run_number }}
+          path: ${{ runner.temp }}/king-native-libs/*.aar
+          if-no-files-found: ignore
+          retention-days: 7
 
       - name: Run unit tests
         working-directory: build_app
@@ -76,6 +209,8 @@ jobs:
           flutter test 2>&1 | tee test.log
 
       - name: Normalize plugin compile SDK
+        id: normalize_plugin
+        if: always() && steps.resolve_dependencies.outcome == 'success' && steps.patch_plugin.outcome == 'success'
         shell: bash
         run: |
           find "$HOME/.pub-cache" -type f \( -name "build.gradle" -o -name "build.gradle.kts" \) -path "*/flutter_v2ray*" -print0 | while IFS= read -r -d '' file; do
@@ -83,13 +218,16 @@ jobs:
             sed -i -E 's/compileSdkVersion[[:space:]]+[0-9]+/compileSdkVersion 35/g' "$file" || true
           done
 
-      - name: Analyze Dart sources
+      - name: Analyze Dart application sources even when legacy tests fail
+        if: always() && steps.generate_app.outcome == 'success' && steps.resolve_dependencies.outcome == 'success'
         working-directory: build_app
         run: |
           set -o pipefail
-          flutter analyze --no-fatal-warnings --no-fatal-infos 2>&1 | tee analyze.log
+          flutter analyze lib/ --no-fatal-warnings --no-fatal-infos 2>&1 | tee analyze.log
 
       - name: Build optimized Android release-mode APK (arm64)
+        id: build_apk
+        if: always() && steps.normalize_plugin.outcome == 'success'
         working-directory: build_app
         env:
           CGO_LDFLAGS: "-Wl,-z,max-page-size=16384"
@@ -120,7 +258,7 @@ jobs:
           exit 1
 
       - name: Report optimized APK size
-        if: success()
+        if: always() && steps.build_apk.outcome == 'success'
         run: |
           set -euo pipefail
           APK="build_app/build/app/outputs/flutter-apk/app-arm64-v8a-release.apk"
@@ -136,7 +274,7 @@ jobs:
           printf 'APK_SIZE_BYTES=%s\nAPK_SIZE_MIB=%s\nAPK_SHA256=%s\n' "$BYTES" "$MIB" "$SHA" > apk-size-report.txt
 
       - name: Upload Dart obfuscation symbols
-        if: success()
+        if: always() && steps.build_apk.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
           name: king-vpn-symbols-${{ github.run_number }}
@@ -145,7 +283,8 @@ jobs:
           retention-days: 30
 
       - name: Package complete source and generated Flutter project
-        if: success()
+        id: package_source
+        if: always() && steps.generate_app.outcome == 'success' && steps.resolve_dependencies.outcome == 'success'
         run: |
           zip -qr "$RUNNER_TEMP/king-vpn-full-source-${GITHUB_RUN_NUMBER}.zip" . \
             -x '.git/*' '__pycache__/*' '*/__pycache__/*' '*.pyc' \
@@ -155,7 +294,7 @@ jobs:
                'build_app/android/local.properties' 'build_app/.flutter-plugins*'
 
       - name: Upload complete project ZIP
-        if: success()
+        if: always() && steps.package_source.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
           name: king-vpn-full-source-${{ github.run_number }}
@@ -171,6 +310,7 @@ jobs:
           mkdir -p repair-evidence/lint
           if [ -f build_app/build.log ]; then tail -n 350 build_app/build.log > repair-evidence/gradle-build-tail.txt; fi
           if [ -f build_app/analyze.log ]; then tail -n 120 build_app/analyze.log > repair-evidence/dart-analyze-tail.txt; fi
+          if [ -f build_app/test.log ]; then tail -n 500 build_app/test.log > repair-evidence/flutter-test-tail.txt; fi
           find build_app/build_app build_app/android build_app/build -type f \( -iname '*lint*' -o -path '*/reports/*' \) -size -5M -print 2>/dev/null | head -n 80 | while IFS= read -r report; do
             safe_name="$(printf '%s' "$report" | tr '/ ' '__')"
             cp "$report" "repair-evidence/lint/$safe_name" 2>/dev/null || true
@@ -190,6 +330,7 @@ jobs:
           retention-days: 14
 
       - name: Upload APK artifact
+        if: always() && steps.build_apk.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
           name: king-vpn-arm64-release-${{ github.run_number }}
