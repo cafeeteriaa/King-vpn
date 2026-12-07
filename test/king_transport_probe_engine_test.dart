@@ -53,6 +53,9 @@ void main() {
       expect(report.tlsHandshakeLatency, const Duration(milliseconds: 24));
       expect(report.negotiatedAlpn, 'h2');
       expect(report.toJson()['evidenceScope'], contains('not proof'));
+      final components = report.toJson()['componentEvidence'] as List;
+      expect(components.map((row) => row['id']), containsAll(<int>[31, 68, 69, 92, 93]));
+      expect(components.firstWhere((row) => row['id'] == 93)['measured'], isTrue);
     });
 
     test('does not attempt TCP or TLS after DNS failure', () async {
