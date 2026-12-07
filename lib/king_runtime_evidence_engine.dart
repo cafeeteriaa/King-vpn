@@ -99,6 +99,32 @@ class KingRuntimeEvidenceEngine {
     'xray', 'sing-box', 'amneziawg', 'nthlink', 'leaf',
     'hysteria2', 'wireguard', 'shadowsocks',
   };
+
+  /// Canonicalizes legacy core labels before evidence validation/binding.
+  /// This prevents valid adapter identifiers from being rejected merely
+  /// because older layers use a different spelling.
+  static String canonicalCoreId(String value) {
+    final id = value.trim().toLowerCase().replaceAll(' ', '').replaceAll('_', '-');
+    const aliases = <String, String>{
+      'singbox': 'sing-box',
+      'sing-box': 'sing-box',
+      'amnezia-wg': 'amneziawg',
+      'amneziawg': 'amneziawg',
+      'nth-link': 'nthlink',
+      'nthlink': 'nthlink',
+      'leaf': 'leaf',
+      'hysteria-2': 'hysteria2',
+      'hysteria2': 'hysteria2',
+      'wire-guard': 'wireguard',
+      'wireguard': 'wireguard',
+      'shadowsocks-libev': 'shadowsocks',
+      'shadowsocks': 'shadowsocks',
+      'xray-core': 'xray',
+      'xray': 'xray',
+    };
+    return aliases[id] ?? id;
+  }
+
   static const pending = 'PENDING_VERIFICATION';
   static const verified = 'VERIFIED';
   static const degraded = 'DEGRADED';
@@ -113,7 +139,7 @@ class KingRuntimeEvidenceEngine {
     final findings = <String>[];
     final malformed = sample.evidenceId.trim().isEmpty ||
         sample.sessionId.trim().isEmpty ||
-        !supportedCores.contains(sample.coreId.trim().toLowerCase()) ||
+        !supportedCores.contains(canonicalCoreId(sample.coreId)) ||
         sample.txBytes < 0 ||
         sample.rxBytes < 0 ||
         sample.routeLeakCount < 0 ||
@@ -125,7 +151,7 @@ class KingRuntimeEvidenceEngine {
       return KingRuntimeEvidenceReport(
         evidenceId: sample.evidenceId,
         sessionId: sample.sessionId,
-        coreId: sample.coreId,
+        coreId: canonicalCoreId(sample.coreId),
         freshness: rejected,
         tunnelTrafficStatus: rejected,
         privacyStatus: rejected,
