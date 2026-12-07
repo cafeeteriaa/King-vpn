@@ -3152,7 +3152,7 @@ class KingUnifiedForgeryTrafficIdentityEngine {
   // They are explicitly unavailable here until those adapters are connected.
   static const Set<int> _unavailableIds = {181, 182, 188, 189, 190};
   // These have an identified implementation path but no complete adapter yet.
-  static const Set<int> _plannedIds = {1, 2, 6, 7, 10, 18, 20, 21, 28, 29, 36, 39, 46, 48, 50, 51, 58, 60, 77, 78, 79, 80, 82, 83, 88, 90, 91, 94, 95, 109, 110, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 124, 125, 126, 127, 128, 129, 130, 133, 134, 135, 136, 137, 138, 139, 140, 141, 142, 143, 144, 145, 151, 154, 159, 160, 161, 162, 164, 166, 167, 168, 169, 170, 171, 172, 173, 176, 177, 178, 179, 180, 184};
+  static const Set<int> _plannedIds = {1, 2, 6, 7, 10, 18, 20, 21, 28, 29, 36, 46, 48, 50, 51, 58, 60, 77, 78, 79, 80, 82, 83, 88, 90, 91, 94, 95, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 124, 125, 126, 127, 128, 129, 130, 133, 134, 135, 136, 137, 138, 139, 140, 141, 142, 143, 144, 145, 151, 154, 159, 160, 161, 162, 164, 166, 167, 168, 169, 170, 171, 172, 173, 176, 177, 178, 179, 180, 184};
 
   static const Map<int, String> _adapterOverrides = {
     3: 'Transport Compatibility',
