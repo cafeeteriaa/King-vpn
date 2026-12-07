@@ -3316,6 +3316,15 @@ void main() {
       expect(audit['actualComponentCount'], 190);
       expect(audit['uniqueIdCount'], 190);
       expect(audit['statusPartitionValid'], isTrue);
+      expect(audit['statusAssignmentPartitionValid'], isTrue);
+      expect(audit['overlappingStatusIds'], isEmpty);
+      expect(audit['unassignedStatusIds'], isEmpty);
+      expect(audit['outOfRangeStatusIds'], isEmpty);
+      expect(audit['statusAssignmentCounts'], {
+        'IMPLEMENTED': 106,
+        'UNAVAILABLE': 5,
+        'PLANNED': 79,
+      });
       expect(audit['statusTotal'], 190);
       expect(audit['invalidStatusRows'], isEmpty);
       expect(audit['duplicateIds'], isEmpty);
