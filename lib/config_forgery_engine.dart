@@ -1,4 +1,6 @@
 import 'dart:convert';
+
+import 'king_forgery_remaining_components.dart';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -3514,6 +3516,20 @@ class KingUnifiedForgeryTrafficIdentityEngine {
     final adapterReport =
         KingConfigProfileTransformationEngine.reportFrom(config);
     final trafficAnalysis = KingTrafficConsistencyAnalyzer.analyze(config);
+    // Merge read-only structural evidence into the canonical 190-row report.
+    // Structural presence never upgrades implementation or runtime status.
+    final structuralReport =
+        KingForgeryRemainingComponentAnalyzer.analyze(config);
+    final structuralRows = (structuralReport['components'] as List)
+        .whereType<Map>()
+        .fold<Map<int, Map<String, dynamic>>>(
+          <int, Map<String, dynamic>>{},
+          (result, row) {
+            final id = int.tryParse(row['id']?.toString() ?? '');
+            if (id != null) result[id] = Map<String, dynamic>.from(row);
+            return result;
+          },
+        );
     final rawRequestedIds = config['kingConfigRequestedComponentIds'];
     final requestedIds = rawRequestedIds is List
         ? rawRequestedIds
@@ -3541,10 +3557,16 @@ class KingUnifiedForgeryTrafficIdentityEngine {
           configStatus = (evidenceMap['status'] ?? 'NOT_APPLIED').toString();
         }
       }
+      final structural = structuralRows[id];
       rows.add(<String, dynamic>{
         ...component,
         'requested': requestedIds.contains(id),
         'configStatus': configStatus,
+        'structuralStatus': structural?['status'] ?? 'NOT_ASSESSED',
+        'structuralEvidence': structural?['structuralEvidence'] ?? false,
+        'structuralDetail': structural?['detail'] ??
+            'No dedicated structural inspector is currently mapped to this component.',
+        'runtimeEvidenceStatus': 'NEEDS_LIVE_SESSION_EVIDENCE',
         if (requestedIds.contains(id) && id == 149)
           'configDetail': trafficAnalysis['consistency']?['findings'],
         if (requestedIds.contains(id) && id == 150)
@@ -3573,6 +3595,17 @@ class KingUnifiedForgeryTrafficIdentityEngine {
       'schemaVersion': 1,
       'componentCount': rows.length,
       'counts': counts,
+      'structuralCounts': <String, int>{
+        'STRUCTURE_PRESENT': structuralRows.values
+            .where((row) => row['status'] == 'STRUCTURE_PRESENT').length,
+        'NOT_CONFIGURED': structuralRows.values
+            .where((row) => row['status'] == 'NOT_CONFIGURED').length,
+        'NEEDS_RUNTIME_EVIDENCE': structuralRows.values
+            .where((row) => row['status'] == 'NEEDS_RUNTIME_EVIDENCE').length,
+        'NOT_ASSESSED': rows.where((row) => row['structuralStatus'] == 'NOT_ASSESSED').length,
+      },
+      'structurallyInspectedComponentCount': structuralRows.length,
+      'runtimeEvidenceRequiredForAllComponents': true,
       'runtimeTrafficVerified': false,
       'dpiBypassVerified': false,
       'components': rows,
