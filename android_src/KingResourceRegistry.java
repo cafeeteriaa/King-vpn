@@ -1,0 +1,888 @@
+package com.kingvpn.king_vpn;
+
+import java.io.File;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.io.BufferedReader;
+import java.io.BufferedWriter;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.InputStreamReader;
+import java.io.OutputStreamWriter;
+import java.util.ArrayList;
+import java.util.ArrayDeque;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.security.SecureRandom;
+import java.util.Set;
+
+/**
+ * Stable registry of server resources, one record per (config fingerprint, core).
+ * A resource moves through the real KingCapabilityState machine. A transient failure never removes a
+ * resource; only an explicit markInvalid does. Resources restored from disk never come back as
+ * VERIFIED without fresh evidence. Thread-safe; every public method takes the registry lock.
+ */
+public final class KingResourceRegistry {
+
+    public static final int MAX_RESOURCES = 20000;
+    public static final long MAX_RAW_BYTES = 64L * 1024L * 1024L;
+    public static final long RESOURCE_TTL_MS = 7L * 24L * 60L * 60L * 1000L;
+    public static final int MAX_EVENTS = 20;
+    private static final String HEADER = "KING-RESOURCES v1";
+
+    public enum Kind { ONLINE, OFFLINE, PERSONAL, SCANNER }
+
+    public enum AddStatus { ADDED, DUPLICATE_MERGED, INVALID, FULL }
+
+    public static final class AddResult {
+        public final AddStatus status;
+        public final List<String> resourceIds;
+        public final List<String> issues;
+
+        AddResult(AddStatus status, List<String> resourceIds, List<String> issues) {
+            this.status = status;
+            this.resourceIds = Collections.unmodifiableList(resourceIds);
+            this.issues = Collections.unmodifiableList(issues);
+        }
+    }
+
+    public static final class View {
+        public final String id;
+        public final String core;
+        public final String protocol;
+        public final String state;
+        public final int failures;
+        public final long nextRetryAt;
+        public final boolean expired;
+        public final int duplicates;
+        public final List<String> sources;
+        public final List<String> events;
+
+        View(Entry e) {
+            this.id = e.id;
+            this.core = e.core;
+            this.protocol = e.protocol;
+            this.state = e.cap.state().name();
+            this.failures = e.failures;
+            this.nextRetryAt = e.nextRetryAt;
+            this.expired = e.expired;
+            this.duplicates = e.duplicates;
+            this.sources = Collections.unmodifiableList(new ArrayList<>(e.sources));
+            this.events = Collections.unmodifiableList(new ArrayList<>(e.events));
+        }
+    }
+
+    public static final class Stats {
+        public final Map<String, Integer> byKind = new HashMap<>();
+        public final Map<String, Integer> byCore = new HashMap<>();
+        public final Map<String, Integer> byProtocol = new HashMap<>();
+        public int total;
+        public int verified;
+        public int unverified;
+        public int failed;
+        public int expired;
+        public int duplicates;
+    }
+
+    public static final class Page {
+        public final List<String> resourceIds;
+        public final String nextCursor;
+
+        Page(List<String> ids, String next) {
+            this.resourceIds = Collections.unmodifiableList(ids);
+            this.nextCursor = next;
+        }
+    }
+
+    /** Outcome of a checked page request. Only OK carries resources; a failed page is never the first page. */
+    public enum PageStatus {
+        OK, INVALID_PAGE_SIZE, UNKNOWN_CURSOR, CORRUPTED_CURSOR, TAMPERED_CURSOR, EXPIRED_CURSOR,
+        REGISTRY_MISMATCH, ANCHOR_GONE, DUPLICATE_CURSOR
+    }
+
+    public static final class CursorPage {
+        public final PageStatus status;
+        public final List<String> resourceIds;
+        public final String nextCursor;
+        /** True when the registry changed since the cursor was issued. Resumption still follows the anchor. */
+        public final boolean snapshotChanged;
+        public final String reason;
+
+        CursorPage(PageStatus status, List<String> ids, String next, boolean snapshotChanged, String reason) {
+            this.status = status;
+            this.resourceIds = Collections.unmodifiableList(ids);
+            this.nextCursor = next;
+            this.snapshotChanged = snapshotChanged;
+            this.reason = reason;
+        }
+
+        static CursorPage failed(PageStatus status, String reason) {
+            return new CursorPage(status, new ArrayList<String>(), null, false, reason);
+        }
+    }
+
+    /** A selectable resource and the failover candidate built from its stored config. */
+    public static final class Selectable {
+        public final String resourceId;
+        public final KingFailoverPlanner.Candidate candidate;
+
+        Selectable(String resourceId, KingFailoverPlanner.Candidate candidate) {
+            this.resourceId = resourceId;
+            this.candidate = candidate;
+        }
+    }
+
+    public static final int MAX_PAGE = 500;
+
+    private static final class Entry {
+        String id;
+        String fingerprint;
+        String core;
+        String protocol;
+        String host;
+        int port;
+        String raw;
+        final Set<String> sources = new LinkedHashSet<>();
+        final Set<String> kinds = new LinkedHashSet<>();
+        long createdAt;
+        long lastValidatedAt;
+        long expiresAt;
+        long nextRetryAt;
+        int failures;
+        int duplicates;
+        boolean expired;
+        /** Observation time of the evidence that justified the current VERIFIED or RECOVERED state; 0 when none. */
+        long evidenceObservedAt;
+        KingCapabilityState cap;
+        final ArrayDeque<String> events = new ArrayDeque<>();
+
+        void event(String code) {
+            events.addLast(code);
+            while (events.size() > MAX_EVENTS) events.removeFirst();
+        }
+    }
+
+    private final Map<String, Entry> byId = new HashMap<>();
+    private long totalRawBytes = 0L;
+    private final String instanceId;
+    private final KingCursorCodec cursors;
+    private long revision = 0L;
+    /** Set once a KingRecoveryQueue is attached. From then on the queue is the only scheduler of recoveries. */
+    private boolean recoveryQueueAttached = false;
+    private long legacyScheduleRefusals = 0L;
+
+    public KingResourceRegistry() {
+        this(new KingCursorCodec(new SecureRandom()));
+    }
+
+    KingResourceRegistry(KingCursorCodec codec) {
+        this.cursors = codec;
+        byte[] id = new byte[12];
+        new SecureRandom().nextBytes(id);
+        this.instanceId = KingCursorCodec.hex(id);
+    }
+
+    /** Increases on every change to what a listing can return. Cursors record the revision they were issued at. */
+    public synchronized long revision() {
+        return revision;
+    }
+
+    private static long rawBytes(Entry e) {
+        return e.raw.getBytes(StandardCharsets.UTF_8).length;
+    }
+
+    private void put(Entry e) {
+        Entry old = byId.put(e.id, e);
+        if (old != null) totalRawBytes -= rawBytes(old);
+        totalRawBytes += rawBytes(e);
+        revision++;
+    }
+
+    private void remove(String id) {
+        Entry old = byId.remove(id);
+        if (old != null) {
+            totalRawBytes -= rawBytes(old);
+            revision++;
+        }
+    }
+
+    private boolean wouldExceed(long extraBytes) {
+        return byId.size() >= MAX_RESOURCES || totalRawBytes + extraBytes > MAX_RAW_BYTES;
+    }
+
+    /** Stable id: the same config and core always produce the same id. */
+    public static String idOf(String fingerprint, String core) {
+        return "r-" + KingConfigModel.sha256Hex(fingerprint + "|" + core).substring(0, 24);
+    }
+
+    public synchronized AddResult add(String rawConfig, String coreHint, Kind kind, String sourceId, long nowMs) {
+        List<String> issues = new ArrayList<>();
+        KingConfigIntelligence.Analysis a = KingConfigIntelligence.analyze(rawConfig);
+        if (!a.valid()) {
+            for (KingConfigIntelligence.Issue i : a.issues) issues.add(i.toString());
+            return new AddResult(AddStatus.INVALID, new ArrayList<String>(), issues);
+        }
+        KingConfigModel model = a.model;
+        long rawLen = rawConfig.getBytes(StandardCharsets.UTF_8).length;
+        List<String> targets = new ArrayList<>(KingConfigIntelligence.compatibleCores(model.protocol));
+        if (coreHint != null) {
+            String wanted = KingCoreIds.normalize(coreHint);
+            if (!targets.contains(wanted)) {
+                issues.add("INCOMPATIBLE_CORE(" + wanted + ")");
+                return new AddResult(AddStatus.INVALID, new ArrayList<String>(), issues);
+            }
+            targets = Collections.singletonList(wanted);
+        }
+        String fp = model.fingerprint();
+        List<String> ids = new ArrayList<>();
+        boolean anyNew = false;
+        boolean anyMerged = false;
+        for (String core : targets) {
+            String id = idOf(fp, core);
+            Entry e = byId.get(id);
+            if (e != null) {
+                e.duplicates++;
+                e.sources.add(sourceLabel(kind, sourceId));
+                e.kinds.add(kind.name());
+                e.event("duplicate-merged");
+                anyMerged = true;
+                ids.add(id);
+                continue;
+            }
+            while (wouldExceed(rawLen) && evictOne()) {
+                continue;
+            }
+            if (wouldExceed(rawLen)) {
+                issues.add("REGISTRY_FULL");
+                return new AddResult(anyNew || anyMerged ? AddStatus.ADDED : AddStatus.FULL, ids, issues);
+            }
+            Entry n = new Entry();
+            n.id = id;
+            n.fingerprint = fp;
+            n.core = core;
+            n.protocol = model.protocol.name();
+            n.host = model.host;
+            n.port = model.port;
+            n.raw = rawConfig;
+            n.sources.add(sourceLabel(kind, sourceId));
+            n.kinds.add(kind.name());
+            n.createdAt = nowMs;
+            n.lastValidatedAt = 0L;
+            n.expiresAt = nowMs + RESOURCE_TTL_MS;
+            // A newly discovered resource starts DISCOVERED. Verification begins only through beginVerification.
+            n.cap = new KingCapabilityState();
+            n.event("added");
+            put(n);
+            ids.add(id);
+            anyNew = true;
+        }
+        AddStatus status = anyNew ? AddStatus.ADDED : AddStatus.DUPLICATE_MERGED;
+        return new AddResult(status, ids, issues);
+    }
+
+    /**
+     * Records VERIFIED. Evidence is checked first: incomplete evidence changes nothing. Complete evidence on a
+     * DISCOVERED resource starts verification first, so no path skips the evidence gate.
+     */
+    public synchronized boolean markVerified(String id, KingCapabilityState.Evidence ev, long nowMs) {
+        Entry e = byId.get(id);
+        if (e == null) return false;
+        if (ev == null || !ev.isComplete()) return false;
+        if (!KingEvidencePolicy.isFresh(ev.observedAtMs, nowMs)) return false;
+        if (e.cap.state() == KingCapabilityState.State.DISCOVERED) {
+            e.cap.startVerification();
+            e.event("verification-started");
+        }
+        boolean ok = e.cap.markVerified(ev);
+        if (ok) {
+            e.lastValidatedAt = nowMs;
+            e.evidenceObservedAt = ev.observedAtMs;
+            e.expired = false;
+            e.expiresAt = nowMs + RESOURCE_TTL_MS;
+            e.failures = 0;
+            e.event("verified");
+            revision++;
+        }
+        return ok;
+    }
+
+    public synchronized boolean recordTransientFailure(String id, String reason, long nowMs) {
+        Entry e = byId.get(id);
+        if (e == null) return false;
+        e.failures++;
+        e.nextRetryAt = nowMs + KingCapabilityState.retryDelayMs(e.failures);
+        KingCapabilityState.State s = e.cap.state();
+        if (s == KingCapabilityState.State.TEMPORARILY_FAILED) {
+            e.event("failure-repeated");
+            return true;
+        }
+        boolean ok = e.cap.markTransientFailure(reason);
+        if (ok) revision++;
+        if (ok) e.event("transient-failure");
+        return ok;
+    }
+
+    /**
+     * Moves every due temporary failure to RECOVERY_PENDING and returns their ids. This is the legacy schedule for
+     * registries without a recovery queue. Once a KingRecoveryQueue is attached it is refused (empty result, counted),
+     * so recovery has exactly one owner and the queue's retry budget cannot be bypassed.
+     */
+    public synchronized List<String> startDueRecoveries(long nowMs) {
+        if (recoveryQueueAttached) {
+            legacyScheduleRefusals++;
+            return new ArrayList<>();
+        }
+        List<String> due = new ArrayList<>();
+        for (Entry e : byId.values()) {
+            if (e.cap.state() == KingCapabilityState.State.TEMPORARILY_FAILED && e.nextRetryAt <= nowMs) {
+                if (e.cap.scheduleRecovery()) {
+                    e.event("recovery-scheduled");
+                    due.add(e.id);
+                    revision++;
+                }
+            }
+        }
+        Collections.sort(due);
+        return due;
+    }
+
+    /** Called by KingRecoveryQueue when it takes ownership of recovery scheduling for this registry. */
+    synchronized void attachRecoveryQueue() {
+        recoveryQueueAttached = true;
+    }
+
+    /** Number of times the legacy schedule was refused because a recovery queue owns recovery. */
+    public synchronized long legacyScheduleRefusals() {
+        return legacyScheduleRefusals;
+    }
+
+    /**
+     * Moves one temporary failure to RECOVERY_PENDING once its retry time has passed. Used by KingRecoveryQueue,
+     * which schedules each item on its own budget. Returns false for any other state or an item not yet due.
+     */
+    public synchronized boolean startRecovery(String id, long nowMs) {
+        Entry e = byId.get(id);
+        if (e == null || e.cap.state() != KingCapabilityState.State.TEMPORARILY_FAILED || e.nextRetryAt > nowMs) {
+            return false;
+        }
+        if (!e.cap.scheduleRecovery()) return false;
+        e.event("recovery-scheduled");
+        revision++;
+        return true;
+    }
+
+    public synchronized boolean recoveryFailed(String id, String reason, long nowMs) {
+        Entry e = byId.get(id);
+        if (e == null || !e.cap.recoveryRetryFailed(reason)) return false;
+        e.failures++;
+        e.nextRetryAt = nowMs + KingCapabilityState.retryDelayMs(e.failures);
+        e.event("recovery-failed");
+        revision++;
+        return true;
+    }
+
+    /**
+     * Marks a recovery as done. The caller must have checked complete evidence first: this method does not, and
+     * RECOVERED makes a resource selectable. KingRecoveryQueue is the only caller that does this check.
+     */
+    public synchronized boolean recovered(String id, long nowMs) {
+        Entry e = byId.get(id);
+        if (e == null || !e.cap.recoveredOk()) return false;
+        e.lastValidatedAt = nowMs;
+        e.evidenceObservedAt = nowMs;
+        e.expired = false;
+        e.expiresAt = nowMs + RESOURCE_TTL_MS;
+        e.failures = 0;
+        e.event("recovered");
+        revision++;
+        return true;
+    }
+
+    /** Only an explicit invalidity verdict makes a resource REJECTED. */
+    public synchronized boolean markInvalid(String id, String reason) {
+        Entry e = byId.get(id);
+        if (e == null || !e.cap.markInvalid(reason)) return false;
+        e.event("invalid");
+        revision++;
+        return true;
+    }
+
+    /**
+     * Applies expiry. A resource expires when its resource TTL has passed, or when the evidence behind its VERIFIED or
+     * RECOVERED state is older than KingEvidencePolicy.TTL_MS. An expired VERIFIED or RECOVERED resource moves to
+     * DEGRADED, so a historical VERIFIED state can never make it selectable. Nothing is removed. Returns the number of
+     * resources newly flagged expired.
+     */
+    public synchronized int expire(long nowMs) {
+        int n = 0;
+        for (Entry e : byId.values()) {
+            KingCapabilityState.State s = e.cap.state();
+            boolean verified = s == KingCapabilityState.State.VERIFIED || s == KingCapabilityState.State.RECOVERED;
+            boolean ttlPassed = e.expiresAt <= nowMs;
+            boolean evidenceStale = verified && isEvidenceStale(e, nowMs);
+            if (!e.expired && (ttlPassed || evidenceStale)) {
+                e.expired = true;
+                e.event("expired");
+                n++;
+            }
+            if (e.expired && verified && e.cap.markDegraded("expired: evidence or resource TTL passed")) {
+                e.event("degraded-expired");
+                revision++;
+            }
+        }
+        if (n > 0) revision++;
+        return n;
+    }
+
+    /** True when the resource may be selected at nowMs: VERIFIED or RECOVERED, not expired, with fresh evidence. */
+    private static boolean selectableAt(Entry e, long nowMs) {
+        KingCapabilityState.State s = e.cap.state();
+        return (s == KingCapabilityState.State.VERIFIED || s == KingCapabilityState.State.RECOVERED)
+                && !e.expired && !isEvidenceStale(e, nowMs);
+    }
+
+    private static boolean isEvidenceStale(Entry e, long nowMs) {
+        return e.evidenceObservedAt <= 0L || !KingEvidencePolicy.isFresh(e.evidenceObservedAt, nowMs);
+    }
+
+    /** Whether a resource may be selected right now. Historical VERIFIED alone is not enough. */
+    public synchronized boolean isSelectable(String id, long nowMs) {
+        Entry e = byId.get(id);
+        return e != null && selectableAt(e, nowMs);
+    }
+
+    /**
+     * Moves a verified resource whose evidence or TTL has expired to DEGRADED, so verification must run again. The
+     * record is kept. Returns false when the resource is not verified or is still selectable.
+     */
+    public synchronized boolean degradeExpired(String id, long nowMs) {
+        Entry e = byId.get(id);
+        if (e == null) return false;
+        KingCapabilityState.State s = e.cap.state();
+        boolean verified = s == KingCapabilityState.State.VERIFIED || s == KingCapabilityState.State.RECOVERED;
+        if (!verified || selectableAt(e, nowMs)) return false;
+        e.expired = true;
+        if (!e.cap.markDegraded("expired: evidence or resource TTL passed")) return false;
+        e.event("degraded-expired");
+        revision++;
+        return true;
+    }
+
+    /** Raw stored config of a resource, or null when unknown. Used by the verifier to split outbounds. */
+    public synchronized String rawConfigOf(String id) {
+        Entry e = byId.get(id);
+        return e == null ? null : e.raw;
+    }
+
+    /**
+     * Starts verification (DISCOVERED or TEMPORARILY_FAILED to PENDING_VERIFICATION). Returns false, and changes
+     * nothing, when the transition is not allowed or the resource is unknown.
+     */
+    public synchronized boolean beginVerification(String id, long nowMs) {
+        Entry e = byId.get(id);
+        if (e == null) return false;
+        if (e.cap.state() == KingCapabilityState.State.PENDING_VERIFICATION) return true;
+        boolean ok = e.cap.startVerification();
+        if (ok) {
+            e.event("verification-started");
+            revision++;
+        }
+        return ok;
+    }
+
+    public synchronized View view(String id) {
+        Entry e = byId.get(id);
+        return e == null ? null : new View(e);
+    }
+
+    /** Selectable resources first (verified and not expired), then the rest; REJECTED never appears. */
+    public synchronized Page page(String core, String cursor, int limit) {
+        if (limit < 1 || limit > MAX_PAGE) throw new IllegalArgumentException("limit 1..500");
+        List<Entry> all = sortedListing(KingCoreIds.normalize(core));
+        int start = 0;
+        if (cursor != null) {
+            int idx = indexOf(all, cursor);
+            if (idx < 0) throw new IllegalArgumentException("unknown cursor");
+            start = idx + 1;
+        }
+        List<String> out = new ArrayList<>();
+        int end = Math.min(all.size(), start + limit);
+        for (int i = start; i < end; i++) out.add(all.get(i).id);
+        String next = end < all.size() && !out.isEmpty() ? out.get(out.size() - 1) : null;
+        return new Page(out, next);
+    }
+
+    /**
+     * Checked pagination with signed cursors. Every failure is reported with its own status and an empty
+     * page; an invalid cursor never starts again from the first page. Pass a null token for the first page.
+     * A cursor that was issued before a change resumes after its anchor and reports snapshotChanged.
+     */
+    public synchronized CursorPage pageChecked(String core, String token, int limit, long nowMs) {
+        if (limit < 1 || limit > MAX_PAGE) {
+            return CursorPage.failed(PageStatus.INVALID_PAGE_SIZE, "limit must be 1..500");
+        }
+        String want = KingCoreIds.normalize(core);
+        String anchor = null;
+        boolean changed = false;
+        if (token != null) {
+            KingCursorCodec.Decoded d = cursors.verify(token, instanceId, want, nowMs);
+            switch (d.status) {
+                case OK:
+                    break;
+                case UNKNOWN:
+                    return CursorPage.failed(PageStatus.UNKNOWN_CURSOR, d.reason);
+                case CORRUPTED:
+                    return CursorPage.failed(PageStatus.CORRUPTED_CURSOR, d.reason);
+                case TAMPERED:
+                    return CursorPage.failed(PageStatus.TAMPERED_CURSOR, d.reason);
+                case EXPIRED:
+                    return CursorPage.failed(PageStatus.EXPIRED_CURSOR, d.reason);
+                case REGISTRY_MISMATCH:
+                    return CursorPage.failed(PageStatus.REGISTRY_MISMATCH, d.reason);
+                default:
+                    return CursorPage.failed(PageStatus.CORRUPTED_CURSOR, "malformed cursor");
+            }
+            anchor = d.anchor;
+            changed = d.revision != revision;
+        }
+        List<Entry> all = sortedListing(want);
+        int start = 0;
+        if (anchor != null) {
+            int idx = indexOf(all, anchor);
+            if (idx < 0) {
+                return CursorPage.failed(PageStatus.ANCHOR_GONE, "resume point is no longer listed");
+            }
+            start = idx + 1;
+        }
+        int end = Math.min(all.size(), start + limit);
+        List<String> out = new ArrayList<>();
+        for (int i = start; i < end; i++) out.add(all.get(i).id);
+        String next = null;
+        if (end < all.size() && !out.isEmpty()) {
+            String last = out.get(out.size() - 1);
+            // Defensive loop guard: resumption is strictly after the anchor, so this cannot trigger unless the
+            // ordering stops being monotonic.
+            if (last.equals(anchor)) {
+                return CursorPage.failed(PageStatus.DUPLICATE_CURSOR, "cursor did not advance");
+            }
+            next = cursors.issue(instanceId, want, revision, last, nowMs);
+        }
+        return new CursorPage(PageStatus.OK, out, next, changed, null);
+    }
+
+    private List<Entry> sortedListing(String want) {
+        List<Entry> all = new ArrayList<>();
+        for (Entry e : byId.values()) {
+            if (e.core.equals(want) && e.cap.state() != KingCapabilityState.State.REJECTED) all.add(e);
+        }
+        Collections.sort(all, new Comparator<Entry>() {
+            @Override
+            public int compare(Entry a, Entry b) {
+                int c = Integer.compare(rank(a), rank(b));
+                if (c != 0) return c;
+                c = Integer.compare(a.failures, b.failures);
+                if (c != 0) return c;
+                c = Long.compare(b.lastValidatedAt, a.lastValidatedAt);
+                if (c != 0) return c;
+                return a.id.compareTo(b.id);
+            }
+        });
+        return all;
+    }
+
+    private static int indexOf(List<Entry> all, String id) {
+        for (int i = 0; i < all.size(); i++) {
+            if (all.get(i).id.equals(id)) return i;
+        }
+        return -1;
+    }
+
+    private static int rank(Entry e) {
+        KingCapabilityState.State s = e.cap.state();
+        boolean selectable = (s == KingCapabilityState.State.VERIFIED || s == KingCapabilityState.State.RECOVERED)
+                && !e.expired;
+        return selectable ? 0 : 1;
+    }
+
+    /** Failover candidates for one core: the first page of selectable resources. Uses the stored endpoint. */
+    public synchronized List<KingFailoverPlanner.Candidate> candidates(String core, int limit, long nowMs) {
+        List<KingFailoverPlanner.Candidate> out = new ArrayList<>();
+        for (Selectable s : selectableResources(core, limit, nowMs)) out.add(s.candidate);
+        return out;
+    }
+
+    /**
+     * One batch of the selectable listing. {@code scanned} counts every listing entry the batch
+     * examined (selectable or not), which is the unit the pipeline budgets; {@code nextCursor} is null
+     * when the listing has ended.
+     */
+    public static final class SelectableBatch {
+        public final List<Selectable> resources;
+        public final String nextCursor;
+        public final int scanned;
+
+        SelectableBatch(List<Selectable> resources, String nextCursor, int scanned) {
+            this.resources = Collections.unmodifiableList(resources);
+            this.nextCursor = nextCursor;
+            this.scanned = scanned;
+        }
+    }
+
+    /**
+     * Next batch of selectable resources in listing order, starting after {@code cursor} (null for the
+     * first batch). An unknown cursor is refused with IllegalArgumentException, never restarted.
+     */
+    public synchronized SelectableBatch selectableBatch(String core, String cursor, int limit, long nowMs) {
+        Page p = page(core, cursor, limit);
+        List<Selectable> out = new ArrayList<>();
+        for (String id : p.resourceIds) {
+            Entry e = byId.get(id);
+            KingCapabilityState.State s = e.cap.state();
+            if (!selectableAt(e, nowMs)) {
+                continue;
+            }
+            out.add(new Selectable(e.id, KingFailoverPlanner.Candidate.create(e.raw, "", e.host,
+                    Integer.toString(e.port), e.core)));
+        }
+        return new SelectableBatch(out, p.nextCursor, p.resourceIds.size());
+    }
+
+    /** Selectable resources (VERIFIED or RECOVERED, not expired) in listing order, with their candidates. */
+    public synchronized List<Selectable> selectableResources(String core, int limit, long nowMs) {
+        return selectableBatch(core, null, Math.max(1, Math.min(limit, MAX_PAGE)), nowMs).resources;
+    }
+
+    public synchronized Stats stats() {
+        Stats s = new Stats();
+        for (Entry e : byId.values()) {
+            s.total++;
+            s.duplicates += e.duplicates;
+            KingCapabilityState.State st = e.cap.state();
+            if (st == KingCapabilityState.State.VERIFIED || st == KingCapabilityState.State.RECOVERED) s.verified++;
+            else s.unverified++;
+            if (st == KingCapabilityState.State.TEMPORARILY_FAILED || st == KingCapabilityState.State.RECOVERY_PENDING
+                    || st == KingCapabilityState.State.REJECTED) s.failed++;
+            if (e.expired) s.expired++;
+            for (String k : e.kinds) bump(s.byKind, k);
+            bump(s.byCore, e.core);
+            bump(s.byProtocol, e.protocol);
+        }
+        return s;
+    }
+
+    private static void bump(Map<String, Integer> m, String k) {
+        Integer v = m.get(k);
+        m.put(k, v == null ? 1 : v + 1);
+    }
+
+    private boolean evictOne() {
+        Entry victim = null;
+        for (Entry e : byId.values()) {
+            if (e.cap.state() == KingCapabilityState.State.REJECTED) {
+                victim = e;
+                break;
+            }
+        }
+        // Expired sources are never evicted: they stay until verified again or explicitly rejected.
+        if (victim == null) return false;
+        remove(victim.id);
+        return true;
+    }
+
+    private static String sourceLabel(Kind kind, String sourceId) {
+        return kind.name().toLowerCase(Locale.ROOT) + ":" + (sourceId == null ? "" : sourceId);
+    }
+
+    // ---- persistence ----
+
+    /**
+     * Plaintext writer kept only for legacy fixtures in tests. Production code must persist through
+     * KingSecureRegistryStore, which never writes plaintext. Do not call this from production code.
+     */
+    public synchronized void save(File file) throws IOException {
+        File tmp = new File(file.getPath() + ".tmp");
+        try (BufferedWriter w = new BufferedWriter(new OutputStreamWriter(new FileOutputStream(tmp), StandardCharsets.UTF_8))) {
+            w.write(serialize());
+        }
+        KingAtomicFile.replace(tmp, file);
+    }
+
+    /** Loads a registry. A file with an unknown header is moved aside as .corrupt and the registry starts empty. */
+    public static KingResourceRegistry load(File file, int[] skippedOut) throws IOException {
+        if (!file.exists()) {
+            skippedOut[0] = 0;
+            return new KingResourceRegistry();
+        }
+        String text;
+        try (InputStreamReader in = new InputStreamReader(new FileInputStream(file), StandardCharsets.UTF_8)) {
+            StringBuilder sb = new StringBuilder();
+            char[] buf = new char[8192];
+            int n;
+            while ((n = in.read(buf)) > 0) sb.append(buf, 0, n);
+            text = sb.toString();
+        }
+        if (!text.startsWith(HEADER + "\n") && !text.equals(HEADER)) {
+            File aside = new File(file.getPath() + ".corrupt");
+            if (aside.exists() && !aside.delete()) throw new IOException("cannot replace corrupt copy");
+            if (!file.renameTo(aside)) throw new IOException("cannot move corrupt registry aside");
+            skippedOut[0] = 0;
+            return new KingResourceRegistry();
+        }
+        return parse(text, skippedOut);
+    }
+
+    /** Parses registry text. Throws IllegalArgumentException when the header is not a registry header. */
+    public static KingResourceRegistry parse(String text, int[] skippedOut) {
+        if (text == null || !(text.startsWith(HEADER + "\n") || text.equals(HEADER))) {
+            throw new IllegalArgumentException("not a registry");
+        }
+        KingResourceRegistry reg = new KingResourceRegistry();
+        int skipped = 0;
+        String[] lines = text.split("\n", -1);
+        for (int i = 1; i < lines.length; i++) {
+            String line = lines[i];
+            if (line.isEmpty()) continue;
+            try {
+                reg.put(decode(line));
+            } catch (RuntimeException ex) {
+                skipped++;
+            }
+        }
+        skippedOut[0] = skipped;
+        return reg;
+    }
+
+    /** The whole registry as text: header plus one line per record. Round-trips through parse(). */
+    public synchronized String serialize() {
+        StringBuilder sb = new StringBuilder(HEADER).append('\n');
+        for (Entry e : byId.values()) {
+            sb.append(encode(e)).append('\n');
+        }
+        return sb.toString();
+    }
+
+    public synchronized long totalRawBytes() {
+        return totalRawBytes;
+    }
+
+    /** Merges a registry file into this one. Existing records win; the duplicate count is kept. */
+    public synchronized int importFrom(File file) throws IOException {
+        int[] skipped = new int[1];
+        KingResourceRegistry other = load(file, skipped);
+        int added = 0;
+        for (Entry e : other.byId.values()) {
+            if (byId.containsKey(e.id)) {
+                byId.get(e.id).duplicates++;
+            } else if (!wouldExceed(rawBytes(e))) {
+                put(e);
+                added++;
+            }
+        }
+        return added;
+    }
+
+    private String encode(Entry e) {
+        StringBuilder src = new StringBuilder();
+        for (String s : e.sources) {
+            if (src.length() > 0) src.append(',');
+            src.append(hex(s));
+        }
+        StringBuilder ev = new StringBuilder();
+        for (String s : e.events) {
+            if (ev.length() > 0) ev.append(',');
+            ev.append(hex(s));
+        }
+        return String.join("\t", hex(e.id), hex(e.fingerprint), e.core, e.protocol, hex(e.host),
+                Integer.toString(e.port), hex(e.raw), src.toString(), ev.toString(),
+                Long.toString(e.createdAt), Long.toString(e.lastValidatedAt), Long.toString(e.expiresAt),
+                Long.toString(e.nextRetryAt), Integer.toString(e.failures), Integer.toString(e.duplicates),
+                e.expired ? "1" : "0", e.cap.state().name());
+    }
+
+    private static Entry decode(String line) {
+        String[] f = line.split("\t", -1);
+        if (f.length != 17) throw new IllegalArgumentException("field count");
+        Entry e = new Entry();
+        e.id = unhex(f[0]);
+        e.fingerprint = unhex(f[1]);
+        e.core = KingCoreIds.requireCanonical(f[2]);
+        e.protocol = KingConfigModel.Protocol.valueOf(f[3]).name();
+        e.host = unhex(f[4]);
+        e.port = Integer.parseInt(f[5]);
+        e.raw = unhex(f[6]);
+        if (!f[7].isEmpty()) for (String s : f[7].split(",")) e.sources.add(unhex(s));
+        if (!f[8].isEmpty()) for (String s : f[8].split(",")) e.events.addLast(unhex(s));
+        e.createdAt = Long.parseLong(f[9]);
+        e.lastValidatedAt = Long.parseLong(f[10]);
+        e.expiresAt = Long.parseLong(f[11]);
+        e.nextRetryAt = Long.parseLong(f[12]);
+        e.failures = Integer.parseInt(f[13]);
+        e.duplicates = Integer.parseInt(f[14]);
+        e.expired = "1".equals(f[15]);
+        e.cap = restore(KingCapabilityState.State.valueOf(f[16]), e);
+        if (!e.id.equals(idOf(e.fingerprint, e.core))) throw new IllegalArgumentException("id does not match fingerprint");
+        return e;
+    }
+
+    /**
+     * Rebuilds the machine after a restart. VERIFIED and RECOVERED are never restored: they need fresh
+     * evidence, so they come back as PENDING_VERIFICATION and the event log says so.
+     */
+    private static KingCapabilityState restore(KingCapabilityState.State saved, Entry e) {
+        KingCapabilityState cap = new KingCapabilityState();
+        switch (saved) {
+            case DISCOVERED:
+                return cap;
+            case PENDING_VERIFICATION:
+                cap.startVerification();
+                return cap;
+            case VERIFIED:
+            case RECOVERED:
+            case DEGRADED:
+                cap.startVerification();
+                e.event("reverify-after-restart");
+                return cap;
+            case TEMPORARILY_FAILED:
+                cap.startVerification();
+                cap.markTransientFailure("restored");
+                return cap;
+            case RECOVERY_PENDING:
+                cap.startVerification();
+                cap.markTransientFailure("restored");
+                cap.scheduleRecovery();
+                return cap;
+            case REJECTED:
+                cap.startVerification();
+                cap.markInvalid("restored");
+                return cap;
+            default:
+                throw new IllegalArgumentException("unknown state");
+        }
+    }
+
+    private static String hex(String s) {
+        byte[] b = s.getBytes(StandardCharsets.UTF_8);
+        StringBuilder sb = new StringBuilder(b.length * 2);
+        for (byte x : b) {
+            sb.append(Character.forDigit((x >> 4) & 0xF, 16)).append(Character.forDigit(x & 0xF, 16));
+        }
+        return sb.toString();
+    }
+
+    private static String unhex(String s) {
+        if (s.length() % 2 != 0) throw new IllegalArgumentException("odd hex");
+        byte[] b = new byte[s.length() / 2];
+        for (int i = 0; i < b.length; i++) {
+            int hi = Character.digit(s.charAt(2 * i), 16);
+            int lo = Character.digit(s.charAt(2 * i + 1), 16);
+            if (hi < 0 || lo < 0) throw new IllegalArgumentException("bad hex");
+            b[i] = (byte) ((hi << 4) | lo);
+        }
+        return new String(b, StandardCharsets.UTF_8);
+    }
+}

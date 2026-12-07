@@ -1,0 +1,103 @@
+package com.kingvpn.king_vpn;
+
+/**
+ * Pure state machine for one core runtime's lifecycle. It holds no Android objects
+ * and performs no I/O; the service feeds it observed outcomes and asks it what is
+ * allowed. Invariants:
+ *  - the TUN descriptor may be released only when no native runtime can still use it
+ *    (state IDLE, STOPPED, or FAILED with a confirmed native stop);
+ *  - a start is refused while the previous runtime is UNCERTAIN;
+ *  - results from superseded attempts are ignored;
+ *  - an attempt id is never reused, so a late result cannot touch a newer attempt.
+ */
+public final class KingCoreLifecycle {
+    public enum State { IDLE, STARTING, RUNNING, STOPPING, STOPPED, FAILED, UNCERTAIN }
+
+    private State state = State.IDLE;
+    private long currentAttempt = 0L;
+    private long lastIssuedAttempt = 0L;
+    private String lastReason = "";
+
+    public synchronized State state() { return state; }
+    public synchronized long currentAttempt() { return currentAttempt; }
+    public synchronized String lastReason() { return lastReason; }
+
+    /** Starts a new attempt. Refused while running, starting, stopping, or uncertain. */
+    public synchronized boolean beginStart() {
+        if (state == State.UNCERTAIN) { lastReason = "runtime state uncertain; start refused"; return false; }
+        if (state == State.STARTING || state == State.RUNNING || state == State.STOPPING) {
+            lastReason = "runtime busy in state " + state;
+            return false;
+        }
+        lastIssuedAttempt++;
+        currentAttempt = lastIssuedAttempt;
+        state = State.STARTING;
+        lastReason = "";
+        return true;
+    }
+
+    /** Native start returned and the tunnel was verified. Stale attempts are ignored. */
+    public synchronized boolean startSucceeded(long attempt) {
+        if (state != State.STARTING || attempt != currentAttempt) return false;
+        state = State.RUNNING;
+        return true;
+    }
+
+    /**
+     * Native start failed or timed out. {@code nativeConfirmedStopped} must be true only
+     * when the runtime has verifiably stopped; otherwise the runtime is UNCERTAIN.
+     */
+    public synchronized boolean startFailed(long attempt, boolean nativeConfirmedStopped, String reason) {
+        if (state != State.STARTING || attempt != currentAttempt) return false;
+        lastReason = reason == null ? "" : reason;
+        state = nativeConfirmedStopped ? State.FAILED : State.UNCERTAIN;
+        return true;
+    }
+
+    /** User or system requested stop. Supersedes any in-flight attempt. */
+    public synchronized boolean requestStop() {
+        // Idempotent: a repeated stop while already stopping is not a new transition.
+        if (state == State.IDLE || state == State.STOPPED || state == State.FAILED) return false;
+        if (state == State.STOPPING) return false;
+        if (state == State.UNCERTAIN) return false; // recovery is driven by confirmNativeStopped()
+        currentAttempt = 0L; // any late result from the superseded attempt is now stale
+        state = State.STOPPING;
+        return true;
+    }
+
+    /** Native stop verifiably returned. */
+    public synchronized boolean stopConfirmed() {
+        if (state != State.STOPPING) return false;
+        state = State.STOPPED;
+        return true;
+    }
+
+    /** Native stop did not return in time; the runtime may still be using the TUN. */
+    public synchronized boolean stopTimedOut(String reason) {
+        if (state != State.STOPPING) return false;
+        lastReason = reason == null ? "" : reason;
+        state = State.UNCERTAIN;
+        return true;
+    }
+
+    /**
+     * Recovery from UNCERTAIN. Requires fresh native evidence: the caller passes what the
+     * native runtime reports now. The state moves to STOPPED only when that evidence says
+     * the runtime is not running. Without evidence the TUN must stay retained.
+     */
+    public synchronized boolean confirmNativeStopped(boolean nativeStillRunning) {
+        if (state != State.UNCERTAIN) return false;
+        if (nativeStillRunning) {
+            lastReason = "native runtime still running; remains uncertain";
+            return false;
+        }
+        state = State.STOPPED;
+        lastReason = "";
+        return true;
+    }
+
+    /** True only when no native runtime can still use the TUN descriptor. */
+    public synchronized boolean canReleaseTun() {
+        return state == State.IDLE || state == State.STOPPED || state == State.FAILED;
+    }
+}
