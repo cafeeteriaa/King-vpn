@@ -1,0 +1,48 @@
+package com.kingvpn.king_vpn;
+
+/** Contract checks for KingProcStats: valid fixtures, malformed input, and rate math. */
+public final class KingProcStatsCheck {
+    private static int checks;
+    private static void check(boolean value, String message) {
+        checks++;
+        if (!value) throw new AssertionError(message);
+    }
+
+    public static void main(String[] args) {
+        // Valid stat line: utime=500, stime=300 (fields 14 and 15).
+        String stat = "1234 (king) vpn) S 1 1 1 0 -1 4194560 100 0 0 0 500 300 0 0 20 0 10 0 1 0 1 0 0";
+        check(KingProcStats.cpuTicks(stat) == 800L, "utime+stime from fields 14 and 15");
+        // comm with spaces and parentheses must not shift the fields.
+        String tricky = "42 (a b (c)) R 1 1 1 0 -1 0 0 0 0 0 7 9 0 0 20 0 1 0 1 0 0";
+        check(KingProcStats.cpuTicks(tricky) == 16L, "comm containing parentheses does not shift fields");
+        check(KingProcStats.cpuTicks("1 (x) S 1 2") == KingProcStats.INVALID, "too few fields is invalid");
+        check(KingProcStats.cpuTicks("1 x S 1 2 3") == KingProcStats.INVALID, "missing ')' is invalid");
+        check(KingProcStats.cpuTicks("") == KingProcStats.INVALID, "empty stat is invalid");
+        check(KingProcStats.cpuTicks(null) == KingProcStats.INVALID, "null stat is invalid");
+        String nonNumeric = "1 (x) S 1 1 1 0 -1 0 0 0 0 0 abc 9 0 0 20 0 1 0 1 0 0";
+        check(KingProcStats.cpuTicks(nonNumeric) == KingProcStats.INVALID,
+                "non-numeric utime is INVALID, never zero");
+        String negative = "1 (x) S 1 1 1 0 -1 0 0 0 0 0 -5 9 0 0 20 0 1 0 1 0 0";
+        check(KingProcStats.cpuTicks(negative) == KingProcStats.INVALID, "negative tick is invalid");
+
+        // VmRSS parsing.
+        String status = "Name:\tking\nVmPeak:\t  30000 kB\nVmRSS:\t  20480 kB\nVmSize:\t 100 kB\n";
+        check(KingProcStats.vmRssKb(status) == 20480L, "VmRSS parsed in kB");
+        check(KingProcStats.vmRssKb("Name:\tking\n") == KingProcStats.INVALID, "missing VmRSS is invalid");
+        check(KingProcStats.vmRssKb("VmRSS:\t  abc kB\n") == KingProcStats.INVALID, "non-numeric VmRSS invalid");
+        check(KingProcStats.vmRssKb("VmRSS:\t  20480 MB\n") == KingProcStats.INVALID, "unexpected unit invalid");
+        check(KingProcStats.vmRssKb(null) == KingProcStats.INVALID, "null status is invalid");
+
+        // CPU percent from two samples.
+        // 100 ticks at 100 ticks/s = 1 CPU-second over 10 s wall time = 10%.
+        check(Math.abs(KingProcStats.cpuPercent(0, 100, 10_000, 100) - 10.0) < 1e-9,
+                "1 cpu-second over 10 s is 10 percent");
+        check(KingProcStats.cpuPercent(500, 100, 10_000, 100) == KingProcStats.INVALID,
+                "counter going backwards is invalid, not zero");
+        check(KingProcStats.cpuPercent(-1, 100, 10_000, 100) == KingProcStats.INVALID, "invalid prev sample");
+        check(KingProcStats.cpuPercent(0, 100, 0, 100) == KingProcStats.INVALID, "zero interval invalid");
+        check(KingProcStats.cpuPercent(0, 100, 10_000, 0) == KingProcStats.INVALID, "zero tick rate invalid");
+
+        System.out.println("KingProcStatsCheck: " + checks + " assertions passed");
+    }
+}

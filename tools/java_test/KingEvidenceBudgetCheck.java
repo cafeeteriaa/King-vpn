@@ -1,0 +1,85 @@
+package com.kingvpn.king_vpn;
+
+/**
+ * EVIDENCE stage budget: accounting on the real evidence path, exhaustion behaviour, no caching of an exhausted run,
+ * and cached results consuming no budget. Pure Java; the pipeline does not touch Android.
+ */
+public final class KingEvidenceBudgetCheck {
+    private static int checks = 0;
+    private static final long NOW = 20_000_000L;
+    private static final String UUID = "11111111-2222-3333-4444-555555555555";
+    private static final KingCapabilityState.Evidence FULL =
+            new KingCapabilityState.Evidence(true, true, true, true, "tid", NOW);
+
+    private static void check(boolean cond, String name) {
+        checks++;
+        if (!cond) {
+            System.out.println("check failed: " + name);
+            System.exit(1);
+        }
+    }
+
+    private static String vlessOut(String tag, String host) {
+        return "{\"type\":\"vless\",\"tag\":\"" + tag + "\",\"server\":\"" + host
+                + "\",\"server_port\":443,\"uuid\":\"" + UUID + "\"}";
+    }
+
+    private static KingResourceRegistry registryWithThreeProxies() {
+        String cfg = "{\"outbounds\":[" + vlessOut("p1", "a.example") + "," + vlessOut("p2", "b.example")
+                + "," + vlessOut("p3", "c.example") + "]}";
+        KingResourceRegistry r = new KingResourceRegistry();
+        String id = r.add(cfg, "xray", KingResourceRegistry.Kind.ONLINE, "file", NOW).resourceIds.get(0);
+        check(r.markVerified(id, FULL, NOW), "resource verified");
+        return r;
+    }
+
+    public static void main(String[] args) {
+        // Legacy: no budget at all behaves exactly as before.
+        KingResourceRegistry r0 = registryWithThreeProxies();
+        KingSelectionPipeline.Result legacy =
+                new KingSelectionPipeline(r0, new KingEvidenceRepository()).run("xray", 500, NOW, null);
+        check("OK".equals(legacy.status) && legacy.ordered.size() == 3, "legacy run without budget is OK");
+
+        // Accounting: a sufficient EVIDENCE limit is charged exactly once per planned candidate.
+        KingResourceRegistry r1 = registryWithThreeProxies();
+        KingSelectionPipeline p1 = new KingSelectionPipeline(r1, new KingEvidenceRepository());
+        KingStageBudget big = new KingStageBudget(5_000, 2_000, 10, 50);
+        KingSelectionPipeline.Result ok = p1.run("xray", 500, NOW, null, big);
+        check("OK".equals(ok.status) && ok.ordered.size() == 3, "run with sufficient evidence budget is OK");
+        check(big.used(KingStageBudget.Stage.EVIDENCE) == 3, "EVIDENCE charged once per candidate (3)");
+        check(big.refusals(KingStageBudget.Stage.EVIDENCE) == 0, "no EVIDENCE refusal when budget suffices");
+
+        // Exhaustion: fewer units than candidates stops fail-closed with an interpretable status.
+        KingResourceRegistry r2 = registryWithThreeProxies();
+        KingSelectionPipeline p2 = new KingSelectionPipeline(r2, new KingEvidenceRepository());
+        KingStageBudget tight = new KingStageBudget(5_000, 2_000, 2, 50);
+        KingSelectionPipeline.Result ex = p2.run("xray", 500, NOW, null, tight);
+        check("BUDGET_EXHAUSTED".equals(ex.status), "tight EVIDENCE budget yields BUDGET_EXHAUSTED");
+        check(ex.ordered.isEmpty(), "exhausted run ranks no unmeasured candidates");
+        check(tight.refusals(KingStageBudget.Stage.EVIDENCE) == 1, "exactly one refused EVIDENCE charge recorded");
+        check(tight.used(KingStageBudget.Stage.EVIDENCE) == 2, "refused charge is not applied partially");
+
+        // Not cached: after exhaustion, a fresh budget with enough units gets a full, fresh OK run.
+        KingSelectionPipeline.Result retry = p2.run("xray", 500, NOW, null, big);
+        check("OK".equals(retry.status) && !retry.fromCache && retry.ordered.size() == 3,
+                "exhausted run is not cached; retry computes fresh");
+
+        // Cached result consumes no budget: the identical request is served from cache with a 1-unit budget.
+        KingStageBudget tiny = new KingStageBudget(5_000, 2_000, 1, 50);
+        KingSelectionPipeline.Result cached = p2.run("xray", 500, NOW, null, tiny);
+        check(cached.fromCache && "OK".equals(cached.status), "identical request served from cache");
+        check(tiny.used(KingStageBudget.Stage.EVIDENCE) == 0 && tiny.refusals(KingStageBudget.Stage.EVIDENCE) == 0,
+                "cached result consumes no EVIDENCE budget");
+
+        // Cancellation during the evidence stage is honoured and nothing is cached.
+        KingResourceRegistry r3 = registryWithThreeProxies();
+        KingSelectionPipeline p3 = new KingSelectionPipeline(r3, new KingEvidenceRepository());
+        KingSelectionPipeline.Cancellation always = () -> true;
+        KingSelectionPipeline.Result cancelled = p3.run("xray", 500, NOW, always, big);
+        check("CANCELLED".equals(cancelled.status), "cancellation returns CANCELLED");
+        KingSelectionPipeline.Result after = p3.run("xray", 500, NOW, null, big);
+        check("OK".equals(after.status) && !after.fromCache, "cancelled run is not cached");
+
+        System.out.println("OK KingEvidenceBudgetCheck " + checks + " checks");
+    }
+}
