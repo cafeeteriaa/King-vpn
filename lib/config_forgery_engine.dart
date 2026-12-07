@@ -3286,7 +3286,7 @@ class KingUnifiedForgeryTrafficIdentityEngine {
     111: 'Endpoint HTTP Diagnostics',
     112: 'Endpoint HTTP Diagnostics',
     96: 'Endpoint HTTP Diagnostics',
-    105: 'Endpoint HTTP Diagnostics',
+    105: 'WebSocket Host/Path and HTTP Headers',
     108: 'Endpoint HTTP Diagnostics',
     107: 'Endpoint HTTP Diagnostics',
     132: 'Endpoint TCP Probe',
