@@ -3249,6 +3249,41 @@ void main() {
   });
 
 
+  group('KING multi-outbound structural aggregation', () {
+    test('inspects every proxy outbound without promoting structure to runtime proof', () {
+      final config = sampleTlsConfig();
+      final second = Map<String, dynamic>.from(config['outbounds'][0] as Map);
+      second['tag'] = 'proxy-secondary';
+      second['streamSettings'] = {
+        'network': 'grpc',
+        'security': 'tls',
+        'grpcSettings': {'serviceName': 'secondary-service'},
+        'tlsSettings': {'serverName': 'secondary.example.com'},
+      };
+      config['outbounds'] = [
+        config['outbounds'][0],
+        second,
+        {'tag': 'direct', 'protocol': 'freedom'},
+      ];
+      final before = jsonEncode(config);
+
+      final report = KingForgeryRemainingComponentAnalyzer.analyzeAllOutbounds(config);
+      final components = (report['components'] as List).cast<Map>();
+      final protocol = components.firstWhere((row) => row['id'] == 1);
+      final grpc = components.firstWhere((row) => row['id'] == 113);
+
+      expect(report['proxyOutboundCount'], 2);
+      expect(report['perOutbound'], hasLength(2));
+      expect(protocol['structuralEvidence'], isTrue);
+      expect(grpc['structuralEvidence'], isTrue);
+      expect(grpc['matchedOutboundIndexes'], contains(1));
+      expect(grpc['runtimeVerified'], isFalse);
+      expect(report['runtimeTrafficVerified'], isFalse);
+      expect(report['dpiBypassVerified'], isFalse);
+      expect(jsonEncode(config), before);
+    });
+  });
+
   group('KING 190-component evidence inventory', () {
     test('audits every component into exactly one explicit readiness state', () {
       final audit = KingUnifiedForgeryTrafficIdentityEngine.auditInventory();
