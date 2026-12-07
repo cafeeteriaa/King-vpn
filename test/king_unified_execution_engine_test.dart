@@ -35,6 +35,33 @@ void main() {
       expect(engine.latest, same(measured));
     });
 
+    test('delayed disconnect does not rewind coordinator state or session telemetry', () {
+      engine.beginSession(sessionId: 's-monotonic', coreId: 'xray', now: start);
+      final connected = engine.observeCoreStatus(
+        coreId: 'xray', state: 'CONNECTED',
+        downloadBytes: 2000, uploadBytes: 1000,
+        now: start.add(const Duration(seconds: 2)),
+      );
+      final delayed = engine.observeCoreStatus(
+        coreId: 'xray', state: 'DISCONNECTED',
+        downloadBytes: 1000, uploadBytes: 500,
+        now: start.add(const Duration(seconds: 1)),
+      );
+      expect(delayed, same(connected));
+      expect(engine.state, 'CONNECTED');
+      expect(engine.latest, same(connected));
+      expect(engine.history.length, 3);
+
+      final next = engine.observeCoreStatus(
+        coreId: 'xray', state: 'CONNECTED',
+        downloadBytes: 5000, uploadBytes: 2000,
+        now: start.add(const Duration(seconds: 3)),
+      );
+      expect(next.traffic?.measurementStatus, 'LIVE_COUNTER_DELTA');
+      expect(next.traffic?.downloadBytesPerSecond, 3000);
+      expect(next.traffic?.uploadBytesPerSecond, 1000);
+    });
+
     test('rejects cross-session and cross-core evidence', () {
       engine.beginSession(sessionId: 's-current', coreId: 'xray', now: start);
       expect(
