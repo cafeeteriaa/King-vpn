@@ -73,19 +73,18 @@ class KingCoreTrafficRuntimeEngine {
       return _snapshot(core, normalizedState, observedAt, down ?? 0, up ?? 0,
           0, 0, invalid, false);
     }
+    final previousAt = _previousAt;
+    if (previousAt != null && observedAt.isBefore(previousAt)) {
+      // Delayed callbacks of any state must not rewind or clear the active
+      // session baseline. This includes late DISCONNECTED notifications.
+      return _snapshot(
+        core, normalizedState, observedAt, down, up, 0, 0, outOfOrder, false,
+      );
+    }
     if (normalizedState != 'CONNECTED') {
       _clearBaseline();
       return _snapshot(core, normalizedState, observedAt, down, up,
           0, 0, inactive, false);
-    }
-
-    final previousAt = _previousAt;
-    if (previousAt != null && observedAt.isBefore(previousAt)) {
-      // A delayed callback must not move the baseline backwards and corrupt
-      // the next rate calculation. Keep the last monotonic sample untouched.
-      return _snapshot(
-        core, normalizedState, observedAt, down, up, 0, 0, outOfOrder, false,
-      );
     }
     final previousDown = _previousDownload;
     final previousUp = _previousUpload;
