@@ -2,6 +2,8 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'king_traffic_transformation_transaction.dart';
+
 /// Loss-preserving transformations for Xray-compatible JSON.
 /// APPLIED means serialized into config; VERIFIED requires runtime evidence.
 class KingConfigProfileTransformationEngine {
