@@ -3516,11 +3516,41 @@ class KingUnifiedForgeryTrafficIdentityEngine {
     final statusTotal = statusCounts.values.fold<int>(0, (sum, value) => sum + value);
     final statusPartitionValid = invalidStatusRows.isEmpty &&
         statusTotal == rows.length;
+
+    // Audit the source classification sets themselves. The previous status
+    // resolver intentionally had a conservative fallback; without this second
+    // partition check an ID omitted from every set could silently look
+    // UNAVAILABLE, while an overlapping ID could be hidden by precedence.
+    final statusSets = <String, Set<int>>{
+      statusImplemented: _implementedIds,
+      statusUnavailable: _unavailableIds,
+      statusPlanned: _plannedIds,
+    };
+    final assignmentOwners = <int, List<String>>{};
+    for (final entry in statusSets.entries) {
+      for (final id in entry.value) {
+        assignmentOwners.putIfAbsent(id, () => <String>[]).add(entry.key);
+      }
+    }
+    final overlappingStatusIds = assignmentOwners.entries
+        .where((entry) => entry.value.length != 1)
+        .map((entry) => entry.key).toList()..sort();
+    final unassignedStatusIds = <int>[
+      for (var id = 1; id <= componentCount; id++)
+        if (!assignmentOwners.containsKey(id)) id,
+    ];
+    final outOfRangeStatusIds = assignmentOwners.keys
+        .where((id) => id < 1 || id > componentCount).toList()..sort();
+    final statusAssignmentPartitionValid =
+        overlappingStatusIds.isEmpty &&
+        unassignedStatusIds.isEmpty &&
+        outOfRangeStatusIds.isEmpty &&
+        assignmentOwners.length == componentCount;
     final valid = rows.length == componentCount &&
         ids.length == componentCount &&
         seen.length == componentCount &&
         duplicates.isEmpty && missing.isEmpty && malformedRows.isEmpty &&
-        statusPartitionValid;
+        statusPartitionValid && statusAssignmentPartitionValid;
     return <String, dynamic>{
       'expectedComponentCount': componentCount,
       'actualComponentCount': rows.length,
@@ -3532,6 +3562,13 @@ class KingUnifiedForgeryTrafficIdentityEngine {
       'statusTotal': statusTotal,
       'invalidStatusRows': invalidStatusRows,
       'statusPartitionValid': statusPartitionValid,
+      'statusAssignmentPartitionValid': statusAssignmentPartitionValid,
+      'overlappingStatusIds': overlappingStatusIds,
+      'unassignedStatusIds': unassignedStatusIds,
+      'outOfRangeStatusIds': outOfRangeStatusIds,
+      'statusAssignmentCounts': <String, int>{
+        for (final entry in statusSets.entries) entry.key: entry.value.length,
+      },
       'valid': valid,
       'status': valid ? 'INVENTORY_INTACT' : 'INVENTORY_INTEGRITY_FAILURE',
     };
