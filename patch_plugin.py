@@ -436,7 +436,7 @@ if method_count > 1 or channel_count > 1:
 if method_count == 1 and channel_count == 1:
     print('OK: V3 #86 promoteForStop helper (already present in plugin)')
 elif method_count == 1 and channel_count == 0:
-    exact_replace(core, promote_method_decl, stop_channel_decl + "\\n\\n    " + promote_method_decl,
+    exact_replace(core, promote_method_decl, stop_channel_decl + chr(10) + chr(10) + "    " + promote_method_decl,
                   'V3 #86 stop channel declaration')
 elif method_count == 0 and channel_count == 1:
     exact_replace(core, '''    public boolean isV2rayCoreRunning() {''',
@@ -444,7 +444,7 @@ elif method_count == 0 and channel_count == 1:
                   'V3 #86 promoteForStop method')
 elif method_count == 0 and channel_count == 0:
     exact_replace(core, '''    public boolean isV2rayCoreRunning() {''',
-                  '    private static final String STOP_CHANNEL_ID = "king_vpn_stop";\\n\\n' +
+                  '    private static final String STOP_CHANNEL_ID = "king_vpn_stop";' + chr(10) + chr(10) +
                   method_body + '''    public boolean isV2rayCoreRunning() {''',
                   'V3 #86 promoteForStop helper')
 # 4c) #86: StopV2ray falls back to startForegroundService when startService is refused
