@@ -290,4 +290,44 @@ void main() {
     );
   });
 
+
+  test('audits all 190 catalog rows for unique IDs and explicit implementation states', () {
+    final rows = KingUnifiedForgeryTrafficIdentityEngine.catalog;
+    expect(rows, hasLength(190));
+
+    final ids = rows.map((row) => row['id']).toList();
+    expect(ids.toSet(), hasLength(190));
+    expect(ids.toSet(), containsAll(List<int>.generate(190, (index) => index + 1)));
+
+    final counts = <String, int>{};
+    for (final row in rows) {
+      expect((row['name'] as String).trim(), isNotEmpty);
+      expect((row['adapter'] as String).trim(), isNotEmpty);
+      expect((row['detail'] as String).trim(), isNotEmpty);
+      final status = row['status'] as String;
+      expect(
+        {
+          KingUnifiedForgeryTrafficIdentityEngine.statusImplemented,
+          KingUnifiedForgeryTrafficIdentityEngine.statusPlanned,
+          KingUnifiedForgeryTrafficIdentityEngine.statusUnavailable,
+        },
+        contains(status),
+      );
+      counts[status] = (counts[status] ?? 0) + 1;
+    }
+
+    expect(counts[KingUnifiedForgeryTrafficIdentityEngine.statusImplemented], 103);
+    expect(counts[KingUnifiedForgeryTrafficIdentityEngine.statusPlanned], 82);
+    expect(counts[KingUnifiedForgeryTrafficIdentityEngine.statusUnavailable], 5);
+  });
+
+  test('coverage report never promotes catalog implementation to runtime proof', () {
+    final report = KingUnifiedForgeryTrafficIdentityEngine.inspect(sourceConfig());
+    expect(report['componentCount'], 190);
+    expect(report['runtimeTrafficVerified'], isFalse);
+    expect(report['dpiBypassVerified'], isFalse);
+    final rows = report['components'] as List;
+    expect(rows, hasLength(190));
+    expect(rows.every((row) => (row as Map)['runtimeVerified'] == false), isTrue);
+  });
 }
