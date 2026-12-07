@@ -182,15 +182,20 @@ class KingRuntimeEvidenceEngine {
     final freshness = isFresh ? verified : stale;
     if (!isFresh) findings.add('Runtime evidence is stale or timestamped in the future');
 
+    bool freshTimestamp(DateTime? value) {
+      if (value == null || value.isAfter(now)) return false;
+      final age = now.difference(value);
+      return !age.isNegative && age <= maxAge;
+    }
+
     final handshakeValid = sample.tunnelEstablished &&
-        sample.handshakeAt != null &&
-        !sample.handshakeAt!.isAfter(sample.observedAt) &&
-        !sample.handshakeAt!.isAfter(now);
+        freshTimestamp(sample.handshakeAt) &&
+        !sample.handshakeAt!.isAfter(sample.observedAt);
 
     final trafficReady = isFresh &&
         handshakeValid &&
         sample.trafficProbeCompleted &&
-        sample.trafficProbeAt != null &&
+        freshTimestamp(sample.trafficProbeAt) &&
         !sample.trafficProbeAt!.isBefore(sample.handshakeAt!) &&
         sample.txBytes > 0 &&
         sample.rxBytes > 0;
@@ -208,7 +213,9 @@ class KingRuntimeEvidenceEngine {
 
     final privacyStatus = !isFresh
         ? degraded
-        : (!sample.leakProbeCompleted || sample.leakProbeAt == null)
+        : (!sample.leakProbeCompleted ||
+            !freshTimestamp(sample.leakProbeAt) ||
+            (handshakeValid && sample.leakProbeAt!.isBefore(sample.handshakeAt!)))
             ? pending
             : (sample.routeLeakCount == 0 && sample.dnsLeakCount == 0)
                 ? verified
@@ -221,8 +228,8 @@ class KingRuntimeEvidenceEngine {
 
     final recoveryReady = isFresh &&
         sample.failoverAttempts > 0 &&
-        sample.failoverAttemptAt != null &&
-        sample.recoveryHandshakeAt != null &&
+        freshTimestamp(sample.failoverAttemptAt) &&
+        freshTimestamp(sample.recoveryHandshakeAt) &&
         sample.recoveryHandshakeAt!.isAfter(sample.failoverAttemptAt!) &&
         sample.recoveryHandshakeAt!.isAfter(sample.handshakeAt!) &&
         sample.recoveryCompleted &&
