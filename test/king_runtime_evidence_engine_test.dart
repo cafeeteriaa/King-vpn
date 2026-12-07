@@ -22,27 +22,29 @@ void main() {
     bool recoveryCompleted = true,
     DateTime? observedAt,
     String evidenceId = 'evidence-1',
-  }) =>
-      KingRuntimeEvidenceSnapshot(
+  }) {
+    final anchor = observedAt ?? now;
+    return KingRuntimeEvidenceSnapshot(
         evidenceId: evidenceId,
         sessionId: 'session-1',
         coreId: 'xray',
-        observedAt: observedAt ?? now,
+        observedAt: anchor,
         tunnelEstablished: tunnelEstablished,
-        handshakeAt: handshakeAt ?? now.subtract(const Duration(seconds: 2)),
+        handshakeAt: handshakeAt ?? anchor.subtract(const Duration(seconds: 2)),
         trafficProbeCompleted: trafficProbeCompleted,
-        trafficProbeAt: omitTrafficProbeTimestamp ? null : (trafficProbeAt ?? (trafficProbeCompleted ? now.subtract(const Duration(seconds: 1)) : null)),
+        trafficProbeAt: omitTrafficProbeTimestamp ? null : (trafficProbeAt ?? (trafficProbeCompleted ? anchor.subtract(const Duration(seconds: 1)) : null)),
         txBytes: txBytes,
         rxBytes: rxBytes,
         leakProbeCompleted: leakProbeCompleted,
-        leakProbeAt: leakProbeAt ?? (leakProbeCompleted ? now : null),
+        leakProbeAt: leakProbeAt ?? (leakProbeCompleted ? anchor : null),
         routeLeakCount: routeLeakCount,
         dnsLeakCount: dnsLeakCount,
         failoverAttempts: failoverAttempts,
-        failoverAttemptAt: failoverAttemptAt ?? (failoverAttempts > 0 ? now.subtract(const Duration(seconds: 1)) : null),
-        recoveryHandshakeAt: recoveryHandshakeAt ?? (recoveryCompleted && failoverAttempts > 0 ? now : null),
+        failoverAttemptAt: failoverAttemptAt ?? (failoverAttempts > 0 ? anchor.subtract(const Duration(seconds: 1)) : null),
+        recoveryHandshakeAt: recoveryHandshakeAt ?? (recoveryCompleted && failoverAttempts > 0 ? anchor : null),
         recoveryCompleted: recoveryCompleted,
       );
+  }
 
   test('verifies 188-190 only with complete fresh active-session evidence', () {
     final report = KingRuntimeEvidenceEngine.evaluate(sample(), now: now);
@@ -185,9 +187,9 @@ void main() {
           coreId: core,
           observedAt: now,
           tunnelEstablished: true,
-          handshakeAt: now,
+          handshakeAt: now.subtract(const Duration(seconds: 2)),
           trafficProbeCompleted: true,
-          trafficProbeAt: now,
+          trafficProbeAt: now.subtract(const Duration(seconds: 1)),
           txBytes: 100,
           rxBytes: 100,
           leakProbeCompleted: true,
