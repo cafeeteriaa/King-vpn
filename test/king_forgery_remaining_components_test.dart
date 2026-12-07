@@ -84,5 +84,70 @@ void main() {
         expect(rows[id]?['status'], 'NEEDS_RUNTIME_EVIDENCE');
       }
     });
+
+
+    test('does not infer unrelated configuration as traffic capabilities', () {
+      final result = KingForgeryRemainingComponentAnalyzer.analyze({
+        'outbounds': [{
+          'protocol': 'vless',
+          'settings': {
+            'address': 'edge.example.test',
+            'ports': [443, 8443],
+            'users': [{'id': '00000000-0000-4000-8000-000000000001'}],
+          },
+          'streamSettings': {
+            'network': 'tcp',
+            'security': 'tls',
+            'tlsSettings': {
+              'serverName': 'edge.example.test',
+              'alpn': ['h2'],
+              'fingerprint': 'chrome',
+            },
+            'tcpSettings': {'header': {'type': 'none'}},
+            'sockopt': {
+              'interface': 'wlan0',
+              'tcpMaxSeg': 1360,
+              'tcpUserTimeout': 30000,
+              'tcpFastOpen': true,
+            },
+          },
+        }],
+        'routing': {'rules': [
+          {'type': 'field', 'domain': ['domain:example.test'], 'outboundTag': 'proxy'},
+        ]},
+      });
+      final rows = {
+        for (final row in result['components'] as List)
+          row['id'] as int: row,
+      };
+      for (final id in const [18, 29, 36, 39, 50, 51, 82, 94, 95, 110,
+        116, 120, 121, 159, 166, 167, 168, 176, 177, 184]) {
+        expect(rows[id]?['structuralEvidence'], isFalse, reason: 'component $id');
+      }
+      expect(rows[109]?['structuralEvidence'], isFalse);
+      expect(rows[122]?['structuralEvidence'], isTrue);
+      expect(rows[169]?['structuralEvidence'], isTrue);
+    });
+
+    test('recognizes explicit protocol configuration without treating transport as protocol mimicry', () {
+      final result = KingForgeryRemainingComponentAnalyzer.analyze({
+        'protocolAdaptation': {'mode': 'negotiate'},
+        'outbounds': [{
+          'protocol': 'vless',
+          'settings': {},
+          'streamSettings': {'network': 'tcp', 'security': 'tls'},
+        }],
+        'routing': {
+          'staticRoutes': [{'destination': '203.0.113.0/24', 'gateway': '192.0.2.1'}],
+        },
+      });
+      final rows = {
+        for (final row in result['components'] as List)
+          row['id'] as int: row,
+      };
+      expect(rows[168]?['structuralEvidence'], isTrue);
+      expect(rows[184]?['structuralEvidence'], isTrue);
+    });
+
   });
 }
