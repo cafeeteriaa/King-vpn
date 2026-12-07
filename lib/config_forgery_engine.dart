@@ -3493,10 +3493,34 @@ class KingUnifiedForgeryTrafficIdentityEngine {
             (rows[index]['adapter']?.toString().trim().isEmpty ?? true))
           index + 1,
     ];
+    const allowedStatuses = {
+      statusImplemented, statusTested, statusVerified,
+      statusUnavailable, statusPlanned,
+    };
+    final statusCounts = <String, int>{
+      statusImplemented: 0,
+      statusTested: 0,
+      statusVerified: 0,
+      statusUnavailable: 0,
+      statusPlanned: 0,
+    };
+    final invalidStatusRows = <int>[];
+    for (var index = 0; index < rows.length; index++) {
+      final status = rows[index]['status']?.toString() ?? '';
+      if (!allowedStatuses.contains(status)) {
+        invalidStatusRows.add(index + 1);
+      } else {
+        statusCounts[status] = statusCounts[status]! + 1;
+      }
+    }
+    final statusTotal = statusCounts.values.fold<int>(0, (sum, value) => sum + value);
+    final statusPartitionValid = invalidStatusRows.isEmpty &&
+        statusTotal == rows.length;
     final valid = rows.length == componentCount &&
         ids.length == componentCount &&
         seen.length == componentCount &&
-        duplicates.isEmpty && missing.isEmpty && malformedRows.isEmpty;
+        duplicates.isEmpty && missing.isEmpty && malformedRows.isEmpty &&
+        statusPartitionValid;
     return <String, dynamic>{
       'expectedComponentCount': componentCount,
       'actualComponentCount': rows.length,
@@ -3504,6 +3528,10 @@ class KingUnifiedForgeryTrafficIdentityEngine {
       'duplicateIds': duplicates.toList()..sort(),
       'missingIds': missing,
       'malformedRows': malformedRows,
+      'statusCounts': statusCounts,
+      'statusTotal': statusTotal,
+      'invalidStatusRows': invalidStatusRows,
+      'statusPartitionValid': statusPartitionValid,
       'valid': valid,
       'status': valid ? 'INVENTORY_INTACT' : 'INVENTORY_INTEGRITY_FAILURE',
     };
