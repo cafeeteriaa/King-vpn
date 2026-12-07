@@ -330,4 +330,34 @@ void main() {
     expect(rows, hasLength(190));
     expect(rows.every((row) => (row as Map)['runtimeVerified'] == false), isTrue);
   });
+
+  test('applies Xray raw transport and reports component 39 as implemented', () {
+    final source = sourceConfig();
+    final result = KingTrafficTransformationTransaction.execute(
+      source,
+      const KingConfigTransformationProfile(transportNetwork: 'raw'),
+    );
+
+    expect(result.committed, isTrue);
+    final outbound = (result.config['outbounds'] as List).first as Map;
+    final stream = outbound['streamSettings'] as Map;
+    expect(stream['network'], 'raw');
+
+    final requestedIds =
+        (result.config['kingConfigRequestedComponentIds'] as List).cast<int>();
+    expect(requestedIds, contains(39));
+
+    final coverage = KingUnifiedForgeryTrafficIdentityEngine.inspect(
+      result.config,
+    );
+    final component = (coverage['components'] as List)
+        .cast<Map>()
+        .singleWhere((row) => row['id'] == 39);
+    expect(component['status'],
+        KingUnifiedForgeryTrafficIdentityEngine.statusImplemented);
+    expect(component['requested'], isTrue);
+    expect(component['configStatus'], 'APPLIED');
+    expect(component['runtimeVerified'], isFalse);
+  });
+
 }
