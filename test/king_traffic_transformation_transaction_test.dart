@@ -265,7 +265,8 @@ void main() {
     final resultWs =
         ((resultOutbound['streamSettings'] as Map)['wsSettings'] as Map);
     expect(resultWs['path'], '/atomic-legacy');
-    expect(jsonEncode(sourceConfig()), isNot(original));
+    expect(committed, isNot(original));
+    expect(jsonEncode(sourceConfig()), original);
   });
 
   test('legacy NAT/Xray strategy output rolls back malformed or newly inconsistent JSON', () {
