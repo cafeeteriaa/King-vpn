@@ -201,4 +201,49 @@ void main() {
     expect((ws['headers'] as Map)['Host'], 'facade.example.test');
   });
 
+  test('refuses to commit a requested named profile that was only recorded as metadata', () {
+    final source = sourceConfig();
+    final before = jsonEncode(source);
+    final result = KingTrafficTransformationTransaction.execute(
+      source,
+      const KingConfigTransformationProfile(
+        trafficProfile: 'not-a-registered-profile',
+      ),
+    );
+
+    expect(result.committed, isFalse);
+    expect(jsonEncode(result.config), before);
+    expect(result.reasons, contains(
+      'Traffic Transformation Profile: NOT_APPLIED',
+    ));
+  });
+
+  test('restores an explicitly null original outbound tag without changing its shape', () {
+    final source = sourceConfig();
+    final outbound = (source['outbounds'] as List).first as Map;
+    outbound['tag'] = null;
+
+    final result =
+        KingTrafficTransformationTransaction.executeForAllProxyOutbounds(
+      source,
+      const KingConfigTransformationProfile(host: 'edge.example.test'),
+    );
+
+    expect(result.committed, isTrue);
+    final restored = (result.config['outbounds'] as List).first as Map;
+    expect(restored.containsKey('tag'), isTrue);
+    expect(restored['tag'], isNull);
+  });
+
+  test('uses the exact KING traffic identity engine name in its coverage report', () {
+    final coverage = KingUnifiedForgeryTrafficIdentityEngine.inspect(
+      sourceConfig(),
+    );
+    expect(
+      coverage['engine'],
+      'KING UNIFIED FORGERY & TRAFFIC IDENTITY ENGINE',
+    );
+    expect(coverage['componentCount'], 190);
+  });
+
 }

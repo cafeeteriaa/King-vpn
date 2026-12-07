@@ -62,7 +62,13 @@ class KingTrafficTransformationTransaction {
       if (key == 'DPI Compatibility') continue;
       final raw = report[key];
       final state = raw is Map ? raw['status']?.toString() : null;
-      if (state == null || _blockedStates.contains(state)) {
+      const commitEligible = <String>{
+        KingConfigProfileTransformationEngine.applied,
+        KingConfigProfileTransformationEngine.supported,
+        KingConfigProfileTransformationEngine.verified,
+      };
+      if (state == null || !commitEligible.contains(state) ||
+          _blockedStates.contains(state)) {
         failures.add('$key: ${state ?? 'NO_ADAPTER_EVIDENCE'}');
       }
     }
@@ -78,8 +84,8 @@ class KingTrafficTransformationTransaction {
     String? outboundTag,
   }) {
     final original = KingConfigProfileTransformationEngine.clone(source);
-    final baseline = KingTrafficConsistencyAnalyzer.analyze(original);
     try {
+      final baseline = KingTrafficConsistencyAnalyzer.analyze(original);
       final candidate = KingConfigProfileTransformationEngine.apply(
         original,
         profile,
@@ -145,7 +151,7 @@ class KingTrafficTransformationTransaction {
       );
     }
 
-    final originalTags = <String, Object?>{};
+    final originalTags = <String, Map<String, Object?>>{};
     final targets = <String>[];
     final occupied = rawOutbounds.whereType<Map>()
         .map((outbound) => outbound['tag']?.toString() ?? '')
@@ -166,8 +172,10 @@ class KingTrafficTransformationTransaction {
         temporaryTag = '__king_transaction_target_${index}_$suffix';
       }
       occupied.add(temporaryTag);
-      originalTags[temporaryTag] = outbound.containsKey('tag')
-          ? outbound['tag'] : null;
+      originalTags[temporaryTag] = <String, Object?>{
+        'hadTag': outbound.containsKey('tag'),
+        'value': outbound['tag'],
+      };
       outbound['tag'] = temporaryTag;
       rawOutbounds[index] = outbound;
       targets.add(temporaryTag);
@@ -210,11 +218,11 @@ class KingTrafficTransformationTransaction {
         final outbound = Map<String, dynamic>.from(raw);
         final tag = outbound['tag']?.toString();
         if (!originalTags.containsKey(tag)) continue;
-        final previous = originalTags[tag];
-        if (previous == null) {
-          outbound.remove('tag');
+        final previous = originalTags[tag]!;
+        if (previous['hadTag'] == true) {
+          outbound['tag'] = previous['value'];
         } else {
-          outbound['tag'] = previous;
+          outbound.remove('tag');
         }
         committedOutbounds[index] = outbound;
       }
