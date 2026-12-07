@@ -232,7 +232,13 @@ class KingUnifiedExecutionEngine {
     _lastTraffic = null;
     _lastEvidence = null;
     _lastQuality = null;
-    return _publish(now ?? DateTime.now());
+    // Publish the terminal event with its original identity, then invalidate the
+    // session fence. Late callbacks from the stopped core can no longer attach
+    // traffic, quality, or VERIFIED evidence to a session the user has ended.
+    final stopped = _publish(now ?? DateTime.now());
+    _sessionId = '';
+    _coreId = '';
+    return stopped;
   }
 
   KingUnifiedExecutionSnapshot _publish(DateTime at) {
