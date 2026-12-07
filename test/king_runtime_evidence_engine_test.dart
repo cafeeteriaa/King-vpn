@@ -8,12 +8,16 @@ void main() {
     bool tunnelEstablished = true,
     DateTime? handshakeAt,
     bool trafficProbeCompleted = true,
+    DateTime? trafficProbeAt,
     int txBytes = 1200,
     int rxBytes = 2400,
     bool leakProbeCompleted = true,
+    DateTime? leakProbeAt,
     int routeLeakCount = 0,
     int dnsLeakCount = 0,
     int failoverAttempts = 1,
+    DateTime? failoverAttemptAt,
+    DateTime? recoveryHandshakeAt,
     bool recoveryCompleted = true,
     DateTime? observedAt,
     String evidenceId = 'evidence-1',
@@ -26,12 +30,16 @@ void main() {
         tunnelEstablished: tunnelEstablished,
         handshakeAt: handshakeAt ?? now.subtract(const Duration(seconds: 2)),
         trafficProbeCompleted: trafficProbeCompleted,
+        trafficProbeAt: trafficProbeAt ?? (trafficProbeCompleted ? now.subtract(const Duration(seconds: 1)) : null),
         txBytes: txBytes,
         rxBytes: rxBytes,
         leakProbeCompleted: leakProbeCompleted,
+        leakProbeAt: leakProbeAt ?? (leakProbeCompleted ? now : null),
         routeLeakCount: routeLeakCount,
         dnsLeakCount: dnsLeakCount,
         failoverAttempts: failoverAttempts,
+        failoverAttemptAt: failoverAttemptAt ?? (failoverAttempts > 0 ? now.subtract(const Duration(seconds: 1)) : null),
+        recoveryHandshakeAt: recoveryHandshakeAt ?? (recoveryCompleted && failoverAttempts > 0 ? now : null),
         recoveryCompleted: recoveryCompleted,
       );
 
@@ -81,6 +89,26 @@ void main() {
     expect(dns.privacyStatus, KingRuntimeEvidenceEngine.degraded);
   });
 
+  test('does not verify a completed traffic probe without its timestamp', () {
+    final report = KingRuntimeEvidenceEngine.evaluate(
+      sample(trafficProbeAt: null, trafficProbeCompleted: true),
+      now: now,
+    );
+    expect(report.tunnelTrafficStatus, KingRuntimeEvidenceEngine.pending);
+    expect(report.allVerified, isFalse);
+  });
+
+  test('does not verify recovery using only the pre-failover handshake', () {
+    final report = KingRuntimeEvidenceEngine.evaluate(
+      sample(
+        failoverAttemptAt: now.subtract(const Duration(seconds: 1)),
+        recoveryHandshakeAt: now.subtract(const Duration(seconds: 2)),
+      ),
+      now: now,
+    );
+    expect(report.recoveryStatus, KingRuntimeEvidenceEngine.pending);
+  });
+
   test('requires successful post-failover recovery', () {
     final report = KingRuntimeEvidenceEngine.evaluate(
       sample(recoveryCompleted: false),
@@ -110,12 +138,16 @@ void main() {
         tunnelEstablished: true,
         handshakeAt: now,
         trafficProbeCompleted: true,
+        trafficProbeAt: now,
         txBytes: 10,
         rxBytes: 10,
         leakProbeCompleted: true,
+        leakProbeAt: now,
         routeLeakCount: 0,
         dnsLeakCount: 0,
         failoverAttempts: 1,
+        failoverAttemptAt: now.subtract(const Duration(seconds: 1)),
+        recoveryHandshakeAt: now,
         recoveryCompleted: true,
       ),
       now: now,
@@ -136,12 +168,16 @@ void main() {
           tunnelEstablished: true,
           handshakeAt: now,
           trafficProbeCompleted: true,
+          trafficProbeAt: now,
           txBytes: 100,
           rxBytes: 100,
           leakProbeCompleted: true,
+          leakProbeAt: now,
           routeLeakCount: 0,
           dnsLeakCount: 0,
           failoverAttempts: 1,
+          failoverAttemptAt: now.subtract(const Duration(seconds: 1)),
+          recoveryHandshakeAt: now,
           recoveryCompleted: true,
         ),
         now: now,
