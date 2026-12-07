@@ -38,7 +38,7 @@ void main() {
         downloadBytes: 100, uploadBytes: 50,
         observedAt: start.add(const Duration(seconds: 1)),
       );
-      expect(result.measurementStatus, KingCoreTrafficRuntimeEngine.reset);
+      expect(result.measurementStatus, KingCoreTrafficRuntimeEngine.counterReset);
       expect(result.countersReset, isTrue);
       expect(result.downloadBytesPerSecond, 0);
       expect(result.uploadBytesPerSecond, 0);
