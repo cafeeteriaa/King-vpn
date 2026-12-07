@@ -50,7 +50,7 @@ class KingCoreTrafficRuntimeEngine {
   static const String measured = 'LIVE_COUNTER_DELTA';
   static const String inactive = 'CORE_NOT_CONNECTED';
   static const String invalid = 'INVALID_COUNTERS';
-  static const String reset = 'COUNTER_RESET';
+  static const String counterReset = 'COUNTER_RESET';
 
   DateTime? _previousAt;
   int? _previousDownload;
@@ -96,7 +96,7 @@ class KingCoreTrafficRuntimeEngine {
     var upRate = 0.0;
     var didReset = false;
     if (previousAt != null && sameCore && countersWentBack) {
-      status = reset;
+      status = counterReset;
       didReset = true;
     } else if (previousAt != null && sameCore && validWindow &&
         previousDown != null && previousUp != null) {
