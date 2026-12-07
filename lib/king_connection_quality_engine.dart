@@ -49,10 +49,36 @@ class KingConnectionQualityEngine {
     'xray', 'sing-box', 'amneziawg', 'nthlink', 'leaf',
     'hysteria2', 'wireguard', 'shadowsocks',
   };
+
+  /// Canonicalizes historical/catalog spellings without creating new engines.
+  /// This keeps the registry, runtime adapters and Smart Pilot on one core ID.
+  static String canonicalCoreId(String value) {
+    final id = value.trim().toLowerCase().replaceAll(' ', '');
+    switch (id) {
+      case 'sing_box':
+      case 'singbox':
+        return 'sing-box';
+      case 'amnezia-wg':
+      case 'amnezia_wg':
+        return 'amneziawg';
+      case 'hysteria-2':
+      case 'hysteria_2':
+        return 'hysteria2';
+      case 'wire-guard':
+        return 'wireguard';
+      case 'shadowsocks-libev':
+        return 'shadowsocks';
+      case 'nth-link':
+        return 'nthlink';
+      default:
+        return id;
+    }
+  }
+
   static bool _range(double v, double min, double max) => v.isFinite && v >= min && v <= max;
   static List<String> _validate(KingConnectionQualitySample s) {
     final e = <String>[];
-    if (!supportedCores.contains(s.coreId.trim().toLowerCase())) e.add('Unknown core identifier');
+    if (!supportedCores.contains(canonicalCoreId(s.coreId))) e.add('Unknown core identifier');
     if (s.measurementWindow < const Duration(seconds: 1) || s.measurementWindow > const Duration(minutes: 10)) e.add('Measurement window must be 1 second to 10 minutes');
     if (!_range(s.throughputMbps, 0, 1000000) || !_range(s.downloadMbps, 0, 1000000) || !_range(s.uploadMbps, 0, 1000000)) e.add('Throughput values outside accepted range');
     if (!_range(s.latencyMs, 0, 600000) || !_range(s.jitterMs, 0, 600000)) e.add('Latency or jitter outside accepted range');
@@ -111,7 +137,7 @@ class KingConnectionQualityEngine {
       final baselineErrors = _validate(baseline);
       if (baselineErrors.isNotEmpty || !baseline.transferProbeCompleted ||
           baselineAge.isNegative || baselineAge > maxAge ||
-          baseline.coreId.toLowerCase() != sample.coreId.toLowerCase()) {
+          canonicalCoreId(baseline.coreId) != canonicalCoreId(sample.coreId)) {
         findings.add('Baseline invalid, stale, incomplete, or from another core');
       } else {
         baselineReady = true;
