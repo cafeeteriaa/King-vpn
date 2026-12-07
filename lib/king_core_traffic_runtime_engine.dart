@@ -51,6 +51,7 @@ class KingCoreTrafficRuntimeEngine {
   static const String inactive = 'CORE_NOT_CONNECTED';
   static const String invalid = 'INVALID_COUNTERS';
   static const String counterReset = 'COUNTER_RESET';
+  static const String outOfOrder = 'OUT_OF_ORDER_SAMPLE';
 
   DateTime? _previousAt;
   int? _previousDownload;
@@ -79,6 +80,13 @@ class KingCoreTrafficRuntimeEngine {
     }
 
     final previousAt = _previousAt;
+    if (previousAt != null && observedAt.isBefore(previousAt)) {
+      // A delayed callback must not move the baseline backwards and corrupt
+      // the next rate calculation. Keep the last monotonic sample untouched.
+      return _snapshot(
+        core, normalizedState, observedAt, down, up, 0, 0, outOfOrder, false,
+      );
+    }
     final previousDown = _previousDownload;
     final previousUp = _previousUpload;
     final sameCore = _previousCore == core;
