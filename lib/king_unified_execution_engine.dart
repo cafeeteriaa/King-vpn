@@ -110,6 +110,13 @@ class KingUnifiedExecutionEngine {
       throw StateError('Core status does not belong to the active KING session.');
     }
     final observedAt = now ?? DateTime.now();
+    final current = latest;
+    if (current != null && observedAt.isBefore(current.observedAt)) {
+      // Reject stale lifecycle callbacks before mutating coordinator state.
+      // Otherwise a delayed DISCONNECTED event could mark a live session down,
+      // clear its evidence, and cause the UI to begin a false replacement session.
+      return current;
+    }
     _state = state.trim().toUpperCase();
     _lastTraffic = _traffic.observe(
       coreId: core,
