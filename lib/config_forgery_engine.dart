@@ -3354,7 +3354,7 @@ class KingUnifiedForgeryTrafficIdentityEngine {
     111: 'HTTP GET diagnostics follow at most five redirects when enabled and report the redirect count; no custom identity headers are injected.',
     112: 'HTTP response status is recorded; 2xx/3xx are accepted and 4xx/5xx are reported as rejected responses.',
     96: 'Only GET, HEAD and OPTIONS diagnostic methods are permitted; request bodies and arbitrary methods are intentionally not supported.',
-    105: 'The response Content-Length header is captured when present; it is not inferred when the server omits it.',
+    105: 'An explicitly owner-supplied Content-Length request header is serialized on supported header transports; HTTP diagnostics also capture the response Content-Length when present and never infer it when omitted.',
     108: 'A small allowlist of non-sensitive response headers and a capped response-byte count are captured; cookies and authorization headers are excluded.',
     109: 'An explicit Keep-Alive request header is serialized only on transports whose Xray adapter supports arbitrary HTTP headers; this does not create a connection-pool policy.',
     110: 'An explicitly owner-supplied Cookie request header is preserved and serialized on supported header transports; no browser cookie jar or automatic credential collection is used.',
