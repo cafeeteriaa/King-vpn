@@ -3272,6 +3272,8 @@ class KingUnifiedForgeryTrafficIdentityEngine {
     103: 'WebSocket Host/Path and HTTP Headers',
     104: 'WebSocket Host/Path and HTTP Headers',
     106: 'WebSocket Host/Path and HTTP Headers',
+    109: 'WebSocket Host/Path and HTTP Headers',
+    110: 'WebSocket Host/Path and HTTP Headers',
     146: 'Traffic Transformation Profile',
     152: 'CDN/Endpoint Configuration',
     153: 'CDN/Endpoint Configuration',
