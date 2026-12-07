@@ -497,21 +497,55 @@ exact_replace(vpn, '''        // Keep this process outside the VPN so outbound s
         // The core's outbound sockets are exempt through protect() in the protector below.
 ''', 'V3 #49 do not exclude app from VPN')
 
-# 5b) FIX #49: if the service reference is gone, protect must fail instead of returning true
-#     (true without a real protect() sends the socket back into the tunnel: a loop).
-exact_replace(core, '''                public boolean protect(long fd) {
-                    if (v2rayServicesListener != null) {
-                        return v2rayServicesListener.onProtect((int) fd);
-                    }
-                    return true;
-                }''', '''                public boolean protect(long fd) {
-                    if (v2rayServicesListener != null) {
-                        return v2rayServicesListener.onProtect((int) fd);
-                    }
-                    // FIX #49: do not report success without protecting the socket
-                    Log.w("V2rayCoreManager", "protect: no VPN service; socket not protected");
-                    return false;
-                }''', 'V3 #49 protector fails when service is missing')
+# 5b) FIX #49: fail closed when this plugin version exposes the socket-protect hook.
+#     Locate the method by signature across plugin Java sources; do not assume that
+#     every 3.5.0 build places it in V2rayCoreManager or formats it identically.
+def patch_protect_fail_closed():
+    candidates = []
+    signature = re.compile(
+        r'public\\s+boolean\\s+protect\\s*\\(\\s*(?:long|int)\\s+([A-Za-z_]\\w*)\\s*\\)\\s*\\{',
+        flags=re.S,
+    )
+    for java_path in glob.glob(os.path.join(base, '**', '*.java'), recursive=True):
+        source = Path(java_path).read_text(encoding='utf-8')
+        for match in signature.finditer(source):
+            # Match the method body with brace counting, avoiding edits to a
+            # similarly named call or an unrelated method.
+            open_brace = source.find('{', match.start())
+            depth = 0
+            close_brace = -1
+            for pos in range(open_brace, len(source)):
+                if source[pos] == '{':
+                    depth += 1
+                elif source[pos] == '}':
+                    depth -= 1
+                    if depth == 0:
+                        close_brace = pos
+                        break
+            if close_brace < 0:
+                raise RuntimeError('Malformed protect(long/int) method: ' + java_path)
+            body = source[match.start():close_brace + 1]
+            if 'v2rayServicesListener' in body and 'onProtect' in body:
+                candidates.append((java_path, match.start(), close_brace, body))
+
+    if len(candidates) == 0:
+        print('WARN: V3 #49 socket-protect callback is not exposed by this plugin source; no unsafe source rewrite attempted.')
+        return
+    if len(candidates) != 1:
+        raise RuntimeError('Expected one socket-protect callback, found %d' % len(candidates))
+
+    java_path, start, end, body = candidates[0]
+    if re.search(r'\\breturn\\s+false\\s*;', body):
+        print('OK: V3 #49 protector already fails closed')
+        return
+    if not re.search(r'\\breturn\\s+true\\s*;', body):
+        raise RuntimeError('Socket-protect callback has no recognized fail-open fallback')
+    patched = re.sub(r'\\breturn\\s+true\\s*;', 'return false;', body, count=1)
+    source = Path(java_path).read_text(encoding='utf-8')
+    Path(java_path).write_text(source[:start] + patched + source[end + 1:], encoding='utf-8')
+    print('OK: V3 #49 protector fails closed:', java_path)
+
+patch_protect_fail_closed()
 
 
 
