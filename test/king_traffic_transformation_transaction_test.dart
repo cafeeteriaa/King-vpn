@@ -361,6 +361,27 @@ void main() {
   });
 
 
+  test('rejects case-insensitive duplicate request header names atomically', () {
+    final source = sourceConfig();
+    final before = jsonEncode(source);
+    final result = KingTrafficTransformationTransaction.execute(
+      source,
+      const KingConfigTransformationProfile(
+        headers: <String, String>{
+          'Host': 'origin.example.test',
+          'host': 'origin.example.test',
+        },
+      ),
+    );
+
+    expect(result.committed, isFalse);
+    expect(jsonEncode(result.config), before);
+    expect(
+      result.reasons,
+      contains('WebSocket Host/Path and HTTP Headers: INVALID'),
+    );
+  });
+
   test('applies explicit Keep-Alive and Cookie headers and reports their components', () {
     final result = KingTrafficTransformationTransaction.execute(
       sourceConfig(),
