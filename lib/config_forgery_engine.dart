@@ -3607,6 +3607,21 @@ class KingUnifiedForgeryTrafficIdentityEngine {
             .whereType<int>()
             .toSet()
         : <int>{};
+
+    // Account for every canonical ID in the 190-row report. Components without
+    // a dedicated structural inspector remain explicitly NOT_ASSESSED; absence
+    // of an inspector must never be misreported as a missing config field.
+    for (final component in catalog) {
+      final id = component['id'] as int;
+      structuralRows.putIfAbsent(id, () => <String, dynamic>{
+        'id': id,
+        'name': component['name'],
+        'status': 'NOT_ASSESSED',
+        'structuralEvidence': false,
+        'runtimeVerified': false,
+        'detail': 'No dedicated structural inspector is mapped to this component yet; no positive or negative config conclusion is made.',
+      });
+    }
     final rows = <Map<String, dynamic>>[];
     for (final component in catalog) {
       final id = component['id'] as int;
@@ -3675,7 +3690,12 @@ class KingUnifiedForgeryTrafficIdentityEngine {
             .where((row) => row['status'] == 'NEEDS_RUNTIME_EVIDENCE').length,
         'NOT_ASSESSED': rows.where((row) => row['structuralStatus'] == 'NOT_ASSESSED').length,
       },
-      'structurallyInspectedComponentCount': structuralRows.length,
+      'structuralComponentCoverageCount': structuralRows.length,
+      'structurallyInspectedComponentCount': structuralRows.values
+          .where((row) => row['status'] != 'NOT_ASSESSED').length,
+      'structurallyUnassessedComponentCount': structuralRows.values
+          .where((row) => row['status'] == 'NOT_ASSESSED').length,
+      'all190ComponentsAccountedFor': structuralRows.length == componentCount,
       'runtimeEvidenceRequiredForAllComponents': true,
       'runtimeTrafficVerified': false,
       'dpiBypassVerified': false,
