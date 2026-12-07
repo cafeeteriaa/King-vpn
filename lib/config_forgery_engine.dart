@@ -3439,6 +3439,29 @@ class KingUnifiedForgeryTrafficIdentityEngine {
     };
   }
 
+  /// Executes one transformation profile across every proxy outbound,
+  /// then returns the committed Xray config and the complete 190-row report.
+  /// This is additive; the original single-outbound API remains unchanged.
+  static Map<String, dynamic> transformAllOutboundsAndInspect(
+    Map source,
+    KingConfigTransformationProfile profile,
+  ) {
+    final transaction =
+        KingTrafficTransformationTransaction.executeForAllProxyOutbounds(
+      source, profile,
+    );
+    return <String, dynamic>{
+      'config': transaction.config,
+      'committed': transaction.committed,
+      'reasons': transaction.reasons,
+      'adapterReport': transaction.adapterReport,
+      'coverage': inspect(transaction.config),
+      'evidenceLevel': transaction.committed
+          ? 'LOCAL_CONFIG_COMMIT' : 'ROLLED_BACK',
+      'runtimeTrafficVerified': false,
+    };
+  }
+
   /// Reports implementation readiness separately from per-config adapter
   /// evidence. Neither a catalog status nor serialized config can prove a
   /// successful handshake, tunneled traffic, leak-free routing, or DPI bypass.

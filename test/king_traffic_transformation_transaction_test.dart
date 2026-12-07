@@ -179,4 +179,26 @@ void main() {
     expect(jsonEncode(result.config), before);
   });
 
+  test('unified 190-component facade exposes atomic multi-outbound execution', () {
+    final source = sourceConfig();
+    final result = KingUnifiedForgeryTrafficIdentityEngine
+        .transformAllOutboundsAndInspect(
+      source,
+      const KingConfigTransformationProfile(
+        host: 'facade.example.test',
+        wsPath: '/facade',
+      ),
+    );
+
+    expect(result['committed'], isTrue);
+    expect(result['runtimeTrafficVerified'], isFalse);
+    final coverage = result['coverage'] as Map;
+    expect(coverage['componentCount'], 190);
+    final config = result['config'] as Map;
+    final outbound = (config['outbounds'] as List).first as Map;
+    final ws = ((outbound['streamSettings'] as Map)['wsSettings'] as Map);
+    expect(ws['path'], '/facade');
+    expect((ws['headers'] as Map)['Host'], 'facade.example.test');
+  });
+
 }
