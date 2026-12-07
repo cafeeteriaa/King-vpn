@@ -12,12 +12,21 @@ class KingRuntimeEvidenceSnapshot {
   final bool tunnelEstablished;
   final DateTime? handshakeAt;
   final bool trafficProbeCompleted;
+  /// Timestamp emitted by the adapter when the bidirectional probe completed.
+  /// A boolean alone is insufficient to bind probe evidence to this session.
+  final DateTime? trafficProbeAt;
   final int txBytes;
   final int rxBytes;
   final bool leakProbeCompleted;
+  /// Timestamp of the completed route + DNS leak probe.
+  final DateTime? leakProbeAt;
   final int routeLeakCount;
   final int dnsLeakCount;
   final int failoverAttempts;
+  /// Time the active adapter began its most recent failover attempt.
+  final DateTime? failoverAttemptAt;
+  /// A fresh handshake observed after failover, not the pre-failover handshake.
+  final DateTime? recoveryHandshakeAt;
   final bool recoveryCompleted;
 
   const KingRuntimeEvidenceSnapshot({
@@ -28,12 +37,16 @@ class KingRuntimeEvidenceSnapshot {
     required this.tunnelEstablished,
     required this.handshakeAt,
     required this.trafficProbeCompleted,
+    this.trafficProbeAt,
     required this.txBytes,
     required this.rxBytes,
     required this.leakProbeCompleted,
+    this.leakProbeAt,
     required this.routeLeakCount,
     required this.dnsLeakCount,
     required this.failoverAttempts,
+    this.failoverAttemptAt,
+    this.recoveryHandshakeAt,
     required this.recoveryCompleted,
   });
 }
@@ -145,6 +158,10 @@ class KingRuntimeEvidenceEngine {
         sample.routeLeakCount < 0 ||
         sample.dnsLeakCount < 0 ||
         sample.failoverAttempts < 0 ||
+        (sample.trafficProbeAt != null && sample.trafficProbeAt!.isAfter(sample.observedAt)) ||
+        (sample.leakProbeAt != null && sample.leakProbeAt!.isAfter(sample.observedAt)) ||
+        (sample.failoverAttemptAt != null && sample.failoverAttemptAt!.isAfter(sample.observedAt)) ||
+        (sample.recoveryHandshakeAt != null && sample.recoveryHandshakeAt!.isAfter(sample.observedAt)) ||
         maxAge <= Duration.zero;
 
     if (malformed) {
@@ -173,6 +190,8 @@ class KingRuntimeEvidenceEngine {
     final trafficReady = isFresh &&
         handshakeValid &&
         sample.trafficProbeCompleted &&
+        sample.trafficProbeAt != null &&
+        !sample.trafficProbeAt!.isBefore(sample.handshakeAt!) &&
         sample.txBytes > 0 &&
         sample.rxBytes > 0;
     final tunnelStatus = trafficReady
@@ -181,12 +200,15 @@ class KingRuntimeEvidenceEngine {
             ? degraded
             : pending;
     if (tunnelStatus != verified) {
-      findings.add('Bidirectional tunnel traffic lacks complete fresh handshake and probe evidence');
+      findings.add('Bidirectional tunnel traffic lacks fresh, time-bound handshake and probe evidence');
+      if (sample.trafficProbeCompleted && sample.trafficProbeAt == null) {
+        findings.add('Traffic probe completion has no adapter timestamp');
+      }
     }
 
     final privacyStatus = !isFresh
         ? degraded
-        : !sample.leakProbeCompleted
+        : (!sample.leakProbeCompleted || sample.leakProbeAt == null)
             ? pending
             : (sample.routeLeakCount == 0 && sample.dnsLeakCount == 0)
                 ? verified
@@ -194,11 +216,15 @@ class KingRuntimeEvidenceEngine {
     if (privacyStatus == degraded && isFresh) {
       findings.add('Route or DNS leak evidence reports one or more leaks');
     } else if (privacyStatus == pending) {
-      findings.add('Route and DNS leak probes have not both completed');
+      findings.add('Route and DNS leak probes have not both completed with a timestamp');
     }
 
     final recoveryReady = isFresh &&
         sample.failoverAttempts > 0 &&
+        sample.failoverAttemptAt != null &&
+        sample.recoveryHandshakeAt != null &&
+        sample.recoveryHandshakeAt!.isAfter(sample.failoverAttemptAt!) &&
+        sample.recoveryHandshakeAt!.isAfter(sample.handshakeAt!) &&
         sample.recoveryCompleted &&
         handshakeValid &&
         sample.tunnelEstablished;
@@ -208,7 +234,7 @@ class KingRuntimeEvidenceEngine {
             ? degraded
             : pending;
     if (recoveryStatus != verified) {
-      findings.add('No complete post-failover recovery evidence is available');
+      findings.add('No complete post-failover handshake evidence is available');
     }
 
     return KingRuntimeEvidenceReport(
