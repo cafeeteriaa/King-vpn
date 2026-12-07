@@ -3589,7 +3589,7 @@ class KingUnifiedForgeryTrafficIdentityEngine {
     // Merge read-only structural evidence into the canonical 190-row report.
     // Structural presence never upgrades implementation or runtime status.
     final structuralReport =
-        KingForgeryRemainingComponentAnalyzer.analyze(config);
+        KingForgeryRemainingComponentAnalyzer.analyzeAllOutbounds(config);
     final structuralRows = (structuralReport['components'] as List)
         .whereType<Map>()
         .fold<Map<int, Map<String, dynamic>>>(
