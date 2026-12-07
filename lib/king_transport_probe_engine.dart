@@ -326,36 +326,55 @@ class KingTransportProbeEngine {
 
     if (dnsStatus == verified) {
       final addressFailures = <String>[];
+      final tcpSuccesses = <InternetAddress>[];
+      var tlsSucceeded = false;
       for (final address in addresses) {
         try {
-          tcpLatency = await adapter
+          final latency = await adapter
               .connectTcpAddress(normalizedHost, address, port, timeout)
               .timeout(timeout);
-          selectedIp = address;
-          selectedAddress = address.address;
+          tcpSuccesses.add(address);
+          tcpLatency ??= latency;
           tcpStatus = verified;
-          break;
+          if (!verifyTls) {
+            selectedIp = address;
+            selectedAddress = address.address;
+            break;
+          }
+          try {
+            final tls = await adapter
+                .handshakeTlsAddress(normalizedHost, address, port, timeout)
+                .timeout(timeout);
+            tlsLatency = tls.elapsed;
+            alpn = tls.negotiatedProtocol;
+            tlsStatus = verified;
+            tlsSucceeded = true;
+            selectedIp = address;
+            selectedAddress = address.address;
+            break;
+          } catch (error) {
+            addressFailures.add(
+              '${address.address}: TLS ${error.runtimeType}',
+            );
+            tlsStatus = failed;
+          }
         } catch (error) {
-          addressFailures.add('${address.address}: ${error.runtimeType}');
+          addressFailures.add(
+            '${address.address}: TCP ${error.runtimeType}',
+          );
         }
       }
-      if (selectedIp == null) {
+      if (tcpSuccesses.isEmpty) {
         tcpStatus = failed;
-        findings.add('TCP connect failed for all DNS answers: ${addressFailures.join('; ')}');
-      }
-
-      if (verifyTls && tcpStatus == verified && selectedIp != null) {
-        try {
-          final tls = await adapter
-              .handshakeTlsAddress(normalizedHost, selectedIp, port, timeout)
-              .timeout(timeout);
-          tlsLatency = tls.elapsed;
-          alpn = tls.negotiatedProtocol;
-          tlsStatus = verified;
-        } catch (error) {
-          tlsStatus = failed;
-          findings.add('TLS handshake or certificate validation failed: ${error.runtimeType}');
-        }
+        tlsStatus = verifyTls ? skipped : tlsStatus;
+        findings.add(
+          'TCP connect failed for all DNS answers: ${addressFailures.join('; ')}',
+        );
+      } else if (verifyTls && !tlsSucceeded) {
+        tlsStatus = failed;
+        findings.add(
+          'TLS handshake failed for every TCP-reachable DNS answer: ${addressFailures.join('; ')}',
+        );
       }
       if (verifyHttp && port == 443 && tlsStatus == verified) {
         try {
