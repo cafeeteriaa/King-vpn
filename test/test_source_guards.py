@@ -1325,6 +1325,16 @@ class KingVpnSourceGuardTests(unittest.TestCase):
             promoted = block.index('promoteForStop(this)')
             self.assertLess(promoted, block.index('isV2rayCoreRunning()', promoted))
 
+        # P1-39: normalize any pre-existing plugin source to one method and one channel.
+        self.assertIn('def ensure_single_promote_for_stop():', patch)
+        self.assertIn('(?:void|boolean)\\\\s+promoteForStop', patch)
+        self.assertIn('exactly one fail-closed promoteForStop helper remains', patch)
+        self.assertIn('ensure_single_promote_for_stop()', patch)
+        self.assertLess(
+            patch.index('ensure_single_promote_for_stop()'),
+            patch.rindex("print('patch_plugin.py finished OK')") if "print('patch_plugin.py finished OK')" in patch else len(patch),
+        )
+
         revoke_start = patch.index('public void onRevoke()')
         revoke_end = patch.index('# 7) Delay probe', revoke_start)
         revoke = patch[revoke_start:revoke_end]
