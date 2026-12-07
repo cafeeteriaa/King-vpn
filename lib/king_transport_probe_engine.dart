@@ -11,6 +11,11 @@ abstract class KingTransportProbeAdapter {
     int port,
     Duration timeout,
   );
+  Future<KingHttpProbeResult> requestHttp(
+    Uri uri,
+    Duration timeout,
+    int maxResponseBytes,
+  );
 }
 
 class KingTlsProbeResult {
@@ -23,7 +28,55 @@ class KingTlsProbeResult {
   });
 }
 
+class KingHttpProbeResult {
+  final int statusCode;
+  final int bytesReceived;
+  final Duration elapsed;
+  final String? protocolVersion;
+
+  const KingHttpProbeResult({
+    required this.statusCode,
+    required this.bytesReceived,
+    required this.elapsed,
+    required this.protocolVersion,
+  });
+}
+
 class KingIoTransportProbeAdapter implements KingTransportProbeAdapter {
+  @override
+  Future<KingHttpProbeResult> requestHttp(
+    Uri uri,
+    Duration timeout,
+    int maxResponseBytes,
+  ) async {
+    final client = HttpClient()
+      ..connectionTimeout = timeout
+      ..idleTimeout = timeout
+      ..maxConnectionsPerHost = 1;
+    final watch = Stopwatch()..start();
+    var bytes = 0;
+    try {
+      final request = await client.getUrl(uri).timeout(timeout);
+      request.followRedirects = false;
+      final response = await request.close().timeout(timeout);
+      await for (final chunk in response.timeout(timeout)) {
+        bytes += chunk.length;
+        if (bytes > maxResponseBytes) {
+          throw const HttpException('HTTP probe response exceeded byte limit');
+        }
+      }
+      watch.stop();
+      return KingHttpProbeResult(
+        statusCode: response.statusCode,
+        bytesReceived: bytes,
+        elapsed: watch.elapsed,
+        protocolVersion: response.protocolVersion,
+      );
+    } finally {
+      client.close(force: true);
+    }
+  }
+
   @override
   Future<List<InternetAddress>> lookup(String host) =>
       InternetAddress.lookup(host);
@@ -78,6 +131,11 @@ class KingTransportProbeReport {
   final String dnsStatus;
   final String tcpStatus;
   final String tlsStatus;
+  final int? httpStatusCode;
+  final int? httpBytesReceived;
+  final Duration? httpLatency;
+  final double? httpThroughputMbps;
+  final String httpStatus;
   final List<String> findings;
 
   const KingTransportProbeReport({
@@ -92,6 +150,11 @@ class KingTransportProbeReport {
     required this.dnsStatus,
     required this.tcpStatus,
     required this.tlsStatus,
+    required this.httpStatusCode,
+    required this.httpBytesReceived,
+    required this.httpLatency,
+    required this.httpThroughputMbps,
+    required this.httpStatus,
     required this.findings,
   });
 
@@ -112,12 +175,18 @@ class KingTransportProbeReport {
     'dnsStatus': dnsStatus,
     'tcpStatus': tcpStatus,
     'tlsStatus': tlsStatus,
+    'httpStatusCode': httpStatusCode,
+    'httpBytesReceived': httpBytesReceived,
+    'httpLatencyMs': httpLatency?.inMicroseconds / 1000.0,
+    'httpThroughputMbps': httpThroughputMbps,
+    'httpStatus': httpStatus,
     'componentEvidence': <Map<String, Object?>>[
       <String, Object?>{'id': 31, 'name': 'TCP Reachability', 'status': tcpStatus},
       <String, Object?>{'id': 68, 'name': 'DNS Latency', 'status': dnsStatus, 'measured': dnsLatency != null},
       <String, Object?>{'id': 69, 'name': 'DNS Availability', 'status': dnsStatus},
       <String, Object?>{'id': 92, 'name': 'TLS Handshake', 'status': tlsStatus},
       <String, Object?>{'id': 93, 'name': 'Handshake Timing', 'status': tlsStatus, 'measured': tlsHandshakeLatency != null},
+      <String, Object?>{'id': 34, 'name': 'HTTP', 'status': httpStatus, 'measured': httpStatusCode != null},
     ],
     'findings': findings,
     'evidenceScope':
@@ -156,6 +225,8 @@ class KingTransportProbeEngine {
     required String host,
     required int port,
     bool verifyTls = true,
+    bool verifyHttp = true,
+    int maxHttpResponseBytes = 1024 * 1024,
     Duration timeout = const Duration(seconds: 5),
     DateTime? now,
   }) async {
@@ -164,7 +235,9 @@ class KingTransportProbeEngine {
     if (!_validHost(normalizedHost) ||
         port < 1 || port > 65535 ||
         timeout <= Duration.zero ||
-        timeout > const Duration(seconds: 30)) {
+        timeout > const Duration(seconds: 30) ||
+        maxHttpResponseBytes < 1 ||
+        maxHttpResponseBytes > 4 * 1024 * 1024) {
       throw ArgumentError('Invalid host, port, or probe timeout.');
     }
 
@@ -175,6 +248,11 @@ class KingTransportProbeEngine {
     Duration? tcpLatency;
     Duration? tlsLatency;
     String? alpn;
+    int? httpCode;
+    int? httpBytes;
+    Duration? httpLatency;
+    double? httpMbps;
+    var httpStatus = skipped;
     var dnsStatus = failed;
     var tcpStatus = skipped;
     var tlsStatus = skipped;
@@ -216,6 +294,31 @@ class KingTransportProbeEngine {
           findings.add('TLS handshake or certificate validation failed: ${error.runtimeType}');
         }
       }
+      if (verifyHttp && port == 443 && tlsStatus == verified) {
+        try {
+          final result = await adapter.requestHttp(
+            Uri.https(normalizedHost, '/'),
+            timeout,
+            maxHttpResponseBytes,
+          ).timeout(timeout * 2);
+          httpCode = result.statusCode;
+          httpBytes = result.bytesReceived;
+          httpLatency = result.elapsed;
+          final seconds = result.elapsed.inMicroseconds / 1000000.0;
+          if (seconds > 0) {
+            httpMbps = result.bytesReceived * 8 / seconds / 1000000.0;
+          }
+          httpStatus = result.statusCode >= 200 && result.statusCode < 500
+              ? verified
+              : failed;
+          if (httpStatus == failed) {
+            findings.add('HTTP endpoint returned status code ${result.statusCode}');
+          }
+        } catch (error) {
+          httpStatus = failed;
+          findings.add('HTTP request failed: ${error.runtimeType}');
+        }
+      }
     } else {
       findings.add('TCP and TLS probes skipped because DNS did not succeed');
     }
@@ -239,6 +342,11 @@ class KingTransportProbeEngine {
       dnsStatus: dnsStatus,
       tcpStatus: tcpStatus,
       tlsStatus: tlsStatus,
+      httpStatusCode: httpCode,
+      httpBytesReceived: httpBytes,
+      httpLatency: httpLatency,
+      httpThroughputMbps: httpMbps,
+      httpStatus: httpStatus,
       findings: List<String>.unmodifiable(findings),
     );
   }
