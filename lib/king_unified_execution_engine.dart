@@ -46,6 +46,67 @@ class KingUnifiedExecutionSnapshot {
   };
 }
 
+
+/// One measured Smart Pilot candidate. Only complete, fresh transfer probes
+/// are eligible; unknown, stale, or regressed samples remain visible as rejected.
+class KingCoreSelectionCandidate {
+  final String coreId;
+  final String status;
+  final double score;
+  final double throughputMbps;
+  final double downloadMbps;
+  final double uploadMbps;
+  final double latencyMs;
+  final double packetLossPercent;
+  final double stabilityPercent;
+  final List<String> findings;
+
+  const KingCoreSelectionCandidate({
+    required this.coreId, required this.status, required this.score,
+    required this.throughputMbps, required this.downloadMbps,
+    required this.uploadMbps, required this.latencyMs,
+    required this.packetLossPercent, required this.stabilityPercent,
+    required this.findings,
+  });
+
+  Map<String, Object?> toJson() => <String, Object?>{
+    'coreId': coreId, 'status': status, 'score': score,
+    'throughputMbps': throughputMbps, 'downloadMbps': downloadMbps,
+    'uploadMbps': uploadMbps, 'latencyMs': latencyMs,
+    'packetLossPercent': packetLossPercent,
+    'stabilityPercent': stabilityPercent, 'findings': findings,
+  };
+}
+
+/// Measurement-backed recommendation. It never switches a live tunnel itself.
+class KingCoreSelectionReport {
+  final String? selectedCoreId;
+  final List<KingCoreSelectionCandidate> ranked;
+  final List<KingCoreSelectionCandidate> rejected;
+  final DateTime evaluatedAt;
+
+  const KingCoreSelectionReport({
+    required this.selectedCoreId, required this.ranked,
+    required this.rejected, required this.evaluatedAt,
+  });
+
+  Map<String, Object?> toJson() => <String, Object?>{
+    'engine': 'KING_UNIFIED_EXECUTION_ENGINE',
+    'decision': selectedCoreId == null ? 'NO_ELIGIBLE_CORE' : 'CORE_RECOMMENDED',
+    'selectedCoreId': selectedCoreId,
+    'evaluatedAt': evaluatedAt.toUtc().toIso8601String(),
+    'rankingPolicy': const [
+      'throughputMbps', 'directionalThroughputMbps', 'latencyMs',
+      'packetLossPercent', 'stabilityPercent', 'dnsSuccessPercent',
+      'transportReliabilityPercent',
+    ],
+    'rankedCandidates': ranked.map((item) => item.toJson()).toList(),
+    'rejectedCandidates': rejected.map((item) => item.toJson()).toList(),
+    'executionBoundary':
+        'Recommendation only. The Android/core adapter must perform and confirm any actual core switch.',
+  };
+}
+
 class KingUnifiedExecutionEngine {
   KingUnifiedExecutionEngine._();
 
@@ -168,6 +229,87 @@ class KingUnifiedExecutionEngine {
     );
     _publish(now);
     return _lastQuality!;
+  }
+
+  /// Scores all supplied core candidates in one Smart Pilot pass.
+  /// Only fresh completed transfer probes are eligible. Per-core baselines,
+  /// when provided, enforce the existing strict no-regression gate.
+  /// Ordering is lexicographic: throughput, directional throughput, latency,
+  /// packet loss, stability, DNS success, then transport reliability.
+  KingCoreSelectionReport selectBestCore({
+    required Map<String, KingConnectionQualitySample> candidates,
+    required DateTime now,
+    Map<String, KingConnectionQualitySample> baselines = const {},
+    Duration maxAge = const Duration(minutes: 2),
+  }) {
+    final eligible = <KingCoreSelectionCandidate>[];
+    final rejected = <KingCoreSelectionCandidate>[];
+    final normalizedSamples = <String, KingConnectionQualitySample>{};
+    for (final entry in candidates.entries) {
+      final key = entry.key.trim().toLowerCase();
+      final sample = entry.value;
+      normalizedSamples[key] = sample;
+      final sampleCore = sample.coreId.trim().toLowerCase();
+      final report = key == sampleCore &&
+              KingConnectionQualityEngine.supportedCores.contains(key)
+          ? KingConnectionQualityEngine.evaluate(
+              sample, baseline: baselines[key], now: now, maxAge: maxAge,
+            )
+          : const KingConnectionQualityReport(
+              status: KingConnectionQualityEngine.invalid,
+              score: 0, normalizedMetrics: {},
+              findings: ['Candidate key/core mismatch or unsupported core'],
+              regressions: [],
+            );
+      final candidate = KingCoreSelectionCandidate(
+        coreId: key, status: report.status, score: report.score,
+        throughputMbps: sample.throughputMbps,
+        downloadMbps: sample.downloadMbps, uploadMbps: sample.uploadMbps,
+        latencyMs: sample.latencyMs,
+        packetLossPercent: sample.packetLossPercent,
+        stabilityPercent: sample.stabilityPercent,
+        findings: List<String>.unmodifiable([
+          ...report.findings,
+          ...report.regressions.map((metric) => 'Regression: $metric'),
+        ]),
+      );
+      if (report.status == KingConnectionQualityEngine.measured &&
+          report.accepted) {
+        eligible.add(candidate);
+      } else {
+        rejected.add(candidate);
+      }
+    }
+
+    int descending(double a, double b) => b.compareTo(a);
+    int ascending(double a, double b) => a.compareTo(b);
+    eligible.sort((a, b) {
+      var order = descending(a.throughputMbps, b.throughputMbps);
+      if (order != 0) return order;
+      order = descending(a.downloadMbps + a.uploadMbps,
+          b.downloadMbps + b.uploadMbps);
+      if (order != 0) return order;
+      order = ascending(a.latencyMs, b.latencyMs);
+      if (order != 0) return order;
+      order = ascending(a.packetLossPercent, b.packetLossPercent);
+      if (order != 0) return order;
+      order = descending(a.stabilityPercent, b.stabilityPercent);
+      if (order != 0) return order;
+      final aSample = normalizedSamples[a.coreId]!;
+      final bSample = normalizedSamples[b.coreId]!;
+      order = descending(aSample.dnsSuccessPercent, bSample.dnsSuccessPercent);
+      if (order != 0) return order;
+      order = descending(aSample.transportReliabilityPercent,
+          bSample.transportReliabilityPercent);
+      return order != 0 ? order : a.coreId.compareTo(b.coreId);
+    });
+    rejected.sort((a, b) => a.coreId.compareTo(b.coreId));
+    return KingCoreSelectionReport(
+      selectedCoreId: eligible.isEmpty ? null : eligible.first.coreId,
+      ranked: List<KingCoreSelectionCandidate>.unmodifiable(eligible),
+      rejected: List<KingCoreSelectionCandidate>.unmodifiable(rejected),
+      evaluatedAt: now,
+    );
   }
 
   /// Produces the complete 190-component report and overlays only the
