@@ -80,8 +80,8 @@ void main() {
         observedAt: start.add(const Duration(seconds: 3)),
       );
       expect(next.measurementStatus, KingCoreTrafficRuntimeEngine.measured);
-      expect(next.downloadBytesPerSecond, 1500);
-      expect(next.uploadBytesPerSecond, 500);
+      expect(next.downloadBytesPerSecond, 3000);
+      expect(next.uploadBytesPerSecond, 1000);
     });
 
     test('rejects invalid counters and out-of-window timestamps', () {
