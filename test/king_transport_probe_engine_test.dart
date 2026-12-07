@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -31,7 +30,7 @@ class _FakeProbeAdapter implements KingTransportProbeAdapter {
     int port,
     Duration timeout,
   ) async {
-    if (tlsFails) throw const HandshakeException('tls failure');
+    if (tlsFails) throw const SocketException('tls failure');
     return const KingTlsProbeResult(
       elapsed: Duration(milliseconds: 24),
       negotiatedProtocol: 'h2',
