@@ -95,6 +95,10 @@ class KingRuntimeEvidenceReport {
 }
 
 class KingRuntimeEvidenceEngine {
+  static const supportedCores = <String>{
+    'xray', 'sing-box', 'amneziawg', 'nthlink', 'leaf',
+    'hysteria2', 'wireguard', 'shadowsocks',
+  };
   static const pending = 'PENDING_VERIFICATION';
   static const verified = 'VERIFIED';
   static const degraded = 'DEGRADED';
@@ -109,7 +113,7 @@ class KingRuntimeEvidenceEngine {
     final findings = <String>[];
     final malformed = sample.evidenceId.trim().isEmpty ||
         sample.sessionId.trim().isEmpty ||
-        sample.coreId.trim().isEmpty ||
+        !supportedCores.contains(sample.coreId.trim().toLowerCase()) ||
         sample.txBytes < 0 ||
         sample.rxBytes < 0 ||
         sample.routeLeakCount < 0 ||
@@ -126,7 +130,7 @@ class KingRuntimeEvidenceEngine {
         tunnelTrafficStatus: rejected,
         privacyStatus: rejected,
         recoveryStatus: rejected,
-        findings: const <String>['Malformed evidence or invalid verification window'],
+        findings: const <String>['Malformed evidence, unsupported core identifier, or invalid verification window'],
       );
     }
 
