@@ -44,6 +44,31 @@ void main() {
         ]
       };
 
+  group('KING canonical 190-component inventory integrity', () {
+    test('contains all 190 stable component IDs exactly once', () {
+      final audit = KingUnifiedForgeryTrafficIdentityEngine.auditInventory();
+      expect(audit['expectedComponentCount'], 190);
+      expect(audit['actualComponentCount'], 190);
+      expect(audit['uniqueIdCount'], 190);
+      expect(audit['duplicateIds'], isEmpty);
+      expect(audit['missingIds'], isEmpty);
+      expect(audit['malformedRows'], isEmpty);
+      expect(audit['valid'], isTrue);
+      expect(audit['status'], 'INVENTORY_INTACT');
+    });
+
+    test('attaches inventory integrity to the 190-row runtime-aware report', () {
+      final report = KingUnifiedForgeryTrafficIdentityEngine.inspect(
+        sampleTlsConfig(),
+      );
+      expect(report['componentCount'], 190);
+      expect(report['inventoryAudit']['valid'], isTrue);
+      expect((report['components'] as List).length, 190);
+      expect(report['runtimeTrafficVerified'], isFalse);
+      expect(report['dpiBypassVerified'], isFalse);
+    });
+  });
+
   group('KING config round-trip and preservation', () {
     test('retains unknown nested keys through JSON round-trip', () {
       final source = sampleTlsConfig();
