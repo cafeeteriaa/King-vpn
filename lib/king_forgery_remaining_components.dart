@@ -238,6 +238,94 @@ class KingForgeryRemainingComponentAnalyzer {
     };
   }
 
+  /// Inspects every proxy outbound in one pass. The legacy single-outbound
+  /// analyzer remains unchanged for compatibility; this aggregate report avoids
+  /// silently ignoring capabilities configured on later proxy outbounds.
+  /// Presence is merged as structural evidence only, never as runtime proof.
+  static Map<String, dynamic> analyzeAllOutbounds(Map config) {
+    final root = _map(config);
+    final outbounds = _maps(root['outbounds']);
+    final proxyOutbounds = outbounds.where((outbound) =>
+        !const {'freedom', 'blackhole', 'dns'}.contains(
+          outbound['protocol']?.toString().toLowerCase())).toList();
+    if (proxyOutbounds.isEmpty) {
+      final empty = analyze(<String, dynamic>{...root, 'outbounds': <dynamic>[]});
+      return <String, dynamic>{
+        ...empty,
+        'proxyOutboundCount': 0,
+        'perOutbound': <Map<String, dynamic>>[],
+        'aggregation': 'NO_PROXY_OUTBOUNDS',
+      };
+    }
+
+    final reports = <Map<String, dynamic>>[];
+    for (var index = 0; index < proxyOutbounds.length; index++) {
+      final report = analyze(<String, dynamic>{
+        ...root,
+        'outbounds': <dynamic>[proxyOutbounds[index]],
+      });
+      reports.add(<String, dynamic>{
+        'outboundIndex': index,
+        'tag': proxyOutbounds[index]['tag']?.toString() ?? '',
+        'protocol': proxyOutbounds[index]['protocol']?.toString() ?? '',
+        'counts': report['counts'],
+        'components': report['components'],
+      });
+    }
+
+    final merged = <int, Map<String, dynamic>>{};
+    for (final row in componentIds) {
+      final matches = <Map<String, dynamic>>[];
+      for (final report in reports) {
+        final rows = (report['components'] as List).whereType<Map>();
+        for (final candidate in rows) {
+          if (candidate['id'] == row) {
+            matches.add(Map<String, dynamic>.from(candidate));
+            break;
+          }
+        }
+      }
+      final first = matches.first;
+      final present = matches.any((item) => item['structuralEvidence'] == true);
+      final runtimeOnly = _runtimeOnly.contains(row);
+      merged[row] = <String, dynamic>{
+        ...first,
+        'status': runtimeOnly
+            ? 'NEEDS_RUNTIME_EVIDENCE'
+            : present ? 'STRUCTURE_PRESENT' : 'NOT_CONFIGURED',
+        'structuralEvidence': present,
+        'runtimeVerified': false,
+        'matchedOutboundIndexes': <int>[
+          for (var index = 0; index < matches.length; index++)
+            if (matches[index]['structuralEvidence'] == true) index,
+        ],
+        'outboundEvidence': matches,
+        'detail': runtimeOnly
+            ? 'Live network evidence is required; structural presence on an outbound is insufficient.'
+            : present
+                ? 'A related field exists on at least one proxy outbound; runtime execution is not proven.'
+                : 'No matching field was found across the inspected proxy outbounds.',
+      };
+    }
+    final rows = merged.values.toList(growable: false);
+    return <String, dynamic>{
+      'componentCount': rows.length,
+      'counts': <String, int>{
+        'STRUCTURE_PRESENT': rows.where((r) => r['status'] == 'STRUCTURE_PRESENT').length,
+        'NOT_CONFIGURED': rows.where((r) => r['status'] == 'NOT_CONFIGURED').length,
+        'NEEDS_RUNTIME_EVIDENCE': rows.where((r) => r['status'] == 'NEEDS_RUNTIME_EVIDENCE').length,
+      },
+      'components': rows,
+      'proxyOutboundCount': proxyOutbounds.length,
+      'perOutbound': reports,
+      'sourceUnchanged': true,
+      'runtimeTrafficVerified': false,
+      'dpiBypassVerified': false,
+      'evidenceBoundary':
+          'Read-only structural aggregation across all proxy outbounds. No packet rewriting, unrelated-service impersonation, live probing, DPI bypass, tunnel health, NAT traversal, or leak-free routing is claimed.',
+    };
+  }
+
   static String dnsEncode(Object? value) {
     try {
       return jsonEncode(value).toLowerCase();
