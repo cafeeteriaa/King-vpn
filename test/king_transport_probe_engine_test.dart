@@ -7,6 +7,32 @@ class _FakeProbeAdapter implements KingTransportProbeAdapter {
   bool dnsFails = false;
   bool tcpFails = false;
   bool tlsFails = false;
+  final Set<String> failingAddresses = <String>{};
+  final List<String> attemptedAddresses = <String>[];
+  String? tlsAddress;
+
+  @override
+  Future<Duration> connectTcpAddress(
+    String host, InternetAddress address, int port, Duration timeout,
+  ) async {
+    attemptedAddresses.add(address.address);
+    if (failingAddresses.contains(address.address)) {
+      throw const SocketException('address unavailable');
+    }
+    return const Duration(milliseconds: 12);
+  }
+
+  @override
+  Future<KingTlsProbeResult> handshakeTlsAddress(
+    String host, InternetAddress address, int port, Duration timeout,
+  ) async {
+    tlsAddress = address.address;
+    if (tlsFails) throw const SocketException('tls failure');
+    return const KingTlsProbeResult(
+      elapsed: Duration(milliseconds: 24),
+      negotiatedProtocol: 'h2',
+    );
+  }
 
   @override
   Future<KingHttpProbeResult> requestHttp(
@@ -23,7 +49,10 @@ class _FakeProbeAdapter implements KingTransportProbeAdapter {
   @override
   Future<List<InternetAddress>> lookup(String host) async {
     if (dnsFails) throw const SocketException('dns failure');
-    return <InternetAddress>[InternetAddress('203.0.113.10')];
+    return <InternetAddress>[
+      InternetAddress('203.0.113.10'),
+      InternetAddress('2001:db8::10'),
+    ];
   }
 
   @override
@@ -60,7 +89,8 @@ void main() {
       expect(report.dnsStatus, KingTransportProbeEngine.verified);
       expect(report.tcpStatus, KingTransportProbeEngine.verified);
       expect(report.tlsStatus, KingTransportProbeEngine.verified);
-      expect(report.resolvedAddresses, <String>['203.0.113.10']);
+      expect(report.resolvedAddresses, <String>['203.0.113.10', '2001:db8::10']);
+      expect(report.selectedAddress, '203.0.113.10');
       expect(report.tcpLatency, const Duration(milliseconds: 12));
       expect(report.tlsHandshakeLatency, const Duration(milliseconds: 24));
       expect(report.negotiatedAlpn, 'h2');
@@ -72,6 +102,20 @@ void main() {
       final components = report.toJson()['componentEvidence'] as List;
       expect(components.map((row) => row['id']), containsAll(<int>[31, 34, 68, 69, 92, 93]));
       expect(components.firstWhere((row) => row['id'] == 93)['measured'], isTrue);
+    });
+
+    test('falls back across DNS answers and pins TLS to the reachable address', () async {
+      final adapter = _FakeProbeAdapter()
+        ..failingAddresses.add('203.0.113.10');
+      final report = await KingTransportProbeEngine(
+        adapter: adapter,
+      ).probe(host: 'edge.example.com', port: 443, verifyHttp: false);
+
+      expect(adapter.attemptedAddresses, <String>['203.0.113.10', '2001:db8::10']);
+      expect(report.tcpStatus, KingTransportProbeEngine.verified);
+      expect(report.selectedAddress, '2001:db8::10');
+      expect(adapter.tlsAddress, '2001:db8::10');
+      expect(report.tlsStatus, KingTransportProbeEngine.verified);
     });
 
     test('does not attempt TCP or TLS after DNS failure', () async {
