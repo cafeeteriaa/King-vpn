@@ -673,7 +673,7 @@ static bool _validDnsServer(String value) {
     return false;
   }
   static const _supportedXrayTransports = <String>{
-    'tcp', 'kcp', 'ws', 'http', 'domainsocket', 'quic', 'grpc',
+    'tcp', 'raw', 'kcp', 'ws', 'http', 'domainsocket', 'quic', 'grpc',
     'httpupgrade', 'xhttp', 'splithttp',
   };
   static const _supportedXrayProxyProtocols = <String>{
@@ -2756,6 +2756,7 @@ class KingConfigTransformationProfile {
       ids.addAll(const [3, 4]);
       switch (transportNetwork!.trim().toLowerCase()) {
         case 'tcp': ids.add(31); break;
+        case 'raw': ids.add(39); break;
         case 'quic': ids.addAll(const [32, 33]); break;
         case 'http': ids.add(34); break;
         case 'ws': ids.add(37); break;
@@ -3144,7 +3145,7 @@ class KingUnifiedForgeryTrafficIdentityEngine {
 
   // Only these components have concrete configuration adapters in the current
   // Xray transformation layer. This is implementation scope, not live proof.
-  static const Set<int> _implementedIds = {3, 4, 5, 8, 9, 11, 12, 13, 14, 15, 16, 17, 19, 22, 23, 24, 25, 26, 27, 30, 31, 32, 33, 34, 35, 37, 38, 40, 41, 42, 43, 44, 45, 47, 49, 52, 53, 54, 55, 56, 57, 59, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 81, 84, 85, 86, 87, 89, 92, 93, 96, 97, 98, 99, 100, 101, 102, 103, 104, 105, 106, 107, 108, 111, 112, 123, 131, 132, 146, 147, 148, 149, 150, 152, 153, 155, 156, 157, 158, 163, 165, 174, 175, 183, 185, 186, 187};
+  static const Set<int> _implementedIds = {3, 4, 5, 8, 9, 11, 12, 13, 14, 15, 16, 17, 19, 22, 23, 24, 25, 26, 27, 30, 31, 32, 33, 34, 35, 37, 38, 39, 40, 41, 42, 43, 44, 45, 47, 49, 52, 53, 54, 55, 56, 57, 59, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 81, 84, 85, 86, 87, 89, 92, 93, 96, 97, 98, 99, 100, 101, 102, 103, 104, 105, 106, 107, 108, 111, 112, 123, 131, 132, 146, 147, 148, 149, 150, 152, 153, 155, 156, 157, 158, 163, 165, 174, 175, 183, 185, 186, 187};
   // These require runtime/data-plane engines outside the current Xray config adapter.
   // They are explicitly unavailable here until those adapters are connected.
   static const Set<int> _unavailableIds = {181, 182, 188, 189, 190};
@@ -3153,6 +3154,7 @@ class KingUnifiedForgeryTrafficIdentityEngine {
 
   static const Map<int, String> _adapterOverrides = {
     3: 'Transport Compatibility',
+    39: 'Transport Compatibility',
     147: 'Transport Compatibility',
     148: 'Protocol Compatibility',
     149: 'Traffic Consistency Analysis',
@@ -3271,6 +3273,7 @@ class KingUnifiedForgeryTrafficIdentityEngine {
     75: 'The selected Xray TLS fingerprint is the configured ClientHello profile; profile support does not prove a specific JA3/JA4 value.',
     81: 'Explicit Xray TLS curvePreferences are validated and serialized; supported groups in the live ClientHello require runtime capture.',
     31: 'TCP transport selection is serialized into streamSettings.network.',
+    39: 'Xray raw transport is serialized as streamSettings.network=raw; existing stream settings remain preserved and runtime support is verified separately.',
     33: 'QUIC transport selection is serialized into streamSettings.network; UDP reachability is separately verified.',
     34: 'HTTP transport selection is serialized; HTTP/2 or HTTP/3 negotiation is not inferred.',
     38: 'gRPC transport selection is serialized while existing service settings are preserved.',
