@@ -172,13 +172,18 @@ class KingUnifiedExecutionEngine {
     if (rawRows is! List) {
       throw StateError('The 190-component catalog returned an invalid row list.');
     }
-    final evidenceRows = <int, String>{
-      for (final item in (_lastEvidence?.toJson()['components'] as List?) ??
-          const <Object?>[])
-        if (item is Map)
-          if (int.tryParse(item['id']?.toString() ?? '') case final int id)
-            id: item['status']?.toString() ?? KingRuntimeEvidenceEngine.pending,
-    };
+    final evidenceRows = <int, String>{};
+    final rawEvidenceRows = _lastEvidence?.toJson()['components'];
+    if (rawEvidenceRows is List) {
+      for (final item in rawEvidenceRows) {
+        if (item is! Map) continue;
+        final id = int.tryParse(item['id']?.toString() ?? '');
+        if (id != null) {
+          evidenceRows[id] =
+              item['status']?.toString() ?? KingRuntimeEvidenceEngine.pending;
+        }
+      }
+    }
     final rows = rawRows.whereType<Map>().map((raw) {
       final row = Map<String, dynamic>.from(raw);
       final id = int.tryParse(row['id']?.toString() ?? '');
