@@ -2,6 +2,7 @@ import 'king_core_traffic_runtime_engine.dart';
 import 'king_runtime_evidence_engine.dart';
 import 'king_connection_quality_engine.dart';
 import 'king_traffic_transformation_transaction.dart';
+import 'config_forgery_engine.dart' show KingConfigTransformationProfile;
 
 /// The single orchestration boundary for KING's active VPN execution path.
 ///
