@@ -7,6 +7,8 @@ class _FakeProbeAdapter implements KingTransportProbeAdapter {
   bool dnsFails = false;
   bool tcpFails = false;
   bool tlsFails = false;
+  Duration lookupDelay = Duration.zero;
+  Duration tcpDelay = Duration.zero;
   final Set<String> failingAddresses = <String>{};
   final Set<String> failingTlsAddresses = <String>{};
   final List<String> attemptedAddresses = <String>[];
@@ -17,6 +19,7 @@ class _FakeProbeAdapter implements KingTransportProbeAdapter {
     String host, InternetAddress address, int port, Duration timeout,
   ) async {
     attemptedAddresses.add(address.address);
+    if (tcpDelay > Duration.zero) await Future<void>.delayed(tcpDelay);
     if (failingAddresses.contains(address.address)) {
       throw const SocketException('address unavailable');
     }
@@ -51,6 +54,7 @@ class _FakeProbeAdapter implements KingTransportProbeAdapter {
 
   @override
   Future<List<InternetAddress>> lookup(String host) async {
+    if (lookupDelay > Duration.zero) await Future<void>.delayed(lookupDelay);
     if (dnsFails) throw const SocketException('dns failure');
     return <InternetAddress>[
       InternetAddress('203.0.113.10'),
@@ -132,6 +136,28 @@ void main() {
       expect(report.tlsStatus, KingTransportProbeEngine.verified);
       expect(report.selectedAddress, '2001:db8::10');
       expect(report.negotiatedAlpn, 'h2');
+    });
+
+
+    test('bounds all DNS and address attempts by one aggregate time budget', () async {
+      final adapter = _FakeProbeAdapter()
+        ..lookupDelay = const Duration(milliseconds: 100)
+        ..tcpDelay = const Duration(milliseconds: 80);
+      final watch = Stopwatch()..start();
+      final report = await KingTransportProbeEngine(
+        adapter: adapter,
+      ).probe(
+        host: 'edge.example.com',
+        port: 443,
+        timeout: const Duration(milliseconds: 50),
+        verifyTls: false,
+        verifyHttp: false,
+      );
+      watch.stop();
+
+      expect(watch.elapsed, lessThan(const Duration(milliseconds: 300)));
+      expect(adapter.attemptedAddresses.length, lessThanOrEqualTo(1));
+      expect(report.findings.join(' '), contains('budget'));
     });
 
     test('does not attempt TCP or TLS after DNS failure', () async {
