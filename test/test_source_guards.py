@@ -1970,6 +1970,9 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         patch = (ROOT / 'patch_plugin.py').read_text(encoding='utf-8')
         self.assertIn('P1-36 cancel duration ticker before disconnect broadcast', patch)
         self.assertIn('P1-36 remove late duration ticker cancellation', patch)
+        self.assertIn('def ensure_duration_disconnect_guard():', patch)
+        self.assertIn('synchronized (durationTimerLock)', patch)
+        self.assertIn('disconnect timer is already cancelled under lifecycle lock', patch)
 
         start_patch = patch.index("'P1-27 start failure state and timer reset'")
         connected_patch = patch.index("'P1-34 verify native core running before connected'")
@@ -1986,14 +1989,12 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertLess(connected_replacement.index('makeDurationTimer('),
                         connected_replacement.index('showNotification(v2rayConfig);'))
 
-        disconnect_start = patch.index("exact_replace(core, '''    private void sendDisconnectedBroadCast() {")
-        disconnect_end = patch.index("'P1-36 remove late duration ticker cancellation'", disconnect_start)
-        disconnect = patch[disconnect_start:disconnect_end]
-        disconnect_replacement_start = disconnect.index("''', '''") + len("''', '''")
-        disconnect_replacement = disconnect[disconnect_replacement_start:]
-        self.assertLess(disconnect_replacement.index('countDownTimer.cancel();'),
-                        disconnect_replacement.index('V2RAY_STATE = AppConfigs.V2RAY_STATES.V2RAY_DISCONNECTED;'))
-        self.assertIn('countDownTimer = null;', disconnect_replacement)
+        guard_start = patch.index('def ensure_duration_disconnect_guard():')
+        guard_end = patch.index('ensure_duration_disconnect_guard()', guard_start)
+        guard = patch[guard_start:guard_end]
+        self.assertLess(guard.index('countDownTimer\\\\.cancel'), guard.index('disconnected = method.find'))
+        self.assertIn('countDownTimer = null', guard)
+        self.assertIn('source = source.replace(old, new, 1)', guard)
 
 
     def test_v2ray_duration_timer_callbacks_are_serialized_and_identity_safe(self):
