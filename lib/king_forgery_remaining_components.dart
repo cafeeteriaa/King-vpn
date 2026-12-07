@@ -121,23 +121,23 @@ class KingForgeryRemainingComponentAnalyzer {
           _hasAny(stream, const ['security']),
       10: _hasAny(outbound, const ['mux', 'session', 'sessionMode']) ||
           _hasAny(sockopt, const ['tcpKeepAliveInterval', 'tcpKeepAliveIdle']),
-      18: _hasAny(outbound, const ['balancers', 'selector']) ||
-          _hasAny(settings, const ['servers', 'address']),
+      18: _hasAny(outbound, const ['ipRotation', 'rotateIp', 'ipPool', 'ipRanges']) ||
+          _hasAny(settings, const ['ipRotation', 'rotateIp', 'ipPool', 'ipRanges']),
       20: false, 21: false,
       28: _validPort(sockopt['sourcePort']) || _validPort(outbound['sourcePort']),
-      29: _hasAny(sockopt, const ['sourcePortRange', 'portRange']) ||
-          _hasAny(settings, const ['portRange', 'ports']),
-      36: stream['network']?.toString().toLowerCase() == 'httpupgrade' ||
-          stream['network']?.toString().toLowerCase() == 'xhttp' ||
-          stream['network']?.toString().toLowerCase() == 'quic',
-      39: stream['network']?.toString().toLowerCase() == 'raw' ||
-          stream['network']?.toString().toLowerCase() == 'tcp',
+      29: _hasAny(sockopt, const ['sourcePortRange', 'destinationPortRange', 'portRange']) ||
+          _hasAny(settings, const ['sourcePortRange', 'destinationPortRange', 'portRange']),
+      36: stream['network']?.toString().toLowerCase() == 'h3' ||
+          _hasAny(stream, const ['http3Settings']) ||
+          _hasAny(_map(transports['quicSettings']), const ['http3', 'http3Settings']) ||
+          _map(transports['quicSettings'])['alpn']?.toString().toLowerCase().contains('h3') == true,
+      39: stream['network']?.toString().toLowerCase() == 'raw',
       46: _hasAny(stream, const ['authority']) ||
           _hasAny(transports, const ['authority', 'host']),
       48: _hasAny(transports, const ['origin']) ||
           _hasAny(_map(transports['headers']), const ['Origin']),
-      50: _hasAny(transports, const ['path', 'url']),
-      51: _hasAny(transports, const ['path', 'query', 'queryParameters']),
+      50: _hasAny(transports, const ['url', 'uri', 'requestUrl']),
+      51: _hasAny(transports, const ['query', 'queryParameters']),
       58: _hasAny(dns, const ['servers']) &&
           (dnsEncode(root['dns']).contains('tls://') ||
            dnsEncode(root['dns']).contains('dot://')),
@@ -147,28 +147,27 @@ class KingForgeryRemainingComponentAnalyzer {
       78: _hasAny(tls, const ['fingerprint', 'clientHello', 'ja4']),
       79: _hasAny(tls, const ['cipherSuites', 'cipherSuiteOrder']),
       80: _hasAny(tls, const ['extensions', 'extensionOrder']),
-      82: _hasAny(tls, const ['serverName', 'alpn', 'signatureAlgorithms']),
+      82: _hasAny(tls, const ['signatureAlgorithms']),
       83: _hasAny(tls, const ['keyShare', 'keyShares', 'curvePreferences']),
       88: _hasAny(tls, const ['sessionTickets', 'enableSessionResumption']),
       90: _hasAny(tls, const ['certificates', 'certificateChain', 'pinnedPeerCertSha256']),
       91: _hasAny(tls, const ['ocsp', 'ocspStapling', 'certificate']),
-      94: _hasAny(stream, const ['tlsSettings', 'security']),
-      95: _hasAny(root, const ['observatory', 'burstObservatory']) ||
-          _hasAny(outbound, const ['fallbacks']),
+      94: _hasAny(tls, const ['recordSizeLimit', 'recordPadding', 'recordFragmentation', 'recordLayer']),
+      95: _hasAny(tls, const ['tlsRecovery', 'tlsErrorRecovery', 'handshakeRetry', 'tlsFallback']),
       109: _hasAny(sockopt, const ['tcpKeepAliveInterval', 'tcpKeepAliveIdle']) ||
           _hasAny(outbound, const ['keepAlive']),
-      110: _hasAny(settings, const ['users', 'user', 'cookie']) ||
-          _hasAny(transports, const ['headers']),
+      110: _hasAny(settings, const ['cookie', 'cookies']) ||
+          _hasAny(_map(transports['headers']), const ['Cookie', 'cookie', 'Set-Cookie']),
       113: _hasAny(stream, const ['httpSettings', 'grpcSettings']),
       114: _hasAny(stream, const ['grpcSettings', 'httpSettings']),
       115: _hasAny(stream, const ['quicSettings', 'httpupgradeSettings', 'xhttpSettings']),
-      116: _hasAny(sockopt, const ['tcpMaxSeg', 'interface']) ||
-          _hasAny(stream, const ['mtu']),
+      116: _hasAny(sockopt, const ['mtu', 'mtuDiscovery']) ||
+          _hasAny(stream, const ['mtu', 'mtuDiscovery']),
       117: _hasAny(sockopt, const ['tcpMaxSeg', 'mss']),
       118: false,
       119: _hasAny(sockopt, const ['tcpWindow', 'tcpWindowSize']),
-      120: _hasAny(sockopt, const ['tcpWindow', 'windowScaling']),
-      121: _hasAny(sockopt, const ['tcpTimestamp', 'tcpUserTimeout']),
+      120: _hasAny(sockopt, const ['windowScaling', 'tcpWindowScaling']),
+      121: _hasAny(sockopt, const ['tcpTimestamp']),
       122: _hasAny(sockopt, const ['tcpFastOpen', 'tcpKeepAliveInterval', 'tcpKeepAliveIdle']),
       124: false, 125: false,
       126: false, 127: false, 128: false, 129: false, 130: false,
@@ -183,24 +182,25 @@ class KingForgeryRemainingComponentAnalyzer {
       154: _hasAny(root, const ['edge', 'edgeSelection']) ||
           _hasAny(outbound, const ['edge', 'edgeSelection']),
       159: _hasAny(root, const ['reverseProxy', 'reverse_proxies']) ||
-          _hasAny(outbound, const ['proxySettings']),
-      160: _hasAny(outbound, const ['proxySettings']) ||
-          _hasAny(stream, const ['network', 'security']),
+          _hasAny(outbound, const ['reverseProxy', 'reverseProxySettings']),
+      160: _hasAny(outbound, const ['proxySettings', 'proxyProtocol', 'proxy']),
       161: _hasAny(root, const ['cdnMappings', 'domainToCdn']),
       162: false, 164: _hasAny(outbound, const ['fallbacks']) ||
           _hasAny(root, const ['observatory']),
-      166: _hasAny(outbound, const ['sendThrough', 'targetStrategy', 'streamSettings']),
-      167: _hasAny(sockopt, const ['interface', 'mark']) ||
-          _hasAny(outbound, const ['sendThrough']),
-      168: _hasAny(routing, const ['rules', 'domainStrategy']),
+      166: _hasAny(outbound, const ['sendThrough', 'targetStrategy']) ||
+          _hasAny(routing, const ['profile', 'routingProfile']),
+      167: _hasAny(sockopt, const ['gateway', 'defaultGateway']) ||
+          _hasAny(outbound, const ['gateway', 'defaultGateway']) ||
+          _hasAny(routing, const ['gateway', 'defaultGateway']),
+      168: _hasAny(routing, const ['staticRoutes', 'routes']),
       169: rules.any((rule) => _hasAny(rule, const ['inboundTag', 'outboundTag', 'ip', 'domain'])),
       170: outbound.isNotEmpty,
       171: false, 172: false, 173: false,
-      176: _hasAny(root, const ['wifi', 'wifiPolicy', 'networkInterface']),
-      177: _hasAny(root, const ['mobile', 'cellular', 'networkInterface']),
+      176: _hasAny(root, const ['wifi', 'wifiPolicy']),
+      177: _hasAny(root, const ['mobile', 'cellular', 'mobilePolicy']),
       178: false, 179: false, 180: false,
-      184: _hasAny(outbound, const ['protocol', 'settings']) &&
-          _hasAny(stream, const ['network', 'security']),
+      184: _hasAny(root, const ['protocolAdaptation', 'protocolAdapters']) ||
+          _hasAny(outbound, const ['protocolAdaptation', 'protocolAdapters']),
     };
 
     final rows = <Map<String, dynamic>>[];
