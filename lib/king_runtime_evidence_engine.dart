@@ -1,0 +1,195 @@
+/// Runtime evidence gate for KING tunnel verification components 188-190.
+///
+/// This engine does not create traffic, impersonate applications, or infer
+/// network success from configuration. The Android/core adapters must supply
+/// evidence collected from the active session. Missing evidence remains
+/// PENDING_VERIFICATION; malformed evidence is REJECTED.
+class KingRuntimeEvidenceSnapshot {
+  final String evidenceId;
+  final String sessionId;
+  final String coreId;
+  final DateTime observedAt;
+  final bool tunnelEstablished;
+  final DateTime? handshakeAt;
+  final bool trafficProbeCompleted;
+  final int txBytes;
+  final int rxBytes;
+  final bool leakProbeCompleted;
+  final int routeLeakCount;
+  final int dnsLeakCount;
+  final int failoverAttempts;
+  final bool recoveryCompleted;
+
+  const KingRuntimeEvidenceSnapshot({
+    required this.evidenceId,
+    required this.sessionId,
+    required this.coreId,
+    required this.observedAt,
+    required this.tunnelEstablished,
+    required this.handshakeAt,
+    required this.trafficProbeCompleted,
+    required this.txBytes,
+    required this.rxBytes,
+    required this.leakProbeCompleted,
+    required this.routeLeakCount,
+    required this.dnsLeakCount,
+    required this.failoverAttempts,
+    required this.recoveryCompleted,
+  });
+}
+
+class KingRuntimeEvidenceReport {
+  final String evidenceId;
+  final String sessionId;
+  final String coreId;
+  final String freshness;
+  final String tunnelTrafficStatus;
+  final String privacyStatus;
+  final String recoveryStatus;
+  final List<String> findings;
+
+  const KingRuntimeEvidenceReport({
+    required this.evidenceId,
+    required this.sessionId,
+    required this.coreId,
+    required this.freshness,
+    required this.tunnelTrafficStatus,
+    required this.privacyStatus,
+    required this.recoveryStatus,
+    required this.findings,
+  });
+
+  bool get allVerified =>
+      tunnelTrafficStatus == KingRuntimeEvidenceEngine.verified &&
+      privacyStatus == KingRuntimeEvidenceEngine.verified &&
+      recoveryStatus == KingRuntimeEvidenceEngine.verified;
+
+  Map<String, Object?> toJson() => <String, Object?>{
+        'engine': 'KING_RUNTIME_EVIDENCE_ENGINE',
+        'evidenceId': evidenceId,
+        'sessionId': sessionId,
+        'coreId': coreId,
+        'freshness': freshness,
+        'components': <Map<String, Object?>>[
+          <String, Object?>{
+            'id': 188,
+            'name': 'Real Tunnel Traffic Verification',
+            'status': tunnelTrafficStatus,
+          },
+          <String, Object?>{
+            'id': 189,
+            'name': 'Leak and Privacy Verification',
+            'status': privacyStatus,
+          },
+          <String, Object?>{
+            'id': 190,
+            'name': 'Recovery and Failover Verification',
+            'status': recoveryStatus,
+          },
+        ],
+        'allVerified': allVerified,
+        'findings': List<String>.unmodifiable(findings),
+        'evidenceBoundary':
+            'VERIFIED is limited to the supplied active-session evidence and its freshness window; it is not proof of DPI bypass or application identity concealment.',
+      };
+}
+
+class KingRuntimeEvidenceEngine {
+  static const pending = 'PENDING_VERIFICATION';
+  static const verified = 'VERIFIED';
+  static const degraded = 'DEGRADED';
+  static const rejected = 'REJECTED';
+  static const stale = 'STALE';
+
+  static KingRuntimeEvidenceReport evaluate(
+    KingRuntimeEvidenceSnapshot sample, {
+    required DateTime now,
+    Duration maxAge = const Duration(seconds: 30),
+  }) {
+    final findings = <String>[];
+    final malformed = sample.evidenceId.trim().isEmpty ||
+        sample.sessionId.trim().isEmpty ||
+        sample.coreId.trim().isEmpty ||
+        sample.txBytes < 0 ||
+        sample.rxBytes < 0 ||
+        sample.routeLeakCount < 0 ||
+        sample.dnsLeakCount < 0 ||
+        sample.failoverAttempts < 0 ||
+        maxAge <= Duration.zero;
+
+    if (malformed) {
+      return KingRuntimeEvidenceReport(
+        evidenceId: sample.evidenceId,
+        sessionId: sample.sessionId,
+        coreId: sample.coreId,
+        freshness: rejected,
+        tunnelTrafficStatus: rejected,
+        privacyStatus: rejected,
+        recoveryStatus: rejected,
+        findings: const <String>['Malformed evidence or invalid verification window'],
+      );
+    }
+
+    final age = now.difference(sample.observedAt);
+    final isFresh = !age.isNegative && age <= maxAge;
+    final freshness = isFresh ? verified : stale;
+    if (!isFresh) findings.add('Runtime evidence is stale or timestamped in the future');
+
+    final handshakeValid = sample.tunnelEstablished &&
+        sample.handshakeAt != null &&
+        !sample.handshakeAt!.isAfter(sample.observedAt) &&
+        !sample.handshakeAt!.isAfter(now);
+
+    final trafficReady = isFresh &&
+        handshakeValid &&
+        sample.trafficProbeCompleted &&
+        sample.txBytes > 0 &&
+        sample.rxBytes > 0;
+    final tunnelStatus = trafficReady
+        ? verified
+        : (!isFresh || !sample.tunnelEstablished || !handshakeValid)
+            ? degraded
+            : pending;
+    if (tunnelStatus != verified) {
+      findings.add('Bidirectional tunnel traffic lacks complete fresh handshake and probe evidence');
+    }
+
+    final privacyStatus = !isFresh
+        ? degraded
+        : !sample.leakProbeCompleted
+            ? pending
+            : (sample.routeLeakCount == 0 && sample.dnsLeakCount == 0)
+                ? verified
+                : degraded;
+    if (privacyStatus == degraded && isFresh) {
+      findings.add('Route or DNS leak evidence reports one or more leaks');
+    } else if (privacyStatus == pending) {
+      findings.add('Route and DNS leak probes have not both completed');
+    }
+
+    final recoveryReady = isFresh &&
+        sample.failoverAttempts > 0 &&
+        sample.recoveryCompleted &&
+        handshakeValid &&
+        sample.tunnelEstablished;
+    final recoveryStatus = recoveryReady
+        ? verified
+        : (!isFresh || (sample.failoverAttempts > 0 && !handshakeValid))
+            ? degraded
+            : pending;
+    if (recoveryStatus != verified) {
+      findings.add('No complete post-failover recovery evidence is available');
+    }
+
+    return KingRuntimeEvidenceReport(
+      evidenceId: sample.evidenceId,
+      sessionId: sample.sessionId,
+      coreId: sample.coreId,
+      freshness: freshness,
+      tunnelTrafficStatus: tunnelStatus,
+      privacyStatus: privacyStatus,
+      recoveryStatus: recoveryStatus,
+      findings: List<String>.unmodifiable(findings),
+    );
+  }
+}

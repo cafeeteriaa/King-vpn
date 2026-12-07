@@ -1,0 +1,115 @@
+import 'package:flutter_test/flutter_test.dart';
+import '../lib/king_runtime_evidence_engine.dart';
+
+void main() {
+  final now = DateTime.utc(2026, 12, 7, 12);
+
+  KingRuntimeEvidenceSnapshot sample({
+    bool tunnelEstablished = true,
+    DateTime? handshakeAt,
+    bool trafficProbeCompleted = true,
+    int txBytes = 1200,
+    int rxBytes = 2400,
+    bool leakProbeCompleted = true,
+    int routeLeakCount = 0,
+    int dnsLeakCount = 0,
+    int failoverAttempts = 1,
+    bool recoveryCompleted = true,
+    DateTime? observedAt,
+    String evidenceId = 'evidence-1',
+  }) =>
+      KingRuntimeEvidenceSnapshot(
+        evidenceId: evidenceId,
+        sessionId: 'session-1',
+        coreId: 'xray',
+        observedAt: observedAt ?? now,
+        tunnelEstablished: tunnelEstablished,
+        handshakeAt: handshakeAt ?? now.subtract(const Duration(seconds: 2)),
+        trafficProbeCompleted: trafficProbeCompleted,
+        txBytes: txBytes,
+        rxBytes: rxBytes,
+        leakProbeCompleted: leakProbeCompleted,
+        routeLeakCount: routeLeakCount,
+        dnsLeakCount: dnsLeakCount,
+        failoverAttempts: failoverAttempts,
+        recoveryCompleted: recoveryCompleted,
+      );
+
+  test('verifies 188-190 only with complete fresh active-session evidence', () {
+    final report = KingRuntimeEvidenceEngine.evaluate(sample(), now: now);
+    expect(report.allVerified, isTrue);
+    final json = report.toJson();
+    expect(json['runtimeTrafficVerified'], isNull);
+    expect((json['components'] as List).map((e) => e['id']), [188, 189, 190]);
+  });
+
+  test('configuration-only or missing traffic evidence never verifies tunnel traffic', () {
+    final report = KingRuntimeEvidenceEngine.evaluate(
+      sample(trafficProbeCompleted: false, txBytes: 0, rxBytes: 0),
+      now: now,
+    );
+    expect(report.tunnelTrafficStatus, KingRuntimeEvidenceEngine.pending);
+    expect(report.allVerified, isFalse);
+  });
+
+  test('requires a valid handshake before accepting transferred bytes', () {
+    final report = KingRuntimeEvidenceEngine.evaluate(
+      sample(handshakeAt: now.add(const Duration(seconds: 1))),
+      now: now,
+    );
+    expect(report.tunnelTrafficStatus, KingRuntimeEvidenceEngine.degraded);
+  });
+
+  test('does not verify privacy before both leak probes complete', () {
+    final report = KingRuntimeEvidenceEngine.evaluate(
+      sample(leakProbeCompleted: false),
+      now: now,
+    );
+    expect(report.privacyStatus, KingRuntimeEvidenceEngine.pending);
+  });
+
+  test('reports route and DNS leaks as degraded', () {
+    final route = KingRuntimeEvidenceEngine.evaluate(
+      sample(routeLeakCount: 1),
+      now: now,
+    );
+    final dns = KingRuntimeEvidenceEngine.evaluate(
+      sample(dnsLeakCount: 2),
+      now: now,
+    );
+    expect(route.privacyStatus, KingRuntimeEvidenceEngine.degraded);
+    expect(dns.privacyStatus, KingRuntimeEvidenceEngine.degraded);
+  });
+
+  test('requires successful post-failover recovery', () {
+    final report = KingRuntimeEvidenceEngine.evaluate(
+      sample(recoveryCompleted: false),
+      now: now,
+    );
+    expect(report.recoveryStatus, KingRuntimeEvidenceEngine.pending);
+  });
+
+  test('marks expired evidence stale and never verified', () {
+    final report = KingRuntimeEvidenceEngine.evaluate(
+      sample(observedAt: now.subtract(const Duration(minutes: 2))),
+      now: now,
+    );
+    expect(report.freshness, KingRuntimeEvidenceEngine.stale);
+    expect(report.tunnelTrafficStatus, KingRuntimeEvidenceEngine.degraded);
+    expect(report.privacyStatus, KingRuntimeEvidenceEngine.degraded);
+    expect(report.recoveryStatus, KingRuntimeEvidenceEngine.degraded);
+  });
+
+  test('rejects negative counters and blank evidence identifiers', () {
+    final negative = KingRuntimeEvidenceEngine.evaluate(
+      sample(txBytes: -1),
+      now: now,
+    );
+    final blank = KingRuntimeEvidenceEngine.evaluate(
+      sample(evidenceId: '  '),
+      now: now,
+    );
+    expect(negative.tunnelTrafficStatus, KingRuntimeEvidenceEngine.rejected);
+    expect(blank.freshness, KingRuntimeEvidenceEngine.rejected);
+  });
+}
