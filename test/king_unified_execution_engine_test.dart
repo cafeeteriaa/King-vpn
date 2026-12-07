@@ -10,6 +10,31 @@ void main() {
     setUp(() => engine.resetForTest());
 
 
+
+    test('Smart Pilot canonicalizes catalog core IDs and baseline aliases', () {
+      KingConnectionQualitySample sample(String core, double speed) =>
+          KingConnectionQualitySample(
+            coreId: core, observedAt: start,
+            measurementWindow: const Duration(seconds: 10),
+            throughputMbps: speed, downloadMbps: speed * .6,
+            uploadMbps: speed * .4, latencyMs: 20,
+            packetLossPercent: 0, jitterMs: 1, stabilityPercent: 99,
+            dnsSuccessPercent: 100, transportReliabilityPercent: 99,
+            transferProbeCompleted: true,
+          );
+      final decision = engine.selectBestCore(
+        now: start,
+        candidates: {
+          'sing_box': sample('sing-box', 90),
+          'xray': sample('xray', 80),
+        },
+        baselines: {'sing-box': sample('sing_box', 90)},
+      );
+      expect(decision.selectedCoreId, 'sing-box');
+      expect(decision.ranked.first.coreId, 'sing-box');
+      expect(decision.rejected, isEmpty);
+    });
+
     test('Smart Pilot ranks measured core candidates by throughput first', () {
       KingConnectionQualitySample sample({
         required String core, required double throughput,
