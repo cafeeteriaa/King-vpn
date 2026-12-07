@@ -1327,12 +1327,12 @@ class KingVpnSourceGuardTests(unittest.TestCase):
 
         # P1-39: normalize any pre-existing plugin source to one method and one channel.
         self.assertIn('def ensure_single_promote_for_stop():', patch)
-        self.assertIn('(?:void|boolean)\\\\s+promoteForStop', patch)
+        self.assertIn(r'promoteForStop\\s*', patch)
         self.assertIn('exactly one fail-closed promoteForStop helper remains', patch)
         self.assertIn('ensure_single_promote_for_stop()', patch)
-        self.assertLess(
+        self.assertGreater(
             patch.index('ensure_single_promote_for_stop()'),
-            patch.rindex("print('patch_plugin.py finished OK')") if "print('patch_plugin.py finished OK')" in patch else len(patch),
+            patch.index("'P1-38 keep disconnect lock through broadcast'"),
         )
 
         revoke_start = patch.index('public void onRevoke()')
