@@ -9,6 +9,71 @@ void main() {
 
     setUp(() => engine.resetForTest());
 
+
+    test('Smart Pilot ranks measured core candidates by throughput first', () {
+      KingConnectionQualitySample sample({
+        required String core, required double throughput,
+        double download = 60, double upload = 20, double latency = 30,
+      }) => KingConnectionQualitySample(
+        coreId: core, observedAt: start,
+        measurementWindow: const Duration(seconds: 10),
+        throughputMbps: throughput, downloadMbps: download,
+        uploadMbps: upload, latencyMs: latency,
+        packetLossPercent: 0, jitterMs: 1, stabilityPercent: 99,
+        dnsSuccessPercent: 100, transportReliabilityPercent: 99,
+        transferProbeCompleted: true,
+      );
+      final decision = engine.selectBestCore(now: start, candidates: {
+        'wireguard': sample(core: 'wireguard', throughput: 80, latency: 70),
+        'xray': sample(core: 'xray', throughput: 90, latency: 180),
+        'sing-box': sample(core: 'sing-box', throughput: 90, latency: 20),
+        'hysteria2': sample(core: 'hysteria2', throughput: 75),
+      });
+      expect(decision.selectedCoreId, 'sing-box');
+      expect(decision.ranked.map((item) => item.coreId).toList(),
+          ['sing-box', 'xray', 'wireguard', 'hysteria2']);
+    });
+
+    test('Smart Pilot excludes stale, incomplete and regressed candidates', () {
+      KingConnectionQualitySample sample(String core, {
+        double throughput = 50, bool complete = true, DateTime? observedAt,
+      }) => KingConnectionQualitySample(
+        coreId: core, observedAt: observedAt ?? start,
+        measurementWindow: const Duration(seconds: 10),
+        throughputMbps: throughput, downloadMbps: 35, uploadMbps: 15,
+        latencyMs: 30, packetLossPercent: 0, jitterMs: 1,
+        stabilityPercent: 99, dnsSuccessPercent: 100,
+        transportReliabilityPercent: 99,
+        transferProbeCompleted: complete,
+      );
+      final decision = engine.selectBestCore(now: start, candidates: {
+        'xray': sample('xray', throughput: 49),
+        'wireguard': sample('wireguard', complete: false),
+        'sing-box': sample('sing-box',
+            observedAt: start.subtract(const Duration(minutes: 5))),
+        'hysteria2': sample('hysteria2', throughput: 40),
+      }, baselines: {'xray': sample('xray', throughput: 50)});
+      expect(decision.selectedCoreId, 'hysteria2');
+      expect(decision.rejected.map((item) => item.coreId).toSet(),
+          {'xray', 'wireguard', 'sing-box'});
+    });
+
+    test('Smart Pilot returns no selection when all candidates are unmeasured', () {
+      final decision = engine.selectBestCore(now: start, candidates: {
+        'xray': KingConnectionQualitySample(
+          coreId: 'xray', observedAt: start,
+          measurementWindow: const Duration(seconds: 5),
+          throughputMbps: 0, downloadMbps: 0, uploadMbps: 0,
+          latencyMs: 0, packetLossPercent: 0, jitterMs: 0,
+          stabilityPercent: 0, dnsSuccessPercent: 0,
+          transportReliabilityPercent: 0, transferProbeCompleted: false,
+        ),
+      });
+      expect(decision.selectedCoreId, isNull);
+      expect(decision.ranked, isEmpty);
+      expect(decision.rejected, hasLength(1));
+    });
+
     test('one coordinator owns session lifecycle and live core telemetry', () {
       final started = engine.beginSession(
         sessionId: 'session-1', coreId: 'xray', now: start,
