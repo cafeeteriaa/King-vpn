@@ -61,6 +61,29 @@ void main() {
       expect(otherCore.measurementStatus, KingCoreTrafficRuntimeEngine.pending);
     });
 
+    test('out-of-order callbacks do not rewind the live counter baseline', () {
+      engine.observe(
+        coreId: 'xray', state: 'CONNECTED',
+        downloadBytes: 2000, uploadBytes: 1000,
+        observedAt: start.add(const Duration(seconds: 2)),
+      );
+      final delayed = engine.observe(
+        coreId: 'xray', state: 'CONNECTED',
+        downloadBytes: 1000, uploadBytes: 500,
+        observedAt: start.add(const Duration(seconds: 1)),
+      );
+      expect(delayed.measurementStatus, KingCoreTrafficRuntimeEngine.outOfOrder);
+      expect(delayed.downloadBytesPerSecond, 0);
+      final next = engine.observe(
+        coreId: 'xray', state: 'CONNECTED',
+        downloadBytes: 5000, uploadBytes: 2000,
+        observedAt: start.add(const Duration(seconds: 3)),
+      );
+      expect(next.measurementStatus, KingCoreTrafficRuntimeEngine.measured);
+      expect(next.downloadBytesPerSecond, 1500);
+      expect(next.uploadBytesPerSecond, 500);
+    });
+
     test('rejects invalid counters and out-of-window timestamps', () {
       final bad = engine.observe(coreId: 'xray', state: 'CONNECTED',
         downloadBytes: -1, uploadBytes: 0, observedAt: start);
