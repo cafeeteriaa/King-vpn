@@ -752,7 +752,7 @@ def ensure_duration_disconnect_guard():
     )
     disconnected = method.find('V2RAY_STATE = AppConfigs.V2RAY_STATES.V2RAY_DISCONNECTED')
     if ('synchronized (durationTimerLock)' in method and cancellation and
-            disconnected >= 0 and cancellation.start() < disconnected.start()):
+            disconnected >= 0 and cancellation.start() < disconnected):
         print('OK: P1-36 disconnect timer is already cancelled under lifecycle lock')
         return
     old = '''    private void sendDisconnectedBroadCast() {
