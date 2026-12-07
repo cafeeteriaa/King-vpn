@@ -100,6 +100,56 @@ void main() {
     expect(report.recoveryStatus, KingRuntimeEvidenceEngine.degraded);
   });
 
+  test('rejects runtime evidence for a core outside the seven-core registry', () {
+    final report = KingRuntimeEvidenceEngine.evaluate(
+      KingRuntimeEvidenceSnapshot(
+        evidenceId: 'e-unknown',
+        sessionId: 'session-1',
+        coreId: 'unknown-core',
+        observedAt: now,
+        tunnelEstablished: true,
+        handshakeAt: now,
+        trafficProbeCompleted: true,
+        txBytes: 10,
+        rxBytes: 10,
+        leakProbeCompleted: true,
+        routeLeakCount: 0,
+        dnsLeakCount: 0,
+        failoverAttempts: 1,
+        recoveryCompleted: true,
+      ),
+      now: now,
+    );
+    expect(report.tunnelTrafficStatus, KingRuntimeEvidenceEngine.rejected);
+    expect(report.privacyStatus, KingRuntimeEvidenceEngine.rejected);
+    expect(report.recoveryStatus, KingRuntimeEvidenceEngine.rejected);
+  });
+
+  test('accepts each canonical VPN core identifier in the shared evidence gate', () {
+    for (final core in KingRuntimeEvidenceEngine.supportedCores) {
+      final report = KingRuntimeEvidenceEngine.evaluate(
+        KingRuntimeEvidenceSnapshot(
+          evidenceId: 'e-$core',
+          sessionId: 'session-$core',
+          coreId: core,
+          observedAt: now,
+          tunnelEstablished: true,
+          handshakeAt: now,
+          trafficProbeCompleted: true,
+          txBytes: 100,
+          rxBytes: 100,
+          leakProbeCompleted: true,
+          routeLeakCount: 0,
+          dnsLeakCount: 0,
+          failoverAttempts: 1,
+          recoveryCompleted: true,
+        ),
+        now: now,
+      );
+      expect(report.allVerified, isTrue, reason: core);
+    }
+  });
+
   test('rejects negative counters and blank evidence identifiers', () {
     final negative = KingRuntimeEvidenceEngine.evaluate(
       sample(txBytes: -1),
