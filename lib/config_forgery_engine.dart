@@ -3469,6 +3469,46 @@ class KingUnifiedForgeryTrafficIdentityEngine {
     ]);
   }
 
+  /// Audits the canonical 190-row registry before it is used by reports.
+  /// This is an integrity check only; it does not mark any capability active.
+  static Map<String, dynamic> auditInventory() {
+    final rows = catalog;
+    final ids = rows
+        .map((row) => row['id'])
+        .whereType<int>()
+        .toList(growable: false);
+    final names = rows.map((row) => row['name']?.toString() ?? '').toList();
+    final seen = <int>{};
+    final duplicates = <int>{};
+    for (final id in ids) {
+      if (!seen.add(id)) duplicates.add(id);
+    }
+    final missing = <int>[
+      for (var id = 1; id <= componentCount; id++)
+        if (!seen.contains(id)) id,
+    ];
+    final malformedRows = <int>[
+      for (var index = 0; index < rows.length; index++)
+        if (names[index].trim().isEmpty ||
+            (rows[index]['adapter']?.toString().trim().isEmpty ?? true))
+          index + 1,
+    ];
+    final valid = rows.length == componentCount &&
+        ids.length == componentCount &&
+        seen.length == componentCount &&
+        duplicates.isEmpty && missing.isEmpty && malformedRows.isEmpty;
+    return <String, dynamic>{
+      'expectedComponentCount': componentCount,
+      'actualComponentCount': rows.length,
+      'uniqueIdCount': seen.length,
+      'duplicateIds': duplicates.toList()..sort(),
+      'missingIds': missing,
+      'malformedRows': malformedRows,
+      'valid': valid,
+      'status': valid ? 'INVENTORY_INTACT' : 'INVENTORY_INTEGRITY_FAILURE',
+    };
+  }
+
   /// Executes the existing loss-preserving Xray transformation and returns
   /// its output together with a 190-row capability/evidence report.
   /// The envelope keeps diagnostics outside the core config payload.
@@ -3595,6 +3635,7 @@ class KingUnifiedForgeryTrafficIdentityEngine {
     return <String, dynamic>{
       'engine': 'KING UNIFIED FORGERY & TRAFFIC IDENTITY ENGINE',
       'schemaVersion': 1,
+      'inventoryAudit': auditInventory(),
       'componentCount': rows.length,
       'counts': counts,
       'structuralCounts': <String, int>{
