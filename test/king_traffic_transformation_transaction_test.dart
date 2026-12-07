@@ -316,8 +316,8 @@ void main() {
       counts[status] = (counts[status] ?? 0) + 1;
     }
 
-    expect(counts[KingUnifiedForgeryTrafficIdentityEngine.statusImplemented], 103);
-    expect(counts[KingUnifiedForgeryTrafficIdentityEngine.statusPlanned], 82);
+    expect(counts[KingUnifiedForgeryTrafficIdentityEngine.statusImplemented], 106);
+    expect(counts[KingUnifiedForgeryTrafficIdentityEngine.statusPlanned], 79);
     expect(counts[KingUnifiedForgeryTrafficIdentityEngine.statusUnavailable], 5);
   });
 
@@ -358,6 +358,40 @@ void main() {
     expect(component['requested'], isTrue);
     expect(component['configStatus'], 'APPLIED');
     expect(component['runtimeVerified'], isFalse);
+  });
+
+
+  test('applies explicit Keep-Alive and Cookie headers and reports their components', () {
+    final result = KingTrafficTransformationTransaction.execute(
+      sourceConfig(),
+      const KingConfigTransformationProfile(
+        headers: <String, String>{
+          'Keep-Alive': 'timeout=5, max=100',
+          'Cookie': 'session=owner-supplied',
+        },
+      ),
+    );
+
+    expect(result.committed, isTrue);
+    final outbound = (result.config['outbounds'] as List).first as Map;
+    final stream = outbound['streamSettings'] as Map;
+    final ws = stream['wsSettings'] as Map;
+    final headers = ws['headers'] as Map;
+    expect(headers['Keep-Alive'], 'timeout=5, max=100');
+    expect(headers['Cookie'], 'session=owner-supplied');
+
+    final coverage = KingUnifiedForgeryTrafficIdentityEngine.inspect(
+      result.config,
+    );
+    final rows = (coverage['components'] as List).cast<Map>();
+    for (final id in [109, 110]) {
+      final row = rows.singleWhere((item) => item['id'] == id);
+      expect(row['status'],
+          KingUnifiedForgeryTrafficIdentityEngine.statusImplemented);
+      expect(row['requested'], isTrue);
+      expect(row['configStatus'], 'APPLIED');
+    }
+    expect(coverage['runtimeTrafficVerified'], isFalse);
   });
 
 }
