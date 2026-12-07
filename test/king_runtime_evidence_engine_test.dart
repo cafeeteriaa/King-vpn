@@ -104,7 +104,7 @@ void main() {
     );
     expect(report.tunnelTrafficStatus, KingRuntimeEvidenceEngine.degraded);
     expect(report.privacyStatus, KingRuntimeEvidenceEngine.pending);
-    expect(report.recoveryStatus, KingRuntimeEvidenceEngine.pending);
+    expect(report.recoveryStatus, KingRuntimeEvidenceEngine.degraded);
     expect(report.allVerified, isFalse);
   });
 
