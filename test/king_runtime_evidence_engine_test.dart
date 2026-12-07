@@ -9,6 +9,7 @@ void main() {
     DateTime? handshakeAt,
     bool trafficProbeCompleted = true,
     DateTime? trafficProbeAt,
+    bool omitTrafficProbeTimestamp = false,
     int txBytes = 1200,
     int rxBytes = 2400,
     bool leakProbeCompleted = true,
@@ -30,7 +31,7 @@ void main() {
         tunnelEstablished: tunnelEstablished,
         handshakeAt: handshakeAt ?? now.subtract(const Duration(seconds: 2)),
         trafficProbeCompleted: trafficProbeCompleted,
-        trafficProbeAt: trafficProbeAt ?? (trafficProbeCompleted ? now.subtract(const Duration(seconds: 1)) : null),
+        trafficProbeAt: omitTrafficProbeTimestamp ? null : (trafficProbeAt ?? (trafficProbeCompleted ? now.subtract(const Duration(seconds: 1)) : null)),
         txBytes: txBytes,
         rxBytes: rxBytes,
         leakProbeCompleted: leakProbeCompleted,
@@ -91,7 +92,7 @@ void main() {
 
   test('does not verify a completed traffic probe without its timestamp', () {
     final report = KingRuntimeEvidenceEngine.evaluate(
-      sample(trafficProbeAt: null, trafficProbeCompleted: true),
+      sample(omitTrafficProbeTimestamp: true, trafficProbeCompleted: true),
       now: now,
     );
     expect(report.tunnelTrafficStatus, KingRuntimeEvidenceEngine.pending);
