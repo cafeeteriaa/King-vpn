@@ -246,14 +246,17 @@ class KingUnifiedExecutionEngine {
     final rejected = <KingCoreSelectionCandidate>[];
     final normalizedSamples = <String, KingConnectionQualitySample>{};
     for (final entry in candidates.entries) {
-      final key = entry.key.trim().toLowerCase();
+      final key = KingConnectionQualityEngine.canonicalCoreId(entry.key);
       final sample = entry.value;
       normalizedSamples[key] = sample;
-      final sampleCore = sample.coreId.trim().toLowerCase();
+      final sampleCore = KingConnectionQualityEngine.canonicalCoreId(sample.coreId);
       final report = key == sampleCore &&
               KingConnectionQualityEngine.supportedCores.contains(key)
           ? KingConnectionQualityEngine.evaluate(
-              sample, baseline: baselines[key], now: now, maxAge: maxAge,
+              sample, baseline: baselines.entries
+                  .where((item) => KingConnectionQualityEngine.canonicalCoreId(item.key) == key)
+                  .map((item) => item.value).firstOrNull,
+              now: now, maxAge: maxAge,
             )
           : const KingConnectionQualityReport(
               status: KingConnectionQualityEngine.invalid,
