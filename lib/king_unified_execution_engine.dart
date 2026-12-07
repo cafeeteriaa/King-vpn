@@ -250,13 +250,17 @@ class KingUnifiedExecutionEngine {
       final sample = entry.value;
       normalizedSamples[key] = sample;
       final sampleCore = KingConnectionQualityEngine.canonicalCoreId(sample.coreId);
+      KingConnectionQualitySample? baseline;
+      for (final item in baselines.entries) {
+        if (KingConnectionQualityEngine.canonicalCoreId(item.key) == key) {
+          baseline = item.value;
+          break;
+        }
+      }
       final report = key == sampleCore &&
               KingConnectionQualityEngine.supportedCores.contains(key)
           ? KingConnectionQualityEngine.evaluate(
-              sample, baseline: baselines.entries
-                  .where((item) => KingConnectionQualityEngine.canonicalCoreId(item.key) == key)
-                  .map((item) => item.value).firstOrNull,
-              now: now, maxAge: maxAge,
+              sample, baseline: baseline, now: now, maxAge: maxAge,
             )
           : const KingConnectionQualityReport(
               status: KingConnectionQualityEngine.invalid,
