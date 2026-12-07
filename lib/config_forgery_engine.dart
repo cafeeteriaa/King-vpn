@@ -3728,6 +3728,9 @@ class KingUnifiedForgeryTrafficIdentityEngine {
         'NOT_ASSESSED': rows.where((row) => row['structuralStatus'] == 'NOT_ASSESSED').length,
       },
       'structuralComponentCoverageCount': structuralRows.length,
+      // Backward-compatible aliases retained for earlier report consumers.
+      'structuralInspectorCoverage': structuralRows.length,
+      'all190CanonicalIdsInspected': structuralRows.length == componentCount,
       'structurallyInspectedComponentCount': structuralRows.values
           .where((row) => row['status'] != 'NOT_ASSESSED').length,
       'structurallyUnassessedComponentCount': structuralRows.values
