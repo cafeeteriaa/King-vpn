@@ -56,8 +56,8 @@ void main() {
         final status = row['status'] as String;
         counts[status] = (counts[status] ?? 0) + 1;
       }
-      expect(counts[KingUnifiedForgeryTrafficIdentityEngine.statusImplemented], 103);
-      expect(counts[KingUnifiedForgeryTrafficIdentityEngine.statusPlanned], 82);
+      expect(counts[KingUnifiedForgeryTrafficIdentityEngine.statusImplemented], 106);
+      expect(counts[KingUnifiedForgeryTrafficIdentityEngine.statusPlanned], 79);
       expect(counts[KingUnifiedForgeryTrafficIdentityEngine.statusUnavailable], 5);
       final implementedIds = rows
           .where((row) => row['status'] ==
