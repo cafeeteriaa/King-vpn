@@ -1327,7 +1327,7 @@ class KingVpnSourceGuardTests(unittest.TestCase):
 
         # P1-39: normalize any pre-existing plugin source to one method and one channel.
         self.assertIn('def ensure_single_promote_for_stop():', patch)
-        self.assertIn(r'promoteForStop\\s*', patch)
+        self.assertIn(r'promoteForStop\s*', patch)
         self.assertIn('exactly one fail-closed promoteForStop helper remains', patch)
         self.assertIn('ensure_single_promote_for_stop()', patch)
         self.assertGreater(
