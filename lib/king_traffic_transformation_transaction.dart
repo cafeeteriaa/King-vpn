@@ -242,4 +242,38 @@ class KingTrafficTransformationTransaction {
     );
   }
 
+  /// Commits the result of the legacy NAT/Xray profile pipeline through the
+  /// same atomic structural gate. This preserves the existing strategy
+  /// adapters while ensuring a malformed or newly inconsistent candidate
+  /// can never replace the original configuration.
+  static String commitSerializedCandidate(
+    String originalJson,
+    String candidateJson,
+  ) {
+    try {
+      final originalValue = jsonDecode(originalJson);
+      final candidateValue = jsonDecode(candidateJson);
+      if (originalValue is! Map || candidateValue is! Map) {
+        return originalJson;
+      }
+      final original = KingConfigProfileTransformationEngine.clone(
+        originalValue,
+      );
+      final candidate = KingConfigProfileTransformationEngine.clone(
+        candidateValue,
+      );
+      final baseline = KingTrafficConsistencyAnalyzer.analyze(original);
+      final after = KingTrafficConsistencyAnalyzer.analyze(candidate);
+      if (_errorCount(after) > _errorCount(baseline)) return originalJson;
+      final serialized = jsonEncode(candidate);
+      // Reparse once to reject custom/non-JSON values and malformed output.
+      final roundTrip = jsonDecode(serialized);
+      if (roundTrip is! Map) return originalJson;
+      return serialized;
+    } catch (_) {
+      return originalJson;
+    }
+  }
+
+
 }

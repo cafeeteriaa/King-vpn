@@ -246,4 +246,47 @@ void main() {
     expect(coverage['componentCount'], 190);
   });
 
+  test('legacy NAT/Xray strategy output passes through the atomic commit gate', () {
+    final original = jsonEncode(sourceConfig());
+    final candidate = jsonDecode(original) as Map<String, dynamic>;
+    final outbound = (candidate['outbounds'] as List).first as Map;
+    final stream = outbound['streamSettings'] as Map;
+    stream['wsSettings'] = <String, Object?>{
+      'path': '/atomic-legacy',
+      'headers': <String, Object?>{'Host': 'edge.example.test'},
+    };
+    final committed =
+        KingTrafficTransformationTransaction.commitSerializedCandidate(
+      original,
+      jsonEncode(candidate),
+    );
+    final decoded = jsonDecode(committed) as Map;
+    final resultOutbound = (decoded['outbounds'] as List).first as Map;
+    final resultWs =
+        ((resultOutbound['streamSettings'] as Map)['wsSettings'] as Map);
+    expect(resultWs['path'], '/atomic-legacy');
+    expect(jsonEncode(sourceConfig()), isNot(original));
+  });
+
+  test('legacy NAT/Xray strategy output rolls back malformed or newly inconsistent JSON', () {
+    final original = jsonEncode(sourceConfig());
+    final malformed = '{"outbounds": [';
+    expect(
+      KingTrafficTransformationTransaction.commitSerializedCandidate(
+        original, malformed,
+      ),
+      original,
+    );
+
+    final candidate = jsonDecode(original) as Map<String, dynamic>;
+    final outbound = (candidate['outbounds'] as List).first as Map;
+    outbound['streamSettings'] = 'not-an-object';
+    expect(
+      KingTrafficTransformationTransaction.commitSerializedCandidate(
+        original, jsonEncode(candidate),
+      ),
+      original,
+    );
+  });
+
 }
