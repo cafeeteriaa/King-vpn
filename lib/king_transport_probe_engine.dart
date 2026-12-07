@@ -6,11 +6,23 @@ import 'dart:io';
 abstract class KingTransportProbeAdapter {
   Future<List<InternetAddress>> lookup(String host);
   Future<Duration> connectTcp(String host, int port, Duration timeout);
+
+  /// Address-pinned variants ensure the TCP/TLS checks use an address from
+  /// the DNS result already recorded by this probe. Defaults preserve existing
+  /// adapter implementations; production IO overrides both methods.
+  Future<Duration> connectTcpAddress(
+    String host, InternetAddress address, int port, Duration timeout,
+  ) => connectTcp(host, port, timeout);
+
   Future<KingTlsProbeResult> handshakeTls(
     String host,
     int port,
     Duration timeout,
   );
+
+  Future<KingTlsProbeResult> handshakeTlsAddress(
+    String host, InternetAddress address, int port, Duration timeout,
+  ) => handshakeTls(host, port, timeout);
   Future<KingHttpProbeResult> requestHttp(
     Uri uri,
     Duration timeout,
@@ -117,6 +129,43 @@ class KingIoTransportProbeAdapter implements KingTransportProbeAdapter {
     socket.destroy();
     return result;
   }
+
+  @override
+  Future<Duration> connectTcpAddress(
+    String host, InternetAddress address, int port, Duration timeout,
+  ) async {
+    final watch = Stopwatch()..start();
+    final socket = await Socket.connect(address, port, timeout: timeout);
+    watch.stop();
+    socket.destroy();
+    return watch.elapsed;
+  }
+
+  @override
+  Future<KingTlsProbeResult> handshakeTlsAddress(
+    String host, InternetAddress address, int port, Duration timeout,
+  ) async {
+    final watch = Stopwatch()..start();
+    final raw = await Socket.connect(address, port, timeout: timeout);
+    SecureSocket? secure;
+    try {
+      // TCP is pinned to the DNS answer, while TLS still uses the original
+      // hostname for SNI and certificate hostname validation.
+      secure = await SecureSocket.secure(
+        raw,
+        host: host,
+        supportedProtocols: const <String>['h2', 'http/1.1'],
+      ).timeout(timeout);
+      watch.stop();
+      return KingTlsProbeResult(
+        elapsed: watch.elapsed,
+        negotiatedProtocol: secure.selectedProtocol,
+      );
+    } finally {
+      secure?.destroy();
+      if (secure == null) raw.destroy();
+    }
+  }
 }
 
 class KingTransportProbeReport {
@@ -124,6 +173,7 @@ class KingTransportProbeReport {
   final int port;
   final DateTime observedAt;
   final List<String> resolvedAddresses;
+  final String? selectedAddress;
   final Duration? dnsLatency;
   final Duration? tcpLatency;
   final Duration? tlsHandshakeLatency;
@@ -143,6 +193,7 @@ class KingTransportProbeReport {
     required this.port,
     required this.observedAt,
     required this.resolvedAddresses,
+    required this.selectedAddress,
     required this.dnsLatency,
     required this.tcpLatency,
     required this.tlsHandshakeLatency,
@@ -167,6 +218,7 @@ class KingTransportProbeReport {
     'port': port,
     'observedAt': observedAt.toUtc().toIso8601String(),
     'resolvedAddresses': resolvedAddresses,
+    'selectedAddress': selectedAddress,
     'dnsLatencyMs': dnsLatency?.inMicroseconds / 1000.0,
     'tcpLatencyMs': tcpLatency?.inMicroseconds / 1000.0,
     'tlsHandshakeLatencyMs':
@@ -245,6 +297,8 @@ class KingTransportProbeEngine {
     final watch = Stopwatch()..start();
     var addresses = <InternetAddress>[];
     Duration? dnsLatency;
+    String? selectedAddress;
+    InternetAddress? selectedIp;
     Duration? tcpLatency;
     Duration? tlsLatency;
     String? alpn;
@@ -271,20 +325,29 @@ class KingTransportProbeEngine {
     }
 
     if (dnsStatus == verified) {
-      try {
-        tcpLatency = await adapter
-            .connectTcp(normalizedHost, port, timeout)
-            .timeout(timeout);
-        tcpStatus = verified;
-      } catch (error) {
+      final addressFailures = <String>[];
+      for (final address in addresses) {
+        try {
+          tcpLatency = await adapter
+              .connectTcpAddress(normalizedHost, address, port, timeout)
+              .timeout(timeout);
+          selectedIp = address;
+          selectedAddress = address.address;
+          tcpStatus = verified;
+          break;
+        } catch (error) {
+          addressFailures.add('${address.address}: ${error.runtimeType}');
+        }
+      }
+      if (selectedIp == null) {
         tcpStatus = failed;
-        findings.add('TCP connect failed: ${error.runtimeType}');
+        findings.add('TCP connect failed for all DNS answers: ${addressFailures.join('; ')}');
       }
 
-      if (verifyTls && tcpStatus == verified) {
+      if (verifyTls && tcpStatus == verified && selectedIp != null) {
         try {
           final tls = await adapter
-              .handshakeTls(normalizedHost, port, timeout)
+              .handshakeTlsAddress(normalizedHost, selectedIp, port, timeout)
               .timeout(timeout);
           tlsLatency = tls.elapsed;
           alpn = tls.negotiatedProtocol;
@@ -335,6 +398,7 @@ class KingTransportProbeEngine {
       resolvedAddresses: List<String>.unmodifiable(
         addresses.map((address) => address.address),
       ),
+      selectedAddress: selectedAddress,
       dnsLatency: dnsLatency,
       tcpLatency: tcpLatency,
       tlsHandshakeLatency: tlsLatency,
