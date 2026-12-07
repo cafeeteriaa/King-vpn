@@ -407,18 +407,8 @@ src_core = open(core, encoding='utf-8').read()
 stop_channel_decl = 'private static final String STOP_CHANNEL_ID = "king_vpn_stop";'
 promote_method_decl = 'public void promoteForStop(Service service)'
 method_count = src_core.count(promote_method_decl)
-has_stop_channel = stop_channel_decl in src_core
-if method_count == 1 and has_stop_channel:
-    print('OK: V3 #86 promoteForStop helper (already present in plugin)')
-elif method_count == 0 and not has_stop_channel:
-    exact_replace(core, '''    public boolean isV2rayCoreRunning() {''', '''    private static final String STOP_CHANNEL_ID = "king_vpn_stop";
-
-    /**
-     * FIX #86: a stop can arrive through startForegroundService (when startService is refused
-     * in the background). Android then requires startForeground() within 5 seconds, even when
-     * the service is only stopping. Call this at the start of the STOP branch.
-     */
-    public void promoteForStop(Service service) {
+channel_count = src_core.count(stop_channel_decl)
+method_body = """    public void promoteForStop(Service service) {
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 NotificationManager nm = (NotificationManager) service.getSystemService(Context.NOTIFICATION_SERVICE);
@@ -440,10 +430,23 @@ elif method_count == 0 and not has_stop_channel:
         }
     }
 
-    public boolean isV2rayCoreRunning() {''', 'V3 #86 promoteForStop helper')
-else:
-    raise RuntimeError('V3 #86 helper is partially present or duplicated; refusing an unsafe rewrite')
-
+"""
+if method_count > 1 or channel_count > 1:
+    raise RuntimeError('V3 #86 helper has duplicate declarations; refusing an unsafe rewrite')
+if method_count == 1 and channel_count == 1:
+    print('OK: V3 #86 promoteForStop helper (already present in plugin)')
+elif method_count == 1 and channel_count == 0:
+    exact_replace(core, promote_method_decl, stop_channel_decl + "\\n\\n    " + promote_method_decl,
+                  'V3 #86 stop channel declaration')
+elif method_count == 0 and channel_count == 1:
+    exact_replace(core, '''    public boolean isV2rayCoreRunning() {''',
+                  method_body + '''    public boolean isV2rayCoreRunning() {''',
+                  'V3 #86 promoteForStop method')
+elif method_count == 0 and channel_count == 0:
+    exact_replace(core, '''    public boolean isV2rayCoreRunning() {''',
+                  '    private static final String STOP_CHANNEL_ID = "king_vpn_stop";\\n\\n' +
+                  method_body + '''    public boolean isV2rayCoreRunning() {''',
+                  'V3 #86 promoteForStop helper')
 # 4c) #86: StopV2ray falls back to startForegroundService when startService is refused
 exact_replace(v2_ctrl, '''        stop_intent.putExtra("COMMAND", AppConfigs.V2RAY_SERVICE_COMMANDS.STOP_SERVICE);
         context.startService(stop_intent);
