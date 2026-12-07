@@ -47,6 +47,14 @@ void main() {
     final r=KingConnectionQualityEngine.evaluate(sample(coreId:'wireguard'),baseline:sample(coreId:'xray'),now:now);
     expect(r.findings,isNotEmpty); expect(r.regressions,isEmpty);
   });
+  test('invalid or stale baseline cannot pass no-regression gate', () {
+    final r=KingConnectionQualityEngine.evaluate(
+      sample(), baseline:sample(observedAt:now.subtract(const Duration(minutes:5))),
+      now:now);
+    expect(r.status,KingConnectionQualityEngine.pending);
+    expect(r.accepted,isFalse);
+  });
+
   test('official core families are recognized', () {
     for(final core in const ['xray','sing-box','amneziawg','nthlink','leaf','hysteria2','wireguard','shadowsocks']) {
       expect(KingConnectionQualityEngine.evaluate(sample(coreId:core),now:now).status,KingConnectionQualityEngine.measured,reason:core);

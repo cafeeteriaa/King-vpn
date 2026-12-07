@@ -105,6 +105,7 @@ class KingConnectionQualityEngine {
     final metrics = _normalize(sample);
     final regressions = <String>[];
     final findings = <String>[];
+    var baselineReady = baseline == null;
     if (baseline != null) {
       final baselineAge = now.difference(baseline.observedAt);
       final baselineErrors = _validate(baseline);
@@ -113,11 +114,14 @@ class KingConnectionQualityEngine {
           baseline.coreId.toLowerCase() != sample.coreId.toLowerCase()) {
         findings.add('Baseline invalid, stale, incomplete, or from another core');
       } else {
+        baselineReady = true;
         regressions.addAll(_compare(sample, baseline));
         if (regressions.isNotEmpty) findings.add('Strict no-regression gate rejected lower measured performance');
       }
     }
-    return KingConnectionQualityReport(status: regressions.isEmpty ? measured : regressed,
+    final resultStatus = regressions.isNotEmpty ? regressed :
+        (baselineReady ? measured : pending);
+    return KingConnectionQualityReport(status: resultStatus,
       score: _score(metrics), normalizedMetrics: Map.unmodifiable(metrics),
       findings: List.unmodifiable(findings), regressions: List.unmodifiable(regressions));
   }
