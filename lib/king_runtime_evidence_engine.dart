@@ -214,7 +214,7 @@ class KingRuntimeEvidenceEngine {
     return KingRuntimeEvidenceReport(
       evidenceId: sample.evidenceId,
       sessionId: sample.sessionId,
-      coreId: sample.coreId,
+      coreId: canonicalCoreId(sample.coreId),
       freshness: freshness,
       tunnelTrafficStatus: tunnelStatus,
       privacyStatus: privacyStatus,
