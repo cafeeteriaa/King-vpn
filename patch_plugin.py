@@ -246,8 +246,7 @@ def patch_shadowsocks_dart(src):
         }"""
     src = replace_once_or_already(src, old, new, 'Shadowsocks credential validation')
     src = replace_once_or_already(
-        src, '      } catch (_) {}',
-        "      } catch (_) {\n        throw ArgumentError('Shadowsocks credentials are invalid');\n      }",
+        src, '      } catch (_) {}',        "      } catch (_) {\n        throw ArgumentError('Shadowsocks credentials are invalid');\n      }",
         'Shadowsocks malformed credential rejection')
     if "if (method == 'none' || password.isEmpty)" not in src:
         src = replace_once_or_already(
@@ -452,13 +451,36 @@ exact_replace(v2_ctrl, '''        stop_intent.putExtra("COMMAND", AppConfigs.V2R
         }
         AppConfigs.V2RAY_CONFIG = null;''', 'V3 #86 StopV2ray fallback')
 
-# 4d) #86: both services promote themselves in the STOP branch
+# 4d) #86: both services promote themselves in the STOP branch.
+# Match the command branch semantically rather than depending on whitespace or
+# comments between the STOP branch and stopCore(). Insert immediately after
+# the branch opens, so the 5-second foreground-service deadline is respected.
+def ensure_stop_branch_promotes(svc_path, svc_name):
+    src = open(svc_path, encoding='utf-8').read()
+    branch_pattern = re.compile(
+        r'}\\s*else\\s+if\\s*\\(\\s*startCommand\\.equals\\(\\s*'
+        r'AppConfigs\\.V2RAY_SERVICE_COMMANDS\\.STOP_SERVICE\\s*\\)\\s*\\)\\s*\\{'
+    )
+    matches = list(branch_pattern.finditer(src))
+    if len(matches) != 1:
+        print(f'ERROR: V3 #86 {svc_name} STOP branch: found {len(matches)} (expected 1).')
+        show_context(src, 'STOP_SERVICE')
+        sys.exit(1)
+    match = matches[0]
+    branch_end = re.search(r'}\\s*else\\s+if\\s*\\(', src[match.end():])
+    segment_end = match.end() + branch_end.start() if branch_end else len(src)
+    segment = src[match.end():segment_end]
+    call = 'V2rayCoreManager.getInstance().promoteForStop(this);'
+    if call in segment:
+        print(f'OK: V3 #86 {svc_name} STOP promotes (already applied)')
+        return
+    insertion = '\\n            // FIX #86: satisfy Android foreground deadline for STOP intents\\n            ' + call + '\\n'
+    updated = src[:match.end()] + insertion + src[match.end():]
+    open(svc_path, 'w', encoding='utf-8').write(updated)
+    print(f'OK: V3 #86 {svc_name} STOP promotion inserted at branch entry')
+
 for svc_path, svc_name in ((vpn, 'VPN'), (proxy_svc, 'ProxyOnly')):
-    exact_replace(svc_path, '''        } else if (startCommand.equals(AppConfigs.V2RAY_SERVICE_COMMANDS.STOP_SERVICE)) {
-            V2rayCoreManager.getInstance().stopCore();''', '''        } else if (startCommand.equals(AppConfigs.V2RAY_SERVICE_COMMANDS.STOP_SERVICE)) {
-            // FIX #86: satisfy the 5 s foreground rule for a stop started with startForegroundService
-            V2rayCoreManager.getInstance().promoteForStop(this);
-            V2rayCoreManager.getInstance().stopCore();''', f'V3 #86 {svc_name} STOP promotes')
+    ensure_stop_branch_promotes(svc_path, svc_name)
 
 
 # 5) FIX #49: the app is not excluded from the VPN (its own requests must go through the tunnel).
@@ -476,8 +498,7 @@ exact_replace(vpn, '''        // Keep this process outside the VPN so outbound s
 
 # 5b) FIX #49: if the service reference is gone, protect must fail instead of returning true
 #     (true without a real protect() sends the socket back into the tunnel: a loop).
-exact_replace(core, '''                public boolean protect(long fd) {
-                    if (v2rayServicesListener != null) {
+exact_replace(core, '''                public boolean protect(long fd) {                    if (v2rayServicesListener != null) {
                         return v2rayServicesListener.onProtect((int) fd);
                     }
                     return true;
@@ -696,8 +717,7 @@ exact_replace(core, '''    private void makeDurationTimer(final Context context,
         countDownTimer = new CountDownTimer(7200L * 1000L, 1000L) {''',
 '''    private void makeDurationTimer(final Context context, final boolean enable_traffic_statics) {
         synchronized (durationTimerLock) {
-            if (V2RAY_STATE != AppConfigs.V2RAY_STATES.V2RAY_CONNECTED ||
-                    !isV2rayCoreRunning()) {
+            if (V2RAY_STATE != AppConfigs.V2RAY_STATES.V2RAY_CONNECTED ||                    !isV2rayCoreRunning()) {
                 return;
             }
             if (countDownTimer != null) {
@@ -946,8 +966,7 @@ exact_replace(v2_ctrl, '''        final long[] delay = { -1 };
                 String delayString = arg1.getStringExtra("DELAY");
                 try {
                     if (delayString != null) delay[0] = Long.parseLong(delayString);
-                } catch (NumberFormatException e) {
-                    Log.w("V2rayController", "Invalid connected delay response", e);
+                } catch (NumberFormatException e) {                    Log.w("V2rayController", "Invalid connected delay response", e);
                 } finally {
                     latch.countDown();
                 }
