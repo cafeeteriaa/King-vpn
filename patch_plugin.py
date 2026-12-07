@@ -458,8 +458,8 @@ exact_replace(v2_ctrl, '''        stop_intent.putExtra("COMMAND", AppConfigs.V2R
 def ensure_stop_branch_promotes(svc_path, svc_name):
     src = open(svc_path, encoding='utf-8').read()
     branch_pattern = re.compile(
-        r'}\\s*else\\s+if\\s*\\(\\s*startCommand\\.equals\\(\\s*'
-        r'AppConfigs\\.V2RAY_SERVICE_COMMANDS\\.STOP_SERVICE\\s*\\)\\s*\\)\\s*\\{'
+        r'}\s*else\s+if\s*\(\s*startCommand\.equals\(\s*'
+        r'AppConfigs\.V2RAY_SERVICE_COMMANDS\.STOP_SERVICE\s*\)\s*\)\s*\{'
     )
     matches = list(branch_pattern.finditer(src))
     if len(matches) != 1:
@@ -467,14 +467,14 @@ def ensure_stop_branch_promotes(svc_path, svc_name):
         show_context(src, 'STOP_SERVICE')
         sys.exit(1)
     match = matches[0]
-    branch_end = re.search(r'}\\s*else\\s+if\\s*\\(', src[match.end():])
+    branch_end = re.search(r'}\s*else\s+if\s*\(', src[match.end():])
     segment_end = match.end() + branch_end.start() if branch_end else len(src)
     segment = src[match.end():segment_end]
     call = 'V2rayCoreManager.getInstance().promoteForStop(this);'
     if call in segment:
         print(f'OK: V3 #86 {svc_name} STOP promotes (already applied)')
         return
-    insertion = '\\n            // FIX #86: satisfy Android foreground deadline for STOP intents\\n            ' + call + '\\n'
+    insertion = '\n            // FIX #86: satisfy Android foreground deadline for STOP intents\n            ' + call + '\n'
     updated = src[:match.end()] + insertion + src[match.end():]
     open(svc_path, 'w', encoding='utf-8').write(updated)
     print(f'OK: V3 #86 {svc_name} STOP promotion inserted at branch entry')
