@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import '../lib/king_unified_execution_engine.dart';
+import '../lib/king_runtime_evidence_engine.dart';
 
 void main() {
   group('KING unified execution engine', () {
@@ -45,7 +46,7 @@ void main() {
       );
       expect(
         () => engine.recordRuntimeEvidence(
-          const KingRuntimeEvidenceSnapshot(
+          KingRuntimeEvidenceSnapshot(
             evidenceId: 'e1', sessionId: 's-old', coreId: 'xray',
             observedAt: DateTime.utc(2026, 12, 7, 12),
             tunnelEstablished: true,
