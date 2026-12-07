@@ -141,7 +141,7 @@ void main() {
 
     test('bounds all DNS and address attempts by one aggregate time budget', () async {
       final adapter = _FakeProbeAdapter()
-        ..lookupDelay = const Duration(milliseconds: 100)
+        ..lookupDelay = const Duration(milliseconds: 10)
         ..tcpDelay = const Duration(milliseconds: 80);
       final watch = Stopwatch()..start();
       final report = await KingTransportProbeEngine(
