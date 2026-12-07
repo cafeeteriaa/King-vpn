@@ -3317,6 +3317,10 @@ void main() {
       final ids = rows.map((row) => row['id'] as int).toList();
 
       expect(inventory['componentCount'], 190);
+      expect(inventory['structuralComponentCoverageCount'], 190);
+      expect(inventory['all190ComponentsAccountedFor'], isTrue);
+      expect(inventory['structurallyInspectedComponentCount'], 80);
+      expect(inventory['structurallyUnassessedComponentCount'], 110);
       expect(rows, hasLength(190));
       expect(ids.toSet(), hasLength(190));
       expect(ids, unorderedEquals(List<int>.generate(190, (index) => index + 1)));
