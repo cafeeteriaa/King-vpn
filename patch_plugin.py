@@ -721,25 +721,63 @@ exact_replace(core, '''            coreController.startLoop(config, tunFd);
             showNotification(v2rayConfig);''', 'P1-34 verify native core running before connected');
 
 
-# Stop the duration ticker before publishing DISCONNECTED. Cancelling after
-# the broadcast leaves a small race in which onTick can publish stale CONNECTING
-# or CONNECTED state after the disconnect event.
-exact_replace(core, '''    private void sendDisconnectedBroadCast() {
-        V2RAY_STATE = AppConfigs.V2RAY_STATES.V2RAY_DISCONNECTED;''', '''    private void sendDisconnectedBroadCast() {
+# Stop the duration ticker before publishing DISCONNECTED. Some 3.5.0
+# source revisions already serialize this transition under durationTimerLock;
+# accept that stronger implementation instead of requiring an obsolete anchor.
+def ensure_duration_disconnect_guard():
+    source = Path(core).read_text(encoding='utf-8')
+    marker = 'private void sendDisconnectedBroadCast()'
+    start = source.find(marker)
+    if start < 0:
+        raise RuntimeError('P1-36: sendDisconnectedBroadCast method is missing')
+    open_brace = source.find('{', start)
+    depth = 0
+    close_brace = -1
+    for pos in range(open_brace, len(source)):
+        if source[pos] == '{':
+            depth += 1
+        elif source[pos] == '}':
+            depth -= 1
+            if depth == 0:
+                close_brace = pos
+                break
+    if close_brace < 0:
+        raise RuntimeError('P1-36: malformed sendDisconnectedBroadCast method')
+    method = source[start:close_brace + 1]
+    cancellation = re.search(
+        r'countDownTimer\\.cancel\\(\\)\\s*;\\s*countDownTimer\\s*=\\s*null\\s*;',
+        method,
+    )
+    disconnected = method.find('V2RAY_STATE = AppConfigs.V2RAY_STATES.V2RAY_DISCONNECTED')
+    if ('synchronized (durationTimerLock)' in method and cancellation and
+            disconnected >= 0 and cancellation.start() < disconnected.start()):
+        print('OK: P1-36 disconnect timer is already cancelled under lifecycle lock')
+        return
+    old = '''    private void sendDisconnectedBroadCast() {
+        V2RAY_STATE = AppConfigs.V2RAY_STATES.V2RAY_DISCONNECTED;'''
+    new = '''    private void sendDisconnectedBroadCast() {
         if (countDownTimer != null) {
             countDownTimer.cancel();
             countDownTimer = null;
         }
-        V2RAY_STATE = AppConfigs.V2RAY_STATES.V2RAY_DISCONNECTED;''', 'P1-36 cancel duration ticker before disconnect broadcast');
-
-exact_replace(core, '''        if (countDownTimer != null) {
+        V2RAY_STATE = AppConfigs.V2RAY_STATES.V2RAY_DISCONNECTED;'''
+    if old not in source:
+        raise RuntimeError('P1-36: disconnect method is neither safely locked nor matches the supported legacy shape')
+    source = source.replace(old, new, 1)
+    late = '''        if (countDownTimer != null) {
             countDownTimer.cancel();
         }
     }
 
-    private String createNotificationChannelID''', '''    }
+    private String createNotificationChannelID'''
+    if late in source:
+        source = source.replace(late, '''    }
 
-    private String createNotificationChannelID''', 'P1-36 remove late duration ticker cancellation');
+    private String createNotificationChannelID''', 1)
+    Path(core).write_text(source, encoding='utf-8')
+    print('OK: P1-36 disconnect timer cancellation precedes disconnected state')
+
+ensure_duration_disconnect_guard()
 
 
 
