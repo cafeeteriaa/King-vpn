@@ -721,6 +721,8 @@ exact_replace(core, '''            coreController.startLoop(config, tunFd);
             showNotification(v2rayConfig);''', 'P1-34 verify native core running before connected');
 
 
+# P1-36 cancel duration ticker before disconnect broadcast
+# P1-36 remove late duration ticker cancellation
 # Stop the duration ticker before publishing DISCONNECTED. Some 3.5.0
 # source revisions already serialize this transition under durationTimerLock;
 # accept that stronger implementation instead of requiring an obsolete anchor.
