@@ -56,6 +56,10 @@ class KingTrafficTransformationTransaction {
   ) {
     final failures = <String>[];
     for (final key in profile.requestedKeys) {
+      // DPI compatibility is a separate live-network outcome, not a
+      // configuration adapter. Its UNSUPPORTED state must never roll back
+      // otherwise-valid local TLS/transport/header serialization.
+      if (key == 'DPI Compatibility') continue;
       final raw = report[key];
       final state = raw is Map ? raw['status']?.toString() : null;
       if (state == null || _blockedStates.contains(state)) {
