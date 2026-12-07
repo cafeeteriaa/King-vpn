@@ -736,6 +736,29 @@ static bool _validDnsServer(String value) {
     return false;
   }
 
+  /// Rejects ambiguous pre-existing HTTP header names before any merge.
+  /// Header field names are case-insensitive; preserving both "Host" and
+  /// "host" would make the effective request dependent on the downstream stack.
+  static bool _existingTransportHeadersHaveDuplicates(
+    Map<String, dynamic> stream,
+    String network,
+  ) {
+    Map<String, dynamic> headers = <String, dynamic>{};
+    if (const {'ws', 'httpupgrade', 'xhttp', 'splithttp'}.contains(network)) {
+      final key = network == 'ws' ? 'wsSettings' :
+          network == 'httpupgrade' ? 'httpupgradeSettings' :
+          network == 'splithttp' ? 'splithttpSettings' : 'xhttpSettings';
+      headers = _m(_m(stream[key])['headers']);
+    } else if (network == 'tcp') {
+      final tcp = _m(stream['tcpSettings']);
+      final header = _m(tcp['header']);
+      if (header['type'] == 'http') {
+        headers = _m(_m(header['request'])['headers']);
+      }
+    }
+    return _hasDuplicateHeaderNames(headers.keys.map((key) => key.toString()));
+  }
+
   static Map<String, dynamic> _mergeHeaders(
     Object? source,
     Map<String, String> overrides,
@@ -1914,6 +1937,7 @@ static bool _validDnsServer(String value) {
     if (profile.wsPath != null || profile.headers.isNotEmpty) {
       final invalidHeader =
           _hasDuplicateHeaderNames(profile.headers.keys) ||
+          _existingTransportHeadersHaveDuplicates(stream, network) ||
           profile.headers.entries.any((e) =>
           !_validHeaderName(e.key) || !_validHeaderValue(e.value) ||
           (e.key.toLowerCase() == 'host' && !_host(e.value)));
