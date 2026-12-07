@@ -1,0 +1,124 @@
+import 'dart:convert';
+
+import 'config_forgery_engine.dart';
+
+/// Result of an all-or-nothing KING traffic transformation transaction.
+///
+/// A successful commit means the requested settings were serialized and
+/// passed local structural checks. It is not evidence of a live handshake,
+/// packet transformation, DPI outcome, or tunnel throughput.
+class KingTrafficTransformationTransactionResult {
+  final bool committed;
+  final Map<String, dynamic> config;
+  final Map<String, dynamic> adapterReport;
+  final List<String> reasons;
+
+  const KingTrafficTransformationTransactionResult({
+    required this.committed,
+    required this.config,
+    required this.adapterReport,
+    required this.reasons,
+  });
+
+  Map<String, Object?> toJson() => <String, Object?>{
+    'committed': committed,
+    'config': config,
+    'adapterReport': adapterReport,
+    'reasons': List<String>.unmodifiable(reasons),
+    'evidenceLevel': committed ? 'LOCAL_CONFIG_COMMIT' : 'ROLLED_BACK',
+    'runtimeTrafficVerified': false,
+  };
+}
+
+/// Atomic coordinator for the existing loss-preserving Xray transformation
+/// engine. It prevents partial application when one requested adapter is
+/// invalid/unsupported or when a transform introduces structural errors.
+class KingTrafficTransformationTransaction {
+  static const _blockedStates = <String>{
+    KingConfigProfileTransformationEngine.invalid,
+    KingConfigProfileTransformationEngine.unsupported,
+    KingConfigProfileTransformationEngine.validationFailed,
+  };
+
+  static int _errorCount(Map analysis) {
+    final consistency = analysis['consistency'];
+    if (consistency is! Map) return 0;
+    final count = consistency['errorCount'];
+    return count is int ? count : int.tryParse(count?.toString() ?? '') ?? 0;
+  }
+
+  static Map<String, dynamic> _report(Map config) =>
+      KingConfigProfileTransformationEngine.reportFrom(config);
+
+  static List<String> _requestedFailures(
+    KingConfigTransformationProfile profile,
+    Map<String, dynamic> report,
+  ) {
+    final failures = <String>[];
+    for (final key in profile.requestedKeys) {
+      final raw = report[key];
+      final state = raw is Map ? raw['status']?.toString() : null;
+      if (state == null || _blockedStates.contains(state)) {
+        failures.add('$key: ${state ?? 'NO_ADAPTER_EVIDENCE'}');
+      }
+    }
+    return failures;
+  }
+
+  /// Applies a profile to a deep copy and commits only when every requested
+  /// adapter reports an acceptable state and no new consistency errors appear.
+  /// The original source map is never mutated.
+  static KingTrafficTransformationTransactionResult execute(
+    Map source,
+    KingConfigTransformationProfile profile, {
+    String? outboundTag,
+  }) {
+    final original = KingConfigProfileTransformationEngine.clone(source);
+    final baseline = KingTrafficConsistencyAnalyzer.analyze(original);
+    try {
+      final candidate = KingConfigProfileTransformationEngine.apply(
+        original,
+        profile,
+        outboundTag: outboundTag,
+      );
+      final adapterReport = _report(candidate);
+      final reasons = _requestedFailures(profile, adapterReport);
+      final after = KingTrafficConsistencyAnalyzer.analyze(candidate);
+      if (_errorCount(after) > _errorCount(baseline)) {
+        reasons.add('Transformation introduced new Xray structural errors');
+      }
+      // Ensure the candidate is serializable before exposing it as committed.
+      try {
+        jsonEncode(candidate);
+      } catch (_) {
+        reasons.add('Transformed configuration is not JSON serializable');
+      }
+      if (reasons.isNotEmpty) {
+        return KingTrafficTransformationTransactionResult(
+          committed: false,
+          config: original,
+          adapterReport: adapterReport,
+          reasons: List<String>.unmodifiable(reasons),
+        );
+      }
+      return KingTrafficTransformationTransactionResult(
+        committed: true,
+        config: candidate,
+        adapterReport: adapterReport,
+        reasons: const <String>[],
+      );
+    } catch (error) {
+      return KingTrafficTransformationTransactionResult(
+        committed: false,
+        config: original,
+        adapterReport: <String, dynamic>{
+          'transaction': <String, String>{
+            'status': 'ROLLED_BACK',
+            'detail': 'Transformation failed before commit: ${error.runtimeType}',
+          },
+        },
+        reasons: <String>['Transformation failed before commit'],
+      );
+    }
+  }
+}

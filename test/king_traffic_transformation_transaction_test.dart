@@ -1,0 +1,120 @@
+import 'dart:convert';
+
+import 'package:flutter_test/flutter_test.dart';
+import '../lib/config_forgery_engine.dart';
+import '../lib/king_traffic_transformation_transaction.dart';
+
+void main() {
+  Map<String, dynamic> sourceConfig() => <String, dynamic>{
+    'customOwnerData': <String, Object?>{
+      'keep': true,
+      'nested': <Object?>[1, 'two', <String, Object?>{'three': 3}],
+    },
+    'outbounds': <Object?>[
+      <String, Object?>{
+        'tag': 'proxy',
+        'protocol': 'vless',
+        'settings': <String, Object?>{
+          'vnext': <Object?>[
+            <String, Object?>{
+              'address': 'origin.example.test',
+              'port': 443,
+              'users': <Object?>[
+                <String, Object?>{'id': 'test-id', 'encryption': 'none'},
+              ],
+            },
+          ],
+        },
+        'streamSettings': <String, Object?>{
+          'network': 'ws',
+          'security': 'tls',
+          'wsSettings': <String, Object?>{
+            'path': '/original',
+            'headers': <String, Object?>{
+              'Host': 'origin.example.test',
+              'X-Owner': 'preserve-me',
+            },
+          },
+          'tlsSettings': <String, Object?>{
+            'serverName': 'origin.example.test',
+            'fingerprint': 'chrome',
+            'alpn': <String>['h2'],
+          },
+        },
+      },
+    ],
+  };
+
+  test('commits a valid multi-field profile without losing owner fields', () {
+    final source = sourceConfig();
+    final before = jsonEncode(source);
+    final result = KingTrafficTransformationTransaction.execute(
+      source,
+      const KingConfigTransformationProfile(
+        host: 'edge.example.test',
+        wsPath: '/gateway',
+        headers: <String, String>{'X-KING-Profile': 'enabled'},
+        fingerprint: 'firefox',
+        alpn: <String>['h2', 'http/1.1'],
+      ),
+    );
+
+    expect(result.committed, isTrue);
+    expect(jsonEncode(source), before, reason: 'source must remain immutable');
+    expect(result.config['customOwnerData'], source['customOwnerData']);
+    final outbound = (result.config['outbounds'] as List).first as Map;
+    final stream = outbound['streamSettings'] as Map;
+    final ws = stream['wsSettings'] as Map;
+    final headers = ws['headers'] as Map;
+    final tls = stream['tlsSettings'] as Map;
+    expect(ws['path'], '/gateway');
+    expect(headers['Host'], 'edge.example.test');
+    expect(headers['X-Owner'], 'preserve-me');
+    expect(headers['X-KING-Profile'], 'enabled');
+    expect(tls['fingerprint'], 'firefox');
+    expect(tls['alpn'], <String>['h2', 'http/1.1']);
+  });
+
+  test('rolls back the entire profile when one requested adapter is unsupported', () {
+    final source = sourceConfig();
+    final before = jsonEncode(source);
+    final result = KingTrafficTransformationTransaction.execute(
+      source,
+      const KingConfigTransformationProfile(
+        host: 'edge.example.test',
+        packetSegmentation: true,
+      ),
+    );
+
+    expect(result.committed, isFalse);
+    expect(jsonEncode(result.config), before);
+    expect(result.reasons, isNotEmpty);
+  });
+
+  test('rolls back on invalid input and never mutates the source', () {
+    final source = sourceConfig();
+    final before = jsonEncode(source);
+    final result = KingTrafficTransformationTransaction.execute(
+      source,
+      const KingConfigTransformationProfile(
+        host: 'bad host value',
+        fingerprint: 'not-a-supported-profile',
+      ),
+    );
+
+    expect(result.committed, isFalse);
+    expect(jsonEncode(result.config), before);
+    expect(jsonEncode(source), before);
+  });
+
+  test('reports config commit separately from runtime verification', () {
+    final result = KingTrafficTransformationTransaction.execute(
+      sourceConfig(),
+      const KingConfigTransformationProfile(host: 'edge.example.test'),
+    );
+
+    expect(result.committed, isTrue);
+    expect(result.toJson()['evidenceLevel'], 'LOCAL_CONFIG_COMMIT');
+    expect(result.toJson()['runtimeTrafficVerified'], isFalse);
+  });
+}
