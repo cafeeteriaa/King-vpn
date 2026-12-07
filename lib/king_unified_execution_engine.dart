@@ -1,6 +1,7 @@
 import 'king_core_traffic_runtime_engine.dart';
 import 'king_runtime_evidence_engine.dart';
 import 'king_connection_quality_engine.dart';
+import 'king_transport_probe_engine.dart';
 import 'king_traffic_transformation_transaction.dart';
 import 'config_forgery_engine.dart' show KingConfigTransformationProfile, KingUnifiedForgeryTrafficIdentityEngine;
 
@@ -376,6 +377,24 @@ class KingUnifiedExecutionEngine {
           'Rows 188-190 can be VERIFIED only from fresh evidence bound to this active session and core. This does not verify DPI bypass or application identity concealment.';
     return result;
   }
+
+  /// Performs real process-originated DNS/TCP/TLS measurements through the
+  /// unified coordinator. The report is diagnostic evidence only and is not
+  /// promoted to tunnel, DPI-bypass, or application-identity verification.
+  Future<KingTransportProbeReport> probeTransportEndpoint({
+    required String host,
+    required int port,
+    bool verifyTls = true,
+    Duration timeout = const Duration(seconds: 5),
+    DateTime? now,
+    KingTransportProbeAdapter? adapter,
+  }) => KingTransportProbeEngine(adapter: adapter).probe(
+    host: host,
+    port: port,
+    verifyTls: verifyTls,
+    timeout: timeout,
+    now: now,
+  );
 
   /// Configuration transformation remains an atomic preparation step.
   /// A local commit is never represented as runtime verification.
