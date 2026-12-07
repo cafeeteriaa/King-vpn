@@ -11,6 +11,26 @@ void main() {
 
 
 
+
+    test('Smart Pilot rejects duplicate aliases for the same core', () {
+      KingConnectionQualitySample sample(String core) =>
+          KingConnectionQualitySample(
+            coreId: core, observedAt: start,
+            measurementWindow: const Duration(seconds: 10),
+            throughputMbps: 80, downloadMbps: 50, uploadMbps: 30,
+            latencyMs: 20, packetLossPercent: 0, jitterMs: 1,
+            stabilityPercent: 99, dnsSuccessPercent: 100,
+            transportReliabilityPercent: 99, transferProbeCompleted: true,
+          );
+      final decision = engine.selectBestCore(now: start, candidates: {
+        'sing_box': sample('sing_box'),
+        'sing-box': sample('sing-box'),
+      });
+      expect(decision.ranked, hasLength(1));
+      expect(decision.rejected, hasLength(1));
+      expect(decision.selectedCoreId, 'sing-box');
+    });
+
     test('Smart Pilot canonicalizes catalog core IDs and baseline aliases', () {
       KingConnectionQualitySample sample(String core, double speed) =>
           KingConnectionQualitySample(
