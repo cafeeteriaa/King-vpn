@@ -1990,7 +1990,7 @@ class KingVpnSourceGuardTests(unittest.TestCase):
                         connected_replacement.index('showNotification(v2rayConfig);'))
 
         guard_start = patch.index('def ensure_duration_disconnect_guard():')
-        guard_end = patch.index('\\nensure_duration_disconnect_guard()', guard_start)
+        guard_end = patch.index('\nensure_duration_disconnect_guard()', guard_start)
         guard = patch[guard_start:guard_end]
         self.assertLess(guard.index('countDownTimer\\.cancel'), guard.index('disconnected = method.find'))
         self.assertIn('countDownTimer = null', guard)
