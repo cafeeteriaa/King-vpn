@@ -326,13 +326,43 @@ print('OK: AndroidManifest')
 ja = os.path.join(APP, 'android/app/src/main/java/com/kingvpn/king_vpn')
 os.makedirs(ja, exist_ok=True)
 shutil.copy('android_src/KingVpnService.java', ja)
+shutil.copy('android_src/KingTunCoordinator.java', ja)
+shutil.copy('android_src/KingCoreAdapter.java', ja)
+shutil.copy('android_src/KingCoreSession.java', ja)
+shutil.copy('android_src/KingCoreLifecycle.java', ja)
+shutil.copy('android_src/KingStartBackoff.java', ja)
+shutil.copy('android_src/KingProcStats.java', ja)
+shutil.copy('android_src/KingTunReleaseRetry.java', ja)
+shutil.copy('android_src/KingTunGenerationLedger.java', ja)
+shutil.copy('android_src/KingCoreAdapterRegistry.java', ja)
+shutil.copy('android_src/KingXrayCoreAdapter.java', ja)
+shutil.copy('android_src/KingAmneziaWgCoreAdapter.java', ja)
+shutil.copy('android_src/KingLeafCoreAdapter.java', ja)
+shutil.copy('android_src/KingLeafNative.java', ja)
+shutil.copy('android_src/KingSingBoxCoreAdapter.java', ja)
 shutil.copy('android_src/KingDiag.java', ja)
+shutil.copy('android_src/KingCoreIds.java', ja)
+shutil.copy('android_src/KingCapabilityState.java', ja)
+shutil.copy('android_src/KingCapabilityRanking.java', ja)
+shutil.copy('android_src/KingServerRanker.java', ja)
+shutil.copy('android_src/KingFailoverPlanner.java', ja)
+shutil.copy('android_src/KingFailoverSelection.java', ja)
+shutil.copy('android_src/KingFailoverShadow.java', ja)
+shutil.copy('android_src/KingRunIds.java', ja)
+shutil.copy('android_src/KingRunLedger.java', ja)
 old_java_main = os.path.join(ja, 'MainActivity.java')
 if os.path.exists(old_java_main):
     os.remove(old_java_main)
 ka = os.path.join(APP, 'android/app/src/main/kotlin/com/kingvpn/king_vpn')
 os.makedirs(ka, exist_ok=True)
 shutil.copy('android_src/MainActivity.kt', os.path.join(ka, 'MainActivity.kt'))
+shutil.copy('android_src/KingSingBoxCoreRuntime.kt', os.path.join(ka, 'KingSingBoxCoreRuntime.kt'))
+shutil.copy('android_src/KingSingBoxPlatformInterface.kt', os.path.join(ka, 'KingSingBoxPlatformInterface.kt'))
+shutil.copy('android_src/KingSingBoxCommandServerHandler.kt', os.path.join(ka, 'KingSingBoxCommandServerHandler.kt'))
+cpp_dir = os.path.join(APP, 'android/app/src/main/cpp')
+os.makedirs(cpp_dir, exist_ok=True)
+shutil.copy('android_src/KingLeafJni.cpp', os.path.join(cpp_dir, 'KingLeafJni.cpp'))
+shutil.copy('android_src/KingLeafCMakeLists.txt', os.path.join(cpp_dir, 'CMakeLists.txt'))
 xml_dir = os.path.join(APP, 'android/app/src/main/res/xml')
 os.makedirs(xml_dir, exist_ok=True)
 shutil.copy('android_src/king_file_paths.xml', os.path.join(xml_dir, 'king_file_paths.xml'))
@@ -347,6 +377,15 @@ for name in ('build.gradle', 'build.gradle.kts'):
         g = open(gp, encoding='utf-8').read()
         g = g.replace('minSdk = flutter.minSdkVersion', 'minSdk = 24')
         g = g.replace('minSdkVersion flutter.minSdkVersion', 'minSdkVersion 24')
+        if 'externalNativeBuild' not in g:
+            android_match = re.search(r'android\s*\{', g)
+            if not android_match:
+                raise SystemExit('HARD FAIL: Android Gradle block not found for Leaf JNI')
+            if name.endswith('.kts'):
+                cmake_block = '\n    externalNativeBuild {\n        cmake {\n            path = file("src/main/cpp/CMakeLists.txt")\n            version = "3.22.1"\n        }\n    }\n'
+            else:
+                cmake_block = '\n    externalNativeBuild { cmake { path file("src/main/cpp/CMakeLists.txt"); version "3.22.1" } }\n'
+            g = g[:android_match.end()] + cmake_block + g[android_match.end():]
         g = g.replace('compileSdk = flutter.compileSdkVersion', 'compileSdk = 37')
         g = g.replace('compileSdkVersion flutter.compileSdkVersion', 'compileSdkVersion 37')
         g = re.sub(r'compileSdk\s*=\s*\d+', 'compileSdk = 37', g)
@@ -355,6 +394,38 @@ for name in ('build.gradle', 'build.gradle.kts'):
 # Do not inject ndk.abiFilters when the Flutter build uses --split-per-abi.
 # AGP rejects the combination of ndk abiFilters and splits. The build command
 # already limits target-platform to android-arm64 and creates the matching APK.
+# The AmneziaWG tunnel AAR is built from its pinned Apache-2.0 upstream source
+# before this script runs. Fail closed if it is missing; never leave a UI-only core.
+awg_aar = os.path.join(APP, 'android/app/libs/amneziawg-tunnel-release.aar')
+if not os.path.isfile(awg_aar) or os.path.getsize(awg_aar) == 0:
+    raise SystemExit('HARD FAIL: pinned AmneziaWG userspace AAR is missing')
+libbox_aar = os.path.join(APP, 'android/app/libs/libbox.aar')
+if not os.path.isfile(libbox_aar) or os.path.getsize(libbox_aar) == 0:
+    raise SystemExit('HARD FAIL: source-built libbox AAR is missing')
+libv2ray_aar = os.path.join(APP, 'android/app/libs/libv2ray.aar')
+if not os.path.isfile(libv2ray_aar) or os.path.getsize(libv2ray_aar) == 0:
+    raise SystemExit('HARD FAIL: source-built libv2ray AAR is missing for the app compile classpath')
+for name in ('build.gradle', 'build.gradle.kts'):
+    gp = os.path.join(APP, 'android/app', name)
+    if os.path.exists(gp):
+        g = open(gp, encoding='utf-8').read()
+        dependencies = [
+            'implementation(files("libs/amneziawg-tunnel-release.aar"))',
+            'implementation(files("libs/libbox.aar"))',
+            'compileOnly(files("libs/libv2ray.aar"))',
+            'implementation("androidx.annotation:annotation:1.9.1")',
+            'implementation("androidx.collection:collection:1.5.0")',
+        ]
+        missing = [dependency for dependency in dependencies if dependency not in g]
+        if missing:
+            match = re.search(r'dependencies\s*\{', g)
+            if match:
+                insert_at = match.end()
+                g = g[:insert_at] + "\n    " + "\n    ".join(missing) + g[insert_at:]
+            else:
+                g = g.rstrip() + "\n\ndependencies {\n    " + "\n    ".join(missing) + "\n}\n"
+            open(gp, 'w', encoding='utf-8').write(g)
+print('OK: AmneziaWG userspace AAR wired as a source-built Android dependency')
 print('OK: Gradle (ABI selection is controlled by Flutter --target-platform/--split-per-abi)')
 
 # Flutter's Gradle plugin is an included build. Its settings are separate from
