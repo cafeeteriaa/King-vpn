@@ -117,4 +117,66 @@ void main() {
     expect(result.toJson()['evidenceLevel'], 'LOCAL_CONFIG_COMMIT');
     expect(result.toJson()['runtimeTrafficVerified'], isFalse);
   });
+  test('applies one profile to every proxy outbound and restores absent tags', () {
+    final source = sourceConfig();
+    final second = Map<String, dynamic>.from(
+      (source['outbounds'] as List).first as Map,
+    );
+    second.remove('tag');
+    second['settings'] = <String, Object?>{
+      'vnext': <Object?>[
+        <String, Object?>{
+          'address': 'second.example.test',
+          'port': 443,
+          'users': <Object?>[
+            <String, Object?>{'id': 'second-id', 'encryption': 'none'},
+          ],
+        },
+      ],
+    };
+    (source['outbounds'] as List).add(second);
+
+    final result =
+        KingTrafficTransformationTransaction.executeForAllProxyOutbounds(
+      source,
+      const KingConfigTransformationProfile(
+        host: 'edge.example.test',
+        wsPath: '/all-proxies',
+      ),
+    );
+
+    expect(result.committed, isTrue);
+    final outbounds = (result.config['outbounds'] as List).cast<Map>();
+    final first = outbounds.firstWhere((item) => item['tag'] == 'proxy');
+    final secondResult = outbounds.firstWhere(
+      (item) => item['settings'] is Map &&
+          (((item['settings'] as Map)['vnext'] as List).first as Map)['address'] ==
+              'second.example.test',
+    );
+    for (final outbound in <Map>[first, secondResult]) {
+      final stream = outbound['streamSettings'] as Map;
+      final ws = stream['wsSettings'] as Map;
+      expect(ws['path'], '/all-proxies');
+      expect((ws['headers'] as Map)['Host'], 'edge.example.test');
+    }
+    expect(secondResult.containsKey('tag'), isFalse);
+    expect(jsonEncode(source), isNot(contains('__king_transaction_target_')));
+  });
+
+  test('multi-outbound operation rolls back all outbounds on one unsupported request', () {
+    final source = sourceConfig();
+    final before = jsonEncode(source);
+    final result =
+        KingTrafficTransformationTransaction.executeForAllProxyOutbounds(
+      source,
+      const KingConfigTransformationProfile(
+        host: 'edge.example.test',
+        packetSegmentation: true,
+      ),
+    );
+
+    expect(result.committed, isFalse);
+    expect(jsonEncode(result.config), before);
+  });
+
 }
