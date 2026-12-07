@@ -9,13 +9,43 @@ const List<String> kAutoSniDomains = [
   'www.amazon.com', 'dl.google.com', 'www.whatsapp.com', 'www.telegram.org',
   'www.spotify.com', 'www.github.com',
 ];
-const List<int> kAutoPorts = [443, 8443, 2053, 2083, 2087, 2096];
-const int kAutoIpLimit = 40;
+// Use the full shared transport-port inventory; every probe remains individually timed out.
+final List<int> kAutoPorts = List<int>.unmodifiable(
+  <int>{...natCommonPorts, ..._natCfPorts}.toList()..sort(),
+);
 // AUTOFALLBACK: IPهای داخلی برای وقتی پوشه‌ی جهانی هنوز IP تمیز ندارد
 const List<String> kAutoFallbackIps = [
   '104.16.0.1', '104.17.0.1', '104.18.0.1', '104.19.0.1', '104.20.0.1',
   '172.67.0.1', '162.159.0.1', '188.114.96.1', '188.114.97.1', '141.101.113.1',
 ];
+
+// Scale parallelism with available CPU while retaining a finite socket fan-out.
+final int _autoScanConcurrency =
+    (Platform.numberOfProcessors * 8).clamp(32, 256).toInt();
+
+Future<bool> _autoAny<T>(
+  List<T> items,
+  Future<bool> Function(T item) probe, {
+  required bool Function() shouldStop,
+}) async {
+  var anySucceeded = false;
+  for (var start = 0; start < items.length; start += _autoScanConcurrency) {
+    if (shouldStop()) return anySucceeded;
+    final batch = items.skip(start).take(_autoScanConcurrency);
+    final results = await Future.wait(batch.map((item) async {
+      if (shouldStop()) return false;
+      try {
+        return await probe(item);
+      } catch (_) {
+        return false;
+      }
+    }));
+    // Keep scanning the complete inventory; a first hit must not hide
+    // additional working IPs/ports behind the same SNI or transport probe.
+    anySucceeded = anySucceeded || results.any((ok) => ok);
+  }
+  return anySucceeded;
+}
 
 bool _autoScanRunning = false;
 bool _autoScanStop = false;
@@ -28,7 +58,7 @@ Future<int?> _autoSniOk(String ip, int port, String sni) async {
   try {
     raw = await Socket.connect(ip, port, timeout: const Duration(seconds: 4));
     secure = await SecureSocket.secure(raw,
-        host: sni, onBadCertificate: (_) => true)
+        host: sni,)
         .timeout(const Duration(seconds: 4));
     return sw.elapsedMilliseconds;
   } catch (_) {
@@ -47,8 +77,7 @@ Future<String?> _autoAlpnOk(String ip, String sni, String alpn) async {
     raw = await Socket.connect(ip, 443, timeout: const Duration(seconds: 4));
     secure = await SecureSocket.secure(raw,
         host: sni,
-        supportedProtocols: [alpn],
-        onBadCertificate: (_) => true)
+        supportedProtocols: [alpn],)
         .timeout(const Duration(seconds: 4));
     return secure.selectedProtocol;
   } catch (_) {
@@ -70,6 +99,18 @@ Future<bool> _autoPortOk(String ip, int port) async {
 }
 
 Future<void> autoScanRun(void Function(String) say,
+    {bool Function()? isVpnActive, bool Function()? isVpnWanted}) =>
+    kingUnifiedNetworkEngine.runExclusive<void>(
+      priority: nationalMode ? 25 : 35,
+      dedupeKey: 'scanner:auto-sni-port:' + (nationalMode ? 'netmelli' : 'global'),
+      action: () => _autoScanRunImpl(
+        say,
+        isVpnActive: isVpnActive,
+        isVpnWanted: isVpnWanted,
+      ),
+    );
+
+Future<void> _autoScanRunImpl(void Function(String) say,
     {bool Function()? isVpnActive, bool Function()? isVpnWanted}) async {
   bool vpnActive() => isVpnActive?.call() ?? false;
   bool vpnWanted() => isVpnWanted?.call() ?? false;
@@ -87,16 +128,14 @@ Future<void> autoScanRun(void Function(String) say,
   dnsxManualBusy = true;
   _autoScanStop = false;
   final scanNationalMode = nationalMode;
-  const scanBudget = Duration(minutes: 3);
-  final scanClock = Stopwatch()..start();
-  bool timedOut() => scanClock.elapsed >= scanBudget;
+  // Complete the selected scan inventory; stop only for an explicit cancel,
+  // VPN start, or network-mode change. Per-socket timeouts remain in force.
   bool cancelled() =>
-      _autoScanStop || vpnActive() || vpnWanted() || nationalMode != scanNationalMode || timedOut();
-  String cancellationMessage() => timedOut()
-      ? 'مهلت سه‌دقیقه‌ای اسکن تمام شد؛ نتایج ناقص ذخیره نشد'
-      : ((vpnActive() || vpnWanted())
+      _autoScanStop || vpnActive() || vpnWanted() || nationalMode != scanNationalMode;
+  String cancellationMessage() =>
+      (vpnActive() || vpnWanted())
           ? 'با شروع اتصال VPN، اسکن برای جلوگیری از تداخل متوقف شد؛ نتایج ناقص ذخیره نشد'
-          : 'اسکن متوقف شد؛ نتایج ناقص ذخیره نشد');
+          : 'اسکن متوقف شد؛ نتایج ناقص ذخیره نشد';
   try {
     await goldLoad();
     if (cancelled()) {
@@ -108,12 +147,11 @@ Future<void> autoScanRun(void Function(String) say,
     // FOLDERALL: IPهای پوشه اول؛ در نت ملی IPهای ISP داخلی هم اضافه می‌شود (بهینه برای نت ملی)
     // This is the generic/global SNI and port scanner. National ISP ranges
     // belong exclusively to the National Net engine and are never borrowed here.
-    final base = [for (final entry in _goldIps.values.take(kAutoIpLimit)) entry.ip];
+    final base = [for (final entry in _goldIps.values) entry.ip];
     final cdnSample = <String>[];
     if (base.isEmpty) {
-      for (final r in _cfRanges.take(8)) {
+      for (final r in _cfRanges) {
         cdnSample.addAll(natExpandCidr(r, maxPerBlock: 3));
-        if (cdnSample.length >= 20) break;
       }
     }
     final ips = base.isNotEmpty
@@ -131,15 +169,22 @@ Future<void> autoScanRun(void Function(String) say,
         await natManualYield(shouldAbort: () => cancelled());
         if (cancelled()) break sniLoop;
       }
-      var ok = false;
-      for (final ip in ips) {
-        if (cancelled()) break sniLoop;
-        if (await _autoSniOk(ip, 443, d) != null) {
-          ok = true;
-          break;
-        }
+      final ok = await _autoAny<String>(
+        ips,
+        (ip) async => await _autoSniOk(ip, 443, d) != null,
+        shouldStop: cancelled,
+      );
+      if (cancelled()) break sniLoop;
+      if (ok) {
+        sniHits.add(d);
+        // Persist each validated SNI immediately so cancellation or process death
+        // cannot discard already completed discovery work.
+        final saved = await goldAddScans(
+          {'sni': [d]},
+          shouldAbort: () => cancelled(),
+        );
+        if (!saved) break sniLoop;
       }
-      if (ok) sniHits.add(d);
       say('SNI $n/${kAutoSniDomains.length} • سالم: ${sniHits.length}');
     }
 
@@ -158,15 +203,21 @@ Future<void> autoScanRun(void Function(String) say,
         await natManualYield(shouldAbort: () => cancelled());
         if (cancelled()) break portLoop;
       }
-      var ok = false;
-      for (final ip in ips) {
-        if (cancelled()) break portLoop;
-        if (await _autoPortOk(ip, p)) {
-          ok = true;
-          break;
-        }
+      final ok = await _autoAny<String>(
+        ips,
+        (ip) => _autoPortOk(ip, p),
+        shouldStop: cancelled,
+      );
+      if (cancelled()) break portLoop;
+      if (ok) {
+        portHits.add('$p');
+        // Checkpoint each independently verified port; goldAddScans deduplicates.
+        final saved = await goldAddScans(
+          {'port': ['$p']},
+          shouldAbort: () => cancelled(),
+        );
+        if (!saved) break portLoop;
       }
-      if (ok) portHits.add('$p');
       say('پورت $m/${kAutoPorts.length} • سالم: ${portHits.length}');
     }
 
@@ -180,29 +231,27 @@ Future<void> autoScanRun(void Function(String) say,
     final tlsSni = sniHits.isNotEmpty ? sniHits.first : 'www.google.com';
     for (final alpn in const ['h2', 'http/1.1']) {
       if (cancelled()) break;
-      var ok = false;
-      for (final ip in ips) {
-        if (cancelled()) break;
-        final sel = await _autoAlpnOk(ip, tlsSni, alpn);
-        if (sel != null && sel.isNotEmpty) {
-          if (!tlsHits.contains(sel)) tlsHits.add(sel);
-          ok = true;
-          break;
-        }
+      final ok = await _autoAny<String>(
+        ips,
+        (ip) async {
+          final selected = await _autoAlpnOk(ip, tlsSni, alpn);
+          return selected != null && selected.isNotEmpty;
+        },
+        shouldStop: cancelled,
+      );
+      if (ok && !tlsHits.contains(alpn)) {
+        tlsHits.add(alpn);
+        // ALPN is stored as the negotiated protocol, not merely a probe attempt.
+        final saved = await goldAddScans(
+          {'tls': [alpn]},
+          shouldAbort: () => cancelled(),
+        );
+        if (!saved) break;
       }
       if (ok) say('TLS: $alpn ✓');
     }
 
     if (cancelled()) {
-      say(cancellationMessage());
-      return;
-    }
-    // Commit the three result groups together only after every scan phase completes.
-    final saved = await goldAddScans(
-      {'tls': tlsHits, 'sni': sniHits, 'port': portHits},
-      shouldAbort: () => cancelled(),
-    );
-    if (!saved) {
       say(cancellationMessage());
       return;
     }

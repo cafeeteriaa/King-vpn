@@ -43,13 +43,23 @@ String withIranRouting(String cfg) {
     final outs = (j['outbounds'] as List?) ?? <dynamic>[];
     var tag = '';
     for (final o in outs) {
-      if (o is Map && o['protocol'] == 'freedom' && o['tag'] != null) {
-        tag = o['tag'].toString();
-        break;
-      }
+      if (o is! Map || o['protocol'] != 'freedom' || o['tag'] == null) continue;
+      final currentTag = o['tag'].toString();
+      final settings = o['settings'];
+      final isFragmentHelper = currentTag == 'frag-out' ||
+          (settings is Map && settings['fragment'] is Map);
+      if (isFragmentHelper) continue;
+      tag = currentTag;
+      break;
     }
     if (tag.isEmpty) {
-      tag = 'ir-direct';
+      var base = 'ir-direct';
+      tag = base;
+      var suffix = 2;
+      while (outs.any((o) => o is Map && o['tag'] == tag)) {
+        tag = '$base-$suffix';
+        suffix++;
+      }
       outs.add({
         'tag': tag,
         'protocol': 'freedom',
@@ -784,6 +794,10 @@ extension HomeExtras on _HomePageState {
   /// اتصال آنلاین (همه‌ی منابع) یا آفلاین (فقط پوشه، بدون دانلود)
   Future<String?> _pickOnlineOffline() async {
     if (!mounted) return null;
+    final sourcePrefs = await SharedPreferences.getInstance();
+    final previousMode = KingConnectionSourceModeRules.parse(
+      sourcePrefs.getString(KingConnectionSourceMode.online.storageKey),
+    );
     return showDialog<String>(
       context: context,
       builder: (ctx) => Directionality(
@@ -793,6 +807,18 @@ extension HomeExtras on _HomePageState {
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
+              if (previousMode != null)
+                ListTile(
+                  leading: const Icon(Icons.history),
+                  title: const Text('ادامه با آخرین مسیر انتخاب‌شده'),
+                  subtitle: Text(switch (previousMode) {
+                    KingConnectionSourceMode.online => 'آنلاین',
+                    KingConnectionSourceMode.offline => 'آفلاین',
+                    KingConnectionSourceMode.personalServer => 'سرور شخصی تکی',
+                    KingConnectionSourceMode.personalFolderDiscovery => 'کشف پوشه شخصی',
+                  }),
+                  onTap: () => Navigator.pop(ctx, previousMode.name),
+                ),
               ListTile(
                 leading: const Icon(Icons.public),
                 title: const Text('🌐 اتصال آنلاین'),
@@ -808,9 +834,14 @@ extension HomeExtras on _HomePageState {
               ListTile(
                 leading: const Icon(Icons.home_outlined),
                 title: const Text('🏠 سرور شخصی'),
-                subtitle: const Text(
-                    'برای ساخت سرور رایگان نامحدود، ساخت خودکار سرور کلودفلر را بزنید'),
-                onTap: () => Navigator.pop(ctx, 'personal'),
+                subtitle: const Text('فقط همان سرور شخصی ذخیره‌شده را وصل می‌کند؛ بدون جستجوی منابع دیگر'),
+                onTap: () => Navigator.pop(ctx, KingConnectionSourceMode.personalServer.name),
+              ),
+              ListTile(
+                leading: const Icon(Icons.folder_special_outlined),
+                title: const Text('🗂 کشف سرورهای پوشه شخصی'),
+                subtitle: const Text('سرورهای موجود در پوشه شخصی را بررسی و بهترین مورد را انتخاب می‌کند'),
+                onTap: () => Navigator.pop(ctx, KingConnectionSourceMode.personalFolderDiscovery.name),
               ),
             ],
           ),
@@ -1020,13 +1051,28 @@ extension HomeExtras on _HomePageState {
   Future<bool> _askOnlineOfflineMode() async {
     var mode = await _pickOnlineOffline();
     if (mode == null) return false;
-    if (mode == 'personal') {
-      // سرور شخصی مسیر جدا دارد؛ همین‌جا اجرا می‌شود و جریان آنلاین/آفلاین ادامه نمی‌یابد
-      // ONLYFOLDER: همیشه از «پوشه‌ی سرورهای شخصی»: اول لیست روی صفحه، بعد پینگ، بعد اتصال
-      unawaited(_personalAdThen(personalFolderConnect));
+    final sourceMode = KingConnectionSourceModeRules.parse(mode);
+    if (sourceMode == null) return false;
+    final sourcePrefs = await SharedPreferences.getInstance();
+    await sourcePrefs.setString(KingConnectionSourceMode.online.storageKey, sourceMode.name);
+    if (sourceMode == KingConnectionSourceMode.personalServer) {
+      if (personal == null) {
+        _guideSheet();
+        _set('سرور شخصی تکی ذخیره نشده است؛ ابتدا آن را بساز یا وارد کن.');
+      } else {
+        await pickEngineThenStart(() => connectPersonal(), askMode: false);
+      }
       return false;
     }
-    if (mode == 'offline' && !natHotReady()) {
+    if (sourceMode == KingConnectionSourceMode.personalFolderDiscovery) {
+      if (personalFolderCache.isEmpty) {
+        _set('پوشه سرورهای شخصی خالی است؛ ابتدا کانفیگ وارد کن.');
+      } else {
+        await _personalAdThen(personalFolderConnect);
+      }
+      return false;
+    }
+    if (sourceMode == KingConnectionSourceMode.offline && !natHotReady()) {
       // اولین بار: پوشه هنوز ساخته نشده، پس آفلاین خالی است
       final build = await showDialog<bool>(
         context: context,
@@ -1055,7 +1101,7 @@ extension HomeExtras on _HomePageState {
       return false; // اتصال آفلاین بعد از ساخته شدن پوشه
     }
     _markUserTouched(const ['offlineOnly']);
-    offlineOnly = mode == 'offline';
+    offlineOnly = sourceMode == KingConnectionSourceMode.offline;
     userOfflineChoice = offlineOnly;
     if (offlineOnly) { // OFFLINE-DERIVED
       autoCycle = false;
