@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import '../lib/king_unified_execution_engine.dart';
 import '../lib/king_runtime_evidence_engine.dart';
+import '../lib/king_connection_quality_engine.dart';
 
 void main() {
   group('KING unified execution engine', () {
