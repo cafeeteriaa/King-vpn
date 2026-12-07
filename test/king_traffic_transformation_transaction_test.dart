@@ -417,4 +417,26 @@ void main() {
     expect(coverage['runtimeTrafficVerified'], isFalse);
   });
 
+  test('rolls back when existing transport headers contain case-insensitive duplicates', () {
+    final source = sourceConfig();
+    final outbound = (source['outbounds'] as List).first as Map;
+    final stream = outbound['streamSettings'] as Map;
+    final ws = stream['wsSettings'] as Map;
+    final headers = ws['headers'] as Map;
+    headers['host'] = 'conflicting.example.test';
+    final before = jsonEncode(source);
+
+    final result = KingTrafficTransformationTransaction.execute(
+      source,
+      const KingConfigTransformationProfile(
+        headers: <String, String>{'X-KING-Test': 'safe-value'},
+      ),
+    );
+
+    expect(result.committed, isFalse);
+    expect(jsonEncode(result.config), before);
+    expect(jsonEncode(source), before);
+    expect(result.reasons, isNotEmpty);
+  });
+
 }
