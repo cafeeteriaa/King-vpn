@@ -593,7 +593,8 @@ static bool _validDnsServer(String value) {
       return false;
     }
     if (capability == 'WebSocket Host/Path and HTTP Headers') {
-      return profile.headers.entries.any((entry) =>
+      return _hasDuplicateHeaderNames(profile.headers.keys) ||
+          profile.headers.entries.any((entry) =>
               !_validHeaderName(entry.key) || !_validHeaderValue(entry.value) ||
               (entry.key.toLowerCase() == 'host' && !_host(entry.value))) ||
           (profile.wsPath != null &&
@@ -725,6 +726,14 @@ static bool _validDnsServer(String value) {
       if (index >= 0) return index;
     }
     return list.indexWhere(_eligibleProxy);
+  }
+
+  static bool _hasDuplicateHeaderNames(Iterable<String> names) {
+    final seen = <String>{};
+    for (final name in names) {
+      if (!seen.add(name.toLowerCase())) return true;
+    }
+    return false;
   }
 
   static Map<String, dynamic> _mergeHeaders(
@@ -1903,7 +1912,9 @@ static bool _validDnsServer(String value) {
     } else { mark('REALITY Parameters', notApplied); }
 
     if (profile.wsPath != null || profile.headers.isNotEmpty) {
-      final invalidHeader = profile.headers.entries.any((e) =>
+      final invalidHeader =
+          _hasDuplicateHeaderNames(profile.headers.keys) ||
+          profile.headers.entries.any((e) =>
           !_validHeaderName(e.key) || !_validHeaderValue(e.value) ||
           (e.key.toLowerCase() == 'host' && !_host(e.value)));
       final invalidPath = profile.wsPath != null &&
