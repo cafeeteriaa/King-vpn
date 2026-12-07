@@ -150,6 +150,41 @@ void main() {
     }
   });
 
+  test('normalizes supported legacy core aliases before evidence validation', () {
+    const aliases = <String, String>{
+      'sing_box': 'sing-box',
+      'amnezia-wg': 'amneziawg',
+      'nth-link': 'nthlink',
+      'hysteria-2': 'hysteria2',
+      'wire-guard': 'wireguard',
+      'shadowsocks-libev': 'shadowsocks',
+      'xray-core': 'xray',
+    };
+    for (final entry in aliases.entries) {
+      final report = KingRuntimeEvidenceEngine.evaluate(
+        KingRuntimeEvidenceSnapshot(
+          evidenceId: 'alias-${entry.key}',
+          sessionId: 'session-alias',
+          coreId: entry.key,
+          observedAt: now,
+          tunnelEstablished: true,
+          handshakeAt: now,
+          trafficProbeCompleted: true,
+          txBytes: 100,
+          rxBytes: 100,
+          leakProbeCompleted: true,
+          routeLeakCount: 0,
+          dnsLeakCount: 0,
+          failoverAttempts: 1,
+          recoveryCompleted: true,
+        ),
+        now: now,
+      );
+      expect(report.allVerified, isTrue, reason: entry.key);
+      expect(report.coreId, entry.value, reason: entry.key);
+    }
+  });
+
   test('rejects negative counters and blank evidence identifiers', () {
     final negative = KingRuntimeEvidenceEngine.evaluate(
       sample(txBytes: -1),
