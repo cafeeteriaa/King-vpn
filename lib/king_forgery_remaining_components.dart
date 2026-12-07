@@ -203,7 +203,9 @@ class KingForgeryRemainingComponentAnalyzer {
     190: 'Recovery and Failover Verification',
   };
 
-  // These values cannot be established from a static JSON document.
+  // These properties require active network observations, not config keys.
+  // In particular DNS latency/availability, endpoint probes and TLS handshake
+  // timing must never be reported as present from a static JSON document.
   static const Set<int> _runtimeOnly = <int>{
     20, 21, 58, 60, 68, 69, 77, 78, 88, 90, 91, 92, 93, 94, 95, 118, 126, 127, 128, 129,
     130, 134, 135, 136, 137, 138, 139, 140, 141, 142, 143, 144, 145,
