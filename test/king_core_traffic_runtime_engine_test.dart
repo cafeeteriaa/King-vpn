@@ -84,6 +84,29 @@ void main() {
       expect(next.uploadBytesPerSecond, 1000);
     });
 
+    test('late disconnect callback cannot clear the active counter baseline', () {
+      engine.observe(
+        coreId: 'xray', state: 'CONNECTED',
+        downloadBytes: 2000, uploadBytes: 1000,
+        observedAt: start.add(const Duration(seconds: 2)),
+      );
+      final delayedDisconnect = engine.observe(
+        coreId: 'xray', state: 'DISCONNECTED',
+        downloadBytes: 1000, uploadBytes: 500,
+        observedAt: start.add(const Duration(seconds: 1)),
+      );
+      expect(delayedDisconnect.measurementStatus,
+          KingCoreTrafficRuntimeEngine.outOfOrder);
+      final next = engine.observe(
+        coreId: 'xray', state: 'CONNECTED',
+        downloadBytes: 5000, uploadBytes: 2000,
+        observedAt: start.add(const Duration(seconds: 3)),
+      );
+      expect(next.measurementStatus, KingCoreTrafficRuntimeEngine.measured);
+      expect(next.downloadBytesPerSecond, 3000);
+      expect(next.uploadBytesPerSecond, 1000);
+    });
+
     test('rejects invalid counters and out-of-window timestamps', () {
       final bad = engine.observe(coreId: 'xray', state: 'CONNECTED',
         downloadBytes: -1, uploadBytes: 0, observedAt: start);
