@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import '../lib/config_forgery_engine.dart';
+import '../lib/king_forgery_remaining_components.dart';
 
 void main() {
   Map<String, dynamic> sampleTlsConfig({String? dialerProxy}) => {
