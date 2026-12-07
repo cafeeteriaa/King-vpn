@@ -45,6 +45,7 @@ import 'help_page.dart';
 import 'conn_specs.dart';
 import 'config_forgery_engine.dart';
 import 'king_traffic_transformation_transaction.dart'; // KING Config Forgery / profile transformation engine
+import 'king_core_traffic_runtime_engine.dart'; // KING live core traffic counters
 import 'personal_folder.dart'; // پوشه‌ی «سرورهای شخصی»
 import 'king_extras2.dart'; // KINGEXTRAS: share sheet / UUID / check-host.net
 part 'iran_ai_extras.dart';
@@ -5473,6 +5474,15 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         liveUp = (d.uploadSpeed as num?)?.toInt() ?? liveUp;
         totalDown = (d.download as num?)?.toInt() ?? totalDown;
         totalUp = (d.upload as num?)?.toInt() ?? totalUp;
+        // Feed the real core byte counters into KING's runtime engine.
+        // This is observation only; it never rewrites packets or fabricates traffic.
+        KingCoreTrafficRuntimeEngine.instance.observe(
+          coreId: 'xray',
+          state: st.state,
+          downloadBytes: d.download,
+          uploadBytes: d.upload,
+          observedAt: DateTime.now(),
+        );
       } catch (e, stk) { logError(e, stk); }
       dbgState(st.state);
       if (st.state == 'DISCONNECTED' &&
