@@ -385,6 +385,8 @@ class KingUnifiedExecutionEngine {
     required String host,
     required int port,
     bool verifyTls = true,
+    bool verifyHttp = true,
+    int maxHttpResponseBytes = 1024 * 1024,
     Duration timeout = const Duration(seconds: 5),
     DateTime? now,
     KingTransportProbeAdapter? adapter,
@@ -392,6 +394,8 @@ class KingUnifiedExecutionEngine {
     host: host,
     port: port,
     verifyTls: verifyTls,
+    verifyHttp: verifyHttp,
+    maxHttpResponseBytes: maxHttpResponseBytes,
     timeout: timeout,
     now: now,
   );
