@@ -248,6 +248,18 @@ class KingUnifiedExecutionEngine {
     for (final entry in candidates.entries) {
       final key = KingConnectionQualityEngine.canonicalCoreId(entry.key);
       final sample = entry.value;
+      if (normalizedSamples.containsKey(key)) {
+        rejected.add(KingCoreSelectionCandidate(
+          coreId: key, status: KingConnectionQualityEngine.invalid, score: 0,
+          throughputMbps: sample.throughputMbps,
+          downloadMbps: sample.downloadMbps, uploadMbps: sample.uploadMbps,
+          latencyMs: sample.latencyMs,
+          packetLossPercent: sample.packetLossPercent,
+          stabilityPercent: sample.stabilityPercent,
+          findings: const ['Duplicate candidate aliases resolve to the same core ID'],
+        ));
+        continue;
+      }
       normalizedSamples[key] = sample;
       final sampleCore = KingConnectionQualityEngine.canonicalCoreId(sample.coreId);
       KingConnectionQualitySample? baseline;
