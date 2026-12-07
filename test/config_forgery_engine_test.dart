@@ -3250,6 +3250,29 @@ void main() {
 
 
   group('KING 190-component evidence inventory', () {
+    test('audits every component into exactly one explicit readiness state', () {
+      final audit = KingUnifiedForgeryTrafficIdentityEngine.auditInventory();
+
+      expect(audit['valid'], isTrue);
+      expect(audit['status'], 'INVENTORY_INTACT');
+      expect(audit['expectedComponentCount'], 190);
+      expect(audit['actualComponentCount'], 190);
+      expect(audit['uniqueIdCount'], 190);
+      expect(audit['statusPartitionValid'], isTrue);
+      expect(audit['statusTotal'], 190);
+      expect(audit['invalidStatusRows'], isEmpty);
+      expect(audit['duplicateIds'], isEmpty);
+      expect(audit['missingIds'], isEmpty);
+      expect(audit['malformedRows'], isEmpty);
+      expect(audit['statusCounts'], {
+        'IMPLEMENTED': 106,
+        'TESTED': 0,
+        'VERIFIED': 0,
+        'UNAVAILABLE': 5,
+        'PLANNED': 79,
+      });
+    });
+
     test('keeps all component IDs unique and refuses unsupported runtime claims', () {
       final inventory = KingUnifiedForgeryTrafficIdentityEngine.inspect(
         sampleTlsConfig(),
