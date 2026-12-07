@@ -2,7 +2,7 @@ import 'king_core_traffic_runtime_engine.dart';
 import 'king_runtime_evidence_engine.dart';
 import 'king_connection_quality_engine.dart';
 import 'king_traffic_transformation_transaction.dart';
-import 'config_forgery_engine.dart' show KingConfigTransformationProfile;
+import 'config_forgery_engine.dart' show KingConfigTransformationProfile, KingUnifiedForgeryTrafficIdentityEngine;
 
 /// The single orchestration boundary for KING's active VPN execution path.
 ///
@@ -161,6 +161,47 @@ class KingUnifiedExecutionEngine {
     );
     _publish(now);
     return _lastQuality!;
+  }
+
+  /// Produces the complete 190-component report and overlays only the
+  /// three runtime-evidence rows with evidence from this active session.
+  /// No config field or caller-supplied status can promote runtime verification.
+  Map<String, dynamic> inspect190ComponentCoverage(Map config) {
+    final report = KingUnifiedForgeryTrafficIdentityEngine.inspect(config);
+    final rawRows = report['components'];
+    if (rawRows is! List) {
+      throw StateError('The 190-component catalog returned an invalid row list.');
+    }
+    final evidenceRows = <int, String>{
+      for (final item in (_lastEvidence?.toJson()['components'] as List?) ??
+          const <Object?>[])
+        if (item is Map)
+          if (int.tryParse(item['id']?.toString() ?? '') case final int id)
+            id: item['status']?.toString() ?? KingRuntimeEvidenceEngine.pending,
+    };
+    final rows = rawRows.whereType<Map>().map((raw) {
+      final row = Map<String, dynamic>.from(raw);
+      final id = int.tryParse(row['id']?.toString() ?? '');
+      if (id != null && id >= 188 && id <= 190) {
+        final status = evidenceRows[id] ?? KingRuntimeEvidenceEngine.pending;
+        row['runtimeEvidenceStatus'] = status;
+        row['runtimeVerified'] = status == KingRuntimeEvidenceEngine.verified;
+        row['runtimeEvidenceSessionId'] = _lastEvidence?.sessionId;
+        row['runtimeEvidenceCoreId'] = _lastEvidence?.coreId;
+        row['runtimeEvidenceFreshness'] = _lastEvidence?.freshness ?? 'MISSING';
+      }
+      return row;
+    }).toList(growable: false);
+    final result = Map<String, dynamic>.from(report)
+      ..['components'] = rows
+      ..['runtimeEvidenceSessionId'] = _lastEvidence?.sessionId
+      ..['runtimeEvidenceCoreId'] = _lastEvidence?.coreId
+      ..['runtimeTrafficVerified'] =
+          evidenceRows[188] == KingRuntimeEvidenceEngine.verified
+      ..['dpiBypassVerified'] = false
+      ..['evidenceBoundary'] =
+          'Rows 188-190 can be VERIFIED only from fresh evidence bound to this active session and core. This does not verify DPI bypass or application identity concealment.';
+    return result;
   }
 
   /// Configuration transformation remains an atomic preparation step.
