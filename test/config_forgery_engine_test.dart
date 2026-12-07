@@ -3319,8 +3319,8 @@ void main() {
       expect(inventory['componentCount'], 190);
       expect(inventory['structuralComponentCoverageCount'], 190);
       expect(inventory['all190ComponentsAccountedFor'], isTrue);
-      expect(inventory['structurallyInspectedComponentCount'], 80);
-      expect(inventory['structurallyUnassessedComponentCount'], 110);
+      expect(inventory['structurallyInspectedComponentCount'], 82);
+      expect(inventory['structurallyUnassessedComponentCount'], 108);
       expect(rows, hasLength(190));
       expect(ids.toSet(), hasLength(190));
       expect(ids, unorderedEquals(List<int>.generate(190, (index) => index + 1)));
