@@ -89,15 +89,15 @@ void main() {
     test('rejects invalid endpoints and unbounded timeouts', () {
       final engine = KingTransportProbeEngine(adapter: _FakeProbeAdapter());
       expect(
-        () => engine.probe(host: 'bad host', port: 443),
+        engine.probe(host: 'bad host', port: 443),
         throwsArgumentError,
       );
       expect(
-        () => engine.probe(host: 'edge.example.com', port: 70000),
+        engine.probe(host: 'edge.example.com', port: 70000),
         throwsArgumentError,
       );
       expect(
-        () => engine.probe(
+        engine.probe(
           host: 'edge.example.com',
           port: 443,
           timeout: const Duration(minutes: 1),
