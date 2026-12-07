@@ -64,7 +64,7 @@ void main() {
     test('records explicit runtime evidence without promoting missing proof', () {
       engine.beginSession(sessionId: 's1', coreId: 'xray', now: start);
       final report = engine.recordRuntimeEvidence(
-        const KingRuntimeEvidenceSnapshot(
+        KingRuntimeEvidenceSnapshot(
           evidenceId: 'e1', sessionId: 's1', coreId: 'xray',
           observedAt: DateTime.utc(2026, 12, 7, 12),
           tunnelEstablished: true,
