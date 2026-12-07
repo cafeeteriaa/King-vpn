@@ -55,6 +55,28 @@ void main() {
     expect(r.accepted,isFalse);
   });
 
+
+  test('catalog aliases resolve to the canonical seven-core identifiers', () {
+    const aliases = <String, String>{
+      'sing_box': 'sing-box',
+      'singbox': 'sing-box',
+      'amnezia-wg': 'amneziawg',
+      'amnezia_wg': 'amneziawg',
+      'hysteria-2': 'hysteria2',
+      'hysteria_2': 'hysteria2',
+      'wire-guard': 'wireguard',
+      'shadowsocks-libev': 'shadowsocks',
+      'nth-link': 'nthlink',
+    };
+    for (final entry in aliases.entries) {
+      expect(KingConnectionQualityEngine.canonicalCoreId(entry.key),
+          entry.value, reason: entry.key);
+      expect(KingConnectionQualityEngine.evaluate(
+        sample(coreId: entry.key), now: now,
+      ).status, KingConnectionQualityEngine.measured, reason: entry.key);
+    }
+  });
+
   test('official core families are recognized', () {
     for(final core in const ['xray','sing-box','amneziawg','nthlink','leaf','hysteria2','wireguard','shadowsocks']) {
       expect(KingConnectionQualityEngine.evaluate(sample(coreId:core),now:now).status,KingConnectionQualityEngine.measured,reason:core);
