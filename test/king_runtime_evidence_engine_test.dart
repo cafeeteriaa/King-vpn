@@ -90,6 +90,24 @@ void main() {
     expect(dns.privacyStatus, KingRuntimeEvidenceEngine.degraded);
   });
 
+  test('rejects stale handshake and stale probe timestamps inside a fresh snapshot', () {
+    final old = now.subtract(const Duration(minutes: 2));
+    final report = KingRuntimeEvidenceEngine.evaluate(
+      sample(
+        handshakeAt: old,
+        trafficProbeAt: old,
+        leakProbeAt: old,
+        failoverAttemptAt: old,
+        recoveryHandshakeAt: old,
+      ),
+      now: now,
+    );
+    expect(report.tunnelTrafficStatus, KingRuntimeEvidenceEngine.degraded);
+    expect(report.privacyStatus, KingRuntimeEvidenceEngine.pending);
+    expect(report.recoveryStatus, KingRuntimeEvidenceEngine.pending);
+    expect(report.allVerified, isFalse);
+  });
+
   test('does not verify a completed traffic probe without its timestamp', () {
     final report = KingRuntimeEvidenceEngine.evaluate(
       sample(omitTrafficProbeTimestamp: true, trafficProbeCompleted: true),
