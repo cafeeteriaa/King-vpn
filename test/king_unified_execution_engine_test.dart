@@ -208,5 +208,48 @@ void main() {
       expect(stopped.evidence, isNull);
       expect(stopped.quality, isNull);
     });
+
+    test('stop invalidates the session fence against late core and evidence callbacks', () {
+      engine.beginSession(sessionId: 's-stop-fence', coreId: 'xray', now: start);
+      final stopped = engine.stop(now: start.add(const Duration(seconds: 5)));
+      expect(stopped.sessionId, 's-stop-fence');
+      expect(stopped.coreId, 'xray');
+      expect(stopped.state, 'STOPPED');
+      expect(engine.sessionId, isEmpty);
+      expect(engine.coreId, isEmpty);
+
+      expect(
+        () => engine.observeCoreStatus(
+          coreId: 'xray', state: 'CONNECTED',
+          downloadBytes: 9000, uploadBytes: 9000,
+          now: start.add(const Duration(seconds: 6)),
+        ),
+        throwsStateError,
+      );
+      expect(
+        () => engine.recordRuntimeEvidence(
+          KingRuntimeEvidenceSnapshot(
+            evidenceId: 'late-evidence',
+            sessionId: 's-stop-fence',
+            coreId: 'xray',
+            observedAt: start.add(const Duration(seconds: 6)),
+            tunnelEstablished: true,
+            handshakeAt: start.add(const Duration(seconds: 6)),
+            trafficProbeCompleted: true,
+            txBytes: 100,
+            rxBytes: 100,
+            leakProbeCompleted: true,
+            routeLeakCount: 0,
+            dnsLeakCount: 0,
+            failoverAttempts: 1,
+            recoveryCompleted: true,
+          ),
+          now: start.add(const Duration(seconds: 6)),
+        ),
+        throwsStateError,
+      );
+      expect(engine.latest, same(stopped));
+      expect(engine.latest?.evidence, isNull);
+    });
   });
 }
