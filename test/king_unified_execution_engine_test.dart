@@ -80,6 +80,54 @@ void main() {
       expect(engine.latest?.evidence, same(report));
     });
 
+    test('binds component 188-190 to fresh evidence from the active session', () {
+      engine.beginSession(sessionId: 's-runtime', coreId: 'xray', now: start);
+      final config = {
+        'outbounds': [{
+          'tag': 'proxy',
+          'protocol': 'vless',
+          'settings': {'vnext': [{
+            'address': 'edge.example.test',
+            'port': 443,
+            'users': [{'id': '00000000-0000-4000-8000-000000000001'}],
+          }]},
+          'streamSettings': {'network': 'tcp', 'security': 'tls'},
+        }],
+      };
+
+      var coverage = engine.inspect190ComponentCoverage(config);
+      var rows = (coverage['components'] as List).cast<Map>();
+      expect(rows.firstWhere((row) => row['id'] == 188)['runtimeVerified'], isFalse);
+
+      engine.recordRuntimeEvidence(
+        KingRuntimeEvidenceSnapshot(
+          evidenceId: 'e-runtime',
+          sessionId: 's-runtime',
+          coreId: 'xray',
+          observedAt: start,
+          tunnelEstablished: true,
+          handshakeAt: start,
+          trafficProbeCompleted: true,
+          txBytes: 1200,
+          rxBytes: 2400,
+          leakProbeCompleted: true,
+          routeLeakCount: 0,
+          dnsLeakCount: 0,
+          failoverAttempts: 1,
+          recoveryCompleted: true,
+        ),
+        now: start,
+      );
+
+      coverage = engine.inspect190ComponentCoverage(config);
+      rows = (coverage['components'] as List).cast<Map>();
+      expect(rows.firstWhere((row) => row['id'] == 188)['runtimeVerified'], isTrue);
+      expect(rows.firstWhere((row) => row['id'] == 189)['runtimeVerified'], isTrue);
+      expect(rows.firstWhere((row) => row['id'] == 190)['runtimeVerified'], isTrue);
+      expect(coverage['runtimeTrafficVerified'], isTrue);
+      expect(coverage['dpiBypassVerified'], isFalse);
+    });
+
     test('bounds event history and clears transient evidence on stop', () {
       engine.beginSession(sessionId: 's1', coreId: 'xray', now: start);
       for (var i = 0; i < KingUnifiedExecutionEngine.maxEventHistory + 20; i++) {
