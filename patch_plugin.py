@@ -503,7 +503,7 @@ exact_replace(vpn, '''        // Keep this process outside the VPN so outbound s
 def patch_protect_fail_closed():
     candidates = []
     signature = re.compile(
-        r'public\\s+boolean\\s+protect\\s*\\(\\s*(?:long|int)\\s+([A-Za-z_]\\w*)\\s*\\)\\s*\\{',
+        r'public\s+boolean\s+protect\s*\(\s*(?:long|int)\s+([A-Za-z_]\w*)\s*\)\s*\{',
         flags=re.S,
     )
     for java_path in glob.glob(os.path.join(base, '**', '*.java'), recursive=True):
@@ -535,12 +535,12 @@ def patch_protect_fail_closed():
         raise RuntimeError('Expected one socket-protect callback, found %d' % len(candidates))
 
     java_path, start, end, body = candidates[0]
-    if re.search(r'\\breturn\\s+false\\s*;', body):
+    if re.search(r'\breturn\s+false\s*;', body):
         print('OK: V3 #49 protector already fails closed')
         return
-    if not re.search(r'\\breturn\\s+true\\s*;', body):
+    if not re.search(r'\breturn\s+true\s*;', body):
         raise RuntimeError('Socket-protect callback has no recognized fail-open fallback')
-    patched = re.sub(r'\\breturn\\s+true\\s*;', 'return false;', body, count=1)
+    patched = re.sub(r'\breturn\s+true\s*;', 'return false;', body, count=1)
     source = Path(java_path).read_text(encoding='utf-8')
     Path(java_path).write_text(source[:start] + patched + source[end + 1:], encoding='utf-8')
     print('OK: V3 #49 protector fails closed:', java_path)
