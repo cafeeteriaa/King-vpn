@@ -50,14 +50,23 @@ class BlockingAdapter implements KingConnectionAdapter {
   Future<void> disconnect() => delegate.disconnect();
 }
 
+
+KingNetworkEngineCatalog integratedCatalog(Iterable<String> ids) =>
+    KingNetworkEngineCatalog([
+      for (final id in ids)
+        KingEngineDescriptor(id: id, name: id, role: KingEngineRole.fullDeviceVpn,
+          state: KingIntegrationState.integrated, priority: id == KingEngineId.xray ? 0 : 10,
+          summary: 'Test-only adapter integration fixture.'),
+    ]);
+
 void main() {
-  group('KING multi-engine coordinator', () {
+  group('KING single unified engine controller', () {
     test('Xray stays primary and falls back only after data-plane failure', () async {
       final events = <String>[];
       final result = await KingAutoSwitchCoordinator(adapters: [
         FakeAdapter(KingEngineId.amneziaWg, events: events),
         FakeAdapter(KingEngineId.xray, trafficOk: false, events: events),
-      ]).connect();
+      ], catalog: integratedCatalog([KingEngineId.xray, KingEngineId.amneziaWg])).connect();
       expect(result.connected, isTrue);
       expect(result.engine, KingEngineId.amneziaWg);
       expect(events, [
@@ -65,12 +74,20 @@ void main() {
       ]);
     });
 
+    test('default catalog never runs a not-yet-integrated core adapter', () async {
+      final events = <String>[];
+      final result = await KingUnifiedEngine(adapters: [FakeAdapter(KingEngineId.wireGuard, events: events)]).connect();
+      expect(result.connected, isFalse);
+      expect(result.engine, isNull);
+      expect(events, isEmpty);
+    });
+
     test('does not start unavailable engines', () async {
       final events = <String>[];
       final result = await KingAutoSwitchCoordinator(adapters: [
         FakeAdapter(KingEngineId.xray, available: false, events: events),
         FakeAdapter(KingEngineId.wireGuard, events: events),
-      ]).connect();
+      ], catalog: integratedCatalog([KingEngineId.xray, KingEngineId.wireGuard])).connect();
       expect(result.engine, KingEngineId.wireGuard);
       expect(events, ['connect:wireguard']);
     });
@@ -127,13 +144,26 @@ void main() {
       expect(events, ['connect:xray']);
     });
 
+    test('never falls back to local DPI helpers when Xray cannot establish traffic', () async {
+      final events = <String>[];
+      final result = await KingAutoSwitchCoordinator(adapters: [
+        FakeAdapter(KingEngineId.shroudly, events: events),
+        FakeAdapter(KingEngineId.byeDpi, events: events),
+        FakeAdapter(KingEngineId.powerTunnel, events: events),
+        FakeAdapter(KingEngineId.xray, trafficOk: false, events: events),
+      ]).connect();
+      expect(result.connected, isFalse);
+      expect(result.engine, isNull);
+      expect(events, ['connect:xray', 'disconnect:xray']);
+    });
+
     test('halts failover when previous engine cannot confirm TUN teardown', () async {
       final events = <String>[];
       final result = await KingAutoSwitchCoordinator(adapters: [
         FakeAdapter(KingEngineId.xray, trafficOk: false,
             events: events, disconnectError: StateError('TUN still owned')),
         FakeAdapter(KingEngineId.wireGuard, events: events),
-      ]).connect();
+      ], catalog: integratedCatalog([KingEngineId.xray, KingEngineId.wireGuard])).connect();
       expect(result.connected, isFalse);
       expect(result.engine, isNull);
       expect(result.detail, contains('teardown failed'));
@@ -153,7 +183,8 @@ void main() {
       final events = <String>[];
       final xray = FakeAdapter(KingEngineId.xray, events: events);
       final wireGuard = FakeAdapter(KingEngineId.wireGuard, events: events);
-      final coordinator = KingAutoSwitchCoordinator(adapters: [xray, wireGuard]);
+      final coordinator = KingAutoSwitchCoordinator(adapters: [xray, wireGuard],
+        catalog: integratedCatalog([KingEngineId.xray, KingEngineId.wireGuard]));
       expect((await coordinator.connect()).engine, KingEngineId.xray);
       xray.trafficOk = false;
       xray.disconnectError = StateError('release not confirmed');
@@ -167,7 +198,8 @@ void main() {
     test('recovers from failed active engine to next healthy engine', () async {
       final xray = FakeAdapter(KingEngineId.xray, trafficOk: false);
       final wg = FakeAdapter(KingEngineId.wireGuard);
-      final coordinator = KingAutoSwitchCoordinator(adapters: [xray, wg]);
+      final coordinator = KingAutoSwitchCoordinator(adapters: [xray, wg],
+        catalog: integratedCatalog([KingEngineId.xray, KingEngineId.wireGuard]));
       final initial = await coordinator.connect();
       expect(initial.engine, KingEngineId.wireGuard);
       xray.trafficOk = true;
@@ -188,8 +220,13 @@ void main() {
         KingEngineId.shadowsocks, KingEngineId.openConnect, KingEngineId.wireGuard,
       }));
       expect(catalog[KingEngineId.xray]?.state, KingIntegrationState.integrated);
+      expect(catalog[KingEngineId.hysteria2]?.state,
+          KingIntegrationState.sourceAndLicenseReviewRequired);
+      expect(catalog[KingEngineId.nthLink]?.state,
+          KingIntegrationState.sourceAndLicenseReviewRequired);
+      expect(catalog[KingEngineId.nthLink]?.requiresProviderBackend, isFalse);
       expect(catalog[KingEngineId.wireGuard]?.state,
-          KingIntegrationState.integrationPathVerified);
+          KingIntegrationState.sourceAndLicenseReviewRequired);
       expect(catalog.all.where((e) => e.state == KingIntegrationState.integrated)
           .map((e) => e.id), [KingEngineId.xray]);
     });
@@ -229,7 +266,7 @@ void main() {
       expect(KingEngineServerSourceCatalog.forEngine(KingEngineId.hysteria2), hasLength(4));
       expect(KingEngineServerSourceCatalog.forEngine(KingEngineId.singBox), hasLength(10));
       expect(KingEngineServerSourceCatalog.forEngine(KingEngineId.shadowsocks), hasLength(4));
-      expect(KingEngineServerSourceCatalog.forEngine(KingEngineId.openVpn), isEmpty);
+      expect(KingEngineServerSourceCatalog.forEngine(KingEngineId.openVpn), hasLength(1));
       expect(KingEngineServerSourceCatalog.forEngine(KingEngineId.amneziaWg), isEmpty);
       expect(KingEngineServerSourceCatalog.forEngine(KingEngineId.wireGuard), hasLength(1));
       expect(KingEngineServerSourceCatalog.forEngine(KingEngineId.openConnect), isEmpty);
@@ -317,8 +354,8 @@ void main() {
       const ovpn = 'client\nproto udp\nremote vpn.example.org 1194\n';
       final privateKey = base64Encode(List<int>.filled(32, 7));
       final publicKey = base64Encode(List<int>.filled(32, 9));
-      final wg = '[Interface]\nPrivateKey = $privateKey\n[Peer]\nPublicKey = $publicKey\nAllowedIPs = 0.0.0.0/0, ::/0\nEndpoint = vpn.example.org:51820\n';
-      final awg = '[Interface]\nPrivateKey = $privateKey\nS4 = 20\n[Peer]\nPublicKey = $publicKey\nAllowedIPs = 0.0.0.0/0\nEndpoint = vpn.example.org:51820\n';
+      final wg = '[Interface]\nPrivateKey = $privateKey\nAddress = 10.0.0.2/32\n[Peer]\nPublicKey = $publicKey\nAllowedIPs = 0.0.0.0/0, ::/0\nEndpoint = vpn.example.org:51820\n';
+      final awg = '[Interface]\nPrivateKey = $privateKey\nAddress = 10.0.0.2/32\nS4 = 20\n[Peer]\nPublicKey = $publicKey\nAllowedIPs = 0.0.0.0/0\nEndpoint = vpn.example.org:51820\n';
       expect(parser.parse(engineId: KingEngineId.openVpn, payload: ovpn).single.format,
           KingServerConfigFormat.openVpnProfile);
       expect(parser.parse(engineId: KingEngineId.wireGuard, payload: wg).single.format,
@@ -326,11 +363,35 @@ void main() {
       expect(parser.parse(engineId: KingEngineId.amneziaWg, payload: awg).single.format,
           KingServerConfigFormat.amneziaWgConfig);
       expect(parser.parse(engineId: KingEngineId.wireGuard,
-          payload: 'wireguard://private-key@example.org:51820').single.format,
+          payload: 'wireguard://$privateKey@example.org:51820?publicKey=${Uri.encodeQueryComponent(publicKey)}&address=10.0.0.2%2F32&allowedIPs=0.0.0.0%2F0').single.format,
           KingServerConfigFormat.wireGuardConfig);
+      expect(parser.parse(engineId: KingEngineId.wireGuard,
+          payload: 'wg://private-key@example.org:51820'), isEmpty);
       final reorderedIpv6 = '[Peer]\\r\\nEndpoint = [2001:db8::1]:51820\\r\\nAllowedIPs = ::/0, 192.0.2.0/24\\r\\nPublicKey = $publicKey\\r\\n[Interface]\\r\\nAddress = 10.0.0.2/32\\r\\nPrivateKey = $privateKey\\r\\n';
       expect(parser.parse(engineId: KingEngineId.wireGuard, payload: reorderedIpv6),
           hasLength(1));
+    });
+
+    test('preserves and validates every WireGuard peer in multi-peer profiles', () {
+      final privateKey = base64Encode(List<int>.filled(32, 7));
+      final publicKey1 = base64Encode(List<int>.filled(32, 9));
+      final publicKey2 = base64Encode(List<int>.filled(32, 11));
+      final multiPeer = '[Interface]\nPrivateKey = $privateKey\nAddress = 10.0.0.2/32\nDNS = 1.1.1.1\n'
+          '[Peer]\nPublicKey = $publicKey1\nAllowedIPs = 10.10.0.0/16\nEndpoint = one.example.org:51820\nPersistentKeepalive = 25\n'
+          '[Peer]\nPublicKey = $publicKey2\nAllowedIPs = 0.0.0.0/0, ::/0\nEndpoint = [2001:db8::2]:51821\n';
+      expect(parser.parse(engineId: KingEngineId.wireGuard, payload: multiPeer), hasLength(1));
+      final invalidSecondPeer = multiPeer.replaceFirst('PublicKey = $publicKey2', 'PublicKey = invalid');
+      expect(parser.parse(engineId: KingEngineId.wireGuard, payload: invalidSecondPeer), isEmpty);
+    });
+
+    test('recognizes every AmneziaWG obfuscation parameter family', () {
+      final privateKey = base64Encode(List<int>.filled(32, 7));
+      final publicKey = base64Encode(List<int>.filled(32, 9));
+      final awg = '[Interface]\nPrivateKey = $privateKey\nAddress = 10.0.0.2/32\nI5 = 123456\n'
+          '[Peer]\nPublicKey = $publicKey\nAllowedIPs = 0.0.0.0/0\nEndpoint = vpn.example.org:51820\n';
+      final parsed = parser.parse(engineId: KingEngineId.amneziaWg, payload: awg);
+      expect(parsed, hasLength(1));
+      expect(parsed.single.format, KingServerConfigFormat.amneziaWgConfig);
     });
 
     test('rejects malformed WireGuard key material and invalid AllowedIPs', () {
