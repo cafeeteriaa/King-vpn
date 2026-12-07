@@ -3214,6 +3214,8 @@ void main() {
       expect(components[149]?['configStatus'], 'CONSISTENT');
       expect(components[150]?['configStatus'], 'CLEAN');
       expect(components[149]?['runtimeVerified'], isFalse);
+      expect(inventory['structuralInspectorCoverage'], 190);
+      expect(inventory['all190CanonicalIdsInspected'], isTrue);
       expect(inventory['runtimeTrafficVerified'], isFalse);
       expect(inventory['dpiBypassVerified'], isFalse);
     });
@@ -3319,8 +3321,8 @@ void main() {
       expect(inventory['componentCount'], 190);
       expect(inventory['structuralComponentCoverageCount'], 190);
       expect(inventory['all190ComponentsAccountedFor'], isTrue);
-      expect(inventory['structurallyInspectedComponentCount'], 82);
-      expect(inventory['structurallyUnassessedComponentCount'], 108);
+      expect(inventory['structurallyInspectedComponentCount'], 190);
+      expect(inventory['structurallyUnassessedComponentCount'], 0);
       expect(rows, hasLength(190));
       expect(ids.toSet(), hasLength(190));
       expect(ids, unorderedEquals(List<int>.generate(190, (index) => index + 1)));
