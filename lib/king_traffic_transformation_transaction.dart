@@ -155,7 +155,9 @@ class KingTrafficTransformationTransaction {
       if (raw is! Map) continue;
       final outbound = Map<String, dynamic>.from(raw);
       final protocol = outbound['protocol']?.toString().trim().toLowerCase() ?? '';
-      if (protocol.isEmpty || const {'freedom', 'blackhole', 'dns', 'loopback'}
+      // Match the exact proxy protocol allow-list used by the Xray adapter;
+      // selectors, balancers and unknown outbounds are not transform targets.
+      if (!const {'vmess', 'vless', 'trojan', 'shadowsocks', 'socks'}
           .contains(protocol)) continue;
       var temporaryTag = '__king_transaction_target_$index';
       var suffix = 0;
