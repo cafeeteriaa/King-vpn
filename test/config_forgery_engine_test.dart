@@ -3223,4 +3223,35 @@ void main() {
     });
   });
 
+
+  group('KING 190-component evidence inventory', () {
+    test('keeps all component IDs unique and refuses unsupported runtime claims', () {
+      final inventory = KingUnifiedForgeryTrafficIdentityEngine.inspect(
+        sampleTlsConfig(),
+      );
+      final rows = (inventory['components'] as List).cast<Map>();
+      final ids = rows.map((row) => row['id'] as int).toList();
+
+      expect(inventory['componentCount'], 190);
+      expect(rows, hasLength(190));
+      expect(ids.toSet(), hasLength(190));
+      expect(ids, unorderedEquals(List<int>.generate(190, (index) => index + 1)));
+      expect(inventory['runtimeTrafficVerified'], isFalse);
+      expect(inventory['dpiBypassVerified'], isFalse);
+      expect(rows.every((row) => row['runtimeVerified'] == false), isTrue);
+      expect(rows.any((row) =>
+          row['status'] == KingUnifiedForgeryTrafficIdentityEngine.statusTested),
+          isFalse);
+      expect(rows.any((row) =>
+          row['status'] == KingUnifiedForgeryTrafficIdentityEngine.statusVerified),
+          isFalse);
+
+      final byId = {for (final row in rows) row['id'] as int: row};
+      for (final id in [181, 182, 188, 189, 190]) {
+        expect(byId[id]?['status'],
+            KingUnifiedForgeryTrafficIdentityEngine.statusUnavailable);
+      }
+    });
+  });
+
 }
