@@ -214,7 +214,7 @@ void main() {
     expect(result.committed, isFalse);
     expect(jsonEncode(result.config), before);
     expect(result.reasons, contains(
-      'Traffic Transformation Profile: NOT_APPLIED',
+      'Traffic Transformation Profile: UNSUPPORTED',
     ));
   });
 
