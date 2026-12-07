@@ -9,6 +9,18 @@ class _FakeProbeAdapter implements KingTransportProbeAdapter {
   bool tlsFails = false;
 
   @override
+  Future<KingHttpProbeResult> requestHttp(
+    Uri uri,
+    Duration timeout,
+    int maxResponseBytes,
+  ) async => const KingHttpProbeResult(
+    statusCode: 200,
+    bytesReceived: 4096,
+    elapsed: Duration(milliseconds: 80),
+    protocolVersion: '1.1',
+  );
+
+  @override
   Future<List<InternetAddress>> lookup(String host) async {
     if (dnsFails) throw const SocketException('dns failure');
     return <InternetAddress>[InternetAddress('203.0.113.10')];
@@ -52,9 +64,13 @@ void main() {
       expect(report.tcpLatency, const Duration(milliseconds: 12));
       expect(report.tlsHandshakeLatency, const Duration(milliseconds: 24));
       expect(report.negotiatedAlpn, 'h2');
+      expect(report.httpStatus, KingTransportProbeEngine.verified);
+      expect(report.httpStatusCode, 200);
+      expect(report.httpBytesReceived, 4096);
+      expect(report.httpThroughputMbps, closeTo(0.4096, 0.0001));
       expect(report.toJson()['evidenceScope'], contains('not proof'));
       final components = report.toJson()['componentEvidence'] as List;
-      expect(components.map((row) => row['id']), containsAll(<int>[31, 68, 69, 92, 93]));
+      expect(components.map((row) => row['id']), containsAll(<int>[31, 34, 68, 69, 92, 93]));
       expect(components.firstWhere((row) => row['id'] == 93)['measured'], isTrue);
     });
 
