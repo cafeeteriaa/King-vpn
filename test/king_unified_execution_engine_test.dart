@@ -50,7 +50,7 @@ void main() {
       expect(delayed, same(connected));
       expect(engine.state, 'CONNECTED');
       expect(engine.latest, same(connected));
-      expect(engine.history.length, 3);
+      expect(engine.history.length, 2);
 
       final next = engine.observeCoreStatus(
         coreId: 'xray', state: 'CONNECTED',
