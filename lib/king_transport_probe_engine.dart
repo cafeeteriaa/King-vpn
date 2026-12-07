@@ -295,6 +295,14 @@ class KingTransportProbeEngine {
 
     final findings = <String>[];
     final watch = Stopwatch()..start();
+    // One aggregate budget bounds the entire multi-address attempt sequence.
+    // Per-operation timeouts alone can multiply into an unbounded total when
+    // DNS returns many dead IPv4/IPv6 endpoints.
+    final totalBudget = timeout * 3;
+    Duration remainingBudget() {
+      final left = totalBudget - watch.elapsed;
+      return left > Duration.zero ? left : Duration.zero;
+    }
     var addresses = <InternetAddress>[];
     Duration? dnsLatency;
     String? selectedAddress;
@@ -313,7 +321,8 @@ class KingTransportProbeEngine {
 
     try {
       final dnsWatch = Stopwatch()..start();
-      addresses = await adapter.lookup(normalizedHost).timeout(timeout);
+      addresses = await adapter.lookup(normalizedHost)
+          .timeout(remainingBudget());
       dnsWatch.stop();
       dnsLatency = dnsWatch.elapsed;
       if (addresses.isEmpty) {
@@ -328,11 +337,16 @@ class KingTransportProbeEngine {
       final addressFailures = <String>[];
       final tcpSuccesses = <InternetAddress>[];
       var tlsSucceeded = false;
-      for (final address in addresses) {
+      for (final address in addresses.take(16)) {
+        final budget = remainingBudget();
+        if (budget <= Duration.zero) {
+          addressFailures.add('Aggregate probe budget exhausted before remaining DNS answers');
+          break;
+        }
         try {
           final latency = await adapter
-              .connectTcpAddress(normalizedHost, address, port, timeout)
-              .timeout(timeout);
+              .connectTcpAddress(normalizedHost, address, port, budget)
+              .timeout(remainingBudget());
           tcpSuccesses.add(address);
           tcpLatency ??= latency;
           tcpStatus = verified;
@@ -343,8 +357,8 @@ class KingTransportProbeEngine {
           }
           try {
             final tls = await adapter
-                .handshakeTlsAddress(normalizedHost, address, port, timeout)
-                .timeout(timeout);
+                .handshakeTlsAddress(normalizedHost, address, port, remainingBudget())
+                .timeout(remainingBudget());
             tlsLatency = tls.elapsed;
             alpn = tls.negotiatedProtocol;
             tlsStatus = verified;
@@ -378,11 +392,15 @@ class KingTransportProbeEngine {
       }
       if (verifyHttp && port == 443 && tlsStatus == verified) {
         try {
+          final httpBudget = remainingBudget();
+          if (httpBudget <= Duration.zero) {
+            throw TimeoutException('Aggregate probe budget exhausted before HTTP measurement');
+          }
           final result = await adapter.requestHttp(
             Uri.https(normalizedHost, '/'),
-            timeout,
+            httpBudget,
             maxHttpResponseBytes,
-          ).timeout(timeout * 2);
+          ).timeout(remainingBudget());
           httpCode = result.statusCode;
           httpBytes = result.bytesReceived;
           httpLatency = result.elapsed;
@@ -406,8 +424,11 @@ class KingTransportProbeEngine {
     }
 
     watch.stop();
-    if (watch.elapsed > timeout * 3) {
-      findings.add('Probe exceeded the aggregate soft time budget');
+    if (watch.elapsed >= totalBudget) {
+      findings.add('Aggregate probe time budget was exhausted; remaining checks were not attempted');
+    }
+    if (addresses.length > 16) {
+      findings.add('DNS returned more than 16 addresses; only the first 16 were attempted');
     }
 
     return KingTransportProbeReport(
