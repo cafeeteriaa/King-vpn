@@ -144,7 +144,7 @@ class KingUnifiedExecutionEngine {
     DateTime? now,
   }) {
     final sid = sessionId.trim();
-    final core = coreId.trim().toLowerCase();
+    final core = KingConnectionQualityEngine.canonicalCoreId(coreId);
     if (sid.isEmpty || core.isEmpty) {
       throw ArgumentError('A non-empty sessionId and coreId are required.');
     }
@@ -166,7 +166,7 @@ class KingUnifiedExecutionEngine {
     required Object? uploadBytes,
     DateTime? now,
   }) {
-    final core = coreId.trim().toLowerCase();
+    final core = KingConnectionQualityEngine.canonicalCoreId(coreId);
     if (_sessionId.isEmpty || core.isEmpty || core != _coreId) {
       throw StateError('Core status does not belong to the active KING session.');
     }
@@ -202,7 +202,7 @@ class KingUnifiedExecutionEngine {
     Duration maxAge = const Duration(seconds: 30),
   }) {
     if (_sessionId.isEmpty || evidence.sessionId != _sessionId ||
-        evidence.coreId.trim().toLowerCase() != _coreId) {
+        KingRuntimeEvidenceEngine.canonicalCoreId(evidence.coreId) != _coreId) {
       throw StateError('Runtime evidence does not belong to the active session.');
     }
     _lastEvidence = KingRuntimeEvidenceEngine.evaluate(
@@ -221,7 +221,7 @@ class KingUnifiedExecutionEngine {
     Duration maxAge = const Duration(minutes: 2),
   }) {
     if (_sessionId.isEmpty ||
-        sample.coreId.trim().toLowerCase() != _coreId) {
+        KingConnectionQualityEngine.canonicalCoreId(sample.coreId) != _coreId) {
       throw StateError('Quality sample does not belong to the active core.');
     }
     _lastQuality = KingConnectionQualityEngine.evaluate(
