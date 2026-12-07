@@ -403,7 +403,15 @@ exact_replace(core, '''                    .addAction(0, v2rayConfig.NOTIFICATIO
 'V3 #8 disconnect button uses stop intent')
 
 # 4b) #86: promoteForStop helper (5 s foreground rule for stops that arrive via startForegroundService)
-exact_replace(core, '''    public boolean isV2rayCoreRunning() {''', '''    private static final String STOP_CHANNEL_ID = "king_vpn_stop";
+src_core = open(core, encoding='utf-8').read()
+stop_channel_decl = 'private static final String STOP_CHANNEL_ID = "king_vpn_stop";'
+promote_method_decl = 'public void promoteForStop(Service service)'
+method_count = src_core.count(promote_method_decl)
+has_stop_channel = stop_channel_decl in src_core
+if method_count == 1 and has_stop_channel:
+    print('OK: V3 #86 promoteForStop helper (already present in plugin)')
+elif method_count == 0 and not has_stop_channel:
+    exact_replace(core, '''    public boolean isV2rayCoreRunning() {''', '''    private static final String STOP_CHANNEL_ID = "king_vpn_stop";
 
     /**
      * FIX #86: a stop can arrive through startForegroundService (when startService is refused
@@ -433,6 +441,8 @@ exact_replace(core, '''    public boolean isV2rayCoreRunning() {''', '''    priv
     }
 
     public boolean isV2rayCoreRunning() {''', 'V3 #86 promoteForStop helper')
+else:
+    raise RuntimeError('V3 #86 helper is partially present or duplicated; refusing an unsafe rewrite')
 
 # 4c) #86: StopV2ray falls back to startForegroundService when startService is refused
 exact_replace(v2_ctrl, '''        stop_intent.putExtra("COMMAND", AppConfigs.V2RAY_SERVICE_COMMANDS.STOP_SERVICE);
