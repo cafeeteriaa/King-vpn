@@ -112,6 +112,13 @@ class KingTransportProbeReport {
     'dnsStatus': dnsStatus,
     'tcpStatus': tcpStatus,
     'tlsStatus': tlsStatus,
+    'componentEvidence': <Map<String, Object?>>[
+      <String, Object?>{'id': 31, 'name': 'TCP Reachability', 'status': tcpStatus},
+      <String, Object?>{'id': 68, 'name': 'DNS Latency', 'status': dnsStatus, 'measured': dnsLatency != null},
+      <String, Object?>{'id': 69, 'name': 'DNS Availability', 'status': dnsStatus},
+      <String, Object?>{'id': 92, 'name': 'TLS Handshake', 'status': tlsStatus},
+      <String, Object?>{'id': 93, 'name': 'Handshake Timing', 'status': tlsStatus, 'measured': tlsHandshakeLatency != null},
+    ],
     'findings': findings,
     'evidenceScope':
         'Process-originated DNS/TCP/TLS reachability only; not proof of tunnel routing, DPI bypass, or application identity.',
