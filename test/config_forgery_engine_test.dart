@@ -3252,6 +3252,25 @@ void main() {
   });
 
 
+  group('KING runtime-only structural evidence boundaries', () {
+    test('DNS and endpoint measurement components cannot be inferred from config keys', () {
+      final config = sampleTlsConfig();
+      config['dns'] = {
+        'servers': ['https://dns.example.test/dns-query'],
+        'latency': 1,
+        'availability': true,
+      };
+      config['endpointProbe'] = {'latency': 1, 'status': 200};
+      final report = KingForgeryRemainingComponentAnalyzer.analyze(config);
+      final rows = (report['components'] as List).cast<Map>();
+      for (final id in [68, 69, 155, 163]) {
+        final row = rows.firstWhere((item) => item['id'] == id);
+        expect(row['status'], 'NEEDS_RUNTIME_EVIDENCE', reason: 'component $id');
+        expect(row['runtimeVerified'], isFalse);
+      }
+    });
+  });
+
   group('KING multi-outbound structural aggregation', () {
     test('inspects every proxy outbound without promoting structure to runtime proof', () {
       final config = sampleTlsConfig();
