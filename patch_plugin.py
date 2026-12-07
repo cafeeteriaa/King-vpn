@@ -1119,3 +1119,80 @@ exact_replace(core, '''        }
 
     private String createNotificationChannelID''',
 'P1-38 keep disconnect lock through broadcast');
+
+# Final idempotency guard: normalize plugin source revisions to exactly one
+# fail-closed foreground-promotion helper before javac sees the source.
+def ensure_single_promote_for_stop():
+    src = Path(core).read_text(encoding='utf-8')
+    signature = re.compile(
+        r'(?m)^[ \t]*public\s+(?:void|boolean)\s+promoteForStop\s*'
+        r'\(\s*Service\s+service\s*\)\s*\{'
+    )
+    matches = list(signature.finditer(src))
+
+    def method_end(text, opening):
+        depth = 0
+        for pos in range(opening, len(text)):
+            if text[pos] == '{':
+                depth += 1
+            elif text[pos] == '}':
+                depth -= 1
+                if depth == 0:
+                    return pos + 1
+        raise RuntimeError('P1-39: malformed promoteForStop method')
+
+    canonical = '''    public boolean promoteForStop(Service service) {
+        try {
+            if (service == null) return false;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                NotificationManager nm = (NotificationManager) service.getSystemService(Context.NOTIFICATION_SERVICE);
+                if (nm == null) return false;
+                NotificationChannel ch = new NotificationChannel(
+                        STOP_CHANNEL_ID, "VPN", NotificationManager.IMPORTANCE_MIN);
+                nm.createNotificationChannel(ch);
+            }
+            Notification n = new NotificationCompat.Builder(service, STOP_CHANNEL_ID)
+                    .setSmallIcon(android.R.drawable.ic_lock_lock)
+                    .setContentTitle("VPN")
+                    .setPriority(NotificationCompat.PRIORITY_MIN)
+                    .setOngoing(true)
+                    .build();
+            service.startForeground(NOTIFICATION_ID, n);
+            return true;
+        } catch (Exception e) {
+            Log.e("V2rayCoreManager", "Foreground promotion failed", e);
+            return false;
+        }
+    }'''
+
+    if matches:
+        first_start = matches[0].start()
+        spans = [(m.start(), method_end(src, m.end() - 1)) for m in matches]
+        for start, end in reversed(spans):
+            src = src[:start] + src[end:]
+        src = src[:first_start] + canonical + "\n" + src[first_start:]
+    else:
+        anchor = '    public boolean isV2rayCoreRunning() {'
+        if anchor not in src:
+            raise RuntimeError('P1-39: no safe insertion point for promoteForStop')
+        src = src.replace(anchor, canonical + "\n\n" + anchor, 1)
+
+    channel_pattern = re.compile(
+        r'(?m)^[ \t]*private\s+static\s+final\s+String\s+STOP_CHANNEL_ID\s*=\s*"king_vpn_stop";\s*\n?'
+    )
+    channels = list(channel_pattern.finditer(src))
+    if channels:
+        for extra in reversed(channels[1:]):
+            src = src[:extra.start()] + src[extra.end():]
+    else:
+        method_pos = src.find('    public boolean promoteForStop(Service service)')
+        if method_pos < 0:
+            raise RuntimeError('P1-39: canonical helper missing after normalization')
+        src = src[:method_pos] + '    private static final String STOP_CHANNEL_ID = "king_vpn_stop";\n\n' + src[method_pos:]
+
+    Path(core).write_text(src, encoding='utf-8')
+    if len(list(signature.finditer(src))) != 1 or len(list(channel_pattern.finditer(src))) != 1:
+        raise RuntimeError('P1-39: stop-promotion helper normalization failed')
+    print('OK: P1-39 exactly one fail-closed promoteForStop helper remains')
+
+ensure_single_promote_for_stop()
