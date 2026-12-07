@@ -368,6 +368,7 @@ void main() {
         headers: <String, String>{
           'Keep-Alive': 'timeout=5, max=100',
           'Cookie': 'session=owner-supplied',
+          'Content-Length': '0',
         },
       ),
     );
@@ -379,12 +380,13 @@ void main() {
     final headers = ws['headers'] as Map;
     expect(headers['Keep-Alive'], 'timeout=5, max=100');
     expect(headers['Cookie'], 'session=owner-supplied');
+    expect(headers['Content-Length'], '0');
 
     final coverage = KingUnifiedForgeryTrafficIdentityEngine.inspect(
       result.config,
     );
     final rows = (coverage['components'] as List).cast<Map>();
-    for (final id in [109, 110]) {
+    for (final id in [105, 109, 110]) {
       final row = rows.singleWhere((item) => item['id'] == id);
       expect(row['status'],
           KingUnifiedForgeryTrafficIdentityEngine.statusImplemented);
