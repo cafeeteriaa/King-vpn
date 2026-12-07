@@ -170,7 +170,7 @@ class KingTransportProbeEngine {
     String? alpn;
     var dnsStatus = failed;
     var tcpStatus = skipped;
-    var tlsStatus = verifyTls ? skipped : skipped;
+    var tlsStatus = skipped;
 
     try {
       final dnsWatch = Stopwatch()..start();
