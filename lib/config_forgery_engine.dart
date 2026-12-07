@@ -2690,6 +2690,8 @@ class KingConfigTransformationProfile {
     if (hasHeader('cache-control')) ids.add(102);
     if (hasHeader('connection')) ids.add(103);
     if (hasHeader('content-type')) ids.add(104);
+    if (hasHeader('keep-alive')) ids.add(109);
+    if (hasHeader('cookie')) ids.add(110);
     if ((host != null && hasHeader('host')) ||
         (headers.containsKey('Host') && host != null)) ids.add(106);
     if (sni != null || realityParameters.containsKey('serverName')) {
@@ -3145,7 +3147,7 @@ class KingUnifiedForgeryTrafficIdentityEngine {
 
   // Only these components have concrete configuration adapters in the current
   // Xray transformation layer. This is implementation scope, not live proof.
-  static const Set<int> _implementedIds = {3, 4, 5, 8, 9, 11, 12, 13, 14, 15, 16, 17, 19, 22, 23, 24, 25, 26, 27, 30, 31, 32, 33, 34, 35, 37, 38, 39, 40, 41, 42, 43, 44, 45, 47, 49, 52, 53, 54, 55, 56, 57, 59, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 81, 84, 85, 86, 87, 89, 92, 93, 96, 97, 98, 99, 100, 101, 102, 103, 104, 105, 106, 107, 108, 111, 112, 123, 131, 132, 146, 147, 148, 149, 150, 152, 153, 155, 156, 157, 158, 163, 165, 174, 175, 183, 185, 186, 187};
+  static const Set<int> _implementedIds = {3, 4, 5, 8, 9, 11, 12, 13, 14, 15, 16, 17, 19, 22, 23, 24, 25, 26, 27, 30, 31, 32, 33, 34, 35, 37, 38, 39, 40, 41, 42, 43, 44, 45, 47, 49, 52, 53, 54, 55, 56, 57, 59, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 81, 84, 85, 86, 87, 89, 92, 93, 96, 97, 98, 99, 100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 123, 131, 132, 146, 147, 148, 149, 150, 152, 153, 155, 156, 157, 158, 163, 165, 174, 175, 183, 185, 186, 187};
   // These require runtime/data-plane engines outside the current Xray config adapter.
   // They are explicitly unavailable here until those adapters are connected.
   static const Set<int> _unavailableIds = {181, 182, 188, 189, 190};
@@ -3353,6 +3355,8 @@ class KingUnifiedForgeryTrafficIdentityEngine {
     96: 'Only GET, HEAD and OPTIONS diagnostic methods are permitted; request bodies and arbitrary methods are intentionally not supported.',
     105: 'The response Content-Length header is captured when present; it is not inferred when the server omits it.',
     108: 'A small allowlist of non-sensitive response headers and a capped response-byte count are captured; cookies and authorization headers are excluded.',
+    109: 'An explicit Keep-Alive request header is serialized only on transports whose Xray adapter supports arbitrary HTTP headers; this does not create a connection-pool policy.',
+    110: 'An explicitly owner-supplied Cookie request header is preserved and serialized on supported header transports; no browser cookie jar or automatic credential collection is used.',
     107: 'A sequential GET/HEAD/OPTIONS request sequence is bounded to five requests, one-second spacing and five-second per-request timeout; this is endpoint stability evidence, not packet timing.',
     132: 'TCP, DNS, TLS and HTTP diagnostic operations use a bounded timeout clamped to 250 ms..15 s.',
     156: 'An explicit origin endpoint may be serialized without inventing origin details.',
