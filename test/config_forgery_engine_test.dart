@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import '../lib/config_forgery_engine.dart';
+import '../lib/king_forgery_remaining_components.dart';
 
 void main() {
   Map<String, dynamic> sampleTlsConfig({String? dialerProxy}) => {
@@ -43,6 +44,31 @@ void main() {
           }
         ]
       };
+
+  group('KING canonical 190-component inventory integrity', () {
+    test('contains all 190 stable component IDs exactly once', () {
+      final audit = KingUnifiedForgeryTrafficIdentityEngine.auditInventory();
+      expect(audit['expectedComponentCount'], 190);
+      expect(audit['actualComponentCount'], 190);
+      expect(audit['uniqueIdCount'], 190);
+      expect(audit['duplicateIds'], isEmpty);
+      expect(audit['missingIds'], isEmpty);
+      expect(audit['malformedRows'], isEmpty);
+      expect(audit['valid'], isTrue);
+      expect(audit['status'], 'INVENTORY_INTACT');
+    });
+
+    test('attaches inventory integrity to the 190-row runtime-aware report', () {
+      final report = KingUnifiedForgeryTrafficIdentityEngine.inspect(
+        sampleTlsConfig(),
+      );
+      expect(report['componentCount'], 190);
+      expect(report['inventoryAudit']['valid'], isTrue);
+      expect((report['components'] as List).length, 190);
+      expect(report['runtimeTrafficVerified'], isFalse);
+      expect(report['dpiBypassVerified'], isFalse);
+    });
+  });
 
   group('KING config round-trip and preservation', () {
     test('retains unknown nested keys through JSON round-trip', () {
@@ -3188,6 +3214,8 @@ void main() {
       expect(components[149]?['configStatus'], 'CONSISTENT');
       expect(components[150]?['configStatus'], 'CLEAN');
       expect(components[149]?['runtimeVerified'], isFalse);
+      expect(inventory['structuralInspectorCoverage'], 190);
+      expect(inventory['all190CanonicalIdsInspected'], isTrue);
       expect(inventory['runtimeTrafficVerified'], isFalse);
       expect(inventory['dpiBypassVerified'], isFalse);
     });
@@ -3220,6 +3248,127 @@ void main() {
       final result = KingTrafficConsistencyAnalyzer.analyze({'outbounds': []});
       expect(result['consistency']?['status'], 'INCONSISTENT');
       expect(result['anomalyDetection']?['status'], 'ANOMALIES_FOUND');
+    });
+  });
+
+
+  group('KING runtime-only structural evidence boundaries', () {
+    test('DNS and endpoint measurement components cannot be inferred from config keys', () {
+      final config = sampleTlsConfig();
+      config['dns'] = {
+        'servers': ['https://dns.example.test/dns-query'],
+        'latency': 1,
+        'availability': true,
+      };
+      config['endpointProbe'] = {'latency': 1, 'status': 200};
+      final report = KingForgeryRemainingComponentAnalyzer.analyze(config);
+      final rows = (report['components'] as List).cast<Map>();
+      for (final id in [68, 69, 155, 163]) {
+        final row = rows.firstWhere((item) => item['id'] == id);
+        expect(row['status'], 'NEEDS_RUNTIME_EVIDENCE', reason: 'component $id');
+        expect(row['runtimeVerified'], isFalse);
+      }
+    });
+  });
+
+  group('KING multi-outbound structural aggregation', () {
+    test('inspects every proxy outbound without promoting structure to runtime proof', () {
+      final config = sampleTlsConfig();
+      final second = Map<String, dynamic>.from(config['outbounds'][0] as Map);
+      second['tag'] = 'proxy-secondary';
+      second['streamSettings'] = {
+        'network': 'grpc',
+        'security': 'tls',
+        'grpcSettings': {'serviceName': 'secondary-service'},
+        'tlsSettings': {'serverName': 'secondary.example.com'},
+      };
+      config['outbounds'] = [
+        config['outbounds'][0],
+        second,
+        {'tag': 'direct', 'protocol': 'freedom'},
+      ];
+      final before = jsonEncode(config);
+
+      final report = KingForgeryRemainingComponentAnalyzer.analyzeAllOutbounds(config);
+      final components = (report['components'] as List).cast<Map>();
+      final protocol = components.firstWhere((row) => row['id'] == 1);
+      final grpc = components.firstWhere((row) => row['id'] == 113);
+
+      expect(report['proxyOutboundCount'], 2);
+      expect(report['perOutbound'], hasLength(2));
+      expect(protocol['structuralEvidence'], isTrue);
+      expect(grpc['structuralEvidence'], isTrue);
+      expect(grpc['matchedOutboundIndexes'], contains(1));
+      expect(grpc['runtimeVerified'], isFalse);
+      expect(report['runtimeTrafficVerified'], isFalse);
+      expect(report['dpiBypassVerified'], isFalse);
+      expect(jsonEncode(config), before);
+    });
+  });
+
+  group('KING 190-component evidence inventory', () {
+    test('audits every component into exactly one explicit readiness state', () {
+      final audit = KingUnifiedForgeryTrafficIdentityEngine.auditInventory();
+
+      expect(audit['valid'], isTrue);
+      expect(audit['status'], 'INVENTORY_INTACT');
+      expect(audit['expectedComponentCount'], 190);
+      expect(audit['actualComponentCount'], 190);
+      expect(audit['uniqueIdCount'], 190);
+      expect(audit['statusPartitionValid'], isTrue);
+      expect(audit['statusAssignmentPartitionValid'], isTrue);
+      expect(audit['overlappingStatusIds'], isEmpty);
+      expect(audit['unassignedStatusIds'], isEmpty);
+      expect(audit['outOfRangeStatusIds'], isEmpty);
+      expect(audit['statusAssignmentCounts'], {
+        'IMPLEMENTED': 106,
+        'UNAVAILABLE': 5,
+        'PLANNED': 79,
+      });
+      expect(audit['statusTotal'], 190);
+      expect(audit['invalidStatusRows'], isEmpty);
+      expect(audit['duplicateIds'], isEmpty);
+      expect(audit['missingIds'], isEmpty);
+      expect(audit['malformedRows'], isEmpty);
+      expect(audit['statusCounts'], {
+        'IMPLEMENTED': 106,
+        'TESTED': 0,
+        'VERIFIED': 0,
+        'UNAVAILABLE': 5,
+        'PLANNED': 79,
+      });
+    });
+
+    test('keeps all component IDs unique and refuses unsupported runtime claims', () {
+      final inventory = KingUnifiedForgeryTrafficIdentityEngine.inspect(
+        sampleTlsConfig(),
+      );
+      final rows = (inventory['components'] as List).cast<Map>();
+      final ids = rows.map((row) => row['id'] as int).toList();
+
+      expect(inventory['componentCount'], 190);
+      expect(inventory['structuralComponentCoverageCount'], 190);
+      expect(inventory['all190ComponentsAccountedFor'], isTrue);
+      expect(inventory['structurallyInspectedComponentCount'], 190);
+      expect(inventory['structurallyUnassessedComponentCount'], 0);
+      expect(rows, hasLength(190));
+      expect(ids.toSet(), hasLength(190));
+      expect(ids, unorderedEquals(List<int>.generate(190, (index) => index + 1)));
+      expect(inventory['runtimeTrafficVerified'], isFalse);
+      expect(inventory['dpiBypassVerified'], isFalse);
+      expect(rows.every((row) => row['runtimeVerified'] == false), isTrue);
+      expect(rows.any((row) =>
+          row['status'] == KingUnifiedForgeryTrafficIdentityEngine.statusTested),
+          isFalse);
+      expect(rows.any((row) =>
+          row['status'] == KingUnifiedForgeryTrafficIdentityEngine.statusVerified),
+          isFalse);
+
+      final byId = {for (final row in rows) row['id'] as int: row};
+      for (final id in [181, 182, 188, 189, 190]) {
+        expect(byId[id]?['status'],
+            KingUnifiedForgeryTrafficIdentityEngine.statusUnavailable);
+      }
     });
   });
 

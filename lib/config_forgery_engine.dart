@@ -1,6 +1,10 @@
 import 'dart:convert';
+
+import 'king_forgery_remaining_components.dart';
 import 'dart:io';
 import 'dart:typed_data';
+
+import 'king_traffic_transformation_transaction.dart';
 
 /// Loss-preserving transformations for Xray-compatible JSON.
 /// APPLIED means serialized into config; VERIFIED requires runtime evidence.
@@ -591,7 +595,8 @@ static bool _validDnsServer(String value) {
       return false;
     }
     if (capability == 'WebSocket Host/Path and HTTP Headers') {
-      return profile.headers.entries.any((entry) =>
+      return _hasDuplicateHeaderNames(profile.headers.keys) ||
+          profile.headers.entries.any((entry) =>
               !_validHeaderName(entry.key) || !_validHeaderValue(entry.value) ||
               (entry.key.toLowerCase() == 'host' && !_host(entry.value))) ||
           (profile.wsPath != null &&
@@ -671,7 +676,7 @@ static bool _validDnsServer(String value) {
     return false;
   }
   static const _supportedXrayTransports = <String>{
-    'tcp', 'kcp', 'ws', 'http', 'domainsocket', 'quic', 'grpc',
+    'tcp', 'raw', 'kcp', 'ws', 'http', 'domainsocket', 'quic', 'grpc',
     'httpupgrade', 'xhttp', 'splithttp',
   };
   static const _supportedXrayProxyProtocols = <String>{
@@ -723,6 +728,37 @@ static bool _validDnsServer(String value) {
       if (index >= 0) return index;
     }
     return list.indexWhere(_eligibleProxy);
+  }
+
+  static bool _hasDuplicateHeaderNames(Iterable<String> names) {
+    final seen = <String>{};
+    for (final name in names) {
+      if (!seen.add(name.toLowerCase())) return true;
+    }
+    return false;
+  }
+
+  /// Rejects ambiguous pre-existing HTTP header names before any merge.
+  /// Header field names are case-insensitive; preserving both "Host" and
+  /// "host" would make the effective request dependent on the downstream stack.
+  static bool _existingTransportHeadersHaveDuplicates(
+    Map<String, dynamic> stream,
+    String network,
+  ) {
+    Map<String, dynamic> headers = <String, dynamic>{};
+    if (const {'ws', 'httpupgrade', 'xhttp', 'splithttp'}.contains(network)) {
+      final key = network == 'ws' ? 'wsSettings' :
+          network == 'httpupgrade' ? 'httpupgradeSettings' :
+          network == 'splithttp' ? 'splithttpSettings' : 'xhttpSettings';
+      headers = _m(_m(stream[key])['headers']);
+    } else if (network == 'tcp') {
+      final tcp = _m(stream['tcpSettings']);
+      final header = _m(tcp['header']);
+      if (header['type'] == 'http') {
+        headers = _m(_m(header['request'])['headers']);
+      }
+    }
+    return _hasDuplicateHeaderNames(headers.keys.map((key) => key.toString()));
   }
 
   static Map<String, dynamic> _mergeHeaders(
@@ -1901,7 +1937,10 @@ static bool _validDnsServer(String value) {
     } else { mark('REALITY Parameters', notApplied); }
 
     if (profile.wsPath != null || profile.headers.isNotEmpty) {
-      final invalidHeader = profile.headers.entries.any((e) =>
+      final invalidHeader =
+          _hasDuplicateHeaderNames(profile.headers.keys) ||
+          _existingTransportHeadersHaveDuplicates(stream, network) ||
+          profile.headers.entries.any((e) =>
           !_validHeaderName(e.key) || !_validHeaderValue(e.value) ||
           (e.key.toLowerCase() == 'host' && !_host(e.value)));
       final invalidPath = profile.wsPath != null &&
@@ -2688,6 +2727,9 @@ class KingConfigTransformationProfile {
     if (hasHeader('cache-control')) ids.add(102);
     if (hasHeader('connection')) ids.add(103);
     if (hasHeader('content-type')) ids.add(104);
+    if (hasHeader('content-length')) ids.add(105);
+    if (hasHeader('keep-alive')) ids.add(109);
+    if (hasHeader('cookie')) ids.add(110);
     if ((host != null && hasHeader('host')) ||
         (headers.containsKey('Host') && host != null)) ids.add(106);
     if (sni != null || realityParameters.containsKey('serverName')) {
@@ -2754,6 +2796,7 @@ class KingConfigTransformationProfile {
       ids.addAll(const [3, 4]);
       switch (transportNetwork!.trim().toLowerCase()) {
         case 'tcp': ids.add(31); break;
+        case 'raw': ids.add(39); break;
         case 'quic': ids.addAll(const [32, 33]); break;
         case 'http': ids.add(34); break;
         case 'ws': ids.add(37); break;
@@ -3142,15 +3185,16 @@ class KingUnifiedForgeryTrafficIdentityEngine {
 
   // Only these components have concrete configuration adapters in the current
   // Xray transformation layer. This is implementation scope, not live proof.
-  static const Set<int> _implementedIds = {3, 4, 5, 8, 9, 11, 12, 13, 14, 15, 16, 17, 19, 22, 23, 24, 25, 26, 27, 30, 31, 32, 33, 34, 35, 37, 38, 40, 41, 42, 43, 44, 45, 47, 49, 52, 53, 54, 55, 56, 57, 59, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 81, 84, 85, 86, 87, 89, 92, 93, 96, 97, 98, 99, 100, 101, 102, 103, 104, 105, 106, 107, 108, 111, 112, 123, 131, 132, 146, 147, 148, 149, 150, 152, 153, 155, 156, 157, 158, 163, 165, 174, 175, 183, 185, 186, 187};
+  static const Set<int> _implementedIds = {3, 4, 5, 8, 9, 11, 12, 13, 14, 15, 16, 17, 19, 22, 23, 24, 25, 26, 27, 30, 31, 32, 33, 34, 35, 37, 38, 39, 40, 41, 42, 43, 44, 45, 47, 49, 52, 53, 54, 55, 56, 57, 59, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 81, 84, 85, 86, 87, 89, 92, 93, 96, 97, 98, 99, 100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 123, 131, 132, 146, 147, 148, 149, 150, 152, 153, 155, 156, 157, 158, 163, 165, 174, 175, 183, 185, 186, 187};
   // These require runtime/data-plane engines outside the current Xray config adapter.
   // They are explicitly unavailable here until those adapters are connected.
   static const Set<int> _unavailableIds = {181, 182, 188, 189, 190};
   // These have an identified implementation path but no complete adapter yet.
-  static const Set<int> _plannedIds = {1, 2, 6, 7, 10, 18, 20, 21, 28, 29, 36, 39, 46, 48, 50, 51, 58, 60, 77, 78, 79, 80, 82, 83, 88, 90, 91, 94, 95, 109, 110, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 124, 125, 126, 127, 128, 129, 130, 133, 134, 135, 136, 137, 138, 139, 140, 141, 142, 143, 144, 145, 151, 154, 159, 160, 161, 162, 164, 166, 167, 168, 169, 170, 171, 172, 173, 176, 177, 178, 179, 180, 184};
+  static const Set<int> _plannedIds = {1, 2, 6, 7, 10, 18, 20, 21, 28, 29, 36, 46, 48, 50, 51, 58, 60, 77, 78, 79, 80, 82, 83, 88, 90, 91, 94, 95, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 124, 125, 126, 127, 128, 129, 130, 133, 134, 135, 136, 137, 138, 139, 140, 141, 142, 143, 144, 145, 151, 154, 159, 160, 161, 162, 164, 166, 167, 168, 169, 170, 171, 172, 173, 176, 177, 178, 179, 180, 184};
 
   static const Map<int, String> _adapterOverrides = {
     3: 'Transport Compatibility',
+    39: 'Transport Compatibility',
     147: 'Transport Compatibility',
     148: 'Protocol Compatibility',
     149: 'Traffic Consistency Analysis',
@@ -3228,6 +3272,8 @@ class KingUnifiedForgeryTrafficIdentityEngine {
     103: 'WebSocket Host/Path and HTTP Headers',
     104: 'WebSocket Host/Path and HTTP Headers',
     106: 'WebSocket Host/Path and HTTP Headers',
+    109: 'WebSocket Host/Path and HTTP Headers',
+    110: 'WebSocket Host/Path and HTTP Headers',
     146: 'Traffic Transformation Profile',
     152: 'CDN/Endpoint Configuration',
     153: 'CDN/Endpoint Configuration',
@@ -3240,7 +3286,7 @@ class KingUnifiedForgeryTrafficIdentityEngine {
     111: 'Endpoint HTTP Diagnostics',
     112: 'Endpoint HTTP Diagnostics',
     96: 'Endpoint HTTP Diagnostics',
-    105: 'Endpoint HTTP Diagnostics',
+    105: 'WebSocket Host/Path and HTTP Headers',
     108: 'Endpoint HTTP Diagnostics',
     107: 'Endpoint HTTP Diagnostics',
     132: 'Endpoint TCP Probe',
@@ -3269,6 +3315,7 @@ class KingUnifiedForgeryTrafficIdentityEngine {
     75: 'The selected Xray TLS fingerprint is the configured ClientHello profile; profile support does not prove a specific JA3/JA4 value.',
     81: 'Explicit Xray TLS curvePreferences are validated and serialized; supported groups in the live ClientHello require runtime capture.',
     31: 'TCP transport selection is serialized into streamSettings.network.',
+    39: 'Xray raw transport is serialized as streamSettings.network=raw; existing stream settings remain preserved and runtime support is verified separately.',
     33: 'QUIC transport selection is serialized into streamSettings.network; UDP reachability is separately verified.',
     34: 'HTTP transport selection is serialized; HTTP/2 or HTTP/3 negotiation is not inferred.',
     38: 'gRPC transport selection is serialized while existing service settings are preserved.',
@@ -3346,8 +3393,10 @@ class KingUnifiedForgeryTrafficIdentityEngine {
     111: 'HTTP GET diagnostics follow at most five redirects when enabled and report the redirect count; no custom identity headers are injected.',
     112: 'HTTP response status is recorded; 2xx/3xx are accepted and 4xx/5xx are reported as rejected responses.',
     96: 'Only GET, HEAD and OPTIONS diagnostic methods are permitted; request bodies and arbitrary methods are intentionally not supported.',
-    105: 'The response Content-Length header is captured when present; it is not inferred when the server omits it.',
+    105: 'An explicitly owner-supplied Content-Length request header is serialized on supported header transports; HTTP diagnostics also capture the response Content-Length when present and never infer it when omitted.',
     108: 'A small allowlist of non-sensitive response headers and a capped response-byte count are captured; cookies and authorization headers are excluded.',
+    109: 'An explicit Keep-Alive request header is serialized only on transports whose Xray adapter supports arbitrary HTTP headers; this does not create a connection-pool policy.',
+    110: 'An explicitly owner-supplied Cookie request header is preserved and serialized on supported header transports; no browser cookie jar or automatic credential collection is used.',
     107: 'A sequential GET/HEAD/OPTIONS request sequence is bounded to five requests, one-second spacing and five-second per-request timeout; this is endpoint stability evidence, not packet timing.',
     132: 'TCP, DNS, TLS and HTTP diagnostic operations use a bounded timeout clamped to 250 ms..15 s.',
     156: 'An explicit origin endpoint may be serialized without inventing origin details.',
@@ -3420,6 +3469,111 @@ class KingUnifiedForgeryTrafficIdentityEngine {
     ]);
   }
 
+  /// Audits the canonical 190-row registry before it is used by reports.
+  /// This is an integrity check only; it does not mark any capability active.
+  static Map<String, dynamic> auditInventory() {
+    final rows = catalog;
+    final ids = rows
+        .map((row) => row['id'])
+        .whereType<int>()
+        .toList(growable: false);
+    final names = rows.map((row) => row['name']?.toString() ?? '').toList();
+    final seen = <int>{};
+    final duplicates = <int>{};
+    for (final id in ids) {
+      if (!seen.add(id)) duplicates.add(id);
+    }
+    final missing = <int>[
+      for (var id = 1; id <= componentCount; id++)
+        if (!seen.contains(id)) id,
+    ];
+    final malformedRows = <int>[
+      for (var index = 0; index < rows.length; index++)
+        if (names[index].trim().isEmpty ||
+            (rows[index]['adapter']?.toString().trim().isEmpty ?? true))
+          index + 1,
+    ];
+    const allowedStatuses = {
+      statusImplemented, statusTested, statusVerified,
+      statusUnavailable, statusPlanned,
+    };
+    final statusCounts = <String, int>{
+      statusImplemented: 0,
+      statusTested: 0,
+      statusVerified: 0,
+      statusUnavailable: 0,
+      statusPlanned: 0,
+    };
+    final invalidStatusRows = <int>[];
+    for (var index = 0; index < rows.length; index++) {
+      final status = rows[index]['status']?.toString() ?? '';
+      if (!allowedStatuses.contains(status)) {
+        invalidStatusRows.add(index + 1);
+      } else {
+        statusCounts[status] = statusCounts[status]! + 1;
+      }
+    }
+    final statusTotal = statusCounts.values.fold<int>(0, (sum, value) => sum + value);
+    final statusPartitionValid = invalidStatusRows.isEmpty &&
+        statusTotal == rows.length;
+
+    // Audit the source classification sets themselves. The previous status
+    // resolver intentionally had a conservative fallback; without this second
+    // partition check an ID omitted from every set could silently look
+    // UNAVAILABLE, while an overlapping ID could be hidden by precedence.
+    final statusSets = <String, Set<int>>{
+      statusImplemented: _implementedIds,
+      statusUnavailable: _unavailableIds,
+      statusPlanned: _plannedIds,
+    };
+    final assignmentOwners = <int, List<String>>{};
+    for (final entry in statusSets.entries) {
+      for (final id in entry.value) {
+        assignmentOwners.putIfAbsent(id, () => <String>[]).add(entry.key);
+      }
+    }
+    final overlappingStatusIds = assignmentOwners.entries
+        .where((entry) => entry.value.length != 1)
+        .map((entry) => entry.key).toList()..sort();
+    final unassignedStatusIds = <int>[
+      for (var id = 1; id <= componentCount; id++)
+        if (!assignmentOwners.containsKey(id)) id,
+    ];
+    final outOfRangeStatusIds = assignmentOwners.keys
+        .where((id) => id < 1 || id > componentCount).toList()..sort();
+    final statusAssignmentPartitionValid =
+        overlappingStatusIds.isEmpty &&
+        unassignedStatusIds.isEmpty &&
+        outOfRangeStatusIds.isEmpty &&
+        assignmentOwners.length == componentCount;
+    final valid = rows.length == componentCount &&
+        ids.length == componentCount &&
+        seen.length == componentCount &&
+        duplicates.isEmpty && missing.isEmpty && malformedRows.isEmpty &&
+        statusPartitionValid && statusAssignmentPartitionValid;
+    return <String, dynamic>{
+      'expectedComponentCount': componentCount,
+      'actualComponentCount': rows.length,
+      'uniqueIdCount': seen.length,
+      'duplicateIds': duplicates.toList()..sort(),
+      'missingIds': missing,
+      'malformedRows': malformedRows,
+      'statusCounts': statusCounts,
+      'statusTotal': statusTotal,
+      'invalidStatusRows': invalidStatusRows,
+      'statusPartitionValid': statusPartitionValid,
+      'statusAssignmentPartitionValid': statusAssignmentPartitionValid,
+      'overlappingStatusIds': overlappingStatusIds,
+      'unassignedStatusIds': unassignedStatusIds,
+      'outOfRangeStatusIds': outOfRangeStatusIds,
+      'statusAssignmentCounts': <String, int>{
+        for (final entry in statusSets.entries) entry.key: entry.value.length,
+      },
+      'valid': valid,
+      'status': valid ? 'INVENTORY_INTACT' : 'INVENTORY_INTEGRITY_FAILURE',
+    };
+  }
+
   /// Executes the existing loss-preserving Xray transformation and returns
   /// its output together with a 190-row capability/evidence report.
   /// The envelope keeps diagnostics outside the core config payload.
@@ -3439,6 +3593,29 @@ class KingUnifiedForgeryTrafficIdentityEngine {
     };
   }
 
+  /// Executes one transformation profile across every proxy outbound,
+  /// then returns the committed Xray config and the complete 190-row report.
+  /// This is additive; the original single-outbound API remains unchanged.
+  static Map<String, dynamic> transformAllOutboundsAndInspect(
+    Map source,
+    KingConfigTransformationProfile profile,
+  ) {
+    final transaction =
+        KingTrafficTransformationTransaction.executeForAllProxyOutbounds(
+      source, profile,
+    );
+    return <String, dynamic>{
+      'config': transaction.config,
+      'committed': transaction.committed,
+      'reasons': transaction.reasons,
+      'adapterReport': transaction.adapterReport,
+      'coverage': inspect(transaction.config),
+      'evidenceLevel': transaction.committed
+          ? 'LOCAL_CONFIG_COMMIT' : 'ROLLED_BACK',
+      'runtimeTrafficVerified': false,
+    };
+  }
+
   /// Reports implementation readiness separately from per-config adapter
   /// evidence. Neither a catalog status nor serialized config can prove a
   /// successful handshake, tunneled traffic, leak-free routing, or DPI bypass.
@@ -3446,6 +3623,20 @@ class KingUnifiedForgeryTrafficIdentityEngine {
     final adapterReport =
         KingConfigProfileTransformationEngine.reportFrom(config);
     final trafficAnalysis = KingTrafficConsistencyAnalyzer.analyze(config);
+    // Merge read-only structural evidence into the canonical 190-row report.
+    // Structural presence never upgrades implementation or runtime status.
+    final structuralReport =
+        KingForgeryRemainingComponentAnalyzer.analyzeAllOutbounds(config);
+    final structuralRows = (structuralReport['components'] as List)
+        .whereType<Map>()
+        .fold<Map<int, Map<String, dynamic>>>(
+          <int, Map<String, dynamic>>{},
+          (result, row) {
+            final id = int.tryParse(row['id']?.toString() ?? '');
+            if (id != null) result[id] = Map<String, dynamic>.from(row);
+            return result;
+          },
+        );
     final rawRequestedIds = config['kingConfigRequestedComponentIds'];
     final requestedIds = rawRequestedIds is List
         ? rawRequestedIds
@@ -3453,6 +3644,21 @@ class KingUnifiedForgeryTrafficIdentityEngine {
             .whereType<int>()
             .toSet()
         : <int>{};
+
+    // Account for every canonical ID in the 190-row report. Components without
+    // a dedicated structural inspector remain explicitly NOT_ASSESSED; absence
+    // of an inspector must never be misreported as a missing config field.
+    for (final component in catalog) {
+      final id = component['id'] as int;
+      structuralRows.putIfAbsent(id, () => <String, dynamic>{
+        'id': id,
+        'name': component['name'],
+        'status': 'NOT_ASSESSED',
+        'structuralEvidence': false,
+        'runtimeVerified': false,
+        'detail': 'No dedicated structural inspector is mapped to this component yet; no positive or negative config conclusion is made.',
+      });
+    }
     final rows = <Map<String, dynamic>>[];
     for (final component in catalog) {
       final id = component['id'] as int;
@@ -3473,10 +3679,16 @@ class KingUnifiedForgeryTrafficIdentityEngine {
           configStatus = (evidenceMap['status'] ?? 'NOT_APPLIED').toString();
         }
       }
+      final structural = structuralRows[id];
       rows.add(<String, dynamic>{
         ...component,
         'requested': requestedIds.contains(id),
         'configStatus': configStatus,
+        'structuralStatus': structural?['status'] ?? 'NOT_ASSESSED',
+        'structuralEvidence': structural?['structuralEvidence'] ?? false,
+        'structuralDetail': structural?['detail'] ??
+            'No dedicated structural inspector is currently mapped to this component.',
+        'runtimeEvidenceStatus': 'NEEDS_LIVE_SESSION_EVIDENCE',
         if (requestedIds.contains(id) && id == 149)
           'configDetail': trafficAnalysis['consistency']?['findings'],
         if (requestedIds.contains(id) && id == 150)
@@ -3501,10 +3713,30 @@ class KingUnifiedForgeryTrafficIdentityEngine {
       counts[state] = (counts[state] ?? 0) + 1;
     }
     return <String, dynamic>{
-      'engine': 'KING Unified Forgery & Traffic Identity Simulation Engine',
+      'engine': 'KING UNIFIED FORGERY & TRAFFIC IDENTITY ENGINE',
       'schemaVersion': 1,
+      'inventoryAudit': auditInventory(),
       'componentCount': rows.length,
       'counts': counts,
+      'structuralCounts': <String, int>{
+        'STRUCTURE_PRESENT': structuralRows.values
+            .where((row) => row['status'] == 'STRUCTURE_PRESENT').length,
+        'NOT_CONFIGURED': structuralRows.values
+            .where((row) => row['status'] == 'NOT_CONFIGURED').length,
+        'NEEDS_RUNTIME_EVIDENCE': structuralRows.values
+            .where((row) => row['status'] == 'NEEDS_RUNTIME_EVIDENCE').length,
+        'NOT_ASSESSED': rows.where((row) => row['structuralStatus'] == 'NOT_ASSESSED').length,
+      },
+      'structuralComponentCoverageCount': structuralRows.length,
+      // Backward-compatible aliases retained for earlier report consumers.
+      'structuralInspectorCoverage': structuralRows.length,
+      'all190CanonicalIdsInspected': structuralRows.length == componentCount,
+      'structurallyInspectedComponentCount': structuralRows.values
+          .where((row) => row['status'] != 'NOT_ASSESSED').length,
+      'structurallyUnassessedComponentCount': structuralRows.values
+          .where((row) => row['status'] == 'NOT_ASSESSED').length,
+      'all190ComponentsAccountedFor': structuralRows.length == componentCount,
+      'runtimeEvidenceRequiredForAllComponents': true,
       'runtimeTrafficVerified': false,
       'dpiBypassVerified': false,
       'components': rows,

@@ -56,8 +56,8 @@ void main() {
         final status = row['status'] as String;
         counts[status] = (counts[status] ?? 0) + 1;
       }
-      expect(counts[KingUnifiedForgeryTrafficIdentityEngine.statusImplemented], 103);
-      expect(counts[KingUnifiedForgeryTrafficIdentityEngine.statusPlanned], 82);
+      expect(counts[KingUnifiedForgeryTrafficIdentityEngine.statusImplemented], 106);
+      expect(counts[KingUnifiedForgeryTrafficIdentityEngine.statusPlanned], 79);
       expect(counts[KingUnifiedForgeryTrafficIdentityEngine.statusUnavailable], 5);
       final implementedIds = rows
           .where((row) => row['status'] ==
@@ -66,6 +66,40 @@ void main() {
           .toSet();
       expect(implementedIds, containsAll([147, 148, 149, 150]));
       expect(counts.values.fold<int>(0, (sum, value) => sum + value), 190);
+    });
+
+    test('190-row report merges structural evidence without promoting runtime status', () {
+      final coverage = KingUnifiedForgeryTrafficIdentityEngine.inspect({
+        'outbounds': [{
+          'tag': 'proxy',
+          'protocol': 'vless',
+          'settings': {'vnext': [{
+            'address': 'edge.example.test',
+            'port': 443,
+            'users': [{'id': '00000000-0000-4000-8000-000000000001'}],
+          }]},
+          'streamSettings': {
+            'network': 'tcp',
+            'security': 'tls',
+            'tlsSettings': {'serverName': 'edge.example.test'},
+            'sockopt': {'tcpFastOpen': true},
+          },
+        }],
+        'routing': {'rules': [
+          {'type': 'field', 'outboundTag': 'proxy', 'domain': ['domain:example.test']},
+        ]},
+      });
+      final rows = (coverage['components'] as List).cast<Map>();
+      expect(coverage['componentCount'], 190);
+      expect(coverage['structurallyInspectedComponentCount'], greaterThan(0));
+      expect(rows, hasLength(190));
+      final byId = {for (final row in rows) row['id']: row};
+      expect(byId[122]!['structuralEvidence'], isTrue);
+      expect(byId[122]!['structuralStatus'], 'STRUCTURE_PRESENT');
+      expect(byId[188]!['runtimeEvidenceStatus'], 'NEEDS_LIVE_SESSION_EVIDENCE');
+      expect(byId[188]!['runtimeVerified'], isFalse);
+      expect(coverage['runtimeTrafficVerified'], isFalse);
+      expect(coverage['dpiBypassVerified'], isFalse);
     });
 
     test('malformed numeric transport options fail closed instead of disappearing', () {

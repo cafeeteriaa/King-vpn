@@ -1,0 +1,211 @@
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:king_vpn/king_transport_probe_engine.dart';
+
+class _FakeProbeAdapter implements KingTransportProbeAdapter {
+  bool dnsFails = false;
+  bool tcpFails = false;
+  bool tlsFails = false;
+  Duration lookupDelay = Duration.zero;
+  Duration tcpDelay = Duration.zero;
+  final Set<String> failingAddresses = <String>{};
+  final Set<String> failingTlsAddresses = <String>{};
+  final List<String> attemptedAddresses = <String>[];
+  String? tlsAddress;
+
+  @override
+  Future<Duration> connectTcpAddress(
+    String host, InternetAddress address, int port, Duration timeout,
+  ) async {
+    attemptedAddresses.add(address.address);
+    if (tcpDelay > Duration.zero) await Future<void>.delayed(tcpDelay);
+    if (failingAddresses.contains(address.address)) {
+      throw const SocketException('address unavailable');
+    }
+    return const Duration(milliseconds: 12);
+  }
+
+  @override
+  Future<KingTlsProbeResult> handshakeTlsAddress(
+    String host, InternetAddress address, int port, Duration timeout,
+  ) async {
+    tlsAddress = address.address;
+    if (tlsFails || failingTlsAddresses.contains(address.address)) {
+      throw const SocketException('tls failure');
+    }
+    return const KingTlsProbeResult(
+      elapsed: Duration(milliseconds: 24),
+      negotiatedProtocol: 'h2',
+    );
+  }
+
+  @override
+  Future<KingHttpProbeResult> requestHttp(
+    Uri uri,
+    Duration timeout,
+    int maxResponseBytes,
+  ) async => const KingHttpProbeResult(
+    statusCode: 200,
+    bytesReceived: 4096,
+    elapsed: Duration(milliseconds: 80),
+    protocolVersion: '1.1',
+  );
+
+  @override
+  Future<List<InternetAddress>> lookup(String host) async {
+    if (lookupDelay > Duration.zero) await Future<void>.delayed(lookupDelay);
+    if (dnsFails) throw const SocketException('dns failure');
+    return <InternetAddress>[
+      InternetAddress('203.0.113.10'),
+      InternetAddress('2001:db8::10'),
+    ];
+  }
+
+  @override
+  Future<Duration> connectTcp(
+    String host,
+    int port,
+    Duration timeout,
+  ) async {
+    if (tcpFails) throw const SocketException('tcp failure');
+    return const Duration(milliseconds: 12);
+  }
+
+  @override
+  Future<KingTlsProbeResult> handshakeTls(
+    String host,
+    int port,
+    Duration timeout,
+  ) async {
+    if (tlsFails) throw const SocketException('tls failure');
+    return const KingTlsProbeResult(
+      elapsed: Duration(milliseconds: 24),
+      negotiatedProtocol: 'h2',
+    );
+  }
+}
+
+void main() {
+  group('KingTransportProbeEngine', () {
+    test('records DNS, TCP and validated TLS observations', () async {
+      final report = await KingTransportProbeEngine(
+        adapter: _FakeProbeAdapter(),
+      ).probe(host: 'edge.example.com', port: 443);
+
+      expect(report.dnsStatus, KingTransportProbeEngine.verified);
+      expect(report.tcpStatus, KingTransportProbeEngine.verified);
+      expect(report.tlsStatus, KingTransportProbeEngine.verified);
+      expect(report.resolvedAddresses, <String>['203.0.113.10', '2001:db8::10']);
+      expect(report.selectedAddress, '203.0.113.10');
+      expect(report.tcpLatency, const Duration(milliseconds: 12));
+      expect(report.tlsHandshakeLatency, const Duration(milliseconds: 24));
+      expect(report.negotiatedAlpn, 'h2');
+      expect(report.httpStatus, KingTransportProbeEngine.verified);
+      expect(report.httpStatusCode, 200);
+      expect(report.httpBytesReceived, 4096);
+      expect(report.httpThroughputMbps, closeTo(0.4096, 0.0001));
+      expect(report.toJson()['evidenceScope'], contains('not proof'));
+      final components = report.toJson()['componentEvidence'] as List;
+      expect(components.map((row) => row['id']), containsAll(<int>[31, 34, 68, 69, 92, 93]));
+      expect(components.firstWhere((row) => row['id'] == 93)['measured'], isTrue);
+    });
+
+    test('falls back across DNS answers and pins TLS to the reachable address', () async {
+      final adapter = _FakeProbeAdapter()
+        ..failingAddresses.add('203.0.113.10');
+      final report = await KingTransportProbeEngine(
+        adapter: adapter,
+      ).probe(host: 'edge.example.com', port: 443, verifyHttp: false);
+
+      expect(adapter.attemptedAddresses, <String>['203.0.113.10', '2001:db8::10']);
+      expect(report.tcpStatus, KingTransportProbeEngine.verified);
+      expect(report.selectedAddress, '2001:db8::10');
+      expect(adapter.tlsAddress, '2001:db8::10');
+      expect(report.tlsStatus, KingTransportProbeEngine.verified);
+    });
+
+    test('continues to the next DNS answer when TLS fails on the first IP', () async {
+      final adapter = _FakeProbeAdapter()
+        ..failingTlsAddresses.add('203.0.113.10');
+      final report = await KingTransportProbeEngine(
+        adapter: adapter,
+      ).probe(host: 'edge.example.com', port: 443, verifyHttp: false);
+
+      expect(report.tcpStatus, KingTransportProbeEngine.verified);
+      expect(report.tlsStatus, KingTransportProbeEngine.verified);
+      expect(report.selectedAddress, '2001:db8::10');
+      expect(report.negotiatedAlpn, 'h2');
+    });
+
+
+    test('bounds all DNS and address attempts by one aggregate time budget', () async {
+      final adapter = _FakeProbeAdapter()
+        ..lookupDelay = const Duration(milliseconds: 10)
+        ..tcpDelay = const Duration(milliseconds: 80);
+      final watch = Stopwatch()..start();
+      final report = await KingTransportProbeEngine(
+        adapter: adapter,
+      ).probe(
+        host: 'edge.example.com',
+        port: 443,
+        timeout: const Duration(milliseconds: 50),
+        verifyTls: false,
+        verifyHttp: false,
+      );
+      watch.stop();
+
+      expect(watch.elapsed, lessThan(const Duration(milliseconds: 300)));
+      expect(adapter.attemptedAddresses.length, lessThanOrEqualTo(1));
+      expect(report.findings.join(' '), contains('budget'));
+    });
+
+    test('does not attempt TCP or TLS after DNS failure', () async {
+      final adapter = _FakeProbeAdapter()..dnsFails = true;
+      final report = await KingTransportProbeEngine(
+        adapter: adapter,
+      ).probe(host: 'edge.example.com', port: 443);
+
+      expect(report.dnsStatus, KingTransportProbeEngine.failed);
+      expect(report.tcpStatus, KingTransportProbeEngine.skipped);
+      expect(report.tlsStatus, KingTransportProbeEngine.skipped);
+      expect(report.resolvedAddresses, isEmpty);
+    });
+
+    test('preserves independent TCP and TLS failure states', () async {
+      final tcpAdapter = _FakeProbeAdapter()..tcpFails = true;
+      final tcpReport = await KingTransportProbeEngine(
+        adapter: tcpAdapter,
+      ).probe(host: 'edge.example.com', port: 443);
+      expect(tcpReport.tcpStatus, KingTransportProbeEngine.failed);
+      expect(tcpReport.tlsStatus, KingTransportProbeEngine.skipped);
+
+      final tlsAdapter = _FakeProbeAdapter()..tlsFails = true;
+      final tlsReport = await KingTransportProbeEngine(
+        adapter: tlsAdapter,
+      ).probe(host: 'edge.example.com', port: 443);
+      expect(tlsReport.tcpStatus, KingTransportProbeEngine.verified);
+      expect(tlsReport.tlsStatus, KingTransportProbeEngine.failed);
+    });
+
+    test('rejects invalid endpoints and unbounded timeouts', () {
+      final engine = KingTransportProbeEngine(adapter: _FakeProbeAdapter());
+      expect(
+        engine.probe(host: 'bad host', port: 443),
+        throwsArgumentError,
+      );
+      expect(
+        engine.probe(host: 'edge.example.com', port: 70000),
+        throwsArgumentError,
+      );
+      expect(
+        engine.probe(
+          host: 'edge.example.com',
+          port: 443,
+          timeout: const Duration(minutes: 1),
+        ),
+        throwsArgumentError,
+      );
+    });
+  });
+}

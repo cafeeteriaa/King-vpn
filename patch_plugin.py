@@ -403,14 +403,12 @@ exact_replace(core, '''                    .addAction(0, v2rayConfig.NOTIFICATIO
 'V3 #8 disconnect button uses stop intent')
 
 # 4b) #86: promoteForStop helper (5 s foreground rule for stops that arrive via startForegroundService)
-exact_replace(core, '''    public boolean isV2rayCoreRunning() {''', '''    private static final String STOP_CHANNEL_ID = "king_vpn_stop";
-
-    /**
-     * FIX #86: a stop can arrive through startForegroundService (when startService is refused
-     * in the background). Android then requires startForeground() within 5 seconds, even when
-     * the service is only stopping. Call this at the start of the STOP branch.
-     */
-    public void promoteForStop(Service service) {
+src_core = open(core, encoding='utf-8').read()
+stop_channel_decl = 'private static final String STOP_CHANNEL_ID = "king_vpn_stop";'
+promote_method_decl = 'public void promoteForStop(Service service)'
+method_count = src_core.count(promote_method_decl)
+channel_count = src_core.count(stop_channel_decl)
+method_body = """    public void promoteForStop(Service service) {
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 NotificationManager nm = (NotificationManager) service.getSystemService(Context.NOTIFICATION_SERVICE);
@@ -432,8 +430,23 @@ exact_replace(core, '''    public boolean isV2rayCoreRunning() {''', '''    priv
         }
     }
 
-    public boolean isV2rayCoreRunning() {''', 'V3 #86 promoteForStop helper')
-
+"""
+if method_count > 1 or channel_count > 1:
+    raise RuntimeError('V3 #86 helper has duplicate declarations; refusing an unsafe rewrite')
+if method_count == 1 and channel_count == 1:
+    print('OK: V3 #86 promoteForStop helper (already present in plugin)')
+elif method_count == 1 and channel_count == 0:
+    exact_replace(core, promote_method_decl, stop_channel_decl + chr(10) + chr(10) + "    " + promote_method_decl,
+                  'V3 #86 stop channel declaration')
+elif method_count == 0 and channel_count == 1:
+    exact_replace(core, '''    public boolean isV2rayCoreRunning() {''',
+                  method_body + '''    public boolean isV2rayCoreRunning() {''',
+                  'V3 #86 promoteForStop method')
+elif method_count == 0 and channel_count == 0:
+    exact_replace(core, '''    public boolean isV2rayCoreRunning() {''',
+                  '    private static final String STOP_CHANNEL_ID = "king_vpn_stop";' + chr(10) + chr(10) +
+                  method_body + '''    public boolean isV2rayCoreRunning() {''',
+                  'V3 #86 promoteForStop helper')
 # 4c) #86: StopV2ray falls back to startForegroundService when startService is refused
 exact_replace(v2_ctrl, '''        stop_intent.putExtra("COMMAND", AppConfigs.V2RAY_SERVICE_COMMANDS.STOP_SERVICE);
         context.startService(stop_intent);
@@ -452,13 +465,36 @@ exact_replace(v2_ctrl, '''        stop_intent.putExtra("COMMAND", AppConfigs.V2R
         }
         AppConfigs.V2RAY_CONFIG = null;''', 'V3 #86 StopV2ray fallback')
 
-# 4d) #86: both services promote themselves in the STOP branch
+# 4d) #86: both services promote themselves in the STOP branch.
+# Match the command branch semantically rather than depending on whitespace or
+# comments between the STOP branch and stopCore(). Insert immediately after
+# the branch opens, so the 5-second foreground-service deadline is respected.
+def ensure_stop_branch_promotes(svc_path, svc_name):
+    src = open(svc_path, encoding='utf-8').read()
+    branch_pattern = re.compile(
+        r'}\s*else\s+if\s*\(\s*startCommand\.equals\(\s*'
+        r'AppConfigs\.V2RAY_SERVICE_COMMANDS\.STOP_SERVICE\s*\)\s*\)\s*\{'
+    )
+    matches = list(branch_pattern.finditer(src))
+    if len(matches) != 1:
+        print(f'ERROR: V3 #86 {svc_name} STOP branch: found {len(matches)} (expected 1).')
+        show_context(src, 'STOP_SERVICE')
+        sys.exit(1)
+    match = matches[0]
+    branch_end = re.search(r'}\s*else\s+if\s*\(', src[match.end():])
+    segment_end = match.end() + branch_end.start() if branch_end else len(src)
+    segment = src[match.end():segment_end]
+    call = 'V2rayCoreManager.getInstance().promoteForStop(this);'
+    if call in segment:
+        print(f'OK: V3 #86 {svc_name} STOP promotes (already applied)')
+        return
+    insertion = '\n            // FIX #86: satisfy Android foreground deadline for STOP intents\n            ' + call + '\n'
+    updated = src[:match.end()] + insertion + src[match.end():]
+    open(svc_path, 'w', encoding='utf-8').write(updated)
+    print(f'OK: V3 #86 {svc_name} STOP promotion inserted at branch entry')
+
 for svc_path, svc_name in ((vpn, 'VPN'), (proxy_svc, 'ProxyOnly')):
-    exact_replace(svc_path, '''        } else if (startCommand.equals(AppConfigs.V2RAY_SERVICE_COMMANDS.STOP_SERVICE)) {
-            V2rayCoreManager.getInstance().stopCore();''', '''        } else if (startCommand.equals(AppConfigs.V2RAY_SERVICE_COMMANDS.STOP_SERVICE)) {
-            // FIX #86: satisfy the 5 s foreground rule for a stop started with startForegroundService
-            V2rayCoreManager.getInstance().promoteForStop(this);
-            V2rayCoreManager.getInstance().stopCore();''', f'V3 #86 {svc_name} STOP promotes')
+    ensure_stop_branch_promotes(svc_path, svc_name)
 
 
 # 5) FIX #49: the app is not excluded from the VPN (its own requests must go through the tunnel).
@@ -474,21 +510,55 @@ exact_replace(vpn, '''        // Keep this process outside the VPN so outbound s
         // The core's outbound sockets are exempt through protect() in the protector below.
 ''', 'V3 #49 do not exclude app from VPN')
 
-# 5b) FIX #49: if the service reference is gone, protect must fail instead of returning true
-#     (true without a real protect() sends the socket back into the tunnel: a loop).
-exact_replace(core, '''                public boolean protect(long fd) {
-                    if (v2rayServicesListener != null) {
-                        return v2rayServicesListener.onProtect((int) fd);
-                    }
-                    return true;
-                }''', '''                public boolean protect(long fd) {
-                    if (v2rayServicesListener != null) {
-                        return v2rayServicesListener.onProtect((int) fd);
-                    }
-                    // FIX #49: do not report success without protecting the socket
-                    Log.w("V2rayCoreManager", "protect: no VPN service; socket not protected");
-                    return false;
-                }''', 'V3 #49 protector fails when service is missing')
+# 5b) FIX #49: fail closed when this plugin version exposes the socket-protect hook.
+#     Locate the method by signature across plugin Java sources; do not assume that
+#     every 3.5.0 build places it in V2rayCoreManager or formats it identically.
+def patch_protect_fail_closed():
+    candidates = []
+    signature = re.compile(
+        r'public\s+boolean\s+protect\s*\(\s*(?:long|int)\s+([A-Za-z_]\w*)\s*\)\s*\{',
+        flags=re.S,
+    )
+    for java_path in glob.glob(os.path.join(base, '**', '*.java'), recursive=True):
+        source = Path(java_path).read_text(encoding='utf-8')
+        for match in signature.finditer(source):
+            # Match the method body with brace counting, avoiding edits to a
+            # similarly named call or an unrelated method.
+            open_brace = source.find('{', match.start())
+            depth = 0
+            close_brace = -1
+            for pos in range(open_brace, len(source)):
+                if source[pos] == '{':
+                    depth += 1
+                elif source[pos] == '}':
+                    depth -= 1
+                    if depth == 0:
+                        close_brace = pos
+                        break
+            if close_brace < 0:
+                raise RuntimeError('Malformed protect(long/int) method: ' + java_path)
+            body = source[match.start():close_brace + 1]
+            if 'v2rayServicesListener' in body and 'onProtect' in body:
+                candidates.append((java_path, match.start(), close_brace, body))
+
+    if len(candidates) == 0:
+        print('WARN: V3 #49 socket-protect callback is not exposed by this plugin source; no unsafe source rewrite attempted.')
+        return
+    if len(candidates) != 1:
+        raise RuntimeError('Expected one socket-protect callback, found %d' % len(candidates))
+
+    java_path, start, end, body = candidates[0]
+    if re.search(r'\breturn\s+false\s*;', body):
+        print('OK: V3 #49 protector already fails closed')
+        return
+    if not re.search(r'\breturn\s+true\s*;', body):
+        raise RuntimeError('Socket-protect callback has no recognized fail-open fallback')
+    patched = re.sub(r'\breturn\s+true\s*;', 'return false;', body, count=1)
+    source = Path(java_path).read_text(encoding='utf-8')
+    Path(java_path).write_text(source[:start] + patched + source[end + 1:], encoding='utf-8')
+    print('OK: V3 #49 protector fails closed:', java_path)
+
+patch_protect_fail_closed()
 
 
 
@@ -664,25 +734,65 @@ exact_replace(core, '''            coreController.startLoop(config, tunFd);
             showNotification(v2rayConfig);''', 'P1-34 verify native core running before connected');
 
 
-# Stop the duration ticker before publishing DISCONNECTED. Cancelling after
-# the broadcast leaves a small race in which onTick can publish stale CONNECTING
-# or CONNECTED state after the disconnect event.
-exact_replace(core, '''    private void sendDisconnectedBroadCast() {
-        V2RAY_STATE = AppConfigs.V2RAY_STATES.V2RAY_DISCONNECTED;''', '''    private void sendDisconnectedBroadCast() {
+# P1-36 cancel duration ticker before disconnect broadcast
+# P1-36 remove late duration ticker cancellation
+# Stop the duration ticker before publishing DISCONNECTED. Some 3.5.0
+# source revisions already serialize this transition under durationTimerLock;
+# accept that stronger implementation instead of requiring an obsolete anchor.
+def ensure_duration_disconnect_guard():
+    source = Path(core).read_text(encoding='utf-8')
+    marker = 'private void sendDisconnectedBroadCast()'
+    start = source.find(marker)
+    if start < 0:
+        raise RuntimeError('P1-36: sendDisconnectedBroadCast method is missing')
+    open_brace = source.find('{', start)
+    depth = 0
+    close_brace = -1
+    for pos in range(open_brace, len(source)):
+        if source[pos] == '{':
+            depth += 1
+        elif source[pos] == '}':
+            depth -= 1
+            if depth == 0:
+                close_brace = pos
+                break
+    if close_brace < 0:
+        raise RuntimeError('P1-36: malformed sendDisconnectedBroadCast method')
+    method = source[start:close_brace + 1]
+    cancellation = re.search(
+        r'countDownTimer\.cancel\(\)\s*;\s*countDownTimer\s*=\s*null\s*;',
+        method,
+    )
+    disconnected = method.find('V2RAY_STATE = AppConfigs.V2RAY_STATES.V2RAY_DISCONNECTED')
+    if ('synchronized (durationTimerLock)' in method and cancellation and
+            disconnected >= 0 and cancellation.start() < disconnected):
+        print('OK: P1-36 disconnect timer is already cancelled under lifecycle lock')
+        return
+    old = '''    private void sendDisconnectedBroadCast() {
+        V2RAY_STATE = AppConfigs.V2RAY_STATES.V2RAY_DISCONNECTED;'''
+    new = '''    private void sendDisconnectedBroadCast() {
         if (countDownTimer != null) {
             countDownTimer.cancel();
             countDownTimer = null;
         }
-        V2RAY_STATE = AppConfigs.V2RAY_STATES.V2RAY_DISCONNECTED;''', 'P1-36 cancel duration ticker before disconnect broadcast');
-
-exact_replace(core, '''        if (countDownTimer != null) {
+        V2RAY_STATE = AppConfigs.V2RAY_STATES.V2RAY_DISCONNECTED;'''
+    if old not in source:
+        raise RuntimeError('P1-36: disconnect method is neither safely locked nor matches the supported legacy shape')
+    source = source.replace(old, new, 1)
+    late = '''        if (countDownTimer != null) {
             countDownTimer.cancel();
         }
     }
 
-    private String createNotificationChannelID''', '''    }
+    private String createNotificationChannelID'''
+    if late in source:
+        source = source.replace(late, '''    }
 
-    private String createNotificationChannelID''', 'P1-36 remove late duration ticker cancellation');
+    private String createNotificationChannelID''', 1)
+    Path(core).write_text(source, encoding='utf-8')
+    print('OK: P1-36 disconnect timer cancellation precedes disconnected state')
+
+ensure_duration_disconnect_guard()
 
 
 
@@ -1009,3 +1119,80 @@ exact_replace(core, '''        }
 
     private String createNotificationChannelID''',
 'P1-38 keep disconnect lock through broadcast');
+
+# Final idempotency guard: normalize plugin source revisions to exactly one
+# fail-closed foreground-promotion helper before javac sees the source.
+def ensure_single_promote_for_stop():
+    src = Path(core).read_text(encoding='utf-8')
+    signature = re.compile(
+        r'(?m)^[ \t]*public\s+(?:void|boolean)\s+promoteForStop\s*'
+        r'\(\s*Service\s+service\s*\)\s*\{'
+    )
+    matches = list(signature.finditer(src))
+
+    def method_end(text, opening):
+        depth = 0
+        for pos in range(opening, len(text)):
+            if text[pos] == '{':
+                depth += 1
+            elif text[pos] == '}':
+                depth -= 1
+                if depth == 0:
+                    return pos + 1
+        raise RuntimeError('P1-39: malformed promoteForStop method')
+
+    canonical = '''    public boolean promoteForStop(Service service) {
+        try {
+            if (service == null) return false;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                NotificationManager nm = (NotificationManager) service.getSystemService(Context.NOTIFICATION_SERVICE);
+                if (nm == null) return false;
+                NotificationChannel ch = new NotificationChannel(
+                        STOP_CHANNEL_ID, "VPN", NotificationManager.IMPORTANCE_MIN);
+                nm.createNotificationChannel(ch);
+            }
+            Notification n = new NotificationCompat.Builder(service, STOP_CHANNEL_ID)
+                    .setSmallIcon(android.R.drawable.ic_lock_lock)
+                    .setContentTitle("VPN")
+                    .setPriority(NotificationCompat.PRIORITY_MIN)
+                    .setOngoing(true)
+                    .build();
+            service.startForeground(NOTIFICATION_ID, n);
+            return true;
+        } catch (Exception e) {
+            Log.e("V2rayCoreManager", "Foreground promotion failed", e);
+            return false;
+        }
+    }'''
+
+    if matches:
+        first_start = matches[0].start()
+        spans = [(m.start(), method_end(src, m.end() - 1)) for m in matches]
+        for start, end in reversed(spans):
+            src = src[:start] + src[end:]
+        src = src[:first_start] + canonical + "\n" + src[first_start:]
+    else:
+        anchor = '    public boolean isV2rayCoreRunning() {'
+        if anchor not in src:
+            raise RuntimeError('P1-39: no safe insertion point for promoteForStop')
+        src = src.replace(anchor, canonical + "\n\n" + anchor, 1)
+
+    channel_pattern = re.compile(
+        r'(?m)^[ \t]*private\s+static\s+final\s+String\s+STOP_CHANNEL_ID\s*=\s*"king_vpn_stop";\s*\n?'
+    )
+    channels = list(channel_pattern.finditer(src))
+    if channels:
+        for extra in reversed(channels[1:]):
+            src = src[:extra.start()] + src[extra.end():]
+    else:
+        method_pos = src.find('    public boolean promoteForStop(Service service)')
+        if method_pos < 0:
+            raise RuntimeError('P1-39: canonical helper missing after normalization')
+        src = src[:method_pos] + '    private static final String STOP_CHANNEL_ID = "king_vpn_stop";\n\n' + src[method_pos:]
+
+    Path(core).write_text(src, encoding='utf-8')
+    if len(list(signature.finditer(src))) != 1 or len(list(channel_pattern.finditer(src))) != 1:
+        raise RuntimeError('P1-39: stop-promotion helper normalization failed')
+    print('OK: P1-39 exactly one fail-closed promoteForStop helper remains')
+
+ensure_single_promote_for_stop()
