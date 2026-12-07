@@ -94,10 +94,10 @@ void main() {
       expect(coverage['structurallyInspectedComponentCount'], greaterThan(0));
       expect(rows, hasLength(190));
       final byId = {for (final row in rows) row['id']: row};
-      expect(byId[122]['structuralEvidence'], isTrue);
-      expect(byId[122]['structuralStatus'], 'STRUCTURE_PRESENT');
-      expect(byId[188]['runtimeEvidenceStatus'], 'NEEDS_LIVE_SESSION_EVIDENCE');
-      expect(byId[188]['runtimeVerified'], isFalse);
+      expect(byId[122]!['structuralEvidence'], isTrue);
+      expect(byId[122]!['structuralStatus'], 'STRUCTURE_PRESENT');
+      expect(byId[188]!['runtimeEvidenceStatus'], 'NEEDS_LIVE_SESSION_EVIDENCE');
+      expect(byId[188]!['runtimeVerified'], isFalse);
       expect(coverage['runtimeTrafficVerified'], isFalse);
       expect(coverage['dpiBypassVerified'], isFalse);
     });
