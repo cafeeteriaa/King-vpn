@@ -37,7 +37,7 @@ A prior source replacement began at the `_validFullOutbound` declaration but rep
 - No filtering-bypass percentage, 100% success guarantee, or parity with an unavailable historical binary is claimed.
 
 ## Inventory reconciliation
-The repository's 358-row transport inventory is not the separate 190-component target. The authoritative 190-item list, 79 repair annotations, and identities/details of the five inaccessible items are still not present in the inspected repository files. The nine native packet-hook entries remain accurately marked unsupported until a real, reviewed native adapter and tests exist. No item names or mappings are fabricated.
+The repository's 358-row transport inventory is not the separate 190-component target. A prior Library copy of the Session015 audit report records an older breakdown of 103 existing Xray config adapters, 82 incomplete components, and 5 items requiring independent engines. It explicitly says the exact names/specifications were absent from the Session014 archive. Session017's separate 190-variant batch test is not a 190-component implementation list. The current owner request uses 79 repair items plus 5 inaccessible items; no authoritative item-level list for that current 79/5 split was found in the repository or searched Library material. These historical counts must not be silently conflated. The nine native packet-hook entries remain accurately marked unsupported until a real, reviewed native adapter and tests exist. No item names or mappings are fabricated.
 
 ## Status
 `SOURCE_SPLICE_REPAIRED / SINGLE_ENGINE_STRUCTURE_READBACK_VERIFIED / SOCKOPT_VALIDATOR_RECONNECTED / HTTPUPGRADE_HOST_RULE_RESTORED / STRUCTURE_GUARD_ADDED / CI_PENDING / RUNTIME_VERIFICATION_PENDING / ENGINE_NOT_COMPLETE`
