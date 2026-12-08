@@ -559,6 +559,10 @@ int natGrow(int n) {
   // same resumable DPI matrix; profiles are applied by the real config adapter.
   const trafficProfiles = <String?>[
     null, 'tls-chrome', 'tls-firefox', 'tls-safari', 'tls-edge',
+    'hello-golang', 'hello-chrome', 'hello-firefox', 'hello-safari',
+    'hello-ios', 'hello-android', 'hello-edge', 'hello-360', 'hello-qq',
+    'hello-randomized', 'hello-randomized-alpn',
+    'hello-randomized-noalpn', 'randomized-noalpn',
     'tls-android', 'tls-ios', 'tls-randomized', 'fp-random', 'fp-qq',
     'fp-360', 'alpn-h2', 'alpn-http11', 'alpn-modern',
     'fragment-small', 'fragment-medium', 'fragment-tiny',
