@@ -268,6 +268,10 @@ class KingConfigProfileTransformationEngine {
               entry.key is! String || entry.value is! String ||
               !_validHeaderName(entry.key as String) ||
               !_validHeaderValue(entry.value as String))) return false;
+          for (final entry in headers.entries) {
+            if ((entry.key as String).toLowerCase() == 'host' &&
+                !_host(entry.value as String)) return false;
+          }
         }
       }
       final grpc = stream['grpcSettings'];
@@ -275,9 +279,13 @@ class KingConfigProfileTransformationEngine {
         if (grpc is! Map) return false;
         final serviceName = grpc['serviceName'];
         if (serviceName != null &&
-            (serviceName is! String || !_validHeaderValue(serviceName))) {
+            (serviceName is! String || serviceName.trim().isEmpty ||
+             !_validHeaderValue(serviceName))) {
           return false;
         }
+        final authority = grpc['authority'];
+        if (authority != null &&
+            (authority is! String || !_host(authority))) return false;
         final multiMode = grpc['multiMode'];
         if (multiMode != null && multiMode is! bool) return false;
       }
