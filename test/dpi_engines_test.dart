@@ -1571,6 +1571,26 @@ void main() {
       expect(statuses['tls_fingerprint_validation'], 'UNSUPPORTED');
     });
 
+    test('Config Forgery Engine does not mark empty Host identity as applied', () {
+      final config = _tlsConfig();
+      final stream = config['outbounds'][0]['streamSettings'] as Map;
+      stream
+        ..['security'] = 'none'
+        ..remove('tlsSettings')
+        ..['wsSettings'] = <String, dynamic>{
+          'path': '/gateway',
+          'headers': <String, dynamic>{'Host': '   '},
+        };
+      final report = app.KingConfigForgeryEngine.inspect(
+        jsonEncode(config),
+        requestedFeatures: <String>{'sni_host_preservation', 'host_forgery'},
+      );
+      final statuses = report['features'] as Map<String, String>;
+      expect(report['issues'], isEmpty);
+      expect(statuses['sni_host_preservation'], 'NOT_APPLIED');
+      expect(statuses['host_forgery'], 'NOT_APPLIED');
+    });
+
     test('Config Forgery Engine never equates TCP MSS with packet segmentation', () {
       final config = _tlsConfig();
       final stream = config['outbounds'][0]['streamSettings'] as Map;
