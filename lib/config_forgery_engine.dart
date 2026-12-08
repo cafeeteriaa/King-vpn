@@ -250,7 +250,9 @@ class KingConfigProfileTransformationEngine {
           if (headers is! Map || headers.entries.any((entry) =>
               entry.key is! String || entry.value is! String ||
               !_validHeaderName(entry.key as String) ||
-              !_validHeaderValue(entry.value as String))) return false;
+              !_validHeaderValue(entry.value as String) ||
+              (entry.key.toString().toLowerCase() == 'host' &&
+               !_validTlsHostName(entry.value as String)))) return false;
         }
       }
       final grpc = stream['grpcSettings'];
@@ -258,7 +260,13 @@ class KingConfigProfileTransformationEngine {
         if (grpc is! Map) return false;
         final serviceName = grpc['serviceName'];
         if (serviceName != null &&
-            (serviceName is! String || !_validHeaderValue(serviceName))) {
+            (serviceName is! String || serviceName.trim().isEmpty ||
+             !_validHeaderValue(serviceName))) {
+          return false;
+        }
+        final authority = grpc['authority'];
+        if (authority != null &&
+            (authority is! String || !_validTlsHostName(authority))) {
           return false;
         }
         final multiMode = grpc['multiMode'];
@@ -430,7 +438,9 @@ class KingConfigProfileTransformationEngine {
                 final values = entry.value;
                 if (values is! List || values.isEmpty ||
                     values.any((value) => value is! String ||
-                        !_validHeaderValue(value))) return false;
+                        !_validHeaderValue(value) ||
+                        (entry.key.toString().toLowerCase() == 'host' &&
+                         !_validTlsHostName(value)))) return false;
               }
             }
           }
@@ -754,9 +764,11 @@ class KingConfigProfileTransformationEngine {
 
 
   static bool _validDnsServer(String value) {
+    // Validate the raw input before trim(): trimming first erased trailing
+    // tabs/newlines and allowed control-character DNS endpoint injection.
+    if (value.runes.any((r) => r <= 32 || r == 127 || r == 92)) return false;
     final v = value.trim();
-    if (v.isEmpty ||
-        v.runes.any((r) => r <= 32 || r == 127 || r == 92)) return false;
+    if (v.isEmpty) return false;
     if (InternetAddress.tryParse(v) != null || _host(v)) return true;
     final uri = Uri.tryParse(v);
     const supportedSchemes = {'https', 'https+local'};
