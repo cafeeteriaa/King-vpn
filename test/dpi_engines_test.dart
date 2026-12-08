@@ -217,6 +217,39 @@ void main() {
       );
     });
 
+    test('Hello fingerprint presets serialize their exact supported Xray identifiers', () {
+      const expected = <String, String>{
+        'hello-golang': 'hellogolang',
+        'hello-chrome': 'hellochrome',
+        'hello-firefox': 'hellofirefox',
+        'hello-safari': 'hellosafari',
+        'hello-ios': 'helloios',
+        'hello-android': 'helloandroid',
+        'hello-edge': 'helloedge',
+        'hello-360': 'hello360',
+        'hello-qq': 'helloqq',
+        'hello-randomized': 'hellorandomized',
+        'hello-randomized-alpn': 'hellorandomizedalpn',
+        'hello-randomized-noalpn': 'hellorandomizednoalpn',
+        'randomized-noalpn': 'randomizednoalpn',
+      };
+
+      for (final entry in expected.entries) {
+        final output = app.KingConfigProfileTransformationEngine.apply(
+          _tlsConfig(),
+          app.KingConfigTransformationProfile(trafficProfile: entry.key),
+        );
+        final outbounds = output['outbounds'] as List<dynamic>;
+        final stream = (outbounds.first as Map)['streamSettings'] as Map;
+        final tls = stream['tlsSettings'] as Map;
+        expect(
+          tls['fingerprint'],
+          entry.value,
+          reason: '${entry.key} must serialize ${entry.value}, not metadata only',
+        );
+      }
+    });
+
     test('every named traffic preset traverses the complete Xray runtime adapter', () {
       app.natGrow(64);
       final names = app.KingDpiIntelligenceEngine.variantNames;
