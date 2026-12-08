@@ -10,12 +10,12 @@ Source blob: `9da91a761d7932a59e8e50e74d4f1aac98f79f84`
 
 This is a mechanical audit of the repository's current canonical transport-capability inventory. It is **not** asserted to be the owner's separate 190-component specification. The 190-item specification, its 79 repair annotations, and the five inaccessible-item descriptions have not been found as an authoritative machine-readable list in the current repository context. Therefore no fabricated one-to-one mapping is claimed.
 
-Parsed constructor rows: **357**
-Unique IDs: **357**
+Parsed constructor rows: **358**
+Unique IDs: **358**
 Duplicate IDs detected by this parser: **0**
 State counts: `unsupported`: 9, `notApplied`: 339, `supported`: 5, `applied`: 1, `implemented`: 3.
 
-The counts are based on the constructor rows parsed from the source file; they do not prove runtime activation. `supported`, `implemented`, `applied`, `tested` and `verified` are distinct states and must not be conflated.
+A follow-up line-based count found one multiline constructor missed by the first parser. The current source has 358 constructor rows and 358 unique IDs. The counts do not prove runtime activation. `supported`, `implemented`, `applied`, `tested` and `verified` are distinct states and must not be conflated.
 
 ## Explicit native/platform blockers
 
@@ -400,6 +400,12 @@ These are not repaired by changing Dart configuration metadata. They require a s
 | `safe_rollback` | Safe Rollback | security | notApplied | security-reviewed | Inventory record only; runtime wiring and feature-specific tests are not yet evidenced. |
 | `failure_recovery` | Failure Recovery | security | notApplied | security-reviewed | Inventory record only; runtime wiring and feature-specific tests are not yet evidenced. |
 | `permission_validation` | Permission Validation | security | notApplied | security-reviewed | Inventory record only; runtime wiring and feature-specific tests are not yet evidenced. |
+
+## Inventory regression guard
+
+Added `test/king_transport_capability_inventory_test.dart` to guard unique IDs and ensure the nine native packet-hook entries remain `UNSUPPORTED` until a real adapter is connected. This is a correctness guard, not an implementation of those packet-level capabilities.
+
+Test commit: `0e8432e944a973d1a6863545ea10f87c36391697`.
 
 ## Verification still required
 
