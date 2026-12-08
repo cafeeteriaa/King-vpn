@@ -477,6 +477,69 @@ def exact_replace(path, old, new, label):
     print(f'OK: {label}')
 
 
+def ensure_disconnect_timer_lifecycle(path):
+    """Idempotently cancel the duration timer before DISCONNECTED under one lock.
+
+    The dependency may already contain the P1-37 synchronized implementation.
+    Do not require the older, unlocked text shape as an anchor.
+    """
+    src = open(path, encoding='utf-8').read()
+    signature = 'private void sendDisconnectedBroadCast()'
+    start = src.find(signature)
+    marker = '\\n    private String createNotificationChannelID'
+    end = src.find(marker, start)
+    if start < 0 or end < 0:
+        raise RuntimeError('P1-36/P1-37: sendDisconnectedBroadCast method boundaries not found')
+    method = src[start:end]
+    state = 'V2RAY_STATE = AppConfigs.V2RAY_STATES.V2RAY_DISCONNECTED;'
+    state_at = method.find(state)
+    if state_at < 0:
+        raise RuntimeError('P1-36/P1-37: DISCONNECTED state assignment not found')
+    cancel_block = re.compile(
+        r'[ \\t]*if\\s*\\(\\s*countDownTimer\\s*!=\\s*null\\s*\\)\\s*'
+        r'\\{\\s*countDownTimer\\.cancel\\(\\)\\s*;\\s*'
+        r'(?:countDownTimer\\s*=\\s*null\\s*;\\s*)?\\}',
+        re.S,
+    )
+    # Remove stale post-broadcast cancellation blocks; the single lifecycle
+    # transition below owns cancellation now.
+    for match in reversed(list(cancel_block.finditer(method))):
+        if match.start() > state_at:
+            method = method[:match.start()] + method[match.end():]
+    state_at = method.find(state)
+    prefix = method[:state_at]
+    cancellation = re.search(r'countDownTimer\\.cancel\\(\\)\\s*;', prefix)
+    if not cancellation:
+        block = (
+            '        if (countDownTimer != null) {\\n'
+            '            countDownTimer.cancel();\\n'
+            '            countDownTimer = null;\\n'
+            '        }\\n'
+        )
+        method = method[:state_at] + block + method[state_at:]
+    elif not re.search(r'countDownTimer\\s*=\\s*null\\s*;', prefix):
+        cancel_end = cancellation.end()
+        method = method[:cancel_end] + '\\n            countDownTimer = null;' + method[cancel_end:]
+    if 'synchronized (durationTimerLock)' not in method:
+        open_brace = method.find('{', method.find(signature))
+        close_brace = method.rfind('}')
+        if open_brace < 0 or close_brace <= open_brace:
+            raise RuntimeError('P1-37: cannot safely wrap disconnect lifecycle in durationTimerLock')
+        method = (
+            method[:open_brace + 1]
+            + '\\n        synchronized (durationTimerLock) {'
+            + method[open_brace + 1:close_brace]
+            + '\\n        }\\n    '
+            + method[close_brace:]
+        )
+    updated = src[:start] + method + src[end:]
+    if updated != src:
+        open(path, 'w', encoding='utf-8').write(updated)
+        print('OK: P1-36/P1-37 disconnect timer lifecycle repaired')
+    else:
+        print('OK: P1-36/P1-37 disconnect timer lifecycle already applied')
+
+
 v2_ctrl = find_java('V2rayController.java')
 proxy_svc = find_java('V2rayProxyOnlyService.java')
 
@@ -788,25 +851,10 @@ exact_replace(core, '''            coreController.startLoop(config, tunFd);
             showNotification(v2rayConfig);''', 'P1-34 verify native core running before connected');
 
 
-# Stop the duration ticker before publishing DISCONNECTED. Cancelling after
-# the broadcast leaves a small race in which onTick can publish stale CONNECTING
-# or CONNECTED state after the disconnect event.
-exact_replace(core, '''    private void sendDisconnectedBroadCast() {
-        V2RAY_STATE = AppConfigs.V2RAY_STATES.V2RAY_DISCONNECTED;''', '''    private void sendDisconnectedBroadCast() {
-        if (countDownTimer != null) {
-            countDownTimer.cancel();
-            countDownTimer = null;
-        }
-        V2RAY_STATE = AppConfigs.V2RAY_STATES.V2RAY_DISCONNECTED;''', 'P1-36 cancel duration ticker before disconnect broadcast');
-
-exact_replace(core, '''        if (countDownTimer != null) {
-            countDownTimer.cancel();
-        }
-    }
-
-    private String createNotificationChannelID''', '''    }
-
-    private String createNotificationChannelID''', 'P1-36 remove late duration ticker cancellation');
+# Stop the duration ticker before publishing DISCONNECTED. The dependency
+# may already carry the locked P1-37 form, so repair by semantic state ordering,
+# not by requiring one historical whitespace/layout shape.
+ensure_disconnect_timer_lifecycle(core)
 
 
 
@@ -885,21 +933,9 @@ exact_replace(core, '''                } catch (Exception e) {
      * Parses''',
 'P1-37 finish callback is identity-safe and serialized');
 
-exact_replace(core, '''    private void sendDisconnectedBroadCast() {
-        if (countDownTimer != null) {
-            countDownTimer.cancel();
-            countDownTimer = null;
-        }
-        V2RAY_STATE = AppConfigs.V2RAY_STATES.V2RAY_DISCONNECTED;''',
-'''    private void sendDisconnectedBroadCast() {
-        synchronized (durationTimerLock) {
-            if (countDownTimer != null) {
-                countDownTimer.cancel();
-                countDownTimer = null;
-            }
-            V2RAY_STATE = AppConfigs.V2RAY_STATES.V2RAY_DISCONNECTED;
-''',
-'P1-37 disconnect serializes timer cancellation and state change');
+# P1-37 is also idempotent: the semantic helper above has already installed
+# the lock and cancellation ordering when the dependency is pre-patched.
+ensure_disconnect_timer_lifecycle(core)
 
 
 # VPN service: promote before establishing TUN / starting Xray.
