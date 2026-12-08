@@ -95,7 +95,7 @@ void main() {
         previousResults: const <KingNetworkPhase, KingNetworkPhaseResult>{},
       ));
 
-      expect(result.status, KingNetworkPhaseStatus.completed);
+      expect(result.status, KingNetworkPhaseStatus.partial);
       expect(result.evidence.realTrafficVerified, isFalse);
       expect(result.evidence.metadata['transformation_applied'], isTrue);
       expect(result.evidence.metadata['runtime_bound'], isFalse);
