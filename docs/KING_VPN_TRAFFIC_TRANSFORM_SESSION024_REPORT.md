@@ -1,33 +1,29 @@
-# KING VPN — Traffic/Config Transformation Session 024
+# KING VPN Traffic Transformation — Session 024
 
-## Scope
-Xray full outbound configuration validation. No subsequent core was started.
+Date: 2026-12-08
+Branch: main
+Scope: Xray configuration preservation and validation
 
-## Source change
-- `lib/config_forgery_engine.dart`
-  - WebSocket `headers.Host` is now checked as a valid host after normal header-name/value validation.
-  - gRPC `authority` is now checked as a valid host.
-  - gRPC `serviceName` rejects blank/whitespace-only values and unsafe header characters.
-  - Existing unknown WebSocket extension fields remain preserved by the existing deep-merge path.
+## Changes
+- Extended full Xray `tcpSettings.header` validation.
+- Recognized `type` values are limited to `none` and `http`.
+- Validates request/response scalar fields, absolute path lists, header names, and non-empty string-list header values.
+- Rejects CR/LF/control-character injection through the existing header-value validator.
+- Unknown extension keys remain preserved; invalid composition returns the original configuration atomically.
+- Added a regression test covering valid request headers, unknown extension preservation, and invalid injected header rejection.
 
-## Regression coverage
-- `test/config_forgery_ws_grpc_validation_test.dart`
-  - Rejects malformed WebSocket Host, malformed gRPC authority, and blank gRPC service name.
-  - Checks atomic rejection (original outbound list retained).
-  - Checks valid WS/gRPC composition and preservation of unknown WS extension data.
-
-## Commit IDs
-- Engine: `d2e05f674dc55701377c798f16804231abd0d716`
-- Tests: `6d13f0ecfce6a0168878f5bb65fb75b18242dca5`
+## Commits
+- Engine: `f105feb6714ac5b6832388fde0470b43980cbb11`
+- Test: `486b7080084a2592c301d60d9cb153f20b974438`
 
 ## Verification
-- GitHub read-back verification: pending report creation.
-- Dart/Flutter test execution: NOT RUN.
-- Android build, native-core runtime, device/TUN, packet capture, and live-network/DPI testing: NOT RUN.
-- CI runs in this repository have repeatedly returned cancelled/pending states; no passing CI evidence is claimed.
+- GitHub read-back verification: pending at report creation.
+- Dart/Flutter test execution: NOT RUN in this environment.
+- Android build/device/TUN/packet capture/live-network/DPI tests: NOT RUN.
+- Runtime support and filtering-bypass performance: NOT VERIFIED.
 
-## Audit
-- Technical: recognized WS/gRPC host-related fields receive stricter validation.
-- Security: malformed host values rejected before full-config composition commits.
-- Regression: focused tests authored; execution pending.
-- Delivery: PARTIAL. The 190-component engine, 79 repair items, and 5 blocked items are not complete. This batch does not claim traffic-mimicry or censorship-circumvention parity with any previous build.
+## Inventory integrity
+The current capability registry contains 357 parsed capability records in this snapshot. This is not established as the owner's separate 190-component specification. The 79 repair targets and 5 inaccessible items have not been independently reconciled against an authoritative itemized list; no completion claim is made.
+
+## Status
+PARTIAL — TCP header-template validation and regression coverage added. The traffic transformation engine is NOT COMPLETE. No capability status was promoted merely because a validator or serializer exists.
