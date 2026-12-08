@@ -1653,7 +1653,10 @@ void main() {
         requestedFeatures: <String>{'sni_host_preservation', 'host_forgery'},
       );
       final statuses = report['features'] as Map<String, String>;
-      expect(report['issues'], isEmpty);
+      expect(
+        report['issues'],
+        contains('invalid_transport_field:proxy:ws:headers.Host'),
+      );
       expect(statuses['sni_host_preservation'], 'NOT_APPLIED');
       expect(statuses['host_forgery'], 'NOT_APPLIED');
     });
