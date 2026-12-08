@@ -2897,11 +2897,42 @@ class KingConfigRuntimeTransaction {
     required String expectedCurrentFingerprint,
     required KingConfigRuntimeApplier applyToRuntime,
   }) async {
-    final currentFingerprint = fingerprint(
-      KingConfigProfileTransformationEngine.roundTrip(
+    // Parse and validate both sides before invoking the runtime callback.
+    // A rollback snapshot is executable configuration, not merely a JSON
+    // string; accepting a syntactically valid but structurally invalid tree
+    // could replace a working tunnel with a broken core configuration.
+    late final String normalizedCurrent;
+    late final String previous;
+    try {
+      normalizedCurrent =
+          KingConfigProfileTransformationEngine.roundTrip(
         currentSerializedConfig,
-      ),
-    );
+      );
+      previous = KingConfigProfileTransformationEngine.roundTrip(
+        rollbackConfig,
+      );
+      final currentValue = jsonDecode(normalizedCurrent);
+      final previousValue = jsonDecode(previous);
+      if (currentValue is! Map || previousValue is! Map ||
+          !KingConfigProfileTransformationEngine._validFullConfigTree(
+            currentValue,
+          ) ||
+          !KingConfigProfileTransformationEngine._validFullConfigTree(
+            previousValue,
+          )) {
+        return <String, dynamic>{
+          'status': rejected,
+          'detail': 'Rollback refused because current or snapshot config is structurally invalid',
+        };
+      }
+    } catch (error) {
+      return <String, dynamic>{
+        'status': rejected,
+        'detail': 'Rollback refused because current or snapshot config is not valid JSON',
+        'error': error.toString(),
+      };
+    }
+    final currentFingerprint = fingerprint(normalizedCurrent);
     if (currentFingerprint != expectedCurrentFingerprint) {
       return <String, dynamic>{
         'status': staleSource,
@@ -2909,9 +2940,6 @@ class KingConfigRuntimeTransaction {
         'currentFingerprint': currentFingerprint,
       };
     }
-    final previous = KingConfigProfileTransformationEngine.roundTrip(
-      rollbackConfig,
-    );
     try {
       final restored = await applyToRuntime(previous);
       return <String, dynamic>{
