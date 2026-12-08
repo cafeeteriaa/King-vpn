@@ -1553,6 +1553,16 @@ void main() {
       expect(invalidStatuses['dns_query_strategy'], 'INVALID');
     });
 
+    test('Config Forgery Engine never equates TCP MSS with packet segmentation', () {
+      final config = _tlsConfig();
+      final stream = config['outbounds'][0]['streamSettings'] as Map;
+      stream['sockopt'] = <String, dynamic>{'tcpMaxSeg': 1200};
+      final report = app.KingConfigForgeryEngine.inspect(jsonEncode(config));
+      final statuses = report['features'] as Map<String, String>;
+      expect(statuses['packet_segmentation'], 'UNSUPPORTED');
+      expect(statuses['traffic_transformation_profiles'], 'APPLIED');
+    });
+
     test('Config Forgery Engine is the runtime profile pipeline and validates output', () {
       final input = jsonEncode(_tlsConfig());
       final output = app.KingConfigForgeryEngine.applyProfile(input, server, 2);
