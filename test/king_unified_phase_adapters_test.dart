@@ -312,6 +312,59 @@ void main() {
       expect(result.evidence.realTrafficVerified, isFalse);
     });
 
+    test('rejects a transformed proposal bound to a different core', () async {
+      final adapter = KingConfigurationTransformationPhaseAdapter(
+        build: (_) async => const KingConfigurationProfileProposal(
+          profileId: 'profile-hash',
+          fingerprint: 'config-hash',
+          coreId: 'sing-box',
+          variantId: 'baseline',
+          syntacticallyValid: true,
+          applied: true,
+          rollbackAvailable: true,
+          transformationApplied: true,
+          runtimeBound: true,
+          protocolId: 'vless',
+        ),
+      );
+      final result = await adapter.execute(_context(
+        request: _request(coreId: 'xray'),
+        phase: KingNetworkPhase.configurationTransformation,
+      ));
+
+      expect(result.status, KingNetworkPhaseStatus.partial);
+      expect(result.evidence.metadata['profile_binding_matches'], isTrue);
+      expect(result.evidence.metadata['core_binding_matches'], isFalse);
+      expect(result.evidence.metadata['protocol_binding_matches'], isTrue);
+      expect(result.evidence.metadata['request_binding_matches'], isFalse);
+      expect(result.evidence.realTrafficVerified, isFalse);
+    });
+
+    test('fails closed when the request omits its core identity', () async {
+      final adapter = KingConfigurationTransformationPhaseAdapter(
+        build: (_) async => const KingConfigurationProfileProposal(
+          profileId: 'profile-hash',
+          fingerprint: 'config-hash',
+          coreId: 'xray',
+          variantId: 'baseline',
+          syntacticallyValid: true,
+          applied: true,
+          rollbackAvailable: true,
+          transformationApplied: true,
+          runtimeBound: true,
+          protocolId: 'vless',
+        ),
+      );
+      final result = await adapter.execute(_context(
+        request: _request(coreId: null),
+        phase: KingNetworkPhase.configurationTransformation,
+      ));
+
+      expect(result.status, KingNetworkPhaseStatus.partial);
+      expect(result.evidence.metadata['core_binding_matches'], isFalse);
+      expect(result.evidence.metadata['request_binding_matches'], isFalse);
+    });
+
     test('does not report a configuration proposal as applied', () async {
       final adapter = KingConfigurationTransformationPhaseAdapter(
         build: (_) async => const KingConfigurationProfileProposal(
