@@ -221,6 +221,7 @@ void main() {
       'https://dns.example.net/dns-query',
       'origin.example.com+https://dns.example.net/dns-query',
       'AQID',
+      '+w==',
     ]) {
       final result = KingTransportCompatibilityPipeline.run(original, {
         'tls': {'echConfigList': ech},
