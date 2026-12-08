@@ -16,6 +16,7 @@ Scope: Xray traffic-transformation/configuration path only.
 In `test/dpi_engines_test.dart`:
 
 - Runtime-path checks for `tls-chrome`, `alpn-modern`, `doh-cloudflare`, and `fragment-tiny`.
+- A full runtime-adapter sweep now sends all 31 named profiles through `KingTrafficTransformationEngine.applyRuntimeProfile`, checks each resulting document with `KingXrayConfigCompatibilityEngine.isCompatible`, and asserts diagnostic metadata is stripped before Xray receives the config.
 - Config-serialization checks for all 31 named traffic presets.
 - Explicit caller fingerprint override precedence.
 - Unknown named profiles must remain `UNSUPPORTED`, not silently treated as applied.
@@ -25,10 +26,10 @@ In `test/dpi_engines_test.dart`:
 
 - Runtime-path refactor commit: `4a1448ab02e37d641a2717448201fe870fc0b223`
 - Canonical-preset cleanup commit: `794efcf89244d2fc01bb7e4145de4a973eafdfaa`
-- Regression test commits: `be5cdaace5f7fa03ca642bb2f889e1a450ae853a`, `f01a130de238c1ccdb513ea96103c5f1dfb39549`
+- Regression test commits: `be5cdaace5f7fa03ca642bb2f889e1a450ae853a`, `f01a130de238c1ccdb513ea96103c5f1dfb39549`, `6387bad72c23ba2ea3443984f4bb97a8196f6f95`
 - Final engine read-back blob: `bb8792d2424198963bbb8607faee4ed5cc14e8c7`
-- Final test read-back blob: `5226ccd4fd33fa9a989dc43fa7bd80209559caca`
-- Both final files were fetched again from `main`; the entry point, runtime test, 31-preset test, explicit override check and unknown-profile check were present.
+- Final test read-back blob: `af11f02c5c87ab877c05bc5144f2d6769dd6d7a5`
+- Engine, test and report were fetched again from `main`; the entry point, runtime sweep for all 31 profiles, canonical preset test, explicit override check and unknown-profile check were present.
 
 ## Validation status
 
@@ -46,4 +47,4 @@ In `test/dpi_engines_test.dart`:
 
 ## Status
 
-`RUNTIME_PROFILE_ENTRYPOINT_CONSOLIDATED / 31_NAMED_PRESETS_REGRESSION_COVERED / CI_IN_PROGRESS / DART_EXECUTION_PENDING / DEVICE_AND_LIVE_NETWORK_UNVERIFIED / 79_5_RECONCILIATION_OPEN / ENGINE_NOT_COMPLETE`
+`RUNTIME_PROFILE_ENTRYPOINT_CONSOLIDATED / 31_NAMED_PRESETS_RUNTIME_SWEEP_AUTHORED / CI_IN_PROGRESS / DART_EXECUTION_PENDING / DEVICE_AND_LIVE_NETWORK_UNVERIFIED / 79_5_RECONCILIATION_OPEN / ENGINE_NOT_COMPLETE`
