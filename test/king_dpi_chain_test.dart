@@ -161,6 +161,71 @@ void main() {
       expect(plan.steps.last.stage, KingDpiStage.evaluateRecovery);
     });
 
+    test('keeps tunnel health separate from missing native transformations', () async {
+      final chain = _chain(
+        compatible: true,
+        tlsResult: _success(KingDpiEvidenceKind.tlsPeerValidated),
+        trafficResult: _success(
+          KingDpiEvidenceKind.tunnelResponseReceived,
+          sent: 128,
+          received: 256,
+        ),
+      );
+
+      final result = await chain.run(_profile());
+
+      expect(result.success, isTrue);
+      expect(result.hasVerifiedBidirectionalTraffic, isTrue);
+      expect(result.transformationsComplete, isFalse);
+      expect(
+        result.unavailableStrategies,
+        containsAll(<KingDpiStrategy>[
+          KingDpiStrategy.boundedPadding,
+          KingDpiStrategy.alternateTransport,
+        ]),
+      );
+      expect(
+        result.completedStages,
+        isNot(contains(KingDpiStage.applySupportedPadding)),
+      );
+    });
+
+    test('marks a registered but failing optional transformation incomplete', () async {
+      final chain = KingDpiChain(
+        adapters: <KingDpiAdapter>[
+          _FakeAdapter(
+            id: 'tls-adapter',
+            strategy: KingDpiStrategy.tlsTransport,
+            resultFor: (_) => _success(KingDpiEvidenceKind.tlsPeerValidated),
+          ),
+          _FakeAdapter(
+            id: 'fragment-adapter',
+            strategy: KingDpiStrategy.streamSegmentation,
+            throwOnExecute: true,
+            resultFor: (_) => _success(KingDpiEvidenceKind.transformationApplied),
+          ),
+        ],
+        pathProvider: () async => _path(),
+        coreCompatibilityCheck: (_) async => true,
+        tunnelVerifier: (_, __) async => _success(
+          KingDpiEvidenceKind.tunnelResponseReceived,
+          sent: 128,
+          received: 256,
+        ),
+        recoveryHandler: (_, __) async => false,
+      );
+
+      final result = await chain.run(_profile());
+
+      expect(result.success, isTrue);
+      expect(result.hasVerifiedBidirectionalTraffic, isTrue);
+      expect(result.transformationsComplete, isFalse);
+      expect(
+        result.unavailableStrategies,
+        contains(KingDpiStrategy.streamSegmentation),
+      );
+    });
+
     test('fails closed when the core/protocol pair is not supported', () async {
       final chain = _chain(
         compatible: false,
