@@ -3490,5 +3490,58 @@ void main() {
         KingConfigProfileTransformationEngine.invalid,
       );
     });
+
+    test('validates KCP seed and QUIC security/header tokens without losing extensions', () {
+      final source = sampleTlsConfig();
+      final stream = ((source['outbounds'] as List).first as Map)
+          ['streamSettings'] as Map;
+      stream.addAll(<String, Object>{
+        'kcpSettings': {
+          'mtu': 1350,
+          'tti': 20,
+          'uplinkCapacity': 5,
+          'downlinkCapacity': 20,
+          'congestion': false,
+          'seed': 'owner-seed',
+          'header': {'type': 'wechat-video', 'future': {'keep': true}},
+          'futureKcpOption': {'retain': true},
+        },
+        'quicSettings': {
+          'security': 'aes-128-gcm',
+          'key': 'owner-key',
+          'header': {'type': 'srtp', 'future': 'retain'},
+          'futureQuicOption': [1, 2, 3],
+        },
+      });
+      final valid = KingConfigProfileTransformationEngine.apply(
+        source,
+        const KingConfigTransformationProfile(
+          outboundComponents: {'mux': {'enabled': true}},
+        ),
+      );
+      final validStream = (((valid['outbounds'] as List).first as Map)
+          ['streamSettings'] as Map);
+      expect(validStream['kcpSettings']['futureKcpOption'], {'retain': true});
+      expect(validStream['kcpSettings']['header']['future'], {'keep': true});
+      expect(validStream['quicSettings']['futureQuicOption'], [1, 2, 3]);
+
+      final invalidSource = sampleTlsConfig();
+      final invalidStream = ((invalidSource['outbounds'] as List).first as Map)
+          ['streamSettings'] as Map;
+      invalidStream['kcpSettings'] = {'seed': 'bad\\r\\nseed'};
+      final before = jsonDecode(jsonEncode(invalidSource));
+      final invalid = KingConfigProfileTransformationEngine.apply(
+        invalidSource,
+        const KingConfigTransformationProfile(
+          outboundComponents: {'mux': {'enabled': true}},
+        ),
+      );
+      expect(invalid['outbounds'], before['outbounds']);
+      expect(
+        KingConfigProfileTransformationEngine.reportFrom(invalid)
+            ['Full Configuration Composition']['status'],
+        KingConfigProfileTransformationEngine.invalid,
+      );
+    });
   });
 }
