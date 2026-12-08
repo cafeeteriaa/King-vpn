@@ -1096,21 +1096,34 @@ void main() {
           KingConfigProfileTransformationEngine.unsupported);
     });
 
-    test('rejects TLS overrides that conflict with an existing ECH identity', () {
+    test('preserves TLS 1.2 minimum in TLS overrides when ECH retains TLS 1.3 maximum', () {
       final result = KingConfigProfileTransformationEngine.apply(
         sampleTlsConfig(),
         const KingConfigTransformationProfile(
-          tlsParameters: {'minVersion': '1.2'},
+          tlsParameters: {'minVersion': '1.2', 'maxVersion': '1.3'},
         ),
       );
       expect(
         KingConfigProfileTransformationEngine.reportFrom(result)
             ['TLS/Certificate Security Parameters']['status'],
-        KingConfigProfileTransformationEngine.invalid,
+        KingConfigProfileTransformationEngine.applied,
       );
       final tls = ((((result['outbounds'] as List).first as Map)
           ['streamSettings'] as Map)['tlsSettings'] as Map);
-      expect(tls['minVersion'], isNull);
+      expect(tls['minVersion'], '1.2');
+      expect(tls['maxVersion'], '1.3');
+
+      final invalidMaximum = KingConfigProfileTransformationEngine.apply(
+        sampleTlsConfig(),
+        const KingConfigTransformationProfile(
+          tlsParameters: {'maxVersion': '1.2'},
+        ),
+      );
+      expect(
+        KingConfigProfileTransformationEngine.reportFrom(invalidMaximum)
+            ['TLS/Certificate Security Parameters']['status'],
+        KingConfigProfileTransformationEngine.invalid,
+      );
     });
 
     test('reports REALITY serverName and fingerprint through the SNI/TLS families', () {
