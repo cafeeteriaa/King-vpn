@@ -826,7 +826,6 @@ class KingConfigProfileTransformationEngine {
     if (maxText != null && !versions.containsKey(maxText)) return false;
     if (minText != null && maxText != null && versions[minText]! > versions[maxText]!) return false;
     if (currentTls['echConfigList'] != null) {
-      final currentMin = currentTls['minVersion']?.toString();
       final currentMax = currentTls['maxVersion']?.toString();
       if ((currentMax != null && currentMax != '1.3') ||
           (overrides.containsKey('maxVersion') &&
