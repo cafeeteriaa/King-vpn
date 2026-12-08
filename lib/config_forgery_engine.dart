@@ -3164,7 +3164,7 @@ class KingConfigTransformationProfile {
       'fragmentLength', 'fragmentInterval', 'fragmentPackets',
       'packetSegmentation', 'tcpMaxSeg', 'tcpFastOpen',
       'tcpKeepAliveInterval', 'tcpKeepAliveIdle', 'tcpUserTimeout',
-      'tcpWindowClamp', 'tcpMptcp', 'tcpcongestion',
+      'tcpWindowClamp', 'tcpMptcp', 'tcpcongestion', 'tcpCongestion',
       'transportProfile', 'protocolProfile', 'trafficProfile',
       'dnsQueryStrategy', 'sniMode', 'rootSections',
       'outboundComponents', 'outboundAdditions',
@@ -3232,7 +3232,10 @@ class KingConfigTransformationProfile {
       tcpWindowClamp: value['tcpWindowClamp'] is num
           ? (value['tcpWindowClamp'] as num).toInt() : null,
       tcpMptcp: value['tcpMptcp'] is bool ? value['tcpMptcp'] as bool : null,
-      tcpCongestion: value['tcpcongestion']?.toString(),
+      // Accept both the serialized Xray-style key and the Dart API's camelCase
+      // spelling. Without the alias, tcpCongestion was incorrectly retained as
+      // an opaque extension and silently skipped by the runtime transformer.
+      tcpCongestion: (value['tcpcongestion'] ?? value['tcpCongestion'])?.toString(),
       transportProfile: value['transportProfile']?.toString(),
       protocolProfile: value['protocolProfile']?.toString(),
       trafficProfile: value['trafficProfile']?.toString(),
