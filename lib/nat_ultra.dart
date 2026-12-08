@@ -3824,111 +3824,6 @@ class KingNetworkIdentityCamouflageEngine {
   }
 }
 
-/// Resolve a named preset into ordinary, protocol-valid Xray configuration
-/// fields. Explicit dimensions in the selected _NatSpec always take precedence.
-/// These are configuration presets, not claims about packet-level or live DPI
-/// behavior. TLS-only presets never rewrite REALITY identity fields.
-Map<String, Object?> _natTrafficProfilePreset(
-  String? name, {
-  required bool allowTls,
-}) {
-  switch (name) {
-    case 'tls-chrome':
-      return allowTls ? <String, Object?>{'fingerprint': 'chrome'} : const {};
-    case 'tls-firefox':
-      return allowTls ? <String, Object?>{'fingerprint': 'firefox'} : const {};
-    case 'tls-safari':
-      return allowTls ? <String, Object?>{'fingerprint': 'safari'} : const {};
-    case 'tls-edge':
-      return allowTls ? <String, Object?>{'fingerprint': 'edge'} : const {};
-    case 'tls-android':
-      return allowTls ? <String, Object?>{'fingerprint': 'android'} : const {};
-    case 'tls-ios':
-      return allowTls ? <String, Object?>{'fingerprint': 'ios'} : const {};
-    case 'tls-randomized':
-      return allowTls ? <String, Object?>{'fingerprint': 'randomized'} : const {};
-    case 'fp-random':
-      return allowTls ? <String, Object?>{'fingerprint': 'random'} : const {};
-    case 'fp-qq':
-      return allowTls ? <String, Object?>{'fingerprint': 'qq'} : const {};
-    case 'fp-360':
-      return allowTls ? <String, Object?>{'fingerprint': '360'} : const {};
-    case 'alpn-h2':
-      return allowTls ? <String, Object?>{'alpn': 'h2'} : const {};
-    case 'alpn-http11':
-      return allowTls ? <String, Object?>{'alpn': 'http/1.1'} : const {};
-    case 'alpn-modern':
-      return allowTls ? <String, Object?>{'alpn': 'h2,http/1.1'} : const {};
-    case 'fragment-small':
-      return <String, Object?>{'fragment': 0};
-    case 'fragment-medium':
-      return <String, Object?>{'fragment': 1};
-    case 'fragment-tiny':
-      return <String, Object?>{'fragment': 3};
-    case 'fragment-multi-packet':
-      return <String, Object?>{'fragment': 4};
-    case 'fragment-20-50':
-      return <String, Object?>{'fragment': 5};
-    case 'fragment-slow':
-      return <String, Object?>{'fragment': 6};
-    case 'fragment-coarse':
-      return <String, Object?>{'fragment': 7};
-    case 'fragment-1-2-packets':
-      return <String, Object?>{'fragment': 8};
-    case 'fp-chrome-fragment':
-      return <String, Object?>{
-        if (allowTls) 'fingerprint': 'chrome',
-        'fragment': 2,
-      };
-    case 'fp-firefox-fragment-tiny':
-      return <String, Object?>{
-        if (allowTls) 'fingerprint': 'firefox',
-        'fragment': 3,
-      };
-    case 'fp-randomized-fragment-medium':
-      return <String, Object?>{
-        if (allowTls) 'fingerprint': 'randomized',
-        'fragment': 1,
-      };
-    case 'fp-ios-fragment':
-      return <String, Object?>{
-        if (allowTls) 'fingerprint': 'ios',
-        'fragment': 2,
-      };
-    case 'alpn-h2-fragment':
-      return <String, Object?>{
-        if (allowTls) 'alpn': 'h2',
-        'fragment': 2,
-      };
-    case 'fp-chrome-alpn-modern':
-      return allowTls
-          ? <String, Object?>{
-              'fingerprint': 'chrome',
-              'alpn': 'h2,http/1.1',
-            }
-          : const {};
-    case 'doh-cloudflare':
-      return <String, Object?>{
-        'doh': 'https+local://1.1.1.1/dns-query',
-      };
-    case 'doh-google':
-      return <String, Object?>{
-        'doh': 'https+local://8.8.8.8/dns-query',
-      };
-    case 'doh-quad9':
-      return <String, Object?>{
-        'doh': 'https+local://9.9.9.9/dns-query',
-      };
-    case 'doh-cloudflare-fragment':
-      return <String, Object?>{
-        'doh': 'https+local://1.1.1.1/dns-query',
-        'fragment': 2,
-      };
-    default:
-      return const <String, Object?>{};
-  }
-}
-
 /// Bridges the loss-preserving profile transformer into the live NAT/DPI
 /// variant path. Only values already present in the selected, compatibility-
 /// checked _NatSpec are forwarded; this adapter never invents credentials,
@@ -3938,18 +3833,7 @@ KingConfigTransformationProfile _natRuntimeTransformationProfile(
   int variant,
 ) {
   final spec = _natSpecs[variant];
-  final preset = _natTrafficProfilePreset(
-    spec.trafficProfile,
-    allowTls: !server.reality,
-  );
-  final effectiveFingerprint =
-      spec.fp ?? (preset['fingerprint'] as String?);
-  final effectiveAlpn = spec.alpn ?? (preset['alpn'] as String?);
-  final effectiveFragment =
-      spec.frag ?? (preset['fragment'] as int?);
-  final effectiveDoh = spec.doh ?? (preset['doh'] as String?);
-  final fragment =
-      effectiveFragment == null ? null : _natFrags[effectiveFragment];
+  final fragment = spec.frag == null ? null : _natFrags[spec.frag!];
   final tlsParameters = <String, dynamic>{
     if (spec.tlsVersion != null) 'minVersion': spec.tlsVersion,
     if (spec.pinnedCertSha256 != null)
@@ -3968,10 +3852,10 @@ KingConfigTransformationProfile _natRuntimeTransformationProfile(
       'fingerprint': spec.realityFp ?? spec.fp,
   };
   return KingConfigTransformationProfile(
-    fingerprint: serverIsRealityProfile ? null : effectiveFingerprint,
-    alpn: effectiveAlpn == null
+    fingerprint: serverIsRealityProfile ? null : spec.fp,
+    alpn: spec.alpn == null
         ? const <String>[]
-        : effectiveAlpn.split(',').map((value) => value.trim()).toList(),
+        : spec.alpn!.split(',').map((value) => value.trim()).toList(),
     echConfigList: spec.echConfigList,
     tlsParameters: tlsParameters,
     realityParameters: realityParameters,
@@ -3988,7 +3872,7 @@ KingConfigTransformationProfile _natRuntimeTransformationProfile(
     cdnEndpointPort: sniCfOn && !serverIsRealityProfile
         ? server.port : null,
     wsPath: spec.path,
-    dnsServers: effectiveDoh == null ? const <String>[] : <String>[effectiveDoh],
+    dnsServers: spec.doh == null ? const <String>[] : <String>[spec.doh!],
     dnsQueryStrategy: spec.queryStrategy,
     fragmentLength: fragment?[0],
     fragmentInterval: fragment?[1],
