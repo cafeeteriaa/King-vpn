@@ -184,7 +184,9 @@ void main() {
       ];
 
       for (final name in presets) {
-        final source = name == 'alpn-h2' ? _tlsTcpConfig() : _tlsConfig();
+        final source = (name == 'alpn-h2' || name == 'alpn-h2-fragment')
+            ? _tlsTcpConfig()
+            : _tlsConfig();
         final result = appCfg.KingConfigProfileTransformationEngine.apply(
           source,
           appCfg.KingConfigTransformationProfile(trafficProfile: name),
