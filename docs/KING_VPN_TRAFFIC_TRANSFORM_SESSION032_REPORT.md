@@ -33,7 +33,7 @@ The Session031 source edits used a JavaScript string replacement whose replaceme
 - Full-config TLS regression tests: `a23d4b20e769d1e1b5daf112d01da69a5858784a`
 
 ## Read-back verification
-- `lib/config_forgery_engine.dart`: blob `5c583626f93994d71805c56eb6549e2afd2eb61f`, 291,947 characters; fetched content exactly matched the committed content.
+- `lib/config_forgery_engine.dart`: blob `5c583626f93994d71805c56eb6549e2afd2eb61f`, 292,079 characters; fetched content exactly matched the committed content.
 - `lib/king_transport_compatibility_pipeline.dart`: blob `90724669b6f0d90e289342ecd90a4aa202f914bc`, 13,550 characters; fetched content exactly matched the committed content.
 - `test/king_transport_compatibility_pipeline_test.dart`: blob `5c643cc7a90984628e0198f611dab1cea1210938` (see GitHub read-back for canonical blob).
 - `test/config_forgery_tls_optional_defaults_test.dart`: blob `c61cccb3468987e6721fb06059bdfe1d5008d8b9`; fetched content exactly matched the committed content.
