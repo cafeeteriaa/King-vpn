@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import '../lib/main.dart' as app;
+import '../lib/config_forgery_engine.dart' as appCfg;
 
 app.Server _tlsWsServer() => app.Server(
       'vless://00000000-0000-0000-0000-000000000001@example.com:443'
@@ -176,9 +177,9 @@ void main() {
       ];
 
       for (final name in presets) {
-        final result = app.KingConfigProfileTransformationEngine.apply(
+        final result = appCfg.KingConfigProfileTransformationEngine.apply(
           _tlsConfig(),
-          app.KingConfigTransformationProfile(trafficProfile: name),
+          appCfg.KingConfigTransformationProfile(trafficProfile: name),
         );
         final report =
             result['kingConfigTransformationReport'] as Map<String, dynamic>;
@@ -192,9 +193,9 @@ void main() {
       }
 
       final explicitOverride =
-          app.KingConfigProfileTransformationEngine.apply(
+          appCfg.KingConfigProfileTransformationEngine.apply(
         _tlsConfig(),
-        const app.KingConfigTransformationProfile(
+        const appCfg.KingConfigTransformationProfile(
           trafficProfile: 'tls-chrome',
           fingerprint: 'firefox',
         ),
@@ -203,9 +204,9 @@ void main() {
           as Map)['streamSettings']['tlsSettings'] as Map;
       expect(tls['fingerprint'], 'firefox');
 
-      final unknown = app.KingConfigProfileTransformationEngine.apply(
+      final unknown = appCfg.KingConfigProfileTransformationEngine.apply(
         _tlsConfig(),
-        const app.KingConfigTransformationProfile(
+        const appCfg.KingConfigTransformationProfile(
           trafficProfile: 'not-a-real-profile',
         ),
       );
@@ -235,9 +236,9 @@ void main() {
       };
 
       for (final entry in expected.entries) {
-        final output = app.KingConfigProfileTransformationEngine.apply(
+        final output = appCfg.KingConfigProfileTransformationEngine.apply(
           _tlsConfig(),
-          app.KingConfigTransformationProfile(trafficProfile: entry.key),
+          appCfg.KingConfigTransformationProfile(trafficProfile: entry.key),
         );
         final outbounds = output['outbounds'] as List<dynamic>;
         final stream = (outbounds.first as Map)['streamSettings'] as Map;
