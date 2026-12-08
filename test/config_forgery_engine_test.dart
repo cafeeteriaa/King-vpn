@@ -3543,5 +3543,67 @@ void main() {
         KingConfigProfileTransformationEngine.invalid,
       );
     });
+    test('active full-config transport validation rejects unsafe DS and HTTP-like settings atomically', () {
+      Map<String, dynamic> applyWith(Map<String, dynamic> streamPatch) {
+        final source = sampleTlsConfig();
+        final outbound = (source['outbounds'] as List).first as Map;
+        outbound['streamSettings'] = <String, dynamic>{
+          ...(outbound['streamSettings'] as Map).cast<String, dynamic>(),
+          ...streamPatch,
+        };
+        return KingConfigProfileTransformationEngine.apply(
+          source,
+          const KingConfigTransformationProfile(
+            outboundComponents: {'mux': {'enabled': true}},
+          ),
+        );
+      }
+
+      for (final invalidSettings in <Map<String, dynamic>>[
+        {'dsSettings': {'path': '/tmp/socket\\r\\nInjected'}},
+        {'httpupgradeSettings': {'host': 'edge.example.com\\r\\nX: y', 'path': '/tunnel'}},
+        {'xhttpSettings': {'host': 'edge.example.com', 'path': 'relative'}},
+        {'splithttpSettings': {'host': 'bad host', 'path': '/tunnel'}},
+        {'httpupgradeSettings': {'path': '/tunnel', 'headers': {'Host': 'edge.example.com\\r\\nX: y'}}},
+      ]) {
+        final source = sampleTlsConfig();
+        final original = jsonDecode(jsonEncode(source));
+        final outbound = (source['outbounds'] as List).first as Map;
+        (outbound['streamSettings'] as Map).addAll(invalidSettings);
+        final result = KingConfigProfileTransformationEngine.apply(
+          source,
+          const KingConfigTransformationProfile(
+            outboundComponents: {'mux': {'enabled': true}},
+          ),
+        );
+        expect(result['outbounds'], original['outbounds']);
+        expect(
+          KingConfigProfileTransformationEngine.reportFrom(result)
+              ['Full Configuration Composition']['status'],
+          KingConfigProfileTransformationEngine.invalid,
+        );
+      }
+
+      final valid = applyWith({
+        'dsSettings': {'path': '/run/king-vpn.sock', 'future': {'keep': true}},
+        'httpupgradeSettings': {
+          'host': 'edge.example.com',
+          'path': '/tunnel',
+          'mode': 'auto',
+          'headers': {'Host': 'edge.example.com'},
+          'futureOption': [1, 2],
+        },
+      });
+      final validStream = (((valid['outbounds'] as List).first as Map)
+          ['streamSettings'] as Map);
+      expect(validStream['dsSettings']['future'], {'keep': true});
+      expect(validStream['httpupgradeSettings']['futureOption'], [1, 2]);
+      expect(
+        KingConfigProfileTransformationEngine.reportFrom(valid)
+            ['Full Configuration Composition']['status'],
+        isNot(KingConfigProfileTransformationEngine.invalid),
+      );
+    });
+
   });
 }
