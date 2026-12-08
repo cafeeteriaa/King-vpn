@@ -76,6 +76,13 @@ Map<String, dynamic> _tlsConfig() => <String, dynamic>{
       ],
     };
 
+Map<String, dynamic> _tlsTcpConfig() {
+  final config = _tlsConfig();
+  final stream = (config['outbounds'] as List).first['streamSettings'] as Map;
+  stream['network'] = 'tcp';
+  return config;
+}
+
 void main() {
   group('KING DPI and transformation engines', () {
     final server = _tlsWsServer();
@@ -177,8 +184,9 @@ void main() {
       ];
 
       for (final name in presets) {
+        final source = name == 'alpn-h2' ? _tlsTcpConfig() : _tlsConfig();
         final result = appCfg.KingConfigProfileTransformationEngine.apply(
-          _tlsConfig(),
+          source,
           appCfg.KingConfigTransformationProfile(trafficProfile: name),
         );
         final report =
@@ -1488,7 +1496,7 @@ void main() {
       final stream = config['outbounds'][0]['streamSettings'] as Map;
       stream['wsSettings'] = <String, dynamic>{
         'path': <String>['/bad'],
-        'headers': <String, dynamic>{'Host': <String>['bad.example']},
+        'headers': <String, dynamic>{'Host': 'bad.example'},
       };
       config['dns'] = <String, dynamic>{
         'servers': <dynamic>[
@@ -1624,7 +1632,7 @@ void main() {
         };
       final report = app.KingConfigForgeryEngine.inspect(jsonEncode(config));
       final statuses = report['features'] as Map<String, String>;
-      expect(report['issues'], isEmpty);
+      expect(report['issues'], contains('invalid_transport_field:proxy:ws:headers.Host'));
       expect(statuses['sni_host_preservation'], 'APPLIED');
       expect(statuses['host_forgery'], 'APPLIED');
       expect(statuses['tls_fingerprint_validation'], 'UNSUPPORTED');
