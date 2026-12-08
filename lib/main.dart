@@ -559,6 +559,7 @@ KingAdaptiveRecoveryAction? _kingAdaptiveRecoveryAction;
 KingConfigurationProfileBuilder? _kingConfigurationProfileBuilder;
 String? _kingActiveAppliedConfigFingerprint;
 String? _kingActiveAppliedConfigServerKey;
+int? _kingActiveAppliedConnectionGeneration;
 String? _kingActiveAppliedCoreId;
 String? _kingActiveAppliedConfigCompatibilityFailure;
 int? _kingActiveAppliedVariant;
@@ -576,6 +577,7 @@ void _kingRecordAppliedConfig(Server server, int variant, String config) {
   _kingActiveAppliedConfigFingerprint =
       sha256.convert(utf8.encode(serialized)).toString();
   _kingActiveAppliedConfigServerKey = server.key;
+  _kingActiveAppliedConnectionGeneration = _connGen;
   _kingActiveAppliedCoreId = ownVpnDetectCoreId(serialized);
   final issues = _kingCompatibilityIssuesForConfig(serialized);
   _kingActiveAppliedConfigCompatibilityFailure =
@@ -6646,6 +6648,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       final baselineValid = baselineConfig.isNotEmpty && baselineIssues.isEmpty;
       final active = connected && wantVpn && !abort &&
           _kingActiveAppliedConfigServerKey == server.key &&
+          _kingActiveAppliedConnectionGeneration == _connGen &&
           (_kingActiveAppliedConfigFingerprint?.isNotEmpty ?? false);
 
       // Compare against the exact normalization pipeline used by cfgTries.
@@ -7293,6 +7296,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     } finally {
       _kingActiveAppliedConfigFingerprint = null;
       _kingActiveAppliedConfigServerKey = null;
+      _kingActiveAppliedConnectionGeneration = null;
       _kingActiveAppliedCoreId = null;
       _kingActiveAppliedConfigCompatibilityFailure = null;
       _kingActiveAppliedVariant = null;
