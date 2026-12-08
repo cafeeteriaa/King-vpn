@@ -933,6 +933,7 @@ exact_replace(core, '''                } catch (Exception e) {
      * Parses''',
 'P1-37 finish callback is identity-safe and serialized');
 
+# P1-37 disconnect serializes timer cancellation and state change.
 # P1-37 is also idempotent: the semantic helper above has already installed
 # the lock and cancellation ordering when the dependency is pre-patched.
 ensure_disconnect_timer_lifecycle(core)
