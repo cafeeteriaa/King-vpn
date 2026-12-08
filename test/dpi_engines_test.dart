@@ -1476,7 +1476,7 @@ void main() {
       expect(issues, contains('invalid_transport_field:proxy:ws:headers.entry'));
 
       (stream['wsSettings'] as Map)['headers'] = <String, dynamic>{
-        'X-Forwarded-Host': 'front.example\\r\\nInjected: yes',
+        'X-Forwarded-Host': 'front.example\r\nInjected: yes',
       };
       issues = app.KingXrayConfigCompatibilityEngine.inspect(jsonEncode(config));
       expect(issues, contains('invalid_transport_field:proxy:ws:headers.entry'));
