@@ -1536,6 +1536,23 @@ void main() {
       expect(statuses['ip_range_pool'], 'SUPPORTED');
     });
 
+    test('Config Forgery Engine reports only valid DNS query strategies as configured', () {
+      final config = _tlsConfig();
+      config['dns'] = <String, dynamic>{
+        'queryStrategy': 'UseIPv4',
+        'servers': <dynamic>['1.1.1.1'],
+      };
+      final valid = app.KingConfigForgeryEngine.inspect(jsonEncode(config));
+      final validStatuses = valid['features'] as Map<String, String>;
+      expect(validStatuses['dns_query_strategy'], 'APPLIED');
+
+      config['dns']['queryStrategy'] = 'UseIPv7';
+      final invalid = app.KingConfigForgeryEngine.inspect(jsonEncode(config));
+      final invalidStatuses = invalid['features'] as Map<String, String>;
+      expect(invalid['issues'], contains('invalid_dns_query_strategy'));
+      expect(invalidStatuses['dns_query_strategy'], 'INVALID');
+    });
+
     test('Config Forgery Engine is the runtime profile pipeline and validates output', () {
       final input = jsonEncode(_tlsConfig());
       final output = app.KingConfigForgeryEngine.applyProfile(input, server, 2);
