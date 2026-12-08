@@ -1553,6 +1553,24 @@ void main() {
       expect(invalidStatuses['dns_query_strategy'], 'INVALID');
     });
 
+    test('Config Forgery Engine recognizes WebSocket Host preservation without TLS', () {
+      final config = _tlsConfig();
+      final stream = config['outbounds'][0]['streamSettings'] as Map;
+      stream
+        ..['security'] = 'none'
+        ..remove('tlsSettings')
+        ..['wsSettings'] = <String, dynamic>{
+          'path': '/gateway',
+          'headers': <String, dynamic>{'Host': 'front.example.net'},
+        };
+      final report = app.KingConfigForgeryEngine.inspect(jsonEncode(config));
+      final statuses = report['features'] as Map<String, String>;
+      expect(report['issues'], isEmpty);
+      expect(statuses['sni_host_preservation'], 'APPLIED');
+      expect(statuses['host_forgery'], 'APPLIED');
+      expect(statuses['tls_fingerprint_validation'], 'UNSUPPORTED');
+    });
+
     test('Config Forgery Engine never equates TCP MSS with packet segmentation', () {
       final config = _tlsConfig();
       final stream = config['outbounds'][0]['streamSettings'] as Map;
