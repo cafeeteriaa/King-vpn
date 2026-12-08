@@ -424,10 +424,42 @@ class KingConfigProfileTransformationEngine {
         if (!_validOptionalMap(raw, 'header')) return false;
         final header = raw['header'];
         if (header is Map) {
-          if (header['type'] != null && header['type'] is! String) {
+          final type = header['type'];
+          if (type != null &&
+              (type is! String ||
+               !const {'none', 'http'}.contains(type.toLowerCase()))) {
             return false;
           }
-          if (!_validOptionalMap(header, 'request')) return false;
+          if (!_validOptionalMap(header, 'request') ||
+              !_validOptionalMap(header, 'response')) return false;
+          for (final field in const ['request', 'response']) {
+            final message = header[field];
+            if (message is! Map) continue;
+            for (final scalar in const ['version', 'method', 'status', 'reason']) {
+              final value = message[scalar];
+              if (value != null &&
+                  (value is! String || !_validHeaderValue(value))) return false;
+            }
+            final paths = message['path'];
+            if (paths != null &&
+                (paths is! List || paths.isEmpty ||
+                 paths.any((path) => path is! String ||
+                     !path.startsWith('/') || !_validHeaderValue(path)))) {
+              return false;
+            }
+            final headers = message['headers'];
+            if (headers != null) {
+              if (headers is! Map) return false;
+              for (final entry in headers.entries) {
+                if (entry.key is! String ||
+                    !_validHeaderName(entry.key as String)) return false;
+                final values = entry.value;
+                if (values is! List || values.isEmpty ||
+                    values.any((value) => value is! String ||
+                        !_validHeaderValue(value))) return false;
+              }
+            }
+          }
         }
         return true;
       case 'kcpSettings':
