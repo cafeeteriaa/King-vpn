@@ -53,6 +53,9 @@ Commits:
 - `c03a0a9b5040375495e1905536e3f6322ebf0610` — primary ECH/TLS validation and serialization correction.
 - `523085907ab3c52c85cc936ed8e56b8adf0108f2` — full-outbound ECH fallback regression test.
 - `49a87b22d976ef52f58836cde078638789378d68` — TLS override regression coverage.
+- `d55e68487be517ce86e3035c18f3ce0db5c77d37` — removed an obsolete local after the validation rule changed; no behavior change.
+
+CI run 9263 (`48165826547`) targets the current source commit and is pending; earlier runs 9260–9262 were cancelled by newer pushes. No pass/fail conclusion is available yet.
 
 These are source changes and test additions, not a passing-test claim. CI run 9260 was queued against the earlier test commit and a matching run for the current branch head has not yet been confirmed.
 
