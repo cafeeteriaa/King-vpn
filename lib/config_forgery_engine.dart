@@ -518,11 +518,19 @@ class KingConfigProfileTransformationEngine {
         if (path is String &&
             (!path.startsWith('/') || !_validHeaderValue(path))) return false;
         final headers = raw['headers'];
-        if (headers != null &&
-            (headers is! Map || headers.entries.any((entry) =>
-                entry.key is! String || entry.value is! String ||
+        if (headers != null) {
+          if (headers is! Map) return false;
+          for (final entry in headers.entries) {
+            if (entry.key is! String || entry.value is! String ||
                 !_validHeaderName(entry.key as String) ||
-                !_validHeaderValue(entry.value as String)))) return false;
+                !_validHeaderValue(entry.value as String)) return false;
+            // Xray's HTTPUpgrade and SplitHTTP builders reject Host in the
+            // custom headers map; the dedicated host field owns that value.
+            if (const {'httpupgradeSettings', 'xhttpSettings', 'splithttpSettings'}
+                .contains(key) &&
+                (entry.key as String).toLowerCase() == 'host') return false;
+          }
+        }
         return true;
       default:
         return false;
