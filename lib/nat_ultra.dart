@@ -3300,6 +3300,18 @@ class KingConfigForgeryEngine {
     final transport = stream is Map && transportKey != null
         ? stream[transportKey] : null;
     final headers = transport is Map ? transport['headers'] : null;
+    bool hasNonEmptyHost(dynamic value) {
+      if (value is String) return value.trim().isNotEmpty;
+      if (value is List) {
+        return value.any((item) => item is String && item.trim().isNotEmpty);
+      }
+      return false;
+    }
+    final transportHost = transport is Map ? transport['host'] : null;
+    final hasHostIdentity = hasNonEmptyHost(transportHost) ||
+        (headers is Map && headers.entries.any((entry) =>
+          entry.key.toString().toLowerCase() == 'host' &&
+          hasNonEmptyHost(entry.value)));
     final proxySettings = proxy?['settings'];
     final endpointKey = proxySettings is Map
         ? (proxySettings['vnext'] is List ? 'vnext' : 'servers')
@@ -3334,11 +3346,9 @@ class KingConfigForgeryEngine {
           (item['settings'] as Map)['fragment'] is Map);
     final configured = <String, bool>{
       'config_round_trip': roundTripped != null,
-      'sni_host_preservation': (effectiveServerName is String && effectiveServerName.isNotEmpty) ||
-          (transport is Map && transport['host'] != null) ||
-          (headers is Map && headers.keys.any(
-            (key) => key.toString().toLowerCase() == 'host',
-          )),
+      'sni_host_preservation':
+          (effectiveServerName is String && effectiveServerName.trim().isNotEmpty) ||
+          hasHostIdentity,
       'tls_fingerprint_validation': effectiveFingerprint is String &&
           _tlsFingerprintProfiles.contains(effectiveFingerprint.toLowerCase()),
       'alpn_serialization': rawAlpn is List && rawAlpn.isNotEmpty &&
@@ -3353,10 +3363,7 @@ class KingConfigForgeryEngine {
           KingNetworkIdentityCamouflageEngine.isValidDnsName(endpointAddress),
       'domain_configuration': primaryEndpoint != null && !endpointIsIp &&
           KingNetworkIdentityCamouflageEngine.isValidDnsName(endpointAddress),
-      'host_forgery': (transport is Map && transport['host'] != null) ||
-          (headers is Map && headers.keys.any(
-            (key) => key.toString().toLowerCase() == 'host',
-          )),
+      'host_forgery': hasHostIdentity,
       'sni_forgery': effectiveServerName is String &&
           KingNetworkIdentityCamouflageEngine.isValidDnsName(effectiveServerName),
       'dns_configuration': decoded['dns'] is Map,
