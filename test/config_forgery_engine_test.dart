@@ -458,7 +458,7 @@ void main() {
           KingConfigProfileTransformationEngine.invalid);
     });
 
-    test('full outbound validation checks TLS ECH version and REALITY key structure atomically', () {
+    test('full outbound validation preserves TLS 1.2 minimum with ECH and rejects TLS 1.2 maximum', () {
       final source = sampleTlsConfig();
       final outbound = (source['outbounds'] as List).first as Map;
       final stream = outbound['streamSettings'] as Map;
@@ -468,13 +468,36 @@ void main() {
         'minVersion': '1.2',
         'maxVersion': '1.3',
       };
-      final invalidEch = KingConfigProfileTransformationEngine.apply(
+      final validEchFallback = KingConfigProfileTransformationEngine.apply(
         source,
         const KingConfigTransformationProfile(
           outboundComponents: {'mux': {'enabled': true}},
         ),
       );
-      expect(KingConfigProfileTransformationEngine.reportFrom(invalidEch)
+      expect(KingConfigProfileTransformationEngine.reportFrom(validEchFallback)
+          ['Full Configuration Composition']['status'],
+          isNot(KingConfigProfileTransformationEngine.invalid));
+      final preservedTls = ((((validEchFallback['outbounds'] as List).first as Map)
+          ['streamSettings'] as Map)['tlsSettings'] as Map);
+      expect(preservedTls['minVersion'], '1.2');
+      expect(preservedTls['maxVersion'], '1.3');
+
+      final invalidMaximumSource = sampleTlsConfig();
+      final invalidMaximumStream =
+          ((invalidMaximumSource['outbounds'] as List).first as Map)['streamSettings'] as Map;
+      invalidMaximumStream['tlsSettings'] = {
+        'serverName': 'origin.example.com',
+        'echConfigList': 'AQID',
+        'minVersion': '1.2',
+        'maxVersion': '1.2',
+      };
+      final invalidEchMaximum = KingConfigProfileTransformationEngine.apply(
+        invalidMaximumSource,
+        const KingConfigTransformationProfile(
+          outboundComponents: {'mux': {'enabled': true}},
+        ),
+      );
+      expect(KingConfigProfileTransformationEngine.reportFrom(invalidEchMaximum)
           ['Full Configuration Composition']['status'],
           KingConfigProfileTransformationEngine.invalid);
 
