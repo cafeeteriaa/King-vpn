@@ -373,7 +373,7 @@ void main() {
           'host': 'edge.example.com',
           'path': 'not-an-absolute-path',
           'mode': 'stream-up',
-          'headers': {'Host': 'edge.example.com'},
+          'headers': {'X-King-Client': 'edge.example.com'},
         },
       };
       for (final entry in cases.entries) {
@@ -3565,6 +3565,9 @@ void main() {
         {'xhttpSettings': {'host': 'edge.example.com', 'path': 'relative'}},
         {'splithttpSettings': {'host': 'bad host', 'path': '/tunnel'}},
         {'httpupgradeSettings': {'path': '/tunnel', 'headers': {'Host': 'edge.example.com${String.fromCharCodes([13, 10])}X: y'}}},
+        {'httpupgradeSettings': {'host': 'edge.example.com', 'path': '/tunnel', 'headers': {'Host': 'edge.example.com'}}},
+        {'xhttpSettings': {'host': 'edge.example.com', 'path': '/tunnel', 'headers': {'hOsT': 'edge.example.com'}}},
+        {'splithttpSettings': {'host': 'edge.example.com', 'path': '/tunnel', 'headers': {'HOST': 'edge.example.com'}}},
       ]) {
         final source = sampleTlsConfig();
         final original = jsonDecode(jsonEncode(source));
