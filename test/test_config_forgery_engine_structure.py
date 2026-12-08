@@ -14,7 +14,7 @@ class ConfigForgeryEngineStructureTest(unittest.TestCase):
             "KingConfigTransformationProfile",
         ):
             self.assertEqual(
-                len(re.findall(r"^class\\s+" + re.escape(name) + r"\\b", ENGINE, re.M)),
+                len(re.findall(r"^class\s+" + re.escape(name) + r"\b", ENGINE, re.M)),
                 1,
                 msg=f"{name} must have one declaration",
             )
@@ -26,7 +26,7 @@ class ConfigForgeryEngineStructureTest(unittest.TestCase):
             "_validFullTransportSettings",
         ):
             self.assertEqual(
-                len(re.findall(r"static bool\\s+" + re.escape(name) + r"\\s*\\(", ENGINE)),
+                len(re.findall(r"static bool\s+" + re.escape(name) + r"\s*\(", ENGINE)),
                 1,
                 msg=f"{name} must have one implementation",
             )
