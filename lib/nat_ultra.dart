@@ -3649,6 +3649,16 @@ class KingFragmentEngine {
 /// Applies selected Xray transport changes through the existing safe adapters.
 class KingTrafficTransformationEngine {
   KingTrafficTransformationEngine._();
+
+  /// Single production entry point for the complete Xray variant profile.
+  /// It preserves the established component order and applies the named
+  /// traffic-profile defaults only after the guarded variant adapters.
+  static String applyRuntimeProfile(String config, Server server, int variant) {
+    if (ownVpnDetectCoreId(config) != 'xray') return config;
+    final adapted = KingConfigForgeryEngine.applyProfile(config, server, variant);
+    return _natApplyRuntimeTransformationProfile(adapted, server, variant);
+  }
+
   static String apply(String config, Server server, int variant) {
     if (variant <= 0 || variant >= _natSpecs.length) return config;
     final spec = _natSpecs[variant];
@@ -3814,6 +3824,111 @@ class KingNetworkIdentityCamouflageEngine {
   }
 }
 
+/// Resolve a named preset into ordinary, protocol-valid Xray configuration
+/// fields. Explicit dimensions in the selected _NatSpec always take precedence.
+/// These are configuration presets, not claims about packet-level or live DPI
+/// behavior. TLS-only presets never rewrite REALITY identity fields.
+Map<String, Object?> _natTrafficProfilePreset(
+  String? name, {
+  required bool allowTls,
+}) {
+  switch (name) {
+    case 'tls-chrome':
+      return allowTls ? <String, Object?>{'fingerprint': 'chrome'} : const {};
+    case 'tls-firefox':
+      return allowTls ? <String, Object?>{'fingerprint': 'firefox'} : const {};
+    case 'tls-safari':
+      return allowTls ? <String, Object?>{'fingerprint': 'safari'} : const {};
+    case 'tls-edge':
+      return allowTls ? <String, Object?>{'fingerprint': 'edge'} : const {};
+    case 'tls-android':
+      return allowTls ? <String, Object?>{'fingerprint': 'android'} : const {};
+    case 'tls-ios':
+      return allowTls ? <String, Object?>{'fingerprint': 'ios'} : const {};
+    case 'tls-randomized':
+      return allowTls ? <String, Object?>{'fingerprint': 'randomized'} : const {};
+    case 'fp-random':
+      return allowTls ? <String, Object?>{'fingerprint': 'random'} : const {};
+    case 'fp-qq':
+      return allowTls ? <String, Object?>{'fingerprint': 'qq'} : const {};
+    case 'fp-360':
+      return allowTls ? <String, Object?>{'fingerprint': '360'} : const {};
+    case 'alpn-h2':
+      return allowTls ? <String, Object?>{'alpn': 'h2'} : const {};
+    case 'alpn-http11':
+      return allowTls ? <String, Object?>{'alpn': 'http/1.1'} : const {};
+    case 'alpn-modern':
+      return allowTls ? <String, Object?>{'alpn': 'h2,http/1.1'} : const {};
+    case 'fragment-small':
+      return <String, Object?>{'fragment': 0};
+    case 'fragment-medium':
+      return <String, Object?>{'fragment': 1};
+    case 'fragment-tiny':
+      return <String, Object?>{'fragment': 3};
+    case 'fragment-multi-packet':
+      return <String, Object?>{'fragment': 4};
+    case 'fragment-20-50':
+      return <String, Object?>{'fragment': 5};
+    case 'fragment-slow':
+      return <String, Object?>{'fragment': 6};
+    case 'fragment-coarse':
+      return <String, Object?>{'fragment': 7};
+    case 'fragment-1-2-packets':
+      return <String, Object?>{'fragment': 8};
+    case 'fp-chrome-fragment':
+      return <String, Object?>{
+        if (allowTls) 'fingerprint': 'chrome',
+        'fragment': 2,
+      };
+    case 'fp-firefox-fragment-tiny':
+      return <String, Object?>{
+        if (allowTls) 'fingerprint': 'firefox',
+        'fragment': 3,
+      };
+    case 'fp-randomized-fragment-medium':
+      return <String, Object?>{
+        if (allowTls) 'fingerprint': 'randomized',
+        'fragment': 1,
+      };
+    case 'fp-ios-fragment':
+      return <String, Object?>{
+        if (allowTls) 'fingerprint': 'ios',
+        'fragment': 2,
+      };
+    case 'alpn-h2-fragment':
+      return <String, Object?>{
+        if (allowTls) 'alpn': 'h2',
+        'fragment': 2,
+      };
+    case 'fp-chrome-alpn-modern':
+      return allowTls
+          ? <String, Object?>{
+              'fingerprint': 'chrome',
+              'alpn': 'h2,http/1.1',
+            }
+          : const {};
+    case 'doh-cloudflare':
+      return <String, Object?>{
+        'doh': 'https+local://1.1.1.1/dns-query',
+      };
+    case 'doh-google':
+      return <String, Object?>{
+        'doh': 'https+local://8.8.8.8/dns-query',
+      };
+    case 'doh-quad9':
+      return <String, Object?>{
+        'doh': 'https+local://9.9.9.9/dns-query',
+      };
+    case 'doh-cloudflare-fragment':
+      return <String, Object?>{
+        'doh': 'https+local://1.1.1.1/dns-query',
+        'fragment': 2,
+      };
+    default:
+      return const <String, Object?>{};
+  }
+}
+
 /// Bridges the loss-preserving profile transformer into the live NAT/DPI
 /// variant path. Only values already present in the selected, compatibility-
 /// checked _NatSpec are forwarded; this adapter never invents credentials,
@@ -3823,7 +3938,18 @@ KingConfigTransformationProfile _natRuntimeTransformationProfile(
   int variant,
 ) {
   final spec = _natSpecs[variant];
-  final fragment = spec.frag == null ? null : _natFrags[spec.frag!];
+  final preset = _natTrafficProfilePreset(
+    spec.trafficProfile,
+    allowTls: !server.reality,
+  );
+  final effectiveFingerprint =
+      spec.fp ?? (preset['fingerprint'] as String?);
+  final effectiveAlpn = spec.alpn ?? (preset['alpn'] as String?);
+  final effectiveFragment =
+      spec.frag ?? (preset['fragment'] as int?);
+  final effectiveDoh = spec.doh ?? (preset['doh'] as String?);
+  final fragment =
+      effectiveFragment == null ? null : _natFrags[effectiveFragment];
   final tlsParameters = <String, dynamic>{
     if (spec.tlsVersion != null) 'minVersion': spec.tlsVersion,
     if (spec.pinnedCertSha256 != null)
@@ -3842,10 +3968,10 @@ KingConfigTransformationProfile _natRuntimeTransformationProfile(
       'fingerprint': spec.realityFp ?? spec.fp,
   };
   return KingConfigTransformationProfile(
-    fingerprint: serverIsRealityProfile ? null : spec.fp,
-    alpn: spec.alpn == null
+    fingerprint: serverIsRealityProfile ? null : effectiveFingerprint,
+    alpn: effectiveAlpn == null
         ? const <String>[]
-        : spec.alpn!.split(',').map((value) => value.trim()).toList(),
+        : effectiveAlpn.split(',').map((value) => value.trim()).toList(),
     echConfigList: spec.echConfigList,
     tlsParameters: tlsParameters,
     realityParameters: realityParameters,
@@ -3862,7 +3988,7 @@ KingConfigTransformationProfile _natRuntimeTransformationProfile(
     cdnEndpointPort: sniCfOn && !serverIsRealityProfile
         ? server.port : null,
     wsPath: spec.path,
-    dnsServers: spec.doh == null ? const <String>[] : <String>[spec.doh!],
+    dnsServers: effectiveDoh == null ? const <String>[] : <String>[effectiveDoh],
     dnsQueryStrategy: spec.queryStrategy,
     fragmentLength: fragment?[0],
     fragmentInterval: fragment?[1],
@@ -4071,8 +4197,7 @@ String _natCfgRaw(Server s, int v, {bool reuse = false}) {
   // The legacy NAT strategy matrix is Xray-specific. Preserve non-Xray
   // profiles byte-for-byte until a native adapter for that core is registered.
   if (ownVpnDetectCoreId(cfg) != 'xray') return cfg;
-  final natTransformed = KingConfigForgeryEngine.applyProfile(cfg, s, v);
-  return _natApplyRuntimeTransformationProfile(natTransformed, s, v);
+  return KingTrafficTransformationEngine.applyRuntimeProfile(cfg, s, v);
 }
 
 // V13/V16: automatically apply SNI swap if the host is workers.dev
