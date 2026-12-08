@@ -2090,8 +2090,8 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         lifecycle_end = patch.index('v2_ctrl = find_java(', lifecycle_start)
         disconnect = patch[lifecycle_start:lifecycle_end]
         self.assertIn('synchronized (durationTimerLock)', disconnect)
-        self.assertLess(disconnect.index('countDownTimer.cancel()'),
-                        disconnect.index('V2RAY_STATE = AppConfigs.V2RAY_STATES.V2RAY_DISCONNECTED;'))
+        self.assertIn('prefix = method[:state_at]', disconnect)
+        self.assertIn('method[:state_at] + block + method[state_at:]', disconnect)
         self.assertIn('method[:open_brace + 1]', disconnect)
         self.assertIn('method[close_brace:]', disconnect)
 
