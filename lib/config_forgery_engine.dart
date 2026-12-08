@@ -473,8 +473,15 @@ class KingConfigProfileTransformationEngine {
         if (raw['congestion'] != null && raw['congestion'] is! bool) {
           return false;
         }
-        if (raw['seed'] != null && raw['seed'] is! String) return false;
-        return _validOptionalMap(raw, 'header');
+        if (raw['seed'] != null &&
+            (raw['seed'] is! String ||
+             !_validHeaderValue(raw['seed'] as String))) return false;
+        if (!_validOptionalMap(raw, 'header')) return false;
+        final kcpHeader = raw['header'];
+        if (kcpHeader is Map && kcpHeader['type'] != null &&
+            (kcpHeader['type'] is! String ||
+             !_validHeaderValue(kcpHeader['type'] as String))) return false;
+        return true;
       case 'httpSettings':
         final host = raw['host'];
         if (host != null) {
@@ -489,9 +496,16 @@ class KingConfigProfileTransformationEngine {
         return true;
       case 'quicSettings':
         for (final field in const ['security', 'key']) {
-          if (raw[field] != null && raw[field] is! String) return false;
+          if (raw[field] != null &&
+              (raw[field] is! String ||
+               !_validHeaderValue(raw[field] as String))) return false;
         }
-        return _validOptionalMap(raw, 'header');
+        if (!_validOptionalMap(raw, 'header')) return false;
+        final quicHeader = raw['header'];
+        if (quicHeader is Map && quicHeader['type'] != null &&
+            (quicHeader['type'] is! String ||
+             !_validHeaderValue(quicHeader['type'] as String))) return false;
+        return true;
       case 'dsSettings':
         return raw['path'] == null || raw['path'] is String;
       case 'httpupgradeSettings':
