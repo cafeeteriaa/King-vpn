@@ -722,7 +722,8 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         pipeline_end = NAT.index("// V13/V16:", pipeline_start)
         pipeline = NAT[pipeline_start:pipeline_end]
         self.assertIn("KingTrafficTransformationEngine.applyRuntimeProfile(cfg, s, v)", pipeline)
-        self.assertIn("KingConfigForgeryEngine.applyProfile(config, server, variant)", NAT)\n        self.assertIn("_natApplyRuntimeTransformationProfile(adapted, server, variant)", NAT)
+        self.assertIn("KingConfigForgeryEngine.applyProfile(config, server, variant)", NAT)
+        self.assertIn("_natApplyRuntimeTransformationProfile(adapted, server, variant)", NAT)
 
 if __name__ == "__main__":
     unittest.main()
