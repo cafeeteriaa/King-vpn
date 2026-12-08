@@ -3434,5 +3434,61 @@ void main() {
       );
       expect(restored['futureRootExtension'], equals(source['futureRootExtension']));
     });
+
+    test('validates TCP HTTP request/response header templates atomically', () {
+      final source = sampleTlsConfig();
+      final before = jsonDecode(jsonEncode(source));
+      final valid = KingConfigProfileTransformationEngine.apply(
+        source,
+        const KingConfigTransformationProfile(
+          transportSettings: {
+            'tcpSettings': {
+              'header': {
+                'type': 'http',
+                'request': {
+                  'version': '1.1',
+                  'method': 'GET',
+                  'path': ['/'],
+                  'headers': {
+                    'Host': ['edge.example.com'],
+                    'User-Agent': ['KING-VPN'],
+                  },
+                  'futureRequestField': {'preserve': true},
+                },
+              },
+            },
+          },
+        ),
+      );
+      final validHeader = (((valid['outbounds'] as List).first as Map)
+          ['streamSettings'] as Map)['tcpSettings']['header'] as Map;
+      expect(validHeader['request']['headers']['Host'], ['edge.example.com']);
+      expect(validHeader['request']['futureRequestField'], {'preserve': true});
+
+      final invalid = KingConfigProfileTransformationEngine.apply(
+        source,
+        const KingConfigTransformationProfile(
+          transportSettings: {
+            'tcpSettings': {
+              'header': {
+                'type': 'http',
+                'request': {
+                  'method': 'GET',
+                  'path': ['/'],
+                  'headers': {'Host': ['edge.example.com\\r\\nX-Injected: yes']},
+                },
+              },
+            },
+          },
+        ),
+      );
+      expect(invalid['outbounds'], before['outbounds']);
+      expect(invalid['customUnknown'], before['customUnknown']);
+      expect(
+        KingConfigProfileTransformationEngine.reportFrom(invalid)
+            ['Full Configuration Composition']['status'],
+        KingConfigProfileTransformationEngine.invalid,
+      );
+    });
   });
 }
