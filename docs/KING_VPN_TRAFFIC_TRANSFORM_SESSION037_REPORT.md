@@ -38,6 +38,24 @@ The failures were traced to test fixture compilation, named profile discoverabil
 
 The source/test corrections above were committed after that run. They still require a fresh CI run on the latest branch head. No passing result is claimed for those later commits until CI reports it.
 
+## Session 038 — ECH fallback preservation correction
+
+A second-pass audit found that the primary Config Forgery engine still rejected a valid TLS version range even though the compatibility pipeline had already been corrected. The main engine required both ECH minVersion and maxVersion to equal TLS 1.3, which discarded a valid TLS 1.2 minimum / TLS 1.3 maximum fallback range.
+
+Changes committed after Session 037:
+- Full outbound TLS validation now permits minVersion 1.2 when ECH's maximum remains TLS 1.3.
+- TLS override validation no longer rejects a 1.2 minimum when TLS 1.3 remains available.
+- ECH profile application preserves an explicit 1.2 minimum; it supplies 1.3 only when no minimum was configured.
+- An explicit maximum below TLS 1.3 remains rejected.
+- Regression tests now cover both the accepted 1.2–1.3 range and rejection of a 1.2 maximum, including TLS override behavior.
+
+Commits:
+- `c03a0a9b5040375495e1905536e3f6322ebf0610` — primary ECH/TLS validation and serialization correction.
+- `523085907ab3c52c85cc936ed8e56b8adf0108f2` — full-outbound ECH fallback regression test.
+- `49a87b22d976ef52f58836cde078638789378d68` — TLS override regression coverage.
+
+These are source changes and test additions, not a passing-test claim. CI run 9260 was queued against the earlier test commit and a matching run for the current branch head has not yet been confirmed.
+
 ## Runtime verification boundaries
 
 Not verified in this session:
