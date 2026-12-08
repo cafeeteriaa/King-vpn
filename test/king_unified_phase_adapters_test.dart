@@ -284,6 +284,34 @@ void main() {
       expect(result.evidence.metadata['download_bytes'], 384);
     });
 
+    test('rejects a transformed proposal bound to a different profile or protocol', () async {
+      final adapter = KingConfigurationTransformationPhaseAdapter(
+        build: (_) async => const KingConfigurationProfileProposal(
+          profileId: 'some-other-profile',
+          fingerprint: 'config-hash',
+          coreId: 'xray',
+          variantId: 'baseline',
+          syntacticallyValid: true,
+          applied: true,
+          rollbackAvailable: true,
+          transformationApplied: true,
+          runtimeBound: true,
+          protocolId: 'vmess',
+        ),
+      );
+      final result = await adapter.execute(_context(
+        request: _request(),
+        phase: KingNetworkPhase.configurationTransformation,
+      ));
+
+      expect(result.status, KingNetworkPhaseStatus.partial);
+      expect(result.evidence.metadata['request_binding_matches'], isFalse);
+      expect(result.evidence.metadata['profile_binding_matches'], isFalse);
+      expect(result.evidence.metadata['protocol_binding_matches'], isFalse);
+      expect(result.evidence.metadata['transformation_applied'], isTrue);
+      expect(result.evidence.realTrafficVerified, isFalse);
+    });
+
     test('does not report a configuration proposal as applied', () async {
       final adapter = KingConfigurationTransformationPhaseAdapter(
         build: (_) async => const KingConfigurationProfileProposal(
