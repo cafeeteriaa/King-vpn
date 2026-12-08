@@ -231,6 +231,37 @@ void main() {
     }
   });
 
+  test('preserves empty optional TLS defaults and the FromMitM sentinel', () {
+    for (final serverName in ['', 'FromMitM']) {
+      final result = KingTransportCompatibilityPipeline.run(source(), {
+        'tls': {
+          'serverName': serverName,
+          'fingerprint': '',
+          'verifyPeerCertByName': '',
+          'pinnedPeerCertSha256': '',
+          'echConfigList': '',
+        },
+      }, outboundTag: 'proxy');
+      expect(result['status'], 'APPLIED', reason: serverName);
+      final stream = (((result['config'] as Map)['outbounds'] as List).single
+          as Map)['streamSettings'] as Map;
+      final tls = stream['tlsSettings'] as Map;
+      expect(tls['serverName'], serverName);
+      expect(tls['verifyPeerCertByName'], '');
+      expect(tls['pinnedPeerCertSha256'], '');
+      expect(tls['echConfigList'], '');
+      expect(result['runtimeVerified'], false);
+    }
+  });
+
+  test('accepts IP-address ECH DNS discovery endpoints', () {
+    final result = KingTransportCompatibilityPipeline.run(source(), {
+      'tls': {'echConfigList': 'https://192.0.2.1/dns-query'},
+    }, outboundTag: 'proxy');
+    expect(result['status'], 'APPLIED');
+    expect(result['runtimeVerified'], false);
+  });
+
   test('rejects ECH when explicit TLS bounds exclude TLS 1.3', () {
     final original = source();
     final result = KingTransportCompatibilityPipeline.run(original, {
