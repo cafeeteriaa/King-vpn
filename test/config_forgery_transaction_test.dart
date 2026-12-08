@@ -85,6 +85,50 @@ void main() {
       expect(called, isFalse);
     });
 
+    test('refuses rollback for structurally invalid snapshot before runtime call',
+        () async {
+      var called = false;
+      final invalidSnapshot = jsonEncode(<String, dynamic>{
+        'outbounds': <dynamic>['not-an-outbound'],
+      });
+      final current = jsonEncode(<String, dynamic>{
+        ...source,
+        'log': <String, dynamic>{'loglevel': 'debug'},
+      });
+      final result = await KingConfigRuntimeTransaction.rollback(
+        rollbackConfig: invalidSnapshot,
+        currentSerializedConfig: current,
+        expectedCurrentFingerprint:
+            KingConfigRuntimeTransaction.fingerprint(current),
+        applyToRuntime: (_) async {
+          called = true;
+          return true;
+        },
+      );
+
+      expect(result['status'], KingConfigRuntimeTransaction.rejected);
+      expect(called, isFalse);
+      expect(result['detail'].toString(), contains('structurally invalid'));
+    });
+
+    test('refuses malformed rollback JSON before runtime call', () async {
+      var called = false;
+      final current = jsonEncode(source);
+      final result = await KingConfigRuntimeTransaction.rollback(
+        rollbackConfig: '{broken-json',
+        currentSerializedConfig: current,
+        expectedCurrentFingerprint:
+            KingConfigRuntimeTransaction.fingerprint(current),
+        applyToRuntime: (_) async {
+          called = true;
+          return true;
+        },
+      );
+
+      expect(result['status'], KingConfigRuntimeTransaction.rejected);
+      expect(called, isFalse);
+    });
+
     test('does not reload the core for a profile with no executable changes',
         () async {
       var called = false;
