@@ -48,7 +48,8 @@ class XrayTransportPipelineProductionWiring(unittest.TestCase):
         body = NAT[start:end]
         self.assertIn("buildCoreConfig(_natLinkFor(s, v, reuse: reuse))", body)
         self.assertIn("KingTrafficTransformationEngine.applyRuntimeProfile(cfg, s, v)", body)
-        self.assertIn("KingConfigForgeryEngine.applyProfile(config, server, variant)", NAT)\n        self.assertIn("_natApplyRuntimeTransformationProfile(adapted, server, variant)", NAT)
+        self.assertIn("KingConfigForgeryEngine.applyProfile(config, server, variant)", NAT)
+        self.assertIn("_natApplyRuntimeTransformationProfile(adapted, server, variant)", NAT)
 
     def test_android_adapter_passes_session_json_unchanged_to_native_manager(self):
         adapter = (ROOT / "android_src" / "KingXrayCoreAdapter.java").read_text(encoding="utf-8")
