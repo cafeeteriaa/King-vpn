@@ -42,3 +42,8 @@ The validator now:
 `XRay_TLS_SCHEMA_ALIGNMENT_ADDED / CERTIFICATE_VERIFICATION_PRESERVED / ECH_DNS_DISCOVERY_SUPPORTED_AT_CONFIG_LAYER / REGRESSION_TESTS_ADDED / RUNTIME_VERIFICATION_PENDING`
 
 This session does not claim the 190-item engine, the 79 repair items, or the five unavailable items are complete. Those targets remain unreconciled against an authoritative item-level specification.
+
+
+## Errata — Session032 correction (2026-12-08)
+
+The intermediate Session031 commits `82614bd` and `70a0b8e` contained malformed Dart source due to a replacement-string interpretation issue involving a literal `$'` sequence in a regular-expression pattern. The subsequent Session032 work restored the pipeline from the known-good Session030 blob and restored the config engine from its pre-Session031 blob, then re-applied the TLS changes safely. Use the Session032 commits and report as the current source of truth; do not use those intermediate Session031 blobs as a baseline. No Dart/Flutter test or runtime pass is claimed until CI/device verification completes.
