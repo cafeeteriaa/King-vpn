@@ -44,7 +44,7 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         start = NAT.index("String _natCfgRaw")
         end = NAT.index("// V13/V16: automatically apply SNI swap", start)
         cfg = NAT[start:end]
-        self.assertIn("KingConfigForgeryEngine.applyProfile(cfg, s, v)", cfg)
+        self.assertIn("KingTrafficTransformationEngine.applyRuntimeProfile(cfg, s, v)", cfg)
         engine_start = NAT.index("class KingConfigForgeryEngine")
         engine_end = NAT.index("/// DPI capability assessment", engine_start)
         engine = NAT[engine_start:engine_end]
@@ -206,7 +206,7 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         start = NAT.index("String _natCfgRaw")
         end = NAT.index("// V13/V16: automatically apply SNI swap", start)
         cfg = NAT[start:end]
-        self.assertIn("KingConfigForgeryEngine.applyProfile(cfg, s, v)", cfg)
+        self.assertIn("KingTrafficTransformationEngine.applyRuntimeProfile(cfg, s, v)", cfg)
         engine_start = NAT.index("class KingConfigForgeryEngine")
         engine_end = NAT.index("/// DPI capability assessment", engine_start)
         engine = NAT[engine_start:engine_end]
@@ -721,8 +721,8 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         pipeline_start = NAT.index("String _natCfgRaw(")
         pipeline_end = NAT.index("// V13/V16:", pipeline_start)
         pipeline = NAT[pipeline_start:pipeline_end]
-        self.assertIn("KingConfigForgeryEngine.applyProfile(cfg, s, v)", pipeline)
-        self.assertIn("_natApplyRuntimeTransformationProfile(natTransformed, s, v)", pipeline)
+        self.assertIn("KingTrafficTransformationEngine.applyRuntimeProfile(cfg, s, v)", pipeline)
+        self.assertIn("KingConfigForgeryEngine.applyProfile(config, server, variant)", NAT)\n        self.assertIn("_natApplyRuntimeTransformationProfile(adapted, server, variant)", NAT)
 
 if __name__ == "__main__":
     unittest.main()
