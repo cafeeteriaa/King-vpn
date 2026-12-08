@@ -55,8 +55,10 @@ class KingTransportCompatibilityPipeline {
   }
 
   static bool _validDnsServer(Object? value) {
-    if (value is! String || value.trim().isEmpty) return false;
+    if (value is! String ||
+        value.runes.any((r) => r <= 32 || r == 127 || r == 92)) return false;
     final text = value.trim();
+    if (text.isEmpty) return false;
     if (InternetAddressLike.isIp(text)) return true;
     if (!text.contains('://')) return _validHost(text);
     final uri = Uri.tryParse(text);
@@ -160,8 +162,10 @@ class KingTransportCompatibilityPipeline {
       return false;
     }
     if (ech is String && ech.isNotEmpty &&
-        ((min is String && min != '1.3') ||
-         (max is String && max != '1.3'))) return false;
+        (max is String && max != '1.3')) return false;
+    // A lower bound of TLS 1.2 is compatible with ECH: ECH is negotiated
+    // only on TLS 1.3, while retaining 1.2 permits the core's normal fallback
+    // when the peer does not offer ECH. An explicit max below 1.3 is rejected.
 
     final fingerprint = tls['fingerprint'];
     if (fingerprint != null &&
