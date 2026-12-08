@@ -66,15 +66,22 @@ class KingTransportCompatibilityPipeline {
         !uri.hasFragment && (!uri.hasPort || (uri.port > 0 && uri.port <= 65535));
   }
 
-  static bool _validTlsName(String value) {
+  static bool _validTlsHost(String value) {
     final candidate = value.trim();
     if (candidate.isEmpty) return false;
-    if (candidate == 'FromMitM') return true;
     if (InternetAddress.tryParse(candidate) != null) return true;
     if (candidate.startsWith('[') && candidate.endsWith(']') &&
         InternetAddress.tryParse(candidate.substring(1, candidate.length - 1))
             ?.type == InternetAddressType.IPv6) return true;
     return _validHost(candidate);
+  }
+
+  static bool _validTlsName(String value) {
+    final candidate = value.trim();
+    // Xray treats empty optional names as unset and has a special inbound
+    // FromMitM sentinel for serverName.
+    return candidate.isEmpty || candidate == 'FromMitM' ||
+        _validTlsHost(candidate);
   }
 
   static bool _validEchConfigList(String value) {
@@ -90,13 +97,13 @@ class KingTransportCompatibilityPipeline {
         );
     if (hasDomainPrefix) {
       final domain = lookup.substring(0, plus);
-      if (!_validTlsName(domain)) return false;
+      if (!_validTlsHost(domain)) return false;
       lookup = lookup.substring(plus + 1);
     }
     final uri = Uri.tryParse(lookup);
     if (uri != null && uri.hasScheme) {
       return const {'https', 'h2c', 'udp'}.contains(uri.scheme) &&
-          _validHost(uri.host) && uri.userInfo.isEmpty &&
+          (_validHost(uri.host) || InternetAddress.tryParse(uri.host) != null) && uri.userInfo.isEmpty &&
           !uri.hasFragment &&
           (!uri.hasPort || (uri.port > 0 && uri.port <= 65535));
     }
@@ -321,9 +328,9 @@ class InternetAddressLike {
 
     final verifyName = tls['verifyPeerCertByName'];
     if (verifyName != null &&
-        (verifyName is! String || verifyName.trim().isEmpty ||
-         verifyName.split(',').any((name) =>
-             !_validTlsName(name.trim())))) return false;
+        (verifyName is! String ||
+         (verifyName.isNotEmpty && verifyName.split(',').any((name) =>
+             name.trim().isEmpty || !_validTlsHost(name.trim()))))) return false;
 
     final pins = tls['pinnedPeerCertSha256'];
     if (pins != null &&
