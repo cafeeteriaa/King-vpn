@@ -34,7 +34,7 @@ The Session031 source edits used a JavaScript string replacement whose replaceme
 ## Read-back verification
 - `lib/config_forgery_engine.dart`: blob `9b7ffa40577225c54bce4666382bcf662b163714`, 291,663 characters; fetched content exactly matched the committed content.
 - `lib/king_transport_compatibility_pipeline.dart`: blob `90724669b6f0d90e289342ecd90a4aa202f914bc`, 13,550 characters; fetched content exactly matched the committed content.
-- `test/king_transport_compatibility_pipeline_test.dart`: blob `5c643cc7a909846547ecb9cf242d02409696f2be` (see GitHub read-back for canonical blob).
+- `test/king_transport_compatibility_pipeline_test.dart`: blob `5c643cc7a90984628e0198f611dab1cea1210938` (see GitHub read-back for canonical blob).
 - `test/config_forgery_tls_optional_defaults_test.dart`: blob `c61cccb3468987e6721fb06059bdfe1d5008d8b9`; fetched content exactly matched the committed content.
 
 ## Verification status
