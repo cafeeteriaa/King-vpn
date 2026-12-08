@@ -94,6 +94,69 @@ void main() {
       expect(profile['transformations'], contains('traffic_profile'));
     });
 
+    test('named traffic profiles apply concrete Xray defaults through the runtime path', () {
+      app.natGrow(64);
+      final names = app.KingDpiIntelligenceEngine.variantNames;
+
+      int profileVariant(String name) {
+        final index = names.indexOf('Traffic:$name');
+        expect(index, greaterThan(0), reason: 'missing generated profile $name');
+        return index;
+      }
+
+      Map<String, dynamic> proxyFrom(String json) {
+        final root = jsonDecode(json) as Map<String, dynamic>;
+        return (root['outbounds'] as List<dynamic>)
+            .whereType<Map>()
+            .cast<Map<String, dynamic>>()
+            .firstWhere((item) => item['tag'] == 'proxy');
+      }
+
+      final input = jsonEncode(_tlsConfig());
+      final chrome = app.KingTrafficTransformationEngine.applyRuntimeProfile(
+        input, server, profileVariant('tls-chrome'),
+      );
+      final chromeProxy = proxyFrom(chrome);
+      final chromeTls =
+          ((chromeProxy['streamSettings'] as Map)['tlsSettings'] as Map);
+      expect(chromeTls['fingerprint'], 'chrome');
+
+      final modernAlpn = app.KingTrafficTransformationEngine.applyRuntimeProfile(
+        input, server, profileVariant('alpn-modern'),
+      );
+      final alpnProxy = proxyFrom(modernAlpn);
+      final alpnTls =
+          ((alpnProxy['streamSettings'] as Map)['tlsSettings'] as Map);
+      expect(alpnTls['alpn'], <String>['h2', 'http/1.1']);
+
+      final cloudflareDoh =
+          app.KingTrafficTransformationEngine.applyRuntimeProfile(
+        input, server, profileVariant('doh-cloudflare'),
+      );
+      final dns = (jsonDecode(cloudflareDoh) as Map<String, dynamic>)['dns'] as Map;
+      expect(
+        (dns['servers'] as List<dynamic>),
+        contains('https+local://1.1.1.1/dns-query'),
+      );
+
+      final tinyFragment =
+          app.KingTrafficTransformationEngine.applyRuntimeProfile(
+        input, server, profileVariant('fragment-tiny'),
+      );
+      final fragmentRoot = jsonDecode(tinyFragment) as Map<String, dynamic>;
+      final fragmentOutbounds = fragmentRoot['outbounds'] as List<dynamic>;
+      expect(
+        fragmentOutbounds.whereType<Map>().any((item) {
+          if (item['protocol'] != 'freedom') return false;
+          final settings = item['settings'];
+          return settings is Map && settings['fragment'] is Map &&
+              (settings['fragment'] as Map)['length'] == '1-5';
+        }),
+        isTrue,
+      );
+      expect(jsonDecode(input), isA<Map<String, dynamic>>());
+    });
+
     test('generated DPI traversal resumes deterministically across batches', () {
       final before = app.KingDpiIntelligenceEngine.variantCount;
       final first = app.natGrow(32);
