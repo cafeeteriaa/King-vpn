@@ -153,4 +153,34 @@ void main() {
     expect(result['baselineSha256'], result['resultSha256']);
   });
 
+  test('rejects malformed IP literals and accepts valid IPv6 DNS servers', () {
+    final original = source();
+    final malformed = KingTransportCompatibilityPipeline.run(original, {
+      'dns': {'servers': ['2001:::1']},
+    }, outboundTag: 'proxy');
+    expect(malformed['status'], 'INVALID');
+    expect(malformed['config'], original);
+
+    final valid = KingTransportCompatibilityPipeline.run(original, {
+      'dns': {'servers': ['2001:db8::1']},
+    }, outboundTag: 'proxy');
+    expect(valid['status'], 'APPLIED');
+    expect((valid['config'] as Map)['dns']['servers'], ['2001:db8::1']);
+    expect(valid['runtimeVerified'], false);
+  });
+
+  test('returns INVALID instead of throwing for a non-JSON cyclic source', () {
+    final cyclic = <String, dynamic>{};
+    cyclic['self'] = cyclic;
+    final result = KingTransportCompatibilityPipeline.run(cyclic, {
+      'dns': {'servers': ['1.1.1.1']},
+    });
+
+    expect(result['status'], 'INVALID');
+    expect(identical(result['config'], cyclic), isTrue);
+    expect(result['runtimeVerified'], false);
+    expect(result['baselineSha256'], '');
+    expect(result['resultSha256'], '');
+  });
+
 }
