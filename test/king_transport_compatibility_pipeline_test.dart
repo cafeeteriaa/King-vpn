@@ -283,4 +283,41 @@ void main() {
     expect(result['status'], 'APPLIED');
   });
 
+
+  test('rejects cyclic profile values before any composition is applied', () {
+    final original = source();
+    final cyclic = <String, dynamic>{};
+    cyclic['self'] = cyclic;
+    final result = KingTransportCompatibilityPipeline.run(original, {
+      'transport': {
+        'network': 'grpc',
+        'grpcSettings': {'extension': cyclic},
+      },
+      'dns': {'servers': ['9.9.9.9']},
+    }, outboundTag: 'proxy');
+
+    expect(result['status'], 'INVALID');
+    expect(result['config'], original);
+    expect(result['stages']['schema'], 'INVALID');
+    expect(result['baselineSha256'], result['resultSha256']);
+    expect(result['runtimeVerified'], false);
+  });
+
+  test('rejects non-JSON profile objects before merging transport or DNS', () {
+    final original = source();
+    final result = KingTransportCompatibilityPipeline.run(original, {
+      'transport': {
+        'network': 'grpc',
+        'grpcSettings': {'extension': Object()},
+      },
+      'dns': {'servers': ['1.1.1.1']},
+    }, outboundTag: 'proxy');
+
+    expect(result['status'], 'INVALID');
+    expect(result['config'], original);
+    expect(result['stages']['schema'], 'INVALID');
+    expect(result['baselineSha256'], result['resultSha256']);
+    expect(result['runtimeVerified'], false);
+  });
+
 }
