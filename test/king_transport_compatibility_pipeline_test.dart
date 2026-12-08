@@ -320,4 +320,20 @@ void main() {
     expect(result['runtimeVerified'], false);
   });
 
+
+  test('reports unknown top-level profile capabilities as unsupported', () {
+    final original = source();
+    final result = KingTransportCompatibilityPipeline.run(original, {
+      'transport': {'network': 'grpc'},
+      'clientHelloRewrite': {'fingerprint': 'custom-profile'},
+    }, outboundTag: 'proxy');
+
+    expect(result['status'], 'UNSUPPORTED');
+    expect(result['config'], original);
+    expect(result['stages']['schema'], 'UNSUPPORTED');
+    expect(result['baselineSha256'], result['resultSha256']);
+    expect(result['runtimeVerified'], false);
+    expect(result['reason'], contains('clientHelloRewrite'));
+  });
+
 }
