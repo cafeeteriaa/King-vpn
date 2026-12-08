@@ -1498,7 +1498,7 @@ void main() {
       final stream = config['outbounds'][0]['streamSettings'] as Map;
       stream['wsSettings'] = <String, dynamic>{
         'path': <String>['/bad'],
-        'headers': <String, dynamic>{'Host': 'bad.example'},
+        'headers': <String, dynamic>{'Host': 'bad host.example'},
       };
       config['dns'] = <String, dynamic>{
         'servers': <dynamic>[
