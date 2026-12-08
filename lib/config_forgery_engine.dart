@@ -398,6 +398,15 @@ class KingConfigProfileTransformationEngine {
         for (final field in const ['host', 'path', 'mode']) {
           if (raw[field] != null && raw[field] is! String) return false;
         }
+        final path = raw['path'];
+        if (path is String &&
+            (!path.startsWith('/') || !_validHeaderValue(path))) return false;
+        final headers = raw['headers'];
+        if (headers != null &&
+            (headers is! Map || headers.entries.any((entry) =>
+                entry.key is! String || entry.value is! String ||
+                !_validHeaderName(entry.key as String) ||
+                !_validHeaderValue(entry.value as String)))) return false;
         return true;
       default:
         return false;
