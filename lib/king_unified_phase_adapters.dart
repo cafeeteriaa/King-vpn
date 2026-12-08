@@ -514,9 +514,22 @@ class KingConfigurationTransformationPhaseAdapter implements KingNetworkPhaseAda
         detail: 'No selected profile is available to the configuration builder',
       );
     }
-    final valid = proposal.syntacticallyValid && proposal.fingerprint.isNotEmpty;
-    // Preparation is a completed transformation stage; it is not a live-core
-    // binding and must never be treated as real tunnel-traffic verification.
+    final requestedCore = context.request.profile.coreId;
+    final requestedProtocol = context.request.profile.protocolId;
+    final profileBindingMatches = proposal.profileId == context.request.profile.id;
+    final coreBindingMatches = requestedCore != null &&
+        KingDpiCoreMatrix.canonicalId(proposal.coreId) ==
+            KingDpiCoreMatrix.canonicalId(requestedCore);
+    final protocolBindingMatches = requestedProtocol != null &&
+        proposal.protocolId.trim().toLowerCase() ==
+            requestedProtocol.trim().toLowerCase();
+    final bindingMatches = profileBindingMatches &&
+        coreBindingMatches && protocolBindingMatches;
+    final valid = proposal.syntacticallyValid &&
+        proposal.fingerprint.trim().isNotEmpty && bindingMatches;
+    // A syntactically valid proposal for another profile/core/protocol must
+    // never be reported as applied to this request.
+    // Preparation is separate from live-core binding and traffic verification.
     final complete = valid && proposal.transformationApplied;
     return KingNetworkPhaseResult(
       phase: phase,
@@ -535,6 +548,10 @@ class KingConfigurationTransformationPhaseAdapter implements KingNetworkPhaseAda
           'profile_id': proposal.profileId, 'profile_fingerprint': proposal.fingerprint,
           'core_id': proposal.coreId, 'variant_id': proposal.variantId,
           'syntactically_valid': proposal.syntacticallyValid,
+          'request_binding_matches': bindingMatches,
+          'profile_binding_matches': profileBindingMatches,
+          'core_binding_matches': coreBindingMatches,
+          'protocol_binding_matches': protocolBindingMatches,
           'transformation_applied': proposal.transformationApplied,
           'runtime_bound': proposal.runtimeBound,
           'applied': proposal.applied,
