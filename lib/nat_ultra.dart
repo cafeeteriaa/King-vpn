@@ -3469,7 +3469,10 @@ class KingConfigForgeryEngine {
       'sni_host_transformation', 'alpn_selection',
     };
     final tcpOnlyFeatures = <String>{'packet_segmentation'};
-    final unsupportedForConfig = <String>{};
+    // tcpMaxSeg/MSS tuning does not execute packet-boundary segmentation.
+    // No concrete native scheduler is wired to this Xray runtime yet, so
+    // report this capability as unsupported on every transport until one is.
+    final unsupportedForConfig = <String>{'packet_segmentation'};
     if (security != 'tls') {
       unsupportedForConfig.addAll(tlsFeatures);
     }
