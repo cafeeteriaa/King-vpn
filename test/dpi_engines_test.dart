@@ -1465,6 +1465,23 @@ void main() {
       expect(issues, contains('invalid_dns_server_field:0:domains'));
     });
 
+    test('transport header validation is case-insensitive and rejects injection', () {
+      final config = _tlsConfig();
+      final stream = config['outbounds'][0]['streamSettings'] as Map;
+      stream['wsSettings'] = <String, dynamic>{
+        'path': '/ws',
+        'headers': <String, dynamic>{'host': <String>['bad.example']},
+      };
+      var issues = app.KingXrayConfigCompatibilityEngine.inspect(jsonEncode(config));
+      expect(issues, contains('invalid_transport_field:proxy:ws:headers.entry'));
+
+      (stream['wsSettings'] as Map)['headers'] = <String, dynamic>{
+        'X-Forwarded-Host': 'front.example\\r\\nInjected: yes',
+      };
+      issues = app.KingXrayConfigCompatibilityEngine.inspect(jsonEncode(config));
+      expect(issues, contains('invalid_transport_field:proxy:ws:headers.entry'));
+    });
+
     test('TLS compatibility checks identity, ALPN and version ranges', () {
       final config = _tlsConfig();
       final stream = config['outbounds'][0]['streamSettings'] as Map;
