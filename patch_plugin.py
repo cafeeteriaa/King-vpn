@@ -566,7 +566,13 @@ exact_replace(core, '''                    .addAction(0, v2rayConfig.NOTIFICATIO
 'V3 #8 disconnect button uses stop intent')
 
 # 4b) #86: promoteForStop helper (5 s foreground rule for stops that arrive via startForegroundService)
-exact_replace(core, '''    public boolean isV2rayCoreRunning() {''', '''    private static final String STOP_CHANNEL_ID = "king_vpn_stop";
+# Some flutter_v2ray_client 3.5.0 source revisions already ship this helper. Do not
+# inject a second field/method into those revisions; the lifecycle normalization below
+# upgrades the existing implementation when its known body is present.
+if re.search(r'\\bpromoteForStop\\s*\\(\\s*Service\\s+service\\s*\\)', open(core, encoding='utf-8').read()):
+    print('OK: V3 #86 promoteForStop helper already exists; skip insertion')
+else:
+    exact_replace(core, '''    public boolean isV2rayCoreRunning() {''', '''    private static final String STOP_CHANNEL_ID = "king_vpn_stop";
 
     /**
      * FIX #86: a stop can arrive through startForegroundService (when startService is refused
