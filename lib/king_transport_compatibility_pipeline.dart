@@ -232,6 +232,22 @@ class KingTransportCompatibilityPipeline {
           'runtimeVerified': false,
         };
 
+    // This compatibility bridge has an explicit, narrow contract. Never
+    // return APPLIED while silently ignoring a requested top-level capability.
+    const supportedProfileKeys = {'transport', 'tls', 'dns', 'routing'};
+    final unsupportedKeys = profile.keys
+        .where((key) => key is! String || !supportedProfileKeys.contains(key))
+        .map((key) => key.toString())
+        .toList()
+      ..sort();
+    if (unsupportedKeys.isNotEmpty) {
+      return fail(
+        'schema',
+        unsupported,
+        'Unsupported profile fields were not applied: ${unsupportedKeys.join(', ')}',
+      );
+    }
+
     // Validate and normalize the entire profile before merging any part of it.
     // Cycles, unsupported values and non-string nested keys must fail closed.
     late final Map<String, dynamic> safeProfile;
