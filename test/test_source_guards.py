@@ -2086,11 +2086,14 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertNotIn('countDownTimer.cancel();', finish)
         self.assertIn('if (countDownTimer != this)', finish)
         self.assertIn('countDownTimer = null;', finish)
-        disconnect = patch[patch.index('P1-37 disconnect serializes timer cancellation and state change')-900:
-                           patch.index('P1-37 disconnect serializes timer cancellation and state change')]
+        lifecycle_start = patch.index('def ensure_disconnect_timer_lifecycle(path):')
+        lifecycle_end = patch.index('v2_ctrl = find_java(', lifecycle_start)
+        disconnect = patch[lifecycle_start:lifecycle_end]
         self.assertIn('synchronized (durationTimerLock)', disconnect)
-        self.assertLess(disconnect.index('countDownTimer.cancel();'),
+        self.assertLess(disconnect.index('countDownTimer.cancel()'),
                         disconnect.index('V2RAY_STATE = AppConfigs.V2RAY_STATES.V2RAY_DISCONNECTED;'))
+        self.assertIn('method[:open_brace + 1]', disconnect)
+        self.assertIn('method[close_brace:]', disconnect)
 
 
     def test_v2ray_connection_and_disconnect_broadcast_share_one_lifecycle_lock(self):
@@ -2108,7 +2111,12 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertLess(connected_replacement.index('V2RAY_STATE = AppConfigs.V2RAY_STATES.V2RAY_CONNECTED;'),
                         connected_replacement.index('makeDurationTimer('))
 
-        self.assertIn("        }\n        }\n    }\n\n    private String createNotificationChannelID", patch)
+        self.assertIn('P1-38 keep disconnect lock through broadcast (covered by lifecycle helper)', patch)
+        lifecycle_start = patch.index('def ensure_disconnect_timer_lifecycle(path):')
+        lifecycle_end = patch.index('v2_ctrl = find_java(', lifecycle_start)
+        lifecycle = patch[lifecycle_start:lifecycle_end]
+        self.assertIn("marker = '\\n    private String createNotificationChannelID'", lifecycle)
+        self.assertIn("method[close_brace:]", lifecycle)
 
 
     def test_subscription_sheet_rechecks_context_after_async_work(self):
