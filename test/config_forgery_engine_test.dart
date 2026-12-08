@@ -3475,7 +3475,7 @@ void main() {
                 'request': {
                   'method': 'GET',
                   'path': ['/'],
-                  'headers': {'Host': ['edge.example.com\\r\\nX-Injected: yes']},
+                  'headers': {'Host': ['edge.example.com${String.fromCharCodes([13, 10])}X-Injected: yes']},
                 },
               },
             },
@@ -3528,7 +3528,7 @@ void main() {
       final invalidSource = sampleTlsConfig();
       final invalidStream = ((invalidSource['outbounds'] as List).first as Map)
           ['streamSettings'] as Map;
-      invalidStream['kcpSettings'] = {'seed': 'bad\\r\\nseed'};
+      invalidStream['kcpSettings'] = {'seed': 'bad${String.fromCharCodes([13, 10])}seed'};
       final before = jsonDecode(jsonEncode(invalidSource));
       final invalid = KingConfigProfileTransformationEngine.apply(
         invalidSource,
@@ -3560,11 +3560,11 @@ void main() {
       }
 
       for (final invalidSettings in <Map<String, dynamic>>[
-        {'dsSettings': {'path': '/tmp/socket\\r\\nInjected'}},
-        {'httpupgradeSettings': {'host': 'edge.example.com\\r\\nX: y', 'path': '/tunnel'}},
+        {'dsSettings': {'path': '/tmp/socket${String.fromCharCodes([13, 10])}Injected'}},
+        {'httpupgradeSettings': {'host': 'edge.example.com${String.fromCharCodes([13, 10])}X: y', 'path': '/tunnel'}},
         {'xhttpSettings': {'host': 'edge.example.com', 'path': 'relative'}},
         {'splithttpSettings': {'host': 'bad host', 'path': '/tunnel'}},
-        {'httpupgradeSettings': {'path': '/tunnel', 'headers': {'Host': 'edge.example.com\\r\\nX: y'}}},
+        {'httpupgradeSettings': {'path': '/tunnel', 'headers': {'Host': 'edge.example.com${String.fromCharCodes([13, 10])}X: y'}}},
       ]) {
         final source = sampleTlsConfig();
         final original = jsonDecode(jsonEncode(source));
