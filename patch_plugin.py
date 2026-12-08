@@ -559,8 +559,8 @@ exact_replace(v2_ctrl, '''        stop_intent.putExtra("COMMAND", AppConfigs.V2R
 def ensure_stop_branch_foreground_promotion(path, service_name):
     src = open(path, encoding='utf-8').read()
     branch = re.compile(
-        r'(\\}\\s*else\\s+if\\s*\\(\\s*startCommand\\.equals\\('
-        r'AppConfigs\\.V2RAY_SERVICE_COMMANDS\\.STOP_SERVICE\\)\\s*\\)\\s*\\{)'
+        r'(\}\s*else\s+if\s*\(\s*startCommand\.equals\('
+        r'AppConfigs\.V2RAY_SERVICE_COMMANDS\.STOP_SERVICE\)\s*\)\s*\{)'
     )
     matches = list(branch.finditer(src))
     if len(matches) != 1:
@@ -569,22 +569,21 @@ def ensure_stop_branch_foreground_promotion(path, service_name):
         )
     match = matches[0]
     tail = src[match.end():]
-    next_branch = re.search(r'\\n\\s*}\\s*else\\s+if\\s*\\(', tail)
+    next_branch = re.search(r'\n\s*}\s*else\s+if\s*\(', tail)
     stop_body = tail[:next_branch.start()] if next_branch else tail[:1200]
     if 'V2rayCoreManager.getInstance().promoteForStop(this);' in stop_body:
         print(f'OK: V3 #86 {service_name} STOP promotes (already applied)')
         return
-    indent_match = re.search(r'\\n([ \\t]*)', tail)
+    indent_match = re.search(r'\n([ \t]*)', tail)
     indent = indent_match.group(1) if indent_match else '            '
     insertion = (
-        f'\\n{indent}// FIX #86: satisfy the 5 s foreground rule for a stop started '
+        f'\n{indent}// FIX #86: satisfy the 5 s foreground rule for a stop started '
         'with startForegroundService'
-        f'\\n{indent}V2rayCoreManager.getInstance().promoteForStop(this);'
+        f'\n{indent}V2rayCoreManager.getInstance().promoteForStop(this);'
     )
     src = src[:match.end()] + insertion + src[match.end():]
     open(path, 'w', encoding='utf-8').write(src)
     print(f'OK: V3 #86 {service_name} STOP promotes')
-
 
 for svc_path, svc_name in ((vpn, 'VPN'), (proxy_svc, 'ProxyOnly')):
     ensure_stop_branch_foreground_promotion(svc_path, svc_name)
