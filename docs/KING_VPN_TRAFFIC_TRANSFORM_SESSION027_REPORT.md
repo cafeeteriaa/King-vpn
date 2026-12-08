@@ -17,7 +17,10 @@ The existing `test/config_forgery_engine_test.dart` now additionally exercises t
 - acceptance and preservation of valid DS/HTTPUpgrade extension fields.
 
 ## Commit
-- Test change: `a52a971544783d582e3c544af614e623acf41bd6`
+- Test change: `a52a971544783d582e3c544af614e623acf41bd6`; CRLF vector correction: `51438f74ecf04614701dc2074e7d668ae40aa65c`
+
+## Test-vector correction
+A source review found that the newly added CR/LF cases (and matching earlier TCP/KCP regression vectors in this test file) encoded backslash characters rather than actual carriage-return/line-feed bytes. The vectors were corrected to construct real bytes with `String.fromCharCodes([13, 10])` and the test file was fetched again to confirm five real CRLF vectors and no remaining double-escaped CRLF patterns.
 
 ## Verification
 - Test file was fetched again after commit and the added test was confirmed present.
