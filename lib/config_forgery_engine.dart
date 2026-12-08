@@ -327,11 +327,11 @@ class KingConfigProfileTransformationEngine {
             echConfigList is! String) {
           return false;
         }
-        // ECH is a TLS 1.3 extension. Do not silently downgrade an explicitly
-        // configured ECH profile; absent version fields remain core-defaulted.
+        // ECH is negotiated with TLS 1.3. A TLS 1.2 minimum is still valid
+        // when TLS 1.3 remains available as the maximum; rejecting that range
+        // needlessly destroys a legitimate fallback configuration.
         if (echConfigList is String && echConfigList.isNotEmpty &&
-            ((minVersion is String && minVersion != '1.3') ||
-             (maxVersion is String && maxVersion != '1.3'))) return false;
+            (maxVersion is String && maxVersion != '1.3')) return false;
         final cipherSuites = tls['cipherSuites'];
         if (cipherSuites != null &&
             (cipherSuites is! String || cipherSuites.length > 2048 ||
@@ -828,10 +828,7 @@ class KingConfigProfileTransformationEngine {
     if (currentTls['echConfigList'] != null) {
       final currentMin = currentTls['minVersion']?.toString();
       final currentMax = currentTls['maxVersion']?.toString();
-      if ((currentMin != null && currentMin != '1.3') ||
-          (currentMax != null && currentMax != '1.3') ||
-          (overrides.containsKey('minVersion') &&
-              overrides['minVersion']?.toString() != '1.3') ||
+      if ((currentMax != null && currentMax != '1.3') ||
           (overrides.containsKey('maxVersion') &&
               overrides['maxVersion']?.toString() != '1.3')) {
         return false;
@@ -2110,10 +2107,11 @@ class KingConfigProfileTransformationEngine {
       if (profile.echConfigList!.trim().isEmpty) {
         mark('ECH Preservation', invalid);
       } else if (tlsMode &&
-          (tls['minVersion'] == null || tls['minVersion'].toString() == '1.3') &&
           (tls['maxVersion'] == null || tls['maxVersion'].toString() == '1.3') &&
           _validEchConfigList(profile.echConfigList!, tls)) {
-        tls['minVersion'] = '1.3';
+        // Preserve an explicit TLS 1.2 minimum; ECH is negotiated only when
+        // the peer selects TLS 1.3, which remains available as the maximum.
+        if (tls['minVersion'] == null) tls['minVersion'] = '1.3';
         tls['echConfigList'] = profile.echConfigList!.trim();
         stream['tlsSettings'] = tls;
         streamChanged = true;
