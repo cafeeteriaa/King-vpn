@@ -208,6 +208,14 @@ class MasterDpiIntegrationSourceGuards(unittest.TestCase):
   self.assertIn('final transformed = activeMatchesGenerated &&',builder)
   self.assertIn('did not win the connection attempt',builder)
   self.assertNotIn('final transformed = config.isNotEmpty && generatedIssues.isEmpty &&',builder)
+ def test_active_config_evidence_is_scoped_to_connection_generation(self):
+  main=(ROOT/'lib/main.dart').read_text(encoding='utf-8')
+  self.assertIn('int? _kingActiveAppliedConnectionGeneration;',main)
+  self.assertIn('_kingActiveAppliedConnectionGeneration = _connGen;',main)
+  self.assertIn('_kingActiveAppliedConnectionGeneration == _connGen',main)
+  stop=main[main.index('Future<void> _stopCoreUnlocked()'):main.index('bool _ownStopNow()')]
+  self.assertIn('_kingActiveAppliedConnectionGeneration = null;',stop)
+
  def test_personal_folder_connect_scans_every_saved_entry(self):
   s=(ROOT/'lib/main.dart').read_text(encoding='utf-8')
   folder=(ROOT/'lib/personal_folder.dart').read_text(encoding='utf-8')
