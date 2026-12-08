@@ -2038,8 +2038,17 @@ class KingVpnSourceGuardTests(unittest.TestCase):
 
     def test_v2ray_duration_ticker_starts_only_after_core_connects_and_stops_before_disconnect_broadcast(self):
         patch = (ROOT / 'patch_plugin.py').read_text(encoding='utf-8')
-        self.assertIn('P1-36 cancel duration ticker before disconnect broadcast', patch)
-        self.assertIn('P1-36 remove late duration ticker cancellation', patch)
+        self.assertIn('P1-36/P1-37 disconnect timer lifecycle repaired', patch)
+        self.assertIn('def ensure_disconnect_timer_lifecycle(path):', patch)
+        lifecycle_start = patch.index('def ensure_disconnect_timer_lifecycle(path):')
+        lifecycle_end = patch.index('v2_ctrl = find_java(', lifecycle_start)
+        lifecycle = patch[lifecycle_start:lifecycle_end]
+        self.assertIn('sendDisconnectedBroadCast()', lifecycle)
+        self.assertIn('countDownTimer.cancel()', lifecycle)
+        self.assertIn('countDownTimer = null;', lifecycle)
+        self.assertIn('V2RAY_STATE = AppConfigs.V2RAY_STATES.V2RAY_DISCONNECTED;', lifecycle)
+        self.assertIn('synchronized (durationTimerLock)', lifecycle)
+        self.assertIn('if match.start() > state_at', lifecycle)
 
         start_patch = patch.index("'P1-27 start failure state and timer reset'")
         connected_patch = patch.index("'P1-34 verify native core running before connected'")
@@ -2055,15 +2064,6 @@ class KingVpnSourceGuardTests(unittest.TestCase):
                         connected_replacement.index('makeDurationTimer('))
         self.assertLess(connected_replacement.index('makeDurationTimer('),
                         connected_replacement.index('showNotification(v2rayConfig);'))
-
-        disconnect_start = patch.index("exact_replace(core, '''    private void sendDisconnectedBroadCast() {")
-        disconnect_end = patch.index("'P1-36 remove late duration ticker cancellation'", disconnect_start)
-        disconnect = patch[disconnect_start:disconnect_end]
-        disconnect_replacement_start = disconnect.index("''', '''") + len("''', '''")
-        disconnect_replacement = disconnect[disconnect_replacement_start:]
-        self.assertLess(disconnect_replacement.index('countDownTimer.cancel();'),
-                        disconnect_replacement.index('V2RAY_STATE = AppConfigs.V2RAY_STATES.V2RAY_DISCONNECTED;'))
-        self.assertIn('countDownTimer = null;', disconnect_replacement)
 
 
     def test_v2ray_duration_timer_callbacks_are_serialized_and_identity_safe(self):
