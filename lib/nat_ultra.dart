@@ -2122,9 +2122,22 @@ class KingXrayConfigCompatibilityEngine {
           if (headers != null && headers is! Map) {
             issues.add('invalid_transport_field:$tag:$network:headers');
           }
-          if (network == 'ws' && headers is Map &&
-              headers['Host'] != null && headers['Host'] is! String) {
-            issues.add('invalid_transport_field:$tag:ws:headers.Host');
+          if (headers is Map) {
+            for (final entry in headers.entries) {
+              final name = entry.key;
+              final value = entry.value;
+              if (name is! String || name.trim().isEmpty ||
+                  value is! String || value.contains('\\r') ||
+                  value.contains('\\n') || value.contains('\\u0000')) {
+                issues.add('invalid_transport_field:$tag:$network:headers.entry');
+                break;
+              }
+              if (network == 'ws' && name.toLowerCase() == 'host' &&
+                  value.trim().isEmpty) {
+                issues.add('invalid_transport_field:$tag:ws:headers.Host');
+                break;
+              }
+            }
           }
           if (const {'httpupgrade', 'xhttp', 'splithttp'}.contains(network)) {
             final host = transportSettings['host'];
