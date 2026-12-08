@@ -1,10 +1,11 @@
 import 'package:flutter_test/flutter_test.dart';
 import '../lib/main.dart' as app;
+import '../lib/config_forgery_engine.dart' as appCfg;
 
 void main() {
   group('KingConfigTransformationProfile TCP congestion aliases', () {
     test('accepts Dart camelCase input and serializes canonical Xray key', () {
-      final profile = app.KingConfigTransformationProfile.fromJson({
+      final profile = appCfg.KingConfigTransformationProfile.fromJson({
         'tcpCongestion': 'bbr',
       });
 
@@ -14,7 +15,7 @@ void main() {
     });
 
     test('continues accepting the existing serialized tcpcongestion key', () {
-      final profile = app.KingConfigTransformationProfile.fromJson({
+      final profile = appCfg.KingConfigTransformationProfile.fromJson({
         'tcpcongestion': 'cubic',
       });
 
@@ -24,7 +25,7 @@ void main() {
     });
 
     test('prefers the canonical serialized key when both aliases are present', () {
-      final profile = app.KingConfigTransformationProfile.fromJson({
+      final profile = appCfg.KingConfigTransformationProfile.fromJson({
         'tcpcongestion': 'bbr',
         'tcpCongestion': 'cubic',
       });
