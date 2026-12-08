@@ -113,4 +113,44 @@ void main() {
     expect(result['status'], 'UNSUPPORTED');
     expect(result['config'], original);
   });
+  test('updates only the selected outbound and preserves inactive transport blocks', () {
+    final original = source();
+    final expanded = <String, dynamic>{
+      ...original,
+      'outbounds': [
+        {'tag': 'direct', 'protocol': 'freedom'},
+        ...(original['outbounds'] as List),
+      ],
+      'customRootExtension': {'preserve': true},
+    };
+    final result = KingTransportCompatibilityPipeline.run(expanded, {
+      'transport': {
+        'network': 'grpc',
+        'grpcSettings': {'serviceName': 'selected-only'},
+      },
+    }, outboundTag: 'proxy');
+
+    expect(result['status'], 'APPLIED');
+    final config = result['config'] as Map;
+    final outbounds = config['outbounds'] as List;
+    expect(outbounds.first, {'tag': 'direct', 'protocol': 'freedom'});
+    final stream = (outbounds[1] as Map)['streamSettings'] as Map;
+    expect(stream['network'], 'grpc');
+    expect((stream['wsSettings'] as Map)['path'], '/old');
+    expect((stream['grpcSettings'] as Map)['serviceName'], 'selected-only');
+    expect(config['customRootExtension'], {'preserve': true});
+  });
+
+  test('rejects unknown transport atomically', () {
+    final original = source();
+    final result = KingTransportCompatibilityPipeline.run(original, {
+      'transport': {'network': 'not-an-xray-transport'},
+      'dns': {'servers': ['9.9.9.9']},
+    }, outboundTag: 'proxy');
+
+    expect(result['status'], 'INVALID');
+    expect(result['config'], original);
+    expect(result['baselineSha256'], result['resultSha256']);
+  });
+
 }
