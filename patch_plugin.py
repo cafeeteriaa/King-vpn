@@ -486,7 +486,7 @@ def ensure_disconnect_timer_lifecycle(path):
     src = open(path, encoding='utf-8').read()
     signature = 'private void sendDisconnectedBroadCast()'
     start = src.find(signature)
-    marker = '\\n    private String createNotificationChannelID'
+    marker = '\n    private String createNotificationChannelID'
     end = src.find(marker, start)
     if start < 0 or end < 0:
         raise RuntimeError('P1-36/P1-37: sendDisconnectedBroadCast method boundaries not found')
@@ -496,9 +496,9 @@ def ensure_disconnect_timer_lifecycle(path):
     if state_at < 0:
         raise RuntimeError('P1-36/P1-37: DISCONNECTED state assignment not found')
     cancel_block = re.compile(
-        r'[ \\t]*if\\s*\\(\\s*countDownTimer\\s*!=\\s*null\\s*\\)\\s*'
-        r'\\{\\s*countDownTimer\\.cancel\\(\\)\\s*;\\s*'
-        r'(?:countDownTimer\\s*=\\s*null\\s*;\\s*)?\\}',
+        r'[ \t]*if\s*\(\s*countDownTimer\s*!=\s*null\s*\)\s*'
+        r'\{\s*countDownTimer\.cancel\(\)\s*;\s*'
+        r'(?:countDownTimer\s*=\s*null\s*;\s*)?\}',
         re.S,
     )
     # Remove stale post-broadcast cancellation blocks; the single lifecycle
@@ -508,18 +508,18 @@ def ensure_disconnect_timer_lifecycle(path):
             method = method[:match.start()] + method[match.end():]
     state_at = method.find(state)
     prefix = method[:state_at]
-    cancellation = re.search(r'countDownTimer\\.cancel\\(\\)\\s*;', prefix)
+    cancellation = re.search(r'countDownTimer\.cancel\(\)\s*;', prefix)
     if not cancellation:
         block = (
-            '        if (countDownTimer != null) {\\n'
-            '            countDownTimer.cancel();\\n'
-            '            countDownTimer = null;\\n'
-            '        }\\n'
+            '        if (countDownTimer != null) {\n'
+            '            countDownTimer.cancel();\n'
+            '            countDownTimer = null;\n'
+            '        }\n'
         )
         method = method[:state_at] + block + method[state_at:]
-    elif not re.search(r'countDownTimer\\s*=\\s*null\\s*;', prefix):
+    elif not re.search(r'countDownTimer\s*=\s*null\s*;', prefix):
         cancel_end = cancellation.end()
-        method = method[:cancel_end] + '\\n            countDownTimer = null;' + method[cancel_end:]
+        method = method[:cancel_end] + '\n            countDownTimer = null;' + method[cancel_end:]
     if 'synchronized (durationTimerLock)' not in method:
         open_brace = method.find('{', method.find(signature))
         close_brace = method.rfind('}')
@@ -527,9 +527,9 @@ def ensure_disconnect_timer_lifecycle(path):
             raise RuntimeError('P1-37: cannot safely wrap disconnect lifecycle in durationTimerLock')
         method = (
             method[:open_brace + 1]
-            + '\\n        synchronized (durationTimerLock) {'
+            + '\n        synchronized (durationTimerLock) {'
             + method[open_brace + 1:close_brace]
-            + '\\n        }\\n    '
+            + '\n        }\n    '
             + method[close_brace:]
         )
     updated = src[:start] + method + src[end:]
