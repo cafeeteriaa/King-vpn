@@ -3475,7 +3475,7 @@ void main() {
                 'request': {
                   'method': 'GET',
                   'path': ['/'],
-                  'headers': {'Host': ['edge.example.com${String.fromCharCodes([13, 10])}X-Injected: yes']},
+                  'headers': {'Host': ['edge.example.com\\r\\nX-Injected: yes']},
                 },
               },
             },
