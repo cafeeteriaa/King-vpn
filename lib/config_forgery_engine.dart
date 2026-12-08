@@ -1259,6 +1259,34 @@ class KingConfigProfileTransformationEngine {
       case '360':
       case 'fp-360':
         return const KingConfigTransformationProfile(fingerprint: '360');
+      // Xray's uTLS/Hello fingerprint identifiers are accepted by the
+      // serializer; expose the complete supported family as named presets too.
+      case 'hello-golang':
+        return const KingConfigTransformationProfile(fingerprint: 'hellogolang');
+      case 'hello-chrome':
+        return const KingConfigTransformationProfile(fingerprint: 'hellochrome');
+      case 'hello-firefox':
+        return const KingConfigTransformationProfile(fingerprint: 'hellofirefox');
+      case 'hello-safari':
+        return const KingConfigTransformationProfile(fingerprint: 'hellosafari');
+      case 'hello-ios':
+        return const KingConfigTransformationProfile(fingerprint: 'helloios');
+      case 'hello-android':
+        return const KingConfigTransformationProfile(fingerprint: 'helloandroid');
+      case 'hello-edge':
+        return const KingConfigTransformationProfile(fingerprint: 'helloedge');
+      case 'hello-360':
+        return const KingConfigTransformationProfile(fingerprint: 'hello360');
+      case 'hello-qq':
+        return const KingConfigTransformationProfile(fingerprint: 'helloqq');
+      case 'hello-randomized':
+        return const KingConfigTransformationProfile(fingerprint: 'hellorandomized');
+      case 'hello-randomized-alpn':
+        return const KingConfigTransformationProfile(fingerprint: 'hellorandomizedalpn');
+      case 'hello-randomized-noalpn':
+        return const KingConfigTransformationProfile(fingerprint: 'hellorandomizednoalpn');
+      case 'randomized-noalpn':
+        return const KingConfigTransformationProfile(fingerprint: 'randomizednoalpn');
       case 'alpn-h2':
         return const KingConfigTransformationProfile(alpn: ['h2']);
       case 'alpn-http11':
