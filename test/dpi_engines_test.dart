@@ -157,6 +157,62 @@ void main() {
       expect(jsonDecode(input), isA<Map<String, dynamic>>());
     });
 
+    test('all named traffic presets report applied only after concrete config serialization', () {
+      const presets = <String>[
+        'tls-chrome', 'tls-firefox', 'tls-safari', 'tls-edge',
+        'tls-android', 'tls-ios', 'tls-randomized', 'fp-random',
+        'fp-qq', 'fp-360', 'alpn-h2', 'alpn-http11', 'alpn-modern',
+        'fragment-small', 'fragment-medium', 'fragment-tiny',
+        'fragment-multi-packet', 'fragment-20-50', 'fragment-slow',
+        'fragment-coarse', 'fragment-1-2-packets', 'fp-chrome-fragment',
+        'fp-firefox-fragment-tiny', 'fp-randomized-fragment-medium',
+        'fp-ios-fragment', 'alpn-h2-fragment', 'fp-chrome-alpn-modern',
+        'doh-cloudflare', 'doh-google', 'doh-quad9',
+        'doh-cloudflare-fragment',
+      ];
+
+      for (final name in presets) {
+        final result = app.KingConfigProfileTransformationEngine.apply(
+          _tlsConfig(),
+          app.KingConfigTransformationProfile(trafficProfile: name),
+        );
+        final report =
+            result['kingConfigTransformationReport'] as Map<String, dynamic>;
+        final presetStatus =
+            report['Traffic Transformation Profiles'] as Map<String, dynamic>;
+        expect(
+          presetStatus['status'],
+          'APPLIED',
+          reason: 'preset $name did not serialize its concrete settings',
+        );
+      }
+
+      final explicitOverride =
+          app.KingConfigProfileTransformationEngine.apply(
+        _tlsConfig(),
+        const app.KingConfigTransformationProfile(
+          trafficProfile: 'tls-chrome',
+          fingerprint: 'firefox',
+        ),
+      );
+      final tls = ((explicitOverride['outbounds'] as List<dynamic>)[0]
+          as Map)['streamSettings']['tlsSettings'] as Map;
+      expect(tls['fingerprint'], 'firefox');
+
+      final unknown = app.KingConfigProfileTransformationEngine.apply(
+        _tlsConfig(),
+        const app.KingConfigTransformationProfile(
+          trafficProfile: 'not-a-real-profile',
+        ),
+      );
+      final unknownReport =
+          unknown['kingConfigTransformationReport'] as Map<String, dynamic>;
+      expect(
+        (unknownReport['Traffic Transformation Profiles'] as Map)['status'],
+        'UNSUPPORTED',
+      );
+    });
+
     test('generated DPI traversal resumes deterministically across batches', () {
       final before = app.KingDpiIntelligenceEngine.variantCount;
       final first = app.natGrow(32);
