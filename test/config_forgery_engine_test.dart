@@ -356,6 +356,51 @@ void main() {
           KingConfigProfileTransformationEngine.applied);
     });
 
+    test('full configuration composition rejects unsafe HTTP-like transport headers', () {
+      final cases = <String, Map<String, dynamic>>{
+        'httpupgrade': {
+          'host': 'edge.example.com',
+          'path': '/upgrade',
+          'headers': {'Host': 'edge.example.com', 'X-Bad': 'ok\r\nInjected: yes'},
+        },
+        'xhttp': {
+          'host': 'edge.example.com',
+          'path': '/xhttp',
+          'mode': 'auto',
+          'headers': {'Host': 'edge.example.com', 'X-Bad': 'ok\nInjected: yes'},
+        },
+        'splithttp': {
+          'host': 'edge.example.com',
+          'path': 'not-an-absolute-path',
+          'mode': 'stream-up',
+          'headers': {'Host': 'edge.example.com'},
+        },
+      };
+      for (final entry in cases.entries) {
+        final source = sampleTlsConfig();
+        final original = jsonEncode(source['outbounds']);
+        final result = KingConfigProfileTransformationEngine.apply(
+          source,
+          KingConfigTransformationProfile(
+            outboundComponents: {
+              'streamSettings': {
+                'network': entry.key,
+                '${entry.key}Settings': entry.value,
+              },
+            },
+          ),
+        );
+        expect(jsonEncode(result['outbounds']), original,
+            reason: '${entry.key} invalid headers/path must be rejected atomically');
+        expect(
+          KingConfigProfileTransformationEngine.reportFrom(result)
+              ['Full Configuration Composition']['status'],
+          KingConfigProfileTransformationEngine.invalid,
+          reason: entry.key,
+        );
+      }
+    });
+
     test('full configuration composition rejects unsafe transport headers atomically', () {
       final source = sampleTlsConfig();
       final original = jsonEncode(source);
