@@ -3461,7 +3461,9 @@ class KingConfigForgeryEngine {
     };
 
     final tlsFeatures = <String>{
-      'sni_host_preservation', 'tls_fingerprint_validation',
+      // Host identity can be preserved by HTTP/WebSocket headers without TLS.
+      // Only TLS-specific identity and handshake features belong in this gate.
+      'tls_fingerprint_validation',
       'alpn_serialization', 'ech_preservation', 'sni_forgery',
       'tls_fingerprint_forgery', 'alpn_configuration', 'ech_configuration',
       'tls_configuration', 'certificate_security_parameters',
