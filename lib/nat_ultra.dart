@@ -2127,8 +2127,8 @@ class KingXrayConfigCompatibilityEngine {
               final name = entry.key;
               final value = entry.value;
               if (name is! String || name.trim().isEmpty ||
-                  value is! String || value.contains('\\r') ||
-                  value.contains('\\n') || value.contains('\\u0000')) {
+                  value is! String || value.contains('\r') ||
+                  value.contains('\n') || value.contains('\u0000')) {
                 issues.add('invalid_transport_field:$tag:$network:headers.entry');
                 break;
               }
