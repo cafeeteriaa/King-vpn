@@ -160,7 +160,11 @@ void main() {
     test('all named traffic presets report applied only after concrete config serialization', () {
       const presets = <String>[
         'tls-chrome', 'tls-firefox', 'tls-safari', 'tls-edge',
-        'tls-android', 'tls-ios', 'tls-randomized', 'fp-random',
+        'tls-android', 'tls-ios', 'tls-randomized',
+        'hello-golang', 'hello-chrome', 'hello-firefox', 'hello-safari',
+        'hello-ios', 'hello-android', 'hello-edge', 'hello-360', 'hello-qq',
+        'hello-randomized', 'hello-randomized-alpn',
+        'hello-randomized-noalpn', 'randomized-noalpn', 'fp-random',
         'fp-qq', 'fp-360', 'alpn-h2', 'alpn-http11', 'alpn-modern',
         'fragment-small', 'fragment-medium', 'fragment-tiny',
         'fragment-multi-packet', 'fragment-20-50', 'fragment-slow',
@@ -218,7 +222,11 @@ void main() {
       final names = app.KingDpiIntelligenceEngine.variantNames;
       const presets = <String>[
         'tls-chrome', 'tls-firefox', 'tls-safari', 'tls-edge',
-        'tls-android', 'tls-ios', 'tls-randomized', 'fp-random',
+        'tls-android', 'tls-ios', 'tls-randomized',
+        'hello-golang', 'hello-chrome', 'hello-firefox', 'hello-safari',
+        'hello-ios', 'hello-android', 'hello-edge', 'hello-360', 'hello-qq',
+        'hello-randomized', 'hello-randomized-alpn',
+        'hello-randomized-noalpn', 'randomized-noalpn', 'fp-random',
         'fp-qq', 'fp-360', 'alpn-h2', 'alpn-http11', 'alpn-modern',
         'fragment-small', 'fragment-medium', 'fragment-tiny',
         'fragment-multi-packet', 'fragment-20-50', 'fragment-slow',
