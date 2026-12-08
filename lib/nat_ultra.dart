@@ -3363,6 +3363,12 @@ class KingConfigForgeryEngine {
       'dns_substitution': decoded['dns'] is Map &&
           (decoded['dns'] as Map)['servers'] is List &&
           ((decoded['dns'] as Map)['servers'] as List).isNotEmpty,
+      // Xray accepts only these query strategies. Keep structural detection
+      // separate from live resolver reachability and DNS-leak verification.
+      'dns_query_strategy': decoded['dns'] is Map &&
+          const <String>{'UseIP', 'UseIPv4', 'UseIPv6'}.contains(
+            (decoded['dns'] as Map)['queryStrategy'],
+          ),
       'port_configuration': endpointPort != null &&
           endpointPort >= 1 && endpointPort <= 65535,
       'tls_fingerprint_forgery': effectiveFingerprint is String &&
