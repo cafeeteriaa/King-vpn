@@ -47,7 +47,8 @@ class KingVpnSourceGuardTests(unittest.TestCase):
 
         patch_plugin = (ROOT / "patch_plugin.py").read_text(encoding="utf-8")
         self.assertIn("import org.kingvpn.xray.libv2ray.", patch_plugin)
-        self.assertIn("java_imports_patched < 5", patch_plugin)
+        self.assertIn("java_imports_total < 5", patch_plugin)
+        self.assertIn("java_imports_already_relocated", patch_plugin)
 
         singbox_build = (ROOT / "tools" / "build_singbox_android.sh").read_text(encoding="utf-8")
         self.assertIn('GOMOBILE_VERSION="v0.1.12"', singbox_build)
