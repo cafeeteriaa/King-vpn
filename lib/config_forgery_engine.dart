@@ -381,9 +381,16 @@ class KingConfigProfileTransformationEngine {
         if (raw['seed'] != null && raw['seed'] is! String) return false;
         return _validOptionalMap(raw, 'header');
       case 'httpSettings':
-        if (raw['host'] != null &&
-            !_validStringOrStringList(raw['host'])) return false;
-        if (raw['path'] != null && raw['path'] is! String) return false;
+        final host = raw['host'];
+        if (host != null) {
+          if (!_validStringOrStringList(host)) return false;
+          final hosts = host is String ? <String>[host] : host as List;
+          if (hosts.any((item) => !_host(item as String))) return false;
+        }
+        final path = raw['path'];
+        if (path != null &&
+            (path is! String || !path.startsWith('/') ||
+             !_validHeaderValue(path))) return false;
         return true;
       case 'quicSettings':
         for (final field in const ['security', 'key']) {
