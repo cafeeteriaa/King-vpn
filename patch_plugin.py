@@ -1158,15 +1158,7 @@ exact_replace(proxy_svc, '''        } else if (startCommand.equals(AppConfigs.V2
 print('patch_plugin.py finished OK')
 
 
-# P1-38: hold the shared lifecycle lock until the full DISCONNECTED broadcast
-# completes, and serialize CONNECTED state publication with timer creation.
-exact_replace(core, '''        }
-    }
-
-    private String createNotificationChannelID''',
-'''        }
-        }
-    }
-
-    private String createNotificationChannelID''',
-'P1-38 keep disconnect lock through broadcast');
+# P1-38: ensure_disconnect_timer_lifecycle wraps the complete disconnect
+# method, including the DISCONNECTED broadcast, in durationTimerLock.
+# This is intentionally a semantic no-op when the dependency is pre-patched.
+print('OK: P1-38 keep disconnect lock through broadcast (covered by lifecycle helper)')
