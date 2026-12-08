@@ -3567,10 +3567,37 @@ class KingConfigTransformationProfile {
         if (!_validOptionalMap(raw, 'header')) return false;
         final header = raw['header'];
         if (header is Map) {
-          if (header['type'] != null && header['type'] is! String) {
-            return false;
+          final type = header['type'];
+          if (type != null &&
+              (type is! String ||
+               !const {'none', 'http'}.contains(type.toLowerCase()))) return false;
+          for (final field in const ['request', 'response']) {
+            if (!_validOptionalMap(header, field)) return false;
+            final message = header[field];
+            if (message is! Map) continue;
+            for (final scalar in const ['version', 'method', 'status', 'reason']) {
+              final value = message[scalar];
+              if (value != null &&
+                  (value is! String || !_validHeaderValue(value))) return false;
+            }
+            final paths = message['path'];
+            if (paths != null &&
+                (paths is! List || paths.isEmpty ||
+                 paths.any((path) => path is! String ||
+                     !path.startsWith('/') || !_validHeaderValue(path)))) return false;
+            final headers = message['headers'];
+            if (headers != null) {
+              if (headers is! Map) return false;
+              for (final entry in headers.entries) {
+                if (entry.key is! String ||
+                    !_validHeaderName(entry.key as String)) return false;
+                final values = entry.value;
+                if (values is! List || values.isEmpty ||
+                    values.any((value) => value is! String ||
+                        !_validHeaderValue(value))) return false;
+              }
+            }
           }
-          if (!_validOptionalMap(header, 'request')) return false;
         }
         return true;
       case 'kcpSettings':
@@ -3581,11 +3608,16 @@ class KingConfigTransformationProfile {
           final value = raw[field];
           if (value != null && (value is! int || value <= 0)) return false;
         }
-        if (raw['congestion'] != null && raw['congestion'] is! bool) {
-          return false;
-        }
-        if (raw['seed'] != null && raw['seed'] is! String) return false;
-        return _validOptionalMap(raw, 'header');
+        if (raw['congestion'] != null && raw['congestion'] is! bool) return false;
+        if (raw['seed'] != null &&
+            (raw['seed'] is! String ||
+             !_validHeaderValue(raw['seed'] as String))) return false;
+        if (!_validOptionalMap(raw, 'header')) return false;
+        final kcpHeader = raw['header'];
+        if (kcpHeader is Map && kcpHeader['type'] != null &&
+            (kcpHeader['type'] is! String ||
+             !_validHeaderValue(kcpHeader['type'] as String))) return false;
+        return true;
       case 'httpSettings':
         final host = raw['host'];
         if (host != null) {
@@ -3600,20 +3632,31 @@ class KingConfigTransformationProfile {
         return true;
       case 'quicSettings':
         for (final field in const ['security', 'key']) {
-          if (raw[field] != null && raw[field] is! String) return false;
+          if (raw[field] != null &&
+              (raw[field] is! String ||
+               !_validHeaderValue(raw[field] as String))) return false;
         }
-        return _validOptionalMap(raw, 'header');
+        if (!_validOptionalMap(raw, 'header')) return false;
+        final quicHeader = raw['header'];
+        if (quicHeader is Map && quicHeader['type'] != null &&
+            (quicHeader['type'] is! String ||
+             !_validHeaderValue(quicHeader['type'] as String))) return false;
+        return true;
       case 'dsSettings':
-        return raw['path'] == null || raw['path'] is String;
+        return raw['path'] == null ||
+            (raw['path'] is String && _validHeaderValue(raw['path'] as String));
       case 'httpupgradeSettings':
       case 'xhttpSettings':
       case 'splithttpSettings':
         for (final field in const ['host', 'path', 'mode']) {
-          if (raw[field] != null && raw[field] is! String) return false;
+          if (raw[field] != null &&
+              (raw[field] is! String ||
+               !_validHeaderValue(raw[field] as String))) return false;
         }
+        final host = raw['host'];
+        if (host is String && host.isNotEmpty && !_host(host)) return false;
         final path = raw['path'];
-        if (path is String &&
-            (!path.startsWith('/') || !_validHeaderValue(path))) return false;
+        if (path is String && !path.startsWith('/')) return false;
         final headers = raw['headers'];
         if (headers != null &&
             (headers is! Map || headers.entries.any((entry) =>
@@ -3625,7 +3668,6 @@ class KingConfigTransformationProfile {
         return false;
     }
   }
-
   static Map<String, dynamic> _mergeFullStreamSettings(
     Map current,
     Map patch,
