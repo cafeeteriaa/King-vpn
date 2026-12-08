@@ -213,6 +213,40 @@ void main() {
       );
     });
 
+    test('every named traffic preset traverses the complete Xray runtime adapter', () {
+      app.natGrow(64);
+      final names = app.KingDpiIntelligenceEngine.variantNames;
+      const presets = <String>[
+        'tls-chrome', 'tls-firefox', 'tls-safari', 'tls-edge',
+        'tls-android', 'tls-ios', 'tls-randomized', 'fp-random',
+        'fp-qq', 'fp-360', 'alpn-h2', 'alpn-http11', 'alpn-modern',
+        'fragment-small', 'fragment-medium', 'fragment-tiny',
+        'fragment-multi-packet', 'fragment-20-50', 'fragment-slow',
+        'fragment-coarse', 'fragment-1-2-packets', 'fp-chrome-fragment',
+        'fp-firefox-fragment-tiny', 'fp-randomized-fragment-medium',
+        'fp-ios-fragment', 'alpn-h2-fragment', 'fp-chrome-alpn-modern',
+        'doh-cloudflare', 'doh-google', 'doh-quad9',
+        'doh-cloudflare-fragment',
+      ];
+
+      for (final name in presets) {
+        final index = names.indexOf('Traffic:$name');
+        expect(index, greaterThan(0), reason: 'missing runtime variant $name');
+        final output = app.KingTrafficTransformationEngine.applyRuntimeProfile(
+          jsonEncode(_tlsConfig()), server, index,
+        );
+        expect(
+          app.KingXrayConfigCompatibilityEngine.isCompatible(output),
+          isTrue,
+          reason: 'runtime output for $name is not Xray-compatible',
+        );
+        final decoded = jsonDecode(output) as Map<String, dynamic>;
+        expect(decoded.containsKey('kingConfigTransformationReport'), isFalse);
+        expect(decoded.containsKey('kingConfigRequestedCapabilities'), isFalse);
+        expect(decoded.containsKey('kingTrafficTransformationProfile'), isFalse);
+      }
+    });
+
     test('generated DPI traversal resumes deterministically across batches', () {
       final before = app.KingDpiIntelligenceEngine.variantCount;
       final first = app.natGrow(32);
