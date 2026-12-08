@@ -31,6 +31,18 @@ In `test/dpi_engines_test.dart`:
 - Final test read-back blob: `af11f02c5c87ab877c05bc5144f2d6769dd6d7a5`
 - Engine, test and report were fetched again from `main`; the entry point, runtime sweep for all 31 profiles, canonical preset test, explicit override check and unknown-profile check were present.
 
+## Source-guard correction after first CI attempt
+
+The first CI attempt for the runtime sweep reached the Python source-repair guard and failed 5 assertions in 485 tests. All 5 failures were stale source-shape assertions that still required the former inline `KingConfigForgeryEngine.applyProfile(cfg, s, v)` call and former local variable `natTransformed`, after the call had been deliberately consolidated behind `KingTrafficTransformationEngine.applyRuntimeProfile`. The failures did not indicate a Dart runtime failure; Dart setup/tests had not started.
+
+Updated the source guards to assert the new production entry point and verify that the entry point itself calls the canonical `KingConfigForgeryEngine.applyProfile(config, server, variant)` and `_natApplyRuntimeTransformationProfile(adapted, server, variant)`:
+
+- `test/test_dpi_matrix_source.py`: `113df086b71bad91ec7d9fc65ede6c0b4d556785`
+- `test/test_master_dpi_integration.py`: `c9cd4ddd287f146d123da95d4dbae63929027394`
+- `test/test_xray_transport_pipeline_production_wiring.py`: `3427e356efe83bb5aa47e62b07f695e1dfcad204`
+
+A new CI run (`48021105248`, run 9210) was queued for the corrected guards. Its result is pending; no pass is claimed.
+
 ## Validation status
 
 - GitHub Actions run: `48019902287` (run 9204), status `in_progress` at last check.
