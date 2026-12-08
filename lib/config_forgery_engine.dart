@@ -323,6 +323,9 @@ class KingConfigProfileTransformationEngine {
         ]) {
           if (tls[key] != null && tls[key] is! bool) return false;
         }
+        // Xray no longer supports insecure certificate bypass; keep the
+        // trust boundary closed even when this field is present in a profile.
+        if (tls['allowInsecure'] == true) return false;
         const versions = {'1.0': 10, '1.1': 11, '1.2': 12, '1.3': 13};
         final minVersion = tls['minVersion'];
         final maxVersion = tls['maxVersion'];
@@ -3490,6 +3493,9 @@ class KingConfigTransformationProfile {
         ]) {
           if (tls[key] != null && tls[key] is! bool) return false;
         }
+        // Xray no longer supports insecure certificate bypass; keep the
+        // trust boundary closed even when this field is present in a profile.
+        if (tls['allowInsecure'] == true) return false;
         const versions = {'1.0': 10, '1.1': 11, '1.2': 12, '1.3': 13};
         final minVersion = tls['minVersion'];
         final maxVersion = tls['maxVersion'];
