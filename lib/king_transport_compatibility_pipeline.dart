@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:crypto/crypto.dart';
 
@@ -110,8 +111,34 @@ class KingTransportCompatibilityPipeline {
     Map<String, dynamic> profile, {
     String? outboundTag,
   }) {
-    final original = _cloneMap(source);
-    final baselineHash = sha256.convert(utf8.encode(jsonEncode(original))).toString();
+    late final Map<String, dynamic> original;
+    late final String baselineHash;
+    try {
+      original = _cloneMap(source);
+      baselineHash =
+          sha256.convert(utf8.encode(jsonEncode(original))).toString();
+    } catch (error) {
+      // A caller can supply a cyclic tree, non-JSON value or non-string map
+      // key. Treat it as invalid input instead of throwing through the VPN
+      // profile path. No candidate or runtime callback is created here.
+      return <String, dynamic>{
+        'config': source,
+        'status': invalid,
+        'reason': 'Source configuration is not a valid JSON object: $error',
+        'baselineSha256': '',
+        'resultSha256': '',
+        'stages': <String, String>{
+          'input': invalid,
+          'schema': pending,
+          'transport': pending,
+          'tls_trust': pending,
+          'dns': pending,
+          'routing': pending,
+          'serialization': pending,
+        },
+        'runtimeVerified': false,
+      };
+    }
     final stages = <String, String>{
       'input': applied,
       'schema': pending,
@@ -251,14 +278,8 @@ class KingTransportCompatibilityPipeline {
 /// dependency into this configuration-only pipeline.
 class InternetAddressLike {
   static bool isIp(String value) {
-    if (value.contains(':')) {
-      return RegExp(r'^[0-9A-Fa-f:]+$').hasMatch(value) &&
-          value.split(':').length >= 3;
-    }
-    final parts = value.split('.');
-    return parts.length == 4 && parts.every((part) {
-      final n = int.tryParse(part);
-      return n != null && n >= 0 && n <= 255 && part == n.toString();
-    });
+    // Regex-only IPv6 checks accept malformed literals such as "2001:::1".
+    // Use the platform parser so IPv4 and IPv6 are validated consistently.
+    return InternetAddress.tryParse(value) != null;
   }
 }
