@@ -652,7 +652,8 @@ class KingConfigProfileTransformationEngine {
 
   static bool _validDnsServer(String value) {
     final v = value.trim();
-    if (v.isEmpty) return false;
+    if (v.isEmpty ||
+        v.runes.any((r) => r <= 32 || r == 127 || r == 92)) return false;
     if (InternetAddress.tryParse(v) != null || _host(v)) return true;
     final uri = Uri.tryParse(v);
     const supportedSchemes = {'https', 'https+local'};
