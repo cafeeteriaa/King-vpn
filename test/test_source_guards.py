@@ -1353,6 +1353,18 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         export_end = source.index('List<String> natHotUrls()', export_start)
         self.assertIn('await hotStorageAllow()', source[export_start:export_end])
 
+    def test_stop_foreground_patch_recovers_partial_application(self):
+        patch = (ROOT / 'patch_plugin.py').read_text(encoding='utf-8')
+        start = patch.index('def ensure_stop_branch_foreground_promotion')
+        end = patch.index('for svc_path, svc_name in ((vpn,', start)
+        helper = patch[start:end]
+        self.assertIn('branch = re.compile(', helper)
+        self.assertIn('len(matches) != 1', helper)
+        self.assertIn('promoteForStop(this);', helper)
+        self.assertIn('already applied', helper)
+        self.assertIn('src = src[:match.end()] + insertion + src[match.end():]', helper)
+        self.assertIn('ensure_stop_branch_foreground_promotion(svc_path, svc_name)', patch)
+
     def test_active_v2ray_plugin_lifecycle_patch_is_fail_closed(self):
         patch = (ROOT / 'patch_plugin.py').read_text(encoding='utf-8')
         self.assertIn('Lifecycle foreground promotion reports success/failure', patch)
