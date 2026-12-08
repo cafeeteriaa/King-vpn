@@ -84,7 +84,11 @@ class KingTransportCompatibilityPipeline {
     // DNS discovery may be prefixed with "domain+" to override the lookup name.
     var lookup = candidate;
     final plus = lookup.indexOf('+');
-    if (plus > 0 && !lookup.startsWith('http')) {
+    final hasDomainPrefix = plus > 0 &&
+        const ['https://', 'h2c://', 'udp://'].any(
+          (scheme) => lookup.substring(plus + 1).startsWith(scheme),
+        );
+    if (hasDomainPrefix) {
       final domain = lookup.substring(0, plus);
       if (!_validTlsName(domain)) return false;
       lookup = lookup.substring(plus + 1);
