@@ -15,7 +15,6 @@ void main() {
           'serverName': 'origin.example.com',
           'minVersion': '1.2',
           'maxVersion': '1.3',
-          'verifyPeerCertByName': true,
         },
       },
     }],
@@ -78,12 +77,13 @@ void main() {
     expect(result['baselineSha256'], result['resultSha256']);
   });
 
-  test('never accepts certificate verification bypass', () {
-    final result = KingTransportCompatibilityPipeline.run(source(), {
-      'tls': {'verifyPeerCertByName': false},
+  test('rejects explicit TLS certificate verification bypass', () {
+    final original = source();
+    final result = KingTransportCompatibilityPipeline.run(original, {
+      'tls': {'allowInsecure': true},
     }, outboundTag: 'proxy');
     expect(result['status'], 'INVALID');
-    expect(result['config'], source());
+    expect(result['config'], original);
   });
 
   test('rejects malformed DNS and does not partially apply transport', () {
@@ -181,6 +181,74 @@ void main() {
     expect(result['runtimeVerified'], false);
     expect(result['baselineSha256'], '');
     expect(result['resultSha256'], '');
+  });
+
+  test('accepts Xray TLS pinning and peer-name fields in their native string form', () {
+    final original = source();
+    final result = KingTransportCompatibilityPipeline.run(original, {
+      'tls': {
+        'pinnedPeerCertSha256': '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
+        'verifyPeerCertByName': 'origin.example.com,backup.example.com',
+      },
+    }, outboundTag: 'proxy');
+    expect(result['status'], 'APPLIED');
+    final stream = (((result['config'] as Map)['outbounds'] as List).single
+        as Map)['streamSettings'] as Map;
+    final tls = stream['tlsSettings'] as Map;
+    expect(tls['pinnedPeerCertSha256'],
+        '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef');
+    expect(tls['verifyPeerCertByName'],
+        'origin.example.com,backup.example.com');
+  });
+
+  test('rejects malformed Xray TLS pinning and peer-name fields atomically', () {
+    final original = source();
+    for (final patch in [
+      {'pinnedPeerCertSha256': 'not-a-sha256-pin'},
+      {'verifyPeerCertByName': 'valid.example.com, bad name'},
+    ]) {
+      final result = KingTransportCompatibilityPipeline.run(original, {
+        'tls': patch,
+      }, outboundTag: 'proxy');
+      expect(result['status'], 'INVALID');
+      expect(result['config'], original);
+    }
+  });
+
+  test('accepts Xray ECH DNS discovery without forcing explicit TLS version fields', () {
+    final original = source();
+    for (final ech in [
+      'https://dns.example.net/dns-query',
+      'origin.example.com+https://dns.example.net/dns-query',
+      'AQID',
+    ]) {
+      final result = KingTransportCompatibilityPipeline.run(original, {
+        'tls': {'echConfigList': ech},
+      }, outboundTag: 'proxy');
+      expect(result['status'], 'APPLIED', reason: ech);
+      expect(result['runtimeVerified'], false);
+    }
+  });
+
+  test('rejects ECH when explicit TLS bounds exclude TLS 1.3', () {
+    final original = source();
+    final result = KingTransportCompatibilityPipeline.run(original, {
+      'tls': {
+        'echConfigList': 'AQID',
+        'minVersion': '1.2',
+        'maxVersion': '1.3',
+      },
+    }, outboundTag: 'proxy');
+    expect(result['status'], 'INVALID');
+    expect(result['config'], original);
+  });
+
+  test('accepts IP literals as TLS server names', () {
+    final original = source();
+    final result = KingTransportCompatibilityPipeline.run(original, {
+      'tls': {'serverName': '192.0.2.10'},
+    }, outboundTag: 'proxy');
+    expect(result['status'], 'APPLIED');
   });
 
 }
