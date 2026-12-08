@@ -3475,7 +3475,7 @@ void main() {
                 'request': {
                   'method': 'GET',
                   'path': ['/'],
-                  'headers': {'Host': ['edge.example.com\\r\\nX-Injected: yes']},
+                  'headers': {'Host': ['edge.example.com\r\nX-Injected: yes']},
                 },
               },
             },
