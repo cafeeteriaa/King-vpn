@@ -970,8 +970,11 @@ List<String> _natApplicableComponents(_NatFacts f, int v) {
       (x.portIdx == null ||
           _natCfPorts[x.portIdx! % _natCfPorts.length] != f.port);
   add(alternatePort, 'cdn_port');
-  add(x.clean && f.sec && !f.reality && f.hasClean && f.cdnLike,
-      'clean_cdn_ip');
+  final cleanIpStillVerified = x.cleanIp == null ||
+      cleanIps.any((candidate) =>
+          candidate.ip == x.cleanIp && candidate.port == x.cleanPort);
+  add(x.clean && f.sec && !f.reality && f.hasClean && f.cdnLike &&
+      cleanIpStillVerified, 'clean_cdn_ip');
   add(x.mux && f.muxProtocol && !f.workerHost, 'mux');
   add(x.v4, 'ipv4_preference');
   add(x.tfo && f.tcpTransport, 'tcp_fast_open');
@@ -3801,6 +3804,11 @@ class KingDpiIntelligenceEngine {
     }
     if (spec.clean && !(facts.sec && !facts.reality && facts.hasClean && facts.cdnLike)) {
       reasons.add('verified_clean_cdn_ip_required');
+    }
+    if (spec.cleanIp != null &&
+        !cleanIps.any((candidate) =>
+            candidate.ip == spec.cleanIp && candidate.port == spec.cleanPort)) {
+      reasons.add('clean_cdn_ip_no_longer_verified');
     }
     if (spec.mux && !facts.muxProtocol) reasons.add('mux_protocol_unsupported');
     if ((spec.tfo || spec.nodelay || spec.keep != null || spec.mss != null) &&
