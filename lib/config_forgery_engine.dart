@@ -146,8 +146,13 @@ class KingConfigProfileTransformationEngine {
     }
     final nestedRules = raw['rules'];
     if (nestedRules != null &&
-        (nestedRules is! List || nestedRules.any((rule) =>
-            rule is! Map || !_jsonRoundTripPreserves(rule)))) return false;
+        (nestedRules is! List ||
+         nestedRules.any((rule) => !_validFullRoutingRule(rule)))) return false;
+    final operator = raw['operator'];
+    if (operator != null &&
+        (operator is! String ||
+         !const {'and', 'or'}.contains(operator.toLowerCase()))) return false;
+    if (type == 'logical' && nestedRules == null) return false;
     return true;
   }
 
@@ -159,9 +164,21 @@ class KingConfigProfileTransformationEngine {
       return false;
     }
     final balancers = raw['balancers'];
-    if (balancers != null &&
-        (balancers is! List || balancers.any((item) => item is! Map))) {
-      return false;
+    if (balancers != null) {
+      if (balancers is! List) return false;
+      final seenBalancerTags = <String>{};
+      for (final item in balancers) {
+        if (item is! Map) return false;
+        final tag = item['tag'];
+        if (tag != null &&
+            (tag is! String || tag.trim().isEmpty ||
+             tag.contains(RegExp(r'[\\r\\n\\x00]')) ||
+             !seenBalancerTags.add(tag))) return false;
+        final selector = item['selector'];
+        if (selector != null && !_validStringOrStringList(selector)) return false;
+        final strategy = item['strategy'];
+        if (strategy != null && strategy is! Map) return false;
+      }
     }
     for (final field in const ['domainStrategy', 'domainMatcher']) {
       final item = raw[field];
