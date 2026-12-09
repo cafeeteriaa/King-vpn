@@ -1550,6 +1550,38 @@ void main() {
       expect(outputStream['tcpSettings']['header']['type'], 'none');
     });
 
+    test('applies explicit Host to gRPC authority and preserves service settings', () {
+      final config = sampleTlsConfig();
+      final stream = ((config['outbounds'] as List).first as Map)['streamSettings'] as Map;
+      stream
+        ..['network'] = 'grpc'
+        ..remove('wsSettings')
+        ..['grpcSettings'] = {
+          'serviceName': 'existing-service',
+          'authority': 'old.example.net',
+          'multiMode': true,
+          'extension': {'keep': true},
+        };
+
+      final result = KingConfigProfileTransformationEngine.apply(
+        config,
+        const KingConfigTransformationProfile(host: 'edge.example.com'),
+      );
+      final outputStream = (((result['outbounds'] as List).first as Map)
+          ['streamSettings'] as Map);
+      expect(outputStream['grpcSettings'], {
+        'serviceName': 'existing-service',
+        'authority': 'edge.example.com',
+        'multiMode': true,
+        'extension': {'keep': true},
+      });
+      expect(
+        KingConfigProfileTransformationEngine.reportFrom(result)
+            ['Host Forgery/Configuration']['status'],
+        KingConfigProfileTransformationEngine.applied,
+      );
+    });
+
     test('applies TCP Host headers only when HTTP camouflage is configured', () {
       final config = sampleTlsConfig();
       final stream = ((config['outbounds'] as List).first as Map)
