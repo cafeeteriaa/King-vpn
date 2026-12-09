@@ -3191,6 +3191,21 @@ class KingConfigTransformationProfile {
   static Map<String, dynamic> _object(Object? value) =>
       value is Map ? _cloneJsonMap(value) : <String, dynamic>{};
 
+  /// Never truncate fractional JSON numbers into a different socket setting.
+  /// Invalid numeric types retain the legacy null behavior; fractional or
+  /// out-of-range numeric values fail closed instead of being silently changed.
+  static int? _optionalWholeNumber(Object? raw, String field) {
+    if (raw is int) return raw;
+    if (raw is! num) return null;
+    if (!raw.isFinite ||
+        raw < -9223372036854775808 ||
+        raw >= 9223372036854775808 ||
+        raw != raw.truncateToDouble()) {
+      throw FormatException('Profile field $field must be a whole integer');
+    }
+    return raw.toInt();
+  }
+
   factory KingConfigTransformationProfile.fromJson(Map value) {
     const knownProfileKeys = <String>{
       'endpointAddress', 'endpointPort', 'selectedIp', 'ipPool', 'ipRanges',
@@ -3258,16 +3273,16 @@ class KingConfigTransformationProfile {
       fragmentPackets: value['fragmentPackets']?.toString(),
       packetSegmentation: value['packetSegmentation'] is bool
           ? value['packetSegmentation'] as bool : null,
-      tcpMaxSeg: value['tcpMaxSeg'] is num ? (value['tcpMaxSeg'] as num).toInt() : null,
+      tcpMaxSeg: _optionalWholeNumber(value['tcpMaxSeg'], 'tcpMaxSeg'),
       tcpFastOpen: value['tcpFastOpen'] is bool ? value['tcpFastOpen'] as bool : null,
-      tcpKeepAliveInterval: value['tcpKeepAliveInterval'] is num
-          ? (value['tcpKeepAliveInterval'] as num).toInt() : null,
-      tcpKeepAliveIdle: value['tcpKeepAliveIdle'] is num
-          ? (value['tcpKeepAliveIdle'] as num).toInt() : null,
-      tcpUserTimeout: value['tcpUserTimeout'] is num
-          ? (value['tcpUserTimeout'] as num).toInt() : null,
-      tcpWindowClamp: value['tcpWindowClamp'] is num
-          ? (value['tcpWindowClamp'] as num).toInt() : null,
+      tcpKeepAliveInterval: _optionalWholeNumber(
+          value['tcpKeepAliveInterval'], 'tcpKeepAliveInterval'),
+      tcpKeepAliveIdle: _optionalWholeNumber(
+          value['tcpKeepAliveIdle'], 'tcpKeepAliveIdle'),
+      tcpUserTimeout: _optionalWholeNumber(
+          value['tcpUserTimeout'], 'tcpUserTimeout'),
+      tcpWindowClamp: _optionalWholeNumber(
+          value['tcpWindowClamp'], 'tcpWindowClamp'),
       tcpMptcp: value['tcpMptcp'] is bool ? value['tcpMptcp'] as bool : null,
       // Accept both the serialized Xray-style key and the Dart API's camelCase
       // spelling. Without the alias, tcpCongestion was incorrectly retained as
