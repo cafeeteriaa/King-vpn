@@ -100,3 +100,14 @@ Serialized config status remains distinct from runtime verification. No 100% byp
 - Implementation commit: `88cb719d89933e126b6d8c7ece7447ffa86f62ed`; regression-test commit: `cc8b6501d09f192cb593b4277ec5dc18b92231aa`.
 - The most recent observed CI run #9268 (`48214291420`) is pending and targets the implementation commit; the test commit was pushed after that run was queued, so the new regression test is not yet confirmed by CI.
 - This is a focused input-integrity repair only. It does not complete or certify the 190-part engine or the 79+5 owner-defined config components. No live network/DPI or Android-device test has been performed.
+
+
+## Session 041 — strict collection decoding
+
+- Profile list fields `ipPool`, `ipRanges`, `domainPool`, `alpn`, and `dnsServers` now require actual JSON string arrays. Entries are no longer coerced with `toString()`, which could turn malformed values into unintended network inputs.
+- Structured fields `tlsParameters`, `realityParameters`, `transportSettings`, `rootSections`, and `outboundComponents` now require JSON objects with string keys rather than silently becoming empty maps.
+- WebSocket/header profile values must be strings; malformed values are rejected rather than stringified.
+- Added regression tests for invalid list entries, object shapes, header values, and valid collection preservation.
+- Implementation commit: `fa17d42f29496f9ef060393a7c87e2e9dee3d013`; tests commit: `25393e45e93236255bd0b9dadd4c8810671cbece`.
+- CI was queued for earlier commits and repeatedly cancelled by subsequent pushes. No CI pass is claimed for this session; the latest test commit needs its own completed run.
+- These changes improve input integrity and prevent silent loss/coercion. They do not establish completion of all 190 parts or the owner's 79+5 components, and they do not prove live filtering-bypass parity. No Android device/TUN/live network validation was run.
