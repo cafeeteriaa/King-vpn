@@ -677,6 +677,9 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         self.assertIn("cleanPort: cleanIndex == 0 ? null : cleanPool[cleanIndex - 1].port", NAT)
         self.assertIn("if (x.cleanIp != null) return x.cleanIp!;", NAT)
         self.assertIn("if (x.cleanIp == null)", NAT)
+        self.assertIn("final cleanIpStillVerified = x.cleanIp == null ||", NAT)
+        self.assertIn("candidate.ip == x.cleanIp && candidate.port == x.cleanPort", NAT)
+        self.assertIn("clean_cdn_ip_no_longer_verified", NAT)
         self.assertIn("${x.cleanIdx}|${x.cleanIp}|${x.cleanPort}|", NAT)
     def test_dns_query_strategy_is_a_resumable_dpi_matrix_dimension(self):
         start = NAT.index("int natGrow(int n)")
