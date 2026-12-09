@@ -9,6 +9,17 @@ TRANSPORT_CAPABILITIES = (ROOT / "lib" / "king_transport_capabilities.dart").rea
 
 
 class DpiStrategyMatrixSourceTests(unittest.TestCase):
+    def test_verified_sni_discoveries_expand_the_matrix_without_a_fixed_count_cap(self):
+        nip = (ROOT / "lib" / "nip_scan.dart").read_text(encoding="utf-8")
+        extras = (ROOT / "lib" / "npv_am_extras.dart").read_text(encoding="utf-8")
+        self.assertIn("final List<String> natFrontSnis", nip)
+        self.assertIn("bool natRegisterDiscoveredSni(String raw)", nip)
+        self.assertIn("_natFrontSniKeys.add(value)", nip)
+        self.assertIn("natRegisterDiscoveredSni(value)", extras)
+        self.assertIn("final sniPool = List<String>.of(natFrontSnis);", NAT)
+        self.assertIn("final newSniIndexes = <int>[", NAT)
+        self.assertIn("var sniPlace = BigInt.one;", NAT)
+
     def test_unified_config_forgery_engine_exposes_round_trip_and_status_matrix(self):
         engine_start = NAT.index("class KingConfigForgeryEngine")
         engine_end = NAT.index("/// DPI capability assessment", engine_start)
