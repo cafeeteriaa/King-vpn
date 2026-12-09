@@ -1492,6 +1492,9 @@ Future<void> _goldLoadOnce() async {
     for (final e in (m['scan'] as Map? ?? const {}).entries) {
       _goldScan[e.key.toString()] = [for (final x in (e.value as List)) x.toString()];
     }
+    for (final value in _goldScan['sni'] ?? const <String>[]) {
+      natRegisterDiscoveredSni(value);
+    }
     _goldDay = (m['day'] ?? '').toString();
     _goldCnt = (m['cnt'] as num? ?? 0).toInt();
   } catch (e, stk) {
