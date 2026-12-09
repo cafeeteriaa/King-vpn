@@ -911,6 +911,76 @@ void main() {
       );
     });
 
+    test('full-tree composition validates Xray DNS server objects and root options atomically', () {
+      final invalidDnsSections = <Map<String, Object?>>[
+        {'servers': [{'port': '5353'}]},
+        {'servers': [{'address': '1.1.1.1', 'port': 65536}]},
+        {'servers': [{'address': '1.1.1.1', 'clientIP': 'not-an-ip'}]},
+        {'servers': [{'address': '1.1.1.1', 'skipFallback': 'false'}]},
+        {'servers': [{'address': '1.1.1.1', 'domains': ['valid', 7]}]},
+        {'servers': [{'address': '1.1.1.1', 'serveExpiredTTL': 4294967296}]},
+        {'queryStrategy': 'UseIPv5'},
+        {'clientIp': 'not-an-ip'},
+        {'hosts': 'not-an-object'},
+        {'serveExpiredTTL': -1},
+      ];
+      for (final badDns in invalidDnsSections) {
+        final source = sampleTlsConfig()..['dns'] = badDns;
+        final before = jsonEncode(source);
+        final result = KingConfigProfileTransformationEngine.apply(
+          source,
+          const KingConfigTransformationProfile(
+            outboundComponents: {'mux': {'enabled': true}},
+          ),
+        );
+        expect(
+          KingConfigProfileTransformationEngine.reportFrom(result)
+              ['Full Configuration Composition']['status'],
+          KingConfigProfileTransformationEngine.invalid,
+          reason: '$badDns',
+        );
+        expect(jsonEncode(result), before, reason: '$badDns');
+      }
+    });
+
+    test('full-tree composition preserves valid object DNS options and extensions', () {
+      final source = sampleTlsConfig();
+      source['dns'] = {
+        'servers': [
+          {
+            'address': 'https://1.1.1.1/dns-query',
+            'port': 443,
+            'domains': ['domain:example.com'],
+            'expectedIPs': ['geoip:private'],
+            'skipFallback': true,
+            'serveStale': false,
+            'serveExpiredTTL': 120,
+            'queryStrategy': 'UseIPv4',
+            'futureServerOption': {'keep': true},
+          },
+          {'address': 'tls://dns.example.com'},
+          {'address': 'tcp://8.8.8.8'},
+        ],
+        'queryStrategy': 'UseSystem',
+        'enableParallelQuery': true,
+        'serveStale': true,
+        'serveExpiredTTL': 300,
+        'futureDnsOption': {'keep': true},
+      };
+      final result = KingConfigProfileTransformationEngine.apply(
+        source,
+        const KingConfigTransformationProfile(
+          outboundComponents: {'mux': {'enabled': true}},
+        ),
+      );
+      expect(
+        KingConfigProfileTransformationEngine.reportFrom(result)
+            ['Full Configuration Composition']['status'],
+        KingConfigProfileTransformationEngine.applied,
+      );
+      expect(jsonEncode(result['dns']), jsonEncode(source['dns']));
+    });
+
     test('full configuration validation checks routing rule shapes atomically', () {
       for (final badRule in <Map<String, Object?>>[
         {'type': 42, 'outboundTag': 'proxy'},
