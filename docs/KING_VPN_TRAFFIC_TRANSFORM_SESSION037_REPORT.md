@@ -80,3 +80,13 @@ Serialized config status remains distinct from runtime verification. No 100% byp
 ## Status
 
 `X-RAY_CONFIG_FORGERY_SCOPE_CORRECTED / 44_NAMED_PRESETS_DIRECTLY_DISCOVERABLE / DNS_AND_TRANSPORT_VALIDATION_HARDENED / REGRESSION_FIXES_COMMITTED / FRESH_CI_PENDING / DEVICE_AND_LIVE_NETWORK_UNVERIFIED / 79_PLUS_5_COMPONENT_RECONCILIATION_OPEN / 190_COMPONENT_ENGINE_NOT_COMPLETE`
+
+
+## Session 039 — lossless profile numeric decoding
+
+- Replaced implicit `num.toInt()` truncation for the five Xray TCP socket profile fields (`tcpMaxSeg`, keepalive interval/idle, user timeout, and window clamp) with a shared whole-number decoder.
+- Integral JSON numbers remain unchanged. Fractional, non-finite, and out-of-range values now raise a `FormatException` rather than silently changing the requested socket setting.
+- Added regression coverage for all five fractional fields and for a complete set of integral values.
+- Source commit: `4166a0bae0901706a9630ad4f6f07177ee6a67c9`; test commit: `d2c20608159eb6ee69b436d7d4952a6d05136694`.
+- CI run #9265 (`48213879087`) was observed in progress after checkout; no test result is claimed yet.
+- This is a concrete correctness repair, not evidence that the 190-part Config Forgery inventory or the owner's 79+5 components are complete. No Android device, TUN, or live filtering/DPI test was performed.
