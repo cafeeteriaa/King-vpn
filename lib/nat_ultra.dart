@@ -834,8 +834,16 @@ int natGrow(int n) {
       }
     }
     _natGrowDomainKey = domainKey;
-    _natGrowKnownCleanKeys.addAll(cleanKeys);
-    _natGrowKnownDnsKeys.addAll(dnsPool);
+    // Keep the discovery ledger aligned with the live verified pools. If an
+    // IP:port or resolver expires and is later rediscovered, it is a fresh
+    // observation and must re-enter the generator instead of being suppressed
+    // forever by a stale "seen" key.
+    _natGrowKnownCleanKeys
+      ..retainAll(cleanKeys)
+      ..addAll(cleanKeys);
+    _natGrowKnownDnsKeys
+      ..retainAll(dnsPool)
+      ..addAll(dnsPool);
   }
 
   var added = 0;
