@@ -203,7 +203,7 @@ class KingConfigProfileTransformationEngine {
       return false;
     }
     final port = raw['port'];
-    if (port != null && (port is! int || port < 0 || port > 65535)) {
+    if (port != null && (port is! int || port < 1 || port > 65535)) {
       return false;
     }
     final clientIp = raw['clientIP'] ?? raw['clientIp'];
@@ -243,7 +243,7 @@ class KingConfigProfileTransformationEngine {
       }
     }
     final timeout = raw['timeoutMs'];
-    if (timeout != null && (timeout is! int || timeout < 0)) return false;
+    if (timeout != null && (timeout is! int || timeout < 1)) return false;
     return true;
   }
 
@@ -290,10 +290,16 @@ class KingConfigProfileTransformationEngine {
         if (hosts != null) {
           if (hosts is! Map) return false;
           for (final entry in hosts.entries) {
-            if (entry.key is! String ||
-                (entry.value is! String &&
-                 (entry.value is! List ||
-                  (entry.value as List).any((item) => item is! String)))) {
+            final mapped = entry.value;
+            final addresses = mapped is String
+                ? <String>[mapped]
+                : mapped is List && mapped.every((item) => item is String)
+                    ? mapped.cast<String>()
+                    : null;
+            if (entry.key is! String || addresses == null ||
+                addresses.isEmpty ||
+                addresses.any((item) => item.trim().isEmpty ||
+                    item.runes.any((r) => r <= 32 || r == 127 || r == 92))) {
               return false;
             }
           }
@@ -964,11 +970,13 @@ class KingConfigProfileTransformationEngine {
     if (value.runes.any((r) => r <= 32 || r == 127 || r == 92)) return false;
     final v = value.trim();
     if (v.isEmpty) return false;
-    if (v.toLowerCase() == 'localhost' ||
+    if (v.toLowerCase() == 'fakedns' || v.toLowerCase() == 'localhost' ||
         InternetAddress.tryParse(v) != null || _host(v)) return true;
     final uri = Uri.tryParse(v);
+    // Keep resolver syntax aligned with Xray's documented DNS endpoint forms.
     const supportedSchemes = {
-      'https', 'https+local', 'tcp', 'tcp+local', 'tls', 'quic',
+      'https', 'https+local', 'tcp', 'tcp+local', 'h2c',
+      'quic+local', 'tls', 'quic',
     };
     return uri != null &&
         supportedSchemes.contains(uri.scheme.toLowerCase()) &&

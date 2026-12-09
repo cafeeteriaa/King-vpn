@@ -72,6 +72,64 @@ void main() {
     expect((result['dns'] as Map)['servers'], <String>['localhost']);
   });
 
+  test('DNS endpoint validation accepts Xray h2c, local QUIC and FakeDNS forms', () {
+    final endpoints = <String>[
+      'h2c://dns.example/dns-query',
+      'quic+local://dns.example',
+      'fakedns',
+    ];
+    final result = KingConfigProfileTransformationEngine.apply(
+      <String, dynamic>{
+        'outbounds': <dynamic>[
+          <String, dynamic>{
+            'tag': 'direct',
+            'protocol': 'freedom',
+            'settings': <String, dynamic>{},
+          },
+        ],
+      },
+      KingConfigTransformationProfile(dnsServers: endpoints),
+    );
+    expect(
+      KingConfigProfileTransformationEngine.reportFrom(result)
+          ['DNS Configuration/Substitution']['status'],
+      KingConfigProfileTransformationEngine.applied,
+    );
+    expect((result['dns'] as Map)['servers'], endpoints);
+  });
+
+  test('DNS endpoint validation rejects invalid object ports and malformed hosts atomically', () {
+    for (final dns in <Map<String, dynamic>>[
+      {'servers': [{'address': '1.1.1.1', 'port': 0}]},
+      {'hosts': {'example.com': <dynamic>['1.1.1.1', 42]}},
+      {'hosts': {'example.com': ''}},
+    ]) {
+      final source = <String, dynamic>{
+        'dns': dns,
+        'outbounds': <dynamic>[
+          <String, dynamic>{
+            'tag': 'direct',
+            'protocol': 'freedom',
+            'settings': <String, dynamic>{},
+          },
+        ],
+      };
+      final before = jsonEncode(source);
+      final result = KingConfigProfileTransformationEngine.apply(
+        source,
+        const KingConfigTransformationProfile(
+          outboundComponents: {'mux': {'enabled': true}},
+        ),
+      );
+      expect(
+        KingConfigProfileTransformationEngine.reportFrom(result)
+            ['Full Configuration Composition']['status'],
+        KingConfigProfileTransformationEngine.invalid,
+      );
+      expect(jsonEncode(result), before);
+    }
+  });
+
   test('DNS endpoint validation continues to accept ordinary IP and HTTPS resolvers', () {
     final result = KingConfigProfileTransformationEngine.apply(
       <String, dynamic>{
