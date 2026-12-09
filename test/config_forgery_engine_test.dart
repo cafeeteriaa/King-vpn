@@ -36,6 +36,31 @@ void main() {
       expect(profile.tcpUserTimeout, 1200);
       expect(profile.tcpWindowClamp, 65535);
     });
+
+    test('rejects malformed booleans instead of silently dropping requests', () {
+      const fields = <String>[
+        'replaceDnsServers',
+        'packetSegmentation',
+        'tcpFastOpen',
+        'tcpMptcp',
+      ];
+      for (final field in fields) {
+        expect(
+          () => KingConfigTransformationProfile.fromJson({field: 'true'}),
+          throwsFormatException,
+          reason: field,
+        );
+      }
+      expect(
+        KingConfigTransformationProfile.fromJson({
+          'replaceDnsServers': false,
+          'packetSegmentation': true,
+          'tcpFastOpen': false,
+          'tcpMptcp': true,
+        }).toJson(),
+        containsPair('packetSegmentation', true),
+      );
+    });
   });
 
   Map<String, dynamic> sampleTlsConfig({String? dialerProxy}) => {
