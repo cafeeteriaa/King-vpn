@@ -830,6 +830,9 @@ void main() {
         (config) {
           config['policy'] = {'levels': 'not-an-object'};
         },
+        (config) {
+          config['dns'] = {'hosts': {'example.com': 42}};
+        },
       ]) {
         final source = sampleTlsConfig();
         mutate(source);
