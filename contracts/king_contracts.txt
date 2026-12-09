@@ -1,0 +1,18 @@
+# KING VPN cross-language contract (session 19).
+# Each line: enum <Name> <TOKEN,TOKEN,...>. Order and spelling are the wire names shared by Java, Kotlin, Dart and the
+# Android service. Changing a token is a breaking change: update every consumer and the matching check together.
+#
+# Enforced in Java (KingContractCheck): the enums below, compared to the real Java enum values, in order.
+enum CapabilityState DISCOVERED,PENDING_VERIFICATION,VERIFIED,DEGRADED,TEMPORARILY_FAILED,RECOVERY_PENDING,RECOVERED,REJECTED
+enum LifecycleState IDLE,STARTING,RUNNING,STOPPING,STOPPED,FAILED,UNCERTAIN
+enum RegistryAddStatus ADDED,DUPLICATE_MERGED,INVALID,FULL
+enum ResourceKind ONLINE,OFFLINE,PERSONAL,SCANNER
+enum RecoveryStatus QUEUED,EXHAUSTED,DONE,DROPPED
+enum RecoveryOutcome RECOVERED,FAILED,INVALID
+enum RecoveryEnqueueStatus ENQUEUED,ALREADY_QUEUED,EXHAUSTED,NOT_RECOVERABLE,UNKNOWN_RESOURCE,FULL,CHECKPOINT_REFUSED
+enum StageName SCAN,CANDIDATE,EVIDENCE,RECOVERY
+enum GateSource LEGACY_FLAG_OFF,PIPELINE,LEGACY_FALLBACK
+#
+# String-valued statuses: enforced in Python (test_session19_contract) by finding each token as a literal in its source.
+enum PipelineStatus OK,EMPTY,CANCELLED,SNAPSHOT_CHANGED,BUDGET_EXHAUSTED
+enum DrainStatus OK,CANCELLED,BUDGET_EXHAUSTED,BUSY,CHECKPOINT_REFUSED

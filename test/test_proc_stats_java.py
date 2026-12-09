@@ -1,0 +1,30 @@
+"""Compile and run KingProcStatsCheck: contract for /proc CPU and RAM parsing."""
+import shutil
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class ProcStatsJvmTest(unittest.TestCase):
+    def test_proc_stats_parsing_contract(self):
+        if not shutil.which("javac") or not shutil.which("java"):
+            self.skipTest("JDK unavailable")
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "classes"
+            build = subprocess.run(
+                ["javac", "-nowarn", "-d", str(out),
+                 str(ROOT / "android_src/KingProcStats.java"),
+                 str(ROOT / "tools/java_test/KingProcStatsCheck.java")],
+                capture_output=True, text=True, timeout=90)
+            self.assertEqual(build.returncode, 0, build.stdout + build.stderr)
+            run = subprocess.run(["java", "-cp", str(out), "com.kingvpn.king_vpn.KingProcStatsCheck"],
+                                 capture_output=True, text=True, timeout=60)
+            self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+            self.assertIn("assertions passed", run.stdout)
+
+
+if __name__ == "__main__":
+    unittest.main()
