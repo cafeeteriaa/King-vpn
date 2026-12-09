@@ -22,6 +22,15 @@ void main() {
       }
     });
 
+    test('rejects numeric values at the signed 64-bit upper boundary', () {
+      expect(
+        () => KingConfigTransformationProfile.fromJson({
+          'tcpMaxSeg': 9223372036854775808.0,
+        }),
+        throwsFormatException,
+      );
+    });
+
     test('round-trips whole-number TCP socket values without changing them', () {
       final profile = KingConfigTransformationProfile.fromJson({
         'tcpMaxSeg': 1460,
