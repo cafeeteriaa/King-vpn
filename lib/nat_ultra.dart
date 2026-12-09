@@ -679,6 +679,11 @@ int natGrow(int n) {
     // Invalidate the cached permutation whenever discovery changes the domain.
     _natGrowTotal = BigInt.zero;
     _natGrowStride = BigInt.zero;
+    _natGrowPendingDiscoverySpecs.removeWhere((spec) =>
+        (spec.cleanIp != null &&
+            !cleanPool.any((entry) =>
+                entry.ip == spec.cleanIp && entry.port == spec.cleanPort)) ||
+        (spec.doh != null && !dnsPool.contains(spec.doh)));
     for (final index in newCleanIndexes) {
       final entry = cleanPool[index];
       _natGrowPendingDiscoverySpecs.add(_natMk(
