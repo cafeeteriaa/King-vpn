@@ -3171,8 +3171,22 @@ class KingConfigTransformationProfile {
     this.outboundAdditions = const [],
   });
 
-  static List<String> _strings(Object? value) =>
-      value is List ? value.map((e) => e.toString()).toList() : <String>[];
+  static List<String> _strings(Object? value, String field) {
+    if (value == null) return <String>[];
+    if (value is! List || value.any((item) => item is! String)) {
+      throw FormatException('Profile field $field must be a list of strings');
+    }
+    return List<String>.from(value);
+  }
+
+  static Map<String, dynamic> _profileObject(Object? value, String field) {
+    if (value == null) return <String, dynamic>{};
+    if (value is! Map ||
+        value.keys.any((key) => key is! String)) {
+      throw FormatException('Profile field $field must be an object with string keys');
+    }
+    return _cloneJsonMap(value);
+  }
 
   /// Profiles are persisted as JSON. Deep-copy nested maps/lists at every
   /// serialization boundary so callers cannot mutate saved owner settings
@@ -3232,7 +3246,11 @@ class KingConfigTransformationProfile {
         (entry) => !knownProfileKeys.contains(entry.key.toString()),
       ).map((entry) => MapEntry<String, dynamic>(entry.key.toString(), entry.value)),
     ));
-    final rawHeaders = _object(value['headers']);
+    final rawHeadersObject = _profileObject(value['headers'], 'headers');
+    if (rawHeadersObject.values.any((item) => item is! String)) {
+      throw const FormatException('Profile field headers must contain string values');
+    }
+    final rawHeaders = rawHeadersObject.cast<String, String>();
     final rawOffset = value['ipRangeOffset']?.toString();
     final parsedOffset = int.tryParse(rawOffset ?? '');
     final rawLimit = value['ipRangeLimit']?.toString();
@@ -3241,33 +3259,32 @@ class KingConfigTransformationProfile {
     final rawCdnEndpointPort = value['cdnEndpointPort']?.toString();
     final parsedEndpointPort = int.tryParse(rawEndpointPort ?? '');
     final parsedCdnEndpointPort = int.tryParse(rawCdnEndpointPort ?? '');
-    final headers = _safeHeaders(rawHeaders.map((key, item) =>
-        MapEntry(key, item.toString())));
+    final headers = _safeHeaders(rawHeaders);
     return KingConfigTransformationProfile(
       endpointAddress: value['endpointAddress']?.toString(),
       endpointPort: parsedEndpointPort,
       endpointPortRaw: rawEndpointPort != null && parsedEndpointPort == null
           ? rawEndpointPort : null,
       selectedIp: value['selectedIp']?.toString(),
-      ipPool: _strings(value['ipPool']),
-      ipRanges: _strings(value['ipRanges']),
+      ipPool: _strings(value['ipPool'], 'ipPool'),
+      ipRanges: _strings(value['ipRanges'], 'ipRanges'),
       ipRangeOffset: parsedOffset ?? 0,
       ipRangeLimit: parsedLimit ?? (rawLimit == null ? 256 : -1),
       ipRangeCursor: (value['ipRangeCursor']?.toString().isNotEmpty ?? false)
           ? value['ipRangeCursor'].toString()
           : (rawOffset != null && parsedOffset == null ? rawOffset : ''),
-      domainPool: _strings(value['domainPool']),
+      domainPool: _strings(value['domainPool'], 'domainPool'),
       host: value['host']?.toString(),
       sni: value['sni']?.toString(),
       fingerprint: value['fingerprint']?.toString(),
-      alpn: _strings(value['alpn']),
+      alpn: _strings(value['alpn'], 'alpn'),
       echConfigList: value['echConfigList']?.toString(),
-      tlsParameters: _safeTlsParameters(_object(value['tlsParameters'])),
-      realityParameters: _safeRealityParameters(_object(value['realityParameters'])) ,
-      transportSettings: _object(value['transportSettings']),
+      tlsParameters: _safeTlsParameters(_profileObject(value['tlsParameters'], 'tlsParameters')),
+      realityParameters: _safeRealityParameters(_profileObject(value['realityParameters'], 'realityParameters')) ,
+      transportSettings: _profileObject(value['transportSettings'], 'transportSettings'),
       headers: headers,
       wsPath: value['wsPath']?.toString(),
-      dnsServers: _strings(value['dnsServers']),
+      dnsServers: _strings(value['dnsServers'], 'dnsServers'),
       replaceDnsServers: _optionalBoolean(value['replaceDnsServers'], 'replaceDnsServers') ?? false,
       cdnEndpointAddress: value['cdnEndpointAddress']?.toString(),
       cdnEndpointPort: parsedCdnEndpointPort,
@@ -3300,8 +3317,8 @@ class KingConfigTransformationProfile {
       dnsQueryStrategy: value['dnsQueryStrategy']?.toString(),
       sniMode: value['sniMode']?.toString(),
       extensionFields: extensions,
-      rootSections: _object(value['rootSections']),
-      outboundComponents: _object(value['outboundComponents']),
+      rootSections: _profileObject(value['rootSections'], 'rootSections'),
+      outboundComponents: _profileObject(value['outboundComponents'], 'outboundComponents'),
       outboundAdditions: value['outboundAdditions'] is List
           ? (value['outboundAdditions'] as List)
               .whereType<Map>().map(_cloneJsonMap).toList()
