@@ -144,9 +144,9 @@ void main() {
       '',
       ' example.com',
       'example.com ',
-      'example.com\\\\admin',
-      'example.com\\nInjected',
-      'example.com\\tInjected',
+      'example.com\\admin',
+      'example.com\nInjected',
+      'example.com\tInjected',
     ]) {
       final source = <String, dynamic>{
         'dns': <String, dynamic>{
