@@ -133,8 +133,7 @@ class KingConfigProfileTransformationEngine {
   static bool _validFullRoutingRule(Object? raw) {
     if (raw is! Map || !_jsonRoundTripPreserves(raw)) return false;
     final type = raw['type'];
-    if (type != null &&
-        (type is! String || !const {'field', 'logical'}.contains(type))) {
+    if (type is! String || !const {'field', 'logical'}.contains(type)) {
       return false;
     }
     for (final field in const [

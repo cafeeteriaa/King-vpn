@@ -994,6 +994,9 @@ void main() {
 
     test('full configuration validation checks routing rule shapes atomically', () {
       for (final badRule in <Map<String, Object?>>[
+        {'outboundTag': 'proxy'},
+        {'type': null, 'outboundTag': 'proxy'},
+        {'type': '', 'outboundTag': 'proxy'},
         {'type': 42, 'outboundTag': 'proxy'},
         {'type': 'field', 'domain': [1, 'example.com']},
         {'type': 'field', 'domain': ['']},
