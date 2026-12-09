@@ -4021,7 +4021,7 @@ void main() {
       expect(invalid['customUnknown'], before['customUnknown']);
       expect(
         KingConfigProfileTransformationEngine.reportFrom(invalid)
-            ['Full Configuration Composition']['status'],
+            ['Transport-specific Settings']['status'],
         KingConfigProfileTransformationEngine.invalid,
       );
     });
@@ -4193,7 +4193,9 @@ void main() {
         final source = sampleTlsConfig();
         final original = jsonDecode(jsonEncode(source));
         final outbound = (source['outbounds'] as List).first as Map;
-        (outbound['streamSettings'] as Map).addAll(invalidSettings);
+        (outbound['streamSettings'] as Map).addAll(
+          Map<String, dynamic>.from(invalidSettings),
+        );
         final result = KingConfigProfileTransformationEngine.apply(
           source,
           const KingConfigTransformationProfile(

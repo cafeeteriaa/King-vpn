@@ -2239,10 +2239,20 @@ class KingXrayConfigCompatibilityEngine {
                 issues.add('invalid_transport_field:$tag:$network:headers.entry');
                 break;
               }
-              if (network == 'ws' && name.toLowerCase() == 'host' &&
-                  value.trim().isEmpty) {
-                issues.add('invalid_transport_field:$tag:ws:headers.Host');
-                break;
+              if (network == 'ws' && name.toLowerCase() == 'host') {
+                final hostValue = value.trim();
+                final bracketedIpv6 = hostValue.startsWith('[') &&
+                    hostValue.endsWith(']') &&
+                    InternetAddress.tryParse(
+                      hostValue.substring(1, hostValue.length - 1),
+                    )?.type == InternetAddressType.IPv6;
+                if (hostValue.isEmpty ||
+                    (!KingNetworkIdentityCamouflageEngine.isValidDnsName(hostValue) &&
+                     InternetAddress.tryParse(hostValue) == null &&
+                     !bracketedIpv6)) {
+                  issues.add('invalid_transport_field:$tag:ws:headers.Host');
+                  break;
+                }
               }
             }
           }
@@ -3644,6 +3654,20 @@ class KingConfigForgeryEngine {
     for (final feature in supportedFeatures) {
       if (unsupportedForConfig.contains(feature)) {
         statuses[feature] = 'UNSUPPORTED';
+      } else if (
+        issues.any((issue) =>
+          issue.startsWith('invalid_transport_field:') &&
+          issue.endsWith(':headers.Host')) &&
+        !hasHostIdentity &&
+        const {
+          'sni_host_preservation', 'host_forgery', 'sni_forgery',
+          'sni_host_transformation',
+        }.contains(feature)
+      ) {
+        // A rejected/empty Host value is not an applied identity. Keep the
+        // affected feature NOT_APPLIED while the overall config remains
+        // INVALID and the precise transport issue stays visible.
+        statuses[feature] = 'NOT_APPLIED';
       } else if (issues.isNotEmpty) {
         statuses[feature] = 'INVALID';
       } else if (appliedFeatures.contains(feature) && configured[feature] == true) {
