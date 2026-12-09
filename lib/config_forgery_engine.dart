@@ -123,6 +123,53 @@ class KingConfigProfileTransformationEngine {
     'reverse', 'observatory', 'burstObservatory', 'transport',
   };
 
+  static bool _validFullRoutingRule(Object? raw) {
+    if (raw is! Map || !_jsonRoundTripPreserves(raw)) return false;
+    final type = raw['type'];
+    if (type != null &&
+        (type is! String || !const {'field', 'logical'}.contains(type))) {
+      return false;
+    }
+    for (final field in const [
+      'inboundTag', 'domain', 'ip', 'source', 'protocol', 'user',
+    ]) {
+      final item = raw[field];
+      if (item != null && !_validStringOrStringList(item)) return false;
+    }
+    for (final field in const [
+      'port', 'sourcePort', 'network', 'outboundTag', 'balancerTag', 'attrs',
+    ]) {
+      final item = raw[field];
+      if (item != null && (item is! String || !_validHeaderValue(item))) {
+        return false;
+      }
+    }
+    final nestedRules = raw['rules'];
+    if (nestedRules != null &&
+        (nestedRules is! List || nestedRules.any((rule) =>
+            rule is! Map || !_jsonRoundTripPreserves(rule)))) return false;
+    return true;
+  }
+
+  static bool _validFullRouting(Object raw) {
+    if (raw is! Map) return false;
+    final rules = raw['rules'];
+    if (rules != null &&
+        (rules is! List || rules.any((rule) => !_validFullRoutingRule(rule)))) {
+      return false;
+    }
+    final balancers = raw['balancers'];
+    if (balancers != null &&
+        (balancers is! List || balancers.any((item) => item is! Map))) {
+      return false;
+    }
+    for (final field in const ['domainStrategy', 'domainMatcher']) {
+      final item = raw[field];
+      if (item != null && item is! String) return false;
+    }
+    return _jsonRoundTripPreserves(raw);
+  }
+
   static bool _validFullConfigSection(String key, Object? value) {
     if (key.isEmpty || key.startsWith('king') || key == 'outbounds') {
       return false;
@@ -131,6 +178,9 @@ class KingConfigProfileTransformationEngine {
       return false;
     }
     if (key == 'inbounds' && value is! List) return false;
+    if (key == 'routing' && (value is! Map || !_validFullRouting(value))) {
+      return false;
+    }
     if (value is Map) {
       if (key == 'dns') {
         final servers = value['servers'];
@@ -146,15 +196,6 @@ class KingConfigProfileTransformationEngine {
         }
         for (final field in const ['queryStrategy', 'clientIp',
           'tag', 'fallbackStrategy']) {
-          if (value[field] != null && value[field] is! String) return false;
-        }
-      } else if (key == 'routing') {
-        if (value['rules'] != null &&
-            (value['rules'] is! List ||
-             (value['rules'] as List).any((rule) => rule is! Map))) {
-          return false;
-        }
-        for (final field in const ['domainStrategy', 'domainMatcher']) {
           if (value[field] != null && value[field] is! String) return false;
         }
       } else if (key == 'policy') {
