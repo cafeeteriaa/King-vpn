@@ -18,6 +18,24 @@ class KingConfigProfileTransformationEngine {
   static const requiresRestart = 'REQUIRES_RESTART';
   static const validationFailed = 'VALIDATION_FAILED';
 
+  /// Canonical public inventory for every named traffic preset accepted below.
+  /// UI selectors and regression tests must consume this list rather than
+  /// maintaining independent, drifting mode inventories.
+  static const supportedTrafficProfiles = <String>[
+    'chrome', 'firefox', 'safari', 'edge', 'android', 'ios',
+    'randomized', 'random', 'qq', '360',
+    'hello-golang', 'hello-chrome', 'hello-firefox', 'hello-safari',
+    'hello-ios', 'hello-android', 'hello-edge', 'hello-360', 'hello-qq',
+    'hello-randomized', 'hello-randomized-alpn', 'hello-randomized-noalpn',
+    'randomized-noalpn', 'alpn-h2', 'alpn-http11', 'alpn-http/1.1',
+    'alpn-modern', 'fragment-small', 'fragment-medium', 'fragment-tiny',
+    'fragment-multi-packet', 'fragment-20-50', 'fragment-slow',
+    'fragment-coarse', 'fragment-1-2-packets', 'fp-chrome-fragment',
+    'fp-firefox-fragment-tiny', 'fp-randomized-fragment-medium',
+    'fp-ios-fragment', 'alpn-h2-fragment', 'fp-chrome-alpn-modern',
+    'doh-cloudflare', 'doh-google', 'doh-quad9', 'doh-cloudflare-fragment',
+  ];
+
   static const fingerprints = <String>{
     'chrome', 'firefox', 'safari', 'ios', 'android', 'edge', '360', 'qq',
     'random', 'randomized', 'randomizednoalpn', 'hellogolang',
