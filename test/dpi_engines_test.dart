@@ -343,7 +343,7 @@ void main() {
       expect(app.natGrow(64), greaterThan(0));
       final names = app.KingDpiIntelligenceEngine.variantNames;
       final keepAliveValues = names
-          .map((name) => RegExp(r'KeepAlive(\\d+)').firstMatch(name))
+          .map((name) => RegExp(r'KeepAlive(\d+)').firstMatch(name))
           .whereType<RegExpMatch>()
           .map((match) => int.parse(match.group(1)!));
       expect(keepAliveValues.any((seconds) => seconds > 30), isTrue,
