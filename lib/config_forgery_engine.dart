@@ -190,6 +190,52 @@ class KingConfigProfileTransformationEngine {
     return _jsonRoundTripPreserves(raw);
   }
 
+  /// Validates Xray's object-form DNS nameserver while preserving unknown
+  /// extension keys. This is structural validation; native-core parsing is
+  /// still the authority for version-specific address semantics.
+  static bool _validFullDnsServer(Object? raw) {
+    if (raw is! Map || !_jsonRoundTripPreserves(raw)) return false;
+    final address = raw['address'];
+    if (address is! String || address.trim().isEmpty ||
+        address.runes.any((r) => r <= 32 || r == 127 || r == 92)) {
+      return false;
+    }
+    final port = raw['port'];
+    if (port != null && (port is! int || port < 0 || port > 65535)) {
+      return false;
+    }
+    final clientIp = raw['clientIP'] ?? raw['clientIp'];
+    if (clientIp != null &&
+        (clientIp is! String || InternetAddress.tryParse(clientIp) == null)) {
+      return false;
+    }
+    for (final field in const [
+      'id', 'tag', 'queryStrategy',
+    ]) {
+      final item = raw[field];
+      if (item != null && item is! String) return false;
+    }
+    final strategy = raw['queryStrategy'];
+    if (strategy is String &&
+        !const {'UseIP', 'UseIPv4', 'UseIPv6', 'UseSystem'}
+            .contains(strategy)) return false;
+    for (final field in const [
+      'skipFallback', 'disableCache', 'finalQuery',
+    ]) {
+      final item = raw[field];
+      if (item != null && item is! bool) return false;
+    }
+    for (final field in const [
+      'domains', 'expectedIPs', 'expectIPs', 'unexpectedIPs',
+    ]) {
+      final item = raw[field];
+      if (item != null && !_validStringOrStringList(item)) return false;
+    }
+    final timeout = raw['timeoutMs'];
+    if (timeout != null && (timeout is! int || timeout < 0)) return false;
+    return true;
+  }
+
   static bool _validFullConfigSection(String key, Object? value) {
     if (key.isEmpty || key.startsWith('king') || key == 'outbounds') {
       return false;
@@ -206,8 +252,9 @@ class KingConfigProfileTransformationEngine {
         final servers = value['servers'];
         if (servers != null &&
             (servers is! List || servers.any((server) =>
-                server is! String && server is! Map ||
-                server is String && !_validDnsServer(server)))) {
+                server is String
+                    ? !_validDnsServer(server)
+                    : !_validFullDnsServer(server)))) {
           return false;
         }
         for (final flag in const ['disableCache', 'disableFallback',
@@ -880,7 +927,9 @@ class KingConfigProfileTransformationEngine {
     if (v.isEmpty) return false;
     if (InternetAddress.tryParse(v) != null || _host(v)) return true;
     final uri = Uri.tryParse(v);
-    const supportedSchemes = {'https', 'https+local'};
+    const supportedSchemes = {
+      'https', 'https+local', 'tcp', 'tcp+local', 'tls', 'quic',
+    };
     return uri != null &&
         supportedSchemes.contains(uri.scheme.toLowerCase()) &&
         _host(uri.host) &&
