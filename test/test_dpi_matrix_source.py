@@ -672,7 +672,8 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         # pair it was built from, even after the live discovery pool is reordered.
         self.assertIn("final String? cleanIp;", NAT)
         self.assertIn("final int? cleanPort;", NAT)
-        self.assertIn("final cleanPool = cleanIps.toList(growable: false);", NAT)
+        self.assertIn("final cleanPool = <dynamic>[", NAT)
+        self.assertIn("final cleanKeys = cleanByKey.keys.toList()..sort();", NAT)
         self.assertIn("cleanIp: cleanIndex == 0 ? null : cleanPool[cleanIndex - 1].ip", NAT)
         self.assertIn("cleanPort: cleanIndex == 0 ? null : cleanPool[cleanIndex - 1].port", NAT)
         self.assertIn("if (x.cleanIp != null) return x.cleanIp!;", NAT)
