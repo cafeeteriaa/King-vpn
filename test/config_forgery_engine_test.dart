@@ -4,6 +4,40 @@ import 'package:flutter_test/flutter_test.dart';
 import '../lib/config_forgery_engine.dart';
 
 void main() {
+  group('profile numeric fidelity', () {
+    test('rejects fractional TCP socket values instead of truncating them', () {
+      const fields = <String>[
+        'tcpMaxSeg',
+        'tcpKeepAliveInterval',
+        'tcpKeepAliveIdle',
+        'tcpUserTimeout',
+        'tcpWindowClamp',
+      ];
+      for (final field in fields) {
+        expect(
+          () => KingConfigTransformationProfile.fromJson({field: 10.75}),
+          throwsFormatException,
+          reason: field,
+        );
+      }
+    });
+
+    test('round-trips whole-number TCP socket values without changing them', () {
+      final profile = KingConfigTransformationProfile.fromJson({
+        'tcpMaxSeg': 1460,
+        'tcpKeepAliveInterval': 30,
+        'tcpKeepAliveIdle': 60,
+        'tcpUserTimeout': 1200,
+        'tcpWindowClamp': 65535,
+      });
+      expect(profile.tcpMaxSeg, 1460);
+      expect(profile.tcpKeepAliveInterval, 30);
+      expect(profile.tcpKeepAliveIdle, 60);
+      expect(profile.tcpUserTimeout, 1200);
+      expect(profile.tcpWindowClamp, 65535);
+    });
+  });
+
   Map<String, dynamic> sampleTlsConfig({String? dialerProxy}) => {
         'customUnknown': {'keep': true, 'nested': [1, 2, 3]},
         'dns': {'servers': ['1.1.1.1']},
