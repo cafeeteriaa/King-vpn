@@ -87,6 +87,30 @@ void main() {
   group('KING DPI and transformation engines', () {
     final server = _tlsWsServer();
 
+    test('generated matrix includes clean no-fingerprint and no-fragment profile variants', () {
+      final before = app.KingDpiIntelligenceEngine.variantCount;
+      final added = app.natGrow(5000);
+      final after = app.KingDpiIntelligenceEngine.variantCount;
+      expect(added, greaterThan(0));
+      expect(after, before + added);
+
+      final names = app.KingDpiIntelligenceEngine.variantNames;
+      final cleanProfileIndexes = <int>[];
+      for (var index = before; index < after; index++) {
+        final details = app.KingDpiIntelligenceEngine.inspect(_tlsWsServer(), index);
+        if (details['fragment'] == false &&
+            details['fingerprint'] == false &&
+            (details['transformations'] as List).contains('traffic_profile')) {
+          cleanProfileIndexes.add(index);
+        }
+      }
+      expect(
+        cleanProfileIndexes,
+        isNotEmpty,
+        reason: 'generated profiles must not force TLS fragmentation or a fingerprint',
+      );
+    });
+
     test('generated DPI strategy pool grows dynamically and exposes named traffic profiles', () {
       final before = app.KingDpiIntelligenceEngine.variantCount;
       final added = app.natGrow(64);

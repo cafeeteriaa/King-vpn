@@ -651,6 +651,11 @@ int natGrow(int n) {
   const edValues = <int>[0, 512, 1024, 4096];
   const mssValues = <int>[0, 1200, 1280, 1360, 1400];
   final radices = <int>[
+    // Explicit no-op slots are essential: the generated matrix must include
+    // clean TLS and transport profiles, not force a fingerprint/fragment
+    // onto every tuple. Those baseline combinations are valid strategies too.
+    fragCount + 1, // no fragmentation, or one fragment profile
+    fps.length + 1, // no fingerprint, or one ClientHello fingerprint
     trafficProfiles.length,
     muxValues.length,
     _natNoises.length + 1,
@@ -659,8 +664,6 @@ int natGrow(int n) {
     2, // TCP_NODELAY
     2, // alternate endpoint
     2, // SNI = Host
-    fps.length,
-    fragCount,
     alpns.length,
     portCount + 1,
     cleanPoolKey.length + 1, // no clean-IP override, or any discovered clean-IP slot
@@ -688,6 +691,8 @@ int natGrow(int n) {
       return result;
     }
 
+    final fragIndex = digit(fragCount + 1);
+    final fpIndex = digit(fps.length + 1);
     final trafficProfileIndex = digit(trafficProfiles.length);
     final muxIndex = digit(muxValues.length);
     final noiseIndex = digit(_natNoises.length + 1);
@@ -696,8 +701,6 @@ int natGrow(int n) {
     final nodelay = digit(2) == 1;
     final other = digit(2) == 1;
     final sniHost = digit(2) == 1;
-    final fpIndex = digit(fps.length);
-    final frag = digit(fragCount);
     final alpnIndex = digit(alpns.length);
     final portIndex = digit(portCount + 1);
     final cleanIndex = digit(cleanPoolKey.length + 1);
@@ -709,9 +712,9 @@ int natGrow(int n) {
     final sniIndex = digit(sniCount + 1);
 
     final spec = _natMk(
-      fp: fps[fpIndex],
+      fp: fpIndex == 0 ? null : fps[fpIndex - 1],
       alpn: alpns[alpnIndex],
-      frag: frag,
+      frag: fragIndex == 0 ? null : fragIndex - 1,
       noise: noiseIndex != 0,
       noiseK: noiseIndex == 0 ? 0 : noiseIndex - 1,
       mux: muxIndex != 0,
