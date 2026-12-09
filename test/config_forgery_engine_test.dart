@@ -806,6 +806,65 @@ void main() {
       }
     });
 
+    test('full configuration validation checks routing rule shapes atomically', () {
+      for (final badRule in <Map<String, Object?>>[
+        {'type': 42, 'outboundTag': 'proxy'},
+        {'type': 'field', 'domain': [1, 'example.com']},
+        {'type': 'field', 'outboundTag': 12},
+        {'type': 'logical', 'rules': 'not-a-list'},
+      ]) {
+        final source = sampleTlsConfig();
+        source['routing'] = {
+          'domainStrategy': 'IPIfNonMatch',
+          'rules': [badRule],
+        };
+        final before = jsonEncode(source);
+        final result = KingConfigProfileTransformationEngine.apply(
+          source,
+          const KingConfigTransformationProfile(
+            outboundComponents: {'mux': {'enabled': true}},
+          ),
+        );
+        expect(
+          KingConfigProfileTransformationEngine.reportFrom(result)
+              ['Full Configuration Composition']['status'],
+          KingConfigProfileTransformationEngine.invalid,
+          reason: '$badRule',
+        );
+        expect(jsonEncode(result['routing']),
+            jsonEncode(jsonDecode(before)['routing']));
+      }
+
+      final valid = sampleTlsConfig();
+      valid['routing'] = {
+        'domainStrategy': 'IPIfNonMatch',
+        'rules': [
+          {
+            'type': 'field',
+            'inboundTag': ['socks-in'],
+            'domain': ['domain:example.com'],
+            'network': 'tcp,udp',
+            'outboundTag': 'proxy',
+            'futureRuleOption': {'preserve': true},
+          },
+        ],
+        'futureRoutingOption': {'preserve': true},
+      };
+      final accepted = KingConfigProfileTransformationEngine.apply(
+        valid,
+        const KingConfigTransformationProfile(
+          outboundComponents: {'mux': {'enabled': true}},
+        ),
+      );
+      expect(
+        KingConfigProfileTransformationEngine.reportFrom(accepted)
+            ['Full Configuration Composition']['status'],
+        KingConfigProfileTransformationEngine.applied,
+      );
+      expect((accepted['routing'] as Map)['futureRoutingOption'],
+          {'preserve': true});
+    });
+
     test('full configuration validation checks inbound stream settings atomically', () {
       for (final streamSettings in <Object?>[
         'not-an-object',
