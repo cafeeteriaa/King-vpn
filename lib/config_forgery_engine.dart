@@ -366,6 +366,93 @@ class KingConfigProfileTransformationEngine {
     return true;
   }
 
+  /// Structural validation for the pinned Xray FinalMask schema. The core
+  /// remains authoritative for mask-specific semantic/build validation.
+  static bool _validFinalMask(Object? raw) {
+    if (raw is! Map || !_jsonRoundTripPreserves(raw)) return false;
+    const tcpTypes = {'header-custom', 'fragment', 'sudoku', 'xmc'};
+    const udpTypes = {
+      'header-custom', 'mkcp-legacy', 'noise', 'salamander', 'sudoku',
+      'xdns', 'xicmp', 'realm', 'udphop',
+    };
+    for (final entry in const <String, Set<String>>{
+      'tcp': tcpTypes,
+      'udp': udpTypes,
+    }.entries) {
+      final masks = raw[entry.key];
+      if (masks == null) continue;
+      if (masks is! List) return false;
+      for (final mask in masks) {
+        if (mask is! Map) return false;
+        final type = mask['type'];
+        if (type is! String || !entry.value.contains(type)) return false;
+        final settings = mask['settings'];
+        if (settings != null && settings is! Map) return false;
+      }
+    }
+    final quic = raw['quicParams'];
+    if (quic != null) {
+      if (quic is! Map) return false;
+      for (final field in const [
+        'congestion', 'bbrProfile', 'brutalUp', 'brutalDown',
+      ]) {
+        if (quic[field] != null && quic[field] is! String) return false;
+      }
+      for (final field in const [
+        'debug', 'brutalDisableLossCompensation',
+        'disablePathMTUDiscovery', 'disableChromeParrot', 'disableGSO',
+        'disableStatelessReset',
+      ]) {
+        if (quic[field] != null && quic[field] is! bool) return false;
+      }
+      for (final field in const [
+        'initStreamReceiveWindow', 'maxStreamReceiveWindow',
+        'initConnectionReceiveWindow', 'maxConnectionReceiveWindow',
+        'maxIdleTimeout', 'keepAlivePeriod', 'maxIncomingStreams',
+      ]) {
+        final value = quic[field];
+        if (value != null && (value is! int || value < 0)) return false;
+      }
+    }
+    return true;
+  }
+
+  static bool _validHysteriaTransport(Object? raw) {
+    if (raw is! Map || !_jsonRoundTripPreserves(raw)) return false;
+    if (raw['version'] != 2) return false;
+    if (raw['auth'] != null && raw['auth'] is! String) return false;
+    final timeout = raw['udpIdleTimeout'];
+    if (timeout != null &&
+        (timeout is! int ||
+         (timeout != 0 && (timeout < 2 || timeout > 600)))) return false;
+    final masquerade = raw['masquerade'];
+    if (masquerade != null) {
+      if (masquerade is! Map) return false;
+      for (final field in const [
+        'type', 'dir', 'url', 'content',
+      ]) {
+        if (masquerade[field] != null && masquerade[field] is! String) {
+          return false;
+        }
+      }
+      for (final field in const ['rewriteHost', 'xForwarded', 'insecure']) {
+        if (masquerade[field] != null && masquerade[field] is! bool) {
+          return false;
+        }
+      }
+      final status = masquerade['statusCode'];
+      if (status != null &&
+          (status is! int || status < 0 || status > 999)) return false;
+      final headers = masquerade['headers'];
+      if (headers != null &&
+          (headers is! Map || headers.entries.any((entry) =>
+              entry.key is! String || entry.value is! String ||
+              !_validHeaderName(entry.key as String) ||
+              !_validHeaderValue(entry.value as String)))) return false;
+    }
+    return true;
+  }
+
   static bool _validFullOutbound(Object? value) {
     if (value is! Map) return false;
     final tag = value['tag'];
@@ -383,11 +470,13 @@ class KingConfigProfileTransformationEngine {
     final stream = value['streamSettings'];
     if (stream is Map) {
       if (!_validFullSockopt(stream['sockopt'])) return false;
-      final network = stream['network'];
-      if (network != null &&
-          (network is! String ||
-           !_supportedXrayTransports.contains(network.trim().toLowerCase()))) {
-        return false;
+      for (final field in const ['method', 'network']) {
+        final transport = stream[field];
+        if (transport != null &&
+            (transport is! String ||
+             !_supportedXrayTransports.contains(transport.trim().toLowerCase()))) {
+          return false;
+        }
       }
       final security = stream['security'];
       if (security != null &&
@@ -432,9 +521,9 @@ class KingConfigProfileTransformationEngine {
       // Validate every recognized transport block, including inactive
       // alternatives. Inactive blocks are preserved, not silently trusted.
       const transportKeys = <String>[
-        'tcpSettings', 'kcpSettings', 'httpSettings', 'quicSettings',
-        'dsSettings', 'httpupgradeSettings', 'xhttpSettings',
-        'splithttpSettings',
+        'rawSettings', 'tcpSettings', 'kcpSettings', 'httpSettings',
+        'quicSettings', 'dsSettings', 'httpupgradeSettings',
+        'xhttpSettings', 'splithttpSettings',
       ];
       for (final key in transportKeys) {
         final settings = stream[key];
@@ -506,6 +595,12 @@ class KingConfigProfileTransformationEngine {
           return false;
         }
       }
+      final hysteria = stream['hysteriaSettings'];
+      if (hysteria != null && !_validHysteriaTransport(hysteria)) {
+        return false;
+      }
+      final finalMask = stream['finalmask'];
+      if (finalMask != null && !_validFinalMask(finalMask)) return false;
       final reality = stream['realitySettings'];
       if (reality != null) {
         if (reality is! Map) return false;
@@ -564,6 +659,7 @@ class KingConfigProfileTransformationEngine {
   static bool _validFullTransportSettings(String key, Object? raw) {
     if (raw is! Map || !_jsonRoundTripPreserves(raw)) return false;
     switch (key) {
+      case 'rawSettings':
       case 'tcpSettings':
         if (!_validOptionalMap(raw, 'header')) return false;
         final header = raw['header'];
@@ -680,20 +776,26 @@ class KingConfigProfileTransformationEngine {
     Map patch,
   ) {
     final result = _deepMergeJsonMaps(current, patch);
-    final oldNetwork = current['network']?.toString().toLowerCase();
-    final newNetwork = patch['network']?.toString().toLowerCase();
+    final oldNetwork = (current['method'] ?? current['network'])
+        ?.toString().toLowerCase();
+    final newNetwork = (patch['method'] ?? patch['network'])
+        ?.toString().toLowerCase();
     if (newNetwork != null && newNetwork != oldNetwork) {
       const transportSections = <String, String>{
-        'ws': 'wsSettings',
-        'grpc': 'grpcSettings',
+        'raw': 'rawSettings',
         'tcp': 'tcpSettings',
         'kcp': 'kcpSettings',
+        'mkcp': 'kcpSettings',
+        'ws': 'wsSettings',
+        'websocket': 'wsSettings',
+        'grpc': 'grpcSettings',
         'http': 'httpSettings',
         'quic': 'quicSettings',
         'domainsocket': 'dsSettings',
         'httpupgrade': 'httpupgradeSettings',
         'xhttp': 'xhttpSettings',
         'splithttp': 'splithttpSettings',
+        'hysteria': 'hysteriaSettings',
       };
       final selected = transportSections[newNetwork];
       for (final section in transportSections.values.toSet()) {
@@ -1367,8 +1469,10 @@ class KingConfigProfileTransformationEngine {
     return false;
   }
   static const _supportedXrayTransports = <String>{
-    'tcp', 'kcp', 'ws', 'http', 'domainsocket', 'quic', 'grpc',
-    'httpupgrade', 'xhttp', 'splithttp',
+    // Aliases accepted by the pinned Xray StreamConfig builder.
+    'raw', 'tcp', 'kcp', 'mkcp', 'ws', 'websocket', 'http',
+    'domainsocket', 'quic', 'grpc', 'httpupgrade', 'xhttp',
+    'splithttp', 'hysteria',
   };
   static const _supportedXrayProxyProtocols = <String>{
     'vmess', 'vless', 'trojan', 'shadowsocks', 'socks',

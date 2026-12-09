@@ -4135,4 +4135,140 @@ void main() {
     });
 
   });
+
+  group('pinned Xray StreamConfig compatibility', () {
+    Map<String, dynamic> composeWith(Map<String, dynamic> streamSettings) {
+      return KingConfigProfileTransformationEngine.apply(
+        <String, dynamic>{
+          'outbounds': <dynamic>[
+            <String, dynamic>{
+              'tag': 'proxy',
+              'protocol': 'vless',
+              'settings': <String, dynamic>{},
+              'streamSettings': streamSettings,
+            },
+          ],
+        },
+        const KingConfigTransformationProfile(
+          outboundComponents: {'mux': {'enabled': true}},
+        ),
+      );
+    }
+
+    test('accepts pinned method aliases and rawSettings without dropping fields', () {
+      for (final method in <String>['raw', 'tcp', 'mkcp', 'kcp', 'websocket', 'ws', 'xhttp', 'splithttp', 'grpc', 'hysteria']) {
+        final raw = <String, dynamic>{
+          'method': method,
+          if (method == 'raw' || method == 'tcp')
+            'rawSettings': <String, dynamic>{
+              'acceptProxyProtocol': true,
+              'futureRawOption': {'keep': true},
+            },
+          if (method == 'hysteria')
+            'hysteriaSettings': <String, dynamic>{
+              'version': 2,
+              'auth': 'owner-auth',
+              'udpIdleTimeout': 60,
+              'masquerade': {
+                'type': 'string',
+                'content': 'service',
+                'statusCode': 200,
+                'headers': {'Content-Type': 'text/plain'},
+                'futureMasqOption': true,
+              },
+            },
+        };
+        final result = composeWith(raw);
+        expect(
+          KingConfigProfileTransformationEngine.reportFrom(result)
+              ['Full Configuration Composition']['status'],
+          isNot(KingConfigProfileTransformationEngine.invalid),
+          reason: method,
+        );
+        final stream = (((result['outbounds'] as List).first as Map)
+            ['streamSettings'] as Map);
+        expect(stream, raw, reason: method);
+      }
+    });
+
+    test('accepts the pinned FinalMask type registry and preserves extension fields', () {
+      final stream = <String, dynamic>{
+        'network': 'raw',
+        'finalmask': {
+          'tcp': [
+            {'type': 'header-custom', 'settings': {'clients': [], 'future': true}},
+            {'type': 'fragment', 'settings': {'packets': 'tlshello'}},
+            {'type': 'sudoku', 'settings': {'password': 'p'}},
+            {'type': 'xmc', 'settings': {'hostname': 'example.org'}},
+          ],
+          'udp': [
+            {'type': 'header-custom', 'settings': {'mode': 'prefix'}},
+            {'type': 'mkcp-legacy', 'settings': {'header': 'dns'}},
+            {'type': 'noise', 'settings': {'noise': []}},
+            {'type': 'salamander', 'settings': {'password': 'p'}},
+            {'type': 'sudoku', 'settings': {'password': 'p'}},
+            {'type': 'xdns', 'settings': {'domains': ['example.org']}},
+            {'type': 'xicmp', 'settings': {'dgram': true}},
+            {'type': 'realm', 'settings': {'url': 'realm://token@host/id'}},
+            {'type': 'udphop', 'settings': {'mode': 'intervalRemote'}},
+          ],
+          'quicParams': {
+            'congestion': 'bbr',
+            'bbrProfile': 'standard',
+            'debug': false,
+            'maxIdleTimeout': 30,
+            'futureQuicOption': 'keep',
+          },
+          'futureFinalMaskField': {'preserve': true},
+        },
+      };
+      final result = composeWith(stream);
+      expect(
+        KingConfigProfileTransformationEngine.reportFrom(result)
+            ['Full Configuration Composition']['status'],
+        isNot(KingConfigProfileTransformationEngine.invalid),
+      );
+      final actual = ((((result['outbounds'] as List).first as Map)
+          ['streamSettings'] as Map)['finalmask'] as Map);
+      expect(actual, stream['finalmask']);
+    });
+
+    test('rejects invalid method, Hysteria schema and FinalMask types atomically', () {
+      final invalidStreams = <Map<String, dynamic>>[
+        {'method': 'not-a-transport'},
+        {'method': 'hysteria', 'hysteriaSettings': {'version': 1}},
+        {'method': 'hysteria', 'hysteriaSettings': {'version': 2, 'udpIdleTimeout': 601}},
+        {'method': 'raw', 'rawSettings': []},
+        {'network': 'raw', 'finalmask': {'tcp': [{'type': 'not-registered', 'settings': {}}]}},
+        {'network': 'raw', 'finalmask': {'udp': 'not-a-list'}},
+        {'network': 'raw', 'finalmask': {'quicParams': {'debug': 'yes'}}},
+      ];
+      for (final stream in invalidStreams) {
+        final before = <String, dynamic>{
+          'outbounds': <dynamic>[
+            <String, dynamic>{
+              'tag': 'proxy',
+              'protocol': 'vless',
+              'settings': <String, dynamic>{},
+              'streamSettings': stream,
+            },
+          ],
+        };
+        final result = KingConfigProfileTransformationEngine.apply(
+          before,
+          const KingConfigTransformationProfile(
+            outboundComponents: {'mux': {'enabled': true}},
+          ),
+        );
+        expect(
+          KingConfigProfileTransformationEngine.reportFrom(result)
+              ['Full Configuration Composition']['status'],
+          KingConfigProfileTransformationEngine.invalid,
+          reason: jsonEncode(stream),
+        );
+        expect(result['outbounds'], before['outbounds']);
+      }
+    });
+  });
+
 }
