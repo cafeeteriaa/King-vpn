@@ -90,3 +90,13 @@ Serialized config status remains distinct from runtime verification. No 100% byp
 - Source commit: `4166a0bae0901706a9630ad4f6f07177ee6a67c9`; test commit: `d2c20608159eb6ee69b436d7d4952a6d05136694`.
 - CI run #9265 (`48213879087`) was observed in progress after checkout; no test result is claimed yet.
 - This is a concrete correctness repair, not evidence that the 190-part Config Forgery inventory or the owner's 79+5 components are complete. No Android device, TUN, or live filtering/DPI test was performed.
+
+
+## Session 040 — strict boolean profile decoding
+
+- Profile booleans `replaceDnsServers`, `packetSegmentation`, `tcpFastOpen`, and `tcpMptcp` no longer silently convert malformed values (for example the string `"true"`) into `false`/null and drop the requested operation.
+- Valid JSON booleans remain preserved; malformed non-null values now raise a field-specific `FormatException`.
+- Added regression coverage for all four fields and a valid boolean serialization case.
+- Implementation commit: `88cb719d89933e126b6d8c7ece7447ffa86f62ed`; regression-test commit: `cc8b6501d09f192cb593b4277ec5dc18b92231aa`.
+- The most recent observed CI run #9268 (`48214291420`) is pending and targets the implementation commit; the test commit was pushed after that run was queued, so the new regression test is not yet confirmed by CI.
+- This is a focused input-integrity repair only. It does not complete or certify the 190-part engine or the 79+5 owner-defined config components. No live network/DPI or Android-device test has been performed.
