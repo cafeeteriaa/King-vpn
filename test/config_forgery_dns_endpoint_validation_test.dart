@@ -48,6 +48,30 @@ void main() {
     }
   });
 
+  test('DNS endpoint validation accepts the documented localhost resolver', () {
+    final result = KingConfigProfileTransformationEngine.apply(
+      <String, dynamic>{
+        'outbounds': <dynamic>[
+          <String, dynamic>{
+            'tag': 'direct',
+            'protocol': 'freedom',
+            'settings': <String, dynamic>{},
+          },
+        ],
+      },
+      const KingConfigTransformationProfile(
+        dnsServers: <String>['localhost'],
+      ),
+    );
+
+    expect(
+      KingConfigProfileTransformationEngine.reportFrom(result)
+          ['DNS Configuration/Substitution']['status'],
+      KingConfigProfileTransformationEngine.applied,
+    );
+    expect((result['dns'] as Map)['servers'], <String>['localhost']);
+  });
+
   test('DNS endpoint validation continues to accept ordinary IP and HTTPS resolvers', () {
     final result = KingConfigProfileTransformationEngine.apply(
       <String, dynamic>{
