@@ -2009,6 +2009,16 @@ class KingConfigProfileTransformationEngine {
         stream['httpSettings'] = http;
         streamChanged = true;
         mark('Host Forgery/Configuration', applied);
+      } else if (network == 'grpc') {
+        // Xray gRPC's authority is the HTTP/2 :authority value. Keep
+        // serviceName and extension fields intact while applying an explicit
+        // Host override through the protocol-native field.
+        final grpc = _m(stream['grpcSettings']);
+        grpc['authority'] = host;
+        stream['grpcSettings'] = grpc;
+        streamChanged = true;
+        mark('Host Forgery/Configuration', applied,
+            'Explicit Host serialized as gRPC authority');
       } else if (network == 'tcp' &&
           _m(stream['tcpSettings'])['header'] is Map &&
           _m(_m(stream['tcpSettings'])['header'])['type'] == 'http') {
