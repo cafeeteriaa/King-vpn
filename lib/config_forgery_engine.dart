@@ -3211,6 +3211,27 @@ class KingConfigTransformationProfile {
     throw FormatException('Profile field $field must be a boolean');
   }
 
+  static List<Map<String, dynamic>> _outboundAdditions(
+    Object? raw, String field,
+  ) {
+    if (raw == null) return <Map<String, dynamic>>[];
+    if (raw is! List) {
+      throw FormatException('Profile field $field must be a list of objects');
+    }
+    final result = <Map<String, dynamic>>[];
+    for (var index = 0; index < raw.length; index++) {
+      final item = raw[index];
+      if (item is! Map || item.keys.any((key) => key is! String)) {
+        throw FormatException(
+          'Profile field $field[$index] must be an object with string keys',
+        );
+      }
+      result.add(_cloneJsonMap(item));
+    }
+    return result;
+  }
+
+
   /// Never truncate fractional JSON numbers into a different socket setting.
   /// Invalid numeric types retain the legacy null behavior; fractional or
   /// out-of-range numeric values fail closed instead of being silently changed.
@@ -3319,10 +3340,8 @@ class KingConfigTransformationProfile {
       extensionFields: extensions,
       rootSections: _profileObject(value['rootSections'], 'rootSections'),
       outboundComponents: _profileObject(value['outboundComponents'], 'outboundComponents'),
-      outboundAdditions: value['outboundAdditions'] is List
-          ? (value['outboundAdditions'] as List)
-              .whereType<Map>().map(_cloneJsonMap).toList()
-          : <Map<String, dynamic>>[],
+      outboundAdditions: _outboundAdditions(
+        value['outboundAdditions'], 'outboundAdditions'),
     );
   }
 
