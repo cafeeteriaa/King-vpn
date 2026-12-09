@@ -243,16 +243,31 @@ Future<List<String>> nipAsnPrefixes(String ip) async {
 // لیست کاندید؛ هر کدام که TLS روی IP باز کامل شد نگه داشته می‌شود.
 // خودت می‌توانی دامنه‌های بیشتری به این لیست اضافه کنی.
 // FRONTSNI: کاهش از ۱۹ به ۸ دامنه برای سرعت بیشتر nipFindFrontSni
-const natFrontSnis = <String>[
-  'cdnjs.cloudflare.com',    // 0
-  'www.cloudflare.com',      // 1
-  'speed.cloudflare.com',    // 2  ← قبلاً 3 بود، حالا 2
-  'one.one.one.one',         // 3  ← قبلاً 16 بود
-  '1.1.1.1',                 // 4  ← قبلاً 17 بود
-  'www.aparat.com',          // 5
-  'www.digikala.com',        // 6
-  'divar.ir',                // 7
+final List<String> natFrontSnis = <String>[
+  'cdnjs.cloudflare.com',
+  'www.cloudflare.com',
+  'speed.cloudflare.com',
+  'one.one.one.one',
+  '1.1.1.1',
+  'www.aparat.com',
+  'www.digikala.com',
+  'divar.ir',
 ];
+final Set<String> _natFrontSniKeys = <String>{
+  for (final value in natFrontSnis) value.toLowerCase(),
+};
+
+bool natRegisterDiscoveredSni(String raw) {
+  final value = raw.trim().toLowerCase().replaceFirst(RegExp(r'\.$'), '');
+  if (value.isEmpty || value.length > 253 || value.contains('://')) return false;
+  final labels = value.split('.');
+  if (labels.length < 2) return false;
+  final labelPattern = RegExp(r'^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$');
+  if (labels.any((label) => label.isEmpty || label.length > 63 || !labelPattern.hasMatch(label))) return false;
+  if (!_natFrontSniKeys.add(value)) return false;
+  natFrontSnis.add(value);
+  return true;
+}
 
 /// روی IP:port یک TLS با SNI داده‌شده کامل شود؟ برمی‌گرداند همان SNI یا null.
 Future<String?> nipFrontProbe(String ip, int port, String sni) async {
@@ -272,7 +287,7 @@ Future<String?> nipFrontProbe(String ip, int port, String sni) async {
 }
 
 Future<String?> nipFindFrontSni(String ip, int port) async {
-  for (final sni in natFrontSnis) {
+  for (final sni in List<String>.of(natFrontSnis)) {
     final ok = await nipFrontProbe(ip, port, sni);
     if (ok != null) return ok;
   }
