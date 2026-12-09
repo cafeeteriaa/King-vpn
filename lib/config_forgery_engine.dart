@@ -123,6 +123,13 @@ class KingConfigProfileTransformationEngine {
     'reverse', 'observatory', 'burstObservatory', 'transport',
   };
 
+  static bool _validRoutingSelector(Object? value) {
+    bool valid(String item) => item.isNotEmpty &&
+        !item.runes.any((rune) => rune < 0x20 || rune == 0x7f);
+    if (value is String) return valid(value);
+    return value is List && value.every((item) => item is String && valid(item));
+  }
+
   static bool _validFullRoutingRule(Object? raw) {
     if (raw is! Map || !_jsonRoundTripPreserves(raw)) return false;
     final type = raw['type'];
@@ -135,12 +142,8 @@ class KingConfigProfileTransformationEngine {
     ]) {
       final item = raw[field];
       if (item != null &&
-          (item is! List ||
-           item.any((entry) => entry is! String ||
-               (entry as String).isEmpty ||
-               (entry as String).runes.any(
-                 (rune) => rune < 0x20 || rune == 0x7f,
-               )))) {
+          (item is! List || item.any((entry) =>
+              entry is! String || !_validRoutingSelector(entry)))) {
         return false;
       }
     }
@@ -183,10 +186,11 @@ class KingConfigProfileTransformationEngine {
         final tag = item['tag'];
         if (tag != null &&
             (tag is! String || tag.trim().isEmpty ||
-             tag.contains(RegExp(r'[\\r\\n\\x00]')) ||
-             !seenBalancerTags.add(tag))) return false;
+             !_validRoutingSelector(tag) || !seenBalancerTags.add(tag))) {
+          return false;
+        }
         final selector = item['selector'];
-        if (selector != null && !_validStringOrStringList(selector)) return false;
+        if (selector != null && !_validRoutingSelector(selector)) return false;
         final strategy = item['strategy'];
         if (strategy != null && strategy is! Map) return false;
       }

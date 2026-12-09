@@ -997,6 +997,8 @@ void main() {
         {'type': 42, 'outboundTag': 'proxy'},
         {'type': 'field', 'domain': [1, 'example.com']},
         {'type': 'field', 'domain': ['']},
+        {'type': 'field', 'domain': ['domain:example.com\\nInjected']},
+        {'type': 'field', 'inboundTag': ['socks-in\\r\\nInjected']},
         {'type': 'field', 'domain': ['domain:example.com\nInjected']},
         {'type': 'field', 'inboundTag': ['socks-in\r\nInjected']},
         {'type': 'field', 'outboundTag': 12},
@@ -1071,6 +1073,30 @@ void main() {
       );
       expect((accepted['routing'] as Map)['futureRoutingOption'],
           {'preserve': true});
+    });
+
+    test('full configuration validation rejects unsafe balancer selectors atomically', () {
+      final source = sampleTlsConfig();
+      source['routing'] = {
+        'rules': <Object?>[],
+        'balancers': [
+          {'tag': 'pool', 'selector': ['proxy\\nInjected']},
+        ],
+      };
+      final before = jsonEncode(source);
+      final result = KingConfigProfileTransformationEngine.apply(
+        source,
+        const KingConfigTransformationProfile(
+          outboundComponents: {'mux': {'enabled': true}},
+        ),
+      );
+      expect(
+        KingConfigProfileTransformationEngine.reportFrom(result)
+            ['Full Configuration Composition']['status'],
+        KingConfigProfileTransformationEngine.invalid,
+      );
+      expect(jsonEncode(result['routing']),
+          jsonEncode(jsonDecode(before)['routing']));
     });
 
     test('full configuration validation checks inbound stream settings atomically', () {
