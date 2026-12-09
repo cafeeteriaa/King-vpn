@@ -110,6 +110,10 @@ class _NatSpec {
   final int? edN;
   final int? portIdx;
   final int? cleanIdx;
+  // Pin generated variants to the exact discovery result they were built from.
+  // Index-only references drift when the live clean-IP pool is reordered.
+  final String? cleanIp;
+  final int? cleanPort;
   final int? keep;
   final int? mss;
   final int? sniSwap; // V13: swap SNI to natFrontSnis[idx] (CDN-only)
@@ -153,6 +157,8 @@ class _NatSpec {
       this.edN,
       this.portIdx,
       this.cleanIdx,
+      this.cleanIp,
+      this.cleanPort,
       this.keep,
       this.mss,
       this.sniSwap,
@@ -309,7 +315,7 @@ String _natSig(_NatSpec x) {
           .map((e) => [e.key, e.value])
           .toList(growable: false);
   return '${x.fp}|${x.alpn}|${x.frag}|${x.other}|${x.port}|${x.portIdx}|${x.clean}|'
-      '${x.cleanIdx}|${x.mux}|${x.muxN}|${x.sniHost}|${x.v4}|${x.tfo}|${x.ed}|'
+      '${x.cleanIdx}|${x.cleanIp}|${x.cleanPort}|${x.mux}|${x.muxN}|${x.sniHost}|${x.v4}|${x.tfo}|${x.ed}|'
       '${x.edN}|${x.noise}|${x.noiseK}|${x.nodelay}|${x.doh}|${x.mode}|${x.keep}|${x.sniSwap}|'
       '${jsonEncode([
         x.tlsVersion,
@@ -340,6 +346,8 @@ _NatSpec _natMk(
     int? portIdx,
     bool clean = false,
     int? cleanIdx,
+    String? cleanIp,
+    int? cleanPort,
     bool mux = false,
     int muxN = 0,
     bool sniHost = false,
@@ -414,6 +422,8 @@ _NatSpec _natMk(
       portIdx: portIdx,
       clean: clean,
       cleanIdx: cleanIdx,
+      cleanIp: cleanIp,
+      cleanPort: cleanPort,
       mux: mux,
       muxN: muxN,
       sniHost: sniHost,
@@ -631,7 +641,10 @@ int natGrow(int n) {
   }.toList(growable: false);
   // Include every verified clean IP in the traversal domain. Discovery can
   // grow this pool over time, so a fixed slot count silently hid later entries.
-  final cleanPoolKey = cleanIps
+  // Keep the immutable object snapshot alongside its key. Generated variants
+  // must retain the IP/port pair they were created for, not a mutable list index.
+  final cleanPool = cleanIps.toList(growable: false);
+  final cleanPoolKey = cleanPool
       .map((entry) => <Object>[entry.ip, entry.port])
       .toList(growable: false);
   final sniCount = natFrontSnis.length;
@@ -760,6 +773,8 @@ int natGrow(int n) {
       portIdx: portIndex == 0 ? null : portIndex - 1,
       clean: cleanIndex != 0,
       cleanIdx: cleanIndex == 0 ? null : cleanIndex - 1,
+      cleanIp: cleanIndex == 0 ? null : cleanPool[cleanIndex - 1].ip,
+      cleanPort: cleanIndex == 0 ? null : cleanPool[cleanIndex - 1].port,
       doh: dnsIndex == 0 ? null : dnsPool[dnsIndex - 1],
       queryStrategy: dnsQueryStrategies[dnsQueryStrategyIndex],
       v4: v4,
@@ -1367,8 +1382,9 @@ String _natLinkFor(Server s, int v, {bool reuse = false}) {
   if (x.port) {
     link = _natSetPort(link, int.tryParse(portPick('p')) ?? 2053);
   }
-  if (x.clean && cleanIps.isNotEmpty) {
+  if (x.clean && (x.cleanIp != null || cleanIps.isNotEmpty)) {
     final ip = _natPickOf('${s.key}#$v#c', reuse, () {
+      if (x.cleanIp != null) return x.cleanIp!;
       final ci = x.cleanIdx;
       return ci != null
           ? cleanIps[ci % cleanIps.length].ip
@@ -1376,7 +1392,7 @@ String _natLinkFor(Server s, int v, {bool reuse = false}) {
     });
     link = _natSetHost(s.link, ip, s.host);
     link = _natApplyTweaks(link, x, s);
-    var ipPort = 443;
+    var ipPort = x.cleanIp == ip ? (x.cleanPort ?? 443) : 443;
     for (final c in cleanIps) {
       if (c.ip == ip) {
         ipPort = c.port;
