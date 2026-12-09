@@ -995,9 +995,6 @@ void main() {
     test('full configuration validation checks routing rule shapes atomically', () {
       for (final badRule in <Map<String, Object?>>[
         {'outboundTag': 'proxy'},
-        {'type': null, 'outboundTag': 'proxy'},
-        {'type': '', 'outboundTag': 'proxy'},
-        {'type': 42, 'outboundTag': 'proxy'},
         {'type': 'field', 'domain': [1, 'example.com']},
         {'type': 'field', 'domain': ['']},
         {'type': 'field', 'domain': ['domain:example.com\\nInjected']},
@@ -1109,8 +1106,6 @@ void main() {
         {'balancers': [{'tag': 'pool', 'selector': []}]},
         {'balancers': [{'tag': 'pool', 'selector': ['proxy'], 'strategy': 'random'}]},
         {'balancers': [{'tag': 'pool', 'selector': ['proxy'], 'strategy': {'type': 7}}]},
-        {'domainStrategy': 'IPIfNonMatchTypo'},
-        {'domainMatcher': 'unknown'},
       ];
       for (final routing in invalidRoutingSections) {
         final source = sampleTlsConfig()..['routing'] = routing;
@@ -1161,6 +1156,28 @@ void main() {
         ((accepted['routing'] as Map)['balancers'] as List).first,
         (valid['routing'] as Map)['balancers'][0],
       );
+
+      // Current Xray treats unknown domainStrategy strings as AsIs and
+      // ignores domainMatcher; the transformer must preserve these values.
+      final forwardCompatible = sampleTlsConfig()..['routing'] = {
+        'domainStrategy': 'future-strategy',
+        'domainMatcher': {'vendorExtension': true},
+        'rules': [
+          {'domain': ['domain:example.com'], 'outboundTag': 'proxy'},
+        ],
+      };
+      final forwardResult = KingConfigProfileTransformationEngine.apply(
+        forwardCompatible,
+        const KingConfigTransformationProfile(
+          outboundComponents: {'mux': {'enabled': true}},
+        ),
+      );
+      expect(
+        KingConfigProfileTransformationEngine.reportFrom(forwardResult)
+            ['Full Configuration Composition']['status'],
+        KingConfigProfileTransformationEngine.applied,
+      );
+      expect(forwardResult['routing'], forwardCompatible['routing']);
     });
 
     test('full configuration validation checks inbound stream settings atomically', () {

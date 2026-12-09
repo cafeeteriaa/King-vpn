@@ -132,10 +132,8 @@ class KingConfigProfileTransformationEngine {
 
   static bool _validFullRoutingRule(Object? raw) {
     if (raw is! Map || !_jsonRoundTripPreserves(raw)) return false;
-    final type = raw['type'];
-    if (type is! String || !const {'field', 'logical'}.contains(type)) {
-      return false;
-    }
+    // Xray's current JSON parser does not dispatch on the optional "type"
+    // field; keep it opaque for forward/backward compatibility.
     for (final field in const [
       'inboundTag', 'domain', 'ip', 'source', 'protocol', 'user',
     ]) {
@@ -202,15 +200,9 @@ class KingConfigProfileTransformationEngine {
       }
     }
     final domainStrategy = raw['domainStrategy'];
-    if (domainStrategy != null &&
-        (domainStrategy is! String ||
-         !const {'AsIs', 'IPIfNonMatch', 'IPOnDemand'}.contains(domainStrategy))) {
-      return false;
-    }
-    final domainMatcher = raw['domainMatcher'];
-    if (domainMatcher != null &&
-        (domainMatcher is! String ||
-         !const {'linear', 'hybrid'}.contains(domainMatcher))) return false;
+    if (domainStrategy != null && domainStrategy is! String) return false;
+    // domainMatcher is ignored by current Xray releases and retained as an
+    // extension field for older releases and downstream builds.
     return _jsonRoundTripPreserves(raw);
   }
 
