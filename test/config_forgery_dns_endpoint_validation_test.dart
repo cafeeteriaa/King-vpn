@@ -139,6 +139,73 @@ void main() {
     }
   });
 
+  test('DNS host mapping keys reject whitespace and control-character injection atomically', () {
+    for (final unsafeKey in <String>[
+      '',
+      ' example.com',
+      'example.com ',
+      'example.com\\\\admin',
+      'example.com\\nInjected',
+      'example.com\\tInjected',
+    ]) {
+      final source = <String, dynamic>{
+        'dns': <String, dynamic>{
+          'hosts': <String, dynamic>{unsafeKey: '1.1.1.1'},
+        },
+        'outbounds': <dynamic>[
+          <String, dynamic>{
+            'tag': 'direct',
+            'protocol': 'freedom',
+            'settings': <String, dynamic>{},
+          },
+        ],
+      };
+      final before = jsonEncode(source);
+      final result = KingConfigProfileTransformationEngine.apply(
+        source,
+        const KingConfigTransformationProfile(
+          outboundComponents: {'mux': {'enabled': true}},
+        ),
+      );
+      expect(
+        KingConfigProfileTransformationEngine.reportFrom(result)
+            ['Full Configuration Composition']['status'],
+        KingConfigProfileTransformationEngine.invalid,
+      );
+      expect(jsonEncode(_stripKingConfigDiagnostics(result)), before);
+    }
+  });
+
+  test('DNS host mapping preserves supported domain selector prefixes', () {
+    final hosts = <String, dynamic>{
+      'domain:example.com': '1.1.1.1',
+      'full:cdn.example.net': <String>['1.0.0.1', '1.1.1.1'],
+      'geosite:category-ads-all': '127.0.0.1',
+    };
+    final source = <String, dynamic>{
+      'dns': <String, dynamic>{'hosts': hosts},
+      'outbounds': <dynamic>[
+        <String, dynamic>{
+          'tag': 'direct',
+          'protocol': 'freedom',
+          'settings': <String, dynamic>{},
+        },
+      ],
+    };
+    final result = KingConfigProfileTransformationEngine.apply(
+      source,
+      const KingConfigTransformationProfile(
+        outboundComponents: {'mux': {'enabled': true}},
+      ),
+    );
+    expect(
+      KingConfigProfileTransformationEngine.reportFrom(result)
+          ['Full Configuration Composition']['status'],
+      KingConfigProfileTransformationEngine.applied,
+    );
+    expect((result['dns'] as Map)['hosts'], hosts);
+  });
+
   test('DNS endpoint validation continues to accept ordinary IP and HTTPS resolvers', () {
     final result = KingConfigProfileTransformationEngine.apply(
       <String, dynamic>{
