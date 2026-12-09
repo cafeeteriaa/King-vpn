@@ -667,6 +667,17 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         self.assertNotIn("take(1000)", generator)
         self.assertNotIn("maxVariants", generator)
 
+    def test_generated_clean_ip_variants_pin_discovery_identity(self):
+        # A generated variant must continue to target the exact verified IP:port
+        # pair it was built from, even after the live discovery pool is reordered.
+        self.assertIn("final String? cleanIp;", NAT)
+        self.assertIn("final int? cleanPort;", NAT)
+        self.assertIn("final cleanPool = cleanIps.toList(growable: false);", NAT)
+        self.assertIn("cleanIp: cleanIndex == 0 ? null : cleanPool[cleanIndex - 1].ip", NAT)
+        self.assertIn("cleanPort: cleanIndex == 0 ? null : cleanPool[cleanIndex - 1].port", NAT)
+        self.assertIn("if (x.cleanIp != null) return x.cleanIp!;", NAT)
+        self.assertIn("if (x.cleanIp == null)", NAT)
+        self.assertIn("${x.cleanIdx}|${x.cleanIp}|${x.cleanPort}|", NAT)
     def test_dns_query_strategy_is_a_resumable_dpi_matrix_dimension(self):
         start = NAT.index("int natGrow(int n)")
         end = NAT.index("List<String>? _natNamesC", start)
