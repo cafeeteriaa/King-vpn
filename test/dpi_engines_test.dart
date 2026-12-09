@@ -342,7 +342,12 @@ void main() {
       // valid second, rather than silently stopping at the former 30s subset.
       expect(app.natGrow(64), greaterThan(0));
       final names = app.KingDpiIntelligenceEngine.variantNames;
-      expect(names.any((name) => name.startsWith('KeepAlive')), isTrue);
+      final keepAliveValues = names
+          .map((name) => RegExp(r'KeepAlive(\\d+)').firstMatch(name))
+          .whereType<RegExpMatch>()
+          .map((match) => int.parse(match.group(1)!));
+      expect(keepAliveValues.any((seconds) => seconds > 30), isTrue,
+          reason: 'large valid keep-alive values must be reachable in the first generation batch');
       expect(app.KingDpiIntelligenceEngine.variantCount, names.length);
     });
 

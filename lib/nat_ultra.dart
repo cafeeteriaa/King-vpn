@@ -680,9 +680,31 @@ int natGrow(int n) {
     total *= BigInt.from(radix);
   }
 
+  // Permute the exhaustive mixed-radix space instead of walking it in
+  // lexicographic order. The keep-alive axis is near the most-significant end;
+  // a plain odometer would leave its 1..86400 values effectively unreachable
+  // during practical batches. A coprime stride preserves a one-to-one traversal
+  // of the complete Cartesian space while interleaving that axis from batch 1.
+  var keepAxisStride = BigInt.one;
+  for (final radix in radices.take(17)) {
+    keepAxisStride *= BigInt.from(radix);
+  }
+  var stride = keepAxisStride * BigInt.from(2) + BigInt.one;
+  BigInt gcd(BigInt a, BigInt b) {
+    while (b != BigInt.zero) {
+      final remainder = a % b;
+      a = b;
+      b = remainder;
+    }
+    return a.abs();
+  }
+  while (gcd(stride, total) != BigInt.one) {
+    stride += BigInt.one;
+  }
+
   var added = 0;
   while (added < n && _natGrowCursor < total) {
-    var value = _natGrowCursor;
+    var value = (_natGrowCursor * stride) % total;
     _natGrowCursor += BigInt.one;
     int digit(int radix) {
       final base = BigInt.from(radix);
