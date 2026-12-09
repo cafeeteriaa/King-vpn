@@ -783,8 +783,13 @@ class KingConfigProfileTransformationEngine {
              !_validHeaderValue(quicHeader['type'] as String))) return false;
         return true;
       case 'dsSettings':
-        return raw['path'] == null ||
-            (raw['path'] is String && _validHeaderValue(raw['path'] as String));
+        final socketPath = raw['path'];
+        return socketPath == null ||
+            (socketPath is String &&
+             socketPath.isNotEmpty &&
+             !socketPath.codeUnits.any(
+               (unit) => unit < 0x20 || unit == 0x7f,
+             ));
       case 'httpupgradeSettings':
       case 'xhttpSettings':
       case 'splithttpSettings':
