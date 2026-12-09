@@ -4193,9 +4193,10 @@ void main() {
         final source = sampleTlsConfig();
         final original = jsonDecode(jsonEncode(source));
         final outbound = (source['outbounds'] as List).first as Map;
-        (outbound['streamSettings'] as Map).addAll(
-          Map<String, Object>.from(invalidSettings),
-        );
+        final streamSettings = outbound['streamSettings'] as Map;
+        for (final entry in invalidSettings.entries) {
+          streamSettings[entry.key] = entry.value;
+        }
         final result = KingConfigProfileTransformationEngine.apply(
           source,
           const KingConfigTransformationProfile(
