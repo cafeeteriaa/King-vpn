@@ -37,6 +37,44 @@ void main() {
       expect(profile.tcpWindowClamp, 65535);
     });
 
+    test('rejects malformed collection entries instead of stringifying or dropping them', () {
+      for (final field in const [
+        'ipPool', 'ipRanges', 'domainPool', 'alpn', 'dnsServers',
+      ]) {
+        expect(
+          () => KingConfigTransformationProfile.fromJson({field: ['valid', 42]}),
+          throwsFormatException,
+          reason: field,
+        );
+      }
+      expect(
+        () => KingConfigTransformationProfile.fromJson({
+          'headers': {'Host': 42},
+        }),
+        throwsFormatException,
+      );
+      for (final field in const [
+        'tlsParameters', 'realityParameters', 'transportSettings',
+        'rootSections', 'outboundComponents',
+      ]) {
+        expect(
+          () => KingConfigTransformationProfile.fromJson({field: ['not-an-object']}),
+          throwsFormatException,
+          reason: field,
+        );
+      }
+      final valid = KingConfigTransformationProfile.fromJson({
+        'ipPool': ['192.0.2.1'],
+        'ipRanges': ['192.0.2.0/24'],
+        'domainPool': ['example.org'],
+        'alpn': ['h2', 'http/1.1'],
+        'dnsServers': ['1.1.1.1'],
+        'headers': {'Host': 'example.org'},
+      });
+      expect(valid.ipPool, ['192.0.2.1']);
+      expect(valid.headers['Host'], 'example.org');
+    });
+
     test('rejects malformed booleans instead of silently dropping requests', () {
       const fields = <String>[
         'replaceDnsServers',
