@@ -637,7 +637,7 @@ int natGrow(int n) {
   final fragCount = _natFrags.length;
   final domainKey = jsonEncode(<Object>[
     trafficProfiles, fps, alpns, _natFrags, _natCfPorts, dnsPool, dnsQueryStrategies,
-    cleanPoolKey, natFrontSnis, 10, 30,
+    cleanPoolKey, natFrontSnis, 1, 86400,
   ]);
   if (domainKey != _natGrowDomainKey) {
     _natGrowDomainKey = domainKey;
@@ -671,7 +671,7 @@ int natGrow(int n) {
     dnsQueryStrategies.length, // independent root-level Xray DNS query policy
     2, // IPv4 preference
     2, // TCP Fast Open
-    31, // no keep-alive override, or 1..30 seconds
+    86401, // no override, or every Xray-valid TCP keep-alive interval (1..86400s)
     sniCount + 1, // no SNI swap, or one discovered SNI
   ];
   var total = BigInt.one;

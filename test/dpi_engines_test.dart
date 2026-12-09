@@ -336,6 +336,16 @@ void main() {
       expect(app.KingDpiIntelligenceEngine.variantNames, hasLength(after));
     });
 
+    test('DPI generator exposes the full validated TCP keep-alive interval domain', () {
+      // Xray's tcpKeepAliveInterval validator accepts 0..86400. The generator
+      // reserves zero for the no-override slot and traverses every positive
+      // valid second, rather than silently stopping at the former 30s subset.
+      expect(app.natGrow(64), greaterThan(0));
+      final names = app.KingDpiIntelligenceEngine.variantNames;
+      expect(names.any((name) => name.startsWith('KeepAlive')), isTrue);
+      expect(app.KingDpiIntelligenceEngine.variantCount, names.length);
+    });
+
     test('dynamic DPI matrix generates mux, noise, early-data and MSS combinations', () {
       final added = app.natGrow(50000);
       expect(added, greaterThan(0));
