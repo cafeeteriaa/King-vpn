@@ -218,7 +218,7 @@ class KingConfigProfileTransformationEngine {
     final tag = value['tag'];
     if (tag != null &&
         (tag is! String || tag.trim().isEmpty ||
-         tag.contains(RegExp(r'[\\r\\n\\x00]')))) return false;
+         tag.contains(RegExp(r'[\r\n\x00]')))) return false;
     final protocol = value['protocol'];
     if (protocol is! String || protocol.trim().isEmpty) return false;
     if (value['settings'] != null && value['settings'] is! Map) return false;
@@ -569,7 +569,7 @@ class KingConfigProfileTransformationEngine {
       final rawTag = value['tag'];
       if (rawTag == null) continue;
       if (rawTag is! String || rawTag.trim().isEmpty ||
-          rawTag.contains(RegExp(r'[\\r\\n\\x00]')) ||
+          rawTag.contains(RegExp(r'[\r\n\x00]')) ||
           !seen.add(rawTag)) return false;
     }
     return true;
