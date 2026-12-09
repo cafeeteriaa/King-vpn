@@ -590,6 +590,8 @@ final Set<String> _natGeneratedSignatures = <String>{
 // calls resume from the previous cursor and stop only at true key-space exhaustion.
 BigInt _natGrowCursor = BigInt.zero;
 String _natGrowDomainKey = '';
+BigInt _natGrowTotal = BigInt.zero;
+BigInt _natGrowStride = BigInt.zero;
 
 int natGrow(int n) {
   if (n <= 0) return 0;
@@ -642,6 +644,9 @@ int natGrow(int n) {
   if (domainKey != _natGrowDomainKey) {
     _natGrowDomainKey = domainKey;
     _natGrowCursor = BigInt.zero;
+    // Invalidate the cached permutation whenever discovery changes the domain.
+    _natGrowTotal = BigInt.zero;
+    _natGrowStride = BigInt.zero;
   }
 
   // Include every existing strategy family in the resumable product space.
@@ -681,26 +686,30 @@ int natGrow(int n) {
   }
 
   // Permute the exhaustive mixed-radix space instead of walking it in
-  // lexicographic order. The keep-alive axis is near the most-significant end;
-  // a plain odometer would leave its 1..86400 values effectively unreachable
-  // during practical batches. A coprime stride preserves a one-to-one traversal
-  // of the complete Cartesian space while interleaving that axis from batch 1.
-  var keepAxisStride = BigInt.one;
-  for (final radix in radices.take(17)) {
-    keepAxisStride *= BigInt.from(radix);
-  }
-  var stride = keepAxisStride * BigInt.from(2) + BigInt.one;
-  BigInt gcd(BigInt a, BigInt b) {
-    while (b != BigInt.zero) {
-      final remainder = a % b;
-      a = b;
-      b = remainder;
+  // lexicographic order. Cache the coprime stride for this exact domain: the
+  // generator is called repeatedly while a server's strategy ladder advances,
+  // so recomputing a large BigInt GCD on every batch wastes CPU.
+  if (_natGrowTotal != total || _natGrowStride <= BigInt.zero) {
+    var keepAxisStride = BigInt.one;
+    for (final radix in radices.take(17)) {
+      keepAxisStride *= BigInt.from(radix);
     }
-    return a.abs();
+    var stride = keepAxisStride * BigInt.from(2) + BigInt.one;
+    BigInt gcd(BigInt a, BigInt b) {
+      while (b != BigInt.zero) {
+        final remainder = a % b;
+        a = b;
+        b = remainder;
+      }
+      return a.abs();
+    }
+    while (gcd(stride, total) != BigInt.one) {
+      stride += BigInt.one;
+    }
+    _natGrowTotal = total;
+    _natGrowStride = stride;
   }
-  while (gcd(stride, total) != BigInt.one) {
-    stride += BigInt.one;
-  }
+  final stride = _natGrowStride;
 
   var added = 0;
   while (added < n && _natGrowCursor < total) {

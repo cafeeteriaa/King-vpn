@@ -655,6 +655,9 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         generator = NAT[start:end]
         self.assertIn("while (added < n && _natGrowCursor < total)", generator)
         self.assertIn("_natGrowCursor += BigInt.one", generator)
+        self.assertIn("_natGrowTotal != total", generator)
+        self.assertIn("_natGrowStride <= BigInt.zero", generator)
+        self.assertIn("final stride = _natGrowStride", generator)
         self.assertIn("final cleanPoolKey = cleanIps", generator)
         self.assertIn("cleanPoolKey.length + 1", generator)
         self.assertIn("fragCount + 1", generator)
