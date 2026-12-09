@@ -4194,7 +4194,7 @@ void main() {
         final original = jsonDecode(jsonEncode(source));
         final outbound = (source['outbounds'] as List).first as Map;
         (outbound['streamSettings'] as Map).addAll(
-          Map<String, dynamic>.from(invalidSettings),
+          Map<String, Object>.from(invalidSettings),
         );
         final result = KingConfigProfileTransformationEngine.apply(
           source,
