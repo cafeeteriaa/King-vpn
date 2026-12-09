@@ -3359,7 +3359,7 @@ class KingConfigTransformationProfile {
     if (raw is! num) return null;
     if (!raw.isFinite ||
         raw < -9223372036854775808 ||
-        raw >= 9223372036854775808 ||
+        raw >= 9223372036854775808.0 ||
         raw != raw.truncateToDouble()) {
       throw FormatException('Profile field $field must be a whole integer');
     }
