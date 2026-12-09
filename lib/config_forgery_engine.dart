@@ -3191,6 +3191,12 @@ class KingConfigTransformationProfile {
   static Map<String, dynamic> _object(Object? value) =>
       value is Map ? _cloneJsonMap(value) : <String, dynamic>{};
 
+  static bool? _optionalBoolean(Object? raw, String field) {
+    if (raw == null) return null;
+    if (raw is bool) return raw;
+    throw FormatException('Profile field $field must be a boolean');
+  }
+
   /// Never truncate fractional JSON numbers into a different socket setting.
   /// Invalid numeric types retain the legacy null behavior; fractional or
   /// out-of-range numeric values fail closed instead of being silently changed.
@@ -3262,7 +3268,7 @@ class KingConfigTransformationProfile {
       headers: headers,
       wsPath: value['wsPath']?.toString(),
       dnsServers: _strings(value['dnsServers']),
-      replaceDnsServers: value['replaceDnsServers'] == true,
+      replaceDnsServers: _optionalBoolean(value['replaceDnsServers'], 'replaceDnsServers') ?? false,
       cdnEndpointAddress: value['cdnEndpointAddress']?.toString(),
       cdnEndpointPort: parsedCdnEndpointPort,
       cdnEndpointPortRaw: rawCdnEndpointPort != null &&
@@ -3271,10 +3277,10 @@ class KingConfigTransformationProfile {
       fragmentLength: value['fragmentLength']?.toString(),
       fragmentInterval: value['fragmentInterval']?.toString(),
       fragmentPackets: value['fragmentPackets']?.toString(),
-      packetSegmentation: value['packetSegmentation'] is bool
-          ? value['packetSegmentation'] as bool : null,
+      packetSegmentation: _optionalBoolean(
+          value['packetSegmentation'], 'packetSegmentation'),
       tcpMaxSeg: _optionalWholeNumber(value['tcpMaxSeg'], 'tcpMaxSeg'),
-      tcpFastOpen: value['tcpFastOpen'] is bool ? value['tcpFastOpen'] as bool : null,
+      tcpFastOpen: _optionalBoolean(value['tcpFastOpen'], 'tcpFastOpen'),
       tcpKeepAliveInterval: _optionalWholeNumber(
           value['tcpKeepAliveInterval'], 'tcpKeepAliveInterval'),
       tcpKeepAliveIdle: _optionalWholeNumber(
@@ -3283,7 +3289,7 @@ class KingConfigTransformationProfile {
           value['tcpUserTimeout'], 'tcpUserTimeout'),
       tcpWindowClamp: _optionalWholeNumber(
           value['tcpWindowClamp'], 'tcpWindowClamp'),
-      tcpMptcp: value['tcpMptcp'] is bool ? value['tcpMptcp'] as bool : null,
+      tcpMptcp: _optionalBoolean(value['tcpMptcp'], 'tcpMptcp'),
       // Accept both the serialized Xray-style key and the Dart API's camelCase
       // spelling. Without the alias, tcpCongestion was incorrectly retained as
       // an opaque extension and silently skipped by the runtime transformer.
