@@ -127,7 +127,8 @@ class KingConfigProfileTransformationEngine {
     bool valid(String item) => item.isNotEmpty &&
         !item.runes.any((rune) => rune < 0x20 || rune == 0x7f);
     if (value is String) return valid(value);
-    return value is List && value.every((item) => item is String && valid(item));
+    return value is List && value.isNotEmpty &&
+        value.every((item) => item is String && valid(item));
   }
 
   static bool _validFullRoutingRule(Object? raw) {

@@ -997,6 +997,8 @@ void main() {
         {'outboundTag': 'proxy'},
         {'type': 'field', 'domain': [1, 'example.com']},
         {'type': 'field', 'domain': ['']},
+        {'type': 'field', 'domain': []},
+        {'type': 'field', 'inboundTag': []},
         {'type': 'field', 'domain': ['domain:example.com\\nInjected']},
         {'type': 'field', 'inboundTag': ['socks-in\\r\\nInjected']},
         {'type': 'field', 'domain': ['domain:example.com\nInjected']},
