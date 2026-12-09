@@ -215,6 +215,10 @@ class KingConfigProfileTransformationEngine {
 
   static bool _validFullOutbound(Object? value) {
     if (value is! Map) return false;
+    final tag = value['tag'];
+    if (tag != null &&
+        (tag is! String || tag.trim().isEmpty ||
+         tag.contains(RegExp(r'[\\r\\n\\x00]')))) return false;
     final protocol = value['protocol'];
     if (protocol is! String || protocol.trim().isEmpty) return false;
     if (value['settings'] != null && value['settings'] is! Map) return false;
@@ -558,9 +562,24 @@ class KingConfigProfileTransformationEngine {
     return result;
   }
 
+  static bool _hasUniqueOptionalTags(List values) {
+    final seen = <String>{};
+    for (final value in values) {
+      if (value is! Map) return false;
+      final rawTag = value['tag'];
+      if (rawTag == null) continue;
+      if (rawTag is! String || rawTag.trim().isEmpty ||
+          rawTag.contains(RegExp(r'[\\r\\n\\x00]')) ||
+          !seen.add(rawTag)) return false;
+    }
+    return true;
+  }
+
   static bool _validFullConfigTree(Map candidate) {
     final outbounds = candidate['outbounds'];
-    if (outbounds is! List || outbounds.any((item) => !_validFullOutbound(item))) {
+    if (outbounds is! List ||
+        outbounds.any((item) => !_validFullOutbound(item)) ||
+        !_hasUniqueOptionalTags(outbounds)) {
       return false;
     }
     final inbounds = candidate['inbounds'];
@@ -568,7 +587,7 @@ class KingConfigProfileTransformationEngine {
       if (item is! Map || item['protocol'] is! String ||
           (item['protocol'] as String).trim().isEmpty) return true;
       return item['settings'] != null && item['settings'] is! Map;
-    }))) return false;
+    }) || !_hasUniqueOptionalTags(inbounds))) return false;
     return _jsonRoundTripPreserves(candidate);
   }
 
