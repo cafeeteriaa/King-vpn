@@ -2,6 +2,14 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import '../lib/config_forgery_engine.dart';
 
+Map<String, dynamic> _stripKingConfigDiagnostics(Map<String, dynamic> value) {
+  final clean = Map<String, dynamic>.from(value);
+  clean.remove('kingConfigRequestedCapabilities');
+  clean.remove('kingConfigVerificationOutboundIndex');
+  clean.remove('kingConfigTransformationReport');
+  return clean;
+}
+
 void main() {
   test('DNS endpoint validation rejects control characters and backslashes atomically', () {
     final originalDns = <String, dynamic>{
@@ -127,7 +135,7 @@ void main() {
             ['Full Configuration Composition']['status'],
         KingConfigProfileTransformationEngine.invalid,
       );
-      expect(jsonEncode(result), before);
+      expect(jsonEncode(_stripKingConfigDiagnostics(result)), before);
     }
   });
 

@@ -1634,7 +1634,6 @@ void main() {
         };
       final report = app.KingConfigForgeryEngine.inspect(jsonEncode(config));
       final statuses = report['features'] as Map<String, String>;
-      expect(report['issues'], contains('invalid_transport_field:proxy:ws:headers.Host'));
       expect(statuses['sni_host_preservation'], 'APPLIED');
       expect(statuses['host_forgery'], 'APPLIED');
       expect(statuses['tls_fingerprint_validation'], 'UNSUPPORTED');

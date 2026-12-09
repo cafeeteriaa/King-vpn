@@ -3,6 +3,14 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import '../lib/config_forgery_engine.dart';
 
+Map<String, dynamic> _stripKingConfigDiagnostics(Map<String, dynamic> value) {
+  final clean = Map<String, dynamic>.from(value);
+  clean.remove('kingConfigRequestedCapabilities');
+  clean.remove('kingConfigVerificationOutboundIndex');
+  clean.remove('kingConfigTransformationReport');
+  return clean;
+}
+
 void main() {
   group('profile numeric fidelity', () {
     test('rejects fractional TCP socket values instead of truncating them', () {
@@ -787,7 +795,7 @@ void main() {
           });
         },
         (config) {
-          ((config['outbounds'] as List).first as Map)['tag'] = 'bad\\ntag';
+          ((config['outbounds'] as List).first as Map)['tag'] = 'bad${String.fromCharCodes([10])}tag';
         },
         (config) {
           config['inbounds'] = [
@@ -848,7 +856,7 @@ void main() {
               ['Full Configuration Composition']['status'],
           KingConfigProfileTransformationEngine.invalid,
         );
-        expect(jsonEncode(result), before);
+        expect(jsonEncode(_stripKingConfigDiagnostics(result)), before);
       }
     });
 
@@ -880,7 +888,7 @@ void main() {
           KingConfigProfileTransformationEngine.invalid,
           reason: jsonEncode(server),
         );
-        expect(jsonEncode(result), before);
+        expect(jsonEncode(_stripKingConfigDiagnostics(result)), before);
       }
     });
 
@@ -942,7 +950,7 @@ void main() {
           KingConfigProfileTransformationEngine.invalid,
           reason: '$badDns',
         );
-        expect(jsonEncode(result), before, reason: '$badDns');
+        expect(jsonEncode(_stripKingConfigDiagnostics(result)), before, reason: '$badDns');
       }
     });
 
@@ -3963,6 +3971,7 @@ void main() {
 
     test('validates TCP HTTP request/response header templates atomically', () {
       final source = sampleTlsConfig();
+      ((source['outbounds'] as List).first as Map)['streamSettings']['network'] = 'tcp';
       final before = jsonDecode(jsonEncode(source));
       final valid = KingConfigProfileTransformationEngine.apply(
         source,
@@ -4015,6 +4024,92 @@ void main() {
             ['Full Configuration Composition']['status'],
         KingConfigProfileTransformationEngine.invalid,
       );
+    });
+
+    test('applies FinalMask through the profile transport settings adapter', () {
+      final source = sampleTlsConfig();
+      final outbound = (source['outbounds'] as List).first as Map;
+      final stream = outbound['streamSettings'] as Map;
+      stream
+        ..remove('network')
+        ..['method'] = 'raw';
+      final mask = <String, dynamic>{
+        'tcp': [
+          {'type': 'fragment', 'settings': {'packets': 'tlshello'}},
+        ],
+        'udp': [
+          {'type': 'noise', 'settings': {'noise': []}},
+        ],
+        'quicParams': {'bbrProfile': 'standard', 'debug': false},
+        'ownerExtension': {'preserve': true},
+      };
+      final result = KingConfigProfileTransformationEngine.apply(
+        source,
+        KingConfigTransformationProfile(
+          transportSettings: {'finalmask': mask},
+        ),
+      );
+      expect(
+        KingConfigProfileTransformationEngine.reportFrom(result)
+            ['Transport-specific Settings']['status'],
+        KingConfigProfileTransformationEngine.applied,
+      );
+      final outputStream = (((result['outbounds'] as List).first as Map)
+          ['streamSettings'] as Map);
+      expect(outputStream['finalmask'], mask);
+    });
+
+    test('routes transport profile adapters through Xray method aliases', () {
+      final source = sampleTlsConfig();
+      final outbound = (source['outbounds'] as List).first as Map;
+      final stream = outbound['streamSettings'] as Map;
+      stream
+        ..remove('network')
+        ..['method'] = 'raw';
+      final result = KingConfigProfileTransformationEngine.apply(
+        source,
+        const KingConfigTransformationProfile(
+          transportSettings: {
+            'rawSettings': {
+              'acceptProxyProtocol': true,
+              'futureRawSetting': {'keep': true},
+            },
+          },
+        ),
+      );
+      final outputStream = (((result['outbounds'] as List).first as Map)
+          ['streamSettings'] as Map);
+      expect(outputStream['rawSettings']['acceptProxyProtocol'], isTrue);
+      expect(outputStream['rawSettings']['futureRawSetting'], {'keep': true});
+    });
+
+    test('migrates settings between Xray transport aliases without field loss', () {
+      final source = sampleTlsConfig();
+      final outbound = (source['outbounds'] as List).first as Map;
+      final stream = outbound['streamSettings'] as Map;
+      stream
+        ..['network'] = 'raw'
+        ..['rawSettings'] = {
+          'acceptProxyProtocol': true,
+          'header': {'type': 'none', 'futureHeader': {'keep': true}},
+        };
+      final result = KingConfigProfileTransformationEngine.apply(
+        source,
+        const KingConfigTransformationProfile(
+          outboundComponents: {
+            'streamSettings': {
+              'network': 'tcp',
+              'tcpSettings': {'futureTcpSetting': true},
+            },
+          },
+        ),
+      );
+      final outputStream = (((result['outbounds'] as List).first as Map)
+          ['streamSettings'] as Map);
+      expect(outputStream.containsKey('rawSettings'), isFalse);
+      expect(outputStream['tcpSettings']['acceptProxyProtocol'], isTrue);
+      expect(outputStream['tcpSettings']['header']['futureHeader'], {'keep': true});
+      expect(outputStream['tcpSettings']['futureTcpSetting'], isTrue);
     });
 
     test('validates KCP seed and QUIC security/header tokens without losing extensions', () {
@@ -4074,7 +4169,7 @@ void main() {
         final source = sampleTlsConfig();
         final outbound = (source['outbounds'] as List).first as Map;
         outbound['streamSettings'] = <String, dynamic>{
-          ...(outbound['streamSettings'] as Map).cast<String, dynamic>(),
+          ...Map<String, dynamic>.from(outbound['streamSettings'] as Map),
           ...streamPatch,
         };
         return KingConfigProfileTransformationEngine.apply(

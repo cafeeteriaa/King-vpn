@@ -780,11 +780,36 @@ class KingConfigProfileTransformationEngine {
         ?.toString().toLowerCase();
     final newNetwork = (patch['method'] ?? patch['network'])
         ?.toString().toLowerCase();
+    if (newNetwork != null && oldNetwork != null && newNetwork != oldNetwork) {
+      final tcpAliasChange = const {'raw', 'tcp'}.contains(oldNetwork) &&
+          const {'raw', 'tcp'}.contains(newNetwork);
+      final xhttpAliasChange = const {'xhttp', 'splithttp'}.contains(oldNetwork) &&
+          const {'xhttp', 'splithttp'}.contains(newNetwork);
+      if (tcpAliasChange || xhttpAliasChange) {
+        final oldKey = oldNetwork == 'raw' ? 'rawSettings' :
+            oldNetwork == 'tcp' ? 'tcpSettings' :
+            oldNetwork == 'xhttp' ? 'xhttpSettings' : 'splithttpSettings';
+        final newKey = newNetwork == 'raw' ? 'rawSettings' :
+            newNetwork == 'tcp' ? 'tcpSettings' :
+            newNetwork == 'xhttp' ? 'xhttpSettings' : 'splithttpSettings';
+        final previous = result[oldKey];
+        final replacement = result[newKey];
+        if (previous is Map) {
+          result[newKey] = replacement is Map
+              ? _deepMergeJsonMaps(previous, replacement)
+              : _cloneJsonValue(previous);
+        }
+        result.remove(oldKey);
+      }
+    }
     if (newNetwork != null && newNetwork != oldNetwork) {
       const transportSections = <String, String>{
         'raw': 'rawSettings',
         'tcp': 'tcpSettings',
         'kcp': 'kcpSettings',
+        'mkcp': 'kcpSettings',
+        'websocket': 'wsSettings',
+        'hysteria': 'hysteriaSettings',
         'mkcp': 'kcpSettings',
         'ws': 'wsSettings',
         'websocket': 'wsSettings',
@@ -875,6 +900,26 @@ class KingConfigProfileTransformationEngine {
     return _jsonRoundTripPreserves(candidate);
   }
 
+  static bool _validFullConfigRootState(Map candidate) {
+    for (final key in candidate.keys) {
+      if ((_fullConfigObjectSections.contains(key) || key == 'inbounds') &&
+          !_validFullConfigSection(key.toString(), candidate[key])) {
+        return false;
+      }
+    }
+    final outbounds = candidate['outbounds'];
+    if (candidate.containsKey('outbounds') &&
+        (outbounds is! List ||
+         outbounds.any((item) => !_validFullOutbound(item)) ||
+         !_hasUniqueOptionalTags(outbounds))) return false;
+    final inbounds = candidate['inbounds'];
+    if (candidate.containsKey('inbounds') &&
+        (inbounds is! List ||
+         inbounds.any((item) => !_validFullInbound(item)) ||
+         !_hasUniqueOptionalTags(inbounds))) return false;
+    return _jsonRoundTripPreserves(candidate);
+  }
+
   static Map<String, dynamic> _composeFullConfig(
     Map source,
     KingConfigTransformationProfile profile, {
@@ -905,6 +950,14 @@ class KingConfigProfileTransformationEngine {
       candidate[entry.key] = previous is Map && value is Map
           ? _deepMergeJsonMaps(previous, value)
           : _cloneJsonValue(value);
+    }
+    // Validate the existing root before target selection. A malformed DNS or
+    // routing subtree must be INVALID even when no proxy outbound is available.
+    if (!_validFullConfigRootState(candidate)) {
+      return <String, dynamic>{
+        'config': original, 'status': invalid,
+        'detail': 'Existing Xray root/config state failed structural validation',
+      };
     }
     if (outboundPatch.isNotEmpty) {
       if (outboundPatch.containsKey('tag')) {
@@ -1069,9 +1122,12 @@ class KingConfigProfileTransformationEngine {
   static bool _validDnsServer(String value) {
     // Validate the raw input before trim(): trimming first erased trailing
     // tabs/newlines and allowed control-character DNS endpoint injection.
-    if (value.runes.any((r) => r <= 32 || r == 127 || r == 92)) return false;
+    // Permit ordinary outer spaces for profile normalization, but reject
+    // controls/backslashes before trimming and reject whitespace inside URLs.
+    if (value.runes.any((r) => r < 32 || r == 127 || r == 92)) return false;
     final v = value.trim();
-    if (v.isEmpty) return false;
+    if (v.isEmpty ||
+        v.runes.any((r) => r <= 32 || r == 127 || r == 92)) return false;
     if (v.toLowerCase() == 'fakedns' || v.toLowerCase() == 'localhost' ||
         InternetAddress.tryParse(v) != null || _host(v)) return true;
     final uri = Uri.tryParse(v);
@@ -2025,7 +2081,9 @@ class KingConfigProfileTransformationEngine {
     }
 
     final stream = _m(outbound['streamSettings']);
-    final network = (stream['network']?.toString() ?? 'tcp').toLowerCase();
+    // Xray's pinned StreamConfig gives method precedence over network.
+    final network = (stream['method'] ?? stream['network'] ?? 'tcp')
+        .toString().toLowerCase();
     final security = (stream['security']?.toString() ?? 'none').toLowerCase();
     final tlsMode = security == 'tls';
     final realityMode = security == 'reality';
@@ -2641,9 +2699,12 @@ class KingConfigProfileTransformationEngine {
 
     if (profile.transportSettings.isNotEmpty) {
       const transportSections = <String, String>{
+        'raw': 'rawSettings',
         'tcp': 'tcpSettings',
         'kcp': 'kcpSettings',
+        'mkcp': 'kcpSettings',
         'ws': 'wsSettings',
+        'websocket': 'wsSettings',
         'http': 'httpSettings',
         'domainsocket': 'dsSettings',
         'quic': 'quicSettings',
@@ -2651,17 +2712,31 @@ class KingConfigProfileTransformationEngine {
         'httpupgrade': 'httpupgradeSettings',
         'xhttp': 'xhttpSettings',
         'splithttp': 'splithttpSettings',
+        'hysteria': 'hysteriaSettings',
       };
       final selectedSection = transportSections[network];
       final requestedSections = profile.transportSettings.keys.toList()..sort();
+      final finalMaskRequested = requestedSections.length == 1 &&
+          requestedSections.single == 'finalmask';
+      final finalMaskPatch = profile.transportSettings['finalmask'];
+      final finalMaskValid = finalMaskRequested &&
+          finalMaskPatch is Map &&
+          _validFinalMask(finalMaskPatch) &&
+          _jsonRoundTripPreserves(profile.transportSettings);
       final validShape = requestedSections.length == 1 &&
           selectedSection != null &&
           requestedSections.single == selectedSection &&
           profile.transportSettings[selectedSection] is Map &&
           _jsonRoundTripPreserves(profile.transportSettings);
-      if (!validShape) {
+      if (finalMaskValid) {
+        final current = _m(stream['finalmask']);
+        stream['finalmask'] = _deepMergeJsonMaps(current, finalMaskPatch as Map);
+        streamChanged = true;
+        mark('Transport-specific Settings', applied,
+            'Pinned Xray FinalMask settings merged losslessly; native mask build validation remains separate');
+      } else if (!validShape) {
         mark('Transport-specific Settings', invalid,
-            'Supply exactly one JSON object matching the selected Xray network section: ' +
+            'Supply one valid FinalMask object or one JSON object matching the selected Xray network section: ' +
                 (selectedSection ?? 'unsupported transport'));
       } else {
         final patch = profile.transportSettings[selectedSection] as Map;
