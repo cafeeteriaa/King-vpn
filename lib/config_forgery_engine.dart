@@ -22,8 +22,9 @@ class KingConfigProfileTransformationEngine {
   /// UI selectors and regression tests must consume this list rather than
   /// maintaining independent, drifting mode inventories.
   static const supportedTrafficProfiles = <String>[
-    'chrome', 'firefox', 'safari', 'edge', 'android', 'ios',
-    'randomized', 'random', 'qq', '360',
+    'chrome', 'tls-chrome', 'firefox', 'tls-firefox', 'safari', 'tls-safari',
+    'edge', 'tls-edge', 'android', 'tls-android', 'ios', 'tls-ios',
+    'randomized', 'tls-randomized', 'random', 'fp-random', 'qq', 'fp-qq', '360', 'fp-360',
     'hello-golang', 'hello-chrome', 'hello-firefox', 'hello-safari',
     'hello-ios', 'hello-android', 'hello-edge', 'hello-360', 'hello-qq',
     'hello-randomized', 'hello-randomized-alpn', 'hello-randomized-noalpn',
