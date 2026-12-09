@@ -296,8 +296,10 @@ class KingConfigProfileTransformationEngine {
                 : mapped is List && mapped.every((item) => item is String)
                     ? mapped.cast<String>()
                     : null;
-            if (entry.key is! String || addresses == null ||
-                addresses.isEmpty ||
+            final hostKey = entry.key;
+            if (hostKey is! String || hostKey.trim().isEmpty ||
+                hostKey.runes.any((r) => r <= 32 || r == 127 || r == 92) ||
+                addresses == null || addresses.isEmpty ||
                 addresses.any((item) => item.trim().isEmpty ||
                     item.runes.any((r) => r <= 32 || r == 127 || r == 92))) {
               return false;
