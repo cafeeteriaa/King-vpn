@@ -806,6 +806,40 @@ void main() {
       }
     });
 
+    test('full-tree composition rejects malformed pre-existing DNS and routing sections atomically', () {
+      for (final mutate in <void Function(Map<String, dynamic>)>[
+        (config) {
+          config['dns'] = {'servers': ['https://bad host/dns-query']};
+        },
+        (config) {
+          config['routing'] = {
+            'rules': [
+              {'type': 'logical', 'operator': 'xor', 'rules': []},
+            ],
+          };
+        },
+        (config) {
+          config['policy'] = {'levels': 'not-an-object'};
+        },
+      ]) {
+        final source = sampleTlsConfig();
+        mutate(source);
+        final before = jsonEncode(source);
+        final result = KingConfigProfileTransformationEngine.apply(
+          source,
+          const KingConfigTransformationProfile(
+            outboundComponents: {'mux': {'enabled': true}},
+          ),
+        );
+        expect(
+          KingConfigProfileTransformationEngine.reportFrom(result)
+              ['Full Configuration Composition']['status'],
+          KingConfigProfileTransformationEngine.invalid,
+        );
+        expect(jsonEncode(result), before);
+      }
+    });
+
     test('full configuration validation checks routing rule shapes atomically', () {
       for (final badRule in <Map<String, Object?>>[
         {'type': 42, 'outboundTag': 'proxy'},
