@@ -1099,6 +1099,67 @@ void main() {
           jsonEncode(jsonDecode(before)['routing']));
     });
 
+    test('full routing validates balancer requirements and strategy shapes atomically', () {
+      final invalidRoutingSections = <Map<String, Object?>>[
+        {'balancers': [{'selector': ['proxy']}]},
+        {'balancers': [{'tag': 'pool'}]},
+        {'balancers': [{'tag': 'pool', 'selector': []}]},
+        {'balancers': [{'tag': 'pool', 'selector': ['proxy'], 'strategy': 'random'}]},
+        {'balancers': [{'tag': 'pool', 'selector': ['proxy'], 'strategy': {'type': 7}}]},
+        {'domainStrategy': 'IPIfNonMatchTypo'},
+        {'domainMatcher': 'unknown'},
+      ];
+      for (final routing in invalidRoutingSections) {
+        final source = sampleTlsConfig()..['routing'] = routing;
+        final before = jsonEncode(source['routing']);
+        final result = KingConfigProfileTransformationEngine.apply(
+          source,
+          const KingConfigTransformationProfile(
+            outboundComponents: {'mux': {'enabled': true}},
+          ),
+        );
+        expect(
+          KingConfigProfileTransformationEngine.reportFrom(result)
+              ['Full Configuration Composition']['status'],
+          KingConfigProfileTransformationEngine.invalid,
+          reason: '$routing',
+        );
+        expect(jsonEncode(result['routing']), before);
+      }
+
+      final valid = sampleTlsConfig()..['routing'] = {
+        'domainStrategy': 'IPIfNonMatch',
+        'domainMatcher': 'hybrid',
+        'balancers': [
+          {
+            'tag': 'pool',
+            'selector': ['proxy-'],
+            'strategy': {
+              'type': 'leastPing',
+              'settings': {'expected': 2},
+              'futureOption': true,
+            },
+            'futureBalancerOption': {'preserve': true},
+          },
+        ],
+      };
+      final accepted = KingConfigProfileTransformationEngine.apply(
+        valid,
+        const KingConfigTransformationProfile(
+          outboundComponents: {'mux': {'enabled': true}},
+        ),
+      );
+      expect(
+        KingConfigProfileTransformationEngine.reportFrom(accepted)
+            ['Full Configuration Composition']['status'],
+        KingConfigProfileTransformationEngine.applied,
+      );
+      expect(
+        ((accepted['routing'] as Map)['balancers'] as List).first,
+        (valid['routing'] as Map)['balancers'][0],
+      );
+    });
+
     test('full configuration validation checks inbound stream settings atomically', () {
       for (final streamSettings in <Object?>[
         'not-an-object',

@@ -184,21 +184,34 @@ class KingConfigProfileTransformationEngine {
       for (final item in balancers) {
         if (item is! Map) return false;
         final tag = item['tag'];
-        if (tag != null &&
-            (tag is! String || tag.trim().isEmpty ||
-             !_validRoutingSelector(tag) || !seenBalancerTags.add(tag))) {
+        if (tag is! String || tag.trim().isEmpty ||
+            !_validRoutingSelector(tag) || !seenBalancerTags.add(tag)) {
           return false;
         }
         final selector = item['selector'];
-        if (selector != null && !_validRoutingSelector(selector)) return false;
+        if (!_validRoutingSelector(selector)) return false;
         final strategy = item['strategy'];
-        if (strategy != null && strategy is! Map) return false;
+        if (strategy != null) {
+          if (strategy is! Map) return false;
+          final strategyType = strategy['type'];
+          if (strategyType != null &&
+              (strategyType is! String || strategyType.trim().isEmpty ||
+               !_validRoutingSelector(strategyType))) return false;
+          final settings = strategy['settings'];
+          if (settings != null && settings is! Map) return false;
+        }
       }
     }
-    for (final field in const ['domainStrategy', 'domainMatcher']) {
-      final item = raw[field];
-      if (item != null && item is! String) return false;
+    final domainStrategy = raw['domainStrategy'];
+    if (domainStrategy != null &&
+        (domainStrategy is! String ||
+         !const {'AsIs', 'IPIfNonMatch', 'IPOnDemand'}.contains(domainStrategy))) {
+      return false;
     }
+    final domainMatcher = raw['domainMatcher'];
+    if (domainMatcher != null &&
+        (domainMatcher is! String ||
+         !const {'linear', 'hybrid'}.contains(domainMatcher))) return false;
     return _jsonRoundTripPreserves(raw);
   }
 
