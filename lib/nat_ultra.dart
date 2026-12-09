@@ -19,7 +19,7 @@ const int _natBaseCount = 54; // V13: +4 SNI swap
 // V7: bumped to 3 because the meaning of the port-hopping index changed
 // (port 80 added to the CF port list), so old saved generated variants
 // no longer point at the same meaning.
-const int _natGenVer = 9; // V19: generated DPI tuples now include all legacy transformation families.
+const int _natGenVer = 10; // V20: null fingerprint/fragment slots change generated tuple identities.
 
 final Map<String, int> natVar = {};
 // NORMALCACHE: variant موفق در حالت عادی (جدا از natVar نت ملی).
