@@ -605,6 +605,7 @@ BigInt _natGrowTotal = BigInt.zero;
 BigInt _natGrowStride = BigInt.zero;
 final Set<String> _natGrowKnownCleanKeys = <String>{};
 final Set<String> _natGrowKnownDnsKeys = <String>{};
+final Set<String> _natGrowKnownSniKeys = <String>{...natFrontSnis};
 final List<_NatSpec> _natGrowPendingDiscoverySpecs = <_NatSpec>[];
 int _natGrowPendingDiscoveryCursor = 0;
 
@@ -665,12 +666,18 @@ int natGrow(int n) {
     for (var i = 0; i < dnsPool.length; i++)
       if (!_natGrowKnownDnsKeys.contains(dnsPool[i])) i,
   ];
-  final sniCount = natFrontSnis.length;
+  final sniPool = List<String>.of(natFrontSnis);
+  final sniKeys = sniPool.map((value) => value.toLowerCase()).toSet();
+  final newSniIndexes = <int>[
+    for (var i = 0; i < sniPool.length; i++)
+      if (!_natGrowKnownSniKeys.contains(sniPool[i].toLowerCase())) i,
+  ];
+  final sniCount = sniPool.length;
   final portCount = _natCfPorts.length;
   final fragCount = _natFrags.length;
   final domainKey = jsonEncode(<Object>[
     trafficProfiles, fps, alpns, _natFrags, _natCfPorts, dnsPool, dnsQueryStrategies,
-    cleanPoolKey, natFrontSnis, 1, 86400,
+    cleanPoolKey, sniPool, 1, 86400,
   ]);
   final domainChanged = domainKey != _natGrowDomainKey;
   final hadPreviousDomain = _natGrowDomainKey.isNotEmpty;
@@ -793,7 +800,7 @@ int natGrow(int n) {
   }
   final stride = _natGrowStride;
   if (domainChanged) {
-    if (hadPreviousDomain && newCleanIndexes.isEmpty && newDnsIndexes.isEmpty) {
+    if (hadPreviousDomain && newCleanIndexes.isEmpty && newDnsIndexes.isEmpty && newSniIndexes.isEmpty) {
       // A removal-only refresh creates no new tuples. Do not rescan the old
       // Cartesian space just to rediscover signatures already in the registry.
       _natGrowCursor = total;
@@ -809,6 +816,14 @@ int natGrow(int n) {
       final dnsPlace = cleanPlace * BigInt.from(radices[12]);
       if (newDnsIndexes.isNotEmpty) {
         targetValue += dnsPlace * BigInt.from(newDnsIndexes.first + 1);
+      }
+      // SNI is the final mixed-radix axis; prioritize newly discovered values.
+      var sniPlace = BigInt.one;
+      for (final radix in radices.take(18)) {
+        sniPlace *= BigInt.from(radix);
+      }
+      if (newSniIndexes.isNotEmpty) {
+        targetValue += sniPlace * BigInt.from(newSniIndexes.first + 1);
       }
       if (targetValue > BigInt.zero) {
         BigInt modInverse(BigInt value, BigInt modulus) {
@@ -844,6 +859,9 @@ int natGrow(int n) {
     _natGrowKnownDnsKeys
       ..retainAll(dnsPool)
       ..addAll(dnsPool);
+    _natGrowKnownSniKeys
+      ..retainAll(sniKeys)
+      ..addAll(sniKeys);
   }
 
   var added = 0;
