@@ -768,6 +768,44 @@ void main() {
           KingConfigProfileTransformationEngine.invalid);
     });
 
+    test('full configuration validation rejects duplicate and malformed existing tags atomically', () {
+      for (final mutate in <void Function(Map<String, dynamic>)>[
+        (config) {
+          (config['outbounds'] as List).add({
+            'tag': 'proxy',
+            'protocol': 'freedom',
+            'settings': {},
+          });
+        },
+        (config) {
+          ((config['outbounds'] as List).first as Map)['tag'] = 'bad\\ntag';
+        },
+        (config) {
+          config['inbounds'] = [
+            {'tag': 'local', 'protocol': 'socks', 'settings': {}},
+            {'tag': 'local', 'protocol': 'http', 'settings': {}},
+          ];
+        },
+      ]) {
+        final source = sampleTlsConfig();
+        mutate(source);
+        final before = jsonEncode(source);
+        final result = KingConfigProfileTransformationEngine.apply(
+          source,
+          const KingConfigTransformationProfile(
+            outboundComponents: {'mux': {'enabled': true}},
+          ),
+        );
+        expect(
+          KingConfigProfileTransformationEngine.reportFrom(result)
+              ['Full Configuration Composition']['status'],
+          KingConfigProfileTransformationEngine.invalid,
+        );
+        expect(jsonEncode(result['outbounds']),
+            jsonEncode(jsonDecode(before)['outbounds']));
+      }
+    });
+
     test('public applyFullProfile composes root, outbound and named traffic profile in one pass', () {
       final result = KingConfigProfileTransformationEngine.applyFullProfile(
         sampleTlsConfig(),
