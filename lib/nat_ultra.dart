@@ -599,9 +599,13 @@ final Set<String> _natGeneratedSignatures = <String>{
 // currently-defined parameter tuple is visited at most once per domain version;
 // calls resume from the previous cursor and stop only at true key-space exhaustion.
 BigInt _natGrowCursor = BigInt.zero;
+BigInt _natGrowOffset = BigInt.zero;
 String _natGrowDomainKey = '';
 BigInt _natGrowTotal = BigInt.zero;
 BigInt _natGrowStride = BigInt.zero;
+final Set<String> _natGrowKnownCleanKeys = <String>{};
+final Set<String> _natGrowKnownDnsKeys = <String>{};
+final List<_NatSpec> _natGrowPendingDiscoverySpecs = <_NatSpec>[];
 
 int natGrow(int n) {
   if (n <= 0) return 0;
@@ -638,15 +642,28 @@ int natGrow(int n) {
   final dnsPool = <String>{
     ..._natDnsList,
     ...dnsxBestCache.where((value) => value.trim().isNotEmpty),
-  }.toList(growable: false);
-  // Include every verified clean IP in the traversal domain. Discovery can
-  // grow this pool over time, so a fixed slot count silently hid later entries.
-  // Keep the immutable object snapshot alongside its key. Generated variants
-  // must retain the IP/port pair they were created for, not a mutable list index.
-  final cleanPool = cleanIps.toList(growable: false);
+  }.toList(growable: false)..sort();
+  // Canonicalize discovery order and collapse duplicate IP:port observations.
+  // A reordered pool must not restart an already exhausted traversal.
+  final cleanByKey = <String, dynamic>{};
+  for (final entry in cleanIps) {
+    cleanByKey.putIfAbsent(jsonEncode(<Object>[entry.ip, entry.port]), () => entry);
+  }
+  final cleanKeys = cleanByKey.keys.toList()..sort();
+  final cleanPool = <dynamic>[
+    for (final key in cleanKeys) cleanByKey[key],
+  ];
   final cleanPoolKey = cleanPool
       .map((entry) => <Object>[entry.ip, entry.port])
       .toList(growable: false);
+  final newCleanIndexes = <int>[
+    for (var i = 0; i < cleanKeys.length; i++)
+      if (!_natGrowKnownCleanKeys.contains(cleanKeys[i])) i,
+  ];
+  final newDnsIndexes = <int>[
+    for (var i = 0; i < dnsPool.length; i++)
+      if (!_natGrowKnownDnsKeys.contains(dnsPool[i])) i,
+  ];
   final sniCount = natFrontSnis.length;
   final portCount = _natCfPorts.length;
   final fragCount = _natFrags.length;
@@ -654,12 +671,26 @@ int natGrow(int n) {
     trafficProfiles, fps, alpns, _natFrags, _natCfPorts, dnsPool, dnsQueryStrategies,
     cleanPoolKey, natFrontSnis, 1, 86400,
   ]);
-  if (domainKey != _natGrowDomainKey) {
-    _natGrowDomainKey = domainKey;
+  final domainChanged = domainKey != _natGrowDomainKey;
+  final hadPreviousDomain = _natGrowDomainKey.isNotEmpty;
+  if (domainChanged) {
     _natGrowCursor = BigInt.zero;
+    _natGrowOffset = BigInt.zero;
     // Invalidate the cached permutation whenever discovery changes the domain.
     _natGrowTotal = BigInt.zero;
     _natGrowStride = BigInt.zero;
+    for (final index in newCleanIndexes) {
+      final entry = cleanPool[index];
+      _natGrowPendingDiscoverySpecs.add(_natMk(
+        clean: true,
+        cleanIdx: index,
+        cleanIp: entry.ip,
+        cleanPort: entry.port,
+      ));
+    }
+    for (final index in newDnsIndexes) {
+      _natGrowPendingDiscoverySpecs.add(_natMk(doh: dnsPool[index]));
+    }
   }
 
   // Include every existing strategy family in the resumable product space.
@@ -723,10 +754,69 @@ int natGrow(int n) {
     _natGrowStride = stride;
   }
   final stride = _natGrowStride;
+  if (domainChanged) {
+    if (hadPreviousDomain && newCleanIndexes.isEmpty && newDnsIndexes.isEmpty) {
+      // A removal-only refresh creates no new tuples. Do not rescan the old
+      // Cartesian space just to rediscover signatures already in the registry.
+      _natGrowCursor = total;
+    } else {
+      var targetValue = BigInt.zero;
+      var cleanPlace = BigInt.one;
+      for (var axis = 0; axis < 12; axis++) {
+        cleanPlace *= BigInt.from(radices[axis]);
+      }
+      if (newCleanIndexes.isNotEmpty) {
+        targetValue += cleanPlace * BigInt.from(newCleanIndexes.first + 1);
+      }
+      final dnsPlace = cleanPlace * BigInt.from(radices[12]);
+      if (newDnsIndexes.isNotEmpty) {
+        targetValue += dnsPlace * BigInt.from(newDnsIndexes.first + 1);
+      }
+      if (targetValue > BigInt.zero) {
+        BigInt modInverse(BigInt value, BigInt modulus) {
+          var t = BigInt.zero;
+          var nextT = BigInt.one;
+          var r = modulus;
+          var nextR = value % modulus;
+          while (nextR != BigInt.zero) {
+            final quotient = r ~/ nextR;
+            final tempT = t - quotient * nextT;
+            t = nextT;
+            nextT = tempT;
+            final tempR = r - quotient * nextR;
+            r = nextR;
+            nextR = tempR;
+          }
+          if (r != BigInt.one) {
+            throw StateError('DPI traversal stride is not invertible for this domain');
+          }
+          return ((t % modulus) + modulus) % modulus;
+        }
+        _natGrowOffset = (targetValue * modInverse(stride, total)) % total;
+      }
+    }
+    _natGrowDomainKey = domainKey;
+    _natGrowKnownCleanKeys.addAll(cleanKeys);
+    _natGrowKnownDnsKeys.addAll(dnsPool);
+  }
 
   var added = 0;
+  while (added < n && _natGrowPendingDiscoverySpecs.isNotEmpty) {
+    final spec = _natGrowPendingDiscoverySpecs.removeAt(0);
+    if (!_natGeneratedSignatures.add(_natSig(spec))) continue;
+    _natSpecs.add(spec);
+    added++;
+  }
+  if (_natGrowPendingDiscoverySpecs.isNotEmpty || added >= n) {
+    if (added > 0) {
+      _natNamesC = null;
+      _natGenRankKey = '';
+    }
+    return added;
+  }
+
   while (added < n && _natGrowCursor < total) {
-    var value = (_natGrowCursor * stride) % total;
+    var value = ((_natGrowCursor + _natGrowOffset) * stride) % total;
     _natGrowCursor += BigInt.one;
     int digit(int radix) {
       final base = BigInt.from(radix);
