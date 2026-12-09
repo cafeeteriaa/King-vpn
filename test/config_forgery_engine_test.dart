@@ -1106,6 +1106,8 @@ void main() {
         {'balancers': [{'tag': 'pool', 'selector': []}]},
         {'balancers': [{'tag': 'pool', 'selector': ['proxy'], 'strategy': 'random'}]},
         {'balancers': [{'tag': 'pool', 'selector': ['proxy'], 'strategy': {'type': 7}}]},
+        {'balancers': [{'tag': 'pool', 'selector': ['proxy'], 'strategy': {'type': 'leastLatency'}}]},
+        {'balancers': [{'tag': 'pool', 'selector': ['proxy'], 'fallbackTag': 'bad\\nroute'}]},
       ];
       for (final routing in invalidRoutingSections) {
         final source = sampleTlsConfig()..['routing'] = routing;
@@ -1133,7 +1135,7 @@ void main() {
             'tag': 'pool',
             'selector': ['proxy-'],
             'strategy': {
-              'type': 'leastPing',
+              'type': 'LEASTPING',
               'settings': {'expected': 2},
               'futureOption': true,
             },
@@ -1164,6 +1166,14 @@ void main() {
         'domainMatcher': {'vendorExtension': true},
         'rules': [
           {'domain': ['domain:example.com'], 'outboundTag': 'proxy'},
+        ],
+        'balancers': [
+          {
+            'tag': 'pool-default',
+            'selector': ['proxy'],
+            'strategy': {'type': ''},
+            'fallbackTag': 'direct',
+          },
         ],
       };
       final forwardResult = KingConfigProfileTransformationEngine.apply(

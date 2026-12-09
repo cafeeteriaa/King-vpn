@@ -191,12 +191,23 @@ class KingConfigProfileTransformationEngine {
         if (strategy != null) {
           if (strategy is! Map) return false;
           final strategyType = strategy['type'];
-          if (strategyType != null &&
-              (strategyType is! String || strategyType.trim().isEmpty ||
-               !_validRoutingSelector(strategyType))) return false;
+          if (strategyType != null) {
+            if (strategyType is! String ||
+                (strategyType.isNotEmpty &&
+                 (!_validRoutingSelector(strategyType) ||
+                  !const {
+                    'random', 'leastload', 'leastping', 'roundrobin',
+                  }.contains(strategyType.toLowerCase())))) {
+              return false;
+            }
+          }
           final settings = strategy['settings'];
           if (settings != null && settings is! Map) return false;
         }
+        final fallbackTag = item['fallbackTag'];
+        if (fallbackTag != null &&
+            (fallbackTag is! String ||
+             !_validRoutingSelector(fallbackTag))) return false;
       }
     }
     final domainStrategy = raw['domainStrategy'];
