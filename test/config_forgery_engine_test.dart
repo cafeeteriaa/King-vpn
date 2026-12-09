@@ -812,6 +812,18 @@ void main() {
         {'type': 'field', 'domain': [1, 'example.com']},
         {'type': 'field', 'outboundTag': 12},
         {'type': 'logical', 'rules': 'not-a-list'},
+        {'type': 'logical', 'rules': []},
+        {
+          'type': 'logical',
+          'rules': [
+            {'type': 'field', 'domain': ['domain:example.com']},
+          ],
+        },
+        {
+          'type': 'field',
+          'operator': 'and',
+          'domain': ['domain:example.com'],
+        },
         {
           'type': 'logical',
           'operator': 'xor',
