@@ -75,6 +75,41 @@ void main() {
       expect(valid.headers['Host'], 'example.org');
     });
 
+    test('rejects malformed outbound additions instead of silently dropping them', () {
+      for (final invalid in <Object?>[
+        'not-a-list',
+        ['not-an-object'],
+        [42],
+        [{1: 'non-string-key'}],
+      ]) {
+        expect(
+          () => KingConfigTransformationProfile.fromJson({
+            'outboundAdditions': invalid,
+          }),
+          throwsFormatException,
+          reason: '$invalid',
+        );
+      }
+
+      final input = <String, dynamic>{
+        'outboundAdditions': [
+          {
+            'tag': 'extra-direct',
+            'protocol': 'freedom',
+            'settings': {'domainStrategy': 'UseIP'},
+          },
+        ],
+      };
+      final profile = KingConfigTransformationProfile.fromJson(input);
+      expect(profile.outboundAdditions, hasLength(1));
+      expect(profile.toJson()['outboundAdditions'], input['outboundAdditions']);
+
+      // The decoded profile owns its nested JSON; caller mutation cannot
+      // silently change a queued outbound addition after validation.
+      (input['outboundAdditions'][0]['settings'] as Map)['domainStrategy'] = 'changed';
+      expect(profile.outboundAdditions.single['settings']['domainStrategy'], 'UseIP');
+    });
+
     test('rejects malformed booleans instead of silently dropping requests', () {
       const fields = <String>[
         'replaceDnsServers',
