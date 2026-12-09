@@ -347,15 +347,16 @@ void main() {
           }),
         ),
       };
-      Future<KingNetworkPhaseResult> run() => adapter.execute(KingNetworkPhaseContext(
+      Future<KingNetworkPhaseResult> run([String? cursor]) => adapter.execute(KingNetworkPhaseContext(
         request: _request(),
         phase: KingNetworkPhase.camouflageDiscovery,
         cancellation: KingNetworkCancellationToken(),
         previousResults: previous,
+        cursor: cursor,
       ));
 
       final first = await run();
-      final second = await run();
+      final second = await run(first.committedCursor);
       final metadata = first.evidence.metadata;
       expect(first.status, KingNetworkPhaseStatus.completed);
       expect(first.evidence.confidence, 1.0);
@@ -364,6 +365,10 @@ void main() {
       expect(metadata['negotiated_tls_versions'], ['tls1.2', 'tls1.3']);
       expect(metadata['candidate_profile_hints'], ['alpn-modern']);
       expect(metadata['fingerprint_id'], second.evidence.metadata['fingerprint_id']);
+      expect(first.committedCursor, metadata['fingerprint_id']);
+      expect(metadata['fingerprint_changed'], isTrue);
+      expect(second.evidence.metadata['fingerprint_changed'], isFalse);
+      expect(metadata['sni_hits'], hasLength(2));
       expect((metadata['fingerprint_id'] as String), matches(RegExp(r'^[a-f0-9]{64}$')));
       expect(metadata['raw_client_hello_available'], isFalse);
       expect(metadata['real_tunnel_verification_required'], isTrue);

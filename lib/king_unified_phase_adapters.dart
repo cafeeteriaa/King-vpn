@@ -450,13 +450,14 @@ class KingCamouflageDiscoveryPhaseAdapter implements KingNetworkPhaseAdapter {
     final fingerprintId = sha256.convert(utf8.encode(jsonEncode(canonical))).toString();
     context.cancellation.throwIfCancelled();
 
-    final complete = hasSni && hasAlpn;
+    final complete = hasSni && hasAlpn && hasTlsVersion;
     return KingNetworkPhaseResult(
       phase: phase,
       status: complete ? KingNetworkPhaseStatus.completed : KingNetworkPhaseStatus.partial,
       detail: complete
-          ? 'Structured network fingerprint assembled from independent SNI and negotiated TLS evidence'
+          ? 'Structured network fingerprint assembled from SNI, ALPN and TLS-version evidence'
           : 'Partial fingerprint assembled; additional independent observations are still needed',
+      committedCursor: complete ? fingerprintId : null,
       evidence: KingNetworkEvidence(
         observedAt: DateTime.now(),
         confidence: confidence,
@@ -467,6 +468,10 @@ class KingCamouflageDiscoveryPhaseAdapter implements KingNetworkPhaseAdapter {
           'fingerprint_id': fingerprintId,
           'fingerprint_source': 'validated_upstream_phase_evidence',
           'sni_hostnames': sniNames,
+          // Preserve the established resource-pool ingestion contract.
+          'sni_hits': sniNames.map((name) => <String, Object?>{'sni': name}).toList(growable: false),
+          'fingerprint_changed': context.cursor != fingerprintId,
+          'previous_fingerprint_id': context.cursor,
           'negotiated_alpn': alpnNames,
           'negotiated_tls_versions': tlsVersions,
           'dns_resolver_observation_count': resolverHits,
