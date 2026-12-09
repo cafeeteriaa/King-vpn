@@ -135,7 +135,12 @@ class KingConfigProfileTransformationEngine {
     ]) {
       final item = raw[field];
       if (item != null &&
-          (item is! List || item.any((entry) => entry is! String))) {
+          (item is! List ||
+           item.any((entry) => entry is! String ||
+               (entry as String).isEmpty ||
+               (entry as String).runes.any(
+                 (rune) => rune < 0x20 || rune == 0x7f,
+               )))) {
         return false;
       }
     }
