@@ -1608,6 +1608,11 @@ Future<bool> goldAddScans(
     for (final entry in updates.entries) {
       final merged = {...(_goldScan[entry.key] ?? const <String>[]), ...entry.value};
       _goldScan[entry.key] = merged.toList();
+      if (entry.key == 'sni') {
+        for (final value in entry.value) {
+          natRegisterDiscoveredSni(value);
+        }
+      }
     }
     // Start persistence immediately after the synchronous cache update.
     final write = _goldWrite(p);
@@ -1622,6 +1627,11 @@ Future<void> goldAddScan(String kind, List<String> items) async {
   await goldLoad();
   final merged = {...(_goldScan[kind] ?? const <String>[]), ...items};
   _goldScan[kind] = merged.toList();
+  if (kind == 'sni') {
+    for (final value in items) {
+      natRegisterDiscoveredSni(value);
+    }
+  }
   await goldSave();
 }
 
