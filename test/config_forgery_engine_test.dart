@@ -812,6 +812,13 @@ void main() {
         {'type': 'field', 'domain': [1, 'example.com']},
         {'type': 'field', 'outboundTag': 12},
         {'type': 'logical', 'rules': 'not-a-list'},
+        {
+          'type': 'logical',
+          'operator': 'xor',
+          'rules': [
+            {'type': 'field', 'domain': [false]},
+          ],
+        },
       ]) {
         final source = sampleTlsConfig();
         source['routing'] = {
