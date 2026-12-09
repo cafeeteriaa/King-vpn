@@ -150,9 +150,12 @@ class KingConfigProfileTransformationEngine {
          nestedRules.any((rule) => !_validFullRoutingRule(rule)))) return false;
     final operator = raw['operator'];
     if (operator != null &&
-        (operator is! String ||
+        (type != 'logical' || operator is! String ||
          !const {'and', 'or'}.contains(operator.toLowerCase()))) return false;
-    if (type == 'logical' && nestedRules == null) return false;
+    if (type == 'logical' &&
+        (operator == null || nestedRules is! List || nestedRules.isEmpty)) {
+      return false;
+    }
     return true;
   }
 
