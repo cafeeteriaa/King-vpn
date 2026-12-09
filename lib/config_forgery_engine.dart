@@ -134,7 +134,10 @@ class KingConfigProfileTransformationEngine {
       'inboundTag', 'domain', 'ip', 'source', 'protocol', 'user',
     ]) {
       final item = raw[field];
-      if (item != null && !_validStringOrStringList(item)) return false;
+      if (item != null &&
+          (item is! List || item.any((entry) => entry is! String))) {
+        return false;
+      }
     }
     for (final field in const [
       'port', 'sourcePort', 'network', 'outboundTag', 'balancerTag', 'attrs',
