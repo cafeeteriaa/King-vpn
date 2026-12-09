@@ -133,7 +133,9 @@ class KingConfigProfileTransformationEngine {
   static bool _validFullRoutingRule(Object? raw) {
     if (raw is! Map || !_jsonRoundTripPreserves(raw)) return false;
     // Xray's current JSON parser does not dispatch on the optional "type"
-    // field; keep it opaque for forward/backward compatibility.
+    // field; keep it opaque for forward/backward compatibility. The value is
+    // still consulted when validating logical-rule-only fields below.
+    final type = raw['type'];
     for (final field in const [
       'inboundTag', 'domain', 'ip', 'source', 'protocol', 'user',
     ]) {
