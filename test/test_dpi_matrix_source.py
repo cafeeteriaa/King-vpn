@@ -686,6 +686,7 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         self.assertIn("final newCleanIndexes = <int>[", NAT)
         self.assertIn("final newDnsIndexes = <int>[", NAT)
         self.assertIn("_natGrowPendingDiscoverySpecs.add(_natMk(", NAT)
+        self.assertIn("_natGrowPendingDiscoverySpecs.removeWhere((spec) =>", NAT)
         self.assertIn("_natGrowKnownCleanKeys.addAll(cleanKeys)", NAT)
         self.assertIn("_natGrowKnownDnsKeys.addAll(dnsPool)", NAT)
         self.assertIn("_natGrowCursor = total", NAT)
