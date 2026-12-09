@@ -223,10 +223,16 @@ class KingConfigProfileTransformationEngine {
         !const {'UseIP', 'UseIPv4', 'UseIPv6', 'UseSystem'}
             .contains(strategy)) return false;
     for (final field in const [
-      'skipFallback', 'disableCache', 'finalQuery',
+      'skipFallback', 'disableCache', 'serveStale', 'finalQuery',
     ]) {
       final item = raw[field];
       if (item != null && item is! bool) return false;
+    }
+    final serveExpiredTtl = raw['serveExpiredTTL'];
+    if (serveExpiredTtl != null &&
+        (serveExpiredTtl is! int ||
+         serveExpiredTtl < 0 || serveExpiredTtl > 4294967295)) {
+      return false;
     }
     for (final field in const [
       'domains', 'expectedIPs', 'expectIPs', 'unexpectedIPs',
@@ -260,13 +266,31 @@ class KingConfigProfileTransformationEngine {
                     : !_validFullDnsServer(server)))) {
           return false;
         }
-        for (final flag in const ['disableCache', 'disableFallback',
-          'disableFallbackIfMatch']) {
+        for (final flag in const [
+          'disableCache', 'disableFallback', 'disableFallbackIfMatch',
+          'serveStale', 'enableParallelQuery', 'useSystemHosts',
+        ]) {
           if (value[flag] != null && value[flag] is! bool) return false;
         }
-        for (final field in const ['queryStrategy', 'clientIp',
-          'tag', 'fallbackStrategy']) {
+        for (final field in const ['queryStrategy', 'clientIp', 'tag',
+          'fallbackStrategy', 'script']) {
           if (value[field] != null && value[field] is! String) return false;
+        }
+        final clientIp = value['clientIp'];
+        if (clientIp is String && InternetAddress.tryParse(clientIp) == null) {
+          return false;
+        }
+        final queryStrategy = value['queryStrategy'];
+        if (queryStrategy != null &&
+            !const {'UseIP', 'UseIPv4', 'UseIPv6', 'UseSystem'}
+                .contains(queryStrategy)) return false;
+        final hosts = value['hosts'];
+        if (hosts != null && hosts is! Map) return false;
+        final serveExpiredTtl = value['serveExpiredTTL'];
+        if (serveExpiredTtl != null &&
+            (serveExpiredTtl is! int ||
+             serveExpiredTtl < 0 || serveExpiredTtl > 4294967295)) {
+          return false;
         }
       } else if (key == 'policy') {
         for (final field in const ['levels', 'system']) {
