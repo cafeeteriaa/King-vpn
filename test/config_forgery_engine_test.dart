@@ -806,6 +806,38 @@ void main() {
       }
     });
 
+    test('full configuration validation checks inbound stream settings atomically', () {
+      for (final streamSettings in <Object?>[
+        'not-an-object',
+        {'network': 'unknown-transport'},
+        {'network': 'ws', 'wsSettings': {'path': 'relative-path'}},
+      ]) {
+        final source = sampleTlsConfig();
+        source['inbounds'] = [
+          {
+            'tag': 'local-in',
+            'protocol': 'socks',
+            'settings': {'udp': true},
+            'streamSettings': streamSettings,
+          },
+        ];
+        final before = jsonEncode(source);
+        final result = KingConfigProfileTransformationEngine.apply(
+          source,
+          const KingConfigTransformationProfile(
+            outboundComponents: {'mux': {'enabled': true}},
+          ),
+        );
+        expect(
+          KingConfigProfileTransformationEngine.reportFrom(result)
+              ['Full Configuration Composition']['status'],
+          KingConfigProfileTransformationEngine.invalid,
+        );
+        expect(jsonEncode(result['inbounds']),
+            jsonEncode(jsonDecode(before)['inbounds']));
+      }
+    });
+
     test('public applyFullProfile composes root, outbound and named traffic profile in one pass', () {
       final result = KingConfigProfileTransformationEngine.applyFullProfile(
         sampleTlsConfig(),
