@@ -1393,10 +1393,14 @@ String _natLinkFor(Server s, int v, {bool reuse = false}) {
     link = _natSetHost(s.link, ip, s.host);
     link = _natApplyTweaks(link, x, s);
     var ipPort = x.cleanIp == ip ? (x.cleanPort ?? 443) : 443;
-    for (final c in cleanIps) {
-      if (c.ip == ip) {
-        ipPort = c.port;
-        break;
+    // Legacy index/round-robin strategies still resolve against the live pool;
+    // generated snapshot-bound strategies keep their original port unchanged.
+    if (x.cleanIp == null) {
+      for (final c in cleanIps) {
+        if (c.ip == ip) {
+          ipPort = c.port;
+          break;
+        }
       }
     }
     if (x.port) {
