@@ -1662,6 +1662,36 @@ void main() {
       expect(statuses['host_forgery'], 'NOT_APPLIED');
     });
 
+    test('Xray compatibility honors StreamConfig method aliases and validates FinalMask structure', () {
+      final config = _tlsConfig();
+      final stream = config['outbounds'][0]['streamSettings'] as Map;
+      stream
+        ..remove('network')
+        ..['method'] = 'raw'
+        ..['rawSettings'] = <String, dynamic>{
+          'acceptProxyProtocol': true,
+          'futureRawSetting': {'keep': true},
+        }
+        ..['finalmask'] = <String, dynamic>{
+          'tcp': [
+            {'type': 'fragment', 'settings': {'packets': 'tlshello'}},
+          ],
+          'udp': [
+            {'type': 'noise', 'settings': {'noise': []}},
+          ],
+          'futureMaskField': {'keep': true},
+        };
+      expect(
+        app.KingXrayConfigCompatibilityEngine.isCompatible(jsonEncode(config)),
+        isTrue,
+      );
+      (stream['finalmask'] as Map)['tcp'] = 'not-a-list';
+      expect(
+        app.KingXrayConfigCompatibilityEngine.isCompatible(jsonEncode(config)),
+        isFalse,
+      );
+    });
+
     test('Config Forgery Engine never equates TCP MSS with packet segmentation', () {
       final config = _tlsConfig();
       final stream = config['outbounds'][0]['streamSettings'] as Map;

@@ -717,6 +717,47 @@ class KingConfigProfileTransformationEngine {
             (kcpHeader['type'] is! String ||
              !_validHeaderValue(kcpHeader['type'] as String))) return false;
         return true;
+      case 'wsSettings':
+        final path = raw['path'];
+        if (path != null &&
+            (path is! String ||
+             (path.isNotEmpty && !path.startsWith('/')) ||
+             !_validHeaderValue(path))) return false;
+        final wsHeaders = raw['headers'];
+        if (wsHeaders != null) {
+          if (wsHeaders is! Map) return false;
+          for (final entry in wsHeaders.entries) {
+            if (entry.key is! String ||
+                !_validHeaderName(entry.key as String) ||
+                entry.value is! String ||
+                !_validHeaderValue(entry.value as String) ||
+                (entry.key.toString().toLowerCase() == 'host' &&
+                 !_validTlsHostName(entry.value as String))) return false;
+          }
+        }
+        if (raw['acceptProxyProtocol'] != null &&
+            raw['acceptProxyProtocol'] is! bool) return false;
+        final heartbeat = raw['heartbeatPeriod'];
+        if (heartbeat != null &&
+            (heartbeat is! int || heartbeat < 0 || heartbeat > 4294967295)) {
+          return false;
+        }
+        return true;
+      case 'grpcSettings':
+        final serviceName = raw['serviceName'];
+        if (serviceName != null &&
+            (serviceName is! String ||
+             serviceName.trim().isEmpty ||
+             !_validHeaderValue(serviceName))) return false;
+        final authority = raw['authority'];
+        if (authority != null &&
+            (authority is! String || !_validTlsHostName(authority))) {
+          return false;
+        }
+        if (raw['multiMode'] != null && raw['multiMode'] is! bool) return false;
+        return true;
+      case 'hysteriaSettings':
+        return _validHysteriaTransport(raw);
       case 'httpSettings':
         final host = raw['host'];
         if (host != null) {
@@ -807,9 +848,6 @@ class KingConfigProfileTransformationEngine {
         'raw': 'rawSettings',
         'tcp': 'tcpSettings',
         'kcp': 'kcpSettings',
-        'mkcp': 'kcpSettings',
-        'websocket': 'wsSettings',
-        'hysteria': 'hysteriaSettings',
         'mkcp': 'kcpSettings',
         'ws': 'wsSettings',
         'websocket': 'wsSettings',
@@ -2727,6 +2765,9 @@ class KingConfigProfileTransformationEngine {
           selectedSection != null &&
           requestedSections.single == selectedSection &&
           profile.transportSettings[selectedSection] is Map &&
+          _validFullTransportSettings(
+            selectedSection, profile.transportSettings[selectedSection],
+          ) &&
           _jsonRoundTripPreserves(profile.transportSettings);
       if (finalMaskValid) {
         final current = _m(stream['finalmask']);
@@ -2869,8 +2910,8 @@ class KingConfigProfileTransformationEngine {
         profile.tcpCongestion != null;
     if (tcpSocketRequested) {
       const tcpCarriers = <String>{
-        'tcp', 'ws', 'http', 'grpc', 'httpupgrade', 'xhttp',
-        'splithttp', 'domainsocket',
+        'tcp', 'raw', 'ws', 'websocket', 'http', 'grpc',
+        'httpupgrade', 'xhttp', 'splithttp', 'domainsocket',
       };
       final valid = (profile.tcpMaxSeg == null ||
               (profile.tcpMaxSeg! >= 536 && profile.tcpMaxSeg! <= 65535)) &&
@@ -2930,10 +2971,12 @@ class KingConfigProfileTransformationEngine {
       final originalStream = originalIndex < 0
           ? <String, dynamic>{}
           : _m(_m(_l(source['outbounds'])[originalIndex])['streamSettings']);
-      final originalNetwork = originalStream['network']?.toString().trim().toLowerCase() ?? '';
+      final originalNetwork = (originalStream['method'] ?? originalStream['network'])
+          ?.toString().trim().toLowerCase() ?? '';
       final streamPatch = profile.outboundComponents['streamSettings'];
       final explicitlyTransformed = streamPatch is Map &&
-          streamPatch['network']?.toString().trim().toLowerCase() == requestedTransport &&
+          (streamPatch['method'] ?? streamPatch['network'])
+              ?.toString().trim().toLowerCase() == requestedTransport &&
           originalNetwork != requestedTransport;
       if (!_supportedXrayTransports.contains(requestedTransport)) {
         mark('Transport Compatibility', invalid,

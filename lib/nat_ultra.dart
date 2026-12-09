@@ -2131,18 +2131,23 @@ class KingXrayConfigCompatibilityEngine {
         continue;
       }
       if (stream is Map) {
-        final network = (stream['network'] ?? 'tcp').toString().toLowerCase();
+        final network = (stream['method'] ?? stream['network'] ?? 'tcp')
+            .toString().toLowerCase();
         const knownNetworks = {
-          'tcp', 'raw', 'ws', 'grpc', 'kcp', 'quic', 'http',
-          'httpupgrade', 'xhttp', 'splithttp', 'domainsocket',
+          'tcp', 'raw', 'ws', 'websocket', 'grpc', 'kcp', 'mkcp',
+          'quic', 'http', 'httpupgrade', 'xhttp', 'splithttp',
+          'domainsocket', 'hysteria',
         };
         if (!knownNetworks.contains(network)) {
           issues.add('unsupported_transport_name:$tag:$network');
         }
         final transportKeys = <String, String>{
           'ws': 'wsSettings',
+          'websocket': 'wsSettings',
           'grpc': 'grpcSettings',
           'kcp': 'kcpSettings',
+          'mkcp': 'kcpSettings',
+          'hysteria': 'hysteriaSettings',
           'quic': 'quicSettings',
           'http': 'httpSettings',
           'httpupgrade': 'httpupgradeSettings',
@@ -2992,7 +2997,8 @@ class KingConfigForgeryEngine {
           ? Map<String, dynamic>.from(rawStream)
           : <String, dynamic>{};
       final security = (stream['security'] ?? 'none').toString();
-      final network = (stream['network'] ?? 'tcp').toString().toLowerCase();
+      final network = (stream['method'] ?? stream['network'] ?? 'tcp')
+          .toString().toLowerCase();
       final tls = stream['tlsSettings'] is Map
           ? Map<String, dynamic>.from(stream['tlsSettings'] as Map)
           : <String, dynamic>{};
@@ -3356,9 +3362,11 @@ class KingConfigForgeryEngine {
     final stream = proxy?['streamSettings'];
     final tls = stream is Map ? stream['tlsSettings'] : null;
     final reality = stream is Map ? stream['realitySettings'] : null;
-    final network = (stream is Map ? stream['network'] : '').toString();
+    final network = (stream is Map
+        ? (stream['method'] ?? stream['network'] ?? '')
+        : '').toString().toLowerCase();
     final transportKey = <String, String>{
-      'ws': 'wsSettings', 'http': 'httpSettings',
+      'ws': 'wsSettings', 'websocket': 'wsSettings', 'http': 'httpSettings',
       'httpupgrade': 'httpupgradeSettings', 'xhttp': 'xhttpSettings',
       'splithttp': 'splithttpSettings', 'grpc': 'grpcSettings',
     }[network];
@@ -4084,9 +4092,11 @@ String _natApplyRuntimeTransformationProfile(
     try {
       final proxy = _natProxyOut(transformed);
       final stream = proxy?['streamSettings'];
-      final network = stream is Map
-          ? (stream['network'] ?? 'tcp').toString().toLowerCase()
+      final effectiveNetwork = stream is Map
+          ? (stream['method'] ?? stream['network'] ?? 'tcp').toString().toLowerCase()
           : 'tcp';
+      // The compatibility pipeline's WebSocket identifier is canonical "ws".
+      final network = effectiveNetwork == 'websocket' ? 'ws' : effectiveNetwork;
       const pipelineSections = <String, String>{
         'tcp': 'tcpSettings',
         'ws': 'wsSettings',
