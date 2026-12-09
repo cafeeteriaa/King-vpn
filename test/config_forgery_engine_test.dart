@@ -857,6 +857,7 @@ void main() {
         {'address': '1.1.1.1', 'skipFallback': 'false'},
         {'address': '1.1.1.1', 'clientIp': 'not-an-ip'},
         {'address': '1.1.1.1', 'domains': ['domain:ok', 7]},
+        {'address': '1.1.1.1', 'domains': 'domain:example.com'},
         {'address': '1.1.1.1', 'queryStrategy': 'UseIPv5'},
         {'address': '1.1.1.1', 'timeoutMs': -1},
       ];
