@@ -849,6 +849,67 @@ void main() {
       }
     });
 
+    test('full-tree composition validates object-form DNS nameservers atomically', () {
+      final invalidServers = <Map<String, Object?>>[
+        {'port': 53},
+        {'address': ''},
+        {'address': '1.1.1.1', 'port': 65536},
+        {'address': '1.1.1.1', 'skipFallback': 'false'},
+        {'address': '1.1.1.1', 'clientIp': 'not-an-ip'},
+        {'address': '1.1.1.1', 'domains': ['domain:ok', 7]},
+        {'address': '1.1.1.1', 'queryStrategy': 'UseIPv5'},
+        {'address': '1.1.1.1', 'timeoutMs': -1},
+      ];
+      for (final server in invalidServers) {
+        final source = sampleTlsConfig();
+        source['dns'] = {'servers': [server]};
+        final before = jsonEncode(source);
+        final result = KingConfigProfileTransformationEngine.apply(
+          source,
+          const KingConfigTransformationProfile(
+            outboundComponents: {'mux': {'enabled': true}},
+          ),
+        );
+        expect(
+          KingConfigProfileTransformationEngine.reportFrom(result)
+              ['Full Configuration Composition']['status'],
+          KingConfigProfileTransformationEngine.invalid,
+          reason: jsonEncode(server),
+        );
+        expect(jsonEncode(result), before);
+      }
+    });
+
+    test('full-tree composition preserves valid object-form DNS extensions', () {
+      final source = sampleTlsConfig();
+      final server = <String, Object?>{
+        'address': 'https://1.1.1.1/dns-query',
+        'port': 443,
+        'domains': ['domain:example.com'],
+        'expectedIPs': ['geoip:private'],
+        'skipFallback': true,
+        'queryStrategy': 'UseIPv4',
+        'kingExtension': {'preserve': true},
+      };
+      source['dns'] = {'servers': [server]};
+      final result = KingConfigProfileTransformationEngine.apply(
+        source,
+        const KingConfigTransformationProfile(
+          outboundComponents: {'mux': {'enabled': true}},
+        ),
+      );
+      expect(
+        KingConfigProfileTransformationEngine.reportFrom(result)
+            ['Full Configuration Composition']['status'],
+        KingConfigProfileTransformationEngine.applied,
+      );
+      expect(
+        (((result['dns'] as Map)['servers'] as List).first as Map)
+            ['kingExtension'],
+        {'preserve': true},
+      );
+    });
+
     test('full configuration validation checks routing rule shapes atomically', () {
       for (final badRule in <Map<String, Object?>>[
         {'type': 42, 'outboundTag': 'proxy'},
