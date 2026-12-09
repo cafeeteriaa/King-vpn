@@ -199,8 +199,7 @@ class KingConfigProfileTransformationEngine {
   static bool _validFullDnsServer(Object? raw) {
     if (raw is! Map || !_jsonRoundTripPreserves(raw)) return false;
     final address = raw['address'];
-    if (address is! String || address.trim().isEmpty ||
-        address.runes.any((r) => r <= 32 || r == 127 || r == 92)) {
+    if (address is! String || !_validDnsServer(address)) {
       return false;
     }
     final port = raw['port'];
@@ -285,7 +284,17 @@ class KingConfigProfileTransformationEngine {
             !const {'UseIP', 'UseIPv4', 'UseIPv6', 'UseSystem'}
                 .contains(queryStrategy)) return false;
         final hosts = value['hosts'];
-        if (hosts != null && hosts is! Map) return false;
+        if (hosts != null) {
+          if (hosts is! Map) return false;
+          for (final entry in hosts.entries) {
+            if (entry.key is! String ||
+                (entry.value is! String &&
+                 (entry.value is! List ||
+                  (entry.value as List).any((item) => item is! String)))) {
+              return false;
+            }
+          }
+        }
         final serveExpiredTtl = value['serveExpiredTTL'];
         if (serveExpiredTtl != null &&
             (serveExpiredTtl is! int ||
