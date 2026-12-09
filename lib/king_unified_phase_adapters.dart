@@ -324,7 +324,166 @@ class KingCamouflageDiscoveryPhaseAdapter implements KingNetworkPhaseAdapter {
       raw = value['sni'] ?? value['hostname'] ?? value['host'] ?? value['server_name'];
     }
     if (raw is! String) return null;
-    final host = raw.trim().toLowerCase().replaceFirst(RegExp(r'\\.
+    var host = raw.trim().toLowerCase();
+    if (host.endsWith('.')) host = host.substring(0, host.length - 1);
+    if (host.isEmpty || host.length > 253 || host.contains('/') ||
+        host.contains(':') || host.contains(' ')) return null;
+    final labels = host.split('.');
+    if (labels.length < 2) return null;
+    for (final label in labels) {
+      if (label.isEmpty || label.length > 63 ||
+          label.startsWith('-') || label.endsWith('-') ||
+          !RegExp(r'^[a-z0-9-]+$').hasMatch(label)) return null;
+    }
+    if (RegExp(r'^[0-9.]+$').hasMatch(host)) return null;
+    return host;
+  }
+
+  static String? _protocolName(Object? value) {
+    Object? raw = value;
+    if (value is Map) raw = value['protocol'] ?? value['alpn'] ?? value['name'];
+    if (raw is! String) return null;
+    final protocol = raw.trim().toLowerCase();
+    if (protocol.isEmpty || protocol.length > 32 ||
+        !RegExp(r'^[a-z0-9][a-z0-9._/-]*$').hasMatch(protocol)) return null;
+    return protocol;
+  }
+
+  static String? _tlsVersion(Object? value) {
+    Object? raw = value;
+    if (value is Map) raw = value['version'] ?? value['tls_version'];
+    if (raw is! String) return null;
+    final version = raw.trim().toLowerCase().replaceAll(' ', '');
+    if (version == '1.2' || version == 'tls1.2') return 'tls1.2';
+    if (version == '1.3' || version == 'tls1.3') return 'tls1.3';
+    return null;
+  }
+
+  @override
+  Future<KingNetworkPhaseResult> execute(KingNetworkPhaseContext context) async {
+    context.cancellation.throwIfCancelled();
+    final sni = context.previousResults[KingNetworkPhase.sniIntelligence];
+    final tls = context.previousResults[KingNetworkPhase.tlsAlpnIntelligence];
+    final dns = context.previousResults[KingNetworkPhase.dnsIntelligence];
+    final nat = context.previousResults[KingNetworkPhase.natCdnIntelligence];
+    final sniMetadata = sni?.evidence.metadata ?? const <String, Object?>{};
+    final tlsMetadata = tls?.evidence.metadata ?? const <String, Object?>{};
+    final dnsMetadata = dns?.evidence.metadata ?? const <String, Object?>{};
+    final natMetadata = nat?.evidence.metadata ?? const <String, Object?>{};
+
+    final sniNames = _asValues(sniMetadata['sni_hits'])
+        .map(_sniName).whereType<String>().toSet().toList()..sort();
+    final alpnNames = _asValues(tlsMetadata['negotiated_alpn'])
+        .map(_protocolName).whereType<String>().toSet().toList()..sort();
+    final tlsVersions = <String>{
+      ..._asValues(tlsMetadata['negotiated_tls_versions']).map(_tlsVersion).whereType<String>(),
+      ..._asValues(tlsMetadata['tls_versions']).map(_tlsVersion).whereType<String>(),
+      if (_tlsVersion(tlsMetadata['tls_version']) != null)
+        _tlsVersion(tlsMetadata['tls_version'])!,
+    }.toList()..sort();
+
+    final resolverHits = _asValues(dnsMetadata['resolver_hits'])
+        .where((value) => value is Map &&
+            (value['resolver']?.toString().trim().isNotEmpty ?? false))
+        .length;
+    final cdnMarkers = _asValues(natMetadata['cdn_markers'])
+        .map((value) => value.toString().trim().toLowerCase())
+        .where((value) => value.isNotEmpty).toSet().toList()..sort();
+    final hostObservations = _asValues(natMetadata['host_observations'])
+        .where((value) => value is Map &&
+            (value['host']?.toString().trim().isNotEmpty ?? false))
+        .length;
+
+    final hasSni = sniNames.isNotEmpty;
+    final hasAlpn = alpnNames.isNotEmpty;
+    final hasTlsVersion = tlsVersions.isNotEmpty;
+    final hasDns = resolverHits > 0;
+    final hasCdn = cdnMarkers.isNotEmpty || hostObservations > 0;
+    final sourceCoverage = <String, bool>{
+      'sni': hasSni,
+      'alpn': hasAlpn,
+      'tls_version': hasTlsVersion,
+      'dns': hasDns,
+      'cdn_path': hasCdn,
+    };
+    final confidence = ((hasSni ? 0.25 : 0.0) +
+        (hasAlpn ? 0.25 : 0.0) +
+        (hasTlsVersion ? 0.20 : 0.0) +
+        (hasDns ? 0.15 : 0.0) +
+        (hasCdn ? 0.15 : 0.0)).clamp(0.0, 1.0).toDouble();
+
+    if (!sourceCoverage.values.any((observed) => observed)) {
+      return KingNetworkPhaseResult(
+        phase: phase,
+        status: KingNetworkPhaseStatus.unavailable,
+        detail: 'No usable SNI, ALPN, TLS-version, DNS or CDN observations were available',
+        evidence: KingNetworkEvidence(
+          observedAt: DateTime.now(),
+          confidence: 0,
+          realTrafficVerified: false,
+          metadata: const {
+            'discovery_schema': 'king-camouflage-fingerprint-v1',
+            'fingerprint_source': 'validated_upstream_phase_evidence',
+            'raw_client_hello_available': false,
+            'traffic_transformation_scope': 'app_owned_tunnel_profiles_only',
+          },
+        ),
+      );
+    }
+
+    final profileHints = <String>[];
+    if (alpnNames.contains('h2') && alpnNames.contains('http/1.1')) {
+      profileHints.add('alpn-modern');
+    } else {
+      if (alpnNames.contains('h2')) profileHints.add('alpn-h2');
+      if (alpnNames.contains('http/1.1')) profileHints.add('alpn-http11');
+    }
+    final canonical = <String, Object?>{
+      'network': context.request.networkFingerprint,
+      'sni': sniNames,
+      'alpn': alpnNames,
+      'tls_versions': tlsVersions,
+      'dns_resolver_count': resolverHits,
+      'cdn_markers': cdnMarkers,
+      'cdn_host_observation_count': hostObservations,
+    };
+    final fingerprintId = sha256.convert(utf8.encode(jsonEncode(canonical))).toString();
+    context.cancellation.throwIfCancelled();
+
+    final complete = hasSni && hasAlpn;
+    return KingNetworkPhaseResult(
+      phase: phase,
+      status: complete ? KingNetworkPhaseStatus.completed : KingNetworkPhaseStatus.partial,
+      detail: complete
+          ? 'Structured network fingerprint assembled from independent SNI and negotiated TLS evidence'
+          : 'Partial fingerprint assembled; additional independent observations are still needed',
+      evidence: KingNetworkEvidence(
+        observedAt: DateTime.now(),
+        confidence: confidence,
+        realTrafficVerified: false,
+        testReference: fingerprintId,
+        metadata: <String, Object?>{
+          'discovery_schema': 'king-camouflage-fingerprint-v1',
+          'fingerprint_id': fingerprintId,
+          'fingerprint_source': 'validated_upstream_phase_evidence',
+          'sni_hostnames': sniNames,
+          'negotiated_alpn': alpnNames,
+          'negotiated_tls_versions': tlsVersions,
+          'dns_resolver_observation_count': resolverHits,
+          'cdn_markers': cdnMarkers,
+          'cdn_host_observation_count': hostObservations,
+          'source_coverage': sourceCoverage,
+          'source_observation_count': sourceCoverage.values.where((value) => value).length,
+          'candidate_profile_hints': profileHints,
+          'raw_client_hello_available': false,
+          'fingerprint_is_packet_level': false,
+          'real_tunnel_verification_required': true,
+          'traffic_transformation_scope': 'app_owned_tunnel_profiles_only',
+        },
+      ),
+    );
+  }
+}
 
 /// Allows the DPI chain to perform its own profile-bound runtime and
 /// traffic verification when protocol inventory is eligible but not yet
