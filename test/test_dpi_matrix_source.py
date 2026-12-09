@@ -677,6 +677,8 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         self.assertIn("cleanPort: cleanIndex == 0 ? null : cleanPool[cleanIndex - 1].port", NAT)
         self.assertIn("if (x.cleanIp != null) return x.cleanIp!;", NAT)
         self.assertIn("if (x.cleanIp == null)", NAT)
+        self.assertIn("final pinnedCleanIpIsCurrent = x.cleanIp == null ||", NAT)
+        self.assertIn("if (x.clean && pinnedCleanIpIsCurrent &&", NAT)
         self.assertIn("final cleanIpStillVerified = x.cleanIp == null ||", NAT)
         self.assertIn("candidate.ip == x.cleanIp && candidate.port == x.cleanPort", NAT)
         self.assertIn("clean_cdn_ip_no_longer_verified", NAT)
