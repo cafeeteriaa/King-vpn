@@ -1385,7 +1385,11 @@ String _natLinkFor(Server s, int v, {bool reuse = false}) {
   if (x.port) {
     link = _natSetPort(link, int.tryParse(portPick('p')) ?? 2053);
   }
-  if (x.clean && (x.cleanIp != null || cleanIps.isNotEmpty)) {
+  final pinnedCleanIpIsCurrent = x.cleanIp == null ||
+      cleanIps.any((candidate) =>
+          candidate.ip == x.cleanIp && candidate.port == x.cleanPort);
+  if (x.clean && pinnedCleanIpIsCurrent &&
+      (x.cleanIp != null || cleanIps.isNotEmpty)) {
     final ip = _natPickOf('${s.key}#$v#c', reuse, () {
       if (x.cleanIp != null) return x.cleanIp!;
       final ci = x.cleanIdx;
