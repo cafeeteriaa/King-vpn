@@ -1630,11 +1630,6 @@ Future<void> goldAddScan(String kind, List<String> items) async {
   await goldLoad();
   final merged = {...(_goldScan[kind] ?? const <String>[]), ...items};
   _goldScan[kind] = merged.toList();
-  if (kind == 'sni') {
-    for (final value in items) {
-      natRegisterDiscoveredSni(value);
-    }
-  }
   await goldSave();
 }
 
