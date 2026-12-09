@@ -996,6 +996,9 @@ void main() {
       for (final badRule in <Map<String, Object?>>[
         {'type': 42, 'outboundTag': 'proxy'},
         {'type': 'field', 'domain': [1, 'example.com']},
+        {'type': 'field', 'domain': ['']},
+        {'type': 'field', 'domain': ['domain:example.com\\nInjected']},
+        {'type': 'field', 'inboundTag': ['socks-in\\r\\nInjected']},
         {'type': 'field', 'outboundTag': 12},
         {'type': 'logical', 'rules': 'not-a-list'},
         {'type': 'logical', 'rules': []},
