@@ -2788,6 +2788,34 @@ void main() {
       );
     });
 
+    test('every published named traffic mode resolves and executes', () {
+      final names =
+          KingConfigProfileTransformationEngine.supportedTrafficProfiles;
+      expect(names, isNotEmpty);
+      expect(names.toSet(), hasLength(names.length));
+      for (final name in names) {
+        final result = KingConfigProfileTransformationEngine.apply(
+          sampleTlsConfig(),
+          KingConfigTransformationProfile(trafficProfile: name),
+        );
+        final report =
+            KingConfigProfileTransformationEngine.reportFrom(result);
+        expect(result['kingTrafficTransformationProfile'], name,
+            reason: 'mode identity must be retained for $name');
+        expect(
+          report['Traffic Transformation Profile']['status'],
+          KingConfigProfileTransformationEngine.applied,
+          reason: 'published mode must resolve and apply: $name; '
+              'report: ${report['Traffic Transformation Profile']}',
+        );
+        expect(
+          report['Config Forgery Engine']['status'],
+          KingConfigProfileTransformationEngine.applied,
+          reason: 'engine aggregate must reflect successful mode: $name',
+        );
+      }
+    });
+
     test('executes named Chrome traffic profile through TLS fingerprint adapter', () {
       final result = KingConfigProfileTransformationEngine.apply(
         sampleTlsConfig(),
