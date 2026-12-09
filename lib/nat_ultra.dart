@@ -2054,6 +2054,56 @@ class KingXrayConfigCompatibilityEngine {
     }
     return true;
   }
+  static bool _validFinalMaskForCompatibility(Object? raw) {
+    if (raw is! Map) return false;
+    const tcpTypes = {'header-custom', 'fragment', 'sudoku', 'xmc'};
+    const udpTypes = {
+      'header-custom', 'mkcp-legacy', 'noise', 'salamander', 'sudoku',
+      'xdns', 'xicmp', 'realm', 'udphop',
+    };
+    for (final entry in const <String, Set<String>>{
+      'tcp': tcpTypes,
+      'udp': udpTypes,
+    }.entries) {
+      final masks = raw[entry.key];
+      if (masks == null) continue;
+      if (masks is! List) return false;
+      for (final mask in masks) {
+        if (mask is! Map ||
+            mask['type'] is! String ||
+            !entry.value.contains(mask['type']) ||
+            (mask['settings'] != null && mask['settings'] is! Map)) {
+          return false;
+        }
+      }
+    }
+    final quic = raw['quicParams'];
+    if (quic != null) {
+      if (quic is! Map) return false;
+      for (final field in const [
+        'congestion', 'bbrProfile', 'brutalUp', 'brutalDown',
+      ]) {
+        if (quic[field] != null && quic[field] is! String) return false;
+      }
+      for (final field in const [
+        'debug', 'brutalDisableLossCompensation',
+        'disablePathMTUDiscovery', 'disableChromeParrot', 'disableGSO',
+        'disableStatelessReset',
+      ]) {
+        if (quic[field] != null && quic[field] is! bool) return false;
+      }
+      for (final field in const [
+        'initStreamReceiveWindow', 'maxStreamReceiveWindow',
+        'initConnectionReceiveWindow', 'maxConnectionReceiveWindow',
+        'maxIdleTimeout', 'keepAlivePeriod', 'maxIncomingStreams',
+      ]) {
+        final value = quic[field];
+        if (value != null && (value is! int || value < 0)) return false;
+      }
+    }
+    return true;
+  }
+
   static List<String> inspect(String config) {
     final issues = <String>[];
     dynamic decoded;
@@ -2220,6 +2270,21 @@ class KingXrayConfigCompatibilityEngine {
                 (host is! List || host.any((item) => item is! String))) {
               issues.add('invalid_transport_field:$tag:http:host');
             }
+          }
+        }
+        final finalMask = stream['finalmask'];
+        if (finalMask != null && !_validFinalMaskForCompatibility(finalMask)) {
+          issues.add('invalid_finalmask:$tag');
+        }
+        if (network == 'hysteria') {
+          final hysteria = stream['hysteriaSettings'];
+          final timeout = hysteria is Map ? hysteria['udpIdleTimeout'] : null;
+          if (hysteria is! Map || hysteria['version'] != 2 ||
+              (hysteria['auth'] != null && hysteria['auth'] is! String) ||
+              (timeout != null &&
+               (timeout is! int ||
+                (timeout != 0 && (timeout < 2 || timeout > 600))))) {
+            issues.add('invalid_hysteria_settings:$tag');
           }
         }
         final security = (stream['security'] ?? 'none').toString().toLowerCase();
