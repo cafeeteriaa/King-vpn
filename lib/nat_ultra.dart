@@ -606,6 +606,7 @@ BigInt _natGrowStride = BigInt.zero;
 final Set<String> _natGrowKnownCleanKeys = <String>{};
 final Set<String> _natGrowKnownDnsKeys = <String>{};
 final List<_NatSpec> _natGrowPendingDiscoverySpecs = <_NatSpec>[];
+int _natGrowPendingDiscoveryCursor = 0;
 
 int natGrow(int n) {
   if (n <= 0) return 0;
@@ -684,6 +685,7 @@ int natGrow(int n) {
             !cleanPool.any((entry) =>
                 entry.ip == spec.cleanIp && entry.port == spec.cleanPort)) ||
         (spec.doh != null && !dnsPool.contains(spec.doh)));
+    _natGrowPendingDiscoveryCursor = 0;
     for (final index in newCleanIndexes) {
       final entry = cleanPool[index];
       _natGrowPendingDiscoverySpecs.add(_natMk(
@@ -695,6 +697,33 @@ int natGrow(int n) {
     }
     for (final index in newDnsIndexes) {
       _natGrowPendingDiscoverySpecs.add(_natMk(doh: dnsPool[index]));
+    }
+    // Materialize the newly discovered clean-IP × resolver pairs immediately.
+    // This avoids waiting for a full Cartesian traversal to reach the new axes.
+    for (final cleanIndex in newCleanIndexes) {
+      final entry = cleanPool[cleanIndex];
+      for (final resolver in dnsPool) {
+        _natGrowPendingDiscoverySpecs.add(_natMk(
+          clean: true,
+          cleanIdx: cleanIndex,
+          cleanIp: entry.ip,
+          cleanPort: entry.port,
+          doh: resolver,
+        ));
+      }
+    }
+    for (final dnsIndex in newDnsIndexes) {
+      final resolver = dnsPool[dnsIndex];
+      for (var cleanIndex = 0; cleanIndex < cleanPool.length; cleanIndex++) {
+        final entry = cleanPool[cleanIndex];
+        _natGrowPendingDiscoverySpecs.add(_natMk(
+          clean: true,
+          cleanIdx: cleanIndex,
+          cleanIp: entry.ip,
+          cleanPort: entry.port,
+          doh: resolver,
+        ));
+      }
     }
   }
 
@@ -806,11 +835,16 @@ int natGrow(int n) {
   }
 
   var added = 0;
-  while (added < n && _natGrowPendingDiscoverySpecs.isNotEmpty) {
-    final spec = _natGrowPendingDiscoverySpecs.removeAt(0);
+  while (added < n &&
+      _natGrowPendingDiscoveryCursor < _natGrowPendingDiscoverySpecs.length) {
+    final spec = _natGrowPendingDiscoverySpecs[_natGrowPendingDiscoveryCursor++];
     if (!_natGeneratedSignatures.add(_natSig(spec))) continue;
     _natSpecs.add(spec);
     added++;
+  }
+  if (_natGrowPendingDiscoveryCursor >= _natGrowPendingDiscoverySpecs.length) {
+    _natGrowPendingDiscoverySpecs.clear();
+    _natGrowPendingDiscoveryCursor = 0;
   }
   if (_natGrowPendingDiscoverySpecs.isNotEmpty || added >= n) {
     if (added > 0) {
