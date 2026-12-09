@@ -708,7 +708,7 @@ int natGrow(int n) {
     final dnsQueryStrategyIndex = digit(dnsQueryStrategies.length);
     final v4 = digit(2) == 1;
     final tfo = digit(2) == 1;
-    final keepIndex = digit(31);
+    final keepIndex = digit(86401);
     final sniIndex = digit(sniCount + 1);
 
     final spec = _natMk(
