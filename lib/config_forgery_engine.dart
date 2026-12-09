@@ -237,7 +237,10 @@ class KingConfigProfileTransformationEngine {
       'domains', 'expectedIPs', 'expectIPs', 'unexpectedIPs',
     ]) {
       final item = raw[field];
-      if (item != null && !_validStringOrStringList(item)) return false;
+      if (item != null &&
+          (item is! List || item.any((entry) => entry is! String))) {
+        return false;
+      }
     }
     final timeout = raw['timeoutMs'];
     if (timeout != null && (timeout is! int || timeout < 0)) return false;
