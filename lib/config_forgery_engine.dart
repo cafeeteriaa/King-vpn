@@ -658,6 +658,15 @@ class KingConfigProfileTransformationEngine {
   }
 
   static bool _validFullConfigTree(Map candidate) {
+    // Validate known root sections already present in the input as well as
+    // sections introduced by a profile. Otherwise an unrelated outbound
+    // patch could bless a malformed DNS/routing/policy subtree unchanged.
+    for (final key in candidate.keys) {
+      if ((_fullConfigObjectSections.contains(key) || key == 'inbounds') &&
+          !_validFullConfigSection(key.toString(), candidate[key])) {
+        return false;
+      }
+    }
     final outbounds = candidate['outbounds'];
     if (outbounds is! List ||
         outbounds.any((item) => !_validFullOutbound(item)) ||
