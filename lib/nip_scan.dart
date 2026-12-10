@@ -275,8 +275,18 @@ Future<String?> nipFrontProbe(String ip, int port, String sni) async {
   SecureSocket? sec;
   try {
     raw = await Socket.connect(ip, port, timeout: const Duration(milliseconds: 2000));
-    sec = await SecureSocket.secure(raw, host: sni, onBadCertificate: (_) => true)
-        .timeout(const Duration(seconds: 3));
+    sec = await SecureSocket.secure(
+      raw,
+      host: sni,
+      onBadCertificate: (_) => true,
+      supportedProtocols: const <String>['h2', 'http/1.1'],
+    ).timeout(const Duration(seconds: 3));
+    final negotiatedAlpn = sec.selectedProtocol;
+    if (negotiatedAlpn != null && natRegisterDiscoveredAlpn(negotiatedAlpn)) {
+      await goldAddScans(
+        <String, List<String>>{'alpn': <String>[negotiatedAlpn]},
+      );
+    }
     return sni;
   } catch (_) {
     return null;
