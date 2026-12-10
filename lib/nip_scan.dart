@@ -282,7 +282,8 @@ Future<String?> nipFrontProbe(String ip, int port, String sni) async {
       supportedProtocols: const <String>['h2', 'http/1.1'],
     ).timeout(const Duration(seconds: 3));
     final negotiatedAlpn = sec.selectedProtocol;
-    if (negotiatedAlpn != null && natRegisterDiscoveredAlpn(negotiatedAlpn)) {
+    if (negotiatedAlpn != null) {
+      natRegisterDiscoveredAlpn(negotiatedAlpn);
       await goldAddScans(
         <String, List<String>>{'alpn': <String>[negotiatedAlpn]},
       );
