@@ -30,6 +30,9 @@ const List<String> _natFingerprintProfiles = <String>[
   'helloios', 'helloandroid', 'helloedge', 'hello360', 'helloqq',
   'hellorandomized', 'hellorandomizedalpn', 'hellorandomizednoalpn',
 ];
+const List<String> _natBaseAlpns = <String>[
+  'h2', 'http/1.1', 'h2,http/1.1',
+];
 
 final Map<String, int> natVar = {};
 // NORMALCACHE: variant موفق در حالت عادی (جدا از natVar نت ملی).
@@ -681,7 +684,7 @@ final Set<String> _natGrowKnownCleanKeys = <String>{};
 final Set<String> _natGrowKnownDnsKeys = <String>{};
 final Set<String> _natGrowKnownSniKeys = <String>{...natFrontSnis};
 final Set<int> _natGrowKnownPortKeys = <int>{..._natStrategyPorts};
-final Set<String> _natGrowKnownAlpnKeys = <String>{};
+final Set<String> _natGrowKnownAlpnKeys = <String>{..._natBaseAlpns};
 final List<_NatSpec> _natGrowPendingDiscoverySpecs = <_NatSpec>[];
 final Set<String> _natPendingDiscoverySignatures = <String>{};
 int _natGrowPendingDiscoveryCursor = 0;
@@ -699,11 +702,17 @@ int natGrow(int n) {
   if (n <= 0) return 0;
 
   const fps = _natFingerprintProfiles;
+  // Keep the built-in protocols in one axis slot each. A scanner that
+  // negotiates an already-known ALPN must not create a duplicate radix.
+  final discoveredAlpns = _natDiscoveredAlpns
+      .where((value) => !_natBaseAlpns.contains(value))
+      .toList(growable: false);
   final alpns = <String?>[
-    null, 'h2', 'http/1.1', 'h2,http/1.1',
-    ..._natDiscoveredAlpns,
+    null,
+    ..._natBaseAlpns,
+    ...discoveredAlpns,
   ];
-  final discoveredAlpnOffset = alpns.length - _natDiscoveredAlpns.length;
+  const discoveredAlpnOffset = _natBaseAlpns.length + 1;
   const dnsQueryStrategies = <String?>[null, 'UseIP', 'UseIPv4', 'UseIPv6'];
   // Every named profile supported by Config Forgery is reachable through the
   // same resumable DPI matrix; profiles are applied by the real config adapter.
@@ -767,8 +776,8 @@ int natGrow(int n) {
       if (!_natGrowKnownPortKeys.contains(portPool[i])) i,
   ];
   final newAlpnIndexes = <int>[
-    for (var i = 0; i < _natDiscoveredAlpns.length; i++)
-      if (!_natGrowKnownAlpnKeys.contains(_natDiscoveredAlpns[i])) i,
+    for (var i = 0; i < discoveredAlpns.length; i++)
+      if (!_natGrowKnownAlpnKeys.contains(discoveredAlpns[i])) i,
   ];
   final portCount = portPool.length;
   final fragCount = _natFrags.length;
@@ -970,7 +979,7 @@ int natGrow(int n) {
   }
 
   for (final index in newAlpnIndexes) {
-    _natQueueDiscovery(_natMk(alpn: _natDiscoveredAlpns[index]));
+    _natQueueDiscovery(_natMk(alpn: discoveredAlpns[index]));
   }
 
   var added = 0;
