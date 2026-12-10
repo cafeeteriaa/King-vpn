@@ -460,9 +460,9 @@ extension NipHunt on _HomePageState {
         snis.addAll(await Future.wait(
             batch.map((h) => nipFindFrontSni(h.ip, port))));
       }
-      // A completed TLS handshake is a verified SNI observation. Feed every
-      // successful observation into the live matrix and persist it for the
-      // next app session; never expand the matrix from unprobed text input.
+      // A completed TLS handshake is a successful SNI probe (not a claim
+      // of certificate or hostname ownership). Feed each probe result into the
+      // live candidate matrix and persist it for the next app session.
       final discoveredSnis = <String>{
         for (final sni in snis)
           if (sni != null && natRegisterDiscoveredSni(sni)) sni,
