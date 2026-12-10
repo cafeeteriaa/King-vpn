@@ -980,7 +980,7 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         self.assertIn("bool natRegisterDiscoveredAlpn(String raw)", NAT)
         self.assertIn("final discoveredAlpns = _natDiscoveredAlpns", NAT)
         self.assertIn("final newAlpnIndexes = <int>[", NAT)
-        self.assertIn("_natQueueDiscovery(_natMk(alpn: alpn))", NAT)
+        self.assertIn("_natQueueDiscovery(_natMk(alpn: discoveredAlpns[index]))", NAT)
         self.assertIn("_natGrowKnownAlpnKeys", NAT)
         self.assertIn("supportedProtocols: const <String>['h2', 'http/1.1']", nip)
         self.assertIn("sec.selectedProtocol", nip)
