@@ -3180,11 +3180,7 @@ class KingConfigForgeryEngine {
   // Xray's documented uTLS fingerprint identifiers. Validation is deliberately
   // allow-list based: arbitrary strings must not be reported as valid profiles.
   static const Set<String> _tlsFingerprintProfiles = <String>{
-    'chrome', 'firefox', 'safari', 'ios', 'android', 'edge',
-    '360', 'qq', 'random', 'randomized', 'randomizednoalpn',
-    'hellogolang', 'hellochrome', 'hellofirefox', 'hellosafari',
-    'helloios', 'helloandroid', 'helloedge', 'hello360', 'helloqq',
-    'hellorandomized', 'hellorandomizedalpn', 'hellorandomizednoalpn',
+    ..._natFingerprintProfiles,
   };
 
   static const Set<String> supportedFeatures = <String>{
