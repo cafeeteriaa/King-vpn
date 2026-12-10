@@ -181,23 +181,17 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         self.assertNotIn("onBadCertificate:", auto)
         self.assertIn("SecureSocket.secure(raw", auto)
 
-    def test_base_and_generated_matrix_cursors_are_persisted_and_resumed(self):
+    def test_base_cursor_is_persisted_and_generated_cursor_is_session_local(self):
         self.assertIn("final Map<String, int> _natLadderCursor = {};", NAT)
         self.assertNotIn("'c': _natCursor", NAT)
         self.assertIn("'lc': _natLadderCursor", NAT)
         self.assertNotIn("final cursorMap = j['c'];", NAT)
         self.assertIn("natCursorAdvance(s, generatedTried)", MAIN)
         self.assertIn("_natLadderCursor[cursorKey]", MAIN)
-
-        self.assertIn("const String _natMatrixCursorPrefsKey = 'nat_matrix_cursor_v1';", NAT)
-        self.assertIn("'cursor': _natGrowCursor.toString()", NAT)
-        self.assertIn("'domain': _natGrowDomainKey", NAT)
-        self.assertIn("_natRestoreMatrixCursorForDomain(domainKey)", NAT)
-        self.assertIn("_natGeneratedSignatures.addAll(_natImmediateGeneratedSignatures)", NAT)
-        self.assertIn("_natScheduleMatrixCursorSave()", NAT)
-        self.assertIn("await goldLoad();", NAT[NAT.index("Future<void> natLoadPersisted()"):])
-        self.assertIn("_natSeedKnownMatrixInputs();", NAT)
-        self.assertIn("if (!_natMatrixStateLoaded || _natMatrixRestoreAttempted) return;", NAT)
+        # Generated strategy specs are currently session-local. Do not persist
+        # only their cursor: that would skip specs not reconstructed on restart.
+        self.assertNotIn("_natMatrixCursorPrefsKey", NAT)
+        self.assertNotIn("_natGrowCursor.toString()", NAT)
 
     def test_ladder_includes_generated_variants_and_has_no_six_try_callers(self):
         self.assertIn(".where((code) => code < _natCodeBase)", MAIN)
