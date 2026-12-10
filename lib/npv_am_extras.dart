@@ -1683,6 +1683,10 @@ Future<void> goldMergeIps(
   if (shouldAbort?.call() ?? false) return;
   final now = DateTime.now().millisecondsSinceEpoch;
   for (final c in res) {
+    final previous = _goldIps[c.ip];
+    if (previous != null && previous.port != c.port) {
+      natRemoveDiscoveredCleanIp(previous.ip, previous.port);
+    }
     _goldIps[c.ip] = _GoldIp(c.ip, c.ms, c.port, now, now);
     natRegisterDiscoveredCleanIp(c);
   }
