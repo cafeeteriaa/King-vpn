@@ -929,7 +929,7 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         start = NAT.index("int natGrow(int n)")
         end = NAT.index("List<String>? _natNamesC", start)
         generator = NAT[start:end]
-        removal_start = generator.index("if (hadPreviousDomain && newCleanIndexes.isEmpty")
+        removal_start = generator.index("if (hadPreviousDomain &&")
         removal_end = generator.index("} else {", removal_start)
         removal = generator[removal_start:removal_end]
         self.assertIn("_natGrowCursor = BigInt.zero;", removal)
