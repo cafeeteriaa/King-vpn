@@ -836,6 +836,17 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         self.assertIn("natRegisterDiscoveredPort(port)", extras)
         self.assertIn("_goldScan['port']", extras)
 
+    def test_verified_clean_ip_inventory_grows_beyond_display_shortlist(self):
+        extras = (ROOT / "lib" / "npv_am_extras.dart").read_text(encoding="utf-8")
+        self.assertIn("_natDiscoveredCleanIps = <String, CleanIp>{}", NAT)
+        self.assertIn("bool natRegisterDiscoveredCleanIp(CleanIp entry)", NAT)
+        self.assertIn("..._natDiscoveredCleanIps.values", NAT)
+        self.assertIn("_natIsCleanIpVerified(x.cleanIp!, x.cleanPort)", NAT)
+        self.assertIn("natRegisterDiscoveredCleanIp(CleanIp(value.ip, value.ms, value.port))", extras)
+        self.assertIn("natRegisterDiscoveredCleanIp(c)", extras)
+        self.assertIn("natRemoveDiscoveredCleanIp(v.ip, v.port)", extras)
+        self.assertIn("natRemoveDiscoveredCleanIp(v.ip, v.port)", extras)
+
     def test_successful_dns_resolver_observations_expand_and_restore_dns_axis(self):
         extras = (ROOT / "lib" / "npv_am_extras.dart").read_text(encoding="utf-8")
         self.assertIn("natRegisterDiscoveredDns(String raw)", NAT)
