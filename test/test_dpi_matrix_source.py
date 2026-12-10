@@ -873,8 +873,24 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         self.assertIn("final newDnsIndexes = <int>[", NAT)
         self.assertIn("for (final index in newDnsIndexes)", NAT)
 
+    def test_negotiated_alpn_is_discovered_from_tls_and_restored(self):
+        nip = (ROOT / "lib" / "nip_scan.dart").read_text(encoding="utf-8")
+        extras = (ROOT / "lib" / "npv_am_extras.dart").read_text(encoding="utf-8")
+        self.assertIn("bool natRegisterDiscoveredAlpn(String raw)", NAT)
+        self.assertIn("..._natDiscoveredAlpns", NAT)
+        self.assertIn("final newAlpnIndexes = <int>[", NAT)
+        self.assertIn("_natQueueDiscovery(_natMk(alpn: alpn))", NAT)
+        self.assertIn("_natGrowKnownAlpnKeys", NAT)
+        self.assertIn("supportedProtocols: const <String>['h2', 'http/1.1']", nip)
+        self.assertIn("sec.selectedProtocol", nip)
+        self.assertIn("natRegisterDiscoveredAlpn(negotiatedAlpn)", nip)
+        self.assertIn("'alpn': <String>[negotiatedAlpn]", nip)
+        self.assertIn("natRegisterDiscoveredAlpn(value)", extras)
+        self.assertIn("entry.key == 'alpn'", extras)
+
     def test_ptr_sni_candidates_are_handshake_checked_before_matrix_registration(self):
         nip = (ROOT / "lib" / "nip_scan.dart").read_text(encoding="utf-8")
+        start = nip.index("Future<String?> nipFindFrontSni")
         start = nip.index("Future<String?> nipFindFrontSni")
         end = nip.index("/// همان کانفیگ را با IP و SNI جدید", start)
         finder = nip[start:end]
