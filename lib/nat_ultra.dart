@@ -661,7 +661,17 @@ final Set<String> _natGrowKnownDnsKeys = <String>{};
 final Set<String> _natGrowKnownSniKeys = <String>{...natFrontSnis};
 final Set<int> _natGrowKnownPortKeys = <int>{..._natStrategyPorts};
 final List<_NatSpec> _natGrowPendingDiscoverySpecs = <_NatSpec>[];
+final Set<String> _natPendingDiscoverySignatures = <String>{};
 int _natGrowPendingDiscoveryCursor = 0;
+
+void _natQueueDiscovery(_NatSpec spec) {
+  final signature = _natSig(spec);
+  if (_natGeneratedSignatures.contains(signature) ||
+      !_natPendingDiscoverySignatures.add(signature)) {
+    return;
+  }
+  _natGrowPendingDiscoverySpecs.add(spec);
+}
 
 int natGrow(int n) {
   if (n <= 0) return 0;
@@ -760,9 +770,12 @@ int natGrow(int n) {
                 entry.ip == spec.cleanIp && entry.port == spec.cleanPort)) ||
         (spec.doh != null && !dnsPool.contains(spec.doh)));
     _natGrowPendingDiscoveryCursor = 0;
+    _natPendingDiscoverySignatures
+      ..clear()
+      ..addAll(_natGrowPendingDiscoverySpecs.map(_natSig));
     for (final index in newCleanIndexes) {
       final entry = cleanPool[index];
-      _natGrowPendingDiscoverySpecs.add(_natMk(
+      _natQueueDiscovery(_natMk(
         clean: true,
         cleanIdx: index,
         cleanIp: entry.ip,
@@ -835,16 +848,6 @@ int natGrow(int n) {
           cleanIp: entry.ip,
           cleanPort: entry.port,
         ));
-        for (final resolver in dnsPool) {
-          _natGrowPendingDiscoverySpecs.add(_natMk(
-            sniSwap: index,
-            clean: true,
-            cleanIdx: cleanIndex,
-            cleanIp: entry.ip,
-            cleanPort: entry.port,
-            doh: resolver,
-          ));
-        }
       }
     }
     // Materialize the newly discovered clean-IP × resolver pairs immediately.
@@ -1009,12 +1012,15 @@ int natGrow(int n) {
   while (added < n &&
       _natGrowPendingDiscoveryCursor < _natGrowPendingDiscoverySpecs.length) {
     final spec = _natGrowPendingDiscoverySpecs[_natGrowPendingDiscoveryCursor++];
-    if (!_natGeneratedSignatures.add(_natSig(spec))) continue;
+    final signature = _natSig(spec);
+    _natPendingDiscoverySignatures.remove(signature);
+    if (!_natGeneratedSignatures.add(signature)) continue;
     _natSpecs.add(spec);
     added++;
   }
   if (_natGrowPendingDiscoveryCursor >= _natGrowPendingDiscoverySpecs.length) {
     _natGrowPendingDiscoverySpecs.clear();
+    _natPendingDiscoverySignatures.clear();
     _natGrowPendingDiscoveryCursor = 0;
   }
   if (_natGrowPendingDiscoverySpecs.isNotEmpty || added >= n) {
