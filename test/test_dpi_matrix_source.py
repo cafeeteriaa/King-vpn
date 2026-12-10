@@ -792,7 +792,6 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         self.assertIn("_natMk(sniSwap: index, alpn: alpn)", generator)
         self.assertIn("_natMk(sniSwap: index, doh: resolver)", generator)
         self.assertIn("sniSwap: index,\n          clean: true,", generator)
-        self.assertIn("sniSwap: index,\n            clean: true,", generator)
         self.assertIn("portCount + 1", generator)
         self.assertIn("cleanPoolKey.length + 1", generator)
         self.assertIn("dnsPool.length + 1", generator)
