@@ -815,7 +815,10 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
     def test_successful_tcp_port_observations_expand_and_persist_the_port_axis(self):
         nip = (ROOT / "lib" / "nip_scan.dart").read_text(encoding="utf-8")
         extras = (ROOT / "lib" / "npv_am_extras.dart").read_text(encoding="utf-8")
-        self.assertIn("final List<int> _natCfPorts", NAT)
+        self.assertIn("const List<int> _natCfPorts", NAT)
+        self.assertIn("final List<int> _natStrategyPorts", NAT)
+        self.assertIn("_NatFacts", NAT)
+        self.assertIn("cfPort = _natCfPorts.contains(s.port)", NAT)
         self.assertIn("bool natRegisterDiscoveredPort(int port)", NAT)
         self.assertIn("if (port < 1 || port > 65535", NAT)
         self.assertIn("final portPool = List<int>.of(_natCfPorts)", NAT)
