@@ -889,6 +889,13 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         self.assertIn("final newDnsIndexes = <int>[", NAT)
         self.assertIn("for (final index in newDnsIndexes)", NAT)
 
+    def test_matrix_and_config_validator_share_complete_utls_fingerprint_inventory(self):
+        self.assertIn("const List<String> _natFingerprintProfiles", NAT)
+        self.assertIn("'randomizednoalpn'", NAT[NAT.index("const List<String> _natFingerprintProfiles"):NAT.index("final Map<String, int> natVar")])
+        self.assertIn("const fps = _natFingerprintProfiles;", NAT[NAT.index("List<_NatSpec> _natGenerate()"):NAT.index("final Set<String> _natGeneratedSignatures")])
+        self.assertIn("const fps = _natFingerprintProfiles;", NAT[NAT.index("int natGrow(int n)"):NAT.index("List<String>? _natNamesC")])
+        self.assertIn("..._natFingerprintProfiles", NAT[NAT.index("static const Set<String> _tlsFingerprintProfiles"):NAT.index("static const Set<String> supportedFeatures")])
+
     def test_cartesian_matrix_covers_sni_dns_and_clean_ip_together(self):
         start = NAT.index("int natGrow(int n)")
         end = NAT.index("List<String>? _natNamesC", start)
