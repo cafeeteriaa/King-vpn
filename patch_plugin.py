@@ -558,13 +558,39 @@ exact_replace(v2_ctrl, '''        stop_intent.putExtra("COMMAND", AppConfigs.V2R
         }
         AppConfigs.V2RAY_CONFIG = null;''', 'V3 #86 StopV2ray fallback')
 
-# 4d) #86: both services promote themselves in the STOP branch
+# 4d) #86: both services promote themselves in the STOP branch.
+# Match the branch structurally instead of relying on one exact whitespace/layout
+# variant from the resolved pub.dev 3.5.0 package.
+def ensure_stop_branch_promotion(path, service_name):
+    src = open(path, encoding='utf-8').read()
+    pattern = re.compile(
+        r'(?P<branch>\}\s*else\s+if\s*\(startCommand\.equals\('
+        r'AppConfigs\.V2RAY_SERVICE_COMMANDS\.STOP_SERVICE\)\)\s*\{)'
+        r'(?P<body>[\\s\\S]{0,1600}?)'
+        r'(?P<stop>V2rayCoreManager\.getInstance\(\)\.stopCore\(\);)',
+        re.S,
+    )
+    matches = list(pattern.finditer(src))
+    if len(matches) != 1:
+        raise RuntimeError(
+            f'V3 #86 {service_name} STOP branch: expected one stopCore branch, found {len(matches)}'
+        )
+    match = matches[0]
+    body = match.group('body')
+    if 'promoteForStop(this)' in body:
+        print(f'OK: V3 #86 {service_name} STOP promotes (already applied)')
+        return
+    insertion = (
+        '\\n            // FIX #86: satisfy the 5 s foreground rule for a stop '
+        'started with startForegroundService\\n'
+        '            V2rayCoreManager.getInstance().promoteForStop(this);'
+    )
+    updated = src[:match.start('stop')] + insertion + src[match.start('stop'):]
+    open(path, 'w', encoding='utf-8').write(updated)
+    print(f'OK: V3 #86 {service_name} STOP promotes')
+
 for svc_path, svc_name in ((vpn, 'VPN'), (proxy_svc, 'ProxyOnly')):
-    exact_replace(svc_path, '''        } else if (startCommand.equals(AppConfigs.V2RAY_SERVICE_COMMANDS.STOP_SERVICE)) {
-            V2rayCoreManager.getInstance().stopCore();''', '''        } else if (startCommand.equals(AppConfigs.V2RAY_SERVICE_COMMANDS.STOP_SERVICE)) {
-            // FIX #86: satisfy the 5 s foreground rule for a stop started with startForegroundService
-            V2rayCoreManager.getInstance().promoteForStop(this);
-            V2rayCoreManager.getInstance().stopCore();''', f'V3 #86 {svc_name} STOP promotes')
+    ensure_stop_branch_promotion(svc_path, svc_name)
 
 
 # 5) FIX #49: the app is not excluded from the VPN (its own requests must go through the tunnel).
