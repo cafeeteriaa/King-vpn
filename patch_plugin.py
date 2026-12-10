@@ -792,26 +792,50 @@ exact_replace(core, '''            coreController.startLoop(config, tunFd);
             showNotification(v2rayConfig);''', 'P1-34 verify native core running before connected');
 
 
-# Stop the duration ticker before publishing DISCONNECTED. Cancelling after
-# the broadcast leaves a small race in which onTick can publish stale CONNECTING
-# or CONNECTED state after the disconnect event.
-exact_replace(core, '''    private void sendDisconnectedBroadCast() {
-        V2RAY_STATE = AppConfigs.V2RAY_STATES.V2RAY_DISCONNECTED;''', '''    private void sendDisconnectedBroadCast() {
+# P1-36: ensure the duration ticker is cancelled before DISCONNECTED is published.
+# flutter_v2ray_client 3.5.0 may already contain the safer synchronized variant.
+def ensure_p1_36_disconnect_timer(path):
+    src = open(path, encoding='utf-8').read()
+    method = re.search(
+        r'private void sendDisconnectedBroadCast\\s*\\(\\s*\\)\\s*\\{([\\s\\S]*?)\\n    \\}',
+        src,
+    )
+    if not method:
+        raise RuntimeError('P1-36: sendDisconnectedBroadCast method not found')
+    body = method.group(1)
+    state_pos = body.find('V2RAY_STATE = AppConfigs.V2RAY_STATES.V2RAY_DISCONNECTED;')
+    cancel_pos = body.find('countDownTimer.cancel();')
+    null_pos = body.find('countDownTimer = null;')
+    if state_pos >= 0 and cancel_pos >= 0 and null_pos >= 0 and cancel_pos < state_pos and null_pos < state_pos:
+        print('OK: P1-36 duration ticker is cancelled before DISCONNECTED (existing synchronized implementation)')
+        return
+    old = '''    private void sendDisconnectedBroadCast() {
+        V2RAY_STATE = AppConfigs.V2RAY_STATES.V2RAY_DISCONNECTED;'''
+    new = '''    private void sendDisconnectedBroadCast() {
         if (countDownTimer != null) {
             countDownTimer.cancel();
             countDownTimer = null;
         }
-        V2RAY_STATE = AppConfigs.V2RAY_STATES.V2RAY_DISCONNECTED;''', 'P1-36 cancel duration ticker before disconnect broadcast');
-
-exact_replace(core, '''        if (countDownTimer != null) {
+        V2RAY_STATE = AppConfigs.V2RAY_STATES.V2RAY_DISCONNECTED;'''
+    exact_replace(path, old, new, 'P1-36 cancel duration ticker before disconnect broadcast')
+    src = open(path, encoding='utf-8').read()
+    # Remove only the obsolete post-broadcast cancellation block when present.
+    late = '''        if (countDownTimer != null) {
             countDownTimer.cancel();
         }
     }
 
-    private String createNotificationChannelID''', '''    }
+    private String createNotificationChannelID'''
+    if late in src:
+        src = src.replace(late, '''    }
 
-    private String createNotificationChannelID''', 'P1-36 remove late duration ticker cancellation');
+    private String createNotificationChannelID''', 1)
+        open(path, 'w', encoding='utf-8').write(src)
+        print('OK: P1-36 removed obsolete late timer cancellation')
+    else:
+        print('OK: P1-36 no obsolete late timer cancellation')
 
+ensure_p1_36_disconnect_timer(core)
 
 
 # P1-37: serialize duration timer callbacks and disconnect under one lock.
