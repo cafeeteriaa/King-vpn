@@ -709,6 +709,30 @@ int natGrow(int n) {
     for (final index in newDnsIndexes) {
       _natGrowPendingDiscoverySpecs.add(_natMk(doh: dnsPool[index]));
     }
+    // Newly verified SNI values enter the live matrix immediately, not only
+    // after the full Cartesian cursor eventually reaches the SNI axis. Keep
+    // this queue linear in the discovered values; the exhaustive product below
+    // still covers every cross-dimension combination without eager explosion.
+    for (final index in newSniIndexes) {
+      _natGrowPendingDiscoverySpecs.add(_natMk(sniSwap: index));
+      for (var fragmentIndex = 0;
+          fragmentIndex < fragCount;
+          fragmentIndex++) {
+        _natGrowPendingDiscoverySpecs.add(
+          _natMk(sniSwap: index, frag: fragmentIndex),
+        );
+      }
+      for (final fingerprint in fps) {
+        _natGrowPendingDiscoverySpecs.add(
+          _natMk(sniSwap: index, fp: fingerprint),
+        );
+      }
+      for (final alpn in alpns.skip(1)) {
+        _natGrowPendingDiscoverySpecs.add(
+          _natMk(sniSwap: index, alpn: alpn),
+        );
+      }
+    }
     // Materialize the newly discovered clean-IP × resolver pairs immediately.
     // This avoids waiting for a full Cartesian traversal to reach the new axes.
     for (final cleanIndex in newCleanIndexes) {
