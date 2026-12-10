@@ -795,5 +795,18 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         self.assertIn("..retainAll(sniKeys)", generator)
         self.assertIn("..addAll(sniKeys)", generator)
 
+    def test_dynamic_discovery_queue_and_cartesian_cursor_share_no_repeat_ledger(self):
+        start = NAT.index("int natGrow(int n)")
+        end = NAT.index("List<String>? _natNamesC", start)
+        generator = NAT[start:end]
+        self.assertGreaterEqual(
+            generator.count("if (!_natGeneratedSignatures.add(_natSig(spec))) continue;"),
+            2,
+        )
+        self.assertIn("_natSpecs.add(spec)", generator)
+        self.assertIn("_natGrowPendingDiscoverySpecs[_natGrowPendingDiscoveryCursor++]", generator)
+        self.assertIn("_natGrowCursor += BigInt.one", generator)
+        self.assertIn("while (added < n && _natGrowCursor < total)", generator)
+
 if __name__ == "__main__":
     unittest.main()
