@@ -1487,7 +1487,9 @@ Future<void> _goldLoadOnce() async {
     }
     for (final e in (m['dns'] as List? ?? const [])) {
       final x = e as List;
-      _goldDns[x[0].toString()] = (x[1] as num).toInt();
+      final ip = x[0].toString();
+      _goldDns[ip] = (x[1] as num).toInt();
+      natRegisterDiscoveredDns(ip);
     }
     for (final e in (m['scan'] as Map? ?? const {}).entries) {
       _goldScan[e.key.toString()] = [for (final x in (e.value as List)) x.toString()];
@@ -1654,6 +1656,7 @@ Future<bool> goldAddDns(List<DnsxHit> hits, {bool Function()? shouldAbort}) asyn
     for (final h in hits) {
       if (h.okCount <= 0) continue;
       _goldDns[h.ip] = h.avgMs;
+      natRegisterDiscoveredDns(h.ip);
       changed = true;
     }
     if (!changed) return true;
