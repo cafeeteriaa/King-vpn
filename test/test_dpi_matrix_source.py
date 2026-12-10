@@ -797,18 +797,21 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         self.assertIn("_natApplyRuntimeTransformationProfile(adapted, server, variant)", NAT)
 
 
-    def test_newly_discovered_sni_enters_matrix_immediately_and_expands_pairwise(self):
+    def test_newly_discovered_sni_enters_matrix_and_product_covers_cross_dimensions(self):
         start = NAT.index("int natGrow(int n)")
         end = NAT.index("List<String>? _natNamesC", start)
         generator = NAT[start:end]
         self.assertIn("for (final index in newSniIndexes)", generator)
         self.assertIn("_natQueueDiscovery(_natMk(sniSwap: index))", generator)
-        self.assertIn("_natMk(sniSwap: index, frag: fragmentIndex)", generator)
-        self.assertIn("_natMk(sniSwap: index, fp: fingerprint)", generator)
-        self.assertIn("_natMk(sniSwap: index, alpn: alpn)", generator)
-        self.assertIn("_natMk(sniSwap: index, doh: resolver)", generator)
-        self.assertIn("sniSwap: index,\n          clean: true,", generator)
-        self.assertIn("portCount + 1", generator)
+        # Cross-dimension combinations are generated lazily by the Cartesian
+        # product, not eagerly materialized in a discovery burst.
+        self.assertNotIn("_natMk(sniSwap: index, frag:", generator)
+        self.assertNotIn("_natMk(sniSwap: index, fp:", generator)
+        self.assertNotIn("_natMk(sniSwap: index, alpn:", generator)
+        self.assertNotIn("_natMk(sniSwap: index, doh:", generator)
+        self.assertIn("fragCount + 1", generator)
+        self.assertIn("fps.length + 1", generator)
+        self.assertIn("alpns.length", generator)
         self.assertIn("cleanPoolKey.length + 1", generator)
         self.assertIn("dnsPool.length + 1", generator)
         self.assertIn("sniCount + 1", generator)
@@ -816,6 +819,20 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         self.assertIn("_natGrowKnownSniKeys", generator)
         self.assertIn("..retainAll(sniKeys)", generator)
         self.assertIn("..addAll(sniKeys)", generator)
+
+    def test_discovery_queue_growth_is_linear_not_pairwise_cartesian(self):
+        start = NAT.index("int natGrow(int n)")
+        domain_start = NAT.index("if (domainChanged) {", start)
+        domain_end = NAT.index("// Include every existing strategy family", domain_start)
+        discovery = NAT[domain_start:domain_end]
+        self.assertIn("for (final index in newCleanIndexes)", discovery)
+        self.assertIn("for (final index in newDnsIndexes)", discovery)
+        self.assertIn("for (final index in newPortIndexes)", discovery)
+        self.assertIn("for (final index in newSniIndexes)", discovery)
+        self.assertNotIn("for (final resolver in dnsPool)", discovery)
+        self.assertNotIn("for (var cleanIndex = 0; cleanIndex < cleanPool.length", discovery)
+        self.assertIn("var alpnPlace = BigInt.one;", generator)
+        self.assertIn("final portPlace = alpnPlace * BigInt.from(radices[10]);", generator)
 
     def test_dynamic_discovery_queue_and_cartesian_cursor_share_no_repeat_ledger(self):
         start = NAT.index("int natGrow(int n)")
