@@ -879,6 +879,22 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         self.assertIn("final newDnsIndexes = <int>[", NAT)
         self.assertIn("for (final index in newDnsIndexes)", NAT)
 
+    def test_cartesian_matrix_covers_sni_dns_and_clean_ip_together(self):
+        start = NAT.index("int natGrow(int n)")
+        end = NAT.index("List<String>? _natNamesC", start)
+        generator = NAT[start:end]
+        # These are independent mixed-radix axes decoded into one _NatSpec.
+        # Their Cartesian product therefore includes SNI × resolver × clean-IP
+        # triples without eagerly materializing an unbounded queue in RAM.
+        self.assertIn("sniCount + 1", generator)
+        self.assertIn("cleanPoolKey.length + 1", generator)
+        self.assertIn("dnsPool.length + 1", generator)
+        self.assertIn("sniSwap: sniIndex == 0 ? null : sniIndex - 1", generator)
+        self.assertIn("cleanIp: cleanIndex == 0 ? null : cleanPool[cleanIndex - 1].ip", generator)
+        self.assertIn("doh: dnsIndex == 0 ? null : dnsPool[dnsIndex - 1]", generator)
+        self.assertIn("while (added < n && _natGrowCursor < total)", generator)
+        self.assertIn("_natGrowCursor += BigInt.one", generator)
+
     def test_negotiated_alpn_is_discovered_from_tls_and_restored(self):
         nip = (ROOT / "lib" / "nip_scan.dart").read_text(encoding="utf-8")
         extras = (ROOT / "lib" / "npv_am_extras.dart").read_text(encoding="utf-8")
