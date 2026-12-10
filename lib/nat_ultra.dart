@@ -703,6 +703,7 @@ int natGrow(int n) {
     null, 'h2', 'http/1.1', 'h2,http/1.1',
     ..._natDiscoveredAlpns,
   ];
+  final discoveredAlpnOffset = alpns.length - _natDiscoveredAlpns.length;
   const dnsQueryStrategies = <String?>[null, 'UseIP', 'UseIPv4', 'UseIPv6'];
   // Every named profile supported by Config Forgery is reachable through the
   // same resumable DPI matrix; profiles are applied by the real config adapter.
@@ -900,7 +901,8 @@ int natGrow(int n) {
         alpnPlace *= BigInt.from(radix);
       }
       if (newAlpnIndexes.isNotEmpty) {
-        targetValue += alpnPlace * BigInt.from(newAlpnIndexes.first + 1);
+        targetValue += alpnPlace *
+            BigInt.from(discoveredAlpnOffset + newAlpnIndexes.first);
       }
       final portPlace = alpnPlace * BigInt.from(radices[10]);
       if (newPortIndexes.isNotEmpty) {
