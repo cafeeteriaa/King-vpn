@@ -813,9 +813,10 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         self.assertIn("while (added < n && _natGrowCursor < total)", generator)
 
     def test_successful_front_sni_probe_is_persisted_into_live_matrix(self):
-        start = NIP.index("Future<bool> _natTryScan")
-        end = NIP.index("// HOTFOLDER UI", start)
-        scanner = NIP[start:end]
+        nip = (ROOT / "lib" / "nip_scan.dart").read_text(encoding="utf-8")
+        start = nip.index("Future<bool> _natTryScan")
+        end = nip.index("// HOTFOLDER UI", start)
+        scanner = nip[start:end]
         self.assertIn("final discoveredSnis = <String>{", scanner)
         self.assertIn("natRegisterDiscoveredSni(sni)", scanner)
         self.assertIn("goldAddScans(", scanner)
