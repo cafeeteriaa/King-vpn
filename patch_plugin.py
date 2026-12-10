@@ -797,7 +797,7 @@ exact_replace(core, '''            coreController.startLoop(config, tunFd);
 def ensure_p1_36_disconnect_timer(path):
     src = open(path, encoding='utf-8').read()
     method = re.search(
-        r'private void sendDisconnectedBroadCast\\s*\\(\\s*\\)\\s*\\{([\\s\\S]*?)\\n    \\}',
+        r'private void sendDisconnectedBroadCast\s*\(\s*\)\s*\{([\s\S]*?)\n    \}',
         src,
     )
     if not method:
