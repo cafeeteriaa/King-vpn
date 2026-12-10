@@ -823,7 +823,7 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         self.assertIn("_natStrategyPorts[spec.portIdx! % _natStrategyPorts.length]", NAT)
         self.assertIn("bool natRegisterDiscoveredPort(int port)", NAT)
         self.assertIn("if (port < 1 || port > 65535", NAT)
-        self.assertIn("final portPool = List<int>.of(_natCfPorts)", NAT)
+        self.assertIn("final portPool = List<int>.of(_natStrategyPorts)", NAT)
         self.assertIn("final newPortIndexes = <int>[", NAT)
         self.assertIn("portPool, 1, 86400", NAT)
         self.assertIn("for (final index in newPortIndexes)", NAT)
