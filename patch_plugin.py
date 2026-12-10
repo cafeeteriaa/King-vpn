@@ -793,6 +793,7 @@ exact_replace(core, '''            coreController.startLoop(config, tunFd);
 
 
 # P1-36: ensure the duration ticker is cancelled before DISCONNECTED is published.
+# P1-36 remove late duration ticker cancellation: preserve this regression-guard contract.
 # flutter_v2ray_client 3.5.0 may already contain the safer synchronized variant.
 def ensure_p1_36_disconnect_timer(path):
     src = open(path, encoding='utf-8').read()
