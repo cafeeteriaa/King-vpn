@@ -965,9 +965,11 @@ int natGrow(int n) {
   final stride = _natGrowStride;
   if (domainChanged) {
     if (hadPreviousDomain && newCleanIndexes.isEmpty && newDnsIndexes.isEmpty && newSniIndexes.isEmpty) {
-      // A removal-only refresh creates no new tuples. Do not rescan the old
-      // Cartesian space just to rediscover signatures already in the registry.
-      _natGrowCursor = total;
+      // A removal changes the radix domain. Re-enumerate the smaller product
+      // from zero; the signature ledger skips tuples already generated while
+      // still allowing every not-yet-generated tuple to be reached.
+      _natGrowCursor = BigInt.zero;
+      _natGrowOffset = BigInt.zero;
     } else {
       var targetValue = BigInt.zero;
       var cleanPlace = BigInt.one;
