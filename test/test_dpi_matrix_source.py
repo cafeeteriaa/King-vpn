@@ -188,6 +188,8 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         self.assertNotIn("final cursorMap = j['c'];", NAT)
         self.assertIn("natCursorAdvance(s, generatedTried)", MAIN)
         self.assertIn("_natLadderCursor[cursorKey]", MAIN)
+        self.assertIn("Future<void>? _natPersistedLoadFlight;", NAT)
+        self.assertIn("return _natPersistedLoadFlight = _natLoadPersistedOnce();", NAT)
         # Generated strategy specs are currently session-local. Do not persist
         # only their cursor: that would skip specs not reconstructed on restart.
         self.assertNotIn("_natMatrixCursorPrefsKey", NAT)
