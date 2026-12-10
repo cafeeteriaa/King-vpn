@@ -4973,6 +4973,9 @@ Future<void> natLoadPersisted() {
 }
 
 Future<void> _natLoadPersistedOnce() async {
+  // Restore verified SNI, DNS, clean-IP, port and negotiated-ALPN inventories
+  // before the dynamic matrix is first expanded in this process.
+  await goldLoad();
   await plusLoad();
   await natIpMemLoad();
   await natDomMemLoad();
