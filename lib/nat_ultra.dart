@@ -398,7 +398,7 @@ _NatSpec _natMk(
   if (ed) n.add('ED${edN ?? 2048}');
   if (port) {
     final pi = portIdx;
-    n.add(pi == null ? 'پورت دیگر' : 'پورت ${_natCfPorts[pi % _natCfPorts.length]}');
+    n.add(pi == null ? 'پورت دیگر' : 'پورت ${_natStrategyPorts[pi % _natStrategyPorts.length]}');
   }
   if (clean) {
     final ci = cleanIdx;
@@ -533,7 +533,7 @@ List<_NatSpec> _natGenerate() {
   }
   mods.add((f, p) => _natMk(frag: f, fp: p, other: true));
   mods.add((f, p) => _natMk(frag: f, fp: p, sniHost: true));
-  for (var k = 0; k < _natCfPorts.length; k++) {
+  for (var k = 0; k < _natStrategyPorts.length; k++) {
     mods.add((f, p) => _natMk(frag: f, fp: p, port: true, portIdx: k));
   }
   for (var k = 0; k < 5; k++) {
@@ -606,7 +606,7 @@ BigInt _natGrowStride = BigInt.zero;
 final Set<String> _natGrowKnownCleanKeys = <String>{};
 final Set<String> _natGrowKnownDnsKeys = <String>{};
 final Set<String> _natGrowKnownSniKeys = <String>{...natFrontSnis};
-final Set<int> _natGrowKnownPortKeys = <int>{..._natCfPorts};
+final Set<int> _natGrowKnownPortKeys = <int>{..._natStrategyPorts};
 final List<_NatSpec> _natGrowPendingDiscoverySpecs = <_NatSpec>[];
 int _natGrowPendingDiscoveryCursor = 0;
 
@@ -674,7 +674,7 @@ int natGrow(int n) {
       if (!_natGrowKnownSniKeys.contains(sniPool[i].toLowerCase())) i,
   ];
   final sniCount = sniPool.length;
-  final portPool = List<int>.of(_natCfPorts);
+  final portPool = List<int>.of(_natStrategyPorts);
   final newPortIndexes = <int>[
     for (var i = 0; i < portPool.length; i++)
       if (!_natGrowKnownPortKeys.contains(portPool[i])) i,
@@ -682,7 +682,7 @@ int natGrow(int n) {
   final portCount = portPool.length;
   final fragCount = _natFrags.length;
   final domainKey = jsonEncode(<Object>[
-    trafficProfiles, fps, alpns, _natFrags, _natCfPorts, dnsPool, dnsQueryStrategies,
+    trafficProfiles, fps, alpns, _natFrags, portPool, dnsPool, dnsQueryStrategies,
     cleanPoolKey, sniPool, portPool, 1, 86400,
   ]);
   final domainChanged = domainKey != _natGrowDomainKey;
@@ -1088,16 +1088,19 @@ String? _natUrlFor(int code, String? url) {
 // V7-PORT: priority-ordered list for port hopping, tuned for Iranian operators.
 // 443 (default HTTPS), 80 (plain HTTP often passes when 443 is throttled),
 // then alternate CDN ports that Cloudflare accepts (8443, 2053, 2083, 2087, 2096).
-// Starts with known CDN-friendly ports and grows only from successful TCP
-// scan observations. Appending preserves every existing port index.
-final List<int> _natCfPorts = [443, 80, 8443, 2053, 2083, 2087, 2096];
-final Set<int> _natCfPortKeys = <int>{443, 80, 8443, 2053, 2083, 2087, 2096};
+// CDN classification remains restricted to known CDN-friendly ports.
+const List<int> _natCfPorts = [443, 80, 8443, 2053, 2083, 2087, 2096];
+
+// The matrix's independent port axis is append-only and can grow from real
+// successful TCP observations without changing CDN capability classification.
+final List<int> _natStrategyPorts = [443, 80, 8443, 2053, 2083, 2087, 2096];
+final Set<int> _natStrategyPortKeys = <int>{443, 80, 8443, 2053, 2083, 2087, 2096};
 
 /// Register a port only after the scanner has observed a successful TCP
-/// connection. This keeps the port axis open-ended without inventing ports.
+/// connection. This keeps the matrix port axis open-ended without inventing ports.
 bool natRegisterDiscoveredPort(int port) {
-  if (port < 1 || port > 65535 || !_natCfPortKeys.add(port)) return false;
-  _natCfPorts.add(port);
+  if (port < 1 || port > 65535 || !_natStrategyPortKeys.add(port)) return false;
+  _natStrategyPorts.add(port);
   return true;
 }
 const Set<String> _natCdnNets = {
