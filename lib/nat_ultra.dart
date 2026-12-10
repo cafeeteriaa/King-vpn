@@ -606,6 +606,7 @@ BigInt _natGrowStride = BigInt.zero;
 final Set<String> _natGrowKnownCleanKeys = <String>{};
 final Set<String> _natGrowKnownDnsKeys = <String>{};
 final Set<String> _natGrowKnownSniKeys = <String>{...natFrontSnis};
+final Set<int> _natGrowKnownPortKeys = <int>{..._natCfPorts};
 final List<_NatSpec> _natGrowPendingDiscoverySpecs = <_NatSpec>[];
 int _natGrowPendingDiscoveryCursor = 0;
 
@@ -673,11 +674,16 @@ int natGrow(int n) {
       if (!_natGrowKnownSniKeys.contains(sniPool[i].toLowerCase())) i,
   ];
   final sniCount = sniPool.length;
-  final portCount = _natCfPorts.length;
+  final portPool = List<int>.of(_natCfPorts);
+  final newPortIndexes = <int>[
+    for (var i = 0; i < portPool.length; i++)
+      if (!_natGrowKnownPortKeys.contains(portPool[i])) i,
+  ];
+  final portCount = portPool.length;
   final fragCount = _natFrags.length;
   final domainKey = jsonEncode(<Object>[
     trafficProfiles, fps, alpns, _natFrags, _natCfPorts, dnsPool, dnsQueryStrategies,
-    cleanPoolKey, sniPool, 1, 86400,
+    cleanPoolKey, sniPool, portPool, 1, 86400,
   ]);
   final domainChanged = domainKey != _natGrowDomainKey;
   final hadPreviousDomain = _natGrowDomainKey.isNotEmpty;
@@ -708,6 +714,32 @@ int natGrow(int n) {
     }
     for (final index in newDnsIndexes) {
       _natGrowPendingDiscoverySpecs.add(_natMk(doh: dnsPool[index]));
+    }
+    // A port enters this axis only after a successful scanner observation.
+    // Append-only indices keep all previously generated specs stable.
+    for (final index in newPortIndexes) {
+      _natGrowPendingDiscoverySpecs.add(_natMk(port: true, portIdx: index));
+      for (final resolver in dnsPool) {
+        _natGrowPendingDiscoverySpecs.add(
+          _natMk(port: true, portIdx: index, doh: resolver),
+        );
+      }
+      for (var cleanIndex = 0; cleanIndex < cleanPool.length; cleanIndex++) {
+        final entry = cleanPool[cleanIndex];
+        _natGrowPendingDiscoverySpecs.add(_natMk(
+          port: true,
+          portIdx: index,
+          clean: true,
+          cleanIdx: cleanIndex,
+          cleanIp: entry.ip,
+          cleanPort: entry.port,
+        ));
+      }
+      for (var sniIndex = 0; sniIndex < sniPool.length; sniIndex++) {
+        _natGrowPendingDiscoverySpecs.add(
+          _natMk(port: true, portIdx: index, sniSwap: sniIndex),
+        );
+      }
     }
     // Newly verified SNI values enter the live matrix immediately, not only
     // after the full Cartesian cursor eventually reaches the SNI axis. Keep
@@ -911,6 +943,9 @@ int natGrow(int n) {
     _natGrowKnownSniKeys
       ..retainAll(sniKeys)
       ..addAll(sniKeys);
+    _natGrowKnownPortKeys
+      ..retainAll(portPool.toSet())
+      ..addAll(portPool);
   }
 
   var added = 0;
@@ -1053,7 +1088,18 @@ String? _natUrlFor(int code, String? url) {
 // V7-PORT: priority-ordered list for port hopping, tuned for Iranian operators.
 // 443 (default HTTPS), 80 (plain HTTP often passes when 443 is throttled),
 // then alternate CDN ports that Cloudflare accepts (8443, 2053, 2083, 2087, 2096).
-const List<int> _natCfPorts = [443, 80, 8443, 2053, 2083, 2087, 2096];
+// Starts with known CDN-friendly ports and grows only from successful TCP
+// scan observations. Appending preserves every existing port index.
+final List<int> _natCfPorts = [443, 80, 8443, 2053, 2083, 2087, 2096];
+final Set<int> _natCfPortKeys = <int>{443, 80, 8443, 2053, 2083, 2087, 2096};
+
+/// Register a port only after the scanner has observed a successful TCP
+/// connection. This keeps the port axis open-ended without inventing ports.
+bool natRegisterDiscoveredPort(int port) {
+  if (port < 1 || port > 65535 || !_natCfPortKeys.add(port)) return false;
+  _natCfPorts.add(port);
+  return true;
+}
 const Set<String> _natCdnNets = {
   'ws', 'grpc', 'httpupgrade', 'xhttp', 'splithttp', 'h2'
 };
