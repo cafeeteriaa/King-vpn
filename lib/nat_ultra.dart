@@ -21,6 +21,16 @@ const int _natBaseCount = 54; // V13: +4 SNI swap
 // no longer point at the same meaning.
 const int _natGenVer = 10; // V20: null fingerprint/fragment slots change generated tuple identities.
 
+/// Single source of truth for Xray's accepted uTLS ClientHello identifiers.
+/// The matrix and Config Forgery validator must expose exactly the same set.
+const List<String> _natFingerprintProfiles = <String>[
+  'chrome', 'firefox', 'safari', 'ios', 'android', 'edge',
+  '360', 'qq', 'random', 'randomized', 'randomizednoalpn',
+  'hellogolang', 'hellochrome', 'hellofirefox', 'hellosafari',
+  'helloios', 'helloandroid', 'helloedge', 'hello360', 'helloqq',
+  'hellorandomized', 'hellorandomizedalpn', 'hellorandomizednoalpn',
+];
+
 final Map<String, int> natVar = {};
 // NORMALCACHE: variant موفق در حالت عادی (جدا از natVar نت ملی).
 // بعد از موفقیت ladder، اینجا ذخیره می‌شود تا اتصال بعدی
@@ -517,13 +527,7 @@ List<_NatSpec> _natGenerate() {
     if (seen.add(_natSig(x))) out.add(x);
   }
 
-  const fps = [
-    'chrome', 'firefox', 'randomized', 'ios', 'android', 'safari', 'edge',
-    'random', 'qq', '360',
-    'hellogolang', 'hellochrome', 'hellofirefox', 'hellosafari', 'helloios',
-    'helloandroid', 'helloedge', 'hello360', 'helloqq', 'hellorandomized',
-    'hellorandomizedalpn', 'hellorandomizednoalpn',
-  ];
+  const fps = _natFingerprintProfiles;
   const alpns = ['h2', 'http/1.1', 'h2,http/1.1'];
 
   final top = <int>[for (var i = 0; i < _natFragBase.length; i++) i];
@@ -694,13 +698,7 @@ void _natQueueDiscovery(_NatSpec spec) {
 int natGrow(int n) {
   if (n <= 0) return 0;
 
-  const fps = <String>[
-    'chrome', 'firefox', 'randomized', 'ios', 'android', 'safari', 'edge',
-    'random', 'qq', '360', 'hellogolang', 'hellochrome', 'hellofirefox',
-    'hellosafari', 'helloios', 'helloandroid', 'helloedge', 'hello360',
-    'helloqq', 'hellorandomized', 'hellorandomizedalpn',
-    'hellorandomizednoalpn',
-  ];
+  const fps = _natFingerprintProfiles;
   final alpns = <String?>[
     null, 'h2', 'http/1.1', 'h2,http/1.1',
     ..._natDiscoveredAlpns,
