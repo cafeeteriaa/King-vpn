@@ -379,7 +379,7 @@ String _natSig(_NatSpec x) {
           .toList(growable: false);
   return '${x.fp}|${x.alpn}|${x.frag}|${x.other}|${x.port}|${x.portIdx}|${x.clean}|'
       '${x.cleanIdx}|${x.cleanIp}|${x.cleanPort}|${x.mux}|${x.muxN}|${x.sniHost}|${x.v4}|${x.tfo}|${x.ed}|'
-      '${x.edN}|${x.noise}|${x.noiseK}|${x.nodelay}|${x.doh}|${x.mode}|${x.keep}|${x.sniSwap}|'
+      '${x.edN}|${x.noise}|${x.noiseK}|${x.nodelay}|${x.doh}|${x.mode}|${x.keep}|${x.mss}|${x.sniSwap}|'
       '${jsonEncode([
         x.tlsVersion,
         x.echConfigList,
