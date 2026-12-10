@@ -863,6 +863,16 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         self.assertIn("final newDnsIndexes = <int>[", NAT)
         self.assertIn("for (final index in newDnsIndexes)", NAT)
 
+    def test_ptr_sni_candidates_are_handshake_checked_before_matrix_registration(self):
+        nip = (ROOT / "lib" / "nip_scan.dart").read_text(encoding="utf-8")
+        start = nip.index("Future<String?> nipFindFrontSni")
+        end = nip.index("/// همان کانفیگ را با IP و SNI جدید", start)
+        finder = nip[start:end]
+        self.assertIn(".reverse()", finder)
+        self.assertIn("timeout(const Duration(seconds: 1))", finder)
+        self.assertIn("nipFrontProbe(ip, port, candidate)", finder)
+        self.assertIn("natRegisterDiscoveredSni(observed)", finder)
+
     def test_successful_front_sni_probe_is_persisted_into_live_matrix(self):
         nip = (ROOT / "lib" / "nip_scan.dart").read_text(encoding="utf-8")
         start = nip.index("Future<bool> _natTryScan")
