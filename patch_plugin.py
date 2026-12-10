@@ -581,8 +581,8 @@ def ensure_stop_branch_promotion(path, service_name):
         print(f'OK: V3 #86 {service_name} STOP promotes (already applied)')
         return
     insertion = (
-        '\\n            // FIX #86: satisfy the 5 s foreground rule for a stop '
-        'started with startForegroundService\\n'
+        '\n            // FIX #86: satisfy the 5 s foreground rule for a stop '
+        'started with startForegroundService\n'
         '            V2rayCoreManager.getInstance().promoteForStop(this);'
     )
     updated = src[:match.start('stop')] + insertion + src[match.start('stop'):]
