@@ -287,6 +287,27 @@ Future<String?> nipFrontProbe(String ip, int port, String sni) async {
 }
 
 Future<String?> nipFindFrontSni(String ip, int port) async {
+  // Try the endpoint's reverse-DNS name first. It is a new candidate source,
+  // not a fabricated hostname; only a completed TLS handshake admits it to
+  // the append-only SNI inventory. A short timeout keeps scans responsive.
+  final address = InternetAddress.tryParse(ip);
+  if (address != null) {
+    try {
+      final reverse = await address
+          .reverse()
+          .timeout(const Duration(seconds: 1));
+      final candidate = reverse.host.trim().toLowerCase();
+      if (candidate != ip.trim().toLowerCase() && candidate.contains('.')) {
+        final observed = await nipFrontProbe(ip, port, candidate);
+        if (observed != null) {
+          natRegisterDiscoveredSni(observed);
+          return observed;
+        }
+      }
+    } catch (_) {
+      // PTR is opportunistic; continue with the known SNI inventory.
+    }
+  }
   for (final sni in List<String>.of(natFrontSnis)) {
     final ok = await nipFrontProbe(ip, port, sni);
     if (ok != null) return ok;
