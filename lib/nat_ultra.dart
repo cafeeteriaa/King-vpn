@@ -796,6 +796,10 @@ int natGrow(int n) {
     _natPendingDiscoverySignatures
       ..clear()
       ..addAll(_natGrowPendingDiscoverySpecs.map(_natSig));
+    // Queue only the newly observed axis values themselves. Their full
+    // Cartesian combinations are covered by the BigInt product below; eagerly
+    // materializing SNI×fragment×fingerprint×DNS×IP cross-products would make
+    // discovery memory grow multiplicatively and could exhaust the phone.
     for (final index in newCleanIndexes) {
       final entry = cleanPool[index];
       _natQueueDiscovery(_natMk(
@@ -808,97 +812,11 @@ int natGrow(int n) {
     for (final index in newDnsIndexes) {
       _natQueueDiscovery(_natMk(doh: dnsPool[index]));
     }
-    // A port enters this axis only after a successful scanner observation.
-    // Append-only indices keep all previously generated specs stable.
     for (final index in newPortIndexes) {
       _natQueueDiscovery(_natMk(port: true, portIdx: index));
-      for (final resolver in dnsPool) {
-        _natQueueDiscovery(
-          _natMk(port: true, portIdx: index, doh: resolver),
-        );
-      }
-      for (var cleanIndex = 0; cleanIndex < cleanPool.length; cleanIndex++) {
-        final entry = cleanPool[cleanIndex];
-        _natQueueDiscovery(_natMk(
-          port: true,
-          portIdx: index,
-          clean: true,
-          cleanIdx: cleanIndex,
-          cleanIp: entry.ip,
-          cleanPort: entry.port,
-        ));
-      }
-      for (var sniIndex = 0; sniIndex < sniPool.length; sniIndex++) {
-        _natQueueDiscovery(
-          _natMk(port: true, portIdx: index, sniSwap: sniIndex),
-        );
-      }
     }
-    // Newly verified SNI values enter the live matrix immediately, not only
-    // after the full Cartesian cursor eventually reaches the SNI axis. Keep
-    // this queue linear in the discovered values; the exhaustive product below
-    // still covers every cross-dimension combination without eager explosion.
     for (final index in newSniIndexes) {
       _natQueueDiscovery(_natMk(sniSwap: index));
-      for (var fragmentIndex = 0;
-          fragmentIndex < fragCount;
-          fragmentIndex++) {
-        _natQueueDiscovery(
-          _natMk(sniSwap: index, frag: fragmentIndex),
-        );
-      }
-      for (final fingerprint in fps) {
-        _natQueueDiscovery(
-          _natMk(sniSwap: index, fp: fingerprint),
-        );
-      }
-      for (final alpn in alpns.skip(1)) {
-        _natQueueDiscovery(
-          _natMk(sniSwap: index, alpn: alpn),
-        );
-      }
-      for (final resolver in dnsPool) {
-        _natQueueDiscovery(
-          _natMk(sniSwap: index, doh: resolver),
-        );
-      }
-      for (var cleanIndex = 0; cleanIndex < cleanPool.length; cleanIndex++) {
-        final entry = cleanPool[cleanIndex];
-        _natQueueDiscovery(_natMk(
-          sniSwap: index,
-          clean: true,
-          cleanIdx: cleanIndex,
-          cleanIp: entry.ip,
-          cleanPort: entry.port,
-        ));
-      }
-    }
-    // Materialize the newly discovered clean-IP × resolver pairs immediately.
-    // This avoids waiting for a full Cartesian traversal to reach the new axes.
-    for (final cleanIndex in newCleanIndexes) {
-      final entry = cleanPool[cleanIndex];
-      for (final resolver in dnsPool) {
-        _natQueueDiscovery(_natMk(
-          clean: true,
-          cleanIdx: cleanIndex,
-          cleanIp: entry.ip,
-          cleanPort: entry.port,
-          doh: resolver,
-        ));
-      }
-    }
-    for (final dnsIndex in newDnsIndexes) {
-      final resolver = dnsPool[dnsIndex];
-      for (var cleanIndex = 0; cleanIndex < cleanPool.length; cleanIndex++) {
-        final entry = cleanPool[cleanIndex];
-        _natQueueDiscovery(_natMk(
-          clean: true,
-          cleanIdx: cleanIndex,
-          cleanIp: entry.ip,
-          cleanPort: entry.port,
-          doh: resolver,
-        ));
-      }
     }
   }
 
@@ -972,10 +890,18 @@ int natGrow(int n) {
       _natGrowOffset = BigInt.zero;
     } else {
       var targetValue = BigInt.zero;
-      var cleanPlace = BigInt.one;
-      for (var axis = 0; axis < 12; axis++) {
-        cleanPlace *= BigInt.from(radices[axis]);
+      var alpnPlace = BigInt.one;
+      for (final radix in radices.take(10)) {
+        alpnPlace *= BigInt.from(radix);
       }
+      if (newAlpnIndexes.isNotEmpty) {
+        targetValue += alpnPlace * BigInt.from(newAlpnIndexes.first + 1);
+      }
+      final portPlace = alpnPlace * BigInt.from(radices[10]);
+      if (newPortIndexes.isNotEmpty) {
+        targetValue += portPlace * BigInt.from(newPortIndexes.first + 1);
+      }
+      final cleanPlace = portPlace * BigInt.from(radices[11]);
       if (newCleanIndexes.isNotEmpty) {
         targetValue += cleanPlace * BigInt.from(newCleanIndexes.first + 1);
       }
@@ -1037,11 +963,7 @@ int natGrow(int n) {
   }
 
   for (final index in newAlpnIndexes) {
-    final alpn = _natDiscoveredAlpns[index];
-    _natQueueDiscovery(_natMk(alpn: alpn));
-    for (var sniIndex = 0; sniIndex < sniPool.length; sniIndex++) {
-      _natQueueDiscovery(_natMk(alpn: alpn, sniSwap: sniIndex));
-    }
+    _natQueueDiscovery(_natMk(alpn: _natDiscoveredAlpns[index]));
   }
 
   var added = 0;
