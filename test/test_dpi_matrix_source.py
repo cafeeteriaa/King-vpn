@@ -843,6 +843,7 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         self.assertIn("..._natDiscoveredCleanIps.values", NAT)
         self.assertIn("_natIsCleanIpVerified(x.cleanIp!, x.cleanPort)", NAT)
         self.assertIn("_natIsCleanIpVerified(spec.cleanIp!, spec.cleanPort)", NAT)
+        self.assertIn("_natIsCleanIpVerified(x.cleanIp!, x.cleanPort)", NAT[NAT.index("final pinnedCleanIpIsCurrent"):])
         self.assertIn("natRegisterDiscoveredCleanIp(CleanIp(value.ip, value.ms, value.port))", extras)
         self.assertIn("natRegisterDiscoveredCleanIp(c)", extras)
         self.assertIn("natRemoveDiscoveredCleanIp(v.ip, v.port)", extras)
