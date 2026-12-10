@@ -5056,10 +5056,16 @@ Future<void> natSavePersisted() async {
 // NATLOADED-ONCE: natLoadPersisted runs from _loadCache and again from _natDetect;
 // only the first run is needed.
 bool _natPersistedLoaded = false;
+Future<void>? _natPersistedLoadFlight;
 
-Future<void> natLoadPersisted() async {
-  if (_natPersistedLoaded) return;
+Future<void> natLoadPersisted() {
+  if (_natPersistedLoadFlight != null) return _natPersistedLoadFlight!;
+  if (_natPersistedLoaded) return Future<void>.value();
   _natPersistedLoaded = true; // NATLOADED-ONCE: set before any await
+  return _natPersistedLoadFlight = _natLoadPersistedOnce();
+}
+
+Future<void> _natLoadPersistedOnce() async {
   await goldLoad();
   await plusLoad();
   await natIpMemLoad();
