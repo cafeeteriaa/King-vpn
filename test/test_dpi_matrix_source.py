@@ -934,7 +934,19 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         removal = generator[removal_start:removal_end]
         self.assertIn("_natGrowCursor = BigInt.zero;", removal)
         self.assertIn("_natGrowOffset = BigInt.zero;", removal)
+        self.assertIn("newPortIndexes.isEmpty", removal)
+        self.assertIn("newAlpnIndexes.isEmpty", removal)
         self.assertNotIn("_natGrowCursor = total;", removal)
+
+    def test_new_port_and_alpn_axes_receive_mixed_radix_priority(self):
+        start = NAT.index("int natGrow(int n)")
+        end = NAT.index("List<String>? _natNamesC", start)
+        generator = NAT[start:end]
+        self.assertIn("if (newAlpnIndexes.isNotEmpty)", generator)
+        self.assertIn("targetValue += alpnPlace * BigInt.from(newAlpnIndexes.first + 1)", generator)
+        self.assertIn("if (newPortIndexes.isNotEmpty)", generator)
+        self.assertIn("targetValue += portPlace * BigInt.from(newPortIndexes.first + 1)", generator)
+        self.assertIn("final portPlace = alpnPlace * BigInt.from(radices[10]);", generator)
 
     def test_matrix_and_config_validator_share_complete_utls_fingerprint_inventory(self):
         self.assertIn("const List<String> _natFingerprintProfiles", NAT)
