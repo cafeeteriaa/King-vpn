@@ -822,6 +822,8 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
 
     def test_discovery_queue_growth_is_linear_not_pairwise_cartesian(self):
         start = NAT.index("int natGrow(int n)")
+        end = NAT.index("List<String>? _natNamesC", start)
+        generator = NAT[start:end]
         domain_start = NAT.index("if (domainChanged) {", start)
         domain_end = NAT.index("// Include every existing strategy family", domain_start)
         discovery = NAT[domain_start:domain_end]
