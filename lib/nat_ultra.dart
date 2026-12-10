@@ -696,7 +696,7 @@ int natGrow(int n) {
   final portCount = portPool.length;
   final fragCount = _natFrags.length;
   final domainKey = jsonEncode(<Object>[
-    trafficProfiles, fps, alpns, _natFrags, portPool, dnsPool, dnsQueryStrategies,
+    trafficProfiles, fps, alpns, _natFrags, dnsPool, dnsQueryStrategies,
     cleanPoolKey, sniPool, portPool, 1, 86400,
   ]);
   final domainChanged = domainKey != _natGrowDomainKey;
