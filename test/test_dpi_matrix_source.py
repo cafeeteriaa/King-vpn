@@ -945,7 +945,7 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         self.assertIn("if (newAlpnIndexes.isNotEmpty)", generator)
         self.assertIn("const List<String> _natBaseAlpns", NAT)
         self.assertIn("where((value) => !_natBaseAlpns.contains(value))", generator)
-        self.assertIn("const discoveredAlpnOffset = _natBaseAlpns.length + 1;", generator)
+        self.assertIn("final discoveredAlpnOffset = _natBaseAlpns.length + 1;", generator)
         self.assertIn("BigInt.from(discoveredAlpnOffset + newAlpnIndexes.first)", generator)
         self.assertIn("if (newPortIndexes.isNotEmpty)", generator)
         self.assertIn("targetValue += portPlace * BigInt.from(newPortIndexes.first + 1)", generator)
