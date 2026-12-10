@@ -1225,7 +1225,7 @@ List<String> _natApplicableComponents(_NatFacts f, int v) {
   final alternatePort = x.port &&
       f.sec && !f.reality && f.cdnLike && f.cdnNet && f.cfPort &&
       (x.portIdx == null ||
-          _natCfPorts[x.portIdx! % _natCfPorts.length] != f.port);
+          _natStrategyPorts[x.portIdx! % _natStrategyPorts.length] != f.port);
   add(alternatePort, 'cdn_port');
   final cleanIpStillVerified = x.cleanIp == null ||
       cleanIps.any((candidate) =>
@@ -1638,7 +1638,7 @@ String _natLinkFor(Server s, int v, {bool reuse = false}) {
   String portPick(String tag) => _natPickOf(
       '${s.key}#$v#$tag',
       reuse,
-      () => '${x.portIdx != null ? _natCfPorts[x.portIdx! % _natCfPorts.length] : _natNextPort(s)}');
+      () => '${x.portIdx != null ? _natStrategyPorts[x.portIdx! % _natStrategyPorts.length] : _natNextPort(s)}');
   if (x.port) {
     link = _natSetPort(link, int.tryParse(portPick('p')) ?? 2053);
   }
@@ -4060,7 +4060,7 @@ class KingDpiIntelligenceEngine {
       reasons.add('cdn_tls_port_required');
     }
     if (spec.port && spec.portIdx != null &&
-        _natCfPorts[spec.portIdx! % _natCfPorts.length] == facts.port) {
+        _natStrategyPorts[spec.portIdx! % _natStrategyPorts.length] == facts.port) {
       reasons.add('alternate_port_is_unchanged');
     }
     if (spec.clean && !(facts.sec && !facts.reality && facts.hasClean && facts.cdnLike)) {
