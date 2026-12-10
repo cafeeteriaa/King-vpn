@@ -712,7 +712,7 @@ int natGrow(int n) {
     ..._natBaseAlpns,
     ...discoveredAlpns,
   ];
-  const discoveredAlpnOffset = _natBaseAlpns.length + 1;
+  final discoveredAlpnOffset = _natBaseAlpns.length + 1;
   const dnsQueryStrategies = <String?>[null, 'UseIP', 'UseIPv4', 'UseIPv6'];
   // Every named profile supported by Config Forgery is reachable through the
   // same resumable DPI matrix; profiles are applied by the real config adapter.
