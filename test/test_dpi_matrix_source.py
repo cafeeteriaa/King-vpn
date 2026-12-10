@@ -889,6 +889,23 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         self.assertIn("final newDnsIndexes = <int>[", NAT)
         self.assertIn("for (final index in newDnsIndexes)", NAT)
 
+    def test_generated_tuple_signature_includes_every_behavior_dimension(self):
+        start = NAT.index("String _natSig(_NatSpec x)")
+        end = NAT.index("_NatSpec _natMk(", start)
+        signature = NAT[start:end]
+        for field in (
+            "x.fp", "x.alpn", "x.frag", "x.other", "x.port", "x.portIdx",
+            "x.clean", "x.cleanIdx", "x.cleanIp", "x.cleanPort", "x.mux",
+            "x.muxN", "x.sniHost", "x.v4", "x.tfo", "x.ed", "x.edN",
+            "x.noise", "x.noiseK", "x.nodelay", "x.doh", "x.mode",
+            "x.keep", "x.mss", "x.sniSwap", "x.tlsVersion",
+            "x.echConfigList", "x.pinnedCertSha256", "x.allowInsecure",
+            "x.serviceName", "x.path", "x.host", "x.sni", "x.pbk",
+            "x.sid", "x.spx", "x.realityFp", "x.network",
+            "x.queryStrategy", "x.trafficProfile",
+        ):
+            self.assertIn(field, signature)
+
     def test_removal_only_domain_refresh_does_not_skip_unvisited_tuples(self):
         start = NAT.index("int natGrow(int n)")
         end = NAT.index("List<String>? _natNamesC", start)
