@@ -732,6 +732,21 @@ int natGrow(int n) {
           _natMk(sniSwap: index, alpn: alpn),
         );
       }
+      for (final resolver in dnsPool) {
+        _natGrowPendingDiscoverySpecs.add(
+          _natMk(sniSwap: index, doh: resolver),
+        );
+      }
+      for (var cleanIndex = 0; cleanIndex < cleanPool.length; cleanIndex++) {
+        final entry = cleanPool[cleanIndex];
+        _natGrowPendingDiscoverySpecs.add(_natMk(
+          sniSwap: index,
+          clean: true,
+          cleanIdx: cleanIndex,
+          cleanIp: entry.ip,
+          cleanPort: entry.port,
+        ));
+      }
     }
     // Materialize the newly discovered clean-IP × resolver pairs immediately.
     // This avoids waiting for a full Cartesian traversal to reach the new axes.
