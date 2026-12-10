@@ -836,6 +836,17 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         self.assertIn("natRegisterDiscoveredPort(port)", extras)
         self.assertIn("_goldScan['port']", extras)
 
+    def test_successful_dns_resolver_observations_expand_and_restore_dns_axis(self):
+        extras = (ROOT / "lib" / "npv_am_extras.dart").read_text(encoding="utf-8")
+        self.assertIn("natRegisterDiscoveredDns(String raw)", NAT)
+        self.assertIn("InternetAddress.tryParse(raw.trim())", NAT)
+        self.assertIn("_natDiscoveredDnsResolvers", NAT)
+        self.assertIn("..._natDiscoveredDnsResolvers", NAT)
+        self.assertIn("natRegisterDiscoveredDns(ip)", extras)
+        self.assertIn("natRegisterDiscoveredDns(h.ip)", extras)
+        self.assertIn("final newDnsIndexes = <int>[", NAT)
+        self.assertIn("for (final index in newDnsIndexes)", NAT)
+
     def test_successful_front_sni_probe_is_persisted_into_live_matrix(self):
         nip = (ROOT / "lib" / "nip_scan.dart").read_text(encoding="utf-8")
         start = nip.index("Future<bool> _natTryScan")
