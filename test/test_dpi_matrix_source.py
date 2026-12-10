@@ -812,5 +812,15 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         self.assertIn("_natGrowCursor += BigInt.one", generator)
         self.assertIn("while (added < n && _natGrowCursor < total)", generator)
 
+    def test_successful_front_sni_probe_is_persisted_into_live_matrix(self):
+        start = NIP.index("Future<bool> _natTryScan")
+        end = NIP.index("// HOTFOLDER UI", start)
+        scanner = NIP[start:end]
+        self.assertIn("final discoveredSnis = <String>{", scanner)
+        self.assertIn("natRegisterDiscoveredSni(sni)", scanner)
+        self.assertIn("goldAddScans(", scanner)
+        self.assertIn("'sni': discoveredSnis.toList()", scanner)
+        self.assertIn("shouldAbort: () => abort", scanner)
+
 if __name__ == "__main__":
     unittest.main()
