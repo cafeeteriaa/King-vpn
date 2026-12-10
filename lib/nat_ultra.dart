@@ -96,6 +96,19 @@ const List<String> _natDnsList = [
   '208.67.222.222',
 ];
 
+// Resolver inventory is append-only and fed only by successful DNS probes.
+final List<String> _natDiscoveredDnsResolvers = <String>[];
+final Set<String> _natDiscoveredDnsResolverKeys = <String>{};
+
+bool natRegisterDiscoveredDns(String raw) {
+  final parsed = InternetAddress.tryParse(raw.trim());
+  if (parsed == null || parsed.isLoopback || parsed.isMulticast) return false;
+  final value = parsed.address;
+  if (!_natDiscoveredDnsResolverKeys.add(value)) return false;
+  _natDiscoveredDnsResolvers.add(value);
+  return true;
+}
+
 class _NatSpec {
   final String name;
   final bool other;
@@ -645,6 +658,7 @@ int natGrow(int n) {
   final dnsPool = <String>{
     ..._natDnsList,
     ...dnsxBestCache.where((value) => value.trim().isNotEmpty),
+    ..._natDiscoveredDnsResolvers,
   }.toList(growable: false)..sort();
   // Canonicalize discovery order and collapse duplicate IP:port observations.
   // A reordered pool must not restart an already exhausted traversal.
