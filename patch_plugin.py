@@ -566,7 +566,7 @@ def ensure_stop_branch_promotion(path, service_name):
     pattern = re.compile(
         r'(?P<branch>\}\s*else\s+if\s*\(startCommand\.equals\('
         r'AppConfigs\.V2RAY_SERVICE_COMMANDS\.STOP_SERVICE\)\)\s*\{)'
-        r'(?P<body>[\\s\\S]{0,1600}?)'
+        r'(?P<body>[\s\S]{0,1600}?)'
         r'(?P<stop>V2rayCoreManager\.getInstance\(\)\.stopCore\(\);)',
         re.S,
     )
