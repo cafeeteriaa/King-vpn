@@ -1495,6 +1495,10 @@ Future<void> _goldLoadOnce() async {
     for (final value in _goldScan['sni'] ?? const <String>[]) {
       natRegisterDiscoveredSni(value);
     }
+    for (final value in _goldScan['port'] ?? const <String>[]) {
+      final port = int.tryParse(value);
+      if (port != null) natRegisterDiscoveredPort(port);
+    }
     _goldDay = (m['day'] ?? '').toString();
     _goldCnt = (m['cnt'] as num? ?? 0).toInt();
   } catch (e, stk) {
@@ -1614,6 +1618,11 @@ Future<bool> goldAddScans(
       if (entry.key == 'sni') {
         for (final value in entry.value) {
           natRegisterDiscoveredSni(value);
+        }
+      } else if (entry.key == 'port') {
+        for (final value in entry.value) {
+          final port = int.tryParse(value);
+          if (port != null) natRegisterDiscoveredPort(port);
         }
       }
     }
