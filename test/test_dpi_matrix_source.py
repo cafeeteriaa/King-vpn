@@ -706,8 +706,8 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         self.assertIn("final pinnedCleanIpIsCurrent = x.cleanIp == null ||", NAT)
         self.assertIn("if (x.clean && pinnedCleanIpIsCurrent &&", NAT)
         self.assertIn("final cleanIpStillVerified = x.cleanIp == null ||", NAT)
-        cleanVerifierStart = NAT.indexOf("bool _natIsCleanIpVerified")
-        cleanVerifierEnd = NAT.indexOf("bool natRegisterDiscoveredDns", cleanVerifierStart)
+        cleanVerifierStart = NAT.index("bool _natIsCleanIpVerified")
+        cleanVerifierEnd = NAT.index("bool natRegisterDiscoveredDns", cleanVerifierStart)
         cleanVerifier = NAT[cleanVerifierStart:cleanVerifierEnd]
         self.assertIn("candidate.ip == parsed.address && candidate.port == port", cleanVerifier)
         self.assertIn("cleanIps.any((candidate)", cleanVerifier)
