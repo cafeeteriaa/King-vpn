@@ -786,7 +786,7 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         end = NAT.index("List<String>? _natNamesC", start)
         generator = NAT[start:end]
         self.assertIn("for (final index in newSniIndexes)", generator)
-        self.assertIn("_natGrowPendingDiscoverySpecs.add(_natMk(sniSwap: index))", generator)
+        self.assertIn("_natQueueDiscovery(_natMk(sniSwap: index))", generator)
         self.assertIn("_natMk(sniSwap: index, frag: fragmentIndex)", generator)
         self.assertIn("_natMk(sniSwap: index, fp: fingerprint)", generator)
         self.assertIn("_natMk(sniSwap: index, alpn: alpn)", generator)
@@ -806,10 +806,8 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         start = NAT.index("int natGrow(int n)")
         end = NAT.index("List<String>? _natNamesC", start)
         generator = NAT[start:end]
-        self.assertGreaterEqual(
-            generator.count("if (!_natGeneratedSignatures.add(_natSig(spec))) continue;"),
-            2,
-        )
+        self.assertIn("if (!_natGeneratedSignatures.add(signature)) continue;", generator)
+        self.assertIn("if (!_natGeneratedSignatures.add(_natSig(spec))) continue;", generator)
         self.assertIn("_natSpecs.add(spec)", generator)
         self.assertIn("_natGrowPendingDiscoverySpecs[_natGrowPendingDiscoveryCursor++]", generator)
         self.assertIn("_natGrowCursor += BigInt.one", generator)
