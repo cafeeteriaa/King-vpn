@@ -911,5 +911,33 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         self.assertIn("'sni': discoveredSnis.toList()", scanner)
         self.assertIn("shouldAbort: () => abort", scanner)
 
+
+    def test_dpi_matrix_source_has_single_complete_generator_and_alpn_validator(self):
+        # A previous source splice duplicated the latter half of this part file
+        # and split the ALPN validator across unrelated declarations. Guard the
+        # declarations directly so this cannot silently recur.
+        self.assertEqual(NAT.count("int natGrow(int n)"), 1)
+        self.assertEqual(NAT.count("void _natQueueDiscovery(_NatSpec spec)"), 1)
+        self.assertEqual(NAT.count("bool natRegisterDiscoveredAlpn(String raw)"), 1)
+        self.assertEqual(NAT.count("bool _isCfIp(String host)"), 1)
+        self.assertEqual(NAT.count("bool _isWorkerOutbound(Map o)"), 1)
+
+        start = NAT.index("bool natRegisterDiscoveredAlpn(String raw)")
+        end = NAT.index("// Deterministic mixed-radix traversal", start)
+        validator = NAT[start:end]
+        self.assertIn("RegExp(r'^[a-z0-9][a-z0-9._/-]*
+    unittest.main()
+).hasMatch(value)", validator)
+        self.assertIn("_natDiscoveredAlpnKeys.add(value)", validator)
+        self.assertIn("_natDiscoveredAlpns.add(value)", validator)
+
+        start = NAT.index("int natGrow(int n)")
+        end = NAT.index("List<String>? _natNamesC", start)
+        generator = NAT[start:end]
+        self.assertIn("..._natDiscoveredAlpns", generator)
+        self.assertIn("final newAlpnIndexes = <int>[", generator)
+        self.assertIn("_natQueueDiscovery(_natMk(alpn: alpn))", generator)
+        self.assertIn("_natGrowKnownAlpnKeys", generator)
+
 if __name__ == "__main__":
     unittest.main()
