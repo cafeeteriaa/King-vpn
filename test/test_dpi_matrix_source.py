@@ -889,6 +889,17 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         self.assertIn("final newDnsIndexes = <int>[", NAT)
         self.assertIn("for (final index in newDnsIndexes)", NAT)
 
+    def test_removal_only_domain_refresh_does_not_skip_unvisited_tuples(self):
+        start = NAT.index("int natGrow(int n)")
+        end = NAT.index("List<String>? _natNamesC", start)
+        generator = NAT[start:end]
+        removal_start = generator.index("if (hadPreviousDomain && newCleanIndexes.isEmpty")
+        removal_end = generator.index("} else {", removal_start)
+        removal = generator[removal_start:removal_end]
+        self.assertIn("_natGrowCursor = BigInt.zero;", removal)
+        self.assertIn("_natGrowOffset = BigInt.zero;", removal)
+        self.assertNotIn("_natGrowCursor = total;", removal)
+
     def test_matrix_and_config_validator_share_complete_utls_fingerprint_inventory(self):
         self.assertIn("const List<String> _natFingerprintProfiles", NAT)
         self.assertIn("'randomizednoalpn'", NAT[NAT.index("const List<String> _natFingerprintProfiles"):NAT.index("final Map<String, int> natVar")])
