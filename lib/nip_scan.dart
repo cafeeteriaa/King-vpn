@@ -451,6 +451,14 @@ extension NipHunt on _HomePageState {
       _set('نت ملی: هیچ $label بازی پیدا نشد');
       return false;
     }
+    // A hit means the TCP scanner completed a connection to this port.
+    // Register and persist only that observed port; never synthesize port values.
+    natRegisterDiscoveredPort(port);
+    await goldAddScans(
+      <String, List<String>>{'port': <String>[port.toString()]},
+      shouldAbort: () => abort,
+    );
+    if (abort) return false;
     final top = hits.take(8).toList(); // CHOP: قبلاً ۱۲ بود ولی فقط ۸ تا استفاده می‌شد
     // BATCHSNI: ۴ تا ۴ تا (نه همه با هم که SYN flood می‌کند، نه تک‌تک)
     final snis = <String?>[];
