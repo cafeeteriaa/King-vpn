@@ -943,7 +943,8 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         end = NAT.index("List<String>? _natNamesC", start)
         generator = NAT[start:end]
         self.assertIn("if (newAlpnIndexes.isNotEmpty)", generator)
-        self.assertIn("targetValue += alpnPlace * BigInt.from(newAlpnIndexes.first + 1)", generator)
+        self.assertIn("final discoveredAlpnOffset = alpns.length - _natDiscoveredAlpns.length;", generator)
+        self.assertIn("BigInt.from(discoveredAlpnOffset + newAlpnIndexes.first)", generator)
         self.assertIn("if (newPortIndexes.isNotEmpty)", generator)
         self.assertIn("targetValue += portPlace * BigInt.from(newPortIndexes.first + 1)", generator)
         self.assertIn("final portPlace = alpnPlace * BigInt.from(radices[10]);", generator)
