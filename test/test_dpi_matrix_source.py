@@ -793,7 +793,10 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         self.assertIn("_natMk(sniSwap: index, doh: resolver)", generator)
         self.assertIn("sniSwap: index,\n          clean: true,", generator)
         self.assertIn("sniSwap: index,\n            clean: true,", generator)
-        self.assertIn("sniSwap: index,\n            clean: true,\n            cleanIdx: cleanIndex,\n            cleanIp: entry.ip,\n            cleanPort: entry.port,\n            doh: resolver,", generator)
+        self.assertIn("portCount + 1", generator)
+        self.assertIn("cleanPoolKey.length + 1", generator)
+        self.assertIn("dnsPool.length + 1", generator)
+        self.assertIn("sniCount + 1", generator)
         self.assertIn("final newSniIndexes = <int>[", generator)
         self.assertIn("_natGrowKnownSniKeys", generator)
         self.assertIn("..retainAll(sniKeys)", generator)
@@ -811,6 +814,9 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         self.assertIn("_natGrowPendingDiscoverySpecs[_natGrowPendingDiscoveryCursor++]", generator)
         self.assertIn("_natGrowCursor += BigInt.one", generator)
         self.assertIn("while (added < n && _natGrowCursor < total)", generator)
+        self.assertIn("void _natQueueDiscovery(_NatSpec spec)", NAT)
+        self.assertIn("_natPendingDiscoverySignatures.add(signature)", NAT)
+        self.assertIn("_natPendingDiscoverySignatures.remove(signature)", generator)
 
     def test_successful_tcp_port_observations_expand_and_persist_the_port_axis(self):
         nip = (ROOT / "lib" / "nip_scan.dart").read_text(encoding="utf-8")
