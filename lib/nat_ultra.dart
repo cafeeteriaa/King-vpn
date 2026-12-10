@@ -882,7 +882,12 @@ int natGrow(int n) {
   }
   final stride = _natGrowStride;
   if (domainChanged) {
-    if (hadPreviousDomain && newCleanIndexes.isEmpty && newDnsIndexes.isEmpty && newSniIndexes.isEmpty) {
+    if (hadPreviousDomain &&
+        newCleanIndexes.isEmpty &&
+        newDnsIndexes.isEmpty &&
+        newSniIndexes.isEmpty &&
+        newPortIndexes.isEmpty &&
+        newAlpnIndexes.isEmpty) {
       // A removal changes the radix domain. Re-enumerate the smaller product
       // from zero; the signature ledger skips tuples already generated while
       // still allowing every not-yet-generated tuple to be reached.
