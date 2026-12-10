@@ -99,6 +99,43 @@ const List<String> _natDnsList = [
 // Resolver inventory is append-only and fed only by successful DNS probes.
 final List<String> _natDiscoveredDnsResolvers = <String>[];
 final Set<String> _natDiscoveredDnsResolverKeys = <String>{};
+final Map<String, CleanIp> _natDiscoveredCleanIps = <String, CleanIp>{};
+
+String _natCleanEndpointKey(String ip, int port) =>
+    jsonEncode(<Object>[ip, port]);
+
+bool natRegisterDiscoveredCleanIp(CleanIp entry) {
+  final parsed = InternetAddress.tryParse(entry.ip.trim());
+  if (parsed == null ||
+      parsed.isLoopback ||
+      parsed.isMulticast ||
+      entry.port < 1 ||
+      entry.port > 65535 ||
+      entry.ms <= 0) {
+    return false;
+  }
+  final ip = parsed.address;
+  final key = _natCleanEndpointKey(ip, entry.port);
+  final isNew = !_natDiscoveredCleanIps.containsKey(key);
+  _natDiscoveredCleanIps[key] = CleanIp(ip, entry.ms, entry.port);
+  return isNew;
+}
+
+void natRemoveDiscoveredCleanIp(String ip, int port) {
+  final parsed = InternetAddress.tryParse(ip.trim());
+  if (parsed == null) return;
+  _natDiscoveredCleanIps.remove(_natCleanEndpointKey(parsed.address, port));
+}
+
+bool _natIsCleanIpVerified(String ip, int? port) {
+  if (port == null) return false;
+  final parsed = InternetAddress.tryParse(ip.trim());
+  if (parsed == null) return false;
+  final key = _natCleanEndpointKey(parsed.address, port);
+  return _natDiscoveredCleanIps.containsKey(key) ||
+      cleanIps.any((candidate) =>
+          candidate.ip == parsed.address && candidate.port == port);
+}
 
 bool natRegisterDiscoveredDns(String raw) {
   final parsed = InternetAddress.tryParse(raw.trim());
@@ -663,8 +700,11 @@ int natGrow(int n) {
   // Canonicalize discovery order and collapse duplicate IP:port observations.
   // A reordered pool must not restart an already exhausted traversal.
   final cleanByKey = <String, dynamic>{};
-  for (final entry in cleanIps) {
-    cleanByKey.putIfAbsent(jsonEncode(<Object>[entry.ip, entry.port]), () => entry);
+  for (final entry in <CleanIp>[
+    ...cleanIps,
+    ..._natDiscoveredCleanIps.values,
+  ]) {
+    cleanByKey.putIfAbsent(_natCleanEndpointKey(entry.ip, entry.port), () => entry);
   }
   final cleanKeys = cleanByKey.keys.toList()..sort();
   final cleanPool = <dynamic>[
@@ -1242,8 +1282,7 @@ List<String> _natApplicableComponents(_NatFacts f, int v) {
           _natStrategyPorts[x.portIdx! % _natStrategyPorts.length] != f.port);
   add(alternatePort, 'cdn_port');
   final cleanIpStillVerified = x.cleanIp == null ||
-      cleanIps.any((candidate) =>
-          candidate.ip == x.cleanIp && candidate.port == x.cleanPort);
+      _natIsCleanIpVerified(x.cleanIp!, x.cleanPort);
   add(x.clean && f.sec && !f.reality && f.hasClean && f.cdnLike &&
       cleanIpStillVerified, 'clean_cdn_ip');
   add(x.mux && f.muxProtocol && !f.workerHost, 'mux');
@@ -4081,8 +4120,7 @@ class KingDpiIntelligenceEngine {
       reasons.add('verified_clean_cdn_ip_required');
     }
     if (spec.cleanIp != null &&
-        !cleanIps.any((candidate) =>
-            candidate.ip == spec.cleanIp && candidate.port == spec.cleanPort)) {
+        !_natIsCleanIpVerified(spec.cleanIp!, spec.cleanPort)) {
       reasons.add('clean_cdn_ip_no_longer_verified');
     }
     if (spec.mux && !facts.muxProtocol) reasons.add('mux_protocol_unsupported');
