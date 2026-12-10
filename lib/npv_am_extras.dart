@@ -1476,8 +1476,10 @@ Future<void> _goldLoadOnce() async {
     for (final e in (m['ips'] as List? ?? const [])) {
       final x = e as List;
       final ip = x[0].toString();
-      _goldIps[ip] = _GoldIp(ip, (x[1] as num).toInt(), (x[2] as num).toInt(),
+      final value = _GoldIp(ip, (x[1] as num).toInt(), (x[2] as num).toInt(),
           (x[3] as num).toInt(), (x[4] as num).toInt());
+      _goldIps[ip] = value;
+      natRegisterDiscoveredCleanIp(CleanIp(value.ip, value.ms, value.port));
     }
     for (final e in (m['srv'] as List? ?? const [])) {
       final x = e as List;
@@ -1544,6 +1546,7 @@ void _goldTrimIps() {
   final l = _goldIps.values.toList()..sort((a, b) => a.ms.compareTo(b.ms));
   for (final v in l.skip(keep)) {
     _goldIps.remove(v.ip);
+    natRemoveDiscoveredCleanIp(v.ip, v.port);
   }
 }
 
@@ -1681,6 +1684,7 @@ Future<void> goldMergeIps(
   final now = DateTime.now().millisecondsSinceEpoch;
   for (final c in res) {
     _goldIps[c.ip] = _GoldIp(c.ip, c.ms, c.port, now, now);
+    natRegisterDiscoveredCleanIp(c);
   }
   _goldTrimIps();
   _goldTop = null;
@@ -1717,10 +1721,12 @@ Future<void> _goldIpStep() async {
       final ms = r[ip];
       if (ms == null) {
         _goldIps.remove(ip);
+        natRemoveDiscoveredCleanIp(v.ip, v.port);
       } else {
         v.ms = ms;
         v.okAt = nowMs;
         v.testAt = nowMs;
+        natRegisterDiscoveredCleanIp(CleanIp(v.ip, v.ms, v.port));
       }
     }
     _goldCnt += due.length;
@@ -1740,7 +1746,9 @@ Future<void> _goldIpStep() async {
   for (final ip in batch) {
     final ms = r[ip];
     if (ms != null) {
-      _goldIps[ip] = _GoldIp(ip, ms, 443, nowMs, nowMs);
+      final value = _GoldIp(ip, ms, 443, nowMs, nowMs);
+      _goldIps[ip] = value;
+      natRegisterDiscoveredCleanIp(CleanIp(value.ip, value.ms, value.port));
       found++;
     }
   }
