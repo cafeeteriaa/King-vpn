@@ -125,6 +125,9 @@ void natRemoveDiscoveredCleanIp(String ip, int port) {
   final parsed = InternetAddress.tryParse(ip.trim());
   if (parsed == null) return;
   _natDiscoveredCleanIps.remove(_natCleanEndpointKey(parsed.address, port));
+  cleanIps.removeWhere(
+    (candidate) => candidate.ip == parsed.address && candidate.port == port,
+  );
 }
 
 bool _natIsCleanIpVerified(String ip, int? port) {
