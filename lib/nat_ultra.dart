@@ -692,6 +692,7 @@ String? _natSavedMatrixCursor;
 String? _natSavedMatrixOffset;
 String? _natSavedMatrixTotal;
 String? _natSavedMatrixStride;
+bool _natMatrixStateLoaded = false;
 bool _natMatrixRestoreAttempted = false;
 bool _natMatrixSaveRequested = false;
 Future<void>? _natMatrixSaveFlight;
@@ -710,7 +711,7 @@ void _natSeedKnownMatrixInputs() {
 }
 
 void _natRestoreMatrixCursorForDomain(String domainKey) {
-  if (_natMatrixRestoreAttempted) return;
+  if (!_natMatrixStateLoaded || _natMatrixRestoreAttempted) return;
   _natMatrixRestoreAttempted = true;
   if (_natSavedMatrixDomainKey != domainKey) {
     _natImmediateGeneratedSignatures.clear();
@@ -740,6 +741,7 @@ void _natRestoreMatrixCursorForDomain(String domainKey) {
 }
 
 void _natScheduleMatrixCursorSave() {
+  if (!_natMatrixStateLoaded) return;
   _natMatrixSaveRequested = true;
   if (_natMatrixSaveFlight != null) return;
   _natMatrixSaveFlight = _natFlushMatrixCursorSave().whenComplete(() {
@@ -5083,6 +5085,7 @@ Future<void> natLoadPersisted() async {
       }
     }
     _natSeedKnownMatrixInputs();
+    _natMatrixStateLoaded = true;
     final s = p.getString('natvar2');
     if (s == null) return;
     final j = jsonDecode(s);
