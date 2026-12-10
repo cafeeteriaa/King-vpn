@@ -778,5 +778,18 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         self.assertIn("KingConfigForgeryEngine.applyProfile(config, server, variant)", NAT)
         self.assertIn("_natApplyRuntimeTransformationProfile(adapted, server, variant)", NAT)
 
+
+    def test_newly_discovered_sni_enters_matrix_immediately_and_expands_pairwise(self):
+        start = NAT.index("int natGrow(int n)")
+        end = NAT.index("List<String>? _natNamesC", start)
+        generator = NAT[start:end]
+        self.assertIn("for (final index in newSniIndexes)", generator)
+        self.assertIn("_natGrowPendingDiscoverySpecs.add(_natMk(sniSwap: index))", generator)
+        self.assertIn("_natMk(sniSwap: index, frag: fragmentIndex)", generator)
+        self.assertIn("_natMk(sniSwap: index, fp: fingerprint)", generator)
+        self.assertIn("_natMk(sniSwap: index, alpn: alpn)", generator)
+        self.assertIn("final newSniIndexes = <int>[", generator)
+        self.assertIn("_natGrowKnownSniKeys..retainAll(sniKeys)..addAll(sniKeys)", generator.replace("\n", ""))
+
 if __name__ == "__main__":
     unittest.main()
