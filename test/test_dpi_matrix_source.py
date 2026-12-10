@@ -978,7 +978,7 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         nip = (ROOT / "lib" / "nip_scan.dart").read_text(encoding="utf-8")
         extras = (ROOT / "lib" / "npv_am_extras.dart").read_text(encoding="utf-8")
         self.assertIn("bool natRegisterDiscoveredAlpn(String raw)", NAT)
-        self.assertIn("..._natDiscoveredAlpns", NAT)
+        self.assertIn("final discoveredAlpns = _natDiscoveredAlpns", NAT)
         self.assertIn("final newAlpnIndexes = <int>[", NAT)
         self.assertIn("_natQueueDiscovery(_natMk(alpn: alpn))", NAT)
         self.assertIn("_natGrowKnownAlpnKeys", NAT)
@@ -1033,9 +1033,9 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         start = NAT.index("int natGrow(int n)")
         end = NAT.index("List<String>? _natNamesC", start)
         generator = NAT[start:end]
-        self.assertIn("..._natDiscoveredAlpns", generator)
+        self.assertIn("final discoveredAlpns = _natDiscoveredAlpns", generator)
         self.assertIn("final newAlpnIndexes = <int>[", generator)
-        self.assertIn("_natQueueDiscovery(_natMk(alpn: alpn))", generator)
+        self.assertIn("_natQueueDiscovery(_natMk(alpn: discoveredAlpns[index]))", generator)
         self.assertIn("_natGrowKnownAlpnKeys", generator)
 
 if __name__ == "__main__":
