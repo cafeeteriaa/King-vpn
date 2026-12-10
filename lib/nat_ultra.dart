@@ -746,6 +746,16 @@ int natGrow(int n) {
           cleanIp: entry.ip,
           cleanPort: entry.port,
         ));
+        for (final resolver in dnsPool) {
+          _natGrowPendingDiscoverySpecs.add(_natMk(
+            sniSwap: index,
+            clean: true,
+            cleanIdx: cleanIndex,
+            cleanIp: entry.ip,
+            cleanPort: entry.port,
+            doh: resolver,
+          ));
+        }
       }
     }
     // Materialize the newly discovered clean-IP × resolver pairs immediately.
