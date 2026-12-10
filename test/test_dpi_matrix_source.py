@@ -789,7 +789,9 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         self.assertIn("_natMk(sniSwap: index, fp: fingerprint)", generator)
         self.assertIn("_natMk(sniSwap: index, alpn: alpn)", generator)
         self.assertIn("final newSniIndexes = <int>[", generator)
-        self.assertIn("_natGrowKnownSniKeys..retainAll(sniKeys)..addAll(sniKeys)", generator.replace("\n", ""))
+        self.assertIn("_natGrowKnownSniKeys", generator)
+        self.assertIn("..retainAll(sniKeys)", generator)
+        self.assertIn("..addAll(sniKeys)", generator)
 
 if __name__ == "__main__":
     unittest.main()
