@@ -682,95 +682,6 @@ final List<_NatSpec> _natGrowPendingDiscoverySpecs = <_NatSpec>[];
 final Set<String> _natPendingDiscoverySignatures = <String>{};
 int _natGrowPendingDiscoveryCursor = 0;
 
-// Durable cursor checkpoint: generated tuples resume after process restart.
-// Only immediate-discovery signatures are stored; the Cartesian cursor already
-// represents the exhaustive generated range without serializing its full ledger.
-const String _natMatrixCursorPrefsKey = 'nat_matrix_cursor_v1';
-final Set<String> _natImmediateGeneratedSignatures = <String>{};
-String? _natSavedMatrixDomainKey;
-String? _natSavedMatrixCursor;
-String? _natSavedMatrixOffset;
-String? _natSavedMatrixTotal;
-String? _natSavedMatrixStride;
-bool _natMatrixStateLoaded = false;
-bool _natMatrixRestoreAttempted = false;
-bool _natMatrixSaveRequested = false;
-Future<void>? _natMatrixSaveFlight;
-
-void _natSeedKnownMatrixInputs() {
-  _natGrowKnownCleanKeys
-    ..addAll(cleanIps.map((entry) => _natCleanEndpointKey(entry.ip, entry.port)))
-    ..addAll(_natDiscoveredCleanIps.keys);
-  _natGrowKnownDnsKeys
-    ..addAll(_natDnsList)
-    ..addAll(dnsxBestCache.where((value) => value.trim().isNotEmpty))
-    ..addAll(_natDiscoveredDnsResolvers);
-  _natGrowKnownSniKeys.addAll(natFrontSnis.map((value) => value.toLowerCase()));
-  _natGrowKnownPortKeys.addAll(_natStrategyPorts);
-  _natGrowKnownAlpnKeys.addAll(_natDiscoveredAlpns);
-}
-
-void _natRestoreMatrixCursorForDomain(String domainKey) {
-  if (!_natMatrixStateLoaded || _natMatrixRestoreAttempted) return;
-  _natMatrixRestoreAttempted = true;
-  if (_natSavedMatrixDomainKey != domainKey) {
-    _natImmediateGeneratedSignatures.clear();
-    return;
-  }
-  try {
-    final cursor = BigInt.parse(_natSavedMatrixCursor ?? '');
-    final offset = BigInt.parse(_natSavedMatrixOffset ?? '');
-    final total = BigInt.parse(_natSavedMatrixTotal ?? '');
-    final stride = BigInt.parse(_natSavedMatrixStride ?? '');
-    if (total <= BigInt.zero ||
-        cursor < BigInt.zero ||
-        cursor > total ||
-        stride <= BigInt.zero ||
-        stride >= total) {
-      return;
-    }
-    _natGrowCursor = cursor;
-    _natGrowOffset = offset % total;
-    _natGrowTotal = total;
-    _natGrowStride = stride;
-    _natGrowDomainKey = domainKey;
-    _natGeneratedSignatures.addAll(_natImmediateGeneratedSignatures);
-  } catch (error, stackTrace) {
-    logError(error, stackTrace);
-  }
-}
-
-void _natScheduleMatrixCursorSave() {
-  if (!_natMatrixStateLoaded) return;
-  _natMatrixSaveRequested = true;
-  if (_natMatrixSaveFlight != null) return;
-  _natMatrixSaveFlight = _natFlushMatrixCursorSave().whenComplete(() {
-    _natMatrixSaveFlight = null;
-    if (_natMatrixSaveRequested) _natScheduleMatrixCursorSave();
-  });
-}
-
-Future<void> _natFlushMatrixCursorSave() async {
-  try {
-    final prefs = await SharedPreferences.getInstance();
-    while (_natMatrixSaveRequested) {
-      _natMatrixSaveRequested = false;
-      final snapshot = jsonEncode(<String, Object>{
-        'v': 1,
-        'domain': _natGrowDomainKey,
-        'cursor': _natGrowCursor.toString(),
-        'offset': _natGrowOffset.toString(),
-        'total': _natGrowTotal.toString(),
-        'stride': _natGrowStride.toString(),
-        'immediate': _natImmediateGeneratedSignatures.toList(growable: false),
-      });
-      await prefs.setString(_natMatrixCursorPrefsKey, snapshot);
-    }
-  } catch (error, stackTrace) {
-    logError(error, stackTrace);
-  }
-}
-
 void _natQueueDiscovery(_NatSpec spec) {
   final signature = _natSig(spec);
   if (_natGeneratedSignatures.contains(signature) ||
@@ -866,7 +777,6 @@ int natGrow(int n) {
     trafficProfiles, fps, alpns, _natFrags, dnsPool, dnsQueryStrategies,
     cleanPoolKey, sniPool, portPool, 1, 86400,
   ]);
-  _natRestoreMatrixCursorForDomain(domainKey);
   final domainChanged = domainKey != _natGrowDomainKey;
   final hadPreviousDomain = _natGrowDomainKey.isNotEmpty;
   if (domainChanged) {
@@ -1141,7 +1051,6 @@ int natGrow(int n) {
     final signature = _natSig(spec);
     _natPendingDiscoverySignatures.remove(signature);
     if (!_natGeneratedSignatures.add(signature)) continue;
-    _natImmediateGeneratedSignatures.add(signature);
     _natSpecs.add(spec);
     added++;
   }
@@ -1155,7 +1064,6 @@ int natGrow(int n) {
       _natNamesC = null;
       _natGenRankKey = '';
     }
-    _natScheduleMatrixCursorSave();
     return added;
   }
 
@@ -1226,7 +1134,6 @@ int natGrow(int n) {
     _natNamesC = null;
     _natGenRankKey = '';
   }
-  _natScheduleMatrixCursorSave();
   return added;
 }
 
@@ -5066,32 +4973,12 @@ Future<void> natLoadPersisted() {
 }
 
 Future<void> _natLoadPersistedOnce() async {
-  await goldLoad();
   await plusLoad();
   await natIpMemLoad();
   await natDomMemLoad();
   await userListsLoad();
   try {
     final p = await SharedPreferences.getInstance();
-    final matrixRaw = p.getString(_natMatrixCursorPrefsKey);
-    if (matrixRaw != null) {
-      final matrixState = jsonDecode(matrixRaw);
-      if (matrixState is Map && matrixState['v'] == 1) {
-        _natSavedMatrixDomainKey = matrixState['domain']?.toString();
-        _natSavedMatrixCursor = matrixState['cursor']?.toString();
-        _natSavedMatrixOffset = matrixState['offset']?.toString();
-        _natSavedMatrixTotal = matrixState['total']?.toString();
-        _natSavedMatrixStride = matrixState['stride']?.toString();
-        final immediate = matrixState['immediate'];
-        if (immediate is List) {
-          _natImmediateGeneratedSignatures
-            ..clear()
-            ..addAll(immediate.whereType<String>());
-        }
-      }
-    }
-    _natSeedKnownMatrixInputs();
-    _natMatrixStateLoaded = true;
     final s = p.getString('natvar2');
     if (s == null) return;
     final j = jsonDecode(s);
