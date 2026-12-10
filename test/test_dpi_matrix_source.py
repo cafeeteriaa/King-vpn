@@ -835,6 +835,7 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         end = nip.index("// HOTFOLDER UI", start)
         scanner = nip[start:end]
         self.assertIn("natRegisterDiscoveredPort(port)", scanner)
+        self.assertLess(scanner.index("if (hits.isEmpty)"), scanner.index("natRegisterDiscoveredPort(port)"))
         self.assertIn("'port': <String>[port.toString()]", scanner)
         self.assertIn("natRegisterDiscoveredPort(port)", extras)
         self.assertIn("_goldScan['port']", extras)
@@ -865,6 +866,10 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         self.assertIn("..._natDiscoveredDnsResolvers", NAT)
         self.assertIn("natRegisterDiscoveredDns(ip)", extras)
         self.assertIn("natRegisterDiscoveredDns(h.ip)", extras)
+        dns_start = extras.index("Future<bool> goldAddDns")
+        dns_end = extras.index("Future<void> goldMergeIps", dns_start)
+        dns_writer = extras[dns_start:dns_end]
+        self.assertLess(dns_writer.index("if (h.okCount <= 0) continue;"), dns_writer.index("natRegisterDiscoveredDns(h.ip)"))
         self.assertIn("final newDnsIndexes = <int>[", NAT)
         self.assertIn("for (final index in newDnsIndexes)", NAT)
 
@@ -877,6 +882,7 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         self.assertIn("timeout(const Duration(seconds: 1))", finder)
         self.assertIn("nipFrontProbe(ip, port, candidate)", finder)
         self.assertIn("natRegisterDiscoveredSni(observed)", finder)
+        self.assertLess(finder.index("nipFrontProbe(ip, port, candidate)"), finder.index("natRegisterDiscoveredSni(observed)"))
 
     def test_successful_front_sni_probe_is_persisted_into_live_matrix(self):
         nip = (ROOT / "lib" / "nip_scan.dart").read_text(encoding="utf-8")
