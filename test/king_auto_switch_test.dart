@@ -246,6 +246,38 @@ void main() {
       expect(engine.runtimeSnapshot.stoppedByUser, isTrue);
     });
 
+    test('reports startup ownership while an adapter is still connecting', () async {
+      final started = Completer<KingEngineConnectResult>();
+      final engine = KingUnifiedEngine(adapters: [
+        BlockingAdapter(FakeAdapter(KingEngineId.xray), started),
+      ]);
+      final pending = engine.connect();
+      await Future<void>.delayed(Duration.zero);
+      final starting = engine.runtimeSnapshot;
+      expect(starting.isConnecting, isTrue);
+      expect(starting.startingEngineId, KingEngineId.xray);
+      expect(starting[KingEngineId.xray]?.status, KingEngineRuntimeStatus.starting);
+      started.complete(const KingEngineConnectResult(
+        started: true, trafficVerified: true,
+      ));
+      expect((await pending).connected, isTrue);
+    });
+
+    test('reports a blocked TUN teardown instead of hiding the failed handoff', () async {
+      final adapter = FakeAdapter(
+        KingEngineId.xray,
+        trafficOk: false,
+        disconnectError: StateError('TUN release unconfirmed'),
+      );
+      final engine = KingUnifiedEngine(adapters: [adapter]);
+      final result = await engine.connect();
+      expect(result.connected, isFalse);
+      final snapshot = engine.runtimeSnapshot;
+      expect(snapshot.teardownBlockedEngineId, KingEngineId.xray);
+      expect(snapshot[KingEngineId.xray]?.status,
+          KingEngineRuntimeStatus.teardownBlocked);
+    });
+
     test('exposes supplied adapters missing from the catalog without selecting them', () {
       final engine = KingUnifiedEngine(adapters: [
         FakeAdapter('unlisted_engine'),
