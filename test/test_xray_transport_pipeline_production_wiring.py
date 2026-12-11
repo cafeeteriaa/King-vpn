@@ -24,10 +24,10 @@ class XrayTransportPipelineProductionWiring(unittest.TestCase):
         self.assertIn("outboundTag: tag", body)
         self.assertIn("pipelineResult['status'] == KingTransportCompatibilityPipeline.applied", body)
         self.assertNotIn("pipelineProfile['tls']", body)
+        self.assertNotIn("pipelineProfile['dns']", body)
+        self.assertNotIn("pipelineProfile['routing']", body)
+        self.assertIn("primary Xray profile engine", body)
         self.assertIn("primary Xray profile engine above", body)
-        self.assertIn("pipelineProfile['dns']", body)
-        self.assertIn("pipelineProfile['dns']", body)
-        self.assertIn("pipelineProfile['routing']", body)
 
     def test_legacy_transports_are_not_rejected_by_the_bridge(self):
         start = NAT.index("String _natApplyRuntimeTransformationProfile(")
