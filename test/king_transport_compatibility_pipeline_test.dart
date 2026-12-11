@@ -254,6 +254,24 @@ void main() {
     }
   });
 
+  test('accepts HTTPS DNS resolvers addressed by IPv4 and IPv6 literals', () {
+    final result = KingTransportCompatibilityPipeline.run(source(), {
+      'dns': {
+        'servers': [
+          'https://192.0.2.1/dns-query',
+          'https://[2001:db8::1]/dns-query',
+        ],
+      },
+    }, outboundTag: 'proxy');
+
+    expect(result['status'], 'APPLIED');
+    expect((result['config'] as Map)['dns']['servers'], [
+      'https://192.0.2.1/dns-query',
+      'https://[2001:db8::1]/dns-query',
+    ]);
+    expect(result['runtimeVerified'], false);
+  });
+
   test('accepts IP-address ECH DNS discovery endpoints', () {
     final result = KingTransportCompatibilityPipeline.run(source(), {
       'tls': {'echConfigList': 'https://192.0.2.1/dns-query'},
