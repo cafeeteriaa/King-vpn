@@ -254,6 +254,21 @@ void main() {
     }
   });
 
+  test('preserves an explicitly empty Xray DNS server list', () {
+    final dns = {
+      'servers': <dynamic>[],
+      'queryStrategy': 'UseSystem',
+      'customExtension': {'preserve': true},
+    };
+    final result = KingTransportCompatibilityPipeline.run(source(), {
+      'dns': dns,
+    }, outboundTag: 'proxy');
+
+    expect(result['status'], 'APPLIED');
+    expect((result['config'] as Map)['dns'], dns);
+    expect(result['runtimeVerified'], false);
+  });
+
   test('preserves every Xray DNS resolver scheme supported by the full config engine', () {
     final resolvers = [
       'https://dns.example/dns-query',
