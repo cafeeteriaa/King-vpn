@@ -254,6 +254,89 @@ void main() {
     }
   });
 
+  test('preserves every Xray DNS resolver scheme supported by the full config engine', () {
+    final resolvers = [
+      'https://dns.example/dns-query',
+      'https+local://dns.example/dns-query',
+      'tcp://dns.example',
+      'tcp+local://dns.example',
+      'h2c://dns.example/dns-query',
+      'quic+local://dns.example',
+      'tls://dns.example',
+      'quic://dns.example',
+      'fakedns',
+      'localhost',
+    ];
+    final result = KingTransportCompatibilityPipeline.run(source(), {
+      'dns': {'servers': resolvers},
+    }, outboundTag: 'proxy');
+
+    expect(result['status'], 'APPLIED');
+    expect((result['config'] as Map)['dns']['servers'], resolvers);
+  });
+
+  test('composes Xray object-form DNS nameservers without dropping metadata', () {
+    final nameserver = {
+      'address': 'https://dns.example/dns-query',
+      'port': 443,
+      'clientIp': '192.0.2.10',
+      'queryStrategy': 'UseIPv4',
+      'skipFallback': true,
+      'domains': ['geosite:private'],
+      'extension': {'owner': 'preserve'},
+    };
+    final result = KingTransportCompatibilityPipeline.run(source(), {
+      'dns': {'servers': [nameserver]},
+    }, outboundTag: 'proxy');
+
+    expect(result['status'], 'APPLIED');
+    expect(((result['config'] as Map)['dns']['servers'] as List).single,
+        nameserver);
+  });
+
+  test('rejects malformed object-form DNS nameservers atomically', () {
+    final original = source();
+    final result = KingTransportCompatibilityPipeline.run(original, {
+      'transport': {'network': 'grpc', 'grpcSettings': {'serviceName': 'safe'}},
+      'dns': {'servers': [{'address': 'dns.example', 'port': 70000}]},
+    }, outboundTag: 'proxy');
+
+    expect(result['status'], 'INVALID');
+    expect(result['config'], original);
+    expect(result['baselineSha256'], result['resultSha256']);
+  });
+
+  test('validates DNS root policy and host mappings while preserving extensions', () {
+    final dns = {
+      'servers': ['https://dns.example/dns-query'],
+      'queryStrategy': 'UseSystem',
+      'clientIp': '192.0.2.20',
+      'hosts': {'service.example': ['192.0.2.30', '2001:db8::30']},
+      'enableParallelQuery': true,
+      'customExtension': {'keep': true},
+    };
+    final result = KingTransportCompatibilityPipeline.run(source(), {
+      'dns': dns,
+    }, outboundTag: 'proxy');
+
+    expect(result['status'], 'APPLIED');
+    expect((result['config'] as Map)['dns'], dns);
+  });
+
+  test('rejects malformed DNS root policy without partial composition', () {
+    final original = source();
+    final result = KingTransportCompatibilityPipeline.run(original, {
+      'transport': {'network': 'grpc', 'grpcSettings': {'serviceName': 'safe'}},
+      'dns': {
+        'servers': ['9.9.9.9'],
+        'queryStrategy': 'UseBogus',
+      },
+    }, outboundTag: 'proxy');
+
+    expect(result['status'], 'INVALID');
+    expect(result['config'], original);
+  });
+
   test('accepts HTTPS DNS resolvers addressed by IPv4 and IPv6 literals', () {
     final result = KingTransportCompatibilityPipeline.run(source(), {
       'dns': {
