@@ -121,7 +121,7 @@ class KingTransportCompatibilityPipeline {
 
   static bool _validDnsProfile(Map dns) {
     final servers = dns['servers'];
-    if (servers is! List || servers.isEmpty ||
+    if (servers is! List ||
         servers.any((server) => server is String
             ? !_validDnsServer(server)
             : !_validDnsServerObject(server))) return false;
