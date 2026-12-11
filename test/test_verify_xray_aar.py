@@ -25,17 +25,17 @@ RELOCATED_JNI = "Java_org_kingvpn_xray_go_Seq_incRef"
 def make_elf(machine: int = 183, symbols: tuple[str, ...] = (RELOCATED_JNI,),
              embedded: bytes = b"") -> bytes:
     """Build a minimal ELF64 image with a real .dynsym and string table."""
-    dynstr = bytearray(b"\\0")
+    dynstr = bytearray(b"\0")
     symbol_name_offsets = []
     for symbol in symbols:
         symbol_name_offsets.append(len(dynstr))
-        dynstr.extend(symbol.encode("ascii") + b"\\0")
+        dynstr.extend(symbol.encode("ascii") + b"\0")
 
     dynsym = bytearray(24)  # mandatory null symbol
     for name_offset in symbol_name_offsets:
         dynsym.extend(struct.pack("<IBBHQQ", name_offset, 0x12, 0, 1, 0x1000, 16))
 
-    shstr = b"\\0.dynsym\\0.dynstr\\0.shstrtab\\0"
+    shstr = b"\0.dynsym\0.dynstr\0.shstrtab\0"
     dynstr_offset = 64
     dynsym_offset = (dynstr_offset + len(dynstr) + 7) & ~7
     shstr_offset = dynsym_offset + len(dynsym)
