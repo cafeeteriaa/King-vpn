@@ -64,7 +64,8 @@ class KingTransportCompatibilityPipeline {
     final uri = Uri.tryParse(text);
     if (uri == null) return false;
     return (uri.scheme == 'https' || uri.scheme == 'https+local') &&
-        _validHost(uri.host) && uri.userInfo.isEmpty &&
+        (_validHost(uri.host) || InternetAddress.tryParse(uri.host) != null) &&
+        uri.userInfo.isEmpty &&
         !uri.hasFragment && (!uri.hasPort || (uri.port > 0 && uri.port <= 65535));
   }
 
