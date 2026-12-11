@@ -254,6 +254,28 @@ void main() {
     }
   });
 
+  test('preserves Xray DNS host and policy sections without explicit servers', () {
+    for (final dns in [
+      {
+        'hosts': {'service.example': '192.0.2.44'},
+        'queryStrategy': 'UseSystem',
+        'customExtension': {'keep': true},
+      },
+      {
+        'servers': null,
+        'hosts': {'service.example': ['192.0.2.44', '2001:db8::44']},
+      },
+    ]) {
+      final result = KingTransportCompatibilityPipeline.run(source(), {
+        'dns': dns,
+      }, outboundTag: 'proxy');
+
+      expect(result['status'], 'APPLIED');
+      expect((result['config'] as Map)['dns'], dns);
+      expect(result['runtimeVerified'], false);
+    }
+  });
+
   test('preserves an explicitly empty Xray DNS server list', () {
     final dns = {
       'servers': <dynamic>[],
