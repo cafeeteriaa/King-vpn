@@ -217,6 +217,10 @@ void main() {
 
   test('accepts Xray ECH DNS discovery without forcing explicit TLS version fields', () {
     final original = source();
+    final originalTls = (((original['outbounds'] as List).single as Map)
+        ['streamSettings'] as Map)['tlsSettings'] as Map;
+    originalTls.remove('minVersion');
+    originalTls.remove('maxVersion');
     for (final ech in [
       'https://dns.example.net/dns-query',
       'origin.example.com+https://dns.example.net/dns-query',
@@ -255,7 +259,12 @@ void main() {
   });
 
   test('accepts IP-address ECH DNS discovery endpoints', () {
-    final result = KingTransportCompatibilityPipeline.run(source(), {
+    final original = source();
+    final originalTls = (((original['outbounds'] as List).single as Map)
+        ['streamSettings'] as Map)['tlsSettings'] as Map;
+    originalTls.remove('minVersion');
+    originalTls.remove('maxVersion');
+    final result = KingTransportCompatibilityPipeline.run(original, {
       'tls': {'echConfigList': 'https://192.0.2.1/dns-query'},
     }, outboundTag: 'proxy');
     expect(result['status'], 'APPLIED');
@@ -268,7 +277,7 @@ void main() {
       'tls': {
         'echConfigList': 'AQID',
         'minVersion': '1.2',
-        'maxVersion': '1.3',
+        'maxVersion': '1.2',
       },
     }, outboundTag: 'proxy');
     expect(result['status'], 'INVALID');

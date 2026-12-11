@@ -926,7 +926,7 @@ void main() {
 
       final invalid = KingConfigProfileTransformationEngine.apply(
         source,
-        const KingConfigTransformationProfile(dnsQueryStrategy: 'UseIPv5'),
+        KingConfigTransformationProfile(dnsQueryStrategy: 'UseIPv5'),
       );
       expect((invalid['dns'] as Map)['queryStrategy'], isNull);
       expect(

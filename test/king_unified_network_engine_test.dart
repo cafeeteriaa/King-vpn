@@ -83,6 +83,7 @@ void main() {
       final request = KingNetworkRunRequest(
         profile: const KingConnectionProfile(
           id: 'profile-a', scope: KingConnectionScope.vpn,
+          coreId: 'xray', protocolId: 'vless',
         ),
         policy: KingNetworkPolicy.netMelli,
         networkFingerprint: 'test-network',

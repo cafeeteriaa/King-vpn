@@ -1,3 +1,4 @@
+export 'config_forgery_engine.dart' show KingConfigProfileTransformationEngine, KingConfigTransformationProfile;
 import 'dart:async';
 import 'network_health.dart';
 import 'king_local_ai.dart';
