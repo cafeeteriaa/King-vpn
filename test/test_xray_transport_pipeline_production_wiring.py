@@ -23,7 +23,9 @@ class XrayTransportPipelineProductionWiring(unittest.TestCase):
         self.assertIn("KingTransportCompatibilityPipeline.run(", body)
         self.assertIn("outboundTag: tag", body)
         self.assertIn("pipelineResult['status'] == KingTransportCompatibilityPipeline.applied", body)
-        self.assertIn("pipelineProfile['tls']", body)
+        self.assertNotIn("pipelineProfile['tls']", body)
+        self.assertIn("primary Xray profile engine above", body)
+        self.assertIn("pipelineProfile['dns']", body)
         self.assertIn("pipelineProfile['dns']", body)
         self.assertIn("pipelineProfile['routing']", body)
 
