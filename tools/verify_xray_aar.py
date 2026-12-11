@@ -84,7 +84,7 @@ def verify_aar(path: Path) -> dict[str, object]:
     if collisions:
         raise VerificationError("Xray AAR contains unrelocated gomobile classes: " + ", ".join(collisions))
 
-    if len(native_bytes) < 20 or native_bytes[:4] != b"\\x7fELF":
+    if len(native_bytes) < 20 or native_bytes[:4] != bytes((0x7f, 0x45, 0x4c, 0x46)):
         raise VerificationError("libgojni.so does not have a valid ELF header")
     if native_bytes[4] != 2 or native_bytes[5] != 1:
         raise VerificationError("libgojni.so must be 64-bit little-endian ELF")
