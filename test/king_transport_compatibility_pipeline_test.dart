@@ -119,11 +119,11 @@ void main() {
     for (final codeUnit in [
       0x00, 0x01, 0x08, 0x0b, 0x0c, 0x0e, 0x1f, 0x7f,
     ]) {
-      final invalidValue = 'TLS_AES_128_GCM_SHA256\${String.fromCharCode(codeUnit)}';
+      final invalidValue = 'TLS_AES_128_GCM_SHA256${String.fromCharCode(codeUnit)}';
       final result = KingTransportCompatibilityPipeline.run(original, {
         'tls': {'cipherSuites': invalidValue},
       }, outboundTag: 'proxy');
-      expect(result['status'], 'INVALID', reason: 'U+\${codeUnit.toRadixString(16)}');
+      expect(result['status'], 'INVALID', reason: 'U+${codeUnit.toRadixString(16)}');
       expect(result['config'], original);
     }
 
