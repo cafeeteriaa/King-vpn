@@ -35,11 +35,56 @@ FORBIDDEN_CLASSES = (
     "libv2ray/Libv2ray.class",
 )
 EXPECTED_JNI_PREFIX = b"Java_org_kingvpn_xray_go_Seq_"
-LEGACY_JNI_PREFIX = b"Java_go_Seq_"
+LEGACY_JNI_PREFIX = "Java_go_Seq_"
 
 
 class VerificationError(RuntimeError):
     """Raised when an AAR violates the pinned Xray packaging contract."""
+
+
+def exported_elf_symbols(data: bytes) -> tuple[str, ...]:
+    """Return exported global/weak symbols from ELF64 little-endian .dynsym."""
+    if len(data) < 64 or data[:4] != bytes((0x7f, 0x45, 0x4c, 0x46)):
+        raise VerificationError("libgojni.so does not have a valid ELF header")
+    if data[4] != 2 or data[5] != 1:
+        raise VerificationError("libgojni.so must be 64-bit little-endian ELF")
+    section_offset = struct.unpack_from("<Q", data, 40)[0]
+    section_entry_size, section_count = struct.unpack_from("<HH", data, 58)
+    if section_entry_size < 64 or section_count == 0:
+        raise VerificationError("ELF section table is missing or malformed")
+    if section_offset + section_entry_size * section_count > len(data):
+        raise VerificationError("ELF section table extends beyond the library")
+    sections = []
+    for index in range(section_count):
+        base = section_offset + index * section_entry_size
+        kind = struct.unpack_from("<I", data, base + 4)[0]
+        offset, size = struct.unpack_from("<QQ", data, base + 24)
+        link = struct.unpack_from("<I", data, base + 40)[0]
+        entry_size = struct.unpack_from("<Q", data, base + 56)[0]
+        if offset + size > len(data):
+            raise VerificationError("ELF section extends beyond the library")
+        sections.append((kind, offset, size, link, entry_size))
+    result = []
+    for kind, offset, size, link, entry_size in sections:
+        if kind != 11:  # SHT_DYNSYM
+            continue
+        if entry_size < 24 or size % entry_size or link >= len(sections):
+            raise VerificationError("ELF dynamic symbol table is malformed")
+        _, strings_offset, strings_size, _, _ = sections[link]
+        strings = data[strings_offset:strings_offset + strings_size]
+        for position in range(offset, offset + size, entry_size):
+            name_offset = struct.unpack_from("<I", data, position)[0]
+            info, other, section_index = struct.unpack_from("<BBH", data, position + 4)
+            binding, visibility = info >> 4, other & 3
+            if name_offset == 0 or binding not in (1, 2) or visibility not in (0, 3) or section_index == 0:
+                continue
+            if name_offset >= len(strings):
+                raise VerificationError("ELF dynamic symbol name offset is invalid")
+            end = strings.find(bytes((0,)), name_offset)
+            if end < 0:
+                raise VerificationError("ELF dynamic symbol name is unterminated")
+            result.append(strings[name_offset:end].decode("utf-8", errors="replace"))
+    return tuple(result)
 
 
 def verify_aar(path: Path) -> dict[str, object]:
@@ -91,10 +136,13 @@ def verify_aar(path: Path) -> dict[str, object]:
     machine = struct.unpack_from("<H", native_bytes, 18)[0]
     if machine != 183:
         raise VerificationError(f"libgojni.so ELF machine is {machine}; expected AArch64 (183)")
-    if EXPECTED_JNI_PREFIX not in native_bytes:
-        raise VerificationError("ARM64 library is missing relocated Xray gomobile JNI symbols")
-    if LEGACY_JNI_PREFIX in native_bytes:
-        raise VerificationError("ARM64 library still exports legacy go.Seq JNI symbol prefix")
+    jni_symbols = exported_elf_symbols(native_bytes)
+    relocated_symbols = [name for name in jni_symbols if name.startswith(EXPECTED_JNI_PREFIX.decode("ascii"))]
+    legacy_symbols = [name for name in jni_symbols if name.startswith(LEGACY_JNI_PREFIX)]
+    if not relocated_symbols:
+        raise VerificationError("ARM64 library is missing exported relocated Xray gomobile JNI symbols")
+    if legacy_symbols:
+        raise VerificationError("ARM64 library exports legacy go.Seq JNI symbols: " + ", ".join(legacy_symbols[:5]))
 
     return {
         "status": "PASS",
@@ -107,6 +155,8 @@ def verify_aar(path: Path) -> dict[str, object]:
         "relocated_classes_verified": len(REQUIRED_CLASSES),
         "legacy_class_collisions": 0,
         "relocated_jni_prefix": EXPECTED_JNI_PREFIX.decode("ascii"),
+        "relocated_jni_export_count": len(relocated_symbols),
+        "legacy_jni_export_count": len(legacy_symbols),
         "geo_assets": {"geoip.dat": len(geoip_bytes), "geosite.dat": len(geosite_bytes)},
         "scope": "structural/package/ABI verification; not Android runtime verification",
     }
