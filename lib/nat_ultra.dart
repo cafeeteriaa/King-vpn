@@ -4583,22 +4583,11 @@ String _natApplyRuntimeTransformationProfile(
         // section into this narrower secondary bridge: doing so could reject
         // a valid core extension and roll back unrelated transport/DNS/routing
         // work. REALITY remains in its authenticated protocol section.
-        // Forward both string and object-form Xray nameservers through the
-        // shared validator. Unknown extension fields remain loss-preserved;
-        // the primary Xray engine remains authoritative for native parsing.
-        final dnsSection = transformed['dns'];
-        final dnsServers = dnsSection is Map ? dnsSection['servers'] : null;
-        if (dnsSection is Map &&
-            (dnsServers == null ||
-             dnsServers is List &&
-                 dnsServers.every((item) => item is String || item is Map))) {
-          pipelineProfile['dns'] = Map<String, dynamic>.from(dnsSection);
-        }
-        final routingSection = transformed['routing'];
-        if (routingSection is Map &&
-            (routingSection['rules'] == null || routingSection['rules'] is List)) {
-          pipelineProfile['routing'] = Map<String, dynamic>.from(routingSection);
-        }
+        // DNS and routing transformations have already been applied and
+        // validated by the primary Xray profile engine. They are not patches
+        // for this final transport-only bridge; forwarding unchanged root
+        // sections here would let a narrower secondary schema reject valid
+        // Xray extensions and roll back an unrelated transport composition.
         final pipelineResult = KingTransportCompatibilityPipeline.run(
           transformed,
           pipelineProfile,
