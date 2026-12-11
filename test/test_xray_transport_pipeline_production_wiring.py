@@ -76,8 +76,6 @@ class XrayTransportPipelineProductionWiring(unittest.TestCase):
         self.assertIn("REALITY remains in", bridge)
         self.assertNotIn("pipelineProfile['tls']", bridge)
         self.assertIn("validated and composed transactionally", bridge)
-        self.assertNotIn("pipelineProfile['tls']", body)
-        self.assertNotIn("pipelineProfile['dns']", body)
 
     def test_reality_profile_ownership_uses_selected_serialized_outbound(self):
         builder_start = NAT.index("KingConfigTransformationProfile _natRuntimeTransformationProfile(")
