@@ -86,6 +86,25 @@ export PATH="$(go env GOPATH)/bin:$PATH"
 # gomobile bind expects this initialized toolchain directory; avoid gomobile init,
 # which would replace the pinned gobind executable with an unpinned @latest build.
 mkdir -p "$(go env GOPATH)/pkg/gomobile"
+
+# gomobile's legacy build.Context resolves its Java support package through
+# GOPATH as golang.org/x/mobile/bind/java, not the fork's module import path.
+# Put the already-patched, pinned fork first in GOPATH so generated C/JNI
+# support and Java Seq classes come from the same isolated source tree.
+ORIGINAL_GOPATH="$(go env GOPATH)"
+MOBILE_OVERLAY="${RUNNER_TEMP:-/tmp}/king-gomobile-gopath"
+mkdir -p "${MOBILE_OVERLAY}/src/golang.org/x"
+ln -sfn "${GOMOBILE_SRC}" "${MOBILE_OVERLAY}/src/golang.org/x/mobile"
+export GOPATH="${MOBILE_OVERLAY}:${ORIGINAL_GOPATH}"
+MOBILE_JAVA_SUPPORT="${MOBILE_OVERLAY}/src/golang.org/x/mobile/bind/java"
+test -f "${MOBILE_JAVA_SUPPORT}/seq_android.c.support"
+grep -q 'Java_org_kingvpn_xray_go_Seq_' "${MOBILE_JAVA_SUPPORT}/seq_android.c.support"
+if grep -q 'Java_go_Seq_' "${MOBILE_JAVA_SUPPORT}/seq_android.c.support"; then
+  echo "ERROR: legacy gomobile JNI exports remain in the active Java support source" >&2
+  exit 1
+fi
+echo "OK: gomobile GOPATH import resolves to pinned relocated Xray support source"
+
 cd "${SRC}"
 # Resolve the fork's generated bind-runtime package from its exact pinned source.
 go mod edit -require="github.com/sagernet/gomobile@${GOMOBILE_VERSION}"
