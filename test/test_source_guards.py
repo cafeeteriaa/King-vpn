@@ -28,6 +28,29 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertTrue(source.rstrip().endswith("}"))
         self.assertNotIn("\n, multiLine: true).hasMatch(text);", source)
 
+    def test_native_runtime_snapshot_is_read_only_and_exposed_end_to_end(self):
+        service = (ROOT / "android_src" / "KingVpnService.java").read_text(encoding="utf-8")
+        activity = (ROOT / "android_src" / "MainActivity.kt").read_text(encoding="utf-8")
+        dart = (ROOT / "lib" / "own_vpn.dart").read_text(encoding="utf-8")
+        start = service.index("public Map<String, Object> getRuntimeSnapshot()")
+        end = service.index("public interface StatusSink", start)
+        snapshot = service[start:end]
+        for field in (
+            '"activeCoreId"', '"coreRunning"', '"tunDescriptorPresent"',
+            '"inFlightNativeCalls"', '"attemptGeneration"', '"serverCount"',
+            '"failureStreak"', '"lastError"', '"diagnosticOnly"',
+        ):
+            self.assertIn(field, snapshot)
+        self.assertIn("synchronized (lock)", snapshot)
+        self.assertIn("synchronized (tunLock)", snapshot)
+        self.assertNotIn("probeOne(", snapshot)
+        self.assertNotIn("startCore(", snapshot)
+        self.assertNotIn("stopCore(", snapshot)
+        self.assertIn('"runtimeSnapshot" ->', activity)
+        self.assertIn("KingVpnService.instance?.runtimeSnapshot", activity)
+        self.assertIn("Future<Map<String, dynamic>?> ownVpnRuntimeSnapshot()", dart)
+        self.assertIn("invokeMapMethod<String, dynamic>('runtimeSnapshot')", dart)
+
     def test_xray_and_singbox_share_the_pinned_gomobile_generator(self):
         xray_build = (ROOT / "tools" / "build_xray_android.sh").read_text(encoding="utf-8")
         self.assertIn("d0c6c4ae1b09c912070c8288bd0dbcc2e492ac29", xray_build)

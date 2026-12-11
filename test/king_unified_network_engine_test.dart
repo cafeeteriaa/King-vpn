@@ -78,11 +78,13 @@ void main() {
           runtimeBound: false,
           rollbackAvailable: true,
           rollbackFingerprint: 'baseline-fingerprint',
+          protocolId: 'vless',
         ),
       );
       final request = KingNetworkRunRequest(
         profile: const KingConnectionProfile(
           id: 'profile-a', scope: KingConnectionScope.vpn,
+          coreId: 'xray', protocolId: 'vless',
         ),
         policy: KingNetworkPolicy.netMelli,
         networkFingerprint: 'test-network',

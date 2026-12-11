@@ -210,6 +210,96 @@ void main() {
     });
   });
 
+  group('KING runtime observability', () {
+    test('reports catalog-only engines as pending without enabling them', () {
+      final engine = KingUnifiedEngine(adapters: [
+        FakeAdapter(KingEngineId.wireGuard),
+      ]);
+      final snapshot = engine.runtimeSnapshot;
+      expect(snapshot.lifecycleOwnerCount, 1);
+      expect(snapshot[KingEngineId.xray]?.status,
+          KingEngineRuntimeStatus.adapterNotRegistered);
+      expect(snapshot[KingEngineId.wireGuard]?.status,
+          KingEngineRuntimeStatus.integrationPending);
+      expect(snapshot[KingEngineId.wireGuard]?.adapterRegistered, isTrue);
+      expect(snapshot.selectableAdapterIds, isEmpty);
+      expect(snapshot.pendingIntegrationCount, greaterThan(0));
+      expect(snapshot.activeCount, 0);
+    });
+
+    test('reports active engine and keeps the snapshot immutable', () async {
+      final engine = KingUnifiedEngine(adapters: [
+        FakeAdapter(KingEngineId.xray),
+      ]);
+      final before = engine.runtimeSnapshot;
+      expect(before[KingEngineId.xray]?.status, KingEngineRuntimeStatus.ready);
+      final result = await engine.connect();
+      expect(result.connected, isTrue);
+      final active = engine.runtimeSnapshot;
+      expect(active.activeEngineId, KingEngineId.xray);
+      expect(active.activeCount, 1);
+      expect(active[KingEngineId.xray]?.status, KingEngineRuntimeStatus.active);
+      expect(() => active.engines.add(active.engines.first), throwsUnsupportedError);
+      expect(before.activeEngineId, isNull);
+      await engine.disconnect();
+      expect(engine.runtimeSnapshot.activeCount, 0);
+      expect(engine.runtimeSnapshot.stoppedByUser, isTrue);
+    });
+
+    test('reports startup ownership while an adapter is still connecting', () async {
+      final started = Completer<KingEngineConnectResult>();
+      final engine = KingUnifiedEngine(adapters: [
+        BlockingAdapter(FakeAdapter(KingEngineId.xray), started),
+      ]);
+      final pending = engine.connect();
+      await Future<void>.delayed(Duration.zero);
+      final starting = engine.runtimeSnapshot;
+      expect(starting.isConnecting, isTrue);
+      expect(starting.startingEngineId, KingEngineId.xray);
+      expect(starting[KingEngineId.xray]?.status, KingEngineRuntimeStatus.starting);
+      started.complete(const KingEngineConnectResult(
+        started: true, trafficVerified: true,
+      ));
+      expect((await pending).connected, isTrue);
+    });
+
+    test('reports a blocked TUN teardown instead of hiding the failed handoff', () async {
+      final adapter = FakeAdapter(
+        KingEngineId.xray,
+        trafficOk: false,
+        disconnectError: StateError('TUN release unconfirmed'),
+      );
+      final engine = KingUnifiedEngine(adapters: [adapter]);
+      final result = await engine.connect();
+      expect(result.connected, isFalse);
+      final snapshot = engine.runtimeSnapshot;
+      expect(snapshot.teardownBlockedEngineId, KingEngineId.xray);
+      expect(snapshot[KingEngineId.xray]?.status,
+          KingEngineRuntimeStatus.teardownBlocked);
+    });
+
+    test('exposes supplied adapters missing from the catalog without selecting them', () {
+      final engine = KingUnifiedEngine(adapters: [
+        FakeAdapter('unlisted_engine'),
+      ]);
+      final snapshot = engine.runtimeSnapshot;
+      expect(snapshot['unlisted_engine']?.status,
+          KingEngineRuntimeStatus.catalogEntryMissing);
+      expect(snapshot['unlisted_engine']?.adapterRegistered, isTrue);
+      expect(snapshot.selectableAdapterIds, isEmpty);
+    });
+
+    test('distinguishes unavailable registered adapter from pending integration', () {
+      final catalog = integratedCatalog([KingEngineId.xray]);
+      final engine = KingUnifiedEngine(
+        adapters: [FakeAdapter(KingEngineId.xray, available: false)],
+        catalog: catalog,
+      );
+      expect(engine.runtimeSnapshot[KingEngineId.xray]?.status,
+          KingEngineRuntimeStatus.adapterUnavailable);
+    });
+  });
+
   group('Selected engine catalog', () {
     test('contains the baseline engines and all requested technologies', () {
       final catalog = KingNetworkEngineCatalog();

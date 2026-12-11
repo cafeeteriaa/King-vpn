@@ -250,15 +250,22 @@ class KingConfigProfileTransformationEngine {
           if (headers is! Map || headers.entries.any((entry) =>
               entry.key is! String || entry.value is! String ||
               !_validHeaderName(entry.key as String) ||
-              !_validHeaderValue(entry.value as String))) return false;
+              !_validHeaderValue(entry.value as String) ||
+              (entry.key.toLowerCase() == 'host' &&
+                  !_validHostAuthority(entry.value as String)))) return false;
         }
       }
       final grpc = stream['grpcSettings'];
       if (grpc != null) {
         if (grpc is! Map) return false;
+        final authority = grpc['authority'];
+        if (authority != null &&
+            (authority is! String || !_validHostAuthority(authority))) {
+          return false;
+        }
         final serviceName = grpc['serviceName'];
         if (serviceName != null &&
-            (serviceName is! String || !_validHeaderValue(serviceName))) {
+            (serviceName is! String || !_validGrpcServiceName(serviceName))) {
           return false;
         }
         final multiMode = grpc['multiMode'];
@@ -322,8 +329,7 @@ class KingConfigProfileTransformationEngine {
         // ECH is a TLS 1.3 extension. Do not silently downgrade an explicitly
         // configured ECH profile; absent version fields remain core-defaulted.
         if (echConfigList is String && echConfigList.isNotEmpty &&
-            ((minVersion is String && minVersion != '1.3') ||
-             (maxVersion is String && maxVersion != '1.3'))) return false;
+            maxVersion is String && maxVersion != '1.3') return false;
         final cipherSuites = tls['cipherSuites'];
         if (cipherSuites != null &&
             (cipherSuites is! String || cipherSuites.length > 2048 ||
@@ -754,9 +760,11 @@ class KingConfigProfileTransformationEngine {
 
 
   static bool _validDnsServer(String value) {
+    // Validate the original input before trimming: trimming first would turn a
+    // trailing tab/newline into an apparently valid resolver URI.
+    if (value.isEmpty ||
+        value.runes.any((r) => r <= 32 || r == 127 || r == 92)) return false;
     final v = value.trim();
-    if (v.isEmpty ||
-        v.runes.any((r) => r <= 32 || r == 127 || r == 92)) return false;
     if (InternetAddress.tryParse(v) != null || _host(v)) return true;
     final uri = Uri.tryParse(v);
     const supportedSchemes = {'https', 'https+local'};
@@ -913,6 +921,28 @@ class KingConfigProfileTransformationEngine {
     if (values.any((value) => value == null || value < 1 || value > 2147483647)) return false;
     return values.length == 1 || values[1]! >= values[0]!;
   }
+
+  /// Validates HTTP authority syntax used by WebSocket Host and gRPC.
+  /// Accepts DNS names, IPv4/IPv6 literals (bracketed IPv6 in authority form),
+  /// and optional TCP ports, while rejecting whitespace and URI components.
+  static bool _validHostAuthority(String value) {
+    if (value.isEmpty || value != value.trim() ||
+        value.runes.any((r) => r <= 32 || r == 127 || r == 92) ||
+        value.contains('/') || value.contains('@') ||
+        value.contains('?') || value.contains('#')) return false;
+    try {
+      final uri = Uri.parse('http://$value');
+      if (uri.userInfo.isNotEmpty || uri.path.isNotEmpty ||
+          uri.hasQuery || uri.hasFragment || !_host(uri.host)) return false;
+      return !uri.hasPort || (uri.port >= 1 && uri.port <= 65535);
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static bool _validGrpcServiceName(String value) =>
+      value.isNotEmpty && value == value.trim() &&
+      RegExp(r'^[A-Za-z0-9._/-]+$').hasMatch(value);
 
   static bool _validHeaderName(String value) =>
       RegExp(r"^[!#\$%&'*+.^_`|~0-9A-Za-z-]+$").hasMatch(value);

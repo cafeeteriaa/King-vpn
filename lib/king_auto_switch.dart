@@ -89,6 +89,95 @@ class KingAutoSwitchResult {
   final String detail;
 }
 
+enum KingEngineRuntimeStatus {
+  ready,
+  active,
+  starting,
+  teardownBlocked,
+  adapterNotRegistered,
+  adapterUnavailable,
+  integrationPending,
+  notFullDeviceVpn,
+  catalogEntryMissing,
+}
+
+/// A read-only view of one engine's integration and runtime state.
+/// It deliberately distinguishes source/catalog presence from an executable,
+/// registered adapter and from an active, data-plane-verified connection.
+class KingEngineRuntimeEntry {
+  const KingEngineRuntimeEntry({
+    required this.id,
+    required this.status,
+    required this.adapterRegistered,
+    required this.adapterAvailable,
+    this.name,
+    this.role,
+    this.integrationState,
+    this.priority,
+    this.summary,
+  });
+
+  final String id;
+  final String? name;
+  final KingEngineRole? role;
+  final KingIntegrationState? integrationState;
+  final int? priority;
+  final String? summary;
+  final KingEngineRuntimeStatus status;
+  final bool adapterRegistered;
+  final bool adapterAvailable;
+
+  bool get canBeSelected => status == KingEngineRuntimeStatus.ready ||
+      status == KingEngineRuntimeStatus.active;
+  bool get isConnected => status == KingEngineRuntimeStatus.active;
+}
+
+/// Immutable diagnostic snapshot. Reading it never probes the network, starts
+/// a core, changes selection, or acquires/releases Android's TUN interface.
+class KingEngineRuntimeSnapshot {
+  KingEngineRuntimeSnapshot({
+    required this.lifecycleOwnerCount,
+    required this.generation,
+    required this.isConnecting,
+    required this.stoppedByUser,
+    required this.activeEngineId,
+    required this.startingEngineId,
+    required this.teardownBlockedEngineId,
+    required Iterable<String> suppliedAdapterIds,
+    required Iterable<String> selectableAdapterIds,
+    required Iterable<KingEngineRuntimeEntry> engines,
+  }) : suppliedAdapterIds = List.unmodifiable(suppliedAdapterIds),
+       selectableAdapterIds = List.unmodifiable(selectableAdapterIds),
+       engines = List.unmodifiable(engines);
+
+  final int lifecycleOwnerCount;
+  final int generation;
+  final bool isConnecting;
+  final bool stoppedByUser;
+  final String? activeEngineId;
+  final String? startingEngineId;
+  final String? teardownBlockedEngineId;
+  final List<String> suppliedAdapterIds;
+  final List<String> selectableAdapterIds;
+  final List<KingEngineRuntimeEntry> engines;
+
+  int get readyCount => engines.where((e) => e.canBeSelected).length;
+  int get activeCount => engines.where((e) => e.isConnected).length;
+  int get pendingIntegrationCount => engines
+      .where((e) => e.status == KingEngineRuntimeStatus.integrationPending)
+      .length;
+  int get missingAdapterCount => engines
+      .where((e) => e.status == KingEngineRuntimeStatus.adapterNotRegistered)
+      .length;
+
+  KingEngineRuntimeEntry? operator [](String id) {
+    for (final engine in engines) {
+      if (engine.id == id) return engine;
+    }
+    return null;
+  }
+}
+
 /// Unified lifecycle controller for the app's public connect/connectRow
 /// entrypoints. The Xray callback adapter wraps the existing
 /// _doConnectLegacy/_start runtime and its end-to-end data-plane checks; it
@@ -123,12 +212,13 @@ class KingUnifiedEngine {
       return descriptor?.role == KingEngineRole.fullDeviceVpn &&
           descriptor?.state == KingIntegrationState.integrated;
     }).toList(growable: false);
-    return KingUnifiedEngine._(sorted, registry, capabilities ?? KingCapabilityRegistry());
+    return KingUnifiedEngine._(sorted, supplied, registry, capabilities ?? KingCapabilityRegistry());
   }
 
-  KingUnifiedEngine._(this._adapters, this.catalog, this.capabilities);
+  KingUnifiedEngine._(this._adapters, this._suppliedAdapters, this.catalog, this.capabilities);
 
   final List<KingConnectionAdapter> _adapters;
+  final List<KingConnectionAdapter> _suppliedAdapters;
   final KingNetworkEngineCatalog catalog;
   final KingCapabilityRegistry capabilities;
   int get lifecycleOwnerCount => 1;
@@ -136,6 +226,65 @@ class KingUnifiedEngine {
   int get generation => _generation;
   bool isCurrentGeneration(int value) => !_stoppedByUser && value == _generation;
   List<String> get registeredAdapterIds => List.unmodifiable(_adapters.map((adapter) => adapter.id));
+  List<String> get suppliedAdapterIds =>
+      List.unmodifiable(_suppliedAdapters.map((adapter) => adapter.id));
+
+  /// Reports every catalog engine, including engines that are intentionally
+  /// not selectable yet, plus any supplied adapter missing from the catalog.
+  /// This makes incomplete integrations visible without enabling them.
+  KingEngineRuntimeSnapshot get runtimeSnapshot {
+    final supplied = {for (final adapter in _suppliedAdapters) adapter.id: adapter};
+    final accepted = {for (final adapter in _adapters) adapter.id: adapter};
+    final descriptors = {for (final descriptor in catalog.all) descriptor.id: descriptor};
+    final ids = <String>{...descriptors.keys, ...supplied.keys}.toList()..sort();
+    final entries = <KingEngineRuntimeEntry>[];
+    for (final id in ids) {
+      final descriptor = descriptors[id];
+      final adapter = supplied[id];
+      final selectable = accepted[id];
+      final status = identical(_active, selectable) && selectable != null
+          ? KingEngineRuntimeStatus.active
+          : identical(_starting, selectable) && selectable != null
+              ? KingEngineRuntimeStatus.starting
+              : identical(_teardownBlocked, selectable) && selectable != null
+                  ? KingEngineRuntimeStatus.teardownBlocked
+                  : descriptor == null
+                      ? KingEngineRuntimeStatus.catalogEntryMissing
+                      : descriptor.role != KingEngineRole.fullDeviceVpn
+                          ? KingEngineRuntimeStatus.notFullDeviceVpn
+                          : descriptor.state != KingIntegrationState.integrated
+                              ? KingEngineRuntimeStatus.integrationPending
+                              : adapter == null
+                                  ? KingEngineRuntimeStatus.adapterNotRegistered
+                                  : !adapter.available
+                                      ? KingEngineRuntimeStatus.adapterUnavailable
+                                      : KingEngineRuntimeStatus.ready;
+      entries.add(KingEngineRuntimeEntry(
+        id: id,
+        name: descriptor?.name,
+        role: descriptor?.role,
+        integrationState: descriptor?.state,
+        priority: descriptor?.priority,
+        summary: descriptor?.summary,
+        status: status,
+        adapterRegistered: adapter != null,
+        adapterAvailable: adapter?.available ?? false,
+      ));
+    }
+    return KingEngineRuntimeSnapshot(
+      lifecycleOwnerCount: lifecycleOwnerCount,
+      generation: _generation,
+      isConnecting: _flight != null,
+      stoppedByUser: _stoppedByUser,
+      activeEngineId: _active?.id,
+      startingEngineId: _starting?.id,
+      teardownBlockedEngineId: _teardownBlocked?.id,
+      suppliedAdapterIds: _suppliedAdapters.map((adapter) => adapter.id),
+      selectableAdapterIds: _adapters.map((adapter) => adapter.id),
+      engines: entries,
+    );
+  }
+
   KingConnectionAdapter? _active;
   KingConnectionAdapter? _starting;
   Future<KingAutoSwitchResult>? _flight;

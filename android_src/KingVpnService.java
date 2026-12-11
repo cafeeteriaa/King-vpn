@@ -26,6 +26,8 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
+import java.util.HashMap;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -235,6 +237,51 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
 
     /** Diagnostic accessor for the last failure message. */
     public String getLastError() { return lastError; }
+
+    /**
+     * Read-only native runtime snapshot for support and diagnostics.
+     * This method never probes the network, starts/stops a core, changes failover
+     * order, or acquires/releases the VPN interface.
+     */
+    public Map<String, Object> getRuntimeSnapshot() {
+        final Map<String, Object> snapshot = new HashMap<>();
+        synchronized (lock) {
+            snapshot.put("servicePresent", true);
+            snapshot.put("serviceDestroyed", serviceDestroyed);
+            snapshot.put("active", active);
+            snapshot.put("starting", isStarting());
+            snapshot.put("stopping", stopping);
+            snapshot.put("retryWaiting", retryWaiting);
+            snapshot.put("userStopped", userStopped);
+            snapshot.put("nationalMode", nationalMode);
+            snapshot.put("activeAttempt", activeAttemptId);
+            snapshot.put("attemptGeneration", attemptSeq.get());
+            snapshot.put("nativeToken", nativeToken.get());
+            snapshot.put("inFlightNativeCalls", inFlight.get());
+            snapshot.put("nativeBusy", nativeBusy);
+            snapshot.put("coreStopping", coreStopping);
+            snapshot.put("recovering", recovering.get());
+            snapshot.put("activeCoreId", activeCore == null ? "" : activeCore.id());
+            boolean coreRunning = false;
+            try {
+                coreRunning = activeCore != null && activeCore.isRunning();
+            } catch (Throwable ignored) {
+                // A diagnostic read must not interfere with the active service.
+            }
+            snapshot.put("coreRunning", coreRunning);
+            snapshot.put("serverCount", servers.size());
+            snapshot.put("currentServerIndex", currentIdx);
+            snapshot.put("failureStreak", fails);
+            snapshot.put("lastError", lastError == null ? "" : lastError);
+            snapshot.put("serviceGeneration", generation);
+            synchronized (tunLock) {
+                snapshot.put("tunDescriptorPresent", tun != null);
+            }
+        }
+        snapshot.put("capturedAtEpochMs", System.currentTimeMillis());
+        snapshot.put("diagnosticOnly", true);
+        return java.util.Collections.unmodifiableMap(snapshot);
+    }
 
     /** جدید: receives start/stop outcomes; MainActivity forwards them to Dart. */
     public interface StatusSink {

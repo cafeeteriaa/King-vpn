@@ -260,6 +260,18 @@ Future<bool> ownVpnStart({
   }
 }
 
+/// Returns a read-only snapshot of the native VPN service, or null when the
+/// native service is not currently alive. This does not probe or mutate the tunnel.
+Future<Map<String, dynamic>?> ownVpnRuntimeSnapshot() async {
+  try {
+    final value = await _kingVpnChannel.invokeMapMethod<String, dynamic>('runtimeSnapshot');
+    return value == null ? null : Map<String, dynamic>.unmodifiable(value);
+  } catch (e, st) {
+    errJournalAdd(e, kind: 'OWNVPN_DIAGNOSTICS', st: st);
+    return null;
+  }
+}
+
 Future<void> ownVpnStop() async {
   // جدید: release a start that is still waiting for its result
   final w = _startWaiter;

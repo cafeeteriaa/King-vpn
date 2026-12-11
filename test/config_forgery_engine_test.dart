@@ -926,7 +926,7 @@ void main() {
 
       final invalid = KingConfigProfileTransformationEngine.apply(
         source,
-        const KingConfigTransformationProfile(dnsQueryStrategy: 'UseIPv5'),
+        KingConfigTransformationProfile(dnsQueryStrategy: 'UseIPv5'),
       );
       expect((invalid['dns'] as Map)['queryStrategy'], isNull);
       expect(
@@ -3475,7 +3475,7 @@ void main() {
                 'request': {
                   'method': 'GET',
                   'path': ['/'],
-                  'headers': {'Host': ['edge.example.com${String.fromCharCodes([13, 10])}X-Injected: yes']},
+                  'headers': {'Host': ['edge.example.com\\r\\nX-Injected: yes']},
                 },
               },
             },
