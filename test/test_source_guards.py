@@ -42,6 +42,11 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertIn("go list -f", xray_build)
         self.assertNotIn("\ngomobile init\n", xray_build)
         self.assertIn('mkdir -p "$(go env GOPATH)/pkg/gomobile"', xray_build)
+        self.assertIn('MOBILE_OVERLAY="${RUNNER_TEMP:-/tmp}/king-gomobile-gopath"', xray_build)
+        self.assertIn('ln -sfn "${GOMOBILE_SRC}" "${MOBILE_OVERLAY}/src/golang.org/x/mobile"', xray_build)
+        self.assertIn('export GOPATH="${MOBILE_OVERLAY}:${ORIGINAL_GOPATH}"', xray_build)
+        self.assertIn("Java_org_kingvpn_xray_go_Seq_", xray_build)
+        self.assertIn("Java_go_Seq_", xray_build)
         self.assertIn("gomobile bind", xray_build)
         self.assertNotIn("github.com/sagernet/gomobile/cmd/gomobile@", xray_build)
 
