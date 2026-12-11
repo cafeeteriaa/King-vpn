@@ -120,11 +120,16 @@ class KingTransportCompatibilityPipeline {
   }
 
   static bool _validDnsProfile(Map dns) {
-    final servers = dns['servers'];
-    if (servers is! List ||
-        servers.any((server) => server is String
-            ? !_validDnsServer(server)
-            : !_validDnsServerObject(server))) return false;
+    // Xray permits DNS root sections that rely on system/default resolution
+    // and contain hosts/policy without an explicit servers array.
+    if (dns.containsKey('servers')) {
+      final servers = dns['servers'];
+      if (servers != null &&
+          (servers is! List ||
+           servers.any((server) => server is String
+               ? !_validDnsServer(server)
+               : !_validDnsServerObject(server)))) return false;
+    }
     for (final flag in const [
       'disableCache', 'disableFallback', 'disableFallbackIfMatch',
       'serveStale', 'enableParallelQuery', 'useSystemHosts',
