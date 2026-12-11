@@ -110,6 +110,10 @@ class MainActivity : FlutterActivity() {
                             KingVpnService.instance?.stopFromApp()
                             result.success(true)
                         }
+                        "runtimeSnapshot" -> {
+                            // Read-only: never starts, stops, probes, or changes the VPN.
+                            result.success(KingVpnService.instance?.runtimeSnapshot)
+                        }
                         else -> result.notImplemented()
                     }
                 } catch (t: Throwable) {
