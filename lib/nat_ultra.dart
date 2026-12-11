@@ -4581,7 +4581,7 @@ String _natApplyRuntimeTransformationProfile(
         // TLS has already been validated and composed transactionally by the
         // primary Xray profile engine above. Do not feed an unchanged TLS
         // section into this narrower secondary bridge: doing so could reject
-        // a valid core extension and roll back unrelated transport/DNS/routing
+        // a valid core extension and roll back unrelated transport
         // work. REALITY remains in its authenticated protocol section.
         // DNS and routing transformations have already been applied and
         // validated by the primary Xray profile engine. They are not patches
