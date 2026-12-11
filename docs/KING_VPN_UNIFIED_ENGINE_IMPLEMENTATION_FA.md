@@ -77,3 +77,11 @@ The fifteen former engine responsibilities are capability families coordinated b
 - `Shroudly`، `ByeDPI` و `PowerTunnel` ابزارهای transport/local DPI هستند و نباید به‌عنوان VPN Core تمام‌دستگاهی طبقه‌بندی شوند.
 - هیچ core جدید یا dependency جدیدی اضافه نشد. تست‌های Dart و source-guard برای تضمین اینکه تنها Xray integrated بماند و طبقه‌بندی‌ها regress نکنند اضافه شدند.
 - این ممیزی وضعیت سورس/ساخت است؛ CI روی commit جدید، نصب دستگاه، عبور ترافیک واقعی و آزمون شبکه اپراتورها هنوز باید جداگانه تأیید شوند.
+
+
+## الحاقیهٔ مشاهده‌پذیری Runtime Native اندروید — 2026-12-11
+- متد فقط‌خواندنی `KingVpnService.getRuntimeSnapshot()` اضافه شد و از کانال `king/vpn` با نام `runtimeSnapshot` قابل دریافت است؛ سمت Dart نیز `ownVpnRuntimeSnapshot()` آن را به‌صورت Map immutable ارائه می‌کند.
+- snapshot وضعیت سرویس، هستهٔ فعال، وضعیت اجرای native، شمار تماس‌های native در حال پرواز، نسل تلاش اتصال، retry/recovery، تعداد و index سرورها، failure streak، حضور descriptor تونل و آخرین خطا را گزارش می‌کند.
+- ترتیب قفل snapshot مطابق invariant موجود `lock -> tunLock` است. این مسیر هیچ probe شبکه، start/stop هسته، تغییر ترتیب Failover یا عملیات acquire/release روی TUN انجام نمی‌دهد.
+- این API صرفاً مشاهده‌پذیری است؛ به‌خودی‌خود اتصال را فعال نمی‌کند و وضعیت `kOwnVpnService` را تغییر نمی‌دهد. آزمون source-guard برای قرارداد API و عدم وجود عملیات تغییردهنده در snapshot افزوده شد.
+- اجرای دقیق CI روی commit نهایی و تست دستگاه همچنان در انتظار است؛ وجود snapshot به معنی اثبات عبور ترافیک یا سلامت DNS/IP نیست.
