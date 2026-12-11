@@ -1068,6 +1068,10 @@ int natGrow(int n) {
     added++;
   }
 
+  // Keep the persisted traversal cursor explicitly clamped at the domain end.
+  // This makes exhaustion stable across repeated calls and domain snapshots.
+  if (_natGrowCursor >= total) _natGrowCursor = total;
+
   if (added > 0) {
     _natNamesC = null;
     _natGenRankKey = '';
