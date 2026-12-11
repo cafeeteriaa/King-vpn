@@ -4367,8 +4367,9 @@ class KingNetworkIdentityCamouflageEngine {
 /// endpoint identities, transports, or server-side capabilities.
 KingConfigTransformationProfile _natRuntimeTransformationProfile(
   Server server,
-  int variant,
-) {
+  int variant, {
+  bool? realityProfile,
+}) {
   final spec = _natSpecs[variant];
   final fragment = spec.frag == null ? null : _natFrags[spec.frag!];
   final tlsParameters = <String, dynamic>{
@@ -4378,7 +4379,10 @@ KingConfigTransformationProfile _natRuntimeTransformationProfile(
   };
   // Keep TLS and REALITY identities in their protocol-native sections.
   // A REALITY fingerprint/serverName must not be serialized as TLS settings.
-  final serverIsRealityProfile = server.reality;
+  // The selected serialized Xray outbound is authoritative when available;
+  // retain the Server model flag as a compatibility fallback for legacy
+  // callers that build the profile before stream security is materialized.
+  final serverIsRealityProfile = realityProfile ?? server.reality;
   final realityParameters = <String, dynamic>{
     if (serverIsRealityProfile && spec.sni != null) 'serverName': spec.sni,
     if (serverIsRealityProfile && spec.pbk != null) 'publicKey': spec.pbk,
@@ -4439,11 +4443,22 @@ String _natApplyRuntimeTransformationProfile(
   // can be serialized. A failed DPI family predicate must not suppress
   // independent, compatible config/traffic components.
   if (variant <= 0 || variant >= _natSpecs.length) return config;
-  final profile = _natRuntimeTransformationProfile(server, variant);
-  if (profile.requestedKeys.isEmpty) return config;
   try {
     final decodedValue = jsonDecode(config);
     if (decodedValue is! Map<String, dynamic>) return config;
+    final selectedProxy = _natProxyOut(decodedValue);
+    final selectedStream = selectedProxy?['streamSettings'];
+    final configUsesReality = selectedStream is Map &&
+        selectedStream['security']?.toString().toLowerCase() == 'reality';
+    // Imported or externally composed Xray JSON can carry REALITY even when
+    // the higher-level Server model lacks that flag. Derive protocol ownership
+    // from the exact selected outbound, without changing its credentials.
+    final profile = _natRuntimeTransformationProfile(
+      server,
+      variant,
+      realityProfile: server.reality || configUsesReality,
+    );
+    if (profile.requestedKeys.isEmpty) return config;
     var transformed = Map<String, dynamic>.from(decodedValue);
     final serializedProfile = profile.toJson();
 
