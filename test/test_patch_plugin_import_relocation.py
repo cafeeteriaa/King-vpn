@@ -78,6 +78,21 @@ class XrayPluginImportRelocationTests(unittest.TestCase):
         self.assertEqual(self.relocate(self.root), (0, 5))
         self.assertEqual(path.read_text(encoding="utf-8"), after_first)
 
+    def test_scans_nested_java_sources_across_multiple_files(self):
+        self.write_java(
+            "src/main/java/Core.java",
+            "".join(f"import libv2ray.Core{i};\\n" for i in range(3)),
+        )
+        self.write_java(
+            "src/main/java/internal/Controller.java",
+            "".join(f"import libv2ray.Controller{i};\\n" for i in range(2)),
+        )
+        self.assertEqual(self.relocate(self.root), (5, 5))
+        for path in self.root.rglob("*.java"):
+            source = path.read_text(encoding="utf-8")
+            self.assertNotIn("import libv2ray.", source)
+            self.assertEqual(source.count("import org.kingvpn.xray.libv2ray."), 3 if path.name == "Core.java" else 2)
+
     def test_rejects_insufficient_imports(self):
         self.write_java(
             "Core.java",
