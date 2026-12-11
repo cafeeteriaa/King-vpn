@@ -241,6 +241,9 @@ class KingTransportCompatibilityPipeline {
     for (final key in const [
       'allowInsecure', 'disableSystemRoot', 'useSystemCA',
       'enableSessionResumption', 'rejectUnknownSni',
+      // Keep parity with the primary Xray full-config validator. These
+      // supported TLS switches must survive the secondary compatibility gate.
+      'preferServerCipherSuites', 'disableSNI',
     ]) {
       if (tls[key] != null && tls[key] is! bool) return false;
     }
