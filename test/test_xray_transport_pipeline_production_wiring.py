@@ -27,6 +27,8 @@ class XrayTransportPipelineProductionWiring(unittest.TestCase):
         self.assertIn("primary Xray profile engine", body)
         self.assertIn("primary Xray profile engine above", body)
 
+        self.assertNotIn("pipelineProfile['tls']", body)
+        self.assertNotIn("pipelineProfile['dns']", body)
     def test_legacy_transports_are_not_rejected_by_the_bridge(self):
         start = NAT.index("String _natApplyRuntimeTransformationProfile(")
         end = NAT.index("String _natCfgRaw(", start)
@@ -43,8 +45,6 @@ class XrayTransportPipelineProductionWiring(unittest.TestCase):
         self.assertNotIn("pipelineProfile['routing']", body)
         self.assertIn("forwarding unchanged root", body)
         self.assertIn("REALITY remains in", body)
-        self.assertNotIn("pipelineProfile['tls']", bridge)
-        self.assertIn("validated and composed transactionally", bridge)
 
     def test_nat_variant_builder_reaches_the_wired_profile_pipeline(self):
         start = NAT.index("String _natCfgRaw(")
@@ -74,6 +74,8 @@ class XrayTransportPipelineProductionWiring(unittest.TestCase):
         self.assertIn("<String>['echConfigList']", bridge)
         self.assertIn("<String>['realityParameters']", bridge)
         self.assertIn("REALITY remains in", bridge)
+        self.assertNotIn("pipelineProfile['tls']", bridge)
+        self.assertIn("validated and composed transactionally", bridge)
         self.assertNotIn("pipelineProfile['tls']", body)
         self.assertNotIn("pipelineProfile['dns']", body)
 
