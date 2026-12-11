@@ -4576,8 +4576,10 @@ String _natApplyRuntimeTransformationProfile(
         // the primary Xray engine remains authoritative for native parsing.
         final dnsSection = transformed['dns'];
         final dnsServers = dnsSection is Map ? dnsSection['servers'] : null;
-        if (dnsSection is Map && dnsServers is List &&
-            dnsServers.every((item) => item is String || item is Map)) {
+        if (dnsSection is Map &&
+            (dnsServers == null ||
+             dnsServers is List &&
+                 dnsServers.every((item) => item is String || item is Map))) {
           pipelineProfile['dns'] = Map<String, dynamic>.from(dnsSection);
         }
         final routingSection = transformed['routing'];
