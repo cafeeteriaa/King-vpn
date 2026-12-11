@@ -1,0 +1,31 @@
+name: Xray Plugin Import Regression
+
+on:
+  push:
+    branches:
+      - fix/xray-plugin-import-relocation
+    paths:
+      - "patch_plugin.py"
+      - "test/test_patch_plugin_import_relocation.py"
+      - ".github/workflows/xray-plugin-import-regression.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  xray-import-relocation:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Compile patcher and regression tests
+        run: |
+          python -m py_compile patch_plugin.py test/test_patch_plugin_import_relocation.py
+      - name: Run Xray import relocation regression tests
+        run: |
+          python -m unittest -v test.test_patch_plugin_import_relocation
