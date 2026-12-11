@@ -114,6 +114,30 @@ void main() {
     }
   });
 
+  test('matches primary Xray cipher-suite control-character validation', () {
+    final original = source();
+    for (final codeUnit in [
+      0x00, 0x01, 0x08, 0x0b, 0x0c, 0x0e, 0x1f, 0x7f,
+    ]) {
+      final invalidValue = 'TLS_AES_128_GCM_SHA256\${String.fromCharCode(codeUnit)}';
+      final result = KingTransportCompatibilityPipeline.run(original, {
+        'tls': {'cipherSuites': invalidValue},
+      }, outboundTag: 'proxy');
+      expect(result['status'], 'INVALID', reason: 'U+\${codeUnit.toRadixString(16)}');
+      expect(result['config'], original);
+    }
+
+    // The primary Xray validator intentionally permits horizontal TAB.
+    final tabValue = 'TLS_AES_128_GCM_SHA256\tTLS_AES_256_GCM_SHA384';
+    final tabResult = KingTransportCompatibilityPipeline.run(original, {
+      'tls': {'cipherSuites': tabValue},
+    }, outboundTag: 'proxy');
+    expect(tabResult['status'], 'APPLIED');
+    final stream = (((tabResult['config'] as Map)['outbounds'] as List).single
+        as Map)['streamSettings'] as Map;
+    expect((stream['tlsSettings'] as Map)['cipherSuites'], tabValue);
+  });
+
   test('rejects explicit TLS certificate verification bypass', () {
     final original = source();
     final result = KingTransportCompatibilityPipeline.run(original, {
