@@ -437,6 +437,44 @@ void main() {
     expect(result['runtimeVerified'], false);
   });
 
+  test('preserves opaque Xray ECHConfigList strings supported by the primary engine', () {
+    const echValues = [
+      'future-xray-ech-format:v2;resolver=custom',
+      'custom+https://resolver.example/dns-query?profile=king',
+      'AQID',
+    ];
+    for (final echConfigList in echValues) {
+      final result = KingTransportCompatibilityPipeline.run(source(), {
+        'tls': {'echConfigList': echConfigList},
+      }, outboundTag: 'proxy');
+      expect(result['status'], 'APPLIED', reason: echConfigList);
+      final stream = (((result['config'] as Map)['outbounds'] as List).single
+          as Map)['streamSettings'] as Map;
+      expect((stream['tlsSettings'] as Map)['echConfigList'],
+          echConfigList, reason: echConfigList);
+      expect(result['runtimeVerified'], false);
+    }
+  });
+
+  test('rejects non-string ECHConfigList while retaining primary TLS 1.3 checks', () {
+    final original = source();
+    final malformed = KingTransportCompatibilityPipeline.run(original, {
+      'tls': {'echConfigList': ['not-a-string']},
+    }, outboundTag: 'proxy');
+    expect(malformed['status'], 'INVALID');
+    expect(malformed['config'], original);
+
+    final incompatibleVersion = KingTransportCompatibilityPipeline.run(original, {
+      'tls': {
+        'echConfigList': 'future-xray-ech-format:v2',
+        'minVersion': '1.2',
+        'maxVersion': '1.2',
+      },
+    }, outboundTag: 'proxy');
+    expect(incompatibleVersion['status'], 'INVALID');
+    expect(incompatibleVersion['config'], original);
+  });
+
   test('rejects ECH when explicit TLS bounds exclude TLS 1.3', () {
     final original = source();
     final result = KingTransportCompatibilityPipeline.run(original, {
