@@ -188,32 +188,12 @@ class KingTransportCompatibilityPipeline {
   }
 
   static bool _validEchConfigList(String value) {
-    final candidate = value.trim();
-    if (candidate.isEmpty) return true;
-    var lookup = candidate;
-    final plus = lookup.indexOf('+');
-    final hasDomainPrefix = plus > 0 &&
-        const ['https://', 'h2c://', 'udp://'].any(
-          (scheme) => lookup.substring(plus + 1).startsWith(scheme),
-        );
-    if (hasDomainPrefix) {
-      final domain = lookup.substring(0, plus);
-      if (!_validTlsHost(domain)) return false;
-      lookup = lookup.substring(plus + 1);
-    }
-    final uri = Uri.tryParse(lookup);
-    if (uri != null && uri.hasScheme) {
-      return const {'https', 'h2c', 'udp'}.contains(uri.scheme) &&
-          (_validHost(uri.host) || InternetAddress.tryParse(uri.host) != null) &&
-          uri.userInfo.isEmpty && !uri.hasFragment &&
-          (!uri.hasPort || (uri.port > 0 && uri.port <= 65535));
-    }
-    try {
-      return base64.decode(base64.normalize(
-          candidate.replaceAll('-', '+').replaceAll('_', '/'))).isNotEmpty;
-    } catch (_) {
-      return false;
-    }
+    // The primary Xray configuration engine deliberately treats ECHConfigList
+    // as an opaque string and validates only its type plus TLS-version
+    // compatibility. Keep this secondary bridge loss-preserving as well:
+    // Xray/core versions may support encodings and discovery forms unknown to
+    // this adapter. Parsing here would silently narrow the primary feature set.
+    return true;
   }
 
   static bool _validTls(Map tls) {
