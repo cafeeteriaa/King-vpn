@@ -23,7 +23,7 @@ REQUIRED_CLASSES = (
 
 def make_elf(machine: int = 183, jni_prefix: bytes = b"Java_org_kingvpn_xray_go_Seq_") -> bytes:
     data = bytearray(96)
-    data[:7] = b"\\x7fELF\\x02\\x01\\x01"
+    data[:7] = bytes((0x7f, 0x45, 0x4c, 0x46, 2, 1, 1))
     struct.pack_into("<H", data, 18, machine)
     data[48:48 + len(jni_prefix)] = jni_prefix
     return bytes(data)
