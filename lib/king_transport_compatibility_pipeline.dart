@@ -263,7 +263,7 @@ class KingTransportCompatibilityPipeline {
     final cipherSuites = tls['cipherSuites'];
     if (cipherSuites != null &&
         (cipherSuites is! String || cipherSuites.length > 2048 ||
-         cipherSuites.contains(RegExp(r'[\\r\\n\\x00-\\x08\\x0B\\x0C\\x0E-\\x1F\\x7F]')) return false;
+         cipherSuites.contains(RegExp(r'[\\r\\n\\x00-\\x08\\x0B\\x0C\\x0E-\\x1F\\x7F]'))) return false;
 
     return true;
   }
