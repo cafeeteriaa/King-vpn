@@ -4571,12 +4571,13 @@ String _natApplyRuntimeTransformationProfile(
             stream['tlsSettings'] as Map,
           );
         }
-        // Xray permits richer DNS server objects than this compatibility
-        // adapter. Validate string-based resolver lists here; leave other
-        // valid native shapes to the primary Xray compatibility engine.
+        // Forward both string and object-form Xray nameservers through the
+        // shared validator. Unknown extension fields remain loss-preserved;
+        // the primary Xray engine remains authoritative for native parsing.
         final dnsSection = transformed['dns'];
-        if (dnsSection is Map && dnsSection['servers'] is List &&
-            (dnsSection['servers'] as List).every((item) => item is String)) {
+        final dnsServers = dnsSection is Map ? dnsSection['servers'] : null;
+        if (dnsSection is Map && dnsServers is List &&
+            dnsServers.every((item) => item is String || item is Map)) {
           pipelineProfile['dns'] = Map<String, dynamic>.from(dnsSection);
         }
         final routingSection = transformed['routing'];
