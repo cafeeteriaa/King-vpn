@@ -80,6 +80,10 @@ jobs:
         run: |
           set -euo pipefail
           AAR="$RUNNER_TEMP/king-native-libs/libv2ray.aar"
+          SO="$RUNNER_TEMP/xray-libgojni.so"
+          unzip -p "$AAR" jni/arm64-v8a/libgojni.so > "$SO"
+          READELF="$(command -v llvm-readelf || command -v readelf)"
+          "$READELF" --dyn-syms --wide "$SO" | awk '$NF ~ /^Java_(org_kingvpn_xray_go_Seq_|go_Seq_)/ { print }'
           python3 tools/verify_xray_aar.py "$AAR" --json | tee "$RUNNER_TEMP/xray-aar-verification.json"
           sha256sum "$AAR" | tee "$RUNNER_TEMP/xray-aar-sha256.txt"
 
