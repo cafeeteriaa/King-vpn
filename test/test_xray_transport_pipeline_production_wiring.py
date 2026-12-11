@@ -39,6 +39,7 @@ class XrayTransportPipelineProductionWiring(unittest.TestCase):
         self.assertIn("'splithttp': 'splithttpSettings'", body)
         self.assertIn("if (proxy != null && sectionName != null", body)
         self.assertIn("otherwise leaves the already-validated legacy result untouched", body)
+        self.assertIn("dnsServers == null", body)
         self.assertIn("dnsServers.every((item) => item is String || item is Map)", body)
         self.assertIn("Forward both string and object-form Xray nameservers", body)
         self.assertIn("REALITY remains in", body)
