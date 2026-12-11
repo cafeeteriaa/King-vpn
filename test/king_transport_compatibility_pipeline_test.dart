@@ -77,6 +77,43 @@ void main() {
     expect(result['baselineSha256'], result['resultSha256']);
   });
 
+  test('preserves every supported Xray TLS boolean switch', () {
+    final original = source();
+    final tlsOptions = {
+      'disableSystemRoot': false,
+      'useSystemCA': true,
+      'enableSessionResumption': true,
+      'rejectUnknownSni': false,
+      'preferServerCipherSuites': true,
+      'disableSNI': true,
+    };
+    final result = KingTransportCompatibilityPipeline.run(original, {
+      'tls': tlsOptions,
+    }, outboundTag: 'proxy');
+
+    expect(result['status'], 'APPLIED');
+    final stream = (((result['config'] as Map)['outbounds'] as List).single
+        as Map)['streamSettings'] as Map;
+    expect(stream['tlsSettings'], containsPair('preferServerCipherSuites', true));
+    expect(stream['tlsSettings'], containsPair('disableSNI', true));
+    expect(stream['tlsSettings'], containsPair('disableSystemRoot', false));
+    expect(stream['tlsSettings'], containsPair('useSystemCA', true));
+    expect(result['runtimeVerified'], false);
+  });
+
+  test('rejects malformed types for supported Xray TLS boolean switches atomically', () {
+    for (final option in ['preferServerCipherSuites', 'disableSNI']) {
+      final original = source();
+      final result = KingTransportCompatibilityPipeline.run(original, {
+        'tls': {option: 'true'},
+        'dns': {'servers': ['1.1.1.1']},
+      }, outboundTag: 'proxy');
+
+      expect(result['status'], 'INVALID', reason: option);
+      expect(result['config'], original, reason: option);
+    }
+  });
+
   test('rejects explicit TLS certificate verification bypass', () {
     final original = source();
     final result = KingTransportCompatibilityPipeline.run(original, {
