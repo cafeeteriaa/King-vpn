@@ -28,4 +28,4 @@ jobs:
           python -m py_compile patch_plugin.py test/test_patch_plugin_import_relocation.py
       - name: Run Xray import relocation regression tests
         run: |
-          python -m unittest -v test.test_patch_plugin_import_relocation
+          python -m unittest discover -s test -p 'test_patch_plugin_import_relocation.py' -v
