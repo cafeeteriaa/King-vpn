@@ -74,6 +74,22 @@ class XrayTransportPipelineProductionWiring(unittest.TestCase):
         self.assertIn("REALITY remains in", bridge)
         self.assertIn("if (stream['security']?.toString() == 'tls'", bridge)
 
+    def test_reality_profile_ownership_uses_selected_serialized_outbound(self):
+        builder_start = NAT.index("KingConfigTransformationProfile _natRuntimeTransformationProfile(")
+        builder_end = NAT.index("String _natApplyRuntimeTransformationProfile(", builder_start)
+        builder = NAT[builder_start:builder_end]
+        self.assertIn("bool? realityProfile", builder)
+        self.assertIn("final serverIsRealityProfile = realityProfile ?? server.reality", builder)
+
+        apply_start = NAT.index("String _natApplyRuntimeTransformationProfile(")
+        apply_end = NAT.index("String _natCfgRaw(", apply_start)
+        apply = NAT[apply_start:apply_end]
+        self.assertIn("final selectedProxy = _natProxyOut(decodedValue)", apply)
+        self.assertIn("final selectedStream = selectedProxy?['streamSettings']", apply)
+        self.assertIn("selectedStream['security']?.toString().toLowerCase() == 'reality'", apply)
+        self.assertIn("realityProfile: server.reality || configUsesReality", apply)
+        self.assertLess(apply.index("final configUsesReality"), apply.index("_natRuntimeTransformationProfile("))
+
     def test_secondary_tls_gate_preserves_primary_xray_options(self):
         pipeline = (ROOT / "lib" / "king_transport_compatibility_pipeline.dart").read_text(encoding="utf-8")
         self.assertIn("'preferServerCipherSuites', 'disableSNI'", pipeline)
