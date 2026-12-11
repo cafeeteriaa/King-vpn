@@ -4578,14 +4578,11 @@ String _natApplyRuntimeTransformationProfile(
         final pipelineProfile = <String, dynamic>{
           'transport': transportPatch,
         };
-        // Re-validate existing TLS only for TLS outbounds; REALITY remains in
-        // its own authenticated protocol section and is never reinterpreted.
-        if (stream['security']?.toString() == 'tls' &&
-            stream['tlsSettings'] is Map) {
-          pipelineProfile['tls'] = Map<String, dynamic>.from(
-            stream['tlsSettings'] as Map,
-          );
-        }
+        // TLS has already been validated and composed transactionally by the
+        // primary Xray profile engine above. Do not feed an unchanged TLS
+        // section into this narrower secondary bridge: doing so could reject
+        // a valid core extension and roll back unrelated transport/DNS/routing
+        // work. REALITY remains in its authenticated protocol section.
         // Forward both string and object-form Xray nameservers through the
         // shared validator. Unknown extension fields remain loss-preserved;
         // the primary Xray engine remains authoritative for native parsing.
