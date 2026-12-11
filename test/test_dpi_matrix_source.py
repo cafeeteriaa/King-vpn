@@ -732,7 +732,11 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         self.assertIn(".retainAll(cleanKeys)", NAT)
         self.assertIn(".retainAll(dnsPool)", NAT)
         self.assertIn("_natGrowCursor = total", NAT)
-        self.assertIn("(_natGrowCursor + _natGrowOffset) * stride", NAT)
+        generatorStart = NAT.index("int natGrow(int n)")
+        generatorEnd = NAT.index("List<String>? _natNamesC", generatorStart)
+        generator = NAT[generatorStart:generatorEnd]
+        self.assertIn("if (_natGrowCursor >= total) _natGrowCursor = total;", generator)
+        self.assertIn("(_natGrowCursor + _natGrowOffset) * stride", generator)
         self.assertIn("modInverse(stride, total)", NAT)
         self.assertIn("${x.cleanIdx}|${x.cleanIp}|${x.cleanPort}|", NAT)
     def test_dns_query_strategy_is_a_resumable_dpi_matrix_dimension(self):
