@@ -40,7 +40,7 @@ class XrayPluginImportRelocationTests(unittest.TestCase):
         path = self.write_java(
             "Core.java",
             "".join(
-                f"import org.kingvpn.xray.libv2ray.Type{i};\\n"
+                f"import org.kingvpn.xray.libv2ray.Type{i};\n"
                 for i in range(5)
             ),
         )
@@ -52,7 +52,7 @@ class XrayPluginImportRelocationTests(unittest.TestCase):
     def test_relocates_legacy_imports(self):
         path = self.write_java(
             "Core.java",
-            "".join(f"import libv2ray.Type{i};\\n" for i in range(5)),
+            "".join(f"import libv2ray.Type{i};\n" for i in range(5)),
         )
         legacy, total = self.relocate(self.root)
         self.assertEqual((legacy, total), (5, 5))
@@ -67,9 +67,9 @@ class XrayPluginImportRelocationTests(unittest.TestCase):
     def test_mixed_imports_are_relocated_and_idempotent(self):
         path = self.write_java(
             "Core.java",
-            "import libv2ray.Legacy;\\n"
+            "import libv2ray.Legacy;\n"
             + "".join(
-                f"import org.kingvpn.xray.libv2ray.Type{i};\\n"
+                f"import org.kingvpn.xray.libv2ray.Type{i};\n"
                 for i in range(4)
             ),
         )
@@ -81,7 +81,7 @@ class XrayPluginImportRelocationTests(unittest.TestCase):
     def test_rejects_insufficient_imports(self):
         self.write_java(
             "Core.java",
-            "import org.kingvpn.xray.libv2ray.OnlyOne;\\n",
+            "import org.kingvpn.xray.libv2ray.OnlyOne;\n",
         )
         with self.assertRaisesRegex(RuntimeError, "at least five"):
             self.relocate(self.root)
