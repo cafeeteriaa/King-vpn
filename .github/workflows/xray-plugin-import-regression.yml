@@ -29,3 +29,8 @@ jobs:
       - name: Run Xray import relocation regression tests
         run: |
           python -m unittest discover -s test -p 'test_patch_plugin_import_relocation.py' -v
+      - name: Run existing Xray source contract tests
+        run: |
+          python -m unittest discover -s test -p 'test_xray*.py' -v
+          python -m unittest discover -s test -p 'test_gomobile_xray_package.py' -v
+          python -m unittest discover -s test -p 'test_source_guards.py' -v
