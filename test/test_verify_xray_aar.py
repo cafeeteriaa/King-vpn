@@ -19,19 +19,60 @@ REQUIRED_CLASSES = (
     "org/kingvpn/xray/libv2ray/DialerController.class",
     "org/kingvpn/xray/libv2ray/ProcessFinder.class",
 )
+RELOCATED_JNI = "Java_org_kingvpn_xray_go_Seq_incRef"
 
 
-def make_elf(machine: int = 183, jni_prefix: bytes = b"Java_org_kingvpn_xray_go_Seq_") -> bytes:
-    data = bytearray(96)
+def make_elf(machine: int = 183, symbols: tuple[str, ...] = (RELOCATED_JNI,),
+             embedded: bytes = b"") -> bytes:
+    """Build a minimal ELF64 image with a real .dynsym and string table."""
+    dynstr = bytearray(b"\\0")
+    symbol_name_offsets = []
+    for symbol in symbols:
+        symbol_name_offsets.append(len(dynstr))
+        dynstr.extend(symbol.encode("ascii") + b"\\0")
+
+    dynsym = bytearray(24)  # mandatory null symbol
+    for name_offset in symbol_name_offsets:
+        dynsym.extend(struct.pack("<IBBHQQ", name_offset, 0x12, 0, 1, 0x1000, 16))
+
+    shstr = b"\\0.dynsym\\0.dynstr\\0.shstrtab\\0"
+    dynstr_offset = 64
+    dynsym_offset = (dynstr_offset + len(dynstr) + 7) & ~7
+    shstr_offset = dynsym_offset + len(dynsym)
+    section_offset = (shstr_offset + len(shstr) + 7) & ~7
+    total_size = section_offset + 4 * 64
+    data = bytearray(total_size + len(embedded))
     data[:7] = bytes((0x7f, 0x45, 0x4c, 0x46, 2, 1, 1))
+    struct.pack_into("<H", data, 16, 3)  # ET_DYN
     struct.pack_into("<H", data, 18, machine)
-    data[48:48 + len(jni_prefix)] = jni_prefix
+    struct.pack_into("<I", data, 20, 1)
+    struct.pack_into("<Q", data, 40, section_offset)
+    struct.pack_into("<H", data, 52, 64)
+    struct.pack_into("<H", data, 58, 64)
+    struct.pack_into("<H", data, 60, 4)
+    struct.pack_into("<H", data, 62, 3)
+    data[dynstr_offset:dynstr_offset + len(dynstr)] = dynstr
+    data[dynsym_offset:dynsym_offset + len(dynsym)] = dynsym
+    data[shstr_offset:shstr_offset + len(shstr)] = shstr
+    if embedded:
+        data[total_size:] = embedded
+
+    def section(index: int, name: bytes, kind: int, offset: int, size: int,
+                link: int = 0, info: int = 0, alignment: int = 1, entry_size: int = 0):
+        base = section_offset + index * 64
+        name_offset = shstr.index(name)
+        struct.pack_into("<IIQQQQIIQQ", data, base, name_offset, kind, 0, 0,
+                         offset, size, link, info, alignment, entry_size)
+
+    section(1, b".dynsym", 11, dynsym_offset, len(dynsym), 2, 1, 8, 24)
+    section(2, b".dynstr", 3, dynstr_offset, len(dynstr))
+    section(3, b".shstrtab", 3, shstr_offset, len(shstr))
     return bytes(data)
 
 
 def make_aar(path: Path, *, classes: tuple[str, ...] = REQUIRED_CLASSES,
-             machine: int = 183, jni_prefix: bytes = b"Java_org_kingvpn_xray_go_Seq_",
-             include_geo: bool = True) -> None:
+             machine: int = 183, symbols: tuple[str, ...] = (RELOCATED_JNI,),
+             embedded: bytes = b"", include_geo: bool = True) -> None:
     class_buffer = io.BytesIO()
     with zipfile.ZipFile(class_buffer, "w") as jar:
         for name in classes:
@@ -42,7 +83,7 @@ def make_aar(path: Path, *, classes: tuple[str, ...] = REQUIRED_CLASSES,
         if include_geo:
             aar.writestr("assets/geoip.dat", b"geoip")
             aar.writestr("assets/geosite.dat", b"geosite")
-        aar.writestr("jni/arm64-v8a/libgojni.so", make_elf(machine, jni_prefix))
+        aar.writestr("jni/arm64-v8a/libgojni.so", make_elf(machine, symbols, embedded))
 
 
 class XrayAarVerificationTest(unittest.TestCase):
@@ -62,6 +103,8 @@ class XrayAarVerificationTest(unittest.TestCase):
         self.assertEqual(result["elf_machine"], "AArch64")
         self.assertEqual(result["relocated_classes_verified"], 6)
         self.assertEqual(result["legacy_class_collisions"], 0)
+        self.assertEqual(result["relocated_jni_export_count"], 1)
+        self.assertEqual(result["legacy_jni_export_count"], 0)
         self.assertEqual(len(result["sha256"]), 64)
 
     def test_rejects_missing_relocated_java_class(self):
@@ -79,10 +122,21 @@ class XrayAarVerificationTest(unittest.TestCase):
         with self.assertRaisesRegex(VerificationError, "expected AArch64"):
             verify_aar(self.aar)
 
-    def test_rejects_unrelocated_jni_symbols(self):
-        make_aar(self.aar, jni_prefix=b"Java_go_Seq_")
-        with self.assertRaisesRegex(VerificationError, "missing relocated Xray gomobile JNI"):
+    def test_rejects_missing_relocated_jni_export(self):
+        make_aar(self.aar, symbols=("Java_go_Seq_incRef",))
+        with self.assertRaisesRegex(VerificationError, "missing exported relocated Xray gomobile JNI"):
             verify_aar(self.aar)
+
+    def test_rejects_legacy_jni_export(self):
+        make_aar(self.aar, symbols=(RELOCATED_JNI, "Java_go_Seq_incRef"))
+        with self.assertRaisesRegex(VerificationError, "exports legacy go.Seq JNI symbols"):
+            verify_aar(self.aar)
+
+    def test_ignores_legacy_text_that_is_not_an_exported_symbol(self):
+        make_aar(self.aar, embedded=b"debug-string:Java_go_Seq_not_a_symbol")
+        result = verify_aar(self.aar)
+        self.assertEqual(result["status"], "PASS")
+        self.assertEqual(result["legacy_jni_export_count"], 0)
 
     def test_rejects_missing_geo_assets(self):
         make_aar(self.aar, include_geo=False)
