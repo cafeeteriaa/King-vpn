@@ -201,7 +201,18 @@ jobs:
         working-directory: build_app
         env:
           KING_XRAY_AAR: ${{ runner.temp }}/king-native-libs/libv2ray.aar
-        run: python3 ../patch_plugin.py
+        run: |
+          set -o pipefail
+          python3 ../patch_plugin.py 2>&1 | tee patch-plugin.log
+
+      - name: Upload V2Ray plugin patch log
+        if: always() && steps.resolve_dependencies.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: king-v2ray-plugin-patch-log-${{ github.run_number }}
+          path: build_app/patch-plugin.log
+          if-no-files-found: ignore
+          retention-days: 14
 
       - name: Upload native runtime AARs for ABI diagnosis
         if: always()
