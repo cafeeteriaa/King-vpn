@@ -171,9 +171,11 @@ void main() {
         'doh-cloudflare-fragment',
       ];
 
+      final presetConfig = _tlsConfig();
+      ((presetConfig['outbounds'] as List).first as Map)['streamSettings']['network'] = 'tcp';
       for (final name in presets) {
         final result = app.KingConfigProfileTransformationEngine.apply(
-          _tlsConfig(),
+          presetConfig,
           app.KingConfigTransformationProfile(trafficProfile: name),
         );
         final report =
@@ -229,11 +231,19 @@ void main() {
         'doh-cloudflare-fragment',
       ];
 
+      final runtimeServer = app.Server(
+        'vless://00000000-0000-0000-0000-000000000001@example.com:443?encryption=none&security=tls',
+        'DPI TCP runtime test',
+        'example.com',
+        443,
+      )..tls = true..net = 'tcp';
+      final runtimeConfig = _tlsConfig();
+      ((runtimeConfig['outbounds'] as List).first as Map)['streamSettings']['network'] = 'tcp';
       for (final name in presets) {
         final index = names.indexOf('Traffic:$name');
         expect(index, greaterThan(0), reason: 'missing runtime variant $name');
         final output = app.KingTrafficTransformationEngine.applyRuntimeProfile(
-          jsonEncode(_tlsConfig()), server, index,
+          jsonEncode(runtimeConfig), runtimeServer, index,
         );
         expect(
           app.KingXrayConfigCompatibilityEngine.isCompatible(output),

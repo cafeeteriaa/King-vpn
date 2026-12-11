@@ -626,6 +626,18 @@ int natGrow(int n) {
   }
 
   var added = 0;
+  // Materialize each first-class named profile as a directly selectable
+  // strategy before walking the full combinatorial matrix. The matrix below
+  // remains exhaustive and resumable; these seed entries make the named
+  // presets addressable without requiring callers to decode a compound tuple.
+  for (final profile in trafficProfiles.skip(1)) {
+    if (added >= n) break;
+    final seed = _natMk(trafficProfile: profile);
+    if (_natGeneratedSignatures.add(_natSig(seed))) {
+      _natSpecs.add(seed);
+      added++;
+    }
+  }
   while (added < n && _natGrowCursor < total) {
     var value = _natGrowCursor;
     _natGrowCursor += BigInt.one;
@@ -2126,15 +2138,18 @@ class KingXrayConfigCompatibilityEngine {
             for (final entry in headers.entries) {
               final name = entry.key;
               final value = entry.value;
-              if (name is! String || name.trim().isEmpty ||
-                  value is! String || value.contains('\r') ||
-                  value.contains('\n') || value.contains('\u0000')) {
-                issues.add('invalid_transport_field:$tag:$network:headers.entry');
+              // Host has a transport-specific identity contract. Report its
+              // precise field even when the value has the wrong JSON type.
+              if (network == 'ws' && name is String &&
+                  name.toLowerCase() == 'host' &&
+                  (value is! String || value.trim().isEmpty)) {
+                issues.add('invalid_transport_field:$tag:ws:headers.Host');
                 break;
               }
-              if (network == 'ws' && name.toLowerCase() == 'host' &&
-                  value.trim().isEmpty) {
-                issues.add('invalid_transport_field:$tag:ws:headers.Host');
+              if (name is! String || name.trim().isEmpty ||
+                  value is! String || value.contains('\\r') ||
+                  value.contains('\\n') || value.contains('\\u0000')) {
+                issues.add('invalid_transport_field:$tag:$network:headers.entry');
                 break;
               }
             }
