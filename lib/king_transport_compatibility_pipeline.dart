@@ -54,19 +54,116 @@ class KingTransportCompatibilityPipeline {
             .hasMatch(label));
   }
 
+  static bool _validUriHost(String host) {
+    if (_validHost(host) || InternetAddress.tryParse(host) != null) return true;
+    if (host.startsWith('[') && host.endsWith(']')) {
+      return InternetAddress.tryParse(host.substring(1, host.length - 1))
+              ?.type == InternetAddressType.IPv6;
+    }
+    return false;
+  }
+
   static bool _validDnsServer(Object? value) {
     if (value is! String ||
-        value.runes.any((r) => r <= 32 || r == 127 || r == 92)) return false;
+        value.runes.any((r) => r < 32 || r == 127 || r == 92)) return false;
     final text = value.trim();
-    if (text.isEmpty) return false;
-    if (InternetAddressLike.isIp(text)) return true;
-    if (!text.contains('://')) return _validHost(text);
+    if (text.isEmpty ||
+        text.runes.any((r) => r <= 32 || r == 127 || r == 92)) return false;
+    final lower = text.toLowerCase();
+    if (lower == 'fakedns' || lower == 'localhost' ||
+        InternetAddressLike.isIp(text) || _validHost(text)) return true;
     final uri = Uri.tryParse(text);
-    if (uri == null) return false;
-    return (uri.scheme == 'https' || uri.scheme == 'https+local') &&
-        (_validHost(uri.host) || InternetAddress.tryParse(uri.host) != null) &&
-        uri.userInfo.isEmpty &&
-        !uri.hasFragment && (!uri.hasPort || (uri.port > 0 && uri.port <= 65535));
+    const supportedSchemes = {
+      'https', 'https+local', 'tcp', 'tcp+local', 'h2c',
+      'quic+local', 'tls', 'quic',
+    };
+    return uri != null &&
+        supportedSchemes.contains(uri.scheme.toLowerCase()) &&
+        _validUriHost(uri.host) &&
+        uri.userInfo.isEmpty && !uri.hasFragment &&
+        (!uri.hasPort || (uri.port >= 1 && uri.port <= 65535));
+  }
+
+  static bool _validDnsServerObject(Object? raw) {
+    if (raw is! Map) return false;
+    final address = raw['address'];
+    if (address is! String || !_validDnsServer(address)) return false;
+    final port = raw['port'];
+    if (port != null && (port is! int || port < 1 || port > 65535)) return false;
+    final clientIp = raw['clientIP'] ?? raw['clientIp'];
+    if (clientIp != null &&
+        (clientIp is! String || InternetAddress.tryParse(clientIp) == null)) {
+      return false;
+    }
+    for (final field in const ['id', 'tag', 'queryStrategy']) {
+      if (raw[field] != null && raw[field] is! String) return false;
+    }
+    final strategy = raw['queryStrategy'];
+    if (strategy is String &&
+        !const {'UseIP', 'UseIPv4', 'UseIPv6', 'UseSystem'}.contains(strategy)) {
+      return false;
+    }
+    for (final field in const ['skipFallback', 'disableCache', 'serveStale', 'finalQuery']) {
+      if (raw[field] != null && raw[field] is! bool) return false;
+    }
+    final ttl = raw['serveExpiredTTL'];
+    if (ttl != null && (ttl is! int || ttl < 0 || ttl > 4294967295)) return false;
+    for (final field in const ['domains', 'expectedIPs', 'expectIPs', 'unexpectedIPs']) {
+      final item = raw[field];
+      if (item != null && (item is! List || item.any((entry) => entry is! String))) {
+        return false;
+      }
+    }
+    final timeout = raw['timeoutMs'];
+    if (timeout != null && (timeout is! int || timeout < 1)) return false;
+    return true;
+  }
+
+  static bool _validDnsProfile(Map dns) {
+    final servers = dns['servers'];
+    if (servers is! List || servers.isEmpty ||
+        servers.any((server) => server is String
+            ? !_validDnsServer(server)
+            : !_validDnsServerObject(server))) return false;
+    for (final flag in const [
+      'disableCache', 'disableFallback', 'disableFallbackIfMatch',
+      'serveStale', 'enableParallelQuery', 'useSystemHosts',
+    ]) {
+      if (dns[flag] != null && dns[flag] is! bool) return false;
+    }
+    for (final field in const [
+      'queryStrategy', 'clientIp', 'tag', 'fallbackStrategy', 'script',
+    ]) {
+      if (dns[field] != null && dns[field] is! String) return false;
+    }
+    final clientIp = dns['clientIp'];
+    if (clientIp is String && InternetAddress.tryParse(clientIp) == null) return false;
+    final strategy = dns['queryStrategy'];
+    if (strategy != null &&
+        !const {'UseIP', 'UseIPv4', 'UseIPv6', 'UseSystem'}.contains(strategy)) {
+      return false;
+    }
+    final hosts = dns['hosts'];
+    if (hosts != null) {
+      if (hosts is! Map) return false;
+      for (final entry in hosts.entries) {
+        final mapped = entry.value;
+        final addresses = mapped is String
+            ? <String>[mapped]
+            : mapped is List && mapped.every((item) => item is String)
+                ? mapped.cast<String>()
+                : null;
+        final hostKey = entry.key;
+        if (hostKey is! String || hostKey.trim().isEmpty ||
+            hostKey.runes.any((r) => r <= 32 || r == 127 || r == 92) ||
+            addresses == null || addresses.isEmpty ||
+            addresses.any((item) => item.trim().isEmpty ||
+                item.runes.any((r) => r <= 32 || r == 127 || r == 92))) return false;
+      }
+    }
+    final ttl = dns['serveExpiredTTL'];
+    if (ttl != null && (ttl is! int || ttl < 0 || ttl > 4294967295)) return false;
+    return true;
   }
 
   static bool _validTlsHost(String value) {
@@ -333,10 +430,9 @@ class KingTransportCompatibilityPipeline {
 
     final dns = safeProfile['dns'];
     if (dns != null) {
-      if (dns is! Map || dns['servers'] is! List ||
-          (dns['servers'] as List).isEmpty ||
-          (dns['servers'] as List).any((server) => !_validDnsServer(server))) {
-        return fail('dns', invalid, 'DNS servers must be valid IP, hostname, or HTTPS resolver entries');
+      if (dns is! Map || !_validDnsProfile(dns)) {
+        return fail('dns', invalid,
+            'DNS profile failed Xray resolver, nameserver-object, policy, or host-map validation');
       }
       candidate['dns'] = _deepMerge(
           candidate['dns'] is Map ? candidate['dns'] as Map : <String, dynamic>{},
