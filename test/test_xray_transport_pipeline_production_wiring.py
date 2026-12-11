@@ -41,10 +41,12 @@ class XrayTransportPipelineProductionWiring(unittest.TestCase):
         self.assertIn("'splithttp': 'splithttpSettings'", body)
         self.assertIn("if (proxy != null && sectionName != null", body)
         self.assertIn("otherwise leaves the already-validated legacy result untouched", body)
-        self.assertIn("dnsServers == null", body)
-        self.assertIn("dnsServers.every((item) => item is String || item is Map)", body)
-        self.assertIn("Forward both string and object-form Xray nameservers", body)
+        self.assertNotIn("pipelineProfile['dns']", body)
+        self.assertNotIn("pipelineProfile['routing']", body)
+        self.assertIn("forwarding unchanged root", body)
         self.assertIn("REALITY remains in", body)
+        self.assertNotIn("pipelineProfile['tls']", bridge)
+        self.assertIn("validated and composed transactionally", bridge)
 
     def test_nat_variant_builder_reaches_the_wired_profile_pipeline(self):
         start = NAT.index("String _natCfgRaw(")
@@ -74,7 +76,6 @@ class XrayTransportPipelineProductionWiring(unittest.TestCase):
         self.assertIn("<String>['echConfigList']", bridge)
         self.assertIn("<String>['realityParameters']", bridge)
         self.assertIn("REALITY remains in", bridge)
-        self.assertIn("if (stream['security']?.toString() == 'tls'", bridge)
 
     def test_reality_profile_ownership_uses_selected_serialized_outbound(self):
         builder_start = NAT.index("KingConfigTransformationProfile _natRuntimeTransformationProfile(")
