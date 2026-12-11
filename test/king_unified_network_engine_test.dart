@@ -78,6 +78,7 @@ void main() {
           runtimeBound: false,
           rollbackAvailable: true,
           rollbackFingerprint: 'baseline-fingerprint',
+          protocolId: 'vless',
         ),
       );
       final request = KingNetworkRunRequest(
