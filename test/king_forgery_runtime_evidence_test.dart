@@ -15,6 +15,17 @@ void main() {
     },
     'tunnel': {'state': 'connected', 'txBytesDelta': 4096, 'rxBytesDelta': 8192},
     'healthProbe': {'samples': 10, 'successes': 8, 'failures': 2, 'lastResult': 'ok'},
+    'coreTraffic': {
+      'sampleCount': 3,
+      'totalUploadBytes': 4096,
+      'totalDownloadBytes': 8192,
+      'txBytesDelta': 512,
+      'rxBytesDelta': 1024,
+      'source': 'libv2ray_queryAllOutboundTrafficStats',
+      'scope': 'Xray proxy/block outbound counters; not a raw TUN descriptor byte counter',
+      'tunnelByteAccounting': false,
+      'authenticated': false,
+    },
     'privacy': {'dnsLeak': false, 'routeLeak': false, 'ipv6Leak': false},
     'recovery': {
       'attempted': true, 'recovered': true,
@@ -27,6 +38,12 @@ void main() {
     expect(result['authenticated'], isFalse);
     expect((result['serviceHealthProbe'] as Map)['status'], 'PROXIED_HEALTH_PROBE_SUCCEEDED');
     expect((result['serviceHealthProbe'] as Map)['authenticated'], isFalse);
+    final coreTraffic = result['coreOutboundTraffic'] as Map;
+    expect(coreTraffic['status'], 'CORE_COUNTER_DELTA_OBSERVED');
+    expect(coreTraffic['txBytesDelta'], 512);
+    expect(coreTraffic['rxBytesDelta'], 1024);
+    expect(coreTraffic['tunnelByteAccounting'], isFalse);
+    expect(coreTraffic['runtimeTrafficVerified'], isFalse);
     expect(result['runtimeTrafficVerified'], isFalse);
     expect(result['privacyVerified'], isFalse);
     expect(result['recoveryVerified'], isFalse);
