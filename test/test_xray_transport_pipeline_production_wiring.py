@@ -29,6 +29,7 @@ class XrayTransportPipelineProductionWiring(unittest.TestCase):
 
         self.assertNotIn("pipelineProfile['tls']", body)
         self.assertNotIn("pipelineProfile['dns']", body)
+
     def test_legacy_transports_are_not_rejected_by_the_bridge(self):
         start = NAT.index("String _natApplyRuntimeTransformationProfile(")
         end = NAT.index("String _natCfgRaw(", start)
@@ -60,7 +61,7 @@ class XrayTransportPipelineProductionWiring(unittest.TestCase):
         builder_end = NAT.index("String _natApplyRuntimeTransformationProfile(", builder_start)
         builder = NAT[builder_start:builder_end]
         self.assertIn("echConfigList: spec.echConfigList", builder)
-        self.assertIn("serverIsRealityProfile = server.reality", builder)
+        self.assertIn("serverIsRealityProfile = realityProfile ?? server.reality", builder)
         self.assertIn("serverIsRealityProfile ? null : spec.fp", builder)
         self.assertIn("if (serverIsRealityProfile && spec.sni != null)", builder)
         self.assertIn("if (serverIsRealityProfile && spec.pbk != null)", builder)
