@@ -65,6 +65,39 @@ void main() {
     expect(probe['authenticated'], isFalse);
   });
 
+  test('core outbound counters never become raw TUN or authenticated proof', () {
+    final missing = Map<String, dynamic>.from(validEvidence())..remove('coreTraffic');
+    final missingResult = KingForgeryRuntimeEvidence.analyze(missing);
+    expect((missingResult['coreOutboundTraffic'] as Map)['status'],
+        'NO_CORE_COUNTER_SAMPLE');
+    expect((missingResult['coreOutboundTraffic'] as Map)['runtimeTrafficVerified'],
+        isFalse);
+
+    final zero = validEvidence();
+    zero['coreTraffic'] = {
+      ...Map<String, dynamic>.from(zero['coreTraffic'] as Map),
+      'txBytesDelta': 0,
+      'rxBytesDelta': 0,
+    };
+    final zeroResult = KingForgeryRuntimeEvidence.analyze(zero);
+    expect((zeroResult['coreOutboundTraffic'] as Map)['status'],
+        'CORE_COUNTERS_SAMPLED_NO_DELTA');
+    expect((zeroResult['coreOutboundTraffic'] as Map)['tunnelByteAccounting'],
+        isFalse);
+
+    final spoofed = validEvidence();
+    spoofed['coreTraffic'] = {
+      ...Map<String, dynamic>.from(spoofed['coreTraffic'] as Map),
+      'source': 'uid_traffic_stats',
+      'tunnelByteAccounting': true,
+    };
+    final spoofedResult = KingForgeryRuntimeEvidence.analyze(spoofed);
+    expect((spoofedResult['coreOutboundTraffic'] as Map)['status'],
+        'NO_CORE_COUNTER_SAMPLE');
+    expect((spoofedResult['coreOutboundTraffic'] as Map)['runtimeTrafficVerified'],
+        isFalse);
+  });
+
   test('authenticated evidence validates traffic, privacy and recovery', () {
     final result = KingForgeryRuntimeEvidence.analyze(
       validEvidence(),
