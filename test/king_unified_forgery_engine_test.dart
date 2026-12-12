@@ -56,9 +56,9 @@ void main() {
         final status = row['status'] as String;
         counts[status] = (counts[status] ?? 0) + 1;
       }
-      expect(counts[KingUnifiedForgeryTrafficIdentityEngine.statusImplemented], 106);
+      expect(counts[KingUnifiedForgeryTrafficIdentityEngine.statusImplemented], 111);
       expect(counts[KingUnifiedForgeryTrafficIdentityEngine.statusPlanned], 79);
-      expect(counts[KingUnifiedForgeryTrafficIdentityEngine.statusUnavailable], 5);
+      expect(counts[KingUnifiedForgeryTrafficIdentityEngine.statusUnavailable], 0);
       final implementedIds = rows
           .where((row) => row['status'] ==
               KingUnifiedForgeryTrafficIdentityEngine.statusImplemented)
@@ -96,7 +96,7 @@ void main() {
       final byId = {for (final row in rows) row['id']: row};
       expect(byId[122]!['structuralEvidence'], isTrue);
       expect(byId[122]!['structuralStatus'], 'STRUCTURE_PRESENT');
-      expect(byId[188]!['runtimeEvidenceStatus'], 'NEEDS_LIVE_SESSION_EVIDENCE');
+      expect(byId[188]!['runtimeEvidenceStatus'], 'NEEDS_AUTHENTICATED_RUNTIME_EVIDENCE');
       expect(byId[188]!['runtimeVerified'], isFalse);
       expect(coverage['runtimeTrafficVerified'], isFalse);
       expect(coverage['dpiBypassVerified'], isFalse);
