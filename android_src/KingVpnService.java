@@ -220,6 +220,8 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
     private final AtomicLong healthProbeSamples = new AtomicLong(0L);
     private final AtomicLong healthProbeSuccesses = new AtomicLong(0L);
     private final AtomicLong healthProbeFailures = new AtomicLong(0L);
+    /** Serializes probe counter updates with evidence snapshots to prevent torn totals. */
+    private final Object healthProbeSnapshotLock = new Object();
     private volatile String lastHealthProbeResult = "not_observed";
     private volatile long lastEvidenceGeneration = 0L;
     /** جدید: the running instance, so the app can stop it directly (no background startService). */
@@ -240,19 +242,23 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
             Map<String, Object> tunnel = new HashMap<>();
             tunnel.put("state", state);
             e.put("tunnel", tunnel);
-            Map<String, Object> probe = new HashMap<>();
-            probe.put("samples", healthProbeSamples.get());
-            probe.put("successes", healthProbeSuccesses.get());
-            probe.put("failures", healthProbeFailures.get());
-            probe.put("lastResult", lastHealthProbeResult);
-            e.put("healthProbe", probe);
-            e.put("recovery", new HashMap<String, Object>() {{
-                put("attempted", runtimeFailoverEvents.get() > 0L);
-                put("recovered", runtimeFailoverEvents.get() > 0L && state.equals("connected"));
-                put("previousGeneration", Math.max(0L, runtimeGeneration.get() - 1L));
-                put("activeGeneration", runtimeGeneration.get());
-                put("failoverEvents", runtimeFailoverEvents.get());
-            }});
+            synchronized (healthProbeSnapshotLock) {
+                Map<String, Object> probe = new HashMap<>();
+                probe.put("samples", healthProbeSamples.get());
+                probe.put("successes", healthProbeSuccesses.get());
+                probe.put("failures", healthProbeFailures.get());
+                probe.put("lastResult", lastHealthProbeResult);
+                e.put("healthProbe", probe);
+            }
+            Map<String, Object> recovery = new HashMap<>();
+            long failovers = runtimeFailoverEvents.get();
+            long generation = runtimeGeneration.get();
+            recovery.put("attempted", failovers > 0L);
+            recovery.put("recovered", failovers > 0L && "connected".equals(state));
+            recovery.put("previousGeneration", Math.max(0L, generation - 1L));
+            recovery.put("activeGeneration", generation);
+            recovery.put("failoverEvents", failovers);
+            e.put("recovery", recovery);
             // tx/rx byte deltas and privacy checks are intentionally omitted until independently measured.
             sink.onEvidence(e);
         } catch (Throwable t) { Log.w(TAG, "evidence sink failed", t); }
@@ -397,8 +403,7 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
         t.start();
     }
 
-    /** Worker side of ACTION_START: builds the list and connects. */
-    private void startFlow(Srv first, List<Srv> backups, long attempt) {
+    /** Worker side of ACTION_START: builds the list and connects. */    private void startFlow(Srv first, List<Srv> backups, long attempt) {
         synchronized (lock) {
             if (stopping) return; // a stop request arrived first
             // جدید: without the user's VPN consent, establish() fails for every server one by one.
@@ -797,8 +802,7 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
             if (!ok) {
                 lastError = "core startCore returned false";
                 boolean stopped = stopCoreNow();
-                if (stopped) closeTun();
-            }
+                if (stopped) closeTun();            }
             return ok;
         } finally {
             coreLock.unlock();
@@ -977,11 +981,15 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
      * watchdog punish good national servers and switch between them forever.
      */
     private void recordHealthProbe(ProbeResult result) {
-        healthProbeSamples.incrementAndGet();
-        lastHealthProbeResult = result.name().toLowerCase(Locale.US);
-        if (result == ProbeResult.OK) healthProbeSuccesses.incrementAndGet();
-        else healthProbeFailures.incrementAndGet();
-        emitRuntimeEvidence(active ? "connected" : "degraded", "health_probe_" + lastHealthProbeResult);
+        final String resultName = result.name().toLowerCase(Locale.US);
+        synchronized (healthProbeSnapshotLock) {
+            // Publish all fields as one logical sample before any observer can snapshot them.
+            healthProbeSamples.incrementAndGet();
+            if (result == ProbeResult.OK) healthProbeSuccesses.incrementAndGet();
+            else healthProbeFailures.incrementAndGet();
+            lastHealthProbeResult = resultName;
+        }
+        emitRuntimeEvidence(active ? "connected" : "degraded", "health_probe_" + resultName);
     }
 
     private ProbeResult probeResult() {
@@ -1197,8 +1205,7 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
             currentIdx = Math.max(0, Math.min(sp.getInt("idx", 0), servers.size() - 1));
             listExhaustedStreak = 0;
             healthyStreak = 0;
-            nationalMode = sp.getBoolean("national", false);
-            return !servers.isEmpty();
+            nationalMode = sp.getBoolean("national", false);            return !servers.isEmpty();
         } catch (Exception e) {
             Log.w(TAG, "loadState failed", e);
             return false;
