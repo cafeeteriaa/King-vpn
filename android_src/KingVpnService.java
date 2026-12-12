@@ -232,6 +232,8 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
     private final AtomicLong xrayTxBytesDelta = new AtomicLong(0L);
     private final AtomicLong xrayRxBytesDelta = new AtomicLong(0L);
     private final AtomicLong xrayTrafficSamples = new AtomicLong(0L);
+    /** Keeps totals, deltas and sample count from being observed as a torn snapshot. */
+    private final Object xrayTrafficSnapshotLock = new Object();
     private volatile boolean xrayTrafficReceiverRegistered = false;
     private final BroadcastReceiver xrayTrafficReceiver = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) {
@@ -265,17 +267,19 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
                 probe.put("lastResult", lastHealthProbeResult);
                 e.put("healthProbe", probe);
             }
-            Map<String, Object> coreTraffic = new HashMap<>();
-            coreTraffic.put("sampleCount", xrayTrafficSamples.get());
-            coreTraffic.put("totalUploadBytes", Math.max(0L, xrayUploadTotalBytes.get()));
-            coreTraffic.put("totalDownloadBytes", Math.max(0L, xrayDownloadTotalBytes.get()));
-            coreTraffic.put("txBytesDelta", xrayTxBytesDelta.get());
-            coreTraffic.put("rxBytesDelta", xrayRxBytesDelta.get());
-            coreTraffic.put("source", "libv2ray_queryAllOutboundTrafficStats");
-            coreTraffic.put("scope", "Xray proxy/block outbound counters; not a raw TUN descriptor byte counter");
-            coreTraffic.put("tunnelByteAccounting", false);
-            coreTraffic.put("authenticated", false);
-            e.put("coreTraffic", coreTraffic);
+            synchronized (xrayTrafficSnapshotLock) {
+                Map<String, Object> coreTraffic = new HashMap<>();
+                coreTraffic.put("sampleCount", xrayTrafficSamples.get());
+                coreTraffic.put("totalUploadBytes", Math.max(0L, xrayUploadTotalBytes.get()));
+                coreTraffic.put("totalDownloadBytes", Math.max(0L, xrayDownloadTotalBytes.get()));
+                coreTraffic.put("txBytesDelta", xrayTxBytesDelta.get());
+                coreTraffic.put("rxBytesDelta", xrayRxBytesDelta.get());
+                coreTraffic.put("source", "libv2ray_queryAllOutboundTrafficStats");
+                coreTraffic.put("scope", "Xray proxy/block outbound counters; not a raw TUN descriptor byte counter");
+                coreTraffic.put("tunnelByteAccounting", false);
+                coreTraffic.put("authenticated", false);
+                e.put("coreTraffic", coreTraffic);
+            }
             Map<String, Object> recovery = new HashMap<>();
             long failovers = runtimeFailoverEvents.get();
             long generation = runtimeGeneration.get();
@@ -346,17 +350,19 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
         long download = intent.getLongExtra("DOWNLOAD_TRAFFIC", -1L);
         if (upload < 0L || download < 0L) return;
 
-        long previousUpload = xrayUploadTotalBytes.getAndSet(upload);
-        long previousDownload = xrayDownloadTotalBytes.getAndSet(download);
-        // The plugin resets totals when its controller is initialized. A reset
-        // establishes a new baseline; it is never interpreted as a negative delta.
-        long txDelta = previousUpload < 0L || upload < previousUpload
-                ? 0L : upload - previousUpload;
-        long rxDelta = previousDownload < 0L || download < previousDownload
-                ? 0L : download - previousDownload;
-        xrayTxBytesDelta.set(txDelta);
-        xrayRxBytesDelta.set(rxDelta);
-        xrayTrafficSamples.incrementAndGet();
+        synchronized (xrayTrafficSnapshotLock) {
+            long previousUpload = xrayUploadTotalBytes.getAndSet(upload);
+            long previousDownload = xrayDownloadTotalBytes.getAndSet(download);
+            // The plugin resets totals when its controller is initialized. A reset
+            // establishes a new baseline; it is never interpreted as a negative delta.
+            long txDelta = previousUpload < 0L || upload < previousUpload
+                    ? 0L : upload - previousUpload;
+            long rxDelta = previousDownload < 0L || download < previousDownload
+                    ? 0L : download - previousDownload;
+            xrayTxBytesDelta.set(txDelta);
+            xrayRxBytesDelta.set(rxDelta);
+            xrayTrafficSamples.incrementAndGet();
+        }
         emitRuntimeEvidence(active ? "connected" : "degraded", "xray_core_traffic_sample");
     }
 
@@ -397,8 +403,7 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
             startForegroundSafe("در حال قطع اتصال…");
             requestStop();
             submit(this::stopEverything);
-            return START_NOT_STICKY;
-        }
+            return START_NOT_STICKY;        }
         if (!ACTION_START.equals(action)) {
             return START_NOT_STICKY;
         }
@@ -797,8 +802,7 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
             cfg.ENABLE_TRAFFIC_STATICS = true;
 
             V2rayCoreManager core = V2rayCoreManager.getInstance();
-            // جدید: setUpListener() here rebuilt the CoreController, so the running core was
-            // orphaned (isV2rayCoreRunning() read false on the new one, ports stayed bound).
+            // جدید: setUpListener() here rebuilt the CoreController, so the running core was            // orphaned (isV2rayCoreRunning() read false on the new one, ports stayed bound).
             // Only the listener reference is updated now; the controller is never replaced.
             core.v2rayServicesListener = this;
             if (core.isV2rayCoreRunning()) {
@@ -1197,8 +1201,7 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
                 try {
                     boolean stopped = stopCoreNow();
                     if (stopped) closeTun();
-                } catch (Exception e) {
-                    Log.e(TAG, "stopEverything core stop failed", e);
+                } catch (Exception e) {                    Log.e(TAG, "stopEverything core stop failed", e);
                 } finally {
                     coreLock.unlock();
                 }
