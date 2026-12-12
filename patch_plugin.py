@@ -397,8 +397,7 @@ exact_replace(core, '''        Intent stopIntent;
         stopIntent.putExtra("COMMAND", AppConfigs.V2RAY_SERVICE_COMMANDS.STOP_SERVICE);
 ''', 'V3 #56 stop intent from running class')
 
-exact_replace(core, '''                    .addAction(0, v2rayConfig.NOTIFICATION_DISCONNECT_BUTTON_NAME, notificationContentPendingIntent)''',
-'''                    // FIX #8: the disconnect button must stop the service, not open the app.
+exact_replace(core, '''                    .addAction(0, v2rayConfig.NOTIFICATION_DISCONNECT_BUTTON_NAME, notificationContentPendingIntent)''','''                    // FIX #8: the disconnect button must stop the service, not open the app.
                     .addAction(0, v2rayConfig.NOTIFICATION_DISCONNECT_BUTTON_NAME, pendingIntent)''',
 'V3 #8 disconnect button uses stop intent')
 
@@ -797,8 +796,7 @@ ensure_duration_disconnect_guard()
 
 
 # P1-37: serialize duration timer callbacks and disconnect under one lock.
-exact_replace(core, '''    private CountDownTimer countDownTimer;''',
-'''    private CountDownTimer countDownTimer;
+exact_replace(core, '''    private CountDownTimer countDownTimer;''','''    private CountDownTimer countDownTimer;
     private final Object durationTimerLock = new Object();''',
 'P1-37 duration timer lifecycle lock');
 
@@ -1196,3 +1194,41 @@ def ensure_single_promote_for_stop():
     print('OK: P1-39 exactly one fail-closed promoteForStop helper remains')
 
 ensure_single_promote_for_stop()
+
+# P1-40: validate and close the duration/disconnect method structurally.
+# P1-38 used a whitespace-sensitive anchor. Some 3.5.0 source revisions
+# retain a different blank-line layout, leaving the synchronized block open
+# and making the following method declaration an "illegal start of expression".
+def ensure_disconnect_method_closed():
+    source = Path(core).read_text(encoding='utf-8')
+    signature = 'private void sendDisconnectedBroadCast()'
+    next_signature = 'private String createNotificationChannelID'
+    start = source.find(signature)
+    if start < 0:
+        raise RuntimeError('P1-40: sendDisconnectedBroadCast method is missing')
+    opening = source.find('{', start + len(signature))
+    next_method = source.find(next_signature, opening + 1)
+    if opening < 0 or next_method < 0:
+        raise RuntimeError('P1-40: cannot locate disconnect method boundaries')
+
+    # This method's body contains no brace-bearing string literals. Count
+    # structural braces between its opening and the next method declaration.
+    depth = 0
+    for char in source[opening:next_method]:
+        if char == '{':
+            depth += 1
+        elif char == '}':
+            depth -= 1
+            if depth < 0:
+                raise RuntimeError('P1-40: unexpected closing brace in disconnect method')
+
+    if depth > 0:
+        source = source[:next_method] + ('    }\\n' * depth) + source[next_method:]
+        Path(core).write_text(source, encoding='utf-8')
+        print('OK: P1-40 closed %d unterminated disconnect block(s)' % depth)
+    elif depth == 0:
+        print('OK: P1-40 disconnect method braces are balanced')
+    else:
+        raise RuntimeError('P1-40: disconnect method brace balance is invalid')
+
+ensure_disconnect_method_closed()
