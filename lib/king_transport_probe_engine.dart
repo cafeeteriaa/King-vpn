@@ -82,7 +82,9 @@ class KingIoTransportProbeAdapter implements KingTransportProbeAdapter {
         statusCode: response.statusCode,
         bytesReceived: bytes,
         elapsed: watch.elapsed,
-        protocolVersion: response.protocolVersion,
+        // dart:io HttpClientResponse does not expose the HTTP protocol version.
+        // Keep this unknown instead of inferring it from headers or ALPN.
+        protocolVersion: null,
       );
     } finally {
       client.close(force: true);
@@ -219,17 +221,17 @@ class KingTransportProbeReport {
     'observedAt': observedAt.toUtc().toIso8601String(),
     'resolvedAddresses': resolvedAddresses,
     'selectedAddress': selectedAddress,
-    'dnsLatencyMs': dnsLatency?.inMicroseconds / 1000.0,
-    'tcpLatencyMs': tcpLatency?.inMicroseconds / 1000.0,
+    'dnsLatencyMs': dnsLatency == null ? null : dnsLatency.inMicroseconds / 1000.0,
+    'tcpLatencyMs': tcpLatency == null ? null : tcpLatency.inMicroseconds / 1000.0,
     'tlsHandshakeLatencyMs':
-        tlsHandshakeLatency?.inMicroseconds / 1000.0,
+        tlsHandshakeLatency == null ? null : tlsHandshakeLatency.inMicroseconds / 1000.0,
     'negotiatedAlpn': negotiatedAlpn,
     'dnsStatus': dnsStatus,
     'tcpStatus': tcpStatus,
     'tlsStatus': tlsStatus,
     'httpStatusCode': httpStatusCode,
     'httpBytesReceived': httpBytesReceived,
-    'httpLatencyMs': httpLatency?.inMicroseconds / 1000.0,
+    'httpLatencyMs': httpLatency == null ? null : httpLatency.inMicroseconds / 1000.0,
     'httpThroughputMbps': httpThroughputMbps,
     'httpStatus': httpStatus,
     'componentEvidence': <Map<String, Object?>>[
