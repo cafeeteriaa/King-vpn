@@ -26,6 +26,11 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Locale;
+import java.util.TimeZone;
+import java.text.SimpleDateFormat;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -207,8 +212,39 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
     }
     /** جدید: set by MainActivity. States: CONNECTED, FAILED, STOPPED. */
     public static volatile StatusSink statusSink = null;
+    /** Optional telemetry sink; evidence is observational and is never treated as authenticated. */
+    public interface EvidenceSink { void onEvidence(Map<String, Object> evidence); }
+    public static volatile EvidenceSink evidenceSink = null;
+    private final AtomicLong runtimeGeneration = new AtomicLong(0L);
+    private final AtomicLong runtimeFailoverEvents = new AtomicLong(0L);
+    private volatile long lastEvidenceGeneration = 0L;
     /** جدید: the running instance, so the app can stop it directly (no background startService). */
     public static volatile KingVpnService instance = null;
+
+    /** Emits service-owned lifecycle observations only; no byte counters or leak verdicts are fabricated. */
+    private void emitRuntimeEvidence(String state, String event) {
+        EvidenceSink sink = evidenceSink;
+        if (sink == null) return;
+        try {
+            Map<String, Object> e = new HashMap<>();
+            e.put("sessionId", getPackageName() + ":" + android.os.Process.myPid() + ":" + activeAttemptId);
+            SimpleDateFormat fmt = new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US);
+            fmt.setTimeZone(TimeZone.getTimeZone("UTC"));
+            e.put("observedAt", fmt.format(new java.util.Date()));
+            e.put("source", "king_vpn_service");
+            e.put("event", event);
+            e.put("tunnel", new HashMap<String, Object>() {{ put("state", state); }});
+            e.put("recovery", new HashMap<String, Object>() {{
+                put("attempted", runtimeFailoverEvents.get() > 0L);
+                put("recovered", runtimeFailoverEvents.get() > 0L && state.equals("connected"));
+                put("previousGeneration", Math.max(0L, runtimeGeneration.get() - 1L));
+                put("activeGeneration", runtimeGeneration.get());
+                put("failoverEvents", runtimeFailoverEvents.get());
+            }});
+            // tx/rx byte deltas and privacy checks are intentionally omitted until independently measured.
+            sink.onEvidence(e);
+        } catch (Throwable t) { Log.w(TAG, "evidence sink failed", t); }
+    }
 
     /** جدید: sends a status to Dart if a sink is registered. Never throws. */
     private void emit(String state, String error, long attempt) {
@@ -430,6 +466,10 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
             Log.i(TAG, "starting server " + idx + "/" + n + " " + s.remark);
             if (bringUpWithTimeout(s)) {
                 currentIdx = idx;
+                long generation = runtimeGeneration.incrementAndGet();
+                if (generation > 1L) runtimeFailoverEvents.incrementAndGet();
+                lastEvidenceGeneration = generation;
+                emitRuntimeEvidence("connected", generation > 1L ? "failover_connected" : "initial_connected");
                 fails = 0;
                 healthyStreak = 0;
                 active = true;
