@@ -13,6 +13,13 @@ const MethodChannel _kingVpnChannel = MethodChannel('king/vpn');
 // جدید: the native service reports the real outcome of a start through the 'status' call:
 // 'CONNECTED', 'FAILED' or 'STOPPED'. The plugin's status events are not used for this path.
 Completer<String>? _startWaiter;
+final StreamController<Map<String, dynamic>> _runtimeEvidenceController =
+    StreamController<Map<String, dynamic>>.broadcast();
+
+/// Native service lifecycle observations. These are not authenticated proof,
+/// packet counters, or privacy/leak verification.
+Stream<Map<String, dynamic>> get ownVpnRuntimeEvidence =>
+    _runtimeEvidenceController.stream;
 bool _handlerSet = false;
 // FIX #83: each start gets an id. The native service echoes it in every status message,
 // so a late CONNECTED/FAILED from an earlier attempt cannot complete the current waiter.
@@ -26,6 +33,15 @@ void _ensureStatusHandler() {
   if (_handlerSet) return;
   _handlerSet = true;
   _kingVpnChannel.setMethodCallHandler((call) async {
+    if (call.method == 'runtimeEvidence') {
+      final raw = call.arguments;
+      if (raw is Map) {
+        _runtimeEvidenceController.add(<String, dynamic>{
+          for (final entry in raw.entries) entry.key.toString(): entry.value,
+        });
+      }
+      return null;
+    }
     if (call.method != 'status') return null;
     final args = call.arguments;
     final state = args is Map ? '${args['state'] ?? ''}' : '';
