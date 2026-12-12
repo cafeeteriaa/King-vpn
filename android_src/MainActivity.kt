@@ -34,6 +34,7 @@ class MainActivity : FlutterActivity() {
     // it always answered true, even after the app was closed from recents.
     @Volatile private var engineAttached = false
     private var mySink: KingVpnService.StatusSink? = null
+    private var myEvidenceSink: KingVpnService.EvidenceSink? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         // KINGDIAG: install the crash recorder before super.onCreate so crashes
@@ -49,7 +50,9 @@ class MainActivity : FlutterActivity() {
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
         engineAttached = false
         if (KingVpnService.statusSink === mySink) KingVpnService.statusSink = null // مشکل ۱۰
+        if (KingVpnService.evidenceSink === myEvidenceSink) KingVpnService.evidenceSink = null
         mySink = null
+        myEvidenceSink = null
         super.cleanUpFlutterEngine(flutterEngine)
     }
 
@@ -76,6 +79,17 @@ class MainActivity : FlutterActivity() {
         }
         mySink = sink
         KingVpnService.statusSink = sink
+        val evidenceSink = KingVpnService.EvidenceSink { evidence ->
+            runOnUiThread {
+                try {
+                    kingVpnChannel.invokeMethod("runtimeEvidence", evidence)
+                } catch (_: Throwable) {
+                    // Flutter engine may already be detached; service continues safely.
+                }
+            }
+        }
+        myEvidenceSink = evidenceSink
+        KingVpnService.evidenceSink = evidenceSink
         kingVpnChannel
             .setMethodCallHandler { call, result ->
                 try {
