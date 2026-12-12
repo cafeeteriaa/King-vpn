@@ -217,6 +217,10 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
     public static volatile EvidenceSink evidenceSink = null;
     private final AtomicLong runtimeGeneration = new AtomicLong(0L);
     private final AtomicLong runtimeFailoverEvents = new AtomicLong(0L);
+    private final AtomicLong healthProbeSamples = new AtomicLong(0L);
+    private final AtomicLong healthProbeSuccesses = new AtomicLong(0L);
+    private final AtomicLong healthProbeFailures = new AtomicLong(0L);
+    private volatile String lastHealthProbeResult = "not_observed";
     private volatile long lastEvidenceGeneration = 0L;
     /** جدید: the running instance, so the app can stop it directly (no background startService). */
     public static volatile KingVpnService instance = null;
@@ -233,7 +237,15 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
             e.put("observedAt", fmt.format(new java.util.Date()));
             e.put("source", "king_vpn_service");
             e.put("event", event);
-            e.put("tunnel", new HashMap<String, Object>() {{ put("state", state); }});
+            Map<String, Object> tunnel = new HashMap<>();
+            tunnel.put("state", state);
+            e.put("tunnel", tunnel);
+            Map<String, Object> probe = new HashMap<>();
+            probe.put("samples", healthProbeSamples.get());
+            probe.put("successes", healthProbeSuccesses.get());
+            probe.put("failures", healthProbeFailures.get());
+            probe.put("lastResult", lastHealthProbeResult);
+            e.put("healthProbe", probe);
             e.put("recovery", new HashMap<String, Object>() {{
                 put("attempted", runtimeFailoverEvents.get() > 0L);
                 put("recovered", runtimeFailoverEvents.get() > 0L && state.equals("connected"));
@@ -849,6 +861,7 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
             return;
         }
         ProbeResult pr = coreUp ? probeResult() : ProbeResult.HARD_FAIL;
+        recordHealthProbe(pr);
 
         synchronized (lock) {
             if (!active || stopping) return;
@@ -963,6 +976,14 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
      * international probe is skipped: it always fails there, which used to make the
      * watchdog punish good national servers and switch between them forever.
      */
+    private void recordHealthProbe(ProbeResult result) {
+        healthProbeSamples.incrementAndGet();
+        lastHealthProbeResult = result.name().toLowerCase(Locale.US);
+        if (result == ProbeResult.OK) healthProbeSuccesses.incrementAndGet();
+        else healthProbeFailures.incrementAndGet();
+        emitRuntimeEvidence(active ? "connected" : "degraded", "health_probe_" + lastHealthProbeResult);
+    }
+
     private ProbeResult probeResult() {
         ProbeResult worst = ProbeResult.HARD_FAIL;
         String[] urls = nationalMode ? DOMESTIC_PROBE_URLS : INTERNATIONAL_PROBE_URLS;
