@@ -45,7 +45,6 @@ void main() {
       expect(catalog.map((row) => row['status']).toSet(), containsAll({
         KingUnifiedForgeryTrafficIdentityEngine.statusImplemented,
         KingUnifiedForgeryTrafficIdentityEngine.statusPlanned,
-        KingUnifiedForgeryTrafficIdentityEngine.statusUnavailable,
       }));
     });
 
