@@ -4554,7 +4554,7 @@ String _natApplyRuntimeTransformationProfile(
       final proxy = _natProxyOut(transformed);
       final stream = proxy?['streamSettings'];
       final effectiveNetwork = stream is Map
-          ? (stream['method'] ?? stream['network'] ?? 'tcp').toString().toLowerCase()
+          ? (stream['network'] ?? stream['method'] ?? 'tcp').toString().toLowerCase()
           : 'tcp';
       // The compatibility pipeline's WebSocket identifier is canonical "ws".
       final network = effectiveNetwork == 'websocket' ? 'ws' : effectiveNetwork;
