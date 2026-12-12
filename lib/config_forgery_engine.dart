@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'king_forgery_remaining_components.dart';
+import 'king_forgery_runtime_evidence.dart';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -3185,10 +3186,10 @@ class KingUnifiedForgeryTrafficIdentityEngine {
 
   // Only these components have concrete configuration adapters in the current
   // Xray transformation layer. This is implementation scope, not live proof.
-  static const Set<int> _implementedIds = {3, 4, 5, 8, 9, 11, 12, 13, 14, 15, 16, 17, 19, 22, 23, 24, 25, 26, 27, 30, 31, 32, 33, 34, 35, 37, 38, 39, 40, 41, 42, 43, 44, 45, 47, 49, 52, 53, 54, 55, 56, 57, 59, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 81, 84, 85, 86, 87, 89, 92, 93, 96, 97, 98, 99, 100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 123, 131, 132, 146, 147, 148, 149, 150, 152, 153, 155, 156, 157, 158, 163, 165, 174, 175, 183, 185, 186, 187};
+  static const Set<int> _implementedIds = {3, 4, 5, 8, 9, 11, 12, 13, 14, 15, 16, 17, 19, 22, 23, 24, 25, 26, 27, 30, 31, 32, 33, 34, 35, 37, 38, 39, 40, 41, 42, 43, 44, 45, 47, 49, 52, 53, 54, 55, 56, 57, 59, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 81, 84, 85, 86, 87, 89, 92, 93, 96, 97, 98, 99, 100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 123, 131, 132, 146, 147, 148, 149, 150, 152, 153, 155, 156, 157, 158, 163, 165, 174, 175, 181, 182, 183, 185, 186, 187, 188, 189, 190};
   // These require runtime/data-plane engines outside the current Xray config adapter.
   // They are explicitly unavailable here until those adapters are connected.
-  static const Set<int> _unavailableIds = {181, 182, 188, 189, 190};
+  static const Set<int> _unavailableIds = <int>{};
   // These have an identified implementation path but no complete adapter yet.
   static const Set<int> _plannedIds = {1, 2, 6, 7, 10, 18, 20, 21, 28, 29, 36, 46, 48, 50, 51, 58, 60, 77, 78, 79, 80, 82, 83, 88, 90, 91, 94, 95, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 124, 125, 126, 127, 128, 129, 130, 133, 134, 135, 136, 137, 138, 139, 140, 141, 142, 143, 144, 145, 151, 154, 159, 160, 161, 162, 164, 166, 167, 168, 169, 170, 171, 172, 173, 176, 177, 178, 179, 180, 184};
 
@@ -3619,7 +3620,11 @@ class KingUnifiedForgeryTrafficIdentityEngine {
   /// Reports implementation readiness separately from per-config adapter
   /// evidence. Neither a catalog status nor serialized config can prove a
   /// successful handshake, tunneled traffic, leak-free routing, or DPI bypass.
-  static Map<String, dynamic> inspect(Map config) {
+  static Map<String, dynamic> inspect(
+    Map config, {
+    Map? runtimeEvidence,
+    KingRuntimeEvidenceVerifier? verifyRuntimeEvidence,
+  }) {
     final adapterReport =
         KingConfigProfileTransformationEngine.reportFrom(config);
     final trafficAnalysis = KingTrafficConsistencyAnalyzer.analyze(config);
@@ -3627,6 +3632,20 @@ class KingUnifiedForgeryTrafficIdentityEngine {
     // Structural presence never upgrades implementation or runtime status.
     final structuralReport =
         KingForgeryRemainingComponentAnalyzer.analyzeAllOutbounds(config);
+    final runtimeEvidenceReport = KingForgeryRuntimeEvidence.analyze(
+      runtimeEvidence,
+      verifyEvidence: verifyRuntimeEvidence,
+    );
+    final runtimeRows = (runtimeEvidenceReport['components'] as List)
+        .whereType<Map>()
+        .fold<Map<int, Map<String, dynamic>>>(
+          <int, Map<String, dynamic>>{},
+          (result, row) {
+            final id = int.tryParse(row['id']?.toString() ?? '');
+            if (id != null) result[id] = Map<String, dynamic>.from(row);
+            return result;
+          },
+        );
     final structuralRows = (structuralReport['components'] as List)
         .whereType<Map>()
         .fold<Map<int, Map<String, dynamic>>>(
@@ -3688,7 +3707,10 @@ class KingUnifiedForgeryTrafficIdentityEngine {
         'structuralEvidence': structural?['structuralEvidence'] ?? false,
         'structuralDetail': structural?['detail'] ??
             'No dedicated structural inspector is currently mapped to this component.',
-        'runtimeEvidenceStatus': 'NEEDS_LIVE_SESSION_EVIDENCE',
+        'runtimeEvidenceStatus': runtimeRows[id]?['status'] ??
+            'NEEDS_AUTHENTICATED_RUNTIME_EVIDENCE',
+        'runtimeEvidenceDetail': runtimeRows[id]?['findings'] ??
+            <String>['No authenticated runtime evidence was supplied.'],
         if (requestedIds.contains(id) && id == 149)
           'configDetail': trafficAnalysis['consistency']?['findings'],
         if (requestedIds.contains(id) && id == 150)
@@ -3696,7 +3718,7 @@ class KingUnifiedForgeryTrafficIdentityEngine {
         if (requestedIds.contains(id) && id != 149 && id != 150 &&
             evidenceMap['detail'] != null)
           'configDetail': evidenceMap['detail'].toString(),
-        'runtimeVerified': false,
+        'runtimeVerified': runtimeRows[id]?['runtimeVerified'] == true,
         if (_detailById.containsKey(id))
           'implementationNote': _detailById[id],
       });
@@ -3737,7 +3759,10 @@ class KingUnifiedForgeryTrafficIdentityEngine {
           .where((row) => row['status'] == 'NOT_ASSESSED').length,
       'all190ComponentsAccountedFor': structuralRows.length == componentCount,
       'runtimeEvidenceRequiredForAllComponents': true,
-      'runtimeTrafficVerified': false,
+      'runtimeEvidenceReport': runtimeEvidenceReport,
+      'runtimeTrafficVerified': runtimeEvidenceReport['runtimeTrafficVerified'] == true,
+      'privacyVerified': runtimeEvidenceReport['privacyVerified'] == true,
+      'recoveryVerified': runtimeEvidenceReport['recoveryVerified'] == true,
       'dpiBypassVerified': false,
       'components': rows,
       'evidenceBoundary':
