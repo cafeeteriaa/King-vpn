@@ -85,6 +85,27 @@ class KingForgeryRuntimeEvidence {
       });
   }
 
+  static Map<String, dynamic> _healthProbe(Map<String, dynamic> raw) {
+    final samples = _int(raw['samples']);
+    final successes = _int(raw['successes']);
+    final failures = _int(raw['failures']);
+    final last = raw['lastResult']?.toString() ?? 'unknown';
+    final valid = samples != null && successes != null && failures != null &&
+        samples > 0 && successes + failures == samples &&
+        const <String>{'ok', 'soft_fail', 'hard_fail'}.contains(last);
+    return <String, dynamic>{
+      'status': !valid ? 'INSUFFICIENT_OR_INCONSISTENT_PROBE_DATA'
+          : successes! > 0 ? 'PROXIED_HEALTH_PROBE_SUCCEEDED'
+          : 'NO_SUCCESSFUL_PROBE_OBSERVED',
+      'samples': samples ?? 0,
+      'successes': successes ?? 0,
+      'failures': failures ?? 0,
+      'lastResult': last,
+      'authenticated': false,
+      'scope': 'Local-proxy HTTP health probe only; not per-app traffic, TUN byte accounting, DPI classification, or leak verification.',
+    };
+  }
+
   /// Evidence must come from the service and pass the injected authenticator.
   /// A structurally valid but unauthenticated payload is never VERIFIED.
   static Map<String, dynamic> analyze(Map? rawEvidence,
@@ -113,6 +134,7 @@ class KingForgeryRuntimeEvidence {
 
     final dpi = _map(e['dpi']);
     final tunnel = _map(e['tunnel']);
+    final healthProbe = _healthProbe(_map(e['healthProbe']));
     final privacy = _map(e['privacy']);
     final recovery = _map(e['recovery']);
     final dpiRow = _dpi(dpi);
@@ -176,6 +198,7 @@ class KingForgeryRuntimeEvidence {
       'evidenceEnvelopeStatus': authenticated ? 'AUTHENTICATED' : 'UNAUTHENTICATED',
       'authenticated': authenticated,
       'components': rows,
+      'serviceHealthProbe': healthProbe,
       'verifiedComponentIds': rows.where((r) => r['runtimeVerified'] == true)
         .map((r) => r['id'] as int).toList(growable: false),
       'runtimeTrafficVerified': traffic['runtimeVerified'] == true,
