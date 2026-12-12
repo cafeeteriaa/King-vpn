@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'errjournal.dart';
+import 'king_forgery_runtime_evidence.dart';
 import 'package:flutter/services.dart';
 
 // KINGVPN: اتصال VPN با سرویس خود برنامه (کانال king/vpn)
@@ -20,6 +21,11 @@ final StreamController<Map<String, dynamic>> _runtimeEvidenceController =
 /// packet counters, or privacy/leak verification.
 Stream<Map<String, dynamic>> get ownVpnRuntimeEvidence =>
     _runtimeEvidenceController.stream;
+
+/// Analyzer output for each native event. Without a trusted authenticator,
+/// this intentionally remains observational / unverified.
+Stream<Map<String, dynamic>> get ownVpnRuntimeEvidenceReports =>
+    ownVpnRuntimeEvidence.map((e) => KingForgeryRuntimeEvidence.analyze(e));
 bool _handlerSet = false;
 // FIX #83: each start gets an id. The native service echoes it in every status message,
 // so a late CONNECTED/FAILED from an earlier attempt cannot complete the current waiter.
