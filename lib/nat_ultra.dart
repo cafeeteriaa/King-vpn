@@ -19,7 +19,20 @@ const int _natBaseCount = 54; // V13: +4 SNI swap
 // V7: bumped to 3 because the meaning of the port-hopping index changed
 // (port 80 added to the CF port list), so old saved generated variants
 // no longer point at the same meaning.
-const int _natGenVer = 9; // V19: generated DPI tuples now include all legacy transformation families.
+const int _natGenVer = 10; // V20: null fingerprint/fragment slots change generated tuple identities.
+
+/// Single source of truth for Xray's accepted uTLS ClientHello identifiers.
+/// The matrix and Config Forgery validator must expose exactly the same set.
+const List<String> _natFingerprintProfiles = <String>[
+  'chrome', 'firefox', 'safari', 'ios', 'android', 'edge',
+  '360', 'qq', 'random', 'randomized', 'randomizednoalpn',
+  'hellogolang', 'hellochrome', 'hellofirefox', 'hellosafari',
+  'helloios', 'helloandroid', 'helloedge', 'hello360', 'helloqq',
+  'hellorandomized', 'hellorandomizedalpn', 'hellorandomizednoalpn',
+];
+const List<String> _natBaseAlpns = <String>[
+  'h2', 'http/1.1', 'h2,http/1.1',
+];
 
 final Map<String, int> natVar = {};
 // NORMALCACHE: variant موفق در حالت عادی (جدا از natVar نت ملی).
@@ -96,6 +109,59 @@ const List<String> _natDnsList = [
   '208.67.222.222',
 ];
 
+// Resolver inventory is append-only and fed only by successful DNS probes.
+final List<String> _natDiscoveredDnsResolvers = <String>[];
+final Set<String> _natDiscoveredDnsResolverKeys = <String>{};
+final Map<String, CleanIp> _natDiscoveredCleanIps = <String, CleanIp>{};
+
+String _natCleanEndpointKey(String ip, int port) =>
+    jsonEncode(<Object>[ip, port]);
+
+bool natRegisterDiscoveredCleanIp(CleanIp entry) {
+  final parsed = InternetAddress.tryParse(entry.ip.trim());
+  if (parsed == null ||
+      parsed.isLoopback ||
+      parsed.isMulticast ||
+      entry.port < 1 ||
+      entry.port > 65535 ||
+      entry.ms <= 0) {
+    return false;
+  }
+  final ip = parsed.address;
+  final key = _natCleanEndpointKey(ip, entry.port);
+  final isNew = !_natDiscoveredCleanIps.containsKey(key);
+  _natDiscoveredCleanIps[key] = CleanIp(ip, entry.ms, entry.port);
+  return isNew;
+}
+
+void natRemoveDiscoveredCleanIp(String ip, int port) {
+  final parsed = InternetAddress.tryParse(ip.trim());
+  if (parsed == null) return;
+  _natDiscoveredCleanIps.remove(_natCleanEndpointKey(parsed.address, port));
+  cleanIps.removeWhere(
+    (candidate) => candidate.ip == parsed.address && candidate.port == port,
+  );
+}
+
+bool _natIsCleanIpVerified(String ip, int? port) {
+  if (port == null) return false;
+  final parsed = InternetAddress.tryParse(ip.trim());
+  if (parsed == null) return false;
+  final key = _natCleanEndpointKey(parsed.address, port);
+  return _natDiscoveredCleanIps.containsKey(key) ||
+      cleanIps.any((candidate) =>
+          candidate.ip == parsed.address && candidate.port == port);
+}
+
+bool natRegisterDiscoveredDns(String raw) {
+  final parsed = InternetAddress.tryParse(raw.trim());
+  if (parsed == null || parsed.isLoopback || parsed.isMulticast) return false;
+  final value = parsed.address;
+  if (!_natDiscoveredDnsResolverKeys.add(value)) return false;
+  _natDiscoveredDnsResolvers.add(value);
+  return true;
+}
+
 class _NatSpec {
   final String name;
   final bool other;
@@ -110,6 +176,10 @@ class _NatSpec {
   final int? edN;
   final int? portIdx;
   final int? cleanIdx;
+  // Pin generated variants to the exact discovery result they were built from.
+  // Index-only references drift when the live clean-IP pool is reordered.
+  final String? cleanIp;
+  final int? cleanPort;
   final int? keep;
   final int? mss;
   final int? sniSwap; // V13: swap SNI to natFrontSnis[idx] (CDN-only)
@@ -153,6 +223,8 @@ class _NatSpec {
       this.edN,
       this.portIdx,
       this.cleanIdx,
+      this.cleanIp,
+      this.cleanPort,
       this.keep,
       this.mss,
       this.sniSwap,
@@ -235,6 +307,54 @@ const List<_NatSpec> _natBase = [
 final List<_NatSpec> _natSpecs = [..._natBase, ..._natGenerate(), ..._natExtra];
 
 const List<_NatSpec> _natExtra = [
+  // Make every supported Config Forgery preset directly discoverable before
+  // cursor-driven mixed-radix expansion. This avoids hiding named profiles
+  // behind thousands of unrelated combinations while retaining the complete
+  // generated strategy space below.
+  _NatSpec('Traffic:tls-chrome', trafficProfile: 'tls-chrome'),
+  _NatSpec('Traffic:tls-firefox', trafficProfile: 'tls-firefox'),
+  _NatSpec('Traffic:tls-safari', trafficProfile: 'tls-safari'),
+  _NatSpec('Traffic:tls-edge', trafficProfile: 'tls-edge'),
+  _NatSpec('Traffic:tls-android', trafficProfile: 'tls-android'),
+  _NatSpec('Traffic:tls-ios', trafficProfile: 'tls-ios'),
+  _NatSpec('Traffic:tls-randomized', trafficProfile: 'tls-randomized'),
+  _NatSpec('Traffic:hello-golang', trafficProfile: 'hello-golang'),
+  _NatSpec('Traffic:hello-chrome', trafficProfile: 'hello-chrome'),
+  _NatSpec('Traffic:hello-firefox', trafficProfile: 'hello-firefox'),
+  _NatSpec('Traffic:hello-safari', trafficProfile: 'hello-safari'),
+  _NatSpec('Traffic:hello-ios', trafficProfile: 'hello-ios'),
+  _NatSpec('Traffic:hello-android', trafficProfile: 'hello-android'),
+  _NatSpec('Traffic:hello-edge', trafficProfile: 'hello-edge'),
+  _NatSpec('Traffic:hello-360', trafficProfile: 'hello-360'),
+  _NatSpec('Traffic:hello-qq', trafficProfile: 'hello-qq'),
+  _NatSpec('Traffic:hello-randomized', trafficProfile: 'hello-randomized'),
+  _NatSpec('Traffic:hello-randomized-alpn', trafficProfile: 'hello-randomized-alpn'),
+  _NatSpec('Traffic:hello-randomized-noalpn', trafficProfile: 'hello-randomized-noalpn'),
+  _NatSpec('Traffic:randomized-noalpn', trafficProfile: 'randomized-noalpn'),
+  _NatSpec('Traffic:fp-random', trafficProfile: 'fp-random'),
+  _NatSpec('Traffic:fp-qq', trafficProfile: 'fp-qq'),
+  _NatSpec('Traffic:fp-360', trafficProfile: 'fp-360'),
+  _NatSpec('Traffic:alpn-h2', trafficProfile: 'alpn-h2'),
+  _NatSpec('Traffic:alpn-http11', trafficProfile: 'alpn-http11'),
+  _NatSpec('Traffic:alpn-modern', trafficProfile: 'alpn-modern'),
+  _NatSpec('Traffic:fragment-small', trafficProfile: 'fragment-small'),
+  _NatSpec('Traffic:fragment-medium', trafficProfile: 'fragment-medium'),
+  _NatSpec('Traffic:fragment-tiny', trafficProfile: 'fragment-tiny'),
+  _NatSpec('Traffic:fragment-multi-packet', trafficProfile: 'fragment-multi-packet'),
+  _NatSpec('Traffic:fragment-20-50', trafficProfile: 'fragment-20-50'),
+  _NatSpec('Traffic:fragment-slow', trafficProfile: 'fragment-slow'),
+  _NatSpec('Traffic:fragment-coarse', trafficProfile: 'fragment-coarse'),
+  _NatSpec('Traffic:fragment-1-2-packets', trafficProfile: 'fragment-1-2-packets'),
+  _NatSpec('Traffic:fp-chrome-fragment', trafficProfile: 'fp-chrome-fragment'),
+  _NatSpec('Traffic:fp-firefox-fragment-tiny', trafficProfile: 'fp-firefox-fragment-tiny'),
+  _NatSpec('Traffic:fp-randomized-fragment-medium', trafficProfile: 'fp-randomized-fragment-medium'),
+  _NatSpec('Traffic:fp-ios-fragment', trafficProfile: 'fp-ios-fragment'),
+  _NatSpec('Traffic:alpn-h2-fragment', trafficProfile: 'alpn-h2-fragment'),
+  _NatSpec('Traffic:fp-chrome-alpn-modern', trafficProfile: 'fp-chrome-alpn-modern'),
+  _NatSpec('Traffic:doh-cloudflare', trafficProfile: 'doh-cloudflare'),
+  _NatSpec('Traffic:doh-google', trafficProfile: 'doh-google'),
+  _NatSpec('Traffic:doh-quad9', trafficProfile: 'doh-quad9'),
+  _NatSpec('Traffic:doh-cloudflare-fragment', trafficProfile: 'doh-cloudflare-fragment'),
   _NatSpec('MTU 1280 (MSS 1240)', mss: 1240),
   _NatSpec('MTU 1320 (MSS 1280)', mss: 1280),
   _NatSpec('MTU 1360 (MSS 1320)', mss: 1320),
@@ -261,8 +381,8 @@ String _natSig(_NatSpec x) {
           .map((e) => [e.key, e.value])
           .toList(growable: false);
   return '${x.fp}|${x.alpn}|${x.frag}|${x.other}|${x.port}|${x.portIdx}|${x.clean}|'
-      '${x.cleanIdx}|${x.mux}|${x.muxN}|${x.sniHost}|${x.v4}|${x.tfo}|${x.ed}|'
-      '${x.edN}|${x.noise}|${x.noiseK}|${x.nodelay}|${x.doh}|${x.mode}|${x.keep}|${x.sniSwap}|'
+      '${x.cleanIdx}|${x.cleanIp}|${x.cleanPort}|${x.mux}|${x.muxN}|${x.sniHost}|${x.v4}|${x.tfo}|${x.ed}|'
+      '${x.edN}|${x.noise}|${x.noiseK}|${x.nodelay}|${x.doh}|${x.mode}|${x.keep}|${x.mss}|${x.sniSwap}|'
       '${jsonEncode([
         x.tlsVersion,
         x.echConfigList,
@@ -292,6 +412,8 @@ _NatSpec _natMk(
     int? portIdx,
     bool clean = false,
     int? cleanIdx,
+    String? cleanIp,
+    int? cleanPort,
     bool mux = false,
     int muxN = 0,
     bool sniHost = false,
@@ -342,7 +464,7 @@ _NatSpec _natMk(
   if (ed) n.add('ED${edN ?? 2048}');
   if (port) {
     final pi = portIdx;
-    n.add(pi == null ? 'پورت دیگر' : 'پورت ${_natCfPorts[pi % _natCfPorts.length]}');
+    n.add(pi == null ? 'پورت دیگر' : 'پورت ${_natStrategyPorts[pi % _natStrategyPorts.length]}');
   }
   if (clean) {
     final ci = cleanIdx;
@@ -366,6 +488,8 @@ _NatSpec _natMk(
       portIdx: portIdx,
       clean: clean,
       cleanIdx: cleanIdx,
+      cleanIp: cleanIp,
+      cleanPort: cleanPort,
       mux: mux,
       muxN: muxN,
       sniHost: sniHost,
@@ -406,13 +530,7 @@ List<_NatSpec> _natGenerate() {
     if (seen.add(_natSig(x))) out.add(x);
   }
 
-  const fps = [
-    'chrome', 'firefox', 'randomized', 'ios', 'android', 'safari', 'edge',
-    'random', 'qq', '360',
-    'hellogolang', 'hellochrome', 'hellofirefox', 'hellosafari', 'helloios',
-    'helloandroid', 'helloedge', 'hello360', 'helloqq', 'hellorandomized',
-    'hellorandomizedalpn', 'hellorandomizednoalpn',
-  ];
+  const fps = _natFingerprintProfiles;
   const alpns = ['h2', 'http/1.1', 'h2,http/1.1'];
 
   final top = <int>[for (var i = 0; i < _natFragBase.length; i++) i];
@@ -475,7 +593,7 @@ List<_NatSpec> _natGenerate() {
   }
   mods.add((f, p) => _natMk(frag: f, fp: p, other: true));
   mods.add((f, p) => _natMk(frag: f, fp: p, sniHost: true));
-  for (var k = 0; k < _natCfPorts.length; k++) {
+  for (var k = 0; k < _natStrategyPorts.length; k++) {
     mods.add((f, p) => _natMk(frag: f, fp: p, port: true, portIdx: k));
   }
   for (var k = 0; k < 5; k++) {
@@ -537,28 +655,73 @@ final Set<String> _natGeneratedSignatures = <String>{
   for (final spec in _natSpecs) _natSig(spec),
 };
 
+// Only ALPN protocols negotiated by a completed TLS handshake enter this
+// inventory. Static profiles remain available independently.
+final List<String> _natDiscoveredAlpns = <String>[];
+final Set<String> _natDiscoveredAlpnKeys = <String>{};
+
+bool natRegisterDiscoveredAlpn(String raw) {
+  final value = raw.trim().toLowerCase();
+  if (value.isEmpty ||
+      value.length > 255 ||
+      !RegExp(r'^[a-z0-9][a-z0-9._/-]*$').hasMatch(value) ||
+      !_natDiscoveredAlpnKeys.add(value)) {
+    return false;
+  }
+  _natDiscoveredAlpns.add(value);
+  return true;
+}
+
 // Deterministic mixed-radix traversal replaces probabilistic sampling. Every
 // currently-defined parameter tuple is visited at most once per domain version;
 // calls resume from the previous cursor and stop only at true key-space exhaustion.
 BigInt _natGrowCursor = BigInt.zero;
+BigInt _natGrowOffset = BigInt.zero;
 String _natGrowDomainKey = '';
+BigInt _natGrowTotal = BigInt.zero;
+BigInt _natGrowStride = BigInt.zero;
+final Set<String> _natGrowKnownCleanKeys = <String>{};
+final Set<String> _natGrowKnownDnsKeys = <String>{};
+final Set<String> _natGrowKnownSniKeys = <String>{...natFrontSnis};
+final Set<int> _natGrowKnownPortKeys = <int>{..._natStrategyPorts};
+final Set<String> _natGrowKnownAlpnKeys = <String>{..._natBaseAlpns};
+final List<_NatSpec> _natGrowPendingDiscoverySpecs = <_NatSpec>[];
+final Set<String> _natPendingDiscoverySignatures = <String>{};
+int _natGrowPendingDiscoveryCursor = 0;
+
+void _natQueueDiscovery(_NatSpec spec) {
+  final signature = _natSig(spec);
+  if (_natGeneratedSignatures.contains(signature) ||
+      !_natPendingDiscoverySignatures.add(signature)) {
+    return;
+  }
+  _natGrowPendingDiscoverySpecs.add(spec);
+}
 
 int natGrow(int n) {
   if (n <= 0) return 0;
 
-  const fps = <String>[
-    'chrome', 'firefox', 'randomized', 'ios', 'android', 'safari', 'edge',
-    'random', 'qq', '360', 'hellogolang', 'hellochrome', 'hellofirefox',
-    'hellosafari', 'helloios', 'helloandroid', 'helloedge', 'hello360',
-    'helloqq', 'hellorandomized', 'hellorandomizedalpn',
-    'hellorandomizednoalpn',
+  const fps = _natFingerprintProfiles;
+  // Keep the built-in protocols in one axis slot each. A scanner that
+  // negotiates an already-known ALPN must not create a duplicate radix.
+  final discoveredAlpns = _natDiscoveredAlpns
+      .where((value) => !_natBaseAlpns.contains(value))
+      .toList(growable: false);
+  final alpns = <String?>[
+    null,
+    ..._natBaseAlpns,
+    ...discoveredAlpns,
   ];
-  const alpns = <String?>[null, 'h2', 'http/1.1', 'h2,http/1.1'];
+  final discoveredAlpnOffset = _natBaseAlpns.length + 1;
   const dnsQueryStrategies = <String?>[null, 'UseIP', 'UseIPv4', 'UseIPv6'];
   // Every named profile supported by Config Forgery is reachable through the
   // same resumable DPI matrix; profiles are applied by the real config adapter.
   const trafficProfiles = <String?>[
     null, 'tls-chrome', 'tls-firefox', 'tls-safari', 'tls-edge',
+    'hello-golang', 'hello-chrome', 'hello-firefox', 'hello-safari',
+    'hello-ios', 'hello-android', 'hello-edge', 'hello-360', 'hello-qq',
+    'hello-randomized', 'hello-randomized-alpn',
+    'hello-randomized-noalpn', 'randomized-noalpn',
     'tls-android', 'tls-ios', 'tls-randomized', 'fp-random', 'fp-qq',
     'fp-360', 'alpn-h2', 'alpn-http11', 'alpn-modern',
     'fragment-small', 'fragment-medium', 'fragment-tiny',
@@ -574,22 +737,97 @@ int natGrow(int n) {
   final dnsPool = <String>{
     ..._natDnsList,
     ...dnsxBestCache.where((value) => value.trim().isNotEmpty),
-  }.toList(growable: false);
-  // Include every verified clean IP in the traversal domain. Discovery can
-  // grow this pool over time, so a fixed slot count silently hid later entries.
-  final cleanPoolKey = cleanIps
+    ..._natDiscoveredDnsResolvers,
+  }.toList(growable: false)..sort();
+  // Canonicalize discovery order and collapse duplicate IP:port observations.
+  // A reordered pool must not restart an already exhausted traversal.
+  final cleanByKey = <String, dynamic>{};
+  for (final entry in <CleanIp>[
+    ...cleanIps,
+    ..._natDiscoveredCleanIps.values,
+  ]) {
+    cleanByKey.putIfAbsent(_natCleanEndpointKey(entry.ip, entry.port), () => entry);
+  }
+  final cleanKeys = cleanByKey.keys.toList()..sort();
+  final cleanPool = <dynamic>[
+    for (final key in cleanKeys) cleanByKey[key],
+  ];
+  final cleanPoolKey = cleanPool
       .map((entry) => <Object>[entry.ip, entry.port])
       .toList(growable: false);
-  final sniCount = natFrontSnis.length;
-  final portCount = _natCfPorts.length;
+  final newCleanIndexes = <int>[
+    for (var i = 0; i < cleanKeys.length; i++)
+      if (!_natGrowKnownCleanKeys.contains(cleanKeys[i])) i,
+  ];
+  final newDnsIndexes = <int>[
+    for (var i = 0; i < dnsPool.length; i++)
+      if (!_natGrowKnownDnsKeys.contains(dnsPool[i])) i,
+  ];
+  final sniPool = List<String>.of(natFrontSnis);
+  final sniKeys = sniPool.map((value) => value.toLowerCase()).toSet();
+  final newSniIndexes = <int>[
+    for (var i = 0; i < sniPool.length; i++)
+      if (!_natGrowKnownSniKeys.contains(sniPool[i].toLowerCase())) i,
+  ];
+  final sniCount = sniPool.length;
+  final portPool = List<int>.of(_natStrategyPorts);
+  final newPortIndexes = <int>[
+    for (var i = 0; i < portPool.length; i++)
+      if (!_natGrowKnownPortKeys.contains(portPool[i])) i,
+  ];
+  final newAlpnIndexes = <int>[
+    for (var i = 0; i < discoveredAlpns.length; i++)
+      if (!_natGrowKnownAlpnKeys.contains(discoveredAlpns[i])) i,
+  ];
+  final portCount = portPool.length;
   final fragCount = _natFrags.length;
   final domainKey = jsonEncode(<Object>[
-    trafficProfiles, fps, alpns, _natFrags, _natCfPorts, dnsPool, dnsQueryStrategies,
-    cleanPoolKey, natFrontSnis, 10, 30,
+    trafficProfiles, fps, alpns, _natFrags, dnsPool, dnsQueryStrategies,
+    cleanPoolKey, sniPool, portPool, 1, 86400,
   ]);
-  if (domainKey != _natGrowDomainKey) {
-    _natGrowDomainKey = domainKey;
+  final domainChanged = domainKey != _natGrowDomainKey;
+  final hadPreviousDomain = _natGrowDomainKey.isNotEmpty;
+  if (domainChanged) {
     _natGrowCursor = BigInt.zero;
+    _natGrowOffset = BigInt.zero;
+    // Invalidate the cached permutation whenever discovery changes the domain.
+    _natGrowTotal = BigInt.zero;
+    _natGrowStride = BigInt.zero;
+    if (_natGrowPendingDiscoveryCursor > 0) {
+      _natGrowPendingDiscoverySpecs.removeRange(0, _natGrowPendingDiscoveryCursor);
+      _natGrowPendingDiscoveryCursor = 0;
+    }
+    _natGrowPendingDiscoverySpecs.removeWhere((spec) =>
+        (spec.cleanIp != null &&
+            !cleanPool.any((entry) =>
+                entry.ip == spec.cleanIp && entry.port == spec.cleanPort)) ||
+        (spec.doh != null && !dnsPool.contains(spec.doh)));
+    _natGrowPendingDiscoveryCursor = 0;
+    _natPendingDiscoverySignatures
+      ..clear()
+      ..addAll(_natGrowPendingDiscoverySpecs.map(_natSig));
+    // Queue only the newly observed axis values themselves. Their full
+    // Cartesian combinations are covered by the BigInt product below; eagerly
+    // materializing SNI×fragment×fingerprint×DNS×IP cross-products would make
+    // discovery memory grow multiplicatively and could exhaust the phone.
+    for (final index in newCleanIndexes) {
+      final entry = cleanPool[index];
+      _natQueueDiscovery(_natMk(
+        clean: true,
+        cleanIdx: index,
+        cleanIp: entry.ip,
+        cleanPort: entry.port,
+      ));
+    }
+    for (final index in newDnsIndexes) {
+      _natQueueDiscovery(_natMk(doh: dnsPool[index]));
+    }
+    for (final index in newPortIndexes) {
+      _natQueueDiscovery(_natMk(port: true, portIdx: index));
+    }
+    for (final index in newSniIndexes) {
+      _natQueueDiscovery(_natMk(sniSwap: index));
+    }
   }
 
   // Include every existing strategy family in the resumable product space.
@@ -599,6 +837,11 @@ int natGrow(int n) {
   const edValues = <int>[0, 512, 1024, 4096];
   const mssValues = <int>[0, 1200, 1280, 1360, 1400];
   final radices = <int>[
+    // Explicit no-op slots are essential: the generated matrix must include
+    // clean TLS and transport profiles, not force a fingerprint/fragment
+    // onto every tuple. Those baseline combinations are valid strategies too.
+    fragCount + 1, // no fragmentation, or one fragment profile
+    fps.length + 1, // no fingerprint, or one ClientHello fingerprint
     trafficProfiles.length,
     muxValues.length,
     _natNoises.length + 1,
@@ -607,8 +850,6 @@ int natGrow(int n) {
     2, // TCP_NODELAY
     2, // alternate endpoint
     2, // SNI = Host
-    fps.length,
-    fragCount,
     alpns.length,
     portCount + 1,
     cleanPoolKey.length + 1, // no clean-IP override, or any discovered clean-IP slot
@@ -616,7 +857,7 @@ int natGrow(int n) {
     dnsQueryStrategies.length, // independent root-level Xray DNS query policy
     2, // IPv4 preference
     2, // TCP Fast Open
-    31, // no keep-alive override, or 1..30 seconds
+    86401, // no override, or every Xray-valid TCP keep-alive interval (1..86400s)
     sniCount + 1, // no SNI swap, or one discovered SNI
   ];
   var total = BigInt.one;
@@ -625,9 +866,147 @@ int natGrow(int n) {
     total *= BigInt.from(radix);
   }
 
+  // Permute the exhaustive mixed-radix space instead of walking it in
+  // lexicographic order. Cache the coprime stride for this exact domain: the
+  // generator is called repeatedly while a server's strategy ladder advances,
+  // so recomputing a large BigInt GCD on every batch wastes CPU.
+  if (_natGrowTotal != total || _natGrowStride <= BigInt.zero) {
+    var keepAxisStride = BigInt.one;
+    for (final radix in radices.take(17)) {
+      keepAxisStride *= BigInt.from(radix);
+    }
+    var stride = keepAxisStride * BigInt.from(2) + BigInt.one;
+    BigInt gcd(BigInt a, BigInt b) {
+      while (b != BigInt.zero) {
+        final remainder = a % b;
+        a = b;
+        b = remainder;
+      }
+      return a.abs();
+    }
+    while (gcd(stride, total) != BigInt.one) {
+      stride += BigInt.one;
+    }
+    _natGrowTotal = total;
+    _natGrowStride = stride;
+  }
+  final stride = _natGrowStride;
+  if (domainChanged) {
+    if (hadPreviousDomain &&
+        newCleanIndexes.isEmpty &&
+        newDnsIndexes.isEmpty &&
+        newSniIndexes.isEmpty &&
+        newPortIndexes.isEmpty &&
+        newAlpnIndexes.isEmpty) {
+      // A removal changes the radix domain. Re-enumerate the smaller product
+      // from zero; the signature ledger skips tuples already generated while
+      // still allowing every not-yet-generated tuple to be reached.
+      _natGrowCursor = BigInt.zero;
+      _natGrowOffset = BigInt.zero;
+    } else {
+      var targetValue = BigInt.zero;
+      var alpnPlace = BigInt.one;
+      for (final radix in radices.take(10)) {
+        alpnPlace *= BigInt.from(radix);
+      }
+      if (newAlpnIndexes.isNotEmpty) {
+        targetValue += alpnPlace *
+            BigInt.from(discoveredAlpnOffset + newAlpnIndexes.first);
+      }
+      final portPlace = alpnPlace * BigInt.from(radices[10]);
+      if (newPortIndexes.isNotEmpty) {
+        targetValue += portPlace * BigInt.from(newPortIndexes.first + 1);
+      }
+      final cleanPlace = portPlace * BigInt.from(radices[11]);
+      if (newCleanIndexes.isNotEmpty) {
+        targetValue += cleanPlace * BigInt.from(newCleanIndexes.first + 1);
+      }
+      final dnsPlace = cleanPlace * BigInt.from(radices[12]);
+      if (newDnsIndexes.isNotEmpty) {
+        targetValue += dnsPlace * BigInt.from(newDnsIndexes.first + 1);
+      }
+      // SNI is the final mixed-radix axis; prioritize newly discovered values.
+      var sniPlace = BigInt.one;
+      for (final radix in radices.take(18)) {
+        sniPlace *= BigInt.from(radix);
+      }
+      if (newSniIndexes.isNotEmpty) {
+        targetValue += sniPlace * BigInt.from(newSniIndexes.first + 1);
+      }
+      if (targetValue > BigInt.zero) {
+        BigInt modInverse(BigInt value, BigInt modulus) {
+          var t = BigInt.zero;
+          var nextT = BigInt.one;
+          var r = modulus;
+          var nextR = value % modulus;
+          while (nextR != BigInt.zero) {
+            final quotient = r ~/ nextR;
+            final tempT = t - quotient * nextT;
+            t = nextT;
+            nextT = tempT;
+            final tempR = r - quotient * nextR;
+            r = nextR;
+            nextR = tempR;
+          }
+          if (r != BigInt.one) {
+            throw StateError('DPI traversal stride is not invertible for this domain');
+          }
+          return ((t % modulus) + modulus) % modulus;
+        }
+        _natGrowOffset = (targetValue * modInverse(stride, total)) % total;
+      }
+    }
+    _natGrowDomainKey = domainKey;
+    // Keep the discovery ledger aligned with the live verified pools. If an
+    // IP:port or resolver expires and is later rediscovered, it is a fresh
+    // observation and must re-enter the generator instead of being suppressed
+    // forever by a stale "seen" key.
+    _natGrowKnownCleanKeys
+      ..retainAll(cleanKeys)
+      ..addAll(cleanKeys);
+    _natGrowKnownDnsKeys
+      ..retainAll(dnsPool)
+      ..addAll(dnsPool);
+    _natGrowKnownSniKeys
+      ..retainAll(sniKeys)
+      ..addAll(sniKeys);
+    _natGrowKnownPortKeys
+      ..retainAll(portPool.toSet())
+      ..addAll(portPool);
+    _natGrowKnownAlpnKeys
+      ..retainAll(_natDiscoveredAlpns.toSet())
+      ..addAll(_natDiscoveredAlpns);
+  }
+
+  for (final index in newAlpnIndexes) {
+    _natQueueDiscovery(_natMk(alpn: discoveredAlpns[index]));
+  }
+
   var added = 0;
+  while (added < n &&
+      _natGrowPendingDiscoveryCursor < _natGrowPendingDiscoverySpecs.length) {
+    final spec = _natGrowPendingDiscoverySpecs[_natGrowPendingDiscoveryCursor++];
+    final signature = _natSig(spec);
+    _natPendingDiscoverySignatures.remove(signature);
+    if (!_natGeneratedSignatures.add(signature)) continue;
+    _natSpecs.add(spec);
+    added++;
+  }
+  if (_natGrowPendingDiscoveryCursor >= _natGrowPendingDiscoverySpecs.length) {
+    _natGrowPendingDiscoverySpecs.clear();
+    _natPendingDiscoverySignatures.clear();
+    _natGrowPendingDiscoveryCursor = 0;
+  }
+  if (_natGrowPendingDiscoverySpecs.isNotEmpty || added >= n) {
+    if (added > 0) {
+      _natNamesC = null;
+      _natGenRankKey = '';
+    }
+    return added;
+  }
+
   while (added < n && _natGrowCursor < total) {
-    var value = _natGrowCursor;
+    var value = ((_natGrowCursor + _natGrowOffset) * stride) % total;
     _natGrowCursor += BigInt.one;
     int digit(int radix) {
       final base = BigInt.from(radix);
@@ -636,6 +1015,8 @@ int natGrow(int n) {
       return result;
     }
 
+    final fragIndex = digit(fragCount + 1);
+    final fpIndex = digit(fps.length + 1);
     final trafficProfileIndex = digit(trafficProfiles.length);
     final muxIndex = digit(muxValues.length);
     final noiseIndex = digit(_natNoises.length + 1);
@@ -644,8 +1025,6 @@ int natGrow(int n) {
     final nodelay = digit(2) == 1;
     final other = digit(2) == 1;
     final sniHost = digit(2) == 1;
-    final fpIndex = digit(fps.length);
-    final frag = digit(fragCount);
     final alpnIndex = digit(alpns.length);
     final portIndex = digit(portCount + 1);
     final cleanIndex = digit(cleanPoolKey.length + 1);
@@ -653,13 +1032,13 @@ int natGrow(int n) {
     final dnsQueryStrategyIndex = digit(dnsQueryStrategies.length);
     final v4 = digit(2) == 1;
     final tfo = digit(2) == 1;
-    final keepIndex = digit(31);
+    final keepIndex = digit(86401);
     final sniIndex = digit(sniCount + 1);
 
     final spec = _natMk(
-      fp: fps[fpIndex],
+      fp: fpIndex == 0 ? null : fps[fpIndex - 1],
       alpn: alpns[alpnIndex],
-      frag: frag,
+      frag: fragIndex == 0 ? null : fragIndex - 1,
       noise: noiseIndex != 0,
       noiseK: noiseIndex == 0 ? 0 : noiseIndex - 1,
       mux: muxIndex != 0,
@@ -674,6 +1053,8 @@ int natGrow(int n) {
       portIdx: portIndex == 0 ? null : portIndex - 1,
       clean: cleanIndex != 0,
       cleanIdx: cleanIndex == 0 ? null : cleanIndex - 1,
+      cleanIp: cleanIndex == 0 ? null : cleanPool[cleanIndex - 1].ip,
+      cleanPort: cleanIndex == 0 ? null : cleanPool[cleanIndex - 1].port,
       doh: dnsIndex == 0 ? null : dnsPool[dnsIndex - 1],
       queryStrategy: dnsQueryStrategies[dnsQueryStrategyIndex],
       v4: v4,
@@ -686,6 +1067,10 @@ int natGrow(int n) {
     _natSpecs.add(spec);
     added++;
   }
+
+  // Keep the persisted traversal cursor explicitly clamped at the domain end.
+  // This makes exhaustion stable across repeated calls and domain snapshots.
+  if (_natGrowCursor >= total) _natGrowCursor = total;
 
   if (added > 0) {
     _natNamesC = null;
@@ -744,7 +1129,21 @@ String? _natUrlFor(int code, String? url) {
 // V7-PORT: priority-ordered list for port hopping, tuned for Iranian operators.
 // 443 (default HTTPS), 80 (plain HTTP often passes when 443 is throttled),
 // then alternate CDN ports that Cloudflare accepts (8443, 2053, 2083, 2087, 2096).
+// CDN classification remains restricted to known CDN-friendly ports.
 const List<int> _natCfPorts = [443, 80, 8443, 2053, 2083, 2087, 2096];
+
+// The matrix's independent port axis is append-only and can grow from real
+// successful TCP observations without changing CDN capability classification.
+final List<int> _natStrategyPorts = [443, 80, 8443, 2053, 2083, 2087, 2096];
+final Set<int> _natStrategyPortKeys = <int>{443, 80, 8443, 2053, 2083, 2087, 2096};
+
+/// Register a port only after the scanner has observed a successful TCP
+/// connection. This keeps the matrix port axis open-ended without inventing ports.
+bool natRegisterDiscoveredPort(int port) {
+  if (port < 1 || port > 65535 || !_natStrategyPortKeys.add(port)) return false;
+  _natStrategyPorts.add(port);
+  return true;
+}
 const Set<String> _natCdnNets = {
   'ws', 'grpc', 'httpupgrade', 'xhttp', 'splithttp', 'h2'
 };
@@ -867,10 +1266,12 @@ List<String> _natApplicableComponents(_NatFacts f, int v) {
   final alternatePort = x.port &&
       f.sec && !f.reality && f.cdnLike && f.cdnNet && f.cfPort &&
       (x.portIdx == null ||
-          _natCfPorts[x.portIdx! % _natCfPorts.length] != f.port);
+          _natStrategyPorts[x.portIdx! % _natStrategyPorts.length] != f.port);
   add(alternatePort, 'cdn_port');
-  add(x.clean && f.sec && !f.reality && f.hasClean && f.cdnLike,
-      'clean_cdn_ip');
+  final cleanIpStillVerified = x.cleanIp == null ||
+      _natIsCleanIpVerified(x.cleanIp!, x.cleanPort);
+  add(x.clean && f.sec && !f.reality && f.hasClean && f.cdnLike &&
+      cleanIpStillVerified, 'clean_cdn_ip');
   add(x.mux && f.muxProtocol && !f.workerHost, 'mux');
   add(x.v4, 'ipv4_preference');
   add(x.tfo && f.tcpTransport, 'tcp_fast_open');
@@ -1277,12 +1678,16 @@ String _natLinkFor(Server s, int v, {bool reuse = false}) {
   String portPick(String tag) => _natPickOf(
       '${s.key}#$v#$tag',
       reuse,
-      () => '${x.portIdx != null ? _natCfPorts[x.portIdx! % _natCfPorts.length] : _natNextPort(s)}');
+      () => '${x.portIdx != null ? _natStrategyPorts[x.portIdx! % _natStrategyPorts.length] : _natNextPort(s)}');
   if (x.port) {
     link = _natSetPort(link, int.tryParse(portPick('p')) ?? 2053);
   }
-  if (x.clean && cleanIps.isNotEmpty) {
+  final pinnedCleanIpIsCurrent = x.cleanIp == null ||
+      _natIsCleanIpVerified(x.cleanIp!, x.cleanPort);
+  if (x.clean && pinnedCleanIpIsCurrent &&
+      (x.cleanIp != null || cleanIps.isNotEmpty)) {
     final ip = _natPickOf('${s.key}#$v#c', reuse, () {
+      if (x.cleanIp != null) return x.cleanIp!;
       final ci = x.cleanIdx;
       return ci != null
           ? cleanIps[ci % cleanIps.length].ip
@@ -1290,11 +1695,15 @@ String _natLinkFor(Server s, int v, {bool reuse = false}) {
     });
     link = _natSetHost(s.link, ip, s.host);
     link = _natApplyTweaks(link, x, s);
-    var ipPort = 443;
-    for (final c in cleanIps) {
-      if (c.ip == ip) {
-        ipPort = c.port;
-        break;
+    var ipPort = x.cleanIp == ip ? (x.cleanPort ?? 443) : 443;
+    // Legacy index/round-robin strategies still resolve against the live pool;
+    // generated snapshot-bound strategies keep their original port unchanged.
+    if (x.cleanIp == null) {
+      for (final c in cleanIps) {
+        if (c.ip == ip) {
+          ipPort = c.port;
+          break;
+        }
       }
     }
     if (x.port) {
@@ -2002,6 +2411,56 @@ class KingXrayConfigCompatibilityEngine {
     }
     return true;
   }
+  static bool _validFinalMaskForCompatibility(Object? raw) {
+    if (raw is! Map) return false;
+    const tcpTypes = {'header-custom', 'fragment', 'sudoku', 'xmc'};
+    const udpTypes = {
+      'header-custom', 'mkcp-legacy', 'noise', 'salamander', 'sudoku',
+      'xdns', 'xicmp', 'realm', 'udphop',
+    };
+    for (final entry in const <String, Set<String>>{
+      'tcp': tcpTypes,
+      'udp': udpTypes,
+    }.entries) {
+      final masks = raw[entry.key];
+      if (masks == null) continue;
+      if (masks is! List) return false;
+      for (final mask in masks) {
+        if (mask is! Map ||
+            mask['type'] is! String ||
+            !entry.value.contains(mask['type']) ||
+            (mask['settings'] != null && mask['settings'] is! Map)) {
+          return false;
+        }
+      }
+    }
+    final quic = raw['quicParams'];
+    if (quic != null) {
+      if (quic is! Map) return false;
+      for (final field in const [
+        'congestion', 'bbrProfile', 'brutalUp', 'brutalDown',
+      ]) {
+        if (quic[field] != null && quic[field] is! String) return false;
+      }
+      for (final field in const [
+        'debug', 'brutalDisableLossCompensation',
+        'disablePathMTUDiscovery', 'disableChromeParrot', 'disableGSO',
+        'disableStatelessReset',
+      ]) {
+        if (quic[field] != null && quic[field] is! bool) return false;
+      }
+      for (final field in const [
+        'initStreamReceiveWindow', 'maxStreamReceiveWindow',
+        'initConnectionReceiveWindow', 'maxConnectionReceiveWindow',
+        'maxIdleTimeout', 'keepAlivePeriod', 'maxIncomingStreams',
+      ]) {
+        final value = quic[field];
+        if (value != null && (value is! int || value < 0)) return false;
+      }
+    }
+    return true;
+  }
+
   static List<String> inspect(String config) {
     final issues = <String>[];
     dynamic decoded;
@@ -2079,18 +2538,23 @@ class KingXrayConfigCompatibilityEngine {
         continue;
       }
       if (stream is Map) {
-        final network = (stream['network'] ?? 'tcp').toString().toLowerCase();
+        final network = (stream['method'] ?? stream['network'] ?? 'tcp')
+            .toString().toLowerCase();
         const knownNetworks = {
-          'tcp', 'raw', 'ws', 'grpc', 'kcp', 'quic', 'http',
-          'httpupgrade', 'xhttp', 'splithttp', 'domainsocket',
+          'tcp', 'raw', 'ws', 'websocket', 'grpc', 'kcp', 'mkcp',
+          'quic', 'http', 'httpupgrade', 'xhttp', 'splithttp',
+          'domainsocket', 'hysteria',
         };
         if (!knownNetworks.contains(network)) {
           issues.add('unsupported_transport_name:$tag:$network');
         }
         final transportKeys = <String, String>{
           'ws': 'wsSettings',
+          'websocket': 'wsSettings',
           'grpc': 'grpcSettings',
           'kcp': 'kcpSettings',
+          'mkcp': 'kcpSettings',
+          'hysteria': 'hysteriaSettings',
           'quic': 'quicSettings',
           'http': 'httpSettings',
           'httpupgrade': 'httpupgradeSettings',
@@ -2132,10 +2596,20 @@ class KingXrayConfigCompatibilityEngine {
                 issues.add('invalid_transport_field:$tag:$network:headers.entry');
                 break;
               }
-              if (network == 'ws' && name.toLowerCase() == 'host' &&
-                  value.trim().isEmpty) {
-                issues.add('invalid_transport_field:$tag:ws:headers.Host');
-                break;
+              if (network == 'ws' && name.toLowerCase() == 'host') {
+                final hostValue = value.trim();
+                final bracketedIpv6 = hostValue.startsWith('[') &&
+                    hostValue.endsWith(']') &&
+                    InternetAddress.tryParse(
+                      hostValue.substring(1, hostValue.length - 1),
+                    )?.type == InternetAddressType.IPv6;
+                if (hostValue.isEmpty ||
+                    (!KingNetworkIdentityCamouflageEngine.isValidDnsName(hostValue) &&
+                     InternetAddress.tryParse(hostValue) == null &&
+                     !bracketedIpv6)) {
+                  issues.add('invalid_transport_field:$tag:ws:headers.Host');
+                  break;
+                }
               }
             }
           }
@@ -2163,6 +2637,21 @@ class KingXrayConfigCompatibilityEngine {
                 (host is! List || host.any((item) => item is! String))) {
               issues.add('invalid_transport_field:$tag:http:host');
             }
+          }
+        }
+        final finalMask = stream['finalmask'];
+        if (finalMask != null && !_validFinalMaskForCompatibility(finalMask)) {
+          issues.add('invalid_finalmask:$tag');
+        }
+        if (network == 'hysteria') {
+          final hysteria = stream['hysteriaSettings'];
+          final timeout = hysteria is Map ? hysteria['udpIdleTimeout'] : null;
+          if (hysteria is! Map || hysteria['version'] != 2 ||
+              (hysteria['auth'] != null && hysteria['auth'] is! String) ||
+              (timeout != null &&
+               (timeout is! int ||
+                (timeout != 0 && (timeout < 2 || timeout > 600))))) {
+            issues.add('invalid_hysteria_settings:$tag');
           }
         }
         final security = (stream['security'] ?? 'none').toString().toLowerCase();
@@ -2635,11 +3124,7 @@ class KingConfigForgeryEngine {
   // Xray's documented uTLS fingerprint identifiers. Validation is deliberately
   // allow-list based: arbitrary strings must not be reported as valid profiles.
   static const Set<String> _tlsFingerprintProfiles = <String>{
-    'chrome', 'firefox', 'safari', 'ios', 'android', 'edge',
-    '360', 'qq', 'random', 'randomized', 'randomizednoalpn',
-    'hellogolang', 'hellochrome', 'hellofirefox', 'hellosafari',
-    'helloios', 'helloandroid', 'helloedge', 'hello360', 'helloqq',
-    'hellorandomized', 'hellorandomizedalpn', 'hellorandomizednoalpn',
+    ..._natFingerprintProfiles,
   };
 
   static const Set<String> supportedFeatures = <String>{
@@ -2940,7 +3425,8 @@ class KingConfigForgeryEngine {
           ? Map<String, dynamic>.from(rawStream)
           : <String, dynamic>{};
       final security = (stream['security'] ?? 'none').toString();
-      final network = (stream['network'] ?? 'tcp').toString().toLowerCase();
+      final network = (stream['method'] ?? stream['network'] ?? 'tcp')
+          .toString().toLowerCase();
       final tls = stream['tlsSettings'] is Map
           ? Map<String, dynamic>.from(stream['tlsSettings'] as Map)
           : <String, dynamic>{};
@@ -3304,9 +3790,11 @@ class KingConfigForgeryEngine {
     final stream = proxy?['streamSettings'];
     final tls = stream is Map ? stream['tlsSettings'] : null;
     final reality = stream is Map ? stream['realitySettings'] : null;
-    final network = (stream is Map ? stream['network'] : '').toString();
+    final network = (stream is Map
+        ? (stream['method'] ?? stream['network'] ?? '')
+        : '').toString().toLowerCase();
     final transportKey = <String, String>{
-      'ws': 'wsSettings', 'http': 'httpSettings',
+      'ws': 'wsSettings', 'websocket': 'wsSettings', 'http': 'httpSettings',
       'httpupgrade': 'httpupgradeSettings', 'xhttp': 'xhttpSettings',
       'splithttp': 'splithttpSettings', 'grpc': 'grpcSettings',
     }[network];
@@ -3519,6 +4007,20 @@ class KingConfigForgeryEngine {
     for (final feature in supportedFeatures) {
       if (unsupportedForConfig.contains(feature)) {
         statuses[feature] = 'UNSUPPORTED';
+      } else if (
+        issues.any((issue) =>
+          issue.startsWith('invalid_transport_field:') &&
+          issue.endsWith(':headers.Host')) &&
+        !hasHostIdentity &&
+        const {
+          'sni_host_preservation', 'host_forgery', 'sni_forgery',
+          'sni_host_transformation',
+        }.contains(feature)
+      ) {
+        // A rejected/empty Host value is not an applied identity. Keep the
+        // affected feature NOT_APPLIED while the overall config remains
+        // INVALID and the precise transport issue stays visible.
+        statuses[feature] = 'NOT_APPLIED';
       } else if (issues.isNotEmpty) {
         statuses[feature] = 'INVALID';
       } else if (appliedFeatures.contains(feature) && configured[feature] == true) {
@@ -3593,11 +4095,15 @@ class KingDpiIntelligenceEngine {
       reasons.add('cdn_tls_port_required');
     }
     if (spec.port && spec.portIdx != null &&
-        _natCfPorts[spec.portIdx! % _natCfPorts.length] == facts.port) {
+        _natStrategyPorts[spec.portIdx! % _natStrategyPorts.length] == facts.port) {
       reasons.add('alternate_port_is_unchanged');
     }
     if (spec.clean && !(facts.sec && !facts.reality && facts.hasClean && facts.cdnLike)) {
       reasons.add('verified_clean_cdn_ip_required');
+    }
+    if (spec.cleanIp != null &&
+        !_natIsCleanIpVerified(spec.cleanIp!, spec.cleanPort)) {
+      reasons.add('clean_cdn_ip_no_longer_verified');
     }
     if (spec.mux && !facts.muxProtocol) reasons.add('mux_protocol_unsupported');
     if ((spec.tfo || spec.nodelay || spec.keep != null || spec.mss != null) &&
@@ -3861,8 +4367,9 @@ class KingNetworkIdentityCamouflageEngine {
 /// endpoint identities, transports, or server-side capabilities.
 KingConfigTransformationProfile _natRuntimeTransformationProfile(
   Server server,
-  int variant,
-) {
+  int variant, {
+  bool? realityProfile,
+}) {
   final spec = _natSpecs[variant];
   final fragment = spec.frag == null ? null : _natFrags[spec.frag!];
   final tlsParameters = <String, dynamic>{
@@ -3872,7 +4379,10 @@ KingConfigTransformationProfile _natRuntimeTransformationProfile(
   };
   // Keep TLS and REALITY identities in their protocol-native sections.
   // A REALITY fingerprint/serverName must not be serialized as TLS settings.
-  final serverIsRealityProfile = server.reality;
+  // The selected serialized Xray outbound is authoritative when available;
+  // retain the Server model flag as a compatibility fallback for legacy
+  // callers that build the profile before stream security is materialized.
+  final serverIsRealityProfile = realityProfile ?? server.reality;
   final realityParameters = <String, dynamic>{
     if (serverIsRealityProfile && spec.sni != null) 'serverName': spec.sni,
     if (serverIsRealityProfile && spec.pbk != null) 'publicKey': spec.pbk,
@@ -3933,11 +4443,22 @@ String _natApplyRuntimeTransformationProfile(
   // can be serialized. A failed DPI family predicate must not suppress
   // independent, compatible config/traffic components.
   if (variant <= 0 || variant >= _natSpecs.length) return config;
-  final profile = _natRuntimeTransformationProfile(server, variant);
-  if (profile.requestedKeys.isEmpty) return config;
   try {
     final decodedValue = jsonDecode(config);
     if (decodedValue is! Map<String, dynamic>) return config;
+    final selectedProxy = _natProxyOut(decodedValue);
+    final selectedStream = selectedProxy?['streamSettings'];
+    final configUsesReality = selectedStream is Map &&
+        selectedStream['security']?.toString().toLowerCase() == 'reality';
+    // Imported or externally composed Xray JSON can carry REALITY even when
+    // the higher-level Server model lacks that flag. Derive protocol ownership
+    // from the exact selected outbound, without changing its credentials.
+    final profile = _natRuntimeTransformationProfile(
+      server,
+      variant,
+      realityProfile: server.reality || configUsesReality,
+    );
+    if (profile.requestedKeys.isEmpty) return config;
     var transformed = Map<String, dynamic>.from(decodedValue);
     final serializedProfile = profile.toJson();
 
@@ -4032,9 +4553,11 @@ String _natApplyRuntimeTransformationProfile(
     try {
       final proxy = _natProxyOut(transformed);
       final stream = proxy?['streamSettings'];
-      final network = stream is Map
-          ? (stream['network'] ?? 'tcp').toString().toLowerCase()
+      final effectiveNetwork = stream is Map
+          ? (stream['network'] ?? stream['method'] ?? 'tcp').toString().toLowerCase()
           : 'tcp';
+      // The compatibility pipeline's WebSocket identifier is canonical "ws".
+      final network = effectiveNetwork == 'websocket' ? 'ws' : effectiveNetwork;
       const pipelineSections = <String, String>{
         'tcp': 'tcpSettings',
         'ws': 'wsSettings',
@@ -4055,27 +4578,16 @@ String _natApplyRuntimeTransformationProfile(
         final pipelineProfile = <String, dynamic>{
           'transport': transportPatch,
         };
-        // Re-validate existing TLS only for TLS outbounds; REALITY remains in
-        // its own authenticated protocol section and is never reinterpreted.
-        if (stream['security']?.toString() == 'tls' &&
-            stream['tlsSettings'] is Map) {
-          pipelineProfile['tls'] = Map<String, dynamic>.from(
-            stream['tlsSettings'] as Map,
-          );
-        }
-        // Xray permits richer DNS server objects than this compatibility
-        // adapter. Validate string-based resolver lists here; leave other
-        // valid native shapes to the primary Xray compatibility engine.
-        final dnsSection = transformed['dns'];
-        if (dnsSection is Map && dnsSection['servers'] is List &&
-            (dnsSection['servers'] as List).every((item) => item is String)) {
-          pipelineProfile['dns'] = Map<String, dynamic>.from(dnsSection);
-        }
-        final routingSection = transformed['routing'];
-        if (routingSection is Map &&
-            (routingSection['rules'] == null || routingSection['rules'] is List)) {
-          pipelineProfile['routing'] = Map<String, dynamic>.from(routingSection);
-        }
+        // TLS has already been validated and composed transactionally by the
+        // primary Xray profile engine above. Do not feed an unchanged TLS
+        // section into this narrower secondary bridge: doing so could reject
+        // a valid core extension and roll back unrelated transport
+        // work. REALITY remains in its authenticated protocol section.
+        // DNS and routing transformations have already been applied and
+        // validated by the primary Xray profile engine. They are not patches
+        // for this final transport-only bridge; forwarding unchanged root
+        // sections here would let a narrower secondary schema reject valid
+        // Xray extensions and roll back an unrelated transport composition.
         final pipelineResult = KingTransportCompatibilityPipeline.run(
           transformed,
           pipelineProfile,
@@ -4393,10 +4905,19 @@ Future<void> natSavePersisted() async {
 // NATLOADED-ONCE: natLoadPersisted runs from _loadCache and again from _natDetect;
 // only the first run is needed.
 bool _natPersistedLoaded = false;
+Future<void>? _natPersistedLoadFlight;
 
-Future<void> natLoadPersisted() async {
-  if (_natPersistedLoaded) return;
+Future<void> natLoadPersisted() {
+  if (_natPersistedLoadFlight != null) return _natPersistedLoadFlight!;
+  if (_natPersistedLoaded) return Future<void>.value();
   _natPersistedLoaded = true; // NATLOADED-ONCE: set before any await
+  return _natPersistedLoadFlight = _natLoadPersistedOnce();
+}
+
+Future<void> _natLoadPersistedOnce() async {
+  // Restore verified SNI, DNS, clean-IP, port and negotiated-ALPN inventories
+  // before the dynamic matrix is first expanded in this process.
+  await goldLoad();
   await plusLoad();
   await natIpMemLoad();
   await natDomMemLoad();

@@ -54,16 +54,121 @@ class KingTransportCompatibilityPipeline {
             .hasMatch(label));
   }
 
+  static bool _validUriHost(String host) {
+    if (_validHost(host) || InternetAddress.tryParse(host) != null) return true;
+    if (host.startsWith('[') && host.endsWith(']')) {
+      return InternetAddress.tryParse(host.substring(1, host.length - 1))
+              ?.type == InternetAddressType.IPv6;
+    }
+    return false;
+  }
+
   static bool _validDnsServer(Object? value) {
-    if (value is! String || value.trim().isEmpty) return false;
+    if (value is! String ||
+        value.runes.any((r) => r < 32 || r == 127 || r == 92)) return false;
     final text = value.trim();
-    if (InternetAddressLike.isIp(text)) return true;
-    if (!text.contains('://')) return _validHost(text);
+    if (text.isEmpty ||
+        text.runes.any((r) => r <= 32 || r == 127 || r == 92)) return false;
+    final lower = text.toLowerCase();
+    if (lower == 'fakedns' || lower == 'localhost' ||
+        InternetAddressLike.isIp(text) || _validHost(text)) return true;
     final uri = Uri.tryParse(text);
-    if (uri == null) return false;
-    return (uri.scheme == 'https' || uri.scheme == 'https+local') &&
-        _validHost(uri.host) && uri.userInfo.isEmpty &&
-        !uri.hasFragment && (!uri.hasPort || (uri.port > 0 && uri.port <= 65535));
+    const supportedSchemes = {
+      'https', 'https+local', 'tcp', 'tcp+local', 'h2c',
+      'quic+local', 'tls', 'quic',
+    };
+    return uri != null &&
+        supportedSchemes.contains(uri.scheme.toLowerCase()) &&
+        _validUriHost(uri.host) &&
+        uri.userInfo.isEmpty && !uri.hasFragment &&
+        (!uri.hasPort || (uri.port >= 1 && uri.port <= 65535));
+  }
+
+  static bool _validDnsServerObject(Object? raw) {
+    if (raw is! Map) return false;
+    final address = raw['address'];
+    if (address is! String || !_validDnsServer(address)) return false;
+    final port = raw['port'];
+    if (port != null && (port is! int || port < 1 || port > 65535)) return false;
+    final clientIp = raw['clientIP'] ?? raw['clientIp'];
+    if (clientIp != null &&
+        (clientIp is! String || InternetAddress.tryParse(clientIp) == null)) {
+      return false;
+    }
+    for (final field in const ['id', 'tag', 'queryStrategy']) {
+      if (raw[field] != null && raw[field] is! String) return false;
+    }
+    final strategy = raw['queryStrategy'];
+    if (strategy is String &&
+        !const {'UseIP', 'UseIPv4', 'UseIPv6', 'UseSystem'}.contains(strategy)) {
+      return false;
+    }
+    for (final field in const ['skipFallback', 'disableCache', 'serveStale', 'finalQuery']) {
+      if (raw[field] != null && raw[field] is! bool) return false;
+    }
+    final ttl = raw['serveExpiredTTL'];
+    if (ttl != null && (ttl is! int || ttl < 0 || ttl > 4294967295)) return false;
+    for (final field in const ['domains', 'expectedIPs', 'expectIPs', 'unexpectedIPs']) {
+      final item = raw[field];
+      if (item != null && (item is! List || item.any((entry) => entry is! String))) {
+        return false;
+      }
+    }
+    final timeout = raw['timeoutMs'];
+    if (timeout != null && (timeout is! int || timeout < 1)) return false;
+    return true;
+  }
+
+  static bool _validDnsProfile(Map dns) {
+    // Xray permits DNS root sections that rely on system/default resolution
+    // and contain hosts/policy without an explicit servers array.
+    if (dns.containsKey('servers')) {
+      final servers = dns['servers'];
+      if (servers != null &&
+          (servers is! List ||
+           servers.any((server) => server is String
+               ? !_validDnsServer(server)
+               : !_validDnsServerObject(server)))) return false;
+    }
+    for (final flag in const [
+      'disableCache', 'disableFallback', 'disableFallbackIfMatch',
+      'serveStale', 'enableParallelQuery', 'useSystemHosts',
+    ]) {
+      if (dns[flag] != null && dns[flag] is! bool) return false;
+    }
+    for (final field in const [
+      'queryStrategy', 'clientIp', 'tag', 'fallbackStrategy', 'script',
+    ]) {
+      if (dns[field] != null && dns[field] is! String) return false;
+    }
+    final clientIp = dns['clientIp'];
+    if (clientIp is String && InternetAddress.tryParse(clientIp) == null) return false;
+    final strategy = dns['queryStrategy'];
+    if (strategy != null &&
+        !const {'UseIP', 'UseIPv4', 'UseIPv6', 'UseSystem'}.contains(strategy)) {
+      return false;
+    }
+    final hosts = dns['hosts'];
+    if (hosts != null) {
+      if (hosts is! Map) return false;
+      for (final entry in hosts.entries) {
+        final mapped = entry.value;
+        final addresses = mapped is String
+            ? <String>[mapped]
+            : mapped is List && mapped.every((item) => item is String)
+                ? mapped.cast<String>()
+                : null;
+        final hostKey = entry.key;
+        if (hostKey is! String || hostKey.trim().isEmpty ||
+            hostKey.runes.any((r) => r <= 32 || r == 127 || r == 92) ||
+            addresses == null || addresses.isEmpty ||
+            addresses.any((item) => item.trim().isEmpty ||
+                item.runes.any((r) => r <= 32 || r == 127 || r == 92))) return false;
+      }
+    }
+    final ttl = dns['serveExpiredTTL'];
+    if (ttl != null && (ttl is! int || ttl < 0 || ttl > 4294967295)) return false;
+    return true;
   }
 
   static bool _validTlsHost(String value) {
@@ -83,32 +188,12 @@ class KingTransportCompatibilityPipeline {
   }
 
   static bool _validEchConfigList(String value) {
-    final candidate = value.trim();
-    if (candidate.isEmpty) return true;
-    var lookup = candidate;
-    final plus = lookup.indexOf('+');
-    final hasDomainPrefix = plus > 0 &&
-        const ['https://', 'h2c://', 'udp://'].any(
-          (scheme) => lookup.substring(plus + 1).startsWith(scheme),
-        );
-    if (hasDomainPrefix) {
-      final domain = lookup.substring(0, plus);
-      if (!_validTlsHost(domain)) return false;
-      lookup = lookup.substring(plus + 1);
-    }
-    final uri = Uri.tryParse(lookup);
-    if (uri != null && uri.hasScheme) {
-      return const {'https', 'h2c', 'udp'}.contains(uri.scheme) &&
-          (_validHost(uri.host) || InternetAddress.tryParse(uri.host) != null) &&
-          uri.userInfo.isEmpty && !uri.hasFragment &&
-          (!uri.hasPort || (uri.port > 0 && uri.port <= 65535));
-    }
-    try {
-      return base64.decode(base64.normalize(
-          candidate.replaceAll('-', '+').replaceAll('_', '/'))).isNotEmpty;
-    } catch (_) {
-      return false;
-    }
+    // The primary Xray configuration engine deliberately treats ECHConfigList
+    // as an opaque string and validates only its type plus TLS-version
+    // compatibility. Keep this secondary bridge loss-preserving as well:
+    // Xray/core versions may support encodings and discovery forms unknown to
+    // this adapter. Parsing here would silently narrow the primary feature set.
+    return true;
   }
 
   static bool _validTls(Map tls) {
@@ -136,6 +221,9 @@ class KingTransportCompatibilityPipeline {
     for (final key in const [
       'allowInsecure', 'disableSystemRoot', 'useSystemCA',
       'enableSessionResumption', 'rejectUnknownSni',
+      // Keep parity with the primary Xray full-config validator. These
+      // supported TLS switches must survive the secondary compatibility gate.
+      'preferServerCipherSuites', 'disableSNI',
     ]) {
       if (tls[key] != null && tls[key] is! bool) return false;
     }
@@ -160,8 +248,10 @@ class KingTransportCompatibilityPipeline {
       return false;
     }
     if (ech is String && ech.isNotEmpty &&
-        ((min is String && min != '1.3') ||
-         (max is String && max != '1.3'))) return false;
+        (max is String && max != '1.3')) return false;
+    // A lower bound of TLS 1.2 is compatible with ECH: ECH is negotiated
+    // only on TLS 1.3, while retaining 1.2 permits the core's normal fallback
+    // when the peer does not offer ECH. An explicit max below 1.3 is rejected.
 
     final fingerprint = tls['fingerprint'];
     if (fingerprint != null &&
@@ -173,7 +263,7 @@ class KingTransportCompatibilityPipeline {
     final cipherSuites = tls['cipherSuites'];
     if (cipherSuites != null &&
         (cipherSuites is! String || cipherSuites.length > 2048 ||
-         cipherSuites.contains(RegExp(r'[\r\n\x00]')))) return false;
+         cipherSuites.contains(RegExp(r'[\\r\\n\\x00-\\x08\\x0B\\x0C\\x0E-\\x1F\\x7F]'))) return false;
 
     return true;
   }
@@ -328,10 +418,9 @@ class KingTransportCompatibilityPipeline {
 
     final dns = safeProfile['dns'];
     if (dns != null) {
-      if (dns is! Map || dns['servers'] is! List ||
-          (dns['servers'] as List).isEmpty ||
-          (dns['servers'] as List).any((server) => !_validDnsServer(server))) {
-        return fail('dns', invalid, 'DNS servers must be valid IP, hostname, or HTTPS resolver entries');
+      if (dns is! Map || !_validDnsProfile(dns)) {
+        return fail('dns', invalid,
+            'DNS profile failed Xray resolver, nameserver-object, policy, or host-map validation');
       }
       candidate['dns'] = _deepMerge(
           candidate['dns'] is Map ? candidate['dns'] as Map : <String, dynamic>{},

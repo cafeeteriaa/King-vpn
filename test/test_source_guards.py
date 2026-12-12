@@ -47,7 +47,8 @@ class KingVpnSourceGuardTests(unittest.TestCase):
 
         patch_plugin = (ROOT / "patch_plugin.py").read_text(encoding="utf-8")
         self.assertIn("import org.kingvpn.xray.libv2ray.", patch_plugin)
-        self.assertIn("java_imports_patched < 5", patch_plugin)
+        self.assertIn("java_imports_total < 5", patch_plugin)
+        self.assertIn("java_imports_already_relocated", patch_plugin)
 
         singbox_build = (ROOT / "tools" / "build_singbox_android.sh").read_text(encoding="utf-8")
         self.assertIn('GOMOBILE_VERSION="v0.1.12"', singbox_build)
@@ -1352,6 +1353,18 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         export_end = source.index('List<String> natHotUrls()', export_start)
         self.assertIn('await hotStorageAllow()', source[export_start:export_end])
 
+    def test_stop_foreground_patch_recovers_partial_application(self):
+        patch = (ROOT / 'patch_plugin.py').read_text(encoding='utf-8')
+        start = patch.index('def ensure_stop_branch_foreground_promotion')
+        end = patch.index('for svc_path, svc_name in ((vpn,', start)
+        helper = patch[start:end]
+        self.assertIn('branch = re.compile(', helper)
+        self.assertIn('len(matches) != 1', helper)
+        self.assertIn('promoteForStop(this);', helper)
+        self.assertIn('already applied', helper)
+        self.assertIn('src = src[:match.end()] + insertion + src[match.end():]', helper)
+        self.assertIn('ensure_stop_branch_foreground_promotion(svc_path, svc_name)', patch)
+
     def test_active_v2ray_plugin_lifecycle_patch_is_fail_closed(self):
         patch = (ROOT / 'patch_plugin.py').read_text(encoding='utf-8')
         self.assertIn('Lifecycle foreground promotion reports success/failure', patch)
@@ -2025,8 +2038,17 @@ class KingVpnSourceGuardTests(unittest.TestCase):
 
     def test_v2ray_duration_ticker_starts_only_after_core_connects_and_stops_before_disconnect_broadcast(self):
         patch = (ROOT / 'patch_plugin.py').read_text(encoding='utf-8')
-        self.assertIn('P1-36 cancel duration ticker before disconnect broadcast', patch)
-        self.assertIn('P1-36 remove late duration ticker cancellation', patch)
+        self.assertIn('P1-36/P1-37 disconnect timer lifecycle repaired', patch)
+        self.assertIn('def ensure_disconnect_timer_lifecycle(path):', patch)
+        lifecycle_start = patch.index('def ensure_disconnect_timer_lifecycle(path):')
+        lifecycle_end = patch.index('v2_ctrl = find_java(', lifecycle_start)
+        lifecycle = patch[lifecycle_start:lifecycle_end]
+        self.assertIn('sendDisconnectedBroadCast()', lifecycle)
+        self.assertIn('countDownTimer.cancel()', lifecycle)
+        self.assertIn('countDownTimer = null;', lifecycle)
+        self.assertIn('V2RAY_STATE = AppConfigs.V2RAY_STATES.V2RAY_DISCONNECTED;', lifecycle)
+        self.assertIn('synchronized (durationTimerLock)', lifecycle)
+        self.assertIn('if match.start() > state_at', lifecycle)
 
         start_patch = patch.index("'P1-27 start failure state and timer reset'")
         connected_patch = patch.index("'P1-34 verify native core running before connected'")
@@ -2042,15 +2064,6 @@ class KingVpnSourceGuardTests(unittest.TestCase):
                         connected_replacement.index('makeDurationTimer('))
         self.assertLess(connected_replacement.index('makeDurationTimer('),
                         connected_replacement.index('showNotification(v2rayConfig);'))
-
-        disconnect_start = patch.index("exact_replace(core, '''    private void sendDisconnectedBroadCast() {")
-        disconnect_end = patch.index("'P1-36 remove late duration ticker cancellation'", disconnect_start)
-        disconnect = patch[disconnect_start:disconnect_end]
-        disconnect_replacement_start = disconnect.index("''', '''") + len("''', '''")
-        disconnect_replacement = disconnect[disconnect_replacement_start:]
-        self.assertLess(disconnect_replacement.index('countDownTimer.cancel();'),
-                        disconnect_replacement.index('V2RAY_STATE = AppConfigs.V2RAY_STATES.V2RAY_DISCONNECTED;'))
-        self.assertIn('countDownTimer = null;', disconnect_replacement)
 
 
     def test_v2ray_duration_timer_callbacks_are_serialized_and_identity_safe(self):
@@ -2073,11 +2086,14 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertNotIn('countDownTimer.cancel();', finish)
         self.assertIn('if (countDownTimer != this)', finish)
         self.assertIn('countDownTimer = null;', finish)
-        disconnect = patch[patch.index('P1-37 disconnect serializes timer cancellation and state change')-900:
-                           patch.index('P1-37 disconnect serializes timer cancellation and state change')]
+        lifecycle_start = patch.index('def ensure_disconnect_timer_lifecycle(path):')
+        lifecycle_end = patch.index('v2_ctrl = find_java(', lifecycle_start)
+        disconnect = patch[lifecycle_start:lifecycle_end]
         self.assertIn('synchronized (durationTimerLock)', disconnect)
-        self.assertLess(disconnect.index('countDownTimer.cancel();'),
-                        disconnect.index('V2RAY_STATE = AppConfigs.V2RAY_STATES.V2RAY_DISCONNECTED;'))
+        self.assertIn('prefix = method[:state_at]', disconnect)
+        self.assertIn('method[:state_at] + block + method[state_at:]', disconnect)
+        self.assertIn('method[:open_brace + 1]', disconnect)
+        self.assertIn('method[close_brace:]', disconnect)
 
 
     def test_v2ray_connection_and_disconnect_broadcast_share_one_lifecycle_lock(self):
@@ -2095,7 +2111,12 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertLess(connected_replacement.index('V2RAY_STATE = AppConfigs.V2RAY_STATES.V2RAY_CONNECTED;'),
                         connected_replacement.index('makeDurationTimer('))
 
-        self.assertIn("        }\n        }\n    }\n\n    private String createNotificationChannelID", patch)
+        self.assertIn('P1-38 keep disconnect lock through broadcast (covered by lifecycle helper)', patch)
+        lifecycle_start = patch.index('def ensure_disconnect_timer_lifecycle(path):')
+        lifecycle_end = patch.index('v2_ctrl = find_java(', lifecycle_start)
+        lifecycle = patch[lifecycle_start:lifecycle_end]
+        self.assertIn("marker = '\\n    private String createNotificationChannelID'", lifecycle)
+        self.assertIn("method[close_brace:]", lifecycle)
 
 
     def test_subscription_sheet_rechecks_context_after_async_work(self):

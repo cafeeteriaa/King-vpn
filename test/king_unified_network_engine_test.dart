@@ -95,7 +95,7 @@ void main() {
         previousResults: const <KingNetworkPhase, KingNetworkPhaseResult>{},
       ));
 
-      expect(result.status, KingNetworkPhaseStatus.completed);
+      expect(result.status, KingNetworkPhaseStatus.partial);
       expect(result.evidence.realTrafficVerified, isFalse);
       expect(result.evidence.metadata['transformation_applied'], isTrue);
       expect(result.evidence.metadata['runtime_bound'], isFalse);
@@ -306,6 +306,120 @@ void main() {
       ));
       expect(resolver.calls, ['two.example.com', 'three.example.com']);
       expect(result.committedCursor, 'three.example.com');
+    });
+
+
+    test('camouflage discovery builds a stable structured fingerprint from independent evidence', () async {
+      final adapter = const KingCamouflageDiscoveryPhaseAdapter();
+      final previous = <KingNetworkPhase, KingNetworkPhaseResult>{
+        KingNetworkPhase.sniIntelligence: KingNetworkPhaseResult(
+          phase: KingNetworkPhase.sniIntelligence,
+          status: KingNetworkPhaseStatus.completed,
+          evidence: KingNetworkEvidence(metadata: {
+            'sni_hits': [
+              {'sni': 'WWW.Example.com.'},
+              {'hostname': 'cdn.example.net'},
+              {'sni': 'bad host'},
+            ],
+          }),
+        ),
+        KingNetworkPhase.tlsAlpnIntelligence: KingNetworkPhaseResult(
+          phase: KingNetworkPhase.tlsAlpnIntelligence,
+          status: KingNetworkPhaseStatus.completed,
+          evidence: KingNetworkEvidence(metadata: {
+            'negotiated_alpn': ['h2', 'http/1.1', 'invalid protocol!'],
+            'negotiated_tls_versions': ['TLS 1.3', 'TLS 1.2', 'SSL 3.0'],
+          }),
+        ),
+        KingNetworkPhase.dnsIntelligence: KingNetworkPhaseResult(
+          phase: KingNetworkPhase.dnsIntelligence,
+          status: KingNetworkPhaseStatus.completed,
+          evidence: KingNetworkEvidence(metadata: {
+            'resolver_hits': [{'resolver': 'resolver.example'}],
+          }),
+        ),
+        KingNetworkPhase.natCdnIntelligence: KingNetworkPhaseResult(
+          phase: KingNetworkPhase.natCdnIntelligence,
+          status: KingNetworkPhaseStatus.completed,
+          evidence: KingNetworkEvidence(metadata: {
+            'cdn_markers': ['cloudflare'],
+            'host_observations': [{'host': 'cdn.example.net'}],
+          }),
+        ),
+      };
+      Future<KingNetworkPhaseResult> run([String? cursor]) => adapter.execute(KingNetworkPhaseContext(
+        request: _request(),
+        phase: KingNetworkPhase.camouflageDiscovery,
+        cancellation: KingNetworkCancellationToken(),
+        previousResults: previous,
+        cursor: cursor,
+      ));
+
+      final first = await run();
+      final second = await run(first.committedCursor);
+      final metadata = first.evidence.metadata;
+      expect(first.status, KingNetworkPhaseStatus.completed);
+      expect(first.evidence.confidence, 1.0);
+      expect(metadata['sni_hostnames'], ['cdn.example.net', 'www.example.com']);
+      expect(metadata['negotiated_alpn'], ['h2', 'http/1.1']);
+      expect(metadata['negotiated_tls_versions'], ['tls1.2', 'tls1.3']);
+      expect(metadata['candidate_profile_hints'], ['alpn-modern']);
+      expect(metadata['fingerprint_id'], second.evidence.metadata['fingerprint_id']);
+      expect(first.committedCursor, metadata['fingerprint_id']);
+      expect(metadata['fingerprint_changed'], isTrue);
+      expect(second.evidence.metadata['fingerprint_changed'], isFalse);
+      expect(metadata['sni_hits'], hasLength(2));
+      expect((metadata['fingerprint_id'] as String), matches(RegExp(r'^[a-f0-9]{64}$')));
+      expect(metadata['raw_client_hello_available'], isFalse);
+      expect(metadata['real_tunnel_verification_required'], isTrue);
+      expect(first.evidence.realTrafficVerified, isFalse);
+    });
+
+    test('camouflage discovery preserves partial evidence and never invents packet fingerprints', () async {
+      const adapter = KingCamouflageDiscoveryPhaseAdapter();
+      final result = await adapter.execute(KingNetworkPhaseContext(
+        request: _request(),
+        phase: KingNetworkPhase.camouflageDiscovery,
+        cancellation: KingNetworkCancellationToken(),
+        previousResults: {
+          KingNetworkPhase.tlsAlpnIntelligence: KingNetworkPhaseResult(
+            phase: KingNetworkPhase.tlsAlpnIntelligence,
+            status: KingNetworkPhaseStatus.partial,
+            evidence: KingNetworkEvidence(metadata: {'negotiated_alpn': ['h2']}),
+          ),
+        },
+      ));
+      expect(result.status, KingNetworkPhaseStatus.partial);
+      expect(result.evidence.confidence, 0.25);
+      expect(result.evidence.metadata['candidate_profile_hints'], ['alpn-h2']);
+      expect(result.evidence.metadata['fingerprint_is_packet_level'], isFalse);
+    });
+
+    test('camouflage discovery rejects malformed observations and respects cancellation', () async {
+      const adapter = KingCamouflageDiscoveryPhaseAdapter();
+      final empty = await adapter.execute(KingNetworkPhaseContext(
+        request: _request(),
+        phase: KingNetworkPhase.camouflageDiscovery,
+        cancellation: KingNetworkCancellationToken(),
+        previousResults: {
+          KingNetworkPhase.sniIntelligence: KingNetworkPhaseResult(
+            phase: KingNetworkPhase.sniIntelligence,
+            status: KingNetworkPhaseStatus.completed,
+            evidence: KingNetworkEvidence(metadata: {'sni_hits': ['bad host', '192.0.2.1']}),
+          ),
+        },
+      ));
+      expect(empty.status, KingNetworkPhaseStatus.unavailable);
+      final cancelled = KingNetworkCancellationToken()..cancel('test cancellation');
+      await expectLater(
+        adapter.execute(KingNetworkPhaseContext(
+          request: _request(),
+          phase: KingNetworkPhase.camouflageDiscovery,
+          cancellation: cancelled,
+          previousResults: const {},
+        )),
+        throwsA(isA<StateError>()),
+      );
     });
 
     test('declares nine logical domains and maps all nineteen phases', () {

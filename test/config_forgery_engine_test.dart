@@ -3,7 +3,156 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import '../lib/config_forgery_engine.dart';
 
+Map<String, dynamic> _stripKingConfigDiagnostics(Map<String, dynamic> value) {
+  final clean = Map<String, dynamic>.from(value);
+  clean.remove('kingConfigRequestedCapabilities');
+  clean.remove('kingConfigVerificationOutboundIndex');
+  clean.remove('kingConfigTransformationReport');
+  return clean;
+}
+
 void main() {
+  group('profile numeric fidelity', () {
+    test('rejects fractional TCP socket values instead of truncating them', () {
+      const fields = <String>[
+        'tcpMaxSeg',
+        'tcpKeepAliveInterval',
+        'tcpKeepAliveIdle',
+        'tcpUserTimeout',
+        'tcpWindowClamp',
+      ];
+      for (final field in fields) {
+        expect(
+          () => KingConfigTransformationProfile.fromJson({field: 10.75}),
+          throwsFormatException,
+          reason: field,
+        );
+      }
+    });
+
+    test('rejects numeric values at the signed 64-bit upper boundary', () {
+      expect(
+        () => KingConfigTransformationProfile.fromJson({
+          'tcpMaxSeg': 9223372036854775808.0,
+        }),
+        throwsFormatException,
+      );
+    });
+
+    test('round-trips whole-number TCP socket values without changing them', () {
+      final profile = KingConfigTransformationProfile.fromJson({
+        'tcpMaxSeg': 1460,
+        'tcpKeepAliveInterval': 30,
+        'tcpKeepAliveIdle': 60,
+        'tcpUserTimeout': 1200,
+        'tcpWindowClamp': 65535,
+      });
+      expect(profile.tcpMaxSeg, 1460);
+      expect(profile.tcpKeepAliveInterval, 30);
+      expect(profile.tcpKeepAliveIdle, 60);
+      expect(profile.tcpUserTimeout, 1200);
+      expect(profile.tcpWindowClamp, 65535);
+    });
+
+    test('rejects malformed collection entries instead of stringifying or dropping them', () {
+      for (final field in const [
+        'ipPool', 'ipRanges', 'domainPool', 'alpn', 'dnsServers',
+      ]) {
+        expect(
+          () => KingConfigTransformationProfile.fromJson({field: ['valid', 42]}),
+          throwsFormatException,
+          reason: field,
+        );
+      }
+      expect(
+        () => KingConfigTransformationProfile.fromJson({
+          'headers': {'Host': 42},
+        }),
+        throwsFormatException,
+      );
+      for (final field in const [
+        'tlsParameters', 'realityParameters', 'transportSettings',
+        'rootSections', 'outboundComponents',
+      ]) {
+        expect(
+          () => KingConfigTransformationProfile.fromJson({field: ['not-an-object']}),
+          throwsFormatException,
+          reason: field,
+        );
+      }
+      final valid = KingConfigTransformationProfile.fromJson({
+        'ipPool': ['192.0.2.1'],
+        'ipRanges': ['192.0.2.0/24'],
+        'domainPool': ['example.org'],
+        'alpn': ['h2', 'http/1.1'],
+        'dnsServers': ['1.1.1.1'],
+        'headers': {'Host': 'example.org'},
+      });
+      expect(valid.ipPool, ['192.0.2.1']);
+      expect(valid.headers['Host'], 'example.org');
+    });
+
+    test('rejects malformed outbound additions instead of silently dropping them', () {
+      for (final invalid in <Object?>[
+        'not-a-list',
+        ['not-an-object'],
+        [42],
+        [{1: 'non-string-key'}],
+      ]) {
+        expect(
+          () => KingConfigTransformationProfile.fromJson({
+            'outboundAdditions': invalid,
+          }),
+          throwsFormatException,
+          reason: '$invalid',
+        );
+      }
+
+      final input = <String, dynamic>{
+        'outboundAdditions': [
+          {
+            'tag': 'extra-direct',
+            'protocol': 'freedom',
+            'settings': {'domainStrategy': 'UseIP'},
+          },
+        ],
+      };
+      final profile = KingConfigTransformationProfile.fromJson(input);
+      expect(profile.outboundAdditions, hasLength(1));
+      expect(profile.toJson()['outboundAdditions'], input['outboundAdditions']);
+
+      // The decoded profile owns its nested JSON; caller mutation cannot
+      // silently change a queued outbound addition after validation.
+      (input['outboundAdditions'][0]['settings'] as Map)['domainStrategy'] = 'changed';
+      expect(profile.outboundAdditions.single['settings']['domainStrategy'], 'UseIP');
+    });
+
+    test('rejects malformed booleans instead of silently dropping requests', () {
+      const fields = <String>[
+        'replaceDnsServers',
+        'packetSegmentation',
+        'tcpFastOpen',
+        'tcpMptcp',
+      ];
+      for (final field in fields) {
+        expect(
+          () => KingConfigTransformationProfile.fromJson({field: 'true'}),
+          throwsFormatException,
+          reason: field,
+        );
+      }
+      expect(
+        KingConfigTransformationProfile.fromJson({
+          'replaceDnsServers': false,
+          'packetSegmentation': true,
+          'tcpFastOpen': false,
+          'tcpMptcp': true,
+        }).toJson(),
+        containsPair('packetSegmentation', true),
+      );
+    });
+  });
+
   Map<String, dynamic> sampleTlsConfig({String? dialerProxy}) => {
         'customUnknown': {'keep': true, 'nested': [1, 2, 3]},
         'dns': {'servers': ['1.1.1.1']},
@@ -458,7 +607,7 @@ void main() {
           KingConfigProfileTransformationEngine.invalid);
     });
 
-    test('full outbound validation checks TLS ECH version and REALITY key structure atomically', () {
+    test('full outbound validation preserves TLS 1.2 minimum with ECH and rejects TLS 1.2 maximum', () {
       final source = sampleTlsConfig();
       final outbound = (source['outbounds'] as List).first as Map;
       final stream = outbound['streamSettings'] as Map;
@@ -468,13 +617,36 @@ void main() {
         'minVersion': '1.2',
         'maxVersion': '1.3',
       };
-      final invalidEch = KingConfigProfileTransformationEngine.apply(
+      final validEchFallback = KingConfigProfileTransformationEngine.apply(
         source,
         const KingConfigTransformationProfile(
           outboundComponents: {'mux': {'enabled': true}},
         ),
       );
-      expect(KingConfigProfileTransformationEngine.reportFrom(invalidEch)
+      expect(KingConfigProfileTransformationEngine.reportFrom(validEchFallback)
+          ['Full Configuration Composition']['status'],
+          isNot(KingConfigProfileTransformationEngine.invalid));
+      final preservedTls = ((((validEchFallback['outbounds'] as List).first as Map)
+          ['streamSettings'] as Map)['tlsSettings'] as Map);
+      expect(preservedTls['minVersion'], '1.2');
+      expect(preservedTls['maxVersion'], '1.3');
+
+      final invalidMaximumSource = sampleTlsConfig();
+      final invalidMaximumStream =
+          ((invalidMaximumSource['outbounds'] as List).first as Map)['streamSettings'] as Map;
+      invalidMaximumStream['tlsSettings'] = {
+        'serverName': 'origin.example.com',
+        'echConfigList': 'AQID',
+        'minVersion': '1.2',
+        'maxVersion': '1.2',
+      };
+      final invalidEchMaximum = KingConfigProfileTransformationEngine.apply(
+        invalidMaximumSource,
+        const KingConfigTransformationProfile(
+          outboundComponents: {'mux': {'enabled': true}},
+        ),
+      );
+      expect(KingConfigProfileTransformationEngine.reportFrom(invalidEchMaximum)
           ['Full Configuration Composition']['status'],
           KingConfigProfileTransformationEngine.invalid);
 
@@ -611,6 +783,445 @@ void main() {
       expect(KingConfigProfileTransformationEngine.reportFrom(duplicateTag)
           ['Full Configuration Composition']['status'],
           KingConfigProfileTransformationEngine.invalid);
+    });
+
+    test('full configuration validation rejects duplicate and malformed existing tags atomically', () {
+      for (final mutate in <void Function(Map<String, dynamic>)>[
+        (config) {
+          (config['outbounds'] as List).add({
+            'tag': 'proxy',
+            'protocol': 'freedom',
+            'settings': {},
+          });
+        },
+        (config) {
+          ((config['outbounds'] as List).first as Map)['tag'] = 'bad${String.fromCharCodes([10])}tag';
+        },
+        (config) {
+          config['inbounds'] = [
+            {'tag': 'local', 'protocol': 'socks', 'settings': {}},
+            {'tag': 'local', 'protocol': 'http', 'settings': {}},
+          ];
+        },
+      ]) {
+        final source = sampleTlsConfig();
+        mutate(source);
+        final before = jsonEncode(source);
+        final result = KingConfigProfileTransformationEngine.apply(
+          source,
+          const KingConfigTransformationProfile(
+            outboundComponents: {'mux': {'enabled': true}},
+          ),
+        );
+        expect(
+          KingConfigProfileTransformationEngine.reportFrom(result)
+              ['Full Configuration Composition']['status'],
+          KingConfigProfileTransformationEngine.invalid,
+        );
+        expect(jsonEncode(result['outbounds']),
+            jsonEncode(jsonDecode(before)['outbounds']));
+      }
+    });
+
+    test('full-tree composition rejects malformed pre-existing DNS and routing sections atomically', () {
+      for (final mutate in <void Function(Map<String, dynamic>)>[
+        (config) {
+          config['dns'] = {'servers': ['https://bad host/dns-query']};
+        },
+        (config) {
+          config['routing'] = {
+            'rules': [
+              {'type': 'logical', 'operator': 'xor', 'rules': []},
+            ],
+          };
+        },
+        (config) {
+          config['policy'] = {'levels': 'not-an-object'};
+        },
+        (config) {
+          config['dns'] = {'hosts': {'example.com': 42}};
+        },
+      ]) {
+        final source = sampleTlsConfig();
+        mutate(source);
+        final before = jsonEncode(source);
+        final result = KingConfigProfileTransformationEngine.apply(
+          source,
+          const KingConfigTransformationProfile(
+            outboundComponents: {'mux': {'enabled': true}},
+          ),
+        );
+        expect(
+          KingConfigProfileTransformationEngine.reportFrom(result)
+              ['Full Configuration Composition']['status'],
+          KingConfigProfileTransformationEngine.invalid,
+        );
+        expect(jsonEncode(_stripKingConfigDiagnostics(result)), before);
+      }
+    });
+
+    test('full-tree composition validates object-form DNS nameservers atomically', () {
+      final invalidServers = <Map<String, Object?>>[
+        {'port': 53},
+        {'address': ''},
+        {'address': '1.1.1.1', 'port': 65536},
+        {'address': '1.1.1.1', 'skipFallback': 'false'},
+        {'address': '1.1.1.1', 'clientIp': 'not-an-ip'},
+        {'address': '1.1.1.1', 'domains': ['domain:ok', 7]},
+        {'address': '1.1.1.1', 'domains': 'domain:example.com'},
+        {'address': '1.1.1.1', 'queryStrategy': 'UseIPv5'},
+        {'address': '1.1.1.1', 'timeoutMs': -1},
+      ];
+      for (final server in invalidServers) {
+        final source = sampleTlsConfig();
+        source['dns'] = {'servers': [server]};
+        final before = jsonEncode(source);
+        final result = KingConfigProfileTransformationEngine.apply(
+          source,
+          const KingConfigTransformationProfile(
+            outboundComponents: {'mux': {'enabled': true}},
+          ),
+        );
+        expect(
+          KingConfigProfileTransformationEngine.reportFrom(result)
+              ['Full Configuration Composition']['status'],
+          KingConfigProfileTransformationEngine.invalid,
+          reason: jsonEncode(server),
+        );
+        expect(jsonEncode(_stripKingConfigDiagnostics(result)), before);
+      }
+    });
+
+    test('full-tree composition preserves valid object-form DNS extensions', () {
+      final source = sampleTlsConfig();
+      final server = <String, Object?>{
+        'address': 'https://1.1.1.1/dns-query',
+        'port': 443,
+        'domains': ['domain:example.com'],
+        'expectedIPs': ['geoip:private'],
+        'skipFallback': true,
+        'queryStrategy': 'UseIPv4',
+        'kingExtension': {'preserve': true},
+      };
+      source['dns'] = {'servers': [server]};
+      final result = KingConfigProfileTransformationEngine.apply(
+        source,
+        const KingConfigTransformationProfile(
+          outboundComponents: {'mux': {'enabled': true}},
+        ),
+      );
+      expect(
+        KingConfigProfileTransformationEngine.reportFrom(result)
+            ['Full Configuration Composition']['status'],
+        KingConfigProfileTransformationEngine.applied,
+      );
+      expect(
+        (((result['dns'] as Map)['servers'] as List).first as Map)
+            ['kingExtension'],
+        {'preserve': true},
+      );
+    });
+
+    test('full-tree composition validates Xray DNS server objects and root options atomically', () {
+      final invalidDnsSections = <Map<String, Object?>>[
+        {'servers': [{'port': '5353'}]},
+        {'servers': [{'address': '1.1.1.1', 'port': 65536}]},
+        {'servers': [{'address': '1.1.1.1', 'clientIP': 'not-an-ip'}]},
+        {'servers': [{'address': '1.1.1.1', 'skipFallback': 'false'}]},
+        {'servers': [{'address': '1.1.1.1', 'domains': ['valid', 7]}]},
+        {'servers': [{'address': '1.1.1.1', 'serveExpiredTTL': 4294967296}]},
+        {'queryStrategy': 'UseIPv5'},
+        {'clientIp': 'not-an-ip'},
+        {'hosts': 'not-an-object'},
+        {'serveExpiredTTL': -1},
+      ];
+      for (final badDns in invalidDnsSections) {
+        final source = sampleTlsConfig()..['dns'] = badDns;
+        final before = jsonEncode(source);
+        final result = KingConfigProfileTransformationEngine.apply(
+          source,
+          const KingConfigTransformationProfile(
+            outboundComponents: {'mux': {'enabled': true}},
+          ),
+        );
+        expect(
+          KingConfigProfileTransformationEngine.reportFrom(result)
+              ['Full Configuration Composition']['status'],
+          KingConfigProfileTransformationEngine.invalid,
+          reason: '$badDns',
+        );
+        expect(jsonEncode(_stripKingConfigDiagnostics(result)), before, reason: '$badDns');
+      }
+    });
+
+    test('full-tree composition preserves valid object DNS options and extensions', () {
+      final source = sampleTlsConfig();
+      source['dns'] = {
+        'servers': [
+          {
+            'address': 'https://1.1.1.1/dns-query',
+            'port': 443,
+            'domains': ['domain:example.com'],
+            'expectedIPs': ['geoip:private'],
+            'skipFallback': true,
+            'serveStale': false,
+            'serveExpiredTTL': 120,
+            'queryStrategy': 'UseIPv4',
+            'futureServerOption': {'keep': true},
+          },
+          {'address': 'tls://dns.example.com'},
+          {'address': 'tcp://8.8.8.8'},
+        ],
+        'queryStrategy': 'UseSystem',
+        'enableParallelQuery': true,
+        'serveStale': true,
+        'serveExpiredTTL': 300,
+        'futureDnsOption': {'keep': true},
+      };
+      final result = KingConfigProfileTransformationEngine.apply(
+        source,
+        const KingConfigTransformationProfile(
+          outboundComponents: {'mux': {'enabled': true}},
+        ),
+      );
+      expect(
+        KingConfigProfileTransformationEngine.reportFrom(result)
+            ['Full Configuration Composition']['status'],
+        KingConfigProfileTransformationEngine.applied,
+      );
+      expect(jsonEncode(result['dns']), jsonEncode(source['dns']));
+    });
+
+    test('full configuration validation checks routing rule shapes atomically', () {
+      for (final badRule in <Map<String, Object?>>[
+        {'outboundTag': 'proxy'},
+        {'type': 'field', 'domain': [1, 'example.com']},
+        {'type': 'field', 'domain': ['']},
+        {'type': 'field', 'domain': []},
+        {'type': 'field', 'inboundTag': []},
+        {'type': 'field', 'domain': ['domain:example.com\\nInjected']},
+        {'type': 'field', 'inboundTag': ['socks-in\\r\\nInjected']},
+        {'type': 'field', 'domain': ['domain:example.com\nInjected']},
+        {'type': 'field', 'inboundTag': ['socks-in\r\nInjected']},
+        {'type': 'field', 'outboundTag': 12},
+        {'type': 'logical', 'rules': 'not-a-list'},
+        {'type': 'logical', 'rules': []},
+        {
+          'type': 'logical',
+          'rules': [
+            {'type': 'field', 'domain': ['domain:example.com']},
+          ],
+        },
+        {
+          'type': 'field',
+          'operator': 'and',
+          'domain': ['domain:example.com'],
+        },
+        {
+          'type': 'logical',
+          'operator': 'xor',
+          'rules': [
+            {'type': 'field', 'domain': [false]},
+          ],
+        },
+      ]) {
+        final source = sampleTlsConfig();
+        source['routing'] = {
+          'domainStrategy': 'IPIfNonMatch',
+          'rules': [badRule],
+        };
+        final before = jsonEncode(source);
+        final result = KingConfigProfileTransformationEngine.apply(
+          source,
+          const KingConfigTransformationProfile(
+            outboundComponents: {'mux': {'enabled': true}},
+          ),
+        );
+        expect(
+          KingConfigProfileTransformationEngine.reportFrom(result)
+              ['Full Configuration Composition']['status'],
+          KingConfigProfileTransformationEngine.invalid,
+          reason: '$badRule',
+        );
+        expect(jsonEncode(result['routing']),
+            jsonEncode(jsonDecode(before)['routing']));
+      }
+
+      final valid = sampleTlsConfig();
+      valid['routing'] = {
+        'domainStrategy': 'IPIfNonMatch',
+        'rules': [
+          {
+            'type': 'field',
+            'inboundTag': ['socks-in'],
+            'domain': ['domain:example.com'],
+            'network': 'tcp,udp',
+            'outboundTag': 'proxy',
+            'futureRuleOption': {'preserve': true},
+          },
+        ],
+        'futureRoutingOption': {'preserve': true},
+      };
+      final accepted = KingConfigProfileTransformationEngine.apply(
+        valid,
+        const KingConfigTransformationProfile(
+          outboundComponents: {'mux': {'enabled': true}},
+        ),
+      );
+      expect(
+        KingConfigProfileTransformationEngine.reportFrom(accepted)
+            ['Full Configuration Composition']['status'],
+        KingConfigProfileTransformationEngine.applied,
+      );
+      expect((accepted['routing'] as Map)['futureRoutingOption'],
+          {'preserve': true});
+    });
+
+    test('full configuration validation rejects unsafe balancer selectors atomically', () {
+      final source = sampleTlsConfig();
+      source['routing'] = {
+        'rules': <Object?>[],
+        'balancers': [
+          {'tag': 'pool', 'selector': ['proxy\\nInjected']},
+        ],
+      };
+      final before = jsonEncode(source);
+      final result = KingConfigProfileTransformationEngine.apply(
+        source,
+        const KingConfigTransformationProfile(
+          outboundComponents: {'mux': {'enabled': true}},
+        ),
+      );
+      expect(
+        KingConfigProfileTransformationEngine.reportFrom(result)
+            ['Full Configuration Composition']['status'],
+        KingConfigProfileTransformationEngine.invalid,
+      );
+      expect(jsonEncode(result['routing']),
+          jsonEncode(jsonDecode(before)['routing']));
+    });
+
+    test('full routing validates balancer requirements and strategy shapes atomically', () {
+      final invalidRoutingSections = <Map<String, Object?>>[
+        {'balancers': [{'selector': ['proxy']}]},
+        {'balancers': [{'tag': 'pool'}]},
+        {'balancers': [{'tag': 'pool', 'selector': []}]},
+        {'balancers': [{'tag': 'pool', 'selector': ['proxy'], 'strategy': 'random'}]},
+        {'balancers': [{'tag': 'pool', 'selector': ['proxy'], 'strategy': {'type': 7}}]},
+        {'balancers': [{'tag': 'pool', 'selector': ['proxy'], 'strategy': {'type': 'leastLatency'}}]},
+        {'balancers': [{'tag': 'pool', 'selector': ['proxy'], 'fallbackTag': 'bad\\nroute'}]},
+      ];
+      for (final routing in invalidRoutingSections) {
+        final source = sampleTlsConfig()..['routing'] = routing;
+        final before = jsonEncode(source['routing']);
+        final result = KingConfigProfileTransformationEngine.apply(
+          source,
+          const KingConfigTransformationProfile(
+            outboundComponents: {'mux': {'enabled': true}},
+          ),
+        );
+        expect(
+          KingConfigProfileTransformationEngine.reportFrom(result)
+              ['Full Configuration Composition']['status'],
+          KingConfigProfileTransformationEngine.invalid,
+          reason: '$routing',
+        );
+        expect(jsonEncode(result['routing']), before);
+      }
+
+      final valid = sampleTlsConfig()..['routing'] = {
+        'domainStrategy': 'IPIfNonMatch',
+        'domainMatcher': 'hybrid',
+        'balancers': [
+          {
+            'tag': 'pool',
+            'selector': ['proxy-'],
+            'strategy': {
+              'type': 'LEASTPING',
+              'settings': {'expected': 2},
+              'futureOption': true,
+            },
+            'futureBalancerOption': {'preserve': true},
+          },
+        ],
+      };
+      final accepted = KingConfigProfileTransformationEngine.apply(
+        valid,
+        const KingConfigTransformationProfile(
+          outboundComponents: {'mux': {'enabled': true}},
+        ),
+      );
+      expect(
+        KingConfigProfileTransformationEngine.reportFrom(accepted)
+            ['Full Configuration Composition']['status'],
+        KingConfigProfileTransformationEngine.applied,
+      );
+      expect(
+        ((accepted['routing'] as Map)['balancers'] as List).first,
+        (valid['routing'] as Map)['balancers'][0],
+      );
+
+      // Current Xray treats unknown domainStrategy strings as AsIs and
+      // ignores domainMatcher; the transformer must preserve these values.
+      final forwardCompatible = sampleTlsConfig()..['routing'] = {
+        'domainStrategy': 'future-strategy',
+        'domainMatcher': {'vendorExtension': true},
+        'rules': [
+          {'domain': ['domain:example.com'], 'outboundTag': 'proxy'},
+        ],
+        'balancers': [
+          {
+            'tag': 'pool-default',
+            'selector': ['proxy'],
+            'strategy': {'type': ''},
+            'fallbackTag': 'direct',
+          },
+        ],
+      };
+      final forwardResult = KingConfigProfileTransformationEngine.apply(
+        forwardCompatible,
+        const KingConfigTransformationProfile(
+          outboundComponents: {'mux': {'enabled': true}},
+        ),
+      );
+      expect(
+        KingConfigProfileTransformationEngine.reportFrom(forwardResult)
+            ['Full Configuration Composition']['status'],
+        KingConfigProfileTransformationEngine.applied,
+      );
+      expect(forwardResult['routing'], forwardCompatible['routing']);
+    });
+
+    test('full configuration validation checks inbound stream settings atomically', () {
+      for (final streamSettings in <Object?>[
+        'not-an-object',
+        {'network': 'unknown-transport'},
+        {'network': 'ws', 'wsSettings': {'path': 'relative-path'}},
+      ]) {
+        final source = sampleTlsConfig();
+        source['inbounds'] = [
+          {
+            'tag': 'local-in',
+            'protocol': 'socks',
+            'settings': {'udp': true},
+            'streamSettings': streamSettings,
+          },
+        ];
+        final before = jsonEncode(source);
+        final result = KingConfigProfileTransformationEngine.apply(
+          source,
+          const KingConfigTransformationProfile(
+            outboundComponents: {'mux': {'enabled': true}},
+          ),
+        );
+        expect(
+          KingConfigProfileTransformationEngine.reportFrom(result)
+              ['Full Configuration Composition']['status'],
+          KingConfigProfileTransformationEngine.invalid,
+        );
+        expect(jsonEncode(result['inbounds']),
+            jsonEncode(jsonDecode(before)['inbounds']));
+      }
     });
 
     test('public applyFullProfile composes root, outbound and named traffic profile in one pass', () {
@@ -1073,21 +1684,34 @@ void main() {
           KingConfigProfileTransformationEngine.unsupported);
     });
 
-    test('rejects TLS overrides that conflict with an existing ECH identity', () {
+    test('preserves TLS 1.2 minimum in TLS overrides when ECH retains TLS 1.3 maximum', () {
       final result = KingConfigProfileTransformationEngine.apply(
         sampleTlsConfig(),
         const KingConfigTransformationProfile(
-          tlsParameters: {'minVersion': '1.2'},
+          tlsParameters: {'minVersion': '1.2', 'maxVersion': '1.3'},
         ),
       );
       expect(
         KingConfigProfileTransformationEngine.reportFrom(result)
             ['TLS/Certificate Security Parameters']['status'],
-        KingConfigProfileTransformationEngine.invalid,
+        KingConfigProfileTransformationEngine.applied,
       );
       final tls = ((((result['outbounds'] as List).first as Map)
           ['streamSettings'] as Map)['tlsSettings'] as Map);
-      expect(tls['minVersion'], isNull);
+      expect(tls['minVersion'], '1.2');
+      expect(tls['maxVersion'], '1.3');
+
+      final invalidMaximum = KingConfigProfileTransformationEngine.apply(
+        sampleTlsConfig(),
+        const KingConfigTransformationProfile(
+          tlsParameters: {'maxVersion': '1.2'},
+        ),
+      );
+      expect(
+        KingConfigProfileTransformationEngine.reportFrom(invalidMaximum)
+            ['TLS/Certificate Security Parameters']['status'],
+        KingConfigProfileTransformationEngine.invalid,
+      );
     });
 
     test('reports REALITY serverName and fingerprint through the SNI/TLS families', () {
@@ -1380,6 +2004,38 @@ void main() {
       final outputStream = (((result['outbounds'] as List).first as Map)
           ['streamSettings'] as Map);
       expect(outputStream['tcpSettings']['header']['type'], 'none');
+    });
+
+    test('applies explicit Host to gRPC authority and preserves service settings', () {
+      final config = sampleTlsConfig();
+      final stream = ((config['outbounds'] as List).first as Map)['streamSettings'] as Map;
+      stream
+        ..['network'] = 'grpc'
+        ..remove('wsSettings')
+        ..['grpcSettings'] = {
+          'serviceName': 'existing-service',
+          'authority': 'old.example.net',
+          'multiMode': true,
+          'extension': {'keep': true},
+        };
+
+      final result = KingConfigProfileTransformationEngine.apply(
+        config,
+        const KingConfigTransformationProfile(host: 'edge.example.com'),
+      );
+      final outputStream = (((result['outbounds'] as List).first as Map)
+          ['streamSettings'] as Map);
+      expect(outputStream['grpcSettings'], {
+        'serviceName': 'existing-service',
+        'authority': 'edge.example.com',
+        'multiMode': true,
+        'extension': {'keep': true},
+      });
+      expect(
+        KingConfigProfileTransformationEngine.reportFrom(result)
+            ['Host Forgery/Configuration']['status'],
+        KingConfigProfileTransformationEngine.applied,
+      );
     });
 
     test('applies TCP Host headers only when HTTP camouflage is configured', () {
@@ -2130,6 +2786,34 @@ void main() {
             ['DNS Query Strategy']['status'],
         KingConfigProfileTransformationEngine.applied,
       );
+    });
+
+    test('every published named traffic mode resolves and executes', () {
+      final names =
+          KingConfigProfileTransformationEngine.supportedTrafficProfiles;
+      expect(names, isNotEmpty);
+      expect(names.toSet(), hasLength(names.length));
+      for (final name in names) {
+        final result = KingConfigProfileTransformationEngine.apply(
+          sampleTlsConfig(),
+          KingConfigTransformationProfile(trafficProfile: name),
+        );
+        final report =
+            KingConfigProfileTransformationEngine.reportFrom(result);
+        expect(result['kingTrafficTransformationProfile'], name,
+            reason: 'mode identity must be retained for $name');
+        expect(
+          report['Traffic Transformation Profile']['status'],
+          KingConfigProfileTransformationEngine.applied,
+          reason: 'published mode must resolve and apply: $name; '
+              'report: ${report['Traffic Transformation Profile']}',
+        );
+        expect(
+          report['Config Forgery Engine']['status'],
+          KingConfigProfileTransformationEngine.applied,
+          reason: 'engine aggregate must reflect successful mode: $name',
+        );
+      }
     });
 
     test('executes named Chrome traffic profile through TLS fingerprint adapter', () {
@@ -3437,6 +4121,7 @@ void main() {
 
     test('validates TCP HTTP request/response header templates atomically', () {
       final source = sampleTlsConfig();
+      ((source['outbounds'] as List).first as Map)['streamSettings']['network'] = 'tcp';
       final before = jsonDecode(jsonEncode(source));
       final valid = KingConfigProfileTransformationEngine.apply(
         source,
@@ -3475,7 +4160,7 @@ void main() {
                 'request': {
                   'method': 'GET',
                   'path': ['/'],
-                  'headers': {'Host': ['edge.example.com${String.fromCharCodes([13, 10])}X-Injected: yes']},
+                  'headers': {'Host': ['edge.example.com\r\nX-Injected: yes']},
                 },
               },
             },
@@ -3486,9 +4171,95 @@ void main() {
       expect(invalid['customUnknown'], before['customUnknown']);
       expect(
         KingConfigProfileTransformationEngine.reportFrom(invalid)
-            ['Full Configuration Composition']['status'],
+            ['Transport-specific Settings']['status'],
         KingConfigProfileTransformationEngine.invalid,
       );
+    });
+
+    test('applies FinalMask through the profile transport settings adapter', () {
+      final source = sampleTlsConfig();
+      final outbound = (source['outbounds'] as List).first as Map;
+      final stream = outbound['streamSettings'] as Map;
+      stream
+        ..remove('network')
+        ..['method'] = 'raw';
+      final mask = <String, dynamic>{
+        'tcp': [
+          {'type': 'fragment', 'settings': {'packets': 'tlshello'}},
+        ],
+        'udp': [
+          {'type': 'noise', 'settings': {'noise': []}},
+        ],
+        'quicParams': {'bbrProfile': 'standard', 'debug': false},
+        'ownerExtension': {'preserve': true},
+      };
+      final result = KingConfigProfileTransformationEngine.apply(
+        source,
+        KingConfigTransformationProfile(
+          transportSettings: {'finalmask': mask},
+        ),
+      );
+      expect(
+        KingConfigProfileTransformationEngine.reportFrom(result)
+            ['Transport-specific Settings']['status'],
+        KingConfigProfileTransformationEngine.applied,
+      );
+      final outputStream = (((result['outbounds'] as List).first as Map)
+          ['streamSettings'] as Map);
+      expect(outputStream['finalmask'], mask);
+    });
+
+    test('routes transport profile adapters through Xray method aliases', () {
+      final source = sampleTlsConfig();
+      final outbound = (source['outbounds'] as List).first as Map;
+      final stream = outbound['streamSettings'] as Map;
+      stream
+        ..remove('network')
+        ..['method'] = 'raw';
+      final result = KingConfigProfileTransformationEngine.apply(
+        source,
+        const KingConfigTransformationProfile(
+          transportSettings: {
+            'rawSettings': {
+              'acceptProxyProtocol': true,
+              'futureRawSetting': {'keep': true},
+            },
+          },
+        ),
+      );
+      final outputStream = (((result['outbounds'] as List).first as Map)
+          ['streamSettings'] as Map);
+      expect(outputStream['rawSettings']['acceptProxyProtocol'], isTrue);
+      expect(outputStream['rawSettings']['futureRawSetting'], {'keep': true});
+    });
+
+    test('migrates settings between Xray transport aliases without field loss', () {
+      final source = sampleTlsConfig();
+      final outbound = (source['outbounds'] as List).first as Map;
+      final stream = outbound['streamSettings'] as Map;
+      stream
+        ..['network'] = 'raw'
+        ..['rawSettings'] = {
+          'acceptProxyProtocol': true,
+          'header': {'type': 'none', 'futureHeader': {'keep': true}},
+        };
+      final result = KingConfigProfileTransformationEngine.apply(
+        source,
+        const KingConfigTransformationProfile(
+          outboundComponents: {
+            'streamSettings': {
+              'network': 'tcp',
+              'tcpSettings': {'futureTcpSetting': true},
+            },
+          },
+        ),
+      );
+      final outputStream = (((result['outbounds'] as List).first as Map)
+          ['streamSettings'] as Map);
+      expect(outputStream.containsKey('rawSettings'), isFalse);
+      expect(outputStream['tcpSettings']['acceptProxyProtocol'], isTrue);
+      expect(outputStream['tcpSettings']['header']['futureHeader'], {'keep': true});
+      expect(outputStream['tcpSettings']['futureTcpSetting'], isTrue);
     });
 
     test('validates KCP seed and QUIC security/header tokens without losing extensions', () {
@@ -3548,7 +4319,7 @@ void main() {
         final source = sampleTlsConfig();
         final outbound = (source['outbounds'] as List).first as Map;
         outbound['streamSettings'] = <String, dynamic>{
-          ...(outbound['streamSettings'] as Map).cast<String, dynamic>(),
+          ...Map<String, dynamic>.from(outbound['streamSettings'] as Map),
           ...streamPatch,
         };
         return KingConfigProfileTransformationEngine.apply(
@@ -3572,7 +4343,10 @@ void main() {
         final source = sampleTlsConfig();
         final original = jsonDecode(jsonEncode(source));
         final outbound = (source['outbounds'] as List).first as Map;
-        (outbound['streamSettings'] as Map).addAll(invalidSettings);
+        final streamSettings = outbound['streamSettings'] as Map;
+        for (final entry in invalidSettings.entries) {
+          streamSettings[entry.key] = entry.value;
+        }
         final result = KingConfigProfileTransformationEngine.apply(
           source,
           const KingConfigTransformationProfile(
@@ -3609,4 +4383,140 @@ void main() {
     });
 
   });
+
+  group('pinned Xray StreamConfig compatibility', () {
+    Map<String, dynamic> composeWith(Map<String, dynamic> streamSettings) {
+      return KingConfigProfileTransformationEngine.apply(
+        <String, dynamic>{
+          'outbounds': <dynamic>[
+            <String, dynamic>{
+              'tag': 'proxy',
+              'protocol': 'vless',
+              'settings': <String, dynamic>{},
+              'streamSettings': streamSettings,
+            },
+          ],
+        },
+        const KingConfigTransformationProfile(
+          outboundComponents: {'mux': {'enabled': true}},
+        ),
+      );
+    }
+
+    test('accepts pinned method aliases and rawSettings without dropping fields', () {
+      for (final method in <String>['raw', 'tcp', 'mkcp', 'kcp', 'websocket', 'ws', 'xhttp', 'splithttp', 'grpc', 'hysteria']) {
+        final raw = <String, dynamic>{
+          'method': method,
+          if (method == 'raw' || method == 'tcp')
+            'rawSettings': <String, dynamic>{
+              'acceptProxyProtocol': true,
+              'futureRawOption': {'keep': true},
+            },
+          if (method == 'hysteria')
+            'hysteriaSettings': <String, dynamic>{
+              'version': 2,
+              'auth': 'owner-auth',
+              'udpIdleTimeout': 60,
+              'masquerade': {
+                'type': 'string',
+                'content': 'service',
+                'statusCode': 200,
+                'headers': {'Content-Type': 'text/plain'},
+                'futureMasqOption': true,
+              },
+            },
+        };
+        final result = composeWith(raw);
+        expect(
+          KingConfigProfileTransformationEngine.reportFrom(result)
+              ['Full Configuration Composition']['status'],
+          isNot(KingConfigProfileTransformationEngine.invalid),
+          reason: method,
+        );
+        final stream = (((result['outbounds'] as List).first as Map)
+            ['streamSettings'] as Map);
+        expect(stream, raw, reason: method);
+      }
+    });
+
+    test('accepts the pinned FinalMask type registry and preserves extension fields', () {
+      final stream = <String, dynamic>{
+        'network': 'raw',
+        'finalmask': {
+          'tcp': [
+            {'type': 'header-custom', 'settings': {'clients': [], 'future': true}},
+            {'type': 'fragment', 'settings': {'packets': 'tlshello'}},
+            {'type': 'sudoku', 'settings': {'password': 'p'}},
+            {'type': 'xmc', 'settings': {'hostname': 'example.org'}},
+          ],
+          'udp': [
+            {'type': 'header-custom', 'settings': {'mode': 'prefix'}},
+            {'type': 'mkcp-legacy', 'settings': {'header': 'dns'}},
+            {'type': 'noise', 'settings': {'noise': []}},
+            {'type': 'salamander', 'settings': {'password': 'p'}},
+            {'type': 'sudoku', 'settings': {'password': 'p'}},
+            {'type': 'xdns', 'settings': {'domains': ['example.org']}},
+            {'type': 'xicmp', 'settings': {'dgram': true}},
+            {'type': 'realm', 'settings': {'url': 'realm://token@host/id'}},
+            {'type': 'udphop', 'settings': {'mode': 'intervalRemote'}},
+          ],
+          'quicParams': {
+            'congestion': 'bbr',
+            'bbrProfile': 'standard',
+            'debug': false,
+            'maxIdleTimeout': 30,
+            'futureQuicOption': 'keep',
+          },
+          'futureFinalMaskField': {'preserve': true},
+        },
+      };
+      final result = composeWith(stream);
+      expect(
+        KingConfigProfileTransformationEngine.reportFrom(result)
+            ['Full Configuration Composition']['status'],
+        isNot(KingConfigProfileTransformationEngine.invalid),
+      );
+      final actual = ((((result['outbounds'] as List).first as Map)
+          ['streamSettings'] as Map)['finalmask'] as Map);
+      expect(actual, stream['finalmask']);
+    });
+
+    test('rejects invalid method, Hysteria schema and FinalMask types atomically', () {
+      final invalidStreams = <Map<String, dynamic>>[
+        {'method': 'not-a-transport'},
+        {'method': 'hysteria', 'hysteriaSettings': {'version': 1}},
+        {'method': 'hysteria', 'hysteriaSettings': {'version': 2, 'udpIdleTimeout': 601}},
+        {'method': 'raw', 'rawSettings': []},
+        {'network': 'raw', 'finalmask': {'tcp': [{'type': 'not-registered', 'settings': {}}]}},
+        {'network': 'raw', 'finalmask': {'udp': 'not-a-list'}},
+        {'network': 'raw', 'finalmask': {'quicParams': {'debug': 'yes'}}},
+      ];
+      for (final stream in invalidStreams) {
+        final before = <String, dynamic>{
+          'outbounds': <dynamic>[
+            <String, dynamic>{
+              'tag': 'proxy',
+              'protocol': 'vless',
+              'settings': <String, dynamic>{},
+              'streamSettings': stream,
+            },
+          ],
+        };
+        final result = KingConfigProfileTransformationEngine.apply(
+          before,
+          const KingConfigTransformationProfile(
+            outboundComponents: {'mux': {'enabled': true}},
+          ),
+        );
+        expect(
+          KingConfigProfileTransformationEngine.reportFrom(result)
+              ['Full Configuration Composition']['status'],
+          KingConfigProfileTransformationEngine.invalid,
+          reason: jsonEncode(stream),
+        );
+        expect(result['outbounds'], before['outbounds']);
+      }
+    });
+  });
+
 }

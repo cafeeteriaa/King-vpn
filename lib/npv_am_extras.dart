@@ -1476,8 +1476,10 @@ Future<void> _goldLoadOnce() async {
     for (final e in (m['ips'] as List? ?? const [])) {
       final x = e as List;
       final ip = x[0].toString();
-      _goldIps[ip] = _GoldIp(ip, (x[1] as num).toInt(), (x[2] as num).toInt(),
+      final value = _GoldIp(ip, (x[1] as num).toInt(), (x[2] as num).toInt(),
           (x[3] as num).toInt(), (x[4] as num).toInt());
+      _goldIps[ip] = value;
+      natRegisterDiscoveredCleanIp(CleanIp(value.ip, value.ms, value.port));
     }
     for (final e in (m['srv'] as List? ?? const [])) {
       final x = e as List;
@@ -1487,10 +1489,22 @@ Future<void> _goldLoadOnce() async {
     }
     for (final e in (m['dns'] as List? ?? const [])) {
       final x = e as List;
-      _goldDns[x[0].toString()] = (x[1] as num).toInt();
+      final ip = x[0].toString();
+      _goldDns[ip] = (x[1] as num).toInt();
+      natRegisterDiscoveredDns(ip);
     }
     for (final e in (m['scan'] as Map? ?? const {}).entries) {
       _goldScan[e.key.toString()] = [for (final x in (e.value as List)) x.toString()];
+    }
+    for (final value in _goldScan['sni'] ?? const <String>[]) {
+      natRegisterDiscoveredSni(value);
+    }
+    for (final value in _goldScan['port'] ?? const <String>[]) {
+      final port = int.tryParse(value);
+      if (port != null) natRegisterDiscoveredPort(port);
+    }
+    for (final value in _goldScan['alpn'] ?? const <String>[]) {
+      natRegisterDiscoveredAlpn(value);
     }
     _goldDay = (m['day'] ?? '').toString();
     _goldCnt = (m['cnt'] as num? ?? 0).toInt();
@@ -1535,6 +1549,7 @@ void _goldTrimIps() {
   final l = _goldIps.values.toList()..sort((a, b) => a.ms.compareTo(b.ms));
   for (final v in l.skip(keep)) {
     _goldIps.remove(v.ip);
+    natRemoveDiscoveredCleanIp(v.ip, v.port);
   }
 }
 
@@ -1608,6 +1623,20 @@ Future<bool> goldAddScans(
     for (final entry in updates.entries) {
       final merged = {...(_goldScan[entry.key] ?? const <String>[]), ...entry.value};
       _goldScan[entry.key] = merged.toList();
+      if (entry.key == 'sni') {
+        for (final value in entry.value) {
+          natRegisterDiscoveredSni(value);
+        }
+      } else if (entry.key == 'port') {
+        for (final value in entry.value) {
+          final port = int.tryParse(value);
+          if (port != null) natRegisterDiscoveredPort(port);
+        }
+      } else if (entry.key == 'alpn') {
+        for (final value in entry.value) {
+          natRegisterDiscoveredAlpn(value);
+        }
+      }
     }
     // Start persistence immediately after the synchronous cache update.
     final write = _goldWrite(p);
@@ -1637,6 +1666,7 @@ Future<bool> goldAddDns(List<DnsxHit> hits, {bool Function()? shouldAbort}) asyn
     for (final h in hits) {
       if (h.okCount <= 0) continue;
       _goldDns[h.ip] = h.avgMs;
+      natRegisterDiscoveredDns(h.ip);
       changed = true;
     }
     if (!changed) return true;
@@ -1660,7 +1690,12 @@ Future<void> goldMergeIps(
   if (shouldAbort?.call() ?? false) return;
   final now = DateTime.now().millisecondsSinceEpoch;
   for (final c in res) {
+    final previous = _goldIps[c.ip];
+    if (previous != null && previous.port != c.port) {
+      natRemoveDiscoveredCleanIp(previous.ip, previous.port);
+    }
     _goldIps[c.ip] = _GoldIp(c.ip, c.ms, c.port, now, now);
+    natRegisterDiscoveredCleanIp(c);
   }
   _goldTrimIps();
   _goldTop = null;
@@ -1697,10 +1732,12 @@ Future<void> _goldIpStep() async {
       final ms = r[ip];
       if (ms == null) {
         _goldIps.remove(ip);
+        natRemoveDiscoveredCleanIp(v.ip, v.port);
       } else {
         v.ms = ms;
         v.okAt = nowMs;
         v.testAt = nowMs;
+        natRegisterDiscoveredCleanIp(CleanIp(v.ip, v.ms, v.port));
       }
     }
     _goldCnt += due.length;
@@ -1720,7 +1757,9 @@ Future<void> _goldIpStep() async {
   for (final ip in batch) {
     final ms = r[ip];
     if (ms != null) {
-      _goldIps[ip] = _GoldIp(ip, ms, 443, nowMs, nowMs);
+      final value = _GoldIp(ip, ms, 443, nowMs, nowMs);
+      _goldIps[ip] = value;
+      natRegisterDiscoveredCleanIp(CleanIp(value.ip, value.ms, value.port));
       found++;
     }
   }

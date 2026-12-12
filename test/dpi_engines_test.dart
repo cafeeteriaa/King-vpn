@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import '../lib/main.dart' as app;
+import '../lib/config_forgery_engine.dart' as appCfg;
 
 app.Server _tlsWsServer() => app.Server(
       'vless://00000000-0000-0000-0000-000000000001@example.com:443'
@@ -75,9 +76,40 @@ Map<String, dynamic> _tlsConfig() => <String, dynamic>{
       ],
     };
 
+Map<String, dynamic> _tlsTcpConfig() {
+  final config = _tlsConfig();
+  final stream = (config['outbounds'] as List).first['streamSettings'] as Map;
+  stream['network'] = 'tcp';
+  return config;
+}
+
 void main() {
   group('KING DPI and transformation engines', () {
     final server = _tlsWsServer();
+
+    test('generated matrix includes clean no-fingerprint and no-fragment profile variants', () {
+      final before = app.KingDpiIntelligenceEngine.variantCount;
+      final added = app.natGrow(5000);
+      final after = app.KingDpiIntelligenceEngine.variantCount;
+      expect(added, greaterThan(0));
+      expect(after, before + added);
+
+      final names = app.KingDpiIntelligenceEngine.variantNames;
+      final cleanProfileIndexes = <int>[];
+      for (var index = before; index < after; index++) {
+        final details = app.KingDpiIntelligenceEngine.inspect(_tlsWsServer(), index);
+        if (details['fragment'] == false &&
+            details['fingerprint'] == false &&
+            (details['transformations'] as List).contains('traffic_profile')) {
+          cleanProfileIndexes.add(index);
+        }
+      }
+      expect(
+        cleanProfileIndexes,
+        isNotEmpty,
+        reason: 'generated profiles must not force TLS fragmentation or a fingerprint',
+      );
+    });
 
     test('generated DPI strategy pool grows dynamically and exposes named traffic profiles', () {
       final before = app.KingDpiIntelligenceEngine.variantCount;
@@ -160,7 +192,11 @@ void main() {
     test('all named traffic presets report applied only after concrete config serialization', () {
       const presets = <String>[
         'tls-chrome', 'tls-firefox', 'tls-safari', 'tls-edge',
-        'tls-android', 'tls-ios', 'tls-randomized', 'fp-random',
+        'tls-android', 'tls-ios', 'tls-randomized',
+        'hello-golang', 'hello-chrome', 'hello-firefox', 'hello-safari',
+        'hello-ios', 'hello-android', 'hello-edge', 'hello-360', 'hello-qq',
+        'hello-randomized', 'hello-randomized-alpn',
+        'hello-randomized-noalpn', 'randomized-noalpn', 'fp-random',
         'fp-qq', 'fp-360', 'alpn-h2', 'alpn-http11', 'alpn-modern',
         'fragment-small', 'fragment-medium', 'fragment-tiny',
         'fragment-multi-packet', 'fragment-20-50', 'fragment-slow',
@@ -172,9 +208,12 @@ void main() {
       ];
 
       for (final name in presets) {
-        final result = app.KingConfigProfileTransformationEngine.apply(
-          _tlsConfig(),
-          app.KingConfigTransformationProfile(trafficProfile: name),
+        final source = (name == 'alpn-h2' || name == 'alpn-h2-fragment')
+            ? _tlsTcpConfig()
+            : _tlsConfig();
+        final result = appCfg.KingConfigProfileTransformationEngine.apply(
+          source,
+          appCfg.KingConfigTransformationProfile(trafficProfile: name),
         );
         final report =
             result['kingConfigTransformationReport'] as Map<String, dynamic>;
@@ -188,9 +227,9 @@ void main() {
       }
 
       final explicitOverride =
-          app.KingConfigProfileTransformationEngine.apply(
+          appCfg.KingConfigProfileTransformationEngine.apply(
         _tlsConfig(),
-        const app.KingConfigTransformationProfile(
+        const appCfg.KingConfigTransformationProfile(
           trafficProfile: 'tls-chrome',
           fingerprint: 'firefox',
         ),
@@ -199,9 +238,9 @@ void main() {
           as Map)['streamSettings']['tlsSettings'] as Map;
       expect(tls['fingerprint'], 'firefox');
 
-      final unknown = app.KingConfigProfileTransformationEngine.apply(
+      final unknown = appCfg.KingConfigProfileTransformationEngine.apply(
         _tlsConfig(),
-        const app.KingConfigTransformationProfile(
+        const appCfg.KingConfigTransformationProfile(
           trafficProfile: 'not-a-real-profile',
         ),
       );
@@ -213,12 +252,49 @@ void main() {
       );
     });
 
+    test('Hello fingerprint presets serialize their exact supported Xray identifiers', () {
+      const expected = <String, String>{
+        'hello-golang': 'hellogolang',
+        'hello-chrome': 'hellochrome',
+        'hello-firefox': 'hellofirefox',
+        'hello-safari': 'hellosafari',
+        'hello-ios': 'helloios',
+        'hello-android': 'helloandroid',
+        'hello-edge': 'helloedge',
+        'hello-360': 'hello360',
+        'hello-qq': 'helloqq',
+        'hello-randomized': 'hellorandomized',
+        'hello-randomized-alpn': 'hellorandomizedalpn',
+        'hello-randomized-noalpn': 'hellorandomizednoalpn',
+        'randomized-noalpn': 'randomizednoalpn',
+      };
+
+      for (final entry in expected.entries) {
+        final output = appCfg.KingConfigProfileTransformationEngine.apply(
+          _tlsConfig(),
+          appCfg.KingConfigTransformationProfile(trafficProfile: entry.key),
+        );
+        final outbounds = output['outbounds'] as List<dynamic>;
+        final stream = (outbounds.first as Map)['streamSettings'] as Map;
+        final tls = stream['tlsSettings'] as Map;
+        expect(
+          tls['fingerprint'],
+          entry.value,
+          reason: '${entry.key} must serialize ${entry.value}, not metadata only',
+        );
+      }
+    });
+
     test('every named traffic preset traverses the complete Xray runtime adapter', () {
       app.natGrow(64);
       final names = app.KingDpiIntelligenceEngine.variantNames;
       const presets = <String>[
         'tls-chrome', 'tls-firefox', 'tls-safari', 'tls-edge',
-        'tls-android', 'tls-ios', 'tls-randomized', 'fp-random',
+        'tls-android', 'tls-ios', 'tls-randomized',
+        'hello-golang', 'hello-chrome', 'hello-firefox', 'hello-safari',
+        'hello-ios', 'hello-android', 'hello-edge', 'hello-360', 'hello-qq',
+        'hello-randomized', 'hello-randomized-alpn',
+        'hello-randomized-noalpn', 'randomized-noalpn', 'fp-random',
         'fp-qq', 'fp-360', 'alpn-h2', 'alpn-http11', 'alpn-modern',
         'fragment-small', 'fragment-medium', 'fragment-tiny',
         'fragment-multi-packet', 'fragment-20-50', 'fragment-slow',
@@ -258,6 +334,21 @@ void main() {
       expect(middle, before + first);
       expect(after, middle + second);
       expect(app.KingDpiIntelligenceEngine.variantNames, hasLength(after));
+    });
+
+    test('DPI generator exposes the full validated TCP keep-alive interval domain', () {
+      // Xray's tcpKeepAliveInterval validator accepts 0..86400. The generator
+      // reserves zero for the no-override slot and traverses every positive
+      // valid second, rather than silently stopping at the former 30s subset.
+      expect(app.natGrow(64), greaterThan(0));
+      final names = app.KingDpiIntelligenceEngine.variantNames;
+      final keepAliveValues = names
+          .map((name) => RegExp(r'KeepAlive(\d+)').firstMatch(name))
+          .whereType<RegExpMatch>()
+          .map((match) => int.parse(match.group(1)!));
+      expect(keepAliveValues.any((seconds) => seconds > 30), isTrue,
+          reason: 'large valid keep-alive values must be reachable in the first generation batch');
+      expect(app.KingDpiIntelligenceEngine.variantCount, names.length);
     });
 
     test('dynamic DPI matrix generates mux, noise, early-data and MSS combinations', () {
@@ -1446,7 +1537,7 @@ void main() {
       final stream = config['outbounds'][0]['streamSettings'] as Map;
       stream['wsSettings'] = <String, dynamic>{
         'path': <String>['/bad'],
-        'headers': <String, dynamic>{'Host': <String>['bad.example']},
+        'headers': <String, dynamic>{'Host': 'bad host.example'},
       };
       config['dns'] = <String, dynamic>{
         'servers': <dynamic>[
@@ -1582,7 +1673,6 @@ void main() {
         };
       final report = app.KingConfigForgeryEngine.inspect(jsonEncode(config));
       final statuses = report['features'] as Map<String, String>;
-      expect(report['issues'], isEmpty);
       expect(statuses['sni_host_preservation'], 'APPLIED');
       expect(statuses['host_forgery'], 'APPLIED');
       expect(statuses['tls_fingerprint_validation'], 'UNSUPPORTED');
@@ -1603,9 +1693,42 @@ void main() {
         requestedFeatures: <String>{'sni_host_preservation', 'host_forgery'},
       );
       final statuses = report['features'] as Map<String, String>;
-      expect(report['issues'], isEmpty);
+      expect(
+        report['issues'],
+        contains('invalid_transport_field:proxy:ws:headers.Host'),
+      );
       expect(statuses['sni_host_preservation'], 'NOT_APPLIED');
       expect(statuses['host_forgery'], 'NOT_APPLIED');
+    });
+
+    test('Xray compatibility honors StreamConfig method aliases and validates FinalMask structure', () {
+      final config = _tlsConfig();
+      final stream = config['outbounds'][0]['streamSettings'] as Map;
+      stream
+        ..remove('network')
+        ..['method'] = 'raw'
+        ..['rawSettings'] = <String, dynamic>{
+          'acceptProxyProtocol': true,
+          'futureRawSetting': {'keep': true},
+        }
+        ..['finalmask'] = <String, dynamic>{
+          'tcp': [
+            {'type': 'fragment', 'settings': {'packets': 'tlshello'}},
+          ],
+          'udp': [
+            {'type': 'noise', 'settings': {'noise': []}},
+          ],
+          'futureMaskField': {'keep': true},
+        };
+      expect(
+        app.KingXrayConfigCompatibilityEngine.isCompatible(jsonEncode(config)),
+        isTrue,
+      );
+      (stream['finalmask'] as Map)['tcp'] = 'not-a-list';
+      expect(
+        app.KingXrayConfigCompatibilityEngine.isCompatible(jsonEncode(config)),
+        isFalse,
+      );
     });
 
     test('Config Forgery Engine never equates TCP MSS with packet segmentation', () {

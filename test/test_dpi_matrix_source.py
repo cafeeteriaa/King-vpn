@@ -9,6 +9,17 @@ TRANSPORT_CAPABILITIES = (ROOT / "lib" / "king_transport_capabilities.dart").rea
 
 
 class DpiStrategyMatrixSourceTests(unittest.TestCase):
+    def test_verified_sni_discoveries_expand_the_matrix_without_a_fixed_count_cap(self):
+        nip = (ROOT / "lib" / "nip_scan.dart").read_text(encoding="utf-8")
+        extras = (ROOT / "lib" / "npv_am_extras.dart").read_text(encoding="utf-8")
+        self.assertIn("final List<String> natFrontSnis", nip)
+        self.assertIn("bool natRegisterDiscoveredSni(String raw)", nip)
+        self.assertIn("_natFrontSniKeys.add(value)", nip)
+        self.assertIn("natRegisterDiscoveredSni(value)", extras)
+        self.assertIn("final sniPool = List<String>.of(natFrontSnis);", NAT)
+        self.assertIn("final newSniIndexes = <int>[", NAT)
+        self.assertIn("var sniPlace = BigInt.one;", NAT)
+
     def test_unified_config_forgery_engine_exposes_round_trip_and_status_matrix(self):
         engine_start = NAT.index("class KingConfigForgeryEngine")
         engine_end = NAT.index("/// DPI capability assessment", engine_start)
@@ -76,7 +87,7 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         self.assertIn("tls['verifyPeerCertByName'] = expectedName;", NAT)
         self.assertIn("tls.remove('allowInsecure')", NAT)
         self.assertIn("tls['serverName'] = 'cdnjs.cloudflare.com';", NAT)
-        self.assertIn("const int _natGenVer = 9;", NAT)
+        self.assertIn("const int _natGenVer = 10;", NAT)
         self.assertIn("natVarNormal.removeWhere((k, v) => v >= _natBaseCount);", NAT)
         self.assertGreater(NAT.index("for (final echDns"), NAT.index("for (final g in rest)"))
         self.assertIn("int? mss,", NAT)
@@ -177,6 +188,16 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         self.assertNotIn("final cursorMap = j['c'];", NAT)
         self.assertIn("natCursorAdvance(s, generatedTried)", MAIN)
         self.assertIn("_natLadderCursor[cursorKey]", MAIN)
+        self.assertIn("Future<void>? _natPersistedLoadFlight;", NAT)
+        self.assertIn("return _natPersistedLoadFlight = _natLoadPersistedOnce();", NAT)
+        loadStart = NAT.index("Future<void> _natLoadPersistedOnce()")
+        loadEnd = NAT.index("Future<void> natIpMemLoad()", loadStart)
+        persistedLoad = NAT[loadStart:loadEnd]
+        self.assertLess(persistedLoad.index("await goldLoad();"), persistedLoad.index("await plusLoad();"))
+        # Generated strategy specs are currently session-local. Do not persist
+        # only their cursor: that would skip specs not reconstructed on restart.
+        self.assertNotIn("_natMatrixCursorPrefsKey", NAT)
+        self.assertNotIn("_natGrowCursor.toString()", NAT)
 
     def test_ladder_includes_generated_variants_and_has_no_six_try_callers(self):
         self.assertIn(".where((code) => code < _natCodeBase)", MAIN)
@@ -655,11 +676,69 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         generator = NAT[start:end]
         self.assertIn("while (added < n && _natGrowCursor < total)", generator)
         self.assertIn("_natGrowCursor += BigInt.one", generator)
-        self.assertIn("final cleanPoolKey = cleanIps", generator)
+        self.assertIn("_natGrowTotal != total", generator)
+        self.assertIn("_natGrowStride <= BigInt.zero", generator)
+        self.assertIn("final stride = _natGrowStride", generator)
+        self.assertIn("final cleanByKey = <String, dynamic>{}", generator)
+        self.assertIn("for (final entry in <CleanIp>[", generator)
+        self.assertIn("...cleanIps,", generator)
+        self.assertIn("..._natDiscoveredCleanIps.values,", generator)
+        self.assertIn("final cleanPoolKey = cleanPool", generator)
         self.assertIn("cleanPoolKey.length + 1", generator)
+        self.assertIn("fragCount + 1", generator)
+        self.assertIn("fps.length + 1", generator)
+        self.assertIn("fragIndex == 0 ? null : fragIndex - 1", generator)
+        self.assertIn("fpIndex == 0 ? null : fps[fpIndex - 1]", generator)
         self.assertNotIn("take(1000)", generator)
         self.assertNotIn("maxVariants", generator)
 
+    def test_generated_clean_ip_variants_pin_discovery_identity(self):
+        # A generated variant must continue to target the exact verified IP:port
+        # pair it was built from, even after the live discovery pool is reordered.
+        self.assertIn("final String? cleanIp;", NAT)
+        self.assertIn("final int? cleanPort;", NAT)
+        self.assertIn("final cleanPool = <dynamic>[", NAT)
+        self.assertIn("final cleanKeys = cleanByKey.keys.toList()..sort();", NAT)
+        self.assertIn("cleanIp: cleanIndex == 0 ? null : cleanPool[cleanIndex - 1].ip", NAT)
+        self.assertIn("cleanPort: cleanIndex == 0 ? null : cleanPool[cleanIndex - 1].port", NAT)
+        self.assertIn("if (x.cleanIp != null) return x.cleanIp!;", NAT)
+        self.assertIn("if (x.cleanIp == null)", NAT)
+        self.assertIn("final pinnedCleanIpIsCurrent = x.cleanIp == null ||", NAT)
+        self.assertIn("if (x.clean && pinnedCleanIpIsCurrent &&", NAT)
+        self.assertIn("final cleanIpStillVerified = x.cleanIp == null ||", NAT)
+        cleanVerifierStart = NAT.index("bool _natIsCleanIpVerified")
+        cleanVerifierEnd = NAT.index("bool natRegisterDiscoveredDns", cleanVerifierStart)
+        cleanVerifier = NAT[cleanVerifierStart:cleanVerifierEnd]
+        self.assertIn("candidate.ip == parsed.address && candidate.port == port", cleanVerifier)
+        self.assertIn("cleanIps.any((candidate)", cleanVerifier)
+        self.assertIn("clean_cdn_ip_no_longer_verified", NAT)
+        self.assertIn("BigInt _natGrowOffset = BigInt.zero;", NAT)
+        self.assertIn("final newCleanIndexes = <int>[", NAT)
+        self.assertIn("final newDnsIndexes = <int>[", NAT)
+        self.assertIn("_natQueueDiscovery(_natMk(", NAT)
+        queueStart = NAT.index("void _natQueueDiscovery(_NatSpec spec)")
+        queueEnd = NAT.index("int natGrow(int n)", queueStart)
+        self.assertIn("_natGrowPendingDiscoverySpecs.add(spec)", NAT[queueStart:queueEnd])
+        self.assertIn("_natGrowPendingDiscoverySpecs.removeWhere((spec) =>", NAT)
+        self.assertIn("for (final index in newCleanIndexes)", NAT)
+        self.assertIn("for (final index in newDnsIndexes)", NAT)
+        self.assertIn("for (final index in newPortIndexes)", NAT)
+        self.assertIn("for (final index in newSniIndexes)", NAT)
+        self.assertIn("_natGrowPendingDiscoverySpecs[_natGrowPendingDiscoveryCursor++]", NAT)
+        self.assertIn("_natGrowPendingDiscoverySpecs.removeRange(0, _natGrowPendingDiscoveryCursor)", NAT)
+        self.assertNotIn("_natGrowPendingDiscoverySpecs.removeAt(0)", NAT)
+        self.assertIn("..addAll(cleanKeys)", NAT)
+        self.assertIn("..addAll(dnsPool)", NAT)
+        self.assertIn(".retainAll(cleanKeys)", NAT)
+        self.assertIn(".retainAll(dnsPool)", NAT)
+        self.assertIn("_natGrowCursor = total", NAT)
+        generatorStart = NAT.index("int natGrow(int n)")
+        generatorEnd = NAT.index("List<String>? _natNamesC", generatorStart)
+        generator = NAT[generatorStart:generatorEnd]
+        self.assertIn("if (_natGrowCursor >= total) _natGrowCursor = total;", generator)
+        self.assertIn("(_natGrowCursor + _natGrowOffset) * stride", generator)
+        self.assertIn("modInverse(stride, total)", NAT)
+        self.assertIn("${x.cleanIdx}|${x.cleanIp}|${x.cleanPort}|", NAT)
     def test_dns_query_strategy_is_a_resumable_dpi_matrix_dimension(self):
         start = NAT.index("int natGrow(int n)")
         end = NAT.index("List<String>? _natNamesC", start)
@@ -724,6 +803,248 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         self.assertIn("KingTrafficTransformationEngine.applyRuntimeProfile(cfg, s, v)", pipeline)
         self.assertIn("KingConfigForgeryEngine.applyProfile(config, server, variant)", NAT)
         self.assertIn("_natApplyRuntimeTransformationProfile(adapted, server, variant)", NAT)
+
+
+    def test_newly_discovered_sni_enters_matrix_and_product_covers_cross_dimensions(self):
+        start = NAT.index("int natGrow(int n)")
+        end = NAT.index("List<String>? _natNamesC", start)
+        generator = NAT[start:end]
+        self.assertIn("for (final index in newSniIndexes)", generator)
+        self.assertIn("_natQueueDiscovery(_natMk(sniSwap: index))", generator)
+        # Cross-dimension combinations are generated lazily by the Cartesian
+        # product, not eagerly materialized in a discovery burst.
+        self.assertNotIn("_natMk(sniSwap: index, frag:", generator)
+        self.assertNotIn("_natMk(sniSwap: index, fp:", generator)
+        self.assertNotIn("_natMk(sniSwap: index, alpn:", generator)
+        self.assertNotIn("_natMk(sniSwap: index, doh:", generator)
+        self.assertIn("fragCount + 1", generator)
+        self.assertIn("fps.length + 1", generator)
+        self.assertIn("alpns.length", generator)
+        self.assertIn("cleanPoolKey.length + 1", generator)
+        self.assertIn("dnsPool.length + 1", generator)
+        self.assertIn("sniCount + 1", generator)
+        self.assertIn("final newSniIndexes = <int>[", generator)
+        self.assertIn("_natGrowKnownSniKeys", generator)
+        self.assertIn("..retainAll(sniKeys)", generator)
+        self.assertIn("..addAll(sniKeys)", generator)
+
+    def test_discovery_queue_growth_is_linear_not_pairwise_cartesian(self):
+        start = NAT.index("int natGrow(int n)")
+        end = NAT.index("List<String>? _natNamesC", start)
+        generator = NAT[start:end]
+        domain_start = NAT.index("if (domainChanged) {", start)
+        domain_end = NAT.index("// Include every existing strategy family", domain_start)
+        discovery = NAT[domain_start:domain_end]
+        self.assertIn("for (final index in newCleanIndexes)", discovery)
+        self.assertIn("for (final index in newDnsIndexes)", discovery)
+        self.assertIn("for (final index in newPortIndexes)", discovery)
+        self.assertIn("for (final index in newSniIndexes)", discovery)
+        self.assertNotIn("for (final resolver in dnsPool)", discovery)
+        self.assertNotIn("for (var cleanIndex = 0; cleanIndex < cleanPool.length", discovery)
+        self.assertIn("var alpnPlace = BigInt.one;", generator)
+        self.assertIn("final portPlace = alpnPlace * BigInt.from(radices[10]);", generator)
+
+    def test_dynamic_discovery_queue_and_cartesian_cursor_share_no_repeat_ledger(self):
+        start = NAT.index("int natGrow(int n)")
+        end = NAT.index("List<String>? _natNamesC", start)
+        generator = NAT[start:end]
+        self.assertIn("if (!_natGeneratedSignatures.add(signature)) continue;", generator)
+        self.assertIn("if (!_natGeneratedSignatures.add(_natSig(spec))) continue;", generator)
+        self.assertIn("_natSpecs.add(spec)", generator)
+        self.assertIn("_natGrowPendingDiscoverySpecs[_natGrowPendingDiscoveryCursor++]", generator)
+        self.assertIn("_natGrowCursor += BigInt.one", generator)
+        self.assertIn("while (added < n && _natGrowCursor < total)", generator)
+        self.assertIn("void _natQueueDiscovery(_NatSpec spec)", NAT)
+        self.assertIn("_natPendingDiscoverySignatures.add(signature)", NAT)
+        self.assertIn("_natPendingDiscoverySignatures.remove(signature)", generator)
+
+    def test_successful_tcp_port_observations_expand_and_persist_the_port_axis(self):
+        nip = (ROOT / "lib" / "nip_scan.dart").read_text(encoding="utf-8")
+        extras = (ROOT / "lib" / "npv_am_extras.dart").read_text(encoding="utf-8")
+        self.assertIn("const List<int> _natCfPorts", NAT)
+        self.assertIn("final List<int> _natStrategyPorts", NAT)
+        self.assertIn("_NatFacts", NAT)
+        self.assertIn("cfPort = _natCfPorts.contains(s.port)", NAT)
+        self.assertIn("_natStrategyPorts[x.portIdx! % _natStrategyPorts.length]", NAT)
+        self.assertIn("_natStrategyPorts[spec.portIdx! % _natStrategyPorts.length]", NAT)
+        self.assertIn("bool natRegisterDiscoveredPort(int port)", NAT)
+        self.assertIn("if (port < 1 || port > 65535", NAT)
+        self.assertIn("final portPool = List<int>.of(_natStrategyPorts)", NAT)
+        self.assertIn("final newPortIndexes = <int>[", NAT)
+        self.assertIn("portPool, 1, 86400", NAT)
+        self.assertIn("for (final index in newPortIndexes)", NAT)
+        self.assertIn("_natGrowKnownPortKeys", NAT)
+        start = nip.index("Future<bool> _natTryScan")
+        end = nip.index("// HOTFOLDER UI", start)
+        scanner = nip[start:end]
+        self.assertIn("natRegisterDiscoveredPort(port)", scanner)
+        self.assertLess(scanner.index("if (hits.isEmpty)"), scanner.index("natRegisterDiscoveredPort(port)"))
+        self.assertIn("'port': <String>[port.toString()]", scanner)
+        self.assertIn("natRegisterDiscoveredPort(port)", extras)
+        self.assertIn("_goldScan['port']", extras)
+
+    def test_verified_clean_ip_inventory_grows_beyond_display_shortlist(self):
+        extras = (ROOT / "lib" / "npv_am_extras.dart").read_text(encoding="utf-8")
+        self.assertIn("_natDiscoveredCleanIps = <String, CleanIp>{}", NAT)
+        self.assertIn("bool natRegisterDiscoveredCleanIp(CleanIp entry)", NAT)
+        self.assertIn("entry.port < 1", NAT)
+        self.assertIn("entry.port > 65535", NAT)
+        self.assertIn("entry.ms <= 0", NAT)
+        self.assertIn("parsed.isLoopback", NAT)
+        self.assertIn("parsed.isMulticast", NAT)
+        self.assertIn("..._natDiscoveredCleanIps.values", NAT)
+        self.assertIn("_natIsCleanIpVerified(x.cleanIp!, x.cleanPort)", NAT)
+        self.assertIn("_natIsCleanIpVerified(spec.cleanIp!, spec.cleanPort)", NAT)
+        self.assertIn("_natIsCleanIpVerified(x.cleanIp!, x.cleanPort)", NAT[NAT.index("final pinnedCleanIpIsCurrent"):])
+        self.assertIn("natRegisterDiscoveredCleanIp(CleanIp(value.ip, value.ms, value.port))", extras)
+        self.assertIn("natRegisterDiscoveredCleanIp(c)", extras)
+        self.assertIn("natRemoveDiscoveredCleanIp(v.ip, v.port)", extras)
+        self.assertIn("natRemoveDiscoveredCleanIp(previous.ip, previous.port)", extras)
+
+    def test_successful_dns_resolver_observations_expand_and_restore_dns_axis(self):
+        extras = (ROOT / "lib" / "npv_am_extras.dart").read_text(encoding="utf-8")
+        self.assertIn("natRegisterDiscoveredDns(String raw)", NAT)
+        self.assertIn("InternetAddress.tryParse(raw.trim())", NAT)
+        self.assertIn("_natDiscoveredDnsResolvers", NAT)
+        self.assertIn("..._natDiscoveredDnsResolvers", NAT)
+        self.assertIn("natRegisterDiscoveredDns(ip)", extras)
+        self.assertIn("natRegisterDiscoveredDns(h.ip)", extras)
+        dns_start = extras.index("Future<bool> goldAddDns")
+        dns_end = extras.index("Future<void> goldMergeIps", dns_start)
+        dns_writer = extras[dns_start:dns_end]
+        self.assertLess(dns_writer.index("if (h.okCount <= 0) continue;"), dns_writer.index("natRegisterDiscoveredDns(h.ip)"))
+        self.assertIn("final newDnsIndexes = <int>[", NAT)
+        self.assertIn("for (final index in newDnsIndexes)", NAT)
+
+    def test_generated_tuple_signature_includes_every_behavior_dimension(self):
+        start = NAT.index("String _natSig(_NatSpec x)")
+        end = NAT.index("_NatSpec _natMk(", start)
+        signature = NAT[start:end]
+        for field in (
+            "x.fp", "x.alpn", "x.frag", "x.other", "x.port", "x.portIdx",
+            "x.clean", "x.cleanIdx", "x.cleanIp", "x.cleanPort", "x.mux",
+            "x.muxN", "x.sniHost", "x.v4", "x.tfo", "x.ed", "x.edN",
+            "x.noise", "x.noiseK", "x.nodelay", "x.doh", "x.mode",
+            "x.keep", "x.mss", "x.sniSwap", "x.tlsVersion",
+            "x.echConfigList", "x.pinnedCertSha256", "x.allowInsecure",
+            "x.serviceName", "x.path", "x.host", "x.sni", "x.pbk",
+            "x.sid", "x.spx", "x.realityFp", "x.network",
+            "x.queryStrategy", "x.trafficProfile",
+        ):
+            self.assertIn(field, signature)
+
+    def test_removal_only_domain_refresh_does_not_skip_unvisited_tuples(self):
+        start = NAT.index("int natGrow(int n)")
+        end = NAT.index("List<String>? _natNamesC", start)
+        generator = NAT[start:end]
+        removal_start = generator.index("if (hadPreviousDomain &&")
+        removal_end = generator.index("} else {", removal_start)
+        removal = generator[removal_start:removal_end]
+        self.assertIn("_natGrowCursor = BigInt.zero;", removal)
+        self.assertIn("_natGrowOffset = BigInt.zero;", removal)
+        self.assertIn("newPortIndexes.isEmpty", removal)
+        self.assertIn("newAlpnIndexes.isEmpty", removal)
+        self.assertNotIn("_natGrowCursor = total;", removal)
+
+    def test_new_port_and_alpn_axes_receive_mixed_radix_priority(self):
+        start = NAT.index("int natGrow(int n)")
+        end = NAT.index("List<String>? _natNamesC", start)
+        generator = NAT[start:end]
+        self.assertIn("if (newAlpnIndexes.isNotEmpty)", generator)
+        self.assertIn("const List<String> _natBaseAlpns", NAT)
+        self.assertIn("where((value) => !_natBaseAlpns.contains(value))", generator)
+        self.assertIn("final discoveredAlpnOffset = _natBaseAlpns.length + 1;", generator)
+        self.assertIn("BigInt.from(discoveredAlpnOffset + newAlpnIndexes.first)", generator)
+        self.assertIn("if (newPortIndexes.isNotEmpty)", generator)
+        self.assertIn("targetValue += portPlace * BigInt.from(newPortIndexes.first + 1)", generator)
+        self.assertIn("final portPlace = alpnPlace * BigInt.from(radices[10]);", generator)
+
+    def test_matrix_and_config_validator_share_complete_utls_fingerprint_inventory(self):
+        self.assertIn("const List<String> _natFingerprintProfiles", NAT)
+        self.assertIn("'randomizednoalpn'", NAT[NAT.index("const List<String> _natFingerprintProfiles"):NAT.index("final Map<String, int> natVar")])
+        self.assertIn("const fps = _natFingerprintProfiles;", NAT[NAT.index("List<_NatSpec> _natGenerate()"):NAT.index("final Set<String> _natGeneratedSignatures")])
+        self.assertIn("const fps = _natFingerprintProfiles;", NAT[NAT.index("int natGrow(int n)"):NAT.index("List<String>? _natNamesC")])
+        self.assertIn("..._natFingerprintProfiles", NAT[NAT.index("static const Set<String> _tlsFingerprintProfiles"):NAT.index("static const Set<String> supportedFeatures")])
+
+    def test_cartesian_matrix_covers_sni_dns_and_clean_ip_together(self):
+        start = NAT.index("int natGrow(int n)")
+        end = NAT.index("List<String>? _natNamesC", start)
+        generator = NAT[start:end]
+        # These are independent mixed-radix axes decoded into one _NatSpec.
+        # Their Cartesian product therefore includes SNI × resolver × clean-IP
+        # triples without eagerly materializing an unbounded queue in RAM.
+        self.assertIn("sniCount + 1", generator)
+        self.assertIn("cleanPoolKey.length + 1", generator)
+        self.assertIn("dnsPool.length + 1", generator)
+        self.assertIn("sniSwap: sniIndex == 0 ? null : sniIndex - 1", generator)
+        self.assertIn("cleanIp: cleanIndex == 0 ? null : cleanPool[cleanIndex - 1].ip", generator)
+        self.assertIn("doh: dnsIndex == 0 ? null : dnsPool[dnsIndex - 1]", generator)
+        self.assertIn("while (added < n && _natGrowCursor < total)", generator)
+        self.assertIn("_natGrowCursor += BigInt.one", generator)
+
+    def test_negotiated_alpn_is_discovered_from_tls_and_restored(self):
+        nip = (ROOT / "lib" / "nip_scan.dart").read_text(encoding="utf-8")
+        extras = (ROOT / "lib" / "npv_am_extras.dart").read_text(encoding="utf-8")
+        self.assertIn("bool natRegisterDiscoveredAlpn(String raw)", NAT)
+        self.assertIn("final discoveredAlpns = _natDiscoveredAlpns", NAT)
+        self.assertIn("final newAlpnIndexes = <int>[", NAT)
+        self.assertIn("_natQueueDiscovery(_natMk(alpn: discoveredAlpns[index]))", NAT)
+        self.assertIn("_natGrowKnownAlpnKeys", NAT)
+        self.assertIn("supportedProtocols: const <String>['h2', 'http/1.1']", nip)
+        self.assertIn("sec.selectedProtocol", nip)
+        self.assertIn("natRegisterDiscoveredAlpn(negotiatedAlpn)", nip)
+        self.assertIn("'alpn': <String>[negotiatedAlpn]", nip)
+        self.assertIn("natRegisterDiscoveredAlpn(value)", extras)
+        self.assertIn("entry.key == 'alpn'", extras)
+
+    def test_ptr_sni_candidates_are_handshake_checked_before_matrix_registration(self):
+        nip = (ROOT / "lib" / "nip_scan.dart").read_text(encoding="utf-8")
+        start = nip.index("Future<String?> nipFindFrontSni")
+        start = nip.index("Future<String?> nipFindFrontSni")
+        end = nip.index("/// همان کانفیگ را با IP و SNI جدید", start)
+        finder = nip[start:end]
+        self.assertIn(".reverse()", finder)
+        self.assertIn("timeout(const Duration(seconds: 1))", finder)
+        self.assertIn("nipFrontProbe(ip, port, candidate)", finder)
+        self.assertIn("natRegisterDiscoveredSni(observed)", finder)
+        self.assertLess(finder.index("nipFrontProbe(ip, port, candidate)"), finder.index("natRegisterDiscoveredSni(observed)"))
+
+    def test_successful_front_sni_probe_is_persisted_into_live_matrix(self):
+        nip = (ROOT / "lib" / "nip_scan.dart").read_text(encoding="utf-8")
+        start = nip.index("Future<bool> _natTryScan")
+        end = nip.index("// HOTFOLDER UI", start)
+        scanner = nip[start:end]
+        self.assertIn("final discoveredSnis = <String>{", scanner)
+        self.assertIn("natRegisterDiscoveredSni(sni)", scanner)
+        self.assertIn("goldAddScans(", scanner)
+        self.assertIn("'sni': discoveredSnis.toList()", scanner)
+        self.assertIn("shouldAbort: () => abort", scanner)
+
+
+    def test_dpi_matrix_source_has_single_complete_generator_and_alpn_validator(self):
+        # A previous source splice duplicated the latter half of this part file
+        # and split the ALPN validator across unrelated declarations. Guard the
+        # declarations directly so this cannot silently recur.
+        self.assertEqual(NAT.count("int natGrow(int n)"), 1)
+        self.assertEqual(NAT.count("void _natQueueDiscovery(_NatSpec spec)"), 1)
+        self.assertEqual(NAT.count("bool natRegisterDiscoveredAlpn(String raw)"), 1)
+        self.assertEqual(NAT.count("bool _isCfIp(String host)"), 1)
+        self.assertEqual(NAT.count("bool _isWorkerOutbound(Map o)"), 1)
+
+        start = NAT.index("bool natRegisterDiscoveredAlpn(String raw)")
+        end = NAT.index("// Deterministic mixed-radix traversal", start)
+        validator = NAT[start:end]
+        self.assertIn("RegExp(r'^[a-z0-9][a-z0-9._/-]*$').hasMatch(value)", validator)
+        self.assertIn("_natDiscoveredAlpnKeys.add(value)", validator)
+        self.assertIn("_natDiscoveredAlpns.add(value)", validator)
+
+        start = NAT.index("int natGrow(int n)")
+        end = NAT.index("List<String>? _natNamesC", start)
+        generator = NAT[start:end]
+        self.assertIn("final discoveredAlpns = _natDiscoveredAlpns", generator)
+        self.assertIn("final newAlpnIndexes = <int>[", generator)
+        self.assertIn("_natQueueDiscovery(_natMk(alpn: discoveredAlpns[index]))", generator)
+        self.assertIn("_natGrowKnownAlpnKeys", generator)
 
 if __name__ == "__main__":
     unittest.main()
