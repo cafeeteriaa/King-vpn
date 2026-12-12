@@ -1,0 +1,93 @@
+import 'package:flutter_test/flutter_test.dart';
+import '../lib/config_forgery_engine.dart';
+import '../lib/king_forgery_runtime_evidence.dart';
+
+void main() {
+  Map<String, dynamic> validEvidence() => {
+    'sessionId': 'unit-test-session-01',
+    'source': 'king_vpn_service',
+    'observedAt': DateTime.now().toUtc().toIso8601String(),
+    'dpi': {
+      'sampleCount': 12,
+      'signals': ['tls_handshake_reset', 'udp_unreachable'],
+      'successfulTransports': ['tcp', 'tls', 'ws'],
+      'failedTransports': ['udp', 'quic'],
+    },
+    'tunnel': {'state': 'connected', 'txBytesDelta': 4096, 'rxBytesDelta': 8192},
+    'privacy': {'dnsLeak': false, 'routeLeak': false, 'ipv6Leak': false},
+    'recovery': {
+      'attempted': true, 'recovered': true,
+      'previousGeneration': 4, 'activeGeneration': 5, 'failoverEvents': 1,
+    },
+  };
+
+  test('untrusted evidence is observed but never runtime verified', () {
+    final result = KingForgeryRuntimeEvidence.analyze(validEvidence());
+    expect(result['authenticated'], isFalse);
+    expect(result['runtimeTrafficVerified'], isFalse);
+    expect(result['privacyVerified'], isFalse);
+    expect(result['recoveryVerified'], isFalse);
+    final rows = (result['components'] as List).cast<Map>();
+    expect(rows.firstWhere((r) => r['id'] == 188)['status'],
+        'OBSERVED_NOT_AUTHENTICATED');
+    expect(rows.firstWhere((r) => r['id'] == 181)['status'], 'CLASSIFIED');
+    expect(rows.firstWhere((r) => r['id'] == 182)['status'], 'PROFILE_BUILT');
+  });
+
+  test('authenticated evidence validates traffic, privacy and recovery', () {
+    final result = KingForgeryRuntimeEvidence.analyze(
+      validEvidence(),
+      verifyEvidence: (e) => e['sessionId'] == 'unit-test-session-01',
+    );
+    expect(result['verifiedComponentIds'], containsAll([188, 189, 190]));
+    expect(result['runtimeTrafficVerified'], isTrue);
+    expect(result['privacyVerified'], isTrue);
+    expect(result['recoveryVerified'], isTrue);
+    expect(result['dpiBypassVerified'], isFalse);
+  });
+
+  test('rejects zero traffic, detected leaks and non-advancing generation', () {
+    final evidence = validEvidence();
+    evidence['tunnel'] = {'state': 'connected', 'txBytesDelta': 0, 'rxBytesDelta': 20};
+    evidence['privacy'] = {'dnsLeak': true, 'routeLeak': false, 'ipv6Leak': false};
+    evidence['recovery'] = {
+      'attempted': true, 'recovered': true,
+      'previousGeneration': 5, 'activeGeneration': 5, 'failoverEvents': 0,
+    };
+    final result = KingForgeryRuntimeEvidence.analyze(
+      evidence, verifyEvidence: (_) => true,
+    );
+    final rows = (result['components'] as List).cast<Map>();
+    expect(rows.firstWhere((r) => r['id'] == 188)['runtimeVerified'], isFalse);
+    expect(rows.firstWhere((r) => r['id'] == 189)['status'], 'LEAK_DETECTED');
+    expect(rows.firstWhere((r) => r['id'] == 190)['runtimeVerified'], isFalse);
+  });
+
+  test('rejects missing and malformed evidence envelopes', () {
+    final missing = KingForgeryRuntimeEvidence.analyze(null);
+    expect(missing['evidenceEnvelopeStatus'], 'INVALID_OR_MISSING');
+    final invalid = KingForgeryRuntimeEvidence.analyze({
+      ...validEvidence(), 'source': 'user_supplied_json',
+    }, verifyEvidence: (_) => true);
+    expect(invalid['authenticated'], isFalse);
+    expect(invalid['runtimeTrafficVerified'], isNull);
+  });
+
+  test('integrates authenticated runtime evidence into the 190-row report', () {
+    final report = KingUnifiedForgeryTrafficIdentityEngine.inspect(
+      {'outbounds': []},
+      runtimeEvidence: validEvidence(),
+      verifyRuntimeEvidence: (_) => true,
+    );
+    final rows = (report['components'] as List).cast<Map>();
+    final byId = {for (final row in rows) row['id'] as int: row};
+    expect(report['componentCount'], 190);
+    expect(report['runtimeTrafficVerified'], isTrue);
+    expect(report['privacyVerified'], isTrue);
+    expect(report['recoveryVerified'], isTrue);
+    for (final id in [188, 189, 190]) {
+      expect(byId[id]?['runtimeVerified'], isTrue);
+    }
+    expect(report['dpiBypassVerified'], isFalse);
+  });
+}
