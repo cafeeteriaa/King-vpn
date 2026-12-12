@@ -403,7 +403,8 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
             startForegroundSafe("در حال قطع اتصال…");
             requestStop();
             submit(this::stopEverything);
-            return START_NOT_STICKY;        }
+            return START_NOT_STICKY;
+        }
         if (!ACTION_START.equals(action)) {
             return START_NOT_STICKY;
         }
@@ -802,7 +803,8 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
             cfg.ENABLE_TRAFFIC_STATICS = true;
 
             V2rayCoreManager core = V2rayCoreManager.getInstance();
-            // جدید: setUpListener() here rebuilt the CoreController, so the running core was            // orphaned (isV2rayCoreRunning() read false on the new one, ports stayed bound).
+            // جدید: setUpListener() here rebuilt the CoreController, so the running core was
+            // orphaned (isV2rayCoreRunning() read false on the new one, ports stayed bound).
             // Only the listener reference is updated now; the controller is never replaced.
             core.v2rayServicesListener = this;
             if (core.isV2rayCoreRunning()) {
@@ -1201,7 +1203,8 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
                 try {
                     boolean stopped = stopCoreNow();
                     if (stopped) closeTun();
-                } catch (Exception e) {                    Log.e(TAG, "stopEverything core stop failed", e);
+                } catch (Exception e) {
+                    Log.e(TAG, "stopEverything core stop failed", e);
                 } finally {
                     coreLock.unlock();
                 }
