@@ -3321,8 +3321,8 @@ void main() {
       expect(audit['unassignedStatusIds'], isEmpty);
       expect(audit['outOfRangeStatusIds'], isEmpty);
       expect(audit['statusAssignmentCounts'], {
-        'IMPLEMENTED': 106,
-        'UNAVAILABLE': 5,
+        'IMPLEMENTED': 111,
+        'UNAVAILABLE': 0,
         'PLANNED': 79,
       });
       expect(audit['statusTotal'], 190);
@@ -3331,10 +3331,10 @@ void main() {
       expect(audit['missingIds'], isEmpty);
       expect(audit['malformedRows'], isEmpty);
       expect(audit['statusCounts'], {
-        'IMPLEMENTED': 106,
+        'IMPLEMENTED': 111,
         'TESTED': 0,
         'VERIFIED': 0,
-        'UNAVAILABLE': 5,
+        'UNAVAILABLE': 0,
         'PLANNED': 79,
       });
     });
@@ -3367,7 +3367,8 @@ void main() {
       final byId = {for (final row in rows) row['id'] as int: row};
       for (final id in [181, 182, 188, 189, 190]) {
         expect(byId[id]?['status'],
-            KingUnifiedForgeryTrafficIdentityEngine.statusUnavailable);
+            KingUnifiedForgeryTrafficIdentityEngine.statusImplemented);
+        expect(byId[id]?['runtimeVerified'], isFalse);
       }
     });
   });
