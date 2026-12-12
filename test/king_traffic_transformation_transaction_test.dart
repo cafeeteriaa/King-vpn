@@ -309,16 +309,15 @@ void main() {
         {
           KingUnifiedForgeryTrafficIdentityEngine.statusImplemented,
           KingUnifiedForgeryTrafficIdentityEngine.statusPlanned,
-          KingUnifiedForgeryTrafficIdentityEngine.statusUnavailable,
         },
         contains(status),
       );
       counts[status] = (counts[status] ?? 0) + 1;
     }
 
-    expect(counts[KingUnifiedForgeryTrafficIdentityEngine.statusImplemented], 106);
+    expect(counts[KingUnifiedForgeryTrafficIdentityEngine.statusImplemented], 111);
     expect(counts[KingUnifiedForgeryTrafficIdentityEngine.statusPlanned], 79);
-    expect(counts[KingUnifiedForgeryTrafficIdentityEngine.statusUnavailable], 5);
+    expect(counts[KingUnifiedForgeryTrafficIdentityEngine.statusUnavailable], 0);
   });
 
   test('coverage report never promotes catalog implementation to runtime proof', () {
