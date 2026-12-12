@@ -85,6 +85,38 @@ class KingForgeryRuntimeEvidence {
       });
   }
 
+  static Map<String, dynamic> _coreTraffic(Map<String, dynamic> raw) {
+    final samples = _int(raw['sampleCount']);
+    final upload = _int(raw['totalUploadBytes']);
+    final download = _int(raw['totalDownloadBytes']);
+    final tx = _int(raw['txBytesDelta']);
+    final rx = _int(raw['rxBytesDelta']);
+    final source = raw['source']?.toString() ?? '';
+    final scope = raw['scope']?.toString() ?? '';
+    final valid = samples != null && samples > 0 &&
+        upload != null && download != null && tx != null && rx != null &&
+        source == 'libv2ray_queryAllOutboundTrafficStats' &&
+        raw['tunnelByteAccounting'] == false;
+    final observed = valid && (tx! > 0 || rx! > 0);
+    return <String, dynamic>{
+      'status': !valid ? 'NO_CORE_COUNTER_SAMPLE'
+          : observed ? 'CORE_COUNTER_DELTA_OBSERVED'
+          : 'CORE_COUNTERS_SAMPLED_NO_DELTA',
+      'sampleCount': samples ?? 0,
+      'totalUploadBytes': upload ?? 0,
+      'totalDownloadBytes': download ?? 0,
+      'txBytesDelta': tx ?? 0,
+      'rxBytesDelta': rx ?? 0,
+      'source': source,
+      'scope': scope.isEmpty
+          ? 'Xray outbound counters; not raw TUN descriptor accounting.'
+          : scope,
+      'tunnelByteAccounting': false,
+      'authenticated': false,
+      'runtimeTrafficVerified': false,
+    };
+  }
+
   static Map<String, dynamic> _healthProbe(Map<String, dynamic> raw) {
     final samples = _int(raw['samples']);
     final successes = _int(raw['successes']);
@@ -135,6 +167,7 @@ class KingForgeryRuntimeEvidence {
     final dpi = _map(e['dpi']);
     final tunnel = _map(e['tunnel']);
     final healthProbe = _healthProbe(_map(e['healthProbe']));
+    final coreTraffic = _coreTraffic(_map(e['coreTraffic']));
     final privacy = _map(e['privacy']);
     final recovery = _map(e['recovery']);
     final dpiRow = _dpi(dpi);
@@ -199,6 +232,7 @@ class KingForgeryRuntimeEvidence {
       'authenticated': authenticated,
       'components': rows,
       'serviceHealthProbe': healthProbe,
+      'coreOutboundTraffic': coreTraffic,
       'verifiedComponentIds': rows.where((r) => r['runtimeVerified'] == true)
         .map((r) => r['id'] as int).toList(growable: false),
       'runtimeTrafficVerified': traffic['runtimeVerified'] == true,
