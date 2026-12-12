@@ -40,6 +40,7 @@ class XrayTransportPipelineProductionWiring(unittest.TestCase):
         self.assertIn("'httpupgrade': 'httpupgradeSettings'", body)
         self.assertIn("'xhttp': 'xhttpSettings'", body)
         self.assertIn("'splithttp': 'splithttpSettings'", body)
+        self.assertIn("(stream['network'] ?? stream['method'] ?? 'tcp')", body)
         self.assertIn("if (proxy != null && sectionName != null", body)
         self.assertIn("otherwise leaves the already-validated legacy result untouched", body)
         self.assertNotIn("pipelineProfile['dns']", body)
