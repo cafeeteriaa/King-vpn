@@ -1223,7 +1223,7 @@ def ensure_disconnect_method_closed():
                 raise RuntimeError('P1-40: unexpected closing brace in disconnect method')
 
     if depth > 0:
-        source = source[:next_method] + ('    }\\n' * depth) + source[next_method:]
+        source = source[:next_method] + ('    }\n' * depth) + source[next_method:]
         Path(core).write_text(source, encoding='utf-8')
         print('OK: P1-40 closed %d unterminated disconnect block(s)' % depth)
     elif depth == 0:
