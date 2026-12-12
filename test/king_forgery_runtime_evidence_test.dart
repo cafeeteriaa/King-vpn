@@ -37,6 +37,17 @@ void main() {
     expect(rows.firstWhere((r) => r['id'] == 182)['status'], 'PROFILE_BUILT');
   });
 
+  test('rejects torn or inconsistent health probe snapshots', () {
+    final evidence = validEvidence();
+    evidence['healthProbe'] = {
+      'samples': 10, 'successes': 7, 'failures': 2, 'lastResult': 'ok',
+    };
+    final result = KingForgeryRuntimeEvidence.analyze(evidence);
+    final probe = result['serviceHealthProbe'] as Map;
+    expect(probe['status'], 'INSUFFICIENT_OR_INCONSISTENT_PROBE_DATA');
+    expect(probe['authenticated'], isFalse);
+  });
+
   test('authenticated evidence validates traffic, privacy and recovery', () {
     final result = KingForgeryRuntimeEvidence.analyze(
       validEvidence(),
