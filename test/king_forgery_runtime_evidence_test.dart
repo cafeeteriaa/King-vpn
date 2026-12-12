@@ -14,6 +14,7 @@ void main() {
       'failedTransports': ['udp', 'quic'],
     },
     'tunnel': {'state': 'connected', 'txBytesDelta': 4096, 'rxBytesDelta': 8192},
+    'healthProbe': {'samples': 10, 'successes': 8, 'failures': 2, 'lastResult': 'ok'},
     'privacy': {'dnsLeak': false, 'routeLeak': false, 'ipv6Leak': false},
     'recovery': {
       'attempted': true, 'recovered': true,
@@ -24,6 +25,8 @@ void main() {
   test('untrusted evidence is observed but never runtime verified', () {
     final result = KingForgeryRuntimeEvidence.analyze(validEvidence());
     expect(result['authenticated'], isFalse);
+    expect((result['serviceHealthProbe'] as Map)['status'], 'PROXIED_HEALTH_PROBE_SUCCEEDED');
+    expect((result['serviceHealthProbe'] as Map)['authenticated'], isFalse);
     expect(result['runtimeTrafficVerified'], isFalse);
     expect(result['privacyVerified'], isFalse);
     expect(result['recoveryVerified'], isFalse);
@@ -41,6 +44,7 @@ void main() {
     );
     expect(result['verifiedComponentIds'], containsAll([188, 189, 190]));
     expect(result['runtimeTrafficVerified'], isTrue);
+    expect((result['serviceHealthProbe'] as Map)['samples'], 10);
     expect(result['privacyVerified'], isTrue);
     expect(result['recoveryVerified'], isTrue);
     expect(result['dpiBypassVerified'], isFalse);
