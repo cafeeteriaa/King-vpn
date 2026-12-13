@@ -109,6 +109,12 @@ void main() {
       final components = report.toJson()['componentEvidence'] as List;
       expect(components.map((row) => row['id']), containsAll(<int>[31, 34, 68, 69, 92, 93]));
       expect(components.firstWhere((row) => row['id'] == 93)['measured'], isTrue);
+      final dpi = report.toJson()['dpiObservation'] as Map;
+      final dpiRows = dpi['componentEvidence'] as List;
+      expect(dpiRows.map((row) => row['id']), containsAll(<int>[181, 182]));
+      expect(dpiRows[0]['observation'], 'HTTP_RESPONSE_OBSERVED');
+      expect(dpiRows[1]['status'], 'COMPATIBLE_OBSERVED');
+      expect(dpi['bypassVerified'], isFalse);
     });
 
     test('falls back across DNS answers and pins TLS to the reachable address', () async {
@@ -170,6 +176,10 @@ void main() {
       expect(report.tcpStatus, KingTransportProbeEngine.skipped);
       expect(report.tlsStatus, KingTransportProbeEngine.skipped);
       expect(report.resolvedAddresses, isEmpty);
+      final dpi = report.toJson()['dpiObservation'] as Map;
+      expect((dpi['componentEvidence'] as List)[0]['observation'],
+          'DNS_STAGE_FAILED');
+      expect(dpi['dpiDetected'], isFalse);
     });
 
     test('preserves independent TCP and TLS failure states', () async {
