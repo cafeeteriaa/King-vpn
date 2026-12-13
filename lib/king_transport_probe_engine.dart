@@ -29,6 +29,16 @@ abstract class KingTransportProbeAdapter {
     Duration timeout,
     int maxResponseBytes,
   );
+
+  /// Optional address-pinned HTTP request. Legacy adapters remain compatible;
+  /// the production IO adapter overrides this to keep HTTP on the IP already
+  /// selected by the DNS/TCP/TLS stages.
+  Future<KingHttpProbeResult> requestHttpAddress(
+    Uri uri,
+    InternetAddress address,
+    Duration timeout,
+    int maxResponseBytes,
+  ) => requestHttp(uri, timeout, maxResponseBytes);
 }
 
 class KingTlsProbeResult {
@@ -61,11 +71,46 @@ class KingIoTransportProbeAdapter implements KingTransportProbeAdapter {
     Uri uri,
     Duration timeout,
     int maxResponseBytes,
+  ) => _requestHttp(uri, null, timeout, maxResponseBytes);
+
+  @override
+  Future<KingHttpProbeResult> requestHttpAddress(
+    Uri uri,
+    InternetAddress address,
+    Duration timeout,
+    int maxResponseBytes,
+  ) => _requestHttp(uri, address, timeout, maxResponseBytes);
+
+  Future<KingHttpProbeResult> _requestHttp(
+    Uri uri,
+    InternetAddress? pinnedAddress,
+    Duration timeout,
+    int maxResponseBytes,
   ) async {
     final client = HttpClient()
       ..connectionTimeout = timeout
       ..idleTimeout = timeout
-      ..maxConnectionsPerHost = 1;
+      ..maxConnectionsPerHost = 1
+      ..findProxy = (_) => 'DIRECT';
+    if (pinnedAddress != null) {
+      client.connectionFactory = (
+        Uri requestUri,
+        String? proxyHost,
+        int? proxyPort,
+      ) {
+        if (proxyHost != null || proxyPort != null ||
+            requestUri.scheme != 'https' ||
+            requestUri.host != uri.host ||
+            requestUri.port != uri.port) {
+          throw const HttpException(
+            'Pinned HTTP probe rejected an unexpected route or origin',
+          );
+        }
+        // HttpClient still owns HTTPS TLS, SNI, and certificate validation;
+        // only the underlying TCP destination is pinned to the DNS answer.
+        return Socket.startConnect(pinnedAddress, requestUri.port);
+      };
+    }
     final watch = Stopwatch()..start();
     var bytes = 0;
     try {
@@ -189,6 +234,7 @@ class KingTransportProbeReport {
   final String dnsStatus;
   final String tcpStatus;
   final String tlsStatus;
+  final String? httpTargetAddress;
   final int? httpStatusCode;
   final int? httpBytesReceived;
   final Duration? httpLatency;
@@ -209,6 +255,7 @@ class KingTransportProbeReport {
     required this.dnsStatus,
     required this.tcpStatus,
     required this.tlsStatus,
+    required this.httpTargetAddress,
     required this.httpStatusCode,
     required this.httpBytesReceived,
     required this.httpLatency,
@@ -238,6 +285,7 @@ class KingTransportProbeReport {
       'dnsStatus': dnsStatus,
       'tcpStatus': tcpStatus,
       'tlsStatus': tlsStatus,
+      'httpTargetAddress': httpTargetAddress,
       'httpStatusCode': httpStatusCode,
       'httpBytesReceived': httpBytesReceived,
       'httpLatencyMs': httpLatency?.inMicroseconds == null
@@ -340,6 +388,7 @@ class KingTransportProbeEngine {
     Duration? tcpLatency;
     Duration? tlsLatency;
     String? alpn;
+    String? httpTargetAddress;
     int? httpCode;
     int? httpBytes;
     Duration? httpLatency;
@@ -426,11 +475,17 @@ class KingTransportProbeEngine {
           if (httpBudget <= Duration.zero) {
             throw TimeoutException('Aggregate probe budget exhausted before HTTP measurement');
           }
-          final result = await adapter.requestHttp(
+          final httpAddress = selectedIp;
+          if (httpAddress == null) {
+            throw StateError('HTTP probe has no verified TLS-selected address');
+          }
+          final result = await adapter.requestHttpAddress(
             Uri.https(normalizedHost, '/'),
+            httpAddress,
             httpBudget,
             maxHttpResponseBytes,
           ).timeout(remainingBudget());
+          httpTargetAddress = httpAddress.address;
           // Adapter output is a trust boundary: reject malformed measurements
           // before they can influence throughput scoring or evidence reports.
           if (result.statusCode < 100 || result.statusCode > 599 ||
@@ -484,6 +539,7 @@ class KingTransportProbeEngine {
       dnsStatus: dnsStatus,
       tcpStatus: tcpStatus,
       tlsStatus: tlsStatus,
+      httpTargetAddress: httpTargetAddress,
       httpStatusCode: httpCode,
       httpBytesReceived: httpBytes,
       httpLatency: httpLatency,
