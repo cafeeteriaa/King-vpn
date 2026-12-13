@@ -228,6 +228,9 @@ void main() {
 
       expect(watch.elapsed, lessThan(const Duration(milliseconds: 300)));
       expect(adapter.attemptedAddresses.length, lessThanOrEqualTo(1));
+      // The report must count actual adapter calls, not a loop iteration
+      // skipped because the aggregate deadline was already exhausted.
+      expect(report.attemptedAddressCount, adapter.attemptedAddresses.length);
       expect(report.findings.join(' '), contains('budget'));
     });
 

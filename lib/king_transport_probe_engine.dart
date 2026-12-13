@@ -444,12 +444,15 @@ class KingTransportProbeEngine {
       final tcpSuccesses = <InternetAddress>[];
       var tlsSucceeded = false;
       for (final address in addresses.take(16)) {
-        attemptedAddressCount++;
         final budget = remainingBudget();
         if (budget <= Duration.zero) {
           addressFailures.add('Aggregate probe budget exhausted before remaining DNS answers');
           break;
         }
+        // Count only an address whose TCP operation is actually started.
+        // Incrementing before the budget check over-reported the next address
+        // when the previous operation exhausted the shared deadline.
+        attemptedAddressCount++;
         try {
           final latency = await adapter
               .connectTcpAddress(normalizedHost, address, port, budget)
