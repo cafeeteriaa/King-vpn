@@ -149,6 +149,8 @@ class KingForgeryRuntimeEvidence {
     final coreRunning = tunnel['coreRunning'] == true;
     final ipv4Default = tunnel['ipv4DefaultRouteConfigured'] == true;
     final ipv6Sinkhole = tunnel['ipv6SinkholeRouteConfigured'] == true;
+    final dnsCountValue = _int(tunnel['configuredDnsServerCount']);
+    final dnsCount = dnsCountValue ?? 0;
     final configured = descriptorOpen && coreRunning && ipv4Default &&
         ipv6Sinkhole;
     return <String, dynamic>{
@@ -158,6 +160,10 @@ class KingForgeryRuntimeEvidence {
       'coreRunning': coreRunning,
       'ipv4DefaultRouteConfigured': ipv4Default,
       'ipv6SinkholeRouteConfigured': ipv6Sinkhole,
+      'configuredDnsServerCount': dnsCount,
+      'dnsPolicyStatus': dnsCount > 0
+          ? 'CONFIGURED_LITERAL_DNS_SERVERS'
+          : 'NO_LITERAL_DNS_SERVER_OBSERVED',
       'dnsLeakStatus': 'NOT_MEASURED',
       'routeLeakStatus': 'NOT_MEASURED',
       'ipv6LeakStatus': 'NOT_MEASURED',
