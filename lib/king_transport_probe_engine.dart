@@ -393,7 +393,7 @@ class KingTransportProbeEngine {
     // One aggregate budget bounds the entire multi-address attempt sequence.
     // Per-operation timeouts alone can multiply into an unbounded total when
     // DNS returns many dead IPv4/IPv6 endpoints.
-    final totalBudget = timeout;
+    final totalBudget = timeout * 3;
     Duration remainingBudget() {
       final left = totalBudget - watch.elapsed;
       return left > Duration.zero ? left : Duration.zero;
