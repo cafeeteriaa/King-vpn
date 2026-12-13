@@ -9,6 +9,7 @@ class _FakeProbeAdapter implements KingTransportProbeAdapter {
   bool tlsFails = false;
   bool invalidHttpResponse = false;
   bool reportHttpPinning = true;
+  bool wrongHttpRemoteAddress = false;
 
   @override
   bool get supportsAddressPinnedHttp => reportHttpPinning;
@@ -56,6 +57,9 @@ class _FakeProbeAdapter implements KingTransportProbeAdapter {
     bytesReceived: invalidHttpResponse ? maxResponseBytes + 1 : 4096,
     elapsed: const Duration(milliseconds: 80),
     protocolVersion: '1.1',
+    remoteAddress: wrongHttpRemoteAddress
+        ? '192.0.2.99'
+        : httpAddress,
   );
 
   @override
@@ -123,6 +127,7 @@ void main() {
       expect(report.tlsHandshakeLatency, const Duration(milliseconds: 24));
       expect(report.negotiatedAlpn, 'h2');
       expect(report.httpStatus, KingTransportProbeEngine.verified);
+      expect(report.httpRequestedAddress, '203.0.113.10');
       expect(report.httpTargetAddress, '203.0.113.10');
       expect(report.httpAddressPinned, isTrue);
       expect(adapter.httpAddress, report.httpTargetAddress);
@@ -224,8 +229,24 @@ void main() {
       ).probe(host: 'edge.example.com', port: 443);
 
       expect(report.httpStatus, KingTransportProbeEngine.verified);
-      expect(report.httpTargetAddress, report.selectedAddress);
+      expect(report.httpRequestedAddress, report.selectedAddress);
+      expect(report.httpTargetAddress, isNull);
       expect(report.httpAddressPinned, isFalse);
+    });
+
+    test('rejects HTTP peer address mismatch instead of accepting false pinning', () async {
+      final adapter = _FakeProbeAdapter()..wrongHttpRemoteAddress = true;
+      final report = await KingTransportProbeEngine(
+        adapter: adapter,
+      ).probe(host: 'edge.example.com', port: 443);
+
+      expect(report.tlsStatus, KingTransportProbeEngine.verified);
+      expect(report.httpStatus, KingTransportProbeEngine.failed);
+      expect(report.httpRequestedAddress, '203.0.113.10');
+      expect(report.httpTargetAddress, isNull);
+      expect(report.httpAddressPinned, isFalse);
+      expect(report.httpThroughputMbps, isNull);
+      expect(report.findings.join(' '), contains('StateError'));
     });
 
     test('rejects malformed HTTP adapter measurements without publishing throughput', () async {
