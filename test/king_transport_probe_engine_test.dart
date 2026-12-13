@@ -7,6 +7,7 @@ class _FakeProbeAdapter implements KingTransportProbeAdapter {
   bool dnsFails = false;
   bool tcpFails = false;
   bool tlsFails = false;
+  bool invalidHttpResponse = false;
   Duration lookupDelay = Duration.zero;
   Duration tcpDelay = Duration.zero;
   final Set<String> failingAddresses = <String>{};
@@ -45,10 +46,10 @@ class _FakeProbeAdapter implements KingTransportProbeAdapter {
     Uri uri,
     Duration timeout,
     int maxResponseBytes,
-  ) async => const KingHttpProbeResult(
-    statusCode: 200,
-    bytesReceived: 4096,
-    elapsed: Duration(milliseconds: 80),
+  ) async => KingHttpProbeResult(
+    statusCode: invalidHttpResponse ? 700 : 200,
+    bytesReceived: invalidHttpResponse ? maxResponseBytes + 1 : 4096,
+    elapsed: const Duration(milliseconds: 80),
     protocolVersion: '1.1',
   );
 
@@ -164,6 +165,20 @@ void main() {
       expect(watch.elapsed, lessThan(const Duration(milliseconds: 300)));
       expect(adapter.attemptedAddresses.length, lessThanOrEqualTo(1));
       expect(report.findings.join(' '), contains('budget'));
+    });
+
+    test('rejects malformed HTTP adapter measurements without publishing throughput', () async {
+      final adapter = _FakeProbeAdapter()..invalidHttpResponse = true;
+      final report = await KingTransportProbeEngine(
+        adapter: adapter,
+      ).probe(host: 'edge.example.com', port: 443);
+
+      expect(report.tlsStatus, KingTransportProbeEngine.verified);
+      expect(report.httpStatus, KingTransportProbeEngine.failed);
+      expect(report.httpStatusCode, isNull);
+      expect(report.httpBytesReceived, isNull);
+      expect(report.httpThroughputMbps, isNull);
+      expect(report.findings.join(' '), contains('StateError'));
     });
 
     test('does not attempt TCP or TLS after DNS failure', () async {
