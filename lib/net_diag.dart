@@ -147,6 +147,22 @@ Future<String> netDiagnose() async {
   } catch (e, stk) { logError(e, stk); }
   final dnsDoh = await dohResolve('www.google.com');
 
+  // Structured, bounded DNS/TCP/TLS evidence complements the legacy matrix.
+  // This is a direct endpoint diagnostic, not proof of VPN-tunnel routing.
+  Map<String, Object?>? transportEvidence;
+  try {
+    transportEvidence = (await KingUnifiedExecutionEngine.instance
+        .probeTransportEndpoint(
+          host: 'www.google.com',
+          port: 443,
+          verifyTls: true,
+          verifyHttp: false,
+          timeout: const Duration(seconds: 3),
+        )).toJson();
+  } catch (e, stk) {
+    logError(e, stk);
+  }
+
   void sec(String t, int a, int z) {
     b.writeln(t);
     for (var i = a; i <= z; i++) {
@@ -170,6 +186,22 @@ Future<String> netDiagnose() async {
       : '✅ DNS-over-HTTPS: $dnsDoh');
   if (dnsSys.isNotEmpty && dnsDoh != null && dnsSys != dnsDoh) {
     b.writeln('ℹ️ جواب DNS سیستم با DoH فرق دارد (ممکن است دستکاری شده باشد)');
+  }
+  b.writeln('— شواهد ساختاری DNS / TCP / TLS —');
+  if (transportEvidence == null) {
+    b.writeln('⚪ اندازه‌گیری ساختاری در دسترس نبود؛ نتیجه نامشخص است.');
+  } else {
+    b.writeln('DNS: ${transportEvidence['dnsStatus']}');
+    b.writeln('TCP: ${transportEvidence['tcpStatus']}');
+    b.writeln('TLS: ${transportEvidence['tlsStatus']}');
+    b.writeln('IP انتخاب‌شده: ${transportEvidence['selectedAddress'] ?? 'نامشخص'}');
+    b.writeln('ALPN: ${transportEvidence['negotiatedAlpn'] ?? 'نامشخص'}');
+    final findings = transportEvidence['findings'];
+    if (findings is List && findings.isNotEmpty) {
+      for (final finding in findings) {
+        b.writeln('• $finding');
+      }
+    }
   }
   b.writeln();
 
