@@ -34,7 +34,7 @@ void main() {
       });
       final evidence = result['componentEvidence'] as List;
       expect(evidence[0]['observation'], 'DNS_STAGE_FAILED');
-      expect(evidence[1]['status'], 'INCOMPATIBLE_OBSERVED');
+      expect(evidence[1]['status'], 'STAGE_FAILURE_OBSERVED');
       expect(result['interpretationBoundary'], contains('do not prove DPI'));
       expect(result['dpiDetected'], isFalse);
     });
