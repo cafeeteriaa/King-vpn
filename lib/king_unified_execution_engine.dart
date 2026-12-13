@@ -132,6 +132,7 @@ class KingUnifiedExecutionEngine {
   KingRuntimeEvidenceReport? _lastEvidence;
   KingConnectionQualityReport? _lastQuality;
   KingTransportProbeReport? _lastTransport;
+  int _transportProbeGeneration = 0;
 
   String get sessionId => _sessionId;
   String get coreId => _coreId;
@@ -156,6 +157,7 @@ class KingUnifiedExecutionEngine {
     }
     _sessionId = sid;
     _coreId = core;
+    _transportProbeGeneration++;
     _state = 'STARTING';
     _traffic.reset();
     _lastTraffic = null;
@@ -422,6 +424,7 @@ class KingUnifiedExecutionEngine {
   }) async {
     final originatingSession = _sessionId;
     final originatingCore = _coreId;
+    final probeGeneration = ++_transportProbeGeneration;
     if (originatingSession.isEmpty || originatingCore.isEmpty ||
         _state == 'STOPPED' || _state == 'DISCONNECTED' || _state == 'FAILED') {
       throw StateError('Transport diagnostics require an active KING session.');
@@ -436,16 +439,15 @@ class KingUnifiedExecutionEngine {
       now: now,
     );
     if (_sessionId != originatingSession || _coreId != originatingCore ||
+        _transportProbeGeneration != probeGeneration ||
         _state == 'STOPPED' || _state == 'DISCONNECTED' || _state == 'FAILED') {
-      throw StateError('Transport probe completed after its originating session ended or changed.');
+      throw StateError('Transport probe completed after its originating session ended, changed, or was superseded.');
     }
-    final observedAt = report.observedAt;
-    final latestAt = latest?.observedAt;
-    if (latestAt != null && observedAt.isBefore(latestAt)) {
-      throw StateError('Transport probe result is older than the active session snapshot.');
-    }
+    // Snapshot time is completion time; report.observedAt remains the start of
+    // the bounded probe window. Ordinary live-counter updates during probing
+    // must not discard an otherwise valid endpoint observation.
     _lastTransport = report;
-    _publish(observedAt);
+    _publish(DateTime.now());
     return report;
   }
 
@@ -460,6 +462,7 @@ class KingUnifiedExecutionEngine {
   );
 
   KingUnifiedExecutionSnapshot stop({DateTime? now}) {
+    _transportProbeGeneration++;
     _state = 'STOPPED';
     _traffic.reset();
     _lastTraffic = null;
@@ -496,6 +499,7 @@ class KingUnifiedExecutionEngine {
 
   /// Deterministic test/reset hook. Does not alter app preferences or configs.
   void resetForTest() {
+    _transportProbeGeneration++;
     _sessionId = '';
     _coreId = '';
     _state = 'STOPPED';
