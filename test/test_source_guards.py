@@ -3007,5 +3007,25 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertIn("'leakFreeVerified': false", analyzer)
         self.assertIn("'CONFIGURED_LITERAL_DNS_SERVERS'", analyzer)
 
+    def test_native_runtime_evidence_is_verified_once_before_multicast(self):
+        own_vpn = (ROOT / 'lib' / 'own_vpn.dart').read_text(encoding='utf-8')
+        self.assertIn('_runtimeEvidenceAuthSubscription ??=', own_vpn)
+        self.assertIn('_runtimeEvidenceController.stream.listen(', own_vpn)
+        self.assertIn('unawaited(_publishRuntimeEvidenceReport(evidence))', own_vpn)
+        self.assertIn('_runtimeEvidenceReportsController.stream', own_vpn)
+        self.assertNotIn('ownVpnRuntimeEvidence.asyncMap(', own_vpn)
+        self.assertIn("'verifyRuntimeEvidence', evidence", own_vpn)
+
+    def test_transport_probe_attaches_observation_only_dpi_components(self):
+        probe = (ROOT / 'lib' / 'king_transport_probe_engine.dart').read_text(encoding='utf-8')
+        engine = (ROOT / 'lib' / 'king_dpi_observation_engine.dart').read_text(encoding='utf-8')
+        self.assertIn("import 'king_dpi_observation_engine.dart';", probe)
+        self.assertIn('KingDpiObservationEngine.analyze(result)', probe)
+        self.assertIn("'id': 181", engine)
+        self.assertIn("'id': 182", engine)
+        self.assertIn("'bypassVerified': false", engine)
+        self.assertIn("'tunnelVerified': false", engine)
+        self.assertIn('Failures do not prove DPI', engine)
+
 if __name__ == '__main__':
     unittest.main()
