@@ -60,12 +60,15 @@ class KingHttpProbeResult {
   final int bytesReceived;
   final Duration elapsed;
   final String? protocolVersion;
+  /// Actual peer address reported by dart:io, when the connection is exposed.
+  final String? remoteAddress;
 
   const KingHttpProbeResult({
     required this.statusCode,
     required this.bytesReceived,
     required this.elapsed,
     required this.protocolVersion,
+    this.remoteAddress,
   });
 }
 
@@ -138,6 +141,7 @@ class KingIoTransportProbeAdapter implements KingTransportProbeAdapter {
         // dart:io HttpClientResponse does not expose the HTTP protocol version.
         // Keep this unknown instead of inferring it from headers or ALPN.
         protocolVersion: null,
+        remoteAddress: response.connectionInfo?.remoteAddress.address,
       );
     } finally {
       client.close(force: true);
@@ -241,6 +245,7 @@ class KingTransportProbeReport {
   final String dnsStatus;
   final String tcpStatus;
   final String tlsStatus;
+  final String? httpRequestedAddress;
   final String? httpTargetAddress;
   final bool httpAddressPinned;
   final int? httpStatusCode;
@@ -263,6 +268,7 @@ class KingTransportProbeReport {
     required this.dnsStatus,
     required this.tcpStatus,
     required this.tlsStatus,
+    required this.httpRequestedAddress,
     required this.httpTargetAddress,
     required this.httpAddressPinned,
     required this.httpStatusCode,
@@ -294,6 +300,7 @@ class KingTransportProbeReport {
       'dnsStatus': dnsStatus,
       'tcpStatus': tcpStatus,
       'tlsStatus': tlsStatus,
+      'httpRequestedAddress': httpRequestedAddress,
       'httpTargetAddress': httpTargetAddress,
       'httpAddressPinned': httpAddressPinned,
       'httpStatusCode': httpStatusCode,
@@ -398,7 +405,9 @@ class KingTransportProbeEngine {
     Duration? tcpLatency;
     Duration? tlsLatency;
     String? alpn;
+    String? httpRequestedAddress;
     String? httpTargetAddress;
+    var httpAddressPinned = false;
     int? httpCode;
     int? httpBytes;
     Duration? httpLatency;
@@ -489,13 +498,13 @@ class KingTransportProbeEngine {
           if (httpAddress == null) {
             throw StateError('HTTP probe has no verified TLS-selected address');
           }
+          httpRequestedAddress = httpAddress.address;
           final result = await adapter.requestHttpAddress(
             Uri.https(normalizedHost, '/'),
             httpAddress,
             httpBudget,
             maxHttpResponseBytes,
           ).timeout(remainingBudget());
-          httpTargetAddress = httpAddress.address;
           // Adapter output is a trust boundary: reject malformed measurements
           // before they can influence throughput scoring or evidence reports.
           if (result.statusCode < 100 || result.statusCode > 599 ||
@@ -504,6 +513,16 @@ class KingTransportProbeEngine {
               result.elapsed <= Duration.zero) {
             throw StateError('HTTP probe adapter returned invalid measurements');
           }
+          final remoteAddress = result.remoteAddress;
+          if (remoteAddress != null && remoteAddress != httpAddress.address) {
+            throw StateError('HTTP peer address differs from the selected DNS answer');
+          }
+          if (adapter.supportsAddressPinnedHttp && remoteAddress == null) {
+            throw StateError('Pinned HTTP adapter did not expose its connected peer address');
+          }
+          httpTargetAddress = remoteAddress;
+          httpAddressPinned = adapter.supportsAddressPinnedHttp &&
+              remoteAddress == httpAddress.address;
           httpCode = result.statusCode;
           httpBytes = result.bytesReceived;
           httpLatency = result.elapsed;
@@ -549,9 +568,9 @@ class KingTransportProbeEngine {
       dnsStatus: dnsStatus,
       tcpStatus: tcpStatus,
       tlsStatus: tlsStatus,
+      httpRequestedAddress: httpRequestedAddress,
       httpTargetAddress: httpTargetAddress,
-      httpAddressPinned: httpTargetAddress != null &&
-          adapter.supportsAddressPinnedHttp,
+      httpAddressPinned: httpAddressPinned,
       httpStatusCode: httpCode,
       httpBytesReceived: httpBytes,
       httpLatency: httpLatency,
