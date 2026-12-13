@@ -285,9 +285,14 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
             Map<String, Object> recovery = new HashMap<>();
             long failovers = runtimeFailoverEvents.get();
             long generation = runtimeGeneration.get();
-            recovery.put("attempted", failovers > 0L);
-            recovery.put("recovered", failovers > 0L && "connected".equals(state));
-            recovery.put("previousGeneration", Math.max(0L, generation - 1L));
+            // Recovery is scoped to this event. A prior failover must never
+            // authenticate a later user-initiated initial connection.
+            boolean recoveryAttempted = event.startsWith("recovery_");
+            boolean recoverySucceeded = recoveryAttempted && "connected".equals(state);
+            recovery.put("attempted", recoveryAttempted);
+            recovery.put("recovered", recoverySucceeded);
+            recovery.put("previousGeneration", recoveryAttempted
+                    ? Math.max(0L, generation - 1L) : generation);
             recovery.put("activeGeneration", generation);
             recovery.put("failoverEvents", failovers);
             e.put("recovery", recovery);
@@ -498,7 +503,7 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
             currentIdx = 0; // جدید: new list starts at 0; a stale index from the last session was saved before
             fails = 0;      // جدید
             saveState(); // persist the pending list first, so a restart mid-connect can resume it
-            if (connectFrom(0)) {
+            if (connectFrom(0, false)) {
                 saveState();
                 startWatchdog(CHECK_EVERY_SEC);
                 emit("CONNECTED", "", attempt); // جدید
@@ -519,7 +524,7 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
                 return;
             }
             startForegroundSafe(servers.get(currentIdx).remark);
-            if (connectFrom(currentIdx)) {
+            if (connectFrom(currentIdx, true)) {
                 saveState();
                 startWatchdog(CHECK_EVERY_SEC);
                 return;
@@ -545,7 +550,7 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
     }
 
     /** Try each server starting at [first]; the first one that comes up wins. */
-    private boolean connectFrom(int first) {
+    private boolean connectFrom(int first, boolean recoveryAttempt) {
         int n = servers.size();
         for (int k = 0; k < n; k++) {
             if (stopping) return false; // جدید: a Stop stops the list walk at once; no next server starts
@@ -555,9 +560,10 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
             if (bringUpWithTimeout(s)) {
                 currentIdx = idx;
                 long generation = runtimeGeneration.incrementAndGet();
-                if (generation > 1L) runtimeFailoverEvents.incrementAndGet();
+                if (recoveryAttempt) runtimeFailoverEvents.incrementAndGet();
                 lastEvidenceGeneration = generation;
-                emitRuntimeEvidence("connected", generation > 1L ? "failover_connected" : "initial_connected");
+                emitRuntimeEvidence("connected", recoveryAttempt
+                        ? "recovery_connected" : "initial_connected");
                 fails = 0;
                 healthyStreak = 0;
                 active = true;
@@ -979,7 +985,7 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
             }
             Log.w(TAG, "switching to the highest-scored eligible backup");
             int next = bestScoredBackupIndex();
-            if (next >= 0 && connectFrom(next)) {
+            if (next >= 0 && connectFrom(next, true)) {
                 saveState();
                 rescheduleNormal();
             } else {
@@ -1028,6 +1034,7 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
         lastError = "all servers down; retrying in " + delay + "s";
         Log.w(TAG, lastError);
         updateNotification("در حال تلاش برای اتصال مجدد… (" + delay + "s)");
+        emitRuntimeEvidence("degraded", "recovery_failed");
         scheduleTask(this::retryWholeListNow, delay);
     }
 
@@ -1036,7 +1043,7 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
             retryWaiting = false;
             if (stopping || servers.isEmpty()) return;
             Log.i(TAG, "retrying full server list after backoff");
-            if (connectFrom(0)) {
+            if (connectFrom(0, true)) {
                 saveState();
                 rescheduleNormal();
             } else {
