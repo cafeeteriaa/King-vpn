@@ -151,6 +151,10 @@ class KingIoTransportProbeAdapter implements KingTransportProbeAdapter {
     final watch = Stopwatch()..start();
     final raw = await Socket.connect(address, port, timeout: timeout);
     SecureSocket? secure;
+    // Future.timeout at the caller does not cancel a TLS handshake. Keep an
+    // adapter-owned deadline that closes the underlying socket, so a stalled
+    // peer cannot retain a raw descriptor after the probe has timed out.
+    final handshakeDeadline = Timer(timeout, raw.destroy);
     try {
       // TCP is pinned to the DNS answer, while TLS still uses the original
       // hostname for SNI and certificate hostname validation.
@@ -158,13 +162,14 @@ class KingIoTransportProbeAdapter implements KingTransportProbeAdapter {
         raw,
         host: host,
         supportedProtocols: const <String>['h2', 'http/1.1'],
-      ).timeout(timeout);
+      );
       watch.stop();
       return KingTlsProbeResult(
         elapsed: watch.elapsed,
         negotiatedProtocol: secure.selectedProtocol,
       );
     } finally {
+      handshakeDeadline.cancel();
       secure?.destroy();
       if (secure == null) raw.destroy();
     }
