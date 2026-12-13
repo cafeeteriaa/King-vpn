@@ -2963,6 +2963,27 @@ class KingTrafficConsistencyAnalyzer {
         if (rawTls is Map) {
           final tls = _stringMap(rawTls); final serverName = tls['serverName'];
           if (serverName != null && serverName.toString().isNotEmpty && !_validDomain(serverName.toString())) add('invalid_tls_server_name', 'error', index, 'TLS serverName must be a DNS hostname, not an IP literal');
+          const tlsVersionOrder = {'1.0': 10, '1.1': 11, '1.2': 12, '1.3': 13};
+          final minVersion = tls['minVersion']?.toString();
+          final maxVersion = tls['maxVersion']?.toString();
+          if (minVersion != null && !tlsVersionOrder.containsKey(minVersion)) {
+            add('invalid_tls_min_version', 'error', index, 'TLS minVersion must be one of 1.0, 1.1, 1.2, or 1.3');
+          }
+          if (maxVersion != null && !tlsVersionOrder.containsKey(maxVersion)) {
+            add('invalid_tls_max_version', 'error', index, 'TLS maxVersion must be one of 1.0, 1.1, 1.2, or 1.3');
+          }
+          if (minVersion != null && maxVersion != null &&
+              tlsVersionOrder.containsKey(minVersion) &&
+              tlsVersionOrder.containsKey(maxVersion) &&
+              tlsVersionOrder[minVersion]! > tlsVersionOrder[maxVersion]!) {
+            add('inverted_tls_version_range', 'error', index, 'TLS minVersion cannot be newer than maxVersion');
+          }
+          final echConfigList = tls['echConfigList'];
+          if (echConfigList != null && echConfigList.toString().trim().isNotEmpty &&
+              ((minVersion != null && minVersion != '1.3') ||
+               (maxVersion != null && maxVersion != '1.3'))) {
+            add('ech_tls_version_conflict', 'error', index, 'ECH requires TLS 1.3; configured TLS version bounds conflict');
+          }
           final alpn = tls['alpn'];
           if (alpn != null) {
             if (alpn is! List || alpn.any((value) => value is! String || value.isEmpty || value.length > 255 || value.runes.any((r) => r < 33 || r > 126))) add('invalid_alpn', 'error', index, 'TLS ALPN must contain non-empty printable protocol tokens');
