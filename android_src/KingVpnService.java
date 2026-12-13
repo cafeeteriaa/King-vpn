@@ -149,6 +149,7 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
     /** Last successful Builder route configuration; configuration is not leak verification. */
     private volatile boolean ipv4DefaultRouteConfigured = false;
     private volatile boolean ipv6SinkholeRouteConfigured = false;
+    private volatile int configuredDnsServerCount = 0;
     // جدید: ONE scheduler for the whole service (was a new executor per tick, never closed)
     private volatile ScheduledExecutorService scheduler = null;
     // جدید: the pending watchdog tick; cancelled when replaced
@@ -281,6 +282,7 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
             tunnel.put("coreRunning", coreRunning);
             tunnel.put("ipv4DefaultRouteConfigured", ipv4DefaultRouteConfigured);
             tunnel.put("ipv6SinkholeRouteConfigured", ipv6SinkholeRouteConfigured);
+            tunnel.put("configuredDnsServerCount", configuredDnsServerCount);
             tunnel.put("routePolicyScope",
                     "VpnService.Builder route configuration and descriptor state only; no DNS, route, or IPv6 leak verdict.");
             e.put("tunnel", tunnel);
@@ -1132,6 +1134,7 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
     private ParcelFileDescriptor establish(V2rayConfig cfg) {
         ipv4DefaultRouteConfigured = false;
         ipv6SinkholeRouteConfigured = false;
+        configuredDnsServerCount = 0;
         try {
             Builder b = new Builder();
             b.setSession(cfg.REMARK.isEmpty() ? "King VPN" : cfg.REMARK);
@@ -1146,6 +1149,7 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
             }
             b.addRoute("0.0.0.0", 0);
             ipv4DefaultRouteConfigured = true;
+            configuredDnsServerCount = addConfiguredDnsServers(b, cfg.V2RAY_FULL_JSON_CONFIG);
             // FIX #49: the app is NOT excluded from the tunnel. Its own requests (e.g. the ASN
             // lookup in nat_ultra.dart, which uses DIRECT) must go through the VPN, otherwise they
             // show the real IP. Only the core's outbound sockets are exempt, via protect() in onProtect.
@@ -1153,6 +1157,7 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
         } catch (Exception e) {
             ipv4DefaultRouteConfigured = false;
             ipv6SinkholeRouteConfigured = false;
+            configuredDnsServerCount = 0;
             Log.e(TAG, "establish failed", e);
             lastError = "establish failed: " + e.getMessage();
             return null;
@@ -1274,6 +1279,57 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
             tun = null;
             ipv4DefaultRouteConfigured = false;
             ipv6SinkholeRouteConfigured = false;
+            configuredDnsServerCount = 0;
+        }
+    }
+
+    private int addConfiguredDnsServers(Builder builder, String config) {
+        int added = 0;
+        try {
+            JSONObject root = new JSONObject(config == null ? "" : config);
+            JSONObject dns = root.optJSONObject("dns");
+            JSONArray servers = dns == null ? null : dns.optJSONArray("servers");
+            if (servers == null) return 0;
+            for (int i = 0; i < servers.length(); i++) {
+                Object entry = servers.opt(i);
+                String candidate = null;
+                if (entry instanceof String) {
+                    candidate = (String) entry;
+                } else if (entry instanceof JSONObject) {
+                    candidate = ((JSONObject) entry).optString("address", null);
+                }
+                if (!isPlainIpAddress(candidate)) continue;
+                try {
+                    builder.addDnsServer(candidate.trim());
+                    added++;
+                } catch (Exception invalidDnsServer) {
+                    Log.w(TAG, "Skipping invalid configured DNS server", invalidDnsServer);
+                }
+            }
+        } catch (Exception parseError) {
+            Log.w(TAG, "Unable to read configured DNS server list", parseError);
+        }
+        return added;
+    }
+
+    private static boolean isPlainIpAddress(String value) {
+        if (value == null) return false;
+        String host = value.trim();
+        if (host.isEmpty() || host.contains("/") || host.contains("://")) return false;
+        if (host.contains(":")) {
+            return host.length() <= 45 && host.matches("^[0-9a-fA-F:]+$");
+        }
+        String[] parts = host.split("\\.", -1);
+        if (parts.length != 4) return false;
+        try {
+            for (String part : parts) {
+                if (part.isEmpty() || part.length() > 3) return false;
+                int octet = Integer.parseInt(part);
+                if (octet < 0 || octet > 255) return false;
+            }
+            return true;
+        } catch (NumberFormatException invalid) {
+            return false;
         }
     }
 
