@@ -118,6 +118,31 @@ void main() {
       expect(dpi['bypassVerified'], isFalse);
     });
 
+    test('closes the pinned socket when a TLS peer stalls', () async {
+      final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+      Socket? accepted;
+      final acceptedFuture = server.first.then((socket) {
+        accepted = socket;
+        return socket;
+      });
+      try {
+        final probe = KingIoTransportProbeAdapter().handshakeTlsAddress(
+          'localhost',
+          InternetAddress.loopbackIPv4,
+          server.port,
+          const Duration(milliseconds: 150),
+        );
+        await acceptedFuture;
+        await expectLater(probe, throwsA(anything));
+        // The adapter's own deadline must close the raw descriptor even
+        // though SecureSocket.secure itself has no timeout parameter.
+        expect(accepted!.done, completes);
+      } finally {
+        accepted?.destroy();
+        await server.close();
+      }
+    });
+
     test('falls back across DNS answers and pins TLS to the reachable address', () async {
       final adapter = _FakeProbeAdapter()
         ..failingAddresses.add('203.0.113.10');
