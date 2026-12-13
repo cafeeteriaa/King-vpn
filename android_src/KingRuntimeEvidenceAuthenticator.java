@@ -42,7 +42,7 @@ public final class KingRuntimeEvidenceAuthenticator {
             Map<String, Object> signed = new LinkedHashMap<>(payload);
             signed.put("evidenceAuth", auth);
             return signed;
-        } catch (Exception e) {
+        } catch (Throwable e) {
             // Preserve the evidence event, but never label it authenticated.
             return new LinkedHashMap<>(evidence);
         }
@@ -70,7 +70,7 @@ public final class KingRuntimeEvidenceAuthenticator {
             }
             byte[] expected = mac(getOrCreateKey(), canonical(payload));
             return java.security.MessageDigest.isEqual(expected, supplied);
-        } catch (Exception e) {
+        } catch (Throwable e) {
             return false;
         }
     }
