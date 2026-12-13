@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'errjournal.dart';
+import 'king_forgery_runtime_evidence.dart';
 import 'package:flutter/services.dart';
 
 // KINGVPN: اتصال VPN با سرویس خود برنامه (کانال king/vpn)
@@ -13,6 +14,43 @@ const MethodChannel _kingVpnChannel = MethodChannel('king/vpn');
 // جدید: the native service reports the real outcome of a start through the 'status' call:
 // 'CONNECTED', 'FAILED' or 'STOPPED'. The plugin's status events are not used for this path.
 Completer<String>? _startWaiter;
+final StreamController<Map<String, dynamic>> _runtimeEvidenceController =
+    StreamController<Map<String, dynamic>>.broadcast();
+
+/// Native service lifecycle observations. These are not authenticated proof,
+/// packet counters, or privacy/leak verification.
+Stream<Map<String, dynamic>> get ownVpnRuntimeEvidence =>
+    _runtimeEvidenceController.stream;
+
+final StreamController<Map<String, dynamic>> _runtimeEvidenceReportsController =
+    StreamController<Map<String, dynamic>>.broadcast();
+StreamSubscription<Map<String, dynamic>>? _runtimeEvidenceAuthSubscription;
+
+/// Verifies each native event exactly once before broadcasting the same report
+/// to all listeners. A per-listener asyncMap would consume the native replay
+/// nonce once per subscriber and make a second listener see a false rejection.
+Stream<Map<String, dynamic>> get ownVpnRuntimeEvidenceReports {
+  _ensureStatusHandler();
+  return _runtimeEvidenceReportsController.stream;
+}
+
+Future<void> _publishRuntimeEvidenceReport(Map<String, dynamic> evidence) async {
+  var authenticated = false;
+  try {
+    authenticated = await _kingVpnChannel.invokeMethod<bool>(
+          'verifyRuntimeEvidence', evidence) ==
+      true;
+  } catch (error, stackTrace) {
+    errJournalAdd(error, kind: 'RUNTIME_EVIDENCE_AUTH', st: stackTrace);
+  }
+  _runtimeEvidenceReportsController.add(
+    KingForgeryRuntimeEvidence.analyze(
+      evidence,
+      verifyEvidence: (_) => authenticated,
+    ),
+  );
+}
+
 bool _handlerSet = false;
 // FIX #83: each start gets an id. The native service echoes it in every status message,
 // so a late CONNECTED/FAILED from an earlier attempt cannot complete the current waiter.
@@ -25,7 +63,20 @@ int _ownAttemptCurrent = 0;
 void _ensureStatusHandler() {
   if (_handlerSet) return;
   _handlerSet = true;
+  // One upstream subscription owns HMAC/replay verification for each event.
+  _runtimeEvidenceAuthSubscription ??= _runtimeEvidenceController.stream.listen(
+    (evidence) => unawaited(_publishRuntimeEvidenceReport(evidence)),
+  );
   _kingVpnChannel.setMethodCallHandler((call) async {
+    if (call.method == 'runtimeEvidence') {
+      final raw = call.arguments;
+      if (raw is Map) {
+        _runtimeEvidenceController.add(<String, dynamic>{
+          for (final entry in raw.entries) entry.key.toString(): entry.value,
+        });
+      }
+      return null;
+    }
     if (call.method != 'status') return null;
     final args = call.arguments;
     final state = args is Map ? '${args['state'] ?? ''}' : '';

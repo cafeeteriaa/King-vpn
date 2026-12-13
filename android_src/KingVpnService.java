@@ -5,7 +5,10 @@ import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
+import android.content.BroadcastReceiver;
+import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.net.VpnService;
 import android.os.Build;
@@ -26,6 +29,12 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Locale;
+import java.util.TimeZone;
+import java.util.UUID;
+import java.text.SimpleDateFormat;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -137,6 +146,10 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
     private final Object lock = new Object();
     private final List<Srv> servers = new ArrayList<>();
     private ParcelFileDescriptor tun = null;
+    /** Last successful Builder route configuration; configuration is not leak verification. */
+    private volatile boolean ipv4DefaultRouteConfigured = false;
+    private volatile boolean ipv6SinkholeRouteConfigured = false;
+    private volatile int configuredDnsServerCount = 0;
     // جدید: ONE scheduler for the whole service (was a new executor per tick, never closed)
     private volatile ScheduledExecutorService scheduler = null;
     // جدید: the pending watchdog tick; cancelled when replaced
@@ -207,8 +220,115 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
     }
     /** جدید: set by MainActivity. States: CONNECTED, FAILED, STOPPED. */
     public static volatile StatusSink statusSink = null;
+    /** Optional telemetry sink; evidence is observational and is never treated as authenticated. */
+    public interface EvidenceSink { void onEvidence(Map<String, Object> evidence); }
+    public static volatile EvidenceSink evidenceSink = null;
+    private final AtomicLong runtimeGeneration = new AtomicLong(0L);
+    private final AtomicLong runtimeFailoverEvents = new AtomicLong(0L);
+    private final AtomicLong healthProbeSamples = new AtomicLong(0L);
+    private final AtomicLong healthProbeSuccesses = new AtomicLong(0L);
+    private final AtomicLong healthProbeFailures = new AtomicLong(0L);
+    /** Serializes probe counter updates with evidence snapshots to prevent torn totals. */
+    private final Object healthProbeSnapshotLock = new Object();
+    private volatile String lastHealthProbeResult = "not_observed";
+    /** Cumulative Xray outbound counters delivered by flutter_v2ray_client's own core stats broadcast. */
+    private final AtomicLong xrayUploadTotalBytes = new AtomicLong(-1L);
+    private final AtomicLong xrayDownloadTotalBytes = new AtomicLong(-1L);
+    private final AtomicLong xrayTxBytesDelta = new AtomicLong(0L);
+    private final AtomicLong xrayRxBytesDelta = new AtomicLong(0L);
+    private final AtomicLong xrayTrafficSamples = new AtomicLong(0L);
+    /** Keeps totals, deltas and sample count from being observed as a torn snapshot. */
+    private final Object xrayTrafficSnapshotLock = new Object();
+    private volatile boolean xrayTrafficReceiverRegistered = false;
+    private final BroadcastReceiver xrayTrafficReceiver = new BroadcastReceiver() {
+        @Override public void onReceive(Context context, Intent intent) {
+            recordXrayCoreTraffic(intent);
+        }
+    };
+    private volatile long lastEvidenceGeneration = 0L;
     /** جدید: the running instance, so the app can stop it directly (no background startService). */
     public static volatile KingVpnService instance = null;
+
+    /** Emits service-owned lifecycle observations only; no byte counters or leak verdicts are fabricated. */
+    private void emitRuntimeEvidence(String state, String event) {
+        EvidenceSink sink = evidenceSink;
+        if (sink == null) return;
+        try {
+            Map<String, Object> e = new HashMap<>();
+            e.put("sessionId", getPackageName() + ":" + android.os.Process.myPid() + ":" + activeAttemptId);
+            SimpleDateFormat fmt = new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US);
+            fmt.setTimeZone(TimeZone.getTimeZone("UTC"));
+            e.put("observedAt", fmt.format(new java.util.Date()));
+            e.put("source", "king_vpn_service");
+            e.put("evidenceId", UUID.randomUUID().toString());
+            e.put("event", event);
+            Map<String, Object> tunnel = new HashMap<>();
+            tunnel.put("state", state);
+            boolean tunDescriptorOpen = false;
+            synchronized (tunLock) {
+                try {
+                    tunDescriptorOpen = tun != null && tun.getFd() >= 0;
+                } catch (IllegalStateException closedDescriptor) {
+                    tunDescriptorOpen = false;
+                }
+            }
+            boolean coreRunning = false;
+            try {
+                coreRunning = V2rayCoreManager.getInstance().isV2rayCoreRunning();
+            } catch (Throwable stateError) {
+                Log.w(TAG, "Unable to snapshot native core state for evidence", stateError);
+            }
+            tunnel.put("interfaceDescriptorOpen", tunDescriptorOpen);
+            tunnel.put("coreRunning", coreRunning);
+            tunnel.put("ipv4DefaultRouteConfigured", ipv4DefaultRouteConfigured);
+            tunnel.put("ipv6SinkholeRouteConfigured", ipv6SinkholeRouteConfigured);
+            tunnel.put("configuredDnsServerCount", configuredDnsServerCount);
+            tunnel.put("routePolicyScope",
+                    "VpnService.Builder route configuration and descriptor state only; no DNS, route, or IPv6 leak verdict.");
+            e.put("tunnel", tunnel);
+            synchronized (healthProbeSnapshotLock) {
+                Map<String, Object> probe = new HashMap<>();
+                probe.put("samples", healthProbeSamples.get());
+                probe.put("successes", healthProbeSuccesses.get());
+                probe.put("failures", healthProbeFailures.get());
+                probe.put("lastResult", lastHealthProbeResult);
+                e.put("healthProbe", probe);
+            }
+            synchronized (xrayTrafficSnapshotLock) {
+                Map<String, Object> coreTraffic = new HashMap<>();
+                coreTraffic.put("sampleCount", xrayTrafficSamples.get());
+                coreTraffic.put("totalUploadBytes", Math.max(0L, xrayUploadTotalBytes.get()));
+                coreTraffic.put("totalDownloadBytes", Math.max(0L, xrayDownloadTotalBytes.get()));
+                coreTraffic.put("txBytesDelta", xrayTxBytesDelta.get());
+                coreTraffic.put("rxBytesDelta", xrayRxBytesDelta.get());
+                coreTraffic.put("source", "libv2ray_queryAllOutboundTrafficStats");
+                coreTraffic.put("scope", "Xray proxy/block outbound counters; not a raw TUN descriptor byte counter");
+                coreTraffic.put("tunnelByteAccounting", false);
+                coreTraffic.put("authenticated", false);
+                e.put("coreTraffic", coreTraffic);
+            }
+            Map<String, Object> recovery = new HashMap<>();
+            long totalFailovers = runtimeFailoverEvents.get();
+            long generation = runtimeGeneration.get();
+            // Count a failover only when this recovery event actually changed
+            // the selected server. A resume/reconnect on the same server is
+            // recovery, but it is not a failover.
+            boolean recoveryAttempted = event.startsWith("recovery_");
+            boolean recoverySucceeded = recoveryAttempted && "connected".equals(state);
+            boolean failoverOccurred = "recovery_failover_connected".equals(event);
+            recovery.put("attempted", recoveryAttempted);
+            recovery.put("recovered", recoverySucceeded);
+            recovery.put("previousGeneration", recoveryAttempted
+                    ? Math.max(0L, generation - 1L) : generation);
+            recovery.put("activeGeneration", generation);
+            recovery.put("failoverEvents", failoverOccurred ? 1L : 0L);
+            recovery.put("totalFailoverEvents", totalFailovers);
+            e.put("recovery", recovery);
+            // tx/rx byte deltas and privacy checks are intentionally omitted until independently measured.
+            Map<String, Object> signedEvidence = KingRuntimeEvidenceAuthenticator.sign(this, e);
+            sink.onEvidence(signedEvidence);
+        } catch (Throwable t) { Log.w(TAG, "evidence sink failed", t); }
+    }
 
     /** جدید: sends a status to Dart if a sink is registered. Never throws. */
     private void emit(String state, String error, long attempt) {
@@ -244,11 +364,50 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
 
     private enum ProbeResult { OK, SOFT_FAIL, HARD_FAIL }
 
+    /** Consume the plugin's package-scoped broadcast of libv2ray outbound counters. */
+    private void registerXrayTrafficReceiver() {
+        if (xrayTrafficReceiverRegistered) return;
+        try {
+            IntentFilter filter = new IntentFilter(getPackageName() + ".V2RAY_CONNECTION_INFO");
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                registerReceiver(xrayTrafficReceiver, filter, Context.RECEIVER_NOT_EXPORTED);
+            } else {
+                registerReceiver(xrayTrafficReceiver, filter);
+            }
+            xrayTrafficReceiverRegistered = true;
+        } catch (Throwable t) {
+            Log.w(TAG, "Unable to register Xray core traffic receiver", t);
+        }
+    }
+
+    private void recordXrayCoreTraffic(Intent intent) {
+        if (intent == null) return;
+        long upload = intent.getLongExtra("UPLOAD_TRAFFIC", -1L);
+        long download = intent.getLongExtra("DOWNLOAD_TRAFFIC", -1L);
+        if (upload < 0L || download < 0L) return;
+
+        synchronized (xrayTrafficSnapshotLock) {
+            long previousUpload = xrayUploadTotalBytes.getAndSet(upload);
+            long previousDownload = xrayDownloadTotalBytes.getAndSet(download);
+            // The plugin resets totals when its controller is initialized. A reset
+            // establishes a new baseline; it is never interpreted as a negative delta.
+            long txDelta = previousUpload < 0L || upload < previousUpload
+                    ? 0L : upload - previousUpload;
+            long rxDelta = previousDownload < 0L || download < previousDownload
+                    ? 0L : download - previousDownload;
+            xrayTxBytesDelta.set(txDelta);
+            xrayRxBytesDelta.set(rxDelta);
+            xrayTrafficSamples.incrementAndGet();
+        }
+        emitRuntimeEvidence(active ? "connected" : "degraded", "xray_core_traffic_sample");
+    }
+
     @Override
     public void onCreate() {
         super.onCreate();
         worker = Executors.newSingleThreadExecutor();
         instance = this; // جدید
+        registerXrayTrafficReceiver();
         wireCoreOnce(); // جدید: was setUpListener() on every start
     }
 
@@ -343,14 +502,12 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
     }
 
     /** Last-resort daemon execution when the service worker is already unavailable. */
-    private void runFallback(Runnable r) {
-        Thread t = new Thread(r, "KingVpnService-fallback");
+    private void runFallback(Runnable r) {        Thread t = new Thread(r, "KingVpnService-fallback");
         t.setDaemon(true);
         t.start();
     }
 
-    /** Worker side of ACTION_START: builds the list and connects. */
-    private void startFlow(Srv first, List<Srv> backups, long attempt) {
+    /** Worker side of ACTION_START: builds the list and connects. */    private void startFlow(Srv first, List<Srv> backups, long attempt) {
         synchronized (lock) {
             if (stopping) return; // a stop request arrived first
             // جدید: without the user's VPN consent, establish() fails for every server one by one.
@@ -374,7 +531,7 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
             currentIdx = 0; // جدید: new list starts at 0; a stale index from the last session was saved before
             fails = 0;      // جدید
             saveState(); // persist the pending list first, so a restart mid-connect can resume it
-            if (connectFrom(0)) {
+            if (connectFrom(0, false)) {
                 saveState();
                 startWatchdog(CHECK_EVERY_SEC);
                 emit("CONNECTED", "", attempt); // جدید
@@ -395,7 +552,7 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
                 return;
             }
             startForegroundSafe(servers.get(currentIdx).remark);
-            if (connectFrom(currentIdx)) {
+            if (connectFrom(currentIdx, true)) {
                 saveState();
                 startWatchdog(CHECK_EVERY_SEC);
                 return;
@@ -421,15 +578,25 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
     }
 
     /** Try each server starting at [first]; the first one that comes up wins. */
-    private boolean connectFrom(int first) {
+    private boolean connectFrom(int first, boolean recoveryAttempt) {
         int n = servers.size();
+        final int previousIndex = currentIdx;
         for (int k = 0; k < n; k++) {
             if (stopping) return false; // جدید: a Stop stops the list walk at once; no next server starts
             int idx = (first + k) % n;
             Srv s = servers.get(idx);
             Log.i(TAG, "starting server " + idx + "/" + n + " " + s.remark);
             if (bringUpWithTimeout(s)) {
+                boolean failoverOccurred = recoveryAttempt && idx != previousIndex;
                 currentIdx = idx;
+                long generation = runtimeGeneration.incrementAndGet();
+                if (failoverOccurred) runtimeFailoverEvents.incrementAndGet();
+                lastEvidenceGeneration = generation;
+                emitRuntimeEvidence("connected", !recoveryAttempt
+                        ? "initial_connected"
+                        : failoverOccurred
+                            ? "recovery_failover_connected"
+                            : "recovery_connected");
                 fails = 0;
                 healthyStreak = 0;
                 active = true;
@@ -740,13 +907,11 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
                 // attempt has touched the core; undo our own start and leave.
                 boolean stopped = stopCoreNow();
                 if (stopped) closeTun();
-                return false;
-            }
+                return false;            }
             if (!ok) {
                 lastError = "core startCore returned false";
                 boolean stopped = stopCoreNow();
-                if (stopped) closeTun();
-            }
+                if (stopped) closeTun();            }
             return ok;
         } finally {
             coreLock.unlock();
@@ -809,6 +974,7 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
             return;
         }
         ProbeResult pr = coreUp ? probeResult() : ProbeResult.HARD_FAIL;
+        recordHealthProbe(pr);
 
         synchronized (lock) {
             if (!active || stopping) return;
@@ -852,7 +1018,7 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
             }
             Log.w(TAG, "switching to the highest-scored eligible backup");
             int next = bestScoredBackupIndex();
-            if (next >= 0 && connectFrom(next)) {
+            if (next >= 0 && connectFrom(next, true)) {
                 saveState();
                 rescheduleNormal();
             } else {
@@ -901,6 +1067,7 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
         lastError = "all servers down; retrying in " + delay + "s";
         Log.w(TAG, lastError);
         updateNotification("در حال تلاش برای اتصال مجدد… (" + delay + "s)");
+        emitRuntimeEvidence("degraded", "recovery_failed");
         scheduleTask(this::retryWholeListNow, delay);
     }
 
@@ -909,7 +1076,7 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
             retryWaiting = false;
             if (stopping || servers.isEmpty()) return;
             Log.i(TAG, "retrying full server list after backoff");
-            if (connectFrom(0)) {
+            if (connectFrom(0, true)) {
                 saveState();
                 rescheduleNormal();
             } else {
@@ -923,6 +1090,18 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
      * international probe is skipped: it always fails there, which used to make the
      * watchdog punish good national servers and switch between them forever.
      */
+    private void recordHealthProbe(ProbeResult result) {
+        final String resultName = result.name().toLowerCase(Locale.US);
+        synchronized (healthProbeSnapshotLock) {
+            // Publish all fields as one logical sample before any observer can snapshot them.
+            healthProbeSamples.incrementAndGet();
+            if (result == ProbeResult.OK) healthProbeSuccesses.incrementAndGet();
+            else healthProbeFailures.incrementAndGet();
+            lastHealthProbeResult = resultName;
+        }
+        emitRuntimeEvidence(active ? "connected" : "degraded", "health_probe_" + resultName);
+    }
+
     private ProbeResult probeResult() {
         ProbeResult worst = ProbeResult.HARD_FAIL;
         String[] urls = nationalMode ? DOMESTIC_PROBE_URLS : INTERNATIONAL_PROBE_URLS;
@@ -961,6 +1140,9 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
     }
 
     private ParcelFileDescriptor establish(V2rayConfig cfg) {
+        ipv4DefaultRouteConfigured = false;
+        ipv6SinkholeRouteConfigured = false;
+        configuredDnsServerCount = 0;
         try {
             Builder b = new Builder();
             b.setSession(cfg.REMARK.isEmpty() ? "King VPN" : cfg.REMARK);
@@ -969,15 +1151,21 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
             try {
                 b.addAddress("fd00:1:fd00:1:fd00:1:fd00:1", 126);
                 b.addRoute("::", 0);
+                ipv6SinkholeRouteConfigured = true;
             } catch (Exception e) {
                 Log.w(TAG, "ipv6 sinkhole not supported", e);
             }
             b.addRoute("0.0.0.0", 0);
+            ipv4DefaultRouteConfigured = true;
+            configuredDnsServerCount = addConfiguredDnsServers(b, cfg.V2RAY_FULL_JSON_CONFIG);
             // FIX #49: the app is NOT excluded from the tunnel. Its own requests (e.g. the ASN
             // lookup in nat_ultra.dart, which uses DIRECT) must go through the VPN, otherwise they
             // show the real IP. Only the core's outbound sockets are exempt, via protect() in onProtect.
             return b.establish();
         } catch (Exception e) {
+            ipv4DefaultRouteConfigured = false;
+            ipv6SinkholeRouteConfigured = false;
+            configuredDnsServerCount = 0;
             Log.e(TAG, "establish failed", e);
             lastError = "establish failed: " + e.getMessage();
             return null;
@@ -1097,6 +1285,59 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
         synchronized (tunLock) {
             closeQuietly(tun);
             tun = null;
+            ipv4DefaultRouteConfigured = false;
+            ipv6SinkholeRouteConfigured = false;
+            configuredDnsServerCount = 0;
+        }
+    }
+
+    private int addConfiguredDnsServers(Builder builder, String config) {
+        int added = 0;
+        try {
+            JSONObject root = new JSONObject(config == null ? "" : config);
+            JSONObject dns = root.optJSONObject("dns");
+            JSONArray servers = dns == null ? null : dns.optJSONArray("servers");
+            if (servers == null) return 0;
+            for (int i = 0; i < servers.length(); i++) {
+                Object entry = servers.opt(i);
+                String candidate = null;
+                if (entry instanceof String) {
+                    candidate = (String) entry;
+                } else if (entry instanceof JSONObject) {
+                    candidate = ((JSONObject) entry).optString("address", null);
+                }
+                if (!isPlainIpAddress(candidate)) continue;
+                try {
+                    builder.addDnsServer(candidate.trim());
+                    added++;
+                } catch (Exception invalidDnsServer) {
+                    Log.w(TAG, "Skipping invalid configured DNS server", invalidDnsServer);
+                }
+            }
+        } catch (Exception parseError) {
+            Log.w(TAG, "Unable to read configured DNS server list", parseError);
+        }
+        return added;
+    }
+
+    private static boolean isPlainIpAddress(String value) {
+        if (value == null) return false;
+        String host = value.trim();
+        if (host.isEmpty() || host.contains("/") || host.contains("://")) return false;
+        if (host.contains(":")) {
+            return host.length() <= 45 && host.matches("^[0-9a-fA-F:]+$");
+        }
+        String[] parts = host.split("\\.", -1);
+        if (parts.length != 4) return false;
+        try {
+            for (String part : parts) {
+                if (part.isEmpty() || part.length() > 3) return false;
+                int octet = Integer.parseInt(part);
+                if (octet < 0 || octet > 255) return false;
+            }
+            return true;
+        } catch (NumberFormatException invalid) {
+            return false;
         }
     }
 
@@ -1128,16 +1369,14 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
             if (raw == null || raw.isEmpty()) return false;
             JSONArray arr = new JSONArray(raw);
             servers.clear();
-            for (int i = 0; i < arr.length(); i++) {
-                JSONObject o = arr.getJSONObject(i);
+            for (int i = 0; i < arr.length(); i++) {                JSONObject o = arr.getJSONObject(i);
                 servers.add(new Srv(o.optString("config"), o.optString("remark"),
                         o.optString("addr"), o.optString("port")));
             }
             currentIdx = Math.max(0, Math.min(sp.getInt("idx", 0), servers.size() - 1));
             listExhaustedStreak = 0;
             healthyStreak = 0;
-            nationalMode = sp.getBoolean("national", false);
-            return !servers.isEmpty();
+            nationalMode = sp.getBoolean("national", false);            return !servers.isEmpty();
         } catch (Exception e) {
             Log.w(TAG, "loadState failed", e);
             return false;
@@ -1215,6 +1454,11 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
 
     @Override
     public void onDestroy() {
+        if (xrayTrafficReceiverRegistered) {
+            try { unregisterReceiver(xrayTrafficReceiver); }
+            catch (IllegalArgumentException ignored) { /* already unregistered */ }
+            xrayTrafficReceiverRegistered = false;
+        }
         if (instance == this) instance = null; // جدید
         stopWatchdog();
         requestStop();

@@ -1325,6 +1325,16 @@ class KingVpnSourceGuardTests(unittest.TestCase):
             promoted = block.index('promoteForStop(this)')
             self.assertLess(promoted, block.index('isV2rayCoreRunning()', promoted))
 
+        # P1-39: normalize any pre-existing plugin source to one method and one channel.
+        self.assertIn('def ensure_single_promote_for_stop():', patch)
+        self.assertIn(r'promoteForStop\s*', patch)
+        self.assertIn('exactly one fail-closed promoteForStop helper remains', patch)
+        self.assertIn('ensure_single_promote_for_stop()', patch)
+        self.assertGreater(
+            patch.index('ensure_single_promote_for_stop()'),
+            patch.index("'P1-38 keep disconnect lock through broadcast'"),
+        )
+
         revoke_start = patch.index('public void onRevoke()')
         revoke_end = patch.index('# 7) Delay probe', revoke_start)
         revoke = patch[revoke_start:revoke_end]
@@ -1970,6 +1980,9 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         patch = (ROOT / 'patch_plugin.py').read_text(encoding='utf-8')
         self.assertIn('P1-36 cancel duration ticker before disconnect broadcast', patch)
         self.assertIn('P1-36 remove late duration ticker cancellation', patch)
+        self.assertIn('def ensure_duration_disconnect_guard():', patch)
+        self.assertIn('synchronized (durationTimerLock)', patch)
+        self.assertIn('disconnect timer is already cancelled under lifecycle lock', patch)
 
         start_patch = patch.index("'P1-27 start failure state and timer reset'")
         connected_patch = patch.index("'P1-34 verify native core running before connected'")
@@ -1986,14 +1999,12 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertLess(connected_replacement.index('makeDurationTimer('),
                         connected_replacement.index('showNotification(v2rayConfig);'))
 
-        disconnect_start = patch.index("exact_replace(core, '''    private void sendDisconnectedBroadCast() {")
-        disconnect_end = patch.index("'P1-36 remove late duration ticker cancellation'", disconnect_start)
-        disconnect = patch[disconnect_start:disconnect_end]
-        disconnect_replacement_start = disconnect.index("''', '''") + len("''', '''")
-        disconnect_replacement = disconnect[disconnect_replacement_start:]
-        self.assertLess(disconnect_replacement.index('countDownTimer.cancel();'),
-                        disconnect_replacement.index('V2RAY_STATE = AppConfigs.V2RAY_STATES.V2RAY_DISCONNECTED;'))
-        self.assertIn('countDownTimer = null;', disconnect_replacement)
+        guard_start = patch.index('def ensure_duration_disconnect_guard():')
+        guard_end = patch.index('# P1-37:', guard_start)
+        guard = patch[guard_start:guard_end]
+        self.assertLess(guard.index('countDownTimer\\.cancel'), guard.index('disconnected = method.find'))
+        self.assertIn('countDownTimer = null', guard)
+        self.assertIn('source = source.replace(old, new, 1)', guard)
 
 
     def test_v2ray_duration_timer_callbacks_are_serialized_and_identity_safe(self):
@@ -2968,6 +2979,79 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertIn('static List<String> _ipRangePage(', engine)
         self.assertIn('profile.effectiveIpRangeOffset', engine)
 
+
+    def test_xray_recovery_evidence_is_scoped_to_explicit_recovery_attempts(self):
+        service = (ROOT / 'android_src' / 'KingVpnService.java').read_text(encoding='utf-8')
+        self.assertIn('if (connectFrom(0, false))', service)
+        self.assertIn('if (connectFrom(currentIdx, true))', service)
+        self.assertIn('connectFrom(next, true)', service)
+        self.assertIn('if (connectFrom(0, true))', service)
+        self.assertIn('final int previousIndex = currentIdx;', service)
+        self.assertIn('boolean failoverOccurred = recoveryAttempt && idx != previousIndex;', service)
+        self.assertIn('if (failoverOccurred) runtimeFailoverEvents.incrementAndGet();', service)
+        self.assertNotIn('if (recoveryAttempt) runtimeFailoverEvents.incrementAndGet();', service)
+        self.assertIn('? "recovery_failover_connected"', service)
+        self.assertIn(': "recovery_connected"', service)
+        self.assertNotIn('if (generation > 1L) runtimeFailoverEvents.incrementAndGet();', service)
+        self.assertIn('boolean recoveryAttempted = event.startsWith("recovery_");', service)
+        self.assertIn('boolean recoverySucceeded = recoveryAttempted && "connected".equals(state);', service)
+        self.assertIn('emitRuntimeEvidence("degraded", "recovery_failed");', service)
+
+    def test_xray_tun_route_and_dns_policy_evidence_is_observational_only(self):
+        service = (ROOT / 'android_src' / 'KingVpnService.java').read_text(encoding='utf-8')
+        analyzer = (ROOT / 'lib' / 'king_forgery_runtime_evidence.dart').read_text(encoding='utf-8')
+        self.assertIn('ipv4DefaultRouteConfigured = true;', service)
+        self.assertIn('ipv6SinkholeRouteConfigured = true;', service)
+        self.assertIn('builder.addDnsServer(candidate.trim());', service)
+        self.assertIn('configuredDnsServerCount = addConfiguredDnsServers(b, cfg.V2RAY_FULL_JSON_CONFIG);', service)
+        self.assertIn('tunnel.put("interfaceDescriptorOpen", tunDescriptorOpen);', service)
+        self.assertIn('tunnel.put("coreRunning", coreRunning);', service)
+        self.assertIn("'dnsLeakStatus': 'NOT_MEASURED'", analyzer)
+        self.assertIn("'routeLeakStatus': 'NOT_MEASURED'", analyzer)
+        self.assertIn("'ipv6LeakStatus': 'NOT_MEASURED'", analyzer)
+        self.assertIn("'leakFreeVerified': false", analyzer)
+        self.assertIn("'CONFIGURED_LITERAL_DNS_SERVERS'", analyzer)
+
+    def test_native_runtime_evidence_is_verified_once_before_multicast(self):
+        own_vpn = (ROOT / 'lib' / 'own_vpn.dart').read_text(encoding='utf-8')
+        self.assertIn('_runtimeEvidenceAuthSubscription ??=', own_vpn)
+        self.assertIn('_runtimeEvidenceController.stream.listen(', own_vpn)
+        self.assertIn('unawaited(_publishRuntimeEvidenceReport(evidence))', own_vpn)
+        self.assertIn('_runtimeEvidenceReportsController.stream', own_vpn)
+        self.assertNotIn('ownVpnRuntimeEvidence.asyncMap(', own_vpn)
+        self.assertIn("'verifyRuntimeEvidence', evidence", own_vpn)
+
+    def test_transport_probe_attaches_observation_only_dpi_components(self):
+        probe = (ROOT / 'lib' / 'king_transport_probe_engine.dart').read_text(encoding='utf-8')
+        engine = (ROOT / 'lib' / 'king_dpi_observation_engine.dart').read_text(encoding='utf-8')
+        self.assertIn("import 'king_dpi_observation_engine.dart';", probe)
+        self.assertIn('KingDpiObservationEngine.analyze(result)', probe)
+        self.assertIn("'id': 181", engine)
+        self.assertIn("'id': 182", engine)
+        self.assertIn("'bypassVerified': false", engine)
+        self.assertIn("'tunnelVerified': false", engine)
+        self.assertIn('Failures do not prove DPI', engine)
+
+    def test_component_188_requires_a_distinct_raw_tun_counter_source(self):
+        analyzer = (ROOT / 'lib' / 'king_forgery_runtime_evidence.dart').read_text(encoding='utf-8')
+        service = (ROOT / 'android_src' / 'KingVpnService.java').read_text(encoding='utf-8')
+        self.assertIn("tunnel['tunnelByteAccounting'] == true", analyzer)
+        self.assertIn("tunnel['source'] == 'android_vpn_tun_interface'", analyzer)
+        self.assertIn('Raw TUN byte accounting source is missing', analyzer)
+        self.assertIn('not a raw TUN descriptor byte counter', service)
+        self.assertNotIn('tunnel.put("tunnelByteAccounting", true)', service)
+        self.assertNotIn('tunnel.put("txBytesDelta"', service)
+        self.assertNotIn('tunnel.put("rxBytesDelta"', service)
+
+    def test_xray_failover_counter_is_scoped_to_a_real_server_switch(self):
+        service = (ROOT / 'android_src' / 'KingVpnService.java').read_text(encoding='utf-8')
+        self.assertIn('final int previousIndex = currentIdx;', service)
+        self.assertIn('boolean failoverOccurred = recoveryAttempt && idx != previousIndex;', service)
+        self.assertIn('if (failoverOccurred) runtimeFailoverEvents.incrementAndGet();', service)
+        self.assertIn('"recovery_failover_connected".equals(event)', service)
+        self.assertIn('recovery.put("failoverEvents", failoverOccurred ? 1L : 0L);', service)
+        self.assertIn('recovery.put("totalFailoverEvents", totalFailovers);', service)
+        self.assertNotIn('recovery.put("failoverEvents", failovers);', service)
 
 if __name__ == '__main__':
     unittest.main()
