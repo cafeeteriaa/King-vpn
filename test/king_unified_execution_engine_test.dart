@@ -404,6 +404,57 @@ void main() {
       );
     });
 
+    test('rejects out-of-order runtime evidence without replacing the newer snapshot', () {
+      engine.beginSession(sessionId: 's-evidence-order', coreId: 'xray', now: start);
+      final newest = engine.recordRuntimeEvidence(
+        KingRuntimeEvidenceSnapshot(
+          evidenceId: 'e-new',
+          sessionId: 's-evidence-order',
+          coreId: 'xray',
+          observedAt: start.add(const Duration(seconds: 3)),
+          tunnelEstablished: true,
+          handshakeAt: start.add(const Duration(seconds: 2)),
+          trafficProbeCompleted: true,
+          trafficProbeAt: start.add(const Duration(seconds: 3)),
+          txBytes: 300,
+          rxBytes: 600,
+          leakProbeCompleted: false,
+          routeLeakCount: 0,
+          dnsLeakCount: 0,
+          failoverAttempts: 0,
+          recoveryCompleted: false,
+        ),
+        now: start.add(const Duration(seconds: 3)),
+      );
+
+      expect(
+        () => engine.recordRuntimeEvidence(
+          KingRuntimeEvidenceSnapshot(
+            evidenceId: 'e-old',
+            sessionId: 's-evidence-order',
+            coreId: 'xray',
+            observedAt: start.add(const Duration(seconds: 2)),
+            tunnelEstablished: true,
+            handshakeAt: start.add(const Duration(seconds: 2)),
+            trafficProbeCompleted: true,
+            trafficProbeAt: start.add(const Duration(seconds: 2)),
+            txBytes: 200,
+            rxBytes: 400,
+            leakProbeCompleted: false,
+            routeLeakCount: 0,
+            dnsLeakCount: 0,
+            failoverAttempts: 0,
+            recoveryCompleted: false,
+          ),
+          now: start.add(const Duration(seconds: 3)),
+        ),
+        throwsStateError,
+      );
+      expect(engine.latest?.evidence, same(newest));
+      expect(engine.latest?.evidence?.observedAt,
+          start.add(const Duration(seconds: 3)));
+    });
+
     test('records explicit runtime evidence without promoting missing proof', () {
       engine.beginSession(sessionId: 's1', coreId: 'xray', now: start);
       final report = engine.recordRuntimeEvidence(

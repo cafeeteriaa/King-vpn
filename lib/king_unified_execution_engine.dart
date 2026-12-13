@@ -215,6 +215,13 @@ class KingUnifiedExecutionEngine {
         KingRuntimeEvidenceEngine.canonicalCoreId(evidence.coreId) != _coreId) {
       throw StateError('Runtime evidence does not belong to the active session.');
     }
+    final previousEvidence = _lastEvidence;
+    if (previousEvidence != null &&
+        evidence.observedAt.isBefore(previousEvidence.observedAt)) {
+      // Runtime evidence is session-scoped, but it must also be monotonic:
+      // delayed asynchronous callbacks cannot replace a newer snapshot.
+      throw StateError('Runtime evidence is older than the active session snapshot.');
+    }
     _lastEvidence = KingRuntimeEvidenceEngine.evaluate(
       evidence, now: now, maxAge: maxAge,
     );
