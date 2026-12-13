@@ -28,7 +28,7 @@ class _FakeProbeAdapter implements KingTransportProbeAdapter {
   ) async {
     attemptedAddresses.add(address.address);
     if (tcpDelay > Duration.zero) await Future<void>.delayed(tcpDelay);
-    if (failingAddresses.contains(address.address)) {
+    if (tcpFails || failingAddresses.contains(address.address)) {
       throw const SocketException('address unavailable');
     }
     return const Duration(milliseconds: 12);
@@ -164,10 +164,15 @@ void main() {
           const Duration(milliseconds: 150),
         );
         await acceptedFuture;
+        // Consume the server-side stream so peer closure is observable.
+        accepted!.listen((_) {}, onDone: () {});
         await expectLater(probe, throwsA(anything));
         // The adapter's own deadline must close the raw descriptor even
         // though SecureSocket.secure itself has no timeout parameter.
-        await expectLater(accepted!.done, completes);
+        await expectLater(
+          accepted!.done.timeout(const Duration(seconds: 2)),
+          completes,
+        );
       } finally {
         accepted?.destroy();
         await server.close();
