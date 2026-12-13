@@ -22,8 +22,8 @@ final StreamController<Map<String, dynamic>> _runtimeEvidenceController =
 Stream<Map<String, dynamic>> get ownVpnRuntimeEvidence =>
     _runtimeEvidenceController.stream;
 
-/// Analyzer output for each native event. Without a trusted authenticator,
-/// this intentionally remains observational / unverified.
+/// Analyzer output for each native event. Native Keystore verification is
+/// required; unavailable or stale signatures remain observational / unverified.
 Stream<Map<String, dynamic>> get ownVpnRuntimeEvidenceReports =>
     ownVpnRuntimeEvidence.asyncMap((e) async {
       var authenticated = false;
