@@ -19,6 +19,8 @@ class KingUnifiedExecutionSnapshot {
   final KingCoreTrafficRuntimeSnapshot? traffic;
   final KingRuntimeEvidenceReport? evidence;
   final KingConnectionQualityReport? quality;
+  /// Process-originated endpoint diagnostics; never proof of VPN tunnel routing.
+  final KingTransportProbeReport? transport;
   final int sequence;
 
   const KingUnifiedExecutionSnapshot({
@@ -29,6 +31,7 @@ class KingUnifiedExecutionSnapshot {
     required this.traffic,
     required this.evidence,
     required this.quality,
+    required this.transport,
     required this.sequence,
   });
 
@@ -42,6 +45,7 @@ class KingUnifiedExecutionSnapshot {
     'traffic': traffic?.toJson(),
     'runtimeEvidence': evidence?.toJson(),
     'connectionQuality': quality?.toJson(),
+    'transportDiagnostics': transport?.toJson(),
     'verificationBoundary':
         'Only live core counters and explicitly supplied fresh probes are represented. Configuration commit, live counters, and quality scores are not DPI-bypass or application-identity proof.',
   };
@@ -127,6 +131,7 @@ class KingUnifiedExecutionEngine {
   KingCoreTrafficRuntimeSnapshot? _lastTraffic;
   KingRuntimeEvidenceReport? _lastEvidence;
   KingConnectionQualityReport? _lastQuality;
+  KingTransportProbeReport? _lastTransport;
 
   String get sessionId => _sessionId;
   String get coreId => _coreId;
@@ -156,6 +161,7 @@ class KingUnifiedExecutionEngine {
     _lastTraffic = null;
     _lastEvidence = null;
     _lastQuality = null;
+    _lastTransport = null;
     return _publish(now ?? DateTime.now());
   }
 
@@ -191,6 +197,7 @@ class KingUnifiedExecutionEngine {
         _state == 'FAILED') {
       _lastEvidence = null;
       _lastQuality = null;
+      _lastTransport = null;
     }
     return _publish(observedAt);
   }
@@ -400,6 +407,48 @@ class KingUnifiedExecutionEngine {
     now: now,
   );
 
+  /// Runs a real endpoint probe and records it only if the originating
+  /// session/core is still active when the asynchronous probe completes.
+  /// Endpoint reachability is kept separate from tunnel and DPI evidence.
+  Future<KingTransportProbeReport> probeAndRecordTransportEndpoint({
+    required String host,
+    required int port,
+    bool verifyTls = true,
+    bool verifyHttp = true,
+    int maxHttpResponseBytes = 1024 * 1024,
+    Duration timeout = const Duration(seconds: 5),
+    DateTime? now,
+    KingTransportProbeAdapter? adapter,
+  }) async {
+    final originatingSession = _sessionId;
+    final originatingCore = _coreId;
+    if (originatingSession.isEmpty || originatingCore.isEmpty ||
+        _state == 'STOPPED' || _state == 'DISCONNECTED' || _state == 'FAILED') {
+      throw StateError('Transport diagnostics require an active KING session.');
+    }
+    final report = await KingTransportProbeEngine(adapter: adapter).probe(
+      host: host,
+      port: port,
+      verifyTls: verifyTls,
+      verifyHttp: verifyHttp,
+      maxHttpResponseBytes: maxHttpResponseBytes,
+      timeout: timeout,
+      now: now,
+    );
+    if (_sessionId != originatingSession || _coreId != originatingCore ||
+        _state == 'STOPPED' || _state == 'DISCONNECTED' || _state == 'FAILED') {
+      throw StateError('Transport probe completed after its originating session ended or changed.');
+    }
+    final observedAt = report.observedAt;
+    final latestAt = latest?.observedAt;
+    if (latestAt != null && observedAt.isBefore(latestAt)) {
+      throw StateError('Transport probe result is older than the active session snapshot.');
+    }
+    _lastTransport = report;
+    _publish(observedAt);
+    return report;
+  }
+
   /// Configuration transformation remains an atomic preparation step.
   /// A local commit is never represented as runtime verification.
   KingTrafficTransformationTransactionResult prepareXrayConfiguration(
@@ -416,6 +465,7 @@ class KingUnifiedExecutionEngine {
     _lastTraffic = null;
     _lastEvidence = null;
     _lastQuality = null;
+    _lastTransport = null;
     // Publish the terminal event with its original identity, then invalidate the
     // session fence. Late callbacks from the stopped core can no longer attach
     // traffic, quality, or VERIFIED evidence to a session the user has ended.
@@ -434,6 +484,7 @@ class KingUnifiedExecutionEngine {
       traffic: _lastTraffic,
       evidence: _lastEvidence,
       quality: _lastQuality,
+      transport: _lastTransport,
       sequence: ++_sequence,
     );
     _history.add(event);
@@ -452,6 +503,7 @@ class KingUnifiedExecutionEngine {
     _lastTraffic = null;
     _lastEvidence = null;
     _lastQuality = null;
+    _lastTransport = null;
     _history.clear();
     _traffic.reset();
   }
