@@ -19,9 +19,11 @@ class KingForgeryRuntimeEvidence {
   static bool _validEnvelope(Map<String, dynamic> e) {
     final id = e['sessionId']?.toString().trim() ?? '';
     final time = DateTime.tryParse(e['observedAt']?.toString() ?? '');
+    final now = DateTime.now().toUtc();
     return id.isNotEmpty && id.length <= 160 &&
         e['source'] == 'king_vpn_service' && time != null &&
-        !time.isAfter(DateTime.now().toUtc().add(const Duration(minutes: 2)));
+        !time.isAfter(now.add(const Duration(minutes: 2))) &&
+        !time.isBefore(now.subtract(const Duration(minutes: 10)));
   }
   static Map<String, dynamic> _row(int id, String name, String status,
       bool verified, List<String> findings, [Map<String, dynamic>? details]) =>
