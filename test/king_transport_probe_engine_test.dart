@@ -105,8 +105,9 @@ class _FakeProbeAdapter implements KingTransportProbeAdapter {
 void main() {
   group('KingTransportProbeEngine', () {
     test('records DNS, TCP and validated TLS observations', () async {
+      final adapter = _FakeProbeAdapter();
       final report = await KingTransportProbeEngine(
-        adapter: _FakeProbeAdapter(),
+        adapter: adapter,
       ).probe(host: 'edge.example.com', port: 443);
 
       expect(report.dnsStatus, KingTransportProbeEngine.verified);
