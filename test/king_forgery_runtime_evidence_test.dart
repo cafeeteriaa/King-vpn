@@ -64,6 +64,7 @@ void main() {
       'coreRunning': true,
       'ipv4DefaultRouteConfigured': true,
       'ipv6SinkholeRouteConfigured': true,
+      'configuredDnsServerCount': 2,
       'routePolicyScope': 'VpnService Builder route configuration only',
     };
     final result = KingForgeryRuntimeEvidence.analyze(
@@ -75,6 +76,8 @@ void main() {
     expect(route['interfaceDescriptorOpen'], isTrue);
     expect(route['ipv4DefaultRouteConfigured'], isTrue);
     expect(route['ipv6SinkholeRouteConfigured'], isTrue);
+    expect(route['configuredDnsServerCount'], 2);
+    expect(route['dnsPolicyStatus'], 'CONFIGURED_LITERAL_DNS_SERVERS');
     expect(route['dnsLeakStatus'], 'NOT_MEASURED');
     expect(route['routeLeakStatus'], 'NOT_MEASURED');
     expect(route['ipv6LeakStatus'], 'NOT_MEASURED');
