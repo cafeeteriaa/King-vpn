@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'king_dpi_observation_engine.dart';
 
 /// A real, process-originated DNS/TCP/TLS probe. It reports observations only;
 /// it never fabricates DPI, application-identity, or tunnel evidence.
@@ -214,7 +215,8 @@ class KingTransportProbeReport {
   bool get tcpReachable => tcpStatus == 'VERIFIED';
   bool get tlsReachable => tlsStatus == 'VERIFIED';
 
-  Map<String, Object?> toJson() => <String, Object?>{
+  Map<String, Object?> toJson() {
+    final result = <String, Object?>{
     'engine': 'KING_TRANSPORT_PROBE_ENGINE',
     'host': host,
     'port': port,
@@ -245,7 +247,10 @@ class KingTransportProbeReport {
     'findings': findings,
     'evidenceScope':
         'Process-originated DNS/TCP/TLS reachability only; not proof of tunnel routing, DPI bypass, or application identity.',
-  };
+     };
+    result['dpiObservation'] = KingDpiObservationEngine.analyze(result);
+    return result;
+  }
 }
 
 /// Collects bounded, repeatable network observations for Smart Pilot,
