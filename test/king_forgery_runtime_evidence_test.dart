@@ -86,6 +86,25 @@ void main() {
     final rows = (result['components'] as List).cast<Map>();
     expect(rows.firstWhere((row) => row['id'] == 189)['status'],
         'INCOMPLETE_PRIVACY_EVIDENCE');
+
+    final partialEvidence = validEvidence()
+      ..remove('privacy');
+    partialEvidence['tunnel'] = {
+      'state': 'connected',
+      'interfaceDescriptorOpen': true,
+      'coreRunning': true,
+      'ipv4DefaultRouteConfigured': true,
+      'ipv6SinkholeRouteConfigured': false,
+      'configuredDnsServerCount': 0,
+    };
+    final partial = KingForgeryRuntimeEvidence.analyze(
+      partialEvidence,
+      verifyEvidence: (_) => true,
+    );
+    final partialRoute = partial['tunnelRoutePolicyObservation'] as Map;
+    expect(partialRoute['status'], 'TUN_ROUTE_POLICY_PARTIAL_OR_UNKNOWN');
+    expect(partialRoute['dnsPolicyStatus'], 'NO_LITERAL_DNS_SERVER_OBSERVED');
+    expect(partialRoute['leakFreeVerified'], isFalse);
   });
 
   test('signature-shaped metadata never authenticates without the injected verifier', () {
