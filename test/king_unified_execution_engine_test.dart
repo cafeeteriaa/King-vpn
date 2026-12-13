@@ -1,7 +1,56 @@
+import 'dart:async';
+import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import '../lib/king_unified_execution_engine.dart';
 import '../lib/king_runtime_evidence_engine.dart';
 import '../lib/king_connection_quality_engine.dart';
+import '../lib/king_transport_probe_engine.dart';
+
+class _SessionProbeAdapter implements KingTransportProbeAdapter {
+  Completer<List<InternetAddress>>? lookupCompleter;
+
+  @override
+  bool get supportsAddressPinnedHttp => false;
+
+  @override
+  Future<List<InternetAddress>> lookup(String host) =>
+      lookupCompleter?.future ??
+      Future<List<InternetAddress>>.value(
+        [InternetAddress('203.0.113.9')],
+      );
+
+  @override
+  Future<Duration> connectTcp(String host, int port, Duration timeout) async =>
+      const Duration(milliseconds: 8);
+
+  @override
+  Future<Duration> connectTcpAddress(
+    String host, InternetAddress address, int port, Duration timeout,
+  ) async => const Duration(milliseconds: 8);
+
+  @override
+  Future<KingTlsProbeResult> handshakeTls(
+    String host, int port, Duration timeout,
+  ) async => const KingTlsProbeResult(elapsed: Duration(milliseconds: 9));
+
+  @override
+  Future<KingTlsProbeResult> handshakeTlsAddress(
+    String host, InternetAddress address, int port, Duration timeout,
+  ) async => const KingTlsProbeResult(elapsed: Duration(milliseconds: 9));
+
+  @override
+  Future<KingHttpProbeResult> requestHttp(
+    Uri uri, Duration timeout, int maxResponseBytes,
+  ) async => const KingHttpProbeResult(
+    statusCode: 200, bytesReceived: 10,
+    elapsed: Duration(milliseconds: 10), protocolVersion: null,
+  );
+
+  @override
+  Future<KingHttpProbeResult> requestHttpAddress(
+    Uri uri, InternetAddress address, Duration timeout, int maxResponseBytes,
+  ) => requestHttp(uri, timeout, maxResponseBytes);
+}
 
 void main() {
   group('KING unified execution engine', () {
@@ -12,6 +61,54 @@ void main() {
 
 
 
+
+    test('records real endpoint diagnostics in the active unified session', () async {
+      engine.beginSession(sessionId: 's-transport', coreId: 'xray', now: start);
+      engine.observeCoreStatus(
+        coreId: 'xray', state: 'CONNECTED',
+        downloadBytes: 100, uploadBytes: 50,
+        now: start.add(const Duration(seconds: 1)),
+      );
+
+      final report = await engine.probeAndRecordTransportEndpoint(
+        host: 'edge.example.test',
+        port: 443,
+        verifyTls: false,
+        verifyHttp: false,
+        adapter: _SessionProbeAdapter(),
+        now: start.add(const Duration(seconds: 2)),
+      );
+
+      expect(report.dnsStatus, KingTransportProbeEngine.verified);
+      expect(report.tcpStatus, KingTransportProbeEngine.verified);
+      expect(engine.latest?.transport, same(report));
+      expect(engine.latest?.sessionId, 's-transport');
+      expect(engine.latest?.coreId, 'xray');
+      expect(engine.latest?.toJson()['transportDiagnostics'], isNotNull);
+      expect(engine.latest?.toJson()['verificationBoundary'], contains('not DPI-bypass'));
+    });
+
+    test('does not attach a late transport probe to a stopped session', () async {
+      engine.beginSession(sessionId: 's-transport-late', coreId: 'xray', now: start);
+      final adapter = _SessionProbeAdapter()
+        ..lookupCompleter = Completer<List<InternetAddress>>();
+      final pending = engine.probeAndRecordTransportEndpoint(
+        host: 'edge.example.test',
+        port: 443,
+        verifyTls: false,
+        verifyHttp: false,
+        adapter: adapter,
+        now: start.add(const Duration(seconds: 1)),
+      );
+      await Future<void>.delayed(Duration.zero);
+      engine.stop(now: start.add(const Duration(seconds: 2)));
+      adapter.lookupCompleter!.complete([InternetAddress('203.0.113.9')]);
+
+      await expectLater(pending, throwsStateError);
+      expect(engine.latest?.state, 'STOPPED');
+      expect(engine.latest?.transport, isNull);
+      expect(engine.sessionId, isEmpty);
+    });
 
     test('Smart Pilot rejects duplicate aliases for the same core', () {
       KingConnectionQualitySample sample(String core) =>
