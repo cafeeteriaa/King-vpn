@@ -5,11 +5,11 @@ import 'package:king_vpn/king_forgery_remaining_components.dart';
 
 void main() {
   group('KING remaining component structural analyzer', () {
-    test('covers the complete 82-item planned inventory without duplicates', () {
-      expect(KingForgeryRemainingComponentAnalyzer.componentIds, hasLength(82));
+    test('covers the complete 190-ID inspection inventory without duplicates', () {
+      expect(KingForgeryRemainingComponentAnalyzer.componentIds, hasLength(190));
       expect(
         KingForgeryRemainingComponentAnalyzer.componentIds.toSet(),
-        hasLength(82),
+        hasLength(190),
       );
       expect(
         KingForgeryRemainingComponentAnalyzer.componentIds.toSet(),

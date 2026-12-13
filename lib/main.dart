@@ -43,7 +43,9 @@ import 'tg_proxy.dart' show tgProxyRow; // فقط پروکسی تلگرام
 import 'nat_ip_scan.dart'; // اسکن TCP آدرس IP و دامنه
 import 'help_page.dart';
 import 'conn_specs.dart';
-import 'config_forgery_engine.dart'; // KING Config Forgery / profile transformation engine
+import 'config_forgery_engine.dart';
+import 'king_traffic_transformation_transaction.dart'; // KING Config Forgery / profile transformation engine
+import 'king_unified_execution_engine.dart'; // KING centralized VPN execution runtime
 import 'personal_folder.dart'; // پوشه‌ی «سرورهای شخصی»
 import 'king_extras2.dart'; // KINGEXTRAS: share sheet / UUID / check-host.net
 part 'iran_ai_extras.dart';
@@ -5472,6 +5474,27 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         liveUp = (d.uploadSpeed as num?)?.toInt() ?? liveUp;
         totalDown = (d.download as num?)?.toInt() ?? totalDown;
         totalUp = (d.upload as num?)?.toInt() ?? totalUp;
+        // One centralized execution coordinator owns live core telemetry.
+        // Start a logical session on the first CONNECTED event; all subsequent
+        // samples are tagged to that same Xray session until the next stop.
+        final kingExecution = KingUnifiedExecutionEngine.instance;
+        final coreState = st.state.toString().toUpperCase();
+        if (coreState == 'CONNECTED' &&
+            (kingExecution.sessionId.isEmpty || kingExecution.state != 'CONNECTED')) {
+          kingExecution.beginSession(
+            sessionId: 'xray-${DateTime.now().microsecondsSinceEpoch}',
+            coreId: 'xray',
+          );
+        }
+        if (kingExecution.sessionId.isNotEmpty) {
+          kingExecution.observeCoreStatus(
+            coreId: 'xray',
+            state: coreState,
+            downloadBytes: d.download,
+            uploadBytes: d.upload,
+            now: DateTime.now(),
+          );
+        }
       } catch (e, stk) { logError(e, stk); }
       dbgState(st.state);
       if (st.state == 'DISCONNECTED' &&

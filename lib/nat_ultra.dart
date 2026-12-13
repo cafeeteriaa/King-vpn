@@ -2586,8 +2586,11 @@ class KingConfigForgeryEngine {
       final fallback = KingNetworkIdentityCamouflageEngine.applyConfig(
         config, server, forceAll: sniSpoofAll,
       );
-      return KingXrayConfigCompatibilityEngine.isCompatible(fallback)
+      final candidate = KingXrayConfigCompatibilityEngine.isCompatible(fallback)
           ? fallback : config;
+      return KingTrafficTransformationTransaction.commitSerializedCandidate(
+        config, candidate,
+      );
     }
     if (!KingXrayConfigCompatibilityEngine.isCompatible(config)) return config;
     var transformed = KingFragmentEngine.apply(config, server, variant);
@@ -2599,9 +2602,12 @@ class KingConfigForgeryEngine {
         transformed, server, forceAll: sniSpoofAll,
       );
     }
-    return KingXrayConfigCompatibilityEngine.isCompatible(transformed)
+    final candidate = KingXrayConfigCompatibilityEngine.isCompatible(transformed)
         ? transformed
         : config;
+    return KingTrafficTransformationTransaction.commitSerializedCandidate(
+      config, candidate,
+    );
   }
 
   /// Atomically applies explicit, owner-supplied configuration overrides.
