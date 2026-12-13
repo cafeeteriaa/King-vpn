@@ -287,7 +287,7 @@ class KingTransportProbeEngine {
   static bool _validHost(String host) {
     final value = host.trim();
     if (value.isEmpty || value.length > 253 ||
-        value.contains(RegExp(r'[\\s/@?#]'))) {
+        value.contains(RegExp(r'[\s/@?#]'))) {
       return false;
     }
     if (InternetAddress.tryParse(value) != null) return true;
