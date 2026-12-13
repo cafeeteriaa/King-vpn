@@ -14,6 +14,7 @@ class _FakeProbeAdapter implements KingTransportProbeAdapter {
   final Set<String> failingTlsAddresses = <String>{};
   final List<String> attemptedAddresses = <String>[];
   String? tlsAddress;
+  String? httpAddress;
 
   @override
   Future<Duration> connectTcpAddress(
@@ -52,6 +53,20 @@ class _FakeProbeAdapter implements KingTransportProbeAdapter {
     elapsed: const Duration(milliseconds: 80),
     protocolVersion: '1.1',
   );
+
+  @override
+  Future<KingHttpProbeResult> requestHttpAddress(
+    Uri uri,
+    InternetAddress address,
+    Duration timeout,
+    int maxResponseBytes,
+  ) async {
+    httpAddress = address.address;
+    if (uri.host != 'edge.example.com') {
+      throw StateError('HTTP origin host was not preserved');
+    }
+    return requestHttp(uri, timeout, maxResponseBytes);
+  }
 
   @override
   Future<List<InternetAddress>> lookup(String host) async {
@@ -103,6 +118,8 @@ void main() {
       expect(report.tlsHandshakeLatency, const Duration(milliseconds: 24));
       expect(report.negotiatedAlpn, 'h2');
       expect(report.httpStatus, KingTransportProbeEngine.verified);
+      expect(report.httpTargetAddress, '203.0.113.10');
+      expect((report.httpTargetAddress), adapter.httpAddress);
       expect(report.httpStatusCode, 200);
       expect(report.httpBytesReceived, 4096);
       expect(report.httpThroughputMbps, closeTo(0.4096, 0.0001));
