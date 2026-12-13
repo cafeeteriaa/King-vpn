@@ -136,7 +136,7 @@ void main() {
         await expectLater(probe, throwsA(anything));
         // The adapter's own deadline must close the raw descriptor even
         // though SecureSocket.secure itself has no timeout parameter.
-        expect(accepted!.done, completes);
+        await expectLater(accepted!.done, completes);
       } finally {
         accepted?.destroy();
         await server.close();
