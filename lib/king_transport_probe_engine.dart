@@ -5,6 +5,10 @@ import 'king_dpi_observation_engine.dart';
 /// A real, process-originated DNS/TCP/TLS probe. It reports observations only;
 /// it never fabricates DPI, application-identity, or tunnel evidence.
 abstract class KingTransportProbeAdapter {
+  /// True only when this adapter guarantees the HTTP socket uses the supplied
+  /// DNS answer. Legacy adapters remain usable but cannot claim address pinning.
+  bool get supportsAddressPinnedHttp => false;
+
   Future<List<InternetAddress>> lookup(String host);
   Future<Duration> connectTcp(String host, int port, Duration timeout);
 
@@ -66,6 +70,9 @@ class KingHttpProbeResult {
 }
 
 class KingIoTransportProbeAdapter implements KingTransportProbeAdapter {
+  @override
+  bool get supportsAddressPinnedHttp => true;
+
   @override
   Future<KingHttpProbeResult> requestHttp(
     Uri uri,
@@ -235,6 +242,7 @@ class KingTransportProbeReport {
   final String tcpStatus;
   final String tlsStatus;
   final String? httpTargetAddress;
+  final bool httpAddressPinned;
   final int? httpStatusCode;
   final int? httpBytesReceived;
   final Duration? httpLatency;
@@ -256,6 +264,7 @@ class KingTransportProbeReport {
     required this.tcpStatus,
     required this.tlsStatus,
     required this.httpTargetAddress,
+    required this.httpAddressPinned,
     required this.httpStatusCode,
     required this.httpBytesReceived,
     required this.httpLatency,
@@ -286,6 +295,7 @@ class KingTransportProbeReport {
       'tcpStatus': tcpStatus,
       'tlsStatus': tlsStatus,
       'httpTargetAddress': httpTargetAddress,
+      'httpAddressPinned': httpAddressPinned,
       'httpStatusCode': httpStatusCode,
       'httpBytesReceived': httpBytesReceived,
       'httpLatencyMs': httpLatency?.inMicroseconds == null
@@ -540,6 +550,8 @@ class KingTransportProbeEngine {
       tcpStatus: tcpStatus,
       tlsStatus: tlsStatus,
       httpTargetAddress: httpTargetAddress,
+      httpAddressPinned: httpTargetAddress != null &&
+          adapter.supportsAddressPinnedHttp,
       httpStatusCode: httpCode,
       httpBytesReceived: httpBytes,
       httpLatency: httpLatency,
