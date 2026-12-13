@@ -3244,6 +3244,45 @@ void main() {
           containsAll(['duplicate_host_header', 'inactive_tls_settings']));
     });
 
+    test('detects missing TLS settings and invalid TLS version ranges', () {
+      final config = sampleTlsConfig();
+      final stream = ((config['outbounds'] as List).first as Map)['streamSettings'] as Map;
+      stream['tlsSettings'] = {'serverName': 'edge.example.test', 'minVersion': '1.3', 'maxVersion': '1.2'};
+      final findings = (KingTrafficConsistencyAnalyzer.analyze(config)['consistency']?['findings'] as List).cast<Map>();
+      expect(findings.map((item) => item['code']), contains('inverted_tls_version_range'));
+
+      stream.remove('tlsSettings');
+      final missing = (KingTrafficConsistencyAnalyzer.analyze(config)['consistency']?['findings'] as List).cast<Map>();
+      expect(missing.map((item) => item['code']), contains('missing_tls_settings'));
+    });
+
+    test('validates required REALITY client fields and short ID encoding', () {
+      final config = sampleTlsConfig();
+      final stream = ((config['outbounds'] as List).first as Map)['streamSettings'] as Map;
+      stream['security'] = 'reality';
+      stream['realitySettings'] = {
+        'serverName': 'not a hostname',
+        'publicKey': '',
+        'shortId': 'xyz',
+      };
+      final findings = (KingTrafficConsistencyAnalyzer.analyze(config)['consistency']?['findings'] as List).cast<Map>();
+      expect(findings.map((item) => item['code']), containsAll([
+        'invalid_reality_server_name',
+        'missing_reality_public_key',
+        'invalid_reality_short_id',
+      ]));
+    });
+
+    test('keeps ECH restricted to TLS 1.3 in static consistency checks', () {
+      final config = sampleTlsConfig();
+      final stream = ((config['outbounds'] as List).first as Map)['streamSettings'] as Map;
+      final tls = stream['tlsSettings'] as Map;
+      tls['echConfigList'] = 'AQID';
+      tls['maxVersion'] = '1.2';
+      final findings = (KingTrafficConsistencyAnalyzer.analyze(config)['consistency']?['findings'] as List).cast<Map>();
+      expect(findings.map((item) => item['code']), contains('ech_tls_version_conflict'));
+    });
+
     test('reports missing outbound data as an invalid consistency result', () {
       final result = KingTrafficConsistencyAnalyzer.analyze({'outbounds': []});
       expect(result['consistency']?['status'], 'INCONSISTENT');
