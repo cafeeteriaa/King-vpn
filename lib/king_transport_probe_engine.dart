@@ -393,7 +393,7 @@ class KingTransportProbeEngine {
     // One aggregate budget bounds the entire multi-address attempt sequence.
     // Per-operation timeouts alone can multiply into an unbounded total when
     // DNS returns many dead IPv4/IPv6 endpoints.
-    final totalBudget = timeout * 3;
+    final totalBudget = timeout;
     Duration remainingBudget() {
       final left = totalBudget - watch.elapsed;
       return left > Duration.zero ? left : Duration.zero;
@@ -520,7 +520,7 @@ class KingTransportProbeEngine {
           if (adapter.supportsAddressPinnedHttp && remoteAddress == null) {
             throw StateError('Pinned HTTP adapter did not expose its connected peer address');
           }
-          httpTargetAddress = remoteAddress;
+          httpTargetAddress = adapter.supportsAddressPinnedHttp ? remoteAddress : null;
           httpAddressPinned = adapter.supportsAddressPinnedHttp &&
               remoteAddress == httpAddress.address;
           httpCode = result.statusCode;
@@ -538,7 +538,7 @@ class KingTransportProbeEngine {
           }
         } catch (error) {
           httpStatus = failed;
-          findings.add('HTTP request failed: ${error.runtimeType}');
+          findings.add('HTTP request failed: ${error.runtimeType}: $error');
         }
       }
     } else {
