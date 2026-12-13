@@ -7,6 +7,9 @@ import '../lib/king_connection_quality_engine.dart';
 import '../lib/king_transport_probe_engine.dart';
 
 class _SessionProbeAdapter implements KingTransportProbeAdapter {
+  _SessionProbeAdapter({this.address = '203.0.113.9'});
+
+  final String address;
   Completer<List<InternetAddress>>? lookupCompleter;
 
   @override
@@ -16,7 +19,7 @@ class _SessionProbeAdapter implements KingTransportProbeAdapter {
   Future<List<InternetAddress>> lookup(String host) =>
       lookupCompleter?.future ??
       Future<List<InternetAddress>>.value(
-        [InternetAddress('203.0.113.9')],
+        [InternetAddress(address)],
       );
 
   @override
@@ -86,6 +89,33 @@ void main() {
       expect(engine.latest?.coreId, 'xray');
       expect(engine.latest?.toJson()['transportDiagnostics'], isNotNull);
       expect(engine.latest?.toJson()['verificationBoundary'], contains('not DPI-bypass'));
+    });
+
+    test('newer transport probe supersedes an older in-flight probe', () async {
+      engine.beginSession(sessionId: 's-transport-generation', coreId: 'xray', now: start);
+      final slowAdapter = _SessionProbeAdapter(address: '203.0.113.10')
+        ..lookupCompleter = Completer<List<InternetAddress>>();
+      final older = engine.probeAndRecordTransportEndpoint(
+        host: 'edge.example.test', port: 443,
+        verifyTls: false, verifyHttp: false,
+        adapter: slowAdapter,
+        now: start.add(const Duration(seconds: 1)),
+      );
+      await Future<void>.delayed(Duration.zero);
+
+      final newer = await engine.probeAndRecordTransportEndpoint(
+        host: 'edge.example.test', port: 443,
+        verifyTls: false, verifyHttp: false,
+        adapter: _SessionProbeAdapter(address: '203.0.113.11'),
+        now: start.add(const Duration(seconds: 2)),
+      );
+      slowAdapter.lookupCompleter!.complete(
+        [InternetAddress('203.0.113.10')],
+      );
+
+      await expectLater(older, throwsStateError);
+      expect(newer.selectedAddress, '203.0.113.11');
+      expect(engine.latest?.transport?.selectedAddress, '203.0.113.11');
     });
 
     test('does not attach a late transport probe to a stopped session', () async {
