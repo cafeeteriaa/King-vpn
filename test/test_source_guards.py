@@ -3038,5 +3038,15 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertNotIn('tunnel.put("txBytesDelta"', service)
         self.assertNotIn('tunnel.put("rxBytesDelta"', service)
 
+    def test_xray_failover_counter_is_scoped_to_a_real_server_switch(self):
+        service = (ROOT / 'android_src' / 'KingVpnService.java').read_text(encoding='utf-8')
+        self.assertIn('final int previousIndex = currentIdx;', service)
+        self.assertIn('boolean failoverOccurred = recoveryAttempt && idx != previousIndex;', service)
+        self.assertIn('if (failoverOccurred) runtimeFailoverEvents.incrementAndGet();', service)
+        self.assertIn('"recovery_failover_connected".equals(event)', service)
+        self.assertIn('recovery.put("failoverEvents", failoverOccurred ? 1L : 0L);', service)
+        self.assertIn('recovery.put("totalFailoverEvents", totalFailovers);', service)
+        self.assertNotIn('recovery.put("failoverEvents", failovers);', service)
+
 if __name__ == '__main__':
     unittest.main()
