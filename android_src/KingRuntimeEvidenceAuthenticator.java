@@ -27,6 +27,7 @@ public final class KingRuntimeEvidenceAuthenticator {
     private static final String ALIAS = "king.runtime.evidence.hmac.v1";
     private static final String ALGORITHM = "HmacSHA256";
     private static final String FORMAT = "KING-HMAC-SHA256-V1";
+    private static volatile SecretKey cachedKey;
 
     private KingRuntimeEvidenceAuthenticator() {}
 
@@ -42,7 +43,7 @@ public final class KingRuntimeEvidenceAuthenticator {
             Map<String, Object> signed = new LinkedHashMap<>(payload);
             signed.put("evidenceAuth", auth);
             return signed;
-        } catch (Throwable e) {
+        } catch (Exception | LinkageError e) {
             // Preserve the evidence event, but never label it authenticated.
             return new LinkedHashMap<>(evidence);
         }
@@ -70,16 +71,20 @@ public final class KingRuntimeEvidenceAuthenticator {
             }
             byte[] expected = mac(getOrCreateKey(), canonical(payload));
             return java.security.MessageDigest.isEqual(expected, supplied);
-        } catch (Throwable e) {
+        } catch (Exception | LinkageError e) {
             return false;
         }
     }
 
-    private static SecretKey getOrCreateKey() throws Exception {
+    private static synchronized SecretKey getOrCreateKey() throws Exception {
+        if (cachedKey != null) return cachedKey;
         KeyStore store = KeyStore.getInstance(STORE);
         store.load(null);
         Key existing = store.getKey(ALIAS, null);
-        if (existing instanceof SecretKey) return (SecretKey) existing;
+        if (existing instanceof SecretKey) {
+            cachedKey = (SecretKey) existing;
+            return cachedKey;
+        }
 
         KeyGenerator generator = KeyGenerator.getInstance(
                 KeyProperties.KEY_ALGORITHM_HMAC_SHA256, STORE);
@@ -89,7 +94,8 @@ public final class KingRuntimeEvidenceAuthenticator {
                 .setUserAuthenticationRequired(false)
                 .build();
         generator.init(spec);
-        return generator.generateKey();
+        cachedKey = generator.generateKey();
+        return cachedKey;
     }
 
     private static byte[] mac(SecretKey key, byte[] payload) throws Exception {
