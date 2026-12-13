@@ -426,6 +426,14 @@ class KingTransportProbeEngine {
             httpBudget,
             maxHttpResponseBytes,
           ).timeout(remainingBudget());
+          // Adapter output is a trust boundary: reject malformed measurements
+          // before they can influence throughput scoring or evidence reports.
+          if (result.statusCode < 100 || result.statusCode > 599 ||
+              result.bytesReceived < 0 ||
+              result.bytesReceived > maxHttpResponseBytes ||
+              result.elapsed <= Duration.zero) {
+            throw StateError('HTTP probe adapter returned invalid measurements');
+          }
           httpCode = result.statusCode;
           httpBytes = result.bytesReceived;
           httpLatency = result.elapsed;
