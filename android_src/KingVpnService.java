@@ -308,18 +308,21 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
                 e.put("coreTraffic", coreTraffic);
             }
             Map<String, Object> recovery = new HashMap<>();
-            long failovers = runtimeFailoverEvents.get();
+            long totalFailovers = runtimeFailoverEvents.get();
             long generation = runtimeGeneration.get();
-            // Recovery is scoped to this event. A prior failover must never
-            // authenticate a later user-initiated initial connection.
+            // Count a failover only when this recovery event actually changed
+            // the selected server. A resume/reconnect on the same server is
+            // recovery, but it is not a failover.
             boolean recoveryAttempted = event.startsWith("recovery_");
             boolean recoverySucceeded = recoveryAttempted && "connected".equals(state);
+            boolean failoverOccurred = "recovery_failover_connected".equals(event);
             recovery.put("attempted", recoveryAttempted);
             recovery.put("recovered", recoverySucceeded);
             recovery.put("previousGeneration", recoveryAttempted
                     ? Math.max(0L, generation - 1L) : generation);
             recovery.put("activeGeneration", generation);
-            recovery.put("failoverEvents", failovers);
+            recovery.put("failoverEvents", failoverOccurred ? 1L : 0L);
+            recovery.put("totalFailoverEvents", totalFailovers);
             e.put("recovery", recovery);
             // tx/rx byte deltas and privacy checks are intentionally omitted until independently measured.
             Map<String, Object> signedEvidence = KingRuntimeEvidenceAuthenticator.sign(this, e);
@@ -577,18 +580,23 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
     /** Try each server starting at [first]; the first one that comes up wins. */
     private boolean connectFrom(int first, boolean recoveryAttempt) {
         int n = servers.size();
+        final int previousIndex = currentIdx;
         for (int k = 0; k < n; k++) {
             if (stopping) return false; // جدید: a Stop stops the list walk at once; no next server starts
             int idx = (first + k) % n;
             Srv s = servers.get(idx);
             Log.i(TAG, "starting server " + idx + "/" + n + " " + s.remark);
             if (bringUpWithTimeout(s)) {
+                boolean failoverOccurred = recoveryAttempt && idx != previousIndex;
                 currentIdx = idx;
                 long generation = runtimeGeneration.incrementAndGet();
-                if (recoveryAttempt) runtimeFailoverEvents.incrementAndGet();
+                if (failoverOccurred) runtimeFailoverEvents.incrementAndGet();
                 lastEvidenceGeneration = generation;
-                emitRuntimeEvidence("connected", recoveryAttempt
-                        ? "recovery_connected" : "initial_connected");
+                emitRuntimeEvidence("connected", !recoveryAttempt
+                        ? "initial_connected"
+                        : failoverOccurred
+                            ? "recovery_failover_connected"
+                            : "recovery_connected");
                 fails = 0;
                 healthyStreak = 0;
                 active = true;
