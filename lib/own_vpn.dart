@@ -25,7 +25,20 @@ Stream<Map<String, dynamic>> get ownVpnRuntimeEvidence =>
 /// Analyzer output for each native event. Without a trusted authenticator,
 /// this intentionally remains observational / unverified.
 Stream<Map<String, dynamic>> get ownVpnRuntimeEvidenceReports =>
-    ownVpnRuntimeEvidence.map((e) => KingForgeryRuntimeEvidence.analyze(e));
+    ownVpnRuntimeEvidence.asyncMap((e) async {
+      var authenticated = false;
+      try {
+        authenticated = await _kingVpnChannel.invokeMethod<bool>(
+              'verifyRuntimeEvidence', e) ==
+          true;
+      } catch (error, stackTrace) {
+        errJournalAdd(error, kind: 'RUNTIME_EVIDENCE_AUTH', st: stackTrace);
+      }
+      return KingForgeryRuntimeEvidence.analyze(
+        e,
+        verifyEvidence: (_) => authenticated,
+      );
+    });
 bool _handlerSet = false;
 // FIX #83: each start gets an id. The native service echoes it in every status message,
 // so a late CONNECTED/FAILED from an earlier attempt cannot complete the current waiter.
