@@ -217,37 +217,55 @@ class KingTransportProbeReport {
 
   Map<String, Object?> toJson() {
     final result = <String, Object?>{
-    'engine': 'KING_TRANSPORT_PROBE_ENGINE',
-    'host': host,
-    'port': port,
-    'observedAt': observedAt.toUtc().toIso8601String(),
-    'resolvedAddresses': resolvedAddresses,
-    'selectedAddress': selectedAddress,
-    'dnsLatencyMs': dnsLatency?.inMicroseconds == null ? null : dnsLatency!.inMicroseconds / 1000.0,
-    'tcpLatencyMs': tcpLatency?.inMicroseconds == null ? null : tcpLatency!.inMicroseconds / 1000.0,
-    'tlsHandshakeLatencyMs':
-        tlsHandshakeLatency?.inMicroseconds == null ? null : tlsHandshakeLatency!.inMicroseconds / 1000.0,
-    'negotiatedAlpn': negotiatedAlpn,
-    'dnsStatus': dnsStatus,
-    'tcpStatus': tcpStatus,
-    'tlsStatus': tlsStatus,
-    'httpStatusCode': httpStatusCode,
-    'httpBytesReceived': httpBytesReceived,
-    'httpLatencyMs': httpLatency?.inMicroseconds == null ? null : httpLatency!.inMicroseconds / 1000.0,
-    'httpThroughputMbps': httpThroughputMbps,
-    'httpStatus': httpStatus,
-    'componentEvidence': <Map<String, Object?>>[
-      <String, Object?>{'id': 31, 'name': 'TCP Reachability', 'status': tcpStatus},
-      <String, Object?>{'id': 68, 'name': 'DNS Latency', 'status': dnsStatus, 'measured': dnsLatency != null},
-      <String, Object?>{'id': 69, 'name': 'DNS Availability', 'status': dnsStatus},
-      <String, Object?>{'id': 92, 'name': 'TLS Handshake', 'status': tlsStatus},
-      <String, Object?>{'id': 93, 'name': 'Handshake Timing', 'status': tlsStatus, 'measured': tlsHandshakeLatency != null},
-      <String, Object?>{'id': 34, 'name': 'HTTP', 'status': httpStatus, 'measured': httpStatusCode != null},
-    ],
-    'findings': findings,
-    'evidenceScope':
-        'Process-originated DNS/TCP/TLS reachability only; not proof of tunnel routing, DPI bypass, or application identity.',
-     };
+      'engine': 'KING_TRANSPORT_PROBE_ENGINE',
+      'host': host,
+      'port': port,
+      'observedAt': observedAt.toUtc().toIso8601String(),
+      'resolvedAddresses': resolvedAddresses,
+      'selectedAddress': selectedAddress,
+      'dnsLatencyMs': dnsLatency?.inMicroseconds == null
+          ? null : dnsLatency!.inMicroseconds / 1000.0,
+      'tcpLatencyMs': tcpLatency?.inMicroseconds == null
+          ? null : tcpLatency!.inMicroseconds / 1000.0,
+      'tlsHandshakeLatencyMs': tlsHandshakeLatency?.inMicroseconds == null
+          ? null : tlsHandshakeLatency!.inMicroseconds / 1000.0,
+      'negotiatedAlpn': negotiatedAlpn,
+      'dnsStatus': dnsStatus,
+      'tcpStatus': tcpStatus,
+      'tlsStatus': tlsStatus,
+      'httpStatusCode': httpStatusCode,
+      'httpBytesReceived': httpBytesReceived,
+      'httpLatencyMs': httpLatency?.inMicroseconds == null
+          ? null : httpLatency!.inMicroseconds / 1000.0,
+      'httpThroughputMbps': httpThroughputMbps,
+      'httpStatus': httpStatus,
+      'componentEvidence': <Map<String, Object?>>[
+        <String, Object?>{
+          'id': 31, 'name': 'TCP Reachability', 'status': tcpStatus,
+        },
+        <String, Object?>{
+          'id': 68, 'name': 'DNS Latency', 'status': dnsStatus,
+          'measured': dnsLatency != null,
+        },
+        <String, Object?>{
+          'id': 69, 'name': 'DNS Availability', 'status': dnsStatus,
+        },
+        <String, Object?>{
+          'id': 92, 'name': 'TLS Handshake', 'status': tlsStatus,
+        },
+        <String, Object?>{
+          'id': 93, 'name': 'Handshake Timing', 'status': tlsStatus,
+          'measured': tlsHandshakeLatency != null,
+        },
+        <String, Object?>{
+          'id': 34, 'name': 'HTTP', 'status': httpStatus,
+          'measured': httpStatusCode != null,
+        },
+      ],
+      'findings': findings,
+      'evidenceScope':
+          'Process-originated DNS/TCP/TLS reachability only; not proof of tunnel routing, DPI bypass, or application identity.',
+    };
     result['dpiObservation'] = KingDpiObservationEngine.analyze(result);
     return result;
   }
