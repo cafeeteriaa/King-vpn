@@ -144,6 +144,29 @@ class KingForgeryRuntimeEvidence {
     };
   }
 
+  static Map<String, dynamic> _routePolicy(Map<String, dynamic> tunnel) {
+    final descriptorOpen = tunnel['interfaceDescriptorOpen'] == true;
+    final coreRunning = tunnel['coreRunning'] == true;
+    final ipv4Default = tunnel['ipv4DefaultRouteConfigured'] == true;
+    final ipv6Sinkhole = tunnel['ipv6SinkholeRouteConfigured'] == true;
+    final configured = descriptorOpen && coreRunning && ipv4Default &&
+        ipv6Sinkhole;
+    return <String, dynamic>{
+      'status': configured ? 'TUN_ROUTE_POLICY_CONFIGURED'
+          : 'TUN_ROUTE_POLICY_PARTIAL_OR_UNKNOWN',
+      'interfaceDescriptorOpen': descriptorOpen,
+      'coreRunning': coreRunning,
+      'ipv4DefaultRouteConfigured': ipv4Default,
+      'ipv6SinkholeRouteConfigured': ipv6Sinkhole,
+      'dnsLeakStatus': 'NOT_MEASURED',
+      'routeLeakStatus': 'NOT_MEASURED',
+      'ipv6LeakStatus': 'NOT_MEASURED',
+      'leakFreeVerified': false,
+      'scope': tunnel['routePolicyScope']?.toString() ??
+          'Configured VpnService routes and descriptor state only; no leak verdict.',
+    };
+  }
+
   /// Evidence must come from the service and pass the injected authenticator.
   /// A structurally valid but unauthenticated payload is never VERIFIED.
   static Map<String, dynamic> analyze(Map? rawEvidence,
@@ -172,6 +195,7 @@ class KingForgeryRuntimeEvidence {
 
     final dpi = _map(e['dpi']);
     final tunnel = _map(e['tunnel']);
+    final routePolicyObservation = _routePolicy(tunnel);
     final healthProbe = _healthProbe(_map(e['healthProbe']));
     final coreTraffic = _coreTraffic(_map(e['coreTraffic']));
     final privacy = _map(e['privacy']);
@@ -239,6 +263,7 @@ class KingForgeryRuntimeEvidence {
       'components': rows,
       'serviceHealthProbe': healthProbe,
       'coreOutboundTraffic': coreTraffic,
+      'tunnelRoutePolicyObservation': routePolicyObservation,
       'verifiedComponentIds': rows.where((r) => r['runtimeVerified'] == true)
         .map((r) => r['id'] as int).toList(growable: false),
       'runtimeTrafficVerified': traffic['runtimeVerified'] == true,
