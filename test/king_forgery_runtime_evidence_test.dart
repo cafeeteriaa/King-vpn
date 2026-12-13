@@ -54,6 +54,28 @@ void main() {
     expect(rows.firstWhere((r) => r['id'] == 182)['status'], 'PROFILE_BUILT');
   });
 
+  test('signature-shaped metadata never authenticates without the injected verifier', () {
+    final evidence = validEvidence()
+      ..['evidenceAuth'] = {
+        'format': 'KING-HMAC-SHA256-V1',
+        'keyAlias': 'king.runtime.evidence.hmac.v1',
+        'mac': 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
+      };
+
+    final absentVerifier = KingForgeryRuntimeEvidence.analyze(evidence);
+    expect(absentVerifier['authenticated'], isFalse);
+    expect(absentVerifier['runtimeTrafficVerified'], isFalse);
+
+    final rejectingVerifier = KingForgeryRuntimeEvidence.analyze(
+      evidence,
+      verifyEvidence: (_) => false,
+    );
+    expect(rejectingVerifier['authenticated'], isFalse);
+    expect(rejectingVerifier['runtimeTrafficVerified'], isFalse);
+    expect(rejectingVerifier['privacyVerified'], isFalse);
+    expect(rejectingVerifier['recoveryVerified'], isFalse);
+  });
+
   test('rejects torn or inconsistent health probe snapshots', () {
     final evidence = validEvidence();
     evidence['healthProbe'] = {
