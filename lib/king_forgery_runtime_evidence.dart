@@ -212,17 +212,28 @@ class KingForgeryRuntimeEvidence {
     final tx = _int(tunnel['txBytesDelta']);
     final rx = _int(tunnel['rxBytesDelta']);
     final connected = tunnel['state'] == 'connected';
-    final trafficValid = connected && tx != null && rx != null && tx > 0 && rx > 0;
+    final rawTunAccounting = tunnel['tunnelByteAccounting'] == true &&
+        tunnel['source'] == 'android_vpn_tun_interface';
+    final tunRuntimeActive = tunnel['interfaceDescriptorOpen'] == true &&
+        tunnel['coreRunning'] == true;
+    final trafficValid = connected && rawTunAccounting && tunRuntimeActive &&
+        tx != null && rx != null && tx > 0 && rx > 0;
     final traffic = _row(188, 'Real Tunnel Traffic Verification',
       !trafficValid ? 'TRAFFIC_NOT_PROVEN'
         : authenticated ? 'VERIFIED' : 'OBSERVED_NOT_AUTHENTICATED',
       trafficValid && authenticated, <String>[
         if (!connected) 'The service did not report a connected tunnel.',
-        if (tx == null || tx <= 0) 'Positive transmit byte delta is required.',
-        if (rx == null || rx <= 0) 'Positive receive byte delta is required.',
-        if (trafficValid && !authenticated) 'Counters are present but evidence is not authenticated.',
+        if (!tunRuntimeActive) 'An open TUN descriptor and running core are required.',
+        if (!rawTunAccounting) 'Raw TUN byte accounting source is missing; core outbound counters are not interchangeable.',
+        if (tx == null || tx <= 0) 'Positive TUN transmit byte delta is required.',
+        if (rx == null || rx <= 0) 'Positive TUN receive byte delta is required.',
+        if (trafficValid && !authenticated) 'TUN counters are present but evidence is not authenticated.',
       ], <String, dynamic>{
         'state': tunnel['state']?.toString() ?? 'unknown',
+        'source': tunnel['source']?.toString() ?? 'unknown',
+        'tunnelByteAccounting': rawTunAccounting,
+        'interfaceDescriptorOpen': tunnel['interfaceDescriptorOpen'] == true,
+        'coreRunning': tunnel['coreRunning'] == true,
         'txBytesDelta': tx ?? 0, 'rxBytesDelta': rx ?? 0,
       });
 
