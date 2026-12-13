@@ -146,6 +146,9 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
     private final Object lock = new Object();
     private final List<Srv> servers = new ArrayList<>();
     private ParcelFileDescriptor tun = null;
+    /** Last successful Builder route configuration; configuration is not leak verification. */
+    private volatile boolean ipv4DefaultRouteConfigured = false;
+    private volatile boolean ipv6SinkholeRouteConfigured = false;
     // جدید: ONE scheduler for the whole service (was a new executor per tick, never closed)
     private volatile ScheduledExecutorService scheduler = null;
     // جدید: the pending watchdog tick; cancelled when replaced
@@ -260,6 +263,26 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
             e.put("event", event);
             Map<String, Object> tunnel = new HashMap<>();
             tunnel.put("state", state);
+            boolean tunDescriptorOpen = false;
+            synchronized (tunLock) {
+                try {
+                    tunDescriptorOpen = tun != null && tun.getFd() >= 0;
+                } catch (IllegalStateException closedDescriptor) {
+                    tunDescriptorOpen = false;
+                }
+            }
+            boolean coreRunning = false;
+            try {
+                coreRunning = V2rayCoreManager.getInstance().isV2rayCoreRunning();
+            } catch (Throwable stateError) {
+                Log.w(TAG, "Unable to snapshot native core state for evidence", stateError);
+            }
+            tunnel.put("interfaceDescriptorOpen", tunDescriptorOpen);
+            tunnel.put("coreRunning", coreRunning);
+            tunnel.put("ipv4DefaultRouteConfigured", ipv4DefaultRouteConfigured);
+            tunnel.put("ipv6SinkholeRouteConfigured", ipv6SinkholeRouteConfigured);
+            tunnel.put("routePolicyScope",
+                    "VpnService.Builder route configuration and descriptor state only; no DNS, route, or IPv6 leak verdict.");
             e.put("tunnel", tunnel);
             synchronized (healthProbeSnapshotLock) {
                 Map<String, Object> probe = new HashMap<>();
@@ -1107,6 +1130,8 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
     }
 
     private ParcelFileDescriptor establish(V2rayConfig cfg) {
+        ipv4DefaultRouteConfigured = false;
+        ipv6SinkholeRouteConfigured = false;
         try {
             Builder b = new Builder();
             b.setSession(cfg.REMARK.isEmpty() ? "King VPN" : cfg.REMARK);
@@ -1115,15 +1140,19 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
             try {
                 b.addAddress("fd00:1:fd00:1:fd00:1:fd00:1", 126);
                 b.addRoute("::", 0);
+                ipv6SinkholeRouteConfigured = true;
             } catch (Exception e) {
                 Log.w(TAG, "ipv6 sinkhole not supported", e);
             }
             b.addRoute("0.0.0.0", 0);
+            ipv4DefaultRouteConfigured = true;
             // FIX #49: the app is NOT excluded from the tunnel. Its own requests (e.g. the ASN
             // lookup in nat_ultra.dart, which uses DIRECT) must go through the VPN, otherwise they
             // show the real IP. Only the core's outbound sockets are exempt, via protect() in onProtect.
             return b.establish();
         } catch (Exception e) {
+            ipv4DefaultRouteConfigured = false;
+            ipv6SinkholeRouteConfigured = false;
             Log.e(TAG, "establish failed", e);
             lastError = "establish failed: " + e.getMessage();
             return null;
@@ -1243,6 +1272,8 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
         synchronized (tunLock) {
             closeQuietly(tun);
             tun = null;
+            ipv4DefaultRouteConfigured = false;
+            ipv6SinkholeRouteConfigured = false;
         }
     }
 
