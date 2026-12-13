@@ -217,10 +217,10 @@ class KingUnifiedExecutionEngine {
     }
     final previousEvidence = _lastEvidence;
     if (previousEvidence != null &&
-        evidence.observedAt.isBefore(previousEvidence.observedAt)) {
-      // Runtime evidence is session-scoped, but it must also be monotonic:
-      // delayed asynchronous callbacks cannot replace a newer snapshot.
-      throw StateError('Runtime evidence is older than the active session snapshot.');
+        !evidence.observedAt.isAfter(previousEvidence.observedAt)) {
+      // Runtime evidence timestamps must be strictly increasing. Equal-time
+      // callbacks are ambiguous and cannot safely replace the active snapshot.
+      throw StateError('Runtime evidence is not newer than the active session snapshot.');
     }
     _lastEvidence = KingRuntimeEvidenceEngine.evaluate(
       evidence, now: now, maxAge: maxAge,

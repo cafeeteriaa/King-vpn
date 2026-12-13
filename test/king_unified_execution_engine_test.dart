@@ -450,6 +450,31 @@ void main() {
         ),
         throwsStateError,
       );
+      // Equal timestamps are also ambiguous: they must not replace the
+      // snapshot already accepted for this session.
+      expect(
+        () => engine.recordRuntimeEvidence(
+          KingRuntimeEvidenceSnapshot(
+            evidenceId: 'e-equal',
+            sessionId: 's-evidence-order',
+            coreId: 'xray',
+            observedAt: start.add(const Duration(seconds: 3)),
+            tunnelEstablished: true,
+            handshakeAt: start.add(const Duration(seconds: 2)),
+            trafficProbeCompleted: true,
+            trafficProbeAt: start.add(const Duration(seconds: 3)),
+            txBytes: 999,
+            rxBytes: 999,
+            leakProbeCompleted: false,
+            routeLeakCount: 0,
+            dnsLeakCount: 0,
+            failoverAttempts: 0,
+            recoveryCompleted: false,
+          ),
+          now: start.add(const Duration(seconds: 3)),
+        ),
+        throwsStateError,
+      );
       expect(engine.latest?.evidence, same(newest));
       expect(engine.latest?.evidence?.observedAt,
           start.add(const Duration(seconds: 3)));
