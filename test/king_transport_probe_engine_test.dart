@@ -10,6 +10,7 @@ class _FakeProbeAdapter implements KingTransportProbeAdapter {
   bool invalidHttpResponse = false;
   bool reportHttpPinning = true;
   bool wrongHttpRemoteAddress = false;
+  bool hideHttpRemoteAddress = false;
 
   @override
   bool get supportsAddressPinnedHttp => reportHttpPinning;
@@ -57,9 +58,11 @@ class _FakeProbeAdapter implements KingTransportProbeAdapter {
     bytesReceived: invalidHttpResponse ? maxResponseBytes + 1 : 4096,
     elapsed: const Duration(milliseconds: 80),
     protocolVersion: '1.1',
-    remoteAddress: wrongHttpRemoteAddress
-        ? '192.0.2.99'
-        : httpAddress,
+    remoteAddress: hideHttpRemoteAddress
+        ? null
+        : wrongHttpRemoteAddress
+            ? '192.0.2.99'
+            : httpAddress,
   );
 
   @override
@@ -247,6 +250,21 @@ void main() {
       expect(report.httpAddressPinned, isFalse);
       expect(report.httpThroughputMbps, isNull);
       expect(report.findings.join(' '), contains('StateError'));
+    });
+
+    test('does not trust pinned adapter when actual peer address is unavailable', () async {
+      final adapter = _FakeProbeAdapter()..hideHttpRemoteAddress = true;
+      final report = await KingTransportProbeEngine(
+        adapter: adapter,
+      ).probe(host: 'edge.example.com', port: 443);
+
+      expect(report.tlsStatus, KingTransportProbeEngine.verified);
+      expect(report.httpStatus, KingTransportProbeEngine.failed);
+      expect(report.httpRequestedAddress, report.selectedAddress);
+      expect(report.httpTargetAddress, isNull);
+      expect(report.httpAddressPinned, isFalse);
+      expect(report.httpThroughputMbps, isNull);
+      expect(report.findings.join(' '), contains('did not expose'));
     });
 
     test('rejects malformed HTTP adapter measurements without publishing throughput', () async {
