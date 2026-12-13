@@ -76,6 +76,23 @@ void main() {
     expect(rejectingVerifier['recoveryVerified'], isFalse);
   });
 
+  test('rejects correctly shaped but stale runtime evidence envelopes', () {
+    final stale = validEvidence()
+      ..['observedAt'] = DateTime.now().toUtc()
+          .subtract(const Duration(minutes: 11)).toIso8601String();
+    var verifierCalled = false;
+    final result = KingForgeryRuntimeEvidence.analyze(
+      stale,
+      verifyEvidence: (_) {
+        verifierCalled = true;
+        return true;
+      },
+    );
+    expect(result['evidenceEnvelopeStatus'], 'INVALID_OR_MISSING');
+    expect(result['authenticated'], isFalse);
+    expect(verifierCalled, isFalse);
+  });
+
   test('rejects torn or inconsistent health probe snapshots', () {
     final evidence = validEvidence();
     evidence['healthProbe'] = {
