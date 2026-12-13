@@ -14,7 +14,15 @@ void main() {
       'successfulTransports': ['tcp', 'tls', 'ws'],
       'failedTransports': ['udp', 'quic'],
     },
-    'tunnel': {'state': 'connected', 'txBytesDelta': 4096, 'rxBytesDelta': 8192},
+    'tunnel': {
+      'state': 'connected',
+      'interfaceDescriptorOpen': true,
+      'coreRunning': true,
+      'source': 'android_vpn_tun_interface',
+      'tunnelByteAccounting': true,
+      'txBytesDelta': 4096,
+      'rxBytesDelta': 8192,
+    },
     'healthProbe': {'samples': 10, 'successes': 8, 'failures': 2, 'lastResult': 'ok'},
     'coreTraffic': {
       'sampleCount': 3,
@@ -207,6 +215,28 @@ void main() {
         'NO_CORE_COUNTER_SAMPLE');
     expect((spoofedResult['coreOutboundTraffic'] as Map)['runtimeTrafficVerified'],
         isFalse);
+  });
+
+  test('core outbound counter deltas alone cannot verify raw TUN traffic', () {
+    final evidence = validEvidence()
+      ..['tunnel'] = {
+        'state': 'connected',
+        'interfaceDescriptorOpen': true,
+        'coreRunning': true,
+        'txBytesDelta': 4096,
+        'rxBytesDelta': 8192,
+      };
+    final result = KingForgeryRuntimeEvidence.analyze(
+      evidence,
+      verifyEvidence: (_) => true,
+    );
+    final rows = (result['components'] as List).cast<Map>();
+    final traffic = rows.firstWhere((row) => row['id'] == 188);
+    expect((result['coreOutboundTraffic'] as Map)['status'],
+        'CORE_COUNTER_DELTA_OBSERVED');
+    expect(traffic['status'], 'TRAFFIC_NOT_PROVEN');
+    expect(traffic['runtimeVerified'], isFalse);
+    expect((traffic['details'] as Map)['tunnelByteAccounting'], isFalse);
   });
 
   test('authenticated evidence validates traffic, privacy and recovery', () {
