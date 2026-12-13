@@ -79,6 +79,25 @@ void main() {
     expect(report.privacyStatus, KingRuntimeEvidenceEngine.pending);
   });
 
+  test('does not verify privacy without a fresh active tunnel handshake', () {
+    final disconnected = KingRuntimeEvidenceEngine.evaluate(
+      sample(tunnelEstablished: false),
+      now: now,
+    );
+    final beforeHandshake = KingRuntimeEvidenceEngine.evaluate(
+      sample(leakProbeAt: now.subtract(const Duration(seconds: 3))),
+      now: now,
+    );
+    final sameInstantAsHandshake = KingRuntimeEvidenceEngine.evaluate(
+      sample(leakProbeAt: now.subtract(const Duration(seconds: 2))),
+      now: now,
+    );
+    expect(disconnected.privacyStatus, KingRuntimeEvidenceEngine.pending);
+    expect(beforeHandshake.privacyStatus, KingRuntimeEvidenceEngine.pending);
+    expect(sameInstantAsHandshake.privacyStatus, KingRuntimeEvidenceEngine.pending);
+    expect(disconnected.allVerified, isFalse);
+  });
+
   test('reports route and DNS leaks as degraded', () {
     final route = KingRuntimeEvidenceEngine.evaluate(
       sample(routeLeakCount: 1),

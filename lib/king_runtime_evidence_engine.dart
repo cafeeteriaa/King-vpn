@@ -211,19 +211,25 @@ class KingRuntimeEvidenceEngine {
       }
     }
 
-    final privacyStatus = !isFresh
+    final leakDetected =
+        sample.routeLeakCount > 0 || sample.dnsLeakCount > 0;
+    final privacyProbeReady = isFresh &&
+        handshakeValid &&
+        sample.leakProbeCompleted &&
+        freshTimestamp(sample.leakProbeAt) &&
+        sample.leakProbeAt!.isAfter(sample.handshakeAt!);
+    // A leak-free result is meaningful only after the active tunnel handshake.
+    // Probes made before the tunnel exists (or at/before its handshake) cannot
+    // verify VPN privacy and must remain pending.
+    final privacyStatus = !isFresh || leakDetected
         ? degraded
-        : (!sample.leakProbeCompleted ||
-            !freshTimestamp(sample.leakProbeAt) ||
-            (handshakeValid && sample.leakProbeAt!.isBefore(sample.handshakeAt!)))
+        : !privacyProbeReady
             ? pending
-            : (sample.routeLeakCount == 0 && sample.dnsLeakCount == 0)
-                ? verified
-                : degraded;
-    if (privacyStatus == degraded && isFresh) {
+            : verified;
+    if (leakDetected && isFresh) {
       findings.add('Route or DNS leak evidence reports one or more leaks');
     } else if (privacyStatus == pending) {
-      findings.add('Route and DNS leak probes have not both completed with a timestamp');
+      findings.add('Fresh route and DNS leak probes must complete after the active tunnel handshake');
     }
 
     final recoveryReady = isFresh &&
