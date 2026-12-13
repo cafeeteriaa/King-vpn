@@ -338,10 +338,12 @@ class KingTransportProbeEngine {
     if (dnsStatus == verified) {
       final addressFailures = <String>[];
       final tcpSuccesses = <InternetAddress>[];
+      var aggregateBudgetExhausted = false;
       var tlsSucceeded = false;
       for (final address in addresses.take(16)) {
         final budget = remainingBudget();
         if (budget <= Duration.zero) {
+          aggregateBudgetExhausted = true;
           addressFailures.add('Aggregate probe budget exhausted before remaining DNS answers');
           break;
         }
@@ -369,16 +371,25 @@ class KingTransportProbeEngine {
             selectedAddress = address.address;
             break;
           } catch (error) {
+            if (error is TimeoutException && remainingBudget() <= Duration.zero) {
+              aggregateBudgetExhausted = true;
+            }
             addressFailures.add(
               '${address.address}: TLS ${error.runtimeType}',
             );
             tlsStatus = failed;
           }
         } catch (error) {
+          if (error is TimeoutException && remainingBudget() <= Duration.zero) {
+            aggregateBudgetExhausted = true;
+          }
           addressFailures.add(
             '${address.address}: TCP ${error.runtimeType}',
           );
         }
+      }
+      if (aggregateBudgetExhausted) {
+        findings.add('Aggregate probe time budget was exhausted; remaining address attempts were not started');
       }
       if (tcpSuccesses.isEmpty) {
         tcpStatus = failed;

@@ -19,10 +19,10 @@ class _FakeProbeAdapter implements KingTransportProbeAdapter {
     String host, InternetAddress address, int port, Duration timeout,
   ) async {
     attemptedAddresses.add(address.address);
-    if (tcpDelay > Duration.zero) await Future<void>.delayed(tcpDelay);
-    if (failingAddresses.contains(address.address)) {
+    if (tcpFails || failingAddresses.contains(address.address)) {
       throw const SocketException('address unavailable');
     }
+    if (tcpDelay > Duration.zero) await Future<void>.delayed(tcpDelay);
     return const Duration(milliseconds: 12);
   }
 
