@@ -198,6 +198,20 @@ void main() {
       expect(tlsReport.tlsStatus, KingTransportProbeEngine.failed);
     });
 
+    test('accepts hostnames containing s and rejects backslash injection', () async {
+      final engine = KingTransportProbeEngine(adapter: _FakeProbeAdapter());
+      final report = await engine.probe(
+        host: 'status.example.com',
+        port: 443,
+        verifyHttp: false,
+      );
+      expect(report.dnsStatus, KingTransportProbeEngine.verified);
+      expect(
+        engine.probe(host: r'edge\\.example.com', port: 443),
+        throwsArgumentError,
+      );
+    });
+
     test('rejects invalid endpoints and unbounded timeouts', () {
       final engine = KingTransportProbeEngine(adapter: _FakeProbeAdapter());
       expect(
