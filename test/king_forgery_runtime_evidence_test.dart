@@ -55,6 +55,36 @@ void main() {
     expect(rows.firstWhere((r) => r['id'] == 182)['status'], 'PROFILE_BUILT');
   });
 
+  test('authenticated TUN route-policy observations never imply leak-free status', () {
+    final evidence = validEvidence()
+      ..remove('privacy');
+    evidence['tunnel'] = {
+      'state': 'connected',
+      'interfaceDescriptorOpen': true,
+      'coreRunning': true,
+      'ipv4DefaultRouteConfigured': true,
+      'ipv6SinkholeRouteConfigured': true,
+      'routePolicyScope': 'VpnService Builder route configuration only',
+    };
+    final result = KingForgeryRuntimeEvidence.analyze(
+      evidence,
+      verifyEvidence: (_) => true,
+    );
+    final route = result['tunnelRoutePolicyObservation'] as Map;
+    expect(route['status'], 'TUN_ROUTE_POLICY_CONFIGURED');
+    expect(route['interfaceDescriptorOpen'], isTrue);
+    expect(route['ipv4DefaultRouteConfigured'], isTrue);
+    expect(route['ipv6SinkholeRouteConfigured'], isTrue);
+    expect(route['dnsLeakStatus'], 'NOT_MEASURED');
+    expect(route['routeLeakStatus'], 'NOT_MEASURED');
+    expect(route['ipv6LeakStatus'], 'NOT_MEASURED');
+    expect(route['leakFreeVerified'], isFalse);
+    expect(result['privacyVerified'], isFalse);
+    final rows = (result['components'] as List).cast<Map>();
+    expect(rows.firstWhere((row) => row['id'] == 189)['status'],
+        'INCOMPLETE_PRIVACY_EVIDENCE');
+  });
+
   test('signature-shaped metadata never authenticates without the injected verifier', () {
     final evidence = validEvidence()
       ..['evidenceAuth'] = {
