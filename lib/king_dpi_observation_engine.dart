@@ -65,8 +65,13 @@ class KingDpiObservationEngine {
       compatibility = 'UNKNOWN';
     } else if (allStagesSucceeded) {
       compatibility = 'COMPATIBLE_OBSERVED';
-    } else if (successes == 0 && failures > 0) {
+    } else if (successes == 0 && failures > 0 && measuredStages.length == 4) {
       compatibility = 'INCOMPATIBLE_OBSERVED';
+    } else if (successes == 0 && failures > 0) {
+      // A failed prerequisite commonly causes downstream stages to be
+      // skipped. That is evidence of a stage failure, not proof that the
+      // complete transport profile is incompatible.
+      compatibility = 'STAGE_FAILURE_OBSERVED';
     } else {
       // A skipped or unmeasured stage keeps the profile partial even when
       // earlier layers succeeded. Never upgrade a TCP-only check to full
