@@ -166,13 +166,15 @@ void main() {
         ..failingAddresses.add('203.0.113.10');
       final report = await KingTransportProbeEngine(
         adapter: adapter,
-      ).probe(host: 'edge.example.com', port: 443, verifyHttp: false);
+      ).probe(host: 'edge.example.com', port: 443);
 
       expect(adapter.attemptedAddresses, <String>['203.0.113.10', '2001:db8::10']);
       expect(report.tcpStatus, KingTransportProbeEngine.verified);
       expect(report.selectedAddress, '2001:db8::10');
       expect(adapter.tlsAddress, '2001:db8::10');
       expect(report.tlsStatus, KingTransportProbeEngine.verified);
+      expect(adapter.httpAddress, '2001:db8::10');
+      expect(report.httpTargetAddress, report.selectedAddress);
     });
 
     test('continues to the next DNS answer when TLS fails on the first IP', () async {
