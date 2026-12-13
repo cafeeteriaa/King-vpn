@@ -2980,5 +2980,17 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertIn('profile.effectiveIpRangeOffset', engine)
 
 
+    def test_xray_recovery_evidence_is_scoped_to_explicit_recovery_attempts(self):
+        service = (ROOT / 'android_src' / 'KingVpnService.java').read_text(encoding='utf-8')
+        self.assertIn('if (connectFrom(0, false))', service)
+        self.assertIn('if (connectFrom(currentIdx, true))', service)
+        self.assertIn('connectFrom(next, true)', service)
+        self.assertIn('if (connectFrom(0, true))', service)
+        self.assertIn('if (recoveryAttempt) runtimeFailoverEvents.incrementAndGet();', service)
+        self.assertNotIn('if (generation > 1L) runtimeFailoverEvents.incrementAndGet();', service)
+        self.assertIn('boolean recoveryAttempted = event.startsWith("recovery_");', service)
+        self.assertIn('boolean recoverySucceeded = recoveryAttempted && "connected".equals(state);', service)
+        self.assertIn('emitRuntimeEvidence("degraded", "recovery_failed");', service)
+
 if __name__ == '__main__':
     unittest.main()
