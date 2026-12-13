@@ -58,18 +58,19 @@ class KingDpiObservationEngine {
       observation = observed;
     }
 
-    final bool hasPositiveTransportEvidence =
-        tcp == 'VERIFIED' || tls == 'VERIFIED' || http == 'VERIFIED';
-    final bool hasTerminalFailure = dns == 'FAILED' ||
-        tcp == 'FAILED' || tls == 'FAILED' || http == 'FAILED';
+    final bool allStagesSucceeded =
+        stages.values.every((value) => value == 'VERIFIED');
     final String compatibility;
     if (measuredStages.isEmpty) {
       compatibility = 'UNKNOWN';
-    } else if (hasPositiveTransportEvidence && !hasTerminalFailure) {
+    } else if (allStagesSucceeded) {
       compatibility = 'COMPATIBLE_OBSERVED';
-    } else if (!hasPositiveTransportEvidence && hasTerminalFailure) {
+    } else if (successes == 0 && failures > 0) {
       compatibility = 'INCOMPATIBLE_OBSERVED';
     } else {
+      // A skipped or unmeasured stage keeps the profile partial even when
+      // earlier layers succeeded. Never upgrade a TCP-only check to full
+      // transport compatibility.
       compatibility = 'PARTIAL_OR_MIXED';
     }
 
