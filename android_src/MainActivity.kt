@@ -94,6 +94,10 @@ class MainActivity : FlutterActivity() {
             .setMethodCallHandler { call, result ->
                 try {
                     when (call.method) {
+                        "verifyRuntimeEvidence" -> {
+                            val evidence = call.arguments as? Map<*, *>
+                            result.success(KingRuntimeEvidenceAuthenticator.verify(this, evidence))
+                        }
                         "start" -> {
                             val i = Intent(this, KingVpnService::class.java)
                             i.action = KingVpnService.ACTION_START
