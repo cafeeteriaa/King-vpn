@@ -22,7 +22,11 @@ class KingForgeryRuntimeEvidence {
     final now = DateTime.now().toUtc();
     final evidenceId = e['evidenceId']?.toString() ?? '';
     final validEvidenceId = RegExp(
-      r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}        !time.isAfter(now.add(const Duration(minutes: 2))) &&
+      r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$',
+    ).hasMatch(evidenceId);
+    return id.isNotEmpty && id.length <= 160 && validEvidenceId &&
+        e['source'] == 'king_vpn_service' && time != null &&
+        !time.isAfter(now.add(const Duration(minutes: 2))) &&
         !time.isBefore(now.subtract(const Duration(minutes: 10)));
   }
   static Map<String, dynamic> _row(int id, String name, String status,
