@@ -130,6 +130,7 @@ class KingUnifiedExecutionEngine {
   int _sequence = 0;
   KingCoreTrafficRuntimeSnapshot? _lastTraffic;
   KingRuntimeEvidenceReport? _lastEvidence;
+  DateTime? _lastEvidenceObservedAt;
   KingConnectionQualityReport? _lastQuality;
   KingTransportProbeReport? _lastTransport;
   int _transportProbeGeneration = 0;
@@ -162,6 +163,7 @@ class KingUnifiedExecutionEngine {
     _traffic.reset();
     _lastTraffic = null;
     _lastEvidence = null;
+    _lastEvidenceObservedAt = null;
     _lastQuality = null;
     _lastTransport = null;
     return _publish(now ?? DateTime.now());
@@ -198,6 +200,7 @@ class KingUnifiedExecutionEngine {
     if (_state == 'DISCONNECTED' || _state == 'STOPPED' ||
         _state == 'FAILED') {
       _lastEvidence = null;
+      _lastEvidenceObservedAt = null;
       _lastQuality = null;
       _lastTransport = null;
     }
@@ -215,9 +218,9 @@ class KingUnifiedExecutionEngine {
         KingRuntimeEvidenceEngine.canonicalCoreId(evidence.coreId) != _coreId) {
       throw StateError('Runtime evidence does not belong to the active session.');
     }
-    final previousEvidence = _lastEvidence;
-    if (previousEvidence != null &&
-        !evidence.observedAt.isAfter(previousEvidence.observedAt)) {
+    final previousEvidenceAt = _lastEvidenceObservedAt;
+    if (previousEvidenceAt != null &&
+        !evidence.observedAt.isAfter(previousEvidenceAt)) {
       // Runtime evidence timestamps must be strictly increasing. Equal-time
       // callbacks are ambiguous and cannot safely replace the active snapshot.
       throw StateError('Runtime evidence is not newer than the active session snapshot.');
@@ -225,6 +228,7 @@ class KingUnifiedExecutionEngine {
     _lastEvidence = KingRuntimeEvidenceEngine.evaluate(
       evidence, now: now, maxAge: maxAge,
     );
+    _lastEvidenceObservedAt = evidence.observedAt;
     _publish(now);
     return _lastEvidence!;
   }
@@ -474,6 +478,7 @@ class KingUnifiedExecutionEngine {
     _traffic.reset();
     _lastTraffic = null;
     _lastEvidence = null;
+    _lastEvidenceObservedAt = null;
     _lastQuality = null;
     _lastTransport = null;
     // Publish the terminal event with its original identity, then invalidate the
@@ -513,6 +518,7 @@ class KingUnifiedExecutionEngine {
     _sequence = 0;
     _lastTraffic = null;
     _lastEvidence = null;
+    _lastEvidenceObservedAt = null;
     _lastQuality = null;
     _lastTransport = null;
     _history.clear();
