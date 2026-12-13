@@ -290,7 +290,8 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
             recovery.put("failoverEvents", failovers);
             e.put("recovery", recovery);
             // tx/rx byte deltas and privacy checks are intentionally omitted until independently measured.
-            sink.onEvidence(e);
+            Map<String, Object> signedEvidence = KingRuntimeEvidenceAuthenticator.sign(this, e);
+            sink.onEvidence(signedEvidence);
         } catch (Throwable t) { Log.w(TAG, "evidence sink failed", t); }
     }
 
