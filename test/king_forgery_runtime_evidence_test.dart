@@ -5,6 +5,7 @@ import '../lib/king_forgery_runtime_evidence.dart';
 void main() {
   Map<String, dynamic> validEvidence() => {
     'sessionId': 'unit-test-session-01',
+    'evidenceId': '123e4567-e89b-42d3-a456-426614174000',
     'source': 'king_vpn_service',
     'observedAt': DateTime.now().toUtc().toIso8601String(),
     'dpi': {
@@ -74,6 +75,25 @@ void main() {
     expect(rejectingVerifier['runtimeTrafficVerified'], isFalse);
     expect(rejectingVerifier['privacyVerified'], isFalse);
     expect(rejectingVerifier['recoveryVerified'], isFalse);
+  });
+
+  test('rejects envelopes without a canonical evidence ID before verification', () {
+    final missingId = validEvidence()..remove('evidenceId');
+    var verifierCalled = false;
+    final result = KingForgeryRuntimeEvidence.analyze(
+      missingId,
+      verifyEvidence: (_) {
+        verifierCalled = true;
+        return true;
+      },
+    );
+    expect(result['evidenceEnvelopeStatus'], 'INVALID_OR_MISSING');
+    expect(result['authenticated'], isFalse);
+    expect(verifierCalled, isFalse);
+
+    final malformedId = validEvidence()..['evidenceId'] = 'replayed-event';
+    final malformed = KingForgeryRuntimeEvidence.analyze(malformedId);
+    expect(malformed['evidenceEnvelopeStatus'], 'INVALID_OR_MISSING');
   });
 
   test('rejects correctly shaped but stale runtime evidence envelopes', () {
