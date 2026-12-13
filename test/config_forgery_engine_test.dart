@@ -2808,6 +2808,15 @@ void main() {
             KingConfigProfileTransformationEngine.reportFrom(result);
         expect(result['kingTrafficTransformationProfile'], name,
             reason: 'mode identity must be retained for $name');
+        if (name == 'alpn-h2') {
+          // The fixture uses WebSocket; Xray rejects h2-only ALPN on WS.
+          expect(
+            report['Traffic Transformation Profile']['status'],
+            KingConfigProfileTransformationEngine.unsupported,
+            reason: 'h2-only ALPN must remain incompatible with WebSocket',
+          );
+          continue;
+        }
         expect(
           report['Traffic Transformation Profile']['status'],
           anyOf(
@@ -4380,7 +4389,7 @@ void main() {
           'host': 'edge.example.com',
           'path': '/tunnel',
           'mode': 'auto',
-          'headers': {'Host': 'edge.example.com'},
+          'headers': {'X-King-Trace': 'edge.example.com'},
           'futureOption': [1, 2],
         },
       });

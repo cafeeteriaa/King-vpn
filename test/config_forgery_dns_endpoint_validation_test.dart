@@ -194,8 +194,8 @@ void main() {
     };
     final result = KingConfigProfileTransformationEngine.apply(
       source,
-      const KingConfigTransformationProfile(
-        outboundComponents: {'mux': {'enabled': true}},
+      KingConfigTransformationProfile(
+        rootSections: {'dns': {'hosts': hosts}},
       ),
     );
     expect(

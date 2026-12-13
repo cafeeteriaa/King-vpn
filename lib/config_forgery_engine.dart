@@ -166,7 +166,7 @@ class KingConfigProfileTransformationEngine {
     ]) {
       final item = raw[field];
       if (item != null &&
-          (item is! List || item.any((entry) =>
+          (item is! List || item.isEmpty || item.any((entry) =>
               entry is! String || !_validRoutingSelector(entry)))) {
         return false;
       }
