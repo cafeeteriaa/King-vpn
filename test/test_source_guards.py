@@ -3027,5 +3027,16 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertIn("'tunnelVerified': false", engine)
         self.assertIn('Failures do not prove DPI', engine)
 
+    def test_component_188_requires_a_distinct_raw_tun_counter_source(self):
+        analyzer = (ROOT / 'lib' / 'king_forgery_runtime_evidence.dart').read_text(encoding='utf-8')
+        service = (ROOT / 'android_src' / 'KingVpnService.java').read_text(encoding='utf-8')
+        self.assertIn("tunnel['tunnelByteAccounting'] == true", analyzer)
+        self.assertIn("tunnel['source'] == 'android_vpn_tun_interface'", analyzer)
+        self.assertIn('Raw TUN byte accounting source is missing', analyzer)
+        self.assertIn('not a raw TUN descriptor byte counter', service)
+        self.assertNotIn('tunnel.put("tunnelByteAccounting", true)', service)
+        self.assertNotIn('tunnel.put("txBytesDelta"', service)
+        self.assertNotIn('tunnel.put("rxBytesDelta"', service)
+
 if __name__ == '__main__':
     unittest.main()
