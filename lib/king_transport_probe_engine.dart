@@ -237,6 +237,8 @@ class KingTransportProbeReport {
   final int port;
   final DateTime observedAt;
   final List<String> resolvedAddresses;
+  final int attemptedAddressCount;
+  final bool addressesTruncated;
   final String? selectedAddress;
   final Duration? dnsLatency;
   final Duration? tcpLatency;
@@ -260,6 +262,8 @@ class KingTransportProbeReport {
     required this.port,
     required this.observedAt,
     required this.resolvedAddresses,
+    required this.attemptedAddressCount,
+    required this.addressesTruncated,
     required this.selectedAddress,
     required this.dnsLatency,
     required this.tcpLatency,
@@ -289,6 +293,9 @@ class KingTransportProbeReport {
       'port': port,
       'observedAt': observedAt.toUtc().toIso8601String(),
       'resolvedAddresses': resolvedAddresses,
+      'resolvedAddressCount': resolvedAddresses.length,
+      'attemptedAddressCount': attemptedAddressCount,
+      'addressesTruncated': addressesTruncated,
       'selectedAddress': selectedAddress,
       'dnsLatencyMs': dnsLatency?.inMicroseconds == null
           ? null : dnsLatency!.inMicroseconds / 1000.0,
@@ -399,6 +406,7 @@ class KingTransportProbeEngine {
       return left > Duration.zero ? left : Duration.zero;
     }
     var addresses = <InternetAddress>[];
+    var attemptedAddressCount = 0;
     Duration? dnsLatency;
     String? selectedAddress;
     InternetAddress? selectedIp;
@@ -436,6 +444,7 @@ class KingTransportProbeEngine {
       final tcpSuccesses = <InternetAddress>[];
       var tlsSucceeded = false;
       for (final address in addresses.take(16)) {
+        attemptedAddressCount++;
         final budget = remainingBudget();
         if (budget <= Duration.zero) {
           addressFailures.add('Aggregate probe budget exhausted before remaining DNS answers');
@@ -560,6 +569,8 @@ class KingTransportProbeEngine {
       resolvedAddresses: List<String>.unmodifiable(
         addresses.map((address) => address.address),
       ),
+      attemptedAddressCount: attemptedAddressCount,
+      addressesTruncated: addresses.length > 16,
       selectedAddress: selectedAddress,
       dnsLatency: dnsLatency,
       tcpLatency: tcpLatency,

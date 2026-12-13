@@ -21,6 +21,7 @@ class _FakeProbeAdapter implements KingTransportProbeAdapter {
   final List<String> attemptedAddresses = <String>[];
   String? tlsAddress;
   String? httpAddress;
+  List<InternetAddress>? lookupAddresses;
 
   @override
   Future<Duration> connectTcpAddress(
@@ -83,7 +84,7 @@ class _FakeProbeAdapter implements KingTransportProbeAdapter {
   Future<List<InternetAddress>> lookup(String host) async {
     if (lookupDelay > Duration.zero) await Future<void>.delayed(lookupDelay);
     if (dnsFails) throw const SocketException('dns failure');
-    return <InternetAddress>[
+    return lookupAddresses ?? <InternetAddress>[
       InternetAddress('203.0.113.10'),
       InternetAddress('2001:db8::10'),
     ];
@@ -228,6 +229,35 @@ void main() {
       expect(watch.elapsed, lessThan(const Duration(milliseconds: 300)));
       expect(adapter.attemptedAddresses.length, lessThanOrEqualTo(1));
       expect(report.findings.join(' '), contains('budget'));
+    });
+
+
+    test('reports structured DNS answer and attempted-address truncation', () async {
+      final adapter = _FakeProbeAdapter()
+        ..lookupAddresses = List<InternetAddress>.generate(
+          18,
+          (index) => InternetAddress('192.0.2.${index + 1}'),
+        )
+        ..failingAddresses.addAll(
+          List<String>.generate(16, (index) => '192.0.2.${index + 1}'),
+        );
+      final report = await KingTransportProbeEngine(
+        adapter: adapter,
+      ).probe(
+        host: 'edge.example.com',
+        port: 443,
+        verifyTls: false,
+        verifyHttp: false,
+      );
+
+      expect(report.resolvedAddresses, hasLength(18));
+      expect(report.attemptedAddressCount, 16);
+      expect(report.addressesTruncated, isTrue);
+      final json = report.toJson();
+      expect(json['resolvedAddressCount'], 18);
+      expect(json['attemptedAddressCount'], 16);
+      expect(json['addressesTruncated'], isTrue);
+      expect(report.findings.join(' '), contains('only the first 16'));
     });
 
     test('does not claim HTTP address pinning for legacy adapters', () async {
