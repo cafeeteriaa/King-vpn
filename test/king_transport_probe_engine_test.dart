@@ -8,6 +8,10 @@ class _FakeProbeAdapter implements KingTransportProbeAdapter {
   bool tcpFails = false;
   bool tlsFails = false;
   bool invalidHttpResponse = false;
+  bool reportHttpPinning = true;
+
+  @override
+  bool get supportsAddressPinnedHttp => reportHttpPinning;
   Duration lookupDelay = Duration.zero;
   Duration tcpDelay = Duration.zero;
   final Set<String> failingAddresses = <String>{};
@@ -120,7 +124,8 @@ void main() {
       expect(report.negotiatedAlpn, 'h2');
       expect(report.httpStatus, KingTransportProbeEngine.verified);
       expect(report.httpTargetAddress, '203.0.113.10');
-      expect((report.httpTargetAddress), adapter.httpAddress);
+      expect(report.httpAddressPinned, isTrue);
+      expect(adapter.httpAddress, report.httpTargetAddress);
       expect(report.httpStatusCode, 200);
       expect(report.httpBytesReceived, 4096);
       expect(report.httpThroughputMbps, closeTo(0.4096, 0.0001));
@@ -210,6 +215,17 @@ void main() {
       expect(watch.elapsed, lessThan(const Duration(milliseconds: 300)));
       expect(adapter.attemptedAddresses.length, lessThanOrEqualTo(1));
       expect(report.findings.join(' '), contains('budget'));
+    });
+
+    test('does not claim HTTP address pinning for legacy adapters', () async {
+      final adapter = _FakeProbeAdapter()..reportHttpPinning = false;
+      final report = await KingTransportProbeEngine(
+        adapter: adapter,
+      ).probe(host: 'edge.example.com', port: 443);
+
+      expect(report.httpStatus, KingTransportProbeEngine.verified);
+      expect(report.httpTargetAddress, report.selectedAddress);
+      expect(report.httpAddressPinned, isFalse);
     });
 
     test('rejects malformed HTTP adapter measurements without publishing throughput', () async {
