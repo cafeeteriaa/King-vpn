@@ -2992,5 +2992,20 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertIn('boolean recoverySucceeded = recoveryAttempted && "connected".equals(state);', service)
         self.assertIn('emitRuntimeEvidence("degraded", "recovery_failed");', service)
 
+    def test_xray_tun_route_and_dns_policy_evidence_is_observational_only(self):
+        service = (ROOT / 'android_src' / 'KingVpnService.java').read_text(encoding='utf-8')
+        analyzer = (ROOT / 'lib' / 'king_forgery_runtime_evidence.dart').read_text(encoding='utf-8')
+        self.assertIn('ipv4DefaultRouteConfigured = true;', service)
+        self.assertIn('ipv6SinkholeRouteConfigured = true;', service)
+        self.assertIn('builder.addDnsServer(candidate.trim());', service)
+        self.assertIn('configuredDnsServerCount = addConfiguredDnsServers(b, cfg.V2RAY_FULL_JSON_CONFIG);', service)
+        self.assertIn('tunnel.put("interfaceDescriptorOpen", tunDescriptorOpen);', service)
+        self.assertIn('tunnel.put("coreRunning", coreRunning);', service)
+        self.assertIn("'dnsLeakStatus': 'NOT_MEASURED'", analyzer)
+        self.assertIn("'routeLeakStatus': 'NOT_MEASURED'", analyzer)
+        self.assertIn("'ipv6LeakStatus': 'NOT_MEASURED'", analyzer)
+        self.assertIn("'leakFreeVerified': false", analyzer)
+        self.assertIn("'CONFIGURED_LITERAL_DNS_SERVERS'", analyzer)
+
 if __name__ == '__main__':
     unittest.main()
