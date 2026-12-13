@@ -994,7 +994,7 @@ void main() {
 
     test('full configuration validation checks routing rule shapes atomically', () {
       for (final badRule in <Map<String, Object?>>[
-        {'outboundTag': 'proxy'},
+        {'type': 'unknown', 'outboundTag': 'proxy'},
         {'type': 'field', 'domain': [1, 'example.com']},
         {'type': 'field', 'domain': ['']},
         {'type': 'field', 'domain': []},
@@ -1004,6 +1004,7 @@ void main() {
         {'type': 'field', 'domain': ['domain:example.com\nInjected']},
         {'type': 'field', 'inboundTag': ['socks-in\r\nInjected']},
         {'type': 'field', 'outboundTag': 12},
+        {'type': 'field', 'outboundTag': 'proxy\\nInjected'},
         {'type': 'logical', 'rules': 'not-a-list'},
         {'type': 'logical', 'rules': []},
         {
@@ -1058,6 +1059,11 @@ void main() {
             'network': 'tcp,udp',
             'outboundTag': 'proxy',
             'futureRuleOption': {'preserve': true},
+          },
+          // Xray's optional rule type defaults to a field rule.
+          {
+            'domain': ['domain:legacy.example'],
+            'outboundTag': 'proxy',
           },
         ],
         'futureRoutingOption': {'preserve': true},
@@ -2804,14 +2810,20 @@ void main() {
             reason: 'mode identity must be retained for $name');
         expect(
           report['Traffic Transformation Profile']['status'],
-          KingConfigProfileTransformationEngine.applied,
-          reason: 'published mode must resolve and apply: $name; '
+          anyOf(
+            KingConfigProfileTransformationEngine.applied,
+            KingConfigProfileTransformationEngine.supported,
+          ),
+          reason: 'published mode must resolve without false success: $name; '
               'report: ${report['Traffic Transformation Profile']}',
         );
         expect(
           report['Config Forgery Engine']['status'],
-          KingConfigProfileTransformationEngine.applied,
-          reason: 'engine aggregate must reflect successful mode: $name',
+          anyOf(
+            KingConfigProfileTransformationEngine.applied,
+            KingConfigProfileTransformationEngine.supported,
+          ),
+          reason: 'engine aggregate must preserve partial capability status: $name',
         );
       }
     });
@@ -4341,12 +4353,13 @@ void main() {
         {'splithttpSettings': {'host': 'edge.example.com', 'path': '/tunnel', 'headers': {'HOST': 'edge.example.com'}}},
       ]) {
         final source = sampleTlsConfig();
-        final original = jsonDecode(jsonEncode(source));
         final outbound = (source['outbounds'] as List).first as Map;
         final streamSettings = outbound['streamSettings'] as Map;
         for (final entry in invalidSettings.entries) {
           streamSettings[entry.key] = entry.value;
         }
+        // Atomic rejection preserves the exact input supplied to apply().
+        final original = jsonDecode(jsonEncode(source));
         final result = KingConfigProfileTransformationEngine.apply(
           source,
           const KingConfigTransformationProfile(

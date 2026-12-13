@@ -143,7 +143,7 @@ class KingConfigProfileTransformationEngine {
   };
 
   static bool _validRoutingSelector(Object? value) {
-    bool valid(String item) => item.isNotEmpty &&
+    bool valid(String item) => item.isNotEmpty && !item.contains('\\') &&
         !item.runes.any((rune) => rune < 0x20 || rune == 0x7f);
     if (value is String) return valid(value);
     return value is List && value.isNotEmpty &&
@@ -156,6 +156,11 @@ class KingConfigProfileTransformationEngine {
     // field; keep it opaque for forward/backward compatibility. The value is
     // still consulted when validating logical-rule-only fields below.
     final type = raw['type'];
+    if (type != null &&
+        (type is! String ||
+         !const {'field', 'logical'}.contains(type.toLowerCase()))) {
+      return false;
+    }
     for (final field in const [
       'inboundTag', 'domain', 'ip', 'source', 'protocol', 'user',
     ]) {
@@ -170,7 +175,10 @@ class KingConfigProfileTransformationEngine {
       'port', 'sourcePort', 'network', 'outboundTag', 'balancerTag', 'attrs',
     ]) {
       final item = raw[field];
-      if (item != null && (item is! String || !_validHeaderValue(item))) {
+      if (item != null &&
+          (item is! String || !_validHeaderValue(item) ||
+           ((field == 'outboundTag' || field == 'balancerTag') &&
+            !_validRoutingSelector(item)))) {
         return false;
       }
     }
