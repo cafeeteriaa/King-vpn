@@ -33,6 +33,7 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Locale;
 import java.util.TimeZone;
+import java.util.UUID;
 import java.text.SimpleDateFormat;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -255,6 +256,7 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
             fmt.setTimeZone(TimeZone.getTimeZone("UTC"));
             e.put("observedAt", fmt.format(new java.util.Date()));
             e.put("source", "king_vpn_service");
+            e.put("evidenceId", UUID.randomUUID().toString());
             e.put("event", event);
             Map<String, Object> tunnel = new HashMap<>();
             tunnel.put("state", state);
