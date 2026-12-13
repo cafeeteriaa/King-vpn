@@ -252,6 +252,27 @@ void main() {
     expect(result['dpiBypassVerified'], isFalse);
   });
 
+  test('a previous failover cannot verify a same-server recovery event', () {
+    final evidence = validEvidence();
+    evidence['recovery'] = {
+      'attempted': true,
+      'recovered': true,
+      'previousGeneration': 7,
+      'activeGeneration': 8,
+      'failoverEvents': 0,
+      'totalFailoverEvents': 12,
+    };
+    final result = KingForgeryRuntimeEvidence.analyze(
+      evidence,
+      verifyEvidence: (_) => true,
+    );
+    final rows = (result['components'] as List).cast<Map>();
+    final recovery = rows.firstWhere((row) => row['id'] == 190);
+    expect(recovery['status'], 'RECOVERY_NOT_PROVEN');
+    expect(recovery['runtimeVerified'], isFalse);
+    expect((recovery['details'] as Map)['failoverEvents'], 0);
+  });
+
   test('rejects zero traffic, detected leaks and non-advancing generation', () {
     final evidence = validEvidence();
     evidence['tunnel'] = {'state': 'connected', 'txBytesDelta': 0, 'rxBytesDelta': 20};
