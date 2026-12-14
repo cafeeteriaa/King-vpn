@@ -905,43 +905,16 @@ class KingConfigProfileTransformationEngine {
               ? _deepMergeJsonMaps(previous, replacement)
               : _cloneJsonValue(previous);
         }
-        result.remove(oldKey);
+        // Retain the source alias as an inactive profile. The selected
+        // network determines runtime use; switching aliases must not erase
+        // owner settings that may be needed when switching back.
       }
     }
-    if (newNetwork != null && newNetwork != oldNetwork) {
-      const transportSections = <String, String>{
-        'raw': 'rawSettings',
-        'tcp': 'tcpSettings',
-        'kcp': 'kcpSettings',
-        'mkcp': 'kcpSettings',
-        'ws': 'wsSettings',
-        'websocket': 'wsSettings',
-        'grpc': 'grpcSettings',
-        'http': 'httpSettings',
-        'quic': 'quicSettings',
-        'domainsocket': 'dsSettings',
-        'httpupgrade': 'httpupgradeSettings',
-        'xhttp': 'xhttpSettings',
-        'splithttp': 'splithttpSettings',
-        'hysteria': 'hysteriaSettings',
-      };
-      final selected = transportSections[newNetwork];
-      for (final section in transportSections.values.toSet()) {
-        if (section != selected) result.remove(section);
-      }
-    }
-    final oldSecurity = current['security']?.toString().toLowerCase();
-    final newSecurity = patch['security']?.toString().toLowerCase();
-    if (newSecurity != null && newSecurity != oldSecurity) {
-      if (newSecurity == 'tls') {
-        result.remove('realitySettings');
-      } else if (newSecurity == 'reality') {
-        result.remove('tlsSettings');
-      } else if (newSecurity == 'none') {
-        result.remove('tlsSettings');
-        result.remove('realitySettings');
-      }
-    }
+    // Xray's StreamConfig selects the active transport/security using the
+    // network and security selectors. Keep inactive settings blocks intact:
+    // they are valid saved alternatives and must survive profile switching.
+    // The full-tree validator still validates every recognized block, so
+    // preservation does not bypass schema or safety checks.
     return result;
   }
 

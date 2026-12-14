@@ -480,7 +480,7 @@ void main() {
           KingConfigProfileTransformationEngine.applied);
     });
 
-    test('transport and security changes replace incompatible stream subtrees while preserving unrelated settings', () {
+    test('transport switching preserves inactive settings while applying the selected transport', () {
       final result = KingConfigProfileTransformationEngine.apply(
         sampleTlsConfig(),
         const KingConfigTransformationProfile(
@@ -496,12 +496,43 @@ void main() {
       final stream = (((result['outbounds'] as List).first as Map)
           ['streamSettings'] as Map);
       expect(stream['network'], 'grpc');
-      expect(stream['wsSettings'], isNull);
+      expect((stream['wsSettings'] as Map)['path'], '/existing-ws-path');
       expect((stream['grpcSettings'] as Map)['serviceName'], 'edge-service');
       expect((stream['tlsSettings'] as Map)['serverName'], 'origin.example.com');
       expect((stream['sockopt'] as Map)['tcpFastOpen'], true);
       expect(KingConfigProfileTransformationEngine.reportFrom(result)
           ['Transport Compatibility']['status'],
+          KingConfigProfileTransformationEngine.applied);
+    });
+
+    test('security switching preserves inactive TLS settings and validates REALITY settings', () {
+      final source = sampleTlsConfig();
+      final originalStream = ((source['outbounds'] as List).first as Map)
+          ['streamSettings'] as Map;
+      final originalTls = jsonEncode(originalStream['tlsSettings']);
+      final result = KingConfigProfileTransformationEngine.apply(
+        source,
+        const KingConfigTransformationProfile(
+          outboundComponents: {
+            'streamSettings': {
+              'security': 'reality',
+              'realitySettings': {
+                'serverName': 'reality.example.com',
+                'publicKey': 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
+                'shortId': 'a1b2',
+              },
+            },
+          },
+        ),
+      );
+      final stream = (((result['outbounds'] as List).first as Map)
+          ['streamSettings'] as Map);
+      expect(stream['security'], 'reality');
+      expect(jsonEncode(stream['tlsSettings']), originalTls);
+      expect((stream['realitySettings'] as Map)['serverName'],
+          'reality.example.com');
+      expect(KingConfigProfileTransformationEngine.reportFrom(result)
+          ['Full Configuration Composition']['status'],
           KingConfigProfileTransformationEngine.applied);
     });
 
