@@ -2808,7 +2808,7 @@ void main() {
             KingConfigProfileTransformationEngine.reportFrom(result);
         expect(result['kingTrafficTransformationProfile'], name,
             reason: 'mode identity must be retained for $name');
-        if (name == 'alpn-h2') {
+        if (name == 'alpn-h2' || name == 'alpn-h2-fragment') {
           // The fixture uses WebSocket; Xray rejects h2-only ALPN on WS.
           expect(
             report['Traffic Transformation Profile']['status'],

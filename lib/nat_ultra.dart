@@ -806,6 +806,22 @@ int natGrow(int n) {
     _natPendingDiscoverySignatures
       ..clear()
       ..addAll(_natGrowPendingDiscoverySpecs.map(_natSig));
+    // Prioritize a small, bounded set of representative combinations before
+    // the full mixed-radix traversal. This guarantees early reachability for
+    // clean DNS profiles and cross-axis combinations without materializing the
+    // Cartesian product or changing the resumable exhaustive cursor.
+    for (final profile in const <String>[
+      'doh-cloudflare', 'doh-google', 'doh-quad9',
+    ]) {
+      _natQueueDiscovery(_natMk(trafficProfile: profile, nodelay: true));
+    }
+    _natQueueDiscovery(_natMk(fp: 'chrome', mux: true, muxN: 8));
+    _natQueueDiscovery(_natMk(
+      fp: 'chrome', frag: 0, noise: true, noiseK: 0,
+    ));
+    _natQueueDiscovery(_natMk(fp: 'chrome', ed: true, edN: 512));
+    _natQueueDiscovery(_natMk(fp: 'chrome', mss: 1200));
+
     // Queue only the newly observed axis values themselves. Their full
     // Cartesian combinations are covered by the BigInt product below; eagerly
     // materializing SNI×fragment×fingerprint×DNS×IP cross-products would make
