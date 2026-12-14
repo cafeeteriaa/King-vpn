@@ -208,6 +208,52 @@ void main() {
       expect(called, isFalse);
     });
 
+    test('serializes rollback behind an in-flight apply transaction', () async {
+      final currentConfig = KingConfigProfileTransformationEngine.roundTrip(
+        jsonEncode(
+          KingConfigProfileTransformationEngine.apply(source, profile),
+        ),
+      );
+      final currentFingerprint =
+          KingConfigRuntimeTransaction.fingerprint(currentConfig);
+      final applyEntered = Completer<void>();
+      final releaseApply = Completer<void>();
+      final calls = <String>[];
+
+      final applying = KingConfigRuntimeTransaction.apply(
+        sourceConfig: source,
+        profile: profile,
+        applyToRuntime: (_) async {
+          calls.add('apply-start');
+          applyEntered.complete();
+          await releaseApply.future;
+          calls.add('apply-end');
+          return true;
+        },
+      );
+      await applyEntered.future;
+
+      final rollingBack = KingConfigRuntimeTransaction.rollback(
+        rollbackConfig: jsonEncode(source),
+        currentSerializedConfig: currentConfig,
+        expectedCurrentFingerprint: currentFingerprint,
+        applyToRuntime: (_) async {
+          calls.add('rollback');
+          return true;
+        },
+      );
+
+      await Future<void>.delayed(Duration.zero);
+      expect(calls, ['apply-start']);
+
+      releaseApply.complete();
+      await applying;
+      final rollbackResult = await rollingBack;
+
+      expect(rollbackResult['status'], KingConfigRuntimeTransaction.rolledBack);
+      expect(calls, ['apply-start', 'apply-end', 'rollback']);
+    });
+
     test('does not reload the core for a profile with no executable changes',
         () async {
       var called = false;
