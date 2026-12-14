@@ -1007,6 +1007,9 @@ void main() {
         {'type': 'field', 'outboundTag': 'proxy\\nInjected'},
         {'type': 'logical', 'rules': 'not-a-list'},
         {'type': 'logical', 'rules': []},
+        // Uppercase logical types must still require a valid operator and rules.
+        {'type': 'LOGICAL'},
+        {'type': 'LOGICAL', 'operator': 'xor', 'rules': []},
         {
           'type': 'logical',
           'rules': [
@@ -1196,6 +1199,35 @@ void main() {
         KingConfigProfileTransformationEngine.applied,
       );
       expect(forwardResult['routing'], forwardCompatible['routing']);
+    });
+
+    test('logical routing type normalization validates case-insensitively', () {
+      final source = sampleTlsConfig();
+      source['routing'] = {
+        'domainStrategy': 'IPIfNonMatch',
+        'rules': [
+          {
+            'type': 'LOGICAL',
+            'operator': 'AND',
+            'rules': [
+              {'type': 'FIELD', 'domain': ['domain:example.com']},
+            ],
+            'outboundTag': 'proxy',
+          },
+        ],
+      };
+      final result = KingConfigProfileTransformationEngine.apply(
+        source,
+        const KingConfigTransformationProfile(
+          outboundComponents: {'mux': {'enabled': true}},
+        ),
+      );
+      expect(
+        KingConfigProfileTransformationEngine.reportFrom(result)
+            ['Full Configuration Composition']['status'],
+        KingConfigProfileTransformationEngine.applied,
+      );
+      expect(result['routing'], source['routing']);
     });
 
     test('full configuration validation checks inbound stream settings atomically', () {
