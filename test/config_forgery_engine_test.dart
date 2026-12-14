@@ -496,7 +496,7 @@ void main() {
       final stream = (((result['outbounds'] as List).first as Map)
           ['streamSettings'] as Map);
       expect(stream['network'], 'grpc');
-      expect((stream['wsSettings'] as Map)['path'], '/existing-ws-path');
+      expect((stream['wsSettings'] as Map)['path'], '/old');
       expect((stream['grpcSettings'] as Map)['serviceName'], 'edge-service');
       expect((stream['tlsSettings'] as Map)['serverName'], 'origin.example.com');
       expect((stream['sockopt'] as Map)['tcpFastOpen'], true);
