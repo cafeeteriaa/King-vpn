@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -44,6 +45,84 @@ void main() {
         result['detail'].toString(),
         contains('not yet VERIFIED'),
       );
+    });
+
+    test('serializes overlapping runtime mutations instead of interleaving callbacks',
+        () async {
+      final firstEntered = Completer<void>();
+      final releaseFirst = Completer<bool>();
+      final calls = <String>[];
+
+      final first = KingConfigRuntimeTransaction.apply(
+        sourceConfig: source,
+        profile: profile,
+        applyToRuntime: (_) async {
+          calls.add('first-start');
+          firstEntered.complete();
+          final accepted = await releaseFirst.future;
+          calls.add('first-end');
+          return accepted;
+        },
+      );
+      await firstEntered.future;
+
+      final secondEntered = Completer<void>();
+      final second = KingConfigRuntimeTransaction.apply(
+        sourceConfig: source,
+        profile: profile,
+        applyToRuntime: (_) async {
+          calls.add('second');
+          secondEntered.complete();
+          return true;
+        },
+      );
+
+      await Future<void>.delayed(Duration.zero);
+      expect(calls, ['first-start']);
+      releaseFirst.complete(true);
+      await first;
+      await second;
+      await secondEntered.future;
+      expect(calls, ['first-start', 'first-end', 'second']);
+    });
+
+    test('restores the prior config when the candidate callback throws',
+        () async {
+      final calls = <String>[];
+      final result = await KingConfigRuntimeTransaction.apply(
+        sourceConfig: source,
+        profile: profile,
+        applyToRuntime: (serialized) async {
+          calls.add(serialized);
+          if (calls.length == 1) throw StateError('candidate rejected');
+          return true;
+        },
+      );
+
+      expect(result['status'], KingConfigRuntimeTransaction.rolledBack);
+      expect(calls, hasLength(2));
+      expect(jsonDecode(calls.last), equals(source));
+      expect(result['applyError'], contains('candidate rejected'));
+      expect(result['rollbackSucceeded'], isTrue);
+    });
+
+    test('reports rollback failure when restoration callback throws',
+        () async {
+      var calls = 0;
+      final result = await KingConfigRuntimeTransaction.apply(
+        sourceConfig: source,
+        profile: profile,
+        applyToRuntime: (_) async {
+          calls++;
+          if (calls == 1) return false;
+          throw StateError('restore failed');
+        },
+      );
+
+      expect(result['status'], KingConfigRuntimeTransaction.rollbackFailed);
+      expect(result['rollbackAttempted'], isTrue);
+      expect(result['rollbackSucceeded'], isFalse);
+      expect(result['rollbackError'], contains('restore failed'));
     });
 
     test('reapplies the previous config when the core rejects the candidate',

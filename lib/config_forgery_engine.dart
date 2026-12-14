@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -3355,6 +3356,23 @@ typedef KingConfigRuntimeApplier = Future<bool> Function(
 );
 
 class KingConfigRuntimeTransaction {
+  // Runtime config mutations share one process-wide queue. Without this gate,
+  // overlapping apply/rollback calls can interleave candidate and restoration
+  // callbacks and leave the native core on a config neither caller expects.
+  static Future<void> _transactionQueue = Future<void>.value();
+
+  static Future<T> _serialize<T>(Future<T> Function() action) async {
+    final previous = _transactionQueue;
+    final release = Completer<void>();
+    _transactionQueue = release.future;
+    await previous;
+    try {
+      return await action();
+    } finally {
+      release.complete();
+    }
+  }
+
   static const String runtimeApplied = 'RUNTIME_APPLIED';
   static const String rolledBack = 'ROLLED_BACK';
   static const String rollbackFailed = 'ROLLBACK_FAILED';
@@ -3395,7 +3413,8 @@ class KingConfigRuntimeTransaction {
     required KingConfigRuntimeApplier applyToRuntime,
     String? outboundTag,
     String? expectedSourceFingerprint,
-  }) async {
+  }) {
+    return _serialize(() async {
     final source = KingConfigProfileTransformationEngine.clone(sourceConfig);
     final sourceSerialized =
         KingConfigProfileTransformationEngine.roundTrip(jsonEncode(source));
@@ -3520,6 +3539,7 @@ class KingConfigRuntimeTransaction {
       if (rollbackError != null) 'rollbackError': rollbackError.toString(),
       'transformationReport': report,
     };
+    });
   }
 
   /// Restores a prior snapshot only if the caller confirms the current runtime
@@ -3529,7 +3549,8 @@ class KingConfigRuntimeTransaction {
     required String currentSerializedConfig,
     required String expectedCurrentFingerprint,
     required KingConfigRuntimeApplier applyToRuntime,
-  }) async {
+  }) {
+    return _serialize(() async {
     // Parse and validate both sides before invoking the runtime callback.
     // A rollback snapshot is executable configuration, not merely a JSON
     // string; accepting a syntactically valid but structurally invalid tree
@@ -3591,6 +3612,7 @@ class KingConfigRuntimeTransaction {
         'error': error.toString(),
       };
     }
+    });
   }
 }
 
