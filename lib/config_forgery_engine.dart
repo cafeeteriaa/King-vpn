@@ -1241,7 +1241,7 @@ class KingConfigProfileTransformationEngine {
     };
     return uri != null &&
         supportedSchemes.contains(uri.scheme.toLowerCase()) &&
-        _host(uri.host) &&
+        _validTlsHostName(uri.host) &&
         uri.userInfo.isEmpty &&
         !uri.hasFragment &&
         (!uri.hasPort || (uri.port >= 1 && uri.port <= 65535));

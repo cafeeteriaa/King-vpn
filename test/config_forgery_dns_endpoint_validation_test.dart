@@ -206,6 +206,58 @@ void main() {
     expect((result['dns'] as Map)['hosts'], hosts);
   });
 
+  test('DNS endpoint validation accepts IPv4 and IPv6 literal HTTPS resolver hosts', () {
+    const endpoints = <String>[
+      'https://1.1.1.1/dns-query',
+      'https://[2001:db8::1]/dns-query',
+    ];
+    final result = KingConfigProfileTransformationEngine.apply(
+      <String, dynamic>{
+        'outbounds': <dynamic>[
+          <String, dynamic>{
+            'tag': 'direct',
+            'protocol': 'freedom',
+            'settings': <String, dynamic>{},
+          },
+        ],
+      },
+      const KingConfigTransformationProfile(dnsServers: endpoints),
+    );
+
+    expect(
+      KingConfigProfileTransformationEngine.reportFrom(result)
+          ['DNS Configuration/Substitution']['status'],
+      KingConfigProfileTransformationEngine.applied,
+    );
+    expect((result['dns'] as Map)['servers'], endpoints);
+  });
+
+  test('DNS endpoint validation rejects malformed IPv6 resolver literals atomically', () {
+    const unsafe = 'https://[2001:::1]/dns-query';
+    final source = <String, dynamic>{
+      'dns': <String, dynamic>{'servers': <String>['1.1.1.1']},
+      'outbounds': <dynamic>[
+        <String, dynamic>{
+          'tag': 'direct',
+          'protocol': 'freedom',
+          'settings': <String, dynamic>{},
+        },
+      ],
+    };
+    final before = jsonEncode(source);
+    final result = KingConfigProfileTransformationEngine.apply(
+      source,
+      const KingConfigTransformationProfile(dnsServers: <String>[unsafe]),
+    );
+
+    expect(
+      KingConfigProfileTransformationEngine.reportFrom(result)
+          ['DNS Configuration/Substitution']['status'],
+      KingConfigProfileTransformationEngine.invalid,
+    );
+    expect(jsonEncode(_stripKingConfigDiagnostics(result)), before);
+  });
+
   test('DNS endpoint validation continues to accept ordinary IP and HTTPS resolvers', () {
     final result = KingConfigProfileTransformationEngine.apply(
       <String, dynamic>{
