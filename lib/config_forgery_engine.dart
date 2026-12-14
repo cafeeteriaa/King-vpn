@@ -156,9 +156,14 @@ class KingConfigProfileTransformationEngine {
     // field; keep it opaque for forward/backward compatibility. The value is
     // still consulted when validating logical-rule-only fields below.
     final type = raw['type'];
-    if (type != null &&
-        (type is! String ||
-         !const {'field', 'logical'}.contains(type.toLowerCase()))) {
+    if (type != null && type is! String) return false;
+    // Normalize once and use the normalized value for every semantic check.
+    // Previously validation accepted case-insensitive type names here, but
+    // later compared the original value to lowercase literals. That mismatch
+    // let uppercase LOGICAL rules bypass the required operator/rules checks.
+    final normalizedType = (type as String?)?.toLowerCase();
+    if (normalizedType != null &&
+        !const {'field', 'logical'}.contains(normalizedType)) {
       return false;
     }
     for (final field in const [
@@ -188,9 +193,9 @@ class KingConfigProfileTransformationEngine {
          nestedRules.any((rule) => !_validFullRoutingRule(rule)))) return false;
     final operator = raw['operator'];
     if (operator != null &&
-        (type != 'logical' || operator is! String ||
+        (normalizedType != 'logical' || operator is! String ||
          !const {'and', 'or'}.contains(operator.toLowerCase()))) return false;
-    if (type == 'logical' &&
+    if (normalizedType == 'logical' &&
         (operator == null || nestedRules is! List || nestedRules.isEmpty)) {
       return false;
     }
