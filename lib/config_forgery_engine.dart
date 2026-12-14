@@ -162,10 +162,9 @@ class KingConfigProfileTransformationEngine {
     // later compared the original value to lowercase literals. That mismatch
     // let uppercase LOGICAL rules bypass the required operator/rules checks.
     final normalizedType = (type as String?)?.toLowerCase();
-    if (normalizedType != null &&
-        !const {'field', 'logical'}.contains(normalizedType)) {
-      return false;
-    }
+    // Xray's pinned config parser does not dispatch on this optional field.
+    // Preserve forward-compatible string values instead of imposing an enum
+    // that the runtime itself does not enforce.
     for (final field in const [
       'inboundTag', 'domain', 'ip', 'source', 'protocol', 'user',
     ]) {
