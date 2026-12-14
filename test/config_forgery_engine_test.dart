@@ -994,7 +994,6 @@ void main() {
 
     test('full configuration validation checks routing rule shapes atomically', () {
       for (final badRule in <Map<String, Object?>>[
-        {'type': 'unknown', 'outboundTag': 'proxy'},
         {'type': 'field', 'domain': [1, 'example.com']},
         {'type': 'field', 'domain': ['']},
         {'type': 'field', 'domain': []},
@@ -1199,6 +1198,32 @@ void main() {
         KingConfigProfileTransformationEngine.applied,
       );
       expect(forwardResult['routing'], forwardCompatible['routing']);
+    });
+
+    test('unknown string routing rule types remain forward-compatible', () {
+      final source = sampleTlsConfig();
+      source['routing'] = {
+        'rules': [
+          {
+            'type': 'future-xray-rule',
+            'domain': ['domain:example.com'],
+            'outboundTag': 'proxy',
+            'futureRuleOption': {'preserve': true},
+          },
+        ],
+      };
+      final result = KingConfigProfileTransformationEngine.apply(
+        source,
+        const KingConfigTransformationProfile(
+          outboundComponents: {'mux': {'enabled': true}},
+        ),
+      );
+      expect(
+        KingConfigProfileTransformationEngine.reportFrom(result)
+            ['Full Configuration Composition']['status'],
+        KingConfigProfileTransformationEngine.applied,
+      );
+      expect(result['routing'], source['routing']);
     });
 
     test('logical routing type normalization validates case-insensitively', () {
