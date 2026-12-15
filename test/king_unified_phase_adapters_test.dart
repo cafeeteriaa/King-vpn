@@ -172,11 +172,17 @@ void main() {
         ),
         isNull,
       );
-      view.setUint16(22, 9, Endian.big);
-      view.setUint16(2, 12, Endian.big);
+      final truncatedPadding = Uint8List(28);
+      final paddingView = ByteData.sublistView(truncatedPadding);
+      paddingView.setUint16(0, 0x0101, Endian.big);
+      paddingView.setUint16(2, 8, Endian.big);
+      paddingView.setUint32(4, 0x2112A442, Endian.big);
+      truncatedPadding.setRange(8, 20, List<int>.generate(12, (i) => i));
+      paddingView.setUint16(20, 0x8022, Endian.big); // Unknown comprehension-optional attribute.
+      paddingView.setUint16(22, 5, Endian.big);
       expect(
         KingStunDatagramProbe.parseBindingResponse(
-          bytes,
+          truncatedPadding,
           transactionId: List<int>.generate(12, (i) => i),
           server: 'stun.example.test',
           port: 3478,
