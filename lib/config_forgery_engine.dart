@@ -1186,7 +1186,7 @@ class KingConfigProfileTransformationEngine {
   static String? _httpHostIdentity(String value) {
     final authority = value.trim();
     if (authority.isEmpty ||
-        authority.contains(RegExp(r'[\\s/@?#]'))) return null;
+        authority.contains(RegExp(r'[\s/@?#]'))) return null;
 
     String host;
     String? port;
@@ -2763,7 +2763,8 @@ class KingConfigProfileTransformationEngine {
     if (profile.wsPath != null || profile.headers.isNotEmpty) {
       final invalidHeader = profile.headers.entries.any((e) =>
           !_validHeaderName(e.key) || !_validHeaderValue(e.value) ||
-          (e.key.toLowerCase() == 'host' &&\n              _httpHostIdentity(e.value) == null));
+          (e.key.toLowerCase() == 'host' &&
+              _httpHostIdentity(e.value) == null));
       final invalidPath = profile.wsPath != null &&
           (!profile.wsPath!.startsWith('/') ||
               !_validHeaderValue(profile.wsPath!));
