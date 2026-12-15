@@ -1165,12 +1165,16 @@ class KingConfigProfileTransformationEngine {
   static List<dynamic> _l(Object? value) =>
       value is List ? List<dynamic>.from(value) : <dynamic>[];
 
-  static bool _port(Object? value) {
-    if (value is int) return value > 0 && value <= 65535;
+  static int? _unsignedDecimal(Object? value) {
+    if (value is int) return value >= 0 ? value : null;
     if (value is! String || !RegExp(r'^[0-9]+$').hasMatch(value)) {
-      return false;
+      return null;
     }
-    final n = int.tryParse(value);
+    return int.tryParse(value);
+  }
+
+  static bool _port(Object? value) {
+    final n = _unsignedDecimal(value);
     return n != null && n > 0 && n <= 65535;
   }
 
@@ -1419,7 +1423,7 @@ class KingConfigProfileTransformationEngine {
     if (packets.isEmpty || packets == 'tlshello') return true;
     final parts = packets.split('-');
     if (parts.length > 2) return false;
-    final values = parts.map((part) => int.tryParse(part)).toList();
+    final values = parts.map(_unsignedDecimal).toList();
     if (values.any((value) => value == null || value < 1 || value > 2147483647)) return false;
     return values.length == 1 || values[1]! >= values[0]!;
   }
@@ -1434,7 +1438,7 @@ class KingConfigProfileTransformationEngine {
     final p = value.split('/');
     if (p.length != 2) return false;
     final ip = InternetAddress.tryParse(p[0]);
-    final prefix = int.tryParse(p[1]);
+    final prefix = _unsignedDecimal(p[1]);
     return ip != null && prefix != null && prefix >= 0 &&
         prefix <= (ip.type == InternetAddressType.IPv4 ? 32 : 128);
   }
@@ -1515,8 +1519,8 @@ class KingConfigProfileTransformationEngine {
     bool validRange(String value, {int minimum = 1}) {
       final parts = value.split('-');
       if (parts.length > 2) return false;
-      final low = int.tryParse(parts.first);
-      final high = int.tryParse(parts.length == 1 ? parts.first : parts.last);
+      final low = _unsignedDecimal(parts.first);
+      final high = _unsignedDecimal(parts.length == 1 ? parts.first : parts.last);
       return low != null && high != null && low >= minimum &&
           high >= low && high <= 2147483647;
     }
@@ -2937,8 +2941,8 @@ class KingConfigProfileTransformationEngine {
         bool validRange(String value, {int minimum = 1}) {
           final parts = value.split('-');
           if (parts.length > 2) return false;
-          final low = int.tryParse(parts.first);
-          final high = int.tryParse(parts.length == 1 ? parts.first : parts.last);
+          final low = _unsignedDecimal(parts.first);
+          final high = _unsignedDecimal(parts.length == 1 ? parts.first : parts.last);
           return low != null && high != null && low >= minimum &&
               high >= low && high <= 2147483647;
         }
@@ -3836,9 +3840,9 @@ class KingConfigTransformationProfile {
     }
     final rawHeaders = rawHeadersObject.cast<String, String>();
     final rawOffset = value['ipRangeOffset']?.toString();
-    final parsedOffset = int.tryParse(rawOffset ?? '');
+    final parsedOffset = _unsignedDecimal(rawOffset);
     final rawLimit = value['ipRangeLimit']?.toString();
-    final parsedLimit = int.tryParse(rawLimit ?? '');
+    final parsedLimit = _unsignedDecimal(rawLimit);
     final rawEndpointPort = value['endpointPort']?.toString();
     final rawCdnEndpointPort = value['cdnEndpointPort']?.toString();
     final parsedEndpointPort = rawEndpointPort != null &&
