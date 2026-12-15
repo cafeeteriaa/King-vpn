@@ -218,6 +218,21 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         self.assertIn("await _stopV2();", MAIN)
 
 
+    def test_ladder_success_is_counted_once_by_the_shared_evidence_recorder(self):
+        ladder_start = MAIN.index("Future<bool> _natLadder(Server s,")
+        ladder_end = MAIN.index("// FIXSOCIAL2:", ladder_start)
+        ladder = MAIN[ladder_start:ladder_end]
+        self.assertIn("natVariantResult(v, true)", ladder)
+        self.assertIn("natVariantResult(v, false)", ladder)
+        self.assertNotIn("natWinCount[v] =", ladder)
+
+        recorder_start = NAT.index("void natVariantResult(")
+        recorder_end = NAT.index("String _nk(", recorder_start)
+        recorder = NAT[recorder_start:recorder_end]
+        self.assertIn("counters[variant] = (counters[variant] ?? 0) + 1;", recorder)
+        self.assertIn("natSaveSoon();", recorder)
+
+
 
     def test_three_runtime_engines_are_real_and_connected_to_xray_config_path(self):
         for engine in ("class KingDpiIntelligenceEngine", "class KingFragmentEngine",
