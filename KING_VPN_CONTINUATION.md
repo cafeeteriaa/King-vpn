@@ -150,3 +150,13 @@ Updated: 2026-12-15
 - Added malformed rollback JSON containing an API-key field and asserted that its value is not returned in diagnostics.
 - Source/test commit: `c1fc1357421a6a08b127910ad6ad0cd152809737`; exact-head CI pending; no local Dart/Flutter or device/network verification claimed.
 - Xray remains IN PROGRESS; no later core started; main untouched.
+
+
+## Session 056 — Explicit rollback fingerprint test correction
+Updated: 2026-12-15
+
+- Branch `work/traffic-forgery-session020`; starting HEAD `5cb0bd6bcf2b51fe0d939d5b4614b841faeebac8`.
+- CI #9816 at HEAD `5cb0bd6bcf2b51fe0d939d5b4614b841faeebac8`: 633 tests passed, one failed because the test fingerprinted compact JSON while rollback fingerprints the normalized JSON snapshot.
+- Updated the explicit rollback error-redaction test to compute the expected fingerprint from `roundTrip(current)`, retaining compact JSON as the actual input.
+- Production rollback behavior and guards unchanged. Fresh exact-commit CI pending; local Flutter/Dart unavailable.
+- Xray remains IN PROGRESS; no later core started; main untouched. Device/TUN/live network remain UNVERIFIED.

@@ -220,11 +220,15 @@ void main() {
 
     test('sanitizes secrets from explicit rollback callback errors', () async {
       final current = jsonEncode(source);
+      // rollback() fingerprints its normalized JSON snapshot, not the caller's
+      // arbitrary whitespace/indentation representation.
+      final normalizedCurrent =
+          KingConfigProfileTransformationEngine.roundTrip(current);
       final result = await KingConfigRuntimeTransaction.rollback(
         rollbackConfig: current,
         currentSerializedConfig: current,
         expectedCurrentFingerprint:
-            KingConfigRuntimeTransaction.fingerprint(current),
+            KingConfigRuntimeTransaction.fingerprint(normalizedCurrent),
         applyToRuntime: (_) async {
           throw StateError('rollback failed api_key=secret-api-key');
         },
