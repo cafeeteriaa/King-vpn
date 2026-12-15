@@ -762,9 +762,7 @@ final KingUnifiedNetworkEngine kingUnifiedNetworkEngine = KingUnifiedNetworkEngi
             // profile fingerprint that is currently bound to the active core.
             final fresh = await _kingTunnelTrafficProbe?.call(context);
             if (fresh == null ||
-                !fresh.passed ||
-                fresh.uploadBytes <= 0 ||
-                fresh.downloadBytes <= 0) {
+                !isFreshBidirectionalTunnelEvidence(fresh, DateTime.now())) {
               return KingDpiAdapterResult(
                 success: false,
                 evidence: const <KingDpiEvidence>[],

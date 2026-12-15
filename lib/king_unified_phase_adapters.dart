@@ -748,7 +748,7 @@ class KingConfigurationTransformationPhaseAdapter implements KingNetworkPhaseAda
 }
 
 
-bool _isFreshBidirectionalTunnelEvidence(
+bool isFreshBidirectionalTunnelEvidence(
   KingTunnelTrafficEvidence evidence,
   DateTime now,
 ) {
@@ -809,7 +809,7 @@ class KingTunnelTrafficVerificationPhaseAdapter implements KingNetworkPhaseAdapt
       );
     }
     final now = (clock ?? DateTime.now)();
-    final passed = _isFreshBidirectionalTunnelEvidence(evidence, now);
+    final passed = isFreshBidirectionalTunnelEvidence(evidence, now);
     return KingNetworkPhaseResult(
       phase: phase,
       status: passed ? KingNetworkPhaseStatus.completed : KingNetworkPhaseStatus.failed,
@@ -957,7 +957,7 @@ class KingAdaptiveRecoveryPhaseAdapter implements KingNetworkPhaseAdapter {
     final now = (clock ?? DateTime.now)();
     final verified = result.recovered &&
         freshEvidence != null &&
-        _isFreshBidirectionalTunnelEvidence(freshEvidence, now);
+        isFreshBidirectionalTunnelEvidence(freshEvidence, now);
     final detail = verified
         ? result.detail
         : result.recovered
