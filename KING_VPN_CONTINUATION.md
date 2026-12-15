@@ -141,3 +141,12 @@ Updated: 2026-12-15
 - Added regression tests for URI/token, password and API-key redaction while preserving safe failure context.
 - Source/test commit: `6ee9778d25478a4d7d8e0e71165a3831b6cb76f6`; exact-head CI and runtime/device checks remain unverified.
 - Xray remains IN PROGRESS; no later core started; main untouched.
+
+
+## Session 055 — Rollback parse-error redaction
+Updated: 2026-12-15
+
+- Closed the remaining raw error-string path in rollback snapshot parsing/validation by applying `redactSensitiveDiagnostic` there too.
+- Added malformed rollback JSON containing an API-key field and asserted that its value is not returned in diagnostics.
+- Source/test commit: `c1fc1357421a6a08b127910ad6ad0cd152809737`; exact-head CI pending; no local Dart/Flutter or device/network verification claimed.
+- Xray remains IN PROGRESS; no later core started; main untouched.
