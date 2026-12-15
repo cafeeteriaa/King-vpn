@@ -208,12 +208,13 @@ Updated: 2026-12-15
 
 - Baseline: `5b5b57cdd4d0338d222bbb2e8ff1e7635456ab8f`; final code HEAD: `a7a796d23f285f60184406a1342c4ebb67993f87`.
 - Fixed the IPv6 STUN test fixture from 40 to 44 bytes; parser unchanged.
-- Reused the strict shared bidirectional freshness/integrity validator inside the actual DPI/recovery tunnel probe callback.
-- Aligned runtime profile fingerprints with both real Xray `cfgTries` candidates: reliability-normalized and pre-reliability fallback. Active transformed state now requires exact fingerprint match and a difference from the corresponding baseline.
-- Added one Dart regression test for idempotent reliability normalization and preservation of SOCKS/HTTP proxy inbounds.
-- CI exact-HEAD status pending when recorded; no local Dart/Flutter pass claimed. Earlier CI #9851: 649 passed, one fixture failed; analyzer and arm64 APK build succeeded on that earlier HEAD.
-- Local Python unittest discovery timed out; no pass claimed.
-- SHA-256 main: `e37238a82704e4f3565907264ed41503c4fddc8850aee3ccee5e12232101bec8`; adapter: `3149af74367d4db914b78ce18dfa6eb12ada9fd07de9663e1d98eb7782df695f`; phase tests: `648ce07617ad1d4c4e0274c3eaeb8796d71b8637511938d975d945115992b262`; DPI tests: `7d454f869231fd72f16806d7b768c5eac81484da3ee6a900582194ef8877fe2d`; patch: `28a9b176d1cefb9b7cde6ecfe025a0b3b9d09e2f4e3f9d0624b3663b49d674fc`.
+- Reused strict shared tunnel freshness/integrity validation in the live DPI/recovery tunnel probe.
+- Aligned runtime profile fingerprints with both real Xray `cfgTries` candidates: reliability-normalized and pre-reliability fallback. Active transformed state requires an exact candidate fingerprint and a difference from its corresponding baseline.
+- Added one Dart regression test for deterministic reliability normalization and preservation of SOCKS/HTTP proxy inbounds.
+- CI for exact code HEAD pending when recorded. Earlier CI #9851: 649 passed, one fixture failed; analyzer and arm64 APK build succeeded on that earlier HEAD.
+- Local Dart/Flutter unavailable. Local Python unittest discovery timed out. No local pass claimed.
+- SHA-256 main: `0b18141cf306e7be987266602bceaedba97d330c34ed9db8b40a7eb3c13d2922`; adapter: `2b6b3aa0add9869dc2b850c0b3c37087a50f66a3b4ef127887e79369098057d5`; phase tests: `9460672f68f09a31073aa693a64011ba7439fa2f18ffd94a46f49f8b35e95f7c`; DPI tests: `7ffb9652a2f865c3748de6a45c3f1db4f8c2001513ed11f6e1beabd2f9116602`; patch: `8675d52e2b45930dde1e602e4ce5a944e543e4bd95cb810a58f33a9f67a4f8b1`.
+- Device/TUN, live Xray traffic, DNS/IP leak and CPU/RAM remain UNVERIFIED.
 - Xray remains IN PROGRESS; no later core started; main untouched.
 
 Next: validate exact-HEAD CI, fix any real regression without weakening evidence gates, then continue Xray-specific runtime/transaction and recovery audit.

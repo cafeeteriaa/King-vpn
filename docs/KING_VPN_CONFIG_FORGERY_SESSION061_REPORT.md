@@ -5,48 +5,34 @@ Repository: `cafeeteriaa/King-vpn`
 Branch: `work/traffic-forgery-session020`
 Code HEAD: `a7a796d23f285f60184406a1342c4ebb67993f87`
 Baseline: `5b5b57cdd4d0338d222bbb2e8ff1e7635456ab8f`
-Scope: active Xray configuration-generation, runtime fingerprint binding, DPI tunnel verification and regression repair.
 
-## KING-OODA / RCA
+## RCA and implementation
 
-The previous CI run at baseline commit `5b5b57c` reported 649 passing tests and one failing IPv6 STUN fixture. The fixture allocated 40 bytes although an IPv6 XOR-MAPPED-ADDRESS response needs a 20-byte STUN header plus a 4-byte attribute header and 20-byte address value (44 bytes).
-
-A second integration review found that the DPI recovery-chain tunnel callback only checked `passed` and positive byte counters. It bypassed the full shared freshness/integrity validator introduced in Session 060.
-
-A third issue was in active-profile fingerprinting: the configuration builder compared a generated profile against the active core using only one normalized candidate, while the actual Xray connection path can win with either the reliability-normalized config or its pre-reliability fallback. The generated fingerprint also omitted the `_reliableVpnCfg` normalization stage, which can add DNS policy and local proxy inbounds. This could create false-negative transformation evidence even when the expected generated profile was the active candidate.
-
-## Code changes
-
-1. Corrected the IPv6 STUN regression fixture allocation from 40 to 44 bytes. No production parser behavior was changed by this test correction.
-2. Promoted the existing strict bidirectional tunnel evidence validator to a shared public helper and reused it in the live DPI/recovery tunnel-probe callback. This now checks freshness, passed state, sample counters, bidirectional bytes, non-empty test reference and finite non-negative latency before constructing DPI evidence.
-3. Reworked Xray runtime fingerprint matching to model both actual generated candidate paths:
-   - reliability-normalized candidate (`_reliableVpnCfg`, then final routing/NPV/error-log normalization);
-   - pre-reliability fallback candidate (final routing/NPV/error-log normalization only).
-   The active profile is marked transformed only when its exact recorded fingerprint matches one of these generated candidates and that candidate differs from the corresponding baseline.
-4. Added a Dart regression test for deterministic/idempotent reliability normalization and preservation of the app-owned SOCKS/HTTP proxy inbounds.
+- Fixed the IPv6 STUN regression fixture from 40 to 44 bytes. An IPv6 XOR-MAPPED-ADDRESS response needs a 20-byte STUN header, 4-byte attribute header and 20-byte address value; production parser behavior was not changed by this test correction.
+- Promoted the existing strict bidirectional tunnel evidence validator to a shared public helper and reused it in the live DPI/recovery tunnel-probe callback. It checks freshness, passed state, sample counters, bidirectional bytes, non-empty test reference and finite non-negative latency.
+- Corrected Xray active-profile fingerprint matching. The connection path can win with either the reliability-normalized config or its pre-reliability fallback. Fingerprinting now models both candidates through the same final routing/NPV/error-log normalization. The reliability path includes `_reliableVpnCfg`, which can add DNS policy and local proxy inbounds. Active transformed state requires an exact generated-candidate fingerprint match and a difference from the corresponding baseline.
+- Added a Dart regression test for deterministic reliability normalization and preservation of the app-owned SOCKS/HTTP proxy inbounds.
 
 ## Triple review
 
-- Technical: compared the builder's fingerprint pipeline against the actual `cfgTries` construction; both reliability and fallback candidates are represented.
-- Security: DPI evidence cannot be promoted from positive byte counts alone; strict timestamp and counter validation is shared with the phase adapter and recovery adapter.
-- Regression: STUN production parser untouched; only its incorrect test buffer was corrected. Existing connection fallbacks and app-owned proxy inbounds remain available; no VPN core, transport or protocol was removed.
+1. Technical: matched fingerprint candidate construction to both actual Xray `cfgTries` branches.
+2. Security: DPI proof is rejected unless the shared evidence validator accepts freshness, counters, bytes, identity and latency.
+3. Regression: existing fallback paths, DNS policy and proxy inbounds are retained; no VPN core, transport or protocol was removed.
 
-## Verification
+## Verification and blockers
 
-- New Dart regression coverage: one runtime-normalization test; existing Session 060 evidence tests remain in place.
-- Exact-HEAD CI for this final code commit: pending at report creation. The earlier baseline CI #9851 failed only the IPv6 fixture (649 passed, 1 failed); analyzer and arm64 APK build completed successfully on that older commit.
-- Dart/Flutter tests have not been run locally because the local execution environment has no Dart/Flutter SDK.
-- No Android device/TUN session, live Xray traffic, DNS/IP leak test or CPU/RAM measurement is claimed.
-- Python unittest discovery was attempted locally but exceeded the available execution window; no local Python-suite pass is claimed.
+- One new Dart normalization regression test; existing Session 060 tunnel-evidence tests retained.
+- Earlier CI #9851 at baseline `5b5b57c`: 649 tests passed, one IPv6 fixture failed. Dart analyzer and arm64 APK build completed successfully on that older commit.
+- CI for final code HEAD `a7a796d23f285f60184406a1342c4ebb67993f87` is pending; no green result is claimed.
+- Dart/Flutter SDK unavailable locally. Python unittest discovery was attempted but timed out; no local Python-suite pass is claimed.
+- Android device/TUN, live Xray traffic, DNS/IP leak and CPU/RAM measurements remain UNVERIFIED.
 
 ## SHA-256
 
-- `lib/main.dart`: `e37238a82704e4f3565907264ed41503c4fddc8850aee3ccee5e12232101bec8`
-- `lib/king_unified_phase_adapters.dart`: `3149af74367d4db914b78ce18dfa6eb12ada9fd07de9663e1d98eb7782df695f`
-- `test/king_unified_phase_adapters_test.dart`: `648ce07617ad1d4c4e0274c3eaeb8796d71b8637511938d975d945115992b262`
-- `test/dpi_engines_test.dart`: `7d454f869231fd72f16806d7b768c5eac81484da3ee6a900582194ef8877fe2d`
-- `KING_VPN_SESSION061.patch`: `28a9b176d1cefb9b7cde6ecfe025a0b3b9d09e2f4e3f9d0624b3663b49d674fc`
+- `lib/main.dart`: `0b18141cf306e7be987266602bceaedba97d330c34ed9db8b40a7eb3c13d2922`
+- `lib/king_unified_phase_adapters.dart`: `2b6b3aa0add9869dc2b850c0b3c37087a50f66a3b4ef127887e79369098057d5`
+- `test/king_unified_phase_adapters_test.dart`: `9460672f68f09a31073aa693a64011ba7439fa2f18ffd94a46f49f8b35e95f7c`
+- `test/dpi_engines_test.dart`: `7ffb9652a2f865c3748de6a45c3f1db4f8c2001513ed11f6e1beabd2f9116602`
+- `KING_VPN_SESSION061.patch`: `8675d52e2b45930dde1e602e4ce5a944e543e4bd95cb810a58f33a9f67a4f8b1`
 
-## Status
-
-`SOURCE_COMMITTED / CI_PENDING_EXACT_HEAD / LOCAL_DART_UNAVAILABLE / PYTHON_SUITE_TIMEOUT / DEVICE_AND_LIVE_NETWORK_UNVERIFIED / XRAY_IN_PROGRESS / MAIN_UNTOUCHED`
+Status: `SOURCE_COMMITTED / CI_PENDING_EXACT_HEAD / LOCAL_DART_UNAVAILABLE / PYTHON_SUITE_TIMEOUT / DEVICE_AND_LIVE_NETWORK_UNVERIFIED / XRAY_IN_PROGRESS / MAIN_UNTOUCHED`
