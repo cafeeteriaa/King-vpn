@@ -3156,6 +3156,9 @@ void main() {
         {'ipRanges': ['192.0.2.0/+29']},
         {'ipRanges': ['192.0.2.0/29'], 'ipRangeOffset': '+1'},
         {'ipRanges': ['192.0.2.0/29'], 'ipRangeLimit': '+8'},
+        {'ipRangeCursor': ' 1'},
+        {'ipRangeCursor': '1 '},
+        {'ipRangeCursor': '+1'},
         {'fragmentLength': '+100-200'},
         {'fragmentInterval': '10-+20'},
         {'fragmentPackets': '+1-3'},
@@ -3169,7 +3172,8 @@ void main() {
         final report = KingConfigProfileTransformationEngine.reportFrom(result);
         if (fields.containsKey('ipRanges') ||
             fields.containsKey('ipRangeOffset') ||
-            fields.containsKey('ipRangeLimit')) {
+            fields.containsKey('ipRangeLimit') ||
+            fields.containsKey('ipRangeCursor')) {
           expect(report['IP Range']['status'],
               KingConfigProfileTransformationEngine.invalid,
               reason: fields.toString());
