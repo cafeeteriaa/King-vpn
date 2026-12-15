@@ -1,0 +1,550 @@
+diff --git a/KING_VPN_CONTINUATION.md b/KING_VPN_CONTINUATION.md
+@@ -187,19 +187,3 @@ Updated: 2026-12-15
+ - Xray remains IN PROGRESS; no later core started; main untouched.
+ 
+ Next: wait for exact-HEAD CI, fix any failure without weakening sanitization, then continue remaining Xray config-forgery runtime and recovery integration.
+-
+-
+-## Session 059 — Strict STUN/NAT evidence parsing
+-Updated: 2026-12-15
+-
+-- Starting baseline: `baf5822cf6fc37bb9f2e936ef97bcacff9fbf0ec`; final code HEAD: `f0ef0ebcaaeb3b166b9789235b8148dcf9174c44`.
+-- Hardened RFC 5389 STUN Binding Response parsing: exact complete datagram length, 4-byte alignment, attribute header/padding bounds, reserved byte and family-specific address length.
+-- Added IPv6 XOR-MAPPED-ADDRESS and MAPPED-ADDRESS fallback; prefer XOR mapping if both exist.
+-- A success response without usable mapped-address evidence is rejected.
+-- Added five Dart regression tests. `test/king_unified_phase_adapters_test.dart` now contains 23 tests.
+-- Exact-HEAD CI must be refreshed for final code commit; no CI or local Dart test pass claimed.
+-- Source SHA-256: `61cdfc4f612fb327ecddce81f3bc30bcd04f22f07d09c2c441d2279f3de8dbfe`; test SHA-256: `ba264d905d70745a513ca3e1a9b738ab24984b535560a371812a5ae17b23743d`; patch SHA-256: `3a251e10a0564773de3da6621cbf8ee90fd2a437c85f9fa596fa8c6d5b1d2438`.
+-- Device/TUN, live STUN, native Xray parse, DNS/IP leak, real traffic, CPU/RAM remain UNVERIFIED.
+-- Xray workstream remains IN PROGRESS; no later core started; main untouched.
+-
+-Next: inspect exact-HEAD CI, fix compile/test regressions if any, then continue Xray-specific runtime/config transformation and recovery wiring.
+diff --git a/KING_VPN_SESSION059.patch b/KING_VPN_SESSION059.patch
+@@ -1,239 +0,0 @@
+-diff --git a/lib/king_unified_phase_adapters.dart b/lib/king_unified_phase_adapters.dart
+-@@ -95,39 +95,74 @@ class KingStunDatagramProbe {
+-     final view = ByteData.sublistView(bytes);
+-     if (view.getUint16(0, Endian.big) != 0x0101 ||
+-         view.getUint32(4, Endian.big) != _magicCookie) return null;
+-+
+-+    // A UDP datagram is one complete STUN message. Never clamp a declared
+-+    // length to the received buffer: doing so could accept a truncated reply.
+-+    final messageLength = view.getUint16(2, Endian.big);
+-+    if (messageLength % 4 != 0 || messageLength != bytes.length - 20) {
+-+      return null;
+-+    }
+-     for (var i = 0; i < 12; i++) {
+-       if (bytes[8 + i] != transactionId[i]) return null;
+-     }
+--    final messageEnd = min(bytes.length, 20 + view.getUint16(2, Endian.big));
+-+
+-+    final messageEnd = 20 + messageLength;
+-     var offset = 20;
+--    String? mappedAddress;
+--    int? mappedPort;
+--    while (offset + 4 <= messageEnd) {
+-+    (String, int)? xorMapped;
+-+    (String, int)? mapped;
+-+    const cookie = <int>[0x21, 0x12, 0xA4, 0x42];
+-+
+-+    while (offset < messageEnd) {
+-+      if (offset + 4 > messageEnd) return null;
+-       final type = view.getUint16(offset, Endian.big);
+-       final length = view.getUint16(offset + 2, Endian.big);
+-       final value = offset + 4;
+--      if (value + length > messageEnd) return null;
+--      if ((type == 0x0020 || type == 0x0001) && length >= 8) {
+-+      final paddedLength = (length + 3) & ~3;
+-+      if (value + paddedLength > messageEnd) return null;
+-+
+-+      if (type == 0x0020 || type == 0x0001) {
+-+        // MAPPED-ADDRESS and XOR-MAPPED-ADDRESS share the same family layout.
+-+        // Validate the reserved byte and exact family-specific attribute size.
+-+        if (length < 4 || bytes[value] != 0) return null;
+-         final family = bytes[value + 1];
+--        if (family == 0x01 && length >= 8) {
+--          final xor = type == 0x0020;
+--          mappedPort = view.getUint16(value + 2, Endian.big) ^ (xor ? 0x2112 : 0);
+--          const cookie = <int>[0x21, 0x12, 0xA4, 0x42];
+--          final octets = <int>[];
+--          for (var i = 0; i < 4; i++) {
+--            octets.add(bytes[value + 4 + i] ^ (xor ? cookie[i] : 0));
+--          }
+--          mappedAddress = octets.join('.');
+-+        final addressLength = family == 0x01 ? 4 : family == 0x02 ? 16 : 0;
+-+        if (addressLength == 0 || length != 4 + addressLength) return null;
+-+
+-+        final isXor = type == 0x0020;
+-+        final mappedPort = view.getUint16(value + 2, Endian.big) ^
+-+            (isXor ? 0x2112 : 0);
+-+        final addressBytes = List<int>.generate(
+-+          addressLength,
+-+          (index) {
+-+            final mask = index < 4
+-+                ? cookie[index]
+-+                : transactionId[index - 4];
+-+            return bytes[value + 4 + index] ^ (isXor ? mask : 0);
+-+          },
+-+        );
+-+        final address = InternetAddress.fromRawAddress(
+-+          Uint8List.fromList(addressBytes),
+-+        ).address;
+-+        final candidate = (address, mappedPort);
+-+        if (isXor) {
+-+          xorMapped ??= candidate;
+-+        } else {
+-+          mapped ??= candidate;
+-         }
+-       }
+--      offset = value + ((length + 3) & ~3);
+-+      offset = value + paddedLength;
+-     }
+-+
+-+    final selected = xorMapped ?? mapped;
+-+    if (selected == null) return null;
+-     return KingStunProbeResult(
+-       server: server,
+-       port: port,
+--      transactionId: transactionId.map((v) => v.toRadixString(16).padLeft(2, '0')).join(),
+--      mappedAddress: mappedAddress,
+--      mappedPort: mappedPort,
+-+      transactionId: transactionId
+-+          .map((v) => v.toRadixString(16).padLeft(2, '0'))
+-+          .join(),
+-+      mappedAddress: selected?.$1,
+-+      mappedPort: selected?.$2,
+-     );
+-   }
+- }
+-diff --git a/test/king_unified_phase_adapters_test.dart b/test/king_unified_phase_adapters_test.dart
+-@@ -97,6 +97,142 @@ void main() {
+-       expect(result?.mappedPort, mappedPort);
+-     });
+- 
+-+
+-+    test('decodes IPv6 XOR-MAPPED-ADDRESS responses', () {
+-+      const transaction = <int>[0,1,2,3,4,5,6,7,8,9,10,11];
+-+      final mapped = Uint8List(40);
+-+      final view = ByteData.sublistView(mapped);
+-+      view.setUint16(0, 0x0101, Endian.big);
+-+      view.setUint16(2, 20, Endian.big);
+-+      view.setUint32(4, 0x2112A442, Endian.big);
+-+      mapped.setRange(8, 20, transaction);
+-+      view.setUint16(20, 0x0020, Endian.big);
+-+      view.setUint16(22, 20, Endian.big);
+-+      mapped[24] = 0;
+-+      mapped[25] = 2;
+-+      const port = 45678;
+-+      view.setUint16(26, port ^ 0x2112, Endian.big);
+-+      final raw = <int>[
+-+        0x20,0x01,0x0d,0xb8,0,0,0,0,
+-+        0,0,0,0,0,0,0,1,
+-+      ];
+-+      const cookie = <int>[0x21,0x12,0xA4,0x42];
+-+      for (var i = 0; i < raw.length; i++) {
+-+        final mask = i < 4 ? cookie[i] : transaction[i - 4];
+-+        mapped[28 + i] = raw[i] ^ mask;
+-+      }
+-+      final result = KingStunDatagramProbe.parseBindingResponse(
+-+        mapped,
+-+        transactionId: transaction,
+-+        server: 'stun.example.test',
+-+        port: 3478,
+-+      );
+-+      expect(result?.mappedAddress, '2001:db8::1');
+-+      expect(result?.mappedPort, port);
+-+    });
+-+
+-+
+-+    test('supports standards-based MAPPED-ADDRESS fallback when XOR mapping is absent', () {
+-+      const transaction = <int>[0,1,2,3,4,5,6,7,8,9,10,11];
+-+      final bytes = Uint8List(32);
+-+      final view = ByteData.sublistView(bytes);
+-+      view.setUint16(0, 0x0101, Endian.big);
+-+      view.setUint16(2, 12, Endian.big);
+-+      view.setUint32(4, 0x2112A442, Endian.big);
+-+      bytes.setRange(8, 20, transaction);
+-+      view.setUint16(20, 0x0001, Endian.big);
+-+      view.setUint16(22, 8, Endian.big);
+-+      bytes[24] = 0;
+-+      bytes[25] = 1;
+-+      view.setUint16(26, 3478, Endian.big);
+-+      bytes.setRange(28, 32, <int>[198, 51, 100, 8]);
+-+      final result = KingStunDatagramProbe.parseBindingResponse(
+-+        bytes,
+-+        transactionId: transaction,
+-+        server: 'stun.example.test',
+-+        port: 3478,
+-+      );
+-+      expect(result?.mappedAddress, '198.51.100.8');
+-+      expect(result?.mappedPort, 3478);
+-+    });
+-+
+-+    test('rejects truncated, overlong and misaligned STUN message lengths', () {
+-+      for (final declaredLength in <int>[16, 8, 2]) {
+-+        final bytes = Uint8List(32);
+-+        final view = ByteData.sublistView(bytes);
+-+        view.setUint16(0, 0x0101, Endian.big);
+-+        view.setUint16(2, declaredLength, Endian.big);
+-+        view.setUint32(4, 0x2112A442, Endian.big);
+-+        bytes.setRange(8, 20, List<int>.generate(12, (i) => i));
+-+        expect(
+-+          KingStunDatagramProbe.parseBindingResponse(
+-+            bytes,
+-+            transactionId: List<int>.generate(12, (i) => i),
+-+            server: 'stun.example.test',
+-+            port: 3478,
+-+          ),
+-+          isNull,
+-+          reason: 'declared STUN message length: $declaredLength',
+-+        );
+-+      }
+-+    });
+-+
+-+    test('rejects malformed address family and attribute padding', () {
+-+      final bytes = Uint8List(32);
+-+      final view = ByteData.sublistView(bytes);
+-+      view.setUint16(0, 0x0101, Endian.big);
+-+      view.setUint16(2, 12, Endian.big);
+-+      view.setUint32(4, 0x2112A442, Endian.big);
+-+      bytes.setRange(8, 20, List<int>.generate(12, (i) => i));
+-+      view.setUint16(20, 0x0020, Endian.big);
+-+      view.setUint16(22, 8, Endian.big);
+-+      bytes[24] = 0;
+-+      bytes[25] = 3;
+-+      expect(
+-+        KingStunDatagramProbe.parseBindingResponse(
+-+          bytes,
+-+          transactionId: List<int>.generate(12, (i) => i),
+-+          server: 'stun.example.test',
+-+          port: 3478,
+-+        ),
+-+        isNull,
+-+      );
+-+      final truncatedPadding = Uint8List(28);
+-+      final paddingView = ByteData.sublistView(truncatedPadding);
+-+      paddingView.setUint16(0, 0x0101, Endian.big);
+-+      paddingView.setUint16(2, 8, Endian.big);
+-+      paddingView.setUint32(4, 0x2112A442, Endian.big);
+-+      truncatedPadding.setRange(8, 20, List<int>.generate(12, (i) => i));
+-+      paddingView.setUint16(20, 0x8022, Endian.big); // Unknown comprehension-optional attribute.
+-+      paddingView.setUint16(22, 5, Endian.big);
+-+      expect(
+-+        KingStunDatagramProbe.parseBindingResponse(
+-+          truncatedPadding,
+-+          transactionId: List<int>.generate(12, (i) => i),
+-+          server: 'stun.example.test',
+-+          port: 3478,
+-+        ),
+-+        isNull,
+-+      );
+-+    });
+-+
+-+
+-+    test('rejects a success response that contains no mapped-address evidence', () {
+-+      final bytes = Uint8List(20);
+-+      final view = ByteData.sublistView(bytes);
+-+      view.setUint16(0, 0x0101, Endian.big);
+-+      view.setUint32(4, 0x2112A442, Endian.big);
+-+      expect(
+-+        KingStunDatagramProbe.parseBindingResponse(
+-+          bytes,
+-+          transactionId: List<int>.generate(12, (i) => i),
+-+          server: 'stun.example.test',
+-+          port: 3478,
+-+        ),
+-+        isNull,
+-+      );
+-+    });
+-+
+-     test('rejects a STUN response with a mismatched transaction id', () {
+-       final bytes = Uint8List(20);
+-       final view = ByteData.sublistView(bytes);
+\ No newline at end of file
+diff --git a/SHA256SUMS_SESSION059 b/SHA256SUMS_SESSION059
+@@ -1,5 +0,0 @@
+-61cdfc4f612fb327ecddce81f3bc30bcd04f22f07d09c2c441d2279f3de8dbfe  lib/king_unified_phase_adapters.dart
+-ba264d905d70745a513ca3e1a9b738ab24984b535560a371812a5ae17b23743d  test/king_unified_phase_adapters_test.dart
+-3a251e10a0564773de3da6621cbf8ee90fd2a437c85f9fa596fa8c6d5b1d2438  KING_VPN_SESSION059.patch
+-162c69df6a174e15e87755bc7040d49d869f0fba8a5e9e04295282962fd32c5e  docs/KING_VPN_CONFIG_FORGERY_SESSION059_REPORT.md
+-dfb8693d1551dc6364cbcc00e9017012749a7411113ae8f9a05d404a03b02d53  KING_VPN_CONTINUATION.md
+diff --git a/docs/KING_VPN_CONFIG_FORGERY_SESSION059_REPORT.md b/docs/KING_VPN_CONFIG_FORGERY_SESSION059_REPORT.md
+@@ -1,47 +0,0 @@
+-# KING VPN — Session 059: Strict STUN/NAT Evidence Parsing
+-
+-Date: 2026-12-15
+-Repository: `cafeeteriaa/King-vpn`
+-Branch: `work/traffic-forgery-session020`
+-Code HEAD: `f0ef0ebcaaeb3b166b9789235b8148dcf9174c44`
+-Baseline: `baf5822cf6fc37bb9f2e936ef97bcacff9fbf0ec`
+-Scope: shared network diagnostics supporting the current Xray workstream; no later VPN core work started.
+-
+-## KING-OODA / RCA
+-
+-The RFC 5389 Binding Response parser previously clamped the declared message end to the received datagram length. A truncated datagram could therefore be treated as a complete response. Address extraction only handled IPv4, and MAPPED-ADDRESS and XOR-MAPPED-ADDRESS were not retained independently. A syntactically successful response with no mapping attribute could also produce an empty result object.
+-
+-## Implementation
+-
+-- Requires a complete UDP STUN message: declared message length must be 4-byte aligned and exactly match the datagram payload length.
+-- Validates every attribute header, padded attribute boundary, reserved address byte, address family, and exact address attribute length.
+-- Supports IPv4 and IPv6 MAPPED-ADDRESS / XOR-MAPPED-ADDRESS.
+-- Uses the RFC 5389 magic-cookie and transaction-ID mask for IPv6 XOR address decoding.
+-- Prefers XOR-MAPPED-ADDRESS when present; retains MAPPED-ADDRESS as compatibility fallback.
+-- Rejects successful responses that contain no usable mapped-address evidence.
+-- Preserves the existing transaction-ID and success-response checks, probe timeout and socket cleanup behavior.
+-- Adds five regression tests: IPv6 XOR mapping, MAPPED-ADDRESS fallback, truncated/overlong/misaligned message lengths, invalid address-family/truncated attribute padding, and success response without mapping evidence.
+-- No protocol/core capability was removed, disabled, or downgraded. No traffic impersonation, certificate forgery, or remote-identity spoofing is implemented by this change.
+-
+-## Triple review
+-
+-1. Technical: strict datagram length, aligned attribute parsing, padded-boundary checks, IPv4/IPv6 address decoding, and XOR-vs-plain mapping precedence.
+-2. Security: malformed/truncated responses fail closed; transaction-ID and magic-cookie validation retained; unknown optional attributes are skipped only when structurally complete; no mapping proof means no accepted result.
+-3. Regression: existing IPv4 XOR response behavior and all other phase adapters remain unchanged; MAPPED fallback and IPv6 are additive.
+-
+-## Verification
+-
+-- Added 5 Dart regression tests; the file contains 23 tests after the change.
+-- Dart/Flutter tests and analyzer have NOT been executed locally in this environment.
+-- Exact-HEAD CI run IDs are being refreshed after the final code commit; no CI pass is claimed until the final code HEAD has a completed green run.
+-- No live STUN network probe, Android device/TUN, DNS/IP leak, native Xray parse, real traffic, or CPU/RAM measurement is claimed.
+-
+-## Delivery SHA-256
+-
+-- `lib/king_unified_phase_adapters.dart`: `61cdfc4f612fb327ecddce81f3bc30bcd04f22f07d09c2c441d2279f3de8dbfe`
+-- `test/king_unified_phase_adapters_test.dart`: `ba264d905d70745a513ca3e1a9b738ab24984b535560a371812a5ae17b23743d`
+-- `KING_VPN_SESSION059.patch`: `3a251e10a0564773de3da6621cbf8ee90fd2a437c85f9fa596fa8c6d5b1d2438`
+-
+-## Status
+-
+-`SOURCE_COMMITTED / CI_PENDING_EXACT_HEAD / DART_TESTS_NOT_RUN / LIVE_NETWORK_AND_DEVICE_UNVERIFIED / XRAY_WORKSTREAM_ONLY / MAIN_UNTOUCHED`
+diff --git a/lib/king_unified_phase_adapters.dart b/lib/king_unified_phase_adapters.dart
+@@ -747,6 +747,25 @@ class KingConfigurationTransformationPhaseAdapter implements KingNetworkPhaseAda
+   }
+ }
+ 
++
++bool _isFreshBidirectionalTunnelEvidence(
++  KingTunnelTrafficEvidence evidence,
++  DateTime now,
++) {
++  final age = now.difference(evidence.observedAt);
++  return evidence.passed &&
++      evidence.totalSamples > 0 &&
++      evidence.successfulSamples > 0 &&
++      evidence.successfulSamples <= evidence.totalSamples &&
++      evidence.uploadBytes > 0 &&
++      evidence.downloadBytes > 0 &&
++      evidence.testReference.trim().isNotEmpty &&
++      (evidence.latencyMs == null ||
++          (evidence.latencyMs!.isFinite && evidence.latencyMs! >= 0)) &&
++      age >= const Duration(seconds: -30) &&
++      age <= const Duration(minutes: 2);
++}
++
+ class KingTunnelTrafficEvidence {
+   const KingTunnelTrafficEvidence({
+     required this.passed, required this.observedAt, required this.successfulSamples,
+@@ -765,9 +784,10 @@ typedef KingTunnelTrafficProbe =
+     Future<KingTunnelTrafficEvidence?> Function(KingNetworkPhaseContext context);
+ 
+ class KingTunnelTrafficVerificationPhaseAdapter implements KingNetworkPhaseAdapter {
+-  const KingTunnelTrafficVerificationPhaseAdapter({required this.isActive, required this.verify});
++  const KingTunnelTrafficVerificationPhaseAdapter({required this.isActive, required this.verify, this.clock});
+   final KingTunnelActiveCheck isActive;
+   final KingTunnelTrafficProbe verify;
++  final DateTime Function()? clock;
+   @override
+   KingNetworkPhase get phase => KingNetworkPhase.realTransportVerification;
+ 
+@@ -788,8 +808,8 @@ class KingTunnelTrafficVerificationPhaseAdapter implements KingNetworkPhaseAdapt
+         detail: 'The active core did not provide a usable traffic probe result',
+       );
+     }
+-    final passed = evidence.passed && evidence.successfulSamples > 0 &&
+-        evidence.uploadBytes > 0 && evidence.downloadBytes > 0;
++    final now = (clock ?? DateTime.now)();
++    final passed = _isFreshBidirectionalTunnelEvidence(evidence, now);
+     return KingNetworkPhaseResult(
+       phase: phase,
+       status: passed ? KingNetworkPhaseStatus.completed : KingNetworkPhaseStatus.failed,
+@@ -800,15 +820,17 @@ class KingTunnelTrafficVerificationPhaseAdapter implements KingNetworkPhaseAdapt
+         observedAt: evidence.observedAt,
+         latencyMs: evidence.latencyMs,
+         realTrafficVerified: passed,
+-        confidence: (evidence.successfulSamples / evidence.totalSamples).clamp(0.0, 1.0).toDouble(),
++        confidence: passed
++          ? (evidence.successfulSamples / evidence.totalSamples).toDouble()
++          : 0,
+         testReference: evidence.testReference,
+         metadata: <String, Object?>{
+           'successful_samples': evidence.successfulSamples,
+           'total_samples': evidence.totalSamples,
+           'download_bytes': evidence.downloadBytes,
+           'upload_bytes': evidence.uploadBytes,
+           'probe_scope': 'active_app_owned_tunnel',
+-          'bidirectional_http_request_response': evidence.uploadBytes > 0 && evidence.downloadBytes > 0,
++          'bidirectional_http_request_response': passed,
+         },
+       ),
+     );
+@@ -831,12 +853,14 @@ class KingAdaptiveRecoveryPhaseAdapter implements KingNetworkPhaseAdapter {
+     required this.recover,
+     this.runDpiChain,
+     this.verifyRecovered,
++    this.clock,
+   });
+   final KingAdaptiveRecoveryAction recover;
+   final KingDpiChainPhaseRunner? runDpiChain;
+   /// A recovery callback is only an action acknowledgement. This probe must
+   /// independently prove fresh bidirectional traffic through the recovered tunnel.
+   final KingTunnelTrafficProbe? verifyRecovered;
++  final DateTime Function()? clock;
+   @override
+   KingNetworkPhase get phase => KingNetworkPhase.adaptiveRecovery;
+ 
+@@ -930,14 +954,10 @@ class KingAdaptiveRecoveryPhaseAdapter implements KingNetworkPhaseAdapter {
+       }
+     }
+     context.cancellation.throwIfCancelled();
++    final now = (clock ?? DateTime.now)();
+     final verified = result.recovered &&
+         freshEvidence != null &&
+-        freshEvidence.passed &&
+-        freshEvidence.totalSamples > 0 &&
+-        freshEvidence.successfulSamples > 0 &&
+-        freshEvidence.successfulSamples <= freshEvidence.totalSamples &&
+-        freshEvidence.uploadBytes > 0 &&
+-        freshEvidence.downloadBytes > 0;
++        _isFreshBidirectionalTunnelEvidence(freshEvidence, now);
+     final detail = verified
+         ? result.detail
+         : result.recovered
+@@ -949,7 +969,7 @@ class KingAdaptiveRecoveryPhaseAdapter implements KingNetworkPhaseAdapter {
+       failureReason: verified ? null : (verificationFailure ?? detail),
+       detail: detail,
+       evidence: KingNetworkEvidence(
+-        observedAt: freshEvidence?.observedAt ?? DateTime.now(),
++        observedAt: freshEvidence?.observedAt ?? now,
+         latencyMs: freshEvidence?.latencyMs,
+         confidence: verified
+             ? (freshEvidence!.successfulSamples / freshEvidence!.totalSamples)
+diff --git a/test/king_unified_phase_adapters_test.dart b/test/king_unified_phase_adapters_test.dart
+@@ -260,6 +260,76 @@ void main() {
+       expect(result.evidence.realTrafficVerified, isFalse);
+     });
+ 
++
++    test('rejects stale and future tunnel traffic evidence', () async {
++      final now = DateTime.utc(2026, 12, 15, 12);
++      for (final observedAt in <DateTime>[
++        now.subtract(const Duration(minutes: 3)),
++        now.add(const Duration(minutes: 2)),
++      ]) {
++        final adapter = KingTunnelTrafficVerificationPhaseAdapter(
++          isActive: () => true,
++          clock: () => now,
++          verify: (_) async => KingTunnelTrafficEvidence(
++            passed: true,
++            observedAt: observedAt,
++            successfulSamples: 1,
++            totalSamples: 1,
++            testReference: 'stale-or-future',
++            uploadBytes: 64,
++            downloadBytes: 128,
++          ),
++        );
++        final result = await adapter.execute(_context(
++          request: _request(),
++          phase: KingNetworkPhase.realTransportVerification,
++        ));
++        expect(result.status, KingNetworkPhaseStatus.failed);
++        expect(result.evidence.realTrafficVerified, isFalse);
++        expect(result.evidence.confidence, 0);
++        expect(
++          result.evidence.metadata['bidirectional_http_request_response'],
++          isFalse,
++        );
++      }
++    });
++
++    test('rejects impossible counters, missing probe identity and invalid latency', () async {
++      final now = DateTime.utc(2026, 12, 15, 12);
++      final invalid = <KingTunnelTrafficEvidence>[
++        KingTunnelTrafficEvidence(
++          passed: true, observedAt: now, successfulSamples: 3, totalSamples: 2,
++          testReference: 'invalid-counter', uploadBytes: 64, downloadBytes: 128,
++        ),
++        KingTunnelTrafficEvidence(
++          passed: true, observedAt: now, successfulSamples: 1, totalSamples: 1,
++          testReference: 'negative-upload', uploadBytes: -1, downloadBytes: 128,
++        ),
++        KingTunnelTrafficEvidence(
++          passed: true, observedAt: now, successfulSamples: 1, totalSamples: 1,
++          testReference: '   ', uploadBytes: 64, downloadBytes: 128,
++        ),
++        KingTunnelTrafficEvidence(
++          passed: true, observedAt: now, successfulSamples: 1, totalSamples: 1,
++          testReference: 'nan-latency', uploadBytes: 64, downloadBytes: 128,
++          latencyMs: double.nan,
++        ),
++      ];
++      for (final evidence in invalid) {
++        final adapter = KingTunnelTrafficVerificationPhaseAdapter(
++          isActive: () => true,
++          clock: () => now,
++          verify: (_) async => evidence,
++        );
++        final result = await adapter.execute(_context(
++          request: _request(),
++          phase: KingNetworkPhase.realTransportVerification,
++        ));
++        expect(result.status, KingNetworkPhaseStatus.failed);
++        expect(result.evidence.realTrafficVerified, isFalse);
++      }
++    });
++
+     test('requires an active tunnel and successful request/response evidence', () async {
+       final adapter = KingTunnelTrafficVerificationPhaseAdapter(
+         isActive: () => true,
+@@ -387,6 +457,41 @@ void main() {
+       expect(result.evidence.metadata['fresh_verification_passed'], isFalse);
+     });
+ 
++
++    test('does not accept stale byte counts as recovery verification', () async {
++      final now = DateTime.utc(2026, 12, 15, 12);
++      final adapter = KingAdaptiveRecoveryPhaseAdapter(
++        clock: () => now,
++        recover: (_) async => const KingAdaptiveRecoveryResult(
++          recovered: true,
++          detail: 'restart acknowledged',
++        ),
++        verifyRecovered: (_) async => KingTunnelTrafficEvidence(
++          passed: true,
++          observedAt: now.subtract(const Duration(minutes: 3)),
++          successfulSamples: 1,
++          totalSamples: 1,
++          testReference: 'cached-before-recovery',
++          uploadBytes: 64,
++          downloadBytes: 128,
++        ),
++      );
++      final failedVerification = KingNetworkPhaseResult(
++        phase: KingNetworkPhase.realTransportVerification,
++        status: KingNetworkPhaseStatus.failed,
++        evidence: const KingNetworkEvidence(realTrafficVerified: false),
++      );
++      final result = await adapter.execute(_context(
++        request: _request(),
++        phase: KingNetworkPhase.adaptiveRecovery,
++        previous: {KingNetworkPhase.realTransportVerification: failedVerification},
++      ));
++      expect(result.status, KingNetworkPhaseStatus.failed);
++      expect(result.evidence.realTrafficVerified, isFalse);
++      expect(result.evidence.metadata['recovery_callback_succeeded'], isTrue);
++      expect(result.evidence.metadata['fresh_verification_passed'], isFalse);
++    });
++
+     test('marks recovery complete only after fresh bidirectional byte evidence', () async {
+       final failedVerification = KingNetworkPhaseResult(
+         phase: KingNetworkPhase.realTransportVerification,

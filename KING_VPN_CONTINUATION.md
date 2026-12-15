@@ -187,3 +187,17 @@ Updated: 2026-12-15
 - Xray remains IN PROGRESS; no later core started; main untouched.
 
 Next: wait for exact-HEAD CI, fix any failure without weakening sanitization, then continue remaining Xray config-forgery runtime and recovery integration.
+
+
+## Session 060 — Fresh tunnel evidence and recovery verification
+Updated: 2026-12-15
+
+- Baseline: `c20559cf92f75931759622b1e0c18eed018e8ab2`; code HEAD: `39519fd896e95c9c0d725c978bf2f2e53875d06c`.
+- Added a shared freshness/integrity contract for normal and post-recovery tunnel evidence: age [-30 seconds, +2 minutes], successful samples bounded by total, positive bidirectional byte counts, non-empty probe reference, finite non-negative latency.
+- Added injectable clocks; invalid evidence now fails with zero confidence and cannot set bidirectional verification metadata true.
+- Added three Dart regression tests; unified phase adapter test file now contains 26 tests.
+- Exact-HEAD push CI #9849 / run ID `49596120284` pending at report creation. No local Dart test/analyzer or device/live-network pass claimed.
+- Source SHA-256: `de5095ec50eaa318f3749dc97365434fa02d7286e8fbe6ea49c4854f47b7987f`; test SHA-256: `1ae30b5b479024c8064c788f1a3d7f1a14e1cedc135bcda912b09709d64cb97a`; patch SHA-256: `60f7dcd40508644cefdee6d07370035578f97230edaaa805b571ba50a1b58ec5`.
+- Xray remains IN PROGRESS; no later core started; main untouched.
+
+Next: inspect exact-HEAD CI and repair any failures without weakening the evidence contract; then continue Xray-specific runtime/config transformation and recovery wiring.
