@@ -131,6 +131,31 @@ void main() {
       expect(result?.mappedPort, port);
     });
 
+
+    test('supports standards-based MAPPED-ADDRESS fallback when XOR mapping is absent', () {
+      const transaction = <int>[0,1,2,3,4,5,6,7,8,9,10,11];
+      final bytes = Uint8List(32);
+      final view = ByteData.sublistView(bytes);
+      view.setUint16(0, 0x0101, Endian.big);
+      view.setUint16(2, 12, Endian.big);
+      view.setUint32(4, 0x2112A442, Endian.big);
+      bytes.setRange(8, 20, transaction);
+      view.setUint16(20, 0x0001, Endian.big);
+      view.setUint16(22, 8, Endian.big);
+      bytes[24] = 0;
+      bytes[25] = 1;
+      view.setUint16(26, 3478, Endian.big);
+      bytes.setRange(28, 32, <int>[198, 51, 100, 8]);
+      final result = KingStunDatagramProbe.parseBindingResponse(
+        bytes,
+        transactionId: transaction,
+        server: 'stun.example.test',
+        port: 3478,
+      );
+      expect(result?.mappedAddress, '198.51.100.8');
+      expect(result?.mappedPort, 3478);
+    });
+
     test('rejects truncated, overlong and misaligned STUN message lengths', () {
       for (final declaredLength in <int>[16, 8, 2]) {
         final bytes = Uint8List(32);
