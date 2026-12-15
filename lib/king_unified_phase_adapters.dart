@@ -747,6 +747,25 @@ class KingConfigurationTransformationPhaseAdapter implements KingNetworkPhaseAda
   }
 }
 
+
+bool _isFreshBidirectionalTunnelEvidence(
+  KingTunnelTrafficEvidence evidence,
+  DateTime now,
+) {
+  final age = now.difference(evidence.observedAt);
+  return evidence.passed &&
+      evidence.totalSamples > 0 &&
+      evidence.successfulSamples > 0 &&
+      evidence.successfulSamples <= evidence.totalSamples &&
+      evidence.uploadBytes > 0 &&
+      evidence.downloadBytes > 0 &&
+      evidence.testReference.trim().isNotEmpty &&
+      (evidence.latencyMs == null ||
+          (evidence.latencyMs!.isFinite && evidence.latencyMs! >= 0)) &&
+      age >= const Duration(seconds: -30) &&
+      age <= const Duration(minutes: 2);
+}
+
 class KingTunnelTrafficEvidence {
   const KingTunnelTrafficEvidence({
     required this.passed, required this.observedAt, required this.successfulSamples,
@@ -765,9 +784,10 @@ typedef KingTunnelTrafficProbe =
     Future<KingTunnelTrafficEvidence?> Function(KingNetworkPhaseContext context);
 
 class KingTunnelTrafficVerificationPhaseAdapter implements KingNetworkPhaseAdapter {
-  const KingTunnelTrafficVerificationPhaseAdapter({required this.isActive, required this.verify});
+  const KingTunnelTrafficVerificationPhaseAdapter({required this.isActive, required this.verify, this.clock});
   final KingTunnelActiveCheck isActive;
   final KingTunnelTrafficProbe verify;
+  final DateTime Function()? clock;
   @override
   KingNetworkPhase get phase => KingNetworkPhase.realTransportVerification;
 
@@ -788,8 +808,8 @@ class KingTunnelTrafficVerificationPhaseAdapter implements KingNetworkPhaseAdapt
         detail: 'The active core did not provide a usable traffic probe result',
       );
     }
-    final passed = evidence.passed && evidence.successfulSamples > 0 &&
-        evidence.uploadBytes > 0 && evidence.downloadBytes > 0;
+    final now = (clock ?? DateTime.now)();
+    final passed = _isFreshBidirectionalTunnelEvidence(evidence, now);
     return KingNetworkPhaseResult(
       phase: phase,
       status: passed ? KingNetworkPhaseStatus.completed : KingNetworkPhaseStatus.failed,
@@ -800,7 +820,9 @@ class KingTunnelTrafficVerificationPhaseAdapter implements KingNetworkPhaseAdapt
         observedAt: evidence.observedAt,
         latencyMs: evidence.latencyMs,
         realTrafficVerified: passed,
-        confidence: (evidence.successfulSamples / evidence.totalSamples).clamp(0.0, 1.0).toDouble(),
+        confidence: passed
+          ? (evidence.successfulSamples / evidence.totalSamples).toDouble()
+          : 0,
         testReference: evidence.testReference,
         metadata: <String, Object?>{
           'successful_samples': evidence.successfulSamples,
@@ -808,7 +830,7 @@ class KingTunnelTrafficVerificationPhaseAdapter implements KingNetworkPhaseAdapt
           'download_bytes': evidence.downloadBytes,
           'upload_bytes': evidence.uploadBytes,
           'probe_scope': 'active_app_owned_tunnel',
-          'bidirectional_http_request_response': evidence.uploadBytes > 0 && evidence.downloadBytes > 0,
+          'bidirectional_http_request_response': passed,
         },
       ),
     );
@@ -831,12 +853,14 @@ class KingAdaptiveRecoveryPhaseAdapter implements KingNetworkPhaseAdapter {
     required this.recover,
     this.runDpiChain,
     this.verifyRecovered,
+    this.clock,
   });
   final KingAdaptiveRecoveryAction recover;
   final KingDpiChainPhaseRunner? runDpiChain;
   /// A recovery callback is only an action acknowledgement. This probe must
   /// independently prove fresh bidirectional traffic through the recovered tunnel.
   final KingTunnelTrafficProbe? verifyRecovered;
+  final DateTime Function()? clock;
   @override
   KingNetworkPhase get phase => KingNetworkPhase.adaptiveRecovery;
 
@@ -930,14 +954,10 @@ class KingAdaptiveRecoveryPhaseAdapter implements KingNetworkPhaseAdapter {
       }
     }
     context.cancellation.throwIfCancelled();
+    final now = (clock ?? DateTime.now)();
     final verified = result.recovered &&
         freshEvidence != null &&
-        freshEvidence.passed &&
-        freshEvidence.totalSamples > 0 &&
-        freshEvidence.successfulSamples > 0 &&
-        freshEvidence.successfulSamples <= freshEvidence.totalSamples &&
-        freshEvidence.uploadBytes > 0 &&
-        freshEvidence.downloadBytes > 0;
+        _isFreshBidirectionalTunnelEvidence(freshEvidence, now);
     final detail = verified
         ? result.detail
         : result.recovered
@@ -949,7 +969,7 @@ class KingAdaptiveRecoveryPhaseAdapter implements KingNetworkPhaseAdapter {
       failureReason: verified ? null : (verificationFailure ?? detail),
       detail: detail,
       evidence: KingNetworkEvidence(
-        observedAt: freshEvidence?.observedAt ?? DateTime.now(),
+        observedAt: freshEvidence?.observedAt ?? now,
         latencyMs: freshEvidence?.latencyMs,
         confidence: verified
             ? (freshEvidence!.successfulSamples / freshEvidence!.totalSamples)

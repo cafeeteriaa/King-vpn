@@ -260,6 +260,76 @@ void main() {
       expect(result.evidence.realTrafficVerified, isFalse);
     });
 
+
+    test('rejects stale and future tunnel traffic evidence', () async {
+      final now = DateTime.utc(2026, 12, 15, 12);
+      for (final observedAt in <DateTime>[
+        now.subtract(const Duration(minutes: 3)),
+        now.add(const Duration(minutes: 2)),
+      ]) {
+        final adapter = KingTunnelTrafficVerificationPhaseAdapter(
+          isActive: () => true,
+          clock: () => now,
+          verify: (_) async => KingTunnelTrafficEvidence(
+            passed: true,
+            observedAt: observedAt,
+            successfulSamples: 1,
+            totalSamples: 1,
+            testReference: 'stale-or-future',
+            uploadBytes: 64,
+            downloadBytes: 128,
+          ),
+        );
+        final result = await adapter.execute(_context(
+          request: _request(),
+          phase: KingNetworkPhase.realTransportVerification,
+        ));
+        expect(result.status, KingNetworkPhaseStatus.failed);
+        expect(result.evidence.realTrafficVerified, isFalse);
+        expect(result.evidence.confidence, 0);
+        expect(
+          result.evidence.metadata['bidirectional_http_request_response'],
+          isFalse,
+        );
+      }
+    });
+
+    test('rejects impossible counters, missing probe identity and invalid latency', () async {
+      final now = DateTime.utc(2026, 12, 15, 12);
+      final invalid = <KingTunnelTrafficEvidence>[
+        KingTunnelTrafficEvidence(
+          passed: true, observedAt: now, successfulSamples: 3, totalSamples: 2,
+          testReference: 'invalid-counter', uploadBytes: 64, downloadBytes: 128,
+        ),
+        KingTunnelTrafficEvidence(
+          passed: true, observedAt: now, successfulSamples: 1, totalSamples: 1,
+          testReference: 'negative-upload', uploadBytes: -1, downloadBytes: 128,
+        ),
+        KingTunnelTrafficEvidence(
+          passed: true, observedAt: now, successfulSamples: 1, totalSamples: 1,
+          testReference: '   ', uploadBytes: 64, downloadBytes: 128,
+        ),
+        KingTunnelTrafficEvidence(
+          passed: true, observedAt: now, successfulSamples: 1, totalSamples: 1,
+          testReference: 'nan-latency', uploadBytes: 64, downloadBytes: 128,
+          latencyMs: double.nan,
+        ),
+      ];
+      for (final evidence in invalid) {
+        final adapter = KingTunnelTrafficVerificationPhaseAdapter(
+          isActive: () => true,
+          clock: () => now,
+          verify: (_) async => evidence,
+        );
+        final result = await adapter.execute(_context(
+          request: _request(),
+          phase: KingNetworkPhase.realTransportVerification,
+        ));
+        expect(result.status, KingNetworkPhaseStatus.failed);
+        expect(result.evidence.realTrafficVerified, isFalse);
+      }
+    });
+
     test('requires an active tunnel and successful request/response evidence', () async {
       final adapter = KingTunnelTrafficVerificationPhaseAdapter(
         isActive: () => true,
@@ -375,6 +445,41 @@ void main() {
           totalSamples: 1,
           testReference: 'no-byte-proof',
         ),
+      );
+      final result = await adapter.execute(_context(
+        request: _request(),
+        phase: KingNetworkPhase.adaptiveRecovery,
+        previous: {KingNetworkPhase.realTransportVerification: failedVerification},
+      ));
+      expect(result.status, KingNetworkPhaseStatus.failed);
+      expect(result.evidence.realTrafficVerified, isFalse);
+      expect(result.evidence.metadata['recovery_callback_succeeded'], isTrue);
+      expect(result.evidence.metadata['fresh_verification_passed'], isFalse);
+    });
+
+
+    test('does not accept stale byte counts as recovery verification', () async {
+      final now = DateTime.utc(2026, 12, 15, 12);
+      final adapter = KingAdaptiveRecoveryPhaseAdapter(
+        clock: () => now,
+        recover: (_) async => const KingAdaptiveRecoveryResult(
+          recovered: true,
+          detail: 'restart acknowledged',
+        ),
+        verifyRecovered: (_) async => KingTunnelTrafficEvidence(
+          passed: true,
+          observedAt: now.subtract(const Duration(minutes: 3)),
+          successfulSamples: 1,
+          totalSamples: 1,
+          testReference: 'cached-before-recovery',
+          uploadBytes: 64,
+          downloadBytes: 128,
+        ),
+      );
+      final failedVerification = KingNetworkPhaseResult(
+        phase: KingNetworkPhase.realTransportVerification,
+        status: KingNetworkPhaseStatus.failed,
+        evidence: const KingNetworkEvidence(realTrafficVerified: false),
       );
       final result = await adapter.execute(_context(
         request: _request(),
