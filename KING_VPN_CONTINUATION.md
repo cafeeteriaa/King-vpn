@@ -201,3 +201,19 @@ Updated: 2026-12-15
 - Xray remains IN PROGRESS; no later core started; main untouched.
 
 Next: inspect exact-HEAD CI and repair any failures without weakening the evidence contract; then continue Xray-specific runtime/config transformation and recovery wiring.
+
+
+## Session 061 — Xray runtime binding and DPI evidence consistency
+Updated: 2026-12-15
+
+- Baseline: `5b5b57cdd4d0338d222bbb2e8ff1e7635456ab8f`; final code HEAD: `a7a796d23f285f60184406a1342c4ebb67993f87`.
+- Fixed the IPv6 STUN test fixture from 40 to 44 bytes; parser unchanged.
+- Reused the strict shared bidirectional freshness/integrity validator inside the actual DPI/recovery tunnel probe callback.
+- Aligned runtime profile fingerprints with both real Xray `cfgTries` candidates: reliability-normalized and pre-reliability fallback. Active transformed state now requires exact fingerprint match and a difference from the corresponding baseline.
+- Added one Dart regression test for idempotent reliability normalization and preservation of SOCKS/HTTP proxy inbounds.
+- CI exact-HEAD status pending when recorded; no local Dart/Flutter pass claimed. Earlier CI #9851: 649 passed, one fixture failed; analyzer and arm64 APK build succeeded on that earlier HEAD.
+- Local Python unittest discovery timed out; no pass claimed.
+- SHA-256 main: `e37238a82704e4f3565907264ed41503c4fddc8850aee3ccee5e12232101bec8`; adapter: `3149af74367d4db914b78ce18dfa6eb12ada9fd07de9663e1d98eb7782df695f`; phase tests: `648ce07617ad1d4c4e0274c3eaeb8796d71b8637511938d975d945115992b262`; DPI tests: `7d454f869231fd72f16806d7b768c5eac81484da3ee6a900582194ef8877fe2d`; patch: `28a9b176d1cefb9b7cde6ecfe025a0b3b9d09e2f4e3f9d0624b3663b49d674fc`.
+- Xray remains IN PROGRESS; no later core started; main untouched.
+
+Next: validate exact-HEAD CI, fix any real regression without weakening evidence gates, then continue Xray-specific runtime/transaction and recovery audit.

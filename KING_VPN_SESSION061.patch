@@ -1,0 +1,148 @@
+diff --git a/lib/king_unified_phase_adapters.dart b/lib/king_unified_phase_adapters.dart
+--- a/lib/king_unified_phase_adapters.dart
++++ b/lib/king_unified_phase_adapters.dart
+@@ -748,7 +748,7 @@ class KingConfigurationTransformationPhaseAdapter implements KingNetworkPhaseAda
+ }
+ 
+ 
+-bool _isFreshBidirectionalTunnelEvidence(
++bool isFreshBidirectionalTunnelEvidence(
+   KingTunnelTrafficEvidence evidence,
+   DateTime now,
+ ) {
+@@ -809,7 +809,7 @@ class KingTunnelTrafficVerificationPhaseAdapter implements KingNetworkPhaseAdapt
+       );
+     }
+     final now = (clock ?? DateTime.now)();
+-    final passed = _isFreshBidirectionalTunnelEvidence(evidence, now);
++    final passed = isFreshBidirectionalTunnelEvidence(evidence, now);
+     return KingNetworkPhaseResult(
+       phase: phase,
+       status: passed ? KingNetworkPhaseStatus.completed : KingNetworkPhaseStatus.failed,
+@@ -957,7 +957,7 @@ class KingAdaptiveRecoveryPhaseAdapter implements KingNetworkPhaseAdapter {
+     final now = (clock ?? DateTime.now)();
+     final verified = result.recovered &&
+         freshEvidence != null &&
+-        _isFreshBidirectionalTunnelEvidence(freshEvidence, now);
++        isFreshBidirectionalTunnelEvidence(freshEvidence, now);
+     final detail = verified
+         ? result.detail
+         : result.recovered
+diff --git a/lib/main.dart b/lib/main.dart
+--- a/lib/main.dart
++++ b/lib/main.dart
+@@ -762,9 +762,7 @@ final KingUnifiedNetworkEngine kingUnifiedNetworkEngine = KingUnifiedNetworkEngi
+             // profile fingerprint that is currently bound to the active core.
+             final fresh = await _kingTunnelTrafficProbe?.call(context);
+             if (fresh == null ||
+-                !fresh.passed ||
+-                fresh.uploadBytes <= 0 ||
+-                fresh.downloadBytes <= 0) {
++                !isFreshBidirectionalTunnelEvidence(fresh, DateTime.now())) {
+               return KingDpiAdapterResult(
+                 success: false,
+                 evidence: const <KingDpiEvidence>[],
+@@ -6654,23 +6652,55 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
+       // Compare against the exact normalization pipeline used by cfgTries.
+       // A generated NAT profile is not proof that this variant won the
+       // connection race: own-config and plain-config fallbacks may have won.
+-      String runtimeFingerprint(String value) {
++      String runtimeFingerprint(String value, {bool reliable = true}) {
++        // cfgTries can win with either the reliability-normalized candidate
++        // or its preserved pre-reliability fallback. Fingerprint both through
++        // the exact final routing/NPV/error-log pipeline so either real winner
++        // can be matched without treating an unrelated own/relay config as
++        // the generated profile.
++        final prepared = reliable
++            ? _reliableVpnCfg(value.replaceAll('"UseIp"', '"AsIs"'))
++            : value.replaceAll('"UseIp"', '"AsIs"');
+         final normalized = sanitizeCfg(withErrLog(
+-          sanitizeCfg(withIranRouting(withNpvAmCore(value))),
++          sanitizeCfg(withIranRouting(withNpvAmCore(prepared))),
+         ));
+         return sha256.convert(utf8.encode(normalized)).toString();
+       }
+-      final generatedRuntimeFingerprint = config.isEmpty
++      final generatedReliableFingerprint = config.isEmpty
+           ? ''
+           : runtimeFingerprint(config);
+-      final baselineRuntimeFingerprint = baselineConfig.isEmpty
++      final baselineReliableFingerprint = baselineConfig.isEmpty
+           ? ''
+           : runtimeFingerprint(baselineConfig);
++      final generatedFallbackFingerprint = config.isEmpty
++          ? ''
++          : runtimeFingerprint(config, reliable: false);
++      final baselineFallbackFingerprint = baselineConfig.isEmpty
++          ? ''
++          : runtimeFingerprint(baselineConfig, reliable: false);
++      final generatedRuntimeFingerprints = <String>{
++        if (generatedReliableFingerprint.isNotEmpty)
++          generatedReliableFingerprint,
++        if (generatedFallbackFingerprint.isNotEmpty)
++          generatedFallbackFingerprint,
++      };
++      final transformedRuntimeFingerprints = <String>{
++        if (generatedReliableFingerprint.isNotEmpty &&
++            generatedReliableFingerprint != baselineReliableFingerprint)
++          generatedReliableFingerprint,
++        if (generatedFallbackFingerprint.isNotEmpty &&
++            generatedFallbackFingerprint != baselineFallbackFingerprint)
++          generatedFallbackFingerprint,
++      };
+       final activeMatchesGenerated = active &&
+-          _kingActiveAppliedConfigFingerprint == generatedRuntimeFingerprint;
++          generatedRuntimeFingerprints.contains(
++            _kingActiveAppliedConfigFingerprint,
++          );
+       final transformed = activeMatchesGenerated &&
+           generatedIssues.isEmpty &&
+-          generatedRuntimeFingerprint != baselineRuntimeFingerprint;
++          transformedRuntimeFingerprints.contains(
++            _kingActiveAppliedConfigFingerprint,
++          );
+       final compatibilityFailure = active
+           ? _kingActiveAppliedConfigCompatibilityFailure
+           : generatedCompatibilityFailure;
+diff --git a/test/dpi_engines_test.dart b/test/dpi_engines_test.dart
+--- a/test/dpi_engines_test.dart
++++ b/test/dpi_engines_test.dart
+@@ -1268,6 +1268,26 @@ void main() {
+       expect((inbounds.first as Map)['sniffing']['enabled'], isFalse);
+     });
+ 
++    test('reliable runtime normalization is stable for active-config fingerprinting', () {
++      app.nationalMode = false;
++      app.iranRoute = false;
++      app.secureDns = false;
++      app.ultraMode = false;
++      app.indestructibleMode = false;
++      final config = _tlsConfig();
++      final first = app.normalizeVpnConfig(jsonEncode(config));
++      final second = app.normalizeVpnConfig(first);
++      expect(jsonDecode(second), equals(jsonDecode(first)));
++      final normalized = jsonDecode(first) as Map;
++      final inbounds = normalized['inbounds'] as List;
++      expect(inbounds.whereType<Map>().any(
++        (item) => item['port'] == 10808 && item['protocol'] == 'socks',
++      ), isTrue);
++      expect(inbounds.whereType<Map>().any(
++        (item) => item['port'] == 10809 && item['protocol'] == 'http',
++      ), isTrue);
++    });
++
+     test('compatibility gate accepts complete Reality identity material', () {
+       final config = _tlsConfig();
+       final stream = config['outbounds'][0]['streamSettings'] as Map;
+diff --git a/test/king_unified_phase_adapters_test.dart b/test/king_unified_phase_adapters_test.dart
+--- a/test/king_unified_phase_adapters_test.dart
++++ b/test/king_unified_phase_adapters_test.dart
+@@ -100,7 +100,7 @@ void main() {
+ 
+     test('decodes IPv6 XOR-MAPPED-ADDRESS responses', () {
+       const transaction = <int>[0,1,2,3,4,5,6,7,8,9,10,11];
+-      final mapped = Uint8List(40);
++      final mapped = Uint8List(44);
+       final view = ByteData.sublistView(mapped);
+       view.setUint16(0, 0x0101, Endian.big);
+       view.setUint16(2, 20, Endian.big);
