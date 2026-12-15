@@ -139,5 +139,5 @@ Updated: 2026-12-15
 - Found raw callback exception strings could leak VLESS/Trojan URIs, UUIDs, tokens, passwords or API keys through `applyError`, `rollbackError` and explicit rollback `error` results.
 - Reused `redactSensitiveDiagnostic` from `self_repair_policy.dart` for all three returned error fields.
 - Added regression tests for URI/token, password and API-key redaction while preserving safe failure context.
-- Source commit pending below; exact-head CI and runtime/device checks remain unverified.
+- Source/test commit: `6ee9778d25478a4d7d8e0e71165a3831b6cb76f6`; exact-head CI and runtime/device checks remain unverified.
 - Xray remains IN PROGRESS; no later core started; main untouched.

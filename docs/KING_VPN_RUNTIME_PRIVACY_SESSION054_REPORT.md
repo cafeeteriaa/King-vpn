@@ -29,7 +29,7 @@ The runtime transaction correctly serializes apply/rollback operations and resto
 3. Regression: only error payload strings are sanitized; transaction statuses, fingerprints, rollback snapshots and callback ordering are unchanged.
 
 ## Verification / blockers
-- Source and regression tests committed; matching CI is pending.
+- Source/test commit: `6ee9778d25478a4d7d8e0e71165a3831b6cb76f6`; matching CI is pending.
 - No local Dart/Flutter SDK execution in this environment.
 - Android runtime, native Xray acceptance, device/TUN, live DNS/IP-leak and real-network behavior remain UNVERIFIED.
 - Xray remains IN PROGRESS; no later core started; main untouched.
