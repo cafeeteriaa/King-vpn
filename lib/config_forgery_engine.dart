@@ -2311,12 +2311,20 @@ class KingConfigProfileTransformationEngine {
         mark('IP Range', invalid,
             'CIDR values, BigInt cursor, and page size must be valid; no partial range page was applied');
       } else {
-      final bad = profile.ipRanges.where((value) => !_cidr(value)).toList();
-      mark('IP Range', bad.isEmpty ? supported : invalid,
-          bad.isEmpty
-              ? 'Validated CIDR ranges; bounded page of ${rangePage.length} endpoint addresses materialized at offset ${profile.ipRangeOffset}'
-              : 'Invalid ranges: ' + bad.join(','));
+        final bad = profile.ipRanges.where((value) => !_cidr(value)).toList();
+        mark('IP Range', bad.isEmpty ? supported : invalid,
+            bad.isEmpty
+                ? 'Validated CIDR ranges; bounded page of ${rangePage.length} endpoint addresses materialized at offset ${profile.ipRangeOffset}'
+                : 'Invalid ranges: ' + bad.join(','));
       }
+    } else if (profile.ipRangePagingRequested) {
+      mark(
+        'IP Range',
+        rangePagingValid ? unsupported : invalid,
+        rangePagingValid
+            ? 'Paging controls require at least one CIDR range'
+            : 'Invalid CIDR paging controls; no range page was applied',
+      );
     } else {
       mark('IP Range', notApplied);
     }
@@ -3994,6 +4002,11 @@ class KingConfigTransformationProfile {
     return BigInt.tryParse(ipRangeCursor);
   }
 
+  // Paging controls are explicit configuration requests even when the CIDR
+  // list is empty; malformed cursors/limits must never disappear as NOT_APPLIED.
+  bool get ipRangePagingRequested =>
+      ipRangeCursor.isNotEmpty || ipRangeOffset != 0 || ipRangeLimit != 256;
+
   bool get dpiRelevantRequested =>
       fragmentLength != null || fragmentInterval != null ||
       fragmentPackets != null || fingerprint != null || alpn.isNotEmpty ||
@@ -4012,7 +4025,7 @@ class KingConfigTransformationProfile {
     if (dpiRelevantRequested) 'DPI Compatibility',
     if (endpointAddress != null || selectedIp != null || cdnEndpointAddress != null) 'IP/Domain Configuration',
     if (ipPool.isNotEmpty) 'IP Pool',
-    if (ipRanges.isNotEmpty) 'IP Range',
+    if (ipRanges.isNotEmpty || ipRangePagingRequested) 'IP Range',
     if (domainPool.isNotEmpty) 'Domain Forgery/Configuration',
     if (endpointPort != null || endpointPortRaw != null || cdnEndpointPort != null || cdnEndpointPortRaw != null) 'Port Configuration',
     if (cdnEndpointAddress != null || cdnEndpointPort != null || cdnEndpointPortRaw != null) 'CDN/Endpoint Configuration',

@@ -3185,6 +3185,34 @@ void main() {
       }
     });
 
+    test('paging-only CIDR controls remain visible and fail closed', () {
+      final malformed = KingConfigTransformationProfile.fromJson({
+        'ipRangeCursor': ' 1',
+      });
+      final malformedResult = KingConfigProfileTransformationEngine.apply(
+        sampleTlsConfig(),
+        malformed,
+      );
+      expect(
+        KingConfigProfileTransformationEngine.reportFrom(malformedResult)
+            ['IP Range']['status'],
+        KingConfigProfileTransformationEngine.invalid,
+      );
+
+      final orphaned = KingConfigTransformationProfile.fromJson({
+        'ipRangeCursor': '1',
+      });
+      final orphanedResult = KingConfigProfileTransformationEngine.apply(
+        sampleTlsConfig(),
+        orphaned,
+      );
+      expect(
+        KingConfigProfileTransformationEngine.reportFrom(orphanedResult)
+            ['IP Range']['status'],
+        KingConfigProfileTransformationEngine.unsupported,
+      );
+    });
+
     test('randomized named profile executes fingerprint and fragment adapters and retains its identity', () {
       final result = KingConfigProfileTransformationEngine.apply(
         sampleTlsConfig(),
