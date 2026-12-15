@@ -130,3 +130,14 @@ diff --git a/test/config_forgery_engine_test.dart b/test/config_forgery_engine_t
 +      }
 +    });
 +
+
+@@ -690,8 +690,8 @@
+   BigInt? get effectiveIpRangeOffset {
+-    final cursor = ipRangeCursor.trim();
+-    if (cursor.isEmpty) return BigInt.from(ipRangeOffset);
+-    if (cursor.runes.any((rune) => rune < 48 || rune > 57)) return null;
+-    return BigInt.tryParse(cursor);
++    if (ipRangeCursor.isEmpty) return BigInt.from(ipRangeOffset);
++    if (ipRangeCursor.runes.any((rune) => rune < 48 || rune > 57)) return null;
++    return BigInt.tryParse(ipRangeCursor);
+   }
