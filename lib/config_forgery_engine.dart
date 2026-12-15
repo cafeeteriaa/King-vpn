@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'self_repair_policy.dart';
+
 int? _parseUnsignedDecimal(Object? value) {
   if (value is int) return value >= 0 ? value : null;
   if (value is! String || RegExp(r'^[0-9]+').matchAsPrefix(value)?.group(0) != value) {
@@ -3615,8 +3617,10 @@ class KingConfigRuntimeTransaction {
       'rollbackFingerprint': sourceFingerprint,
       'rollbackAttempted': true,
       'rollbackSucceeded': restored,
-      if (applyError != null) 'applyError': applyError.toString(),
-      if (rollbackError != null) 'rollbackError': rollbackError.toString(),
+      if (applyError != null)
+        'applyError': redactSensitiveDiagnostic(applyError.toString()),
+      if (rollbackError != null)
+        'rollbackError': redactSensitiveDiagnostic(rollbackError.toString()),
       'transformationReport': report,
     };
     });
@@ -3689,7 +3693,7 @@ class KingConfigRuntimeTransaction {
         'status': rollbackFailed,
         'detail': 'Rollback callback threw an error',
         'currentFingerprint': currentFingerprint,
-        'error': error.toString(),
+        'error': redactSensitiveDiagnostic(error.toString()),
       };
     }
     });

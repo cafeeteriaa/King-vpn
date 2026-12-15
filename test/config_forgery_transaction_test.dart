@@ -94,7 +94,11 @@ void main() {
         profile: profile,
         applyToRuntime: (serialized) async {
           calls.add(serialized);
-          if (calls.length == 1) throw StateError('candidate rejected');
+          if (calls.length == 1) {
+            throw StateError(
+              'candidate rejected vless://sensitive-id@edge.example:443?token=secret-token',
+            );
+          }
           return true;
         },
       );
@@ -103,6 +107,9 @@ void main() {
       expect(calls, hasLength(2));
       expect(jsonDecode(calls.last), equals(source));
       expect(result['applyError'], contains('candidate rejected'));
+      expect(result['applyError'], contains('[CONFIG_REDACTED]'));
+      expect(result['applyError'], isNot(contains('sensitive-id')));
+      expect(result['applyError'], isNot(contains('secret-token')));
       expect(result['rollbackSucceeded'], isTrue);
     });
 
@@ -115,7 +122,7 @@ void main() {
         applyToRuntime: (_) async {
           calls++;
           if (calls == 1) return false;
-          throw StateError('restore failed');
+          throw StateError('restore failed password=topsecret');
         },
       );
 
@@ -123,6 +130,8 @@ void main() {
       expect(result['rollbackAttempted'], isTrue);
       expect(result['rollbackSucceeded'], isFalse);
       expect(result['rollbackError'], contains('restore failed'));
+      expect(result['rollbackError'], isNot(contains('topsecret')));
+      expect(result['rollbackError'], contains('[REDACTED]'));
     });
 
     test('reapplies the previous config when the core rejects the candidate',
@@ -206,6 +215,24 @@ void main() {
 
       expect(result['status'], KingConfigRuntimeTransaction.rejected);
       expect(called, isFalse);
+    });
+
+    test('sanitizes secrets from explicit rollback callback errors', () async {
+      final current = jsonEncode(source);
+      final result = await KingConfigRuntimeTransaction.rollback(
+        rollbackConfig: current,
+        currentSerializedConfig: current,
+        expectedCurrentFingerprint:
+            KingConfigRuntimeTransaction.fingerprint(current),
+        applyToRuntime: (_) async {
+          throw StateError('rollback failed api_key=secret-api-key');
+        },
+      );
+
+      expect(result['status'], KingConfigRuntimeTransaction.rollbackFailed);
+      expect(result['error'], contains('rollback failed'));
+      expect(result['error'], isNot(contains('secret-api-key')));
+      expect(result['error'], contains('[REDACTED]'));
     });
 
     test('serializes rollback behind an in-flight apply transaction', () async {

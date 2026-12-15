@@ -130,3 +130,14 @@ Updated: 2026-12-15
 - Malformed paging-only controls report INVALID; valid paging controls without CIDR ranges report UNSUPPORTED with a reason.
 - Added regression coverage for both states. Exact-head CI is pending; Android/TUN/live-network behavior remains unverified.
 - Source commit: `1a86c0616857ef3a8f59656b7d9f79cf2f2a51c2`; Xray remains IN PROGRESS; no later core started; main untouched.
+
+
+## Session 054 — Runtime recovery diagnostic privacy
+Updated: 2026-12-15
+
+- Audited `KingConfigRuntimeTransaction`: apply/rollback sequencing and restoration remain serialized.
+- Found raw callback exception strings could leak VLESS/Trojan URIs, UUIDs, tokens, passwords or API keys through `applyError`, `rollbackError` and explicit rollback `error` results.
+- Reused `redactSensitiveDiagnostic` from `self_repair_policy.dart` for all three returned error fields.
+- Added regression tests for URI/token, password and API-key redaction while preserving safe failure context.
+- Source commit pending below; exact-head CI and runtime/device checks remain unverified.
+- Xray remains IN PROGRESS; no later core started; main untouched.
