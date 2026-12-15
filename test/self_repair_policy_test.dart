@@ -102,5 +102,27 @@ void main() {
       expect(result, contains('retry=2'));
       expect(result, isNot(contains('private-key')));
     });
+
+
+    test('redacts less common authentication schemes and folded header continuations', () {
+      const diagnostic =
+          'Authorization: Negotiate opaque-credential\r\n'
+          ' \tcontinued-sensitive-material\r\n'
+          'request-id: safe-123';
+      final result = redactSensitiveDiagnostic(diagnostic);
+      expect(result, 'Authorization: "[REDACTED]"\r\nrequest-id: safe-123');
+      expect(result, isNot(contains('opaque-credential')));
+      expect(result, isNot(contains('continued-sensitive-material')));
+    });
+
+    test('redacts empty and unknown authorization schemes without changing following headers', () {
+      final empty = redactSensitiveDiagnostic('Authorization:');
+      final unknown = redactSensitiveDiagnostic(
+        'Proxy-Authorization: NTLM TlRMTVNTUAABAAA\\r\\nX-Trace: visible',
+      );
+      expect(empty, 'Authorization:');
+      expect(unknown, 'Proxy-Authorization: "[REDACTED]"\\r\\nX-Trace: visible');
+      expect(unknown, isNot(contains('TlRMTVNTUAABAAA')));
+    });
   });
 }

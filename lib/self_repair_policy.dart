@@ -11,7 +11,7 @@ String redactSensitiveDiagnostic(String input) {
   // while retaining the header name for useful diagnostics.
   value = value.replaceAllMapped(
     RegExp(
-      r'''((?:proxy-)?authorization\s*:\s*)(?:Bearer|Basic|Digest)\s+[^\r\n]*''',
+      r'''((?:proxy-)?authorization\s*:\s*)[^\r\n]*(?:\r?\n[ \t]+[^\r\n]*)*''',
       caseSensitive: false,
     ),
     (match) => (match.group(1) ?? '') + '"[REDACTED]"',
