@@ -6652,31 +6652,55 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       // Compare against the exact normalization pipeline used by cfgTries.
       // A generated NAT profile is not proof that this variant won the
       // connection race: own-config and plain-config fallbacks may have won.
-      String runtimeFingerprint(String value) {
-        // Match cfgTries exactly: NAT profile -> compatibility/reliability
-        // normalization -> final routing/NPV/error-log normalization. Without
-        // this first pass, the generated fingerprint differs from the active
-        // config because _reliableVpnCfg adds the app-owned proxy inbounds and
-        // DNS policy before the candidate is handed to the native core.
-        final reliable = _reliableVpnCfg(
-          value.replaceAll('"UseIp"', '"AsIs"'),
-        );
+      String runtimeFingerprint(String value, {bool reliable = true}) {
+        // cfgTries can win with either the reliability-normalized candidate
+        // or its preserved pre-reliability fallback. Fingerprint both through
+        // the exact final routing/NPV/error-log pipeline so either real winner
+        // can be matched without treating an unrelated own/relay config as
+        // the generated profile.
+        final prepared = reliable
+            ? _reliableVpnCfg(value.replaceAll('"UseIp"', '"AsIs"'))
+            : value.replaceAll('"UseIp"', '"AsIs"');
         final normalized = sanitizeCfg(withErrLog(
-          sanitizeCfg(withIranRouting(withNpvAmCore(reliable))),
+          sanitizeCfg(withIranRouting(withNpvAmCore(prepared))),
         ));
         return sha256.convert(utf8.encode(normalized)).toString();
       }
-      final generatedRuntimeFingerprint = config.isEmpty
+      final generatedReliableFingerprint = config.isEmpty
           ? ''
           : runtimeFingerprint(config);
-      final baselineRuntimeFingerprint = baselineConfig.isEmpty
+      final baselineReliableFingerprint = baselineConfig.isEmpty
           ? ''
           : runtimeFingerprint(baselineConfig);
+      final generatedFallbackFingerprint = config.isEmpty
+          ? ''
+          : runtimeFingerprint(config, reliable: false);
+      final baselineFallbackFingerprint = baselineConfig.isEmpty
+          ? ''
+          : runtimeFingerprint(baselineConfig, reliable: false);
+      final generatedRuntimeFingerprints = <String>{
+        if (generatedReliableFingerprint.isNotEmpty)
+          generatedReliableFingerprint,
+        if (generatedFallbackFingerprint.isNotEmpty)
+          generatedFallbackFingerprint,
+      };
+      final transformedRuntimeFingerprints = <String>{
+        if (generatedReliableFingerprint.isNotEmpty &&
+            generatedReliableFingerprint != baselineReliableFingerprint)
+          generatedReliableFingerprint,
+        if (generatedFallbackFingerprint.isNotEmpty &&
+            generatedFallbackFingerprint != baselineFallbackFingerprint)
+          generatedFallbackFingerprint,
+      };
       final activeMatchesGenerated = active &&
-          _kingActiveAppliedConfigFingerprint == generatedRuntimeFingerprint;
+          generatedRuntimeFingerprints.contains(
+            _kingActiveAppliedConfigFingerprint,
+          );
       final transformed = activeMatchesGenerated &&
           generatedIssues.isEmpty &&
-          generatedRuntimeFingerprint != baselineRuntimeFingerprint;
+          transformedRuntimeFingerprints.contains(
+            _kingActiveAppliedConfigFingerprint,
+          );
       final compatibilityFailure = active
           ? _kingActiveAppliedConfigCompatibilityFailure
           : generatedCompatibilityFailure;
