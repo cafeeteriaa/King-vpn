@@ -2523,6 +2523,8 @@ void main() {
       for (final value in const [
         'cdn.example.com:0',
         'cdn.example.com:65536',
+        'cdn.example.com:+443',
+        'cdn.example.com:-443',
         'cdn.example.com:',
         'user@cdn.example.com',
         'cdn.example.com/path',
