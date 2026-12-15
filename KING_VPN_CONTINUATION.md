@@ -82,3 +82,16 @@ Updated: 2026-12-15
 - Source SHA-256: `63bc41807a31583740bf3238b12b85c420380ea29ba9562e235def5fa6b8067f`.
 - Test SHA-256: `4586abda505a87154a6ea92398ba89db67a61160094a91e93f11c798565b3213`.
 - Branch delivery head after adding patch and checksum manifest: `5bba063255f190e27c8190498b9c711c5319a075`. The source/test content hashes above remain unchanged by these documentation/artifact commits.
+
+## Session 050 — Strict serialized endpoint port validation
+Updated: 2026-12-15
+
+- Xray-only scope; branch `work/traffic-forgery-session020`; starting source baseline `003c8098464662c5901f044962e15617e0582f60`.
+- Tightened the shared `_port` validator: integer values remain valid only in 1–65535; serialized strings must contain ASCII decimal digits only before numeric parsing.
+- Added regression coverage for signed ports, leading/trailing whitespace and fractional notation across both endpoint and CDN serialized port inputs. Invalid raw values remain visible to the report as INVALID.
+- Source commit: `1820b771c8a4efdc586d806060338c40c6b77553`; test commit: `4b7db7cc93badb87e337c8befc43e1ae42cc8108`.
+- Source SHA-256: `bb39085d682a766615eb0db80097c6ea777645da3ab183ebb6fde09567cb5c0e`; test SHA-256: `e22b5e6bf5881bb9fb2b4870a58e562bd87d7324cf4428d924d8a8d47032f4e0`.
+- Patch: `KING_VPN_SESSION050.patch`; SHA-256 `75fca078f0d56f3b0f2196e57b212ad2d5dfeac81cd693242a1396ed697e402a`.
+- Report: `docs/KING_VPN_CONFIG_FORGERY_SESSION050_REPORT.md`; SHA-256 `b49daea5c5c8da2c59104229307a974ad2fdb4ef4c43e918650901a97dde0882`.
+- Local Flutter/Dart execution unavailable. CI run 9728 was pending for the source commit; final delivery-head CI must be checked. No Android device/TUN, native Xray parse, live DNS/IP leak or real-network result is claimed.
+- Xray remains IN PROGRESS; no later core started; main untouched.
