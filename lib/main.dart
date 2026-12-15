@@ -10384,7 +10384,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           natVarNormal[s.key] = v;
           natSaveSoon();
         }
-        natWinCount[v] = (natWinCount[v] ?? 0) + 1;
         advanceCursors();
         dbg('نردبان: ${s.name} با حالت «${_natSpecs[v].name}» از تونل واقعی جواب داد');
         return true;
