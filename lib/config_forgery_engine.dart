@@ -3987,56 +3987,7 @@ class KingConfigTransformationProfile {
 
   BigInt? get effectiveIpRangeOffset {
     if (ipRangeCursor.isEmpty) return BigInt.from(ipRangeOffset);
-    if (!RegExp(r'^[0-9]+
-
-  bool get dpiRelevantRequested =>
-      fragmentLength != null || fragmentInterval != null ||
-      fragmentPackets != null || fingerprint != null || alpn.isNotEmpty ||
-      echConfigList != null || sni != null || sniMode != null || tlsParameters.isNotEmpty ||
-      realityParameters.isNotEmpty || transportSettings.isNotEmpty ||
-      host != null || headers.isNotEmpty ||
-      wsPath != null || packetSegmentation == true ||
-      tcpMaxSeg != null || tcpFastOpen != null ||
-      tcpKeepAliveInterval != null || tcpKeepAliveIdle != null ||
-      tcpUserTimeout != null || tcpWindowClamp != null ||
-      tcpMptcp != null || tcpCongestion != null ||
-      transportProfile != null || protocolProfile != null ||
-      outboundComponents.isNotEmpty;
-
-  List<String> get requestedKeys => [
-    if (dpiRelevantRequested) 'DPI Compatibility',
-    if (endpointAddress != null || selectedIp != null || cdnEndpointAddress != null) 'IP/Domain Configuration',
-    if (ipPool.isNotEmpty) 'IP Pool',
-    if (ipRanges.isNotEmpty) 'IP Range',
-    if (domainPool.isNotEmpty) 'Domain Forgery/Configuration',
-    if (endpointPort != null || endpointPortRaw != null || cdnEndpointPort != null || cdnEndpointPortRaw != null) 'Port Configuration',
-    if (cdnEndpointAddress != null || cdnEndpointPort != null || cdnEndpointPortRaw != null) 'CDN/Endpoint Configuration',
-    if (host != null) 'Host Forgery/Configuration',
-    if (sni != null || sniMode != null || realityParameters.containsKey('serverName')) 'SNI Configuration',
-    if (fingerprint != null || realityParameters.containsKey('fingerprint')) 'TLS Fingerprint',
-    if (alpn.isNotEmpty) 'ALPN Serialization',
-    if (echConfigList != null) 'ECH Preservation',
-    if (tlsParameters.isNotEmpty) 'TLS/Certificate Security Parameters',
-    if (realityParameters.isNotEmpty) 'REALITY Parameters',
-    if (transportSettings.isNotEmpty) 'Transport-specific Settings',
-    if (headers.isNotEmpty || wsPath != null) 'WebSocket Host/Path and HTTP Headers',
-    if (dnsServers.isNotEmpty) 'DNS Configuration/Substitution',
-    if (fragmentLength != null || fragmentInterval != null || fragmentPackets != null) 'Fragmentation Configuration',
-    if (packetSegmentation == true) 'Packet Segmentation',
-    if (tcpMaxSeg != null || tcpFastOpen != null ||
-        tcpKeepAliveInterval != null || tcpKeepAliveIdle != null ||
-        tcpUserTimeout != null || tcpWindowClamp != null ||
-        tcpMptcp != null || tcpCongestion != null) 'TCP Socket Options',
-    if (transportProfile != null) 'Transport Compatibility',
-    if (protocolProfile != null) 'Protocol Compatibility',
-    if (trafficProfile != null) 'Traffic Transformation Profile',
-    if (dnsQueryStrategy != null) 'DNS Query Strategy',
-    if (extensionFields.isNotEmpty) 'Unknown Profile Extensions',
-    if (rootSections.isNotEmpty || outboundComponents.isNotEmpty ||
-        outboundAdditions.isNotEmpty) 'Full Configuration Composition',
-  ];
-}
-).hasMatch(ipRangeCursor)) return null;
+    if (ipRangeCursor.runes.any((rune) => rune < 48 || rune > 57)) return null;
     return BigInt.tryParse(ipRangeCursor);
   }
 
