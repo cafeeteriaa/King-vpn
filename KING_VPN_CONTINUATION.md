@@ -160,3 +160,17 @@ Updated: 2026-12-15
 - Updated the explicit rollback error-redaction test to compute the expected fingerprint from `roundTrip(current)`, retaining compact JSON as the actual input.
 - Production rollback behavior and guards unchanged. Fresh exact-commit CI pending; local Flutter/Dart unavailable.
 - Xray remains IN PROGRESS; no later core started; main untouched. Device/TUN/live network remain UNVERIFIED.
+
+
+## Session 057 — Authorization diagnostic redaction hardening
+Updated: 2026-12-15
+
+- Starting HEAD: `5bd289df3f16f1ac5ff2c7037a78f3353821ef11`; committed HEAD: `00ff2a4be41b7be0e00d14d94c7665cf360b20da`.
+- Extended runtime diagnostic sanitization to consume complete HTTP Authorization and Proxy-Authorization header values for Bearer, Basic and Digest schemes. Added structured proxy-authorization matching.
+- Added four regression tests for Basic, multi-field Digest, proxy Bearer/structured values, and preservation of ordinary diagnostic context.
+- Exact-head CI #9820 (run ID `49592245672`) and push CI #9819 (run ID `49592225925`) were pending when recorded. No Dart test/analyzer pass is claimed until one completes for this exact HEAD.
+- Local Dart/Flutter unavailable. Android device/TUN, native Xray parse, live DNS/IP-leak, real traffic and CPU/RAM measurements remain UNVERIFIED.
+- Source SHA-256: `d956431e33393d2c41ca6a369746e0b7f3064ab3d913dee6d7654fcc4a744ce3`; test SHA-256: `3ffa54da36c40d877788d7328bf3f837235b29845eebf6220af91b6ac2fb9ac0`; patch SHA-256: `89da70d29a157314fe052364b4b3b8308ceb61e937797ebb0b8c00617f2084e9`.
+- Xray remains IN PROGRESS; no later core started; main untouched.
+
+Next: inspect exact-head CI, repair any regression without weakening redaction, then continue the remaining Xray runtime and config-forgery components.
