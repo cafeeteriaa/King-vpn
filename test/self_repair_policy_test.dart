@@ -57,4 +57,50 @@ void main() {
       expect(result.reasons.any((reason) => reason.contains('محدوده مجاز')), isTrue);
     });
   });
+
+
+  group('Sensitive diagnostic redaction', () {
+    test('redacts Basic authorization credentials without losing header context', () {
+      const secret = 'dXNlcjpwYXNzd29yZA==';
+      final result = redactSensitiveDiagnostic(
+        'request failed\nAuthorization: Basic $secret\nretry scheduled',
+      );
+      expect(result, contains('Authorization: "[REDACTED]"'));
+      expect(result, isNot(contains(secret)));
+      expect(result, contains('retry scheduled'));
+    });
+
+    test('redacts the complete multi-field Digest authorization header', () {
+      const diagnostic =
+          'Proxy-Authorization: Digest username="alice", realm="edge", '
+          'nonce="private-nonce", response="private-response"';
+      final result = redactSensitiveDiagnostic(diagnostic);
+      expect(result, 'Proxy-Authorization: "[REDACTED]"');
+      expect(result, isNot(contains('private-nonce')));
+      expect(result, isNot(contains('private-response')));
+    });
+
+    test('redacts proxy Bearer headers and structured proxy authorization values', () {
+      const secret = 'eyJhbGciOiJIUzI1NiJ9.payload.signature';
+      final header = redactSensitiveDiagnostic(
+        'proxy-authorization: Bearer $secret',
+      );
+      final structured = redactSensitiveDiagnostic(
+        '{"proxy_authorization":"Bearer $secret"}',
+      );
+      expect(header, contains('[REDACTED]'));
+      expect(header, isNot(contains(secret)));
+      expect(structured, contains('[REDACTED]'));
+      expect(structured, isNot(contains(secret)));
+    });
+
+    test('keeps ordinary diagnostic text and existing secret-key redaction', () {
+      final result = redactSensitiveDiagnostic(
+        'connect timeout; api_key=private-key; retry=2',
+      );
+      expect(result, contains('connect timeout'));
+      expect(result, contains('retry=2'));
+      expect(result, isNot(contains('private-key')));
+    });
+  });
 }
