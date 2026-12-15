@@ -1,5 +1,4 @@
 diff --git a/lib/config_forgery_engine.dart b/lib/config_forgery_engine.dart
-index 51a2bb08d1293c06f0a786592eeb4aaec95028ab..51a2bb08d1293c06f0a786592eeb4aaec95028ab 100644
 --- a/lib/config_forgery_engine.dart
 +++ b/lib/config_forgery_engine.dart
 @@ -2311,12 +2311,20 @@ class KingConfigProfileTransformationEngine {
@@ -50,7 +49,6 @@ index 51a2bb08d1293c06f0a786592eeb4aaec95028ab..51a2bb08d1293c06f0a786592eeb4aae
      if (endpointPort != null || endpointPortRaw != null || cdnEndpointPort != null || cdnEndpointPortRaw != null) 'Port Configuration',
      if (cdnEndpointAddress != null || cdnEndpointPort != null || cdnEndpointPortRaw != null) 'CDN/Endpoint Configuration',
 diff --git a/test/config_forgery_engine_test.dart b/test/config_forgery_engine_test.dart
-index 937028bd1bfed9c86951afe1cbb72aec149107e8..937028bd1bfed9c86951afe1cbb72aec149107e8 100644
 --- a/test/config_forgery_engine_test.dart
 +++ b/test/config_forgery_engine_test.dart
 @@ -3185,6 +3185,34 @@ void main() {
