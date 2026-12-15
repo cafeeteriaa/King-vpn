@@ -201,8 +201,7 @@ class MasterDpiIntegrationSourceGuards(unittest.TestCase):
  def test_dpi_transformation_claim_matches_one_exact_active_runtime_candidate(self):
   main=(ROOT/'lib/main.dart').read_text(encoding='utf-8')
   start=main.index('_kingConfigurationProfileBuilder = (context) async {')
-  end=main.index('    };',start)
-  builder=main[start:end]
+  # Match the outer builder terminator, not an inner map/set literal.\n  # The previous substring search also matched the last four spaces of a\n  # six-space-indented inner `};`, truncating the fingerprint assertions.\n  end=main.index('    };\\n    unawaited(_loadSmartCommandFilters());',start)\n  builder=main[start:end]
   # The live Xray path can activate either reliability-normalized cfgTries
   # candidate or its pre-reliability fallback. Both must be fingerprinted
   # through the same final normalization pipeline and compared to their own
