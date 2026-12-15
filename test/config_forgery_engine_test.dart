@@ -3104,6 +3104,32 @@ void main() {
           KingConfigProfileTransformationEngine.invalid);
     });
 
+    test('rejects signed, whitespace and fractional serialized endpoint ports', () {
+      for (final rawPort in const ['+443', '-443', ' 443', '443 ', '443.0']) {
+        final profile = KingConfigTransformationProfile.fromJson({
+          'endpointPort': rawPort,
+          'cdnEndpointPort': rawPort,
+        });
+        expect(profile.endpointPortRaw, rawPort);
+        expect(profile.cdnEndpointPortRaw, rawPort);
+        final result = KingConfigProfileTransformationEngine.apply(
+          sampleTlsConfig(),
+          profile,
+        );
+        final report = KingConfigProfileTransformationEngine.reportFrom(result);
+        expect(
+          report['Port Configuration']['status'],
+          KingConfigProfileTransformationEngine.invalid,
+          reason: rawPort,
+        );
+        expect(
+          report['CDN/Endpoint Configuration']['status'],
+          KingConfigProfileTransformationEngine.invalid,
+          reason: rawPort,
+        );
+      }
+    });
+
     test('randomized named profile executes fingerprint and fragment adapters and retains its identity', () {
       final result = KingConfigProfileTransformationEngine.apply(
         sampleTlsConfig(),
