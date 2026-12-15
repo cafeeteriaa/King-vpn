@@ -107,3 +107,5 @@ Updated: 2026-12-15
 - Patch: `KING_VPN_SESSION051.patch`; report: `docs/KING_VPN_CONFIG_FORGERY_SESSION051_REPORT.md`.
 - CI run 9748 (ID `49555324260`) was pending for the earlier source commit. Final delivery-head CI must be checked; Dart/Flutter SDK unavailable locally, so tests are committed but not locally executed.
 - Android/native Xray/device/TUN/live DNS and IP-leak tests remain UNVERIFIED. Xray remains IN PROGRESS; no later core started; main untouched.
+
+- Follow-up hardening: the explicit resumable `ipRangeCursor` no longer trims whitespace before decimal validation; signed or whitespace-padded cursors now fail closed. Added three cursor regression cases. Source commit: `3f93ec0cff670fa95d0504f1c708f6a6c9f1edb7`; test commit: `9f84493620847a9feaaab1b37dc70e7881829c8c`.
