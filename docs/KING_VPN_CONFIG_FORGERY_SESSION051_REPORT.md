@@ -2,7 +2,7 @@
 Date: 2026-12-15
 Branch: `work/traffic-forgery-session020`
 Baseline: `3cab3080863921c2dcd323d3cf68e8a3a1fdc6fa`
-Source commit: `5cb93fc15aaaf225fbe57d74e96c28668cd21e98`
+Source commits: `5cb93fc15aaaf225fbe57d74e96c28668cd21e98` (shared parser) and `3f93ec0cff670fa95d0504f1c708f6a6c9f1edb7` (strict cursor)
 Test commit: `9fcde2dbe48376174870deab5469cd5cd53b5b29`
 
 ## Scope and implementation
@@ -10,13 +10,13 @@ Xray Config Forgery defensive input validation. Introduced one shared `_unsigned
 - endpoint port validation (positive 1..65535);
 - Xray fragment packet selectors;
 - CIDR prefix lengths;
-- IP range pagination offset and limit deserialization;
+- IP range pagination offset and limit deserialization, including the explicit resumable cursor field;
 - fragmentation length and interval range validation, both early capability validation and the runtime application path.
 
 Only ASCII decimal digits are accepted for serialized numeric strings. Existing integer values and ordinary decimal strings remain supported. Malformed signed, whitespace-padded, fractional or otherwise non-decimal forms are rejected rather than being accepted inconsistently by Dart's integer parser.
 
 ## Tests added
-One positive case confirms valid decimal strings continue to apply for port, CIDR, pagination and fragmentation. Six negative cases cover signed CIDR prefix, offset, limit, fragment length, interval and packet selector. Existing Session 050 endpoint-port tests remain in place.
+One positive case confirms valid decimal strings continue to apply for port, CIDR, pagination and fragmentation. Nine negative cases cover signed CIDR prefix, offset, limit, explicit cursor, fragment length, interval and packet selector, including whitespace-padded cursors. Existing Session 050 endpoint-port tests remain in place.
 
 ## Three reviews
 - Technical: parsing is centralized, avoiding inconsistent use of `int.tryParse` at different validation stages.
