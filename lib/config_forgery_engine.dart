@@ -3841,8 +3841,12 @@ class KingConfigTransformationProfile {
     final parsedLimit = int.tryParse(rawLimit ?? '');
     final rawEndpointPort = value['endpointPort']?.toString();
     final rawCdnEndpointPort = value['cdnEndpointPort']?.toString();
-    final parsedEndpointPort = int.tryParse(rawEndpointPort ?? '');
-    final parsedCdnEndpointPort = int.tryParse(rawCdnEndpointPort ?? '');
+    final parsedEndpointPort = rawEndpointPort != null &&
+            RegExp(r'^[0-9]+$').hasMatch(rawEndpointPort)
+        ? int.tryParse(rawEndpointPort) : null;
+    final parsedCdnEndpointPort = rawCdnEndpointPort != null &&
+            RegExp(r'^[0-9]+$').hasMatch(rawCdnEndpointPort)
+        ? int.tryParse(rawCdnEndpointPort) : null;
     final headers = _safeHeaders(rawHeaders);
     return KingConfigTransformationProfile(
       endpointAddress: value['endpointAddress']?.toString(),
