@@ -2493,6 +2493,59 @@ void main() {
           KingConfigProfileTransformationEngine.unsupported);
     });
 
+    test('accepts valid HTTP Host authorities with ports and normalized host identity', () {
+      final cases = <String, String>{
+        'cdn.example.com': 'cdn.example.com:8443',
+        '192.0.2.10': '192.0.2.10:443',
+        '2001:db8::1': '[2001:db8::1]:9443',
+      };
+      for (final entry in cases.entries) {
+        final result = KingConfigProfileTransformationEngine.apply(
+          sampleTlsConfig(),
+          KingConfigTransformationProfile(
+            host: entry.key,
+            headers: {'Host': entry.value},
+          ),
+        );
+        final report = KingConfigProfileTransformationEngine.reportFrom(result);
+        expect(
+          report['WebSocket Host/Path and HTTP Headers']['status'],
+          KingConfigProfileTransformationEngine.applied,
+          reason: entry.value,
+        );
+        final ws = ((((result['outbounds'] as List).first as Map)
+            ['streamSettings'] as Map)['wsSettings'] as Map);
+        expect((ws['headers'] as Map)['Host'], entry.value);
+      }
+    });
+
+    test('rejects malformed HTTP Host authorities and ports atomically', () {
+      for (final value in const [
+        'cdn.example.com:0',
+        'cdn.example.com:65536',
+        'cdn.example.com:',
+        'user@cdn.example.com',
+        'cdn.example.com/path',
+        '2001:db8::1:443',
+        '[2001:db8::1',
+        '[192.0.2.1]:443',
+      ]) {
+        final source = sampleTlsConfig();
+        final before = jsonDecode(jsonEncode(source['outbounds']));
+        final result = KingConfigProfileTransformationEngine.apply(
+          source,
+          KingConfigTransformationProfile(headers: {'Host': value}),
+        );
+        expect(
+          KingConfigProfileTransformationEngine.reportFrom(result)
+              ['WebSocket Host/Path and HTTP Headers']['status'],
+          KingConfigProfileTransformationEngine.invalid,
+          reason: value,
+        );
+        expect(result['outbounds'], before, reason: value);
+      }
+    });
+
     test('rejects contradictory Host field and Host header values', () {
       final result = KingConfigProfileTransformationEngine.apply(
         sampleTlsConfig(),
