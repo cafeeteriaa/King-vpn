@@ -6653,8 +6653,16 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       // A generated NAT profile is not proof that this variant won the
       // connection race: own-config and plain-config fallbacks may have won.
       String runtimeFingerprint(String value) {
+        // Match cfgTries exactly: NAT profile -> compatibility/reliability
+        // normalization -> final routing/NPV/error-log normalization. Without
+        // this first pass, the generated fingerprint differs from the active
+        // config because _reliableVpnCfg adds the app-owned proxy inbounds and
+        // DNS policy before the candidate is handed to the native core.
+        final reliable = _reliableVpnCfg(
+          value.replaceAll('"UseIp"', '"AsIs"'),
+        );
         final normalized = sanitizeCfg(withErrLog(
-          sanitizeCfg(withIranRouting(withNpvAmCore(value))),
+          sanitizeCfg(withIranRouting(withNpvAmCore(reliable))),
         ));
         return sha256.convert(utf8.encode(normalized)).toString();
       }

@@ -1268,6 +1268,26 @@ void main() {
       expect((inbounds.first as Map)['sniffing']['enabled'], isFalse);
     });
 
+    test('reliable runtime normalization is stable for active-config fingerprinting', () {
+      app.nationalMode = false;
+      app.iranRoute = false;
+      app.secureDns = false;
+      app.ultraMode = false;
+      app.indestructibleMode = false;
+      final config = _tlsConfig();
+      final first = app.normalizeVpnConfig(jsonEncode(config));
+      final second = app.normalizeVpnConfig(first);
+      expect(jsonDecode(second), equals(jsonDecode(first)));
+      final normalized = jsonDecode(first) as Map;
+      final inbounds = normalized['inbounds'] as List;
+      expect(inbounds.whereType<Map>().any(
+        (item) => item['port'] == 10808 && item['protocol'] == 'socks',
+      ), isTrue);
+      expect(inbounds.whereType<Map>().any(
+        (item) => item['port'] == 10809 && item['protocol'] == 'http',
+      ), isTrue);
+    });
+
     test('compatibility gate accepts complete Reality identity material', () {
       final config = _tlsConfig();
       final stream = config['outbounds'][0]['streamSettings'] as Map;
