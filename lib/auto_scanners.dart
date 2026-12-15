@@ -235,7 +235,7 @@ Future<void> _autoScanRunImpl(void Function(String) say,
         ips,
         (ip) async {
           final selected = await _autoAlpnOk(ip, tlsSni, alpn);
-          return selected != null && selected.isNotEmpty;
+          return selected == alpn;
         },
         shouldStop: cancelled,
       );
