@@ -124,5 +124,39 @@ void main() {
       expect(unknown, 'Proxy-Authorization: "[REDACTED]"\r\nX-Trace: visible');
       expect(unknown, isNot(contains('TlRMTVNTUAABAAA')));
     });
+
+
+    test('redacts complete Cookie and Set-Cookie headers, including multiple values and attributes', () {
+      const diagnostic =
+          'Cookie: sid=private-session; refresh=private-refresh\r\n'
+          'Set-Cookie: session=private-cookie; HttpOnly; Secure\r\n'
+          'X-Request-Id: trace-safe';
+      final result = redactSensitiveDiagnostic(diagnostic);
+      expect(
+        result,
+        'Cookie: "[REDACTED]"\r\n'
+        'Set-Cookie: "[REDACTED]"\r\n'
+        'X-Request-Id: trace-safe',
+      );
+      expect(result, isNot(contains('private-session')));
+      expect(result, isNot(contains('private-refresh')));
+      expect(result, isNot(contains('private-cookie')));
+    });
+
+    test('redacts explicit API key headers without consuming adjacent diagnostics', () {
+      const diagnostic =
+          'X-API-Key: private-api-key\r\n'
+          'X-Auth-Token: private-auth-token\r\n'
+          'X-Request-Id: request-safe';
+      final result = redactSensitiveDiagnostic(diagnostic);
+      expect(
+        result,
+        'X-API-Key: "[REDACTED]"\r\n'
+        'X-Auth-Token: "[REDACTED]"\r\n'
+        'X-Request-Id: request-safe',
+      );
+      expect(result, isNot(contains('private-api-key')));
+      expect(result, isNot(contains('private-auth-token')));
+    });
   });
 }
