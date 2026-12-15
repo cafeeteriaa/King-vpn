@@ -95,39 +95,73 @@ class KingStunDatagramProbe {
     final view = ByteData.sublistView(bytes);
     if (view.getUint16(0, Endian.big) != 0x0101 ||
         view.getUint32(4, Endian.big) != _magicCookie) return null;
+
+    // A UDP datagram is one complete STUN message. Never clamp a declared
+    // length to the received buffer: doing so could accept a truncated reply.
+    final messageLength = view.getUint16(2, Endian.big);
+    if (messageLength % 4 != 0 || messageLength != bytes.length - 20) {
+      return null;
+    }
     for (var i = 0; i < 12; i++) {
       if (bytes[8 + i] != transactionId[i]) return null;
     }
-    final messageEnd = min(bytes.length, 20 + view.getUint16(2, Endian.big));
+
+    final messageEnd = 20 + messageLength;
     var offset = 20;
-    String? mappedAddress;
-    int? mappedPort;
-    while (offset + 4 <= messageEnd) {
+    (String, int)? xorMapped;
+    (String, int)? mapped;
+    const cookie = <int>[0x21, 0x12, 0xA4, 0x42];
+
+    while (offset < messageEnd) {
+      if (offset + 4 > messageEnd) return null;
       final type = view.getUint16(offset, Endian.big);
       final length = view.getUint16(offset + 2, Endian.big);
       final value = offset + 4;
-      if (value + length > messageEnd) return null;
-      if ((type == 0x0020 || type == 0x0001) && length >= 8) {
+      final paddedLength = (length + 3) & ~3;
+      if (value + paddedLength > messageEnd) return null;
+
+      if (type == 0x0020 || type == 0x0001) {
+        // MAPPED-ADDRESS and XOR-MAPPED-ADDRESS share the same family layout.
+        // Validate the reserved byte and exact family-specific attribute size.
+        if (length < 4 || bytes[value] != 0) return null;
         final family = bytes[value + 1];
-        if (family == 0x01 && length >= 8) {
-          final xor = type == 0x0020;
-          mappedPort = view.getUint16(value + 2, Endian.big) ^ (xor ? 0x2112 : 0);
-          const cookie = <int>[0x21, 0x12, 0xA4, 0x42];
-          final octets = <int>[];
-          for (var i = 0; i < 4; i++) {
-            octets.add(bytes[value + 4 + i] ^ (xor ? cookie[i] : 0));
-          }
-          mappedAddress = octets.join('.');
+        final addressLength = family == 0x01 ? 4 : family == 0x02 ? 16 : 0;
+        if (addressLength == 0 || length != 4 + addressLength) return null;
+
+        final isXor = type == 0x0020;
+        final mappedPort = view.getUint16(value + 2, Endian.big) ^
+            (isXor ? 0x2112 : 0);
+        final addressBytes = List<int>.generate(
+          addressLength,
+          (index) {
+            final mask = index < 4
+                ? cookie[index]
+                : transactionId[index - 4];
+            return bytes[value + 4 + index] ^ (isXor ? mask : 0);
+          },
+        );
+        final address = InternetAddress.fromRawAddress(
+          Uint8List.fromList(addressBytes),
+        ).address;
+        final candidate = (address, mappedPort);
+        if (isXor) {
+          xorMapped ??= candidate;
+        } else {
+          mapped ??= candidate;
         }
       }
-      offset = value + ((length + 3) & ~3);
+      offset = value + paddedLength;
     }
+
+    final selected = xorMapped ?? mapped;
     return KingStunProbeResult(
       server: server,
       port: port,
-      transactionId: transactionId.map((v) => v.toRadixString(16).padLeft(2, '0')).join(),
-      mappedAddress: mappedAddress,
-      mappedPort: mappedPort,
+      transactionId: transactionId
+          .map((v) => v.toRadixString(16).padLeft(2, '0'))
+          .join(),
+      mappedAddress: selected?.$1,
+      mappedPort: selected?.$2,
     );
   }
 }

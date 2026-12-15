@@ -97,6 +97,94 @@ void main() {
       expect(result?.mappedPort, mappedPort);
     });
 
+
+    test('prefers XOR-MAPPED-ADDRESS and supports IPv6 mappings', () {
+      const transaction = <int>[0,1,2,3,4,5,6,7,8,9,10,11];
+      const mapped = Uint8List(40);
+      final view = ByteData.sublistView(mapped);
+      view.setUint16(0, 0x0101, Endian.big);
+      view.setUint16(2, 20, Endian.big);
+      view.setUint32(4, 0x2112A442, Endian.big);
+      mapped.setRange(8, 20, transaction);
+      view.setUint16(20, 0x0020, Endian.big);
+      view.setUint16(22, 20, Endian.big);
+      mapped[24] = 0;
+      mapped[25] = 2;
+      const port = 45678;
+      view.setUint16(26, port ^ 0x2112, Endian.big);
+      final raw = <int>[
+        0x20,0x01,0x0d,0xb8,0,0,0,0,
+        0,0,0,0,0,0,0,1,
+      ];
+      const cookie = <int>[0x21,0x12,0xA4,0x42];
+      for (var i = 0; i < raw.length; i++) {
+        final mask = i < 4 ? cookie[i] : transaction[i - 4];
+        mapped[28 + i] = raw[i] ^ mask;
+      }
+      final result = KingStunDatagramProbe.parseBindingResponse(
+        mapped,
+        transactionId: transaction,
+        server: 'stun.example.test',
+        port: 3478,
+      );
+      expect(result?.mappedAddress, '2001:db8::1');
+      expect(result?.mappedPort, port);
+    });
+
+    test('rejects truncated, overlong and misaligned STUN message lengths', () {
+      for (final declaredLength in <int>[16, 8, 2]) {
+        final bytes = Uint8List(32);
+        final view = ByteData.sublistView(bytes);
+        view.setUint16(0, 0x0101, Endian.big);
+        view.setUint16(2, declaredLength, Endian.big);
+        view.setUint32(4, 0x2112A442, Endian.big);
+        bytes.setRange(8, 20, List<int>.generate(12, (i) => i));
+        expect(
+          KingStunDatagramProbe.parseBindingResponse(
+            bytes,
+            transactionId: List<int>.generate(12, (i) => i),
+            server: 'stun.example.test',
+            port: 3478,
+          ),
+          isNull,
+          reason: 'declared STUN message length: $declaredLength',
+        );
+      }
+    });
+
+    test('rejects malformed address family and attribute padding', () {
+      final bytes = Uint8List(32);
+      final view = ByteData.sublistView(bytes);
+      view.setUint16(0, 0x0101, Endian.big);
+      view.setUint16(2, 12, Endian.big);
+      view.setUint32(4, 0x2112A442, Endian.big);
+      bytes.setRange(8, 20, List<int>.generate(12, (i) => i));
+      view.setUint16(20, 0x0020, Endian.big);
+      view.setUint16(22, 8, Endian.big);
+      bytes[24] = 0;
+      bytes[25] = 3;
+      expect(
+        KingStunDatagramProbe.parseBindingResponse(
+          bytes,
+          transactionId: List<int>.generate(12, (i) => i),
+          server: 'stun.example.test',
+          port: 3478,
+        ),
+        isNull,
+      );
+      view.setUint16(22, 9, Endian.big);
+      view.setUint16(2, 12, Endian.big);
+      expect(
+        KingStunDatagramProbe.parseBindingResponse(
+          bytes,
+          transactionId: List<int>.generate(12, (i) => i),
+          server: 'stun.example.test',
+          port: 3478,
+        ),
+        isNull,
+      );
+    });
+
     test('rejects a STUN response with a mismatched transaction id', () {
       final bytes = Uint8List(20);
       final view = ByteData.sublistView(bytes);
