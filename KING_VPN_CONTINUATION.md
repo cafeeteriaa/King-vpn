@@ -45,3 +45,16 @@ Updated: 2026-12-07
 2. Execute Dart configuration-path integration tests and validate exact JSON forwarding into the Android adapter.
 3. Continue the remaining Xray packages, test/bug-fix, three full-scope review passes, and final audit.
 4. Start sing-box only after all seven Xray packages are genuinely complete.
+
+
+## Session 041 — Xray transport-alias preservation regression correction
+Updated: 2026-12-15
+
+- Branch: `work/traffic-forgery-session020`
+- Parent/starting HEAD: `73030099fa778e4f74f27b2716ec99c411942d35`
+- Change: corrected the regression expectation for raw/tcp alias migration. The implementation explicitly preserves the inactive source transport subtree to avoid losing owner settings when switching back; the test incorrectly expected that subtree to be deleted. Added assertions that the retained rawSettings values survive while the active tcpSettings receives the merged values.
+- CI before change: [Run 49420297712](https://github.com/cafeeteriaa/King-vpn/actions/runs/49420297712), commit `73030099fa778e4f74f27b2716ec99c411942d35`: 626 tests passed, 1 failed at `test/config_forgery_engine_test.dart:4368`; `flutter analyze lib/` completed successfully; native builds, plugin patch, ARM64 APK build and artifact upload steps completed, but overall workflow failed because of that test.
+- CI active-run check before commit: no queued or in-progress runs in the latest 100 repository runs.
+- Local tests: not run in this environment (Flutter SDK/project checkout unavailable).
+- Open issues: the latest branch CI must prove the corrected regression test; Android device/TUN end-to-end, DNS leak, real IPv4/IPv6 traffic, and battery/CPU measurements remain unverified. Xray remains IN PROGRESS; no later core started.
+- First next action: inspect CI for the new HEAD and verify the focused test plus full Flutter suite, analyze, and ARM64 build. Do not treat APK as release-approved until artifact digest/signature are independently checked.

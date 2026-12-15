@@ -4365,7 +4365,9 @@ void main() {
       );
       final outputStream = (((result['outbounds'] as List).first as Map)
           ['streamSettings'] as Map);
-      expect(outputStream.containsKey('rawSettings'), isFalse);
+      expect(outputStream.containsKey('rawSettings'), isTrue);
+      expect(outputStream['rawSettings']['acceptProxyProtocol'], isTrue);
+      expect(outputStream['rawSettings']['header']['futureHeader'], {'keep': true});
       expect(outputStream['tcpSettings']['acceptProxyProtocol'], isTrue);
       expect(outputStream['tcpSettings']['header']['futureHeader'], {'keep': true});
       expect(outputStream['tcpSettings']['futureTcpSetting'], isTrue);
