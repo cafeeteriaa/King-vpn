@@ -5,6 +5,7 @@ import unittest
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 NAT = (ROOT / "lib" / "nat_ultra.dart").read_text(encoding="utf-8")
 MAIN = (ROOT / "lib" / "main.dart").read_text(encoding="utf-8")
+AUTO = (ROOT / "lib" / "auto_scanners.dart").read_text(encoding="utf-8")
 TRANSPORT_CAPABILITIES = (ROOT / "lib" / "king_transport_capabilities.dart").read_text(encoding="utf-8")
 
 
@@ -217,6 +218,20 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         self.assertIn("catch (e, stk)", MAIN)
         self.assertIn("await _stopV2();", MAIN)
 
+
+    def test_only_negotiated_alpn_is_registered_in_the_live_compatibility_matrix(self):
+        probe_start = AUTO.index("Future<String?> _autoAlpnOk(")
+        probe_end = AUTO.index("Future<bool> _autoPortOk(", probe_start)
+        probe = AUTO[probe_start:probe_end]
+        self.assertIn("return secure.selectedProtocol;", probe)
+
+        scan_start = AUTO.index("// TLS/ALPN:")
+        scan_end = AUTO.index("if (cancelled()) {", scan_start)
+        scan = AUTO[scan_start:scan_end]
+        self.assertIn("if (ok && !tlsHits.contains(alpn))", scan)
+        self.assertIn("natRegisterDiscoveredAlpn(alpn);", scan)
+        self.assertLess(scan.index("if (!saved) break;"),
+                        scan.index("natRegisterDiscoveredAlpn(alpn);"))
 
     def test_ladder_success_is_counted_once_by_the_shared_evidence_recorder(self):
         ladder_start = MAIN.index("Future<bool> _natLadder(Server s,")
