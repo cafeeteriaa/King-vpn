@@ -3,27 +3,27 @@ Date: 2026-12-15
 Scope: Xray Config Forgery / strict endpoint-port validation.
 Branch: `work/traffic-forgery-session020`.
 Starting source baseline: `003c8098464662c5901f044962e15617e0582f60`.
-Source commit: `1820b771c8a4efdc586d806060338c40c6b77553`.
+Final source commit: `8a634e20f04a9e34092ba1fd3f191fce0ae70ce8`.
 Test commit: `4b7db7cc93badb87e337c8befc43e1ae42cc8108`.
 
 ## Changes
 - Tightened the shared Xray endpoint port validator.
 - Integer port values remain accepted only within 1–65535.
 - String port values must consist exclusively of ASCII decimal digits before parsing; signs, embedded/leading/trailing whitespace and fractional notation are rejected.
-- Preserved raw serialized invalid values so the report can accurately mark the requested Port Configuration and CDN/Endpoint Configuration invalid rather than silently normalizing malformed input.
+- Hardened profile deserialization as well: endpoint and CDN port strings are converted to integers only after the same decimal-only lexical check. Malformed strings, including `+443` and `-443`, remain in the raw fields and are reported INVALID instead of being normalized by `int.tryParse`.
 - Added regression coverage for `+443`, `-443`, leading/trailing whitespace, and `443.0`, across both endpoint and CDN serialized port fields.
-- Existing numeric and string port support is retained; no feature was removed.
+- Existing numeric and valid decimal-string port support is retained; no feature was removed.
 
 ## Review
-- Technical: validation now distinguishes integer values from serialized strings and validates the lexical form before numeric range checks.
+- Technical: parsing and validation now apply the same lexical contract at deserialization and transformation boundaries.
 - Security: rejects non-decimal port representations that may be interpreted inconsistently by parsers or downstream adapters.
-- Regression: focused cases verify both endpoint and CDN report states remain INVALID for malformed serialized values.
-- No change was made to Host authority handling from Session 042.
+- Regression: focused cases verify raw invalid values are preserved and both endpoint and CDN report states remain INVALID.
+- No change was made to HTTP Host authority handling from Session 042.
 
 ## Verification
-- Source and test edits are committed. Their content was re-fetched from the branch and size/line counts checked.
+- Source and test edits are committed and re-fetched from the development branch. Source size and line counts were checked after each edit.
 - The focused Flutter/Dart test has NOT been executed in this session because a local Dart/Flutter SDK is unavailable.
-- CI run 9728 (ID `49554084132`) was observed pending for the source commit; final-artifact CI status must be checked after delivery commits. Earlier run 9723 remained in progress at the source-guard step and did not provide a test result. Run 9726 was cancelled.
+- CI run 9735 (ID `49554447746`) was observed pending for the pre-final-artifact head. A new matching run for the final delivery head must be checked.
 - Android build, native Xray parsing, device/TUN, live DNS/IP-leak and network behavior remain UNVERIFIED.
 
 ## Audit / next
