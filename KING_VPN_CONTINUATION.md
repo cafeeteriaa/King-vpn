@@ -96,3 +96,14 @@ Updated: 2026-12-15
 - Report: `docs/KING_VPN_CONFIG_FORGERY_SESSION050_REPORT.md`; SHA-256 `f2b02ae4ad5c2b13e855959257ee6e050f693e9d03057112842d6bc4b2393da8`.
 - Local Flutter/Dart execution unavailable. CI run 9735 was pending for the earlier source commit; final delivery-head CI must be checked. No Android device/TUN, native Xray parse, live DNS/IP leak or real-network result is claimed.
 - Xray remains IN PROGRESS; no later core started; main untouched.
+
+## Session 051 — Shared strict unsigned-decimal validation
+Updated: 2026-12-15
+
+- Xray-only scope; baseline `3cab3080863921c2dcd323d3cf68e8a3a1fdc6fa`.
+- Added shared `_unsignedDecimal` parsing and applied it consistently to endpoint ports, fragment packet selectors, CIDR prefixes, IP-range pagination offset/limit deserialization, and fragmentation length/interval ranges in both validation and runtime application paths.
+- Added one positive compatibility case and six negative cases for signed/non-decimal numeric forms.
+- Source commit: `5cb93fc15aaaf225fbe57d74e96c28668cd21e98`; test commit: `9fcde2dbe48376174870deab5469cd5cd53b5b29`.
+- Patch: `KING_VPN_SESSION051.patch`; report: `docs/KING_VPN_CONFIG_FORGERY_SESSION051_REPORT.md`.
+- CI run 9748 (ID `49555324260`) was pending for the earlier source commit. Final delivery-head CI must be checked; Dart/Flutter SDK unavailable locally, so tests are committed but not locally executed.
+- Android/native Xray/device/TUN/live DNS and IP-leak tests remain UNVERIFIED. Xray remains IN PROGRESS; no later core started; main untouched.
