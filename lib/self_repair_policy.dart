@@ -6,9 +6,9 @@ String redactSensitiveDiagnostic(String input) {
     RegExp(r'(?:vmess|vless|trojan|ss|socks5?|hysteria2|tuic|wireguard)://\S+', caseSensitive: false),
     '[CONFIG_REDACTED]',
   );
-  // HTTP authentication headers can carry credentials in several schemes.
-  // Redact the complete header value (especially Digest's multi-field value),
-  // while retaining the header name for useful diagnostics.
+  // Redact complete credential-bearing HTTP headers, including auth schemes,
+  // cookies and explicit API-key headers. Consume folded continuation lines too,
+  // while retaining header names and unrelated diagnostic context.
   value = value.replaceAllMapped(
     RegExp(
       r'''((?:(?:proxy-)?authorization|set-cookie|cookie|x-api-key|x-auth-token)\s*:\s*)(?=[^\r\n]*\S)[^\r\n]*(?:\r?\n[ \t]+[^\r\n]*)*''',
