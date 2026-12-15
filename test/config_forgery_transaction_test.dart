@@ -195,6 +195,7 @@ void main() {
       );
 
       expect(result['status'], KingConfigRuntimeTransaction.rejected);
+      expect(result['error'], isNot(contains('secret-api-key')));
       expect(called, isFalse);
       expect(result['detail'].toString(), contains('structurally invalid'));
     });
@@ -203,7 +204,7 @@ void main() {
       var called = false;
       final current = jsonEncode(source);
       final result = await KingConfigRuntimeTransaction.rollback(
-        rollbackConfig: '{broken-json',
+        rollbackConfig: '{"api_key":"secret-api-key"',
         currentSerializedConfig: current,
         expectedCurrentFingerprint:
             KingConfigRuntimeTransaction.fingerprint(current),

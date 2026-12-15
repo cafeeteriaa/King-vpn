@@ -3667,7 +3667,7 @@ class KingConfigRuntimeTransaction {
       return <String, dynamic>{
         'status': rejected,
         'detail': 'Rollback refused because current or snapshot config is not valid JSON',
-        'error': error.toString(),
+        'error': redactSensitiveDiagnostic(error.toString()),
       };
     }
     final currentFingerprint = fingerprint(normalizedCurrent);
