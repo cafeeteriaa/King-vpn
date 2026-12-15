@@ -661,10 +661,12 @@ final List<String> _natDiscoveredAlpns = <String>[];
 final Set<String> _natDiscoveredAlpnKeys = <String>{};
 
 bool natRegisterDiscoveredAlpn(String raw) {
-  final value = raw.trim().toLowerCase();
+  // ALPN protocol IDs are opaque and case-sensitive. Do not trim or lowercase
+  // negotiated values: normalization would turn a different ID into a false hit.
+  final value = raw;
   if (value.isEmpty ||
       value.length > 255 ||
-      !RegExp(r'^[a-z0-9][a-z0-9._/-]*$').hasMatch(value) ||
+      !RegExp(r'^[A-Za-z0-9][A-Za-z0-9._/-]*$').hasMatch(value) ||
       !_natDiscoveredAlpnKeys.add(value)) {
     return false;
   }

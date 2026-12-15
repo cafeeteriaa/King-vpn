@@ -1066,7 +1066,10 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         start = NAT.index("bool natRegisterDiscoveredAlpn(String raw)")
         end = NAT.index("// Deterministic mixed-radix traversal", start)
         validator = NAT[start:end]
-        self.assertIn("RegExp(r'^[a-z0-9][a-z0-9._/-]*$').hasMatch(value)", validator)
+        self.assertIn("final value = raw;", validator)
+        self.assertIn("RegExp(r'^[A-Za-z0-9][A-Za-z0-9._/-]*$').hasMatch(value)", validator)
+        self.assertNotIn("raw.trim()", validator)
+        self.assertNotIn("value.toLowerCase()", validator)
         self.assertIn("_natDiscoveredAlpnKeys.add(value)", validator)
         self.assertIn("_natDiscoveredAlpns.add(value)", validator)
 

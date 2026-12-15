@@ -109,3 +109,14 @@ Updated: 2026-12-15
 - Android/native Xray/device/TUN/live DNS and IP-leak tests remain UNVERIFIED. Xray remains IN PROGRESS; no later core started; main untouched.
 
 - Follow-up hardening: the explicit resumable `ipRangeCursor` no longer trims whitespace before decimal validation; signed or whitespace-padded cursors now fail closed. Added three cursor regression cases. Source commit: `3f93ec0cff670fa95d0504f1c708f6a6c9f1edb7`; test commit: `9f84493620847a9feaaab1b37dc70e7881829c8c`.
+
+
+## Session 052 — Case-preserving ALPN discovery validation
+Updated: 2026-12-15
+
+- Branch: `work/traffic-forgery-session020`; base HEAD: `a6e3a337a5bc5497cfbb925e6d1b09cd524c1e0e`.
+- Preserves exact case-sensitive ALPN identifiers; no trim/lowercase normalization.
+- Existing token alphabet and 255-character ceiling remain; malformed whitespace, comma-joined, control and non-ASCII tokens are rejected.
+- Added Dart positive/negative runtime coverage at the end of the test group and updated the Python source guard.
+- Exact-head CI and all device/TUN/live-network validation remain pending/unverified.
+- Xray remains IN PROGRESS; no later core started; main untouched.

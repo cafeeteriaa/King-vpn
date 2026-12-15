@@ -2504,5 +2504,29 @@ void main() {
       final input = jsonEncode(_tlsConfig());
       expect(app.KingTrafficTransformationEngine.apply(input, ipOnly, 50), input);
     });
+    test('ALPN discovery preserves opaque case and rejects malformed tokens', () {
+      const upper = 'King-Probe/1';
+      const lower = 'king-probe/1';
+      expect(app.natRegisterDiscoveredAlpn(upper), isTrue);
+      expect(app.natRegisterDiscoveredAlpn(upper), isFalse);
+      // ALPN identifiers are case-sensitive opaque protocol IDs.
+      expect(app.natRegisterDiscoveredAlpn(lower), isTrue);
+      for (final malformed in <String>[
+        '',
+        ' h2',
+        'h2 ',
+        'h2, http/1.1',
+        'h2\n',
+        'h2\t',
+        'é',
+      ]) {
+        expect(
+          app.natRegisterDiscoveredAlpn(malformed),
+          isFalse,
+          reason: 'Malformed ALPN token was accepted: $malformed',
+        );
+      }
+    });
+
   });
 }
