@@ -100,7 +100,7 @@ void main() {
 
     test('prefers XOR-MAPPED-ADDRESS and supports IPv6 mappings', () {
       const transaction = <int>[0,1,2,3,4,5,6,7,8,9,10,11];
-      const mapped = Uint8List(40);
+      final mapped = Uint8List(40);
       final view = ByteData.sublistView(mapped);
       view.setUint16(0, 0x0101, Endian.big);
       view.setUint16(2, 20, Endian.big);
