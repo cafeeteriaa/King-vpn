@@ -3130,6 +3130,57 @@ void main() {
       }
     });
 
+    test('strict unsigned decimal grammar covers CIDR, pagination and fragment fields', () {
+      final valid = KingConfigTransformationProfile.fromJson({
+        'endpointPort': '443',
+        'ipRanges': ['192.0.2.0/29'],
+        'ipRangeOffset': '0',
+        'ipRangeLimit': '8',
+        'fragmentLength': '100-200',
+        'fragmentInterval': '10-20',
+        'fragmentPackets': '1-3',
+      });
+      final validResult = KingConfigProfileTransformationEngine.apply(
+        sampleTlsConfig(),
+        valid,
+      );
+      final validReport = KingConfigProfileTransformationEngine.reportFrom(validResult);
+      expect(validReport['Port Configuration']['status'],
+          KingConfigProfileTransformationEngine.applied);
+      expect(validReport['IP Range']['status'],
+          KingConfigProfileTransformationEngine.applied);
+      expect(validReport['Fragmentation Configuration']['status'],
+          KingConfigProfileTransformationEngine.applied);
+
+      final invalidProfiles = <Map<String, dynamic>>[
+        {'ipRanges': ['192.0.2.0/+29']},
+        {'ipRanges': ['192.0.2.0/29'], 'ipRangeOffset': '+1'},
+        {'ipRanges': ['192.0.2.0/29'], 'ipRangeLimit': '+8'},
+        {'fragmentLength': '+100-200'},
+        {'fragmentInterval': '10-+20'},
+        {'fragmentPackets': '+1-3'},
+      ];
+      for (final fields in invalidProfiles) {
+        final profile = KingConfigTransformationProfile.fromJson(fields);
+        final result = KingConfigProfileTransformationEngine.apply(
+          sampleTlsConfig(),
+          profile,
+        );
+        final report = KingConfigProfileTransformationEngine.reportFrom(result);
+        if (fields.containsKey('ipRanges') ||
+            fields.containsKey('ipRangeOffset') ||
+            fields.containsKey('ipRangeLimit')) {
+          expect(report['IP Range']['status'],
+              KingConfigProfileTransformationEngine.invalid,
+              reason: fields.toString());
+        } else {
+          expect(report['Fragmentation Configuration']['status'],
+              KingConfigProfileTransformationEngine.invalid,
+              reason: fields.toString());
+        }
+      }
+    });
+
     test('randomized named profile executes fingerprint and fragment adapters and retains its identity', () {
       final result = KingConfigProfileTransformationEngine.apply(
         sampleTlsConfig(),
