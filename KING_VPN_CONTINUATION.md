@@ -174,3 +174,16 @@ Updated: 2026-12-15
 - Xray remains IN PROGRESS; no later core started; main untouched.
 
 Next: inspect exact-head CI, repair any regression without weakening redaction, then continue the remaining Xray runtime and config-forgery components.
+
+
+## Session 058 — Credential-bearing diagnostic header coverage
+Updated: 2026-12-15
+
+- Baseline Session 057 code commit: `00ff2a4be41b7be0e00d14d94c7665cf360b20da`; latest code HEAD: `0a7aac69e45915e531a18e02202e87a7be327a8f`.
+- Extended diagnostic redaction to all Authorization and Proxy-Authorization schemes, folded continuation lines, Cookie, Set-Cookie, X-API-Key and X-Auth-Token. Empty auth header remains unchanged. Redaction marker now survives the generic key/value pass.
+- Added four new Dart regression tests (eight new tests total counting Session 057). JS regex-equivalence checks: six cases passed; this does not replace Dart/Flutter tests.
+- Latest push CI #9831 / run ID `49594035894` queued; no CI result claimed. Local Dart/Flutter unavailable. Device/TUN, native Xray parse, DNS/IP leak, real traffic and resource measurements remain UNVERIFIED.
+- Source SHA-256: `1ad1c29b9fca48e765812adf124f4581d3809f35d231db639dc0d003d8d88d03`; test SHA-256: `520d71b269c6b8633c2ce7fb6b5021fad924de8f88074e416423064ecfab18d9`; patch SHA-256: `a817296f2014bd13b7f94d1ff64e3c927981bebe7a6e5bc9fd65e02e377dea5a`.
+- Xray remains IN PROGRESS; no later core started; main untouched.
+
+Next: wait for exact-HEAD CI, fix any failure without weakening sanitization, then continue remaining Xray config-forgery runtime and recovery integration.
