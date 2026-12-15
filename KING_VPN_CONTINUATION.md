@@ -187,18 +187,3 @@ Updated: 2026-12-15
 - Xray remains IN PROGRESS; no later core started; main untouched.
 
 Next: wait for exact-HEAD CI, fix any failure without weakening sanitization, then continue remaining Xray config-forgery runtime and recovery integration.
-
-
-## Session 059 — Strict STUN/NAT evidence parsing
-Updated: 2026-12-15
-
-- Starting baseline: `baf5822cf6fc37bb9f2e936ef97bcacff9fbf0ec`; code HEAD: `8256143c788fe85314992dbb74fb64d2eae8e895`.
-- Hardened RFC 5389 STUN Binding Response parsing: exact complete datagram length, 4-byte alignment, attribute header/padding bounds, reserved byte and family-specific address length.
-- Added IPv6 XOR-MAPPED-ADDRESS and MAPPED-ADDRESS fallback; prefer XOR mapping if both exist.
-- Added four Dart regression tests. 22 tests now in `test/king_unified_phase_adapters_test.dart`.
-- Exact-HEAD CI #9841 (push, run ID `49595423213`) and #9842 (PR, run ID `49595437133`) pending when recorded. No CI or local Dart test pass claimed.
-- Source SHA-256: `3aa9edc914b4fc199b0900cb657cb2c7dc2dbc4e5fc152187733c3d25c86fb5a`; test SHA-256: `ced0e6e91d7156ee6302f655133974d0fb02841437a799b4fa1196576088e5b0`; patch SHA-256: `3e0e426fd7ce00c2da9b1851804278aef49bdb58da9a39139f93765b5d317747`.
-- Device/TUN, live STUN, native Xray parse, DNS/IP leak, real traffic, CPU/RAM remain UNVERIFIED.
-- Xray workstream remains IN PROGRESS; no later core started; main untouched.
-
-Next: inspect exact-HEAD CI, fix compile/test regressions if any, then continue Xray-specific runtime/config transformation and recovery wiring.

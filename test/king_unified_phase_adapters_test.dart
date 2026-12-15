@@ -98,7 +98,7 @@ void main() {
     });
 
 
-    test('prefers XOR-MAPPED-ADDRESS and supports IPv6 mappings', () {
+    test('decodes IPv6 XOR-MAPPED-ADDRESS responses', () {
       const transaction = <int>[0,1,2,3,4,5,6,7,8,9,10,11];
       final mapped = Uint8List(40);
       final view = ByteData.sublistView(mapped);
@@ -208,6 +208,23 @@ void main() {
       expect(
         KingStunDatagramProbe.parseBindingResponse(
           truncatedPadding,
+          transactionId: List<int>.generate(12, (i) => i),
+          server: 'stun.example.test',
+          port: 3478,
+        ),
+        isNull,
+      );
+    });
+
+
+    test('rejects a success response that contains no mapped-address evidence', () {
+      final bytes = Uint8List(20);
+      final view = ByteData.sublistView(bytes);
+      view.setUint16(0, 0x0101, Endian.big);
+      view.setUint32(4, 0x2112A442, Endian.big);
+      expect(
+        KingStunDatagramProbe.parseBindingResponse(
+          bytes,
           transactionId: List<int>.generate(12, (i) => i),
           server: 'stun.example.test',
           port: 3478,

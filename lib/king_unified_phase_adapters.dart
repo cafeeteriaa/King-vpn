@@ -154,6 +154,7 @@ class KingStunDatagramProbe {
     }
 
     final selected = xorMapped ?? mapped;
+    if (selected == null) return null;
     return KingStunProbeResult(
       server: server,
       port: port,
