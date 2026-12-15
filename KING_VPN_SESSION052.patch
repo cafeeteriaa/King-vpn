@@ -1,7 +1,8 @@
 diff --git a/lib/nat_ultra.dart b/lib/nat_ultra.dart
 --- a/lib/nat_ultra.dart
 +++ b/lib/nat_ultra.dart
-@@ -663,7 +663,9 @@ bool natRegisterDiscoveredAlpn(String raw) {
+@@ -663,6 +663,8 @@
+ bool natRegisterDiscoveredAlpn(String raw) {
 -  final value = raw.trim().toLowerCase();
 +  // ALPN protocol IDs are opaque and case-sensitive. Do not trim or lowercase
 +  // negotiated values: normalization would turn a different ID into a false hit.
@@ -14,7 +15,7 @@ diff --git a/lib/nat_ultra.dart b/lib/nat_ultra.dart
 diff --git a/test/dpi_engines_test.dart b/test/dpi_engines_test.dart
 --- a/test/dpi_engines_test.dart
 +++ b/test/dpi_engines_test.dart
-@@ -2508,2 +2508,26 @@ void main() {
+@@ -2508,2 +2508,26 @@
 +    test('ALPN discovery preserves opaque case and rejects malformed tokens', () {
 +      const upper = 'King-Probe/1';
 +      const lower = 'king-probe/1';
@@ -43,7 +44,7 @@ diff --git a/test/dpi_engines_test.dart b/test/dpi_engines_test.dart
 diff --git a/test/test_dpi_matrix_source.py b/test/test_dpi_matrix_source.py
 --- a/test/test_dpi_matrix_source.py
 +++ b/test/test_dpi_matrix_source.py
-@@ -1066,5 +1066,8 @@ def test_dpi_matrix_source_has_single_complete_generator_and_alpn_validator(self):
+@@ -1066,5 +1066,8 @@
 -        self.assertIn("RegExp(r'^[a-z0-9][a-z0-9._/-]*$').hasMatch(value)", validator)
 +        self.assertIn("final value = raw;", validator)
 +        self.assertIn("RegExp(r'^[A-Za-z0-9][A-Za-z0-9._/-]*$').hasMatch(value)", validator)

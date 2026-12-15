@@ -120,3 +120,13 @@ Updated: 2026-12-15
 - Added Dart positive/negative runtime coverage at the end of the test group and updated the Python source guard.
 - Exact-head CI and all device/TUN/live-network validation remain pending/unverified.
 - Xray remains IN PROGRESS; no later core started; main untouched.
+
+
+## Session 053 — CIDR paging-only validation and truthful status
+Updated: 2026-12-15
+
+- CI run #9794 exposed `ipRangeCursor: ' 1'` being reported as NOT_APPLIED when no CIDR list was supplied; expected INVALID.
+- Added `ipRangePagingRequested`; cursor/offset/limit controls are now included in the requested capability inventory independently of CIDR list presence.
+- Malformed paging-only controls report INVALID; valid paging controls without CIDR ranges report UNSUPPORTED with a reason.
+- Added regression coverage for both states. Exact-head CI is pending; Android/TUN/live-network behavior remains unverified.
+- Source commit: `1a86c0616857ef3a8f59656b7d9f79cf2f2a51c2`; Xray remains IN PROGRESS; no later core started; main untouched.
