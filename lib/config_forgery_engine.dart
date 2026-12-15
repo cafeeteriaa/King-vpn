@@ -1180,6 +1180,62 @@ class KingConfigProfileTransformationEngine {
         e.isNotEmpty && e.length <= 63 &&
         RegExp(r'^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?$').hasMatch(e));
   }
+  /// Parses an HTTP Host authority and returns its normalized host identity.
+  /// HTTP Host permits an optional port; IPv6 literals must use brackets.
+  /// Kept separate from _host(), which validates hostname-only transport fields.
+  static String? _httpHostIdentity(String value) {
+    final authority = value.trim();
+    if (authority.isEmpty ||
+        authority.contains(RegExp(r'[\\s/@?#]'))) return null;
+
+    String host;
+    String? port;
+    if (authority.startsWith('[')) {
+      final close = authority.indexOf(']');
+      if (close <= 1) return null;
+      host = authority.substring(1, close);
+      final parsed = InternetAddress.tryParse(host);
+      if (parsed == null || parsed.type != InternetAddressType.IPv6) {
+        return null;
+      }
+      final suffix = authority.substring(close + 1);
+      if (suffix.isNotEmpty) {
+        if (!suffix.startsWith(':')) return null;
+        port = suffix.substring(1);
+      }
+    } else {
+      final firstColon = authority.indexOf(':');
+      final lastColon = authority.lastIndexOf(':');
+      if (firstColon != lastColon) return null;
+      if (lastColon >= 0) {
+        host = authority.substring(0, lastColon);
+        port = authority.substring(lastColon + 1);
+      } else {
+        host = authority;
+      }
+      final parsed = InternetAddress.tryParse(host);
+      if (parsed == null && !_host(host)) return null;
+      if (parsed != null && parsed.type != InternetAddressType.IPv4) {
+        return null;
+      }
+    }
+    if (port != null && !_port(port)) return null;
+    final parsedHost = InternetAddress.tryParse(host);
+    return parsedHost?.address.toLowerCase() ?? host.toLowerCase();
+  }
+
+  static String? _configuredHostIdentity(String value) {
+    final host = value.trim();
+    if (host.startsWith('[') && host.endsWith(']')) {
+      final parsed = InternetAddress.tryParse(host.substring(1, host.length - 1));
+      if (parsed?.type != InternetAddressType.IPv6) return null;
+      return parsed!.address.toLowerCase();
+    }
+    if (!_host(host)) return null;
+    return InternetAddress.tryParse(host)?.address.toLowerCase() ??
+        host.toLowerCase();
+  }
+
   static bool _validTlsHostName(String value) {
     final name = value.trim();
     if (name.isEmpty) return false;
@@ -2707,17 +2763,20 @@ class KingConfigProfileTransformationEngine {
     if (profile.wsPath != null || profile.headers.isNotEmpty) {
       final invalidHeader = profile.headers.entries.any((e) =>
           !_validHeaderName(e.key) || !_validHeaderValue(e.value) ||
-          (e.key.toLowerCase() == 'host' && !_host(e.value)));
+          (e.key.toLowerCase() == 'host' &&\n              _httpHostIdentity(e.value) == null));
       final invalidPath = profile.wsPath != null &&
           (!profile.wsPath!.startsWith('/') ||
               !_validHeaderValue(profile.wsPath!));
       // Host is represented in both the transport host field and HTTP headers.
       // Reject contradictory owner input instead of silently letting the later
       // header merge override the separately reported Host transformation.
+      final configuredHostIdentity = profile.host == null
+          ? null
+          : _configuredHostIdentity(profile.host!);
       final conflictingHost = profile.host != null &&
           profile.headers.entries.any((entry) =>
               entry.key.toLowerCase() == 'host' &&
-              entry.value.trim().toLowerCase() != profile.host!.trim().toLowerCase());
+              _httpHostIdentity(entry.value) != configuredHostIdentity);
       if (invalidHeader || invalidPath || conflictingHost) {
         mark('WebSocket Host/Path and HTTP Headers', invalid,
             conflictingHost
