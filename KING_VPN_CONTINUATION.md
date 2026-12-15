@@ -58,3 +58,22 @@ Updated: 2026-12-15
 - Local tests: not run in this environment (Flutter SDK/project checkout unavailable).
 - Open issues: the latest branch CI must prove the corrected regression test; Android device/TUN end-to-end, DNS leak, real IPv4/IPv6 traffic, and battery/CPU measurements remain unverified. Xray remains IN PROGRESS; no later core started.
 - First next action: inspect CI for the new HEAD and verify the focused test plus full Flutter suite, analyze, and ARM64 build. Do not treat APK as release-approved until artifact digest/signature are independently checked.
+
+
+## Session 042 — Xray HTTP Host authority validation and compatibility
+Updated: 2026-12-15
+
+- Starting verified branch HEAD: `185ee8273247bed4e27973403abd6c8b843ceb5e` (Session 041).
+- Final code HEAD before this delivery note: `c7203ef37b4000994d0165d004ee24343e5ef483`.
+- Scope: Xray configuration validation only. Added a dedicated HTTP Host authority parser; kept the existing hostname-only transport-field validator unchanged.
+- Accepted Host authority forms: DNS name, IPv4 literal, bracketed IPv6 literal, each with optional decimal port in range 1–65535.
+- Host/header consistency now compares normalized host identity, so an explicit Host header port does not falsely conflict with the separate hostname-only profile.host value.
+- Rejected malformed forms include port 0, port >65535, signed ports, empty ports, userinfo, path suffixes, unbracketed IPv6, malformed brackets, and bracketed IPv4.
+- Added positive regression cases for DNS+port, IPv4+port, and bracketed IPv6+port; added negative cases for malformed authority and port forms. Negative tests assert atomic preservation of the original outbound configuration.
+- Source file final pre-report blob SHA (Git blob SHA-1, not SHA-256): `5383c11b837caafcafa385f4f06ce318d498d86e`; source length 178,629 characters / 4,030 lines.
+- Test file blob SHA (Git blob SHA-1, not SHA-256): `677670875382d9a3cb26181260eb83410dd839dd`.
+- Review correction: a transient intermediate source rewrite expanded the file unexpectedly due replacement-string escaping. A direct re-fetch/size audit detected it before any matching CI run; the source was restored from the clean preceding revision and the decimal-port check was reapplied safely. Final source length and helper count were rechecked. Do not treat intermediate commits as accepted source state.
+- CI: run 9710 (commit `185ee8273247bed4e27973403abd6c8b843ceb5e`) completed SUCCESS before this package. Run 9714 (ID `49552772944`) was observed pending with no jobs/artifacts exposed by the connector; it is not evidence for the final Session 042 HEAD. No matching CI result for `c7203ef` has been retrieved yet.
+- Local Dart/Flutter execution is unavailable in this session; the newly added tests are committed but not yet claimed as executed. Android device/TUN, DNS/IP leak, IPv4/IPv6 live traffic, and resource/battery tests remain UNVERIFIED.
+- Xray remains IN PROGRESS. No later core was started; main was not modified or merged.
+- Next: obtain CI for the final branch HEAD, fix any failures, then continue Xray runtime-path integration and the remaining Xray packages. Keep source ZIP, patch, SHA-256, test report and audit evidence tied to the exact final commit.
