@@ -224,6 +224,8 @@ class DpiStrategyMatrixSourceTests(unittest.TestCase):
         probe_end = AUTO.index("Future<bool> _autoPortOk(", probe_start)
         probe = AUTO[probe_start:probe_end]
         self.assertIn("return secure.selectedProtocol;", probe)
+        self.assertIn("return selected == alpn;", AUTO)
+        self.assertNotIn("return selected != null && selected.isNotEmpty;", AUTO)
 
         scan_start = AUTO.index("// TLS/ALPN:")
         scan_end = AUTO.index("if (cancelled()) {", scan_start)
