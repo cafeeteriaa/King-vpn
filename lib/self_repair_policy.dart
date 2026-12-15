@@ -14,7 +14,7 @@ String redactSensitiveDiagnostic(String input) {
       r'''((?:proxy-)?authorization\s*:\s*)(?:Bearer|Basic|Digest)\s+[^\r\n]*''',
       caseSensitive: false,
     ),
-    (match) => (match.group(1) ?? '') + '[REDACTED]',
+    (match) => (match.group(1) ?? '') + '"[REDACTED]"',
   );
   // Support plain key=value logs and JSON/YAML-style quoted keys/values.
   // Retain the key prefix so the sanitized diagnostic remains structurally useful.
