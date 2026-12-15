@@ -77,3 +77,8 @@ Updated: 2026-12-15
 - Local Dart/Flutter execution is unavailable in this session; the newly added tests are committed but not yet claimed as executed. Android device/TUN, DNS/IP leak, IPv4/IPv6 live traffic, and resource/battery tests remain UNVERIFIED.
 - Xray remains IN PROGRESS. No later core was started; main was not modified or merged.
 - Next: obtain CI for the final branch HEAD, fix any failures, then continue Xray runtime-path integration and the remaining Xray packages. Keep source ZIP, patch, SHA-256, test report and audit evidence tied to the exact final commit.
+
+- Delivery artifacts committed on the same development branch: `KING_VPN_SESSION042.patch` (SHA-256 `8645993b4bc1f5caee2838c18833c043fb46d63a072d162d016559eae8bdb1c3`) and `SHA256SUMS_SESSION042` (SHA-256 `c583950ce7cca06ec3f87ae81f79e4428d9d7a0119d105afdadab306e8a9b776`). The manifest covers the modified engine source, regression test file, and patch.
+- Source SHA-256: `63bc41807a31583740bf3238b12b85c420380ea29ba9562e235def5fa6b8067f`.
+- Test SHA-256: `4586abda505a87154a6ea92398ba89db67a61160094a91e93f11c798565b3213`.
+- Branch delivery head after adding patch and checksum manifest: `5bba063255f190e27c8190498b9c711c5319a075`. The source/test content hashes above remain unchanged by these documentation/artifact commits.
