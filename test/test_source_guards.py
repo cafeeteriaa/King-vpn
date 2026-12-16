@@ -1652,6 +1652,8 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         helper_start = nat.index('({List<String> addresses, int nextCursor, Map<String, int> nextOffsets})\n    _natConfiguredRangeBatch(')
         helper_end = nat.index('Future<void> natRangesSave(', helper_start)
         helper = nat[helper_start:helper_end]
+        self.assertNotIn(r'round-robin range selector\nfinal', nat)
+        self.assertNotIn(r"setInt('natConfiguredRangeCursor', 0);\n    await", nat)
         self.assertIn('nextCursor: (start + limit) % natRanges.length', helper)
         self.assertNotIn('SharedPreferences.getInstance()', helper)
         scan_only_start = main.index('Future<void> _natScanOnly()')
