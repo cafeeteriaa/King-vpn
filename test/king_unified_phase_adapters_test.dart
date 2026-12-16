@@ -103,7 +103,7 @@ void main() {
       final mapped = Uint8List(44);
       final view = ByteData.sublistView(mapped);
       view.setUint16(0, 0x0101, Endian.big);
-      view.setUint16(2, 20, Endian.big);
+      view.setUint16(2, 24, Endian.big);
       view.setUint32(4, 0x2112A442, Endian.big);
       mapped.setRange(8, 20, transaction);
       view.setUint16(20, 0x0020, Endian.big);

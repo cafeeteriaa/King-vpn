@@ -90,10 +90,14 @@ String withIranRouting(String cfg) {
           'ip': ['geoip:ir']
         },
     ];
-    routing['rules'] = [
-      ...rules,
-      ...((routing['rules'] as List?) ?? <dynamic>[])
-    ];
+    final existingRules = (routing['rules'] as List?) ?? <dynamic>[];
+    final knownRules = existingRules.map((rule) => jsonEncode(rule)).toSet();
+    final additions = rules
+        .where((rule) => knownRules.add(jsonEncode(rule)))
+        .toList(growable: false);
+    // This adapter can be reached from both preflight and final normalization.
+    // Add each generated rule once while preserving caller-owned rule order.
+    routing['rules'] = [...additions, ...existingRules];
     if (iranGeoip) routing['domainStrategy'] = 'IPIfNonMatch';
     j['routing'] = routing;
     return jsonEncode(j);

@@ -1020,7 +1020,13 @@ String withNpvAmCore(String cfg) {
     }
     if (pre.isNotEmpty) {
       final rt = j['routing'] is Map ? j['routing'] as Map : <String, dynamic>{};
-      rt['rules'] = [...pre, ...((rt['rules'] as List?) ?? <dynamic>[])];
+      final existingRules = (rt['rules'] as List?) ?? <dynamic>[];
+      final knownRules = existingRules.map((rule) => jsonEncode(rule)).toSet();
+      final additions = pre
+          .where((rule) => knownRules.add(jsonEncode(rule)))
+          .toList(growable: false);
+      // Repeated normalization must not multiply policy rules.
+      rt['rules'] = [...additions, ...existingRules];
       j['routing'] = rt;
     }
 
