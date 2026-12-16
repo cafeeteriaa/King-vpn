@@ -337,11 +337,15 @@ void main() {
     test('preserves all seven target core identities and shared-runtime groups', () {
       expect(KingDpiCoreMatrix.preservesSevenTargets(), isTrue);
       expect(
-        KingDpiCoreMatrix.targets.map((item) => item.id).toSet(),
-        <String>{
-          'xray', 'sing_box', 'hysteria2', 'shadowsocks',
-          'wireguard', 'amneziawg', 'nthlink',
-        },
+        KingDpiCoreMatrix.targets.map((item) => item.id).toList(),
+        <String>[
+          'xray', 'sing_box', 'amneziawg', 'nthlink',
+          'hysteria2', 'wireguard', 'shadowsocks',
+        ],
+      );
+      expect(
+        KingDpiCoreMatrix.targets.map((item) => item.id).toList(),
+        KingDpiCoreMatrix.developmentOrder,
       );
       expect(KingDpiCoreMatrix.resolve('sing-box')?.id, 'sing_box');
       expect(KingDpiCoreMatrix.resolve('leaf')?.id, 'nthlink');

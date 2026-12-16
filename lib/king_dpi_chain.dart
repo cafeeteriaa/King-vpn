@@ -38,6 +38,18 @@ class KingDpiCoreBinding {
 }
 
 class KingDpiCoreMatrix {
+  /// Owner-defined implementation sequence. This is ordering metadata only:
+  /// listing a later core never means its implementation phase has started.
+  static const List<String> developmentOrder = <String>[
+    'xray',
+    'sing_box',
+    'amneziawg',
+    'nthlink',
+    'hysteria2',
+    'wireguard',
+    'shadowsocks',
+  ];
+
   static const List<KingDpiCoreBinding> targets = <KingDpiCoreBinding>[
     KingDpiCoreBinding(
       id: 'xray', runtimeAdapterId: 'xray', runtimeGroup: 'libv2ray',
@@ -46,19 +58,19 @@ class KingDpiCoreMatrix {
       id: 'sing_box', runtimeAdapterId: 'sing_box', runtimeGroup: 'libbox',
     ),
     KingDpiCoreBinding(
-      id: 'hysteria2', runtimeAdapterId: 'hysteria2', runtimeGroup: 'libbox',
+      id: 'amneziawg', runtimeAdapterId: 'amneziawg', runtimeGroup: 'awg-go',
     ),
     KingDpiCoreBinding(
-      id: 'shadowsocks', runtimeAdapterId: 'shadowsocks', runtimeGroup: 'libbox',
+      id: 'nthlink', runtimeAdapterId: 'nthlink', runtimeGroup: 'leaf',
+    ),
+    KingDpiCoreBinding(
+      id: 'hysteria2', runtimeAdapterId: 'hysteria2', runtimeGroup: 'libbox',
     ),
     KingDpiCoreBinding(
       id: 'wireguard', runtimeAdapterId: 'wireguard', runtimeGroup: 'libbox',
     ),
     KingDpiCoreBinding(
-      id: 'amneziawg', runtimeAdapterId: 'amneziawg', runtimeGroup: 'awg-go',
-    ),
-    KingDpiCoreBinding(
-      id: 'nthlink', runtimeAdapterId: 'nthlink', runtimeGroup: 'leaf',
+      id: 'shadowsocks', runtimeAdapterId: 'shadowsocks', runtimeGroup: 'libbox',
     ),
   ];
 
@@ -88,9 +100,11 @@ class KingDpiCoreMatrix {
   static bool contains(String value) => resolve(value) != null;
 
   static bool preservesSevenTargets() =>
-      targets.length == 7 &&
-      targets.map((item) => item.id).toSet().length == 7 &&
-      targets.map((item) => item.runtimeAdapterId).toSet().length == 7;
+      targets.length == developmentOrder.length &&
+      targets.map((item) => item.id).toSet().length == developmentOrder.length &&
+      targets.map((item) => item.runtimeAdapterId).toSet().length ==
+          developmentOrder.length &&
+      targets.map((item) => item.id).join('|') == developmentOrder.join('|');
 }
 
 enum KingDpiStrategy {
