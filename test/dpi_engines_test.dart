@@ -1163,6 +1163,10 @@ void main() {
       final output = jsonDecode(app.withIranRouting(jsonEncode(config))) as Map;
       final rules = ((output['routing'] as Map)['rules'] as List);
       expect((rules.first as Map)['outboundTag'], 'direct-out');
+      final repeated =
+          jsonDecode(app.withIranRouting(jsonEncode(output))) as Map;
+      expect(jsonEncode(repeated), jsonEncode(output),
+          reason: 'Iran routing must remain idempotent across normalization passes');
     });
 
     test('NPV/AM Mux modifies the explicitly tagged primary proxy only', () {
@@ -1208,6 +1212,10 @@ void main() {
       final auxProxy = outbounds.whereType<Map>().firstWhere((o) => o['tag'] == 'auxiliary-proxy');
       expect((mainProxy['mux'] as Map)['enabled'], isTrue);
       expect(auxProxy.containsKey('mux'), isFalse);
+      final repeated =
+          jsonDecode(app.withNpvAmCore(jsonEncode(output))) as Map;
+      expect(jsonEncode(repeated), jsonEncode(output),
+          reason: 'NPV/AM routing must not duplicate rules on repeated normalization');
     });
 
     test('final VPN normalization preserves explicit resolver and routing policy', () {
