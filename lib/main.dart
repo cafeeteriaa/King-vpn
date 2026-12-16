@@ -572,7 +572,7 @@ List<String> _kingCompatibilityIssuesForConfig(String config) {
   return KingCoreConfigValidation.inspect(config, coreId);
 }
 
-void _kingRecordAppliedConfig(Server server, int variant, String config) {
+void _kingRecordAppliedConfig(Server server, int? variant, String config) {
   final serialized = sanitizeCfg(config);
   _kingActiveAppliedConfigFingerprint =
       sha256.convert(utf8.encode(serialized)).toString();
@@ -9832,12 +9832,18 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           }
         }
       }
-      final cfgTries = <String>[
-        if (ownCfg != null) ownCfg,
-        cfg,
-        if (base != cfg) base,
-        if (chainCfg != null) chainCfg,
-      ].map((c) => withErrLog(sanitizeCfg(withIranRouting(withNpvAmCore(c))))).toList();
+      final cfgCandidates = KingConfigRuntimeTransaction.buildStartCandidates(
+        generatedVariant: nv,
+        ownConfig: ownCfg,
+        transformedConfig: cfg,
+        baseConfig: base,
+        relayConfig: chainCfg,
+        prepare: (value) =>
+            withErrLog(sanitizeCfg(withIranRouting(withNpvAmCore(value)))),
+      );
+      final cfgTries = cfgCandidates
+          .map((candidate) => candidate.config)
+          .toList(growable: false);
       var usedFallback = false;
       var trafficFailure = false;
       for (var ci = 0; ci < cfgTries.length; ci++) {
@@ -9967,7 +9973,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         }
       }
       if (ready && t == true && !abort) {
-        _kingRecordAppliedConfig(s, nv, sanitizeCfg(cfgTries[ci]));
+        _kingRecordAppliedConfig(
+          s,
+          cfgCandidates[ci].generatedVariant,
+          sanitizeCfg(cfgTries[ci]),
+        );
       }
       // A config is accepted only after CONNECTED, a confirmed Android TUN,
       // and a successful outbound probe. CONNECTED alone is not proof of traffic.

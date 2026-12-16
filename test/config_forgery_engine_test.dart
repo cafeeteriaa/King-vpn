@@ -12,6 +12,59 @@ Map<String, dynamic> _stripKingConfigDiagnostics(Map<String, dynamic> value) {
 }
 
 void main() {
+  group('runtime start-candidate provenance', () {
+    test('only generated profile candidates retain the selected variant ID', () {
+      final candidates = KingConfigRuntimeTransaction.buildStartCandidates(
+        generatedVariant: 23,
+        ownConfig: '{"outbounds":[{"tag":"own"}]}',
+        transformedConfig: '{"outbounds":[{"tag":"profile"}]}',
+        baseConfig: '{"outbounds":[{"tag":"base"}]}',
+        relayConfig: '{"outbounds":[{"tag":"relay"}]}',
+        prepare: (value) => 'prepared:$value',
+      );
+
+      expect(candidates.map((item) => item.source).toList(), [
+        'own-config', 'generated-profile', 'base-profile', 'relay',
+      ]);
+      expect(candidates.map((item) => item.generatedVariant).toList(), [
+        null, 23, 23, null,
+      ]);
+      expect(candidates.map((item) => item.config).toList(), [
+        'prepared:{"outbounds":[{"tag":"own"}]}',
+        'prepared:{"outbounds":[{"tag":"profile"}]}',
+        'prepared:{"outbounds":[{"tag":"base"}]}',
+        'prepared:{"outbounds":[{"tag":"relay"}]}',
+      ]);
+    });
+
+    test('does not duplicate the base candidate when it equals the profile', () {
+      final candidates = KingConfigRuntimeTransaction.buildStartCandidates(
+        generatedVariant: 7,
+        transformedConfig: '{"outbounds":[]}',
+        baseConfig: '{"outbounds":[]}',
+        prepare: (value) => value,
+      );
+      expect(candidates, hasLength(1));
+      expect(candidates.single.generatedVariant, 7);
+      expect(candidates.single.source, 'generated-profile');
+    });
+
+    test('returns an immutable ordered candidate snapshot', () {
+      final candidates = KingConfigRuntimeTransaction.buildStartCandidates(
+        generatedVariant: 1,
+        transformedConfig: '{}',
+        baseConfig: '{}',
+        prepare: (value) => value,
+      );
+      expect(
+        () => candidates.add(const KingConfigRuntimeCandidate(
+          config: '{}', generatedVariant: null, source: 'mutated',
+        )),
+        throwsUnsupportedError,
+      );
+    });
+  });
+
   group('profile numeric fidelity', () {
     test('rejects fractional TCP socket values instead of truncating them', () {
       const fields = <String>[

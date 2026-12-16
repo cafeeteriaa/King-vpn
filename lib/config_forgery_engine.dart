@@ -3427,6 +3427,21 @@ class KingConfigProfileTransformationEngine {
 }
 
 
+/// A prepared start candidate keeps its origin attached to the exact config
+/// passed to the native core. Only candidates derived from the selected NAT
+/// variant may be attributed to that variant in runtime diagnostics.
+class KingConfigRuntimeCandidate {
+  const KingConfigRuntimeCandidate({
+    required this.config,
+    required this.generatedVariant,
+    required this.source,
+  });
+
+  final String config;
+  final int? generatedVariant;
+  final String source;
+}
+
 /// Runtime bridge for applying a prepared Xray config transformation atomically.
 ///
 /// The transformation engine only serializes a candidate. This bridge is the
@@ -3461,6 +3476,36 @@ class KingConfigRuntimeTransaction {
   static const String rejected = 'REJECTED';
   static const String staleSource = 'STALE_SOURCE';
   static const String noChange = 'NO_CHANGE';
+
+  /// Prepares the exact ordered Xray start candidates without losing
+  /// provenance. Fallback/relay configs deliberately carry no generated
+  /// variant ID, preventing runtime diagnostics from crediting a profile
+  /// that was not actually selected by the native core.
+  static List<KingConfigRuntimeCandidate> buildStartCandidates({
+    required int generatedVariant,
+    String? ownConfig,
+    required String transformedConfig,
+    required String baseConfig,
+    String? relayConfig,
+    required String Function(String) prepare,
+  }) {
+    final values = <KingConfigRuntimeCandidate>[];
+    void add(String raw, int? variant, String source) {
+      values.add(KingConfigRuntimeCandidate(
+        config: prepare(raw),
+        generatedVariant: variant,
+        source: source,
+      ));
+    }
+
+    if (ownConfig != null) add(ownConfig, null, 'own-config');
+    add(transformedConfig, generatedVariant, 'generated-profile');
+    if (baseConfig != transformedConfig) {
+      add(baseConfig, generatedVariant, 'base-profile');
+    }
+    if (relayConfig != null) add(relayConfig, null, 'relay');
+    return List<KingConfigRuntimeCandidate>.unmodifiable(values);
+  }
 
   static const Set<String> _engineMetadataKeys = <String>{
     'kingConfigRequestedCapabilities',
