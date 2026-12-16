@@ -1649,7 +1649,7 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertLess(cancel, scan_guard)
         self.assertLess(scan_guard, cursor_commit)
         self.assertLess(cursor_commit, configured_commit)
-        helper_start = nat.index('({List<String> addresses, int nextCursor}) _natConfiguredRangeBatch(')
+        helper_start = nat.index('({List<String> addresses, int nextCursor, Map<String, int> nextOffsets})\n    _natConfiguredRangeBatch(')
         helper_end = nat.index('Future<void> natRangesSave(', helper_start)
         helper = nat[helper_start:helper_end]
         self.assertIn('nextCursor: (start + count) % values.length', helper)

@@ -5026,7 +5026,8 @@ final List<Map<String, dynamic>> natIpMem = [];
 final Set<String> natIpDeadRun = {};
 List<String> natRanges = [];
 int natRangeCursor = 0; // generic range cursor
-int _natConfiguredRangeCursor = 0; // round-robin range selector\nfinal Map<String, int> _natConfiguredRangeOffsets = {}; // per-range exhaustive address cursor
+int _natConfiguredRangeCursor = 0; // round-robin range selector
+final Map<String, int> _natConfiguredRangeOffsets = {}; // per-range exhaustive address cursor
 DateTime natRangeLast = DateTime.fromMillisecondsSinceEpoch(0);
 
 Set<String> natIpMemHosts() => {for (final e in natIpMem) '${e['ip']}'};
