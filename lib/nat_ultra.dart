@@ -5637,7 +5637,11 @@ Future<List<String>> _natRangeScanStepBody({
   // Stage the configured-range cursor; do not persist it until scan success.
   final configuredBatch = modeSnapshot
       ? _natConfiguredRangeBatch(maxAddrs)
-      : (addresses: const <String>[], nextCursor: _natConfiguredRangeCursor);
+      : (
+          addresses: const <String>[],
+          nextCursor: _natConfiguredRangeCursor,
+          nextOffsets: Map<String, int>.of(_natConfiguredRangeOffsets),
+        );
   final configuredNatRanges = configuredBatch.addresses;
 
   // CDN refresh is unrelated to the National Net range inventory.

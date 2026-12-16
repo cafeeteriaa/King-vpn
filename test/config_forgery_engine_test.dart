@@ -4956,7 +4956,9 @@ void main() {
         rollbackConfig: previous,
         currentSerializedConfig: current,
         expectedCurrentFingerprint:
-            KingConfigRuntimeTransaction.fingerprint(current),
+            KingConfigRuntimeTransaction.fingerprint(
+              KingConfigProfileTransformationEngine.roundTrip(current),
+            ),
         applyToRuntime: (serialized) async {
           restored = serialized;
           return true;

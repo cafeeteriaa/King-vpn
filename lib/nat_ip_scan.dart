@@ -94,9 +94,9 @@ _NatIpv4Range? _natParseIpv4Range(String range) {
 int natRangeAddressCount(String range) =>
     _natParseIpv4Range(range)?.count ?? 0;
 
-/// Returns a contiguous, resumable page from a configured IPv4 range.
-/// Pages wrap at the end so callers can persist only the next offset and
-/// eventually visit every address without allocating the whole range in RAM.
+/// Returns a contiguous, non-wrapping resumable page from a configured IPv4 range.
+/// The final page contains only the remaining tail; callers advance the
+/// persisted offset and receive an empty page once the range is exhausted.
 List<String> natExpandRangePage(
   String range, {
   required int offset,
@@ -106,11 +106,15 @@ List<String> natExpandRangePage(
   if (parsed == null || parsed.count <= 0 || limit <= 0 || offset < 0) {
     return const <String>[];
   }
-  final count = limit < parsed.count ? limit : parsed.count;
-  final start = offset % parsed.count;
+  // Pages are contiguous and non-wrapping: the caller advances its
+  // persisted offset and the final page contains only the unvisited tail.
+  if (offset >= parsed.count) return const <String>[];
+  final remaining = parsed.count - offset;
+  final count = limit < remaining ? limit : remaining;
+  final start = offset;
   final out = <String>[];
   for (var i = 0; i < count; i++) {
-    final value = (parsed.base + ((start + i) % parsed.count)) & 0xFFFFFFFF;
+    final value = (parsed.base + start + i) & 0xFFFFFFFF;
     out.add('${(value >> 24) & 255}.${(value >> 16) & 255}.${(value >> 8) & 255}.${value & 255}');
   }
   return out;

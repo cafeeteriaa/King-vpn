@@ -54,6 +54,7 @@ void main() {
       expect(natRangeAddressCount('10.0.0.0/7'), 0);
       expect(natExpandRangePage('not-an-ip-range', offset: 0), isEmpty);
       expect(natExpandRangePage('10.0.0.0/24', offset: -1), isEmpty);
+      expect(natExpandRangePage('10.0.0.0/24', offset: 256), isEmpty);
       expect(natExpandRangePage('10.0.0.0/24', offset: 0, limit: 0), isEmpty);
     });
 
