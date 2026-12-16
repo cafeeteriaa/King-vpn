@@ -5026,7 +5026,7 @@ final List<Map<String, dynamic>> natIpMem = [];
 final Set<String> natIpDeadRun = {};
 List<String> natRanges = [];
 int natRangeCursor = 0; // generic range cursor
-int _natConfiguredRangeCursor = 0; // isolated National Net user-range cursor
+int _natConfiguredRangeCursor = 0; // round-robin range selector\nfinal Map<String, int> _natConfiguredRangeOffsets = {}; // per-range exhaustive address cursor
 DateTime natRangeLast = DateTime.fromMillisecondsSinceEpoch(0);
 
 Set<String> natIpMemHosts() => {for (final e in natIpMem) '${e['ip']}'};
@@ -5049,6 +5049,19 @@ Future<void> natIpMemLoad() async {
         .where((x) => x.contains('/') || x.contains('-'))
         .toList();
     _natConfiguredRangeCursor = (p.getInt('natConfiguredRangeCursor') ?? 0).clamp(0, 1 << 31).toInt();
+    _natConfiguredRangeOffsets
+      ..clear();
+    final offsetsJson = p.getString('natConfiguredRangeOffsets');
+    if (offsetsJson != null && offsetsJson.isNotEmpty) {
+      final decoded = jsonDecode(offsetsJson);
+      if (decoded is Map) {
+        decoded.forEach((key, value) {
+          if (value is num && value.toInt() >= 0) {
+            _natConfiguredRangeOffsets['$key'] = value.toInt();
+          }
+        });
+      }
+    }
   } catch (e, stk) {
     logError(e, stk);
   }
@@ -5108,30 +5121,34 @@ Future<void> natIpMemSave(String ip, int port) async {
 }
 
 
-/// Next bounded sample from the National Net engine's own user-configured
-/// ranges. This cursor and range inventory are not shared with generic scanners.
-({List<String> addresses, int nextCursor}) _natConfiguredRangeBatch(int limit) {
+/// Next fair, resumable page across every user-configured National Net range.
+/// Each step advances one address in each selected range; persisted per-range
+/// offsets guarantee that no tail of a large range is permanently sampled out.
+({List<String> addresses, int nextCursor, Map<String, int> nextOffsets})
+    _natConfiguredRangeBatch(int limit) {
+  final nextOffsets = Map<String, int>.of(_natConfiguredRangeOffsets);
   if (limit <= 0 || natRanges.isEmpty) {
-    return (addresses: const <String>[], nextCursor: _natConfiguredRangeCursor);
+    return (
+      addresses: const <String>[],
+      nextCursor: _natConfiguredRangeCursor,
+      nextOffsets: nextOffsets,
+    );
   }
+  final start = _natConfiguredRangeCursor % natRanges.length;
   final candidates = <String>{};
-  // Give every configured range a share of this bounded batch. This avoids
-  // starving ranges after the first 128 entries while keeping memory bounded.
-  final perRange = max(1, (limit * 4 / natRanges.length).ceil());
-  for (final range in natRanges) {
-    candidates.addAll(natExpandAny(range, maxPerBlock: perRange));
+  for (var i = 0; i < limit; i++) {
+    final range = natRanges[(start + i) % natRanges.length];
+    final span = natRangeAddressCount(range);
+    if (span <= 0) continue;
+    final offset = (nextOffsets[range] ?? 0) % span;
+    candidates.addAll(natExpandRangePage(range, offset: offset, limit: 1));
+    nextOffsets[range] = (offset + 1) % span;
   }
-  if (candidates.isEmpty) {
-    return (addresses: const <String>[], nextCursor: _natConfiguredRangeCursor);
-  }
-  final values = candidates.toList(growable: false);
-  final start = _natConfiguredRangeCursor % values.length;
-  final count = min(limit, values.length).toInt();
-  final out = <String>[
-    for (var i = 0; i < count; i++) values[(start + i) % values.length],
-  ];
-  // The caller commits this cursor only after the corresponding scan completes.
-  return (addresses: out, nextCursor: (start + count) % values.length);
+  return (
+    addresses: candidates.toList(growable: false),
+    nextCursor: (start + limit) % natRanges.length,
+    nextOffsets: nextOffsets,
+  );
 }
 
 Future<void> natRangesSave(String text) async {
@@ -5143,7 +5160,7 @@ Future<void> natRangesSave(String text) async {
   try {
     final p = await SharedPreferences.getInstance();
     await p.setString(_rangeKey, natRanges.join('\n'));
-    await p.setInt('natConfiguredRangeCursor', 0);
+    await p.setInt('natConfiguredRangeCursor', 0);\n    await p.setString('natConfiguredRangeOffsets', '{}');
   } catch (e, stk) {
     logError(e, stk);
   }
@@ -5679,13 +5696,22 @@ Future<List<String>> _natRangeScanStepBody({
     ..clear()
     ..addAll(generatedCursors);
   if (!modeSnapshot) natRangeCursor = nextNatRangeCursor;
-  if (modeSnapshot && configuredBatch.nextCursor != _natConfiguredRangeCursor) {
+  if (modeSnapshot &&
+      (configuredBatch.nextCursor != _natConfiguredRangeCursor ||
+          configuredBatch.nextOffsets.length != _natConfiguredRangeOffsets.length ||
+          configuredBatch.nextOffsets.entries.any(
+              (entry) => _natConfiguredRangeOffsets[entry.key] != entry.value))) {
     _natConfiguredRangeCursor = configuredBatch.nextCursor;
+    _natConfiguredRangeOffsets
+      ..clear()
+      ..addAll(configuredBatch.nextOffsets);
     final persistedCursor = _natConfiguredRangeCursor;
+    final persistedOffsets = jsonEncode(_natConfiguredRangeOffsets);
     unawaited(() async {
       try {
         final p = await SharedPreferences.getInstance();
         await p.setInt('natConfiguredRangeCursor', persistedCursor);
+        await p.setString('natConfiguredRangeOffsets', persistedOffsets);
       } catch (e, st) {
         logError(e, st);
       }

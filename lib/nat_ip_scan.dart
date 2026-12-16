@@ -34,6 +34,88 @@ class NatIpHit {
   String toString() => '$ip ($ms ms)';
 }
 
+
+/// Parsed IPv4 range metadata used by the resumable range scanner.
+class _NatIpv4Range {
+  final int base;
+  final int count;
+  const _NatIpv4Range(this.base, this.count);
+}
+
+_NatIpv4Range? _natParseIpv4Range(String range) {
+  final value = range.trim();
+  if (value.contains('/')) {
+    final parts = value.split('/');
+    if (parts.length != 2) return null;
+    final ip = InternetAddress.tryParse(parts[0].trim());
+    final prefix = int.tryParse(parts[1].trim());
+    if (ip == null ||
+        ip.type != InternetAddressType.IPv4 ||
+        prefix == null ||
+        prefix < 8 ||
+        prefix > 32) {
+      return null;
+    }
+    final count = 1 << (32 - prefix);
+    final raw = ip.rawAddress;
+    final address = (raw[0] << 24) | (raw[1] << 16) | (raw[2] << 8) | raw[3];
+    final base = address & (0xFFFFFFFF << (32 - prefix));
+    return _NatIpv4Range(base, count);
+  }
+  if (value.contains('-')) {
+    final parts = value.split('-');
+    if (parts.length != 2) return null;
+    final first = InternetAddress.tryParse(parts[0].trim());
+    final last = InternetAddress.tryParse(parts[1].trim());
+    if (first == null ||
+        last == null ||
+        first.type != InternetAddressType.IPv4 ||
+        last.type != InternetAddressType.IPv4) {
+      return null;
+    }
+    int toInt(InternetAddress ip) {
+      final raw = ip.rawAddress;
+      return (raw[0] << 24) | (raw[1] << 16) | (raw[2] << 8) | raw[3];
+    }
+    final a = toInt(first);
+    final b = toInt(last);
+    final low = a < b ? a : b;
+    final high = a < b ? b : a;
+    return _NatIpv4Range(low, high - low + 1);
+  }
+  final ip = InternetAddress.tryParse(value);
+  if (ip == null || ip.type != InternetAddressType.IPv4) return null;
+  final raw = ip.rawAddress;
+  final address = (raw[0] << 24) | (raw[1] << 16) | (raw[2] << 8) | raw[3];
+  return _NatIpv4Range(address, 1);
+}
+
+/// Number of IPv4 addresses represented by a configured CIDR/dash/single-IP range.
+int natRangeAddressCount(String range) =>
+    _natParseIpv4Range(range)?.count ?? 0;
+
+/// Returns a contiguous, resumable page from a configured IPv4 range.
+/// Pages wrap at the end so callers can persist only the next offset and
+/// eventually visit every address without allocating the whole range in RAM.
+List<String> natExpandRangePage(
+  String range, {
+  required int offset,
+  int limit = 256,
+}) {
+  final parsed = _natParseIpv4Range(range);
+  if (parsed == null || parsed.count <= 0 || limit <= 0 || offset < 0) {
+    return const <String>[];
+  }
+  final count = limit < parsed.count ? limit : parsed.count;
+  final start = offset % parsed.count;
+  final out = <String>[];
+  for (var i = 0; i < count; i++) {
+    final value = (parsed.base + ((start + i) % parsed.count)) & 0xFFFFFFFF;
+    out.add('${(value >> 24) & 255}.${(value >> 16) & 255}.${(value >> 8) & 255}.${value & 255}');
+  }
+  return out;
+}
+
 /// بلوک CIDR مثل «5.160.0.0/16» را به فهرست IP تبدیل می‌کند.
 /// برای بلوک‌های بزرگ، فقط [maxPerBlock] آدرس پراکنده برمی‌گرداند.
 List<String> natExpandCidr(String cidr, {int maxPerBlock = 4096}) {
