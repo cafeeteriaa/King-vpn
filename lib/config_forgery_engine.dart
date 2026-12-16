@@ -3498,8 +3498,11 @@ class KingConfigRuntimeTransaction {
   }) {
     return _serialize(() async {
     final source = KingConfigProfileTransformationEngine.clone(sourceConfig);
+    // Engine-owned capability/report metadata is useful to the app and audit,
+    // but it is not part of the Xray schema. Never forward it to libv2ray.
+    final beforeRuntime = _runtimeProjection(source);
     final sourceSerialized =
-        KingConfigProfileTransformationEngine.roundTrip(jsonEncode(source));
+        KingConfigProfileTransformationEngine.roundTrip(jsonEncode(beforeRuntime));
     final sourceFingerprint = fingerprint(sourceSerialized);
     if (expectedSourceFingerprint != null &&
         expectedSourceFingerprint != sourceFingerprint) {
@@ -3560,7 +3563,6 @@ class KingConfigRuntimeTransaction {
       };
     }
 
-    final beforeRuntime = _runtimeProjection(source);
     final afterRuntime = _runtimeProjection(candidate);
     if (KingConfigProfileTransformationEngine._deepJsonEquals(
       beforeRuntime,
@@ -3575,8 +3577,10 @@ class KingConfigRuntimeTransaction {
       };
     }
 
+    // Serialize only the executable Xray tree. KING metadata remains in
+    // transformationReport and app state, never in the native core payload.
     final candidateSerialized =
-        KingConfigProfileTransformationEngine.roundTrip(jsonEncode(candidate));
+        KingConfigProfileTransformationEngine.roundTrip(jsonEncode(afterRuntime));
     final appliedFingerprint = fingerprint(candidateSerialized);
     var runtimeAccepted = false;
     Object? applyError;

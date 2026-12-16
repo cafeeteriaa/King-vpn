@@ -4826,6 +4826,41 @@ void main() {
       expect(result['status'], isNot('VERIFIED'));
     });
 
+
+    test('strips KING-only diagnostics from candidate and rollback runtime payloads', () async {
+      final source = sourceConfig()
+        ..['kingConfigRequestedCapabilities'] = ['untrusted-claim']
+        ..['kingConfigTransformationReport'] = {
+          'TLS Fingerprint': {'status': 'VERIFIED'},
+        }
+        ..['kingConfigVerificationOutboundIndex'] = 0
+        ..['kingTrafficTransformationProfile'] = {'profile': 'diagnostic'};
+      String? candidatePayload;
+      String? rollbackPayload;
+      var calls = 0;
+      final result = await KingConfigRuntimeTransaction.apply(
+        sourceConfig: source,
+        profile: profile,
+        applyToRuntime: (serialized) async {
+          calls++;
+          if (calls == 1) {
+            candidatePayload = serialized;
+            return false;
+          }
+          rollbackPayload = serialized;
+          return true;
+        },
+      );
+      expect(result['status'], KingConfigRuntimeTransaction.rolledBack);
+      for (final payload in [candidatePayload!, rollbackPayload!]) {
+        final decoded = jsonDecode(payload) as Map;
+        expect(decoded.containsKey('kingConfigRequestedCapabilities'), isFalse);
+        expect(decoded.containsKey('kingConfigTransformationReport'), isFalse);
+        expect(decoded.containsKey('kingConfigVerificationOutboundIndex'), isFalse);
+        expect(decoded.containsKey('kingTrafficTransformationProfile'), isFalse);
+      }
+    });
+
     test('rejects invalid full-config composition without calling runtime', () async {
       var calls = 0;
       final result = await KingConfigRuntimeTransaction.apply(
