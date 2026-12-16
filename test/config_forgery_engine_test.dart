@@ -4795,4 +4795,141 @@ void main() {
     });
   });
 
+
+  group('KING Xray runtime transaction bridge', () {
+    Map<String, dynamic> sourceConfig() => sampleTlsConfig();
+
+    const profile = KingConfigTransformationProfile(
+      rootSections: {
+        'log': {'loglevel': 'warning'},
+      },
+    );
+
+    test('accepts a structurally valid candidate but never claims traffic verification', () async {
+      final source = sourceConfig();
+      String? received;
+      final result = await KingConfigRuntimeTransaction.apply(
+        sourceConfig: source,
+        profile: profile,
+        applyToRuntime: (serialized) async {
+          received = serialized;
+          return true;
+        },
+      );
+      expect(result['status'], KingConfigRuntimeTransaction.runtimeApplied);
+      expect(received, isNotNull);
+      expect(jsonDecode(received!)['log'], {'loglevel': 'warning'});
+      expect(result['rollbackConfig'], isA<String>());
+      expect(result['appliedFingerprint'],
+          KingConfigRuntimeTransaction.fingerprint(received!));
+      expect(result['detail'].toString(), contains('not yet VERIFIED'));
+      expect(result['status'], isNot('VERIFIED'));
+    });
+
+    test('rejects invalid full-config composition without calling runtime', () async {
+      var calls = 0;
+      final result = await KingConfigRuntimeTransaction.apply(
+        sourceConfig: sourceConfig(),
+        profile: const KingConfigTransformationProfile(
+          rootSections: {'log': 'not-an-object'},
+        ),
+        applyToRuntime: (_) async {
+          calls++;
+          return true;
+        },
+      );
+      expect(result['status'], KingConfigRuntimeTransaction.rejected);
+      expect(calls, 0);
+    });
+
+    test('rejects stale source fingerprint before touching runtime', () async {
+      var calls = 0;
+      final result = await KingConfigRuntimeTransaction.apply(
+        sourceConfig: sourceConfig(),
+        profile: profile,
+        expectedSourceFingerprint: 'stale-fingerprint',
+        applyToRuntime: (_) async {
+          calls++;
+          return true;
+        },
+      );
+      expect(result['status'], KingConfigRuntimeTransaction.staleSource);
+      expect(calls, 0);
+    });
+
+    test('restores previous config when runtime rejects candidate', () async {
+      final source = sourceConfig();
+      final calls = <String>[];
+      final result = await KingConfigRuntimeTransaction.apply(
+        sourceConfig: source,
+        profile: profile,
+        applyToRuntime: (serialized) async {
+          calls.add(serialized);
+          return calls.length == 2;
+        },
+      );
+      expect(result['status'], KingConfigRuntimeTransaction.rolledBack);
+      expect(calls, hasLength(2));
+      expect(jsonDecode(calls.last), source);
+      expect(result['rollbackSucceeded'], isTrue);
+    });
+
+    test('surfaces rollback failure instead of reporting success', () async {
+      var calls = 0;
+      final result = await KingConfigRuntimeTransaction.apply(
+        sourceConfig: sourceConfig(),
+        profile: profile,
+        applyToRuntime: (_) async {
+          calls++;
+          return false;
+        },
+      );
+      expect(result['status'], KingConfigRuntimeTransaction.rollbackFailed);
+      expect(result['rollbackAttempted'], isTrue);
+      expect(result['rollbackSucceeded'], isFalse);
+      expect(calls, 2);
+    });
+
+    test('refuses rollback when active config fingerprint has changed', () async {
+      final previous = jsonEncode(sourceConfig());
+      final current = jsonEncode({
+        ...sourceConfig(),
+        'log': {'loglevel': 'debug'},
+      });
+      var calls = 0;
+      final result = await KingConfigRuntimeTransaction.rollback(
+        rollbackConfig: previous,
+        currentSerializedConfig: current,
+        expectedCurrentFingerprint: 'not-the-current-fingerprint',
+        applyToRuntime: (_) async {
+          calls++;
+          return true;
+        },
+      );
+      expect(result['status'], KingConfigRuntimeTransaction.staleSource);
+      expect(calls, 0);
+    });
+
+    test('applies a valid rollback snapshot only after fingerprint validation', () async {
+      final previous = jsonEncode(sourceConfig());
+      final current = jsonEncode({
+        ...sourceConfig(),
+        'log': {'loglevel': 'debug'},
+      });
+      String? restored;
+      final result = await KingConfigRuntimeTransaction.rollback(
+        rollbackConfig: previous,
+        currentSerializedConfig: current,
+        expectedCurrentFingerprint:
+            KingConfigRuntimeTransaction.fingerprint(current),
+        applyToRuntime: (serialized) async {
+          restored = serialized;
+          return true;
+        },
+      );
+      expect(result['status'], KingConfigRuntimeTransaction.rolledBack);
+      expect(jsonDecode(restored!), sourceConfig());
+    });
+  });
+
 }
