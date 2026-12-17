@@ -127,7 +127,6 @@ void main() {
       SharedPreferences.setMockInitialValues({});
       final request = _request();
       final pool = KingNetworkResourcePool();
-      final adapter = KingPersistentResourcePoolPhaseAdapter(pool: pool);
       final verificationTime = DateTime.utc(2026, 12, 17, 18);
       final verified = KingNetworkPhaseResult(
         phase: KingNetworkPhase.realTransportVerification,
