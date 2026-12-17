@@ -563,6 +563,7 @@ int? _kingActiveAppliedConnectionGeneration;
 String? _kingActiveAppliedCoreId;
 String? _kingActiveAppliedConfigCompatibilityFailure;
 int? _kingActiveAppliedVariant;
+String? _kingActiveAppliedConfigSource;
 
 List<String> _kingCompatibilityIssuesForConfig(String config) {
   final coreId = ownVpnDetectCoreId(config);
@@ -572,7 +573,12 @@ List<String> _kingCompatibilityIssuesForConfig(String config) {
   return KingCoreConfigValidation.inspect(config, coreId);
 }
 
-void _kingRecordAppliedConfig(Server server, int? variant, String config) {
+void _kingRecordAppliedConfig(
+  Server server,
+  int? variant,
+  String config, {
+  String source = 'direct-config',
+}) {
   final serialized = sanitizeCfg(config);
   _kingActiveAppliedConfigFingerprint =
       sha256.convert(utf8.encode(serialized)).toString();
@@ -583,6 +589,7 @@ void _kingRecordAppliedConfig(Server server, int? variant, String config) {
   _kingActiveAppliedConfigCompatibilityFailure =
       issues.isEmpty ? null : issues.join(', ');
   _kingActiveAppliedVariant = variant;
+  _kingActiveAppliedConfigSource = source;
 }
 
 String _kingProtocolIdFromLink(String raw) {
@@ -6734,6 +6741,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         tlsOwnedByCore: !const <String>{'wireguard', 'amneziawg'}.contains(
           _kingProtocolIdFromLink(server.link),
         ),
+        runtimeCandidateSource: active
+            ? (_kingActiveAppliedConfigSource ?? 'unknown')
+            : 'not-active',
         detail: compatibilityFailure ?? (active
             ? (transformed
                 ? 'The exact generated transformed-profile fingerprint is bound to the active server/core session'
@@ -7330,6 +7340,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       _kingActiveAppliedCoreId = null;
       _kingActiveAppliedConfigCompatibilityFailure = null;
       _kingActiveAppliedVariant = null;
+      _kingActiveAppliedConfigSource = null;
       _stopping = false;
       _lastOwnStop = DateTime.now();
       _dropDeferred = false; // DROPFIX: این قطع از خود ما بود
@@ -9789,7 +9800,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           return false;
         }
         tunWarn = false;
-        if (!proxyOnly && !abort) _kingRecordAppliedConfig(s, nv, sanitizeCfg(cfg));
+        if (!proxyOnly && !abort) {
+          _kingRecordAppliedConfig(
+            s, nv, sanitizeCfg(cfg), source: 'proxy-only',
+          );
+        }
         return true;
       }
       bool? t;
@@ -9977,6 +9992,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           s,
           cfgCandidates[ci].generatedVariant,
           sanitizeCfg(cfgTries[ci]),
+          source: cfgCandidates[ci].source,
         );
       }
       // A config is accepted only after CONNECTED, a confirmed Android TUN,

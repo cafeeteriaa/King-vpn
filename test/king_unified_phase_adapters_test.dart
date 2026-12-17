@@ -33,6 +33,34 @@ KingNetworkPhaseContext _context({
 
 void main() {
   group('KING unified runtime phase adapters', () {
+    test('reports the exact active candidate source without claiming traffic verification', () async {
+      final adapter = KingConfigurationTransformationPhaseAdapter(
+        build: (_) async => const KingConfigurationProfileProposal(
+          profileId: 'profile-hash',
+          fingerprint: 'config-hash',
+          coreId: 'xray',
+          variantId: '23',
+          syntacticallyValid: true,
+          applied: true,
+          rollbackAvailable: true,
+          transformationApplied: true,
+          runtimeBound: true,
+          protocolId: 'vless',
+          runtimeCandidateSource: 'generated-profile',
+        ),
+      );
+      final result = await adapter.execute(_context(
+        request: _request(),
+        phase: KingNetworkPhase.configurationTransformation,
+      ));
+      expect(result.status, KingNetworkPhaseStatus.completed);
+      expect(
+        result.evidence.metadata['runtime_candidate_source'],
+        'generated-profile',
+      );
+      expect(result.evidence.realTrafficVerified, isFalse);
+    });
+
     test('resource pool persists evidence history and keeps verified records on rediscovery', () async {
       SharedPreferences.setMockInitialValues({});
       final request = _request();

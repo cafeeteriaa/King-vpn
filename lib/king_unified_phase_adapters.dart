@@ -655,6 +655,7 @@ class KingConfigurationProfileProposal {
     this.runtimeBound = false, this.rollbackFingerprint, this.detail = '',
     this.destinationHost = '', this.destinationPort = 0, this.protocolId = '',
     this.requireTlsValidation = false, this.tlsOwnedByCore = true,
+    this.runtimeCandidateSource = 'not-active',
   });
   final String profileId, fingerprint, coreId, variantId;
   /// The compatible transformation pipeline changed the generated profile.
@@ -671,6 +672,8 @@ class KingConfigurationProfileProposal {
   final String protocolId;
   final bool requireTlsValidation;
   final bool tlsOwnedByCore;
+  /// Exact candidate origin recorded only after the selected runtime config starts.
+  final String runtimeCandidateSource;
 }
 typedef KingConfigurationProfileBuilder =
     Future<KingConfigurationProfileProposal?> Function(KingNetworkPhaseContext context);
@@ -741,6 +744,7 @@ class KingConfigurationTransformationPhaseAdapter implements KingNetworkPhaseAda
           'protocol_id': proposal.protocolId,
           'require_tls_validation': proposal.requireTlsValidation,
           'tls_owned_by_core': proposal.tlsOwnedByCore,
+          'runtime_candidate_source': proposal.runtimeCandidateSource,
         },
       ),
     );
