@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:king_vpn/prefs_store.dart';
@@ -175,6 +176,72 @@ void main() {
       expect(restoredPool.all.single.history, hasLength(2));
       expect(restoredPool.all.single.history.last.testReference, 'test-bidirectional-traffic');
       expect(restoredPool.all.single.history.last.metadata['upload_bytes'], 128);
+    });
+
+    test('restored verified resources expire when their bidirectional evidence is stale', () async {
+      final now = DateTime.utc(2026, 12, 17, 18);
+      final metadata = <String, Object?>{
+        'probe_scope': 'active_app_owned_tunnel',
+        'bidirectional_http_request_response': true,
+        'successful_samples': 2,
+        'total_samples': 2,
+        'upload_bytes': 128,
+        'download_bytes': 512,
+      };
+      Map<String, Object?> persistedRecord(DateTime observedAt) => {
+        'id': 'cached-resource',
+        'kind': 'vpnEndpoint',
+        'state': 'verified',
+        'last_test': observedAt.toIso8601String(),
+        'failures': <String>[],
+        'history': [{
+          'observed_at': observedAt.toIso8601String(),
+          'real_traffic_verified': true,
+          'confidence': 1,
+          'test_reference': 'persisted-bidirectional-probe',
+          'metadata': metadata,
+        }],
+        'metrics': <String, Object?>{
+          'availability': 1, 'throughput': 1, 'download': 1, 'upload': 1,
+          'latency': 42, 'loss': 0, 'stability': 1, 'dns': 1,
+          'ipv4': true, 'ipv6': false, 'transport': 1,
+        },
+      };
+
+      SharedPreferences.setMockInitialValues({
+        'king_unified_resource_pool_v1': jsonEncode([
+          persistedRecord(now.subtract(const Duration(minutes: 3))),
+        ]),
+      });
+      final stalePool = KingNetworkResourcePool();
+      final staleAdapter = KingPersistentResourcePoolPhaseAdapter(
+        pool: stalePool, clock: () => now,
+      );
+      await staleAdapter.execute(_context(
+        request: _request(),
+        phase: KingNetworkPhase.resourcePoolMaintenance,
+      ));
+      expect(stalePool.all, hasLength(1));
+      expect(
+        stalePool.all.single.state,
+        KingNetworkResourceState.pendingVerification,
+      );
+
+      SharedPreferences.setMockInitialValues({
+        'king_unified_resource_pool_v1': jsonEncode([
+          persistedRecord(now.subtract(const Duration(seconds: 20))),
+        ]),
+      });
+      final freshPool = KingNetworkResourcePool();
+      final freshAdapter = KingPersistentResourcePoolPhaseAdapter(
+        pool: freshPool, clock: () => now,
+      );
+      await freshAdapter.execute(_context(
+        request: _request(),
+        phase: KingNetworkPhase.resourcePoolMaintenance,
+      ));
+      expect(freshPool.all, hasLength(1));
+      expect(freshPool.all.single.state, KingNetworkResourceState.verified);
     });
 
     test('resource pool rejects stale, incomplete, and non-completed verification evidence', () async {

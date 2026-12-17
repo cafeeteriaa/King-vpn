@@ -1098,16 +1098,55 @@ class KingPersistentResourcePoolPhaseAdapter implements KingNetworkPhaseAdapter 
                 : <String, dynamic>{};
             final failures = (item['failures'] as List? ?? const <Object?>[])
                 .whereType<String>().toSet();
+            final history = (item['history'] as List? ?? const <Object?>[])
+                .whereType<Map>()
+                .map((rawEvidence) {
+              final saved = Map<String, dynamic>.from(rawEvidence);
+              final metadata = saved['metadata'] is Map
+                  ? Map<String, Object?>.from(saved['metadata'] as Map)
+                  : const <String, Object?>{};
+              return KingNetworkEvidence(
+                observedAt: DateTime.tryParse(saved['observed_at']?.toString() ?? ''),
+                networkType: saved['network_type']?.toString(),
+                latencyMs: (saved['latency_ms'] as num?)?.toDouble(),
+                packetLossRatio: (saved['packet_loss_ratio'] as num?)?.toDouble(),
+                downloadMbps: (saved['download_mbps'] as num?)?.toDouble(),
+                uploadMbps: (saved['upload_mbps'] as num?)?.toDouble(),
+                throughputMbps: (saved['throughput_mbps'] as num?)?.toDouble(),
+                stabilityRatio: (saved['stability_ratio'] as num?)?.toDouble(),
+                ipv4Available: saved['ipv4_available'] as bool?,
+                ipv6Available: saved['ipv6_available'] as bool?,
+                dnsHealthy: saved['dns_healthy'] as bool?,
+                realTrafficVerified: saved['real_traffic_verified'] == true,
+                confidence: (saved['confidence'] as num?)?.toDouble() ?? 0,
+                failureCode: saved['failure_code']?.toString(),
+                testReference: saved['test_reference']?.toString(),
+                metadata: metadata,
+              );
+            }).toList(growable: false);
+            final persistedState = KingNetworkResourceState.values.firstWhere(
+              (v) => v.name == item['state'],
+              orElse: () => KingNetworkResourceState.pendingVerification,
+            );
+            // Persisted VERIFIED is only a cache hint. It expires with its
+            // supporting bidirectional tunnel evidence and must be rechecked
+            // after restart rather than trusted indefinitely.
+            final hasFreshVerification = history.any(
+              (evidence) => isFreshVerifiedNetworkEvidence(
+                evidence, (clock ?? DateTime.now)(),
+              ),
+            );
+            final restoredState = persistedState == KingNetworkResourceState.verified &&
+                    !hasFreshVerification
+                ? KingNetworkResourceState.pendingVerification
+                : persistedState;
             pool.upsert(KingNetworkResourceRecord(
               id: id,
               kind: KingNetworkResourceKind.values.firstWhere(
                 (v) => v.name == item['kind'],
                 orElse: () => KingNetworkResourceKind.vpnEndpoint,
               ),
-              state: KingNetworkResourceState.values.firstWhere(
-                (v) => v.name == item['state'],
-                orElse: () => KingNetworkResourceState.pendingVerification,
-              ),
+              state: restoredState,
               metrics: KingNetworkResourceMetrics(
                 availabilityRatio: (metrics['availability'] as num?)?.toDouble() ?? 0,
                 throughputMbps: (metrics['throughput'] as num?)?.toDouble() ?? 0,
@@ -1123,32 +1162,7 @@ class KingPersistentResourcePoolPhaseAdapter implements KingNetworkPhaseAdapter 
               ),
               lastTestAt: DateTime.tryParse(item['last_test']?.toString() ?? '') ?? DateTime.fromMillisecondsSinceEpoch(0),
               independentFailureEvidence: Set<String>.unmodifiable(failures),
-              history: (item['history'] as List? ?? const <Object?>[])
-                  .whereType<Map>()
-                  .map((rawEvidence) {
-                final saved = Map<String, dynamic>.from(rawEvidence);
-                final metadata = saved['metadata'] is Map
-                    ? Map<String, Object?>.from(saved['metadata'] as Map)
-                    : const <String, Object?>{};
-                return KingNetworkEvidence(
-                  observedAt: DateTime.tryParse(saved['observed_at']?.toString() ?? ''),
-                  networkType: saved['network_type']?.toString(),
-                  latencyMs: (saved['latency_ms'] as num?)?.toDouble(),
-                  packetLossRatio: (saved['packet_loss_ratio'] as num?)?.toDouble(),
-                  downloadMbps: (saved['download_mbps'] as num?)?.toDouble(),
-                  uploadMbps: (saved['upload_mbps'] as num?)?.toDouble(),
-                  throughputMbps: (saved['throughput_mbps'] as num?)?.toDouble(),
-                  stabilityRatio: (saved['stability_ratio'] as num?)?.toDouble(),
-                  ipv4Available: saved['ipv4_available'] as bool?,
-                  ipv6Available: saved['ipv6_available'] as bool?,
-                  dnsHealthy: saved['dns_healthy'] as bool?,
-                  realTrafficVerified: saved['real_traffic_verified'] == true,
-                  confidence: (saved['confidence'] as num?)?.toDouble() ?? 0,
-                  failureCode: saved['failure_code']?.toString(),
-                  testReference: saved['test_reference']?.toString(),
-                  metadata: metadata,
-                );
-              }).toList(growable: false),
+              history: history,
             ));
           }
         }
