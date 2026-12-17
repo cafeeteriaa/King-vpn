@@ -711,11 +711,29 @@ class KingConfigurationTransformationPhaseAdapter implements KingNetworkPhaseAda
     // A syntactically valid proposal for another profile/core/protocol must
     // never be reported as applied to this request.
     // Preparation is separate from live-core binding and traffic verification.
-    final complete = valid && proposal.transformationApplied;
+    // When an active candidate is a known fallback (own-config or relay), a
+    // generated-profile transformation must not be attributed to that session.
+    // The proxy-only startup path is allowed because its exact config fingerprint
+    // is independently matched by the live builder before it sets this flag.
+    const generatedRuntimeSources = <String>{
+      'generated-profile',
+      'base-profile',
+      'proxy-only',
+      'direct-config',
+    };
+    final runtimeTransformationProvenanceMatches =
+        !proposal.runtimeBound ||
+        !proposal.transformationApplied ||
+        generatedRuntimeSources.contains(proposal.runtimeCandidateSource);
+    final complete = valid &&
+        proposal.transformationApplied &&
+        runtimeTransformationProvenanceMatches;
     return KingNetworkPhaseResult(
       phase: phase,
       status: complete ? KingNetworkPhaseStatus.completed : KingNetworkPhaseStatus.partial,
-      detail: proposal.detail.isNotEmpty ? proposal.detail :
+      detail: !runtimeTransformationProvenanceMatches
+          ? 'The active fallback candidate is not the generated profile; transformation cannot be attributed to this runtime session'
+          : proposal.detail.isNotEmpty ? proposal.detail :
         (complete
           ? (proposal.runtimeBound
               ? 'Compatible transformed profile is bound to the active core session'
@@ -745,6 +763,8 @@ class KingConfigurationTransformationPhaseAdapter implements KingNetworkPhaseAda
           'require_tls_validation': proposal.requireTlsValidation,
           'tls_owned_by_core': proposal.tlsOwnedByCore,
           'runtime_candidate_source': proposal.runtimeCandidateSource,
+          'runtime_transformation_provenance_matches':
+              runtimeTransformationProvenanceMatches,
         },
       ),
     );

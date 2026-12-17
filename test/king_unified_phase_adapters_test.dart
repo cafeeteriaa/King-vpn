@@ -61,6 +61,68 @@ void main() {
       expect(result.evidence.realTrafficVerified, isFalse);
     });
 
+    test('does not attribute an active generated transformation to own-config or relay fallbacks', () async {
+      for (final source in const <String>[
+        'own-config', 'relay', 'unknown', 'not-active',
+      ]) {
+        final adapter = KingConfigurationTransformationPhaseAdapter(
+          build: (_) async => KingConfigurationProfileProposal(
+            profileId: 'profile-hash',
+            fingerprint: 'config-hash',
+            coreId: 'xray',
+            variantId: '23',
+            syntacticallyValid: true,
+            applied: true,
+            rollbackAvailable: true,
+            transformationApplied: true,
+            runtimeBound: true,
+            protocolId: 'vless',
+            runtimeCandidateSource: source,
+          ),
+        );
+        final result = await adapter.execute(_context(
+          request: _request(),
+          phase: KingNetworkPhase.configurationTransformation,
+        ));
+        expect(result.status, KingNetworkPhaseStatus.partial, reason: source);
+        expect(result.evidence.metadata['transformation_applied'], isTrue);
+        expect(
+          result.evidence.metadata['runtime_transformation_provenance_matches'],
+          isFalse,
+          reason: source,
+        );
+        expect(result.evidence.realTrafficVerified, isFalse);
+      }
+    });
+
+    test('keeps prepared transformations distinct from active runtime provenance', () async {
+      final adapter = KingConfigurationTransformationPhaseAdapter(
+        build: (_) async => const KingConfigurationProfileProposal(
+          profileId: 'profile-hash',
+          fingerprint: 'config-hash',
+          coreId: 'xray',
+          variantId: '23',
+          syntacticallyValid: true,
+          applied: true,
+          rollbackAvailable: true,
+          transformationApplied: true,
+          runtimeBound: false,
+          protocolId: 'vless',
+          runtimeCandidateSource: 'not-active',
+        ),
+      );
+      final result = await adapter.execute(_context(
+        request: _request(),
+        phase: KingNetworkPhase.configurationTransformation,
+      ));
+      expect(result.status, KingNetworkPhaseStatus.completed);
+      expect(
+        result.evidence.metadata['runtime_transformation_provenance_matches'],
+        isTrue,
+      );
+      expect(result.evidence.realTrafficVerified, isFalse);
+    });
+
     test('resource pool persists evidence history and keeps verified records on rediscovery', () async {
       SharedPreferences.setMockInitialValues({});
       final request = _request();
