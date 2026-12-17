@@ -128,17 +128,29 @@ void main() {
       final request = _request();
       final pool = KingNetworkResourcePool();
       final adapter = KingPersistentResourcePoolPhaseAdapter(pool: pool);
+      final verificationTime = DateTime.utc(2026, 12, 17, 18);
       final verified = KingNetworkPhaseResult(
         phase: KingNetworkPhase.realTransportVerification,
         status: KingNetworkPhaseStatus.completed,
         evidence: KingNetworkEvidence(
-          observedAt: DateTime.utc(2026, 12, 2),
+          observedAt: verificationTime,
           latencyMs: 42,
           realTrafficVerified: true,
           confidence: 1,
           testReference: 'test-bidirectional-traffic',
-          metadata: const {'upload_bytes': 128, 'download_bytes': 512},
+          metadata: const {
+            'probe_scope': 'active_app_owned_tunnel',
+            'bidirectional_http_request_response': true,
+            'successful_samples': 2,
+            'total_samples': 2,
+            'upload_bytes': 128,
+            'download_bytes': 512,
+          },
         ),
+      );
+      final adapter = KingPersistentResourcePoolPhaseAdapter(
+        pool: pool,
+        clock: () => verificationTime.add(const Duration(seconds: 5)),
       );
       await adapter.execute(_context(
         request: request,
@@ -150,7 +162,10 @@ void main() {
       expect(pool.all.single.history, hasLength(1));
 
       final restoredPool = KingNetworkResourcePool();
-      final restoredAdapter = KingPersistentResourcePoolPhaseAdapter(pool: restoredPool);
+      final restoredAdapter = KingPersistentResourcePoolPhaseAdapter(
+        pool: restoredPool,
+        clock: () => verificationTime.add(const Duration(seconds: 5)),
+      );
       await restoredAdapter.execute(_context(
         request: request,
         phase: KingNetworkPhase.resourcePoolMaintenance,
@@ -161,6 +176,123 @@ void main() {
       expect(restoredPool.all.single.history, hasLength(2));
       expect(restoredPool.all.single.history.last.testReference, 'test-bidirectional-traffic');
       expect(restoredPool.all.single.history.last.metadata['upload_bytes'], 128);
+    });
+
+    test('resource pool rejects stale, incomplete, and non-completed verification evidence', () async {
+      final now = DateTime.utc(2026, 12, 17, 18);
+      final validMetadata = <String, Object?>{
+        'probe_scope': 'active_app_owned_tunnel',
+        'bidirectional_http_request_response': true,
+        'successful_samples': 2,
+        'total_samples': 2,
+        'upload_bytes': 128,
+        'download_bytes': 512,
+      };
+      final cases = <String, KingNetworkPhaseResult>{
+        'stale evidence': KingNetworkPhaseResult(
+          phase: KingNetworkPhase.realTransportVerification,
+          status: KingNetworkPhaseStatus.completed,
+          evidence: KingNetworkEvidence(
+            observedAt: now.subtract(const Duration(minutes: 3)),
+            realTrafficVerified: true, confidence: 1,
+            testReference: 'stale', metadata: validMetadata,
+          ),
+        ),
+        'missing reverse traffic': KingNetworkPhaseResult(
+          phase: KingNetworkPhase.realTransportVerification,
+          status: KingNetworkPhaseStatus.completed,
+          evidence: KingNetworkEvidence(
+            observedAt: now, realTrafficVerified: true, confidence: 1,
+            testReference: 'one-way',
+            metadata: {...validMetadata, 'download_bytes': 0},
+          ),
+        ),
+        'missing probe scope': KingNetworkPhaseResult(
+          phase: KingNetworkPhase.realTransportVerification,
+          status: KingNetworkPhaseStatus.completed,
+          evidence: KingNetworkEvidence(
+            observedAt: now, realTrafficVerified: true, confidence: 1,
+            testReference: 'unscoped',
+            metadata: {...validMetadata}..remove('probe_scope'),
+          ),
+        ),
+        'partial phase cannot promote': KingNetworkPhaseResult(
+          phase: KingNetworkPhase.realTransportVerification,
+          status: KingNetworkPhaseStatus.partial,
+          evidence: KingNetworkEvidence(
+            observedAt: now, realTrafficVerified: true, confidence: 1,
+            testReference: 'partial', metadata: validMetadata,
+          ),
+        ),
+        'future evidence outside tolerance': KingNetworkPhaseResult(
+          phase: KingNetworkPhase.realTransportVerification,
+          status: KingNetworkPhaseStatus.completed,
+          evidence: KingNetworkEvidence(
+            observedAt: now.add(const Duration(minutes: 1)),
+            realTrafficVerified: true, confidence: 1,
+            testReference: 'future', metadata: validMetadata,
+          ),
+        ),
+      };
+
+      for (final entry in cases.entries) {
+        SharedPreferences.setMockInitialValues({});
+        final pool = KingNetworkResourcePool();
+        final adapter = KingPersistentResourcePoolPhaseAdapter(
+          pool: pool,
+          clock: () => now,
+        );
+        final result = await adapter.execute(_context(
+          request: _request(),
+          phase: KingNetworkPhase.resourcePoolMaintenance,
+          previous: {KingNetworkPhase.realTransportVerification: entry.value},
+        ));
+        expect(pool.all, isEmpty, reason: entry.key);
+        expect(
+          result.evidence.metadata['verification_evidence_accepted'],
+          isFalse,
+          reason: entry.key,
+        );
+      }
+    });
+
+    test('resource pool evidence validator rejects malformed sample counters and confidence', () {
+      final now = DateTime.utc(2026, 12, 17, 18);
+      final base = KingNetworkEvidence(
+        observedAt: now,
+        realTrafficVerified: true,
+        confidence: 1,
+        testReference: 'complete',
+        metadata: const {
+          'probe_scope': 'active_app_owned_tunnel',
+          'bidirectional_http_request_response': true,
+          'successful_samples': 3,
+          'total_samples': 2,
+          'upload_bytes': 128,
+          'download_bytes': 512,
+        },
+      );
+      expect(isFreshVerifiedNetworkEvidence(base, now), isFalse);
+      expect(
+        isFreshVerifiedNetworkEvidence(
+          KingNetworkEvidence(
+            observedAt: now,
+            realTrafficVerified: true,
+            confidence: 1.1,
+            testReference: 'bad-confidence',
+            metadata: {
+              'probe_scope': 'active_app_owned_tunnel',
+              'bidirectional_http_request_response': true,
+              'successful_samples': 1,
+              'total_samples': 1,
+              'upload_bytes': 1,
+              'download_bytes': 1,
+            },
+          ),
+          now,
+        ),
+        isFalse,
+      );
     });
 
     test('parses a matching RFC5389 XOR-MAPPED-ADDRESS response', () {

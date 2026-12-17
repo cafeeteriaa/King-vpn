@@ -1016,13 +1016,61 @@ class KingAdaptiveRecoveryPhaseAdapter implements KingNetworkPhaseAdapter {
   }
 }
 
+/// A persisted resource is promoted to VERIFIED only from fresh, complete
+/// evidence produced by the active app-owned tunnel probe. This is a second
+/// validation boundary: a status flag alone is not sufficient proof.
+bool isFreshVerifiedNetworkEvidence(
+  KingNetworkEvidence evidence,
+  DateTime now,
+) {
+  final observedAt = evidence.observedAt;
+  if (!evidence.realTrafficVerified || observedAt == null) return false;
+  final age = now.difference(observedAt);
+  if (age < const Duration(seconds: -30) ||
+      age > const Duration(minutes: 2)) {
+    return false;
+  }
+  if (evidence.testReference == null ||
+      evidence.testReference!.trim().isEmpty) {
+    return false;
+  }
+  if (evidence.metadata['probe_scope'] != 'active_app_owned_tunnel' ||
+      evidence.metadata['bidirectional_http_request_response'] != true) {
+    return false;
+  }
+  final successfulSamples = evidence.metadata['successful_samples'];
+  final totalSamples = evidence.metadata['total_samples'];
+  final uploadBytes = evidence.metadata['upload_bytes'];
+  final downloadBytes = evidence.metadata['download_bytes'];
+  if (successfulSamples is! int ||
+      totalSamples is! int ||
+      successfulSamples <= 0 ||
+      totalSamples <= 0 ||
+      successfulSamples > totalSamples ||
+      uploadBytes is! num ||
+      downloadBytes is! num ||
+      !uploadBytes.isFinite ||
+      !downloadBytes.isFinite ||
+      uploadBytes <= 0 ||
+      downloadBytes <= 0) {
+    return false;
+  }
+  final latency = evidence.latencyMs;
+  if (latency != null && (!latency.isFinite || latency < 0)) return false;
+  return evidence.confidence.isFinite &&
+      evidence.confidence > 0 &&
+      evidence.confidence <= 1;
+}
+
 class KingPersistentResourcePoolPhaseAdapter implements KingNetworkPhaseAdapter {
   KingPersistentResourcePoolPhaseAdapter({
     required this.pool,
     this.preferenceKey = 'king_unified_resource_pool_v1',
+    this.clock,
   });
   final KingNetworkResourcePool pool;
   final String preferenceKey;
+  final DateTime Function()? clock;
   Future<void>? _loadFlight;
   bool _loaded = false;
   @override
@@ -1250,7 +1298,13 @@ class KingPersistentResourcePoolPhaseAdapter implements KingNetworkPhaseAdapter 
       }
     }
     final verified = context.previousResults[KingNetworkPhase.realTransportVerification];
-    if (verified?.evidence.realTrafficVerified == true) {
+    final verificationAccepted = verified != null &&
+        verified.status == KingNetworkPhaseStatus.completed &&
+        isFreshVerifiedNetworkEvidence(
+          verified.evidence,
+          (clock ?? DateTime.now)(),
+        );
+    if (verificationAccepted) {
       _addEvidence(
         kind: 'vpn-profile', value: context.request.profile.id,
         resourceKind: context.request.profile.scope == KingConnectionScope.proxy
@@ -1259,13 +1313,20 @@ class KingPersistentResourcePoolPhaseAdapter implements KingNetworkPhaseAdapter 
       );
     }
     await _save();
+    final verificationDetail = verified == null
+        ? 'No real-tunnel verification result was supplied'
+        : verificationAccepted
+            ? 'Fresh bidirectional app-owned tunnel evidence accepted'
+            : 'Verification evidence was stale, incomplete, or not completed; resource was not promoted to VERIFIED';
     return KingNetworkPhaseResult(
       phase: phase,
       status: KingNetworkPhaseStatus.completed,
-      detail: 'Resource pool checkpoint persisted; transient failures are retained and no automatic pruning is performed',
+      detail: 'Resource pool checkpoint persisted; $verificationDetail; transient failures are retained and no automatic pruning is performed',
       evidence: KingNetworkEvidence(
-        observedAt: DateTime.now(), confidence: 1,
+        observedAt: (clock ?? DateTime.now)(), confidence: 1,
         metadata: <String, Object?>{
+          'verification_evidence_accepted': verificationAccepted,
+          'verification_rejection_reason': verificationAccepted ? null : verificationDetail,
           'resource_count': pool.all.length,
           'verified_count': pool.all.where((r) => r.state == KingNetworkResourceState.verified).length,
           'pending_verification_count': pool.all.where((r) => r.state == KingNetworkResourceState.pendingVerification).length,
