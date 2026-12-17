@@ -218,3 +218,22 @@ Updated: 2026-12-15
 - Xray remains IN PROGRESS; no later core started; main untouched.
 
 Next: validate exact-HEAD CI, fix any real regression without weakening evidence gates, then continue Xray-specific runtime/transaction and recovery audit.
+
+
+## Session 062 — Xray start-candidate provenance and exact-HEAD CI
+Updated: 2026-12-17
+
+- Branch: `work/traffic-forgery-session020`
+- Code HEAD before this documentation checkpoint: `1233daf23fbd11df654fb7c4d4990862d03f4cb9`
+- Code commit parent: `f2fad3e5dcb718aebc58e8738bc96710cfa22b8c`
+- PR: [#150](https://github.com/cafeeteriaa/King-vpn/pull/150), draft, open, base `main`; no merge performed.
+- Code change in `lib/config_forgery_engine.dart`: introduced immutable `KingConfigRuntimeCandidate` records and ordered `buildStartCandidates` construction so each exact prepared Xray config retains source provenance. Own-config and relay candidates carry no generated variant ID; generated profile/base candidates retain the selected variant ID. This prevents diagnostics from attributing a fallback/relay config to a generated NAT variant that was not actually selected.
+- `lib/main.dart` now builds the exact ordered candidate list through that helper and records the variant associated with the candidate that actually started.
+- Added regression coverage for provenance ordering, duplicate base/profile suppression, and immutable candidate snapshots in `test/config_forgery_engine_test.dart`.
+- Exact-HEAD CI: [Run 49932219916](https://github.com/cafeeteriaa/King-vpn/actions/runs/49932219916), commit `1233daf23fbd11df654fb7c4d4990862d03f4cb9`, completed SUCCESS on 2026-12-16 23:48 UTC. Job steps confirmed PASS: source-repair guard; AmneziaWG AAR; Leaf; sing-box libbox; Xray libv2ray; Flutter dependency resolution; V2Ray plugin patch; unit tests; Dart analysis; optimized Android ARM64 release APK; complete source ZIP and APK artifact uploads.
+- Matching second workflow run: [Run 49932208069](https://github.com/cafeeteriaa/King-vpn/actions/runs/49932208069), same exact HEAD, completed SUCCESS. Its job also reports unit tests, analyze, ARM64 APK and artifact upload PASS.
+- CI scope is build/test evidence only; it does not prove installation, device TUN lifecycle, live Xray traffic, DNS leak resistance, IPv4/IPv6 reachability, failover under network changes, or CPU/battery performance.
+- Repository-wide active-run check: 0 in_progress; 1 queued run, [Run 47900968927](https://github.com/cafeeteriaa/King-vpn/actions/runs/47900968927), belongs to `feat/king-traffic-transform-atomic-engine-20261207` / PR #149, not this branch. No run was cancelled.
+- Open issues: Xray remains IN PROGRESS; Android device/TUN end-to-end, live-network transfer, DNS/IP leak, IPv4/IPv6, failover recovery and CPU/RAM/battery measurements remain UNVERIFIED. Earlier Session 061 test and runtime evidence must not be treated as device acceptance.
+- First next action: inspect and test the Android Xray start/stop + TUN ownership path against the exact candidate provenance, then add a deterministic end-to-end adapter test proving which candidate reaches native start and which variant is recorded after success. Preserve fallback ordering and all existing scanner/IP Clean/NAT source ranges and ports.
+
