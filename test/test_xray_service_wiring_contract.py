@@ -71,6 +71,11 @@ class XrayServiceWiringContractTest(unittest.TestCase):
         self.assertIn("nativeControllerInitialized = true;", ADAPTER)
         self.assertIn("if (!nativeControllerInitialized) return wireOnce();", ADAPTER)
 
+    def test_android_proc_reader_propagates_unavailable_fd_listing(self):
+        reader = (ROOT / "android_src/KingAndroidProcReader.java").read_text(encoding="utf-8")
+        self.assertIn("String[] list(String path) throws IOException", reader)
+        self.assertIn("KingProcessTelemetry.SYSTEM_READER.list(path)", reader)
+
     def test_adapter_never_owns_or_closes_borrowed_tun_fd(self):
         self.assertNotIn("ParcelFileDescriptor", ADAPTER)
         self.assertNotIn("close(tunFd", ADAPTER)
