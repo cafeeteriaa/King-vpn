@@ -18,9 +18,9 @@ def write_source(path: Path, source: str) -> None:
 
 def replace_once(path: Path, old: str, new: str, label: str) -> None:
     source = read_source(path)
-    newline = "\\r\\n" if "\\r\\n" in source else "\\n"
-    old = old.replace("\\n", newline)
-    new = new.replace("\\n", newline)
+    newline = "\r\n" if "\r\n" in source else "\n"
+    old = old.replace("\n", newline)
+    new = new.replace("\n", newline)
     if new in source:
         return
     count = source.count(old)
