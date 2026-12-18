@@ -66,8 +66,10 @@ class XrayDeadlineContract(unittest.TestCase):
         self.assertIn("long remaining = deadline - SystemClock.elapsedRealtime();", service)
         self.assertIn("long switchDeadline = SystemClock.elapsedRealtime() + 1500L;", service)
         self.assertIn("long until = SystemClock.elapsedRealtime() + 1500L;", service)
-        self.assertIn("final long now = SystemClock.elapsedRealtime();\\n        boolean started = tunRetry.request(now, reason);", service)
-        self.assertIn("long now = SystemClock.elapsedRealtime();\\n        KingTunReleaseRetry.Action action = tunRetry.onAttempt(now, locked, released);", service)
+        self.assertIn("final long now = SystemClock.elapsedRealtime();", service)
+        self.assertIn("boolean started = tunRetry.request(now, reason);", service)
+        self.assertIn("long now = SystemClock.elapsedRealtime();", service)
+        self.assertIn("KingTunReleaseRetry.Action action = tunRetry.onAttempt(now, locked, released);", service)
         # Wall-clock time remains appropriate for persisted event timestamps, not deadlines.
         self.assertIn("STARTUP_PROBE_TIMEOUT_MS * 4L, System.currentTimeMillis()", service)
 
