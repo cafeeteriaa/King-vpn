@@ -38,6 +38,28 @@ class GomobileXrayPackagePatchTests(unittest.TestCase):
             self.assertNotIn("Java_go_Seq_", native)
             self.assertNotIn("go/Seq", native.replace("org/kingvpn/xray/go/Seq", ""))
 
+    def test_preserves_crlf_line_endings_across_all_patched_files(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self._fixture(root)
+            for path in root.rglob("*"):
+                if path.is_file():
+                    original = path.read_bytes().replace(b"\\n", b"\\r\\n")
+                    path.write_bytes(original)
+
+            subprocess.run([sys.executable, str(PATCHER), str(root)], check=True)
+
+            expected = {
+                "bind/genjava.go": b"import org.kingvpn.xray.go.Seq;",
+                "bind/java/Seq.java": b"package org.kingvpn.xray.go;",
+                "bind/java/seq_android.c.support": b"Java_org_kingvpn_xray_go_Seq_init",
+                "bind/java/seq_android.h": b"org/kingvpn/xray/go/Seq",
+            }
+            for relative, token in expected.items():
+                data = (root / relative).read_bytes()
+                self.assertIn(token, data)
+                self.assertNotIn(b"\\n", data.replace(b"\\r\\n", b""))
+
     def test_patch_is_idempotent(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
