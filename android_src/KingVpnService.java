@@ -523,7 +523,9 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
     /** Try each server starting at [first]; the first one that comes up wins. */
     private boolean connectFrom(int first) {
         int n = servers.size();
-        StringBuilder failureChain = new StringBuilder();
+        int failureCount = 0;
+        String firstFailure = null;
+        String lastFailure = null;
         for (int k = 0; k < n; k++) {
             if (stopping) return false; // جدید: a Stop stops the list walk at once; no next server starts
             int idx = (first + k) % n;
@@ -541,14 +543,16 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
             }
             String reason = lastError == null || lastError.trim().isEmpty()
                     ? "startup failed without diagnostic" : lastError.trim();
-            if (failureChain.length() > 0) failureChain.append(" | ");
-            failureChain.append(s.coreId).append(" [").append(s.remark).append("]: ")
-                    .append(reason);
+            String detail = s.coreId + " [" + s.remark + "]: " + reason;
+            if (firstFailure == null) firstFailure = detail;
+            lastFailure = detail;
+            failureCount++;
             Log.w(TAG, "server/core attempt failed: " + s.remark + " via "
                     + s.coreId + "; " + reason);
         }
-        if (failureChain.length() > 0 && !stopping) {
-            lastError = "all " + n + " server/core attempts failed: " + failureChain;
+        if (failureCount > 0 && !stopping) {
+            lastError = "all " + failureCount + " of " + n + " server/core attempts failed; first="
+                    + firstFailure + (failureCount > 1 ? "; last=" + lastFailure : "");
         }
         return false;
     }

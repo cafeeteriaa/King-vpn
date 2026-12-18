@@ -8,6 +8,15 @@ ADAPTER = (ROOT / "android_src/KingXrayCoreAdapter.java").read_text(encoding="ut
 
 
 class XrayServiceWiringContractTest(unittest.TestCase):
+    def test_failover_diagnostics_remain_bounded_without_limiting_attempts(self):
+        connect = SERVICE[SERVICE.index("private boolean connectFrom(int first)"):
+                          SERVICE.index("private boolean bringUpWithTimeout")]
+        self.assertIn("for (int k = 0; k < n; k++)", connect)
+        self.assertIn("failureCount++;", connect)
+        self.assertIn("firstFailure", connect)
+        self.assertIn("lastFailure", connect)
+        self.assertNotIn("StringBuilder failureChain", connect)
+
     def test_all_distinct_backup_targets_are_retained(self):
         self.assertNotIn("MAX_BACKUPS", SERVICE)
         self.assertIn("for (int i = 0; i < arr.length(); i++)", SERVICE)
