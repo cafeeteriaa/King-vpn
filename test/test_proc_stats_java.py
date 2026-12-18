@@ -17,6 +17,7 @@ class ProcStatsJvmTest(unittest.TestCase):
             build = subprocess.run(
                 ["javac", "-nowarn", "-d", str(out),
                  str(ROOT / "android_src/KingProcStats.java"),
+                 str(ROOT / "android_src/KingProcessTelemetry.java"),
                  str(ROOT / "tools/java_test/KingProcStatsCheck.java")],
                 capture_output=True, text=True, timeout=90)
             self.assertEqual(build.returncode, 0, build.stdout + build.stderr)

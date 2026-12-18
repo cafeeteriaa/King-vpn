@@ -80,6 +80,12 @@ class MainActivity : FlutterActivity() {
             .setMethodCallHandler { call, result ->
                 try {
                     when (call.method) {
+                        "resources" -> {
+                            result.success(
+                                KingVpnService.instance?.getResourceSnapshot()
+                                    ?: mapOf("available" to false)
+                            )
+                        }
                         "start" -> {
                             val i = Intent(this, KingVpnService::class.java)
                             i.action = KingVpnService.ACTION_START

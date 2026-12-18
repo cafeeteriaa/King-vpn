@@ -43,6 +43,31 @@ public final class KingProcStatsCheck {
         check(KingProcStats.cpuPercent(0, 100, 0, 100) == KingProcStats.INVALID, "zero interval invalid");
         check(KingProcStats.cpuPercent(0, 100, 10_000, 0) == KingProcStats.INVALID, "zero tick rate invalid");
 
+        // Live telemetry: first CPU sample is unknown, the next is calculated from real tick deltas.
+        final java.util.Map<String, String> proc = new java.util.HashMap<>();
+        proc.put("/proc/self/stat", "1 (king) S 1 1 1 0 -1 0 0 0 0 0 100 50 0 0 20 0 1 0 1 0 0");
+        proc.put("/proc/self/status", "Name:\\tking\\nVmRSS:\\t  4096 kB\\n");
+        KingProcessTelemetry.Reader reader = new KingProcessTelemetry.Reader() {
+            @Override public String read(String path) throws java.io.IOException {
+                String value = proc.get(path);
+                if (value == null) throw new java.io.IOException("missing " + path);
+                return value;
+            }
+        };
+        KingProcessTelemetry telemetry = new KingProcessTelemetry();
+        KingProcessTelemetry.Snapshot first = telemetry.sample(reader, 1000L, 100L);
+        check(first.cpuPercent == KingProcStats.INVALID, "first CPU sample has no fabricated rate");
+        check(first.rssKb == 4096L && first.observedAtMs == 1000L, "RSS and observation time are exposed");
+        proc.put("/proc/self/stat", "1 (king) S 1 1 1 0 -1 0 0 0 0 0 150 100 0 0 20 0 1 0 1 0 0");
+        KingProcessTelemetry.Snapshot second = telemetry.sample(reader, 11000L, 100L);
+        check(Math.abs(second.cpuPercent - 10.0) < 1e-9, "CPU rate uses actual elapsed interval and tick frequency");
+        check(second.rssKb == 4096L, "RSS remains available on subsequent samples");
+        KingProcessTelemetry.Snapshot invalid = telemetry.sample(new KingProcessTelemetry.Reader() {
+            @Override public String read(String path) throws java.io.IOException { throw new java.io.IOException("denied"); }
+        }, 12000L, 100L);
+        check(invalid.cpuPercent == KingProcStats.INVALID && invalid.rssKb == KingProcStats.INVALID,
+                "proc access failure is represented as unavailable, never zero");
+
         System.out.println("KingProcStatsCheck: " + checks + " assertions passed");
     }
 }

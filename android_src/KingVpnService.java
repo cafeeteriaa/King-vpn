@@ -26,6 +26,8 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
+import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -232,6 +234,35 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
 
     /** Last error message for Dart diagnostics (populated on failures). */
     private volatile String lastError = "";
+
+    /** Process telemetry sampled by the existing VPN watchdog; invalid values remain -1. */
+    private final KingProcessTelemetry processTelemetry = new KingProcessTelemetry();
+    private volatile KingProcessTelemetry.Snapshot latestResourceSnapshot =
+            KingProcessTelemetry.Snapshot.empty();
+
+    private void sampleProcessResources() {
+        long ticksPerSecond;
+        try {
+            ticksPerSecond = android.system.Os.sysconf(android.system.OsConstants._SC_CLK_TCK);
+        } catch (Throwable unavailable) {
+            ticksPerSecond = -1L;
+        }
+        latestResourceSnapshot = processTelemetry.sample(
+                KingProcessTelemetry.SYSTEM_READER, System.currentTimeMillis(), ticksPerSecond);
+    }
+
+    /** Snapshot for diagnostics; values are -1 when the OS did not provide valid evidence. */
+    public Map<String, Object> getResourceSnapshot() {
+        KingProcessTelemetry.Snapshot s = latestResourceSnapshot;
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("available", s.observedAtMs > 0L);
+        out.put("observedAtMs", s.observedAtMs);
+        out.put("cpuPercent", s.cpuPercent);
+        out.put("cpuValid", s.cpuPercent >= 0.0);
+        out.put("rssKb", s.rssKb);
+        out.put("rssValid", s.rssKb >= 0L);
+        return out;
+    }
 
     /** Diagnostic accessor for the last failure message. */
     public String getLastError() { return lastError; }
@@ -1078,6 +1109,7 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
      * the actual probe.
      */
     private void checkOnce() {
+        sampleProcessResources();
         synchronized (lock) {
             if (!active || stopping) return;
             if (isStarting()) {
