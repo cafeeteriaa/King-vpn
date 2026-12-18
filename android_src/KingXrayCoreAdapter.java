@@ -1,6 +1,7 @@
 package com.kingvpn.king_vpn;
 
 import android.app.Service;
+import android.os.SystemClock;
 
 import org.kingvpn.xray.go.Seq;
 
@@ -89,7 +90,7 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
     private volatile String lastDiagnostic = "";
 
     KingXrayCoreAdapter(Service service, V2rayServicesListener listener) {
-        this(service, listener, System::currentTimeMillis,
+        this(service, listener, SystemClock::elapsedRealtime,
                 DEFAULT_START_DEADLINE_MS, DEFAULT_STOP_DEADLINE_MS, DEFAULT_QUERY_DEADLINE_MS,
                 new WorkerStarter() {
                     @Override public void start(Thread worker) { worker.start(); }
@@ -459,7 +460,7 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
     /** Polls until the blocker is done and no native call is pending, or until the deadline. */
     private boolean awaitIdle(FutureTask<Boolean> blocker, long untilMs) throws InterruptedException {
         while ((blocker != null && !blocker.isDone()) || pendingNative.get() > 0) {
-            if (System.currentTimeMillis() >= untilMs) return false;
+            if (SystemClock.elapsedRealtime() >= untilMs) return false;
             Thread.sleep(5L);
         }
         return true;
@@ -469,7 +470,7 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
     public void stop() {
         stopLock.lock();
         try {
-            final long untilMs = System.currentTimeMillis() + stopDeadlineMs;
+            final long untilMs = SystemClock.elapsedRealtime() + stopDeadlineMs;
             FutureTask<Boolean> stopping = null;
             while (stopping == null) {
                 FutureTask<Boolean> blocker = null;
@@ -520,7 +521,7 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
             }
             final boolean stillRunning;
             try {
-                stillRunning = await(stopping, Math.max(1L, untilMs - System.currentTimeMillis()));
+                stillRunning = await(stopping, Math.max(1L, untilMs - SystemClock.elapsedRealtime()));
             } catch (TimeoutException timeout) {
                 lastDiagnostic = "Xray stop deadline exceeded: native stop not verified";
                 lifecycle.stopTimedOut(lastDiagnostic);

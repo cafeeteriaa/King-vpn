@@ -24,6 +24,40 @@ void main() {
       expect(natExpandDash('10.0.0.1-10.0.0.3', maxCount: -1), isEmpty);
     });
 
+    test('resumable CIDR pages cover the complete range without sampling gaps', () {
+      const range = '10.20.30.0/24';
+      final first = natExpandRangePage(range, offset: 0, limit: 100);
+      final second = natExpandRangePage(range, offset: 100, limit: 100);
+      final third = natExpandRangePage(range, offset: 200, limit: 100);
+      final all = [...first, ...second, ...third];
+      expect(natRangeAddressCount(range), 256);
+      expect(first, hasLength(100));
+      expect(second, hasLength(100));
+      expect(third, hasLength(56));
+      expect(all.toSet(), hasLength(256));
+      expect(all.first, '10.20.30.0');
+      expect(all.last, '10.20.30.255');
+    });
+
+    test('resumable dash pages cover the entire configured range', () {
+      const range = '10.0.0.9-10.0.0.1';
+      final first = natExpandRangePage(range, offset: 0, limit: 4);
+      final second = natExpandRangePage(range, offset: 4, limit: 8);
+      expect(natRangeAddressCount(range), 9);
+      expect([...first, ...second], [
+        '10.0.0.1', '10.0.0.2', '10.0.0.3', '10.0.0.4',
+        '10.0.0.5', '10.0.0.6', '10.0.0.7', '10.0.0.8', '10.0.0.9',
+      ]);
+    });
+
+    test('resumable range paging rejects invalid and out-of-policy ranges', () {
+      expect(natRangeAddressCount('10.0.0.0/7'), 0);
+      expect(natExpandRangePage('not-an-ip-range', offset: 0), isEmpty);
+      expect(natExpandRangePage('10.0.0.0/24', offset: -1), isEmpty);
+      expect(natExpandRangePage('10.0.0.0/24', offset: 256), isEmpty);
+      expect(natExpandRangePage('10.0.0.0/24', offset: 0, limit: 0), isEmpty);
+    });
+
     test('NAT scan rejects invalid budgets, timeouts, and ports without probing', () async {
       expect(await natScanIps(['127.0.0.1'], budget: Duration.zero), isEmpty);
       expect(await natScanIps(['127.0.0.1'], timeout: Duration.zero), isEmpty);

@@ -1,0 +1,302 @@
+diff --git a/lib/king_dpi_chain.dart b/lib/king_dpi_chain.dart
+--- a/lib/king_dpi_chain.dart
++++ b/lib/king_dpi_chain.dart
+@@ -235,12 +235,19 @@ class KingDpiStep {
+     required this.strategy,
+     required this.adapterId,
+     required this.required,
++    this.available = true,
++    this.unavailableReason,
+   });
+ 
+   final KingDpiStage stage;
+   final KingDpiStrategy strategy;
+   final String adapterId;
+   final bool required;
++  /// False means the requested strategy is visible in the plan but has no
++  /// compatible registered adapter for this profile. It is never executable.
++  final bool available;
++  /// Safe, non-sensitive explanation when this planned step cannot run.
++  final String? unavailableReason;
+ }
+ 
+ class KingDpiPlan {
+@@ -292,6 +299,7 @@ class KingDpiRunResult {
+     this.recoverySucceeded = false,
+     this.failureReason = '',
+     this.unavailableStrategies = const <KingDpiStrategy>[],
++    this.unavailableStrategyReasons = const <KingDpiStrategy, String>{},
+   });
+ 
+   final KingDpiPlan plan;
+@@ -305,6 +313,8 @@ class KingDpiRunResult {
+   /// Requested optional transformations that have no compatible native adapter.
+   /// Tunnel health can still be verified, but the DPI transformation set is partial.
+   final List<KingDpiStrategy> unavailableStrategies;
++  /// Non-sensitive reason for each requested strategy that did not execute.
++  final Map<KingDpiStrategy, String> unavailableStrategyReasons;
+   bool get transformationsComplete => unavailableStrategies.isEmpty;
+ 
+   bool get hasVerifiedBidirectionalTraffic => evidence.any(
+@@ -394,39 +404,49 @@ class KingDpiChain {
+         required: true,
+       ),
+       if (profile.configurationTransformed)
+-        const KingDpiStep(
++        KingDpiStep(
+           stage: KingDpiStage.applyConfigurationProfile,
+           strategy: KingDpiStrategy.configurationTransform,
+           adapterId: 'king.configuration.transformation',
+           required: false,
++          available: configurationTransformationVerifier != null,
++          unavailableReason: configurationTransformationVerifier == null
++              ? 'No configuration-transformation verifier is connected.'
++              : null,
+         ),
+     ];
+ 
+-    void addIfSupported(KingDpiStage stage, KingDpiStrategy strategy) {
++    void addRequestedStrategy(KingDpiStage stage, KingDpiStrategy strategy) {
+       final adapter = _findAdapter(strategy, profile);
+-      if (adapter == null) return;
++      // Keep every requested strategy visible. Omitting unavailable steps made
++      // the plan look smaller than the user's requested transformation set.
++      // The runner still skips these entries and reports them as unavailable.
+       steps.add(KingDpiStep(
+         stage: stage,
+         strategy: strategy,
+-        adapterId: adapter.id,
++        adapterId: adapter?.id ?? 'unavailable.${strategy.name}',
+         required: false,
++        available: adapter != null,
++        unavailableReason: adapter == null
++            ? 'No compatible native adapter is registered for this profile.'
++            : null,
+       ));
+     }
+ 
+     if (profile.allowSegmentation) {
+-      addIfSupported(
++      addRequestedStrategy(
+         KingDpiStage.applySupportedSegmentation,
+         KingDpiStrategy.streamSegmentation,
+       );
+     }
+     if (profile.allowPadding) {
+-      addIfSupported(
++      addRequestedStrategy(
+         KingDpiStage.applySupportedPadding,
+         KingDpiStrategy.boundedPadding,
+       );
+     }
+     if (profile.allowAlternateTransport) {
+-      addIfSupported(
++      addRequestedStrategy(
+         KingDpiStage.negotiateTransport,
+         KingDpiStrategy.alternateTransport,
+       );
+@@ -438,6 +458,12 @@ class KingDpiChain {
+         strategy: KingDpiStrategy.tlsTransport,
+         adapterId: 'king.tls.peer-validator',
+         required: profile.requireTlsValidation,
++        available: !profile.requireTlsValidation ||
++            _findAdapter(KingDpiStrategy.tlsTransport, profile) != null,
++        unavailableReason: profile.requireTlsValidation &&
++                _findAdapter(KingDpiStrategy.tlsTransport, profile) == null
++            ? 'TLS peer-validation adapter is not connected; core-owned TLS is not independent peer evidence.'
++            : null,
+       ),
+       const KingDpiStep(
+         stage: KingDpiStage.verifyTunnelTraffic,
+@@ -494,6 +520,13 @@ class KingDpiChain {
+           _findAdapter(KingDpiStrategy.tlsTransport, profile) == null)
+         KingDpiStrategy.tlsTransport,
+     ];
++    final unavailableStrategyReasons = <KingDpiStrategy, String>{};
++    for (final step in runPlan.steps) {
++      if (!step.available && step.strategy != KingDpiStrategy.nativeProtocol) {
++        unavailableStrategyReasons[step.strategy] = step.unavailableReason ??
++            'Requested strategy is unavailable for this profile.';
++      }
++    }
+     final evidence = <KingDpiEvidence>[];
+     final completed = <KingDpiStage>[];
+     final startedAt = _clock();
+@@ -578,6 +611,9 @@ class KingDpiChain {
+               unavailableStrategies: List<KingDpiStrategy>.unmodifiable(
+                 unavailableStrategies,
+               ),
++              unavailableStrategyReasons: Map<KingDpiStrategy, String>.unmodifiable(
++                unavailableStrategyReasons,
++              ),
+             );
+           }
+           finalReason = '$reason; post-recovery tunnel traffic was not verified';
+@@ -597,6 +633,9 @@ class KingDpiChain {
+         unavailableStrategies: List<KingDpiStrategy>.unmodifiable(
+           unavailableStrategies,
+         ),
++        unavailableStrategyReasons: Map<KingDpiStrategy, String>.unmodifiable(
++          unavailableStrategyReasons,
++        ),
+       );
+     }
+ 
+@@ -681,11 +720,15 @@ class KingDpiChain {
+             KingDpiStrategy.configurationTransform)) {
+           unavailableStrategies.add(KingDpiStrategy.configurationTransform);
+         }
++        unavailableStrategyReasons[KingDpiStrategy.configurationTransform] =
++            'Configuration transformation did not produce fresh runtime-binding evidence.';
+       } catch (_) {
+         if (!unavailableStrategies.contains(
+             KingDpiStrategy.configurationTransform)) {
+           unavailableStrategies.add(KingDpiStrategy.configurationTransform);
+         }
++        unavailableStrategyReasons[KingDpiStrategy.configurationTransform] =
++            'Configuration transformation verifier failed.';
+       }
+     }
+ 
+@@ -725,6 +768,8 @@ class KingDpiChain {
+         if (!unavailableStrategies.contains(step.strategy)) {
+           unavailableStrategies.add(step.strategy);
+         }
++        unavailableStrategyReasons[step.strategy] =
++            'Registered adapter execution failed.';
+         continue;
+       }
+       final evidenceProvenanceValid = result.evidence.isNotEmpty &&
+@@ -763,6 +808,9 @@ class KingDpiChain {
+         if (!unavailableStrategies.contains(step.strategy)) {
+           unavailableStrategies.add(step.strategy);
+         }
++        unavailableStrategyReasons[step.strategy] =
++            result.reason.isEmpty ? 'Registered adapter declined or failed the requested operation.' :
++                'Registered adapter reported an unsuccessful operation.';
+         continue;
+       }
+       completed.add(step.stage);
+@@ -857,6 +905,9 @@ class KingDpiChain {
+       unavailableStrategies: List<KingDpiStrategy>.unmodifiable(
+         unavailableStrategies,
+       ),
++      unavailableStrategyReasons: Map<KingDpiStrategy, String>.unmodifiable(
++        unavailableStrategyReasons,
++      ),
+     );
+   }
+ }
+
+diff --git a/lib/king_unified_phase_adapters.dart b/lib/king_unified_phase_adapters.dart
+--- a/lib/king_unified_phase_adapters.dart
++++ b/lib/king_unified_phase_adapters.dart
+@@ -929,6 +929,10 @@ class KingAdaptiveRecoveryPhaseAdapter implements KingNetworkPhaseAdapter {
+                 'dpi_transformations_complete': transformationsComplete,
+                 'dpi_unavailable_strategies': dpiResult.unavailableStrategies
+                     .map((strategy) => strategy.name).toList(),
++                'dpi_unavailable_strategy_reasons': <String, String>{
++                  for (final entry in dpiResult.unavailableStrategyReasons.entries)
++                    entry.key.name: entry.value,
++                },
+                 'dpi_failure_reason': dpiResult.failureReason,
+                 'dpi_completed_stages':
+                     dpiResult.completedStages.map((stage) => stage.name).toList(),
+
+diff --git a/test/king_dpi_chain_test.dart b/test/king_dpi_chain_test.dart
+--- a/test/king_dpi_chain_test.dart
++++ b/test/king_dpi_chain_test.dart
+@@ -152,12 +152,22 @@ void main() {
+         ),
+         isTrue,
+       );
++      final unavailablePadding = plan.steps.singleWhere(
++        (step) => step.strategy == KingDpiStrategy.boundedPadding,
++      );
++      expect(unavailablePadding.available, isFalse);
++      expect(unavailablePadding.adapterId, 'unavailable.boundedPadding');
+       expect(
+-        plan.steps.any(
+-          (step) => step.strategy == KingDpiStrategy.boundedPadding,
+-        ),
+-        isFalse,
++        plan.steps.where((step) => !step.available).map((step) => step.strategy),
++        containsAll(<KingDpiStrategy>[
++          KingDpiStrategy.boundedPadding,
++          KingDpiStrategy.alternateTransport,
++        ]),
++      );
++      final unavailableTls = plan.steps.singleWhere(
++        (step) => step.stage == KingDpiStage.validateTls,
+       );
++      expect(unavailableTls.available, isTrue); // _chain registers a TLS adapter.
+       expect(plan.steps.last.stage, KingDpiStage.evaluateRecovery);
+     });
+ 
+@@ -616,6 +626,18 @@ void main() {
+           KingDpiStrategy.alternateTransport,
+         ]),
+       );
++      expect(
++        result.unavailableStrategyReasons.keys,
++        containsAll(<KingDpiStrategy>[
++          KingDpiStrategy.streamSegmentation,
++          KingDpiStrategy.boundedPadding,
++          KingDpiStrategy.alternateTransport,
++        ]),
++      );
++      expect(
++        result.unavailableStrategyReasons.values,
++        everyElement(contains('adapter')),
++      );
+     });
+ 
+     test('rejects successful optional adapters with evidence for the wrong stage', () async {
+@@ -705,6 +727,14 @@ void main() {
+           result.unavailableStrategies,
+           contains(KingDpiStrategy.streamSegmentation),
+         );
++        expect(
++          result.unavailableStrategyReasons[KingDpiStrategy.streamSegmentation],
++          isNotNull,
++        );
++        expect(
++          result.unavailableStrategyReasons[KingDpiStrategy.streamSegmentation],
++          isNot(contains('segmentation-not-applied')),
++        );
+         expect(
+           result.completedStages,
+           isNot(contains(KingDpiStage.applySupportedSegmentation)),
+@@ -734,6 +764,12 @@ void main() {
+         recoveryHandler: (_, __) async => false,
+       );
+ 
++      final plan = chain.plan(profile);
++      final tlsStep = plan.steps.singleWhere(
++        (step) => step.stage == KingDpiStage.validateTls,
++      );
++      expect(tlsStep.available, isFalse);
++      expect(tlsStep.unavailableReason, contains('not connected'));
+       final result = await chain.run(profile);
+ 
+       expect(result.success, isFalse);
+
+diff --git a/test/king_unified_phase_adapters_test.dart b/test/king_unified_phase_adapters_test.dart
+--- a/test/king_unified_phase_adapters_test.dart
++++ b/test/king_unified_phase_adapters_test.dart
+@@ -709,6 +709,15 @@ void main() {
+       expect(result.evidence.realTrafficVerified, isTrue);
+       expect(result.evidence.metadata['dpi_chain_success'], isTrue);
+       expect(result.evidence.metadata['dpi_transformations_complete'], isFalse);
++      expect(
++        result.evidence.metadata['dpi_unavailable_strategy_reasons'],
++        isA<Map<String, String>>(),
++      );
++      expect(
++        (result.evidence.metadata['dpi_unavailable_strategy_reasons'] as Map)
++            .keys,
++        contains('configurationTransform'),
++      );
+       expect(
+         result.evidence.metadata['dpi_bidirectional_traffic_verified'],
+         isTrue,

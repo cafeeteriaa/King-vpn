@@ -1,6 +1,17 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
+
+import 'self_repair_policy.dart';
+
+int? _parseUnsignedDecimal(Object? value) {
+  if (value is int) return value >= 0 ? value : null;
+  if (value is! String || RegExp(r'^[0-9]+').matchAsPrefix(value)?.group(0) != value) {
+    return null;
+  }
+  return int.tryParse(value);
+}
 
 /// Loss-preserving transformations for Xray-compatible JSON.
 /// APPLIED means serialized into config; VERIFIED requires runtime evidence.
@@ -17,6 +28,25 @@ class KingConfigProfileTransformationEngine {
   static const deprecated = 'DEPRECATED';
   static const requiresRestart = 'REQUIRES_RESTART';
   static const validationFailed = 'VALIDATION_FAILED';
+
+  /// Canonical public inventory for every named traffic preset accepted below.
+  /// UI selectors and regression tests must consume this list rather than
+  /// maintaining independent, drifting mode inventories.
+  static const supportedTrafficProfiles = <String>[
+    'chrome', 'tls-chrome', 'firefox', 'tls-firefox', 'safari', 'tls-safari',
+    'edge', 'tls-edge', 'android', 'tls-android', 'ios', 'tls-ios',
+    'randomized', 'tls-randomized', 'random', 'fp-random', 'qq', 'fp-qq', '360', 'fp-360',
+    'hello-golang', 'hello-chrome', 'hello-firefox', 'hello-safari',
+    'hello-ios', 'hello-android', 'hello-edge', 'hello-360', 'hello-qq',
+    'hello-randomized', 'hello-randomized-alpn', 'hello-randomized-noalpn',
+    'randomized-noalpn', 'alpn-h2', 'alpn-http11', 'alpn-http/1.1',
+    'alpn-modern', 'fragment-small', 'fragment-medium', 'fragment-tiny',
+    'fragment-multi-packet', 'fragment-20-50', 'fragment-slow',
+    'fragment-coarse', 'fragment-1-2-packets', 'fp-chrome-fragment',
+    'fp-firefox-fragment-tiny', 'fp-randomized-fragment-medium',
+    'fp-ios-fragment', 'alpn-h2-fragment', 'fp-chrome-alpn-modern',
+    'doh-cloudflare', 'doh-google', 'doh-quad9', 'doh-cloudflare-fragment',
+  ];
 
   static const fingerprints = <String>{
     'chrome', 'firefox', 'safari', 'ios', 'android', 'edge', '360', 'qq',
@@ -123,6 +153,169 @@ class KingConfigProfileTransformationEngine {
     'reverse', 'observatory', 'burstObservatory', 'transport',
   };
 
+  static bool _validRoutingSelector(Object? value) {
+    bool valid(String item) => item.isNotEmpty && !item.contains('\\') &&
+        !item.runes.any((rune) => rune < 0x20 || rune == 0x7f);
+    if (value is String) return valid(value);
+    return value is List && value.isNotEmpty &&
+        value.every((item) => item is String && valid(item));
+  }
+
+  static bool _validFullRoutingRule(Object? raw) {
+    if (raw is! Map || !_jsonRoundTripPreserves(raw)) return false;
+    // Xray's current JSON parser does not dispatch on the optional "type"
+    // field; keep it opaque for forward/backward compatibility. The value is
+    // still consulted when validating logical-rule-only fields below.
+    final type = raw['type'];
+    if (type != null && type is! String) return false;
+    // Normalize once and use the normalized value for every semantic check.
+    // Previously validation accepted case-insensitive type names here, but
+    // later compared the original value to lowercase literals. That mismatch
+    // let uppercase LOGICAL rules bypass the required operator/rules checks.
+    final normalizedType = (type as String?)?.toLowerCase();
+    // Xray's pinned config parser does not dispatch on this optional field.
+    // Preserve forward-compatible string values instead of imposing an enum
+    // that the runtime itself does not enforce.
+    for (final field in const [
+      'inboundTag', 'domain', 'ip', 'source', 'protocol', 'user',
+    ]) {
+      final item = raw[field];
+      if (item != null &&
+          (item is! List || item.isEmpty || item.any((entry) =>
+              entry is! String || !_validRoutingSelector(entry)))) {
+        return false;
+      }
+    }
+    for (final field in const [
+      'port', 'sourcePort', 'network', 'outboundTag', 'balancerTag', 'attrs',
+    ]) {
+      final item = raw[field];
+      if (item != null &&
+          (item is! String || !_validHeaderValue(item) ||
+           ((field == 'outboundTag' || field == 'balancerTag') &&
+            !_validRoutingSelector(item)))) {
+        return false;
+      }
+    }
+    final nestedRules = raw['rules'];
+    if (nestedRules != null &&
+        (nestedRules is! List ||
+         nestedRules.any((rule) => !_validFullRoutingRule(rule)))) return false;
+    final operator = raw['operator'];
+    if (operator != null &&
+        (normalizedType != 'logical' || operator is! String ||
+         !const {'and', 'or'}.contains(operator.toLowerCase()))) return false;
+    if (normalizedType == 'logical' &&
+        (operator == null || nestedRules is! List || nestedRules.isEmpty)) {
+      return false;
+    }
+    return true;
+  }
+
+  static bool _validFullRouting(Object raw) {
+    if (raw is! Map) return false;
+    final rules = raw['rules'];
+    if (rules != null &&
+        (rules is! List || rules.any((rule) => !_validFullRoutingRule(rule)))) {
+      return false;
+    }
+    final balancers = raw['balancers'];
+    if (balancers != null) {
+      if (balancers is! List) return false;
+      final seenBalancerTags = <String>{};
+      for (final item in balancers) {
+        if (item is! Map) return false;
+        final tag = item['tag'];
+        if (tag is! String || tag.trim().isEmpty ||
+            !_validRoutingSelector(tag) || !seenBalancerTags.add(tag)) {
+          return false;
+        }
+        final selector = item['selector'];
+        if (!_validRoutingSelector(selector)) return false;
+        final strategy = item['strategy'];
+        if (strategy != null) {
+          if (strategy is! Map) return false;
+          final strategyType = strategy['type'];
+          if (strategyType != null) {
+            if (strategyType is! String ||
+                (strategyType.isNotEmpty &&
+                 (!_validRoutingSelector(strategyType) ||
+                  !const {
+                    'random', 'leastload', 'leastping', 'roundrobin',
+                  }.contains(strategyType.toLowerCase())))) {
+              return false;
+            }
+          }
+          final settings = strategy['settings'];
+          if (settings != null && settings is! Map) return false;
+        }
+        final fallbackTag = item['fallbackTag'];
+        if (fallbackTag != null &&
+            (fallbackTag is! String ||
+             !_validRoutingSelector(fallbackTag))) return false;
+      }
+    }
+    final domainStrategy = raw['domainStrategy'];
+    if (domainStrategy != null && domainStrategy is! String) return false;
+    // domainMatcher is ignored by current Xray releases and retained as an
+    // extension field for older releases and downstream builds.
+    return _jsonRoundTripPreserves(raw);
+  }
+
+  /// Validates Xray's object-form DNS nameserver while preserving unknown
+  /// extension keys. This is structural validation; native-core parsing is
+  /// still the authority for version-specific address semantics.
+  static bool _validFullDnsServer(Object? raw) {
+    if (raw is! Map || !_jsonRoundTripPreserves(raw)) return false;
+    final address = raw['address'];
+    if (address is! String || !_validDnsServer(address)) {
+      return false;
+    }
+    final port = raw['port'];
+    if (port != null && (port is! int || port < 1 || port > 65535)) {
+      return false;
+    }
+    final clientIp = raw['clientIP'] ?? raw['clientIp'];
+    if (clientIp != null &&
+        (clientIp is! String || InternetAddress.tryParse(clientIp) == null)) {
+      return false;
+    }
+    for (final field in const [
+      'id', 'tag', 'queryStrategy',
+    ]) {
+      final item = raw[field];
+      if (item != null && item is! String) return false;
+    }
+    final strategy = raw['queryStrategy'];
+    if (strategy is String &&
+        !const {'UseIP', 'UseIPv4', 'UseIPv6', 'UseSystem'}
+            .contains(strategy)) return false;
+    for (final field in const [
+      'skipFallback', 'disableCache', 'serveStale', 'finalQuery',
+    ]) {
+      final item = raw[field];
+      if (item != null && item is! bool) return false;
+    }
+    final serveExpiredTtl = raw['serveExpiredTTL'];
+    if (serveExpiredTtl != null &&
+        (serveExpiredTtl is! int ||
+         serveExpiredTtl < 0 || serveExpiredTtl > 4294967295)) {
+      return false;
+    }
+    for (final field in const [
+      'domains', 'expectedIPs', 'expectIPs', 'unexpectedIPs',
+    ]) {
+      final item = raw[field];
+      if (item != null &&
+          (item is! List || item.any((entry) => entry is! String))) {
+        return false;
+      }
+    }
+    final timeout = raw['timeoutMs'];
+    if (timeout != null && (timeout is! int || timeout < 1)) return false;
+    return true;
+  }
+
   static bool _validFullConfigSection(String key, Object? value) {
     if (key.isEmpty || key.startsWith('king') || key == 'outbounds') {
       return false;
@@ -131,31 +324,62 @@ class KingConfigProfileTransformationEngine {
       return false;
     }
     if (key == 'inbounds' && value is! List) return false;
+    if (key == 'routing' && (value is! Map || !_validFullRouting(value))) {
+      return false;
+    }
     if (value is Map) {
       if (key == 'dns') {
         final servers = value['servers'];
         if (servers != null &&
             (servers is! List || servers.any((server) =>
-                server is! String && server is! Map ||
-                server is String && !_validDnsServer(server)))) {
+                server is String
+                    ? !_validDnsServer(server)
+                    : !_validFullDnsServer(server)))) {
           return false;
         }
-        for (final flag in const ['disableCache', 'disableFallback',
-          'disableFallbackIfMatch']) {
+        for (final flag in const [
+          'disableCache', 'disableFallback', 'disableFallbackIfMatch',
+          'serveStale', 'enableParallelQuery', 'useSystemHosts',
+        ]) {
           if (value[flag] != null && value[flag] is! bool) return false;
         }
-        for (final field in const ['queryStrategy', 'clientIp',
-          'tag', 'fallbackStrategy']) {
+        for (final field in const ['queryStrategy', 'clientIp', 'tag',
+          'fallbackStrategy', 'script']) {
           if (value[field] != null && value[field] is! String) return false;
         }
-      } else if (key == 'routing') {
-        if (value['rules'] != null &&
-            (value['rules'] is! List ||
-             (value['rules'] as List).any((rule) => rule is! Map))) {
+        final clientIp = value['clientIp'];
+        if (clientIp is String && InternetAddress.tryParse(clientIp) == null) {
           return false;
         }
-        for (final field in const ['domainStrategy', 'domainMatcher']) {
-          if (value[field] != null && value[field] is! String) return false;
+        final queryStrategy = value['queryStrategy'];
+        if (queryStrategy != null &&
+            !const {'UseIP', 'UseIPv4', 'UseIPv6', 'UseSystem'}
+                .contains(queryStrategy)) return false;
+        final hosts = value['hosts'];
+        if (hosts != null) {
+          if (hosts is! Map) return false;
+          for (final entry in hosts.entries) {
+            final mapped = entry.value;
+            final addresses = mapped is String
+                ? <String>[mapped]
+                : mapped is List && mapped.every((item) => item is String)
+                    ? mapped.cast<String>()
+                    : null;
+            final hostKey = entry.key;
+            if (hostKey is! String || hostKey.trim().isEmpty ||
+                hostKey.runes.any((r) => r <= 32 || r == 127 || r == 92) ||
+                addresses == null || addresses.isEmpty ||
+                addresses.any((item) => item.trim().isEmpty ||
+                    item.runes.any((r) => r <= 32 || r == 127 || r == 92))) {
+              return false;
+            }
+          }
+        }
+        final serveExpiredTtl = value['serveExpiredTTL'];
+        if (serveExpiredTtl != null &&
+            (serveExpiredTtl is! int ||
+             serveExpiredTtl < 0 || serveExpiredTtl > 4294967295)) {
+          return false;
         }
       } else if (key == 'policy') {
         for (final field in const ['levels', 'system']) {
@@ -213,8 +437,99 @@ class KingConfigProfileTransformationEngine {
     return true;
   }
 
+  /// Structural validation for the pinned Xray FinalMask schema. The core
+  /// remains authoritative for mask-specific semantic/build validation.
+  static bool _validFinalMask(Object? raw) {
+    if (raw is! Map || !_jsonRoundTripPreserves(raw)) return false;
+    const tcpTypes = {'header-custom', 'fragment', 'sudoku', 'xmc'};
+    const udpTypes = {
+      'header-custom', 'mkcp-legacy', 'noise', 'salamander', 'sudoku',
+      'xdns', 'xicmp', 'realm', 'udphop',
+    };
+    for (final entry in const <String, Set<String>>{
+      'tcp': tcpTypes,
+      'udp': udpTypes,
+    }.entries) {
+      final masks = raw[entry.key];
+      if (masks == null) continue;
+      if (masks is! List) return false;
+      for (final mask in masks) {
+        if (mask is! Map) return false;
+        final type = mask['type'];
+        if (type is! String || !entry.value.contains(type)) return false;
+        final settings = mask['settings'];
+        if (settings != null && settings is! Map) return false;
+      }
+    }
+    final quic = raw['quicParams'];
+    if (quic != null) {
+      if (quic is! Map) return false;
+      for (final field in const [
+        'congestion', 'bbrProfile', 'brutalUp', 'brutalDown',
+      ]) {
+        if (quic[field] != null && quic[field] is! String) return false;
+      }
+      for (final field in const [
+        'debug', 'brutalDisableLossCompensation',
+        'disablePathMTUDiscovery', 'disableChromeParrot', 'disableGSO',
+        'disableStatelessReset',
+      ]) {
+        if (quic[field] != null && quic[field] is! bool) return false;
+      }
+      for (final field in const [
+        'initStreamReceiveWindow', 'maxStreamReceiveWindow',
+        'initConnectionReceiveWindow', 'maxConnectionReceiveWindow',
+        'maxIdleTimeout', 'keepAlivePeriod', 'maxIncomingStreams',
+      ]) {
+        final value = quic[field];
+        if (value != null && (value is! int || value < 0)) return false;
+      }
+    }
+    return true;
+  }
+
+  static bool _validHysteriaTransport(Object? raw) {
+    if (raw is! Map || !_jsonRoundTripPreserves(raw)) return false;
+    if (raw['version'] != 2) return false;
+    if (raw['auth'] != null && raw['auth'] is! String) return false;
+    final timeout = raw['udpIdleTimeout'];
+    if (timeout != null &&
+        (timeout is! int ||
+         (timeout != 0 && (timeout < 2 || timeout > 600)))) return false;
+    final masquerade = raw['masquerade'];
+    if (masquerade != null) {
+      if (masquerade is! Map) return false;
+      for (final field in const [
+        'type', 'dir', 'url', 'content',
+      ]) {
+        if (masquerade[field] != null && masquerade[field] is! String) {
+          return false;
+        }
+      }
+      for (final field in const ['rewriteHost', 'xForwarded', 'insecure']) {
+        if (masquerade[field] != null && masquerade[field] is! bool) {
+          return false;
+        }
+      }
+      final status = masquerade['statusCode'];
+      if (status != null &&
+          (status is! int || status < 0 || status > 999)) return false;
+      final headers = masquerade['headers'];
+      if (headers != null &&
+          (headers is! Map || headers.entries.any((entry) =>
+              entry.key is! String || entry.value is! String ||
+              !_validHeaderName(entry.key as String) ||
+              !_validHeaderValue(entry.value as String)))) return false;
+    }
+    return true;
+  }
+
   static bool _validFullOutbound(Object? value) {
     if (value is! Map) return false;
+    final tag = value['tag'];
+    if (tag != null &&
+        (tag is! String || tag.trim().isEmpty ||
+         tag.contains(RegExp(r'[\r\n\x00]')))) return false;
     final protocol = value['protocol'];
     if (protocol is! String || protocol.trim().isEmpty) return false;
     if (value['settings'] != null && value['settings'] is! Map) return false;
@@ -226,11 +541,13 @@ class KingConfigProfileTransformationEngine {
     final stream = value['streamSettings'];
     if (stream is Map) {
       if (!_validFullSockopt(stream['sockopt'])) return false;
-      final network = stream['network'];
-      if (network != null &&
-          (network is! String ||
-           !_supportedXrayTransports.contains(network.trim().toLowerCase()))) {
-        return false;
+      for (final field in const ['method', 'network']) {
+        final transport = stream[field];
+        if (transport != null &&
+            (transport is! String ||
+             !_supportedXrayTransports.contains(transport.trim().toLowerCase()))) {
+          return false;
+        }
       }
       final security = stream['security'];
       if (security != null &&
@@ -250,7 +567,9 @@ class KingConfigProfileTransformationEngine {
           if (headers is! Map || headers.entries.any((entry) =>
               entry.key is! String || entry.value is! String ||
               !_validHeaderName(entry.key as String) ||
-              !_validHeaderValue(entry.value as String))) return false;
+              !_validHeaderValue(entry.value as String) ||
+              (entry.key.toString().toLowerCase() == 'host' &&
+               !_validTlsHostName(entry.value as String)))) return false;
         }
       }
       final grpc = stream['grpcSettings'];
@@ -258,7 +577,13 @@ class KingConfigProfileTransformationEngine {
         if (grpc is! Map) return false;
         final serviceName = grpc['serviceName'];
         if (serviceName != null &&
-            (serviceName is! String || !_validHeaderValue(serviceName))) {
+            (serviceName is! String || serviceName.trim().isEmpty ||
+             !_validHeaderValue(serviceName))) {
+          return false;
+        }
+        final authority = grpc['authority'];
+        if (authority != null &&
+            (authority is! String || !_validTlsHostName(authority))) {
           return false;
         }
         final multiMode = grpc['multiMode'];
@@ -267,9 +592,9 @@ class KingConfigProfileTransformationEngine {
       // Validate every recognized transport block, including inactive
       // alternatives. Inactive blocks are preserved, not silently trusted.
       const transportKeys = <String>[
-        'tcpSettings', 'kcpSettings', 'httpSettings', 'quicSettings',
-        'dsSettings', 'httpupgradeSettings', 'xhttpSettings',
-        'splithttpSettings',
+        'rawSettings', 'tcpSettings', 'kcpSettings', 'httpSettings',
+        'quicSettings', 'dsSettings', 'httpupgradeSettings',
+        'xhttpSettings', 'splithttpSettings',
       ];
       for (final key in transportKeys) {
         final settings = stream[key];
@@ -319,11 +644,11 @@ class KingConfigProfileTransformationEngine {
             echConfigList is! String) {
           return false;
         }
-        // ECH is a TLS 1.3 extension. Do not silently downgrade an explicitly
-        // configured ECH profile; absent version fields remain core-defaulted.
+        // ECH is negotiated with TLS 1.3. A TLS 1.2 minimum is still valid
+        // when TLS 1.3 remains available as the maximum; rejecting that range
+        // needlessly destroys a legitimate fallback configuration.
         if (echConfigList is String && echConfigList.isNotEmpty &&
-            ((minVersion is String && minVersion != '1.3') ||
-             (maxVersion is String && maxVersion != '1.3'))) return false;
+            (maxVersion is String && maxVersion != '1.3')) return false;
         final cipherSuites = tls['cipherSuites'];
         if (cipherSuites != null &&
             (cipherSuites is! String || cipherSuites.length > 2048 ||
@@ -341,6 +666,12 @@ class KingConfigProfileTransformationEngine {
           return false;
         }
       }
+      final hysteria = stream['hysteriaSettings'];
+      if (hysteria != null && !_validHysteriaTransport(hysteria)) {
+        return false;
+      }
+      final finalMask = stream['finalmask'];
+      if (finalMask != null && !_validFinalMask(finalMask)) return false;
       final reality = stream['realitySettings'];
       if (reality != null) {
         if (reality is! Map) return false;
@@ -399,6 +730,7 @@ class KingConfigProfileTransformationEngine {
   static bool _validFullTransportSettings(String key, Object? raw) {
     if (raw is! Map || !_jsonRoundTripPreserves(raw)) return false;
     switch (key) {
+      case 'rawSettings':
       case 'tcpSettings':
         if (!_validOptionalMap(raw, 'header')) return false;
         final header = raw['header'];
@@ -430,7 +762,9 @@ class KingConfigProfileTransformationEngine {
                 final values = entry.value;
                 if (values is! List || values.isEmpty ||
                     values.any((value) => value is! String ||
-                        !_validHeaderValue(value))) return false;
+                        !_validHeaderValue(value) ||
+                        (entry.key.toString().toLowerCase() == 'host' &&
+                         !_validTlsHostName(value)))) return false;
               }
             }
           }
@@ -454,6 +788,47 @@ class KingConfigProfileTransformationEngine {
             (kcpHeader['type'] is! String ||
              !_validHeaderValue(kcpHeader['type'] as String))) return false;
         return true;
+      case 'wsSettings':
+        final path = raw['path'];
+        if (path != null &&
+            (path is! String ||
+             (path.isNotEmpty && !path.startsWith('/')) ||
+             !_validHeaderValue(path))) return false;
+        final wsHeaders = raw['headers'];
+        if (wsHeaders != null) {
+          if (wsHeaders is! Map) return false;
+          for (final entry in wsHeaders.entries) {
+            if (entry.key is! String ||
+                !_validHeaderName(entry.key as String) ||
+                entry.value is! String ||
+                !_validHeaderValue(entry.value as String) ||
+                (entry.key.toString().toLowerCase() == 'host' &&
+                 !_validTlsHostName(entry.value as String))) return false;
+          }
+        }
+        if (raw['acceptProxyProtocol'] != null &&
+            raw['acceptProxyProtocol'] is! bool) return false;
+        final heartbeat = raw['heartbeatPeriod'];
+        if (heartbeat != null &&
+            (heartbeat is! int || heartbeat < 0 || heartbeat > 4294967295)) {
+          return false;
+        }
+        return true;
+      case 'grpcSettings':
+        final serviceName = raw['serviceName'];
+        if (serviceName != null &&
+            (serviceName is! String ||
+             serviceName.trim().isEmpty ||
+             !_validHeaderValue(serviceName))) return false;
+        final authority = raw['authority'];
+        if (authority != null &&
+            (authority is! String || !_validTlsHostName(authority))) {
+          return false;
+        }
+        if (raw['multiMode'] != null && raw['multiMode'] is! bool) return false;
+        return true;
+      case 'hysteriaSettings':
+        return _validHysteriaTransport(raw);
       case 'httpSettings':
         final host = raw['host'];
         if (host != null) {
@@ -479,8 +854,13 @@ class KingConfigProfileTransformationEngine {
              !_validHeaderValue(quicHeader['type'] as String))) return false;
         return true;
       case 'dsSettings':
-        return raw['path'] == null ||
-            (raw['path'] is String && _validHeaderValue(raw['path'] as String));
+        final socketPath = raw['path'];
+        return socketPath == null ||
+            (socketPath is String &&
+             socketPath.isNotEmpty &&
+             !socketPath.codeUnits.any(
+               (unit) => unit < 0x20 || unit == 0x7f,
+             ));
       case 'httpupgradeSettings':
       case 'xhttpSettings':
       case 'splithttpSettings':
@@ -513,52 +893,117 @@ class KingConfigProfileTransformationEngine {
     Map patch,
   ) {
     final result = _deepMergeJsonMaps(current, patch);
-    final oldNetwork = current['network']?.toString().toLowerCase();
-    final newNetwork = patch['network']?.toString().toLowerCase();
-    if (newNetwork != null && newNetwork != oldNetwork) {
-      const transportSections = <String, String>{
-        'ws': 'wsSettings',
-        'grpc': 'grpcSettings',
-        'tcp': 'tcpSettings',
-        'kcp': 'kcpSettings',
-        'http': 'httpSettings',
-        'quic': 'quicSettings',
-        'domainsocket': 'dsSettings',
-        'httpupgrade': 'httpupgradeSettings',
-        'xhttp': 'xhttpSettings',
-        'splithttp': 'splithttpSettings',
-      };
-      final selected = transportSections[newNetwork];
-      for (final section in transportSections.values.toSet()) {
-        if (section != selected) result.remove(section);
+    final oldNetwork = (current['method'] ?? current['network'])
+        ?.toString().toLowerCase();
+    final newNetwork = (patch['method'] ?? patch['network'])
+        ?.toString().toLowerCase();
+    if (newNetwork != null && oldNetwork != null && newNetwork != oldNetwork) {
+      final tcpAliasChange = const {'raw', 'tcp'}.contains(oldNetwork) &&
+          const {'raw', 'tcp'}.contains(newNetwork);
+      final xhttpAliasChange = const {'xhttp', 'splithttp'}.contains(oldNetwork) &&
+          const {'xhttp', 'splithttp'}.contains(newNetwork);
+      if (tcpAliasChange || xhttpAliasChange) {
+        final oldKey = oldNetwork == 'raw' ? 'rawSettings' :
+            oldNetwork == 'tcp' ? 'tcpSettings' :
+            oldNetwork == 'xhttp' ? 'xhttpSettings' : 'splithttpSettings';
+        final newKey = newNetwork == 'raw' ? 'rawSettings' :
+            newNetwork == 'tcp' ? 'tcpSettings' :
+            newNetwork == 'xhttp' ? 'xhttpSettings' : 'splithttpSettings';
+        final previous = result[oldKey];
+        final replacement = result[newKey];
+        if (previous is Map) {
+          result[newKey] = replacement is Map
+              ? _deepMergeJsonMaps(previous, replacement)
+              : _cloneJsonValue(previous);
+        }
+        // Retain the source alias as an inactive profile. The selected
+        // network determines runtime use; switching aliases must not erase
+        // owner settings that may be needed when switching back.
       }
     }
-    final oldSecurity = current['security']?.toString().toLowerCase();
-    final newSecurity = patch['security']?.toString().toLowerCase();
-    if (newSecurity != null && newSecurity != oldSecurity) {
-      if (newSecurity == 'tls') {
-        result.remove('realitySettings');
-      } else if (newSecurity == 'reality') {
-        result.remove('tlsSettings');
-      } else if (newSecurity == 'none') {
-        result.remove('tlsSettings');
-        result.remove('realitySettings');
-      }
-    }
+    // Xray's StreamConfig selects the active transport/security using the
+    // network and security selectors. Keep inactive settings blocks intact:
+    // they are valid saved alternatives and must survive profile switching.
+    // The full-tree validator still validates every recognized block, so
+    // preservation does not bypass schema or safety checks.
     return result;
   }
 
+  static bool _hasUniqueOptionalTags(List values) {
+    final seen = <String>{};
+    for (final value in values) {
+      if (value is! Map) return false;
+      final rawTag = value['tag'];
+      if (rawTag == null) continue;
+      if (rawTag is! String || rawTag.trim().isEmpty ||
+          rawTag.contains(RegExp(r'[\r\n\x00]')) ||
+          !seen.add(rawTag)) return false;
+    }
+    return true;
+  }
+
+  static bool _validFullInbound(Object? value) {
+    if (value is! Map) return false;
+    final protocol = value['protocol'];
+    if (protocol is! String || protocol.trim().isEmpty) return false;
+    final tag = value['tag'];
+    if (tag != null &&
+        (tag is! String || tag.trim().isEmpty ||
+         tag.contains(RegExp(r'[\r\n\x00]')))) return false;
+    if (value['settings'] != null && value['settings'] is! Map) return false;
+    final stream = value['streamSettings'];
+    if (stream != null) {
+      if (stream is! Map ||
+          !_validFullOutbound({
+            'protocol': 'freedom',
+            'settings': <String, dynamic>{},
+            'streamSettings': stream,
+          })) return false;
+    }
+    return true;
+  }
+
   static bool _validFullConfigTree(Map candidate) {
+    // Validate known root sections already present in the input as well as
+    // sections introduced by a profile. Otherwise an unrelated outbound
+    // patch could bless a malformed DNS/routing/policy subtree unchanged.
+    for (final key in candidate.keys) {
+      if ((_fullConfigObjectSections.contains(key) || key == 'inbounds') &&
+          !_validFullConfigSection(key.toString(), candidate[key])) {
+        return false;
+      }
+    }
     final outbounds = candidate['outbounds'];
-    if (outbounds is! List || outbounds.any((item) => !_validFullOutbound(item))) {
+    if (outbounds is! List ||
+        outbounds.any((item) => !_validFullOutbound(item)) ||
+        !_hasUniqueOptionalTags(outbounds)) {
       return false;
     }
     final inbounds = candidate['inbounds'];
-    if (inbounds != null && (inbounds is! List || inbounds.any((item) {
-      if (item is! Map || item['protocol'] is! String ||
-          (item['protocol'] as String).trim().isEmpty) return true;
-      return item['settings'] != null && item['settings'] is! Map;
-    }))) return false;
+    if (inbounds != null &&
+        (inbounds is! List ||
+         inbounds.any((item) => !_validFullInbound(item)) ||
+         !_hasUniqueOptionalTags(inbounds))) return false;
+    return _jsonRoundTripPreserves(candidate);
+  }
+
+  static bool _validFullConfigRootState(Map candidate) {
+    for (final key in candidate.keys) {
+      if ((_fullConfigObjectSections.contains(key) || key == 'inbounds') &&
+          !_validFullConfigSection(key.toString(), candidate[key])) {
+        return false;
+      }
+    }
+    final outbounds = candidate['outbounds'];
+    if (candidate.containsKey('outbounds') &&
+        (outbounds is! List ||
+         outbounds.any((item) => !_validFullOutbound(item)) ||
+         !_hasUniqueOptionalTags(outbounds))) return false;
+    final inbounds = candidate['inbounds'];
+    if (candidate.containsKey('inbounds') &&
+        (inbounds is! List ||
+         inbounds.any((item) => !_validFullInbound(item)) ||
+         !_hasUniqueOptionalTags(inbounds))) return false;
     return _jsonRoundTripPreserves(candidate);
   }
 
@@ -592,6 +1037,14 @@ class KingConfigProfileTransformationEngine {
       candidate[entry.key] = previous is Map && value is Map
           ? _deepMergeJsonMaps(previous, value)
           : _cloneJsonValue(value);
+    }
+    // Validate the existing root before target selection. A malformed DNS or
+    // routing subtree must be INVALID even when no proxy outbound is available.
+    if (!_validFullConfigRootState(candidate)) {
+      return <String, dynamic>{
+        'config': original, 'status': invalid,
+        'detail': 'Existing Xray root/config state failed structural validation',
+      };
     }
     if (outboundPatch.isNotEmpty) {
       if (outboundPatch.containsKey('tag')) {
@@ -722,8 +1175,11 @@ class KingConfigProfileTransformationEngine {
   static List<dynamic> _l(Object? value) =>
       value is List ? List<dynamic>.from(value) : <dynamic>[];
 
+  static int? _unsignedDecimal(Object? value) =>
+      _parseUnsignedDecimal(value);
+
   static bool _port(Object? value) {
-    final n = value is int ? value : int.tryParse(value.toString());
+    final n = _unsignedDecimal(value);
     return n != null && n > 0 && n <= 65535;
   }
 
@@ -737,6 +1193,63 @@ class KingConfigProfileTransformationEngine {
         e.isNotEmpty && e.length <= 63 &&
         RegExp(r'^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?$').hasMatch(e));
   }
+  /// Parses an HTTP Host authority and returns its normalized host identity.
+  /// HTTP Host permits an optional port; IPv6 literals must use brackets.
+  /// Kept separate from _host(), which validates hostname-only transport fields.
+  static String? _httpHostIdentity(String value) {
+    final authority = value.trim();
+    if (authority.isEmpty ||
+        authority.contains(RegExp(r'[\s/@?#]'))) return null;
+
+    String host;
+    String? port;
+    if (authority.startsWith('[')) {
+      final close = authority.indexOf(']');
+      if (close <= 1) return null;
+      host = authority.substring(1, close);
+      final parsed = InternetAddress.tryParse(host);
+      if (parsed == null || parsed.type != InternetAddressType.IPv6) {
+        return null;
+      }
+      final suffix = authority.substring(close + 1);
+      if (suffix.isNotEmpty) {
+        if (!suffix.startsWith(':')) return null;
+        port = suffix.substring(1);
+      }
+    } else {
+      final firstColon = authority.indexOf(':');
+      final lastColon = authority.lastIndexOf(':');
+      if (firstColon != lastColon) return null;
+      if (lastColon >= 0) {
+        host = authority.substring(0, lastColon);
+        port = authority.substring(lastColon + 1);
+      } else {
+        host = authority;
+      }
+      final parsed = InternetAddress.tryParse(host);
+      if (parsed == null && !_host(host)) return null;
+      if (parsed != null && parsed.type != InternetAddressType.IPv4) {
+        return null;
+      }
+    }
+    if (port != null &&
+        (!RegExp(r'^[0-9]+$').hasMatch(port) || !_port(port))) return null;
+    final parsedHost = InternetAddress.tryParse(host);
+    return parsedHost?.address.toLowerCase() ?? host.toLowerCase();
+  }
+
+  static String? _configuredHostIdentity(String value) {
+    final host = value.trim();
+    if (host.startsWith('[') && host.endsWith(']')) {
+      final parsed = InternetAddress.tryParse(host.substring(1, host.length - 1));
+      if (parsed?.type != InternetAddressType.IPv6) return null;
+      return parsed!.address.toLowerCase();
+    }
+    if (!_host(host)) return null;
+    return InternetAddress.tryParse(host)?.address.toLowerCase() ??
+        host.toLowerCase();
+  }
+
   static bool _validTlsHostName(String value) {
     final name = value.trim();
     if (name.isEmpty) return false;
@@ -754,15 +1267,25 @@ class KingConfigProfileTransformationEngine {
 
 
   static bool _validDnsServer(String value) {
+    // Validate the raw input before trim(): trimming first erased trailing
+    // tabs/newlines and allowed control-character DNS endpoint injection.
+    // Permit ordinary outer spaces for profile normalization, but reject
+    // controls/backslashes before trimming and reject whitespace inside URLs.
+    if (value.runes.any((r) => r < 32 || r == 127 || r == 92)) return false;
     final v = value.trim();
     if (v.isEmpty ||
         v.runes.any((r) => r <= 32 || r == 127 || r == 92)) return false;
-    if (InternetAddress.tryParse(v) != null || _host(v)) return true;
+    if (v.toLowerCase() == 'fakedns' || v.toLowerCase() == 'localhost' ||
+        InternetAddress.tryParse(v) != null || _host(v)) return true;
     final uri = Uri.tryParse(v);
-    const supportedSchemes = {'https', 'https+local'};
+    // Keep resolver syntax aligned with Xray's documented DNS endpoint forms.
+    const supportedSchemes = {
+      'https', 'https+local', 'tcp', 'tcp+local', 'h2c',
+      'quic+local', 'tls', 'quic',
+    };
     return uri != null &&
         supportedSchemes.contains(uri.scheme.toLowerCase()) &&
-        _host(uri.host) &&
+        _validTlsHostName(uri.host) &&
         uri.userInfo.isEmpty &&
         !uri.hasFragment &&
         (!uri.hasPort || (uri.port >= 1 && uri.port <= 65535));
@@ -814,12 +1337,8 @@ class KingConfigProfileTransformationEngine {
     if (maxText != null && !versions.containsKey(maxText)) return false;
     if (minText != null && maxText != null && versions[minText]! > versions[maxText]!) return false;
     if (currentTls['echConfigList'] != null) {
-      final currentMin = currentTls['minVersion']?.toString();
       final currentMax = currentTls['maxVersion']?.toString();
-      if ((currentMin != null && currentMin != '1.3') ||
-          (currentMax != null && currentMax != '1.3') ||
-          (overrides.containsKey('minVersion') &&
-              overrides['minVersion']?.toString() != '1.3') ||
+      if ((currentMax != null && currentMax != '1.3') ||
           (overrides.containsKey('maxVersion') &&
               overrides['maxVersion']?.toString() != '1.3')) {
         return false;
@@ -909,7 +1428,7 @@ class KingConfigProfileTransformationEngine {
     if (packets.isEmpty || packets == 'tlshello') return true;
     final parts = packets.split('-');
     if (parts.length > 2) return false;
-    final values = parts.map((part) => int.tryParse(part)).toList();
+    final values = parts.map(_unsignedDecimal).toList();
     if (values.any((value) => value == null || value < 1 || value > 2147483647)) return false;
     return values.length == 1 || values[1]! >= values[0]!;
   }
@@ -924,7 +1443,7 @@ class KingConfigProfileTransformationEngine {
     final p = value.split('/');
     if (p.length != 2) return false;
     final ip = InternetAddress.tryParse(p[0]);
-    final prefix = int.tryParse(p[1]);
+    final prefix = _unsignedDecimal(p[1]);
     return ip != null && prefix != null && prefix >= 0 &&
         prefix <= (ip.type == InternetAddressType.IPv4 ? 32 : 128);
   }
@@ -1005,8 +1524,8 @@ class KingConfigProfileTransformationEngine {
     bool validRange(String value, {int minimum = 1}) {
       final parts = value.split('-');
       if (parts.length > 2) return false;
-      final low = int.tryParse(parts.first);
-      final high = int.tryParse(parts.length == 1 ? parts.first : parts.last);
+      final low = _unsignedDecimal(parts.first);
+      final high = _unsignedDecimal(parts.length == 1 ? parts.first : parts.last);
       return low != null && high != null && low >= minimum &&
           high >= low && high <= 2147483647;
     }
@@ -1153,8 +1672,10 @@ class KingConfigProfileTransformationEngine {
     return false;
   }
   static const _supportedXrayTransports = <String>{
-    'tcp', 'kcp', 'ws', 'http', 'domainsocket', 'quic', 'grpc',
-    'httpupgrade', 'xhttp', 'splithttp',
+    // Aliases accepted by the pinned Xray StreamConfig builder.
+    'raw', 'tcp', 'kcp', 'mkcp', 'ws', 'websocket', 'http',
+    'domainsocket', 'quic', 'grpc', 'httpupgrade', 'xhttp',
+    'splithttp', 'hysteria',
   };
   static const _supportedXrayProxyProtocols = <String>{
     'vmess', 'vless', 'trojan', 'shadowsocks', 'socks',
@@ -1259,6 +1780,34 @@ class KingConfigProfileTransformationEngine {
       case '360':
       case 'fp-360':
         return const KingConfigTransformationProfile(fingerprint: '360');
+      // Xray's uTLS/Hello fingerprint identifiers are accepted by the
+      // serializer; expose the complete supported family as named presets too.
+      case 'hello-golang':
+        return const KingConfigTransformationProfile(fingerprint: 'hellogolang');
+      case 'hello-chrome':
+        return const KingConfigTransformationProfile(fingerprint: 'hellochrome');
+      case 'hello-firefox':
+        return const KingConfigTransformationProfile(fingerprint: 'hellofirefox');
+      case 'hello-safari':
+        return const KingConfigTransformationProfile(fingerprint: 'hellosafari');
+      case 'hello-ios':
+        return const KingConfigTransformationProfile(fingerprint: 'helloios');
+      case 'hello-android':
+        return const KingConfigTransformationProfile(fingerprint: 'helloandroid');
+      case 'hello-edge':
+        return const KingConfigTransformationProfile(fingerprint: 'helloedge');
+      case 'hello-360':
+        return const KingConfigTransformationProfile(fingerprint: 'hello360');
+      case 'hello-qq':
+        return const KingConfigTransformationProfile(fingerprint: 'helloqq');
+      case 'hello-randomized':
+        return const KingConfigTransformationProfile(fingerprint: 'hellorandomized');
+      case 'hello-randomized-alpn':
+        return const KingConfigTransformationProfile(fingerprint: 'hellorandomizedalpn');
+      case 'hello-randomized-noalpn':
+        return const KingConfigTransformationProfile(fingerprint: 'hellorandomizednoalpn');
+      case 'randomized-noalpn':
+        return const KingConfigTransformationProfile(fingerprint: 'randomizednoalpn');
       case 'alpn-h2':
         return const KingConfigTransformationProfile(alpn: ['h2']);
       case 'alpn-http11':
@@ -1679,7 +2228,9 @@ class KingConfigProfileTransformationEngine {
     }
 
     final stream = _m(outbound['streamSettings']);
-    final network = (stream['network']?.toString() ?? 'tcp').toLowerCase();
+    // Xray's pinned StreamConfig gives method precedence over network.
+    final network = (stream['method'] ?? stream['network'] ?? 'tcp')
+        .toString().toLowerCase();
     final security = (stream['security']?.toString() ?? 'none').toLowerCase();
     final tlsMode = security == 'tls';
     final realityMode = security == 'reality';
@@ -1762,12 +2313,20 @@ class KingConfigProfileTransformationEngine {
         mark('IP Range', invalid,
             'CIDR values, BigInt cursor, and page size must be valid; no partial range page was applied');
       } else {
-      final bad = profile.ipRanges.where((value) => !_cidr(value)).toList();
-      mark('IP Range', bad.isEmpty ? supported : invalid,
-          bad.isEmpty
-              ? 'Validated CIDR ranges; bounded page of ${rangePage.length} endpoint addresses materialized at offset ${profile.ipRangeOffset}'
-              : 'Invalid ranges: ' + bad.join(','));
+        final bad = profile.ipRanges.where((value) => !_cidr(value)).toList();
+        mark('IP Range', bad.isEmpty ? supported : invalid,
+            bad.isEmpty
+                ? 'Validated CIDR ranges; bounded page of ${rangePage.length} endpoint addresses materialized at offset ${profile.ipRangeOffset}'
+                : 'Invalid ranges: ' + bad.join(','));
       }
+    } else if (profile.ipRangePagingRequested) {
+      mark(
+        'IP Range',
+        rangePagingValid ? unsupported : invalid,
+        rangePagingValid
+            ? 'Paging controls require at least one CIDR range'
+            : 'Invalid CIDR paging controls; no range page was applied',
+      );
     } else {
       mark('IP Range', notApplied);
     }
@@ -1973,6 +2532,16 @@ class KingConfigProfileTransformationEngine {
         stream['httpSettings'] = http;
         streamChanged = true;
         mark('Host Forgery/Configuration', applied);
+      } else if (network == 'grpc') {
+        // Xray gRPC's authority is the HTTP/2 :authority value. Keep
+        // serviceName and extension fields intact while applying an explicit
+        // Host override through the protocol-native field.
+        final grpc = _m(stream['grpcSettings']);
+        grpc['authority'] = host;
+        stream['grpcSettings'] = grpc;
+        streamChanged = true;
+        mark('Host Forgery/Configuration', applied,
+            'Explicit Host serialized as gRPC authority');
       } else if (network == 'tcp' &&
           _m(stream['tcpSettings'])['header'] is Map &&
           _m(_m(stream['tcpSettings'])['header'])['type'] == 'http') {
@@ -2070,10 +2639,11 @@ class KingConfigProfileTransformationEngine {
       if (profile.echConfigList!.trim().isEmpty) {
         mark('ECH Preservation', invalid);
       } else if (tlsMode &&
-          (tls['minVersion'] == null || tls['minVersion'].toString() == '1.3') &&
           (tls['maxVersion'] == null || tls['maxVersion'].toString() == '1.3') &&
           _validEchConfigList(profile.echConfigList!, tls)) {
-        tls['minVersion'] = '1.3';
+        // Preserve an explicit TLS 1.2 minimum; ECH is negotiated only when
+        // the peer selects TLS 1.3, which remains available as the maximum.
+        if (tls['minVersion'] == null) tls['minVersion'] = '1.3';
         tls['echConfigList'] = profile.echConfigList!.trim();
         stream['tlsSettings'] = tls;
         streamChanged = true;
@@ -2215,17 +2785,21 @@ class KingConfigProfileTransformationEngine {
     if (profile.wsPath != null || profile.headers.isNotEmpty) {
       final invalidHeader = profile.headers.entries.any((e) =>
           !_validHeaderName(e.key) || !_validHeaderValue(e.value) ||
-          (e.key.toLowerCase() == 'host' && !_host(e.value)));
+          (e.key.toLowerCase() == 'host' &&
+              _httpHostIdentity(e.value) == null));
       final invalidPath = profile.wsPath != null &&
           (!profile.wsPath!.startsWith('/') ||
               !_validHeaderValue(profile.wsPath!));
       // Host is represented in both the transport host field and HTTP headers.
       // Reject contradictory owner input instead of silently letting the later
       // header merge override the separately reported Host transformation.
+      final configuredHostIdentity = profile.host == null
+          ? null
+          : _configuredHostIdentity(profile.host!);
       final conflictingHost = profile.host != null &&
           profile.headers.entries.any((entry) =>
               entry.key.toLowerCase() == 'host' &&
-              entry.value.trim().toLowerCase() != profile.host!.trim().toLowerCase());
+              _httpHostIdentity(entry.value) != configuredHostIdentity);
       if (invalidHeader || invalidPath || conflictingHost) {
         mark('WebSocket Host/Path and HTTP Headers', invalid,
             conflictingHost
@@ -2284,9 +2858,12 @@ class KingConfigProfileTransformationEngine {
 
     if (profile.transportSettings.isNotEmpty) {
       const transportSections = <String, String>{
+        'raw': 'rawSettings',
         'tcp': 'tcpSettings',
         'kcp': 'kcpSettings',
+        'mkcp': 'kcpSettings',
         'ws': 'wsSettings',
+        'websocket': 'wsSettings',
         'http': 'httpSettings',
         'domainsocket': 'dsSettings',
         'quic': 'quicSettings',
@@ -2294,17 +2871,34 @@ class KingConfigProfileTransformationEngine {
         'httpupgrade': 'httpupgradeSettings',
         'xhttp': 'xhttpSettings',
         'splithttp': 'splithttpSettings',
+        'hysteria': 'hysteriaSettings',
       };
       final selectedSection = transportSections[network];
       final requestedSections = profile.transportSettings.keys.toList()..sort();
+      final finalMaskRequested = requestedSections.length == 1 &&
+          requestedSections.single == 'finalmask';
+      final finalMaskPatch = profile.transportSettings['finalmask'];
+      final finalMaskValid = finalMaskRequested &&
+          finalMaskPatch is Map &&
+          _validFinalMask(finalMaskPatch) &&
+          _jsonRoundTripPreserves(profile.transportSettings);
       final validShape = requestedSections.length == 1 &&
           selectedSection != null &&
           requestedSections.single == selectedSection &&
           profile.transportSettings[selectedSection] is Map &&
+          _validFullTransportSettings(
+            selectedSection, profile.transportSettings[selectedSection],
+          ) &&
           _jsonRoundTripPreserves(profile.transportSettings);
-      if (!validShape) {
+      if (finalMaskValid) {
+        final current = _m(stream['finalmask']);
+        stream['finalmask'] = _deepMergeJsonMaps(current, finalMaskPatch as Map);
+        streamChanged = true;
+        mark('Transport-specific Settings', applied,
+            'Pinned Xray FinalMask settings merged losslessly; native mask build validation remains separate');
+      } else if (!validShape) {
         mark('Transport-specific Settings', invalid,
-            'Supply exactly one JSON object matching the selected Xray network section: ' +
+            'Supply one valid FinalMask object or one JSON object matching the selected Xray network section: ' +
                 (selectedSection ?? 'unsupported transport'));
       } else {
         final patch = profile.transportSettings[selectedSection] as Map;
@@ -2360,8 +2954,8 @@ class KingConfigProfileTransformationEngine {
         bool validRange(String value, {int minimum = 1}) {
           final parts = value.split('-');
           if (parts.length > 2) return false;
-          final low = int.tryParse(parts.first);
-          final high = int.tryParse(parts.length == 1 ? parts.first : parts.last);
+          final low = _unsignedDecimal(parts.first);
+          final high = _unsignedDecimal(parts.length == 1 ? parts.first : parts.last);
           return low != null && high != null && low >= minimum &&
               high >= low && high <= 2147483647;
         }
@@ -2437,8 +3031,8 @@ class KingConfigProfileTransformationEngine {
         profile.tcpCongestion != null;
     if (tcpSocketRequested) {
       const tcpCarriers = <String>{
-        'tcp', 'ws', 'http', 'grpc', 'httpupgrade', 'xhttp',
-        'splithttp', 'domainsocket',
+        'tcp', 'raw', 'ws', 'websocket', 'http', 'grpc',
+        'httpupgrade', 'xhttp', 'splithttp', 'domainsocket',
       };
       final valid = (profile.tcpMaxSeg == null ||
               (profile.tcpMaxSeg! >= 536 && profile.tcpMaxSeg! <= 65535)) &&
@@ -2498,10 +3092,12 @@ class KingConfigProfileTransformationEngine {
       final originalStream = originalIndex < 0
           ? <String, dynamic>{}
           : _m(_m(_l(source['outbounds'])[originalIndex])['streamSettings']);
-      final originalNetwork = originalStream['network']?.toString().trim().toLowerCase() ?? '';
+      final originalNetwork = (originalStream['method'] ?? originalStream['network'])
+          ?.toString().trim().toLowerCase() ?? '';
       final streamPatch = profile.outboundComponents['streamSettings'];
       final explicitlyTransformed = streamPatch is Map &&
-          streamPatch['network']?.toString().trim().toLowerCase() == requestedTransport &&
+          (streamPatch['method'] ?? streamPatch['network'])
+              ?.toString().trim().toLowerCase() == requestedTransport &&
           originalNetwork != requestedTransport;
       if (!_supportedXrayTransports.contains(requestedTransport)) {
         mark('Transport Compatibility', invalid,
@@ -2831,6 +3427,21 @@ class KingConfigProfileTransformationEngine {
 }
 
 
+/// A prepared start candidate keeps its origin attached to the exact config
+/// passed to the native core. Only candidates derived from the selected NAT
+/// variant may be attributed to that variant in runtime diagnostics.
+class KingConfigRuntimeCandidate {
+  const KingConfigRuntimeCandidate({
+    required this.config,
+    required this.generatedVariant,
+    required this.source,
+  });
+
+  final String config;
+  final int? generatedVariant;
+  final String source;
+}
+
 /// Runtime bridge for applying a prepared Xray config transformation atomically.
 ///
 /// The transformation engine only serializes a candidate. This bridge is the
@@ -2842,12 +3453,72 @@ typedef KingConfigRuntimeApplier = Future<bool> Function(
 );
 
 class KingConfigRuntimeTransaction {
+  // Runtime config mutations share one process-wide queue. Without this gate,
+  // overlapping apply/rollback calls can interleave candidate and restoration
+  // callbacks and leave the native core on a config neither caller expects.
+  static Future<void> _transactionQueue = Future<void>.value();
+
+  static Future<T> _serialize<T>(Future<T> Function() action) async {
+    final previous = _transactionQueue;
+    final release = Completer<void>();
+    _transactionQueue = release.future;
+    await previous;
+    try {
+      return await action();
+    } finally {
+      release.complete();
+    }
+  }
+
   static const String runtimeApplied = 'RUNTIME_APPLIED';
   static const String rolledBack = 'ROLLED_BACK';
   static const String rollbackFailed = 'ROLLBACK_FAILED';
   static const String rejected = 'REJECTED';
   static const String staleSource = 'STALE_SOURCE';
   static const String noChange = 'NO_CHANGE';
+
+  /// Prepares the exact ordered Xray start candidates without losing
+  /// provenance. Fallback/relay configs deliberately carry no generated
+  /// variant ID, preventing runtime diagnostics from crediting a profile
+  /// that was not actually selected by the native core.
+  static List<KingConfigRuntimeCandidate> buildStartCandidates({
+    required int generatedVariant,
+    String? ownConfig,
+    required String transformedConfig,
+    required String baseConfig,
+    String? relayConfig,
+    required String Function(String) prepare,
+  }) {
+    final values = <KingConfigRuntimeCandidate>[];
+    void add(String raw, int? variant, String source) {
+      values.add(KingConfigRuntimeCandidate(
+        config: prepare(raw),
+        generatedVariant: variant,
+        source: source,
+      ));
+    }
+
+    if (ownConfig != null) add(ownConfig, null, 'own-config');
+    add(transformedConfig, generatedVariant, 'generated-profile');
+    if (baseConfig != transformedConfig) {
+      add(baseConfig, generatedVariant, 'base-profile');
+    }
+    if (relayConfig != null) add(relayConfig, null, 'relay');
+    return List<KingConfigRuntimeCandidate>.unmodifiable(values);
+  }
+
+  /// Attributes a real connection probe only to the generated variant carried by
+  /// the exact candidate selected for native start. Own-config and relay candidates
+  /// intentionally have no variant ID and must never train generated-profile scores.
+  static void recordSelectedVariantResult({
+    required KingConfigRuntimeCandidate candidate,
+    required bool success,
+    required void Function(int variant, bool success) record,
+  }) {
+    final variant = candidate.generatedVariant;
+    if (variant == null || variant <= 0) return;
+    record(variant, success);
+  }
 
   static const Set<String> _engineMetadataKeys = <String>{
     'kingConfigRequestedCapabilities',
@@ -2882,10 +3553,14 @@ class KingConfigRuntimeTransaction {
     required KingConfigRuntimeApplier applyToRuntime,
     String? outboundTag,
     String? expectedSourceFingerprint,
-  }) async {
+  }) {
+    return _serialize(() async {
     final source = KingConfigProfileTransformationEngine.clone(sourceConfig);
+    // Engine-owned capability/report metadata is useful to the app and audit,
+    // but it is not part of the Xray schema. Never forward it to libv2ray.
+    final beforeRuntime = _runtimeProjection(source);
     final sourceSerialized =
-        KingConfigProfileTransformationEngine.roundTrip(jsonEncode(source));
+        KingConfigProfileTransformationEngine.roundTrip(jsonEncode(beforeRuntime));
     final sourceFingerprint = fingerprint(sourceSerialized);
     if (expectedSourceFingerprint != null &&
         expectedSourceFingerprint != sourceFingerprint) {
@@ -2946,7 +3621,6 @@ class KingConfigRuntimeTransaction {
       };
     }
 
-    final beforeRuntime = _runtimeProjection(source);
     final afterRuntime = _runtimeProjection(candidate);
     if (KingConfigProfileTransformationEngine._deepJsonEquals(
       beforeRuntime,
@@ -2961,8 +3635,10 @@ class KingConfigRuntimeTransaction {
       };
     }
 
+    // Serialize only the executable Xray tree. KING metadata remains in
+    // transformationReport and app state, never in the native core payload.
     final candidateSerialized =
-        KingConfigProfileTransformationEngine.roundTrip(jsonEncode(candidate));
+        KingConfigProfileTransformationEngine.roundTrip(jsonEncode(afterRuntime));
     final appliedFingerprint = fingerprint(candidateSerialized);
     var runtimeAccepted = false;
     Object? applyError;
@@ -3003,10 +3679,13 @@ class KingConfigRuntimeTransaction {
       'rollbackFingerprint': sourceFingerprint,
       'rollbackAttempted': true,
       'rollbackSucceeded': restored,
-      if (applyError != null) 'applyError': applyError.toString(),
-      if (rollbackError != null) 'rollbackError': rollbackError.toString(),
+      if (applyError != null)
+        'applyError': redactSensitiveDiagnostic(applyError.toString()),
+      if (rollbackError != null)
+        'rollbackError': redactSensitiveDiagnostic(rollbackError.toString()),
       'transformationReport': report,
     };
+    });
   }
 
   /// Restores a prior snapshot only if the caller confirms the current runtime
@@ -3016,7 +3695,8 @@ class KingConfigRuntimeTransaction {
     required String currentSerializedConfig,
     required String expectedCurrentFingerprint,
     required KingConfigRuntimeApplier applyToRuntime,
-  }) async {
+  }) {
+    return _serialize(() async {
     // Parse and validate both sides before invoking the runtime callback.
     // A rollback snapshot is executable configuration, not merely a JSON
     // string; accepting a syntactically valid but structurally invalid tree
@@ -3049,7 +3729,7 @@ class KingConfigRuntimeTransaction {
       return <String, dynamic>{
         'status': rejected,
         'detail': 'Rollback refused because current or snapshot config is not valid JSON',
-        'error': error.toString(),
+        'error': redactSensitiveDiagnostic(error.toString()),
       };
     }
     final currentFingerprint = fingerprint(normalizedCurrent);
@@ -3075,9 +3755,10 @@ class KingConfigRuntimeTransaction {
         'status': rollbackFailed,
         'detail': 'Rollback callback threw an error',
         'currentFingerprint': currentFingerprint,
-        'error': error.toString(),
+        'error': redactSensitiveDiagnostic(error.toString()),
       };
     }
+    });
   }
 }
 
@@ -3134,8 +3815,22 @@ class KingConfigTransformationProfile {
     this.outboundAdditions = const [],
   });
 
-  static List<String> _strings(Object? value) =>
-      value is List ? value.map((e) => e.toString()).toList() : <String>[];
+  static List<String> _strings(Object? value, String field) {
+    if (value == null) return <String>[];
+    if (value is! List || value.any((item) => item is! String)) {
+      throw FormatException('Profile field $field must be a list of strings');
+    }
+    return List<String>.from(value);
+  }
+
+  static Map<String, dynamic> _profileObject(Object? value, String field) {
+    if (value == null) return <String, dynamic>{};
+    if (value is! Map ||
+        value.keys.any((key) => key is! String)) {
+      throw FormatException('Profile field $field must be an object with string keys');
+    }
+    return _cloneJsonMap(value);
+  }
 
   /// Profiles are persisted as JSON. Deep-copy nested maps/lists at every
   /// serialization boundary so callers cannot mutate saved owner settings
@@ -3154,6 +3849,48 @@ class KingConfigTransformationProfile {
   static Map<String, dynamic> _object(Object? value) =>
       value is Map ? _cloneJsonMap(value) : <String, dynamic>{};
 
+  static bool? _optionalBoolean(Object? raw, String field) {
+    if (raw == null) return null;
+    if (raw is bool) return raw;
+    throw FormatException('Profile field $field must be a boolean');
+  }
+
+  static List<Map<String, dynamic>> _outboundAdditions(
+    Object? raw, String field,
+  ) {
+    if (raw == null) return <Map<String, dynamic>>[];
+    if (raw is! List) {
+      throw FormatException('Profile field $field must be a list of objects');
+    }
+    final result = <Map<String, dynamic>>[];
+    for (var index = 0; index < raw.length; index++) {
+      final item = raw[index];
+      if (item is! Map || item.keys.any((key) => key is! String)) {
+        throw FormatException(
+          'Profile field $field[$index] must be an object with string keys',
+        );
+      }
+      result.add(_cloneJsonMap(item));
+    }
+    return result;
+  }
+
+
+  /// Never truncate fractional JSON numbers into a different socket setting.
+  /// Invalid numeric types retain the legacy null behavior; fractional or
+  /// out-of-range numeric values fail closed instead of being silently changed.
+  static int? _optionalWholeNumber(Object? raw, String field) {
+    if (raw is int) return raw;
+    if (raw is! num) return null;
+    if (!raw.isFinite ||
+        raw < -9223372036854775808 ||
+        raw >= 9223372036854775808.0 ||
+        raw != raw.truncateToDouble()) {
+      throw FormatException('Profile field $field must be a whole integer');
+    }
+    return raw.toInt();
+  }
+
   factory KingConfigTransformationProfile.fromJson(Map value) {
     const knownProfileKeys = <String>{
       'endpointAddress', 'endpointPort', 'selectedIp', 'ipPool', 'ipRanges',
@@ -3164,7 +3901,7 @@ class KingConfigTransformationProfile {
       'fragmentLength', 'fragmentInterval', 'fragmentPackets',
       'packetSegmentation', 'tcpMaxSeg', 'tcpFastOpen',
       'tcpKeepAliveInterval', 'tcpKeepAliveIdle', 'tcpUserTimeout',
-      'tcpWindowClamp', 'tcpMptcp', 'tcpcongestion',
+      'tcpWindowClamp', 'tcpMptcp', 'tcpcongestion', 'tcpCongestion',
       'transportProfile', 'protocolProfile', 'trafficProfile',
       'dnsQueryStrategy', 'sniMode', 'rootSections',
       'outboundComponents', 'outboundAdditions',
@@ -3174,43 +3911,50 @@ class KingConfigTransformationProfile {
         (entry) => !knownProfileKeys.contains(entry.key.toString()),
       ).map((entry) => MapEntry<String, dynamic>(entry.key.toString(), entry.value)),
     ));
-    final rawHeaders = _object(value['headers']);
+    final rawHeadersObject = _profileObject(value['headers'], 'headers');
+    if (rawHeadersObject.values.any((item) => item is! String)) {
+      throw const FormatException('Profile field headers must contain string values');
+    }
+    final rawHeaders = rawHeadersObject.cast<String, String>();
     final rawOffset = value['ipRangeOffset']?.toString();
-    final parsedOffset = int.tryParse(rawOffset ?? '');
+    final parsedOffset = _parseUnsignedDecimal(rawOffset);
     final rawLimit = value['ipRangeLimit']?.toString();
-    final parsedLimit = int.tryParse(rawLimit ?? '');
+    final parsedLimit = _parseUnsignedDecimal(rawLimit);
     final rawEndpointPort = value['endpointPort']?.toString();
     final rawCdnEndpointPort = value['cdnEndpointPort']?.toString();
-    final parsedEndpointPort = int.tryParse(rawEndpointPort ?? '');
-    final parsedCdnEndpointPort = int.tryParse(rawCdnEndpointPort ?? '');
-    final headers = _safeHeaders(rawHeaders.map((key, item) =>
-        MapEntry(key, item.toString())));
+    final parsedEndpointPort = rawEndpointPort != null &&
+            RegExp(r'^[0-9]+$').hasMatch(rawEndpointPort)
+        ? int.tryParse(rawEndpointPort) : null;
+    final parsedCdnEndpointPort = rawCdnEndpointPort != null &&
+            RegExp(r'^[0-9]+$').hasMatch(rawCdnEndpointPort)
+        ? int.tryParse(rawCdnEndpointPort) : null;
+    final headers = _safeHeaders(rawHeaders);
     return KingConfigTransformationProfile(
       endpointAddress: value['endpointAddress']?.toString(),
       endpointPort: parsedEndpointPort,
       endpointPortRaw: rawEndpointPort != null && parsedEndpointPort == null
           ? rawEndpointPort : null,
       selectedIp: value['selectedIp']?.toString(),
-      ipPool: _strings(value['ipPool']),
-      ipRanges: _strings(value['ipRanges']),
+      ipPool: _strings(value['ipPool'], 'ipPool'),
+      ipRanges: _strings(value['ipRanges'], 'ipRanges'),
       ipRangeOffset: parsedOffset ?? 0,
       ipRangeLimit: parsedLimit ?? (rawLimit == null ? 256 : -1),
       ipRangeCursor: (value['ipRangeCursor']?.toString().isNotEmpty ?? false)
           ? value['ipRangeCursor'].toString()
           : (rawOffset != null && parsedOffset == null ? rawOffset : ''),
-      domainPool: _strings(value['domainPool']),
+      domainPool: _strings(value['domainPool'], 'domainPool'),
       host: value['host']?.toString(),
       sni: value['sni']?.toString(),
       fingerprint: value['fingerprint']?.toString(),
-      alpn: _strings(value['alpn']),
+      alpn: _strings(value['alpn'], 'alpn'),
       echConfigList: value['echConfigList']?.toString(),
-      tlsParameters: _safeTlsParameters(_object(value['tlsParameters'])),
-      realityParameters: _safeRealityParameters(_object(value['realityParameters'])) ,
-      transportSettings: _object(value['transportSettings']),
+      tlsParameters: _safeTlsParameters(_profileObject(value['tlsParameters'], 'tlsParameters')),
+      realityParameters: _safeRealityParameters(_profileObject(value['realityParameters'], 'realityParameters')) ,
+      transportSettings: _profileObject(value['transportSettings'], 'transportSettings'),
       headers: headers,
       wsPath: value['wsPath']?.toString(),
-      dnsServers: _strings(value['dnsServers']),
-      replaceDnsServers: value['replaceDnsServers'] == true,
+      dnsServers: _strings(value['dnsServers'], 'dnsServers'),
+      replaceDnsServers: _optionalBoolean(value['replaceDnsServers'], 'replaceDnsServers') ?? false,
       cdnEndpointAddress: value['cdnEndpointAddress']?.toString(),
       cdnEndpointPort: parsedCdnEndpointPort,
       cdnEndpointPortRaw: rawCdnEndpointPort != null &&
@@ -3219,32 +3963,33 @@ class KingConfigTransformationProfile {
       fragmentLength: value['fragmentLength']?.toString(),
       fragmentInterval: value['fragmentInterval']?.toString(),
       fragmentPackets: value['fragmentPackets']?.toString(),
-      packetSegmentation: value['packetSegmentation'] is bool
-          ? value['packetSegmentation'] as bool : null,
-      tcpMaxSeg: value['tcpMaxSeg'] is num ? (value['tcpMaxSeg'] as num).toInt() : null,
-      tcpFastOpen: value['tcpFastOpen'] is bool ? value['tcpFastOpen'] as bool : null,
-      tcpKeepAliveInterval: value['tcpKeepAliveInterval'] is num
-          ? (value['tcpKeepAliveInterval'] as num).toInt() : null,
-      tcpKeepAliveIdle: value['tcpKeepAliveIdle'] is num
-          ? (value['tcpKeepAliveIdle'] as num).toInt() : null,
-      tcpUserTimeout: value['tcpUserTimeout'] is num
-          ? (value['tcpUserTimeout'] as num).toInt() : null,
-      tcpWindowClamp: value['tcpWindowClamp'] is num
-          ? (value['tcpWindowClamp'] as num).toInt() : null,
-      tcpMptcp: value['tcpMptcp'] is bool ? value['tcpMptcp'] as bool : null,
-      tcpCongestion: value['tcpcongestion']?.toString(),
+      packetSegmentation: _optionalBoolean(
+          value['packetSegmentation'], 'packetSegmentation'),
+      tcpMaxSeg: _optionalWholeNumber(value['tcpMaxSeg'], 'tcpMaxSeg'),
+      tcpFastOpen: _optionalBoolean(value['tcpFastOpen'], 'tcpFastOpen'),
+      tcpKeepAliveInterval: _optionalWholeNumber(
+          value['tcpKeepAliveInterval'], 'tcpKeepAliveInterval'),
+      tcpKeepAliveIdle: _optionalWholeNumber(
+          value['tcpKeepAliveIdle'], 'tcpKeepAliveIdle'),
+      tcpUserTimeout: _optionalWholeNumber(
+          value['tcpUserTimeout'], 'tcpUserTimeout'),
+      tcpWindowClamp: _optionalWholeNumber(
+          value['tcpWindowClamp'], 'tcpWindowClamp'),
+      tcpMptcp: _optionalBoolean(value['tcpMptcp'], 'tcpMptcp'),
+      // Accept both the serialized Xray-style key and the Dart API's camelCase
+      // spelling. Without the alias, tcpCongestion was incorrectly retained as
+      // an opaque extension and silently skipped by the runtime transformer.
+      tcpCongestion: (value['tcpcongestion'] ?? value['tcpCongestion'])?.toString(),
       transportProfile: value['transportProfile']?.toString(),
       protocolProfile: value['protocolProfile']?.toString(),
       trafficProfile: value['trafficProfile']?.toString(),
       dnsQueryStrategy: value['dnsQueryStrategy']?.toString(),
       sniMode: value['sniMode']?.toString(),
       extensionFields: extensions,
-      rootSections: _object(value['rootSections']),
-      outboundComponents: _object(value['outboundComponents']),
-      outboundAdditions: value['outboundAdditions'] is List
-          ? (value['outboundAdditions'] as List)
-              .whereType<Map>().map(_cloneJsonMap).toList()
-          : <Map<String, dynamic>>[],
+      rootSections: _profileObject(value['rootSections'], 'rootSections'),
+      outboundComponents: _profileObject(value['outboundComponents'], 'outboundComponents'),
+      outboundAdditions: _outboundAdditions(
+        value['outboundAdditions'], 'outboundAdditions'),
     );
   }
 
@@ -3318,11 +4063,15 @@ class KingConfigTransformationProfile {
   };
 
   BigInt? get effectiveIpRangeOffset {
-    final cursor = ipRangeCursor.trim();
-    if (cursor.isEmpty) return BigInt.from(ipRangeOffset);
-    if (cursor.runes.any((rune) => rune < 48 || rune > 57)) return null;
-    return BigInt.tryParse(cursor);
+    if (ipRangeCursor.isEmpty) return BigInt.from(ipRangeOffset);
+    if (ipRangeCursor.runes.any((rune) => rune < 48 || rune > 57)) return null;
+    return BigInt.tryParse(ipRangeCursor);
   }
+
+  // Paging controls are explicit configuration requests even when the CIDR
+  // list is empty; malformed cursors/limits must never disappear as NOT_APPLIED.
+  bool get ipRangePagingRequested =>
+      ipRangeCursor.isNotEmpty || ipRangeOffset != 0 || ipRangeLimit != 256;
 
   bool get dpiRelevantRequested =>
       fragmentLength != null || fragmentInterval != null ||
@@ -3342,7 +4091,7 @@ class KingConfigTransformationProfile {
     if (dpiRelevantRequested) 'DPI Compatibility',
     if (endpointAddress != null || selectedIp != null || cdnEndpointAddress != null) 'IP/Domain Configuration',
     if (ipPool.isNotEmpty) 'IP Pool',
-    if (ipRanges.isNotEmpty) 'IP Range',
+    if (ipRanges.isNotEmpty || ipRangePagingRequested) 'IP Range',
     if (domainPool.isNotEmpty) 'Domain Forgery/Configuration',
     if (endpointPort != null || endpointPortRaw != null || cdnEndpointPort != null || cdnEndpointPortRaw != null) 'Port Configuration',
     if (cdnEndpointAddress != null || cdnEndpointPort != null || cdnEndpointPortRaw != null) 'CDN/Endpoint Configuration',

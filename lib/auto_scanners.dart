@@ -235,7 +235,7 @@ Future<void> _autoScanRunImpl(void Function(String) say,
         ips,
         (ip) async {
           final selected = await _autoAlpnOk(ip, tlsSni, alpn);
-          return selected != null && selected.isNotEmpty;
+          return selected == alpn;
         },
         shouldStop: cancelled,
       );
@@ -247,6 +247,9 @@ Future<void> _autoScanRunImpl(void Function(String) say,
           shouldAbort: () => cancelled(),
         );
         if (!saved) break;
+        // Feed only a completed, persisted TLS negotiation into the live
+        // compatibility matrix; attempted or failed ALPN values are not learned.
+        natRegisterDiscoveredAlpn(alpn);
       }
       if (ok) say('TLS: $alpn ✓');
     }

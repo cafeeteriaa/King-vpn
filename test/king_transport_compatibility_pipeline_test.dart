@@ -77,6 +77,67 @@ void main() {
     expect(result['baselineSha256'], result['resultSha256']);
   });
 
+  test('preserves every supported Xray TLS boolean switch', () {
+    final original = source();
+    final tlsOptions = {
+      'disableSystemRoot': false,
+      'useSystemCA': true,
+      'enableSessionResumption': true,
+      'rejectUnknownSni': false,
+      'preferServerCipherSuites': true,
+      'disableSNI': true,
+    };
+    final result = KingTransportCompatibilityPipeline.run(original, {
+      'tls': tlsOptions,
+    }, outboundTag: 'proxy');
+
+    expect(result['status'], 'APPLIED');
+    final stream = (((result['config'] as Map)['outbounds'] as List).single
+        as Map)['streamSettings'] as Map;
+    expect(stream['tlsSettings'], containsPair('preferServerCipherSuites', true));
+    expect(stream['tlsSettings'], containsPair('disableSNI', true));
+    expect(stream['tlsSettings'], containsPair('disableSystemRoot', false));
+    expect(stream['tlsSettings'], containsPair('useSystemCA', true));
+    expect(result['runtimeVerified'], false);
+  });
+
+  test('rejects malformed types for supported Xray TLS boolean switches atomically', () {
+    for (final option in ['preferServerCipherSuites', 'disableSNI']) {
+      final original = source();
+      final result = KingTransportCompatibilityPipeline.run(original, {
+        'tls': {option: 'true'},
+        'dns': {'servers': ['1.1.1.1']},
+      }, outboundTag: 'proxy');
+
+      expect(result['status'], 'INVALID', reason: option);
+      expect(result['config'], original, reason: option);
+    }
+  });
+
+  test('matches primary Xray cipher-suite control-character validation', () {
+    final original = source();
+    for (final codeUnit in [
+      0x00, 0x01, 0x08, 0x0b, 0x0c, 0x0e, 0x1f, 0x7f,
+    ]) {
+      final invalidValue = 'TLS_AES_128_GCM_SHA256${String.fromCharCode(codeUnit)}';
+      final result = KingTransportCompatibilityPipeline.run(original, {
+        'tls': {'cipherSuites': invalidValue},
+      }, outboundTag: 'proxy');
+      expect(result['status'], 'INVALID', reason: 'U+${codeUnit.toRadixString(16)}');
+      expect(result['config'], original);
+    }
+
+    // The primary Xray validator intentionally permits horizontal TAB.
+    final tabValue = 'TLS_AES_128_GCM_SHA256\tTLS_AES_256_GCM_SHA384';
+    final tabResult = KingTransportCompatibilityPipeline.run(original, {
+      'tls': {'cipherSuites': tabValue},
+    }, outboundTag: 'proxy');
+    expect(tabResult['status'], 'APPLIED');
+    final stream = (((tabResult['config'] as Map)['outbounds'] as List).single
+        as Map)['streamSettings'] as Map;
+    expect((stream['tlsSettings'] as Map)['cipherSuites'], tabValue);
+  });
+
   test('rejects explicit TLS certificate verification bypass', () {
     final original = source();
     final result = KingTransportCompatibilityPipeline.run(original, {
@@ -254,6 +315,144 @@ void main() {
     }
   });
 
+  test('preserves Xray DNS host and policy sections without explicit servers', () {
+    for (final dns in [
+      {
+        'hosts': {'service.example': '192.0.2.44'},
+        'queryStrategy': 'UseSystem',
+        'customExtension': {'keep': true},
+      },
+      {
+        'servers': null,
+        'hosts': {'service.example': ['192.0.2.44', '2001:db8::44']},
+      },
+    ]) {
+      final result = KingTransportCompatibilityPipeline.run(source(), {
+        'dns': dns,
+      }, outboundTag: 'proxy');
+
+      expect(result['status'], 'APPLIED');
+      expect((result['config'] as Map)['dns'], dns);
+      expect(result['runtimeVerified'], false);
+    }
+  });
+
+  test('preserves an explicitly empty Xray DNS server list', () {
+    final dns = {
+      'servers': <dynamic>[],
+      'queryStrategy': 'UseSystem',
+      'customExtension': {'preserve': true},
+    };
+    final result = KingTransportCompatibilityPipeline.run(source(), {
+      'dns': dns,
+    }, outboundTag: 'proxy');
+
+    expect(result['status'], 'APPLIED');
+    expect((result['config'] as Map)['dns'], dns);
+    expect(result['runtimeVerified'], false);
+  });
+
+  test('preserves every Xray DNS resolver scheme supported by the full config engine', () {
+    final resolvers = [
+      'https://dns.example/dns-query',
+      'https+local://dns.example/dns-query',
+      'tcp://dns.example',
+      'tcp+local://dns.example',
+      'h2c://dns.example/dns-query',
+      'quic+local://dns.example',
+      'tls://dns.example',
+      'quic://dns.example',
+      'fakedns',
+      'localhost',
+    ];
+    final result = KingTransportCompatibilityPipeline.run(source(), {
+      'dns': {'servers': resolvers},
+    }, outboundTag: 'proxy');
+
+    expect(result['status'], 'APPLIED');
+    expect((result['config'] as Map)['dns']['servers'], resolvers);
+  });
+
+  test('composes Xray object-form DNS nameservers without dropping metadata', () {
+    final nameserver = {
+      'address': 'https://dns.example/dns-query',
+      'port': 443,
+      'clientIp': '192.0.2.10',
+      'queryStrategy': 'UseIPv4',
+      'skipFallback': true,
+      'domains': ['geosite:private'],
+      'extension': {'owner': 'preserve'},
+    };
+    final result = KingTransportCompatibilityPipeline.run(source(), {
+      'dns': {'servers': [nameserver]},
+    }, outboundTag: 'proxy');
+
+    expect(result['status'], 'APPLIED');
+    expect(((result['config'] as Map)['dns']['servers'] as List).single,
+        nameserver);
+  });
+
+  test('rejects malformed object-form DNS nameservers atomically', () {
+    final original = source();
+    final result = KingTransportCompatibilityPipeline.run(original, {
+      'transport': {'network': 'grpc', 'grpcSettings': {'serviceName': 'safe'}},
+      'dns': {'servers': [{'address': 'dns.example', 'port': 70000}]},
+    }, outboundTag: 'proxy');
+
+    expect(result['status'], 'INVALID');
+    expect(result['config'], original);
+    expect(result['baselineSha256'], result['resultSha256']);
+  });
+
+  test('validates DNS root policy and host mappings while preserving extensions', () {
+    final dns = {
+      'servers': ['https://dns.example/dns-query'],
+      'queryStrategy': 'UseSystem',
+      'clientIp': '192.0.2.20',
+      'hosts': {'service.example': ['192.0.2.30', '2001:db8::30']},
+      'enableParallelQuery': true,
+      'customExtension': {'keep': true},
+    };
+    final result = KingTransportCompatibilityPipeline.run(source(), {
+      'dns': dns,
+    }, outboundTag: 'proxy');
+
+    expect(result['status'], 'APPLIED');
+    expect((result['config'] as Map)['dns'], dns);
+  });
+
+  test('rejects malformed DNS root policy without partial composition', () {
+    final original = source();
+    final result = KingTransportCompatibilityPipeline.run(original, {
+      'transport': {'network': 'grpc', 'grpcSettings': {'serviceName': 'safe'}},
+      'dns': {
+        'servers': ['9.9.9.9'],
+        'queryStrategy': 'UseBogus',
+      },
+    }, outboundTag: 'proxy');
+
+    expect(result['status'], 'INVALID');
+    expect(result['config'], original);
+  });
+
+  test('accepts HTTPS DNS resolvers addressed by IPv4 and IPv6 literals', () {
+    final result = KingTransportCompatibilityPipeline.run(source(), {
+      'dns': {
+        'servers': [
+          'https://192.0.2.1/dns-query',
+          'https://[2001:db8::1]/dns-query',
+        ],
+      },
+    }, outboundTag: 'proxy');
+
+    expect(result['status'], 'APPLIED');
+    expect((result['config'] as Map)['dns']['servers'], [
+      'https://192.0.2.1/dns-query',
+      'https://[2001:db8::1]/dns-query',
+    ]);
+    expect(result['runtimeVerified'], false);
+  });
+
   test('accepts IP-address ECH DNS discovery endpoints', () {
     final result = KingTransportCompatibilityPipeline.run(source(), {
       'tls': {'echConfigList': 'https://192.0.2.1/dns-query'},
@@ -262,13 +461,51 @@ void main() {
     expect(result['runtimeVerified'], false);
   });
 
+  test('preserves opaque Xray ECHConfigList strings supported by the primary engine', () {
+    const echValues = [
+      'future-xray-ech-format:v2;resolver=custom',
+      'custom+https://resolver.example/dns-query?profile=king',
+      'AQID',
+    ];
+    for (final echConfigList in echValues) {
+      final result = KingTransportCompatibilityPipeline.run(source(), {
+        'tls': {'echConfigList': echConfigList},
+      }, outboundTag: 'proxy');
+      expect(result['status'], 'APPLIED', reason: echConfigList);
+      final stream = (((result['config'] as Map)['outbounds'] as List).single
+          as Map)['streamSettings'] as Map;
+      expect((stream['tlsSettings'] as Map)['echConfigList'],
+          echConfigList, reason: echConfigList);
+      expect(result['runtimeVerified'], false);
+    }
+  });
+
+  test('rejects non-string ECHConfigList while retaining primary TLS 1.3 checks', () {
+    final original = source();
+    final malformed = KingTransportCompatibilityPipeline.run(original, {
+      'tls': {'echConfigList': ['not-a-string']},
+    }, outboundTag: 'proxy');
+    expect(malformed['status'], 'INVALID');
+    expect(malformed['config'], original);
+
+    final incompatibleVersion = KingTransportCompatibilityPipeline.run(original, {
+      'tls': {
+        'echConfigList': 'future-xray-ech-format:v2',
+        'minVersion': '1.2',
+        'maxVersion': '1.2',
+      },
+    }, outboundTag: 'proxy');
+    expect(incompatibleVersion['status'], 'INVALID');
+    expect(incompatibleVersion['config'], original);
+  });
+
   test('rejects ECH when explicit TLS bounds exclude TLS 1.3', () {
     final original = source();
     final result = KingTransportCompatibilityPipeline.run(original, {
       'tls': {
         'echConfigList': 'AQID',
         'minVersion': '1.2',
-        'maxVersion': '1.3',
+        'maxVersion': '1.2',
       },
     }, outboundTag: 'proxy');
     expect(result['status'], 'INVALID');

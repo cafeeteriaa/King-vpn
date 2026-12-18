@@ -9,6 +9,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 STUBS = {
     "android/app/Service.java": "package android.app; public class Service {}\n",
+    "android/os/SystemClock.java": """package android.os; public final class SystemClock { private static final long ORIGIN=System.nanoTime(); public static long elapsedRealtime(){ return (System.nanoTime()-ORIGIN)/1_000_000L; } }\n""",
     "org/kingvpn/xray/go/Seq.java": """package org.kingvpn.xray.go;
 import android.app.Service;
 public final class Seq { public static boolean failNext; public static Service lastContext;

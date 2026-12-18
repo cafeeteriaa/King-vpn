@@ -6,14 +6,24 @@ String redactSensitiveDiagnostic(String input) {
     RegExp(r'(?:vmess|vless|trojan|ss|socks5?|hysteria2|tuic|wireguard)://\S+', caseSensitive: false),
     '[CONFIG_REDACTED]',
   );
+  // Redact complete credential-bearing HTTP headers, including auth schemes,
+  // cookies and explicit API-key headers. Consume folded continuation lines too,
+  // while retaining header names and unrelated diagnostic context.
+  value = value.replaceAllMapped(
+    RegExp(
+      r'''((?:(?:proxy-)?authorization|set-cookie|cookie|x-api-key|x-auth-token)\s*:\s*)(?=[^\r\n]*\S)[^\r\n]*(?:\r?\n[ \t]+[^\r\n]*)*''',
+      caseSensitive: false,
+    ),
+    (match) => (match.group(1) ?? '') + '"[REDACTED]"',
+  );
   // Support plain key=value logs and JSON/YAML-style quoted keys/values.
   // Retain the key prefix so the sanitized diagnostic remains structurally useful.
   value = value.replaceAllMapped(
     RegExp(
-      r'''(["']?(?:api[_-]?key|access[_-]?token|refresh[_-]?token|session[_-]?token|client[_-]?secret|private[_-]?key|token|secret|password|uuid|authorization|cookie)["']?\s*[:=]\s*)(?:"[^"]*"|'[^']*'|Bearer\s+[A-Za-z0-9._~+/=-]+|[^\s,;}\]]+)''',
+      r'''(["']?(?:api[_-]?key|access[_-]?token|refresh[_-]?token|session[_-]?token|client[_-]?secret|private[_-]?key|proxy[_-]?authorization|token|secret|password|uuid|authorization|cookie)["']?\s*[:=]\s*)(?:"[^"]*"|'[^']*'|(?:Bearer|Basic|Digest)\s+[A-Za-z0-9._~+/=-]+|[^\s,;}\]]+)''',
       caseSensitive: false,
     ),
-    (match) => '${match.group(1)}"[REDACTED]"',
+    (match) => (match.group(1) ?? '') + '"[REDACTED]"',
   );
   // Authorization headers and common GitHub credential formats can appear
   // without a nearby key=value label in exception messages.

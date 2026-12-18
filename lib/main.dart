@@ -563,6 +563,7 @@ int? _kingActiveAppliedConnectionGeneration;
 String? _kingActiveAppliedCoreId;
 String? _kingActiveAppliedConfigCompatibilityFailure;
 int? _kingActiveAppliedVariant;
+String? _kingActiveAppliedConfigSource;
 
 List<String> _kingCompatibilityIssuesForConfig(String config) {
   final coreId = ownVpnDetectCoreId(config);
@@ -572,7 +573,12 @@ List<String> _kingCompatibilityIssuesForConfig(String config) {
   return KingCoreConfigValidation.inspect(config, coreId);
 }
 
-void _kingRecordAppliedConfig(Server server, int variant, String config) {
+void _kingRecordAppliedConfig(
+  Server server,
+  int? variant,
+  String config, {
+  String source = 'direct-config',
+}) {
   final serialized = sanitizeCfg(config);
   _kingActiveAppliedConfigFingerprint =
       sha256.convert(utf8.encode(serialized)).toString();
@@ -583,6 +589,7 @@ void _kingRecordAppliedConfig(Server server, int variant, String config) {
   _kingActiveAppliedConfigCompatibilityFailure =
       issues.isEmpty ? null : issues.join(', ');
   _kingActiveAppliedVariant = variant;
+  _kingActiveAppliedConfigSource = source;
 }
 
 String _kingProtocolIdFromLink(String raw) {
@@ -762,9 +769,7 @@ final KingUnifiedNetworkEngine kingUnifiedNetworkEngine = KingUnifiedNetworkEngi
             // profile fingerprint that is currently bound to the active core.
             final fresh = await _kingTunnelTrafficProbe?.call(context);
             if (fresh == null ||
-                !fresh.passed ||
-                fresh.uploadBytes <= 0 ||
-                fresh.downloadBytes <= 0) {
+                !isFreshBidirectionalTunnelEvidence(fresh, DateTime.now())) {
               return KingDpiAdapterResult(
                 success: false,
                 evidence: const <KingDpiEvidence>[],
@@ -6654,23 +6659,55 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       // Compare against the exact normalization pipeline used by cfgTries.
       // A generated NAT profile is not proof that this variant won the
       // connection race: own-config and plain-config fallbacks may have won.
-      String runtimeFingerprint(String value) {
+      String runtimeFingerprint(String value, {bool reliable = true}) {
+        // cfgTries can win with either the reliability-normalized candidate
+        // or its preserved pre-reliability fallback. Fingerprint both through
+        // the exact final routing/NPV/error-log pipeline so either real winner
+        // can be matched without treating an unrelated own/relay config as
+        // the generated profile.
+        final prepared = reliable
+            ? _reliableVpnCfg(value.replaceAll('"UseIp"', '"AsIs"'))
+            : value.replaceAll('"UseIp"', '"AsIs"');
         final normalized = sanitizeCfg(withErrLog(
-          sanitizeCfg(withIranRouting(withNpvAmCore(value))),
+          sanitizeCfg(withIranRouting(withNpvAmCore(prepared))),
         ));
         return sha256.convert(utf8.encode(normalized)).toString();
       }
-      final generatedRuntimeFingerprint = config.isEmpty
+      final generatedReliableFingerprint = config.isEmpty
           ? ''
           : runtimeFingerprint(config);
-      final baselineRuntimeFingerprint = baselineConfig.isEmpty
+      final baselineReliableFingerprint = baselineConfig.isEmpty
           ? ''
           : runtimeFingerprint(baselineConfig);
+      final generatedFallbackFingerprint = config.isEmpty
+          ? ''
+          : runtimeFingerprint(config, reliable: false);
+      final baselineFallbackFingerprint = baselineConfig.isEmpty
+          ? ''
+          : runtimeFingerprint(baselineConfig, reliable: false);
+      final generatedRuntimeFingerprints = <String>{
+        if (generatedReliableFingerprint.isNotEmpty)
+          generatedReliableFingerprint,
+        if (generatedFallbackFingerprint.isNotEmpty)
+          generatedFallbackFingerprint,
+      };
+      final transformedRuntimeFingerprints = <String>{
+        if (generatedReliableFingerprint.isNotEmpty &&
+            generatedReliableFingerprint != baselineReliableFingerprint)
+          generatedReliableFingerprint,
+        if (generatedFallbackFingerprint.isNotEmpty &&
+            generatedFallbackFingerprint != baselineFallbackFingerprint)
+          generatedFallbackFingerprint,
+      };
       final activeMatchesGenerated = active &&
-          _kingActiveAppliedConfigFingerprint == generatedRuntimeFingerprint;
+          generatedRuntimeFingerprints.contains(
+            _kingActiveAppliedConfigFingerprint,
+          );
       final transformed = activeMatchesGenerated &&
           generatedIssues.isEmpty &&
-          generatedRuntimeFingerprint != baselineRuntimeFingerprint;
+          transformedRuntimeFingerprints.contains(
+            _kingActiveAppliedConfigFingerprint,
+          );
       final compatibilityFailure = active
           ? _kingActiveAppliedConfigCompatibilityFailure
           : generatedCompatibilityFailure;
@@ -6704,6 +6741,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         tlsOwnedByCore: !const <String>{'wireguard', 'amneziawg'}.contains(
           _kingProtocolIdFromLink(server.link),
         ),
+        runtimeCandidateSource: active
+            ? (_kingActiveAppliedConfigSource ?? 'unknown')
+            : 'not-active',
         detail: compatibilityFailure ?? (active
             ? (transformed
                 ? 'The exact generated transformed-profile fingerprint is bound to the active server/core session'
@@ -7300,6 +7340,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       _kingActiveAppliedCoreId = null;
       _kingActiveAppliedConfigCompatibilityFailure = null;
       _kingActiveAppliedVariant = null;
+      _kingActiveAppliedConfigSource = null;
       _stopping = false;
       _lastOwnStop = DateTime.now();
       _dropDeferred = false; // DROPFIX: این قطع از خود ما بود
@@ -9759,7 +9800,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           return false;
         }
         tunWarn = false;
-        if (!proxyOnly && !abort) _kingRecordAppliedConfig(s, nv, sanitizeCfg(cfg));
+        if (!proxyOnly && !abort) {
+          _kingRecordAppliedConfig(
+            s, nv, sanitizeCfg(cfg), source: 'proxy-only',
+          );
+        }
         return true;
       }
       bool? t;
@@ -9802,12 +9847,18 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           }
         }
       }
-      final cfgTries = <String>[
-        if (ownCfg != null) ownCfg,
-        cfg,
-        if (base != cfg) base,
-        if (chainCfg != null) chainCfg,
-      ].map((c) => withErrLog(sanitizeCfg(withIranRouting(withNpvAmCore(c))))).toList();
+      final cfgCandidates = KingConfigRuntimeTransaction.buildStartCandidates(
+        generatedVariant: nv,
+        ownConfig: ownCfg,
+        transformedConfig: cfg,
+        baseConfig: base,
+        relayConfig: chainCfg,
+        prepare: (value) =>
+            withErrLog(sanitizeCfg(withIranRouting(withNpvAmCore(value)))),
+      );
+      final cfgTries = cfgCandidates
+          .map((candidate) => candidate.config)
+          .toList(growable: false);
       var usedFallback = false;
       var trafficFailure = false;
       for (var ci = 0; ci < cfgTries.length; ci++) {
@@ -9937,7 +9988,12 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         }
       }
       if (ready && t == true && !abort) {
-        _kingRecordAppliedConfig(s, nv, sanitizeCfg(cfgTries[ci]));
+        _kingRecordAppliedConfig(
+          s,
+          cfgCandidates[ci].generatedVariant,
+          sanitizeCfg(cfgTries[ci]),
+          source: cfgCandidates[ci].source,
+        );
       }
       // A config is accepted only after CONNECTED, a confirmed Android TUN,
       // and a successful outbound probe. CONNECTED alone is not proof of traffic.
@@ -9951,7 +10007,13 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           await _stopCoreUnlocked();
           return false;
         }
-        if (nationalMode && nv > 0) natVariantResult(nv, pp != null);
+        if (nationalMode) {
+          KingConfigRuntimeTransaction.recordSelectedVariantResult(
+            candidate: cfgCandidates[ci],
+            success: pp != null,
+            record: natVariantResult,
+          );
+        }
         if (pp != null) {
           trafficFailure = false;
           break;
@@ -9982,7 +10044,13 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           await _stopCoreUnlocked();
           return false;
         }
-        if (nationalMode && nv > 0) natVariantResult(nv, earlyPing != null);
+        if (nationalMode) {
+          KingConfigRuntimeTransaction.recordSelectedVariantResult(
+            candidate: cfgCandidates[ci],
+            success: earlyPing != null,
+            record: natVariantResult,
+          );
+        }
         if (earlyPing != null) {
           trafficFailure = false;
           break; // this config variant has real outbound traffic
@@ -10384,7 +10452,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           natVarNormal[s.key] = v;
           natSaveSoon();
         }
-        natWinCount[v] = (natWinCount[v] ?? 0) + 1;
         advanceCursors();
         dbg('نردبان: ${s.name} با حالت «${_natSpecs[v].name}» از تونل واقعی جواب داد');
         return true;

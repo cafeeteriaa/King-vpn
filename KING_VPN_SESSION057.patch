@@ -1,0 +1,78 @@
+@@ -6,14 +6,24 @@ String redactSensitiveDiagnostic(String input) {
+     RegExp(r'(?:vmess|vless|trojan|ss|socks5?|hysteria2|tuic|wireguard)://\S+', caseSensitive: false),
+     '[CONFIG_REDACTED]',
+   );
++  // HTTP authentication headers can carry credentials in several schemes.
++  // Redact the complete header value (especially Digest's multi-field value),
++  // while retaining the header name for useful diagnostics.
++  value = value.replaceAllMapped(
++    RegExp(
++      r'''((?:proxy-)?authorization\s*:\s*)(?:Bearer|Basic|Digest)\s+[^\r\n]*''',
++      caseSensitive: false,
++    ),
++    (match) => (match.group(1) ?? '') + '[REDACTED]',
++  );
+   // Support plain key=value logs and JSON/YAML-style quoted keys/values.
+   // Retain the key prefix so the sanitized diagnostic remains structurally useful.
+   value = value.replaceAllMapped(
+     RegExp(
+-      r'''(["']?(?:api[_-]?key|access[_-]?token|refresh[_-]?token|session[_-]?token|client[_-]?secret|private[_-]?key|token|secret|password|uuid|authorization|cookie)["']?\s*[:=]\s*)(?:"[^"]*"|'[^']*'|Bearer\s+[A-Za-z0-9._~+/=-]+|[^\s,;}\]]+)''',
++      r'''(["']?(?:api[_-]?key|access[_-]?token|refresh[_-]?token|session[_-]?token|client[_-]?secret|private[_-]?key|proxy[_-]?authorization|token|secret|password|uuid|authorization|cookie)["']?\s*[:=]\s*)(?:"[^"]*"|'[^']*'|(?:Bearer|Basic|Digest)\s+[A-Za-z0-9._~+/=-]+|[^\s,;}\]]+)''',
+       caseSensitive: false,
+     ),
+-    (match) => '${match.group(1)}"[REDACTED]"',
++    (match) => (match.group(1) ?? '') + '"[REDACTED]"',
+   );
+   // Authorization headers and common GitHub credential formats can appear
+   // without a nearby key=value label in exception messages.
+@@ -57,4 +57,50 @@ void main() {
+       expect(result.reasons.any((reason) => reason.contains('محدوده مجاز')), isTrue);
+     });
+   });
++
++
++  group('Sensitive diagnostic redaction', () {
++    test('redacts Basic authorization credentials without losing header context', () {
++      const secret = 'dXNlcjpwYXNzd29yZA==';
++      final result = redactSensitiveDiagnostic(
++        'request failed\nAuthorization: Basic $secret\nretry scheduled',
++      );
++      expect(result, contains('Authorization: "[REDACTED]"'));
++      expect(result, isNot(contains(secret)));
++      expect(result, contains('retry scheduled'));
++    });
++
++    test('redacts the complete multi-field Digest authorization header', () {
++      const diagnostic =
++          'Proxy-Authorization: Digest username="alice", realm="edge", '
++          'nonce="private-nonce", response="private-response"';
++      final result = redactSensitiveDiagnostic(diagnostic);
++      expect(result, 'Proxy-Authorization: "[REDACTED]"');
++      expect(result, isNot(contains('private-nonce')));
++      expect(result, isNot(contains('private-response')));
++    });
++
++    test('redacts proxy Bearer headers and structured proxy authorization values', () {
++      const secret = 'eyJhbGciOiJIUzI1NiJ9.payload.signature';
++      final header = redactSensitiveDiagnostic(
++        'proxy-authorization: Bearer $secret',
++      );
++      final structured = redactSensitiveDiagnostic(
++        '{"proxy_authorization":"Bearer $secret"}',
++      );
++      expect(header, contains('[REDACTED]'));
++      expect(header, isNot(contains(secret)));
++      expect(structured, contains('[REDACTED]'));
++      expect(structured, isNot(contains(secret)));
++    });
++
++    test('keeps ordinary diagnostic text and existing secret-key redaction', () {
++      final result = redactSensitiveDiagnostic(
++        'connect timeout; api_key=private-key; retry=2',
++      );
++      expect(result, contains('connect timeout'));
++      expect(result, contains('retry=2'));
++      expect(result, isNot(contains('private-key')));
++    });
++  });
+ }

@@ -1,0 +1,32 @@
+diff --git a/lib/config_forgery_engine.dart b/lib/config_forgery_engine.dart
+--- a/lib/config_forgery_engine.dart
++++ b/lib/config_forgery_engine.dart
+@@ -3667,7 +3667,7 @@ class KingConfigRuntimeTransaction {
+       return <String, dynamic>{
+         'status': rejected,
+         'detail': 'Rollback refused because current or snapshot config is not valid JSON',
+-        'error': error.toString(),
++        'error': redactSensitiveDiagnostic(error.toString()),
+       };
+     }
+     final currentFingerprint = fingerprint(normalizedCurrent);
+diff --git a/test/config_forgery_transaction_test.dart b/test/config_forgery_transaction_test.dart
+--- a/test/config_forgery_transaction_test.dart
++++ b/test/config_forgery_transaction_test.dart
+@@ -195,6 +195,7 @@ void main() {
+       );
+ 
+       expect(result['status'], KingConfigRuntimeTransaction.rejected);
++      expect(result['error'], isNot(contains('secret-api-key')));
+       expect(called, isFalse);
+       expect(result['detail'].toString(), contains('structurally invalid'));
+     });
+@@ -203,7 +204,7 @@ void main() {
+       var called = false;
+       final current = jsonEncode(source);
+       final result = await KingConfigRuntimeTransaction.rollback(
+-        rollbackConfig: '{broken-json',
++        rollbackConfig: '{"api_key":"secret-api-key"',
+         currentSerializedConfig: current,
+         expectedCurrentFingerprint:
+             KingConfigRuntimeTransaction.fingerprint(current),

@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:king_vpn/prefs_store.dart';
@@ -33,22 +34,123 @@ KingNetworkPhaseContext _context({
 
 void main() {
   group('KING unified runtime phase adapters', () {
+    test('reports the exact active candidate source without claiming traffic verification', () async {
+      final adapter = KingConfigurationTransformationPhaseAdapter(
+        build: (_) async => const KingConfigurationProfileProposal(
+          profileId: 'profile-hash',
+          fingerprint: 'config-hash',
+          coreId: 'xray',
+          variantId: '23',
+          syntacticallyValid: true,
+          applied: true,
+          rollbackAvailable: true,
+          transformationApplied: true,
+          runtimeBound: true,
+          protocolId: 'vless',
+          runtimeCandidateSource: 'generated-profile',
+        ),
+      );
+      final result = await adapter.execute(_context(
+        request: _request(),
+        phase: KingNetworkPhase.configurationTransformation,
+      ));
+      expect(result.status, KingNetworkPhaseStatus.completed);
+      expect(
+        result.evidence.metadata['runtime_candidate_source'],
+        'generated-profile',
+      );
+      expect(result.evidence.realTrafficVerified, isFalse);
+    });
+
+    test('does not attribute an active generated transformation to own-config or relay fallbacks', () async {
+      for (final source in const <String>[
+        'own-config', 'relay', 'unknown', 'not-active',
+      ]) {
+        final adapter = KingConfigurationTransformationPhaseAdapter(
+          build: (_) async => KingConfigurationProfileProposal(
+            profileId: 'profile-hash',
+            fingerprint: 'config-hash',
+            coreId: 'xray',
+            variantId: '23',
+            syntacticallyValid: true,
+            applied: true,
+            rollbackAvailable: true,
+            transformationApplied: true,
+            runtimeBound: true,
+            protocolId: 'vless',
+            runtimeCandidateSource: source,
+          ),
+        );
+        final result = await adapter.execute(_context(
+          request: _request(),
+          phase: KingNetworkPhase.configurationTransformation,
+        ));
+        expect(result.status, KingNetworkPhaseStatus.partial, reason: source);
+        expect(result.evidence.metadata['transformation_applied'], isTrue);
+        expect(
+          result.evidence.metadata['runtime_transformation_provenance_matches'],
+          isFalse,
+          reason: source,
+        );
+        expect(result.evidence.realTrafficVerified, isFalse);
+      }
+    });
+
+    test('keeps prepared transformations distinct from active runtime provenance', () async {
+      final adapter = KingConfigurationTransformationPhaseAdapter(
+        build: (_) async => const KingConfigurationProfileProposal(
+          profileId: 'profile-hash',
+          fingerprint: 'config-hash',
+          coreId: 'xray',
+          variantId: '23',
+          syntacticallyValid: true,
+          applied: true,
+          rollbackAvailable: true,
+          transformationApplied: true,
+          runtimeBound: false,
+          protocolId: 'vless',
+          runtimeCandidateSource: 'not-active',
+        ),
+      );
+      final result = await adapter.execute(_context(
+        request: _request(),
+        phase: KingNetworkPhase.configurationTransformation,
+      ));
+      expect(result.status, KingNetworkPhaseStatus.completed);
+      expect(
+        result.evidence.metadata['runtime_transformation_provenance_matches'],
+        isTrue,
+      );
+      expect(result.evidence.realTrafficVerified, isFalse);
+    });
+
     test('resource pool persists evidence history and keeps verified records on rediscovery', () async {
       SharedPreferences.setMockInitialValues({});
       final request = _request();
       final pool = KingNetworkResourcePool();
-      final adapter = KingPersistentResourcePoolPhaseAdapter(pool: pool);
+      final verificationTime = DateTime.utc(2026, 12, 17, 18);
       final verified = KingNetworkPhaseResult(
         phase: KingNetworkPhase.realTransportVerification,
         status: KingNetworkPhaseStatus.completed,
         evidence: KingNetworkEvidence(
-          observedAt: DateTime.utc(2026, 12, 2),
+          observedAt: verificationTime,
           latencyMs: 42,
           realTrafficVerified: true,
           confidence: 1,
           testReference: 'test-bidirectional-traffic',
-          metadata: const {'upload_bytes': 128, 'download_bytes': 512},
+          metadata: const {
+            'probe_scope': 'active_app_owned_tunnel',
+            'bidirectional_http_request_response': true,
+            'successful_samples': 2,
+            'total_samples': 2,
+            'upload_bytes': 128,
+            'download_bytes': 512,
+          },
         ),
+      );
+      final adapter = KingPersistentResourcePoolPhaseAdapter(
+        pool: pool,
+        clock: () => verificationTime.add(const Duration(seconds: 5)),
       );
       await adapter.execute(_context(
         request: request,
@@ -60,7 +162,10 @@ void main() {
       expect(pool.all.single.history, hasLength(1));
 
       final restoredPool = KingNetworkResourcePool();
-      final restoredAdapter = KingPersistentResourcePoolPhaseAdapter(pool: restoredPool);
+      final restoredAdapter = KingPersistentResourcePoolPhaseAdapter(
+        pool: restoredPool,
+        clock: () => verificationTime.add(const Duration(seconds: 5)),
+      );
       await restoredAdapter.execute(_context(
         request: request,
         phase: KingNetworkPhase.resourcePoolMaintenance,
@@ -71,6 +176,189 @@ void main() {
       expect(restoredPool.all.single.history, hasLength(2));
       expect(restoredPool.all.single.history.last.testReference, 'test-bidirectional-traffic');
       expect(restoredPool.all.single.history.last.metadata['upload_bytes'], 128);
+    });
+
+    test('restored verified resources expire when their bidirectional evidence is stale', () async {
+      final now = DateTime.utc(2026, 12, 17, 18);
+      final metadata = <String, Object?>{
+        'probe_scope': 'active_app_owned_tunnel',
+        'bidirectional_http_request_response': true,
+        'successful_samples': 2,
+        'total_samples': 2,
+        'upload_bytes': 128,
+        'download_bytes': 512,
+      };
+      Map<String, Object?> persistedRecord(DateTime observedAt) => {
+        'id': 'cached-resource',
+        'kind': 'vpnEndpoint',
+        'state': 'verified',
+        'last_test': observedAt.toIso8601String(),
+        'failures': <String>[],
+        'history': [{
+          'observed_at': observedAt.toIso8601String(),
+          'real_traffic_verified': true,
+          'confidence': 1,
+          'test_reference': 'persisted-bidirectional-probe',
+          'metadata': metadata,
+        }],
+        'metrics': <String, Object?>{
+          'availability': 1, 'throughput': 1, 'download': 1, 'upload': 1,
+          'latency': 42, 'loss': 0, 'stability': 1, 'dns': 1,
+          'ipv4': true, 'ipv6': false, 'transport': 1,
+        },
+      };
+
+      SharedPreferences.setMockInitialValues({
+        'king_unified_resource_pool_v1': jsonEncode([
+          persistedRecord(now.subtract(const Duration(minutes: 3))),
+        ]),
+      });
+      final stalePool = KingNetworkResourcePool();
+      final staleAdapter = KingPersistentResourcePoolPhaseAdapter(
+        pool: stalePool, clock: () => now,
+      );
+      await staleAdapter.execute(_context(
+        request: _request(),
+        phase: KingNetworkPhase.resourcePoolMaintenance,
+      ));
+      expect(stalePool.all, hasLength(1));
+      expect(
+        stalePool.all.single.state,
+        KingNetworkResourceState.pendingVerification,
+      );
+
+      SharedPreferences.setMockInitialValues({
+        'king_unified_resource_pool_v1': jsonEncode([
+          persistedRecord(now.subtract(const Duration(seconds: 20))),
+        ]),
+      });
+      final freshPool = KingNetworkResourcePool();
+      final freshAdapter = KingPersistentResourcePoolPhaseAdapter(
+        pool: freshPool, clock: () => now,
+      );
+      await freshAdapter.execute(_context(
+        request: _request(),
+        phase: KingNetworkPhase.resourcePoolMaintenance,
+      ));
+      expect(freshPool.all, hasLength(1));
+      expect(freshPool.all.single.state, KingNetworkResourceState.verified);
+    });
+
+    test('resource pool rejects stale, incomplete, and non-completed verification evidence', () async {
+      final now = DateTime.utc(2026, 12, 17, 18);
+      final validMetadata = <String, Object?>{
+        'probe_scope': 'active_app_owned_tunnel',
+        'bidirectional_http_request_response': true,
+        'successful_samples': 2,
+        'total_samples': 2,
+        'upload_bytes': 128,
+        'download_bytes': 512,
+      };
+      final cases = <String, KingNetworkPhaseResult>{
+        'stale evidence': KingNetworkPhaseResult(
+          phase: KingNetworkPhase.realTransportVerification,
+          status: KingNetworkPhaseStatus.completed,
+          evidence: KingNetworkEvidence(
+            observedAt: now.subtract(const Duration(minutes: 3)),
+            realTrafficVerified: true, confidence: 1,
+            testReference: 'stale', metadata: validMetadata,
+          ),
+        ),
+        'missing reverse traffic': KingNetworkPhaseResult(
+          phase: KingNetworkPhase.realTransportVerification,
+          status: KingNetworkPhaseStatus.completed,
+          evidence: KingNetworkEvidence(
+            observedAt: now, realTrafficVerified: true, confidence: 1,
+            testReference: 'one-way',
+            metadata: {...validMetadata, 'download_bytes': 0},
+          ),
+        ),
+        'missing probe scope': KingNetworkPhaseResult(
+          phase: KingNetworkPhase.realTransportVerification,
+          status: KingNetworkPhaseStatus.completed,
+          evidence: KingNetworkEvidence(
+            observedAt: now, realTrafficVerified: true, confidence: 1,
+            testReference: 'unscoped',
+            metadata: {...validMetadata}..remove('probe_scope'),
+          ),
+        ),
+        'partial phase cannot promote': KingNetworkPhaseResult(
+          phase: KingNetworkPhase.realTransportVerification,
+          status: KingNetworkPhaseStatus.partial,
+          evidence: KingNetworkEvidence(
+            observedAt: now, realTrafficVerified: true, confidence: 1,
+            testReference: 'partial', metadata: validMetadata,
+          ),
+        ),
+        'future evidence outside tolerance': KingNetworkPhaseResult(
+          phase: KingNetworkPhase.realTransportVerification,
+          status: KingNetworkPhaseStatus.completed,
+          evidence: KingNetworkEvidence(
+            observedAt: now.add(const Duration(minutes: 1)),
+            realTrafficVerified: true, confidence: 1,
+            testReference: 'future', metadata: validMetadata,
+          ),
+        ),
+      };
+
+      for (final entry in cases.entries) {
+        SharedPreferences.setMockInitialValues({});
+        final pool = KingNetworkResourcePool();
+        final adapter = KingPersistentResourcePoolPhaseAdapter(
+          pool: pool,
+          clock: () => now,
+        );
+        final result = await adapter.execute(_context(
+          request: _request(),
+          phase: KingNetworkPhase.resourcePoolMaintenance,
+          previous: {KingNetworkPhase.realTransportVerification: entry.value},
+        ));
+        expect(pool.all, isEmpty, reason: entry.key);
+        expect(
+          result.evidence.metadata['verification_evidence_accepted'],
+          isFalse,
+          reason: entry.key,
+        );
+      }
+    });
+
+    test('resource pool evidence validator rejects malformed sample counters and confidence', () {
+      final now = DateTime.utc(2026, 12, 17, 18);
+      final base = KingNetworkEvidence(
+        observedAt: now,
+        realTrafficVerified: true,
+        confidence: 1,
+        testReference: 'complete',
+        metadata: const {
+          'probe_scope': 'active_app_owned_tunnel',
+          'bidirectional_http_request_response': true,
+          'successful_samples': 3,
+          'total_samples': 2,
+          'upload_bytes': 128,
+          'download_bytes': 512,
+        },
+      );
+      expect(isFreshVerifiedNetworkEvidence(base, now), isFalse);
+      expect(
+        isFreshVerifiedNetworkEvidence(
+          KingNetworkEvidence(
+            observedAt: now,
+            realTrafficVerified: true,
+            confidence: 1.1,
+            testReference: 'bad-confidence',
+            metadata: {
+              'probe_scope': 'active_app_owned_tunnel',
+              'bidirectional_http_request_response': true,
+              'successful_samples': 1,
+              'total_samples': 1,
+              'upload_bytes': 1,
+              'download_bytes': 1,
+            },
+          ),
+          now,
+        ),
+        isFalse,
+      );
     });
 
     test('parses a matching RFC5389 XOR-MAPPED-ADDRESS response', () {
@@ -95,6 +383,142 @@ void main() {
       );
       expect(result?.mappedAddress, '203.0.113.7');
       expect(result?.mappedPort, mappedPort);
+    });
+
+
+    test('decodes IPv6 XOR-MAPPED-ADDRESS responses', () {
+      const transaction = <int>[0,1,2,3,4,5,6,7,8,9,10,11];
+      final mapped = Uint8List(44);
+      final view = ByteData.sublistView(mapped);
+      view.setUint16(0, 0x0101, Endian.big);
+      view.setUint16(2, 24, Endian.big);
+      view.setUint32(4, 0x2112A442, Endian.big);
+      mapped.setRange(8, 20, transaction);
+      view.setUint16(20, 0x0020, Endian.big);
+      view.setUint16(22, 20, Endian.big);
+      mapped[24] = 0;
+      mapped[25] = 2;
+      const port = 45678;
+      view.setUint16(26, port ^ 0x2112, Endian.big);
+      final raw = <int>[
+        0x20,0x01,0x0d,0xb8,0,0,0,0,
+        0,0,0,0,0,0,0,1,
+      ];
+      const cookie = <int>[0x21,0x12,0xA4,0x42];
+      for (var i = 0; i < raw.length; i++) {
+        final mask = i < 4 ? cookie[i] : transaction[i - 4];
+        mapped[28 + i] = raw[i] ^ mask;
+      }
+      final result = KingStunDatagramProbe.parseBindingResponse(
+        mapped,
+        transactionId: transaction,
+        server: 'stun.example.test',
+        port: 3478,
+      );
+      expect(result?.mappedAddress, '2001:db8::1');
+      expect(result?.mappedPort, port);
+    });
+
+
+    test('supports standards-based MAPPED-ADDRESS fallback when XOR mapping is absent', () {
+      const transaction = <int>[0,1,2,3,4,5,6,7,8,9,10,11];
+      final bytes = Uint8List(32);
+      final view = ByteData.sublistView(bytes);
+      view.setUint16(0, 0x0101, Endian.big);
+      view.setUint16(2, 12, Endian.big);
+      view.setUint32(4, 0x2112A442, Endian.big);
+      bytes.setRange(8, 20, transaction);
+      view.setUint16(20, 0x0001, Endian.big);
+      view.setUint16(22, 8, Endian.big);
+      bytes[24] = 0;
+      bytes[25] = 1;
+      view.setUint16(26, 3478, Endian.big);
+      bytes.setRange(28, 32, <int>[198, 51, 100, 8]);
+      final result = KingStunDatagramProbe.parseBindingResponse(
+        bytes,
+        transactionId: transaction,
+        server: 'stun.example.test',
+        port: 3478,
+      );
+      expect(result?.mappedAddress, '198.51.100.8');
+      expect(result?.mappedPort, 3478);
+    });
+
+    test('rejects truncated, overlong and misaligned STUN message lengths', () {
+      for (final declaredLength in <int>[16, 8, 2]) {
+        final bytes = Uint8List(32);
+        final view = ByteData.sublistView(bytes);
+        view.setUint16(0, 0x0101, Endian.big);
+        view.setUint16(2, declaredLength, Endian.big);
+        view.setUint32(4, 0x2112A442, Endian.big);
+        bytes.setRange(8, 20, List<int>.generate(12, (i) => i));
+        expect(
+          KingStunDatagramProbe.parseBindingResponse(
+            bytes,
+            transactionId: List<int>.generate(12, (i) => i),
+            server: 'stun.example.test',
+            port: 3478,
+          ),
+          isNull,
+          reason: 'declared STUN message length: $declaredLength',
+        );
+      }
+    });
+
+    test('rejects malformed address family and attribute padding', () {
+      final bytes = Uint8List(32);
+      final view = ByteData.sublistView(bytes);
+      view.setUint16(0, 0x0101, Endian.big);
+      view.setUint16(2, 12, Endian.big);
+      view.setUint32(4, 0x2112A442, Endian.big);
+      bytes.setRange(8, 20, List<int>.generate(12, (i) => i));
+      view.setUint16(20, 0x0020, Endian.big);
+      view.setUint16(22, 8, Endian.big);
+      bytes[24] = 0;
+      bytes[25] = 3;
+      expect(
+        KingStunDatagramProbe.parseBindingResponse(
+          bytes,
+          transactionId: List<int>.generate(12, (i) => i),
+          server: 'stun.example.test',
+          port: 3478,
+        ),
+        isNull,
+      );
+      final truncatedPadding = Uint8List(28);
+      final paddingView = ByteData.sublistView(truncatedPadding);
+      paddingView.setUint16(0, 0x0101, Endian.big);
+      paddingView.setUint16(2, 8, Endian.big);
+      paddingView.setUint32(4, 0x2112A442, Endian.big);
+      truncatedPadding.setRange(8, 20, List<int>.generate(12, (i) => i));
+      paddingView.setUint16(20, 0x8022, Endian.big); // Unknown comprehension-optional attribute.
+      paddingView.setUint16(22, 5, Endian.big);
+      expect(
+        KingStunDatagramProbe.parseBindingResponse(
+          truncatedPadding,
+          transactionId: List<int>.generate(12, (i) => i),
+          server: 'stun.example.test',
+          port: 3478,
+        ),
+        isNull,
+      );
+    });
+
+
+    test('rejects a success response that contains no mapped-address evidence', () {
+      final bytes = Uint8List(20);
+      final view = ByteData.sublistView(bytes);
+      view.setUint16(0, 0x0101, Endian.big);
+      view.setUint32(4, 0x2112A442, Endian.big);
+      expect(
+        KingStunDatagramProbe.parseBindingResponse(
+          bytes,
+          transactionId: List<int>.generate(12, (i) => i),
+          server: 'stun.example.test',
+          port: 3478,
+        ),
+        isNull,
+      );
     });
 
     test('rejects a STUN response with a mismatched transaction id', () {
@@ -122,6 +546,76 @@ void main() {
       ));
       expect(result.status, KingNetworkPhaseStatus.unavailable);
       expect(result.evidence.realTrafficVerified, isFalse);
+    });
+
+
+    test('rejects stale and future tunnel traffic evidence', () async {
+      final now = DateTime.utc(2026, 12, 15, 12);
+      for (final observedAt in <DateTime>[
+        now.subtract(const Duration(minutes: 3)),
+        now.add(const Duration(minutes: 2)),
+      ]) {
+        final adapter = KingTunnelTrafficVerificationPhaseAdapter(
+          isActive: () => true,
+          clock: () => now,
+          verify: (_) async => KingTunnelTrafficEvidence(
+            passed: true,
+            observedAt: observedAt,
+            successfulSamples: 1,
+            totalSamples: 1,
+            testReference: 'stale-or-future',
+            uploadBytes: 64,
+            downloadBytes: 128,
+          ),
+        );
+        final result = await adapter.execute(_context(
+          request: _request(),
+          phase: KingNetworkPhase.realTransportVerification,
+        ));
+        expect(result.status, KingNetworkPhaseStatus.failed);
+        expect(result.evidence.realTrafficVerified, isFalse);
+        expect(result.evidence.confidence, 0);
+        expect(
+          result.evidence.metadata['bidirectional_http_request_response'],
+          isFalse,
+        );
+      }
+    });
+
+    test('rejects impossible counters, missing probe identity and invalid latency', () async {
+      final now = DateTime.utc(2026, 12, 15, 12);
+      final invalid = <KingTunnelTrafficEvidence>[
+        KingTunnelTrafficEvidence(
+          passed: true, observedAt: now, successfulSamples: 3, totalSamples: 2,
+          testReference: 'invalid-counter', uploadBytes: 64, downloadBytes: 128,
+        ),
+        KingTunnelTrafficEvidence(
+          passed: true, observedAt: now, successfulSamples: 1, totalSamples: 1,
+          testReference: 'negative-upload', uploadBytes: -1, downloadBytes: 128,
+        ),
+        KingTunnelTrafficEvidence(
+          passed: true, observedAt: now, successfulSamples: 1, totalSamples: 1,
+          testReference: '   ', uploadBytes: 64, downloadBytes: 128,
+        ),
+        KingTunnelTrafficEvidence(
+          passed: true, observedAt: now, successfulSamples: 1, totalSamples: 1,
+          testReference: 'nan-latency', uploadBytes: 64, downloadBytes: 128,
+          latencyMs: double.nan,
+        ),
+      ];
+      for (final evidence in invalid) {
+        final adapter = KingTunnelTrafficVerificationPhaseAdapter(
+          isActive: () => true,
+          clock: () => now,
+          verify: (_) async => evidence,
+        );
+        final result = await adapter.execute(_context(
+          request: _request(),
+          phase: KingNetworkPhase.realTransportVerification,
+        ));
+        expect(result.status, KingNetworkPhaseStatus.failed);
+        expect(result.evidence.realTrafficVerified, isFalse);
+      }
     });
 
     test('requires an active tunnel and successful request/response evidence', () async {
@@ -216,6 +710,15 @@ void main() {
       expect(result.evidence.metadata['dpi_chain_success'], isTrue);
       expect(result.evidence.metadata['dpi_transformations_complete'], isFalse);
       expect(
+        result.evidence.metadata['dpi_unavailable_strategy_reasons'],
+        isA<Map<String, String>>(),
+      );
+      expect(
+        (result.evidence.metadata['dpi_unavailable_strategy_reasons'] as Map)
+            .keys,
+        contains('configurationTransform'),
+      );
+      expect(
         result.evidence.metadata['dpi_bidirectional_traffic_verified'],
         isTrue,
       );
@@ -239,6 +742,41 @@ void main() {
           totalSamples: 1,
           testReference: 'no-byte-proof',
         ),
+      );
+      final result = await adapter.execute(_context(
+        request: _request(),
+        phase: KingNetworkPhase.adaptiveRecovery,
+        previous: {KingNetworkPhase.realTransportVerification: failedVerification},
+      ));
+      expect(result.status, KingNetworkPhaseStatus.failed);
+      expect(result.evidence.realTrafficVerified, isFalse);
+      expect(result.evidence.metadata['recovery_callback_succeeded'], isTrue);
+      expect(result.evidence.metadata['fresh_verification_passed'], isFalse);
+    });
+
+
+    test('does not accept stale byte counts as recovery verification', () async {
+      final now = DateTime.utc(2026, 12, 15, 12);
+      final adapter = KingAdaptiveRecoveryPhaseAdapter(
+        clock: () => now,
+        recover: (_) async => const KingAdaptiveRecoveryResult(
+          recovered: true,
+          detail: 'restart acknowledged',
+        ),
+        verifyRecovered: (_) async => KingTunnelTrafficEvidence(
+          passed: true,
+          observedAt: now.subtract(const Duration(minutes: 3)),
+          successfulSamples: 1,
+          totalSamples: 1,
+          testReference: 'cached-before-recovery',
+          uploadBytes: 64,
+          downloadBytes: 128,
+        ),
+      );
+      final failedVerification = KingNetworkPhaseResult(
+        phase: KingNetworkPhase.realTransportVerification,
+        status: KingNetworkPhaseStatus.failed,
+        evidence: const KingNetworkEvidence(realTrafficVerified: false),
       );
       final result = await adapter.execute(_context(
         request: _request(),

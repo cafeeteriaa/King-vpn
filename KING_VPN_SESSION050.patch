@@ -1,0 +1,56 @@
+diff --git a/lib/config_forgery_engine.dart b/lib/config_forgery_engine.dart
+--- a/lib/config_forgery_engine.dart
++++ b/lib/config_forgery_engine.dart
+@@ -1168,4 +1168,7 @@
+   static bool _port(Object? value) {
+-    final n = value is int ? value : int.tryParse(value.toString());
++    if (value is int) return value > 0 && value <= 65535;
++    if (value is! String || !RegExp(r'^[0-9]+$').hasMatch(value)) {
++      return false;
++    }
++    final n = int.tryParse(value);
+     return n != null && n > 0 && n <= 65535;
+   }
+@@ -3840,5 +3843,9 @@
+     final rawEndpointPort = value['endpointPort']?.toString();
+     final rawCdnEndpointPort = value['cdnEndpointPort']?.toString();
+-    final parsedEndpointPort = int.tryParse(rawEndpointPort ?? '');
+-    final parsedCdnEndpointPort = int.tryParse(rawCdnEndpointPort ?? '');
++    final parsedEndpointPort = rawEndpointPort != null &&
++            RegExp(r'^[0-9]+$').hasMatch(rawEndpointPort)
++        ? int.tryParse(rawEndpointPort) : null;
++    final parsedCdnEndpointPort = rawCdnEndpointPort != null &&
++            RegExp(r'^[0-9]+$').hasMatch(rawCdnEndpointPort)
++        ? int.tryParse(rawCdnEndpointPort) : null;
+     final headers = _safeHeaders(rawHeaders);
+
+diff --git a/test/config_forgery_engine_test.dart b/test/config_forgery_engine_test.dart
+--- a/test/config_forgery_engine_test.dart
++++ b/test/config_forgery_engine_test.dart
+@@ -3106,0 +3107,26 @@
++    test('rejects signed, whitespace and fractional serialized endpoint ports', () {
++      for (final rawPort in const ['+443', '-443', ' 443', '443 ', '443.0']) {
++        final profile = KingConfigTransformationProfile.fromJson({
++          'endpointPort': rawPort,
++          'cdnEndpointPort': rawPort,
++        });
++        expect(profile.endpointPortRaw, rawPort);
++        expect(profile.cdnEndpointPortRaw, rawPort);
++        final result = KingConfigProfileTransformationEngine.apply(
++          sampleTlsConfig(),
++          profile,
++        );
++        final report = KingConfigProfileTransformationEngine.reportFrom(result);
++        expect(
++          report['Port Configuration']['status'],
++          KingConfigProfileTransformationEngine.invalid,
++          reason: rawPort,
++        );
++        expect(
++          report['CDN/Endpoint Configuration']['status'],
++          KingConfigProfileTransformationEngine.invalid,
++          reason: rawPort,
++        );
++      }
++    });
++

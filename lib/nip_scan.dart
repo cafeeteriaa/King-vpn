@@ -243,16 +243,31 @@ Future<List<String>> nipAsnPrefixes(String ip) async {
 // لیست کاندید؛ هر کدام که TLS روی IP باز کامل شد نگه داشته می‌شود.
 // خودت می‌توانی دامنه‌های بیشتری به این لیست اضافه کنی.
 // FRONTSNI: کاهش از ۱۹ به ۸ دامنه برای سرعت بیشتر nipFindFrontSni
-const natFrontSnis = <String>[
-  'cdnjs.cloudflare.com',    // 0
-  'www.cloudflare.com',      // 1
-  'speed.cloudflare.com',    // 2  ← قبلاً 3 بود، حالا 2
-  'one.one.one.one',         // 3  ← قبلاً 16 بود
-  '1.1.1.1',                 // 4  ← قبلاً 17 بود
-  'www.aparat.com',          // 5
-  'www.digikala.com',        // 6
-  'divar.ir',                // 7
+final List<String> natFrontSnis = <String>[
+  'cdnjs.cloudflare.com',
+  'www.cloudflare.com',
+  'speed.cloudflare.com',
+  'one.one.one.one',
+  '1.1.1.1',
+  'www.aparat.com',
+  'www.digikala.com',
+  'divar.ir',
 ];
+final Set<String> _natFrontSniKeys = <String>{
+  for (final value in natFrontSnis) value.toLowerCase(),
+};
+
+bool natRegisterDiscoveredSni(String raw) {
+  final value = raw.trim().toLowerCase().replaceFirst(RegExp(r'\.$'), '');
+  if (value.isEmpty || value.length > 253 || value.contains('://')) return false;
+  final labels = value.split('.');
+  if (labels.length < 2) return false;
+  final labelPattern = RegExp(r'^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$');
+  if (labels.any((label) => label.isEmpty || label.length > 63 || !labelPattern.hasMatch(label))) return false;
+  if (!_natFrontSniKeys.add(value)) return false;
+  natFrontSnis.add(value);
+  return true;
+}
 
 /// روی IP:port یک TLS با SNI داده‌شده کامل شود؟ برمی‌گرداند همان SNI یا null.
 Future<String?> nipFrontProbe(String ip, int port, String sni) async {
@@ -260,8 +275,19 @@ Future<String?> nipFrontProbe(String ip, int port, String sni) async {
   SecureSocket? sec;
   try {
     raw = await Socket.connect(ip, port, timeout: const Duration(milliseconds: 2000));
-    sec = await SecureSocket.secure(raw, host: sni, onBadCertificate: (_) => true)
-        .timeout(const Duration(seconds: 3));
+    sec = await SecureSocket.secure(
+      raw,
+      host: sni,
+      onBadCertificate: (_) => true,
+      supportedProtocols: const <String>['h2', 'http/1.1'],
+    ).timeout(const Duration(seconds: 3));
+    final negotiatedAlpn = sec.selectedProtocol;
+    if (negotiatedAlpn != null) {
+      natRegisterDiscoveredAlpn(negotiatedAlpn);
+      await goldAddScans(
+        <String, List<String>>{'alpn': <String>[negotiatedAlpn]},
+      );
+    }
     return sni;
   } catch (_) {
     return null;
@@ -272,7 +298,28 @@ Future<String?> nipFrontProbe(String ip, int port, String sni) async {
 }
 
 Future<String?> nipFindFrontSni(String ip, int port) async {
-  for (final sni in natFrontSnis) {
+  // Try the endpoint's reverse-DNS name first. It is a new candidate source,
+  // not a fabricated hostname; only a completed TLS handshake admits it to
+  // the append-only SNI inventory. A short timeout keeps scans responsive.
+  final address = InternetAddress.tryParse(ip);
+  if (address != null) {
+    try {
+      final reverse = await address
+          .reverse()
+          .timeout(const Duration(seconds: 1));
+      final candidate = reverse.host.trim().toLowerCase();
+      if (candidate != ip.trim().toLowerCase() && candidate.contains('.')) {
+        final observed = await nipFrontProbe(ip, port, candidate);
+        if (observed != null) {
+          natRegisterDiscoveredSni(observed);
+          return observed;
+        }
+      }
+    } catch (_) {
+      // PTR is opportunistic; continue with the known SNI inventory.
+    }
+  }
+  for (final sni in List<String>.of(natFrontSnis)) {
     final ok = await nipFrontProbe(ip, port, sni);
     if (ok != null) return ok;
   }
@@ -436,6 +483,14 @@ extension NipHunt on _HomePageState {
       _set('نت ملی: هیچ $label بازی پیدا نشد');
       return false;
     }
+    // A hit means the TCP scanner completed a connection to this port.
+    // Register and persist only that observed port; never synthesize port values.
+    natRegisterDiscoveredPort(port);
+    await goldAddScans(
+      <String, List<String>>{'port': <String>[port.toString()]},
+      shouldAbort: () => abort,
+    );
+    if (abort) return false;
     final top = hits.take(8).toList(); // CHOP: قبلاً ۱۲ بود ولی فقط ۸ تا استفاده می‌شد
     // BATCHSNI: ۴ تا ۴ تا (نه همه با هم که SYN flood می‌کند، نه تک‌تک)
     final snis = <String?>[];
@@ -444,6 +499,21 @@ extension NipHunt on _HomePageState {
         final batch = top.skip(i).take(4).toList();
         snis.addAll(await Future.wait(
             batch.map((h) => nipFindFrontSni(h.ip, port))));
+      }
+      // A completed TLS handshake is a successful SNI probe (not a claim
+      // of certificate or hostname ownership). Feed each probe result into the
+      // live candidate matrix and persist it for the next app session.
+      final discoveredSnis = <String>{};
+      for (final sni in snis) {
+        if (sni == null) continue;
+        natRegisterDiscoveredSni(sni);
+        discoveredSnis.add(sni);
+      }
+      if (discoveredSnis.isNotEmpty && !abort) {
+        await goldAddScans(
+          <String, List<String>>{'sni': discoveredSnis.toList()},
+          shouldAbort: () => abort,
+        );
       }
     }
     final cands = <Server>[];

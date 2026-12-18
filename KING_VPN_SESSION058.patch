@@ -1,0 +1,85 @@
+diff --git a/lib/self_repair_policy.dart b/lib/self_repair_policy.dart
+@@ -6,15 +6,15 @@ String redactSensitiveDiagnostic(String input) {
+     RegExp(r'(?:vmess|vless|trojan|ss|socks5?|hysteria2|tuic|wireguard)://\S+', caseSensitive: false),
+     '[CONFIG_REDACTED]',
+   );
+-  // HTTP authentication headers can carry credentials in several schemes.
+-  // Redact the complete header value (especially Digest's multi-field value),
+-  // while retaining the header name for useful diagnostics.
++  // Redact complete credential-bearing HTTP headers, including auth schemes,
++  // cookies and explicit API-key headers. Consume folded continuation lines too,
++  // while retaining header names and unrelated diagnostic context.
+   value = value.replaceAllMapped(
+     RegExp(
+-      r'''((?:proxy-)?authorization\s*:\s*)(?:Bearer|Basic|Digest)\s+[^\r\n]*''',
++      r'''((?:(?:proxy-)?authorization|set-cookie|cookie|x-api-key|x-auth-token)\s*:\s*)(?=[^\r\n]*\S)[^\r\n]*(?:\r?\n[ \t]+[^\r\n]*)*''',
+       caseSensitive: false,
+     ),
+-    (match) => (match.group(1) ?? '') + '[REDACTED]',
++    (match) => (match.group(1) ?? '') + '"[REDACTED]"',
+   );
+   // Support plain key=value logs and JSON/YAML-style quoted keys/values.
+   // Retain the key prefix so the sanitized diagnostic remains structurally useful.
+diff --git a/test/self_repair_policy_test.dart b/test/self_repair_policy_test.dart
+@@ -102,5 +102,61 @@ void main() {
+       expect(result, contains('retry=2'));
+       expect(result, isNot(contains('private-key')));
+     });
++
++
++    test('redacts less common authentication schemes and folded header continuations', () {
++      const diagnostic =
++          'Authorization: Negotiate opaque-credential\r\n'
++          ' \tcontinued-sensitive-material\r\n'
++          'request-id: safe-123';
++      final result = redactSensitiveDiagnostic(diagnostic);
++      expect(result, 'Authorization: "[REDACTED]"\r\nrequest-id: safe-123');
++      expect(result, isNot(contains('opaque-credential')));
++      expect(result, isNot(contains('continued-sensitive-material')));
++    });
++
++    test('redacts empty and unknown authorization schemes without changing following headers', () {
++      final empty = redactSensitiveDiagnostic('Authorization:');
++      final unknown = redactSensitiveDiagnostic(
++        'Proxy-Authorization: NTLM TlRMTVNTUAABAAA\r\nX-Trace: visible',
++      );
++      expect(empty, 'Authorization:');
++      expect(unknown, 'Proxy-Authorization: "[REDACTED]"\r\nX-Trace: visible');
++      expect(unknown, isNot(contains('TlRMTVNTUAABAAA')));
++    });
++
++
++    test('redacts complete Cookie and Set-Cookie headers, including multiple values and attributes', () {
++      const diagnostic =
++          'Cookie: sid=private-session; refresh=private-refresh\r\n'
++          'Set-Cookie: session=private-cookie; HttpOnly; Secure\r\n'
++          'X-Request-Id: trace-safe';
++      final result = redactSensitiveDiagnostic(diagnostic);
++      expect(
++        result,
++        'Cookie: "[REDACTED]"\r\n'
++        'Set-Cookie: "[REDACTED]"\r\n'
++        'X-Request-Id: trace-safe',
++      );
++      expect(result, isNot(contains('private-session')));
++      expect(result, isNot(contains('private-refresh')));
++      expect(result, isNot(contains('private-cookie')));
++    });
++
++    test('redacts explicit API key headers without consuming adjacent diagnostics', () {
++      const diagnostic =
++          'X-API-Key: private-api-key\r\n'
++          'X-Auth-Token: private-auth-token\r\n'
++          'X-Request-Id: request-safe';
++      final result = redactSensitiveDiagnostic(diagnostic);
++      expect(
++        result,
++        'X-API-Key: "[REDACTED]"\r\n'
++        'X-Auth-Token: "[REDACTED]"\r\n'
++        'X-Request-Id: request-safe',
++      );
++      expect(result, isNot(contains('private-api-key')));
++      expect(result, isNot(contains('private-auth-token')));
++    });
+   });
+ }

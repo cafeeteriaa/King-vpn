@@ -152,12 +152,22 @@ void main() {
         ),
         isTrue,
       );
-      expect(
-        plan.steps.any(
-          (step) => step.strategy == KingDpiStrategy.boundedPadding,
-        ),
-        isFalse,
+      final unavailablePadding = plan.steps.singleWhere(
+        (step) => step.strategy == KingDpiStrategy.boundedPadding,
       );
+      expect(unavailablePadding.available, isFalse);
+      expect(unavailablePadding.adapterId, 'unavailable.boundedPadding');
+      expect(
+        plan.steps.where((step) => !step.available).map((step) => step.strategy),
+        containsAll(<KingDpiStrategy>[
+          KingDpiStrategy.boundedPadding,
+          KingDpiStrategy.alternateTransport,
+        ]),
+      );
+      final unavailableTls = plan.steps.singleWhere(
+        (step) => step.stage == KingDpiStage.validateTls,
+      );
+      expect(unavailableTls.available, isTrue); // _chain registers a TLS adapter.
       expect(plan.steps.last.stage, KingDpiStage.evaluateRecovery);
     });
 
@@ -337,11 +347,15 @@ void main() {
     test('preserves all seven target core identities and shared-runtime groups', () {
       expect(KingDpiCoreMatrix.preservesSevenTargets(), isTrue);
       expect(
-        KingDpiCoreMatrix.targets.map((item) => item.id).toSet(),
-        <String>{
-          'xray', 'sing_box', 'hysteria2', 'shadowsocks',
-          'wireguard', 'amneziawg', 'nthlink',
-        },
+        KingDpiCoreMatrix.targets.map((item) => item.id).toList(),
+        <String>[
+          'xray', 'sing_box', 'amneziawg', 'nthlink',
+          'hysteria2', 'wireguard', 'shadowsocks',
+        ],
+      );
+      expect(
+        KingDpiCoreMatrix.targets.map((item) => item.id).toList(),
+        KingDpiCoreMatrix.developmentOrder,
       );
       expect(KingDpiCoreMatrix.resolve('sing-box')?.id, 'sing_box');
       expect(KingDpiCoreMatrix.resolve('leaf')?.id, 'nthlink');
@@ -612,6 +626,18 @@ void main() {
           KingDpiStrategy.alternateTransport,
         ]),
       );
+      expect(
+        result.unavailableStrategyReasons.keys,
+        containsAll(<KingDpiStrategy>[
+          KingDpiStrategy.streamSegmentation,
+          KingDpiStrategy.boundedPadding,
+          KingDpiStrategy.alternateTransport,
+        ]),
+      );
+      expect(
+        result.unavailableStrategyReasons.values,
+        everyElement(contains('adapter')),
+      );
     });
 
     test('rejects successful optional adapters with evidence for the wrong stage', () async {
@@ -702,6 +728,14 @@ void main() {
           contains(KingDpiStrategy.streamSegmentation),
         );
         expect(
+          result.unavailableStrategyReasons[KingDpiStrategy.streamSegmentation],
+          isNotNull,
+        );
+        expect(
+          result.unavailableStrategyReasons[KingDpiStrategy.streamSegmentation],
+          isNot(contains('segmentation-not-applied')),
+        );
+        expect(
           result.completedStages,
           isNot(contains(KingDpiStage.applySupportedSegmentation)),
         );
@@ -730,6 +764,12 @@ void main() {
         recoveryHandler: (_, __) async => false,
       );
 
+      final plan = chain.plan(profile);
+      final tlsStep = plan.steps.singleWhere(
+        (step) => step.stage == KingDpiStage.validateTls,
+      );
+      expect(tlsStep.available, isFalse);
+      expect(tlsStep.unavailableReason, contains('not connected'));
       final result = await chain.run(profile);
 
       expect(result.success, isFalse);

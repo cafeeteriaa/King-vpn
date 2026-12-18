@@ -198,15 +198,32 @@ class MasterDpiIntegrationSourceGuards(unittest.TestCase):
   nat=(ROOT/'lib/nat_ultra.dart').read_text(encoding='utf-8')
   self.assertIn("import 'config_forgery_engine.dart';",main)
   self.assertIn('KingConfigProfileTransformationEngine.apply(',nat)
- def test_dpi_transformation_claim_matches_the_exact_active_runtime_profile(self):
+ def test_dpi_transformation_claim_matches_one_exact_active_runtime_candidate(self):
   main=(ROOT/'lib/main.dart').read_text(encoding='utf-8')
   start=main.index('_kingConfigurationProfileBuilder = (context) async {')
-  end=main.index('    };',start)
+  # Match the outer builder terminator, not an inner map/set literal.
+  # The previous substring search also matched the last four spaces of a
+  # six-space-indented inner `};`, truncating the fingerprint assertions.
+  end=main.index('    };\n    unawaited(_loadSmartCommandFilters());',start)
   builder=main[start:end]
+  # The live Xray path can activate either reliability-normalized cfgTries
+  # candidate or its pre-reliability fallback. Both must be fingerprinted
+  # through the same final normalization pipeline and compared to their own
+  # baseline; a merely generated profile is never runtime evidence.
+  self.assertIn('String runtimeFingerprint(String value, {bool reliable = true})',builder)
+  self.assertIn('runtimeFingerprint(config)',builder)
+  self.assertIn('runtimeFingerprint(config, reliable: false)',builder)
+  self.assertIn('final generatedRuntimeFingerprints = <String>{',builder)
+  self.assertIn('final transformedRuntimeFingerprints = <String>{',builder)
+  self.assertIn('generatedReliableFingerprint != baselineReliableFingerprint',builder)
+  self.assertIn('generatedFallbackFingerprint != baselineFallbackFingerprint',builder)
   self.assertIn('final activeMatchesGenerated = active &&',builder)
-  self.assertIn('_kingActiveAppliedConfigFingerprint == generatedRuntimeFingerprint',builder)
+  self.assertIn('generatedRuntimeFingerprints.contains(',builder)
   self.assertIn('final transformed = activeMatchesGenerated &&',builder)
+  self.assertIn('transformedRuntimeFingerprints.contains(',builder)
+  self.assertIn('generatedIssues.isEmpty',builder)
   self.assertIn('did not win the connection attempt',builder)
+  self.assertNotIn('_kingActiveAppliedConfigFingerprint == generatedRuntimeFingerprint',builder)
   self.assertNotIn('final transformed = config.isNotEmpty && generatedIssues.isEmpty &&',builder)
  def test_active_config_evidence_is_scoped_to_connection_generation(self):
   main=(ROOT/'lib/main.dart').read_text(encoding='utf-8')

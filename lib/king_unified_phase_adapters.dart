@@ -95,39 +95,74 @@ class KingStunDatagramProbe {
     final view = ByteData.sublistView(bytes);
     if (view.getUint16(0, Endian.big) != 0x0101 ||
         view.getUint32(4, Endian.big) != _magicCookie) return null;
+
+    // A UDP datagram is one complete STUN message. Never clamp a declared
+    // length to the received buffer: doing so could accept a truncated reply.
+    final messageLength = view.getUint16(2, Endian.big);
+    if (messageLength % 4 != 0 || messageLength != bytes.length - 20) {
+      return null;
+    }
     for (var i = 0; i < 12; i++) {
       if (bytes[8 + i] != transactionId[i]) return null;
     }
-    final messageEnd = min(bytes.length, 20 + view.getUint16(2, Endian.big));
+
+    final messageEnd = 20 + messageLength;
     var offset = 20;
-    String? mappedAddress;
-    int? mappedPort;
-    while (offset + 4 <= messageEnd) {
+    (String, int)? xorMapped;
+    (String, int)? mapped;
+    const cookie = <int>[0x21, 0x12, 0xA4, 0x42];
+
+    while (offset < messageEnd) {
+      if (offset + 4 > messageEnd) return null;
       final type = view.getUint16(offset, Endian.big);
       final length = view.getUint16(offset + 2, Endian.big);
       final value = offset + 4;
-      if (value + length > messageEnd) return null;
-      if ((type == 0x0020 || type == 0x0001) && length >= 8) {
+      final paddedLength = (length + 3) & ~3;
+      if (value + paddedLength > messageEnd) return null;
+
+      if (type == 0x0020 || type == 0x0001) {
+        // MAPPED-ADDRESS and XOR-MAPPED-ADDRESS share the same family layout.
+        // Validate the reserved byte and exact family-specific attribute size.
+        if (length < 4 || bytes[value] != 0) return null;
         final family = bytes[value + 1];
-        if (family == 0x01 && length >= 8) {
-          final xor = type == 0x0020;
-          mappedPort = view.getUint16(value + 2, Endian.big) ^ (xor ? 0x2112 : 0);
-          const cookie = <int>[0x21, 0x12, 0xA4, 0x42];
-          final octets = <int>[];
-          for (var i = 0; i < 4; i++) {
-            octets.add(bytes[value + 4 + i] ^ (xor ? cookie[i] : 0));
-          }
-          mappedAddress = octets.join('.');
+        final addressLength = family == 0x01 ? 4 : family == 0x02 ? 16 : 0;
+        if (addressLength == 0 || length != 4 + addressLength) return null;
+
+        final isXor = type == 0x0020;
+        final mappedPort = view.getUint16(value + 2, Endian.big) ^
+            (isXor ? 0x2112 : 0);
+        final addressBytes = List<int>.generate(
+          addressLength,
+          (index) {
+            final mask = index < 4
+                ? cookie[index]
+                : transactionId[index - 4];
+            return bytes[value + 4 + index] ^ (isXor ? mask : 0);
+          },
+        );
+        final address = InternetAddress.fromRawAddress(
+          Uint8List.fromList(addressBytes),
+        ).address;
+        final candidate = (address, mappedPort);
+        if (isXor) {
+          xorMapped ??= candidate;
+        } else {
+          mapped ??= candidate;
         }
       }
-      offset = value + ((length + 3) & ~3);
+      offset = value + paddedLength;
     }
+
+    final selected = xorMapped ?? mapped;
+    if (selected == null) return null;
     return KingStunProbeResult(
       server: server,
       port: port,
-      transactionId: transactionId.map((v) => v.toRadixString(16).padLeft(2, '0')).join(),
-      mappedAddress: mappedAddress,
-      mappedPort: mappedPort,
+      transactionId: transactionId
+          .map((v) => v.toRadixString(16).padLeft(2, '0'))
+          .join(),
+      mappedAddress: selected?.$1,
+      mappedPort: selected?.$2,
     );
   }
 }
@@ -310,36 +345,179 @@ class KingCamouflageDiscoveryPhaseAdapter implements KingNetworkPhaseAdapter {
   @override
   KingNetworkPhase get phase => KingNetworkPhase.camouflageDiscovery;
 
+  static Iterable<Object?> _asValues(Object? value) sync* {
+    if (value is List) {
+      yield* value;
+    } else if (value != null) {
+      yield value;
+    }
+  }
+
+  static String? _sniName(Object? value) {
+    Object? raw = value;
+    if (value is Map) {
+      raw = value['sni'] ?? value['hostname'] ?? value['host'] ?? value['server_name'];
+    }
+    if (raw is! String) return null;
+    var host = raw.trim().toLowerCase();
+    if (host.endsWith('.')) host = host.substring(0, host.length - 1);
+    if (host.isEmpty || host.length > 253 || host.contains('/') ||
+        host.contains(':') || host.contains(' ')) return null;
+    final labels = host.split('.');
+    if (labels.length < 2) return null;
+    for (final label in labels) {
+      if (label.isEmpty || label.length > 63 ||
+          label.startsWith('-') || label.endsWith('-') ||
+          !RegExp(r'^[a-z0-9-]+$').hasMatch(label)) return null;
+    }
+    if (RegExp(r'^[0-9.]+$').hasMatch(host)) return null;
+    return host;
+  }
+
+  static String? _protocolName(Object? value) {
+    Object? raw = value;
+    if (value is Map) raw = value['protocol'] ?? value['alpn'] ?? value['name'];
+    if (raw is! String) return null;
+    final protocol = raw.trim().toLowerCase();
+    if (protocol.isEmpty || protocol.length > 32 ||
+        !RegExp(r'^[a-z0-9][a-z0-9._/-]*$').hasMatch(protocol)) return null;
+    return protocol;
+  }
+
+  static String? _tlsVersion(Object? value) {
+    Object? raw = value;
+    if (value is Map) raw = value['version'] ?? value['tls_version'];
+    if (raw is! String) return null;
+    final version = raw.trim().toLowerCase().replaceAll(' ', '');
+    if (version == '1.2' || version == 'tls1.2') return 'tls1.2';
+    if (version == '1.3' || version == 'tls1.3') return 'tls1.3';
+    return null;
+  }
+
   @override
   Future<KingNetworkPhaseResult> execute(KingNetworkPhaseContext context) async {
     context.cancellation.throwIfCancelled();
     final sni = context.previousResults[KingNetworkPhase.sniIntelligence];
     final tls = context.previousResults[KingNetworkPhase.tlsAlpnIntelligence];
+    final dns = context.previousResults[KingNetworkPhase.dnsIntelligence];
+    final nat = context.previousResults[KingNetworkPhase.natCdnIntelligence];
     final sniMetadata = sni?.evidence.metadata ?? const <String, Object?>{};
     final tlsMetadata = tls?.evidence.metadata ?? const <String, Object?>{};
-    final hits = sniMetadata['sni_hits'];
-    final alpn = tlsMetadata['negotiated_alpn'];
-    final hasSni = hits is List && hits.isNotEmpty;
-    final hasAlpn = alpn is List && alpn.isNotEmpty;
-    if (!hasSni && !hasAlpn) {
+    final dnsMetadata = dns?.evidence.metadata ?? const <String, Object?>{};
+    final natMetadata = nat?.evidence.metadata ?? const <String, Object?>{};
+
+    final sniNames = _asValues(sniMetadata['sni_hits'])
+        .map(_sniName).whereType<String>().toSet().toList()..sort();
+    final alpnNames = _asValues(tlsMetadata['negotiated_alpn'])
+        .map(_protocolName).whereType<String>().toSet().toList()..sort();
+    final tlsVersions = <String>{
+      ..._asValues(tlsMetadata['negotiated_tls_versions']).map(_tlsVersion).whereType<String>(),
+      ..._asValues(tlsMetadata['tls_versions']).map(_tlsVersion).whereType<String>(),
+      if (_tlsVersion(tlsMetadata['tls_version']) != null)
+        _tlsVersion(tlsMetadata['tls_version'])!,
+    }.toList()..sort();
+
+    final resolverHits = _asValues(dnsMetadata['resolver_hits'])
+        .where((value) => value is Map &&
+            (value['resolver']?.toString().trim().isNotEmpty ?? false))
+        .length;
+    final cdnMarkers = _asValues(natMetadata['cdn_markers'])
+        .map((value) => value.toString().trim().toLowerCase())
+        .where((value) => value.isNotEmpty).toSet().toList()..sort();
+    final hostObservations = _asValues(natMetadata['host_observations'])
+        .where((value) => value is Map &&
+            (value['host']?.toString().trim().isNotEmpty ?? false))
+        .length;
+
+    final hasSni = sniNames.isNotEmpty;
+    final hasAlpn = alpnNames.isNotEmpty;
+    final hasTlsVersion = tlsVersions.isNotEmpty;
+    final hasDns = resolverHits > 0;
+    final hasCdn = cdnMarkers.isNotEmpty || hostObservations > 0;
+    final sourceCoverage = <String, bool>{
+      'sni': hasSni,
+      'alpn': hasAlpn,
+      'tls_version': hasTlsVersion,
+      'dns': hasDns,
+      'cdn_path': hasCdn,
+    };
+    final confidence = ((hasSni ? 0.25 : 0.0) +
+        (hasAlpn ? 0.25 : 0.0) +
+        (hasTlsVersion ? 0.20 : 0.0) +
+        (hasDns ? 0.15 : 0.0) +
+        (hasCdn ? 0.15 : 0.0)).clamp(0.0, 1.0).toDouble();
+
+    if (!sourceCoverage.values.any((observed) => observed)) {
       return KingNetworkPhaseResult(
-        phase: phase, status: KingNetworkPhaseStatus.unavailable,
-        detail: 'No certificate-validated SNI/TLS/ALPN observations are available to analyze',
+        phase: phase,
+        status: KingNetworkPhaseStatus.unavailable,
+        detail: 'No usable SNI, ALPN, TLS-version, DNS or CDN observations were available',
+        evidence: KingNetworkEvidence(
+          observedAt: DateTime.now(),
+          confidence: 0,
+          realTrafficVerified: false,
+          metadata: const {
+            'discovery_schema': 'king-camouflage-fingerprint-v1',
+            'fingerprint_source': 'validated_upstream_phase_evidence',
+            'raw_client_hello_available': false,
+            'traffic_transformation_scope': 'app_owned_tunnel_profiles_only',
+          },
+        ),
       );
     }
+
+    final profileHints = <String>[];
+    if (alpnNames.contains('h2') && alpnNames.contains('http/1.1')) {
+      profileHints.add('alpn-modern');
+    } else {
+      if (alpnNames.contains('h2')) profileHints.add('alpn-h2');
+      if (alpnNames.contains('http/1.1')) profileHints.add('alpn-http11');
+    }
+    final canonical = <String, Object?>{
+      'network': context.request.networkFingerprint,
+      'sni': sniNames,
+      'alpn': alpnNames,
+      'tls_versions': tlsVersions,
+      'dns_resolver_count': resolverHits,
+      'cdn_markers': cdnMarkers,
+      'cdn_host_observation_count': hostObservations,
+    };
+    final fingerprintId = sha256.convert(utf8.encode(jsonEncode(canonical))).toString();
+    context.cancellation.throwIfCancelled();
+
+    final complete = hasSni && hasAlpn && hasTlsVersion;
     return KingNetworkPhaseResult(
       phase: phase,
-      status: hasSni && hasAlpn ? KingNetworkPhaseStatus.completed : KingNetworkPhaseStatus.partial,
-      detail: 'Negotiated TLS metadata analyzed; raw packet-level ClientHello fingerprint is not exposed',
+      status: complete ? KingNetworkPhaseStatus.completed : KingNetworkPhaseStatus.partial,
+      detail: complete
+          ? 'Structured network fingerprint assembled from SNI, ALPN and TLS-version evidence'
+          : 'Partial fingerprint assembled; additional independent observations are still needed',
+      committedCursor: complete ? fingerprintId : null,
       evidence: KingNetworkEvidence(
         observedAt: DateTime.now(),
-        confidence: (hasSni ? 0.5 : 0) + (hasAlpn ? 0.5 : 0),
+        confidence: confidence,
         realTrafficVerified: false,
+        testReference: fingerprintId,
         metadata: <String, Object?>{
-          'sni_observations': hits ?? const <Object?>[],
-          'negotiated_alpn': alpn ?? const <Object?>[],
-          'fingerprint_source': 'certificate_validated_tls_negotiation',
+          'discovery_schema': 'king-camouflage-fingerprint-v1',
+          'fingerprint_id': fingerprintId,
+          'fingerprint_source': 'validated_upstream_phase_evidence',
+          'sni_hostnames': sniNames,
+          // Preserve the established resource-pool ingestion contract.
+          'sni_hits': sniNames.map((name) => <String, Object?>{'sni': name}).toList(growable: false),
+          'fingerprint_changed': context.cursor != fingerprintId,
+          'previous_fingerprint_id': context.cursor,
+          'negotiated_alpn': alpnNames,
+          'negotiated_tls_versions': tlsVersions,
+          'dns_resolver_observation_count': resolverHits,
+          'cdn_markers': cdnMarkers,
+          'cdn_host_observation_count': hostObservations,
+          'source_coverage': sourceCoverage,
+          'source_observation_count': sourceCoverage.values.where((value) => value).length,
+          'candidate_profile_hints': profileHints,
           'raw_client_hello_available': false,
+          'fingerprint_is_packet_level': false,
+          'real_tunnel_verification_required': true,
           'traffic_transformation_scope': 'app_owned_tunnel_profiles_only',
         },
       ),
@@ -477,6 +655,7 @@ class KingConfigurationProfileProposal {
     this.runtimeBound = false, this.rollbackFingerprint, this.detail = '',
     this.destinationHost = '', this.destinationPort = 0, this.protocolId = '',
     this.requireTlsValidation = false, this.tlsOwnedByCore = true,
+    this.runtimeCandidateSource = 'not-active',
   });
   final String profileId, fingerprint, coreId, variantId;
   /// The compatible transformation pipeline changed the generated profile.
@@ -493,6 +672,8 @@ class KingConfigurationProfileProposal {
   final String protocolId;
   final bool requireTlsValidation;
   final bool tlsOwnedByCore;
+  /// Exact candidate origin recorded only after the selected runtime config starts.
+  final String runtimeCandidateSource;
 }
 typedef KingConfigurationProfileBuilder =
     Future<KingConfigurationProfileProposal?> Function(KingNetworkPhaseContext context);
@@ -530,11 +711,29 @@ class KingConfigurationTransformationPhaseAdapter implements KingNetworkPhaseAda
     // A syntactically valid proposal for another profile/core/protocol must
     // never be reported as applied to this request.
     // Preparation is separate from live-core binding and traffic verification.
-    final complete = valid && proposal.transformationApplied;
+    // When an active candidate is a known fallback (own-config or relay), a
+    // generated-profile transformation must not be attributed to that session.
+    // The proxy-only startup path is allowed because its exact config fingerprint
+    // is independently matched by the live builder before it sets this flag.
+    const generatedRuntimeSources = <String>{
+      'generated-profile',
+      'base-profile',
+      'proxy-only',
+      'direct-config',
+    };
+    final runtimeTransformationProvenanceMatches =
+        !proposal.runtimeBound ||
+        !proposal.transformationApplied ||
+        generatedRuntimeSources.contains(proposal.runtimeCandidateSource);
+    final complete = valid &&
+        proposal.transformationApplied &&
+        runtimeTransformationProvenanceMatches;
     return KingNetworkPhaseResult(
       phase: phase,
       status: complete ? KingNetworkPhaseStatus.completed : KingNetworkPhaseStatus.partial,
-      detail: proposal.detail.isNotEmpty ? proposal.detail :
+      detail: !runtimeTransformationProvenanceMatches
+          ? 'The active fallback candidate is not the generated profile; transformation cannot be attributed to this runtime session'
+          : proposal.detail.isNotEmpty ? proposal.detail :
         (complete
           ? (proposal.runtimeBound
               ? 'Compatible transformed profile is bound to the active core session'
@@ -563,10 +762,32 @@ class KingConfigurationTransformationPhaseAdapter implements KingNetworkPhaseAda
           'protocol_id': proposal.protocolId,
           'require_tls_validation': proposal.requireTlsValidation,
           'tls_owned_by_core': proposal.tlsOwnedByCore,
+          'runtime_candidate_source': proposal.runtimeCandidateSource,
+          'runtime_transformation_provenance_matches':
+              runtimeTransformationProvenanceMatches,
         },
       ),
     );
   }
+}
+
+
+bool isFreshBidirectionalTunnelEvidence(
+  KingTunnelTrafficEvidence evidence,
+  DateTime now,
+) {
+  final age = now.difference(evidence.observedAt);
+  return evidence.passed &&
+      evidence.totalSamples > 0 &&
+      evidence.successfulSamples > 0 &&
+      evidence.successfulSamples <= evidence.totalSamples &&
+      evidence.uploadBytes > 0 &&
+      evidence.downloadBytes > 0 &&
+      evidence.testReference.trim().isNotEmpty &&
+      (evidence.latencyMs == null ||
+          (evidence.latencyMs!.isFinite && evidence.latencyMs! >= 0)) &&
+      age >= const Duration(seconds: -30) &&
+      age <= const Duration(minutes: 2);
 }
 
 class KingTunnelTrafficEvidence {
@@ -587,9 +808,10 @@ typedef KingTunnelTrafficProbe =
     Future<KingTunnelTrafficEvidence?> Function(KingNetworkPhaseContext context);
 
 class KingTunnelTrafficVerificationPhaseAdapter implements KingNetworkPhaseAdapter {
-  const KingTunnelTrafficVerificationPhaseAdapter({required this.isActive, required this.verify});
+  const KingTunnelTrafficVerificationPhaseAdapter({required this.isActive, required this.verify, this.clock});
   final KingTunnelActiveCheck isActive;
   final KingTunnelTrafficProbe verify;
+  final DateTime Function()? clock;
   @override
   KingNetworkPhase get phase => KingNetworkPhase.realTransportVerification;
 
@@ -610,8 +832,8 @@ class KingTunnelTrafficVerificationPhaseAdapter implements KingNetworkPhaseAdapt
         detail: 'The active core did not provide a usable traffic probe result',
       );
     }
-    final passed = evidence.passed && evidence.successfulSamples > 0 &&
-        evidence.uploadBytes > 0 && evidence.downloadBytes > 0;
+    final now = (clock ?? DateTime.now)();
+    final passed = isFreshBidirectionalTunnelEvidence(evidence, now);
     return KingNetworkPhaseResult(
       phase: phase,
       status: passed ? KingNetworkPhaseStatus.completed : KingNetworkPhaseStatus.failed,
@@ -622,7 +844,9 @@ class KingTunnelTrafficVerificationPhaseAdapter implements KingNetworkPhaseAdapt
         observedAt: evidence.observedAt,
         latencyMs: evidence.latencyMs,
         realTrafficVerified: passed,
-        confidence: (evidence.successfulSamples / evidence.totalSamples).clamp(0.0, 1.0).toDouble(),
+        confidence: passed
+          ? (evidence.successfulSamples / evidence.totalSamples).toDouble()
+          : 0,
         testReference: evidence.testReference,
         metadata: <String, Object?>{
           'successful_samples': evidence.successfulSamples,
@@ -630,7 +854,7 @@ class KingTunnelTrafficVerificationPhaseAdapter implements KingNetworkPhaseAdapt
           'download_bytes': evidence.downloadBytes,
           'upload_bytes': evidence.uploadBytes,
           'probe_scope': 'active_app_owned_tunnel',
-          'bidirectional_http_request_response': evidence.uploadBytes > 0 && evidence.downloadBytes > 0,
+          'bidirectional_http_request_response': passed,
         },
       ),
     );
@@ -653,12 +877,14 @@ class KingAdaptiveRecoveryPhaseAdapter implements KingNetworkPhaseAdapter {
     required this.recover,
     this.runDpiChain,
     this.verifyRecovered,
+    this.clock,
   });
   final KingAdaptiveRecoveryAction recover;
   final KingDpiChainPhaseRunner? runDpiChain;
   /// A recovery callback is only an action acknowledgement. This probe must
   /// independently prove fresh bidirectional traffic through the recovered tunnel.
   final KingTunnelTrafficProbe? verifyRecovered;
+  final DateTime Function()? clock;
   @override
   KingNetworkPhase get phase => KingNetworkPhase.adaptiveRecovery;
 
@@ -703,6 +929,10 @@ class KingAdaptiveRecoveryPhaseAdapter implements KingNetworkPhaseAdapter {
                 'dpi_transformations_complete': transformationsComplete,
                 'dpi_unavailable_strategies': dpiResult.unavailableStrategies
                     .map((strategy) => strategy.name).toList(),
+                'dpi_unavailable_strategy_reasons': <String, String>{
+                  for (final entry in dpiResult.unavailableStrategyReasons.entries)
+                    entry.key.name: entry.value,
+                },
                 'dpi_failure_reason': dpiResult.failureReason,
                 'dpi_completed_stages':
                     dpiResult.completedStages.map((stage) => stage.name).toList(),
@@ -752,14 +982,10 @@ class KingAdaptiveRecoveryPhaseAdapter implements KingNetworkPhaseAdapter {
       }
     }
     context.cancellation.throwIfCancelled();
+    final now = (clock ?? DateTime.now)();
     final verified = result.recovered &&
         freshEvidence != null &&
-        freshEvidence.passed &&
-        freshEvidence.totalSamples > 0 &&
-        freshEvidence.successfulSamples > 0 &&
-        freshEvidence.successfulSamples <= freshEvidence.totalSamples &&
-        freshEvidence.uploadBytes > 0 &&
-        freshEvidence.downloadBytes > 0;
+        isFreshBidirectionalTunnelEvidence(freshEvidence, now);
     final detail = verified
         ? result.detail
         : result.recovered
@@ -771,7 +997,7 @@ class KingAdaptiveRecoveryPhaseAdapter implements KingNetworkPhaseAdapter {
       failureReason: verified ? null : (verificationFailure ?? detail),
       detail: detail,
       evidence: KingNetworkEvidence(
-        observedAt: freshEvidence?.observedAt ?? DateTime.now(),
+        observedAt: freshEvidence?.observedAt ?? now,
         latencyMs: freshEvidence?.latencyMs,
         confidence: verified
             ? (freshEvidence!.successfulSamples / freshEvidence!.totalSamples)
@@ -794,13 +1020,61 @@ class KingAdaptiveRecoveryPhaseAdapter implements KingNetworkPhaseAdapter {
   }
 }
 
+/// A persisted resource is promoted to VERIFIED only from fresh, complete
+/// evidence produced by the active app-owned tunnel probe. This is a second
+/// validation boundary: a status flag alone is not sufficient proof.
+bool isFreshVerifiedNetworkEvidence(
+  KingNetworkEvidence evidence,
+  DateTime now,
+) {
+  final observedAt = evidence.observedAt;
+  if (!evidence.realTrafficVerified || observedAt == null) return false;
+  final age = now.difference(observedAt);
+  if (age < const Duration(seconds: -30) ||
+      age > const Duration(minutes: 2)) {
+    return false;
+  }
+  if (evidence.testReference == null ||
+      evidence.testReference!.trim().isEmpty) {
+    return false;
+  }
+  if (evidence.metadata['probe_scope'] != 'active_app_owned_tunnel' ||
+      evidence.metadata['bidirectional_http_request_response'] != true) {
+    return false;
+  }
+  final successfulSamples = evidence.metadata['successful_samples'];
+  final totalSamples = evidence.metadata['total_samples'];
+  final uploadBytes = evidence.metadata['upload_bytes'];
+  final downloadBytes = evidence.metadata['download_bytes'];
+  if (successfulSamples is! int ||
+      totalSamples is! int ||
+      successfulSamples <= 0 ||
+      totalSamples <= 0 ||
+      successfulSamples > totalSamples ||
+      uploadBytes is! num ||
+      downloadBytes is! num ||
+      !uploadBytes.isFinite ||
+      !downloadBytes.isFinite ||
+      uploadBytes <= 0 ||
+      downloadBytes <= 0) {
+    return false;
+  }
+  final latency = evidence.latencyMs;
+  if (latency != null && (!latency.isFinite || latency < 0)) return false;
+  return evidence.confidence.isFinite &&
+      evidence.confidence > 0 &&
+      evidence.confidence <= 1;
+}
+
 class KingPersistentResourcePoolPhaseAdapter implements KingNetworkPhaseAdapter {
   KingPersistentResourcePoolPhaseAdapter({
     required this.pool,
     this.preferenceKey = 'king_unified_resource_pool_v1',
+    this.clock,
   });
   final KingNetworkResourcePool pool;
   final String preferenceKey;
+  final DateTime Function()? clock;
   Future<void>? _loadFlight;
   bool _loaded = false;
   @override
@@ -828,16 +1102,55 @@ class KingPersistentResourcePoolPhaseAdapter implements KingNetworkPhaseAdapter 
                 : <String, dynamic>{};
             final failures = (item['failures'] as List? ?? const <Object?>[])
                 .whereType<String>().toSet();
+            final history = (item['history'] as List? ?? const <Object?>[])
+                .whereType<Map>()
+                .map((rawEvidence) {
+              final saved = Map<String, dynamic>.from(rawEvidence);
+              final metadata = saved['metadata'] is Map
+                  ? Map<String, Object?>.from(saved['metadata'] as Map)
+                  : const <String, Object?>{};
+              return KingNetworkEvidence(
+                observedAt: DateTime.tryParse(saved['observed_at']?.toString() ?? ''),
+                networkType: saved['network_type']?.toString(),
+                latencyMs: (saved['latency_ms'] as num?)?.toDouble(),
+                packetLossRatio: (saved['packet_loss_ratio'] as num?)?.toDouble(),
+                downloadMbps: (saved['download_mbps'] as num?)?.toDouble(),
+                uploadMbps: (saved['upload_mbps'] as num?)?.toDouble(),
+                throughputMbps: (saved['throughput_mbps'] as num?)?.toDouble(),
+                stabilityRatio: (saved['stability_ratio'] as num?)?.toDouble(),
+                ipv4Available: saved['ipv4_available'] as bool?,
+                ipv6Available: saved['ipv6_available'] as bool?,
+                dnsHealthy: saved['dns_healthy'] as bool?,
+                realTrafficVerified: saved['real_traffic_verified'] == true,
+                confidence: (saved['confidence'] as num?)?.toDouble() ?? 0,
+                failureCode: saved['failure_code']?.toString(),
+                testReference: saved['test_reference']?.toString(),
+                metadata: metadata,
+              );
+            }).toList(growable: false);
+            final persistedState = KingNetworkResourceState.values.firstWhere(
+              (v) => v.name == item['state'],
+              orElse: () => KingNetworkResourceState.pendingVerification,
+            );
+            // Persisted VERIFIED is only a cache hint. It expires with its
+            // supporting bidirectional tunnel evidence and must be rechecked
+            // after restart rather than trusted indefinitely.
+            final hasFreshVerification = history.any(
+              (evidence) => isFreshVerifiedNetworkEvidence(
+                evidence, (clock ?? DateTime.now)(),
+              ),
+            );
+            final restoredState = persistedState == KingNetworkResourceState.verified &&
+                    !hasFreshVerification
+                ? KingNetworkResourceState.pendingVerification
+                : persistedState;
             pool.upsert(KingNetworkResourceRecord(
               id: id,
               kind: KingNetworkResourceKind.values.firstWhere(
                 (v) => v.name == item['kind'],
                 orElse: () => KingNetworkResourceKind.vpnEndpoint,
               ),
-              state: KingNetworkResourceState.values.firstWhere(
-                (v) => v.name == item['state'],
-                orElse: () => KingNetworkResourceState.pendingVerification,
-              ),
+              state: restoredState,
               metrics: KingNetworkResourceMetrics(
                 availabilityRatio: (metrics['availability'] as num?)?.toDouble() ?? 0,
                 throughputMbps: (metrics['throughput'] as num?)?.toDouble() ?? 0,
@@ -853,32 +1166,7 @@ class KingPersistentResourcePoolPhaseAdapter implements KingNetworkPhaseAdapter 
               ),
               lastTestAt: DateTime.tryParse(item['last_test']?.toString() ?? '') ?? DateTime.fromMillisecondsSinceEpoch(0),
               independentFailureEvidence: Set<String>.unmodifiable(failures),
-              history: (item['history'] as List? ?? const <Object?>[])
-                  .whereType<Map>()
-                  .map((rawEvidence) {
-                final saved = Map<String, dynamic>.from(rawEvidence);
-                final metadata = saved['metadata'] is Map
-                    ? Map<String, Object?>.from(saved['metadata'] as Map)
-                    : const <String, Object?>{};
-                return KingNetworkEvidence(
-                  observedAt: DateTime.tryParse(saved['observed_at']?.toString() ?? ''),
-                  networkType: saved['network_type']?.toString(),
-                  latencyMs: (saved['latency_ms'] as num?)?.toDouble(),
-                  packetLossRatio: (saved['packet_loss_ratio'] as num?)?.toDouble(),
-                  downloadMbps: (saved['download_mbps'] as num?)?.toDouble(),
-                  uploadMbps: (saved['upload_mbps'] as num?)?.toDouble(),
-                  throughputMbps: (saved['throughput_mbps'] as num?)?.toDouble(),
-                  stabilityRatio: (saved['stability_ratio'] as num?)?.toDouble(),
-                  ipv4Available: saved['ipv4_available'] as bool?,
-                  ipv6Available: saved['ipv6_available'] as bool?,
-                  dnsHealthy: saved['dns_healthy'] as bool?,
-                  realTrafficVerified: saved['real_traffic_verified'] == true,
-                  confidence: (saved['confidence'] as num?)?.toDouble() ?? 0,
-                  failureCode: saved['failure_code']?.toString(),
-                  testReference: saved['test_reference']?.toString(),
-                  metadata: metadata,
-                );
-              }).toList(growable: false),
+              history: history,
             ));
           }
         }
@@ -1028,7 +1316,13 @@ class KingPersistentResourcePoolPhaseAdapter implements KingNetworkPhaseAdapter 
       }
     }
     final verified = context.previousResults[KingNetworkPhase.realTransportVerification];
-    if (verified?.evidence.realTrafficVerified == true) {
+    final verificationAccepted = verified != null &&
+        verified.status == KingNetworkPhaseStatus.completed &&
+        isFreshVerifiedNetworkEvidence(
+          verified.evidence,
+          (clock ?? DateTime.now)(),
+        );
+    if (verificationAccepted) {
       _addEvidence(
         kind: 'vpn-profile', value: context.request.profile.id,
         resourceKind: context.request.profile.scope == KingConnectionScope.proxy
@@ -1037,13 +1331,20 @@ class KingPersistentResourcePoolPhaseAdapter implements KingNetworkPhaseAdapter 
       );
     }
     await _save();
+    final verificationDetail = verified == null
+        ? 'No real-tunnel verification result was supplied'
+        : verificationAccepted
+            ? 'Fresh bidirectional app-owned tunnel evidence accepted'
+            : 'Verification evidence was stale, incomplete, or not completed; resource was not promoted to VERIFIED';
     return KingNetworkPhaseResult(
       phase: phase,
       status: KingNetworkPhaseStatus.completed,
-      detail: 'Resource pool checkpoint persisted; transient failures are retained and no automatic pruning is performed',
+      detail: 'Resource pool checkpoint persisted; $verificationDetail; transient failures are retained and no automatic pruning is performed',
       evidence: KingNetworkEvidence(
-        observedAt: DateTime.now(), confidence: 1,
+        observedAt: (clock ?? DateTime.now)(), confidence: 1,
         metadata: <String, Object?>{
+          'verification_evidence_accepted': verificationAccepted,
+          'verification_rejection_reason': verificationAccepted ? null : verificationDetail,
           'resource_count': pool.all.length,
           'verified_count': pool.all.where((r) => r.state == KingNetworkResourceState.verified).length,
           'pending_verification_count': pool.all.where((r) => r.state == KingNetworkResourceState.pendingVerification).length,
