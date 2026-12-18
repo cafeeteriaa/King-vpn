@@ -957,7 +957,9 @@ class KingConfigProfileTransformationEngine {
       RegExp(r"^[!#\$%&'*+.^_`|~0-9A-Za-z-]+$").hasMatch(value);
 
   static bool _validHeaderValue(String value) =>
-      !RegExp(r'[\r\n\x00-\x08\x0B\x0C\x0E-\x1F\x7F]').hasMatch(value);
+      !value.contains('\\r') && !value.contains('\\n') &&
+      !value.contains('\\u0000') &&
+      !RegExp(r'[\\x00-\\x08\\x0B\\x0C\\x0E-\\x1F\\x7F]').hasMatch(value);
 
   /// Validates a Host/gRPC authority value without accepting URI paths,
   /// user-info, whitespace, control bytes or invalid/out-of-range ports.
@@ -2378,8 +2380,10 @@ class KingConfigProfileTransformationEngine {
         final current = _m(stream[selectedSection]);
         final merged = _deepMergeJsonMaps(current, patch);
         if (!_validFullTransportSettings(selectedSection, merged)) {
-          mark('Transport-specific Settings', invalid,
-              'Selected transport settings failed Xray schema and control-character validation');
+          const detail =
+              'Selected transport settings failed Xray schema and control-character validation';
+          mark('Transport-specific Settings', invalid, detail);
+          mark('Full Configuration Composition', invalid, detail);
         } else {
           stream[selectedSection] = merged;
           streamChanged = true;
