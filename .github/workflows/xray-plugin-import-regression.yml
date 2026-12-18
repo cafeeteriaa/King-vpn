@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - fix/xray-plugin-import-relocation
+      - dev/xray-completion-20261218
     paths:
       - "patch_plugin.py"
       - "test/test_patch_plugin_import_relocation.py"
