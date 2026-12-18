@@ -13,3 +13,11 @@
 - Expanded targeted CI and enabled the full Python regression suite.
 
 All changes are additive. No existing engine, protocol, configuration field, adapter, or user-facing capability was intentionally removed or disabled. The main branch was not changed; work remains on the Xray development branch and PR #155 remains Draft.
+
+
+## 2026-12-19 — Xray evidence persistence hardening
+
+- Changed `KingEvidenceRepository.save()` to use the shared `KingAtomicFile.replace(tmp, file)` replacement path, avoiding unconditional deletion of the previous evidence snapshot before the new file is moved into place.
+- Added a storage contract regression guard against reverting to delete-then-rename persistence.
+- Commits: `1b353deb` (implementation), `d5be45f4` (test guard).
+- Exact-head regression/native CI runs are pending; no test pass is claimed for this change yet.
