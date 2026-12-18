@@ -152,11 +152,17 @@ void main() {
         ),
         isTrue,
       );
+      final unavailablePadding = plan.steps.singleWhere(
+        (step) => step.strategy == KingDpiStrategy.boundedPadding,
+      );
+      expect(unavailablePadding.available, isFalse);
+      expect(unavailablePadding.adapterId, 'unavailable.boundedPadding');
       expect(
-        plan.steps.any(
-          (step) => step.strategy == KingDpiStrategy.boundedPadding,
-        ),
-        isFalse,
+        plan.steps.where((step) => !step.available).map((step) => step.strategy),
+        containsAll(<KingDpiStrategy>[
+          KingDpiStrategy.boundedPadding,
+          KingDpiStrategy.alternateTransport,
+        ]),
       );
       expect(plan.steps.last.stage, KingDpiStage.evaluateRecovery);
     });
