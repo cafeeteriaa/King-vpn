@@ -439,7 +439,7 @@ Branch / Commit / PR: BLOCKED (ZIP تاریخچهٔ Git ندارد و دسترس
 
 - Repository: `cafeeteriaa/King-vpn`.
 - Active branch: `dev/xray-completion-20261218`.
-- Current recorded head: `cf526402e5aec2ddefd072612535337cce53e56e`.
+- Current branch head: `a476d96b4975d8d7318d39efdd59386003bfe5b5` (documentation-only commit); code under current CI validation: `cf526402e5aec2ddefd072612535337cce53e56e`.
 - PR #155 remains Draft / unmerged. `main` has not been modified.
 
 ### Implemented changes
