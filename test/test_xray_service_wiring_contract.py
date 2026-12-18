@@ -57,7 +57,14 @@ class XrayServiceWiringContractTest(unittest.TestCase):
         self.assertIn("if (!tunOwned()) return;", helper)
         self.assertIn("!current.isShutdown() && !current.isTerminated()", helper)
         self.assertIn("Executors.newSingleThreadScheduledExecutor()", helper)
+        self.assertIn("synchronized (schedulerLock)", helper)
         self.assertIn("TUN retained: release scheduler could not be restored", helper)
+        retry = SERVICE[SERVICE.index("private boolean scheduleTunRetry"):
+                        SERVICE.index("private final class TunRetryTask")]
+        self.assertIn("synchronized (schedulerLock)", retry)
+        watchdog = SERVICE[SERVICE.index("private void scheduleTask"):
+                           SERVICE.index("private void stopWatchdog")]
+        self.assertIn("synchronized (schedulerLock)", watchdog)
 
     def test_default_network_callback_is_debounced_and_lifecycle_bound(self):
         self.assertIn("registerDefaultNetworkCallback(callback)", SERVICE)
