@@ -3507,6 +3507,19 @@ class KingConfigRuntimeTransaction {
     return List<KingConfigRuntimeCandidate>.unmodifiable(values);
   }
 
+  /// Attributes a real connection probe only to the generated variant carried by
+  /// the exact candidate selected for native start. Own-config and relay candidates
+  /// intentionally have no variant ID and must never train generated-profile scores.
+  static void recordSelectedVariantResult({
+    required KingConfigRuntimeCandidate candidate,
+    required bool success,
+    required void Function(int variant, bool success) record,
+  }) {
+    final variant = candidate.generatedVariant;
+    if (variant == null || variant <= 0) return;
+    record(variant, success);
+  }
+
   static const Set<String> _engineMetadataKeys = <String>{
     'kingConfigRequestedCapabilities',
     'kingConfigTransformationReport',
