@@ -6,19 +6,13 @@ final class KingDeadlineMath {
 
     static long addSaturated(long value, long positiveDelta) {
         if (positiveDelta < 0L) throw new IllegalArgumentException("delta must be non-negative");
-        try {
-            return Math.addExact(value, positiveDelta);
-        } catch (ArithmeticException overflow) {
-            return Long.MAX_VALUE;
-        }
+        if (value > Long.MAX_VALUE - positiveDelta) return Long.MAX_VALUE;
+        return value + positiveDelta;
     }
 
     static long nonNegativeDifference(long later, long earlier) {
         if (later <= earlier) return 0L;
-        try {
-            return Math.subtractExact(later, earlier);
-        } catch (ArithmeticException overflow) {
-            return Long.MAX_VALUE;
-        }
+        if (earlier < 0L && later > Long.MAX_VALUE + earlier) return Long.MAX_VALUE;
+        return later - earlier;
     }
 }
