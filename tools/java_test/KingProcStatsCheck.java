@@ -134,6 +134,60 @@ public final class KingProcStatsCheck {
         check(Math.abs(recovered.cpuPercent - 10.0) < 1e-9,
                 "valid sample recovers from timestamp regression without baseline rewind");
 
+        // Malformed descriptor targets must invalidate both descriptor metrics rather than
+        // being silently counted as ordinary files or accepted as socket inodes.
+        KingProcessTelemetry.Reader malformedSocket = new KingProcessTelemetry.Reader() {
+            @Override public String read(String path) throws java.io.IOException {
+                String value = proc.get(path);
+                if (value == null) throw new java.io.IOException("missing " + path);
+                return value;
+            }
+            @Override public String[] list(String path) { return new String[]{"0"}; }
+            @Override public String readLink(String path) { return "socket:[not-a-number]"; }
+        };
+        KingProcessTelemetry.Snapshot malformedSocketSnapshot =
+                new KingProcessTelemetry().sample(malformedSocket, 40000L, 100L);
+        check(malformedSocketSnapshot.openFdCount == KingProcStats.INVALID
+                        && malformedSocketSnapshot.socketFdCount == KingProcStats.INVALID,
+                "malformed socket inode invalidates descriptor metrics");
+
+        KingProcessTelemetry.Reader emptyTarget = new KingProcessTelemetry.Reader() {
+            @Override public String read(String path) throws java.io.IOException {
+                String value = proc.get(path);
+                if (value == null) throw new java.io.IOException("missing " + path);
+                return value;
+            }
+            @Override public String[] list(String path) { return new String[]{"0"}; }
+            @Override public String readLink(String path) { return ""; }
+        };
+        KingProcessTelemetry.Snapshot emptyTargetSnapshot =
+                new KingProcessTelemetry().sample(emptyTarget, 41000L, 100L);
+        check(emptyTargetSnapshot.openFdCount == KingProcStats.INVALID
+                        && emptyTargetSnapshot.socketFdCount == KingProcStats.INVALID,
+                "empty descriptor target is not misreported as an open non-socket");
+
+        // A bad CPU sample must not rewind the baseline or prevent a later valid rate.
+        final java.util.Map<String, String> recoveryProc = new java.util.HashMap<>();
+        recoveryProc.put("/proc/self/stat", "1 (king) S 1 1 1 0 -1 0 0 0 0 0 10 0 0 0 20 0 1 0 1 0 0");
+        recoveryProc.put("/proc/self/status", "VmRSS:\\t 100 kB\\nThreads:\\t 2\\n");
+        KingProcessTelemetry.Reader recoveryReader = new KingProcessTelemetry.Reader() {
+            @Override public String read(String path) throws java.io.IOException {
+                String value = recoveryProc.get(path);
+                if (value == null) throw new java.io.IOException("missing " + path);
+                return value;
+            }
+            @Override public String[] list(String path) { return new String[0]; }
+        };
+        KingProcessTelemetry recoveryTelemetry = new KingProcessTelemetry();
+        recoveryTelemetry.sample(recoveryReader, 1000L, 100L);
+        recoveryProc.put("/proc/self/stat", "1 (king) S 1 1 1 0 -1 0 0 0 0 0 20 0 0 0 20 0 1 0 1 0 0");
+        recoveryTelemetry.sample(recoveryReader, 500L, 100L);
+        recoveryProc.put("/proc/self/stat", "1 (king) S 1 1 1 0 -1 0 0 0 0 0 30 0 0 0 20 0 1 0 1 0 0");
+        KingProcessTelemetry.Snapshot afterClockRecovery =
+                recoveryTelemetry.sample(recoveryReader, 11000L, 100L);
+        check(Math.abs(afterClockRecovery.cpuPercent - 10.0) < 1e-9,
+                "clock regression does not rewind the last valid CPU baseline");
+
         System.out.println("KingProcStatsCheck: " + checks + " assertions passed");
     }
 }
