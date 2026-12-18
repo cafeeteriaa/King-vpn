@@ -127,6 +127,8 @@ class DataIntegrityStorageContractTest(unittest.TestCase):
         self.assertIn("target.renameTo(backup)", atomic)
         self.assertIn("backup.renameTo(target)", atomic)
         self.assertIn("replacement and rollback failed", atomic)
+        self.assertIn("recoverBackup(target);", atomic)
+        self.assertIn("cannot restore replacement backup", atomic)
         self.assertNotIn("target.delete()", atomic)
 
     def test_new_production_code_is_pure_and_safe(self):
