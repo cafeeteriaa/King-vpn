@@ -10,6 +10,7 @@ import android.content.SharedPreferences;
 import android.net.VpnService;
 import android.os.Build;
 import android.os.ParcelFileDescriptor;
+import android.os.SystemClock;
 import android.util.Log;
 
 import org.json.JSONArray;
@@ -540,10 +541,10 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
         attemptThread.start();
 
         synchronized (waitLock) {
-            long deadline = System.currentTimeMillis() + BRING_UP_TIMEOUT_MS;
+            long deadline = SystemClock.elapsedRealtime() + BRING_UP_TIMEOUT_MS;
             while (!done[0]) {
                 if (stopping) break; // جدید: a Stop cancels this wait at once instead of up to 20 s
-                long remaining = deadline - System.currentTimeMillis();
+                long remaining = deadline - SystemClock.elapsedRealtime();
                 if (remaining <= 0) break;
                 try {
                     waitLock.wait(Math.min(remaining, 100L)); // جدید: short slices so Stop is seen quickly
@@ -781,8 +782,8 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
             if (previous != core && previous != null
                     && (previous.isRunning() || "UNCERTAIN".equals(previous.lifecycleState()))) {
                 stopCoreNow();
-                long switchDeadline = System.currentTimeMillis() + 1500L;
-                while (previous.isRunning() && !coreStopping && System.currentTimeMillis() < switchDeadline) {
+                long switchDeadline = SystemClock.elapsedRealtime() + 1500L;
+                while (previous.isRunning() && !coreStopping && SystemClock.elapsedRealtime() < switchDeadline) {
                     try { Thread.sleep(50); } catch (InterruptedException ie) {
                         Thread.currentThread().interrupt();
                         break;
@@ -807,9 +808,9 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
             if (core.isRunning() || "UNCERTAIN".equals(core.lifecycleState())) {
                 stopCoreNow();
                 // Poll briefly until the core reports stopped (its flag may lag the call).
-                long until = System.currentTimeMillis() + 1500L;
+                long until = SystemClock.elapsedRealtime() + 1500L;
                 while (core.isRunning() && !coreStopping
-                        && System.currentTimeMillis() < until) {
+                        && SystemClock.elapsedRealtime() < until) {
                     try { Thread.sleep(50); } catch (InterruptedException ie) {
                         Thread.currentThread().interrupt();
                         break;
@@ -932,7 +933,7 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
      */
     private void requestTunRelease(String reason) {
         if (!tunOwned()) return;
-        final long now = System.currentTimeMillis();
+        final long now = SystemClock.elapsedRealtime();
         boolean started = tunRetry.request(now, reason);
         // BLOCKED is terminal for request(). The owner may re-arm it explicitly, from a live stop.
         if (!started && LEDGER.mayAttemptRelease(generation)) {
@@ -1026,7 +1027,7 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
             }
             return;
         }
-        long now = System.currentTimeMillis();
+        long now = SystemClock.elapsedRealtime();
         KingTunReleaseRetry.Action action = tunRetry.onAttempt(now, locked, released);
         if (action == KingTunReleaseRetry.Action.RETRY_AFTER) {
             if (!scheduleTunRetry(tunRetry.delayUntilNextMs(now))) {

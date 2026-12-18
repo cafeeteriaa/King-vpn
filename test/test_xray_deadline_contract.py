@@ -59,5 +59,18 @@ class XrayDeadlineContract(unittest.TestCase):
         self.assertIn('default String lifecycleState() { return "UNKNOWN"; }', contract)
 
 
+    def test_service_lifecycle_and_tun_release_deadlines_use_monotonic_time(self):
+        service = read("android_src/KingVpnService.java")
+        self.assertIn("import android.os.SystemClock;", service)
+        self.assertIn("long deadline = SystemClock.elapsedRealtime() + BRING_UP_TIMEOUT_MS;", service)
+        self.assertIn("long remaining = deadline - SystemClock.elapsedRealtime();", service)
+        self.assertIn("long switchDeadline = SystemClock.elapsedRealtime() + 1500L;", service)
+        self.assertIn("long until = SystemClock.elapsedRealtime() + 1500L;", service)
+        self.assertIn("final long now = SystemClock.elapsedRealtime();\\n        boolean started = tunRetry.request(now, reason);", service)
+        self.assertIn("long now = SystemClock.elapsedRealtime();\\n        KingTunReleaseRetry.Action action = tunRetry.onAttempt(now, locked, released);", service)
+        # Wall-clock time remains appropriate for persisted event timestamps, not deadlines.
+        self.assertIn("STARTUP_PROBE_TIMEOUT_MS * 4L, System.currentTimeMillis()", service)
+
+
 if __name__ == "__main__":
     unittest.main()
