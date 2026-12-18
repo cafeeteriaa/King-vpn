@@ -68,19 +68,19 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          ZIP="$RUNNER_TEMP/king-vpn-xray-source-\${GITHUB_SHA}.zip"
+          ZIP="$RUNNER_TEMP/king-vpn-xray-source-${GITHUB_SHA}.zip"
           git archive --format=zip --output="$ZIP" HEAD
           sha256sum "$ZIP" | tee "$RUNNER_TEMP/SHA256SUMS"
-          printf 'commit=%s\\n' "$GITHUB_SHA" > "$RUNNER_TEMP/SOURCE_COMMIT.txt"
+          printf 'commit=%s\n' "$GITHUB_SHA" > "$RUNNER_TEMP/SOURCE_COMMIT.txt"
 
       - name: Upload source snapshot and checksum
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: king-vpn-xray-source-\${{ github.run_number }}
+          name: king-vpn-xray-source-${{ github.run_number }}
           path: |
-            \${{ runner.temp }}/king-vpn-xray-source-\${{ github.sha }}.zip
-            \${{ runner.temp }}/SHA256SUMS
-            \${{ runner.temp }}/SOURCE_COMMIT.txt
+            ${{ runner.temp }}/king-vpn-xray-source-${{ github.sha }}.zip
+            ${{ runner.temp }}/SHA256SUMS
+            ${{ runner.temp }}/SOURCE_COMMIT.txt
           if-no-files-found: error
           retention-days: 14
