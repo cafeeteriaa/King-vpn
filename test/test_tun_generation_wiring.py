@@ -137,5 +137,17 @@ class TunGenerationWiringTest(unittest.TestCase):
         self.assertIn("native start not gated by the ledger before core.start", _check_wiring(mutated))
 
 
+    def test_missing_local_fd_does_not_bypass_process_ledger_release(self):
+        release = _section(SERVICE, "private boolean releaseTunLocked()", "private void saveState()")
+        retry = _section(SERVICE, "private void runTunRetry(long cycle)", "/** Schedule the next watchdog tick")
+        request = _section(SERVICE, "private void requestTunRelease(String reason)", "/**")
+        self.assertIsNotNone(release)
+        self.assertIn("LEDGER.mayAttemptRelease(generation)", release)
+        self.assertIn("LEDGER.releaseTun(generation, true)", release)
+        self.assertIn("if (!LEDGER.mayAttemptRelease(generation))", retry)
+        self.assertIn("boolean verified = stopCoreNow();", retry)
+        self.assertIn("if (!tunOwned() && !LEDGER.mayAttemptRelease(generation)) return;", request)
+
+
 if __name__ == "__main__":
     unittest.main()
