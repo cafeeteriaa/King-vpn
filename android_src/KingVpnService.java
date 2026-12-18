@@ -1786,6 +1786,10 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
     @Override
     public void onDestroy() {
         if (instance == this) instance = null; // جدید
+        // Preserve a release executor when this generation still owns the TUN.
+        // A prior stop path may have shut the scheduler down before onDestroy;
+        // without this recovery slot, the post-destroy retry cannot be scheduled.
+        ensureTunReleaseScheduler();
         serviceDestroyed = true;
         unregisterNetworkCallback();
         LEDGER.markDestroyed(generation);
@@ -1825,6 +1829,23 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
         super.onDestroy();
     }
 
+
+    /**
+     * Ensures a live owner has an executor available for verified TUN release.
+     * This is called before serviceDestroyed is set, and never creates a second
+     * scheduler when the existing one is still usable.
+     */
+    private void ensureTunReleaseScheduler() {
+        if (!tunOwned()) return;
+        ScheduledExecutorService current = scheduler;
+        if (current != null && !current.isShutdown() && !current.isTerminated()) return;
+        try {
+            scheduler = Executors.newSingleThreadScheduledExecutor();
+        } catch (RuntimeException unavailable) {
+            lastError = "TUN retained: release scheduler could not be restored";
+            Log.e(TAG, lastError, unavailable);
+        }
+    }
     private static String orEmpty(String s) {
         return s == null ? "" : s;
     }
