@@ -3623,7 +3623,10 @@ void main() {
         final source = sampleTlsConfig();
         final original = jsonDecode(jsonEncode(source));
         final outbound = (source['outbounds'] as List).first as Map;
-        (outbound['streamSettings'] as Map).addAll(invalidSettings);
+        final stream = Map<String, dynamic>.from(
+          outbound['streamSettings'] as Map,
+        )..addAll(invalidSettings);
+        outbound['streamSettings'] = stream;
         final result = KingConfigProfileTransformationEngine.apply(
           source,
           const KingConfigTransformationProfile(
