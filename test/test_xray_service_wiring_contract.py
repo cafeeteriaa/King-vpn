@@ -46,6 +46,19 @@ class XrayServiceWiringContractTest(unittest.TestCase):
         self.assertLess(commit_clear, restore.index("servers.addAll(restored);"))
         self.assertLess(restore.index("if (restored.isEmpty())"), restore.index("servers.addAll(restored);"))
 
+    def test_destroy_restores_release_scheduler_for_an_owned_tun(self):
+        destroy = SERVICE[SERVICE.index("public void onDestroy()"):
+                          SERVICE.index("private static String orEmpty")]
+        self.assertIn("ensureTunReleaseScheduler();", destroy)
+        self.assertLess(destroy.index("ensureTunReleaseScheduler();"),
+                        destroy.index("serviceDestroyed = true;"))
+        helper = SERVICE[SERVICE.index("private void ensureTunReleaseScheduler()"):
+                         SERVICE.index("private static String orEmpty")]
+        self.assertIn("if (!tunOwned()) return;", helper)
+        self.assertIn("!current.isShutdown() && !current.isTerminated()", helper)
+        self.assertIn("Executors.newSingleThreadScheduledExecutor()", helper)
+        self.assertIn("TUN retained: release scheduler could not be restored", helper)
+
     def test_default_network_callback_is_debounced_and_lifecycle_bound(self):
         self.assertIn("registerDefaultNetworkCallback(callback)", SERVICE)
         self.assertIn("unregisterNetworkCallback(callback)", SERVICE)
