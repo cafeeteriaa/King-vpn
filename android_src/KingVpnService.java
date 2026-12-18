@@ -166,6 +166,8 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
     }
     // جدید: ONE scheduler for the whole service (was a new executor per tick, never closed)
     private volatile ScheduledExecutorService scheduler = null;
+    /** Serializes creation and task submission for the one service scheduler. */
+    private final Object schedulerLock = new Object();
     // جدید: the pending watchdog tick; cancelled when replaced
     private volatile ScheduledFuture<?> watchdogTask = null;
     /** Default-network observer is lifecycle-bound and only accelerates the existing watchdog. */
@@ -1073,16 +1075,18 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
     private boolean scheduleTunRetry(long delayMs) {
         if (serviceDestroyed && !LEDGER.mayAttemptRelease(generation)) return false;
         try {
-            ScheduledExecutorService s = scheduler;
-            if (s == null || s.isShutdown()) {
-                if (serviceDestroyed) return false;
-                s = Executors.newSingleThreadScheduledExecutor();
-                scheduler = s;
+            synchronized (schedulerLock) {
+                ScheduledExecutorService s = scheduler;
+                if (s == null || s.isShutdown() || s.isTerminated()) {
+                    if (serviceDestroyed) return false;
+                    s = Executors.newSingleThreadScheduledExecutor();
+                    scheduler = s;
+                }
+                final long cycle = tunRetry.cycle();
+                ScheduledFuture<?> old = tunRetryTask;
+                if (old != null) old.cancel(false);
+                tunRetryTask = s.schedule(new TunRetryTask(cycle), Math.max(0L, delayMs), TimeUnit.MILLISECONDS);
             }
-            final long cycle = tunRetry.cycle();
-            ScheduledFuture<?> old = tunRetryTask;
-            if (old != null) old.cancel(false);
-            tunRetryTask = s.schedule(new TunRetryTask(cycle), Math.max(0L, delayMs), TimeUnit.MILLISECONDS);
             return true;
         } catch (java.util.concurrent.RejectedExecutionException rejected) {
             Log.e(TAG, "TUN release retry could not be scheduled", rejected);
@@ -1174,13 +1178,15 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
     /** جدید: schedules one task on the single shared scheduler, replacing any pending tick. */
     private void scheduleTask(Runnable task, int delaySec) {
         stopWatchdog();
-        if (serviceDestroyed) return; // no new executor after onDestroy
-        ScheduledExecutorService s = scheduler;
-        if (s == null || s.isShutdown()) {
-            s = Executors.newSingleThreadScheduledExecutor();
-            scheduler = s;
+        synchronized (schedulerLock) {
+            if (serviceDestroyed) return; // no new executor after onDestroy
+            ScheduledExecutorService s = scheduler;
+            if (s == null || s.isShutdown() || s.isTerminated()) {
+                s = Executors.newSingleThreadScheduledExecutor();
+                scheduler = s;
+            }
+            watchdogTask = s.schedule(task, delaySec, TimeUnit.SECONDS);
         }
-        watchdogTask = s.schedule(task, delaySec, TimeUnit.SECONDS);
     }
 
     /** جدید: cancels the pending tick. The scheduler thread is reused, never leaked. */
@@ -1836,14 +1842,18 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
      * scheduler when the existing one is still usable.
      */
     private void ensureTunReleaseScheduler() {
+        // Do not nest schedulerLock inside tunLock: release requests can schedule while
+        // holding tunLock. Read ownership first, then serialize only executor access.
         if (!tunOwned()) return;
-        ScheduledExecutorService current = scheduler;
-        if (current != null && !current.isShutdown() && !current.isTerminated()) return;
-        try {
-            scheduler = Executors.newSingleThreadScheduledExecutor();
-        } catch (RuntimeException unavailable) {
-            lastError = "TUN retained: release scheduler could not be restored";
-            Log.e(TAG, lastError, unavailable);
+        synchronized (schedulerLock) {
+            ScheduledExecutorService current = scheduler;
+            if (current != null && !current.isShutdown() && !current.isTerminated()) return;
+            try {
+                scheduler = Executors.newSingleThreadScheduledExecutor();
+            } catch (RuntimeException unavailable) {
+                lastError = "TUN retained: release scheduler could not be restored";
+                Log.e(TAG, lastError, unavailable);
+            }
         }
     }
     private static String orEmpty(String s) {
