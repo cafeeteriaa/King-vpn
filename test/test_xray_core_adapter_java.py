@@ -26,7 +26,7 @@ public final class V2rayCoreManager {
  private static final V2rayCoreManager INSTANCE=new V2rayCoreManager(); public static V2rayCoreManager getInstance(){return INSTANCE;}
  public V2rayServicesListener v2rayServicesListener; public int setupCalls,startCalls,lastFd; public V2rayConfig lastConfig;
  public boolean startResult=true,throwOnStart,running,runningThrows,stopThrows,setupThrowsOnce;
- public volatile long startDelayMs, stopDelayMs, queryDelayMs; public int inFlight, maxInFlight;
+ public volatile long startDelayMs, stopDelayMs, queryDelayMs; public volatile int inFlight, maxInFlight;
  private synchronized void enter(){ inFlight++; if(inFlight>maxInFlight) maxInFlight=inFlight; }
  private synchronized void exit(){ inFlight--; }
  private static void pause(long ms){ if(ms>0) try{Thread.sleep(ms);}catch(InterruptedException e){Thread.currentThread().interrupt();} }
@@ -34,7 +34,7 @@ public final class V2rayCoreManager {
  public boolean isV2rayCoreRunning(){enter(); try { pause(queryDelayMs); if(runningThrows) throw new UnsatisfiedLinkError("running bridge missing"); return running; } finally { exit(); }}
  public synchronized boolean startCore(V2rayConfig c,int fd){startCalls++;lastConfig=c;lastFd=fd; enter(); try { pause(startDelayMs);
    if(throwOnStart)throw new UnsatisfiedLinkError("native bridge missing"); running=startResult; return startResult; } finally { exit(); } }
- public int stopCalls;
+ public volatile int stopCalls;
  public synchronized void stopCore(){ stopCalls++; enter(); try { pause(stopDelayMs); if(stopThrows) throw new UnsatisfiedLinkError("stop bridge missing"); running=false; } finally { exit(); } }
 }
 """,
