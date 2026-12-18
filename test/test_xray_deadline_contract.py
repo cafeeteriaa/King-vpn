@@ -56,6 +56,7 @@ class XrayDeadlineContract(unittest.TestCase):
     def test_backoff_class_is_copied_to_the_android_tree(self):
         prepare = read("prepare_android.py")
         self.assertIn("shutil.copy('android_src/KingStartBackoff.java', ja)", prepare)
+        self.assertIn("shutil.copy('android_src/KingDeadlineMath.java', ja)", prepare)
         self.assertIn("shutil.copy('android_src/KingCoreLifecycle.java', ja)", prepare)
 
     def test_core_adapter_default_keeps_legacy_cores_unchanged(self):
