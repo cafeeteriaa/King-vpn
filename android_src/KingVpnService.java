@@ -1814,8 +1814,9 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
         boolean releaseMayBeNeeded = LEDGER.mayAttemptRelease(generation);
         synchronized (schedulerLock) {
             sch = scheduler;
-            if (sch == null && releaseMayBeNeeded && tunOwned()) {
+            if (sch == null && releaseMayBeNeeded) {
                 // Recover a scheduler lost between the initial ownership check and teardown.
+                // The ledger is the authoritative generation owner; do not acquire tunLock here.
                 sch = Executors.newSingleThreadScheduledExecutor();
                 scheduler = sch;
             }
