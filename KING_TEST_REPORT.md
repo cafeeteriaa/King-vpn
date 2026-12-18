@@ -31,3 +31,12 @@ Code under CI validation: `cf526402e5aec2ddefd072612535337cce53e`
 - Live throughput measurement through the production Xray tunnel: PENDING; no extra external test traffic was initiated.
 
 A successful source/JVM test or AAR build is not evidence of live Android-device behavior.
+
+
+## 2026-12-19 — Evidence persistence change validation
+
+- New source behavior: `KingEvidenceRepository.save()` uses the shared `KingAtomicFile.replace(tmp, file)` helper.
+- New static regression guard: `test_evidence_snapshot_uses_shared_atomic_replacement`.
+- Exact-head PR checks for `d5be45f4f491718dd3c342ee6fb482e6fe674136`: Plugin Import Regression #197 IN_PROGRESS; Xray Native Android Build #129 IN_PROGRESS; Android CI #10087 PENDING at last inspection.
+- Previous parent commit `21fb44b2b67d68797bd62c8a4172babc4f4f9fc9`: Plugin Import Regression #196 SUCCESS; Native Android Build #128 SUCCESS. These do not validate the new code.
+- The evidence persistence change is IMPLEMENTED / PENDING VERIFICATION until exact-head CI completes.
