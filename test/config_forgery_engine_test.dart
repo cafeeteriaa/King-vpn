@@ -466,7 +466,7 @@ void main() {
         'serverName': 'origin.example.com',
         'echConfigList': 'AQID',
         'minVersion': '1.2',
-        'maxVersion': '1.3',
+        'maxVersion': '1.2',
       };
       final invalidEch = KingConfigProfileTransformationEngine.apply(
         source,
@@ -3467,7 +3467,7 @@ void main() {
 
       final invalid = KingConfigProfileTransformationEngine.apply(
         source,
-        const KingConfigTransformationProfile(
+        KingConfigTransformationProfile(
           transportSettings: {
             'tcpSettings': {
               'header': {

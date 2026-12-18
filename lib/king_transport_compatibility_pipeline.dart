@@ -160,8 +160,7 @@ class KingTransportCompatibilityPipeline {
       return false;
     }
     if (ech is String && ech.isNotEmpty &&
-        ((min is String && min != '1.3') ||
-         (max is String && max != '1.3'))) return false;
+        max is String && versions[max]! < 13) return false;
 
     final fingerprint = tls['fingerprint'];
     if (fingerprint != null &&

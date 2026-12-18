@@ -81,6 +81,6 @@ void main() {
     expect(sockopt['tcpFastOpen'], true);
     expect(sockopt['tcpKeepAliveInterval'], 30);
     expect(sockopt['tcpMaxSeg'], 1400);
-    expect(sockopt['futureKernelOption'], <String, dynamic>{'added': true});
+    expect(sockopt['futureKernelOption'], <String, dynamic>{'keep': true, 'added': true});
   });
 }

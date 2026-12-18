@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import '../lib/main.dart' as app;
+import '../lib/config_forgery_engine.dart' as forge;
 
 app.Server _tlsWsServer() => app.Server(
       'vless://00000000-0000-0000-0000-000000000001@example.com:443'
@@ -172,9 +173,9 @@ void main() {
       ];
 
       for (final name in presets) {
-        final result = app.KingConfigProfileTransformationEngine.apply(
+        final result = forge.KingConfigProfileTransformationEngine.apply(
           _tlsConfig(),
-          app.KingConfigTransformationProfile(trafficProfile: name),
+          forge.KingConfigTransformationProfile(trafficProfile: name),
         );
         final report =
             result['kingConfigTransformationReport'] as Map<String, dynamic>;
@@ -188,9 +189,9 @@ void main() {
       }
 
       final explicitOverride =
-          app.KingConfigProfileTransformationEngine.apply(
+          forge.KingConfigProfileTransformationEngine.apply(
         _tlsConfig(),
-        const app.KingConfigTransformationProfile(
+        const forge.KingConfigTransformationProfile(
           trafficProfile: 'tls-chrome',
           fingerprint: 'firefox',
         ),
@@ -199,9 +200,9 @@ void main() {
           as Map)['streamSettings']['tlsSettings'] as Map;
       expect(tls['fingerprint'], 'firefox');
 
-      final unknown = app.KingConfigProfileTransformationEngine.apply(
+      final unknown = forge.KingConfigProfileTransformationEngine.apply(
         _tlsConfig(),
-        const app.KingConfigTransformationProfile(
+        const forge.KingConfigTransformationProfile(
           trafficProfile: 'not-a-real-profile',
         ),
       );

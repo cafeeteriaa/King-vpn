@@ -268,7 +268,7 @@ void main() {
       'tls': {
         'echConfigList': 'AQID',
         'minVersion': '1.2',
-        'maxVersion': '1.3',
+        'maxVersion': '1.2',
       },
     }, outboundTag: 'proxy');
     expect(result['status'], 'INVALID');
