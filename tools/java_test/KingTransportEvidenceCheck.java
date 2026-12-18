@@ -3,6 +3,7 @@ package com.kingvpn.king_vpn;
 import java.io.File;
 import java.io.FileWriter;
 import java.io.IOException;
+import java.nio.file.Files;
 import java.io.Writer;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -162,6 +163,18 @@ public final class KingTransportEvidenceCheck {
         pr.record(plain("P", "xray", "fresh", NOW, 10));
         pr.record(plain("Q", "xray", "stale", NOW - KingEvidencePolicy.TTL_MS - 1, 10));
         check(pr.pruneExpired(NOW) == 1 && pr.keyCount() == 1, "prune removes stale run and empty key");
+
+        // Atomic replacement: existing content is replaced without leaving a temp/backup file.
+        File atomicTarget = new File(dir, "king_atomic_replace_" + System.nanoTime() + ".txt");
+        File atomicTmp = new File(atomicTarget.getPath() + ".tmp");
+        Files.write(atomicTarget.toPath(), "old".getBytes(StandardCharsets.UTF_8));
+        Files.write(atomicTmp.toPath(), "new".getBytes(StandardCharsets.UTF_8));
+        KingAtomicFile.replace(atomicTmp, atomicTarget);
+        check("new".equals(new String(Files.readAllBytes(atomicTarget.toPath()), StandardCharsets.UTF_8)),
+                "atomic replacement installs the complete staged content");
+        check(!atomicTmp.exists(), "atomic replacement consumes the staged file");
+        check(!new File(atomicTarget.getPath() + ".bak").exists(), "successful replacement leaves no backup");
+        atomicTarget.delete();
 
         // Persistence: exact round trip, including hostile text.
         File dir = new File(System.getProperty("java.io.tmpdir"));
