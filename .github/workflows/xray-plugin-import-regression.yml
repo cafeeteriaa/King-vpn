@@ -8,6 +8,7 @@ on:
     paths:
       - "patch_plugin.py"
       - "test/test_patch_plugin_import_relocation.py"
+      - "test/test_gomobile_xray_package.py"
       - "test/test_source_guards.py"
       - "tools/build_xray_android.sh"
       - "tools/patch_gomobile_xray_package.py"
