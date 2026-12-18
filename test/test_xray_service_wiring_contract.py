@@ -117,6 +117,26 @@ class XrayServiceWiringContractTest(unittest.TestCase):
         self.assertNotIn("close(tunFd", ADAPTER)
         self.assertIn("manager.startCore(config, tunFd)", ADAPTER)
 
+    def test_destroy_keeps_release_scheduler_for_inflight_start_and_ledger_owner(self):
+        destroy = SERVICE[SERVICE.index("public void onDestroy()"):
+                          SERVICE.index("private static String orEmpty")]
+        self.assertLess(destroy.index("requestStop();"),
+                        destroy.index("ensureTunReleaseScheduler();"))
+        helper = SERVICE[SERVICE.index("private void ensureTunReleaseScheduler()"):
+                         SERVICE.index("private static String orEmpty")]
+        self.assertIn("inFlight.get() == 0", helper)
+        self.assertIn("LEDGER.mayAttemptRelease(generation)", helper)
+        cleanup = SERVICE[SERVICE.index("private void stopEverything()"):
+                          SERVICE.index("private boolean closeTun()")]
+        self.assertIn("shutdownSchedulerIfIdleAfterDestroy();", cleanup)
+        release = SERVICE[SERVICE.index("private void shutdownSchedulerIfIdleAfterDestroy()"):
+                          SERVICE.index("private boolean tunOwned()")]
+        self.assertIn("inFlight.get() != 0", release)
+        self.assertIn("LEDGER.mayAttemptRelease(generation)", release)
+        bring_up = SERVICE[SERVICE.index("private boolean bringUp(Srv s, int myAttempt)"):
+                           SERVICE.index("private void requestTunRelease")]
+        self.assertIn("shutdownSchedulerIfIdleAfterDestroy();", bring_up)
+
 
 if __name__ == "__main__":
     unittest.main()
