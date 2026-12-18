@@ -164,7 +164,10 @@ class TunGenerationWiringTest(unittest.TestCase):
         self.assertIn("onDestroy does not preserve the scheduler for an owned TUN", _check_wiring(mutated))
 
     def test_negative_control_destroyed_scheduler_shutdown_hook_is_detected(self):
-        mutated = SERVICE.replace("shutdownSchedulerIfIdleAfterDestroy();", "// shutdown hook removed", 1)
+        stop_all = _section(SERVICE, "private void stopEverything()", "private boolean closeTun()")
+        self.assertIsNotNone(stop_all)
+        mutated_stop = stop_all.replace("shutdownSchedulerIfIdleAfterDestroy();", "// shutdown hook removed", 1)
+        mutated = SERVICE.replace(stop_all, mutated_stop, 1)
         self.assertIn("stopEverything does not retire the idle destroyed-service scheduler",
                       _check_wiring(mutated))
 
