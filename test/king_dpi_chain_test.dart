@@ -164,6 +164,10 @@ void main() {
           KingDpiStrategy.alternateTransport,
         ]),
       );
+      final unavailableTls = plan.steps.singleWhere(
+        (step) => step.stage == KingDpiStage.validateTls,
+      );
+      expect(unavailableTls.available, isTrue); // _chain registers a TLS adapter.
       expect(plan.steps.last.stage, KingDpiStage.evaluateRecovery);
     });
 
