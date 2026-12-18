@@ -99,8 +99,9 @@ export GOPATH="${MOBILE_OVERLAY}:${ORIGINAL_GOPATH}"
 MOBILE_JAVA_SUPPORT="${MOBILE_OVERLAY}/src/golang.org/x/mobile/bind/java"
 test -f "${MOBILE_JAVA_SUPPORT}/seq_android.c.support"
 grep -q 'Java_org_kingvpn_xray_go_Seq_' "${MOBILE_JAVA_SUPPORT}/seq_android.c.support"
-if grep -q 'Java_go_Seq_' "${MOBILE_JAVA_SUPPORT}/seq_android.c.support"; then
-  echo "ERROR: legacy gomobile JNI exports remain in the active Java support source" >&2
+grep -q 'Java_org_kingvpn_xray_go_Seq_setContext' "${MOBILE_JAVA_SUPPORT}/context_android.c"
+if grep -q 'Java_go_Seq_' "${MOBILE_JAVA_SUPPORT}/seq_android.c.support" "${MOBILE_JAVA_SUPPORT}/context_android.c"; then
+  echo "ERROR: legacy gomobile JNI exports remain in the active Java support sources" >&2
   exit 1
 fi
 echo "OK: gomobile GOPATH import resolves to pinned relocated Xray support source"

@@ -55,7 +55,8 @@ def patch(root: Path, package: str) -> None:
     seq_java = bind / "java" / "Seq.java"
     seq_c = bind / "java" / "seq_android.c.support"
     seq_h = bind / "java" / "seq_android.h"
-    if not all(path.is_file() for path in (genjava, seq_java, seq_c, seq_h)):
+    context_c = bind / "java" / "context_android.c"
+    if not all(path.is_file() for path in (genjava, seq_java, seq_c, seq_h, context_c)):
         raise RuntimeError("Pinned gomobile source tree is incomplete")
     java_path = package.replace(".", "/") + "/go"
     jni_prefix = package.replace(".", "_") + "_go"
@@ -69,12 +70,14 @@ def patch(root: Path, package: str) -> None:
     replace_once(seq_java, "package go;", f"package {package}.go;", "Xray Seq package")
     replace_once(seq_java, "import go.Universe;", f"import {package}.go.Universe;", "Xray Universe import")
     replace_all(seq_c, "Java_go_Seq_", f"Java_{jni_prefix}_Seq_", "Xray Seq JNI symbols")
+    replace_all(context_c, "Java_go_Seq_", f"Java_{jni_prefix}_Seq_", "Xray Seq context JNI symbol")
     replace_seq_path(seq_c, java_path + "/Seq", "Xray Seq JNI class descriptors")
     replace_seq_path(seq_h, java_path + "/Seq", "Xray Seq diagnostic tag")
     checks = {
         "genjava.go": (read_source(genjava), ("import go.Seq;", 'if pkg == nil {\n\t\treturn "go"\n\t}')),
         "Seq.java": (read_source(seq_java), ("package go;", "import go.Universe;")),
         "seq_android.c.support": (read_source(seq_c), ("Java_go_Seq_",)),
+        "context_android.c": (read_source(context_c), ("Java_go_Seq_",)),
     }
     for name, (source, forbidden) in checks.items():
         for token in forbidden:

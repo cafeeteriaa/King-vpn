@@ -33,6 +33,9 @@ class GomobileXrayPackagePatchTests(unittest.TestCase):
             self.assertIn("package org.kingvpn.xray.go;", seq)
             self.assertIn("import org.kingvpn.xray.go.Universe;", seq)
             self.assertIn("Java_org_kingvpn_xray_go_Seq_init", native)
+            context_native = (root / "bind/java/context_android.c").read_text(encoding="utf-8")
+            self.assertIn("Java_org_kingvpn_xray_go_Seq_setContext", context_native)
+            self.assertNotIn("Java_go_Seq_", context_native)
             self.assertIn("Lorg/kingvpn/xray/go/Seq$Ref;", native)
             self.assertIn('FindClass(env, "org/kingvpn/xray/go/Seq$Ref")', native)
             self.assertNotIn("Java_go_Seq_", native)
@@ -54,6 +57,7 @@ class GomobileXrayPackagePatchTests(unittest.TestCase):
                 "bind/java/Seq.java": b"package org.kingvpn.xray.go;",
                 "bind/java/seq_android.c.support": b"Java_org_kingvpn_xray_go_Seq_init",
                 "bind/java/seq_android.h": b"org/kingvpn/xray/go/Seq",
+                "bind/java/context_android.c": b"Java_org_kingvpn_xray_go_Seq_setContext",
             }
             for relative, token in expected.items():
                 data = (root / relative).read_bytes()
