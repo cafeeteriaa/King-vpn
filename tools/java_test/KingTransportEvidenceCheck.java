@@ -189,8 +189,14 @@ public final class KingTransportEvidenceCheck {
         KingAtomicFile.recoverBackup(recoverTarget);
         check("preserved".equals(new String(Files.readAllBytes(recoverTarget.toPath()), StandardCharsets.UTF_8)),
                 "existing committed target wins over stale backup");
-        check(!recoverBackup.exists(), "stale backup is retired after committed target exists");
+        check(!recoverBackup.exists(), "stale backup is moved out of the active recovery slot");
+        File[] archived = recoverTarget.getParentFile().listFiles((parent, name) ->
+                name.startsWith(recoverTarget.getName() + ".bak.recovered."));
+        check(archived != null && archived.length == 1
+                && "stale".equals(new String(Files.readAllBytes(archived[0].toPath()), StandardCharsets.UTF_8)),
+                "stale backup is preserved as a recoverable archive");
         recoverTarget.delete();
+        if (archived != null) for (File f : archived) f.delete();
 
         // Persistence: exact round trip, including hostile text.
         File dir = new File(System.getProperty("java.io.tmpdir"));
