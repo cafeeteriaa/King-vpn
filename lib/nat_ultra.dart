@@ -2181,7 +2181,6 @@ class KingXrayConfigCompatibilityEngine {
               }
               }
             }
-          }
           if (const {'httpupgrade', 'xhttp', 'splithttp'}.contains(network)) {
             final host = transportSettings['host'];
             if (host != null && host is! String) {
