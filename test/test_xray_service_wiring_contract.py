@@ -71,6 +71,8 @@ class XrayServiceWiringContractTest(unittest.TestCase):
                           SERVICE.index("private static String orEmpty")]
         self.assertIn("synchronized (schedulerLock)", destroy)
         self.assertIn("LEDGER.mayAttemptRelease(generation)", destroy)
+        self.assertIn("catch (RuntimeException unavailable)", destroy)
+        self.assertIn("TUN retained: release scheduler could not be restored during destroy", destroy)
         self.assertIn("scheduler = null;", destroy)
         retry = SERVICE[SERVICE.index("private void runTunRetry"):
                         SERVICE.index("private void startWatchdog")]
