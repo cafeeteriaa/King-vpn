@@ -14,8 +14,10 @@ public final class KingProcessTelemetry {
         String read(String path) throws IOException;
         /** Returns directory entry names, or null when the directory cannot be inspected. */
         default String[] list(String path) throws IOException { return null; }
-        /** Returns the symlink target for a procfs descriptor, or null when unavailable. */
-        default String readLink(String path) throws IOException { return null; }
+        /** Returns the symlink target; implementations may return null when a descriptor vanished. */
+        default String readLink(String path) throws IOException {
+            throw new IOException("descriptor link inspection unsupported");
+        }
     }
 
     public static final Reader SYSTEM_READER = new Reader() {
@@ -87,8 +89,9 @@ public final class KingProcessTelemetry {
         } catch (IOException | RuntimeException ignored) { /* unavailable is not zero */ }
         try {
             String[] descriptors = reader.list("/proc/self/fd");
-            openFds = KingProcStats.openFdCount(descriptors);
-            sockets = socketFdCount(reader, descriptors);
+            DescriptorCounts counts = descriptorCounts(reader, descriptors);
+            openFds = counts.openFdCount;
+            sockets = counts.socketFdCount;
         } catch (IOException | RuntimeException ignored) { /* unavailable is not zero */ }
 
         double cpu = KingProcStats.INVALID;
@@ -103,23 +106,41 @@ public final class KingProcessTelemetry {
         return latest;
     }
 
-    private static long socketFdCount(Reader reader, String[] descriptors) throws IOException {
-        if (reader == null || KingProcStats.openFdCount(descriptors) < 0L) return KingProcStats.INVALID;
+    private static final class DescriptorCounts {
+        final long openFdCount;
+        final long socketFdCount;
+        DescriptorCounts(long openFdCount, long socketFdCount) {
+            this.openFdCount = openFdCount;
+            this.socketFdCount = socketFdCount;
+        }
+    }
+
+    private static DescriptorCounts descriptorCounts(Reader reader, String[] descriptors) throws IOException {
+        if (reader == null || KingProcStats.openFdCount(descriptors) < 0L) {
+            return new DescriptorCounts(KingProcStats.INVALID, KingProcStats.INVALID);
+        }
+        long open = 0L;
         long sockets = 0L;
         for (String descriptor : descriptors) {
             String target = reader.readLink("/proc/self/fd/" + descriptor);
-            if (target == null || target.isEmpty()) return KingProcStats.INVALID;
+            // The FD can close between list() and readlink(). Android reader maps only
+            // ENOENT/EBADF to null; skip that vanished entry instead of corrupting the sample.
+            if (target == null) continue;
+            if (target.isEmpty()) return new DescriptorCounts(KingProcStats.INVALID, KingProcStats.INVALID);
+            open++;
             if (target.startsWith("socket:[") && target.endsWith("]")) {
                 String inode = target.substring("socket:[".length(), target.length() - 1);
-                if (inode.isEmpty()) return KingProcStats.INVALID;
+                if (inode.isEmpty()) return new DescriptorCounts(KingProcStats.INVALID, KingProcStats.INVALID);
                 for (int i = 0; i < inode.length(); i++) {
                     char c = inode.charAt(i);
-                    if (c < '0' || c > '9') return KingProcStats.INVALID;
+                    if (c < '0' || c > '9') {
+                        return new DescriptorCounts(KingProcStats.INVALID, KingProcStats.INVALID);
+                    }
                 }
                 sockets++;
             }
         }
-        return sockets;
+        return new DescriptorCounts(open, sockets);
     }
 
     public synchronized Snapshot latest() { return latest; }

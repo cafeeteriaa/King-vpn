@@ -25,6 +25,10 @@ class NativeResourceTelemetryWiring(unittest.TestCase):
         self.assertIn('"socketFdCount"', SERVICE)
         self.assertIn('"appStorageAvailableBytes"', SERVICE)
         self.assertIn("KingAndroidProcReader.INSTANCE", SERVICE)
+        android_reader = (ROOT / "android_src/KingAndroidProcReader.java").read_text(encoding="utf-8")
+        self.assertIn("Os.readlink(path)", android_reader)
+        self.assertIn("OsConstants.ENOENT", android_reader)
+        self.assertIn("OsConstants.EBADF", android_reader)
 
     def test_native_path_remains_opt_in_and_does_not_replace_cpu_governor(self):
         self.assertIn("const bool kOwnVpnService = false;", OWN)

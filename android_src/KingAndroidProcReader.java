@@ -2,6 +2,7 @@ package com.kingvpn.king_vpn;
 
 import android.system.ErrnoException;
 import android.system.Os;
+import android.system.OsConstants;
 
 import java.io.IOException;
 
@@ -26,6 +27,7 @@ public final class KingAndroidProcReader implements KingProcessTelemetry.Reader 
         try {
             return Os.readlink(path);
         } catch (ErrnoException e) {
+            if (e.errno == OsConstants.ENOENT || e.errno == OsConstants.EBADF) return null;
             throw new IOException("proc descriptor link unavailable", e);
         }
     }

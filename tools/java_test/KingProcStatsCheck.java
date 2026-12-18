@@ -85,6 +85,25 @@ public final class KingProcStatsCheck {
         check(first.threadCount == 3L, "process thread count is exposed");
         check(first.openFdCount == 4L, "process open FD count is exposed");
         check(first.socketFdCount == 1L, "process socket descriptors are counted separately");
+        KingProcessTelemetry.Reader racingReader = new KingProcessTelemetry.Reader() {
+            @Override public String read(String path) throws java.io.IOException {
+                String value = proc.get(path);
+                if (value == null) throw new java.io.IOException("missing " + path);
+                return value;
+            }
+            @Override public String[] list(String path) {
+                return new String[]{"0", "1", "2"};
+            }
+            @Override public String readLink(String path) {
+                if (path.endsWith("/0")) return "socket:[201]";
+                if (path.endsWith("/1")) return null; // closed after list(), before readlink()
+                if (path.endsWith("/2")) return "/dev/null";
+                return null;
+            }
+        };
+        KingProcessTelemetry.Snapshot raced = new KingProcessTelemetry().sample(racingReader, 30000L, 100L);
+        check(raced.openFdCount == 2L && raced.socketFdCount == 1L,
+                "descriptor closing during enumeration is skipped without invalidating live counts");
         proc.put("/proc/self/stat", "1 (king) S 1 1 1 0 -1 0 0 0 0 0 150 100 0 0 20 0 1 0 1 0 0");
         KingProcessTelemetry.Snapshot second = telemetry.sample(reader, 11000L, 100L);
         check(Math.abs(second.cpuPercent - 10.0) < 1e-9, "CPU rate uses actual elapsed interval and tick frequency");
