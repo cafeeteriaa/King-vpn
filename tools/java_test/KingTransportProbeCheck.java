@@ -80,6 +80,14 @@ public final class KingTransportProbeCheck {
         }
     };
 
+    private static KingTransportProbe.Resolver fallbackResolver(final InetAddress first, final InetAddress second) {
+        return new KingTransportProbe.Resolver() {
+            @Override public InetAddress[] resolve(String host) {
+                return new InetAddress[] { first, second };
+            }
+        };
+    }
+
     private static final KingTransportProbe.Resolver NO_DNS = new KingTransportProbe.Resolver() {
         @Override
         public InetAddress[] resolve(String host) throws UnknownHostException {
@@ -113,6 +121,24 @@ public final class KingTransportProbeCheck {
             check(m.observedAtMs == now && m.runId.equals("run-ok") && m.coreId.equals("xray"), "identity preserved");
             double mbps = payload * 8.0 / (m.transferNanos / 1e9) / 1e6;
             check(mbps > 0.0 && !Double.isInfinite(mbps), "loopback throughput is positive and finite");
+        }
+
+        // DNS can return several A/AAAA addresses. A dead first address must not
+        // hide a reachable later address; the successful address is reused for transfer.
+        try (PayloadServer s = new PayloadServer(2048)) {
+            InetAddress deadFirst = InetAddress.getByAddress(new byte[] {127, 0, 0, 2});
+            InetAddress liveSecond = InetAddress.getByAddress(new byte[] {127, 0, 0, 1});
+            KingTransportProbe.Resolver fallback = fallbackResolver(deadFirst, liveSecond);
+            KingTransportMeasurement recovered = KingTransportProbe.run("cfg", "xray", "multi.example",
+                    s.port(), new KingTransportProbe.Options(3, 500, 1000, 2048, fallback), now, "run-fallback");
+            check(recovered.failure == KingTransportMeasurement.Failure.NONE,
+                    "reachable later DNS address is used: " + recovered.failure);
+            check(recovered.probesSent == 3 && recovered.probesLost == 0,
+                    "address fallback does not count a logical probe as lost");
+            check(recovered.transferBytes == 2048L,
+                    "transfer uses the address that passed the connect probe");
+            check(recovered.ipv4Resolved && !recovered.ipv6Resolved,
+                    "family inventory includes all resolved candidates");
         }
 
         // DNS failure is classified as DNS, not as a connect failure.

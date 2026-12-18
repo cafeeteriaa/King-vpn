@@ -78,17 +78,32 @@ public final class KingTransportProbe {
         List<Double> latencies = new ArrayList<>();
         int lost = 0;
         fail = KingTransportMeasurement.Failure.NONE;
+        InetAddress selectedAddress = null;
         for (int i = 0; i < o.latencySamples; i++) {
-            long t0 = System.nanoTime();
-            try (Socket s = new Socket()) {
-                s.connect(new InetSocketAddress(target, port), o.connectTimeoutMs);
-                latencies.add((System.nanoTime() - t0) / 1e6);
-            } catch (SocketTimeoutException e) {
+            boolean connected = false;
+            KingTransportMeasurement.Failure sampleFailure = KingTransportMeasurement.Failure.CONNECT;
+            for (InetAddress candidate : addrs) {
+                if (candidate == null) continue;
+                long t0 = System.nanoTime();
+                try (Socket s = new Socket()) {
+                    s.connect(new InetSocketAddress(candidate, port), o.connectTimeoutMs);
+                    latencies.add((System.nanoTime() - t0) / 1e6);
+                    selectedAddress = candidate;
+                    connected = true;
+                    break;
+                } catch (SocketTimeoutException e) {
+                    sampleFailure = KingTransportMeasurement.Failure.TIMEOUT;
+                } catch (IOException e) {
+                    // Try the next address returned for this same hostname before
+                    // classifying the logical probe as lost.
+                }
+            }
+            if (!connected) {
                 lost++;
-                fail = KingTransportMeasurement.Failure.TIMEOUT;
-            } catch (IOException e) {
-                lost++;
-                fail = KingTransportMeasurement.Failure.CONNECT;
+                if (sampleFailure == KingTransportMeasurement.Failure.TIMEOUT ||
+                        fail == KingTransportMeasurement.Failure.NONE) {
+                    fail = sampleFailure;
+                }
             }
         }
         if (latencies.isEmpty()) {
@@ -100,7 +115,7 @@ public final class KingTransportProbe {
         long nanos = 0L;
         if (o.transferBytes > 0L) {
             try (Socket s = new Socket()) {
-                s.connect(new InetSocketAddress(target, port), o.connectTimeoutMs);
+                s.connect(new InetSocketAddress(selectedAddress != null ? selectedAddress : target, port), o.connectTimeoutMs);
                 s.setSoTimeout(o.readTimeoutMs);
                 InputStream in = s.getInputStream();
                 byte[] buf = new byte[16384];

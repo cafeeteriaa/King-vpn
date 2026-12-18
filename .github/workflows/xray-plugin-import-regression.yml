@@ -11,6 +11,9 @@ on:
       - "test/test_gomobile_xray_package.py"
       - "test/test_source_guards.py"
       - "test/test_proc_stats_java.py"
+      - "test/test_transport_evidence_contract.py"
+      - "android_src/KingTransportProbe.java"
+      - "tools/java_test/KingTransportProbeCheck.java"
       - "tools/java_test/KingProcStatsCheck.java"
       - "android_src/KingProcessTelemetry.java"
       - "android_src/KingVpnService.java"
@@ -62,6 +65,7 @@ jobs:
           python -m unittest discover -s test -p 'test_gomobile_xray_package.py' -v
           python -m unittest discover -s test -p 'test_source_guards.py' -v
           python -m unittest discover -s test -p 'test_proc_stats_java.py' -v
+          python -m unittest discover -s test -p 'test_transport_evidence_contract.py' -v
 
       - name: Package PR source snapshot and SHA-256
         if: always()
