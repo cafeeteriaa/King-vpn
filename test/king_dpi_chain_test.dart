@@ -744,6 +744,11 @@ void main() {
         recoveryHandler: (_, __) async => false,
       );
 
+      final plan = chain.plan(profile);
+      final tlsStep = plan.steps.singleWhere(
+        (step) => step.stage == KingDpiStage.validateTls,
+      );
+      expect(tlsStep.available, isFalse);
       final result = await chain.run(profile);
 
       expect(result.success, isFalse);
