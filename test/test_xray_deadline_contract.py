@@ -1,7 +1,7 @@
 """Source contracts for the Session 007 Xray ownership, deadline and backoff wiring.
 
-These are textual contracts for Android-only files (KingVpnService.java) that cannot be compiled
-in this environment. They guard the decisions; they do NOT prove the Service compiles or runs.
+These are textual contracts for Android-only service/adapter files that require Android compilation.
+They guard the decisions; they do NOT prove the service or adapter compiles or runs.
 """
 import unittest
 from pathlib import Path
@@ -32,7 +32,7 @@ class XrayDeadlineContract(unittest.TestCase):
         self.assertIn("return task.get(deadlineMs, TimeUnit.MILLISECONDS);", adapter)
         self.assertIn("await(task, startDeadlineMs)", adapter)
         self.assertIn("await(query, queryDeadlineMs)", adapter)
-        self.assertIn("await(stopping, Math.max(1L, untilMs - System.currentTimeMillis()))", adapter)
+        self.assertIn("await(stopping, Math.max(1L, untilMs - SystemClock.elapsedRealtime()))", adapter)
         self.assertIn("if (isRunning()) {", adapter)  # pre-start check goes through the deadline-bound query
 
     def test_adapter_publishes_at_most_one_mutating_call_and_coalesces_queries(self):
