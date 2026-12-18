@@ -2759,6 +2759,27 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertNotIn("onBadCertificate", fetcher)
 
 
+
+    def test_xray_state_queries_share_native_mutation_publication_lock(self):
+        adapter = (ROOT / "android_src" / "KingXrayCoreAdapter.java").read_text(encoding="utf-8")
+        start = adapter.index("public boolean isRunning()")
+        end = adapter.index("If the lifecycle is UNCERTAIN", start)
+        query = adapter[start:end]
+        lock = query.index("publishLock.lock();")
+        guard = query.index("if (mutatingPending())")
+        query_lock = query.index("synchronized (queryLock)")
+        launch = query.index('launch(inFlightQuery, "king-xray-query");')
+        unlock = query.index("publishLock.unlock();")
+        await_result = query.index("return await(query, queryDeadlineMs);")
+        self.assertLess(lock, guard)
+        self.assertLess(guard, query_lock)
+        self.assertLess(query_lock, launch)
+        self.assertLess(launch, unlock)
+        self.assertLess(unlock, await_result)
+        self.assertIn("publishLock.lock();", adapter[adapter.index("public void stop()"):])
+        self.assertIn("pendingNative.get() == 0", adapter[adapter.index("public void stop()"):])
+
+
 if __name__ == '__main__':
     unittest.main()
 
