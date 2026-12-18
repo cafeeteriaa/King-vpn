@@ -10,6 +10,12 @@ on:
       - "test/test_patch_plugin_import_relocation.py"
       - "test/test_gomobile_xray_package.py"
       - "test/test_source_guards.py"
+      - "test/test_proc_stats_java.py"
+      - "tools/java_test/KingProcStatsCheck.java"
+      - "android_src/KingProcessTelemetry.java"
+      - "android_src/KingVpnService.java"
+      - "android_src/MainActivity.kt"
+      - "lib/own_vpn.dart"
       - "tools/build_xray_android.sh"
       - "tools/patch_gomobile_xray_package.py"
       - ".github/workflows/xray-plugin-import-regression.yml"
@@ -20,6 +26,12 @@ on:
       - "patch_plugin.py"
       - "test/test_patch_plugin_import_relocation.py"
       - "test/test_source_guards.py"
+      - "test/test_proc_stats_java.py"
+      - "tools/java_test/KingProcStatsCheck.java"
+      - "android_src/KingProcessTelemetry.java"
+      - "android_src/KingVpnService.java"
+      - "android_src/MainActivity.kt"
+      - "lib/own_vpn.dart"
       - "tools/build_xray_android.sh"
       - "tools/patch_gomobile_xray_package.py"
       - ".github/workflows/xray-plugin-import-regression.yml"
@@ -49,3 +61,4 @@ jobs:
           python -m unittest discover -s test -p 'test_xray*.py' -v
           python -m unittest discover -s test -p 'test_gomobile_xray_package.py' -v
           python -m unittest discover -s test -p 'test_source_guards.py' -v
+          python -m unittest discover -s test -p 'test_proc_stats_java.py' -v
