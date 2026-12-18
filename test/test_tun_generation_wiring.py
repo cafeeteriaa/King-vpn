@@ -52,6 +52,9 @@ def _check_wiring(src):
             problems.append("retry completion does not preserve scheduler until in-flight starts drain")
         if "scheduler = null;" in run or "s.shutdown();" in run:
             problems.append("retry completion bypasses centralized in-flight scheduler shutdown")
+        stale = _section(run, "if (staleOwner)", "long now =")
+        if stale is None or "shutdownSchedulerIfNoStartInFlightAfterDestroy();" not in stale:
+            problems.append("stale-owner retry does not retire scheduler after in-flight starts drain")
 
     bring = _section(src, "private boolean bringUp(Srv s, int myAttempt)", "private boolean tunOwned()")
     if bring is None or "LEDGER.claimTun(generation)" not in bring:
@@ -185,6 +188,14 @@ class TunGenerationWiringTest(unittest.TestCase):
         mutated_run = run.replace("shutdownSchedulerIfIdleAfterDestroy();", "/* shutdown hook removed */")
         mutated = SERVICE.replace(run, mutated_run, 1)
         self.assertIn("retry completion does not preserve scheduler until in-flight starts drain",
+                      _check_wiring(mutated))
+
+    def test_negative_control_stale_owner_scheduler_waits_for_inflight_drain(self):
+        run = _section(SERVICE, "private void runTunRetry(long cycle)", "/** Schedule the next watchdog tick")
+        self.assertIsNotNone(run)
+        mutated_run = run.replace("shutdownSchedulerIfNoStartInFlightAfterDestroy();", "/* stale-owner shutdown removed */")
+        mutated = SERVICE.replace(run, mutated_run, 1)
+        self.assertIn("stale-owner retry does not retire scheduler after in-flight starts drain",
                       _check_wiring(mutated))
 
     def test_negative_control_destroyed_scheduler_shutdown_hook_is_detected(self):
