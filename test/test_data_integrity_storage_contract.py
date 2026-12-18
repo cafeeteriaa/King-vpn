@@ -117,6 +117,12 @@ class DataIntegrityStorageContractTest(unittest.TestCase):
             code, output = _run(check_name, replaced={fname: mutated})
             self.assertNotEqual(code, 0, f"mutation {name} survived:\n{output}")
 
+    def test_evidence_snapshot_uses_shared_atomic_replacement(self):
+        evidence = (ANDROID / "KingEvidenceRepository.java").read_text(encoding="utf-8")
+        self.assertIn("KingAtomicFile.replace(tmp, file);", evidence)
+        self.assertNotIn('if (file.exists() && !file.delete())', evidence)
+        self.assertNotIn("if (!tmp.renameTo(file))", evidence)
+
     def test_new_production_code_is_pure_and_safe(self):
         for p in NEW_PRODUCTION:
             text = p.read_text(encoding="utf-8")
