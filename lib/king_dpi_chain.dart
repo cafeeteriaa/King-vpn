@@ -403,6 +403,7 @@ class KingDpiChain {
           strategy: KingDpiStrategy.configurationTransform,
           adapterId: 'king.configuration.transformation',
           required: false,
+          available: configurationTransformationVerifier != null,
         ),
     ];
 
@@ -445,6 +446,8 @@ class KingDpiChain {
         strategy: KingDpiStrategy.tlsTransport,
         adapterId: 'king.tls.peer-validator',
         required: profile.requireTlsValidation,
+        available: !profile.requireTlsValidation ||
+            _findAdapter(KingDpiStrategy.tlsTransport, profile) != null,
       ),
       const KingDpiStep(
         stage: KingDpiStage.verifyTunnelTraffic,
