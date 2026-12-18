@@ -128,9 +128,9 @@ class TunGenerationWiringTest(unittest.TestCase):
         self.assertIn("async stop recorded after the core is unfenced", _check_wiring(mutated))
 
     def test_negative_control_destroy_drops_owned_scheduler_is_detected(self):
-        mutated = SERVICE.replace("if (sch != null && LEDGER.mayAttemptRelease(generation)) {",
+        mutated = SERVICE.replace("if (sch != null && releaseMayBeNeeded) {",
                                   "if (sch != null && tunRetry.isPending()) {", 1)
-        self.assertIn("onDestroy drops the scheduler while the TUN is still owned", _check_wiring(mutated))
+        self.assertIn("onDestroy does not preserve the scheduler for an owned TUN", _check_wiring(mutated))
 
     def test_negative_control_native_start_ungated_is_detected(self):
         mutated = SERVICE.replace("LEDGER.startNative(generation)", "KingTunGenerationLedger.Decision.ALLOWED", 1)
