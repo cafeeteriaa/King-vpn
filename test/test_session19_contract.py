@@ -27,6 +27,7 @@ REGISTRY = ANDROID / "KingResourceRegistry.java"
 NEEDS_ANDROID_OR_KOTLIN = {
     "KingAmneziaWgCoreAdapter", "KingDiag", "KingLeafCoreAdapter", "KingLeafNative", "KingTunCoordinator",
     "KingVpnService", "KingXrayCoreAdapter", "KingSingBoxCoreAdapter",
+    "KingAndroidProcReader",  # Android-only Os.readlink adapter; pure JVM checks inject Reader instead.
 }
 
 NEW_CHECKS = [
