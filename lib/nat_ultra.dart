@@ -2160,17 +2160,20 @@ class KingXrayConfigCompatibilityEngine {
                 issues.add('invalid_transport_field:$tag:$network:headers.entry');
                 break;
               }
+              if (value is! String) {
+                issues.add('invalid_transport_field:$tag:$network:headers.entry');
+                break;
+              }
               if (network == 'ws' && name.toLowerCase() == 'host') {
                 // Empty Host is absence of identity, not a malformed header.
                 // A non-empty value must be a syntactically valid authority.
-                if (value is! String ||
-                    (value.trim().isNotEmpty &&
-                     !_validTransportAuthority(value))) {
+                if (value.trim().isNotEmpty &&
+                    !_validTransportAuthority(value)) {
                   issues.add('invalid_transport_field:$tag:ws:headers.Host');
                   break;
                 }
-              } else if (value is! String || value.contains('\r') ||
-                  value.contains('\n') || value.contains('\u0000')) {
+              } else if (value.contains('\\r') ||
+                  value.contains('\\n') || value.contains('\\u0000')) {
                 issues.add('invalid_transport_field:$tag:$network:headers.entry');
                 break;
               }
