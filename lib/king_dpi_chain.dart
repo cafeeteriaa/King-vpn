@@ -404,7 +404,7 @@ class KingDpiChain {
         required: true,
       ),
       if (profile.configurationTransformed)
-        const KingDpiStep(
+        KingDpiStep(
           stage: KingDpiStage.applyConfigurationProfile,
           strategy: KingDpiStrategy.configurationTransform,
           adapterId: 'king.configuration.transformation',
