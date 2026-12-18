@@ -76,7 +76,20 @@ class XrayServiceWiringContractTest(unittest.TestCase):
         self.assertIn("scheduler = null;", destroy)
         retry = SERVICE[SERVICE.index("private void runTunRetry"):
                         SERVICE.index("private void startWatchdog")]
-        self.assertGreaterEqual(retry.count("synchronized (schedulerLock)"), 2)
+        self.assertIn("shutdownSchedulerIfIdleAfterDestroy();", retry)
+        self.assertIn("shutdownSchedulerIfNoStartInFlightAfterDestroy();", retry)
+        self.assertNotIn("scheduler = null;", retry)
+        self.assertNotIn("synchronized (schedulerLock)", retry)
+        # Both retirement paths serialize the final shutdown and re-check inFlight
+        # while holding schedulerLock, instead of duplicating teardown logic in retry.
+        idle_cleanup = SERVICE[SERVICE.index("private void shutdownSchedulerIfIdleAfterDestroy()"):
+                               SERVICE.index("private void shutdownSchedulerIfNoStartInFlightAfterDestroy()")]
+        stale_cleanup = SERVICE[SERVICE.index("private void shutdownSchedulerIfNoStartInFlightAfterDestroy()"):
+                                SERVICE.index("private boolean tunOwned()")]
+        self.assertIn("synchronized (schedulerLock)", idle_cleanup)
+        self.assertIn("inFlight.get() != 0", idle_cleanup)
+        self.assertIn("synchronized (schedulerLock)", stale_cleanup)
+        self.assertIn("inFlight.get() != 0", stale_cleanup)
         stop_start = SERVICE.index("private void stopEverything()")
         stop = SERVICE[stop_start: SERVICE.index("private boolean closeTun()", stop_start)]
         self.assertIn("shutdownSchedulerIfIdleAfterDestroy();", stop)
