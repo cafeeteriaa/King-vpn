@@ -1144,8 +1144,11 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
             lastError = "TUN retained: owned by another service generation";
             Log.e(TAG, lastError);
             if (serviceDestroyed) {
-                ScheduledExecutorService s = scheduler;
-                scheduler = null;
+                ScheduledExecutorService s;
+                synchronized (schedulerLock) {
+                    s = scheduler;
+                    scheduler = null;
+                }
                 if (s != null) s.shutdown();
             }
             return;
@@ -1164,8 +1167,11 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
         // After onDestroy the scheduler lives only while a retry is owed. Once the cycle ends,
         // it is shut down here, so no executor is left running.
         if (serviceDestroyed && action != KingTunReleaseRetry.Action.RETRY_AFTER) {
-            ScheduledExecutorService s = scheduler;
-            scheduler = null;
+            ScheduledExecutorService s;
+            synchronized (schedulerLock) {
+                s = scheduler;
+                scheduler = null;
+            }
             if (s != null) s.shutdown();
         }
     }
@@ -1523,8 +1529,11 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
             stopSelf();
             if (serviceDestroyed && !tunOwned()) {
                 // Nothing is owned and no retry can be needed: end the scheduler for good.
-                ScheduledExecutorService s = scheduler;
-                scheduler = null;
+                ScheduledExecutorService s;
+                synchronized (schedulerLock) {
+                    s = scheduler;
+                    scheduler = null;
+                }
                 if (s != null) s.shutdown();
             }
             stopping = false;
@@ -1801,15 +1810,24 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
         LEDGER.markDestroyed(generation);
         stopWatchdog();
         requestStop();
-        ScheduledExecutorService sch = scheduler;
-        if (sch != null && LEDGER.mayAttemptRelease(generation)) {
+        ScheduledExecutorService sch;
+        boolean releaseMayBeNeeded = LEDGER.mayAttemptRelease(generation);
+        synchronized (schedulerLock) {
+            sch = scheduler;
+            if (sch == null && releaseMayBeNeeded && tunOwned()) {
+                // Recover a scheduler lost between the initial ownership check and teardown.
+                sch = Executors.newSingleThreadScheduledExecutor();
+                scheduler = sch;
+            }
+            if (!releaseMayBeNeeded) scheduler = null;
+        }
+        if (sch != null && releaseMayBeNeeded) {
             // This generation still owns the TUN. Keep the scheduler even if no retry is queued yet:
             // the unverified stop that stopEverything runs next must be able to schedule the owner's
             // retry. The scheduler is shut down when the release finishes (runTunRetry or stopEverything).
             lastError = "TUN retained at service destroy until the native stop is verified";
-        } else {
-            scheduler = null;
-            if (sch != null) sch.shutdownNow();
+        } else if (sch != null) {
+            sch.shutdownNow();
         }
         // The core must stop so its local ports are released. Run it on the worker; shutdown()
         // still runs queued tasks, so this does not block the main thread.
