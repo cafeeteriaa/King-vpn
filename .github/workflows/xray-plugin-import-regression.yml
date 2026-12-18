@@ -38,7 +38,7 @@ on:
       - "tools/build_xray_android.sh"
       - "tools/patch_gomobile_xray_package.py"
       - ".github/workflows/xray-plugin-import-regression.yml"
-  pull_request:  pull_request:
+  pull_request:
     branches:
       - main
     paths:
