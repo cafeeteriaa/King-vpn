@@ -236,6 +236,7 @@ class KingDpiStep {
     required this.adapterId,
     required this.required,
     this.available = true,
+    this.unavailableReason,
   });
 
   final KingDpiStage stage;
@@ -245,6 +246,8 @@ class KingDpiStep {
   /// False means the requested strategy is visible in the plan but has no
   /// compatible registered adapter for this profile. It is never executable.
   final bool available;
+  /// Safe, non-sensitive explanation when this planned step cannot run.
+  final String? unavailableReason;
 }
 
 class KingDpiPlan {
@@ -296,6 +299,7 @@ class KingDpiRunResult {
     this.recoverySucceeded = false,
     this.failureReason = '',
     this.unavailableStrategies = const <KingDpiStrategy>[],
+    this.unavailableStrategyReasons = const <KingDpiStrategy, String>{},
   });
 
   final KingDpiPlan plan;
@@ -309,6 +313,8 @@ class KingDpiRunResult {
   /// Requested optional transformations that have no compatible native adapter.
   /// Tunnel health can still be verified, but the DPI transformation set is partial.
   final List<KingDpiStrategy> unavailableStrategies;
+  /// Non-sensitive reason for each requested strategy that did not execute.
+  final Map<KingDpiStrategy, String> unavailableStrategyReasons;
   bool get transformationsComplete => unavailableStrategies.isEmpty;
 
   bool get hasVerifiedBidirectionalTraffic => evidence.any(
@@ -404,6 +410,9 @@ class KingDpiChain {
           adapterId: 'king.configuration.transformation',
           required: false,
           available: configurationTransformationVerifier != null,
+          unavailableReason: configurationTransformationVerifier == null
+              ? 'No configuration-transformation verifier is connected.'
+              : null,
         ),
     ];
 
@@ -418,6 +427,9 @@ class KingDpiChain {
         adapterId: adapter?.id ?? 'unavailable.${strategy.name}',
         required: false,
         available: adapter != null,
+        unavailableReason: adapter == null
+            ? 'No compatible native adapter is registered for this profile.'
+            : null,
       ));
     }
 
@@ -448,6 +460,10 @@ class KingDpiChain {
         required: profile.requireTlsValidation,
         available: !profile.requireTlsValidation ||
             _findAdapter(KingDpiStrategy.tlsTransport, profile) != null,
+        unavailableReason: profile.requireTlsValidation &&
+                _findAdapter(KingDpiStrategy.tlsTransport, profile) == null
+            ? 'TLS peer-validation adapter is not connected; core-owned TLS is not independent peer evidence.'
+            : null,
       ),
       const KingDpiStep(
         stage: KingDpiStage.verifyTunnelTraffic,
@@ -504,6 +520,13 @@ class KingDpiChain {
           _findAdapter(KingDpiStrategy.tlsTransport, profile) == null)
         KingDpiStrategy.tlsTransport,
     ];
+    final unavailableStrategyReasons = <KingDpiStrategy, String>{};
+    for (final step in runPlan.steps) {
+      if (!step.available && step.strategy != KingDpiStrategy.nativeProtocol) {
+        unavailableStrategyReasons[step.strategy] = step.unavailableReason ??
+            'Requested strategy is unavailable for this profile.';
+      }
+    }
     final evidence = <KingDpiEvidence>[];
     final completed = <KingDpiStage>[];
     final startedAt = _clock();
@@ -588,6 +611,9 @@ class KingDpiChain {
               unavailableStrategies: List<KingDpiStrategy>.unmodifiable(
                 unavailableStrategies,
               ),
+              unavailableStrategyReasons: Map<KingDpiStrategy, String>.unmodifiable(
+                unavailableStrategyReasons,
+              ),
             );
           }
           finalReason = '$reason; post-recovery tunnel traffic was not verified';
@@ -606,6 +632,9 @@ class KingDpiChain {
         failureReason: finalReason,
         unavailableStrategies: List<KingDpiStrategy>.unmodifiable(
           unavailableStrategies,
+        ),
+        unavailableStrategyReasons: Map<KingDpiStrategy, String>.unmodifiable(
+          unavailableStrategyReasons,
         ),
       );
     }
@@ -691,11 +720,15 @@ class KingDpiChain {
             KingDpiStrategy.configurationTransform)) {
           unavailableStrategies.add(KingDpiStrategy.configurationTransform);
         }
+        unavailableStrategyReasons[KingDpiStrategy.configurationTransform] =
+            'Configuration transformation did not produce fresh runtime-binding evidence.';
       } catch (_) {
         if (!unavailableStrategies.contains(
             KingDpiStrategy.configurationTransform)) {
           unavailableStrategies.add(KingDpiStrategy.configurationTransform);
         }
+        unavailableStrategyReasons[KingDpiStrategy.configurationTransform] =
+            'Configuration transformation verifier failed.';
       }
     }
 
@@ -735,6 +768,8 @@ class KingDpiChain {
         if (!unavailableStrategies.contains(step.strategy)) {
           unavailableStrategies.add(step.strategy);
         }
+        unavailableStrategyReasons[step.strategy] =
+            'Registered adapter execution failed.';
         continue;
       }
       final evidenceProvenanceValid = result.evidence.isNotEmpty &&
@@ -773,6 +808,9 @@ class KingDpiChain {
         if (!unavailableStrategies.contains(step.strategy)) {
           unavailableStrategies.add(step.strategy);
         }
+        unavailableStrategyReasons[step.strategy] =
+            result.reason.isEmpty ? 'Registered adapter declined or failed the requested operation.' :
+                'Registered adapter reported an unsuccessful operation.';
         continue;
       }
       completed.add(step.stage);
@@ -866,6 +904,9 @@ class KingDpiChain {
       recoveryRequired: false,
       unavailableStrategies: List<KingDpiStrategy>.unmodifiable(
         unavailableStrategies,
+      ),
+      unavailableStrategyReasons: Map<KingDpiStrategy, String>.unmodifiable(
+        unavailableStrategyReasons,
       ),
     );
   }
