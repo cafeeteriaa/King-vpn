@@ -414,3 +414,19 @@ Branch / Commit / PR: BLOCKED (ZIP تاریخچهٔ Git ندارد و دسترس
 - Validation completed individually: 285 tests passed across the Xray adapter, service wiring, gomobile package, source guards (176), DPI matrix (55), master DPI integration (31), transport evidence (4), source-copy closure (2), capability ranking (2), capability state (2), and new production-wiring (6) suites. Python helper syntax compilation passed.
 - Full discovery timed out; config-resource contract suite timed out individually and is not counted. Dart/Flutter, Android SDK/NDK/Gradle, native AAR, APK, device and live-network tests were unavailable/not run.
 - Xray line 1 and full Xray core remain IN PROGRESS. This session does not close an Xray package, does not complete the 49 packages, and does not authorize enabling a production custom-service route.
+
+
+---
+
+## Session 36 — Xray resource telemetry monotonicity fix (2026-12-18)
+
+- Source branch: `dev/xray-completion-20261218`; PR #155 remains OPEN / DRAFT; `main` is unchanged.
+- Parent head: `7cc2bcea9e61dc509e9b5458886b439d3e5bcfa5`.
+- New commit: `ea63382b13bc46b218ad54aaf4822950900167f9` — `fix(xray): preserve CPU telemetry baseline across clock regressions`.
+- Files changed: `android_src/KingProcStats.java`, `android_src/KingProcessTelemetry.java`, `tools/java_test/KingProcStatsCheck.java`.
+- Fixes: reject overflowing utime+stime; reject duplicate/non-monotonic sample timestamps without overwriting the last valid CPU baseline; preserve recovery of the next valid sample.
+- Added JVM assertions for arithmetic overflow, duplicate timestamps, backward timestamps, and recovery using the retained baseline.
+- CI for the exact commit was triggered: Xray Plugin Import Regression push run #75 and PR run #76; Xray Native Android Build PR run #48; King VPN Android CI PR run #10006. At documentation time, #75/#76 and #48 were in progress and #10006 was pending. No result is claimed for these runs until completion.
+- Previous exact parent-head evidence remains separate: Plugin Import Regression run #74 succeeded; Native Android Build run #47 succeeded. Neither result verifies the new commit.
+- Runtime telemetry is wired into the existing Android service watchdog and diagnostics channel, but `kOwnVpnService` remains false. No device-level CPU/RAM, TUN, DNS/IP leak, or live-network result is claimed.
+- Xray remains INCOMPLETE. This change advances Package 4 resource telemetry correctness; it does not close Package 4, the three reviews, final audit, or the seven-core project.
