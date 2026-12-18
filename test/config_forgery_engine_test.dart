@@ -49,6 +49,37 @@ void main() {
       expect(candidates.single.source, 'generated-profile');
     });
 
+    test('records probe results only for the selected generated candidate', () {
+      final candidates = KingConfigRuntimeTransaction.buildStartCandidates(
+        generatedVariant: 23,
+        ownConfig: '{"outbounds":[{"tag":"own"}]}',
+        transformedConfig: '{"outbounds":[{"tag":"profile"}]}',
+        baseConfig: '{"outbounds":[{"tag":"base"}]}',
+        relayConfig: '{"outbounds":[{"tag":"relay"}]}',
+        prepare: (value) => value,
+      );
+      final results = <String>[];
+      void record(int variant, bool success) {
+        results.add('$variant:$success');
+      }
+
+      KingConfigRuntimeTransaction.recordSelectedVariantResult(
+        candidate: candidates[0], success: false, record: record,
+      );
+      KingConfigRuntimeTransaction.recordSelectedVariantResult(
+        candidate: candidates[3], success: true, record: record,
+      );
+      expect(results, isEmpty, reason: 'own-config and relay must not train a generated variant');
+
+      KingConfigRuntimeTransaction.recordSelectedVariantResult(
+        candidate: candidates[1], success: false, record: record,
+      );
+      KingConfigRuntimeTransaction.recordSelectedVariantResult(
+        candidate: candidates[2], success: true, record: record,
+      );
+      expect(results, ['23:false', '23:true']);
+    });
+
     test('returns an immutable ordered candidate snapshot', () {
       final candidates = KingConfigRuntimeTransaction.buildStartCandidates(
         generatedVariant: 1,
