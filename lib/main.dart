@@ -9971,9 +9971,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             t = await tunUp();
           }
         }
-        // Only a candidate carrying generated-profile provenance may update the NAT variant result.
-        // Own-config and relay fallbacks intentionally have no generated variant ID.
-        final selectedGeneratedVariant = cfgCandidates[ci].generatedVariant;
         if (ready && t == false && lastState != 'CONNECTED') {
           lastFail = 'هسته بعد از اتصال قطع شد (کرش/بستن سرویس)';
         }
@@ -10010,8 +10007,12 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           await _stopCoreUnlocked();
           return false;
         }
-        if (nationalMode && selectedGeneratedVariant != null && selectedGeneratedVariant > 0) {
-          natVariantResult(selectedGeneratedVariant, pp != null);
+        if (nationalMode) {
+          KingConfigRuntimeTransaction.recordSelectedVariantResult(
+            candidate: cfgCandidates[ci],
+            success: pp != null,
+            record: natVariantResult,
+          );
         }
         if (pp != null) {
           trafficFailure = false;
@@ -10043,8 +10044,12 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           await _stopCoreUnlocked();
           return false;
         }
-        if (nationalMode && selectedGeneratedVariant != null && selectedGeneratedVariant > 0) {
-          natVariantResult(selectedGeneratedVariant, earlyPing != null);
+        if (nationalMode) {
+          KingConfigRuntimeTransaction.recordSelectedVariantResult(
+            candidate: cfgCandidates[ci],
+            success: earlyPing != null,
+            record: natVariantResult,
+          );
         }
         if (earlyPing != null) {
           trafficFailure = false;
