@@ -81,8 +81,12 @@ def _check_wiring(src):
     else:
         if "boolean releaseMayBeNeeded = LEDGER.mayAttemptRelease(generation);" not in destroy:
             problems.append("onDestroy does not snapshot ledger release ownership")
-        if "if (sch != null && releaseMayBeNeeded)" not in destroy:
-            problems.append("onDestroy does not preserve the scheduler for an owned TUN")
+        if "boolean cleanupMayBeNeeded = releaseMayBeNeeded || inFlight.get() != 0;" not in destroy:
+            problems.append("onDestroy does not preserve scheduler for an in-flight start")
+        if "if (sch == null && cleanupMayBeNeeded)" not in destroy:
+            problems.append("onDestroy does not restore scheduler for pending cleanup")
+        if "if (sch != null && cleanupMayBeNeeded)" not in destroy:
+            problems.append("onDestroy does not preserve scheduler for owned TUN or in-flight start")
         if "synchronized (schedulerLock)" not in destroy:
             problems.append("onDestroy scheduler access is not serialized")
         worker_section = _section(destroy, "synchronized (workerLock)", "boolean fallbackStop")
@@ -159,9 +163,17 @@ class TunGenerationWiringTest(unittest.TestCase):
         self.assertIn("async stop recorded after the core is unfenced", _check_wiring(mutated))
 
     def test_negative_control_destroy_drops_owned_scheduler_is_detected(self):
-        mutated = SERVICE.replace("if (sch != null && releaseMayBeNeeded) {",
-                                  "if (sch != null && tunRetry.isPending()) {", 1)
-        self.assertIn("onDestroy does not preserve the scheduler for an owned TUN", _check_wiring(mutated))
+        mutated = SERVICE.replace("if (sch != null && cleanupMayBeNeeded) {",
+                                  "if (sch != null && releaseMayBeNeeded) {", 1)
+        self.assertIn("onDestroy does not preserve scheduler for owned TUN or in-flight start",
+                      _check_wiring(mutated))
+
+    def test_negative_control_destroy_drops_inflight_start_scheduler_is_detected(self):
+        mutated = SERVICE.replace(
+            "boolean cleanupMayBeNeeded = releaseMayBeNeeded || inFlight.get() != 0;",
+            "boolean cleanupMayBeNeeded = releaseMayBeNeeded;", 1)
+        self.assertIn("onDestroy does not preserve scheduler for an in-flight start",
+                      _check_wiring(mutated))
 
     def test_negative_control_destroyed_scheduler_shutdown_hook_is_detected(self):
         stop_all = _section(SERVICE, "private void stopEverything()", "private boolean closeTun()")
