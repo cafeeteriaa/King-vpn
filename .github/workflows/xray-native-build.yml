@@ -57,10 +57,25 @@ jobs:
           set -euo pipefail
           SDKMANAGER="$(command -v sdkmanager || find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | head -n 1)"
           test -x "$SDKMANAGER"
-          "$SDKMANAGER" --install "ndk;28.2.13676358"
           NDK="$ANDROID_HOME/ndk/28.2.13676358"
-          test -s "$NDK/source.properties"
-          grep -q 'Pkg.Revision = 28.2.13676358' "$NDK/source.properties"
+          installed=false
+          for attempt in 1 2 3; do
+            rm -rf "$NDK"
+            # sdkmanager can leave a truncated archive after transient mirror/CDN failures.
+            rm -rf "$HOME/.android/cache"
+            if "$SDKMANAGER" --install "ndk;28.2.13676358" \
+              && test -s "$NDK/source.properties" \
+              && grep -q 'Pkg.Revision = 28.2.13676358' "$NDK/source.properties"; then
+              installed=true
+              break
+            fi
+            echo "Pinned NDK installation attempt $attempt failed validation; retrying." >&2
+            sleep "$((attempt * 5))"
+          done
+          if [ "$installed" != true ]; then
+            echo "Unable to install and validate pinned Android NDK 28.2.13676358 after 3 attempts." >&2
+            exit 1
+          fi
           echo "ANDROID_NDK_HOME=$NDK" >> "$GITHUB_ENV"
           echo "ANDROID_NDK_ROOT=$NDK" >> "$GITHUB_ENV"
           echo "NDK_HOME=$NDK" >> "$GITHUB_ENV"
