@@ -54,7 +54,7 @@ class XrayServiceWiringContractTest(unittest.TestCase):
                         destroy.index("serviceDestroyed = true;"))
         helper = SERVICE[SERVICE.index("private void ensureTunReleaseScheduler()"):
                          SERVICE.index("private static String orEmpty")]
-        self.assertIn("if (!tunOwned() && !LEDGER.mayAttemptRelease(generation)) return;", helper)
+        self.assertIn("if (!tunOwned() && !LEDGER.mayAttemptRelease(generation) && inFlight.get() == 0) return;", helper)
         self.assertIn("!current.isShutdown() && !current.isTerminated()", helper)
         self.assertIn("Executors.newSingleThreadScheduledExecutor()", helper)
         self.assertIn("synchronized (schedulerLock)", helper)
