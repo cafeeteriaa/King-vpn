@@ -241,6 +241,9 @@ class KingDpiStep {
   final KingDpiStrategy strategy;
   final String adapterId;
   final bool required;
+  /// False means the requested strategy is visible in the plan but has no
+  /// compatible registered adapter for this profile. It is never executable.
+  final bool available;
 }
 
 class KingDpiPlan {
@@ -402,31 +405,34 @@ class KingDpiChain {
         ),
     ];
 
-    void addIfSupported(KingDpiStage stage, KingDpiStrategy strategy) {
+    void addRequestedStrategy(KingDpiStage stage, KingDpiStrategy strategy) {
       final adapter = _findAdapter(strategy, profile);
-      if (adapter == null) return;
+      // Keep every requested strategy visible. Omitting unavailable steps made
+      // the plan look smaller than the user's requested transformation set.
+      // The runner still skips these entries and reports them as unavailable.
       steps.add(KingDpiStep(
         stage: stage,
         strategy: strategy,
-        adapterId: adapter.id,
+        adapterId: adapter?.id ?? 'unavailable.${strategy.name}',
         required: false,
+        available: adapter != null,
       ));
     }
 
     if (profile.allowSegmentation) {
-      addIfSupported(
+      addRequestedStrategy(
         KingDpiStage.applySupportedSegmentation,
         KingDpiStrategy.streamSegmentation,
       );
     }
     if (profile.allowPadding) {
-      addIfSupported(
+      addRequestedStrategy(
         KingDpiStage.applySupportedPadding,
         KingDpiStrategy.boundedPadding,
       );
     }
     if (profile.allowAlternateTransport) {
-      addIfSupported(
+      addRequestedStrategy(
         KingDpiStage.negotiateTransport,
         KingDpiStrategy.alternateTransport,
       );
