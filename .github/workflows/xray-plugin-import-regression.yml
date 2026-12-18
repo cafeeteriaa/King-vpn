@@ -12,6 +12,16 @@ on:
       - "tools/build_xray_android.sh"
       - "tools/patch_gomobile_xray_package.py"
       - ".github/workflows/xray-plugin-import-regression.yml"
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "patch_plugin.py"
+      - "test/test_patch_plugin_import_relocation.py"
+      - "test/test_source_guards.py"
+      - "tools/build_xray_android.sh"
+      - "tools/patch_gomobile_xray_package.py"
+      - ".github/workflows/xray-plugin-import-regression.yml"
 
 permissions:
   contents: read
