@@ -58,7 +58,7 @@ class KingTransportCompatibilityPipeline {
     if (value is! String || value.isEmpty ||
         value.runes.any((r) => r < 32 || r == 127 || r == 92)) return false;
     final text = value.trim();
-    if (text.isEmpty || RegExp(r'\\s').hasMatch(text)) return false;
+    if (text.isEmpty || RegExp(r'\s').hasMatch(text)) return false;
     if (InternetAddressLike.isIp(text)) return true;
     if (!text.contains('://')) return _validHost(text);
     final uri = Uri.tryParse(text);
