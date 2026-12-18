@@ -40,8 +40,10 @@ class XrayServiceWiringContractTest(unittest.TestCase):
         self.assertNotIn("arr.getJSONObject(i)", restore)
         self.assertIn('int savedIndex = sp.getInt("idx", 0);', restore)
         self.assertIn('boolean restoredNationalMode = sp.getBoolean("national", false);', restore)
-        self.assertLess(restore.index("int savedIndex ="), restore.index("servers.clear();", restore.index("if (restored.isEmpty())")))
-        self.assertLess(restore.index("boolean restoredNationalMode ="), restore.index("servers.addAll(restored);"))
+        commit_clear = restore.index("servers.clear();", restore.index("int savedIndex ="))
+        self.assertLess(restore.index("int savedIndex ="), commit_clear)
+        self.assertLess(restore.index("boolean restoredNationalMode ="), commit_clear)
+        self.assertLess(commit_clear, restore.index("servers.addAll(restored);"))
         self.assertLess(restore.index("if (restored.isEmpty())"), restore.index("servers.addAll(restored);"))
 
     def test_service_refuses_xray_start_when_listener_refresh_fails(self):
