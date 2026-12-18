@@ -2780,6 +2780,19 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertIn("pendingNative.get() == 0", adapter[adapter.index("public void stop()"):])
 
 
+
+    def test_xray_query_stop_race_has_executable_concurrency_regression(self):
+        harness = (ROOT / "tools" / "java_test" / "KingXrayConcurrencyCheck.java").read_text(encoding="utf-8")
+        stubs = (ROOT / "test" / "test_xray_core_adapter_java.py").read_text(encoding="utf-8")
+        self.assertIn("// S7: a state query admitted before stop must finish before native stop begins.", harness)
+        self.assertIn("S7 native stop must not begin while the earlier state query is in flight", harness)
+        self.assertIn("S7 state query and native stop never overlap", harness)
+        self.assertIn("public boolean isV2rayCoreRunning(){enter(); try {", stubs)
+        workflow = (ROOT / ".github" / "workflows" / "xray-plugin-import-regression.yml").read_text(encoding="utf-8")
+        self.assertEqual(workflow.count('"tools/java_test/KingXrayConcurrencyCheck.java"'), 2)
+        self.assertEqual(workflow.count('"test/test_xray_core_adapter_java.py"'), 2)
+
+
 if __name__ == '__main__':
     unittest.main()
 
