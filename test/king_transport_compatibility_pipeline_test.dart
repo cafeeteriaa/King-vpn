@@ -262,6 +262,31 @@ void main() {
     expect(result['runtimeVerified'], false);
   });
 
+  test('rejects padded DNS endpoints instead of validating a trimmed copy', () {
+    final original = source();
+    for (final endpoint in [
+      ' 1.1.1.1 ',
+      ' https://dns.example/dns-query ',
+    ]) {
+      final result = KingTransportCompatibilityPipeline.run(original, {
+        'dns': {'servers': [endpoint]},
+      }, outboundTag: 'proxy');
+      expect(result['status'], 'INVALID', reason: endpoint);
+      expect(result['config'], original, reason: endpoint);
+      expect(result['baselineSha256'], result['resultSha256']);
+    }
+  });
+
+  test('rejects padded TLS server names instead of serializing invalid whitespace', () {
+    final original = source();
+    final result = KingTransportCompatibilityPipeline.run(original, {
+      'tls': {'serverName': ' origin.example.com '},
+    }, outboundTag: 'proxy');
+    expect(result['status'], 'INVALID');
+    expect(result['config'], original);
+    expect(result['baselineSha256'], result['resultSha256']);
+  });
+
   test('rejects DNS resolver control bytes and whitespace without changing source', () {
     final original = source();
     for (final endpoint in [

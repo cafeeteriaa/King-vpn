@@ -44,7 +44,10 @@ class KingTransportCompatibilityPipeline {
   }
 
   static bool _validHost(String value) {
-    final host = value.trim();
+    // Validate the exact serialized value; trimming only for validation can
+    // mark a config APPLIED while the runtime receives an invalid host.
+    if (value != value.trim()) return false;
+    final host = value;
     if (host.isEmpty || host.length > 253 ||
         host.contains(RegExp(r'[\s/@?#]'))) return false;
     final labels = host.split('.');
@@ -57,7 +60,10 @@ class KingTransportCompatibilityPipeline {
   static bool _validDnsServer(Object? value) {
     if (value is! String || value.isEmpty ||
         value.runes.any((r) => r < 32 || r == 127 || r == 92)) return false;
-    final text = value.trim();
+    // Do not validate a normalized copy and then serialize the unnormalized
+    // input. Leading/trailing whitespace is invalid for DNS endpoints too.
+    if (value != value.trim()) return false;
+    final text = value;
     if (text.isEmpty || RegExp(r'\s').hasMatch(text)) return false;
     if (InternetAddressLike.isIp(text)) return true;
     if (!text.contains('://')) return _validHost(text);
@@ -74,7 +80,8 @@ class KingTransportCompatibilityPipeline {
   }
 
   static bool _validTlsHost(String value) {
-    final candidate = value.trim();
+    if (value != value.trim()) return false;
+    final candidate = value;
     if (candidate.isEmpty) return false;
     if (InternetAddress.tryParse(candidate) != null) return true;
     if (candidate.startsWith('[') && candidate.endsWith(']') &&
@@ -84,9 +91,7 @@ class KingTransportCompatibilityPipeline {
   }
 
   static bool _validTlsName(String value) {
-    final candidate = value.trim();
-    return candidate.isEmpty || candidate == 'FromMitM' ||
-        _validTlsHost(candidate);
+    return value.isEmpty || value == 'FromMitM' || _validTlsHost(value);
   }
 
   static bool _validEchConfigList(String value) {
@@ -158,7 +163,7 @@ class KingTransportCompatibilityPipeline {
     if (verifyName != null &&
         (verifyName is! String ||
          (verifyName.isNotEmpty && verifyName.split(',').any((name) =>
-             name.trim().isEmpty || !_validTlsHost(name.trim()))))) return false;
+             name.trim().isEmpty || !_validTlsHost(name))))) return false;
 
     final pins = tls['pinnedPeerCertSha256'];
     if (pins != null &&
