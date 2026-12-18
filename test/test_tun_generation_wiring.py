@@ -32,8 +32,11 @@ def _check_wiring(src):
         problems.append("ledger field missing")
     if "private final long generation = LEDGER.open();" not in src:
         problems.append("generation not issued per Service object")
-    if src.count("closeQuietly(tun);") != 1:
-        problems.append("TUN closed outside the ledger-guarded helper")
+    release_close = _section(src, "private boolean releaseTunLocked()", "private void saveState()")
+    if release_close is None or release_close.count("closeQuietly(owned);") != 1:
+        problems.append("owned TUN descriptor is not closed exactly once by releaseTunLocked")
+    elif not _before(release_close, "tun = null;", "closeQuietly(owned);"):
+        problems.append("TUN field is not detached before closing its owned descriptor")
     if "KingTunGenerationLedger.Decision d = LEDGER.releaseTun(generation, true);" not in src:
         problems.append("releaseTunLocked does not go through the ledger")
 
@@ -101,6 +104,14 @@ class TunGenerationWiringTest(unittest.TestCase):
     def test_negative_control_stale_cycle_guard_is_detected(self):
         mutated = SERVICE.replace("if (cycle != tunRetry.cycle()) return;", "", 1)
         self.assertIn("retry does not reject a stale cycle", _check_wiring(mutated))
+
+    def test_negative_control_release_close_bypass_is_detected(self):
+        release_start = "private boolean releaseTunLocked()"
+        release_end = "private void saveState()"
+        start = SERVICE.index(release_start)
+        end = SERVICE.index(release_end, start)
+        mutated = SERVICE[:start] + SERVICE[start:end].replace("closeQuietly(owned);", "// close omitted", 1) + SERVICE[end:]
+        self.assertIn("owned TUN descriptor is not closed exactly once by releaseTunLocked", _check_wiring(mutated))
 
     def test_negative_control_bypassing_the_ledger_is_detected(self):
         mutated = SERVICE.replace("KingTunGenerationLedger.Decision d = LEDGER.releaseTun(generation, true);",
