@@ -929,6 +929,10 @@ class KingAdaptiveRecoveryPhaseAdapter implements KingNetworkPhaseAdapter {
                 'dpi_transformations_complete': transformationsComplete,
                 'dpi_unavailable_strategies': dpiResult.unavailableStrategies
                     .map((strategy) => strategy.name).toList(),
+                'dpi_unavailable_strategy_reasons': <String, String>{
+                  for (final entry in dpiResult.unavailableStrategyReasons.entries)
+                    entry.key.name: entry.value,
+                },
                 'dpi_failure_reason': dpiResult.failureReason,
                 'dpi_completed_stages':
                     dpiResult.completedStages.map((stage) => stage.name).toList(),
