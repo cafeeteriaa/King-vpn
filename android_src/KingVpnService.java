@@ -1535,12 +1535,16 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
                 servers.clear();
                 return false;
             }
+            // Read every persisted scalar before publishing the restored list. A type-corrupt
+            // preference must not leave a half-committed in-memory recovery state.
+            int savedIndex = sp.getInt("idx", 0);
+            boolean restoredNationalMode = sp.getBoolean("national", false);
             servers.clear();
             servers.addAll(restored);
-            currentIdx = Math.max(0, Math.min(sp.getInt("idx", 0), servers.size() - 1));
+            currentIdx = Math.max(0, Math.min(savedIndex, servers.size() - 1));
             listExhaustedStreak = 0;
             healthyStreak = 0;
-            nationalMode = sp.getBoolean("national", false);
+            nationalMode = restoredNationalMode;
             return true;
         } catch (Exception e) {
             Log.w(TAG, "loadState failed", e);
