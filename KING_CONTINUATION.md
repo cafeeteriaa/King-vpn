@@ -68,3 +68,14 @@ Code under CI validation: `cf526402e5aec2ddefd072612535337cce53e`
 - `NEEDS_DEVICE_TEST`: Android runtime lifecycle, TUN ownership/release, process crash/restart.
 - `NEEDS_NETWORK_TEST`: DNS/IP leak, real Wi-Fi/cellular transitions, real failover.
 - Next: complete exact-head CI for `487dc03`; fix any regression; then continue Xray production wiring and TUN/recovery work. No later core until Xray CORE COMPLETE.
+
+
+### Session 43 addendum — CI guard correction and race-test visibility (2026-12-19)
+
+- Current branch head: 20aee3a8adfc82fad7e8aaeb5799fe7321918139.
+- Exact-head test run for 487dc03 failed in test_xray_query_stop_race_has_executable_concurrency_regression: the workflow path-count assertion expected both Push and Pull Request filters, while the new paths had only been inserted in Push. The source-lock guard and import-relocation tests passed; the failure was the missing PR workflow path entries.
+- Commit 2c58c5d8d8f505d2241033203feb940b01a49f58 added the concurrency harness and runner paths to the Pull Request filter. Verified from the workflow source: both new paths now occur twice (Push + Pull Request).
+- Commit 71605ad20e647f9ad197cf68d44ef653a50dc94f made inFlight, maxInFlight, and stopCalls volatile in the JVM stub so the concurrent test observes cross-thread state with defined visibility.
+- Commit 20aee3a8adfc82fad7e8aaeb5799fe7321918139 added source guards for those visibility requirements.
+- Exact-head regression run 50389843593 and duplicate run 50389834208 were IN_PROGRESS at last poll; import-relocation stage passed, aggregate source-contract/full-suite stage still running. Native build run 50389843766 was IN_PROGRESS; Android CI 50389843758 was PENDING. Do not mark the S7 race test VERIFIED until the exact-head regression finishes.
+- The previous 487dc03 failure is fixed in source; it is not evidence of a product-code regression. Continue by collecting exact-head CI results and correcting any remaining reproducible failure.
