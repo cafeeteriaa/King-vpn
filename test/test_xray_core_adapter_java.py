@@ -60,6 +60,7 @@ class XrayCoreAdapterJvmTest(unittest.TestCase):
                 str(ROOT / "android_src/KingCoreSession.java"),
                 str(ROOT / "android_src/KingCoreLifecycle.java"),
                 str(ROOT / "android_src/KingStartBackoff.java"),
+                str(ROOT / "android_src/KingDeadlineMath.java"),
                 str(ROOT / "android_src/KingXrayCoreAdapter.java"),
                 str(ROOT / "tools/java_test/KingXrayCoreAdapterCheck.java"),
                 str(ROOT / "tools/java_test/KingXrayConcurrencyCheck.java"),
