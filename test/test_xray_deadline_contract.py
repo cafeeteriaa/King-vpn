@@ -32,7 +32,11 @@ class XrayDeadlineContract(unittest.TestCase):
         self.assertIn("return task.get(deadlineMs, TimeUnit.MILLISECONDS);", adapter)
         self.assertIn("await(task, startDeadlineMs)", adapter)
         self.assertIn("await(query, queryDeadlineMs)", adapter)
-        self.assertIn("await(stopping, Math.max(1L, untilMs - System.currentTimeMillis()))", adapter)
+        self.assertIn("private static long remainingMs(long deadlineNanos)", adapter)
+        self.assertIn("System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(stopDeadlineMs)", adapter)
+        self.assertIn("await(stopping, remaining)", adapter)
+        self.assertIn("System.nanoTime() / 1_000_000L", adapter)
+        self.assertNotIn("System.currentTimeMillis()", adapter)
         self.assertIn("if (isRunning()) {", adapter)  # pre-start check goes through the deadline-bound query
 
     def test_adapter_publishes_at_most_one_mutating_call_and_coalesces_queries(self):
