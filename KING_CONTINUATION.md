@@ -37,3 +37,34 @@ Code under CI validation: `cf526402e5aec2ddefd072612535337cce53e`
 - Prior exact commit `21fb44b2b67d68797bd62c8a4172babc4f4f9fc9`: Plugin Import Regression #196 SUCCESS and Native Android Build #128 SUCCESS. Android CI #10086 was still in progress at last inspection; its in-progress Leaf/sing-box build stages are not evidence for the newer code.
 - Package 4 remains IN_PROGRESS. Package 5–7 and Xray CORE AUDIT remain open. Device and live-network checks remain `NEEDS_DEVICE_TEST` / `NEEDS_NETWORK_TEST`.
 - Next: inspect exact-head CI #197/#129/#10087; fix any reproducible failure; continue Package 4 persistence/recovery and lifecycle audit. Do not start sing-box.
+
+
+## Session 43 — Xray query/stop serialization and executable race regression (2026-12-19)
+
+- Live branch head: `487dc03cb38e2e60916eb9ab1d358653ec744198`.
+- PR #155 remains Draft and unmerged; `main` unchanged.
+- Core order unchanged: Xray only; do not start sing-box before Xray CORE COMPLETE.
+
+### Implementation and regression coverage
+- `3f156ef641c27df87bcaa4617f9ce46f61192ce4`: `KingXrayCoreAdapter.isRunning()` now admits the native query under `publishLock`, checks for an in-flight start/stop, and publishes/coalesces the query before releasing the lock. Stop admission uses the same publication lock and waits for pending native calls; a query admitted first must finish before native stop is launched.
+- `57e848000ebd53a60cb215d151ca9b474f658c11`: source guard for query/stop publication ordering.
+- `02f9086daf48f318344d24aaff3ecf9647f7d9a5`: executable S7 concurrency scenario in `KingXrayConcurrencyCheck`: a delayed state query races with stop; assert stop is not called until the query completes and native in-flight count never exceeds one.
+- `3937b7dd311efcddb1afb795ae36e4f54ff1d08e`: deterministic native test stub now counts state queries in its in-flight tracker.
+- `3ef5f48e57ebfda6a429724fad3aac3e36650c57`: regression workflow path filters include the concurrency harness and its Python runner.
+- `487dc03cb38e2e60916eb9ab1d358653ec744198`: source guard ensures the executable S7 race test and workflow triggers remain present.
+- The concurrency scenario is added but remains PENDING execution until the exact-head regression workflow completes.
+
+### Exact CI evidence
+- On `57e848000ebd53a60cb215d151ca9b474f658c11`, Xray Native Android Build run `50389110731` completed SUCCESS, including pinned NDK install, Go setup, AAR build, AAR structure/gomobile/ARM64 verification, SHA-256, and artifact upload.
+- On the same commit, Import Regression run `50389110624` passed import relocation; its aggregate source-contract/full Python regression step was still IN_PROGRESS at last poll. Android CI run `50389110654` was cancelled after a newer push; no full Flutter/Android build conclusion.
+- On `3ef5f48e57ebfda6a429724fad3aac3e36650c57`, Import Regression runs `50389595480` / `50389588476` and Native build run `50389595490` were IN_PROGRESS at last poll; Android CI run `50389595555` was cancelled by a newer push.
+- On current head `487dc03cb38e2e60916eb9ab1d358653ec744198`, Import Regression run `50389604351` passed import relocation and was still running source-contract/full-suite tests. Do not mark the new concurrency test VERIFIED until this exact-head run completes.
+- Native build on the latest test-only changes is not yet complete; prior exact-source native build SUCCESS above applies to the unchanged adapter source, not to the full latest tree.
+
+### Package status
+- Xray Package 4 remains IN_PROGRESS; Packages 1–3 remain PARTIAL pending complete production wiring/configuration audits.
+- Package 5 remains PENDING as the formal completion phase, although CI regression tests are continuously run for each patch.
+- Package 6 Technical/Security/Regression reviews and Package 7 Final Audit/Delivery remain PENDING.
+- `NEEDS_DEVICE_TEST`: Android runtime lifecycle, TUN ownership/release, process crash/restart.
+- `NEEDS_NETWORK_TEST`: DNS/IP leak, real Wi-Fi/cellular transitions, real failover.
+- Next: complete exact-head CI for `487dc03`; fix any regression; then continue Xray production wiring and TUN/recovery work. No later core until Xray CORE COMPLETE.
