@@ -766,7 +766,7 @@ class KingConfigProfileTransformationEngine {
     if (value.isEmpty ||
         value.runes.any((r) => r < 32 || r == 127 || r == 92)) return false;
     final v = value.trim();
-    if (v.isEmpty || RegExp(r'\\s').hasMatch(v)) return false;
+    if (v.isEmpty || RegExp(r'\s').hasMatch(v)) return false;
     if (InternetAddress.tryParse(v) != null || _host(v)) return true;
     final uri = Uri.tryParse(v);
     const supportedSchemes = {'https', 'https+local'};
