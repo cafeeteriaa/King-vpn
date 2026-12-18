@@ -120,6 +120,7 @@ class DataIntegrityStorageContractTest(unittest.TestCase):
     def test_evidence_snapshot_uses_shared_atomic_replacement(self):
         evidence = (ANDROID / "KingEvidenceRepository.java").read_text(encoding="utf-8")
         self.assertIn("KingAtomicFile.replace(tmp, file);", evidence)
+        self.assertIn("stream.getFD().sync();", evidence)
         self.assertNotIn('if (file.exists() && !file.delete())', evidence)
         self.assertNotIn("if (!tmp.renameTo(file))", evidence)
         atomic = (ANDROID / "KingAtomicFile.java").read_text(encoding="utf-8")
