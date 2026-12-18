@@ -12,6 +12,15 @@ on:
       - "test/test_verify_xray_aar.py"
       - ".github/workflows/xray-native-build.yml"
   workflow_dispatch:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "tools/build_xray_android.sh"
+      - "tools/patch_gomobile_xray_package.py"
+      - "tools/verify_xray_aar.py"
+      - "test/test_verify_xray_aar.py"
+      - ".github/workflows/xray-native-build.yml"
 
 permissions:
   contents: read
