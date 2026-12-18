@@ -2164,18 +2164,18 @@ class KingXrayConfigCompatibilityEngine {
                 issues.add('invalid_transport_field:$tag:$network:headers.entry');
                 break;
               }
-              final hasControlByte = value.codeUnits.any((unit) =>
-                  unit == 0x00 || unit == 0x0A || unit == 0x0D);
+              final hasForbiddenControl = value.codeUnits.any((unit) =>
+                  (unit < 0x20 && unit != 0x09) || unit == 0x7F);
               if (network == 'ws' && name.toLowerCase() == 'host') {
                 // Empty Host is absence of identity, not a malformed header.
                 // A non-empty value must be a syntactically valid authority.
-                if (hasControlByte ||
+                if (hasForbiddenControl ||
                     (value.trim().isNotEmpty &&
                      !_validTransportAuthority(value))) {
                   issues.add('invalid_transport_field:$tag:ws:headers.Host');
                   break;
                 }
-              } else if (hasControlByte) {
+              } else if (hasForbiddenControl) {
                 issues.add('invalid_transport_field:$tag:$network:headers.entry');
                 break;
               }
