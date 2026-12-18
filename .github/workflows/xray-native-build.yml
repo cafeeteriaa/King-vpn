@@ -98,11 +98,12 @@ jobs:
           sha256sum "$AAR" | tee "$RUNNER_TEMP/xray-aar-sha256.txt"
 
       - name: Upload Xray native AAR
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: king-xray-libv2ray-aar
           path: |
             ${{ runner.temp }}/king-native-libs/libv2ray.aar
             ${{ runner.temp }}/xray-aar-sha256.txt
-          if-no-files-found: error
+          if-no-files-found: warn
           retention-days: 7

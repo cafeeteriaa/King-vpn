@@ -23,7 +23,8 @@ RELOCATED_JNI = "Java_org_kingvpn_xray_go_Seq_incRef"
 
 
 def make_elf(machine: int = 183, symbols: tuple[str, ...] = (RELOCATED_JNI,),
-             embedded: bytes = b"") -> bytes:
+             embedded: bytes = b"", include_nobits: bool = False,
+             malformed_dynsym: bool = False) -> bytes:
     """Build a minimal ELF64 image with a real .dynsym and string table."""
     dynstr = bytearray(b"\0")
     symbol_name_offsets = []
@@ -40,7 +41,8 @@ def make_elf(machine: int = 183, symbols: tuple[str, ...] = (RELOCATED_JNI,),
     dynsym_offset = (dynstr_offset + len(dynstr) + 7) & ~7
     shstr_offset = dynsym_offset + len(dynsym)
     section_offset = (shstr_offset + len(shstr) + 7) & ~7
-    total_size = section_offset + 4 * 64
+    section_count = 5 if include_nobits else 4
+    total_size = section_offset + section_count * 64
     data = bytearray(total_size + len(embedded))
     data[:7] = bytes((0x7f, 0x45, 0x4c, 0x46, 2, 1, 1))
     struct.pack_into("<H", data, 16, 3)  # ET_DYN
@@ -49,7 +51,7 @@ def make_elf(machine: int = 183, symbols: tuple[str, ...] = (RELOCATED_JNI,),
     struct.pack_into("<Q", data, 40, section_offset)
     struct.pack_into("<H", data, 52, 64)
     struct.pack_into("<H", data, 58, 64)
-    struct.pack_into("<H", data, 60, 4)
+    struct.pack_into("<H", data, 60, section_count)
     struct.pack_into("<H", data, 62, 3)
     data[dynstr_offset:dynstr_offset + len(dynstr)] = dynstr
     data[dynsym_offset:dynsym_offset + len(dynsym)] = dynsym
@@ -67,12 +69,17 @@ def make_elf(machine: int = 183, symbols: tuple[str, ...] = (RELOCATED_JNI,),
     section(1, b".dynsym", 11, dynsym_offset, len(dynsym), 2, 1, 8, 24)
     section(2, b".dynstr", 3, dynstr_offset, len(dynstr))
     section(3, b".shstrtab", 3, shstr_offset, len(shstr))
+    if include_nobits:
+        section(4, b".bss", 8, total_size + 0x1000, 0x1000)
+    if malformed_dynsym:
+        section(1, b".dynsym", 11, len(data) + 0x100, len(dynsym), 2, 1, 8, 24)
     return bytes(data)
 
 
 def make_aar(path: Path, *, classes: tuple[str, ...] = REQUIRED_CLASSES,
              machine: int = 183, symbols: tuple[str, ...] = (RELOCATED_JNI,),
-             embedded: bytes = b"", include_geo: bool = True) -> None:
+             embedded: bytes = b"", include_geo: bool = True,
+             include_nobits: bool = False, malformed_dynsym: bool = False) -> None:
     class_buffer = io.BytesIO()
     with zipfile.ZipFile(class_buffer, "w") as jar:
         for name in classes:
@@ -83,7 +90,7 @@ def make_aar(path: Path, *, classes: tuple[str, ...] = REQUIRED_CLASSES,
         if include_geo:
             aar.writestr("assets/geoip.dat", b"geoip")
             aar.writestr("assets/geosite.dat", b"geosite")
-        aar.writestr("jni/arm64-v8a/libgojni.so", make_elf(machine, symbols, embedded))
+        aar.writestr("jni/arm64-v8a/libgojni.so", make_elf(machine, symbols, embedded, include_nobits, malformed_dynsym))
 
 
 class XrayAarVerificationTest(unittest.TestCase):
@@ -106,6 +113,16 @@ class XrayAarVerificationTest(unittest.TestCase):
         self.assertEqual(result["relocated_jni_export_count"], 1)
         self.assertEqual(result["legacy_jni_export_count"], 0)
         self.assertEqual(len(result["sha256"]), 64)
+
+    def test_accepts_nobits_section_without_file_backing(self):
+        make_aar(self.aar, include_nobits=True)
+        result = verify_aar(self.aar)
+        self.assertEqual(result["status"], "PASS")
+
+    def test_rejects_file_backed_section_outside_library(self):
+        make_aar(self.aar, malformed_dynsym=True)
+        with self.assertRaisesRegex(VerificationError, "ELF section extends beyond the library"):
+            verify_aar(self.aar)
 
     def test_rejects_missing_relocated_java_class(self):
         make_aar(self.aar, classes=REQUIRED_CLASSES[:-1])

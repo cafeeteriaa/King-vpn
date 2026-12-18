@@ -61,7 +61,10 @@ def exported_elf_symbols(data: bytes) -> tuple[str, ...]:
         offset, size = struct.unpack_from("<QQ", data, base + 24)
         link = struct.unpack_from("<I", data, base + 40)[0]
         entry_size = struct.unpack_from("<Q", data, base + 56)[0]
-        if offset + size > len(data):
+        # SHT_NOBITS (e.g. .bss) occupies memory but has no bytes in the file;
+        # its sh_offset/sh_size may therefore extend past EOF by ELF design.
+        # All file-backed sections must still be fully contained in the library.
+        if kind != 8 and offset + size > len(data):
             raise VerificationError("ELF section extends beyond the library")
         sections.append((kind, offset, size, link, entry_size))
     result = []
