@@ -124,7 +124,8 @@ class Session19Build(unittest.TestCase):
         bench_source = (CHECKS / "KingPipelineBench.java").read_text(encoding="utf-8")
         self.assertIn("candidate diagnostics: status=%s selectable=%d ordered=%d", bench_source)
         res = _run_check(self.out, "KingPipelineBench")
-        # The benchmark asserts its own invariants (2000 candidates, 5000 scanned, truncation) and exits non-zero otherwise.
+        # The benchmark asserts its own invariants (all candidates up to the configured safety ceiling, full scan, truncation)
+        # and exits non-zero otherwise. Candidate-cap behavior is covered by the focused pipeline contract test.
         self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
         self.assertIn("OK KingPipelineBench", res.stdout)
         self.assertIn("cache hit", res.stdout)
