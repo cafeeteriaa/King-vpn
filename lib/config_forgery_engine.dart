@@ -284,7 +284,7 @@ class KingConfigProfileTransformationEngine {
       // alternatives. Inactive blocks are preserved, not silently trusted.
       const transportKeys = <String>[
         'tcpSettings', 'kcpSettings', 'httpSettings', 'quicSettings',
-        'dsSettings', 'httpupgradeSettings', 'xhttpSettings',
+        'grpcSettings', 'dsSettings', 'httpupgradeSettings', 'xhttpSettings',
         'splithttpSettings',
       ];
       for (final key in transportKeys) {
@@ -494,9 +494,22 @@ class KingConfigProfileTransformationEngine {
             (quicHeader['type'] is! String ||
              !_validHeaderValue(quicHeader['type'] as String))) return false;
         return true;
+      case 'grpcSettings':
+        final authority = raw['authority'];
+        if (authority != null &&
+            (authority is! String || !_validHostAuthority(authority))) {
+          return false;
+        }
+        final serviceName = raw['serviceName'];
+        if (serviceName != null &&
+            (serviceName is! String || serviceName.trim().isEmpty ||
+             !_validHeaderValue(serviceName))) return false;
+        return raw['multiMode'] == null || raw['multiMode'] is bool;
       case 'dsSettings':
-        return raw['path'] == null ||
-            (raw['path'] is String && _validHeaderValue(raw['path'] as String));
+        final path = raw['path'];
+        return path == null ||
+            (path is String && _validHeaderValue(path) &&
+             !path.contains(RegExp(r'[\r\n\x00-\x1F\x7F]')));
       case 'httpupgradeSettings':
       case 'xhttpSettings':
       case 'splithttpSettings':
