@@ -55,15 +55,22 @@ class KingTransportCompatibilityPipeline {
   }
 
   static bool _validDnsServer(Object? value) {
-    if (value is! String || value.trim().isEmpty) return false;
+    if (value is! String || value.isEmpty ||
+        value.runes.any((r) => r < 32 || r == 127 || r == 92)) return false;
     final text = value.trim();
+    if (text.isEmpty || RegExp(r'\\s').hasMatch(text)) return false;
     if (InternetAddressLike.isIp(text)) return true;
     if (!text.contains('://')) return _validHost(text);
     final uri = Uri.tryParse(text);
-    if (uri == null) return false;
-    return (uri.scheme == 'https' || uri.scheme == 'https+local') &&
-        _validHost(uri.host) && uri.userInfo.isEmpty &&
-        !uri.hasFragment && (!uri.hasPort || (uri.port > 0 && uri.port <= 65535));
+    if (uri == null ||
+        (uri.scheme != 'https' && uri.scheme != 'https+local') ||
+        !(_validHost(uri.host) || InternetAddressLike.isIp(uri.host)) ||
+        uri.userInfo.isNotEmpty || uri.hasFragment) return false;
+    try {
+      return !uri.hasPort || (uri.port > 0 && uri.port <= 65535);
+    } catch (_) {
+      return false;
+    }
   }
 
   static bool _validTlsHost(String value) {
@@ -83,8 +90,9 @@ class KingTransportCompatibilityPipeline {
   }
 
   static bool _validEchConfigList(String value) {
+    if (value.runes.any((r) => r < 32 || r == 127 || r == 92)) return false;
     final candidate = value.trim();
-    if (candidate.isEmpty) return true;
+    if (candidate.isEmpty || RegExp(r'\\s').hasMatch(candidate)) return false;
     var lookup = candidate;
     final plus = lookup.indexOf('+');
     final hasDomainPrefix = plus > 0 &&
@@ -98,10 +106,14 @@ class KingTransportCompatibilityPipeline {
     }
     final uri = Uri.tryParse(lookup);
     if (uri != null && uri.hasScheme) {
-      return const {'https', 'h2c', 'udp'}.contains(uri.scheme) &&
-          (_validHost(uri.host) || InternetAddress.tryParse(uri.host) != null) &&
-          uri.userInfo.isEmpty && !uri.hasFragment &&
-          (!uri.hasPort || (uri.port > 0 && uri.port <= 65535));
+      if (!const {'https', 'h2c', 'udp'}.contains(uri.scheme) ||
+          !(_validHost(uri.host) || InternetAddress.tryParse(uri.host) != null) ||
+          uri.userInfo.isNotEmpty || uri.hasFragment) return false;
+      try {
+        return !uri.hasPort || (uri.port > 0 && uri.port <= 65535);
+      } catch (_) {
+        return false;
+      }
     }
     try {
       return base64.decode(base64.normalize(

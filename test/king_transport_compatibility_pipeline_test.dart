@@ -262,6 +262,31 @@ void main() {
     expect(result['runtimeVerified'], false);
   });
 
+  test('rejects DNS resolver control bytes and whitespace without changing source', () {
+    final original = source();
+    for (final endpoint in [
+      'https://dns.example/dns-query\\t',
+      'https://dns.example/dns-query\\r\\nInjected: yes',
+      'https://dns.example/dns-query path',
+      'https://dns.example\\\\dns-query',
+    ]) {
+      final result = KingTransportCompatibilityPipeline.run(original, {
+        'dns': {'servers': [endpoint]},
+      }, outboundTag: 'proxy');
+      expect(result['status'], 'INVALID', reason: endpoint);
+      expect(result['config'], original, reason: endpoint);
+    }
+  });
+
+  test('rejects ECH discovery control bytes instead of trimming them away', () {
+    final original = source();
+    final result = KingTransportCompatibilityPipeline.run(original, {
+      'tls': {'echConfigList': 'https://dns.example/dns-query\\t'},
+    }, outboundTag: 'proxy');
+    expect(result['status'], 'INVALID');
+    expect(result['config'], original);
+  });
+
   test('rejects ECH when explicit TLS bounds exclude TLS 1.3', () {
     final original = source();
     final result = KingTransportCompatibilityPipeline.run(original, {
