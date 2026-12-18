@@ -3,7 +3,7 @@
 Date: 2026-12-18
 Repository: `cafeeteriaa/King-vpn`
 Branch: `dev/xray-completion-20261218`
-Recorded branch head: `a476d96b4975d8d7318d39efdd59386003bfe5b5`
+Recorded branch head: `7bd4b4a566b1791ab44b22683a5b612f0653ee50`
 Code under CI validation: `cf526402e5aec2ddefd072612535337cce53e`
 
 ## Passed on exact earlier commits

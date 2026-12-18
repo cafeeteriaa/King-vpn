@@ -439,7 +439,7 @@ Branch / Commit / PR: BLOCKED (ZIP تاریخچهٔ Git ندارد و دسترس
 
 - Repository: `cafeeteriaa/King-vpn`.
 - Active branch: `dev/xray-completion-20261218`.
-- Current branch head: `a476d96b4975d8d7318d39efdd59386003bfe5b5` (documentation-only commit); code under current CI validation: `cf526402e5aec2ddefd072612535337cce53e56e`.
+- Current branch head: `7bd4b4a566b1791ab44b22683a5b612f0653ee50` (documentation-only commit); code under current CI validation: `cf526402e5aec2ddefd072612535337cce53e56e`.
 - PR #155 remains Draft / unmerged. `main` has not been modified.
 
 ### Implemented changes
@@ -455,7 +455,9 @@ Branch / Commit / PR: BLOCKED (ZIP تاریخچهٔ Git ندارد و دسترس
 
 - Exact earlier code commits passed Xray Plugin Import Regression runs #75/#76, #89/#90, and #91/#92. These included source guards, JVM telemetry, shadow-run lifecycle, service wiring, transport/config contracts, and Android copy-closure checks.
 - Xray Native Android Build run #63 succeeded on commit `e6d720c7d7723af3cbc73532ed06bd21c00438e8`; pinned native source/AAR build passed. Run #64 for the current branch head is still in progress.
-- The current corrected-head Plugin Import Regression runs #102/#103 are in progress and include the full Python suite. Current Android CI run #10022 is in progress.
+- Full Python regression run #100 on code commit `fa5c9b79b0c297f6154c306b3ac93cd10f537ec9` completed SUCCESS: 513 tests in 165.765s, 0 failures, 3 skipped. The uploaded source ZIP SHA-256 is `b6c27b0d2e76c191ecf5063b0e1171241f460ad6dbc0d832bd5f4d05add3a8c3` (artifact ID `17200846548`). This code tree is unchanged in the later workflow-only commit `cf526402e5aec2ddefd072612535337cce53e56e`.
+- Xray Native Android Build #64 completed SUCCESS on `cf526402e5aec2ddefd072612535337cce53e56e`, including AAR structure, gomobile isolation, ARM64 ABI and SHA-256 verification.
+- Corrected-head Plugin Import Regression #102/#103 are still running as validation of the corrected workflow path filters; King VPN Android CI #10022 is still running.
 - Historical failures were not hidden: runs #95/#96 exposed eight pure-JVM test-harness failures because the Android-only proc reader entered a source glob; `test_session19_contract.py` now excludes it. Run #101 exposed a duplicated `pull_request` YAML key; the workflow was corrected in commit `cf526402e5aec2ddefd072612535337cce53e56e`.
 
 ### Honest status
