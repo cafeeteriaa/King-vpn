@@ -19,7 +19,7 @@ public final class KingAndroidProcReader implements KingProcessTelemetry.Reader 
         return KingProcessTelemetry.SYSTEM_READER.read(path);
     }
 
-    @Override public String[] list(String path) {
+    @Override public String[] list(String path) throws IOException {
         return KingProcessTelemetry.SYSTEM_READER.list(path);
     }
 
