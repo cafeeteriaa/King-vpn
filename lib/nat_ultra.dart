@@ -399,11 +399,29 @@ _NatSpec _natMk(
       trafficProfile: trafficProfile);
 }
 
+const List<String> _natNamedTrafficProfiles = <String>[
+  'tls-chrome', 'tls-firefox', 'tls-safari', 'tls-edge',
+  'tls-android', 'tls-ios', 'tls-randomized', 'fp-random', 'fp-qq',
+  'fp-360', 'alpn-h2', 'alpn-http11', 'alpn-modern',
+  'fragment-small', 'fragment-medium', 'fragment-tiny',
+  'fragment-multi-packet', 'fragment-20-50', 'fragment-slow',
+  'fragment-coarse', 'fragment-1-2-packets', 'fp-chrome-fragment',
+  'fp-firefox-fragment-tiny', 'fp-randomized-fragment-medium',
+  'fp-ios-fragment', 'alpn-h2-fragment', 'fp-chrome-alpn-modern',
+  'doh-cloudflare', 'doh-google', 'doh-quad9', 'doh-cloudflare-fragment',
+];
+
 List<_NatSpec> _natGenerate() {
   final out = <_NatSpec>[];
   final seen = <String>{for (final b in _natBase) _natSig(b)};
   void add(_NatSpec x) {
     if (seen.add(_natSig(x))) out.add(x);
+  }
+
+  // Register pure named profiles before cross-product variants so each has
+  // a stable, directly selectable matrix entry in the first discovery batch.
+  for (final profile in _natNamedTrafficProfiles) {
+    add(_natMk(trafficProfile: profile));
   }
 
   const fps = [
@@ -558,15 +576,7 @@ int natGrow(int n) {
   // Every named profile supported by Config Forgery is reachable through the
   // same resumable DPI matrix; profiles are applied by the real config adapter.
   const trafficProfiles = <String?>[
-    null, 'tls-chrome', 'tls-firefox', 'tls-safari', 'tls-edge',
-    'tls-android', 'tls-ios', 'tls-randomized', 'fp-random', 'fp-qq',
-    'fp-360', 'alpn-h2', 'alpn-http11', 'alpn-modern',
-    'fragment-small', 'fragment-medium', 'fragment-tiny',
-    'fragment-multi-packet', 'fragment-20-50', 'fragment-slow',
-    'fragment-coarse', 'fragment-1-2-packets', 'fp-chrome-fragment',
-    'fp-firefox-fragment-tiny', 'fp-randomized-fragment-medium',
-    'fp-ios-fragment', 'alpn-h2-fragment', 'fp-chrome-alpn-modern',
-    'doh-cloudflare', 'doh-google', 'doh-quad9', 'doh-cloudflare-fragment',
+    null, ..._natNamedTrafficProfiles,
   ];
 
   // Snapshot mutable discovery inputs for a stable traversal domain. A changed

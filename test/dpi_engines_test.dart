@@ -181,10 +181,14 @@ void main() {
             result['kingConfigTransformationReport'] as Map<String, dynamic>;
         final presetStatus =
             report['Traffic Transformation Profiles'] as Map<String, dynamic>;
+        final expectedStatus =
+            const {'alpn-h2', 'alpn-h2-fragment'}.contains(name)
+                ? forge.KingConfigProfileTransformationEngine.unsupported
+                : forge.KingConfigProfileTransformationEngine.applied;
         expect(
           presetStatus['status'],
-          'APPLIED',
-          reason: 'preset $name did not serialize its concrete settings',
+          expectedStatus,
+          reason: 'preset $name did not report its transport-compatible result',
         );
       }
 

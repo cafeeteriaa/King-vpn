@@ -259,6 +259,7 @@ class KingConfigProfileTransformationEngine {
               .toList();
           if (hostHeaders.length > 1 ||
               hostHeaders.any((entry) =>
+                  (entry.value as String).trim().isNotEmpty &&
                   !_validHostAuthority(entry.value as String))) return false;
         }
       }
@@ -272,7 +273,8 @@ class KingConfigProfileTransformationEngine {
         }
         final serviceName = grpc['serviceName'];
         if (serviceName != null &&
-            (serviceName is! String || !_validHeaderValue(serviceName))) {
+            (serviceName is! String || serviceName.trim().isEmpty ||
+             !_validHeaderValue(serviceName))) {
           return false;
         }
         final multiMode = grpc['multiMode'];
@@ -787,7 +789,7 @@ class KingConfigProfileTransformationEngine {
   }
 
   static bool _validEchConfigList(String value, Map<String, dynamic> tls) {
-    if (value.runes.any((r) => r <= 32 || r == 127 || r == 92)) return false;
+    if (value.runes.any((r) => r < 32 || r == 127 || r == 92)) return false;
     final raw = value.trim();
     if (raw.isEmpty || RegExp(r'\s').hasMatch(raw)) return false;
     if (!raw.contains('://')) {
