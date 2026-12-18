@@ -468,3 +468,16 @@ Branch / Commit / PR: BLOCKED (ZIP تاریخچهٔ Git ندارد و دسترس
 - The native service activation setting remains unchanged. The new native metrics are not represented as device-verified while that path is inactive.
 - Production live-throughput measurement / selection-owner integration remains pending; no additional external measurement traffic was introduced.
 - No next core has been started.
+
+
+---
+
+## Session 42 — Xray evidence persistence hardening (2026-12-19)
+
+- Current PR #155 branch head: `d5be45f4f491718dd3c342ee6fb482e6fe674136`; Draft, unmerged; `main` unchanged.
+- Implemented `KingEvidenceRepository.save()` through shared `KingAtomicFile.replace(tmp, file)`; the previous snapshot is no longer explicitly deleted before attempting replacement.
+- Added `test_evidence_snapshot_uses_shared_atomic_replacement` in `test/test_data_integrity_storage_contract.py`.
+- Code commit: `1b353deb9c32ea6718039f41840b9a6de35ee853`; guard commit: `d5be45f4f491718dd3c342ee6fb482e6fe674136`.
+- Exact-head CI at last inspection: Plugin Import Regression #197 IN_PROGRESS; Xray Native Android Build #129 IN_PROGRESS; Android CI #10087 PENDING. No success is claimed for these runs.
+- Prior exact parent code commit `21fb44b2b67d68797bd62c8a4172babc4f4f9fc9`: Plugin Import Regression #196 SUCCESS and Native Android Build #128 SUCCESS. These results do not verify the new persistence change.
+- Xray Package 4 remains IN_PROGRESS; Packages 5–7 and CORE AUDIT remain pending. Device/network checks remain `NEEDS_DEVICE_TEST` / `NEEDS_NETWORK_TEST`.
