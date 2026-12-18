@@ -1470,8 +1470,13 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         destroy_end = service.index('private static String orEmpty', destroy_start)
         destroy = service[destroy_start:destroy_end]
         self.assertIn('synchronized (workerLock)', destroy)
-        self.assertIn('ex.execute(this::stopEverything)', destroy)
-        self.assertLess(destroy.index('ex.execute(this::stopEverything)'), destroy.index('ex.shutdown()'))
+        self.assertIn('finalWorker = worker;', destroy)
+        self.assertIn('worker = null;', destroy)
+        detach_end = destroy.index('boolean fallbackStop')
+        worker_lock_end = destroy.index('}', destroy.index('synchronized (workerLock)'))
+        self.assertLess(worker_lock_end, detach_end)
+        self.assertIn('finalWorker.execute(this::stopEverything)', destroy)
+        self.assertLess(destroy.index('finalWorker.execute(this::stopEverything)'), destroy.index('finalWorker.shutdown()'))
         self.assertIn('if (fallbackStop) runFallback(this::stopEverything);', destroy)
 
 
