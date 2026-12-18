@@ -1832,23 +1832,26 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
         }
         // The core must stop so its local ports are released. Run it on the worker; shutdown()
         // still runs queued tasks, so this does not block the main thread.
-        boolean fallbackStop = false;
+        ExecutorService finalWorker;
         synchronized (workerLock) {
-            ExecutorService ex = worker;
+            // Detach under the submission lock, but never enqueue a task that can acquire
+            // service locks while workerLock is held. This keeps the lock graph acyclic.
+            finalWorker = worker;
             worker = null;
-            if (ex != null) {
-                try {
-                    // Queue cleanup before shutdown while submissions are excluded by workerLock.
-                    ex.execute(this::stopEverything);
-                } catch (java.util.concurrent.RejectedExecutionException e) {
-                    Log.w(TAG, "worker rejected final cleanup; using fallback", e);
-                    fallbackStop = true;
-                } finally {
-                    ex.shutdown();
-                }
-            } else {
+        }
+        boolean fallbackStop = false;
+        if (finalWorker != null) {
+            try {
+                // All earlier submissions precede this cleanup on the single-thread executor.
+                finalWorker.execute(this::stopEverything);
+            } catch (java.util.concurrent.RejectedExecutionException e) {
+                Log.w(TAG, "worker rejected final cleanup; using fallback", e);
                 fallbackStop = true;
+            } finally {
+                finalWorker.shutdown();
             }
+        } else {
+            fallbackStop = true;
         }
         if (fallbackStop) runFallback(this::stopEverything);
         super.onDestroy();
