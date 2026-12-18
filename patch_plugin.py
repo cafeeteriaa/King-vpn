@@ -148,12 +148,17 @@ def relocate_xray_java_imports(java_root):
     legacy_count = 0
     relocated_count = 0
     for java_file in Path(java_root).rglob('*.java'):
-        source = java_file.read_text(encoding='utf-8')
+        # Preserve upstream line endings: plugin source may be CRLF, and the
+        # relocation must not rewrite unrelated lines merely because imports
+        # are moved into KING's isolated gomobile namespace.
+        with java_file.open('r', encoding='utf-8', newline='') as stream:
+            source = stream.read()
         legacy = source.count(legacy_prefix)
         relocated = source.count(relocated_prefix)
         if legacy:
             source = source.replace(legacy_prefix, relocated_prefix)
-            java_file.write_text(source, encoding='utf-8')
+            with java_file.open('w', encoding='utf-8', newline='') as stream:
+                stream.write(source)
         legacy_count += legacy
         relocated_count += relocated + legacy
     if legacy_count == 0 and relocated_count < 5:
