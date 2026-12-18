@@ -75,8 +75,8 @@ class XrayServiceWiringContractTest(unittest.TestCase):
         retry = SERVICE[SERVICE.index("private void runTunRetry"):
                         SERVICE.index("private void startWatchdog")]
         self.assertGreaterEqual(retry.count("synchronized (schedulerLock)"), 2)
-        stop = SERVICE[SERVICE.index("private void stopEverything()"):
-                       SERVICE.index("private boolean closeTun")]
+        stop_start = SERVICE.index("private void stopEverything()")
+        stop = SERVICE[stop_start: SERVICE.index("private boolean closeTun()", stop_start)]
         self.assertIn("synchronized (schedulerLock)", stop)
         self.assertIn("scheduler = null;", stop)
 
