@@ -97,14 +97,14 @@ class XrayPluginImportRelocationTests(unittest.TestCase):
         path = self.root / "src" / "Core.java"
         path.parent.mkdir(parents=True, exist_ok=True)
         original = b"".join(
-            f"import libv2ray.Type{i};\\r\\n".encode("ascii")
+            f"import libv2ray.Type{i};\r\n".encode("ascii")
             for i in range(5)
         )
         path.write_bytes(original)
 
         self.assertEqual(self.relocate(self.root), (5, 5))
         expected = b"".join(
-            f"import org.kingvpn.xray.libv2ray.Type{i};\\r\\n".encode("ascii")
+            f"import org.kingvpn.xray.libv2ray.Type{i};\r\n".encode("ascii")
             for i in range(5)
         )
         self.assertEqual(path.read_bytes(), expected)
