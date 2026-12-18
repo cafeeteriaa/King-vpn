@@ -28,6 +28,7 @@ on:
     paths:
       - "patch_plugin.py"
       - "test/test_patch_plugin_import_relocation.py"
+      - "test/test_gomobile_xray_package.py"
       - "test/test_source_guards.py"
       - "test/test_proc_stats_java.py"
       - "test/test_transport_evidence_contract.py"
