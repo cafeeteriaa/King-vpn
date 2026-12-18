@@ -90,6 +90,8 @@ jobs:
           python -m unittest discover -s test -p 'test_native_resource_telemetry_wiring.py' -v
           python -m unittest discover -s test -p 'test_transport_evidence_contract.py' -v
           python -m unittest discover -s test -p 'test_config_forgery_engine_structure.py' -v
+          # Full Python regression suite: targeted Xray tests above remain for fast diagnosis.
+          python -m unittest discover -s test -p 'test_*.py' -v
 
       - name: Package PR source snapshot and SHA-256
         if: always()
