@@ -77,6 +77,7 @@ class XrayDeadlineContract(unittest.TestCase):
     def test_xray_adapter_stop_deadlines_use_monotonic_android_clock(self):
         adapter = read("android_src/KingXrayCoreAdapter.java")
         self.assertIn("import android.os.SystemClock;", adapter)
+        self.assertIn("this(service, listener, SystemClock::elapsedRealtime,", adapter)
         self.assertIn("if (SystemClock.elapsedRealtime() >= untilMs) return false;", adapter)
         self.assertIn("final long untilMs = SystemClock.elapsedRealtime() + stopDeadlineMs;", adapter)
         self.assertIn("untilMs - SystemClock.elapsedRealtime()", adapter)
