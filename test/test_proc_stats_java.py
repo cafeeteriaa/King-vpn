@@ -39,6 +39,9 @@ class ProcStatsJvmTest(unittest.TestCase):
         self.assertIn('"resources" ->', activity)
         self.assertIn("ownVpnResourceSnapshot()", dart)
         self.assertIn("invokeMapMethod<Object?, Object?>('resources')", dart)
+        self.assertIn("KingAndroidProcReader.INSTANCE", service)
+        self.assertIn("socketFdCount", service)
+        self.assertIn("appStorageAvailableBytes", service)
 
 
 if __name__ == "__main__":

@@ -70,6 +70,13 @@ public final class KingProcStatsCheck {
                 if (!"/proc/self/fd".equals(path)) throw new java.io.IOException("unexpected " + path);
                 return new String[]{"0", "1", "2", "3"};
             }
+            @Override public String readLink(String path) throws java.io.IOException {
+                if (path.endsWith("/0")) return "socket:[101]";
+                if (path.endsWith("/1")) return "pipe:[102]";
+                if (path.endsWith("/2")) return "/dev/null";
+                if (path.endsWith("/3")) return "anon_inode:[eventfd]";
+                throw new java.io.IOException("unexpected " + path);
+            }
         };
         KingProcessTelemetry telemetry = new KingProcessTelemetry();
         KingProcessTelemetry.Snapshot first = telemetry.sample(reader, 1000L, 100L);
@@ -77,6 +84,7 @@ public final class KingProcStatsCheck {
         check(first.rssKb == 4096L && first.observedAtMs == 1000L, "RSS and observation time are exposed");
         check(first.threadCount == 3L, "process thread count is exposed");
         check(first.openFdCount == 4L, "process open FD count is exposed");
+        check(first.socketFdCount == 1L, "process socket descriptors are counted separately");
         proc.put("/proc/self/stat", "1 (king) S 1 1 1 0 -1 0 0 0 0 0 150 100 0 0 20 0 1 0 1 0 0");
         KingProcessTelemetry.Snapshot second = telemetry.sample(reader, 11000L, 100L);
         check(Math.abs(second.cpuPercent - 10.0) < 1e-9, "CPU rate uses actual elapsed interval and tick frequency");
@@ -90,6 +98,8 @@ public final class KingProcStatsCheck {
                 "proc access failure is represented as unavailable, never zero");
         check(invalid.threadCount == KingProcStats.INVALID && invalid.openFdCount == KingProcStats.INVALID,
                 "unreadable thread and FD data remain unavailable, never zero");
+        check(invalid.socketFdCount == KingProcStats.INVALID,
+                "unreadable socket descriptor targets remain unavailable, never zero");
 
         // Duplicate and out-of-order timestamps must not replace the last good baseline.
         proc.put("/proc/self/stat", "1 (king) S 1 1 1 0 -1 0 0 0 0 0 250 0 0 0 20 0 1 0 1 0 0");

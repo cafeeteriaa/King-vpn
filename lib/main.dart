@@ -16296,6 +16296,9 @@ ListTile( // KINGEXTRAS row
     final nativeRss = _nativeResourceSnapshot['rssKb'];
     final nativeThreads = _nativeResourceSnapshot['threadCount'];
     final nativeOpenFds = _nativeResourceSnapshot['openFdCount'];
+    final nativeSockets = _nativeResourceSnapshot['socketFdCount'];
+    final appStorageAvailable = _nativeResourceSnapshot['appStorageAvailableBytes'];
+    final appStorageTotal = _nativeResourceSnapshot['appStorageTotalBytes'];
     final nativeCpuValid = _nativeResourceSnapshot['available'] == true &&
         _nativeResourceSnapshot['cpuValid'] == true &&
         nativeCpu is num && nativeCpu.isFinite && nativeCpu >= 0;
@@ -16308,12 +16311,27 @@ ListTile( // KINGEXTRAS row
     final nativeOpenFdsValid = _nativeResourceSnapshot['available'] == true &&
         _nativeResourceSnapshot['openFdValid'] == true &&
         nativeOpenFds is num && nativeOpenFds >= 0;
+    final nativeSocketsValid = _nativeResourceSnapshot['available'] == true &&
+        _nativeResourceSnapshot['socketFdValid'] == true &&
+        nativeSockets is num && nativeSockets >= 0;
+    final appStorageValid = _nativeResourceSnapshot['appStorageValid'] == true &&
+        appStorageAvailable is num && appStorageAvailable >= 0 &&
+        appStorageTotal is num && appStorageTotal >= 0;
+    String formatBytes(dynamic value) {
+      if (value is! num || !value.isFinite || value < 0) return 'نامعتبر';
+      final bytes = value.toDouble();
+      if (bytes >= 1024 * 1024 * 1024) return '${(bytes / (1024 * 1024 * 1024)).toStringAsFixed(1)} GB';
+      if (bytes >= 1024 * 1024) return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
+      return '${bytes.round()} B';
+    }
     final nativeResourceLine = !kOwnVpnService
         ? 'منابع native: سرویس اختصاصی فعال نیست'
         : 'منابع native: CPU ${nativeCpuValid ? '${nativeCpu.toStringAsFixed(1)}%' : 'نامعتبر'}'
           ' • RSS ${nativeRssValid ? '${nativeRss.round()} KB' : 'نامعتبر'}'
           ' • Threads ${nativeThreadsValid ? nativeThreads.round() : 'نامعتبر'}'
           ' • FDs ${nativeOpenFdsValid ? nativeOpenFds.round() : 'نامعتبر'}'
+          ' • Sockets ${nativeSocketsValid ? nativeSockets.round() : 'نامعتبر'}'
+          ' • App storage ${appStorageValid ? '${formatBytes(appStorageAvailable)} / ${formatBytes(appStorageTotal)}' : 'نامعتبر'}'
           ' • نمونه ${_nativeResourceSnapshotFetchedAt.millisecondsSinceEpoch == 0 ? 'ندارد' : '${DateTime.now().difference(_nativeResourceSnapshotFetchedAt).inSeconds}s پیش'}';
     return 'اتصال: ${yn(connected)} • مشغول: ${yn(busy)} • در حال جستجو: ${yn(searching)}\n'
         'جستجوی سریع: ${yn(fastDelay)} • تست همزمان: $fastWorkers • تایم‌اوت: ${delayTimeout.inSeconds}s\n'

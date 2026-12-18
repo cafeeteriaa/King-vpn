@@ -10,6 +10,7 @@ import android.content.SharedPreferences;
 import android.net.VpnService;
 import android.os.Build;
 import android.os.ParcelFileDescriptor;
+import android.os.StatFs;
 import android.util.Log;
 
 import org.json.JSONArray;
@@ -248,7 +249,7 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
             ticksPerSecond = -1L;
         }
         latestResourceSnapshot = processTelemetry.sample(
-                KingProcessTelemetry.SYSTEM_READER, android.os.SystemClock.elapsedRealtime(), ticksPerSecond);
+                KingAndroidProcReader.INSTANCE, android.os.SystemClock.elapsedRealtime(), ticksPerSecond);
     }
 
     /** Snapshot for diagnostics; values are -1 when the OS did not provide valid evidence. */
@@ -268,6 +269,20 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
         out.put("threadValid", s.threadCount >= 0L);
         out.put("openFdCount", s.openFdCount);
         out.put("openFdValid", s.openFdCount >= 0L);
+        out.put("socketFdCount", s.socketFdCount);
+        out.put("socketFdValid", s.socketFdCount >= 0L);
+        long storageTotalBytes = KingProcStats.INVALID;
+        long storageAvailableBytes = KingProcStats.INVALID;
+        try {
+            StatFs storage = new StatFs(getFilesDir().getAbsolutePath());
+            storageTotalBytes = storage.getTotalBytes();
+            storageAvailableBytes = storage.getAvailableBytes();
+        } catch (RuntimeException | LinkageError unavailable) {
+            // Storage telemetry is diagnostic only; unavailable must not affect VPN startup.
+        }
+        out.put("appStorageTotalBytes", storageTotalBytes);
+        out.put("appStorageAvailableBytes", storageAvailableBytes);
+        out.put("appStorageValid", storageTotalBytes >= 0L && storageAvailableBytes >= 0L);
         return out;
     }
 
