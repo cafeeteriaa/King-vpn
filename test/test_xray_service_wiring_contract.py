@@ -66,6 +66,20 @@ class XrayServiceWiringContractTest(unittest.TestCase):
                            SERVICE.index("private void stopWatchdog")]
         self.assertIn("synchronized (schedulerLock)", watchdog)
 
+    def test_scheduler_teardown_is_serialized_with_retry_submission(self):
+        destroy = SERVICE[SERVICE.index("public void onDestroy()"):
+                          SERVICE.index("private static String orEmpty")]
+        self.assertIn("synchronized (schedulerLock)", destroy)
+        self.assertIn("LEDGER.mayAttemptRelease(generation)", destroy)
+        self.assertIn("scheduler = null;", destroy)
+        retry = SERVICE[SERVICE.index("private void runTunRetry"):
+                        SERVICE.index("private void startWatchdog")]
+        self.assertGreaterEqual(retry.count("synchronized (schedulerLock)"), 2)
+        stop = SERVICE[SERVICE.index("private void stopEverything()"):
+                       SERVICE.index("private boolean closeTun")]
+        self.assertIn("synchronized (schedulerLock)", stop)
+        self.assertIn("scheduler = null;", stop)
+
     def test_default_network_callback_is_debounced_and_lifecycle_bound(self):
         self.assertIn("registerDefaultNetworkCallback(callback)", SERVICE)
         self.assertIn("unregisterNetworkCallback(callback)", SERVICE)
