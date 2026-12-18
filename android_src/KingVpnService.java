@@ -1053,7 +1053,9 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
      * relevant while the TUN is owned; the retry owner decides when it may be released.
      */
     private void requestTunRelease(String reason) {
-        if (!tunOwned()) return;
+        // The Java handle may already be absent while the process ledger still records this
+        // generation as owner. In that case we still need a verified native stop and ledger release.
+        if (!tunOwned() && !LEDGER.mayAttemptRelease(generation)) return;
         final long now = android.os.SystemClock.elapsedRealtime();
         boolean started = tunRetry.request(now, reason);
         // BLOCKED is terminal for request(). The owner may re-arm it explicitly, from a live stop.
@@ -1125,11 +1127,15 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
         }
         if (locked) {
             try {
-                if (!tunOwned()) {
-                    released = true; // nothing left to release
-                } else if (!LEDGER.mayAttemptRelease(generation)) {
-                    staleOwner = true; // another generation owns the TUN; this one must not act
+                if (!LEDGER.mayAttemptRelease(generation)) {
+                    if (!tunOwned()) {
+                        released = true; // neither a descriptor nor ledger ownership remains
+                    } else {
+                        staleOwner = true; // a descriptor exists, but another generation owns it
+                    }
                 } else {
+                    // Ledger ownership, not the Java field, decides whether a release is owed.
+                    // closeTun() also reconciles an absent local FD after a verified native stop.
                     boolean verified = stopCoreNow();
                     if (verified) released = closeTun();
                 }
@@ -1553,15 +1559,18 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
 
     /** Caller holds tunLock. */
     private boolean releaseTunLocked() {
-        if (tun == null) return true;
+        if (tun == null && !LEDGER.mayAttemptRelease(generation)) return true;
+        // A missing Java descriptor is not proof that the process-scoped ownership record
+        // was released. Reconcile the ledger only after the caller has verified native stop.
         KingTunGenerationLedger.Decision d = LEDGER.releaseTun(generation, true);
         if (d != KingTunGenerationLedger.Decision.ALLOWED) {
             lastError = "TUN retained: release refused by ownership ledger (" + d + ")";
             Log.e(TAG, lastError);
             return false;
         }
-        closeQuietly(tun);
+        ParcelFileDescriptor owned = tun;
         tun = null;
+        closeQuietly(owned);
         return true;
     }
 
@@ -1870,8 +1879,8 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
      */
     private void ensureTunReleaseScheduler() {
         // Do not nest schedulerLock inside tunLock: release requests can schedule while
-        // holding tunLock. Read ownership first, then serialize only executor access.
-        if (!tunOwned()) return;
+        // holding tunLock. The process ledger is authoritative even if this object lost its FD.
+        if (!tunOwned() && !LEDGER.mayAttemptRelease(generation)) return;
         synchronized (schedulerLock) {
             ScheduledExecutorService current = scheduler;
             if (current != null && !current.isShutdown() && !current.isTerminated()) return;
