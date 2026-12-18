@@ -52,6 +52,9 @@ class RunLedgerJavaCheck(unittest.TestCase):
     def test_run_ledger_lifecycle_and_expiry_contract(self):
         self._run_check("KingRunLedgerCheck")
 
+    def test_shadow_run_owner_cancels_replaced_and_failed_runs(self):
+        self._run_check("KingShadowRunOwnerCheck")
+
     def test_run_measurement_commits_with_end_timestamp(self):
         self._run_check("KingRunMeasurementCheck")
 

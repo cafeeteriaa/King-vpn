@@ -351,6 +351,7 @@ shutil.copy('android_src/KingFailoverSelection.java', ja)
 shutil.copy('android_src/KingFailoverShadow.java', ja)
 shutil.copy('android_src/KingRunIds.java', ja)
 shutil.copy('android_src/KingRunLedger.java', ja)
+shutil.copy('android_src/KingShadowRunOwner.java', ja)
 old_java_main = os.path.join(ja, 'MainActivity.java')
 if os.path.exists(old_java_main):
     os.remove(old_java_main)

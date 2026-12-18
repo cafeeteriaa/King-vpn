@@ -921,8 +921,19 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
             } finally {
                 endNative();
             }
+            if (!ok) {
+                // A failed native start is terminal for this shadow run; do not leave
+                // an ACTIVE record behind when failover moves to another server.
+                recordShadowStartFailure();
+            }
             if (ok) {
-                boolean startupTraffic = verifyStartupTraffic();
+                boolean startupTraffic;
+                try {
+                    startupTraffic = verifyStartupTraffic();
+                } catch (RuntimeException | Error probeFailure) {
+                    recordShadowStartup(false);
+                    throw probeFailure;
+                }
                 recordShadowStartup(startupTraffic);
                 if (!startupTraffic) {
                     lastError = "core started but real tunnel traffic could not be verified";
@@ -1551,16 +1562,17 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
      * Set SHADOW_RUN_TRACKING to false to turn it off completely.
      */
     private static final boolean SHADOW_RUN_TRACKING = true;
-    private final KingRunLedger shadowRuns = new KingRunLedger();
-    private volatile KingRunLedger.Token shadowRun = null;
+    /** One active shadow run owner; every terminal path clears its token. */
+    private final KingShadowRunOwner shadowRunOwner = new KingShadowRunOwner();
 
     private void beginShadowRun(Srv s) {
         if (!SHADOW_RUN_TRACKING) return;
         try {
-            shadowRun = shadowRuns.begin(KingRunIds.resourceIdFor(s.config), s.config, s.coreId,
+            // begin() cancels the previous active token before replacing it, including
+            // when failover moves to a different config/resource identity.
+            shadowRunOwner.begin(KingRunIds.resourceIdFor(s.config), s.config, s.coreId,
                     STARTUP_PROBE_TIMEOUT_MS * 4L, System.currentTimeMillis());
         } catch (RuntimeException e) {
-            shadowRun = null;
             Log.w(TAG, "shadow run not started");
         }
     }
@@ -1568,21 +1580,30 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
     private void recordShadowStartup(boolean startupTraffic) {
         if (!SHADOW_RUN_TRACKING) return;
         try {
-            KingRunLedger.Token t = shadowRun;
-            if (t == null) return;
-            KingRunLedger.Accept accept = shadowRuns.complete(t,
-                    startupTraffic ? "startup-probe-ok" : "startup-probe-failed", System.currentTimeMillis());
+            KingRunLedger.Accept accept = shadowRunOwner.complete(
+                    startupTraffic ? "startup-probe-ok" : "startup-probe-failed",
+                    System.currentTimeMillis());
             Log.i(TAG, "shadow run: startup_probe=" + (startupTraffic ? "ok" : "failed") + " recorded=" + accept);
         } catch (RuntimeException e) {
             Log.w(TAG, "shadow run record skipped");
         }
     }
 
+    private void recordShadowStartFailure() {
+        if (!SHADOW_RUN_TRACKING) return;
+        try {
+            KingRunLedger.Accept accept = shadowRunOwner.complete(
+                    "core-start-failed", System.currentTimeMillis());
+            Log.i(TAG, "shadow run: core_start=failed recorded=" + accept);
+        } catch (RuntimeException e) {
+            Log.w(TAG, "shadow start-failure record skipped");
+        }
+    }
+
     private void cancelShadowRuns(String why) {
         if (!SHADOW_RUN_TRACKING) return;
         try {
-            int cancelled = shadowRuns.cancelAll();
-            shadowRun = null;
+            int cancelled = shadowRunOwner.cancelAll();
             Log.i(TAG, "shadow runs cancelled: " + cancelled + " (" + why + ")");
         } catch (RuntimeException e) {
             Log.w(TAG, "shadow run cancel skipped");
