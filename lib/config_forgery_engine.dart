@@ -2363,10 +2363,16 @@ class KingConfigProfileTransformationEngine {
       } else {
         final patch = profile.transportSettings[selectedSection] as Map;
         final current = _m(stream[selectedSection]);
-        stream[selectedSection] = _deepMergeJsonMaps(current, patch);
-        streamChanged = true;
-        mark('Transport-specific Settings', applied,
-            'Selected transport settings merged losslessly; native Xray validation remains separate');
+        final merged = _deepMergeJsonMaps(current, patch);
+        if (!_validFullTransportSettings(selectedSection, merged)) {
+          mark('Transport-specific Settings', invalid,
+              'Selected transport settings failed Xray schema and control-character validation');
+        } else {
+          stream[selectedSection] = merged;
+          streamChanged = true;
+          mark('Transport-specific Settings', applied,
+              'Selected transport settings merged losslessly and passed structural validation');
+        }
       }
     } else {
       mark('Transport-specific Settings', notApplied);
