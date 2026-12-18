@@ -93,6 +93,22 @@ class XrayPluginImportRelocationTests(unittest.TestCase):
             self.assertNotIn("import libv2ray.", source)
             self.assertEqual(source.count("import org.kingvpn.xray.libv2ray."), 3 if path.name == "Core.java" else 2)
 
+    def test_preserves_crlf_line_endings_when_relocating(self):
+        path = self.root / "src" / "Core.java"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        original = b"".join(
+            f"import libv2ray.Type{i};\\r\\n".encode("ascii")
+            for i in range(5)
+        )
+        path.write_bytes(original)
+
+        self.assertEqual(self.relocate(self.root), (5, 5))
+        expected = b"".join(
+            f"import org.kingvpn.xray.libv2ray.Type{i};\\r\\n".encode("ascii")
+            for i in range(5)
+        )
+        self.assertEqual(path.read_bytes(), expected)
+
     def test_rejects_insufficient_imports(self):
         self.write_java(
             "Core.java",
