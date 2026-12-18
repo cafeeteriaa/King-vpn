@@ -1060,6 +1060,22 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
         if (s != null) s.shutdown();
     }
 
+    /**
+     * Stale-owner path: the process ledger has positively denied this generation ownership.
+     * Its local descriptor must not authorize a retry or keep an executor alive; only an
+     * already-running start can still need the scheduler.
+     */
+    private void shutdownSchedulerIfNoStartInFlightAfterDestroy() {
+        if (!serviceDestroyed || inFlight.get() != 0) return;
+        ScheduledExecutorService s;
+        synchronized (schedulerLock) {
+            if (!serviceDestroyed || inFlight.get() != 0) return;
+            s = scheduler;
+            scheduler = null;
+        }
+        if (s != null) s.shutdown();
+    }
+
     /** True while this service still owns a TUN descriptor. */
     private boolean tunOwned() {
         synchronized (tunLock) {
@@ -1169,8 +1185,10 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
             lastError = "TUN retained: owned by another service generation";
             Log.e(TAG, lastError);
             if (serviceDestroyed) {
-                // In-flight starts may still need this scheduler after the retry cycle ends.
-                shutdownSchedulerIfIdleAfterDestroy();
+                // This generation no longer owns the TUN; retain the scheduler only until
+                // any start already in flight has drained. Do not let a stale local FD keep
+                // an otherwise ownerless executor alive forever.
+                shutdownSchedulerIfNoStartInFlightAfterDestroy();
             }
             return;
         }
