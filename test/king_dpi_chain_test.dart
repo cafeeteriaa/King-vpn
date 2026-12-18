@@ -626,6 +626,18 @@ void main() {
           KingDpiStrategy.alternateTransport,
         ]),
       );
+      expect(
+        result.unavailableStrategyReasons.keys,
+        containsAll(<KingDpiStrategy>[
+          KingDpiStrategy.streamSegmentation,
+          KingDpiStrategy.boundedPadding,
+          KingDpiStrategy.alternateTransport,
+        ]),
+      );
+      expect(
+        result.unavailableStrategyReasons.values,
+        everyElement(contains('adapter')),
+      );
     });
 
     test('rejects successful optional adapters with evidence for the wrong stage', () async {
