@@ -91,9 +91,29 @@ def _check_wiring(src):
     sched = _section(src, "private void scheduleTask(Runnable task, int delaySec)", "/** جدید: cancels the pending tick.")
     if sched is None or "if (serviceDestroyed) return;" not in sched:
         problems.append("scheduleTask may create an executor after onDestroy")
-    if "if (serviceDestroyed) {\n                ScheduledExecutorService s = scheduler;" not in src \
-            and "if (serviceDestroyed && !tunOwned()) {" not in src:
-        problems.append("no shutdown path for the scheduler once a destroyed service owns nothing")
+    # Scheduler shutdown is centralized: a destroyed service may keep the executor
+    # while an in-flight start or TUN release is unresolved, then close it only after
+    # the descriptor and process ledger both prove this generation owns nothing.
+    shutdown = _section(src, "private void shutdownSchedulerIfIdleAfterDestroy()", "private boolean tunOwned()")
+    if shutdown is None:
+        problems.append("destroyed-service idle scheduler shutdown helper missing")
+    else:
+        for guard, message in [
+            ("!serviceDestroyed", "scheduler shutdown is not limited to destroyed services"),
+            ("inFlight.get() != 0", "scheduler may shut down while a start is in flight"),
+            ("tunOwned()", "scheduler may shut down while a local TUN is owned"),
+            ("LEDGER.mayAttemptRelease(generation)", "scheduler may shut down while ledger release is owed"),
+            ("s.shutdown()", "idle destroyed-service scheduler is not shut down"),
+            ("synchronized (schedulerLock)", "idle scheduler shutdown is not serialized"),
+        ]:
+            if guard not in shutdown:
+                problems.append(message)
+    stop_all = _section(src, "private void stopEverything()", "private boolean closeTun()")
+    if stop_all is None or "shutdownSchedulerIfIdleAfterDestroy();" not in stop_all:
+        problems.append("stopEverything does not retire the idle destroyed-service scheduler")
+    start_finally = _section(src, "private boolean bringUp(Srv s, int myAttempt)", "private boolean tunOwned()")
+    if start_finally is None or "shutdownSchedulerIfIdleAfterDestroy();" not in start_finally:
+        problems.append("in-flight start completion does not re-check destroyed scheduler shutdown")
     return problems
 
 
@@ -142,6 +162,11 @@ class TunGenerationWiringTest(unittest.TestCase):
         mutated = SERVICE.replace("if (sch != null && releaseMayBeNeeded) {",
                                   "if (sch != null && tunRetry.isPending()) {", 1)
         self.assertIn("onDestroy does not preserve the scheduler for an owned TUN", _check_wiring(mutated))
+
+    def test_negative_control_destroyed_scheduler_shutdown_hook_is_detected(self):
+        mutated = SERVICE.replace("shutdownSchedulerIfIdleAfterDestroy();", "// shutdown hook removed", 1)
+        self.assertIn("stopEverything does not retire the idle destroyed-service scheduler",
+                      _check_wiring(mutated))
 
     def test_negative_control_native_start_ungated_is_detected(self):
         mutated = SERVICE.replace("LEDGER.startNative(generation)", "KingTunGenerationLedger.Decision.ALLOWED", 1)
