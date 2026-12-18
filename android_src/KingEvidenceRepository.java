@@ -118,12 +118,7 @@ public final class KingEvidenceRepository {
                 }
             }
         }
-        if (file.exists() && !file.delete()) {
-            throw new IOException("cannot replace evidence file");
-        }
-        if (!tmp.renameTo(file)) {
-            throw new IOException("cannot move evidence file into place");
-        }
+        KingAtomicFile.replace(tmp, file);
     }
 
     /** Loads a saved file. A missing file gives an empty store; malformed lines are counted and skipped. */
