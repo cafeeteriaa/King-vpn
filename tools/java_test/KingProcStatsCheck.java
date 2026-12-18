@@ -169,7 +169,7 @@ public final class KingProcStatsCheck {
         // A bad CPU sample must not rewind the baseline or prevent a later valid rate.
         final java.util.Map<String, String> recoveryProc = new java.util.HashMap<>();
         recoveryProc.put("/proc/self/stat", "1 (king) S 1 1 1 0 -1 0 0 0 0 0 10 0 0 0 20 0 1 0 1 0 0");
-        recoveryProc.put("/proc/self/status", "VmRSS:\\t 100 kB\\nThreads:\\t 2\\n");
+        recoveryProc.put("/proc/self/status", "VmRSS:\t 100 kB\nThreads:\t 2\n");
         KingProcessTelemetry.Reader recoveryReader = new KingProcessTelemetry.Reader() {
             @Override public String read(String path) throws java.io.IOException {
                 String value = recoveryProc.get(path);
