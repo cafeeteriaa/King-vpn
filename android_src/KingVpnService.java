@@ -8,6 +8,8 @@ import android.app.Service;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.net.VpnService;
+import android.net.ConnectivityManager;
+import android.net.Network;
 import android.os.Build;
 import android.os.ParcelFileDescriptor;
 import android.os.StatFs;
@@ -166,6 +168,10 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
     private volatile ScheduledExecutorService scheduler = null;
     // جدید: the pending watchdog tick; cancelled when replaced
     private volatile ScheduledFuture<?> watchdogTask = null;
+    /** Default-network observer is lifecycle-bound and only accelerates the existing watchdog. */
+    private volatile ConnectivityManager networkManager = null;
+    private volatile ConnectivityManager.NetworkCallback networkCallback = null;
+    private final AtomicBoolean networkCheckPending = new AtomicBoolean(false);
     /** Attempt id of the start that is currently active; sent with every status message. */
     private volatile int activeAttemptId = 0;
     private int currentIdx = 0;
@@ -343,6 +349,67 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
         worker = Executors.newSingleThreadExecutor();
         instance = this; // جدید
         wireCoreOnce(); // جدید: was setUpListener() on every start
+        registerNetworkCallback();
+    }
+
+    /** Register a default-network observer on API 24+; older devices retain periodic watchdog checks. */
+    private void registerNetworkCallback() {
+        if (Build.VERSION.SDK_INT < 24 || serviceDestroyed) return;
+        try {
+            ConnectivityManager manager =
+                    (ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
+            if (manager == null) return;
+            ConnectivityManager.NetworkCallback callback = new ConnectivityManager.NetworkCallback() {
+                @Override public void onAvailable(Network network) {
+                    queueNetworkHealthCheck("default network available");
+                }
+
+                @Override public void onLost(Network network) {
+                    queueNetworkHealthCheck("default network lost");
+                }
+            };
+            manager.registerDefaultNetworkCallback(callback);
+            networkManager = manager;
+            networkCallback = callback;
+        } catch (RuntimeException e) {
+            // Callback support is an acceleration only; periodic watchdog remains the fallback.
+            Log.w(TAG, "default-network callback unavailable; periodic watchdog remains active", e);
+        }
+    }
+
+    /** Coalesce callback bursts and run the existing health/failover path on the shared scheduler. */
+    private void queueNetworkHealthCheck(String reason) {
+        if (serviceDestroyed || stopping || !active) return;
+        if (!networkCheckPending.compareAndSet(false, true)) return;
+        try {
+            scheduleTask(() -> {
+                try {
+                    if (!serviceDestroyed && !stopping && active) {
+                        Log.i(TAG, "network change: " + reason + "; running health check");
+                        checkOnce();
+                    }
+                } finally {
+                    networkCheckPending.set(false);
+                }
+            }, 0);
+        } catch (RuntimeException e) {
+            networkCheckPending.set(false);
+            Log.w(TAG, "network-change health check could not be scheduled", e);
+        }
+    }
+
+    /** Unregister before service teardown so callbacks cannot revive the watchdog. */
+    private void unregisterNetworkCallback() {
+        ConnectivityManager manager = networkManager;
+        ConnectivityManager.NetworkCallback callback = networkCallback;
+        networkManager = null;
+        networkCallback = null;
+        if (manager == null || callback == null) return;
+        try {
+            manager.unregisterNetworkCallback(callback);
+        } catch (RuntimeException e) {
+            Log.w(TAG, "default-network callback unregister failed", e);
+        }
     }
 
     @Override
@@ -1720,6 +1787,7 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
     public void onDestroy() {
         if (instance == this) instance = null; // جدید
         serviceDestroyed = true;
+        unregisterNetworkCallback();
         LEDGER.markDestroyed(generation);
         stopWatchdog();
         requestStop();

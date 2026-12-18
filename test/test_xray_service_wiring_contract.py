@@ -46,6 +46,20 @@ class XrayServiceWiringContractTest(unittest.TestCase):
         self.assertLess(commit_clear, restore.index("servers.addAll(restored);"))
         self.assertLess(restore.index("if (restored.isEmpty())"), restore.index("servers.addAll(restored);"))
 
+    def test_default_network_callback_is_debounced_and_lifecycle_bound(self):
+        self.assertIn("registerDefaultNetworkCallback(callback)", SERVICE)
+        self.assertIn("unregisterNetworkCallback(callback)", SERVICE)
+        self.assertIn("if (Build.VERSION.SDK_INT < 24 || serviceDestroyed) return;", SERVICE)
+        self.assertIn("networkCheckPending.compareAndSet(false, true)", SERVICE)
+        self.assertIn('queueNetworkHealthCheck("default network available")', SERVICE)
+        self.assertIn('queueNetworkHealthCheck("default network lost")', SERVICE)
+        self.assertIn("scheduleTask(() ->", SERVICE)
+        self.assertIn("checkOnce();", SERVICE)
+        self.assertIn("unregisterNetworkCallback();",
+                      SERVICE[SERVICE.index("public void onDestroy()"):])
+        prepare = (ROOT / "prepare_android.py").read_text(encoding="utf-8")
+        self.assertIn("'android.permission.ACCESS_NETWORK_STATE'", prepare)
+
     def test_service_refuses_xray_start_when_listener_refresh_fails(self):
         self.assertIn("if (core == xrayCore && !xrayCore.refreshListener())", SERVICE)
         self.assertIn("lastError = xrayCore.diagnostic();", SERVICE)
