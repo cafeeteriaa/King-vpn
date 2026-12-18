@@ -1511,21 +1511,37 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
             String raw = sp.getString("list", "");
             if (raw == null || raw.isEmpty()) return false;
             JSONArray arr = new JSONArray(raw);
-            servers.clear();
+            // Restore transactionally: one damaged backup must not discard valid later targets.
+            List<Srv> restored = new ArrayList<>();
             for (int i = 0; i < arr.length(); i++) {
-                JSONObject o = arr.getJSONObject(i);
+                JSONObject o = arr.optJSONObject(i);
+                if (o == null) {
+                    Log.w(TAG, "skipping malformed saved server at index " + i);
+                    continue;
+                }
+                String config = o.optString("config", "");
+                if (config == null || config.isEmpty()) {
+                    Log.w(TAG, "skipping saved server without config at index " + i);
+                    continue;
+                }
                 String savedCoreId = o.optString("coreId", "xray");
                 if (savedCoreId == null || savedCoreId.trim().isEmpty()) {
                     savedCoreId = "xray";
                 }
-                servers.add(new Srv(o.optString("config"), o.optString("remark"),
+                restored.add(new Srv(config, o.optString("remark"),
                         o.optString("addr"), o.optString("port"), savedCoreId));
             }
+            if (restored.isEmpty()) {
+                servers.clear();
+                return false;
+            }
+            servers.clear();
+            servers.addAll(restored);
             currentIdx = Math.max(0, Math.min(sp.getInt("idx", 0), servers.size() - 1));
             listExhaustedStreak = 0;
             healthyStreak = 0;
             nationalMode = sp.getBoolean("national", false);
-            return !servers.isEmpty();
+            return true;
         } catch (Exception e) {
             Log.w(TAG, "loadState failed", e);
             return false;
