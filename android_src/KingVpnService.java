@@ -1817,8 +1817,13 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
             if (sch == null && releaseMayBeNeeded) {
                 // Recover a scheduler lost between the initial ownership check and teardown.
                 // The ledger is the authoritative generation owner; do not acquire tunLock here.
-                sch = Executors.newSingleThreadScheduledExecutor();
-                scheduler = sch;
+                try {
+                    sch = Executors.newSingleThreadScheduledExecutor();
+                    scheduler = sch;
+                } catch (RuntimeException unavailable) {
+                    lastError = "TUN retained: release scheduler could not be restored during destroy";
+                    Log.e(TAG, lastError, unavailable);
+                }
             }
             if (!releaseMayBeNeeded) scheduler = null;
         }
