@@ -248,7 +248,7 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
             ticksPerSecond = -1L;
         }
         latestResourceSnapshot = processTelemetry.sample(
-                KingProcessTelemetry.SYSTEM_READER, System.currentTimeMillis(), ticksPerSecond);
+                KingProcessTelemetry.SYSTEM_READER, android.os.SystemClock.elapsedRealtime(), ticksPerSecond);
     }
 
     /** Snapshot for diagnostics; values are -1 when the OS did not provide valid evidence. */
