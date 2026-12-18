@@ -23,3 +23,17 @@ Code under CI validation: `cf526402e5aec2ddefd072612535337cce53e`
 - `NEEDS_DEVICE_TEST`: Android runtime, TUN lifecycle/release, process crash/restart.
 - `NEEDS_NETWORK_TEST`: DNS/IP leak, real-network failover, Wi-Fi/cellular transitions.
 - `PENDING`: production live-throughput measurement and evidence-backed selection integration.
+
+
+## Session 42 — Xray evidence-store durability follow-up (2026-12-19)
+
+- Current branch head: `d5be45f4f491718dd3c342ee6fb482e6fe674136`.
+- PR #155 remains Draft / unmerged; `main` unchanged.
+- Implemented: `KingEvidenceRepository.save()` now delegates replacement to the shared `KingAtomicFile.replace(tmp, file)` path instead of deleting the previous evidence file before attempting the rename.
+- Added a storage contract guard that rejects regression to delete-then-rename replacement.
+- Code commit: `1b353deb9c32ea6718039f41840b9a6de35ee853`.
+- Test commit / current head: `d5be45f4f491718dd3c342ee6fb482e6fe674136`.
+- Exact-head CI: Xray Plugin Import Regression #197 IN_PROGRESS; Xray Native Android Build #129 IN_PROGRESS; King VPN Android CI #10087 PENDING at last inspection. Do not claim these runs passed.
+- Prior exact commit `21fb44b2b67d68797bd62c8a4172babc4f4f9fc9`: Plugin Import Regression #196 SUCCESS and Native Android Build #128 SUCCESS. Android CI #10086 was still in progress at last inspection; its in-progress Leaf/sing-box build stages are not evidence for the newer code.
+- Package 4 remains IN_PROGRESS. Package 5–7 and Xray CORE AUDIT remain open. Device and live-network checks remain `NEEDS_DEVICE_TEST` / `NEEDS_NETWORK_TEST`.
+- Next: inspect exact-head CI #197/#129/#10087; fix any reproducible failure; continue Package 4 persistence/recovery and lifecycle audit. Do not start sing-box.
