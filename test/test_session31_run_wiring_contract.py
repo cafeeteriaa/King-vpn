@@ -53,6 +53,12 @@ class ShadowRunHookContract(unittest.TestCase):
         self.assertIn("recordShadowStartFailure();", self.service)
         self.assertIn('"core-start-failed"', self.service)
 
+    def test_service_relative_deadlines_use_monotonic_clock(self):
+        self.assertNotIn("System.currentTimeMillis()", self.service)
+        self.assertIn("android.os.SystemClock.elapsedRealtime()", self.service)
+        self.assertIn("BRING_UP_TIMEOUT_MS", self.service)
+        self.assertIn("tunRetry.onAttempt(now, locked, released)", self.service)
+
     def test_shadow_run_tracking_has_an_off_switch(self):
         self.assertIn("private static final boolean SHADOW_RUN_TRACKING = true;", self.service)
 

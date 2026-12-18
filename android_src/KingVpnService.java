@@ -593,10 +593,10 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
         attemptThread.start();
 
         synchronized (waitLock) {
-            long deadline = System.currentTimeMillis() + BRING_UP_TIMEOUT_MS;
+            long deadline = android.os.SystemClock.elapsedRealtime() + BRING_UP_TIMEOUT_MS;
             while (!done[0]) {
                 if (stopping) break; // جدید: a Stop cancels this wait at once instead of up to 20 s
-                long remaining = deadline - System.currentTimeMillis();
+                long remaining = deadline - android.os.SystemClock.elapsedRealtime();
                 if (remaining <= 0) break;
                 try {
                     waitLock.wait(Math.min(remaining, 100L)); // جدید: short slices so Stop is seen quickly
@@ -834,8 +834,8 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
             if (previous != core && previous != null
                     && (previous.isRunning() || "UNCERTAIN".equals(previous.lifecycleState()))) {
                 stopCoreNow();
-                long switchDeadline = System.currentTimeMillis() + 1500L;
-                while (previous.isRunning() && !coreStopping && System.currentTimeMillis() < switchDeadline) {
+                long switchDeadline = android.os.SystemClock.elapsedRealtime() + 1500L;
+                while (previous.isRunning() && !coreStopping && android.os.SystemClock.elapsedRealtime() < switchDeadline) {
                     try { Thread.sleep(50); } catch (InterruptedException ie) {
                         Thread.currentThread().interrupt();
                         break;
@@ -860,9 +860,9 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
             if (core.isRunning() || "UNCERTAIN".equals(core.lifecycleState())) {
                 stopCoreNow();
                 // Poll briefly until the core reports stopped (its flag may lag the call).
-                long until = System.currentTimeMillis() + 1500L;
+                long until = android.os.SystemClock.elapsedRealtime() + 1500L;
                 while (core.isRunning() && !coreStopping
-                        && System.currentTimeMillis() < until) {
+                        && android.os.SystemClock.elapsedRealtime() < until) {
                     try { Thread.sleep(50); } catch (InterruptedException ie) {
                         Thread.currentThread().interrupt();
                         break;
@@ -990,7 +990,7 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
      */
     private void requestTunRelease(String reason) {
         if (!tunOwned()) return;
-        final long now = System.currentTimeMillis();
+        final long now = android.os.SystemClock.elapsedRealtime();
         boolean started = tunRetry.request(now, reason);
         // BLOCKED is terminal for request(). The owner may re-arm it explicitly, from a live stop.
         if (!started && LEDGER.mayAttemptRelease(generation)) {
@@ -1084,7 +1084,7 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
             }
             return;
         }
-        long now = System.currentTimeMillis();
+        long now = android.os.SystemClock.elapsedRealtime();
         KingTunReleaseRetry.Action action = tunRetry.onAttempt(now, locked, released);
         if (action == KingTunReleaseRetry.Action.RETRY_AFTER) {
             if (!scheduleTunRetry(tunRetry.delayUntilNextMs(now))) {
@@ -1591,7 +1591,7 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
             // begin() cancels the previous active token before replacing it, including
             // when failover moves to a different config/resource identity.
             shadowRunOwner.begin(KingRunIds.resourceIdFor(s.config), s.config, s.coreId,
-                    STARTUP_PROBE_TIMEOUT_MS * 4L, System.currentTimeMillis());
+                    STARTUP_PROBE_TIMEOUT_MS * 4L, android.os.SystemClock.elapsedRealtime());
         } catch (RuntimeException e) {
             Log.w(TAG, "shadow run not started");
         }
@@ -1602,7 +1602,7 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
         try {
             KingRunLedger.Accept accept = shadowRunOwner.complete(
                     startupTraffic ? "startup-probe-ok" : "startup-probe-failed",
-                    System.currentTimeMillis());
+                    android.os.SystemClock.elapsedRealtime());
             Log.i(TAG, "shadow run: startup_probe=" + (startupTraffic ? "ok" : "failed") + " recorded=" + accept);
         } catch (RuntimeException e) {
             Log.w(TAG, "shadow run record skipped");
@@ -1613,7 +1613,7 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
         if (!SHADOW_RUN_TRACKING) return;
         try {
             KingRunLedger.Accept accept = shadowRunOwner.complete(
-                    "core-start-failed", System.currentTimeMillis());
+                    "core-start-failed", android.os.SystemClock.elapsedRealtime());
             Log.i(TAG, "shadow run: core_start=failed recorded=" + accept);
         } catch (RuntimeException e) {
             Log.w(TAG, "shadow start-failure record skipped");
