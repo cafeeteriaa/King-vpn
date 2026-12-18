@@ -48,6 +48,9 @@ class BuildCopyClosureContract(unittest.TestCase):
     def test_the_service_itself_is_copied(self):
         self.assertIn("shutil.copy('android_src/KingVpnService.java', ja)", self.prepare)
 
+    def test_process_telemetry_dependency_is_copied(self):
+        self.assertIn("shutil.copy('android_src/KingProcessTelemetry.java', ja)", self.prepare)
+
 
 if __name__ == "__main__":
     unittest.main()
