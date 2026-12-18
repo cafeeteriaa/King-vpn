@@ -14,6 +14,7 @@ class GomobileXrayPackagePatchTests(unittest.TestCase):
             "bind/java/Seq.java": "package go;\nimport go.Universe;\n",
             "bind/java/seq_android.c.support": 'Java_go_Seq_init\nJava_go_Seq_destroyRef\nJava_go_Seq_incGoRef\n"Lgo/Seq$Ref;"\n" Lgo/Seq$GoObject;"\nFindClass(env, "go/Seq$Ref")\n',
             "bind/java/seq_android.h": 'LOG_INFO("go/Seq");\n',
+            "bind/java/context_android.c": 'Java_go_Seq_setContext(JNIEnv* env, jclass clazz, jobject ctx) {\\n    setContext(vm, ctx);\\n}\\n',
         }
         for relative, content in files.items():
             path = root / relative
