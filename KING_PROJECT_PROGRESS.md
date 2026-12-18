@@ -418,7 +418,7 @@ Branch / Commit / PR: BLOCKED (ZIP تاریخچهٔ Git ندارد و دسترس
 
 ---
 
-## Session 36 — Xray resource telemetry monotonicity fix (2026-12-18)
+## Session 41 — Xray resource telemetry and lifecycle hardening (2026-12-18)
 
 - Source branch: `dev/xray-completion-20261218`; PR #155 remains OPEN / DRAFT; `main` is unchanged.
 - Parent head: `7cc2bcea9e61dc509e9b5458886b439d3e5bcfa5`.
@@ -431,3 +431,38 @@ Branch / Commit / PR: BLOCKED (ZIP تاریخچهٔ Git ندارد و دسترس
 - Runtime telemetry is wired into the existing Android service watchdog and diagnostics channel, but `kOwnVpnService` remains false. No device-level CPU/RAM, TUN, DNS/IP leak, or live-network result is claimed.
 - The progress-document update was committed as `c8a0566460edf8c02dc2fccdbcf12551fc51316f`; therefore the current PR branch head is that documentation commit, while the tested code commit remains `ea63382b13bc46b218ad54aaf4822950900167f9`. The documentation-only commit has no separate CI run yet.
 - Xray remains INCOMPLETE. This change advances Package 4 resource telemetry correctness; it does not close Package 4, the three reviews, final audit, or the seven-core project.
+
+
+---
+
+## Session 41 — Current Xray continuation state (2026-12-18)
+
+- Repository: `cafeeteriaa/King-vpn`.
+- Active branch: `dev/xray-completion-20261218`.
+- Current recorded head: `cf526402e5aec2ddefd072612535337cce53e56e`.
+- PR #155 remains Draft / unmerged. `main` has not been modified.
+
+### Implemented changes
+
+1. Process CPU parser now rejects utime+stime overflow. Process telemetry rejects duplicate/backward sample timestamps without replacing the last good baseline.
+2. A single-owner shadow-run lifecycle cancels the previous active token on replacement, records native core-start failure, closes probe-exception paths, and clears tokens on completion/cancellation.
+3. Native resource diagnostics expose CPU, RSS, thread count, live file-descriptor count, socket descriptor count, and app-private storage total/free bytes. The Android reader skips descriptors that disappear between directory enumeration and readlink.
+4. Xray service retry/startup/bring-up deadlines and the Xray adapter's stop/backoff clock now use monotonic elapsed time, not wall-clock time.
+5. Android-only procfs access is isolated in `KingAndroidProcReader` and copied by `prepare_android.py`. Pure JVM tests inject a Reader and exclude the Android-bound adapter from JVM-only compilation.
+6. The Xray regression workflow now runs targeted tests plus the complete Python test suite, with path filters for the added lifecycle, telemetry, and deadline contracts.
+
+### Verified evidence
+
+- Exact earlier code commits passed Xray Plugin Import Regression runs #75/#76, #89/#90, and #91/#92. These included source guards, JVM telemetry, shadow-run lifecycle, service wiring, transport/config contracts, and Android copy-closure checks.
+- Xray Native Android Build run #63 succeeded on commit `e6d720c7d7723af3cbc73532ed06bd21c00438e8`; pinned native source/AAR build passed. Run #64 for the current branch head is still in progress.
+- The current corrected-head Plugin Import Regression runs #102/#103 are in progress and include the full Python suite. Current Android CI run #10022 is in progress.
+- Historical failures were not hidden: runs #95/#96 exposed eight pure-JVM test-harness failures because the Android-only proc reader entered a source glob; `test_session19_contract.py` now excludes it. Run #101 exposed a duplicated `pull_request` YAML key; the workflow was corrected in commit `cf526402e5aec2ddefd072612535337cce53e56e`.
+
+### Honest status
+
+- Xray is NOT CORE COMPLETE.
+- Package 4 is IN PROGRESS; Packages 1–3 still require their full package audits, and Packages 5–7 are not complete.
+- No Android-device runtime, TUN leak, DNS/IP leak, or live-network result is claimed. Record `NEEDS_DEVICE_TEST` and `NEEDS_NETWORK_TEST` for those checks.
+- The native service activation setting remains unchanged. The new native metrics are not represented as device-verified while that path is inactive.
+- Production live-throughput measurement / selection-owner integration remains pending; no additional external measurement traffic was introduced.
+- No next core has been started.

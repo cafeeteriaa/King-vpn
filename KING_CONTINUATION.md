@@ -1,0 +1,24 @@
+# KING VPN — Continuation Point
+
+- Repository: `cafeeteriaa/King-vpn`
+- Branch: `dev/xray-completion-20261218`
+- Recorded head: `cf526402e5aec2ddefd072612535337cce53e56e`
+- PR: #155, Draft, unmerged
+- Main branch: unchanged
+- Current core: Xray only
+- Current focus: Xray Packages 1–4 completion; resource/lifecycle hardening has advanced Package 4 but does not complete it.
+
+## Immediate next actions
+
+1. Read current statuses for Xray Plugin Import Regression #102/#103, Xray Native Android Build #64, and King VPN Android CI #10022.
+2. Fix any failing test/build without deleting or weakening existing capabilities; rerun the full Python suite and Android build.
+3. Continue the Xray Package 4 audit for lifecycle/recovery, resource cleanup, network transitions, and device-test prerequisites.
+4. Complete remaining Package 1–3 audits before declaring Xray Package 4 closed.
+5. Do not start Package 5 as a completion phase until Package 4 is complete; current tests are regression checks for the changes already made.
+6. Do not start sing-box or any later core before Xray's seven packages and CORE AUDIT are complete.
+
+## Outstanding validation
+
+- `NEEDS_DEVICE_TEST`: Android runtime, TUN lifecycle/release, process crash/restart.
+- `NEEDS_NETWORK_TEST`: DNS/IP leak, real-network failover, Wi-Fi/cellular transitions.
+- `PENDING`: production live-throughput measurement and evidence-backed selection integration.
