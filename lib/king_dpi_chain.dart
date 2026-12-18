@@ -235,6 +235,7 @@ class KingDpiStep {
     required this.strategy,
     required this.adapterId,
     required this.required,
+    this.available = true,
   });
 
   final KingDpiStage stage;
