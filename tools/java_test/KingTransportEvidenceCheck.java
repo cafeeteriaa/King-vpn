@@ -165,7 +165,7 @@ public final class KingTransportEvidenceCheck {
         check(pr.pruneExpired(NOW) == 1 && pr.keyCount() == 1, "prune removes stale run and empty key");
 
         // Atomic replacement: existing content is replaced without leaving a temp/backup file.
-        File atomicTarget = new File(dir, "king_atomic_replace_" + System.nanoTime() + ".txt");
+        File atomicTarget = new File(System.getProperty("java.io.tmpdir"), "king_atomic_replace_" + System.nanoTime() + ".txt");
         File atomicTmp = new File(atomicTarget.getPath() + ".tmp");
         Files.write(atomicTarget.toPath(), "old".getBytes(StandardCharsets.UTF_8));
         Files.write(atomicTmp.toPath(), "new".getBytes(StandardCharsets.UTF_8));
