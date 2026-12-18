@@ -82,11 +82,20 @@ public final class KingTransportProbe {
         for (int i = 0; i < o.latencySamples; i++) {
             boolean connected = false;
             KingTransportMeasurement.Failure sampleFailure = KingTransportMeasurement.Failure.CONNECT;
+            // Bound the complete address fallback to one connect-timeout budget;
+            // trying extra DNS answers must not multiply the caller's latency budget.
+            long deadlineNanos = System.nanoTime() + (long) o.connectTimeoutMs * 1_000_000L;
             for (InetAddress candidate : addrs) {
                 if (candidate == null) continue;
+                long remainingNanos = deadlineNanos - System.nanoTime();
+                if (remainingNanos <= 0L) {
+                    sampleFailure = KingTransportMeasurement.Failure.TIMEOUT;
+                    break;
+                }
+                int remainingMs = (int) Math.max(1L, (remainingNanos + 999_999L) / 1_000_000L);
                 long t0 = System.nanoTime();
                 try (Socket s = new Socket()) {
-                    s.connect(new InetSocketAddress(candidate, port), o.connectTimeoutMs);
+                    s.connect(new InetSocketAddress(candidate, port), remainingMs);
                     latencies.add((System.nanoTime() - t0) / 1e6);
                     selectedAddress = candidate;
                     connected = true;
