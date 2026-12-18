@@ -73,8 +73,18 @@ def _check_wiring(src):
     if "LEDGER.markDestroyed(generation);" not in src:
         problems.append("onDestroy does not mark the generation")
     destroy = _section(src, "public void onDestroy()", "super.onDestroy();")
-    if destroy is None or "if (sch != null && LEDGER.mayAttemptRelease(generation))" not in destroy:
-        problems.append("onDestroy drops the scheduler while the TUN is still owned")
+    if destroy is None:
+        problems.append("onDestroy body missing")
+    else:
+        if "boolean releaseMayBeNeeded = LEDGER.mayAttemptRelease(generation);" not in destroy:
+            problems.append("onDestroy does not snapshot ledger release ownership")
+        if "if (sch != null && releaseMayBeNeeded)" not in destroy:
+            problems.append("onDestroy does not preserve the scheduler for an owned TUN")
+        if "synchronized (schedulerLock)" not in destroy:
+            problems.append("onDestroy scheduler access is not serialized")
+        worker_section = _section(destroy, "synchronized (workerLock)", "boolean fallbackStop")
+        if worker_section is None or "execute(this::stopEverything)" in worker_section:
+            problems.append("onDestroy dispatches lock-taking cleanup while holding workerLock")
     sched = _section(src, "private void scheduleTask(Runnable task, int delaySec)", "/** جدید: cancels the pending tick.")
     if sched is None or "if (serviceDestroyed) return;" not in sched:
         problems.append("scheduleTask may create an executor after onDestroy")
