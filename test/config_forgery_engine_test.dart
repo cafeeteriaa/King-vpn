@@ -2116,6 +2116,53 @@ void main() {
       );
     });
 
+    test('rejects malformed DNS/ECH resolver ports and control bytes atomically', () {
+      for (final dnsServer in [
+        'https://dns.example:99999/dns-query',
+        'https://dns.example/dns-query\t',
+        'https://dns.example/dns-query\r\nInjected: yes',
+      ]) {
+        final source = sampleTlsConfig();
+        final before = jsonDecode(jsonEncode(source));
+        final result = KingConfigProfileTransformationEngine.apply(
+          source,
+          KingConfigTransformationProfile(dnsServers: [dnsServer]),
+        );
+        expect(result['dns'], before['dns'], reason: dnsServer);
+        expect(
+          KingConfigProfileTransformationEngine.reportFrom(result)
+              ['DNS Configuration/Substitution']['status'],
+          KingConfigProfileTransformationEngine.invalid,
+          reason: dnsServer,
+        );
+      }
+
+      for (final echResolver in [
+        'https://dns.example:99999/dns-query',
+        'https://dns.example/dns-query\t',
+        'https://dns.example/dns-query\r\nInjected: yes',
+      ]) {
+        final source = sampleTlsConfig();
+        final originalOutbound = jsonDecode(jsonEncode(
+          (source['outbounds'] as List).first,
+        ));
+        final result = KingConfigProfileTransformationEngine.apply(
+          source,
+          KingConfigTransformationProfile(
+            echConfigList: echResolver,
+            sni: 'dns.example',
+          ),
+        );
+        expect(result['outbounds'], [originalOutbound], reason: echResolver);
+        expect(
+          KingConfigProfileTransformationEngine.reportFrom(result)
+              ['ECH Preservation']['status'],
+          KingConfigProfileTransformationEngine.invalid,
+          reason: echResolver,
+        );
+      }
+    });
+
     test('named traffic profile preserves DNS query strategy through preset merge', () {
       final result = KingConfigProfileTransformationEngine.apply(
         sampleTlsConfig(),

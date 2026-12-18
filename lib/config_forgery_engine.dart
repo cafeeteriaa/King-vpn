@@ -770,17 +770,24 @@ class KingConfigProfileTransformationEngine {
     if (InternetAddress.tryParse(v) != null || _host(v)) return true;
     final uri = Uri.tryParse(v);
     const supportedSchemes = {'https', 'https+local'};
-    return uri != null &&
-        supportedSchemes.contains(uri.scheme.toLowerCase()) &&
-        _host(uri.host) &&
-        uri.userInfo.isEmpty &&
-        !uri.hasFragment &&
-        (!uri.hasPort || (uri.port >= 1 && uri.port <= 65535));
+    if (uri == null ||
+        !supportedSchemes.contains(uri.scheme.toLowerCase()) ||
+        !_host(uri.host) || uri.userInfo.isNotEmpty || uri.hasFragment) {
+      return false;
+    }
+    try {
+      return !uri.hasPort || (uri.port >= 1 && uri.port <= 65535);
+    } catch (_) {
+      return false;
+    }
   }
 
   static bool _validEchConfigList(String value, Map<String, dynamic> tls) {
+    // Reject control characters before trim() can erase trailing CR/LF/TAB.
+    // ECHConfigList is compact base64 or a resolver URI, never free-form text.
+    if (value.runes.any((r) => r <= 32 || r == 127 || r == 92)) return false;
     final raw = value.trim();
-    if (raw.isEmpty) return false;
+    if (raw.isEmpty || RegExp(r'\s').hasMatch(raw)) return false;
     if (!raw.contains('://')) {
       try {
         final normalized = raw.replaceAll('-', '+').replaceAll('_', '/');
@@ -1096,7 +1103,9 @@ class KingConfigProfileTransformationEngine {
           values.toSet().length != values.length;
     }
     if (capability == 'ECH Preservation') {
-      final raw = profile.echConfigList!.trim();
+      final rawValue = profile.echConfigList!;
+      if (rawValue.runes.any((r) => r <= 32 || r == 127 || r == 92)) return true;
+      final raw = rawValue.trim();
       if (raw.isEmpty) return true;
       if (!raw.contains('://')) {
         try {
@@ -1107,9 +1116,13 @@ class KingConfigProfileTransformationEngine {
       final resolver = raw.contains('+')
           ? raw.substring(raw.indexOf('+') + 1) : raw;
       final uri = Uri.tryParse(resolver);
-      return uri == null || uri.scheme != 'https' || !_host(uri.host) ||
-          uri.userInfo.isNotEmpty || uri.hasFragment ||
-          (uri.hasPort && uri.port != 443);
+      if (uri == null || uri.scheme != 'https' || !_host(uri.host) ||
+          uri.userInfo.isNotEmpty || uri.hasFragment) return true;
+      try {
+        return uri.hasPort && uri.port != 443;
+      } catch (_) {
+        return true;
+      }
     }
     if (capability == 'TLS/Certificate Security Parameters') {
       const allowed = {
@@ -3908,21 +3921,28 @@ class KingConfigTransformationProfile {
     if (value.isEmpty ||
         value.runes.any((r) => r < 32 || r == 127 || r == 92)) return false;
     final v = value.trim();
-    if (v.isEmpty || RegExp(r'\\s').hasMatch(v)) return false;
+    if (v.isEmpty || RegExp(r'\s').hasMatch(v)) return false;
     if (InternetAddress.tryParse(v) != null || _host(v)) return true;
     final uri = Uri.tryParse(v);
     const supportedSchemes = {'https', 'https+local'};
-    return uri != null &&
-        supportedSchemes.contains(uri.scheme.toLowerCase()) &&
-        _host(uri.host) &&
-        uri.userInfo.isEmpty &&
-        !uri.hasFragment &&
-        (!uri.hasPort || (uri.port >= 1 && uri.port <= 65535));
+    if (uri == null ||
+        !supportedSchemes.contains(uri.scheme.toLowerCase()) ||
+        !_host(uri.host) || uri.userInfo.isNotEmpty || uri.hasFragment) {
+      return false;
+    }
+    try {
+      return !uri.hasPort || (uri.port >= 1 && uri.port <= 65535);
+    } catch (_) {
+      return false;
+    }
   }
 
   static bool _validEchConfigList(String value, Map<String, dynamic> tls) {
+    // Reject control characters before trim() can erase trailing CR/LF/TAB.
+    // ECHConfigList is compact base64 or a resolver URI, never free-form text.
+    if (value.runes.any((r) => r <= 32 || r == 127 || r == 92)) return false;
     final raw = value.trim();
-    if (raw.isEmpty) return false;
+    if (raw.isEmpty || RegExp(r'\s').hasMatch(raw)) return false;
     if (!raw.contains('://')) {
       try {
         final normalized = raw.replaceAll('-', '+').replaceAll('_', '/');
@@ -4238,7 +4258,9 @@ class KingConfigTransformationProfile {
           values.toSet().length != values.length;
     }
     if (capability == 'ECH Preservation') {
-      final raw = profile.echConfigList!.trim();
+      final rawValue = profile.echConfigList!;
+      if (rawValue.runes.any((r) => r <= 32 || r == 127 || r == 92)) return true;
+      final raw = rawValue.trim();
       if (raw.isEmpty) return true;
       if (!raw.contains('://')) {
         try {
@@ -4249,9 +4271,13 @@ class KingConfigTransformationProfile {
       final resolver = raw.contains('+')
           ? raw.substring(raw.indexOf('+') + 1) : raw;
       final uri = Uri.tryParse(resolver);
-      return uri == null || uri.scheme != 'https' || !_host(uri.host) ||
-          uri.userInfo.isNotEmpty || uri.hasFragment ||
-          (uri.hasPort && uri.port != 443);
+      if (uri == null || uri.scheme != 'https' || !_host(uri.host) ||
+          uri.userInfo.isNotEmpty || uri.hasFragment) return true;
+      try {
+        return uri.hasPort && uri.port != 443;
+      } catch (_) {
+        return true;
+      }
     }
     if (capability == 'TLS/Certificate Security Parameters') {
       const allowed = {
