@@ -44,7 +44,7 @@ class GomobileXrayPackagePatchTests(unittest.TestCase):
             self._fixture(root)
             for path in root.rglob("*"):
                 if path.is_file():
-                    original = path.read_bytes().replace(b"\\n", b"\\r\\n")
+                    original = path.read_bytes().replace(b"\n", b"\r\n")
                     path.write_bytes(original)
 
             subprocess.run([sys.executable, str(PATCHER), str(root)], check=True)
@@ -58,7 +58,7 @@ class GomobileXrayPackagePatchTests(unittest.TestCase):
             for relative, token in expected.items():
                 data = (root / relative).read_bytes()
                 self.assertIn(token, data)
-                self.assertNotIn(b"\\n", data.replace(b"\\r\\n", b""))
+                self.assertNotIn(b"\n", data.replace(b"\r\n", b""))
 
     def test_patch_is_idempotent(self):
         with tempfile.TemporaryDirectory() as tmp:
