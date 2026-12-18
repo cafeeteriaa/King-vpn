@@ -28,6 +28,7 @@ class XrayPolicyJvmTest(unittest.TestCase):
                 str(ROOT / "android_src/KingCoreSession.java"),
                 str(ROOT / "android_src/KingCoreLifecycle.java"),
                 str(ROOT / "android_src/KingStartBackoff.java"),
+                str(ROOT / "android_src/KingDeadlineMath.java"),
                 str(ROOT / "android_src/KingXrayCoreAdapter.java"),
                 str(ROOT / f"tools/java_test/{HARNESS}.java"),
             ]
