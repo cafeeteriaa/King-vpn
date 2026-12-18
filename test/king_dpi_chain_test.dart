@@ -728,6 +728,14 @@ void main() {
           contains(KingDpiStrategy.streamSegmentation),
         );
         expect(
+          result.unavailableStrategyReasons[KingDpiStrategy.streamSegmentation],
+          isNotNull,
+        );
+        expect(
+          result.unavailableStrategyReasons[KingDpiStrategy.streamSegmentation],
+          isNot(contains('segmentation-not-applied')),
+        );
+        expect(
           result.completedStages,
           isNot(contains(KingDpiStage.applySupportedSegmentation)),
         );
