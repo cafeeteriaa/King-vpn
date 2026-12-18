@@ -1834,9 +1834,13 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
         stopWatchdog();
         ScheduledExecutorService sch;
         boolean releaseMayBeNeeded = LEDGER.mayAttemptRelease(generation);
+        // A start may have passed its current-attempt fence before onDestroy requested stop.
+        // It can still acquire the TUN and need a verified release retry after this snapshot.
+        // Keep the executor until both in-flight starts and ledger ownership have drained.
+        boolean cleanupMayBeNeeded = releaseMayBeNeeded || inFlight.get() != 0;
         synchronized (schedulerLock) {
             sch = scheduler;
-            if (sch == null && releaseMayBeNeeded) {
+            if (sch == null && cleanupMayBeNeeded) {
                 // Recover a scheduler lost between the initial ownership check and teardown.
                 // The ledger is the authoritative generation owner; do not acquire tunLock here.
                 try {
@@ -1847,13 +1851,14 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
                     Log.e(TAG, lastError, unavailable);
                 }
             }
-            if (!releaseMayBeNeeded) scheduler = null;
+            if (!cleanupMayBeNeeded) scheduler = null;
         }
-        if (sch != null && releaseMayBeNeeded) {
-            // This generation still owns the TUN. Keep the scheduler even if no retry is queued yet:
-            // the unverified stop that stopEverything runs next must be able to schedule the owner's
-            // retry. The scheduler is shut down when the release finishes (runTunRetry or stopEverything).
-            lastError = "TUN retained at service destroy until the native stop is verified";
+        if (sch != null && cleanupMayBeNeeded) {
+            // Keep the executor while a start is in flight or this generation owes a TUN release.
+            // shutdownSchedulerIfIdleAfterDestroy() retires it after both conditions clear.
+            if (releaseMayBeNeeded) {
+                lastError = "TUN retained at service destroy until the native stop is verified";
+            }
         } else if (sch != null) {
             sch.shutdownNow();
         }
