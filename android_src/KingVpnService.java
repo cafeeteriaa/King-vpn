@@ -927,13 +927,7 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
                 recordShadowStartFailure();
             }
             if (ok) {
-                boolean startupTraffic;
-                try {
-                    startupTraffic = verifyStartupTraffic();
-                } catch (RuntimeException | Error probeFailure) {
-                    recordShadowStartup(false);
-                    throw probeFailure;
-                }
+                boolean startupTraffic = verifyStartupTraffic();
                 recordShadowStartup(startupTraffic);
                 if (!startupTraffic) {
                     lastError = "core started but real tunnel traffic could not be verified";
@@ -1270,12 +1264,19 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
     }
 
     private boolean verifyStartupTraffic() {
-        String[] urls = nationalMode ? DOMESTIC_PROBE_URLS : INTERNATIONAL_PROBE_URLS;
-        int checks = Math.min(2, urls.length);
-        for (int i = 0; i < checks; i++) {
-            if (probeOneDirect(urls[i], STARTUP_PROBE_TIMEOUT_MS) == ProbeResult.OK) return true;
+        try {
+            String[] urls = nationalMode ? DOMESTIC_PROBE_URLS : INTERNATIONAL_PROBE_URLS;
+            int checks = Math.min(2, urls.length);
+            for (int i = 0; i < checks; i++) {
+                if (probeOneDirect(urls[i], STARTUP_PROBE_TIMEOUT_MS) == ProbeResult.OK) return true;
+            }
+            return false;
+        } catch (RuntimeException | Error probeFailure) {
+            // Keep the legacy startup decision and propagate the failure, but always
+            // close the observational run so a thrown probe cannot strand ACTIVE state.
+            recordShadowStartup(false);
+            throw probeFailure;
         }
-        return false;
     }
 
     private ProbeResult probeOneDirect(String url) {
