@@ -162,8 +162,10 @@ class KingTransportCompatibilityPipeline {
     final verifyName = tls['verifyPeerCertByName'];
     if (verifyName != null &&
         (verifyName is! String ||
-         (verifyName.isNotEmpty && verifyName.split(',').any((name) =>
-             name.trim().isEmpty || !_validTlsHost(name))))) return false;
+         (verifyName.isNotEmpty &&
+          (verifyName != verifyName.trim() ||
+           verifyName.split(',').any((name) =>
+               name.trim().isEmpty || !_validTlsHost(name.trim())))))) return false;
 
     final pins = tls['pinnedPeerCertSha256'];
     if (pins != null &&

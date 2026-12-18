@@ -188,7 +188,7 @@ void main() {
     final result = KingTransportCompatibilityPipeline.run(original, {
       'tls': {
         'pinnedPeerCertSha256': '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
-        'verifyPeerCertByName': 'origin.example.com,backup.example.com',
+        'verifyPeerCertByName': 'origin.example.com, backup.example.com',
       },
     }, outboundTag: 'proxy');
     expect(result['status'], 'APPLIED');
@@ -198,7 +198,7 @@ void main() {
     expect(tls['pinnedPeerCertSha256'],
         '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef');
     expect(tls['verifyPeerCertByName'],
-        'origin.example.com,backup.example.com');
+        'origin.example.com, backup.example.com');
   });
 
   test('rejects malformed Xray TLS pinning and peer-name fields atomically', () {
@@ -206,6 +206,7 @@ void main() {
     for (final patch in [
       {'pinnedPeerCertSha256': 'not-a-sha256-pin'},
       {'verifyPeerCertByName': 'valid.example.com, bad name'},
+      {'verifyPeerCertByName': ' origin.example.com '},
     ]) {
       final result = KingTransportCompatibilityPipeline.run(original, {
         'tls': patch,
