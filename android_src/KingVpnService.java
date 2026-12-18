@@ -1038,7 +1038,26 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
         } finally {
             coreLock.unlock();
             inFlight.decrementAndGet();
+            shutdownSchedulerIfIdleAfterDestroy();
         }
+    }
+
+    /**
+     * A start may have crossed its final current-attempt check just before onDestroy
+     * fenced it. Keep the release scheduler until that in-flight path has exited and
+     * both descriptor and process ledger confirm that this generation owns nothing.
+     */
+    private void shutdownSchedulerIfIdleAfterDestroy() {
+        if (!serviceDestroyed || inFlight.get() != 0 || tunOwned()
+                || LEDGER.mayAttemptRelease(generation)) return;
+        ScheduledExecutorService s;
+        synchronized (schedulerLock) {
+            if (!serviceDestroyed || inFlight.get() != 0
+                    || LEDGER.mayAttemptRelease(generation)) return;
+            s = scheduler;
+            scheduler = null;
+        }
+        if (s != null) s.shutdown();
     }
 
     /** True while this service still owns a TUN descriptor. */
@@ -1533,15 +1552,9 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
             } catch (Exception ignored) {
             }
             stopSelf();
-            if (serviceDestroyed && !tunOwned()) {
-                // Nothing is owned and no retry can be needed: end the scheduler for good.
-                ScheduledExecutorService s;
-                synchronized (schedulerLock) {
-                    s = scheduler;
-                    scheduler = null;
-                }
-                if (s != null) s.shutdown();
-            }
+            // The ledger also matters when the local ParcelFileDescriptor was lost.
+            // In-flight start paths get one final chance to unwind before scheduler teardown.
+            shutdownSchedulerIfIdleAfterDestroy();
             stopping = false;
             emit("STOPPED", "", -1); // جدید: با هیچ تلاشی تطابق ندارد
         }
@@ -1810,15 +1823,15 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
     @Override
     public void onDestroy() {
         if (instance == this) instance = null; // جدید
-        // Preserve a release executor when this generation still owns the TUN.
-        // A prior stop path may have shut the scheduler down before onDestroy;
-        // without this recovery slot, the post-destroy retry cannot be scheduled.
+        // Fence every in-flight start before deciding whether a post-destroy release
+        // scheduler is needed. A start that already passed its current-attempt check
+        // is counted by inFlight and may still publish/need to release its TUN.
+        requestStop();
         ensureTunReleaseScheduler();
         serviceDestroyed = true;
         unregisterNetworkCallback();
         LEDGER.markDestroyed(generation);
         stopWatchdog();
-        requestStop();
         ScheduledExecutorService sch;
         boolean releaseMayBeNeeded = LEDGER.mayAttemptRelease(generation);
         synchronized (schedulerLock) {
@@ -1880,7 +1893,7 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
     private void ensureTunReleaseScheduler() {
         // Do not nest schedulerLock inside tunLock: release requests can schedule while
         // holding tunLock. The process ledger is authoritative even if this object lost its FD.
-        if (!tunOwned() && !LEDGER.mayAttemptRelease(generation)) return;
+        if (!tunOwned() && !LEDGER.mayAttemptRelease(generation) && inFlight.get() == 0) return;
         synchronized (schedulerLock) {
             ScheduledExecutorService current = scheduler;
             if (current != null && !current.isShutdown() && !current.isTerminated()) return;
