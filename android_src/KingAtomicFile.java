@@ -17,6 +17,7 @@ final class KingAtomicFile {
         if (tmp == null || target == null || tmp.equals(target)) {
             throw new IOException("invalid atomic replacement paths");
         }
+        recoverBackup(target);
         if (tmp.renameTo(target)) {
             return;
         }
@@ -44,5 +45,30 @@ final class KingAtomicFile {
         }
         // Keep both the staged new file and the previous file's backup for manual/retry recovery.
         throw new IOException("replacement and rollback failed; previous file preserved as " + backup.getName());
+    }
+
+    /**
+     * Recover a replacement interrupted after the old target was moved aside.
+     * A present target is a complete staged file (rename is the commit point), so
+     * its leftover backup can be retired. If target is absent, restore the backup
+     * before attempting another replacement.
+     */
+    static synchronized void recoverBackup(File target) throws IOException {
+        if (target == null) {
+            throw new IOException("invalid recovery target");
+        }
+        File backup = new File(target.getPath() + ".bak");
+        if (!backup.exists()) {
+            return;
+        }
+        if (target.exists()) {
+            if (!backup.delete()) {
+                throw new IOException("cannot remove stale replacement backup: " + backup.getName());
+            }
+            return;
+        }
+        if (!backup.renameTo(target)) {
+            throw new IOException("cannot restore replacement backup: " + backup.getName());
+        }
     }
 }
