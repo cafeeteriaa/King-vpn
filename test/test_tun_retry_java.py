@@ -17,6 +17,7 @@ class TunRetryJvmTest(unittest.TestCase):
             build = subprocess.run(
                 ["javac", "-nowarn", "-d", str(out),
                  str(ROOT / "android_src/KingStartBackoff.java"),
+                 str(ROOT / "android_src/KingDeadlineMath.java"),
                  str(ROOT / "android_src/KingTunReleaseRetry.java"),
                  str(ROOT / "tools/java_test/KingTunReleaseRetryCheck.java")],
                 capture_output=True, text=True, timeout=90)
