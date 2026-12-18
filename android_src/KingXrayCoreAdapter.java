@@ -90,7 +90,7 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
     private volatile String lastDiagnostic = "";
 
     KingXrayCoreAdapter(Service service, V2rayServicesListener listener) {
-        this(service, listener, System::currentTimeMillis,
+        this(service, listener, SystemClock::elapsedRealtime,
                 DEFAULT_START_DEADLINE_MS, DEFAULT_STOP_DEADLINE_MS, DEFAULT_QUERY_DEADLINE_MS,
                 new WorkerStarter() {
                     @Override public void start(Thread worker) { worker.start(); }
