@@ -1667,7 +1667,12 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
         try {
             JSONArray arr = new JSONArray(raw);
             for (int i = 0; i < arr.length(); i++) {
-                JSONObject o = arr.getJSONObject(i);
+                // A malformed element must not discard valid failover entries after it.
+                JSONObject o = arr.optJSONObject(i);
+                if (o == null) {
+                    Log.w(TAG, "skipping malformed backup entry at index " + i);
+                    continue;
+                }
                 String cfg = o.optString("config", "");
                 if (!cfg.isEmpty()) {
                     String backupCoreId = o.optString("coreId", "");

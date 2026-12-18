@@ -20,6 +20,9 @@ class XrayServiceWiringContractTest(unittest.TestCase):
     def test_all_distinct_backup_targets_are_retained(self):
         self.assertNotIn("MAX_BACKUPS", SERVICE)
         self.assertIn("for (int i = 0; i < arr.length(); i++)", SERVICE)
+        self.assertIn("JSONObject o = arr.optJSONObject(i);", SERVICE)
+        self.assertIn("skipping malformed backup entry at index", SERVICE)
+        self.assertNotIn("arr.getJSONObject(i)", SERVICE)
         self.assertIn("java.util.Set<String> seenTargets = new java.util.HashSet<>();", SERVICE)
         self.assertIn("if (seenTargets.add(targetKey)) servers.add(b);", SERVICE)
 
