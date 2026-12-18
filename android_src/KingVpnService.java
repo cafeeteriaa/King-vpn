@@ -1188,12 +1188,9 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
         // After onDestroy the scheduler lives only while a retry is owed. Once the cycle ends,
         // it is shut down here, so no executor is left running.
         if (serviceDestroyed && action != KingTunReleaseRetry.Action.RETRY_AFTER) {
-            ScheduledExecutorService s;
-            synchronized (schedulerLock) {
-                s = scheduler;
-                scheduler = null;
-            }
-            if (s != null) s.shutdown();
+            // A completed retry does not imply all starts have drained. Centralize the
+            // decision so inFlight, local TUN and process-ledger ownership are all checked.
+            shutdownSchedulerIfIdleAfterDestroy();
         }
     }
 
