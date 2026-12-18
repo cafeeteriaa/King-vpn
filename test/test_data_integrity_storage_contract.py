@@ -122,6 +122,11 @@ class DataIntegrityStorageContractTest(unittest.TestCase):
         self.assertIn("KingAtomicFile.replace(tmp, file);", evidence)
         self.assertNotIn('if (file.exists() && !file.delete())', evidence)
         self.assertNotIn("if (!tmp.renameTo(file))", evidence)
+        atomic = (ANDROID / "KingAtomicFile.java").read_text(encoding="utf-8")
+        self.assertIn("target.renameTo(backup)", atomic)
+        self.assertIn("backup.renameTo(target)", atomic)
+        self.assertIn("replacement and rollback failed", atomic)
+        self.assertNotIn("target.delete()", atomic)
 
     def test_new_production_code_is_pure_and_safe(self):
         for p in NEW_PRODUCTION:
