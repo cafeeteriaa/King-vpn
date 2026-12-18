@@ -182,7 +182,7 @@ public final class KingProcStatsCheck {
         recoveryTelemetry.sample(recoveryReader, 1000L, 100L);
         recoveryProc.put("/proc/self/stat", "1 (king) S 1 1 1 0 -1 0 0 0 0 0 20 0 0 0 20 0 1 0 1 0 0");
         recoveryTelemetry.sample(recoveryReader, 500L, 100L);
-        recoveryProc.put("/proc/self/stat", "1 (king) S 1 1 1 0 -1 0 0 0 0 0 30 0 0 0 20 0 1 0 1 0 0");
+        recoveryProc.put("/proc/self/stat", "1 (king) S 1 1 1 0 -1 0 0 0 0 0 110 0 0 0 20 0 1 0 1 0 0");
         KingProcessTelemetry.Snapshot afterClockRecovery =
                 recoveryTelemetry.sample(recoveryReader, 11000L, 100L);
         check(Math.abs(afterClockRecovery.cpuPercent - 10.0) < 1e-9,
