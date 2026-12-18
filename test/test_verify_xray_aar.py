@@ -19,10 +19,16 @@ REQUIRED_CLASSES = (
     "org/kingvpn/xray/libv2ray/DialerController.class",
     "org/kingvpn/xray/libv2ray/ProcessFinder.class",
 )
-RELOCATED_JNI = "Java_org_kingvpn_xray_go_Seq_incRef"
+REQUIRED_JNI_SYMBOLS = (
+    "Java_org_kingvpn_xray_go_Seq_init",
+    "Java_org_kingvpn_xray_go_Seq_destroyRef",
+    "Java_org_kingvpn_xray_go_Seq_incGoRef",
+    "Java_org_kingvpn_xray_go_Seq_setContext",
+)
+RELOCATED_JNI = REQUIRED_JNI_SYMBOLS[0]
 
 
-def make_elf(machine: int = 183, symbols: tuple[str, ...] = (RELOCATED_JNI,),
+def make_elf(machine: int = 183, symbols: tuple[str, ...] = REQUIRED_JNI_SYMBOLS,
              embedded: bytes = b"", include_nobits: bool = False,
              malformed_dynsym: bool = False) -> bytes:
     """Build a minimal ELF64 image with a real .dynsym and string table."""
@@ -77,7 +83,7 @@ def make_elf(machine: int = 183, symbols: tuple[str, ...] = (RELOCATED_JNI,),
 
 
 def make_aar(path: Path, *, classes: tuple[str, ...] = REQUIRED_CLASSES,
-             machine: int = 183, symbols: tuple[str, ...] = (RELOCATED_JNI,),
+             machine: int = 183, symbols: tuple[str, ...] = REQUIRED_JNI_SYMBOLS,
              embedded: bytes = b"", include_geo: bool = True,
              include_nobits: bool = False, malformed_dynsym: bool = False) -> None:
     class_buffer = io.BytesIO()
@@ -110,7 +116,8 @@ class XrayAarVerificationTest(unittest.TestCase):
         self.assertEqual(result["elf_machine"], "AArch64")
         self.assertEqual(result["relocated_classes_verified"], 6)
         self.assertEqual(result["legacy_class_collisions"], 0)
-        self.assertEqual(result["relocated_jni_export_count"], 1)
+        self.assertEqual(result["relocated_jni_export_count"], 4)
+        self.assertEqual(result["required_jni_export_count"], 4)
         self.assertEqual(result["legacy_jni_export_count"], 0)
         self.assertEqual(len(result["sha256"]), 64)
 
@@ -140,12 +147,17 @@ class XrayAarVerificationTest(unittest.TestCase):
             verify_aar(self.aar)
 
     def test_rejects_missing_relocated_jni_export(self):
-        make_aar(self.aar, symbols=("Java_go_Seq_incRef",))
-        with self.assertRaisesRegex(VerificationError, "missing exported relocated Xray gomobile JNI"):
+        make_aar(self.aar, symbols=("Java_org_kingvpn_xray_go_Seq_unexpected",))
+        with self.assertRaisesRegex(VerificationError, "missing required JNI exports"):
+            verify_aar(self.aar)
+
+    def test_rejects_missing_context_set_context_jni_export(self):
+        make_aar(self.aar, symbols=REQUIRED_JNI_SYMBOLS[:-1])
+        with self.assertRaisesRegex(VerificationError, "Java_org_kingvpn_xray_go_Seq_setContext"):
             verify_aar(self.aar)
 
     def test_rejects_legacy_jni_export(self):
-        make_aar(self.aar, symbols=(RELOCATED_JNI, "Java_go_Seq_incRef"))
+        make_aar(self.aar, symbols=REQUIRED_JNI_SYMBOLS + ("Java_go_Seq_setContext",))
         with self.assertRaisesRegex(VerificationError, "exports legacy go.Seq JNI symbols"):
             verify_aar(self.aar)
 

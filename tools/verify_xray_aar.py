@@ -35,6 +35,12 @@ FORBIDDEN_CLASSES = (
     "libv2ray/Libv2ray.class",
 )
 EXPECTED_JNI_PREFIX = b"Java_org_kingvpn_xray_go_Seq_"
+REQUIRED_JNI_SYMBOLS = (
+    "Java_org_kingvpn_xray_go_Seq_init",
+    "Java_org_kingvpn_xray_go_Seq_destroyRef",
+    "Java_org_kingvpn_xray_go_Seq_incGoRef",
+    "Java_org_kingvpn_xray_go_Seq_setContext",
+)
 LEGACY_JNI_PREFIX = "Java_go_Seq_"
 
 
@@ -144,6 +150,9 @@ def verify_aar(path: Path) -> dict[str, object]:
     legacy_symbols = [name for name in jni_symbols if name.startswith(LEGACY_JNI_PREFIX)]
     if not relocated_symbols:
         raise VerificationError("ARM64 library is missing exported relocated Xray gomobile JNI symbols")
+    missing_jni = [name for name in REQUIRED_JNI_SYMBOLS if name not in relocated_symbols]
+    if missing_jni:
+        raise VerificationError("ARM64 library is missing required JNI exports: " + ", ".join(missing_jni))
     if legacy_symbols:
         raise VerificationError("ARM64 library exports legacy go.Seq JNI symbols: " + ", ".join(legacy_symbols[:5]))
 
@@ -159,6 +168,7 @@ def verify_aar(path: Path) -> dict[str, object]:
         "legacy_class_collisions": 0,
         "relocated_jni_prefix": EXPECTED_JNI_PREFIX.decode("ascii"),
         "relocated_jni_export_count": len(relocated_symbols),
+        "required_jni_export_count": len(REQUIRED_JNI_SYMBOLS),
         "legacy_jni_export_count": len(legacy_symbols),
         "geo_assets": {"geoip.dat": len(geoip_bytes), "geosite.dat": len(geosite_bytes)},
         "scope": "structural/package/ABI verification; not Android runtime verification",
