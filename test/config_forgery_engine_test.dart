@@ -3484,6 +3484,10 @@ void main() {
 
     test('validates TCP HTTP request/response header templates atomically', () {
       final source = sampleTlsConfig();
+      final stream = ((source['outbounds'] as List).first as Map)
+          ['streamSettings'] as Map;
+      // TCP header templates are only applied when TCP is the selected transport.
+      stream['network'] = 'tcp';
       final before = jsonDecode(jsonEncode(source));
       final valid = KingConfigProfileTransformationEngine.apply(
         source,
@@ -3594,10 +3598,10 @@ void main() {
       Map<String, dynamic> applyWith(Map<String, dynamic> streamPatch) {
         final source = sampleTlsConfig();
         final outbound = (source['outbounds'] as List).first as Map;
-        outbound['streamSettings'] = <String, dynamic>{
-          ...(outbound['streamSettings'] as Map).cast<String, dynamic>(),
-          ...streamPatch,
-        };
+        final stream = Map<String, dynamic>.from(
+          outbound['streamSettings'] as Map,
+        )..addAll(streamPatch);
+        outbound['streamSettings'] = stream;
         return KingConfigProfileTransformationEngine.apply(
           source,
           const KingConfigTransformationProfile(
