@@ -19,6 +19,9 @@ on:
       - "android_src/KingVpnService.java"
       - "android_src/MainActivity.kt"
       - "lib/own_vpn.dart"
+      - "lib/main.dart"
+      - "test/test_native_resource_telemetry_wiring.py"
+      - "test/own_vpn_resource_snapshot_test.dart"
       - "tools/build_xray_android.sh"
       - "tools/patch_gomobile_xray_package.py"
       - ".github/workflows/xray-plugin-import-regression.yml"
@@ -69,6 +72,7 @@ jobs:
           python -m unittest discover -s test -p 'test_gomobile_xray_package.py' -v
           python -m unittest discover -s test -p 'test_source_guards.py' -v
           python -m unittest discover -s test -p 'test_proc_stats_java.py' -v
+          python -m unittest discover -s test -p 'test_native_resource_telemetry_wiring.py' -v
           python -m unittest discover -s test -p 'test_transport_evidence_contract.py' -v
 
       - name: Package PR source snapshot and SHA-256

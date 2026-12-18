@@ -253,6 +253,9 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
 
     /** Snapshot for diagnostics; values are -1 when the OS did not provide valid evidence. */
     public Map<String, Object> getResourceSnapshot() {
+        // A foreground diagnostics request gets a fresh procfs sample; the periodic watchdog
+        // remains an independent sampler and keeps its existing schedule.
+        sampleProcessResources();
         KingProcessTelemetry.Snapshot s = latestResourceSnapshot;
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("available", s.observedAtMs > 0L);
