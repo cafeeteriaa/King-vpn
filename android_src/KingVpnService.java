@@ -1169,12 +1169,8 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
             lastError = "TUN retained: owned by another service generation";
             Log.e(TAG, lastError);
             if (serviceDestroyed) {
-                ScheduledExecutorService s;
-                synchronized (schedulerLock) {
-                    s = scheduler;
-                    scheduler = null;
-                }
-                if (s != null) s.shutdown();
+                // In-flight starts may still need this scheduler after the retry cycle ends.
+                shutdownSchedulerIfIdleAfterDestroy();
             }
             return;
         }
