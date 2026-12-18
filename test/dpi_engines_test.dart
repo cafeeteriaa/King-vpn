@@ -1502,6 +1502,22 @@ void main() {
       };
       issues = app.KingXrayConfigCompatibilityEngine.inspect(jsonEncode(config));
       expect(issues, contains('invalid_transport_field:proxy:ws:headers.entry'));
+
+      // HTTP field values may contain HTAB, but no other C0 control or DEL.
+      for (final forbidden in [0x01, 0x08, 0x0B, 0x0C, 0x1F, 0x7F]) {
+        (stream['wsSettings'] as Map)['headers'] = <String, dynamic>{
+          'X-Control-Test': 'safe${String.fromCharCodes([forbidden])}value',
+        };
+        issues = app.KingXrayConfigCompatibilityEngine.inspect(jsonEncode(config));
+        expect(issues, contains('invalid_transport_field:proxy:ws:headers.entry'),
+            reason: 'control byte 0x${forbidden.toRadixString(16)} must be rejected');
+      }
+
+      (stream['wsSettings'] as Map)['headers'] = <String, dynamic>{
+        'X-Tab-Test': 'left${String.fromCharCodes([0x09])}right',
+      };
+      issues = app.KingXrayConfigCompatibilityEngine.inspect(jsonEncode(config));
+      expect(issues, isEmpty, reason: 'HTAB is permitted in an HTTP field value');
     });
 
     test('TLS compatibility checks identity, ALPN and version ranges', () {
