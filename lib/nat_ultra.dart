@@ -1803,6 +1803,26 @@ class KingXrayConfigCompatibilityEngine {
     'hellorandomizednoalpn',
   };
 
+  static bool _validTransportAuthority(String value) {
+    if (value.isEmpty || value != value.trim() ||
+        value.runes.any((r) => r <= 32 || r == 127 || r == 92 ||
+            r == 47 || r == 63 || r == 35 || r == 64)) return false;
+    final uri = Uri.tryParse('https://$value');
+    if (uri == null || uri.host.isEmpty || uri.userInfo.isNotEmpty ||
+        uri.path.isNotEmpty || uri.hasQuery || uri.hasFragment) return false;
+    try {
+      if (uri.hasPort && (uri.port < 1 || uri.port > 65535)) return false;
+    } catch (_) {
+      return false;
+    }
+    var host = uri.host;
+    if (host.startsWith('[') && host.endsWith(']')) {
+      host = host.substring(1, host.length - 1);
+    }
+    return InternetAddress.tryParse(host) != null ||
+        KingNetworkIdentityCamouflageEngine.isValidDnsName(host);
+  }
+
   static bool _validPortValue(dynamic value) {
     bool validSingle(String raw) {
       final port = int.tryParse(raw.trim());
@@ -2136,15 +2156,22 @@ class KingXrayConfigCompatibilityEngine {
             for (final entry in headers.entries) {
               final name = entry.key;
               final value = entry.value;
-              if (name is! String || name.trim().isEmpty ||
-                  value is! String || value.contains('\r') ||
-                  value.contains('\n') || value.contains('\u0000')) {
+              if (name is! String || name.trim().isEmpty) {
                 issues.add('invalid_transport_field:$tag:$network:headers.entry');
                 break;
               }
-              if (network == 'ws' && name.toLowerCase() == 'host' &&
-                  value.trim().isEmpty) {
-                issues.add('invalid_transport_field:$tag:ws:headers.Host');
+              if (network == 'ws' && name.toLowerCase() == 'host') {
+                // Empty Host is absence of identity, not a malformed header.
+                // A non-empty value must be a syntactically valid authority.
+                if (value is! String ||
+                    (value.trim().isNotEmpty &&
+                     !_validTransportAuthority(value))) {
+                  issues.add('invalid_transport_field:$tag:ws:headers.Host');
+                  break;
+                }
+              } else if (value is! String || value.contains('\r') ||
+                  value.contains('\n') || value.contains('\u0000')) {
+                issues.add('invalid_transport_field:$tag:$network:headers.entry');
                 break;
               }
             }
@@ -2158,7 +2185,11 @@ class KingXrayConfigCompatibilityEngine {
           if (network == 'grpc') {
             for (final field in ['serviceName', 'authority']) {
               final value = transportSettings[field];
-              if (value != null && value is! String) {
+              if (value != null &&
+                  (value is! String ||
+                   (field == 'serviceName' && value.trim().isEmpty) ||
+                   (field == 'authority' &&
+                    !_validTransportAuthority(value)))) {
                 issues.add('invalid_transport_field:$tag:grpc:$field');
               }
             }

@@ -1470,6 +1470,23 @@ void main() {
       expect(issues, contains('invalid_dns_server_field:0:domains'));
     });
 
+    test('gRPC service name and authority reject malformed values', () {
+      final config = _tlsConfig();
+      final stream = config['outbounds'][0]['streamSettings'] as Map;
+      stream
+        ..['network'] = 'grpc'
+        ..remove('wsSettings')
+        ..['grpcSettings'] = <String, dynamic>{
+          'serviceName': ' ',
+          'authority': 'bad authority.example',
+        };
+      final issues = app.KingXrayConfigCompatibilityEngine.inspect(
+        jsonEncode(config),
+      );
+      expect(issues, contains('invalid_transport_field:proxy:grpc:serviceName'));
+      expect(issues, contains('invalid_transport_field:proxy:grpc:authority'));
+    });
+
     test('transport header validation is case-insensitive and rejects injection', () {
       final config = _tlsConfig();
       final stream = config['outbounds'][0]['streamSettings'] as Map;
