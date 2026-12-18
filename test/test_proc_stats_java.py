@@ -29,3 +29,13 @@ class ProcStatsJvmTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+    def test_process_telemetry_is_connected_to_native_watchdog_and_channel(self):
+        service = (ROOT / "android_src/KingVpnService.java").read_text(encoding="utf-8")
+        activity = (ROOT / "android_src/MainActivity.kt").read_text(encoding="utf-8")
+        dart = (ROOT / "lib/own_vpn.dart").read_text(encoding="utf-8")
+        self.assertIn("sampleProcessResources();", service)
+        self.assertIn("getResourceSnapshot()", service)
+        self.assertIn('"resources" ->', activity)
+        self.assertIn("ownVpnResourceSnapshot()", dart)
+        self.assertIn("invokeMapMethod<Object?, Object?>('resources')", dart)
