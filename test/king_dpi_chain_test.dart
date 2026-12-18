@@ -761,6 +761,7 @@ void main() {
         (step) => step.stage == KingDpiStage.validateTls,
       );
       expect(tlsStep.available, isFalse);
+      expect(tlsStep.unavailableReason, contains('not connected'));
       final result = await chain.run(profile);
 
       expect(result.success, isFalse);
