@@ -8,6 +8,12 @@ ADAPTER = (ROOT / "android_src/KingXrayCoreAdapter.java").read_text(encoding="ut
 
 
 class XrayServiceWiringContractTest(unittest.TestCase):
+    def test_all_distinct_backup_targets_are_retained(self):
+        self.assertNotIn("MAX_BACKUPS", SERVICE)
+        self.assertIn("for (int i = 0; i < arr.length(); i++)", SERVICE)
+        self.assertIn("java.util.Set<String> seenTargets = new java.util.HashSet<>();", SERVICE)
+        self.assertIn("if (seenTargets.add(targetKey)) servers.add(b);", SERVICE)
+
     def test_service_refuses_xray_start_when_listener_refresh_fails(self):
         self.assertIn("if (core == xrayCore && !xrayCore.refreshListener())", SERVICE)
         self.assertIn("lastError = xrayCore.diagnostic();", SERVICE)

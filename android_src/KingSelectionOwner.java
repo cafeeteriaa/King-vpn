@@ -20,12 +20,8 @@ import java.util.Map;
  */
 public final class KingSelectionOwner {
 
-    /** Largest start payload accepted. Malformed or larger payloads are refused before any registry change. */
-    public static final int MAX_PAYLOAD_ENTRIES = 64;
     /** Registry page size used by the pipeline scan. */
     public static final int SCAN_BATCH = 500;
-    /** Same bound as the live service backup list; kept separate so the owner does not depend on Android code. */
-    public static final int MAX_CONFIG_BYTES = 65536;
 
     public static final class IngestResult {
         public final int accepted;
@@ -88,8 +84,6 @@ public final class KingSelectionOwner {
         Object parsed = KingJsonParser.parse(payloadJson); // throws IllegalArgumentException: nothing changed yet
         if (!(parsed instanceof List)) throw new IllegalArgumentException("payload must be a json list");
         List<?> items = (List<?>) parsed;
-        if (items.size() > MAX_PAYLOAD_ENTRIES) throw new IllegalArgumentException("payload has too many entries");
-
         List<String> configs = new ArrayList<>(items.size());
         List<String> cores = new ArrayList<>(items.size());
         for (Object o : items) {
@@ -98,9 +92,6 @@ public final class KingSelectionOwner {
             Object cfg = m.get("config");
             if (!(cfg instanceof String) || ((String) cfg).isEmpty()) {
                 throw new IllegalArgumentException("payload entry without config");
-            }
-            if (((String) cfg).getBytes(java.nio.charset.StandardCharsets.UTF_8).length > MAX_CONFIG_BYTES) {
-                throw new IllegalArgumentException("payload entry config too large");
             }
             Object core = m.get("coreId");
             String coreText = core instanceof String && !((String) core).trim().isEmpty()

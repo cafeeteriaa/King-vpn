@@ -47,6 +47,13 @@ class SelectionOwnerStaticGuards(unittest.TestCase):
         self.assertIn("this.pipeline = new KingSelectionPipeline(registry, evidence);", owner)
         self.assertIn("this.gate = new KingSelectionGate(pipeline, evidence, enabled);", owner)
 
+    def test_owner_has_no_legacy_64_entry_or_64_kib_config_cap(self):
+        owner = read("KingSelectionOwner.java")
+        self.assertNotIn("MAX_PAYLOAD_ENTRIES", owner)
+        self.assertNotIn("MAX_CONFIG_BYTES", owner)
+        self.assertNotIn("payload has too many entries", owner)
+        self.assertNotIn("payload entry config too large", owner)
+
     def test_owner_creates_no_thread_or_scheduler(self):
         owner = re.sub(r"/\*.*?\*/|//[^\n]*", "", read("KingSelectionOwner.java"), flags=re.S)
         for token in ("Thread", "Executor", "Timer", "Handler", "schedule"):

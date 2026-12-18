@@ -100,7 +100,6 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
     private static final int STARTUP_PROBE_TIMEOUT_MS = 2500;
     /** Soft failures in a row before we switch servers. */
     private static final int FAILS_BEFORE_SWITCH = 2;
-    private static final int MAX_BACKUPS = 8;
     /** Hard cap on a single bringUp() call; stuck servers are skipped. */
     private static final long BRING_UP_TIMEOUT_MS = 20_000L;
 
@@ -463,21 +462,13 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
             healthyStreak = 0;
             servers.clear();
             servers.add(first);
+            // Keep every distinct (config, core) target. A fixed backup-count cap silently
+            // discarded valid failover paths; the set removes duplicates without quadratic scans.
+            java.util.Set<String> seenTargets = new java.util.HashSet<>();
+            seenTargets.add(first.config + "\u0000" + first.coreId);
             for (Srv b : backups) {
-                if (servers.size() > MAX_BACKUPS) break;
-                // A failover target is the (config, core) pair, not config text alone.
-                // The same native profile may be intentionally retried by another compatible
-                // runtime after the selected core fails; do not discard that cross-core attempt.
-                if (!b.config.equals(first.config) || !b.coreId.equals(first.coreId)) {
-                    boolean duplicateRuntimeTarget = false;
-                    for (Srv existing : servers) {
-                        if (existing.config.equals(b.config) && existing.coreId.equals(b.coreId)) {
-                            duplicateRuntimeTarget = true;
-                            break;
-                        }
-                    }
-                    if (!duplicateRuntimeTarget) servers.add(b);
-                }
+                String targetKey = b.config + "\u0000" + b.coreId;
+                if (seenTargets.add(targetKey)) servers.add(b);
             }
             currentIdx = 0; // جدید: new list starts at 0; a stale index from the last session was saved before
             fails = 0;      // جدید
@@ -1671,7 +1662,7 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
         if (raw == null || raw.isEmpty()) return out;
         try {
             JSONArray arr = new JSONArray(raw);
-            for (int i = 0; i < arr.length() && out.size() < MAX_BACKUPS; i++) {
+            for (int i = 0; i < arr.length(); i++) {
                 JSONObject o = arr.getJSONObject(i);
                 String cfg = o.optString("config", "");
                 if (!cfg.isEmpty()) {
