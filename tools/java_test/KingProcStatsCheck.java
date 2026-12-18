@@ -24,6 +24,9 @@ public final class KingProcStatsCheck {
                 "non-numeric utime is INVALID, never zero");
         String negative = "1 (x) S 1 1 1 0 -1 0 0 0 0 0 -5 9 0 0 20 0 1 0 1 0 0";
         check(KingProcStats.cpuTicks(negative) == KingProcStats.INVALID, "negative tick is invalid");
+        String overflow = "1 (x) S 1 1 1 0 -1 0 0 0 0 0 9223372036854775807 1 0 0 20 0 1 0 1 0 0";
+        check(KingProcStats.cpuTicks(overflow) == KingProcStats.INVALID,
+                "utime plus stime overflow is invalid, never a negative counter");
 
         // VmRSS parsing.
         String status = "Name:\tking\nVmPeak:\t  30000 kB\nVmRSS:\t  20480 kB\nVmSize:\t 100 kB\n";
@@ -67,6 +70,20 @@ public final class KingProcStatsCheck {
         }, 12000L, 100L);
         check(invalid.cpuPercent == KingProcStats.INVALID && invalid.rssKb == KingProcStats.INVALID,
                 "proc access failure is represented as unavailable, never zero");
+
+        // Duplicate and out-of-order timestamps must not replace the last good baseline.
+        proc.put("/proc/self/stat", "1 (king) S 1 1 1 0 -1 0 0 0 0 0 250 0 0 0 20 0 1 0 1 0 0");
+        KingProcessTelemetry.Snapshot outOfOrder = telemetry.sample(reader, 9000L, 100L);
+        check(outOfOrder.cpuPercent == KingProcStats.INVALID,
+                "out-of-order sample has no CPU rate");
+        proc.put("/proc/self/stat", "1 (king) S 1 1 1 0 -1 0 0 0 0 0 300 0 0 0 20 0 1 0 1 0 0");
+        KingProcessTelemetry.Snapshot duplicate = telemetry.sample(reader, 11000L, 100L);
+        check(duplicate.cpuPercent == KingProcStats.INVALID,
+                "duplicate timestamp has no CPU rate");
+        proc.put("/proc/self/stat", "1 (king) S 1 1 1 0 -1 0 0 0 0 0 350 0 0 0 20 0 1 0 1 0 0");
+        KingProcessTelemetry.Snapshot recovered = telemetry.sample(reader, 21000L, 100L);
+        check(Math.abs(recovered.cpuPercent - 10.0) < 1e-9,
+                "valid sample recovers from timestamp regression without baseline rewind");
 
         System.out.println("KingProcStatsCheck: " + checks + " assertions passed");
     }

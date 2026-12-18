@@ -29,6 +29,8 @@ public final class KingProcStats {
         long utime = parseNonNegative(tokens[11]);
         long stime = parseNonNegative(tokens[12]);
         if (utime == INVALID || stime == INVALID) return INVALID;
+        // Do not allow a valid-looking negative counter after signed-long overflow.
+        if (utime > Long.MAX_VALUE - stime) return INVALID;
         return utime + stime;
     }
 

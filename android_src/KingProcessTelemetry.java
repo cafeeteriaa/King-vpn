@@ -45,7 +45,11 @@ public final class KingProcessTelemetry {
     private Snapshot latest = Snapshot.empty();
 
     public synchronized Snapshot sample(Reader reader, long nowMs, long ticksPerSecond) {
-        if (reader == null || nowMs <= 0L) {
+        // A clock regression or duplicate timestamp cannot produce a meaningful rate.
+        // Keep the last good baseline: accepting an older timestamp would rewind it and
+        // poison the next CPU delta even after the clock becomes monotonic again.
+        if (reader == null || nowMs <= 0L ||
+                (previousAtMs > 0L && nowMs <= previousAtMs)) {
             latest = new Snapshot(Math.max(0L, nowMs), KingProcStats.INVALID, KingProcStats.INVALID);
             return latest;
         }
