@@ -59,7 +59,7 @@ public final class KingProcStatsCheck {
         // Live telemetry: first CPU sample is unknown, the next is calculated from real tick deltas.
         final java.util.Map<String, String> proc = new java.util.HashMap<>();
         proc.put("/proc/self/stat", "1 (king) S 1 1 1 0 -1 0 0 0 0 0 100 50 0 0 20 0 1 0 1 0 0");
-        proc.put("/proc/self/status", "Name:\tking\nVmRSS:\t  4096 kB\n");
+        proc.put("/proc/self/status", "Name:\tking\nVmRSS:\t  4096 kB\nThreads:\t 3\n");
         KingProcessTelemetry.Reader reader = new KingProcessTelemetry.Reader() {
             @Override public String read(String path) throws java.io.IOException {
                 String value = proc.get(path);

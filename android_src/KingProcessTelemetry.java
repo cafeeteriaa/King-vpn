@@ -6,7 +6,7 @@ import java.io.File;
 import java.io.IOException;
 
 /**
- * Process-scoped CPU/RSS sampler. It reports only values read from this process's procfs
+ * Process-scoped CPU/RSS/thread/file-descriptor sampler. It reports only values read from this process's procfs
  * counters; missing permissions, malformed counters and the first CPU sample stay invalid.
  */
 public final class KingProcessTelemetry {

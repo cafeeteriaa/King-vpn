@@ -1,7 +1,7 @@
 package com.kingvpn.king_vpn;
 
 /**
- * Pure parsers for the process's own CPU and RAM counters. No Android objects, no I/O:
+ * Pure parsers for the process's own CPU, RAM, thread and file-descriptor counters. No Android objects, no I/O:
  * callers read the files and pass the text in. Every invalid input returns -1 so that a
  * failed read is never mistaken for a valid zero measurement.
  *
