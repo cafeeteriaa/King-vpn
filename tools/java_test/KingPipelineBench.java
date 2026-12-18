@@ -48,6 +48,11 @@ public final class KingPipelineBench {
             max = Math.max(max, d);
         }
         check("OK".equals(last.status), "cold run status OK");
+        if (last.selectable != 2000 || last.ordered.size() != 2000) {
+            System.out.printf("candidate diagnostics: status=%s selectable=%d ordered=%d resourcesSeen=%d outboundsSeen=%d rejected=%s%n",
+                    last.status, last.selectable, last.ordered.size(), last.resourcesSeen, last.outboundsSeen,
+                    last.rejected);
+        }
         check(last.selectable == 2000 && last.ordered.size() == 2000, "2000 candidates ranked");
         check(last.resourcesSeen == 5000 && !last.truncated, "all 5000 resources scanned, not truncated");
         check(last.rejected.get("CANDIDATE_CAP") == 3000, "3000 over the candidate cap counted, not dropped silently");
