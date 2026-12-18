@@ -176,6 +176,22 @@ public final class KingTransportEvidenceCheck {
         check(!new File(atomicTarget.getPath() + ".bak").exists(), "successful replacement leaves no backup");
         atomicTarget.delete();
 
+        // Recovery after a crash between preserving the old target and installing the staged file.
+        File recoverTarget = new File(System.getProperty("java.io.tmpdir"),
+                "king_atomic_recover_" + System.nanoTime() + ".txt");
+        File recoverBackup = new File(recoverTarget.getPath() + ".bak");
+        Files.write(recoverBackup.toPath(), "preserved".getBytes(StandardCharsets.UTF_8));
+        KingAtomicFile.recoverBackup(recoverTarget);
+        check("preserved".equals(new String(Files.readAllBytes(recoverTarget.toPath()), StandardCharsets.UTF_8)),
+                "orphan backup is restored when target is absent");
+        check(!recoverBackup.exists(), "restored backup is consumed");
+        Files.write(recoverBackup.toPath(), "stale".getBytes(StandardCharsets.UTF_8));
+        KingAtomicFile.recoverBackup(recoverTarget);
+        check("preserved".equals(new String(Files.readAllBytes(recoverTarget.toPath()), StandardCharsets.UTF_8)),
+                "existing committed target wins over stale backup");
+        check(!recoverBackup.exists(), "stale backup is retired after committed target exists");
+        recoverTarget.delete();
+
         // Persistence: exact round trip, including hostile text.
         File dir = new File(System.getProperty("java.io.tmpdir"));
         File file = new File(dir, "king_evidence_check_" + System.nanoTime() + ".txt");
