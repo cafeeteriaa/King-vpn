@@ -264,6 +264,10 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
         out.put("cpuValid", s.cpuPercent >= 0.0);
         out.put("rssKb", s.rssKb);
         out.put("rssValid", s.rssKb >= 0L);
+        out.put("threadCount", s.threadCount);
+        out.put("threadValid", s.threadCount >= 0L);
+        out.put("openFdCount", s.openFdCount);
+        out.put("openFdValid", s.openFdCount >= 0L);
         return out;
     }
 

@@ -16294,16 +16294,26 @@ ListTile( // KINGEXTRAS row
     String yn(bool b) => b ? 'روشن' : 'خاموش';
     final nativeCpu = _nativeResourceSnapshot['cpuPercent'];
     final nativeRss = _nativeResourceSnapshot['rssKb'];
+    final nativeThreads = _nativeResourceSnapshot['threadCount'];
+    final nativeOpenFds = _nativeResourceSnapshot['openFdCount'];
     final nativeCpuValid = _nativeResourceSnapshot['available'] == true &&
         _nativeResourceSnapshot['cpuValid'] == true &&
         nativeCpu is num && nativeCpu.isFinite && nativeCpu >= 0;
     final nativeRssValid = _nativeResourceSnapshot['available'] == true &&
         _nativeResourceSnapshot['rssValid'] == true &&
         nativeRss is num && nativeRss >= 0;
+    final nativeThreadsValid = _nativeResourceSnapshot['available'] == true &&
+        _nativeResourceSnapshot['threadValid'] == true &&
+        nativeThreads is num && nativeThreads >= 0;
+    final nativeOpenFdsValid = _nativeResourceSnapshot['available'] == true &&
+        _nativeResourceSnapshot['openFdValid'] == true &&
+        nativeOpenFds is num && nativeOpenFds >= 0;
     final nativeResourceLine = !kOwnVpnService
         ? 'منابع native: سرویس اختصاصی فعال نیست'
         : 'منابع native: CPU ${nativeCpuValid ? '${nativeCpu.toStringAsFixed(1)}%' : 'نامعتبر'}'
           ' • RSS ${nativeRssValid ? '${nativeRss.round()} KB' : 'نامعتبر'}'
+          ' • Threads ${nativeThreadsValid ? nativeThreads.round() : 'نامعتبر'}'
+          ' • FDs ${nativeOpenFdsValid ? nativeOpenFds.round() : 'نامعتبر'}'
           ' • نمونه ${_nativeResourceSnapshotFetchedAt.millisecondsSinceEpoch == 0 ? 'ندارد' : '${DateTime.now().difference(_nativeResourceSnapshotFetchedAt).inSeconds}s پیش'}';
     return 'اتصال: ${yn(connected)} • مشغول: ${yn(busy)} • در حال جستجو: ${yn(searching)}\n'
         'جستجوی سریع: ${yn(fastDelay)} • تست همزمان: $fastWorkers • تایم‌اوت: ${delayTimeout.inSeconds}s\n'

@@ -18,6 +18,10 @@ class NativeResourceTelemetryWiring(unittest.TestCase):
         self.assertIn("nativeResourceLine", MAIN)
         self.assertIn("cpuPercent", MAIN)
         self.assertIn("rssKb", MAIN)
+        self.assertIn("threadCount", MAIN)
+        self.assertIn("openFdCount", MAIN)
+        self.assertIn('"threadCount"', SERVICE)
+        self.assertIn('"openFdCount"', SERVICE)
 
     def test_native_path_remains_opt_in_and_does_not_replace_cpu_governor(self):
         self.assertIn("const bool kOwnVpnService = false;", OWN)

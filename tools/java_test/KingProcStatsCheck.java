@@ -35,6 +35,16 @@ public final class KingProcStatsCheck {
         check(KingProcStats.vmRssKb("VmRSS:\t  abc kB\n") == KingProcStats.INVALID, "non-numeric VmRSS invalid");
         check(KingProcStats.vmRssKb("VmRSS:\t  20480 MB\n") == KingProcStats.INVALID, "unexpected unit invalid");
         check(KingProcStats.vmRssKb(null) == KingProcStats.INVALID, "null status is invalid");
+        check(KingProcStats.threadCount("Name:\\tking\\nThreads:\\t 7\\n") == 7L,
+                "thread count parsed from proc status");
+        check(KingProcStats.threadCount("Name:\\tking\\nThreads:\\t nope\\n") == KingProcStats.INVALID,
+                "malformed thread count is invalid");
+        check(KingProcStats.openFdCount(new String[]{"0", "1", "2", "7"}) == 4L,
+                "numeric proc fd entries are counted");
+        check(KingProcStats.openFdCount(new String[]{"0", "bad"}) == KingProcStats.INVALID,
+                "malformed fd listing is invalid");
+        check(KingProcStats.openFdCount(null) == KingProcStats.INVALID,
+                "unreadable fd listing is invalid");
 
         // CPU percent from two samples.
         // 100 ticks at 100 ticks/s = 1 CPU-second over 10 s wall time = 10%.
@@ -56,20 +66,30 @@ public final class KingProcStatsCheck {
                 if (value == null) throw new java.io.IOException("missing " + path);
                 return value;
             }
+            @Override public String[] list(String path) throws java.io.IOException {
+                if (!"/proc/self/fd".equals(path)) throw new java.io.IOException("unexpected " + path);
+                return new String[]{"0", "1", "2", "3"};
+            }
         };
         KingProcessTelemetry telemetry = new KingProcessTelemetry();
         KingProcessTelemetry.Snapshot first = telemetry.sample(reader, 1000L, 100L);
         check(first.cpuPercent == KingProcStats.INVALID, "first CPU sample has no fabricated rate");
         check(first.rssKb == 4096L && first.observedAtMs == 1000L, "RSS and observation time are exposed");
+        check(first.threadCount == 3L, "process thread count is exposed");
+        check(first.openFdCount == 4L, "process open FD count is exposed");
         proc.put("/proc/self/stat", "1 (king) S 1 1 1 0 -1 0 0 0 0 0 150 100 0 0 20 0 1 0 1 0 0");
         KingProcessTelemetry.Snapshot second = telemetry.sample(reader, 11000L, 100L);
         check(Math.abs(second.cpuPercent - 10.0) < 1e-9, "CPU rate uses actual elapsed interval and tick frequency");
         check(second.rssKb == 4096L, "RSS remains available on subsequent samples");
+        check(second.threadCount == 3L && second.openFdCount == 4L,
+                "thread and FD counts remain available on subsequent samples");
         KingProcessTelemetry.Snapshot invalid = telemetry.sample(new KingProcessTelemetry.Reader() {
             @Override public String read(String path) throws java.io.IOException { throw new java.io.IOException("denied"); }
         }, 12000L, 100L);
         check(invalid.cpuPercent == KingProcStats.INVALID && invalid.rssKb == KingProcStats.INVALID,
                 "proc access failure is represented as unavailable, never zero");
+        check(invalid.threadCount == KingProcStats.INVALID && invalid.openFdCount == KingProcStats.INVALID,
+                "unreadable thread and FD data remain unavailable, never zero");
 
         // Duplicate and out-of-order timestamps must not replace the last good baseline.
         proc.put("/proc/self/stat", "1 (king) S 1 1 1 0 -1 0 0 0 0 0 250 0 0 0 20 0 1 0 1 0 0");

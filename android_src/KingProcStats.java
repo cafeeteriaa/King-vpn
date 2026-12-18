@@ -34,6 +34,35 @@ public final class KingProcStats {
         return utime + stime;
     }
 
+    /** Returns the process thread count from /proc/self/status, or INVALID. */
+    public static long threadCount(String procStatus) {
+        return statusLong(procStatus, "Threads:");
+    }
+
+    /** Counts numeric entries under /proc/self/fd. A null or malformed listing is INVALID. */
+    public static long openFdCount(String[] names) {
+        if (names == null) return INVALID;
+        long count = 0L;
+        for (String name : names) {
+            if (name == null || name.isEmpty()) return INVALID;
+            for (int i = 0; i < name.length(); i++) {
+                char c = name.charAt(i);
+                if (c < '0' || c > '9') return INVALID;
+            }
+            count++;
+        }
+        return count;
+    }
+
+    private static long statusLong(String procStatus, String key) {
+        if (procStatus == null) return INVALID;
+        for (String line : procStatus.split("\\n")) {
+            if (!line.startsWith(key)) continue;
+            return parseNonNegative(line.substring(key.length()).trim());
+        }
+        return INVALID;
+    }
+
     /** Returns VmRSS in kB, or INVALID when the line is missing or malformed. */
     public static long vmRssKb(String procStatus) {
         if (procStatus == null) return INVALID;
