@@ -28,6 +28,18 @@ class XrayServiceWiringContractTest(unittest.TestCase):
         self.assertIn("java.util.Set<String> seenTargets = new java.util.HashSet<>();", SERVICE)
         self.assertIn("if (seenTargets.add(targetKey)) servers.add(b);", SERVICE)
 
+    def test_saved_failover_restore_skips_corrupt_entries_without_partial_state(self):
+        start = SERVICE.index("private boolean loadState()")
+        end = SERVICE.index("private void clearState()", start)
+        restore = SERVICE[start:end]
+        self.assertIn("JSONObject o = arr.optJSONObject(i);", restore)
+        self.assertIn("skipping malformed saved server at index", restore)
+        self.assertIn("skipping saved server without config at index", restore)
+        self.assertIn("List<Srv> restored = new ArrayList<>();", restore)
+        self.assertIn("servers.addAll(restored);", restore)
+        self.assertNotIn("arr.getJSONObject(i)", restore)
+        self.assertLess(restore.index("if (restored.isEmpty())"), restore.index("servers.addAll(restored);"))
+
     def test_service_refuses_xray_start_when_listener_refresh_fails(self):
         self.assertIn("if (core == xrayCore && !xrayCore.refreshListener())", SERVICE)
         self.assertIn("lastError = xrayCore.diagnostic();", SERVICE)
