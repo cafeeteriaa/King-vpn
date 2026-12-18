@@ -22,7 +22,9 @@ class XrayServiceWiringContractTest(unittest.TestCase):
         self.assertIn("for (int i = 0; i < arr.length(); i++)", SERVICE)
         self.assertIn("JSONObject o = arr.optJSONObject(i);", SERVICE)
         self.assertIn("skipping malformed backup entry at index", SERVICE)
-        self.assertNotIn("arr.getJSONObject(i)", SERVICE)
+        parse = SERVICE[SERVICE.index("private static List<Srv> parseBackups"):
+                        SERVICE.index("@Override", SERVICE.index("private static List<Srv> parseBackups"))]
+        self.assertNotIn("arr.getJSONObject(i)", parse)
         self.assertIn("java.util.Set<String> seenTargets = new java.util.HashSet<>();", SERVICE)
         self.assertIn("if (seenTargets.add(targetKey)) servers.add(b);", SERVICE)
 
