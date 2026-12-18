@@ -62,8 +62,9 @@ final class KingAtomicFile {
             return;
         }
         if (target.exists()) {
-            if (!backup.delete()) {
-                throw new IOException("cannot remove stale replacement backup: " + backup.getName());
+            File archive = new File(target.getPath() + ".bak.recovered." + System.nanoTime());
+            if (!backup.renameTo(archive)) {
+                throw new IOException("cannot preserve stale replacement backup: " + backup.getName());
             }
             return;
         }
