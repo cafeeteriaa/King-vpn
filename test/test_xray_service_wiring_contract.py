@@ -79,8 +79,10 @@ class XrayServiceWiringContractTest(unittest.TestCase):
         self.assertGreaterEqual(retry.count("synchronized (schedulerLock)"), 2)
         stop_start = SERVICE.index("private void stopEverything()")
         stop = SERVICE[stop_start: SERVICE.index("private boolean closeTun()", stop_start)]
-        self.assertIn("synchronized (schedulerLock)", stop)
-        self.assertIn("scheduler = null;", stop)
+        self.assertIn("shutdownSchedulerIfIdleAfterDestroy();", stop)
+        idle_cleanup = SERVICE[SERVICE.index("private void shutdownSchedulerIfIdleAfterDestroy()"):SERVICE.index("private boolean tunOwned()")]
+        self.assertIn("synchronized (schedulerLock)", idle_cleanup)
+        self.assertIn("scheduler = null;", idle_cleanup)
 
     def test_default_network_callback_is_debounced_and_lifecycle_bound(self):
         self.assertIn("registerDefaultNetworkCallback(callback)", SERVICE)
