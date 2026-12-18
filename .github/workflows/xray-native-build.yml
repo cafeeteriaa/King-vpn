@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - fix/xray-plugin-import-relocation
+      - dev/xray-completion-20261218
     paths:
       - "tools/build_xray_android.sh"
       - "tools/patch_gomobile_xray_package.py"
