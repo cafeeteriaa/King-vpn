@@ -710,6 +710,15 @@ void main() {
       expect(result.evidence.metadata['dpi_chain_success'], isTrue);
       expect(result.evidence.metadata['dpi_transformations_complete'], isFalse);
       expect(
+        result.evidence.metadata['dpi_unavailable_strategy_reasons'],
+        isA<Map<String, String>>(),
+      );
+      expect(
+        (result.evidence.metadata['dpi_unavailable_strategy_reasons'] as Map)
+            .keys,
+        contains('configurationTransform'),
+      );
+      expect(
         result.evidence.metadata['dpi_bidirectional_traffic_verified'],
         isTrue,
       );
