@@ -51,6 +51,8 @@ permissions:
 
 jobs:
   xray-import-relocation:
+    env:
+      SOURCE_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -80,10 +82,14 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          ZIP="$RUNNER_TEMP/king-vpn-xray-source-${GITHUB_SHA}.zip"
-          git archive --format=zip --output="$ZIP" HEAD
+          if [[ "$GITHUB_EVENT_NAME" == "pull_request" ]]; then
+            git fetch --no-tags origin "$SOURCE_COMMIT"
+          fi
+          git cat-file -e "${SOURCE_COMMIT}^{commit}"
+          ZIP="$RUNNER_TEMP/king-vpn-xray-source-${SOURCE_COMMIT}.zip"
+          git archive --format=zip --output="$ZIP" "$SOURCE_COMMIT"
           sha256sum "$ZIP" | tee "$RUNNER_TEMP/SHA256SUMS"
-          printf 'commit=%s\n' "$GITHUB_SHA" > "$RUNNER_TEMP/SOURCE_COMMIT.txt"
+          printf 'commit=%s\n' "$SOURCE_COMMIT" > "$RUNNER_TEMP/SOURCE_COMMIT.txt"
 
       - name: Upload source snapshot and checksum
         if: always()
@@ -91,7 +97,7 @@ jobs:
         with:
           name: king-vpn-xray-source-${{ github.run_number }}
           path: |
-            ${{ runner.temp }}/king-vpn-xray-source-${{ github.sha }}.zip
+            ${{ runner.temp }}/king-vpn-xray-source-${{ env.SOURCE_COMMIT }}.zip
             ${{ runner.temp }}/SHA256SUMS
             ${{ runner.temp }}/SOURCE_COMMIT.txt
           if-no-files-found: error
