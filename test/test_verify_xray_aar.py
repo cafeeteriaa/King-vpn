@@ -36,7 +36,7 @@ def make_elf(machine: int = 183, symbols: tuple[str, ...] = (RELOCATED_JNI,),
     for name_offset in symbol_name_offsets:
         dynsym.extend(struct.pack("<IBBHQQ", name_offset, 0x12, 0, 1, 0x1000, 16))
 
-    shstr = b"\0.dynsym\0.dynstr\0.shstrtab\0"
+    shstr = b"\0.dynsym\0.dynstr\0.shstrtab\0" + (b".bss\0" if include_nobits else b"")
     dynstr_offset = 64
     dynsym_offset = (dynstr_offset + len(dynstr) + 7) & ~7
     shstr_offset = dynsym_offset + len(dynsym)
