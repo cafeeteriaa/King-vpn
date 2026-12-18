@@ -250,19 +250,27 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
      */
     @Override
     public boolean isRunning() {
-        if (mutatingPending()) {
-            lastDiagnostic = "Xray state unknown: native start or stop in flight";
-            throw new IllegalStateException(lastDiagnostic);
-        }
         FutureTask<Boolean> query;
-        synchronized (queryLock) {
-            if (inFlightQuery == null || inFlightQuery.isDone()) {
-                inFlightQuery = wrap(new NativeCall() {
-                    @Override public boolean call() { return manager.isV2rayCoreRunning(); }
-                });
-                launch(inFlightQuery, "king-xray-query");
+        // Query admission shares the publication lock with start/stop. This closes the
+        // check-then-launch race where a query could begin after stop had claimed the
+        // native mutation slot, or stop could begin after a query passed its first check.
+        publishLock.lock();
+        try {
+            if (mutatingPending()) {
+                lastDiagnostic = "Xray state unknown: native start or stop in flight";
+                throw new IllegalStateException(lastDiagnostic);
             }
-            query = inFlightQuery;
+            synchronized (queryLock) {
+                if (inFlightQuery == null || inFlightQuery.isDone()) {
+                    inFlightQuery = wrap(new NativeCall() {
+                        @Override public boolean call() { return manager.isV2rayCoreRunning(); }
+                    });
+                    launch(inFlightQuery, "king-xray-query");
+                }
+                query = inFlightQuery;
+            }
+        } finally {
+            publishLock.unlock();
         }
         try {
             return await(query, queryDeadlineMs);
