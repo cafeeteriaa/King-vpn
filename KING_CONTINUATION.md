@@ -79,3 +79,21 @@ Code under CI validation: `cf526402e5aec2ddefd072612535337cce53e`
 - Commit 20aee3a8adfc82fad7e8aaeb5799fe7321918139 added source guards for those visibility requirements.
 - Exact-head regression run 50389843593 and duplicate run 50389834208 were IN_PROGRESS at last poll; import-relocation stage passed, aggregate source-contract/full-suite stage still running. Native build run 50389843766 was IN_PROGRESS; Android CI 50389843758 was PENDING. Do not mark the S7 race test VERIFIED until the exact-head regression finishes.
 - The previous 487dc03 failure is fixed in source; it is not evidence of a product-code regression. Continue by collecting exact-head CI results and correcting any remaining reproducible failure.
+
+
+## Session 44 — Overflow-safe Xray retry/backoff deadlines (2026-12-19)
+
+- Branch at implementation: `fc2526f6775ef4d1f0965813f7d081ac15088049`; PR #155 remains Draft and unmerged.
+- Added `android_src/KingDeadlineMath.java` with overflow-safe monotonic deadline addition and remaining-time calculation. It avoids newer `Math.addExact` APIs to retain compatibility with older Android runtimes.
+- Wired it into `KingTunReleaseRetry` and `KingStartBackoff`, preventing signed-long wraparound near clock boundaries and correctly handling a negative `System.nanoTime()` origin.
+- Added `KingDeadlineMathCheck` and `test_deadline_math_java.py` with boundary cases for Long.MIN_VALUE/Long.MAX_VALUE, saturated deadlines, expired deadlines, retry-window blocking and start backoff.
+- Added helper copy to `prepare_android.py` and updated existing JVM compile source lists in:
+  - `test_xray_core_adapter_java.py`
+  - `test_xray_policy_java.py`
+  - `test_tun_retry_java.py`
+  - `test_tun_generation_java.py`
+- Added a source guard for Android source packaging and workflow path filters for Push and Pull Request.
+- CI diagnosis: run `50390340089` on `9644097` exposed missing helper entries in two existing Java harness compile lists (`test_xray_core_adapter_java.py`, `test_xray_policy_java.py`). Those harnesses and the TUN retry/generation harnesses were updated; the helper is now copied into the generated Android source tree.
+- On `fc2526f`, exact-head Push Regression `50390496016` and Pull Request Regression `50390504454` both passed import-relocation tests; aggregate source-contract/full-suite step was still running at last poll. Native AAR run `50390504452` passed pinned NDK installation and was setting up pinned Go 1.27.0; AAR build/verification/upload pending. Android CI `50390504441` was pending.
+- Do not mark the new boundary harness VERIFIED until the exact-head regression finishes. Do not mark Android source packaging verified until the exact-head Android CI reaches the compile/build stage.
+- Xray Package 4 remains IN_PROGRESS; Packages 5–7 and final audit remain pending. Device runtime and DNS/IP leak still require real-device/network evidence. Do not begin sing-box before Xray CORE COMPLETE.
