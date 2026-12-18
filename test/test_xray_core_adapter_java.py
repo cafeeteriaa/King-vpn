@@ -31,7 +31,7 @@ public final class V2rayCoreManager {
  private synchronized void exit(){ inFlight--; }
  private static void pause(long ms){ if(ms>0) try{Thread.sleep(ms);}catch(InterruptedException e){Thread.currentThread().interrupt();} }
  public void setUpListener(Service s){setupCalls++; if(setupThrowsOnce){setupThrowsOnce=false;throw new UnsatisfiedLinkError("controller init failed");} v2rayServicesListener=new V2rayServicesListener(){};}
- public boolean isV2rayCoreRunning(){pause(queryDelayMs); if(runningThrows) throw new UnsatisfiedLinkError("running bridge missing"); return running;}
+ public boolean isV2rayCoreRunning(){enter(); try { pause(queryDelayMs); if(runningThrows) throw new UnsatisfiedLinkError("running bridge missing"); return running; } finally { exit(); }}
  public synchronized boolean startCore(V2rayConfig c,int fd){startCalls++;lastConfig=c;lastFd=fd; enter(); try { pause(startDelayMs);
    if(throwOnStart)throw new UnsatisfiedLinkError("native bridge missing"); running=startResult; return startResult; } finally { exit(); } }
  public int stopCalls;
