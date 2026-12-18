@@ -84,6 +84,9 @@ jobs:
           python -m unittest discover -s test -p 'test_gomobile_xray_package.py' -v
           python -m unittest discover -s test -p 'test_source_guards.py' -v
           python -m unittest discover -s test -p 'test_proc_stats_java.py' -v
+          python -m unittest discover -s test -p 'test_run_ledger_java.py' -v
+          python -m unittest discover -s test -p 'test_session31_run_wiring_contract.py' -v
+          python -m unittest discover -s test -p 'test_build_copy_closure_contract.py' -v
           python -m unittest discover -s test -p 'test_native_resource_telemetry_wiring.py' -v
           python -m unittest discover -s test -p 'test_transport_evidence_contract.py' -v
           python -m unittest discover -s test -p 'test_config_forgery_engine_structure.py' -v

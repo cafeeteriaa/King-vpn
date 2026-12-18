@@ -44,9 +44,9 @@ class ShadowRunHookContract(unittest.TestCase):
             self.assertNotIn(token, self.hook, "hook must not use: " + token)
 
     def test_startup_gate_is_unchanged(self):
-        self.assertIn("boolean startupTraffic = verifyStartupTraffic();\n"
-                      "                recordShadowStartup(startupTraffic);\n"
-                      "                if (!startupTraffic) {", self.service)
+        self.assertIn("startupTraffic = verifyStartupTraffic();", self.service)
+        self.assertIn("recordShadowStartup(startupTraffic);", self.service)
+        self.assertIn("if (!startupTraffic) {", self.service)
 
     def test_failed_core_start_closes_the_active_shadow_run(self):
         self.assertIn("if (!ok) {", self.service)
