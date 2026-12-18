@@ -35,9 +35,9 @@ public final class KingProcStatsCheck {
         check(KingProcStats.vmRssKb("VmRSS:\t  abc kB\n") == KingProcStats.INVALID, "non-numeric VmRSS invalid");
         check(KingProcStats.vmRssKb("VmRSS:\t  20480 MB\n") == KingProcStats.INVALID, "unexpected unit invalid");
         check(KingProcStats.vmRssKb(null) == KingProcStats.INVALID, "null status is invalid");
-        check(KingProcStats.threadCount("Name:\\tking\\nThreads:\\t 7\\n") == 7L,
+        check(KingProcStats.threadCount("Name:\tking\nThreads:\t 7\n") == 7L,
                 "thread count parsed from proc status");
-        check(KingProcStats.threadCount("Name:\\tking\\nThreads:\\t nope\\n") == KingProcStats.INVALID,
+        check(KingProcStats.threadCount("Name:\tking\nThreads:\t nope\n") == KingProcStats.INVALID,
                 "malformed thread count is invalid");
         check(KingProcStats.openFdCount(new String[]{"0", "1", "2", "7"}) == 4L,
                 "numeric proc fd entries are counted");
