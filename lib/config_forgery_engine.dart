@@ -957,9 +957,9 @@ class KingConfigProfileTransformationEngine {
       RegExp(r"^[!#\$%&'*+.^_`|~0-9A-Za-z-]+$").hasMatch(value);
 
   static bool _validHeaderValue(String value) =>
-      !value.contains('\\r') && !value.contains('\\n') &&
-      !value.contains('\\u0000') &&
-      !RegExp(r'[\\x00-\\x08\\x0B\\x0C\\x0E-\\x1F\\x7F]').hasMatch(value);
+      !value.codeUnits.any((unit) =>
+          unit == 0x00 || unit == 0x0A || unit == 0x0D ||
+          (unit < 0x20 && unit != 0x09) || unit == 0x7F);
 
   /// Validates a Host/gRPC authority value without accepting URI paths,
   /// user-info, whitespace, control bytes or invalid/out-of-range ports.
