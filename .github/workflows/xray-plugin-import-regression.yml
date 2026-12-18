@@ -63,6 +63,8 @@ on:
       - "tools/java_test/KingShadowRunOwnerCheck.java"
       - "android_src/KingShadowRunOwner.java"
       - "tools/java_test/KingXrayDeadlineCheck.java"
+      - "tools/java_test/KingXrayConcurrencyCheck.java"
+      - "test/test_xray_core_adapter_java.py"
       - "test/test_xray_deadline_contract.py"
       - "test/test_session19_contract.py"
       - "android_src/KingXrayCoreAdapter.java"
