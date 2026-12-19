@@ -36,29 +36,29 @@ class StopPromotionPatchTests(unittest.TestCase):
 
     def test_inserts_promotion_when_missing(self):
         result = self.apply_to(
-            '    } else if (startCommand.equals(AppConfigs.V2RAY_SERVICE_COMMANDS.STOP_SERVICE)) {\\n'
-            '        V2rayCoreManager.getInstance().stopCore();\\n'
-            '    }\\n'
+            '    } else if (startCommand.equals(AppConfigs.V2RAY_SERVICE_COMMANDS.STOP_SERVICE)) {\n'
+            '        V2rayCoreManager.getInstance().stopCore();\n'
+            '    }\n'
         )
         self.assertEqual(result.count("promoteForStop(this);"), 1)
         self.assertLess(result.index("promoteForStop(this);"), result.index("stopCore();"))
 
     def test_accepts_existing_promotion_and_is_idempotent(self):
         source = (
-            '        } else if (startCommand.equals(AppConfigs.V2RAY_SERVICE_COMMANDS.STOP_SERVICE)) {\\n'
-            '            // Existing owner call\\n'
-            '            V2rayCoreManager.getInstance().promoteForStop(this);\\n'
-            '            V2rayCoreManager.getInstance().stopCore();\\n'
-            '        }\\n'
+            '        } else if (startCommand.equals(AppConfigs.V2RAY_SERVICE_COMMANDS.STOP_SERVICE)) {\n'
+            '            // Existing owner call\n'
+            '            V2rayCoreManager.getInstance().promoteForStop(this);\n'
+            '            V2rayCoreManager.getInstance().stopCore();\n'
+            '        }\n'
         )
         self.assertEqual(self.apply_to(source), source)
 
     def test_preserves_existing_fix_comment_and_indentation(self):
         result = self.apply_to(
-            '        } else if (startCommand.equals(AppConfigs.V2RAY_SERVICE_COMMANDS.STOP_SERVICE)) {\\n'
-            '            // FIX #86: already documented\\n'
-            '            V2rayCoreManager.getInstance().stopCore();\\n'
-            '        }\\n'
+            '        } else if (startCommand.equals(AppConfigs.V2RAY_SERVICE_COMMANDS.STOP_SERVICE)) {\n'
+            '            // FIX #86: already documented\n'
+            '            V2rayCoreManager.getInstance().stopCore();\n'
+            '        }\n'
         )
         self.assertEqual(result.count("FIX #86"), 2)
         self.assertEqual(result.count("promoteForStop(this);"), 1)
@@ -66,16 +66,16 @@ class StopPromotionPatchTests(unittest.TestCase):
     def test_rejects_missing_stop_core(self):
         with self.assertRaisesRegex(RuntimeError, "no stopCore call"):
             self.apply_to(
-                '        } else if (startCommand.equals(AppConfigs.V2RAY_SERVICE_COMMANDS.STOP_SERVICE)) {\\n'
-                '            return START_NOT_STICKY;\\n'
-                '        }\\n'
+                '        } else if (startCommand.equals(AppConfigs.V2RAY_SERVICE_COMMANDS.STOP_SERVICE)) {\n'
+                '            return START_NOT_STICKY;\n'
+                '        }\n'
             )
 
     def test_rejects_ambiguous_duplicate_stop_branches(self):
         branch = (
-            '        } else if (startCommand.equals(AppConfigs.V2RAY_SERVICE_COMMANDS.STOP_SERVICE)) {\\n'
-            '            V2rayCoreManager.getInstance().stopCore();\\n'
-            '        }\\n'
+            '        } else if (startCommand.equals(AppConfigs.V2RAY_SERVICE_COMMANDS.STOP_SERVICE)) {\n'
+            '            V2rayCoreManager.getInstance().stopCore();\n'
+            '        }\n'
         )
         with self.assertRaisesRegex(RuntimeError, "expected one branch"):
             self.apply_to(branch + branch)

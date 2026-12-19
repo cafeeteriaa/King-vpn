@@ -196,3 +196,13 @@ Continue Xray Package 4 production-path audit and implementation, especially res
 - Tests and CI for this change are PENDING until exact-head workflow execution. No Xray package status is advanced by this patch.
 - Xray Packages 1–3 remain PARTIAL; Package 4 IN_PROGRESS; Packages 5–7 and CORE AUDIT PENDING. No later core started. Shared engines/adapters integration gate remains mandatory after Xray CORE COMPLETE and before sing-box.
 - Next: run Python unit discovery, exact-head Android CI, Xray native build and Xray plugin import regression; inspect full logs, fix reproducible failures, then resume Xray Package 4 production-path resource/recovery integration.
+
+
+## Session 46 — STOP promotion patch regression correction (2026-12-20)
+
+- Branch: `dev/xray-completion-20261218`; starting HEAD: `d00b7f479e605bd3527360bdc7dbb68817f72283`; PR #155 remains Draft/unmerged; main unchanged.
+- Exact-head Actions on `d00b7f479e605bd3527360bdc7dbb68817f72283` completed: Xray Native Android Build SUCCESS; Xray Plugin Import Regression FAILED; King VPN Android CI FAILED.
+- Failure evidence: 537 Python tests ran, 3 skipped; 1 failure and 3 errors in the new STOP-promotion test cases. The fixture source strings encoded literal backslash-n sequences instead of line breaks, so the semantic branch matcher correctly found zero Java STOP branches. This is a test-fixture defect, not evidence that the upstream Java matcher fails on real source.
+- Corrective change: convert fixture separators to actual newline escapes so the tests exercise realistic Java source formatting. Keep the semantic branch matcher strict: exactly one STOP branch and a real stopCore call are required; existing promotion remains idempotent; ambiguous branches are rejected.
+- Current package status: Xray Packages 1–3 PARTIAL; Package 4 IN_PROGRESS; Packages 5–7 and CORE AUDIT PENDING. Do not start sing-box. Device/network checks remain NEEDS_DEVICE_TEST / NEEDS_NETWORK_TEST.
+- Next: collect exact-head CI for the correction; then continue production-path Package 4 resource telemetry, single-owner lifecycle, and recovery integration.
