@@ -97,3 +97,27 @@ Code under CI validation: `cf526402e5aec2ddefd072612535337cce53e`
 - On `fc2526f`, exact-head Push Regression `50390496016` and Pull Request Regression `50390504454` both passed import-relocation tests; aggregate source-contract/full-suite step was still running at last poll. Native AAR run `50390504452` passed pinned NDK installation and was setting up pinned Go 1.27.0; AAR build/verification/upload pending. Android CI `50390504441` was pending.
 - Do not mark the new boundary harness VERIFIED until the exact-head regression finishes. Do not mark Android source packaging verified until the exact-head Android CI reaches the compile/build stage.
 - Xray Package 4 remains IN_PROGRESS; Packages 5–7 and final audit remain pending. Device runtime and DNS/IP leak still require real-device/network evidence. Do not begin sing-box before Xray CORE COMPLETE.
+
+
+## Session 45 — Exact-head CI refresh and Android unit-test blocker (2026-12-19)
+
+- Branch: `dev/xray-completion-20261218`.
+- Code HEAD audited: `2a0e0b079342f37cfa5300b3c6e4550fb6cfa0ca` (parent `fc2526f6775ef4d1f0965813f7d081ac15088049`). No production code changed in this audit.
+- `main` remains `7d0f663edfe1e1fcfd4bbe8c4302cc6067ecb0fa`; no merge performed.
+- Repository-wide Actions: zero runs in progress; one queued run `47900968927` is on unrelated branch `feat/king-traffic-transform-atomic-engine-20261207`. No run was cancelled.
+
+### Exact-head CI
+- Xray Native Android Build PR run [50390641118](https://github.com/cafeeteriaa/King-vpn/actions/runs/50390641118): SUCCESS. Pinned Java/NDK/Go setup, Xray AAR build, AAR structure/gomobile isolation/ARM64 ABI/SHA-256 verification, and AAR artifact upload all passed.
+- Xray Plugin Import Regression PR run [50390641115](https://github.com/cafeeteriaa/King-vpn/actions/runs/50390641115): SUCCESS. Import relocation, existing Xray source-contract tests, source snapshot packaging, and checksum upload passed.
+- King VPN Android CI PR run [50390641116](https://github.com/cafeeteriaa/King-vpn/actions/runs/50390641116): FAILED overall. The source-repair guard, native builds, dependency resolution, plugin patch, Dart analysis, release APK build, and artifact upload steps passed. The sole failed step was `Run unit tests` (job `155468446308`, 2026-12-18 21:32:23Z–21:32:57Z). The connector did not expose the step's stdout/stderr; exact failing test and assertion remain unknown. Do not treat the workflow as successful.
+- The Android workflow uploaded an ARM64 release artifact despite the unit-test failure: artifact `17270415336`, name `king-vpn-arm64-release-10115`, declared digest `sha256:f74584e5f4c91046a4a0655fb413c679d71221adc57d72cfb0cd637a90a4fda4`. Artifact existence is confirmed by metadata only; bytes/content were not downloaded or inspected. It is NOT a verified release APK and must not be presented as one.
+- No separate local `flutter analyze` or test command was run; CI's Dart analysis step passed. No device/live-network, DNS leak, real failover, IPv4/IPv6 transition, CPU/battery or IP Clean/NAT runtime evidence is claimed.
+
+### Open blockers and scope
+- First blocker: retrieve Android CI unit-test stdout/stderr for run `50390641116`, reproduce the exact failing test and fix the root cause without weakening tests or capabilities.
+- Xray Packages 1–3 remain PARTIAL; Package 4 remains IN_PROGRESS; Packages 5–7 and CORE AUDIT remain PENDING. Device/TUN lifecycle and real-network validation remain outstanding.
+- IP Clean/NAT scanner ranges, ports and capabilities were not modified.
+- No later core started; no secrets or personal data were added.
+
+### First next action
+Retrieve the failing unit-test log for job `155468446308` in run `50390641116`; identify the exact test and assertion, reproduce it, and only then make the smallest corrective code/test change. Re-run the exact-head regression and Android CI. Do not publish the uploaded APK artifact as verified unless the full workflow passes and the artifact is downloaded and inspected.
