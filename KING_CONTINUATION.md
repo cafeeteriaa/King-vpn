@@ -121,3 +121,20 @@ Code under CI validation: `cf526402e5aec2ddefd072612535337cce53e`
 
 ### First next action
 Retrieve the failing unit-test log for job `155468446308` in run `50390641116`; identify the exact test and assertion, reproduce it, and only then make the smallest corrective code/test change. Re-run the exact-head regression and Android CI. Do not publish the uploaded APK artifact as verified unless the full workflow passes and the artifact is downloaded and inspected.
+
+
+## Session 064 — Exact-head Flutter test triage and atomic-input regression correction (2026-12-19)
+
+- Branch: `dev/xray-completion-20261218`.
+- Parent/code HEAD before this change: `83d3770dceaf914b866a9d0e7f2c4c5f1fe9f507`.
+- Repository-wide Actions inspection: zero queued/in-progress/waiting runs; no workflow was cancelled.
+- Exact-head Android CI [50458890715](https://github.com/cafeeteriaa/King-vpn/actions/runs/50458890715) failed only in `Run unit tests`: 572 passed, 2 failed. Dart analysis, native AAR builds, and release APK build steps completed successfully, but the workflow conclusion remains FAILURE.
+- Retrieved the complete failing job log and inspected the exact source/test files from the uploaded full-source artifact.
+- Failure 1 was a faulty test snapshot: the test copied its expected baseline before adding an invalid transport component to the caller input, then incorrectly expected the engine to remove caller-supplied data. The test now snapshots the complete input after the invalid component is added and verifies atomic composition leaves that input unchanged.
+- Failure 2 was a stale diagnostic assertion. The validator intentionally reports generic malformed header entries as `headers.entry`; the test expected the obsolete `headers.Host` diagnostic. Updated the assertion to the current stable diagnostic without changing validation behavior.
+- No production code, protocol support, scanner ranges, ports, IP Clean/NAT behavior, or runtime capability was changed.
+- No local Flutter/Dart test execution is claimed; this environment has no Dart/Flutter executable. Exact-head CI is required to validate these test corrections.
+- Existing artifact metadata for run 50458890715 confirms an ARM64 APK artifact was uploaded, but the workflow failed. The APK is not approved/verified for release.
+
+### First next action
+Run exact-head Xray Plugin Import Regression and King VPN Android CI after this test-only correction; inspect the full logs and continue from any remaining reproducible failure. Keep Xray as the only active core until all seven packages and CORE AUDIT are complete.

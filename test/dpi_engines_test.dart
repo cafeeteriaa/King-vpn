@@ -1464,7 +1464,7 @@ void main() {
       };
       final issues = app.KingXrayConfigCompatibilityEngine.inspect(jsonEncode(config));
       expect(issues, contains('invalid_transport_field:proxy:ws:path'));
-      expect(issues, contains('invalid_transport_field:proxy:ws:headers.Host'));
+      expect(issues, contains('invalid_transport_field:proxy:ws:headers.entry'));
       expect(issues, contains('invalid_dns_server_address:0'));
       expect(issues, contains('invalid_dns_server_port:0'));
       expect(issues, contains('invalid_dns_server_field:0:domains'));

@@ -3621,12 +3621,14 @@ void main() {
         {'splithttpSettings': {'host': 'edge.example.com', 'path': '/tunnel', 'headers': {'HOST': 'edge.example.com'}}},
       ]) {
         final source = sampleTlsConfig();
-        final original = jsonDecode(jsonEncode(source));
         final outbound = (source['outbounds'] as List).first as Map;
         final stream = Map<String, dynamic>.from(
           outbound['streamSettings'] as Map,
         )..addAll(invalidSettings);
         outbound['streamSettings'] = stream;
+        // Atomic rejection preserves the complete caller-supplied input,
+        // including the invalid component that was already present on entry.
+        final original = jsonDecode(jsonEncode(source));
         final result = KingConfigProfileTransformationEngine.apply(
           source,
           const KingConfigTransformationProfile(
