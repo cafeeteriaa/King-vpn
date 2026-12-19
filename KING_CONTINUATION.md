@@ -183,3 +183,16 @@ Run exact-head Xray Plugin Import Regression and King VPN Android CI after this 
 
 ### Next execution target
 Continue Xray Package 4 production-path audit and implementation, especially resource/selection-owner wiring and failure/recovery behavior. Keep the existing single TUN owner and shared scheduler/resource ownership. Add deterministic positive/negative/concurrency tests for every production change and rerun exact-head Xray regression plus Android CI. Do not advance to sing-box until Xray CORE AUDIT is complete; after that, finish the shared engines/adapters/capabilities and end-to-end VPN integration gate before sing-box.
+
+
+## Session 067 — Android CI V3 #86 STOP patch compatibility correction (2026-12-20)
+
+- Branch: `dev/xray-completion-20261218`.
+- Parent HEAD: `3c17143eb0e732ff9898f75a7c2c5d24fbed167e`.
+- Exact-head Android CI [50531506585](https://github.com/cafeeteriaa/King-vpn/actions/runs/50531506585) failed in `Patch V2Ray plugin`; Xray native build [50531505971](https://github.com/cafeeteriaa/King-vpn/actions/runs/50531505971) and Xray import regression [50531507808](https://github.com/cafeeteriaa/King-vpn/actions/runs/50531507808) succeeded.
+- Retrieved the failing job log. Failure was `V3 #86 VPN STOP promotes: anchor found 0 times (expected 1)`. The plugin source already differed in whitespace/comment shape from the exact string anchor. This is a patch-script compatibility failure, not evidence that the underlying STOP path passed or failed at runtime.
+- Replaced only the V3 #86 service STOP exact-text patch with a semantic branch matcher. It requires exactly one STOP branch and a `stopCore()` call, inserts `promoteForStop(this)` before that call only when absent, and remains idempotent when already applied. Existing service logic is preserved.
+- Added deterministic tests for insertion, idempotency, comment/indentation variation, missing stop call and ambiguous duplicate branches.
+- Tests and CI for this change are PENDING until exact-head workflow execution. No Xray package status is advanced by this patch.
+- Xray Packages 1–3 remain PARTIAL; Package 4 IN_PROGRESS; Packages 5–7 and CORE AUDIT PENDING. No later core started. Shared engines/adapters integration gate remains mandatory after Xray CORE COMPLETE and before sing-box.
+- Next: run Python unit discovery, exact-head Android CI, Xray native build and Xray plugin import regression; inspect full logs, fix reproducible failures, then resume Xray Package 4 production-path resource/recovery integration.
