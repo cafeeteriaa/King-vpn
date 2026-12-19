@@ -89,7 +89,7 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
     private volatile String lastDiagnostic = "";
 
     KingXrayCoreAdapter(Service service, V2rayServicesListener listener) {
-        this(service, listener, System::currentTimeMillis,
+        this(service, listener, () -> System.nanoTime() / 1_000_000L,
                 DEFAULT_START_DEADLINE_MS, DEFAULT_STOP_DEADLINE_MS, DEFAULT_QUERY_DEADLINE_MS,
                 new WorkerStarter() {
                     @Override public void start(Thread worker) { worker.start(); }
@@ -250,19 +250,27 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
      */
     @Override
     public boolean isRunning() {
-        if (mutatingPending()) {
-            lastDiagnostic = "Xray state unknown: native start or stop in flight";
-            throw new IllegalStateException(lastDiagnostic);
-        }
         FutureTask<Boolean> query;
-        synchronized (queryLock) {
-            if (inFlightQuery == null || inFlightQuery.isDone()) {
-                inFlightQuery = wrap(new NativeCall() {
-                    @Override public boolean call() { return manager.isV2rayCoreRunning(); }
-                });
-                launch(inFlightQuery, "king-xray-query");
+        // Query admission shares the publication lock with start/stop. This closes the
+        // check-then-launch race where a query could begin after stop had claimed the
+        // native mutation slot, or stop could begin after a query passed its first check.
+        publishLock.lock();
+        try {
+            if (mutatingPending()) {
+                lastDiagnostic = "Xray state unknown: native start or stop in flight";
+                throw new IllegalStateException(lastDiagnostic);
             }
-            query = inFlightQuery;
+            synchronized (queryLock) {
+                if (inFlightQuery == null || inFlightQuery.isDone()) {
+                    inFlightQuery = wrap(new NativeCall() {
+                        @Override public boolean call() { return manager.isV2rayCoreRunning(); }
+                    });
+                    launch(inFlightQuery, "king-xray-query");
+                }
+                query = inFlightQuery;
+            }
+        } finally {
+            publishLock.unlock();
         }
         try {
             return await(query, queryDeadlineMs);
@@ -456,11 +464,19 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
         return false;
     }
 
+    /** Remaining milliseconds from a monotonic nanoTime deadline; zero means expired. */
+    private static long remainingMs(long deadlineNanos) {
+        long remainingNanos = deadlineNanos - System.nanoTime();
+        return remainingNanos <= 0L ? 0L
+                : Math.max(1L, TimeUnit.NANOSECONDS.toMillis(remainingNanos));
+    }
+
     /** Polls until the blocker is done and no native call is pending, or until the deadline. */
-    private boolean awaitIdle(FutureTask<Boolean> blocker, long untilMs) throws InterruptedException {
+    private boolean awaitIdle(FutureTask<Boolean> blocker, long untilNanos) throws InterruptedException {
         while ((blocker != null && !blocker.isDone()) || pendingNative.get() > 0) {
-            if (System.currentTimeMillis() >= untilMs) return false;
-            Thread.sleep(5L);
+            long remaining = remainingMs(untilNanos);
+            if (remaining <= 0L) return false;
+            Thread.sleep(Math.min(5L, remaining));
         }
         return true;
     }
@@ -469,7 +485,7 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
     public void stop() {
         stopLock.lock();
         try {
-            final long untilMs = System.currentTimeMillis() + stopDeadlineMs;
+            final long untilNanos = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(stopDeadlineMs);
             FutureTask<Boolean> stopping = null;
             while (stopping == null) {
                 FutureTask<Boolean> blocker = null;
@@ -501,7 +517,7 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
                 } finally {
                     publishLock.unlock();
                 }
-                if (stopping == null && !awaitIdle(blocker, untilMs)) {
+                if (stopping == null && !awaitIdle(blocker, untilNanos)) {
                     lastDiagnostic = "Xray stop deadline exceeded: native call still pending; stop not verified";
                     lifecycle.stopTimedOut(lastDiagnostic);
                     backoff.recordFailure(clock.nowMs(), "stop deadline exceeded");
@@ -520,7 +536,9 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
             }
             final boolean stillRunning;
             try {
-                stillRunning = await(stopping, Math.max(1L, untilMs - System.currentTimeMillis()));
+                long remaining = remainingMs(untilNanos);
+                if (remaining <= 0L) throw new TimeoutException("stop deadline elapsed before await");
+                stillRunning = await(stopping, remaining);
             } catch (TimeoutException timeout) {
                 lastDiagnostic = "Xray stop deadline exceeded: native stop not verified";
                 lifecycle.stopTimedOut(lastDiagnostic);

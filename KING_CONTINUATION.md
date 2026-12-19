@@ -1,0 +1,162 @@
+# KING VPN — Continuation Point
+
+- Repository: `cafeeteriaa/King-vpn`
+- Branch: `dev/xray-completion-20261218`
+- Recorded branch head: `7bd4b4a566b1791ab44b22683a5b612f0653ee50`
+Code under CI validation: `cf526402e5aec2ddefd072612535337cce53e`
+- PR: #155, Draft, unmerged
+- Main branch: unchanged
+- Current core: Xray only
+- Current focus: Xray Packages 1–4 completion; resource/lifecycle hardening has advanced Package 4 but does not complete it.
+
+## Immediate next actions
+
+1. Read current statuses for Xray Plugin Import Regression #102/#103 and King VPN Android CI #10022. Xray Native Android Build #64 has passed.
+2. Fix any failing test/build without deleting or weakening existing capabilities; rerun the full Python suite and Android build.
+3. Continue the Xray Package 4 audit for lifecycle/recovery, resource cleanup, network transitions, and device-test prerequisites.
+4. Complete remaining Package 1–3 audits before declaring Xray Package 4 closed.
+5. Do not start Package 5 as a completion phase until Package 4 is complete; current tests are regression checks for the changes already made.
+6. Do not start sing-box or any later core before Xray's seven packages and CORE AUDIT are complete.
+
+## Latest evidence\n\n- Full Python regression: 513 tests, 0 failures, 3 skipped on code commit `fa5c9b79b0c297f6154c306b3ac93cd10f537ec9` (165.765s).\n- Source ZIP SHA-256: `b6c27b0d2e76c191ecf5063b0e1171241f460ad6dbc0d832bd5f4d05add3a8c3`; artifact ID `17200846548`.\n- Xray Native Android Build #64: SUCCESS on `cf526402e5aec2ddefd072612535337cce53e56e`.\n\n## Outstanding validation
+
+- `NEEDS_DEVICE_TEST`: Android runtime, TUN lifecycle/release, process crash/restart.
+- `NEEDS_NETWORK_TEST`: DNS/IP leak, real-network failover, Wi-Fi/cellular transitions.
+- `PENDING`: production live-throughput measurement and evidence-backed selection integration.
+
+
+## Session 42 — Xray evidence-store durability follow-up (2026-12-19)
+
+- Current branch head: `d5be45f4f491718dd3c342ee6fb482e6fe674136`.
+- PR #155 remains Draft / unmerged; `main` unchanged.
+- Implemented: `KingEvidenceRepository.save()` now delegates replacement to the shared `KingAtomicFile.replace(tmp, file)` path instead of deleting the previous evidence file before attempting the rename.
+- Added a storage contract guard that rejects regression to delete-then-rename replacement.
+- Code commit: `1b353deb9c32ea6718039f41840b9a6de35ee853`.
+- Test commit / current head: `d5be45f4f491718dd3c342ee6fb482e6fe674136`.
+- Exact-head CI: Xray Plugin Import Regression #197 IN_PROGRESS; Xray Native Android Build #129 IN_PROGRESS; King VPN Android CI #10087 PENDING at last inspection. Do not claim these runs passed.
+- Prior exact commit `21fb44b2b67d68797bd62c8a4172babc4f4f9fc9`: Plugin Import Regression #196 SUCCESS and Native Android Build #128 SUCCESS. Android CI #10086 was still in progress at last inspection; its in-progress Leaf/sing-box build stages are not evidence for the newer code.
+- Package 4 remains IN_PROGRESS. Package 5–7 and Xray CORE AUDIT remain open. Device and live-network checks remain `NEEDS_DEVICE_TEST` / `NEEDS_NETWORK_TEST`.
+- Next: inspect exact-head CI #197/#129/#10087; fix any reproducible failure; continue Package 4 persistence/recovery and lifecycle audit. Do not start sing-box.
+
+
+## Session 43 — Xray query/stop serialization and executable race regression (2026-12-19)
+
+- Live branch head: `487dc03cb38e2e60916eb9ab1d358653ec744198`.
+- PR #155 remains Draft and unmerged; `main` unchanged.
+- Core order unchanged: Xray only; do not start sing-box before Xray CORE COMPLETE.
+
+### Implementation and regression coverage
+- `3f156ef641c27df87bcaa4617f9ce46f61192ce4`: `KingXrayCoreAdapter.isRunning()` now admits the native query under `publishLock`, checks for an in-flight start/stop, and publishes/coalesces the query before releasing the lock. Stop admission uses the same publication lock and waits for pending native calls; a query admitted first must finish before native stop is launched.
+- `57e848000ebd53a60cb215d151ca9b474f658c11`: source guard for query/stop publication ordering.
+- `02f9086daf48f318344d24aaff3ecf9647f7d9a5`: executable S7 concurrency scenario in `KingXrayConcurrencyCheck`: a delayed state query races with stop; assert stop is not called until the query completes and native in-flight count never exceeds one.
+- `3937b7dd311efcddb1afb795ae36e4f54ff1d08e`: deterministic native test stub now counts state queries in its in-flight tracker.
+- `3ef5f48e57ebfda6a429724fad3aac3e36650c57`: regression workflow path filters include the concurrency harness and its Python runner.
+- `487dc03cb38e2e60916eb9ab1d358653ec744198`: source guard ensures the executable S7 race test and workflow triggers remain present.
+- The concurrency scenario is added but remains PENDING execution until the exact-head regression workflow completes.
+
+### Exact CI evidence
+- On `57e848000ebd53a60cb215d151ca9b474f658c11`, Xray Native Android Build run `50389110731` completed SUCCESS, including pinned NDK install, Go setup, AAR build, AAR structure/gomobile/ARM64 verification, SHA-256, and artifact upload.
+- On the same commit, Import Regression run `50389110624` passed import relocation; its aggregate source-contract/full Python regression step was still IN_PROGRESS at last poll. Android CI run `50389110654` was cancelled after a newer push; no full Flutter/Android build conclusion.
+- On `3ef5f48e57ebfda6a429724fad3aac3e36650c57`, Import Regression runs `50389595480` / `50389588476` and Native build run `50389595490` were IN_PROGRESS at last poll; Android CI run `50389595555` was cancelled by a newer push.
+- On current head `487dc03cb38e2e60916eb9ab1d358653ec744198`, Import Regression run `50389604351` passed import relocation and was still running source-contract/full-suite tests. Do not mark the new concurrency test VERIFIED until this exact-head run completes.
+- Native build on the latest test-only changes is not yet complete; prior exact-source native build SUCCESS above applies to the unchanged adapter source, not to the full latest tree.
+
+### Package status
+- Xray Package 4 remains IN_PROGRESS; Packages 1–3 remain PARTIAL pending complete production wiring/configuration audits.
+- Package 5 remains PENDING as the formal completion phase, although CI regression tests are continuously run for each patch.
+- Package 6 Technical/Security/Regression reviews and Package 7 Final Audit/Delivery remain PENDING.
+- `NEEDS_DEVICE_TEST`: Android runtime lifecycle, TUN ownership/release, process crash/restart.
+- `NEEDS_NETWORK_TEST`: DNS/IP leak, real Wi-Fi/cellular transitions, real failover.
+- Next: complete exact-head CI for `487dc03`; fix any regression; then continue Xray production wiring and TUN/recovery work. No later core until Xray CORE COMPLETE.
+
+
+### Session 43 addendum — CI guard correction and race-test visibility (2026-12-19)
+
+- Current branch head: 20aee3a8adfc82fad7e8aaeb5799fe7321918139.
+- Exact-head test run for 487dc03 failed in test_xray_query_stop_race_has_executable_concurrency_regression: the workflow path-count assertion expected both Push and Pull Request filters, while the new paths had only been inserted in Push. The source-lock guard and import-relocation tests passed; the failure was the missing PR workflow path entries.
+- Commit 2c58c5d8d8f505d2241033203feb940b01a49f58 added the concurrency harness and runner paths to the Pull Request filter. Verified from the workflow source: both new paths now occur twice (Push + Pull Request).
+- Commit 71605ad20e647f9ad197cf68d44ef653a50dc94f made inFlight, maxInFlight, and stopCalls volatile in the JVM stub so the concurrent test observes cross-thread state with defined visibility.
+- Commit 20aee3a8adfc82fad7e8aaeb5799fe7321918139 added source guards for those visibility requirements.
+- Exact-head regression run 50389843593 and duplicate run 50389834208 were IN_PROGRESS at last poll; import-relocation stage passed, aggregate source-contract/full-suite stage still running. Native build run 50389843766 was IN_PROGRESS; Android CI 50389843758 was PENDING. Do not mark the S7 race test VERIFIED until the exact-head regression finishes.
+- The previous 487dc03 failure is fixed in source; it is not evidence of a product-code regression. Continue by collecting exact-head CI results and correcting any remaining reproducible failure.
+
+
+## Session 44 — Overflow-safe Xray retry/backoff deadlines (2026-12-19)
+
+- Branch at implementation: `fc2526f6775ef4d1f0965813f7d081ac15088049`; PR #155 remains Draft and unmerged.
+- Added `android_src/KingDeadlineMath.java` with overflow-safe monotonic deadline addition and remaining-time calculation. It avoids newer `Math.addExact` APIs to retain compatibility with older Android runtimes.
+- Wired it into `KingTunReleaseRetry` and `KingStartBackoff`, preventing signed-long wraparound near clock boundaries and correctly handling a negative `System.nanoTime()` origin.
+- Added `KingDeadlineMathCheck` and `test_deadline_math_java.py` with boundary cases for Long.MIN_VALUE/Long.MAX_VALUE, saturated deadlines, expired deadlines, retry-window blocking and start backoff.
+- Added helper copy to `prepare_android.py` and updated existing JVM compile source lists in:
+  - `test_xray_core_adapter_java.py`
+  - `test_xray_policy_java.py`
+  - `test_tun_retry_java.py`
+  - `test_tun_generation_java.py`
+- Added a source guard for Android source packaging and workflow path filters for Push and Pull Request.
+- CI diagnosis: run `50390340089` on `9644097` exposed missing helper entries in two existing Java harness compile lists (`test_xray_core_adapter_java.py`, `test_xray_policy_java.py`). Those harnesses and the TUN retry/generation harnesses were updated; the helper is now copied into the generated Android source tree.
+- On `fc2526f`, exact-head Push Regression `50390496016` and Pull Request Regression `50390504454` both passed import-relocation tests; aggregate source-contract/full-suite step was still running at last poll. Native AAR run `50390504452` passed pinned NDK installation and was setting up pinned Go 1.27.0; AAR build/verification/upload pending. Android CI `50390504441` was pending.
+- Do not mark the new boundary harness VERIFIED until the exact-head regression finishes. Do not mark Android source packaging verified until the exact-head Android CI reaches the compile/build stage.
+- Xray Package 4 remains IN_PROGRESS; Packages 5–7 and final audit remain pending. Device runtime and DNS/IP leak still require real-device/network evidence. Do not begin sing-box before Xray CORE COMPLETE.
+
+
+## Session 45 — Exact-head CI refresh and Android unit-test blocker (2026-12-19)
+
+- Branch: `dev/xray-completion-20261218`.
+- Code HEAD audited: `2a0e0b079342f37cfa5300b3c6e4550fb6cfa0ca` (parent `fc2526f6775ef4d1f0965813f7d081ac15088049`). No production code changed in this audit.
+- `main` remains `7d0f663edfe1e1fcfd4bbe8c4302cc6067ecb0fa`; no merge performed.
+- Repository-wide Actions: zero runs in progress; one queued run `47900968927` is on unrelated branch `feat/king-traffic-transform-atomic-engine-20261207`. No run was cancelled.
+
+### Exact-head CI
+- Xray Native Android Build PR run [50390641118](https://github.com/cafeeteriaa/King-vpn/actions/runs/50390641118): SUCCESS. Pinned Java/NDK/Go setup, Xray AAR build, AAR structure/gomobile isolation/ARM64 ABI/SHA-256 verification, and AAR artifact upload all passed.
+- Xray Plugin Import Regression PR run [50390641115](https://github.com/cafeeteriaa/King-vpn/actions/runs/50390641115): SUCCESS. Import relocation, existing Xray source-contract tests, source snapshot packaging, and checksum upload passed.
+- King VPN Android CI PR run [50390641116](https://github.com/cafeeteriaa/King-vpn/actions/runs/50390641116): FAILED overall. The source-repair guard, native builds, dependency resolution, plugin patch, Dart analysis, release APK build, and artifact upload steps passed. The sole failed step was `Run unit tests` (job `155468446308`, 2026-12-18 21:32:23Z–21:32:57Z). The connector did not expose the step's stdout/stderr; exact failing test and assertion remain unknown. Do not treat the workflow as successful.
+- The Android workflow uploaded an ARM64 release artifact despite the unit-test failure: artifact `17270415336`, name `king-vpn-arm64-release-10115`, declared digest `sha256:f74584e5f4c91046a4a0655fb413c679d71221adc57d72cfb0cd637a90a4fda4`. Artifact existence is confirmed by metadata only; bytes/content were not downloaded or inspected. It is NOT a verified release APK and must not be presented as one.
+- No separate local `flutter analyze` or test command was run; CI's Dart analysis step passed. No device/live-network, DNS leak, real failover, IPv4/IPv6 transition, CPU/battery or IP Clean/NAT runtime evidence is claimed.
+
+### Open blockers and scope
+- First blocker: retrieve Android CI unit-test stdout/stderr for run `50390641116`, reproduce the exact failing test and fix the root cause without weakening tests or capabilities.
+- Xray Packages 1–3 remain PARTIAL; Package 4 remains IN_PROGRESS; Packages 5–7 and CORE AUDIT remain PENDING. Device/TUN lifecycle and real-network validation remain outstanding.
+- IP Clean/NAT scanner ranges, ports and capabilities were not modified.
+- No later core started; no secrets or personal data were added.
+
+### First next action
+Retrieve the failing unit-test log for job `155468446308` in run `50390641116`; identify the exact test and assertion, reproduce it, and only then make the smallest corrective code/test change. Re-run the exact-head regression and Android CI. Do not publish the uploaded APK artifact as verified unless the full workflow passes and the artifact is downloaded and inspected.
+
+
+## Session 064 — Exact-head Flutter test triage and atomic-input regression correction (2026-12-19)
+
+- Branch: `dev/xray-completion-20261218`.
+- Parent/code HEAD before this change: `83d3770dceaf914b866a9d0e7f2c4c5f1fe9f507`.
+- Repository-wide Actions inspection: zero queued/in-progress/waiting runs; no workflow was cancelled.
+- Exact-head Android CI [50458890715](https://github.com/cafeeteriaa/King-vpn/actions/runs/50458890715) failed only in `Run unit tests`: 572 passed, 2 failed. Dart analysis, native AAR builds, and release APK build steps completed successfully, but the workflow conclusion remains FAILURE.
+- Retrieved the complete failing job log and inspected the exact source/test files from the uploaded full-source artifact.
+- Failure 1 was a faulty test snapshot: the test copied its expected baseline before adding an invalid transport component to the caller input, then incorrectly expected the engine to remove caller-supplied data. The test now snapshots the complete input after the invalid component is added and verifies atomic composition leaves that input unchanged.
+- Failure 2 was a stale diagnostic assertion. The validator intentionally reports generic malformed header entries as `headers.entry`; the test expected the obsolete `headers.Host` diagnostic. Updated the assertion to the current stable diagnostic without changing validation behavior.
+- No production code, protocol support, scanner ranges, ports, IP Clean/NAT behavior, or runtime capability was changed.
+- No local Flutter/Dart test execution is claimed; this environment has no Dart/Flutter executable. Exact-head CI is required to validate these test corrections.
+- Existing artifact metadata for run 50458890715 confirms an ARM64 APK artifact was uploaded, but the workflow failed. The APK is not approved/verified for release.
+
+### First next action
+Run exact-head Xray Plugin Import Regression and King VPN Android CI after this test-only correction; inspect the full logs and continue from any remaining reproducible failure. Keep Xray as the only active core until all seven packages and CORE AUDIT are complete.
+
+## Session 065 — Correct HTTPUpgrade positive fixture after exact-head Android CI (2026-12-19)
+
+- Branch: `dev/xray-completion-20261218`.
+- Parent/code HEAD: `fe343fd7a4860a0250bd98b627980e7739e8d0e8`.
+- Exact-head Android CI [50522846436](https://github.com/cafeeteriaa/King-vpn/actions/runs/50522846436): FAILED only at `Run unit tests`; 573 passed and 1 failed. `flutter analyze`, native AAR builds (AmneziaWG, Leaf, sing-box, Xray), optimized arm64 APK build, size report, source ZIP and artifact upload all completed successfully.
+- The single failure was `config_forgery_engine_test.dart`, positive HTTPUpgrade transport fixture. It supplied `host: edge.example.com` and also supplied `headers: {Host: edge.example.com}`. The validator intentionally rejects Host in the HTTPUpgrade/XHTTP headers map because those transports own Host through the dedicated `host` field; the negative tests already enforce this rule.
+- Corrected only the positive test fixture by removing the redundant Host header. Kept the dedicated `host` field and the extension-preservation assertions. No production validator, supported transport, protocol, runtime, scanner, range, port, or capability was weakened or removed.
+- The failed run uploaded artifact metadata for `king-vpn-arm64-release-10117` (artifact ID `17323594679`, declared SHA-256 `8540bba74511aa332edbca9b93a773c55d56ffcfe9e2a429df82537a5acf5ad4`). Build success is confirmed by the workflow log; artifact bytes have not yet been downloaded and inspected, so this is not a verified release.
+- The same exact-head Xray Native Android Build [50522846376](https://github.com/cafeeteriaa/King-vpn/actions/runs/50522846376) and Xray Plugin Import Regression [50522846409](https://github.com/cafeeteriaa/King-vpn/actions/runs/50522846409) both passed.
+- Repository branch Actions were checked before the corrective commit; no queued, in-progress, waiting, requested or pending run existed. No workflow was cancelled.
+- Local Flutter/Dart execution is unavailable in this environment. The fixture correction requires exact-head CI rerun; do not mark the test suite green until that run passes.
+- Xray Packages 1–3 remain PARTIAL, Package 4 IN_PROGRESS, Packages 5–7 and CORE AUDIT PENDING. No device or live-network evidence is claimed.
+
+### Execution order constraint
+- Finish and audit all seven Xray packages first.
+- After Xray CORE COMPLETE, complete and audit the shared KING VPN capabilities, all existing engines and adapters, the unified runtime/central resource manager, scanner/DNS/routing/recovery and end-to-end VPN path before starting sing-box.
+- Do not begin sing-box immediately after Xray. Preserve the seven-core order after the shared-capability integration gate: sing-box → AmneziaWG → nthLink/Leaf → Hysteria 2 → WireGuard → Shadowsocks.
+- Preserve all existing functionality; no mock/placeholder inventory is accepted as operational implementation.
+
+### First next action
+- Confirm this commit is on the expected branch and run exact-head Android CI plus the Xray native/import regression workflows. Retrieve the full logs, confirm the corrected HTTPUpgrade test and full suite pass, and continue Xray implementation from Package 4. Do not mark Xray complete or begin shared-capability completion until the seven Xray packages and CORE AUDIT have passed.

@@ -14,6 +14,7 @@ EVIDENCE_FILES = [
     ANDROID / "KingTransportMeasurement.java",
     ANDROID / "KingTransportAnalyzers.java",
     ANDROID / "KingEvidenceRepository.java",
+    ANDROID / "KingAtomicFile.java",
     ANDROID / "KingEvidenceEvaluator.java",
     ANDROID / "KingTransportProbe.java",
 ]

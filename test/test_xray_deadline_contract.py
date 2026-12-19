@@ -32,7 +32,11 @@ class XrayDeadlineContract(unittest.TestCase):
         self.assertIn("return task.get(deadlineMs, TimeUnit.MILLISECONDS);", adapter)
         self.assertIn("await(task, startDeadlineMs)", adapter)
         self.assertIn("await(query, queryDeadlineMs)", adapter)
-        self.assertIn("await(stopping, Math.max(1L, untilMs - System.currentTimeMillis()))", adapter)
+        self.assertIn("private static long remainingMs(long deadlineNanos)", adapter)
+        self.assertIn("System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(stopDeadlineMs)", adapter)
+        self.assertIn("await(stopping, remaining)", adapter)
+        self.assertIn("System.nanoTime() / 1_000_000L", adapter)
+        self.assertNotIn("System.currentTimeMillis()", adapter)
         self.assertIn("if (isRunning()) {", adapter)  # pre-start check goes through the deadline-bound query
 
     def test_adapter_publishes_at_most_one_mutating_call_and_coalesces_queries(self):
@@ -52,6 +56,7 @@ class XrayDeadlineContract(unittest.TestCase):
     def test_backoff_class_is_copied_to_the_android_tree(self):
         prepare = read("prepare_android.py")
         self.assertIn("shutil.copy('android_src/KingStartBackoff.java', ja)", prepare)
+        self.assertIn("shutil.copy('android_src/KingDeadlineMath.java', ja)", prepare)
         self.assertIn("shutil.copy('android_src/KingCoreLifecycle.java', ja)", prepare)
 
     def test_core_adapter_default_keeps_legacy_cores_unchanged(self):

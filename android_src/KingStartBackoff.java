@@ -28,14 +28,14 @@ final class KingStartBackoff {
 
     /** Milliseconds until the next start is allowed, or 0 when allowed now. */
     synchronized long retryAfterMs(long nowMs) {
-        return consecutiveFailures == 0 ? 0L : Math.max(0L, nextAllowedAtMs - nowMs);
+        return consecutiveFailures == 0 ? 0L : KingDeadlineMath.nonNegativeDifference(nextAllowedAtMs, nowMs);
     }
 
     synchronized void recordFailure(long nowMs, String reason) {
         consecutiveFailures++;
         int shift = Math.min(consecutiveFailures - 1, MAX_SHIFT);
         long delay = Math.min(MAX_MS, BASE_MS << shift);
-        nextAllowedAtMs = nowMs + delay;
+        nextAllowedAtMs = KingDeadlineMath.addSaturated(nowMs, delay);
         lastReason = reason == null ? "" : reason;
     }
 

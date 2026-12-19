@@ -75,13 +75,15 @@ public final class KingSelectionOwnerCheck {
         expectIae(() -> o0.ingest(badSecond, "xray", NOW), "entry without config");
         check(o0.registry().revision() == rev0, "a bad later entry does not register the good earlier one");
         StringBuilder many = new StringBuilder("[");
-        for (int i = 0; i <= KingSelectionOwner.MAX_PAYLOAD_ENTRIES; i++) {
+        for (int i = 0; i < 96; i++) {
             if (i > 0) many.append(',');
             many.append(entry(valid, "r" + i, "xray"));
         }
         many.append(']');
-        expectIae(() -> o0.ingest(many.toString(), "xray", NOW), "oversized payload");
-        check(o0.registry().revision() == rev0, "oversized payload leaves registry unchanged");
+        KingSelectionOwner.IngestResult expanded = o0.ingest(many.toString(), "xray", NOW);
+        check(expanded.accepted == 1 && expanded.merged == 95 && expanded.rejected == 0,
+                "all 96 entries are ingested; duplicate targets merge instead of being truncated");
+        check(o0.registry().revision() > rev0, "expanded payload reaches the registry");
 
         // 2. Valid start payload registers ONLINE resources that are not yet selectable.
         KingSelectionOwner o1 = new KingSelectionOwner(true);

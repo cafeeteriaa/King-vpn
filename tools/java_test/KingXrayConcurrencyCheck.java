@@ -156,6 +156,34 @@ public final class KingXrayConcurrencyCheck {
         check("RUNNING".equals(a5.lifecycleState()), "RUNNING after recovery");
 
         m.stopDelayMs = 0; m.startDelayMs = 0;
+
+        // S7: a state query admitted before stop must finish before native stop begins.
+        // This exercises the query-vs-mutation race, not just source-level lock placement.
+        reset(m, 0, 0);
+        m.queryDelayMs = 300;
+        KingXrayCoreAdapter a7 = newAdapter(service, listener);
+        a7.wireOnce();
+        check(a7.start(SESSION, 17), "S7 setup start");
+        final boolean[] queryResult = new boolean[1];
+        Thread s7query = new Thread(() -> queryResult[0] = a7.isRunning());
+        int stopCallsBeforeQueryRace = m.stopCalls;
+        s7query.start();
+        long queryWaitDeadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(3);
+        while (m.inFlight == 0 && System.nanoTime() < queryWaitDeadline) Thread.sleep(5);
+        check(m.inFlight == 1, "S7 native state query entered before stop");
+        Thread s7stop = new Thread(a7::stop);
+        s7stop.start();
+        Thread.sleep(60);
+        check(m.stopCalls == stopCallsBeforeQueryRace,
+                "S7 native stop must not begin while the earlier state query is in flight");
+        joinAll(new ArrayList<>(List.of(s7query, s7stop)));
+        check(queryResult[0], "S7 query returns the pre-stop running state");
+        check(m.stopCalls == stopCallsBeforeQueryRace + 1, "S7 exactly one native stop follows query completion");
+        check(m.maxInFlight <= 1, "S7 state query and native stop never overlap");
+        check("STOPPED".equals(a7.lifecycleState()) && !m.running,
+                "S7 final lifecycle and native state are stopped");
+        m.queryDelayMs = 0;
+
         System.out.println("KingXrayConcurrencyCheck: " + checks + " assertions passed");
     }
 }

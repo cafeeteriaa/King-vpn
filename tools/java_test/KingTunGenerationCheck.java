@@ -78,17 +78,17 @@ public final class KingTunGenerationCheck {
 
         /** Closes the TUN only through the ledger's release decision point. */
         boolean releaseTunGuarded(boolean verified) {
-            if (!tunOpen) return true;
+            if (!tunOpen && !ledger.mayAttemptRelease(gen)) return true;
             Decision d = ledger.releaseTun(gen, verified);
             if (d != Decision.ALLOWED) return false;
+            if (tunOpen) tunCloseCalls++;
             tunOpen = false;
-            tunCloseCalls++;
             return true;
         }
 
         /** Requests a retry cycle the way requestTunRelease does. */
         void requestRelease(long nowMs, String reason) {
-            if (!tunOpen) return;
+            if (!tunOpen && !ledger.mayAttemptRelease(gen)) return;
             if (retry.request(nowMs, reason)) {
                 // first attempt is due immediately
             } else if (retry.state() == State.BLOCKED && ledger.mayAttemptRelease(gen)) {
@@ -100,15 +100,14 @@ public final class KingTunGenerationCheck {
         Action attempt(long cycleAtSchedule, long nowMs, boolean lockAvailable) {
             if (cycleAtSchedule != retry.cycle()) return Action.NOOP; // stale cycle
             if (!retry.isPending()) return Action.NOOP;
-            if (!tunOpen) return retry.onAttempt(nowMs, true, true) ; // nothing to release
             if (!ledger.mayAttemptRelease(gen)) {
+                if (!tunOpen) return retry.onAttempt(nowMs, true, true); // no FD and no ledger owner
                 retry.abandon("stale generation: TUN not owned here");
                 return Action.BLOCKED;
             }
-            boolean verified = false;
             boolean released = false;
             if (lockAvailable) {
-                verified = stopNative();
+                boolean verified = stopNative();
                 released = verified && releaseTunGuarded(true);
             }
             return retry.onAttempt(nowMs, lockAvailable, released);
@@ -277,6 +276,17 @@ public final class KingTunGenerationCheck {
                 "duplicate release is a no-op: no double close");
         check(dup.ledger.releaseTun(dup.gen, true) == Decision.DENIED_STALE,
                 "duplicate release decision is DENIED_STALE after release");
+
+        // ---- 14b. Missing local descriptor must not strand process-ledger ownership.
+        SimService lostFd = new SimService(new KingTunGenerationLedger(), window);
+        check(lostFd.bringUp(), "lost-FD scenario: bring up");
+        lostFd.tunOpen = false; // model a lost Java handle while the process ledger still owns TUN
+        lostFd.requestRelease(0L, "descriptor handle absent");
+        check(lostFd.retry.isPending(), "ledger ownership still schedules release without local FD");
+        Action lostFdDone = lostFd.attempt(lostFd.retry.cycle(), 1L, true);
+        check(lostFdDone == Action.RELEASED, "verified stop reconciles ledger without a local FD");
+        check(lostFd.ledger.tunOwner() == 0L && lostFd.tunCloseCalls == 0,
+                "missing FD is not double-closed and ledger owner is retired");
 
         // ---- 15. Concurrent callbacks: exactly one release wins.
         final int threads = 8;

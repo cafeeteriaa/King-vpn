@@ -260,6 +260,19 @@ Future<bool> ownVpnStart({
   }
 }
 
+/// Returns the latest native process-resource sample from KingVpnService.
+/// Invalid measurements are preserved as -1; an unavailable service is not reported as zero.
+Future<Map<String, dynamic>> ownVpnResourceSnapshot() async {
+  try {
+    final raw = await _kingVpnChannel.invokeMapMethod<Object?, Object?>('resources');
+    if (raw == null) return <String, dynamic>{'available': false};
+    return raw.map((key, value) => MapEntry('$key', value));
+  } catch (e, st) {
+    errJournalAdd(e, kind: 'OWNVPN_RESOURCE', st: st);
+    return <String, dynamic>{'available': false, 'error': '$e'};
+  }
+}
+
 Future<void> ownVpnStop() async {
   // جدید: release a start that is still waiting for its result
   final w = _startWaiter;

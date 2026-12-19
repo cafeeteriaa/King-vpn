@@ -1,7 +1,7 @@
 package com.kingvpn.king_vpn;
 
 /**
- * Pure parsers for the process's own CPU and RAM counters. No Android objects, no I/O:
+ * Pure parsers for the process's own CPU, RAM, thread and file-descriptor counters. No Android objects, no I/O:
  * callers read the files and pass the text in. Every invalid input returns -1 so that a
  * failed read is never mistaken for a valid zero measurement.
  *
@@ -29,7 +29,38 @@ public final class KingProcStats {
         long utime = parseNonNegative(tokens[11]);
         long stime = parseNonNegative(tokens[12]);
         if (utime == INVALID || stime == INVALID) return INVALID;
+        // Do not allow a valid-looking negative counter after signed-long overflow.
+        if (utime > Long.MAX_VALUE - stime) return INVALID;
         return utime + stime;
+    }
+
+    /** Returns the process thread count from /proc/self/status, or INVALID. */
+    public static long threadCount(String procStatus) {
+        return statusLong(procStatus, "Threads:");
+    }
+
+    /** Counts numeric entries under /proc/self/fd. A null or malformed listing is INVALID. */
+    public static long openFdCount(String[] names) {
+        if (names == null) return INVALID;
+        long count = 0L;
+        for (String name : names) {
+            if (name == null || name.isEmpty()) return INVALID;
+            for (int i = 0; i < name.length(); i++) {
+                char c = name.charAt(i);
+                if (c < '0' || c > '9') return INVALID;
+            }
+            count++;
+        }
+        return count;
+    }
+
+    private static long statusLong(String procStatus, String key) {
+        if (procStatus == null) return INVALID;
+        for (String line : procStatus.split("\\n")) {
+            if (!line.startsWith(key)) continue;
+            return parseNonNegative(line.substring(key.length()).trim());
+        }
+        return INVALID;
     }
 
     /** Returns VmRSS in kB, or INVALID when the line is missing or malformed. */

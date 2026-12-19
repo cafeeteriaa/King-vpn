@@ -399,11 +399,29 @@ _NatSpec _natMk(
       trafficProfile: trafficProfile);
 }
 
+const List<String> _natNamedTrafficProfiles = <String>[
+  'tls-chrome', 'tls-firefox', 'tls-safari', 'tls-edge',
+  'tls-android', 'tls-ios', 'tls-randomized', 'fp-random', 'fp-qq',
+  'fp-360', 'alpn-h2', 'alpn-http11', 'alpn-modern',
+  'fragment-small', 'fragment-medium', 'fragment-tiny',
+  'fragment-multi-packet', 'fragment-20-50', 'fragment-slow',
+  'fragment-coarse', 'fragment-1-2-packets', 'fp-chrome-fragment',
+  'fp-firefox-fragment-tiny', 'fp-randomized-fragment-medium',
+  'fp-ios-fragment', 'alpn-h2-fragment', 'fp-chrome-alpn-modern',
+  'doh-cloudflare', 'doh-google', 'doh-quad9', 'doh-cloudflare-fragment',
+];
+
 List<_NatSpec> _natGenerate() {
   final out = <_NatSpec>[];
   final seen = <String>{for (final b in _natBase) _natSig(b)};
   void add(_NatSpec x) {
     if (seen.add(_natSig(x))) out.add(x);
+  }
+
+  // Register pure named profiles before cross-product variants so each has
+  // a stable, directly selectable matrix entry in the first discovery batch.
+  for (final profile in _natNamedTrafficProfiles) {
+    add(_natMk(trafficProfile: profile));
   }
 
   const fps = [
@@ -558,15 +576,7 @@ int natGrow(int n) {
   // Every named profile supported by Config Forgery is reachable through the
   // same resumable DPI matrix; profiles are applied by the real config adapter.
   const trafficProfiles = <String?>[
-    null, 'tls-chrome', 'tls-firefox', 'tls-safari', 'tls-edge',
-    'tls-android', 'tls-ios', 'tls-randomized', 'fp-random', 'fp-qq',
-    'fp-360', 'alpn-h2', 'alpn-http11', 'alpn-modern',
-    'fragment-small', 'fragment-medium', 'fragment-tiny',
-    'fragment-multi-packet', 'fragment-20-50', 'fragment-slow',
-    'fragment-coarse', 'fragment-1-2-packets', 'fp-chrome-fragment',
-    'fp-firefox-fragment-tiny', 'fp-randomized-fragment-medium',
-    'fp-ios-fragment', 'alpn-h2-fragment', 'fp-chrome-alpn-modern',
-    'doh-cloudflare', 'doh-google', 'doh-quad9', 'doh-cloudflare-fragment',
+    null, ..._natNamedTrafficProfiles,
   ];
 
   // Snapshot mutable discovery inputs for a stable traversal domain. A changed
@@ -1793,6 +1803,26 @@ class KingXrayConfigCompatibilityEngine {
     'hellorandomizednoalpn',
   };
 
+  static bool _validTransportAuthority(String value) {
+    if (value.isEmpty || value != value.trim() ||
+        value.runes.any((r) => r <= 32 || r == 127 || r == 92 ||
+            r == 47 || r == 63 || r == 35 || r == 64)) return false;
+    final uri = Uri.tryParse('https://$value');
+    if (uri == null || uri.host.isEmpty || uri.userInfo.isNotEmpty ||
+        uri.path.isNotEmpty || uri.hasQuery || uri.hasFragment) return false;
+    try {
+      if (uri.hasPort && (uri.port < 1 || uri.port > 65535)) return false;
+    } catch (_) {
+      return false;
+    }
+    var host = uri.host;
+    if (host.startsWith('[') && host.endsWith(']')) {
+      host = host.substring(1, host.length - 1);
+    }
+    return InternetAddress.tryParse(host) != null ||
+        KingNetworkIdentityCamouflageEngine.isValidDnsName(host);
+  }
+
   static bool _validPortValue(dynamic value) {
     bool validSingle(String raw) {
       final port = int.tryParse(raw.trim());
@@ -2126,19 +2156,31 @@ class KingXrayConfigCompatibilityEngine {
             for (final entry in headers.entries) {
               final name = entry.key;
               final value = entry.value;
-              if (name is! String || name.trim().isEmpty ||
-                  value is! String || value.contains('\r') ||
-                  value.contains('\n') || value.contains('\u0000')) {
+              if (name is! String || name.trim().isEmpty) {
                 issues.add('invalid_transport_field:$tag:$network:headers.entry');
                 break;
               }
-              if (network == 'ws' && name.toLowerCase() == 'host' &&
-                  value.trim().isEmpty) {
-                issues.add('invalid_transport_field:$tag:ws:headers.Host');
+              if (value is! String) {
+                issues.add('invalid_transport_field:$tag:$network:headers.entry');
                 break;
               }
+              final hasForbiddenControl = value.codeUnits.any((unit) =>
+                  (unit < 0x20 && unit != 0x09) || unit == 0x7F);
+              if (network == 'ws' && name.toLowerCase() == 'host') {
+                // Empty Host is absence of identity, not a malformed header.
+                // A non-empty value must be a syntactically valid authority.
+                if (hasForbiddenControl ||
+                    (value.trim().isNotEmpty &&
+                     !_validTransportAuthority(value))) {
+                  issues.add('invalid_transport_field:$tag:ws:headers.Host');
+                  break;
+                }
+              } else if (hasForbiddenControl) {
+                issues.add('invalid_transport_field:$tag:$network:headers.entry');
+                break;
+              }
+              }
             }
-          }
           if (const {'httpupgrade', 'xhttp', 'splithttp'}.contains(network)) {
             final host = transportSettings['host'];
             if (host != null && host is! String) {
@@ -2148,7 +2190,11 @@ class KingXrayConfigCompatibilityEngine {
           if (network == 'grpc') {
             for (final field in ['serviceName', 'authority']) {
               final value = transportSettings[field];
-              if (value != null && value is! String) {
+              if (value != null &&
+                  (value is! String ||
+                   (field == 'serviceName' && value.trim().isEmpty) ||
+                   (field == 'authority' &&
+                    !_validTransportAuthority(value)))) {
                 issues.add('invalid_transport_field:$tag:grpc:$field');
               }
             }

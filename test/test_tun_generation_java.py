@@ -10,7 +10,7 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-BASELINE_ASSERTIONS = 108
+BASELINE_ASSERTIONS = 111
 
 
 class TunGenerationJvmTest(unittest.TestCase):
@@ -22,6 +22,7 @@ class TunGenerationJvmTest(unittest.TestCase):
             build = subprocess.run(
                 ["javac", "-nowarn", "-d", str(out),
                  str(ROOT / "android_src/KingStartBackoff.java"),
+                 str(ROOT / "android_src/KingDeadlineMath.java"),
                  str(ROOT / "android_src/KingTunReleaseRetry.java"),
                  str(ROOT / "android_src/KingTunGenerationLedger.java"),
                  str(ROOT / "tools/java_test/KingTunGenerationCheck.java")],

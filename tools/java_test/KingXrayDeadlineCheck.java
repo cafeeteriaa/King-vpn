@@ -4,6 +4,7 @@ import android.app.Service;
 import dev.amirzr.flutter_v2ray_client.v2ray.core.V2rayCoreManager;
 import dev.amirzr.flutter_v2ray_client.v2ray.interfaces.V2rayServicesListener;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Deadline, stale-result, pending-call, backoff and state-query checks for KingXrayCoreAdapter.
@@ -21,8 +22,8 @@ public final class KingXrayDeadlineCheck {
             new KingCoreSession("xray", "{\"outbounds\":[]}", "test", "example.org", "443");
 
     private static boolean waitFor(java.util.function.BooleanSupplier condition, long timeoutMs) throws InterruptedException {
-        long end = System.currentTimeMillis() + timeoutMs;
-        while (System.currentTimeMillis() < end) {
+        long end = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMs);
+        while (System.nanoTime() < end) {
             if (condition.getAsBoolean()) return true;
             Thread.sleep(10);
         }

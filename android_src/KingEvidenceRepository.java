@@ -108,7 +108,8 @@ public final class KingEvidenceRepository {
 
     public synchronized void save(File file) throws IOException {
         File tmp = new File(file.getPath() + ".tmp");
-        try (BufferedWriter w = new BufferedWriter(new OutputStreamWriter(new FileOutputStream(tmp), StandardCharsets.UTF_8))) {
+        try (FileOutputStream stream = new FileOutputStream(tmp);
+             BufferedWriter w = new BufferedWriter(new OutputStreamWriter(stream, StandardCharsets.UTF_8))) {
             w.write(HEADER);
             w.newLine();
             for (ArrayDeque<KingTransportMeasurement> q : runs.values()) {
@@ -117,13 +118,10 @@ public final class KingEvidenceRepository {
                     w.newLine();
                 }
             }
+            w.flush();
+            stream.getFD().sync();
         }
-        if (file.exists() && !file.delete()) {
-            throw new IOException("cannot replace evidence file");
-        }
-        if (!tmp.renameTo(file)) {
-            throw new IOException("cannot move evidence file into place");
-        }
+        KingAtomicFile.replace(tmp, file);
     }
 
     /** Loads a saved file. A missing file gives an empty store; malformed lines are counted and skipped. */

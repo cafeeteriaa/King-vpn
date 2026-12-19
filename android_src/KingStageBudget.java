@@ -18,12 +18,12 @@ public final class KingStageBudget {
      * is charged once per planned candidate by KingSelectionPipeline.run when a budget is passed; exhaustion yields
      * BUDGET_EXHAUSTED and is never cached.
      */
-    public static final int DEFAULT_SCAN = 5_000;
-    public static final int DEFAULT_CANDIDATE = 2_000;
-    public static final int DEFAULT_EVIDENCE = 20_000;
-    public static final int DEFAULT_RECOVERY = 50;
     /** Hard ceiling for any single stage limit. */
     public static final int MAX_LIMIT = 100_000;
+    public static final int DEFAULT_SCAN = KingResourceRegistry.MAX_RESOURCES;
+    public static final int DEFAULT_CANDIDATE = MAX_LIMIT;
+    public static final int DEFAULT_EVIDENCE = MAX_LIMIT;
+    public static final int DEFAULT_RECOVERY = 50;
 
     private final Map<Stage, Integer> limits = new EnumMap<>(Stage.class);
     private final Map<Stage, Integer> used = new EnumMap<>(Stage.class);

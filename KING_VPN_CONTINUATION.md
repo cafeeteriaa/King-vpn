@@ -45,3 +45,19 @@ Updated: 2026-12-07
 2. Execute Dart configuration-path integration tests and validate exact JSON forwarding into the Android adapter.
 3. Continue the remaining Xray packages, test/bug-fix, three full-scope review passes, and final audit.
 4. Start sing-box only after all seven Xray packages are genuinely complete.
+
+
+## Session 063 — Fresh repository/CI audit and Xray failure triage
+Updated: 2026-12-18
+
+- Audited repository branches and recent commits. The active Xray-focused development branch selected for this checkpoint is `dev/xray-completion-20261218`; its code HEAD before this documentation update was `31d9bcc7fbd05b079ba9007f956a7ccb5bd0978d` (parent `c43ef7d30dc2311f5a567eca5e1cf2fb77841f0d`). The branch `work/traffic-forgery-session020` has a separate later-than-previous-session tip `03b8318a54cd084a559b5e3689bedc988eb080ba`; it was not overwritten or merged. `main` remains at `7d0f663edfe1e1fcfd4bbe8c4302cc6067ecb0fa` and was not changed.
+- Repository-wide Actions audit: zero runs in progress; one queued run `47900968927` belongs to `feat/king-traffic-transform-atomic-engine-20261207`, not this branch. No run was cancelled.
+- Exact-HEAD Xray import regression push run [50242260702](https://github.com/cafeeteriaa/King-vpn/actions/runs/50242260702): FAILED. The source relocation regression step passed; the existing Xray source contract test step failed. Source snapshot/checksum packaging and upload steps passed. The connector exposed step conclusion but not the failing assertion/log text, so the precise assertion remains undetermined.
+- Exact-HEAD PR Xray native build [50242271163](https://github.com/cafeeteriaa/King-vpn/actions/runs/50242271163): SUCCESS. PR Xray import regression [50242271109](https://github.com/cafeeteriaa/King-vpn/actions/runs/50242271109): FAILED. PR Android build workflow [50242272025](https://github.com/cafeeteriaa/King-vpn/actions/runs/50242272025): FAILED at `Validate source-repair guard`; no evidence was available from the connector to infer its exact guard message.
+- The latest code commit only added two source-pinning assertions to `test/test_session19_contract.py`; no production VPN code changed in that commit. The benchmark source contains the pinned diagnostic format and prints diagnostics only when its candidate-count invariant is violated. The failed run's step summary does not expose stdout/stderr, so the benchmark failure detail must be retrieved from the run log before any source change.
+- No Flutter/Dart test or `flutter analyze` was executed in this session. No device/live-network, DNS leak, IPv4/IPv6, failover or CPU/battery result is claimed. No APK is being declared verified from these mixed workflow results.
+- IP Clean/NAT scanner ranges, ports and capabilities were not modified.
+- Xray remains IN PROGRESS; no later core is started. No main merge occurred.
+
+### First next action
+Retrieve the complete logs for failed run `50242260702` (especially the failing assertion and benchmark stdout), then reproduce that exact test locally/CI and correct the test or underlying regression without weakening the 2000-candidate/5000-resource invariants. Separately inspect the exact `Validate source-repair guard` failure in run `50242272025`; do not change production code until the guard's actual reason is known. Re-run the targeted workflows on the resulting exact HEAD, then proceed with the Xray Android service/TUN and config-to-native evidence chain.

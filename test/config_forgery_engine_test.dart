@@ -466,7 +466,7 @@ void main() {
         'serverName': 'origin.example.com',
         'echConfigList': 'AQID',
         'minVersion': '1.2',
-        'maxVersion': '1.3',
+        'maxVersion': '1.2',
       };
       final invalidEch = KingConfigProfileTransformationEngine.apply(
         source,
@@ -2116,6 +2116,53 @@ void main() {
       );
     });
 
+    test('rejects malformed DNS/ECH resolver ports and control bytes atomically', () {
+      for (final dnsServer in [
+        'https://dns.example:99999/dns-query',
+        'https://dns.example/dns-query\t',
+        'https://dns.example/dns-query\r\nInjected: yes',
+      ]) {
+        final source = sampleTlsConfig();
+        final before = jsonDecode(jsonEncode(source));
+        final result = KingConfigProfileTransformationEngine.apply(
+          source,
+          KingConfigTransformationProfile(dnsServers: [dnsServer]),
+        );
+        expect(result['dns'], before['dns'], reason: dnsServer);
+        expect(
+          KingConfigProfileTransformationEngine.reportFrom(result)
+              ['DNS Configuration/Substitution']['status'],
+          KingConfigProfileTransformationEngine.invalid,
+          reason: dnsServer,
+        );
+      }
+
+      for (final echResolver in [
+        'https://dns.example:99999/dns-query',
+        'https://dns.example/dns-query\t',
+        'https://dns.example/dns-query\r\nInjected: yes',
+      ]) {
+        final source = sampleTlsConfig();
+        final originalOutbound = jsonDecode(jsonEncode(
+          (source['outbounds'] as List).first,
+        ));
+        final result = KingConfigProfileTransformationEngine.apply(
+          source,
+          KingConfigTransformationProfile(
+            echConfigList: echResolver,
+            sni: 'dns.example',
+          ),
+        );
+        expect(result['outbounds'], [originalOutbound], reason: echResolver);
+        expect(
+          KingConfigProfileTransformationEngine.reportFrom(result)
+              ['ECH Preservation']['status'],
+          KingConfigProfileTransformationEngine.invalid,
+          reason: echResolver,
+        );
+      }
+    });
+
     test('named traffic profile preserves DNS query strategy through preset merge', () {
       final result = KingConfigProfileTransformationEngine.apply(
         sampleTlsConfig(),
@@ -3437,6 +3484,10 @@ void main() {
 
     test('validates TCP HTTP request/response header templates atomically', () {
       final source = sampleTlsConfig();
+      final stream = ((source['outbounds'] as List).first as Map)
+          ['streamSettings'] as Map;
+      // TCP header templates are only applied when TCP is the selected transport.
+      stream['network'] = 'tcp';
       final before = jsonDecode(jsonEncode(source));
       final valid = KingConfigProfileTransformationEngine.apply(
         source,
@@ -3467,7 +3518,7 @@ void main() {
 
       final invalid = KingConfigProfileTransformationEngine.apply(
         source,
-        const KingConfigTransformationProfile(
+        KingConfigTransformationProfile(
           transportSettings: {
             'tcpSettings': {
               'header': {
@@ -3547,10 +3598,10 @@ void main() {
       Map<String, dynamic> applyWith(Map<String, dynamic> streamPatch) {
         final source = sampleTlsConfig();
         final outbound = (source['outbounds'] as List).first as Map;
-        outbound['streamSettings'] = <String, dynamic>{
-          ...(outbound['streamSettings'] as Map).cast<String, dynamic>(),
-          ...streamPatch,
-        };
+        final stream = Map<String, dynamic>.from(
+          outbound['streamSettings'] as Map,
+        )..addAll(streamPatch);
+        outbound['streamSettings'] = stream;
         return KingConfigProfileTransformationEngine.apply(
           source,
           const KingConfigTransformationProfile(
@@ -3570,9 +3621,14 @@ void main() {
         {'splithttpSettings': {'host': 'edge.example.com', 'path': '/tunnel', 'headers': {'HOST': 'edge.example.com'}}},
       ]) {
         final source = sampleTlsConfig();
-        final original = jsonDecode(jsonEncode(source));
         final outbound = (source['outbounds'] as List).first as Map;
-        (outbound['streamSettings'] as Map).addAll(invalidSettings);
+        final stream = Map<String, dynamic>.from(
+          outbound['streamSettings'] as Map,
+        )..addAll(invalidSettings);
+        outbound['streamSettings'] = stream;
+        // Atomic rejection preserves the complete caller-supplied input,
+        // including the invalid component that was already present on entry.
+        final original = jsonDecode(jsonEncode(source));
         final result = KingConfigProfileTransformationEngine.apply(
           source,
           const KingConfigTransformationProfile(
@@ -3593,7 +3649,6 @@ void main() {
           'host': 'edge.example.com',
           'path': '/tunnel',
           'mode': 'auto',
-          'headers': {'Host': 'edge.example.com'},
           'futureOption': [1, 2],
         },
       });

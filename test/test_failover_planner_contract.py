@@ -13,7 +13,7 @@ PLANNER = ROOT / "android_src" / "KingFailoverPlanner.java"
 IDS = ROOT / "android_src" / "KingCoreIds.java"
 CHECK = ROOT / "tools" / "java_test" / "KingFailoverPlannerCheck.java"
 DIFF = ROOT / "tools" / "java_test" / "KingFailoverPlannerDiff.java"
-MAX_BACKUPS = 8
+LEGACY_CAP_THRESHOLD = 8
 ALIAS = {"leaf": "nthlink", "ss": "shadowsocks", "wg": "wireguard",
          "hysteria": "hysteria2", "sing-box": "sing_box", "amnezia-wg": "amneziawg"}
 
@@ -26,25 +26,20 @@ def norm(raw):
 
 
 def model(first_cfg, first_raw, backups):
-    """Transcription of the service: parseBackups (cap + default core) then startFlow."""
+    """Transcription of the service: parse all valid backups, inherit core, then dedupe target pairs."""
     if first_cfg == "":
         return None  # onStartCommand rejects empty config; planner fails closed
     first_core = norm(first_raw)
-    accepted = []
+    servers = [(first_cfg, first_core)]
+    seen = {(first_cfg, first_core)}
     for cfg, raw in backups:
-        if len(accepted) >= MAX_BACKUPS:
-            break
         if cfg == "":
             continue
         core = first_core if raw.strip() == "" else norm(raw)
-        accepted.append((cfg, core))
-    servers = [(first_cfg, first_core)]
-    for cfg, core in accepted:
-        if len(servers) > MAX_BACKUPS:
-            break
-        if cfg != first_cfg or core != first_core:
-            if not any(e == (cfg, core) for e in servers):
-                servers.append((cfg, core))
+        pair = (cfg, core)
+        if pair not in seen:
+            seen.add(pair)
+            servers.append(pair)
     return servers
 
 
@@ -128,19 +123,17 @@ class FailoverPlannerContractTest(unittest.TestCase):
                 mismatches.append((encode(*case), want, line))
         self.assertEqual(mismatches, [], mismatches[:3])
         # The generator must actually exercise the interesting branches.
-        self.assertTrue(any(len(c[2]) > MAX_BACKUPS for c in cases))
+        self.assertTrue(any(len(c[2]) > LEGACY_CAP_THRESHOLD for c in cases))
         self.assertTrue(any(line == "EMPTY" for line in got))
         self.assertTrue(any("unknownx" in line for line in got))
 
     def test_mutations_are_detected(self):
         original = PLANNER.read_text(encoding="utf-8")
         mutants = {
-            "remove deduplication": ("if (!duplicate) out.add(b);", "out.add(b);"),
-            # Equivalent mutant: after stage 1 at most 8 backups reach stage 2 and the plan starts
-            # with 1 entry, so out.size() can never exceed MAX_BACKUPS before the last backup.
-            "EQUIVALENT remove stage-2 cut": ("if (out.size() > MAX_BACKUPS) break;", ""),
-            "remove stage-1 MAX_BACKUPS cap": ("if (accepted.size() >= MAX_BACKUPS) break;", ""),
-            "reverse priority order": ("out.add(first);", "out.add(first); Collections.reverse(accepted);"),
+            "remove pair deduplication": ("if (seen.add(pairKey(b))) out.add(b);", "out.add(b);"),
+            "drop all backups": ("if (seen.add(pairKey(b))) out.add(b);", "if (false) out.add(b);"),
+            "reverse backup priority": ("if (seen.add(pairKey(b))) out.add(b);", "if (seen.add(pairKey(b))) out.add(0, b);"),
+            "drop primary": ("out.add(first);", "out.add(first); out.remove(first);"),
         }
         cases = random_cases(seed=7, n=500)
         for label, (old, new) in mutants.items():
@@ -167,12 +160,7 @@ class FailoverPlannerContractTest(unittest.TestCase):
                         if line != expected_line(model(*case)):
                             diff_bad += 1
                     detected = check.returncode != 0 or diff_bad > 0
-                    if label.startswith("EQUIVALENT"):
-                        # An equivalent mutant must be indistinguishable from the original.
-                        self.assertFalse(detected, "equivalent mutant changed behaviour: " + label)
-                        self.assertEqual(check.returncode, 0, check.stdout + check.stderr)
-                    else:
-                        self.assertTrue(detected, "mutant survived: " + label)
+                    self.assertTrue(detected, "mutant survived: " + label)
 
 
 if __name__ == "__main__":

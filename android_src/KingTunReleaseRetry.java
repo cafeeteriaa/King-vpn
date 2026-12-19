@@ -55,7 +55,7 @@ final class KingTunReleaseRetry {
 
     /** Milliseconds until the next scheduled attempt, or 0 when none is pending. */
     synchronized long delayUntilNextMs(long nowMs) {
-        return state == State.PENDING ? Math.max(0L, nextAtMs - nowMs) : 0L;
+        return state == State.PENDING ? KingDeadlineMath.nonNegativeDifference(nextAtMs, nowMs) : 0L;
     }
 
     /** Starts a release cycle. Returns true only when this call started one. */
@@ -100,13 +100,13 @@ final class KingTunReleaseRetry {
             return Action.RELEASED;
         }
         if (lockAcquired) attempts++;
-        final long deadline = startedAtMs + windowMs;
+        final long deadline = KingDeadlineMath.addSaturated(startedAtMs, windowMs);
         if (nowMs >= deadline) {
             state = State.BLOCKED;
             lastReason = "native stop not verified within the release window; TUN retained";
             return Action.BLOCKED;
         }
-        nextAtMs = Math.min(deadline, nowMs + delayFor(Math.max(1, attempts)));
+        nextAtMs = Math.min(deadline, KingDeadlineMath.addSaturated(nowMs, delayFor(Math.max(1, attempts))));
         lastReason = lockAcquired ? "native stop not verified; retrying"
                 : "core lock busy; release deferred";
         return Action.RETRY_AFTER;

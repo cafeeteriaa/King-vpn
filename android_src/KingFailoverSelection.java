@@ -8,7 +8,7 @@ import java.util.Map;
 
 /**
  * Failover attempt order that uses capability evidence.
- * Candidates come from KingFailoverPlanner.plan (dedup, MAX_BACKUPS cap, fail-closed first).
+ * Candidates come from KingFailoverPlanner.plan (complete deduplicated list, fail-closed first).
  * Each planned candidate is joined with its evidence, keyed by (config, core). Candidates without
  * evidence are treated as unmeasured and DISCOVERED. Only REJECTED candidates are removed.
  * Ties keep the planner order, so with no evidence the output equals plan(first, backups).

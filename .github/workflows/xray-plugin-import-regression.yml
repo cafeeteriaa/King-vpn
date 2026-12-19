@@ -1,0 +1,160 @@
+name: Xray Plugin Import Regression
+
+on:
+  push:
+    branches:
+      - fix/xray-plugin-import-relocation
+      - dev/xray-completion-20261218
+    paths:
+      - "patch_plugin.py"
+      - "test/test_patch_plugin_import_relocation.py"
+      - "test/test_gomobile_xray_package.py"
+      - "test/test_source_guards.py"
+      - "test/test_proc_stats_java.py"
+      - "test/test_transport_evidence_contract.py"
+      - "android_src/KingTransportProbe.java"
+      - "tools/java_test/KingTransportProbeCheck.java"
+      - "tools/java_test/KingProcStatsCheck.java"
+      - "android_src/KingProcessTelemetry.java"
+      - "tools/java_test/KingXrayDeadlineCheck.java"
+      - "android_src/KingDeadlineMath.java"
+      - "android_src/KingTunReleaseRetry.java"
+      - "android_src/KingStartBackoff.java"
+      - "tools/java_test/KingDeadlineMathCheck.java"
+      - "test/test_deadline_math_java.py"
+      - "tools/java_test/KingXrayConcurrencyCheck.java"
+      - "test/test_xray_core_adapter_java.py"
+      - "test/test_xray_policy_java.py"
+      - "test/test_tun_retry_java.py"
+      - "test/test_tun_generation_java.py"
+      - "test/test_xray_deadline_contract.py"
+      - "test/test_xray_deadline_contract.py"
+      - "test/test_session19_contract.py"
+      - "android_src/KingXrayCoreAdapter.java"
+      - "android_src/KingAndroidProcReader.java"
+      - "android_src/KingVpnService.java"
+      - "prepare_android.py"
+      - "test/test_build_copy_closure_contract.py"
+      - "test/test_session31_run_wiring_contract.py"
+      - "test/test_run_ledger_java.py"
+      - "tools/java_test/KingShadowRunOwnerCheck.java"
+      - "android_src/KingShadowRunOwner.java"
+      - "android_src/MainActivity.kt"
+      - "lib/own_vpn.dart"
+      - "lib/config_forgery_engine.dart"
+      - "test/test_config_forgery_engine_structure.py"
+      - "lib/main.dart"
+      - "test/test_native_resource_telemetry_wiring.py"
+      - "test/own_vpn_resource_snapshot_test.dart"
+      - "tools/build_xray_android.sh"
+      - "tools/patch_gomobile_xray_package.py"
+      - ".github/workflows/xray-plugin-import-regression.yml"
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "patch_plugin.py"
+      - "test/test_patch_plugin_import_relocation.py"
+      - "test/test_gomobile_xray_package.py"
+      - "test/test_source_guards.py"
+      - "test/test_proc_stats_java.py"
+      - "test/test_transport_evidence_contract.py"
+      - "android_src/KingTransportProbe.java"
+      - "tools/java_test/KingTransportProbeCheck.java"
+      - "tools/java_test/KingProcStatsCheck.java"
+      - "android_src/KingProcessTelemetry.java"
+      - "lib/main.dart"
+      - "prepare_android.py"
+      - "test/test_build_copy_closure_contract.py"
+      - "test/test_native_resource_telemetry_wiring.py"
+      - "test/test_session31_run_wiring_contract.py"
+      - "test/test_run_ledger_java.py"
+      - "tools/java_test/KingShadowRunOwnerCheck.java"
+      - "android_src/KingShadowRunOwner.java"
+      - "tools/java_test/KingXrayDeadlineCheck.java"
+      - "android_src/KingDeadlineMath.java"
+      - "android_src/KingTunReleaseRetry.java"
+      - "android_src/KingStartBackoff.java"
+      - "tools/java_test/KingDeadlineMathCheck.java"
+      - "test/test_deadline_math_java.py"
+      - "tools/java_test/KingXrayConcurrencyCheck.java"
+      - "test/test_xray_core_adapter_java.py"
+      - "test/test_xray_policy_java.py"
+      - "test/test_tun_retry_java.py"
+      - "test/test_tun_generation_java.py"
+      - "test/test_xray_deadline_contract.py"
+      - "test/test_xray_deadline_contract.py"
+      - "test/test_session19_contract.py"
+      - "android_src/KingXrayCoreAdapter.java"
+      - "android_src/KingAndroidProcReader.java"
+      - "android_src/KingVpnService.java"
+      - "android_src/MainActivity.kt"
+      - "lib/own_vpn.dart"
+      - "lib/config_forgery_engine.dart"
+      - "test/test_config_forgery_engine_structure.py"
+      - "tools/build_xray_android.sh"
+      - "tools/patch_gomobile_xray_package.py"
+      - ".github/workflows/xray-plugin-import-regression.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  xray-import-relocation:
+    env:
+      SOURCE_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Compile patcher and regression tests
+        run: |
+          python -m py_compile patch_plugin.py test/test_patch_plugin_import_relocation.py
+      - name: Run Xray import relocation regression tests
+        run: |
+          python -m unittest discover -s test -p 'test_patch_plugin_import_relocation.py' -v
+      - name: Run existing Xray source contract tests
+        run: |
+          python -m unittest discover -s test -p 'test_xray*.py' -v
+          python -m unittest discover -s test -p 'test_gomobile_xray_package.py' -v
+          python -m unittest discover -s test -p 'test_source_guards.py' -v
+          python -m unittest discover -s test -p 'test_proc_stats_java.py' -v
+          python -m unittest discover -s test -p 'test_run_ledger_java.py' -v
+          python -m unittest discover -s test -p 'test_session31_run_wiring_contract.py' -v
+          python -m unittest discover -s test -p 'test_build_copy_closure_contract.py' -v
+          python -m unittest discover -s test -p 'test_native_resource_telemetry_wiring.py' -v
+          python -m unittest discover -s test -p 'test_transport_evidence_contract.py' -v
+          python -m unittest discover -s test -p 'test_config_forgery_engine_structure.py' -v
+          # Full Python regression suite: targeted Xray tests above remain for fast diagnosis.
+          python -m unittest discover -s test -p 'test_*.py' -v
+
+      - name: Package PR source snapshot and SHA-256
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" == "pull_request" ]]; then
+            git fetch --no-tags origin "$SOURCE_COMMIT"
+          fi
+          git cat-file -e "${SOURCE_COMMIT}^{commit}"
+          ZIP="$RUNNER_TEMP/king-vpn-xray-source-${SOURCE_COMMIT}.zip"
+          git archive --format=zip --output="$ZIP" "$SOURCE_COMMIT"
+          sha256sum "$ZIP" | tee "$RUNNER_TEMP/SHA256SUMS"
+          printf 'commit=%s\n' "$SOURCE_COMMIT" > "$RUNNER_TEMP/SOURCE_COMMIT.txt"
+
+      - name: Upload source snapshot and checksum
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: king-vpn-xray-source-${{ github.run_number }}
+          path: |
+            ${{ runner.temp }}/king-vpn-xray-source-${{ env.SOURCE_COMMIT }}.zip
+            ${{ runner.temp }}/SHA256SUMS
+            ${{ runner.temp }}/SOURCE_COMMIT.txt
+          if-no-files-found: error
+          retention-days: 14

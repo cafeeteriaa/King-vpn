@@ -219,6 +219,7 @@ mp = os.path.join(APP, 'android/app/src/main/AndroidManifest.xml')
 m = open(mp, encoding='utf-8').read()
 required_permissions = (
     'android.permission.INTERNET',
+    'android.permission.ACCESS_NETWORK_STATE',
     'android.permission.RECORD_AUDIO',
     'android.permission.QUERY_ALL_PACKAGES',
     'android.permission.FOREGROUND_SERVICE',
@@ -331,7 +332,10 @@ shutil.copy('android_src/KingCoreAdapter.java', ja)
 shutil.copy('android_src/KingCoreSession.java', ja)
 shutil.copy('android_src/KingCoreLifecycle.java', ja)
 shutil.copy('android_src/KingStartBackoff.java', ja)
+shutil.copy('android_src/KingDeadlineMath.java', ja)
 shutil.copy('android_src/KingProcStats.java', ja)
+shutil.copy('android_src/KingProcessTelemetry.java', ja)
+shutil.copy('android_src/KingAndroidProcReader.java', ja)
 shutil.copy('android_src/KingTunReleaseRetry.java', ja)
 shutil.copy('android_src/KingTunGenerationLedger.java', ja)
 shutil.copy('android_src/KingCoreAdapterRegistry.java', ja)
@@ -350,6 +354,7 @@ shutil.copy('android_src/KingFailoverSelection.java', ja)
 shutil.copy('android_src/KingFailoverShadow.java', ja)
 shutil.copy('android_src/KingRunIds.java', ja)
 shutil.copy('android_src/KingRunLedger.java', ja)
+shutil.copy('android_src/KingShadowRunOwner.java', ja)
 old_java_main = os.path.join(ja, 'MainActivity.java')
 if os.path.exists(old_java_main):
     os.remove(old_java_main)

@@ -252,13 +252,29 @@ class KingConfigProfileTransformationEngine {
               !_validHeaderName(entry.key as String) ||
               !_validHeaderValue(entry.value as String))) return false;
         }
+        if (headers is Map) {
+          final hostHeaders = headers.entries
+              .where((entry) =>
+                  (entry.key as String).toLowerCase() == 'host')
+              .toList();
+          if (hostHeaders.length > 1 ||
+              hostHeaders.any((entry) =>
+                  (entry.value as String).trim().isNotEmpty &&
+                  !_validHostAuthority(entry.value as String))) return false;
+        }
       }
       final grpc = stream['grpcSettings'];
       if (grpc != null) {
         if (grpc is! Map) return false;
+        final authority = grpc['authority'];
+        if (authority != null &&
+            (authority is! String || !_validHostAuthority(authority))) {
+          return false;
+        }
         final serviceName = grpc['serviceName'];
         if (serviceName != null &&
-            (serviceName is! String || !_validHeaderValue(serviceName))) {
+            (serviceName is! String || serviceName.trim().isEmpty ||
+             !_validHeaderValue(serviceName))) {
           return false;
         }
         final multiMode = grpc['multiMode'];
@@ -268,7 +284,7 @@ class KingConfigProfileTransformationEngine {
       // alternatives. Inactive blocks are preserved, not silently trusted.
       const transportKeys = <String>[
         'tcpSettings', 'kcpSettings', 'httpSettings', 'quicSettings',
-        'dsSettings', 'httpupgradeSettings', 'xhttpSettings',
+        'grpcSettings', 'dsSettings', 'httpupgradeSettings', 'xhttpSettings',
         'splithttpSettings',
       ];
       for (final key in transportKeys) {
@@ -478,9 +494,22 @@ class KingConfigProfileTransformationEngine {
             (quicHeader['type'] is! String ||
              !_validHeaderValue(quicHeader['type'] as String))) return false;
         return true;
+      case 'grpcSettings':
+        final authority = raw['authority'];
+        if (authority != null &&
+            (authority is! String || !_validHostAuthority(authority))) {
+          return false;
+        }
+        final serviceName = raw['serviceName'];
+        if (serviceName != null &&
+            (serviceName is! String || serviceName.trim().isEmpty ||
+             !_validHeaderValue(serviceName))) return false;
+        return raw['multiMode'] == null || raw['multiMode'] is bool;
       case 'dsSettings':
-        return raw['path'] == null ||
-            (raw['path'] is String && _validHeaderValue(raw['path'] as String));
+        final path = raw['path'];
+        return path == null ||
+            (path is String && _validHeaderValue(path) &&
+             !path.contains(RegExp(r'[\r\n\x00-\x1F\x7F]')));
       case 'httpupgradeSettings':
       case 'xhttpSettings':
       case 'splithttpSettings':
@@ -754,23 +783,28 @@ class KingConfigProfileTransformationEngine {
 
 
   static bool _validDnsServer(String value) {
+    if (value.isEmpty ||
+        value.runes.any((r) => r < 32 || r == 127 || r == 92)) return false;
     final v = value.trim();
-    if (v.isEmpty ||
-        v.runes.any((r) => r <= 32 || r == 127 || r == 92)) return false;
+    if (v.isEmpty || RegExp(r'\s').hasMatch(v)) return false;
     if (InternetAddress.tryParse(v) != null || _host(v)) return true;
     final uri = Uri.tryParse(v);
-    const supportedSchemes = {'https', 'https+local'};
-    return uri != null &&
-        supportedSchemes.contains(uri.scheme.toLowerCase()) &&
-        _host(uri.host) &&
-        uri.userInfo.isEmpty &&
-        !uri.hasFragment &&
-        (!uri.hasPort || (uri.port >= 1 && uri.port <= 65535));
+    if (uri == null ||
+        (uri.scheme != 'https' && uri.scheme != 'https+local') ||
+        !_host(uri.host) || uri.userInfo.isNotEmpty || uri.hasFragment) {
+      return false;
+    }
+    try {
+      return !uri.hasPort || (uri.port >= 1 && uri.port <= 65535);
+    } catch (_) {
+      return false;
+    }
   }
 
   static bool _validEchConfigList(String value, Map<String, dynamic> tls) {
+    if (value.runes.any((r) => r < 32 || r == 127 || r == 92)) return false;
     final raw = value.trim();
-    if (raw.isEmpty) return false;
+    if (raw.isEmpty || RegExp(r'\s').hasMatch(raw)) return false;
     if (!raw.contains('://')) {
       try {
         final normalized = raw.replaceAll('-', '+').replaceAll('_', '/');
@@ -793,8 +827,13 @@ class KingConfigProfileTransformationEngine {
       if (!_host(serverName) || InternetAddress.tryParse(serverName) != null) return false;
     }
     final uri = Uri.tryParse(resolver);
-    return uri != null && uri.scheme == 'https' && _host(uri.host) &&
-        uri.userInfo.isEmpty && !uri.hasFragment && (!uri.hasPort || uri.port == 443);
+    if (uri == null || uri.scheme != 'https' || !_host(uri.host) ||
+        uri.userInfo.isNotEmpty || uri.hasFragment) return false;
+    try {
+      return !uri.hasPort || uri.port == 443;
+    } catch (_) {
+      return false;
+    }
   }
 
   static bool _validTlsOverrides(
@@ -918,7 +957,31 @@ class KingConfigProfileTransformationEngine {
       RegExp(r"^[!#\$%&'*+.^_`|~0-9A-Za-z-]+$").hasMatch(value);
 
   static bool _validHeaderValue(String value) =>
-      !RegExp(r'[\r\n\x00-\x08\x0B\x0C\x0E-\x1F\x7F]').hasMatch(value);
+      !value.codeUnits.any((unit) =>
+          unit == 0x00 || unit == 0x0A || unit == 0x0D ||
+          (unit < 0x20 && unit != 0x09) || unit == 0x7F);
+
+  /// Validates a Host/gRPC authority value without accepting URI paths,
+  /// user-info, whitespace, control bytes or invalid/out-of-range ports.
+  static bool _validHostAuthority(String value) {
+    if (value.isEmpty || value != value.trim() ||
+        value.runes.any((r) =>
+            r <= 32 || r == 127 || r == 92 ||
+            r == 47 || r == 63 || r == 35 || r == 64)) return false;
+    final uri = Uri.tryParse('https://$value');
+    if (uri == null || uri.host.isEmpty || uri.userInfo.isNotEmpty ||
+        uri.path.isNotEmpty || uri.hasQuery || uri.hasFragment) return false;
+    try {
+      if (uri.hasPort && (uri.port < 1 || uri.port > 65535)) return false;
+    } catch (_) {
+      return false;
+    }
+    var host = uri.host;
+    if (host.startsWith('[') && host.endsWith(']')) {
+      host = host.substring(1, host.length - 1);
+    }
+    return InternetAddress.tryParse(host) != null || _host(host);
+  }
 
   static bool _cidr(String value) {
     final p = value.split('/');
@@ -1059,7 +1122,9 @@ class KingConfigProfileTransformationEngine {
           values.toSet().length != values.length;
     }
     if (capability == 'ECH Preservation') {
-      final raw = profile.echConfigList!.trim();
+      final rawValue = profile.echConfigList!;
+      if (rawValue.runes.any((r) => r <= 32 || r == 127 || r == 92)) return true;
+      final raw = rawValue.trim();
       if (raw.isEmpty) return true;
       if (!raw.contains('://')) {
         try {
@@ -1070,9 +1135,13 @@ class KingConfigProfileTransformationEngine {
       final resolver = raw.contains('+')
           ? raw.substring(raw.indexOf('+') + 1) : raw;
       final uri = Uri.tryParse(resolver);
-      return uri == null || uri.scheme != 'https' || !_host(uri.host) ||
-          uri.userInfo.isNotEmpty || uri.hasFragment ||
-          (uri.hasPort && uri.port != 443);
+      if (uri == null || uri.scheme != 'https' || !_host(uri.host) ||
+          uri.userInfo.isNotEmpty || uri.hasFragment) return true;
+      try {
+        return uri.hasPort && uri.port != 443;
+      } catch (_) {
+        return true;
+      }
     }
     if (capability == 'TLS/Certificate Security Parameters') {
       const allowed = {
@@ -2309,10 +2378,18 @@ class KingConfigProfileTransformationEngine {
       } else {
         final patch = profile.transportSettings[selectedSection] as Map;
         final current = _m(stream[selectedSection]);
-        stream[selectedSection] = _deepMergeJsonMaps(current, patch);
-        streamChanged = true;
-        mark('Transport-specific Settings', applied,
-            'Selected transport settings merged losslessly; native Xray validation remains separate');
+        final merged = _deepMergeJsonMaps(current, patch);
+        if (!_validFullTransportSettings(selectedSection, merged)) {
+          const detail =
+              'Selected transport settings failed Xray schema and control-character validation';
+          mark('Transport-specific Settings', invalid, detail);
+          mark('Full Configuration Composition', invalid, detail);
+        } else {
+          stream[selectedSection] = merged;
+          streamChanged = true;
+          mark('Transport-specific Settings', applied,
+              'Selected transport settings merged losslessly and passed structural validation');
+        }
       }
     } else {
       mark('Transport-specific Settings', notApplied);

@@ -133,7 +133,7 @@ public final class KingSelectionPipelineCheck {
         expectIae(() -> p.run("xray", 501, NOW, null), "limit above 500 refused");
         expectIae(() -> new KingSelectionPipeline(null, ev), "null registry refused");
 
-        // Candidate cap: 2100 outbounds in one resource; 2000 go to ranking, the rest are counted.
+        // Candidate scale: all 2100 outbounds in one resource reach ranking (below the explicit resource-safe ceiling).
         StringBuilder sb = new StringBuilder("{\"outbounds\":[");
         for (int i = 0; i < 2100; i++) {
             if (i > 0) sb.append(',');
@@ -146,14 +146,11 @@ public final class KingSelectionPipelineCheck {
         check(big.markVerified(bid, FULL, NOW), "big resource verified");
         KingSelectionPipeline.Result capped = new KingSelectionPipeline(big, new KingEvidenceRepository())
                 .run("xray", 10, NOW, null);
-        check(capped.selectable == KingSelectionPipeline.MAX_CANDIDATES, "candidates capped at the pipeline limit");
-        check(capped.rejected.get("CANDIDATE_CAP") == 100, "excess candidates counted, not dropped silently");
-        // Corrected contract: the 2000 candidates handed to ranking are all ranked. The earlier assertion here
-        // (ordered.size() == MAX_BACKUPS + 1) encoded the defect that the eight-backup planner cap silently dropped
-        // every candidate after the ninth. Ranking now receives the full window.
-        check(capped.ordered.size() == KingSelectionPipeline.MAX_CANDIDATES,
-                "ranking receives every candidate up to the pipeline limit, not a prefix of nine");
-        check(capped.rejected.get("WINDOW_CAP") == null, "no window drop inside the pipeline limit");
+        check(capped.selectable == 2100, "all 2100 candidates are evaluated");
+        check(capped.rejected.get("CANDIDATE_CAP") == null, "no artificial candidate cap drops candidates");
+        check(capped.ordered.size() == 2100,
+                "ranking receives all 2100 candidates, not an arbitrary prefix");
+        check(capped.rejected.get("WINDOW_CAP") == null, "no window drop for 2100 candidates");
         check(!capped.truncated, "one resource with 2100 outbounds is fully read");
 
         // Regression: resources beyond the first 500-entry page are evaluated, not dropped by listing order.

@@ -3,6 +3,7 @@ package com.kingvpn.king_vpn;
 import java.io.File;
 import java.io.FileWriter;
 import java.io.IOException;
+import java.nio.file.Files;
 import java.io.Writer;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -162,6 +163,40 @@ public final class KingTransportEvidenceCheck {
         pr.record(plain("P", "xray", "fresh", NOW, 10));
         pr.record(plain("Q", "xray", "stale", NOW - KingEvidencePolicy.TTL_MS - 1, 10));
         check(pr.pruneExpired(NOW) == 1 && pr.keyCount() == 1, "prune removes stale run and empty key");
+
+        // Atomic replacement: existing content is replaced without leaving a temp/backup file.
+        File atomicTarget = new File(System.getProperty("java.io.tmpdir"), "king_atomic_replace_" + System.nanoTime() + ".txt");
+        File atomicTmp = new File(atomicTarget.getPath() + ".tmp");
+        Files.write(atomicTarget.toPath(), "old".getBytes(StandardCharsets.UTF_8));
+        Files.write(atomicTmp.toPath(), "new".getBytes(StandardCharsets.UTF_8));
+        KingAtomicFile.replace(atomicTmp, atomicTarget);
+        check("new".equals(new String(Files.readAllBytes(atomicTarget.toPath()), StandardCharsets.UTF_8)),
+                "atomic replacement installs the complete staged content");
+        check(!atomicTmp.exists(), "atomic replacement consumes the staged file");
+        check(!new File(atomicTarget.getPath() + ".bak").exists(), "successful replacement leaves no backup");
+        atomicTarget.delete();
+
+        // Recovery after a crash between preserving the old target and installing the staged file.
+        File recoverTarget = new File(System.getProperty("java.io.tmpdir"),
+                "king_atomic_recover_" + System.nanoTime() + ".txt");
+        File recoverBackup = new File(recoverTarget.getPath() + ".bak");
+        Files.write(recoverBackup.toPath(), "preserved".getBytes(StandardCharsets.UTF_8));
+        KingAtomicFile.recoverBackup(recoverTarget);
+        check("preserved".equals(new String(Files.readAllBytes(recoverTarget.toPath()), StandardCharsets.UTF_8)),
+                "orphan backup is restored when target is absent");
+        check(!recoverBackup.exists(), "restored backup is consumed");
+        Files.write(recoverBackup.toPath(), "stale".getBytes(StandardCharsets.UTF_8));
+        KingAtomicFile.recoverBackup(recoverTarget);
+        check("preserved".equals(new String(Files.readAllBytes(recoverTarget.toPath()), StandardCharsets.UTF_8)),
+                "existing committed target wins over stale backup");
+        check(!recoverBackup.exists(), "stale backup is moved out of the active recovery slot");
+        File[] archived = recoverTarget.getParentFile().listFiles((parent, name) ->
+                name.startsWith(recoverTarget.getName() + ".bak.recovered."));
+        check(archived != null && archived.length == 1
+                && "stale".equals(new String(Files.readAllBytes(archived[0].toPath()), StandardCharsets.UTF_8)),
+                "stale backup is preserved as a recoverable archive");
+        recoverTarget.delete();
+        if (archived != null) for (File f : archived) f.delete();
 
         // Persistence: exact round trip, including hostile text.
         File dir = new File(System.getProperty("java.io.tmpdir"));

@@ -30,12 +30,12 @@ import java.util.TreeMap;
  */
 public final class KingSelectionPipeline {
 
-    /** Total candidates the pipeline will hand to ranking. Extra candidates are counted as CANDIDATE_CAP. */
-    public static final int MAX_CANDIDATES = 2000;
+    /** Total candidates the pipeline will hand to ranking. Candidates beyond the resource-safe ceiling are counted as CANDIDATE_CAP. */
+    public static final int MAX_CANDIDATES = KingStageBudget.MAX_LIMIT;
     /** Default resource budget: listing entries scanned per run. */
-    public static final int MAX_RESOURCES = 5000;
+    public static final int MAX_RESOURCES = KingResourceRegistry.MAX_RESOURCES;
     /** Hard ceiling for a configured resource budget. */
-    public static final int MAX_RESOURCE_CEILING = 50000;
+    public static final int MAX_RESOURCE_CEILING = KingResourceRegistry.MAX_RESOURCES;
     public static final long CACHE_TTL_MS = 60_000L;
     static final int MAX_CACHE = 16;
 
