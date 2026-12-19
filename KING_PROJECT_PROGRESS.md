@@ -481,3 +481,27 @@ Branch / Commit / PR: BLOCKED (ZIP تاریخچهٔ Git ندارد و دسترس
 - Exact-head CI at last inspection: Plugin Import Regression #197 IN_PROGRESS; Xray Native Android Build #129 IN_PROGRESS; Android CI #10087 PENDING. No success is claimed for these runs.
 - Prior exact parent code commit `21fb44b2b67d68797bd62c8a4172babc4f4f9fc9`: Plugin Import Regression #196 SUCCESS and Native Android Build #128 SUCCESS. These results do not verify the new persistence change.
 - Xray Package 4 remains IN_PROGRESS; Packages 5–7 and CORE AUDIT remain pending. Device/network checks remain `NEEDS_DEVICE_TEST` / `NEEDS_NETWORK_TEST`.
+
+
+
+## Session 066 — Exact-head Xray and Android CI green (2026-12-19)
+
+- Branch: `dev/xray-completion-20261218`; tested code HEAD: `0419f89da993cc5d72bacd4f336861ade3c8e596`; PR #155 remains Draft/unmerged and `main` is unchanged.
+- Exact-head workflows:
+  - King VPN Android CI [50525722867](https://github.com/cafeeteriaa/King-vpn/actions/runs/50525722867): SUCCESS. Flutter test suite: **574 passed, 0 failed, 3 skipped**. `flutter analyze lib/` succeeded. ARM64 release-mode APK built successfully (reported 211.9 MB); source ZIP, native runtime AARs, symbols and APK artifacts uploaded.
+  - Xray Native Android Build [50525722928](https://github.com/cafeeteriaa/King-vpn/actions/runs/50525722928): SUCCESS. AAR structural/package/ABI verification passed; relocated JNI exports: 4/4; legacy class collisions: 0; AAR SHA-256 `fd6c58b90a2a237bb5f96a2c552f95d5bdf3196b1f16588b29339b96b085b75d`. The workflow explicitly scopes this as structural/package/ABI verification, **not Android runtime verification**.
+  - Xray Plugin Import Regression [50525723056](https://github.com/cafeeteriaa/King-vpn/actions/runs/50525723056): SUCCESS. Full Python regression: **532 tests, 0 failures, 3 skipped**; Xray Java import relocation checks passed.
+- Android CI artifacts:
+  - ARM64 APK artifact ID `17325451984`, artifact ZIP SHA-256 `f8ecd40eb96d475801b6bc6ebd56b6f5a6c2e572b9eb3382228472b93b542589`.
+  - Full-source artifact ID `17324823693`, artifact ZIP SHA-256 `1653746538973e29659f5a392a68697570df6b85835d5fe8d954f2426ce1fde5`.
+  - Native runtime AAR artifact ID `17324758067`, artifact ZIP SHA-256 `fa54f0b45e4df7b9e4dc3462592f7b08c271f99b6aa7e0029c98171026cabbb8`.
+  - Symbols artifact ID `17324669150`, artifact ZIP SHA-256 `804fce50be2b35e4474df3730656af4b4ba56ff2abc474b065f3fb6031810b0a`.
+- APK caveat: CI reports the APK was signed with a generated Flutter debug key; it is **not production-signed**. CI build success is not a real-device installation or live VPN test.
+- The previous Session 065 HTTPUpgrade fixture correction is now validated by all three exact-head green workflows.
+- No current branch workflow was cancelled. No main merge was performed.
+- Xray remains **NOT CORE COMPLETE**. Package 4 remains IN_PROGRESS; Packages 1–3 are PARTIAL pending complete package-level evidence/review; Package 5 has green automated CI evidence but still needs device/network tests where applicable; Packages 6–7 and CORE AUDIT remain PENDING.
+- Real Android runtime, TUN release under device lifecycle stress, DNS/IP leak and live Wi-Fi/cellular failover remain `NEEDS_DEVICE_TEST` / `NEEDS_NETWORK_TEST`.
+- No subsequent core has started.
+
+### Next execution target
+Continue Xray Package 4 production-path audit and implementation, especially resource/selection-owner wiring and failure/recovery behavior. Keep the existing single TUN owner and shared scheduler/resource ownership. Add deterministic positive/negative/concurrency tests for every production change and rerun exact-head Xray regression plus Android CI. Do not advance to sing-box until Xray CORE AUDIT is complete; after that, finish the shared engines/adapters/capabilities and end-to-end VPN integration gate before sing-box.

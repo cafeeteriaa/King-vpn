@@ -21,3 +21,11 @@ All changes are additive. No existing engine, protocol, configuration field, ada
 - Added a storage contract regression guard against reverting to delete-then-rename persistence.
 - Commits: `1b353deb` (implementation), `d5be45f4` (test guard).
 - Exact-head regression/native CI runs are pending; no test pass is claimed for this change yet.
+
+
+## 2026-12-19 — Xray HTTPUpgrade fixture correction validated
+
+- Removed a redundant `Host` entry from the valid HTTPUpgrade fixture; retained the dedicated `host` field and all negative validator coverage.
+- Commit: `0419f89da993cc5d72bacd4f336861ade3c8e596`.
+- Exact-head Android CI, Xray Native Android Build and Xray Plugin Import Regression all passed. See Session 066 in `KING_CONTINUATION.md` for artifact IDs, checksums and test counts.
+- No production capability was removed, weakened or disabled. No main merge.

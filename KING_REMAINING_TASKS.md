@@ -38,3 +38,13 @@
 ## Core order
 
 Do not start sing-box until Xray has completed all seven packages and its CORE AUDIT. Subsequent cores remain in the mandated order.
+
+
+## Latest exact-head status (2026-12-19, commit `0419f89da993cc5d72bacd4f336861ade3c8e596`)
+
+- Automated CI evidence is green: Android CI 574 passed / 0 failed / 3 skipped; Xray Python regression 532 passed / 0 failed / 3 skipped; native Xray AAR structural/ABI verification passed.
+- The previous HTTPUpgrade fixture failure is resolved and verified on this exact commit.
+- Package 4 remains IN_PROGRESS. Continue real production wiring and recovery work; do not treat diagnostic telemetry or catalog-only capabilities as operational integration without evidence.
+- Device and network validation remains NEEDS_DEVICE_TEST / NEEDS_NETWORK_TEST.
+- Packages 1–3 still need complete package audits; Package 5 automated checks passed but full package closure is pending; Packages 6–7 and CORE AUDIT are PENDING.
+- Do not start sing-box after Xray alone: complete all shared engines, adapters and capabilities and the end-to-end VPN path first.

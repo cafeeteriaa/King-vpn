@@ -40,3 +40,12 @@ A successful source/JVM test or AAR build is not evidence of live Android-device
 - Exact-head PR checks for `d5be45f4f491718dd3c342ee6fb482e6fe674136`: Plugin Import Regression #197 IN_PROGRESS; Xray Native Android Build #129 IN_PROGRESS; Android CI #10087 PENDING at last inspection.
 - Previous parent commit `21fb44b2b67d68797bd62c8a4172babc4f4f9fc9`: Plugin Import Regression #196 SUCCESS; Native Android Build #128 SUCCESS. These do not validate the new code.
 - The evidence persistence change is IMPLEMENTED / PENDING VERIFICATION until exact-head CI completes.
+
+
+## 2026-12-19 — Exact-head CI validation of HTTPUpgrade fixture correction
+
+- Tested commit: `0419f89da993cc5d72bacd4f336861ade3c8e596`.
+- Android CI [50525722867](https://github.com/cafeeteriaa/King-vpn/actions/runs/50525722867): SUCCESS; 574 Flutter tests passed, 0 failed, 3 skipped; `flutter analyze lib/` passed; ARM64 release-mode APK build and artifact upload succeeded.
+- Xray Native Android Build [50525722928](https://github.com/cafeeteriaa/King-vpn/actions/runs/50525722928): SUCCESS; AAR package/ABI/JNI verification passed; 4 required relocated JNI exports present, 0 legacy class collisions. AAR SHA-256: `fd6c58b90a2a237bb5f96a2c552f95d5bdf3196b1f16588b29339b96b085b75d`.
+- Xray Plugin Import Regression [50525723056](https://github.com/cafeeteriaa/King-vpn/actions/runs/50525723056): SUCCESS; 532 Python regression tests passed, 0 failed, 3 skipped.
+- The Android CI APK is a debug-key-signed CI artifact, not a production-signed release and not device-verified. Device/network tests remain outstanding.
