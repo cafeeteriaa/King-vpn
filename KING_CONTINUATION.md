@@ -138,3 +138,25 @@ Retrieve the failing unit-test log for job `155468446308` in run `50390641116`; 
 
 ### First next action
 Run exact-head Xray Plugin Import Regression and King VPN Android CI after this test-only correction; inspect the full logs and continue from any remaining reproducible failure. Keep Xray as the only active core until all seven packages and CORE AUDIT are complete.
+
+## Session 065 — Correct HTTPUpgrade positive fixture after exact-head Android CI (2026-12-19)
+
+- Branch: `dev/xray-completion-20261218`.
+- Parent/code HEAD: `fe343fd7a4860a0250bd98b627980e7739e8d0e8`.
+- Exact-head Android CI [50522846436](https://github.com/cafeeteriaa/King-vpn/actions/runs/50522846436): FAILED only at `Run unit tests`; 573 passed and 1 failed. `flutter analyze`, native AAR builds (AmneziaWG, Leaf, sing-box, Xray), optimized arm64 APK build, size report, source ZIP and artifact upload all completed successfully.
+- The single failure was `config_forgery_engine_test.dart`, positive HTTPUpgrade transport fixture. It supplied `host: edge.example.com` and also supplied `headers: {Host: edge.example.com}`. The validator intentionally rejects Host in the HTTPUpgrade/XHTTP headers map because those transports own Host through the dedicated `host` field; the negative tests already enforce this rule.
+- Corrected only the positive test fixture by removing the redundant Host header. Kept the dedicated `host` field and the extension-preservation assertions. No production validator, supported transport, protocol, runtime, scanner, range, port, or capability was weakened or removed.
+- The failed run uploaded artifact metadata for `king-vpn-arm64-release-10117` (artifact ID `17323594679`, declared SHA-256 `8540bba74511aa332edbca9b93a773c55d56ffcfe9e2a429df82537a5acf5ad4`). Build success is confirmed by the workflow log; artifact bytes have not yet been downloaded and inspected, so this is not a verified release.
+- The same exact-head Xray Native Android Build [50522846376](https://github.com/cafeeteriaa/King-vpn/actions/runs/50522846376) and Xray Plugin Import Regression [50522846409](https://github.com/cafeeteriaa/King-vpn/actions/runs/50522846409) both passed.
+- Repository branch Actions were checked before the corrective commit; no queued, in-progress, waiting, requested or pending run existed. No workflow was cancelled.
+- Local Flutter/Dart execution is unavailable in this environment. The fixture correction requires exact-head CI rerun; do not mark the test suite green until that run passes.
+- Xray Packages 1–3 remain PARTIAL, Package 4 IN_PROGRESS, Packages 5–7 and CORE AUDIT PENDING. No device or live-network evidence is claimed.
+
+### Execution order constraint
+- Finish and audit all seven Xray packages first.
+- After Xray CORE COMPLETE, complete and audit the shared KING VPN capabilities, all existing engines and adapters, the unified runtime/central resource manager, scanner/DNS/routing/recovery and end-to-end VPN path before starting sing-box.
+- Do not begin sing-box immediately after Xray. Preserve the seven-core order after the shared-capability integration gate: sing-box → AmneziaWG → nthLink/Leaf → Hysteria 2 → WireGuard → Shadowsocks.
+- Preserve all existing functionality; no mock/placeholder inventory is accepted as operational implementation.
+
+### First next action
+- Confirm this commit is on the expected branch and run exact-head Android CI plus the Xray native/import regression workflows. Retrieve the full logs, confirm the corrected HTTPUpgrade test and full suite pass, and continue Xray implementation from Package 4. Do not mark Xray complete or begin shared-capability completion until the seven Xray packages and CORE AUDIT have passed.

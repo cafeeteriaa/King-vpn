@@ -3649,7 +3649,6 @@ void main() {
           'host': 'edge.example.com',
           'path': '/tunnel',
           'mode': 'auto',
-          'headers': {'Host': 'edge.example.com'},
           'futureOption': [1, 2],
         },
       });
