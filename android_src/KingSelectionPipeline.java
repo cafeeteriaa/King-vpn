@@ -94,14 +94,14 @@ public final class KingSelectionPipeline {
     };
 
     public KingSelectionPipeline(KingResourceRegistry registry, KingEvidenceRepository evidence) {
-        this(registry, evidence, MAX_RESOURCES);
+        this(registry, evidence, registry == null ? MAX_RESOURCES : registry.resourceCapacity());
     }
 
     /** {@code maxResources} bounds the listing entries scanned per run (1..MAX_RESOURCE_CEILING). */
     public KingSelectionPipeline(KingResourceRegistry registry, KingEvidenceRepository evidence, int maxResources) {
         if (registry == null || evidence == null) throw new IllegalArgumentException("registry and evidence are required");
-        if (maxResources < 1 || maxResources > MAX_RESOURCE_CEILING) {
-            throw new IllegalArgumentException("resource budget 1.." + MAX_RESOURCE_CEILING);
+        if (maxResources < 1 || maxResources > registry.resourceCapacity()) {
+            throw new IllegalArgumentException("resource budget 1.." + registry.resourceCapacity());
         }
         this.registry = registry;
         this.evidence = evidence;
