@@ -239,6 +239,11 @@ public final class KingSelectionPipelineCheck {
         check(settled.status.equals("OK") && settled.selectable == 4 && settled.ordered.size() == 4,
                 "after the change the next run ranks the four verified resources");
 
+        KingResourceRegistry elastic = new KingResourceRegistry(30, 2L * 1024L * 1024L);
+        KingSelectionPipeline elasticPipeline = new KingSelectionPipeline(elastic, new KingEvidenceRepository(), 25);
+        check(elasticPipeline.maxResources() == 25,
+                "pipeline scan budget follows runtime-configured registry capacity");
+
         System.out.println("KingSelectionPipelineCheck OK: " + checks + " checks");
     }
 }
