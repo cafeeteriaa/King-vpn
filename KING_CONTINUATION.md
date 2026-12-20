@@ -251,3 +251,18 @@ Run exact-head Xray Plugin Import Regression, Xray Native Android Build and King
 - Xray Native Android Build \`50607796841\`: SUCCESS; AAR SHA-256 \`fd6c58b90a2a237bb5f96a2c552f95d5bdf3196b1f16588b29339b96b085b75d\`.
 - Xray remains incomplete: Packages 1–3 PARTIAL; Package 4 IN_PROGRESS; Packages 5–7 and CORE AUDIT PENDING. No later core started.
 - First next action: run and inspect exact-head CI on this cleanup commit, then continue Package 4 live selection/resource/recovery integration while preserving legacy selection order until traffic evidence is complete and verified.
+
+
+## Session 071 — Fix isolated AST test namespace after Path I/O cleanup (2026-12-20)
+
+- Branch: \`fix/xray-patcher-file-handles-20261220\`
+- Parent: \`0a94bf7b1cbca5b07ba3f47b6c225e9eb7ca2fc3\`
+- Code commit: \`44881e5a350d2a4070e43b9e85f611a07b70849f\`
+- Failure evidence: Android CI #10130, run \`50609040393\`, failed at \`Validate source-repair guard\`. It ran 541 tests and reported 9 errors, 3 skipped. All 9 errors were \`NameError: Path is not defined\` in the AST-isolated test namespaces for the two STOP helper functions. Production \`patch_plugin.py\` already imports \`Path\`; the tests compiled only selected function bodies and omitted that dependency from their injected namespaces.
+- Correction: add the already-imported \`pathlib.Path\` class to both isolated helper namespaces. No production code change in this correction.
+- Parent Android CI #10129, run \`50607796856\`, completed **SUCCESS** on code HEAD \`8c08720f9bf629f785ab15102f6cfc05bfab2d0a\`.
+- Verified parent APK artifact: \`king-vpn-arm64-release-10129.zip\`, 82,290,344 bytes; GitHub digest and local SHA-256 \`88aec13f67619fc3b508f8c6239e54ab6105ca358ddd529f700836156f71fca1\`. Extracted APK SHA-256: \`561c396be681e070f2537497e155152a4f9d3ceadc6f36a5b09b480703f5823f\`. APK ZIP structure contains AndroidManifest.xml, classes.dex and 23 arm64-v8a native libraries. Manifest strings include package \`com.kingvpn.king_vpn\`, \`android.net.VpnService\`, \`android.permission.BIND_VPN_SERVICE\`, and \`com.kingvpn.king_vpn.KingVpnService\`. \`libgojni.so\` contains gomobile Xray \`proxylibv2ray\` bindings; \`libbox.so\`, \`libleaf.so\`, and \`libwg-go.so\` are present and ELF AArch64. This is artifact inspection only, not a device install/connectivity test.
+- Parent native AAR build #171 remains **SUCCESS**; AAR SHA-256 \`fd6c58b90a2a237bb5f96a2c552f95d5bdf3196b1f16588b29339b96b085b75d\`.
+- The corrected test commit has not yet been validated. Exact-head Android CI is PENDING after branch update; no success claim for the new head.
+- Xray Packages 1–3 PARTIAL; Package 4 IN_PROGRESS; Packages 5–7 and CORE AUDIT PENDING. No later core started. Device and Iran/global network checks remain NEEDS_DEVICE_TEST / NEEDS_NETWORK_TEST.
+- First next action: inspect the new exact-head CI source-guard result. If it passes, continue through the full Android build and artifact checks; if it fails, read the complete traceback and repair only the demonstrated cause.
