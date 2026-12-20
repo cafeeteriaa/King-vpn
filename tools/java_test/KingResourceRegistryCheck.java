@@ -254,6 +254,16 @@ public final class KingResourceRegistryCheck {
         check(shared.stats().total == 2, "concurrent adds create exactly two records");
         check(shared.stats().duplicates == 399 * 2, "concurrent duplicates counted exactly");
 
+        KingResourceRegistry elastic = new KingResourceRegistry(3, 1024L * 1024L);
+        for (int i = 0; i < 3; i++) {
+            KingResourceRegistry.AddResult added = elastic.add("vless://" + UUID + "@capacity" + i + ".example:443?security=tls#capacity" + i,
+                    "xray", KingResourceRegistry.Kind.ONLINE, "capacity-test", NOW);
+            check(added.complete && added.status == KingResourceRegistry.AddStatus.ADDED,
+                    "runtime-configured registry accepts entry " + i);
+        }
+        check(elastic.stats().total == 3 && elastic.resourceCapacity() == 3,
+                "runtime registry capacity is applied without changing legacy defaults");
+
         // Evidence isolation and failover integration.
         KingResourceRegistry world = new KingResourceRegistry();
         KingResourceRegistry.AddResult wa = world.add(VLESS_A, "xray", KingResourceRegistry.Kind.ONLINE, "s", NOW);
