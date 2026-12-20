@@ -59,6 +59,7 @@ public final class KingResourceRegistryCheck {
         KingResourceRegistry r = new KingResourceRegistry();
         KingResourceRegistry.AddResult add = r.add(VLESS_A, null, KingResourceRegistry.Kind.ONLINE, "src1", NOW);
         check(add.status == KingResourceRegistry.AddStatus.ADDED && add.resourceIds.size() == 2, "vless adds two core records");
+        check(add.complete && add.issues.isEmpty(), "complete add reports no partial capacity failure");
         check(r.stats().total == 2, "two resources recorded");
         KingResourceRegistry.AddResult bad = r.add("vless://nope@a.example:443", null, KingResourceRegistry.Kind.ONLINE, "x", NOW);
         check(bad.status == KingResourceRegistry.AddStatus.INVALID && bad.resourceIds.isEmpty() && !bad.issues.isEmpty(),
@@ -219,12 +220,14 @@ public final class KingResourceRegistryCheck {
         check(big.stats().total == KingResourceRegistry.MAX_RESOURCES, "registry filled to its limit");
         KingResourceRegistry.AddResult full = big.add(vless("extra.example"), null, KingResourceRegistry.Kind.ONLINE, "x", NOW);
         check(full.status == KingResourceRegistry.AddStatus.FULL, "full registry refuses without deleting good records");
+        check(!full.complete && full.issues.contains("REGISTRY_FULL"), "full result explicitly reports incomplete insertion");
         check(big.stats().total == KingResourceRegistry.MAX_RESOURCES, "nothing deleted when full");
         String victim = big.add(vless("host0.example"), "xray", KingResourceRegistry.Kind.ONLINE, "bulk", NOW).resourceIds.get(0);
         check(big.markInvalid(victim, "gone"), "mark one record invalid");
         KingResourceRegistry.AddResult room = big.add(vless("extra.example"), "xray", KingResourceRegistry.Kind.ONLINE, "x", NOW);
         check(room.status == KingResourceRegistry.AddStatus.ADDED && big.view(victim) == null,
                 "rejected record makes room and is evicted");
+        check(room.evictedResourceIds.contains(victim), "evicted resource id is returned to caller");
 
         // Concurrency: many threads, one configuration, exact counts.
         final KingResourceRegistry shared = new KingResourceRegistry();
@@ -250,6 +253,16 @@ public final class KingResourceRegistryCheck {
         }
         check(shared.stats().total == 2, "concurrent adds create exactly two records");
         check(shared.stats().duplicates == 399 * 2, "concurrent duplicates counted exactly");
+
+        KingResourceRegistry elastic = new KingResourceRegistry(3, 1024L * 1024L);
+        for (int i = 0; i < 3; i++) {
+            KingResourceRegistry.AddResult added = elastic.add("vless://" + UUID + "@capacity" + i + ".example:443?security=tls#capacity" + i,
+                    "xray", KingResourceRegistry.Kind.ONLINE, "capacity-test", NOW);
+            check(added.complete && added.status == KingResourceRegistry.AddStatus.ADDED,
+                    "runtime-configured registry accepts entry " + i);
+        }
+        check(elastic.stats().total == 3 && elastic.resourceCapacity() == 3,
+                "runtime registry capacity is applied without changing legacy defaults");
 
         // Evidence isolation and failover integration.
         KingResourceRegistry world = new KingResourceRegistry();

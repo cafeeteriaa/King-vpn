@@ -18,8 +18,8 @@ public final class KingStageBudget {
      * is charged once per planned candidate by KingSelectionPipeline.run when a budget is passed; exhaustion yields
      * BUDGET_EXHAUSTED and is never cached.
      */
-    /** Hard ceiling for any single stage limit. */
-    public static final int MAX_LIMIT = 100_000;
+    /** Numeric representation ceiling only; practical limits are supplied by the runtime resource manager. */
+    public static final int MAX_LIMIT = Integer.MAX_VALUE;
     public static final int DEFAULT_SCAN = KingResourceRegistry.MAX_RESOURCES;
     public static final int DEFAULT_CANDIDATE = MAX_LIMIT;
     public static final int DEFAULT_EVIDENCE = MAX_LIMIT;
@@ -45,7 +45,7 @@ public final class KingStageBudget {
     }
 
     private void set(Stage s, int limit) {
-        if (limit < 1 || limit > MAX_LIMIT) throw new IllegalArgumentException("stage limit 1.." + MAX_LIMIT);
+        if (limit < 1) throw new IllegalArgumentException("stage limit must be positive");
         limits.put(s, limit);
     }
 
