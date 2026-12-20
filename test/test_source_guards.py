@@ -2038,7 +2038,7 @@ class KingVpnSourceGuardTests(unittest.TestCase):
     def test_v2ray_duration_ticker_starts_only_after_core_connects_and_stops_before_disconnect_broadcast(self):
         patch = (ROOT / 'patch_plugin.py').read_text(encoding='utf-8')
         guard_start = patch.index('def ensure_disconnect_timer_cancellation(path):')
-        guard_end = patch.index('\\nensure_disconnect_timer_cancellation(core);', guard_start)
+        guard_end = patch.index('ensure_disconnect_timer_cancellation(core);', guard_start)
         guard = patch[guard_start:guard_end]
         self.assertIn('state_at = body.find(', guard)
         self.assertIn('cancel_at = body.find(', guard)

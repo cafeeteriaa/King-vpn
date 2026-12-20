@@ -224,3 +224,16 @@ Continue Xray Package 4 production-path audit and implementation, especially res
 - Xray Native Android Build on 559dcace: SUCCESS. Android CI on 559dcace: FAILURE; regression evidence includes the stale source-guard assertion above. New exact-head CI evidence for 41ecaa9 is not yet available; do not mark the correction TESTED or VERIFIED until workflows run.
 - Package status remains Xray Packages 1–3 PARTIAL; Package 4 IN_PROGRESS; Packages 5–7 and CORE AUDIT PENDING. Shared engines/adapters integration gate remains mandatory after Xray CORE COMPLETE and before sing-box. Device/network checks remain NEEDS_DEVICE_TEST / NEEDS_NETWORK_TEST.
 - Next: verify pull-request CI for 41ecaa9 (Regression, Android CI, Native Build); inspect exact job logs and repair any remaining failures. Then continue Package 4 production-path resource snapshot and recovery wiring, retaining one scheduler and one TUN owner.
+
+
+## Session 068 — Repair source-guard delimiter after P1-36 semantic matcher (2026-12-20)
+
+- Branch: `dev/xray-completion-20261218`; starting HEAD: `a6227fb1f39955272a087afd15cd55b10134b71e`; parent SHA: `a6227fb1f39955272a087afd15cd55b10134b71e`.
+- Exact-head Android CI [50565150391](https://github.com/cafeeteriaa/King-vpn/actions/runs/50565150391) and Xray Plugin Import Regression [50565150363](https://github.com/cafeeteriaa/King-vpn/actions/runs/50565150363) both failed in the same source-guard test: `test_v2ray_duration_ticker_starts_only_after_core_connects_and_stops_before_disconnect_broadcast`, raising `ValueError: substring not found` while locating the end of the P1-36 helper.
+- Root cause: the test searched for an over-escaped newline delimiter. It now locates the stable helper invocation `ensure_disconnect_timer_cancellation(core);` directly. Behavioral assertions for cancellation-before-disconnect, timer nulling, fail-closed anchors, and connected-state timer creation remain intact.
+- This is a test-only source-boundary correction. No production code, protocol, engine, scanner, IP range, port, or capability changed. No workflow was cancelled.
+- All observed branch runs were completed before this change; no active CI remained. Exact-head tests are PENDING; no local Python/Flutter toolchain was available here. Do not mark the correction passed until exact-head CI completes.
+- Xray Packages 1–3 remain PARTIAL; Package 4 IN_PROGRESS; Packages 5–7 and CORE AUDIT PENDING. Device/network evidence remains NEEDS_DEVICE_TEST / NEEDS_NETWORK_TEST. No later core started; shared engines/adapters/end-to-end gate remains mandatory before sing-box.
+
+### First next action
+Run exact-head Xray Plugin Import Regression, Xray Native Android Build and King VPN Android CI; inspect full logs and fix any remaining deterministic failure. Then resume Xray Package 4 production-path resource ownership/recovery work.
