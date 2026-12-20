@@ -45,12 +45,19 @@ public final class KingResourceRegistry {
         public final List<String> issues;
         /** False when one or more compatible-core records could not be added; inspect issues and resourceIds. */
         public final boolean complete;
+        /** Resource ids explicitly evicted to make room; empty when no eviction occurred. */
+        public final List<String> evictedResourceIds;
 
         AddResult(AddStatus status, List<String> resourceIds, List<String> issues) {
+            this(status, resourceIds, issues, Collections.<String>emptyList());
+        }
+
+        AddResult(AddStatus status, List<String> resourceIds, List<String> issues, List<String> evictedResourceIds) {
             this.status = status;
-            this.resourceIds = Collections.unmodifiableList(resourceIds);
-            this.issues = Collections.unmodifiableList(issues);
+            this.resourceIds = Collections.unmodifiableList(new ArrayList<>(resourceIds));
+            this.issues = Collections.unmodifiableList(new ArrayList<>(issues));
             this.complete = issues.isEmpty();
+            this.evictedResourceIds = Collections.unmodifiableList(new ArrayList<>(evictedResourceIds));
         }
     }
 
@@ -243,6 +250,7 @@ public final class KingResourceRegistry {
         }
         String fp = model.fingerprint();
         List<String> ids = new ArrayList<>();
+        List<String> evictedIds = new ArrayList<>();
         boolean anyNew = false;
         boolean anyMerged = false;
         for (String core : targets) {
@@ -257,12 +265,14 @@ public final class KingResourceRegistry {
                 ids.add(id);
                 continue;
             }
-            while (wouldExceed(rawLen) && evictOne()) {
-                continue;
+            while (wouldExceed(rawLen)) {
+                String evictedId = evictOne();
+                if (evictedId == null) break;
+                evictedIds.add(evictedId);
             }
             if (wouldExceed(rawLen)) {
                 issues.add("REGISTRY_FULL");
-                return new AddResult(anyNew || anyMerged ? AddStatus.ADDED : AddStatus.FULL, ids, issues);
+                return new AddResult(anyNew || anyMerged ? AddStatus.ADDED : AddStatus.FULL, ids, issues, evictedIds);
             }
             Entry n = new Entry();
             n.id = id;
@@ -285,7 +295,7 @@ public final class KingResourceRegistry {
             anyNew = true;
         }
         AddStatus status = anyNew ? AddStatus.ADDED : AddStatus.DUPLICATE_MERGED;
-        return new AddResult(status, ids, issues);
+        return new AddResult(status, ids, issues, evictedIds);
     }
 
     /**
@@ -683,7 +693,7 @@ public final class KingResourceRegistry {
         m.put(k, v == null ? 1 : v + 1);
     }
 
-    private boolean evictOne() {
+    private String evictOne() {
         Entry victim = null;
         for (Entry e : byId.values()) {
             if (e.cap.state() == KingCapabilityState.State.REJECTED) {
@@ -692,9 +702,10 @@ public final class KingResourceRegistry {
             }
         }
         // Expired sources are never evicted: they stay until verified again or explicitly rejected.
-        if (victim == null) return false;
-        remove(victim.id);
-        return true;
+        if (victim == null) return null;
+        String removedId = victim.id;
+        remove(removedId);
+        return removedId;
     }
 
     private static String sourceLabel(Kind kind, String sourceId) {
