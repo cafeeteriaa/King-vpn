@@ -81,13 +81,14 @@ class StopPromotionPatchTests(unittest.TestCase):
             self.apply_to(branch + branch)
 
 
+
 def load_core_helper():
     tree = ast.parse(PATCHER.read_text(encoding="utf-8"), filename=str(PATCHER))
     function = next(
         node for node in tree.body
         if isinstance(node, ast.FunctionDef) and node.name == "ensure_promote_for_stop_helper"
     )
-    namespace = {"re": re, "RuntimeError": RuntimeError}
+    namespace = {"RuntimeError": RuntimeError}
     exec(compile(ast.Module(body=[function], type_ignores=[]), str(PATCHER), "exec"), namespace)
     return namespace["ensure_promote_for_stop_helper"]
 
@@ -107,9 +108,9 @@ class CorePromotionHelperPatchTests(unittest.TestCase):
         return self.path.read_text(encoding="utf-8")
 
     def test_inserts_helper_when_absent(self):
-        result = self.apply_to("    public boolean isV2rayCoreRunning() { return false; }\\n")
+        result = self.apply_to("    public boolean isV2rayCoreRunning() { return false; }\n")
         self.assertEqual(result.count('private static final String STOP_CHANNEL_ID = "king_vpn_stop";'), 1)
-        self.assertEqual(len(re.findall(r"public void promoteForStop\\(Service service\\)", result)), 1)
+        self.assertEqual(result.count("promoteForStop(Service service)"), 1)
         self.assertIn("service.startForeground(NOTIFICATION_ID, n);", result)
 
     def test_accepts_existing_void_helper_without_duplication(self):

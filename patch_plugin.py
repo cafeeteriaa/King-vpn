@@ -524,27 +524,30 @@ exact_replace(core, '''                    .addAction(0, v2rayConfig.NOTIFICATIO
 # Treat either valid implementation as present; never inject a second field/method.
 def ensure_promote_for_stop_helper(path):
     src = open(path, encoding='utf-8').read()
-    field_pattern = re.compile(
-        r'(?m)^[ \\t]*private static final String STOP_CHANNEL_ID\\s*=\\s*"king_vpn_stop";[ \\t]*$'
+    field = 'private static final String STOP_CHANNEL_ID = "king_vpn_stop";'
+    signatures = (
+        'public void promoteForStop(Service service)',
+        'public boolean promoteForStop(Service service)',
     )
-    method_pattern = re.compile(
-        r'\\bpublic\\s+(?:boolean|void)\\s+promoteForStop\\s*\\(\\s*Service\\s+service\\s*\\)\\s*\\{'
-    )
-    fields = list(field_pattern.finditer(src))
-    methods = list(method_pattern.finditer(src))
+    field_count = src.count(field)
+    method_positions = []
+    for signature in signatures:
+        method_positions.extend([src.find(signature, pos) for pos in range(len(src))
+                                 if src.startswith(signature, pos)])
+    method_count = len(method_positions)
 
-    if len(fields) == 1 and len(methods) == 1:
-        method_source = src[methods[0].start():methods[0].start() + 2400]
+    if field_count == 1 and method_count == 1:
+        method_source = src[method_positions[0]:method_positions[0] + 2400]
         if ('STOP_CHANNEL_ID' not in method_source or
                 'service.startForeground(NOTIFICATION_ID, n);' not in method_source):
             raise RuntimeError('V3 #86 existing promoteForStop helper is incomplete; refusing duplicate insertion')
         print('OK: V3 #86 promoteForStop helper (already present)')
         return
 
-    if fields or methods:
+    if field_count or method_count:
         raise RuntimeError(
             'V3 #86 promoteForStop helper has inconsistent declarations: '
-            f'{len(fields)} STOP_CHANNEL_ID field(s), {len(methods)} method(s)'
+            f'{field_count} STOP_CHANNEL_ID field(s), {method_count} method(s)'
         )
 
     anchor = '    public boolean isV2rayCoreRunning() {'
@@ -583,7 +586,6 @@ def ensure_promote_for_stop_helper(path):
     src = src.replace(anchor, helper + anchor, 1)
     open(path, 'w', encoding='utf-8').write(src)
     print('OK: V3 #86 promoteForStop helper inserted')
-
 
 ensure_promote_for_stop_helper(core)
 
