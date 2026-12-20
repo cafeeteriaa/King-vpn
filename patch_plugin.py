@@ -519,8 +519,38 @@ exact_replace(core, '''                    .addAction(0, v2rayConfig.NOTIFICATIO
                     .addAction(0, v2rayConfig.NOTIFICATION_DISCONNECT_BUTTON_NAME, pendingIntent)''',
 'V3 #8 disconnect button uses stop intent')
 
-# 4b) #86: promoteForStop helper (5 s foreground rule for stops that arrive via startForegroundService)
-exact_replace(core, '''    public boolean isV2rayCoreRunning() {''', '''    private static final String STOP_CHANNEL_ID = "king_vpn_stop";
+# 4b) #86: ensure the shared STOP foreground helper exists exactly once.
+# A previous run may already have upgraded its return type from void to boolean.
+# Treat either valid implementation as present; never inject a second field/method.
+def ensure_promote_for_stop_helper(path):
+    src = open(path, encoding='utf-8').read()
+    field_pattern = re.compile(
+        r'(?m)^[ \\t]*private static final String STOP_CHANNEL_ID\\s*=\\s*"king_vpn_stop";[ \\t]*$'
+    )
+    method_pattern = re.compile(
+        r'\\bpublic\\s+(?:boolean|void)\\s+promoteForStop\\s*\\(\\s*Service\\s+service\\s*\\)\\s*\\{'
+    )
+    fields = list(field_pattern.finditer(src))
+    methods = list(method_pattern.finditer(src))
+
+    if len(fields) == 1 and len(methods) == 1:
+        method_source = src[methods[0].start():methods[0].start() + 2400]
+        if ('STOP_CHANNEL_ID' not in method_source or
+                'service.startForeground(NOTIFICATION_ID, n);' not in method_source):
+            raise RuntimeError('V3 #86 existing promoteForStop helper is incomplete; refusing duplicate insertion')
+        print('OK: V3 #86 promoteForStop helper (already present)')
+        return
+
+    if fields or methods:
+        raise RuntimeError(
+            'V3 #86 promoteForStop helper has inconsistent declarations: '
+            f'{len(fields)} STOP_CHANNEL_ID field(s), {len(methods)} method(s)'
+        )
+
+    anchor = '    public boolean isV2rayCoreRunning() {'
+    if src.count(anchor) != 1:
+        raise RuntimeError('V3 #86 cannot uniquely locate isV2rayCoreRunning insertion point')
+    helper = '''    private static final String STOP_CHANNEL_ID = "king_vpn_stop";
 
     /**
      * FIX #86: a stop can arrive through startForegroundService (when startService is refused
@@ -549,7 +579,14 @@ exact_replace(core, '''    public boolean isV2rayCoreRunning() {''', '''    priv
         }
     }
 
-    public boolean isV2rayCoreRunning() {''', 'V3 #86 promoteForStop helper')
+'''
+    src = src.replace(anchor, helper + anchor, 1)
+    open(path, 'w', encoding='utf-8').write(src)
+    print('OK: V3 #86 promoteForStop helper inserted')
+
+
+ensure_promote_for_stop_helper(core)
+
 
 # 4c) #86: StopV2ray falls back to startForegroundService when startService is refused
 exact_replace(v2_ctrl, '''        stop_intent.putExtra("COMMAND", AppConfigs.V2RAY_SERVICE_COMMANDS.STOP_SERVICE);
