@@ -292,3 +292,14 @@ Run exact-head Xray Plugin Import Regression, Xray Native Android Build and King
 2. Read every result and failure log. Confirm the full 541-test suite, Flutter analyze, Android release build, and exact-commit Xray regression. Do not label the APK successful unless the exact commit's Android CI succeeds and the artifact is inspected.
 3. Continue Xray Package 4 by wiring live, run-bound traffic/evidence into the central selection path without changing legacy ordering unless evidence is complete and verified. Preserve ONLINE/OFFLINE/PERSONAL provenance and all existing resources.
 4. Continue Xray Packages 5–7 and CORE AUDIT. Do not start sing-box before Xray is CORE COMPLETE.
+
+
+### Session 069 addendum — exact-head regression evidence (2026-12-20)
+
+- Exact code commit \`8c08720f9bf629f785ab15102f6cfc05bfab2d0a\` is now the development branch code head.
+- Xray Plugin Import Regression push run #259 (\`50607790445\`) and PR run #260 (\`50607796849\`) both completed **SUCCESS**. Each ran 541 tests with 0 failures/errors and 3 skipped.
+- Source snapshot for commit \`8c08720\`: SHA-256 \`07e9525c0cf1a757c7ef4e6ba48a50bec71ca199548b2ee653cd2a5bbde1388d\`. Uploaded artifact ZIP digest: \`39c2ab25b41f3aa02705eaa4d6661bdb8b4412f783b8eefec710e42dd1cb6cf2\`. Artifact: https://github.com/cafeeteriaa/King-vpn/actions/runs/50607790445/artifacts/17358229836
+- Xray Native Android Build run #171 (\`50607796841\`) completed **SUCCESS**. AAR SHA-256: \`fd6c58b90a2a237bb5f96a2c552f95d5bdf3196b1f16588b29339b96b085b75d\`. Artifact: https://github.com/cafeeteriaa/King-vpn/actions/runs/50607796841/artifacts/17359011016
+- Android CI #10129 (\`50607796856\`) remained **IN_PROGRESS** at the AmneziaWG AAR build step; Android CI #10128 (\`50607495615\`) remained **IN_PROGRESS** at the sing-box libbox build step. Both had passed the source-repair guard. No APK success is claimed.
+- The successful Python suite emitted \`ResourceWarning\` messages for unclosed file handles in \`patch_plugin.py\` (new helper around line 526 and existing STOP-promotion helper around lines 615/644). Next code cleanup should convert these reads/writes to \`Path.read_text\` / \`Path.write_text\` or context-managed files, then rerun the full suite.
+- These results do not complete Xray Package 4 or the core. Live selection wiring, source provenance preservation, full leak evidence, device tests and triple review remain open.
