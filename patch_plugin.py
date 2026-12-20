@@ -814,7 +814,7 @@ exact_replace(core, '''            coreController.startLoop(config, tunFd);
 # durationTimerLock block inside sendDisconnectedBroadCast().
 def ensure_disconnect_timer_cancellation(path):
     text = open(path, encoding='utf-8').read()
-    method = re.search(r'(?s)private void sendDisconnectedBroadCast\\s*\\(\\s*\\)\\s*\\{(.*?)\\n    \\}', text)
+    method = re.search(r'(?s)private void sendDisconnectedBroadCast\s*\(\s*\)\s*\{(.*?)\n    \}', text)
     if not method:
         raise RuntimeError('P1-36: sendDisconnectedBroadCast method not found')
     body = method.group(1)
@@ -825,7 +825,7 @@ def ensure_disconnect_timer_cancellation(path):
     if cancel_at >= 0 and cancel_at < state_at and 'countDownTimer = null;' in body[:state_at]:
         print('OK: P1-36 cancellation already precedes DISCONNECTED publication')
     else:
-        anchor = '    private void sendDisconnectedBroadCast() {\\n        V2RAY_STATE = AppConfigs.V2RAY_STATES.V2RAY_DISCONNECTED;'
+        anchor = '    private void sendDisconnectedBroadCast() {\n        V2RAY_STATE = AppConfigs.V2RAY_STATES.V2RAY_DISCONNECTED;'
         patched = '''    private void sendDisconnectedBroadCast() {
         if (countDownTimer != null) {
             countDownTimer.cancel();
