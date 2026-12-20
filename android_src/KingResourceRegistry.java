@@ -179,6 +179,8 @@ public final class KingResourceRegistry {
 
     private final Map<String, Entry> byId = new HashMap<>();
     private long totalRawBytes = 0L;
+    private final int resourceCapacity;
+    private final long rawByteCapacity;
     private final String instanceId;
     private final KingCursorCodec cursors;
     private long revision = 0L;
@@ -187,15 +189,32 @@ public final class KingResourceRegistry {
     private long legacyScheduleRefusals = 0L;
 
     public KingResourceRegistry() {
-        this(new KingCursorCodec(new SecureRandom()));
+        this(new KingCursorCodec(new SecureRandom()), MAX_RESOURCES, MAX_RAW_BYTES);
+    }
+
+    /** Creates a registry with explicit runtime capacity, preserving the legacy defaults in the no-arg constructor. */
+    public KingResourceRegistry(int resourceCapacity, long rawByteCapacity) {
+        this(new KingCursorCodec(new SecureRandom()), resourceCapacity, rawByteCapacity);
     }
 
     KingResourceRegistry(KingCursorCodec codec) {
+        this(codec, MAX_RESOURCES, MAX_RAW_BYTES);
+    }
+
+    KingResourceRegistry(KingCursorCodec codec, int resourceCapacity, long rawByteCapacity) {
+        if (codec == null || resourceCapacity < 1 || rawByteCapacity < 1L) {
+            throw new IllegalArgumentException("codec and positive registry capacities are required");
+        }
         this.cursors = codec;
+        this.resourceCapacity = resourceCapacity;
+        this.rawByteCapacity = rawByteCapacity;
         byte[] id = new byte[12];
         new SecureRandom().nextBytes(id);
         this.instanceId = KingCursorCodec.hex(id);
     }
+
+    public int resourceCapacity() { return resourceCapacity; }
+    public long rawByteCapacity() { return rawByteCapacity; }
 
     /** Increases on every change to what a listing can return. Cursors record the revision they were issued at. */
     public synchronized long revision() {
@@ -222,7 +241,7 @@ public final class KingResourceRegistry {
     }
 
     private boolean wouldExceed(long extraBytes) {
-        return byId.size() >= MAX_RESOURCES || totalRawBytes + extraBytes > MAX_RAW_BYTES;
+        return byId.size() >= resourceCapacity || extraBytes > rawByteCapacity - totalRawBytes;
     }
 
     /** Stable id: the same config and core always produce the same id. */
