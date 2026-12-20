@@ -1229,14 +1229,14 @@ def ensure_disconnect_timer_method_closed(path):
     method_start = source.find('private void sendDisconnectedBroadCast()')
     if method_start < 0:
         raise RuntimeError('P1-39: sendDisconnectedBroadCast method not found')
-    next_method = source.find('\\n    private String createNotificationChannelID', method_start)
+    next_method = source.find('\n    private String createNotificationChannelID', method_start)
     if next_method < 0:
         raise RuntimeError('P1-39: next method boundary not found')
     method = source[method_start:next_method]
     if 'synchronized (durationTimerLock)' not in method:
         raise RuntimeError('P1-39: disconnect timer lock is missing')
     structural = re.sub(
-        r'//[^\\n]*|/\\*[\\s\\S]*?\\*/|"(?:\\\\.|[^"\\\\])*"|\\'(?:\\\\.|[^\\'\\\\])*\\'',
+        r'//[^\n]*|/\*[\s\S]*?\*/|"(?:\\.|[^"\\])*"',
         '',
         method,
     )
@@ -1248,7 +1248,7 @@ def ensure_disconnect_timer_method_closed(path):
         raise RuntimeError(
             f'P1-39: disconnect method brace imbalance is {balance}; refusing unsafe repair'
         )
-    source = source[:next_method] + '\\n    }' + source[next_method:]
+    source = source[:next_method] + '\n    }' + source[next_method:]
     Path(path).write_text(source, encoding='utf-8')
     print('OK: P1-39 restored missing disconnect method terminator')
 

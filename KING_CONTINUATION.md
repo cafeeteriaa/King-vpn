@@ -276,7 +276,7 @@ Run exact-head Xray Plugin Import Regression, Xray Native Android Build and King
 - Exact compiler failure: `flutter_v2ray_client:compileReleaseJavaWithJavac`; `V2rayCoreManager.java:394`, `illegal start of expression` at `createNotificationChannelID`.
 - Patch log showed P1-38's broad idempotence check reported the disconnect-lock closure as already applied, while the generated Java still failed parsing. This demonstrates that substring presence alone is not a sufficient postcondition for the target method.
 - Correction: add P1-39 post-patch structural validation scoped to `sendDisconnectedBroadCast()`. It strips Java comments/string/character literals before counting braces, inserts exactly one missing enclosing method terminator only when the imbalance is exactly +1, and fails closed for ambiguous structures.
-- Add four focused tests: missing enclosing brace repair, balanced-method idempotence, missing lock rejection, and ambiguous multi-brace rejection.
+- Add four focused tests: missing enclosing brace repair, balanced-method idempotence, missing lock rejection, and ambiguous multi-brace rejection. Before CI, correct the helper's Python escape literals so its newline boundary, regex and inserted Java newline are interpreted as intended.
 - No existing feature, protocol, adapter, scanner, IP range, port, or runtime capability is removed or constrained. No main-branch change. No workflow was cancelled.
 - Exact-head targeted regression and Android build are PENDING until the next CI run. Do not mark the correction TESTED or VERIFIED before those results.
 - Xray remains incomplete: Packages 1–3 PARTIAL; Package 4 IN_PROGRESS; Packages 5–7 and CORE AUDIT PENDING. No later core started.
