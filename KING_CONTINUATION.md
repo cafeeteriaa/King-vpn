@@ -237,3 +237,17 @@ Continue Xray Package 4 production-path audit and implementation, especially res
 
 ### First next action
 Run exact-head Xray Plugin Import Regression, Xray Native Android Build and King VPN Android CI; inspect full logs and fix any remaining deterministic failure. Then resume Xray Package 4 production-path resource ownership/recovery work.
+
+
+## Session 070 — Patcher file-handle lifecycle cleanup (2026-12-20)
+
+- Branch: \`fix/xray-patcher-file-handles-20261220\`
+- Parent/starting HEAD: \`8c08720f9bf629f785ab15102f6cfc05bfab2d0a\`
+- Scope: convert all nine bare source reads and seven bare source writes in \`patch_plugin.py\` to \`Path.read_text()/write_text()\`. This ensures deterministic closure of file handles, including the STOP helpers that emitted ResourceWarning in the successful 541-test regression run.
+- Existing explicit context-managed reads/writes are unchanged. No protocol, engine, adapter, scanner, IP range, port, capability, routing, or runtime behavior is changed. No feature is removed or constrained.
+- Exact-head regression is PENDING until CI for this commit completes.
+- Android CI on parent commit \`8c08720\`, run #10129 (\`50607796856\`), passed source repair, AmneziaWG AAR, Leaf library, sing-box libbox, Xray libv2ray, dependency resolution, plugin patch, unit tests and Dart analysis, then reached optimized arm64 APK build. At last check the APK build step was IN_PROGRESS; no APK success is claimed.
+- Xray Plugin Import Regression push/PR runs \`50607790445\` / \`50607796849\`: SUCCESS, 541 tests, 0 failures/errors, 3 skipped.
+- Xray Native Android Build \`50607796841\`: SUCCESS; AAR SHA-256 \`fd6c58b90a2a237bb5f96a2c552f95d5bdf3196b1f16588b29339b96b085b75d\`.
+- Xray remains incomplete: Packages 1–3 PARTIAL; Package 4 IN_PROGRESS; Packages 5–7 and CORE AUDIT PENDING. No later core started.
+- First next action: run and inspect exact-head CI on this cleanup commit, then continue Package 4 live selection/resource/recovery integration while preserving legacy selection order until traffic evidence is complete and verified.
