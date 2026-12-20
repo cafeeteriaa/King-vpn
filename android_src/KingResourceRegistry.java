@@ -43,11 +43,14 @@ public final class KingResourceRegistry {
         public final AddStatus status;
         public final List<String> resourceIds;
         public final List<String> issues;
+        /** False when one or more compatible-core records could not be added; inspect issues and resourceIds. */
+        public final boolean complete;
 
         AddResult(AddStatus status, List<String> resourceIds, List<String> issues) {
             this.status = status;
             this.resourceIds = Collections.unmodifiableList(resourceIds);
             this.issues = Collections.unmodifiableList(issues);
+            this.complete = issues.isEmpty();
         }
     }
 
