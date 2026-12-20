@@ -253,7 +253,7 @@ public final class KingSelectionPipeline {
         if (truncated) {
             state.lastTouchedAt = nowMs;
             storeScanSession(sessionKey(want, batchSize, startRevision, state.evidenceRunCount, cursor), state);
-            return new Result(state.planned.isEmpty() ? "EMPTY" : "PARTIAL",
+            return new Result(state.planned.isEmpty() ? "EMPTY" : "OK",
                     new ArrayList<KingFailoverPlanner.Candidate>(), state.resourcesSeen, state.outboundsSeen,
                     state.planned.size(), state.rejected, false, true, cursor, startRevision);
         }

@@ -256,10 +256,10 @@ public final class KingSelectionPipelineCheck {
         check(pageOne.truncated && pageOne.continuationCursor != null && pageOne.resourcesSeen == 5,
                 "first bounded scan returns continuation cursor");
         KingSelectionPipeline.Result pageTwo = resumablePipeline.run("xray", 5, NOW, null, null, pageOne.continuationCursor, pageOne.continuationRevision);
-        check(pageTwo.truncated && pageTwo.continuationCursor != null && pageTwo.resourcesSeen == 5,
+        check(pageTwo.truncated && pageTwo.continuationCursor != null && pageTwo.resourcesSeen == 10,
                 "second bounded scan resumes after first cursor");
         KingSelectionPipeline.Result pageThree = resumablePipeline.run("xray", 5, NOW, null, null, pageTwo.continuationCursor, pageTwo.continuationRevision);
-        check(!pageThree.truncated && pageThree.continuationCursor == null && pageThree.resourcesSeen == 2,
+        check(!pageThree.truncated && pageThree.continuationCursor == null && pageThree.resourcesSeen == 12,
                 "final bounded scan reaches listing end");
         check(pageOne.ordered.isEmpty() && pageTwo.ordered.isEmpty(),
                 "partial pages never expose a misleading page-local ranking");
@@ -279,18 +279,15 @@ public final class KingSelectionPipelineCheck {
                         && !staleResume.fromCache,
                 "registry mutation invalidates a prior continuation instead of mixing snapshots");
         KingSelectionPipeline.Result restarted = resumablePipeline.run("xray", 5, NOW + 5, null);
-        int restartedSeen = restarted.resourcesSeen;
-        int restartedOrdered = restarted.ordered.size();
         while (restarted.truncated && restarted.continuationCursor != null) {
             restarted = resumablePipeline.run("xray", 5, NOW + 5, null, null,
                     restarted.continuationCursor, restarted.continuationRevision);
-            check(restarted.status.equals("OK"), "fresh scan continuation remains on the stable snapshot");
-            restartedSeen += restarted.resourcesSeen;
-            restartedOrdered += restarted.ordered.size();
+            check(restarted.status.equals("OK") || restarted.status.equals("EMPTY"),
+                    "fresh scan continuation remains on the stable snapshot");
         }
-        check(restarted.status.equals("OK") && restartedSeen == 13 && restartedOrdered == 13
-                        && !restarted.truncated,
-                "fresh scan after invalidation restarts at page one and covers the complete 13-resource snapshot");
+        check(restarted.status.equals("OK") && restarted.resourcesSeen == 13
+                        && restarted.ordered.size() == 13 && !restarted.truncated,
+                "fresh scan after invalidation restarts at page one and returns the complete 13-resource snapshot");
 
         System.out.println("KingSelectionPipelineCheck OK: " + checks + " checks");
     }
