@@ -809,25 +809,51 @@ exact_replace(core, '''            coreController.startLoop(config, tunFd);
             showNotification(v2rayConfig);''', 'P1-34 verify native core running before connected');
 
 
-# Stop the duration ticker before publishing DISCONNECTED. Cancelling after
-# the broadcast leaves a small race in which onTick can publish stale CONNECTING
-# or CONNECTED state after the disconnect event.
-exact_replace(core, '''    private void sendDisconnectedBroadCast() {
-        V2RAY_STATE = AppConfigs.V2RAY_STATES.V2RAY_DISCONNECTED;''', '''    private void sendDisconnectedBroadCast() {
+# P1-36: enforce cancellation before DISCONNECTED publication without assuming
+# one historical layout. Newer plugin revisions serialize cancellation in the
+# durationTimerLock block inside sendDisconnectedBroadCast().
+def ensure_disconnect_timer_cancellation(path):
+    text = open(path, encoding='utf-8').read()
+    method = re.search(r'(?s)private void sendDisconnectedBroadCast\\s*\\(\\s*\\)\\s*\\{(.*?)\\n    \\}', text)
+    if not method:
+        raise RuntimeError('P1-36: sendDisconnectedBroadCast method not found')
+    body = method.group(1)
+    state_at = body.find('V2RAY_STATE = AppConfigs.V2RAY_STATES.V2RAY_DISCONNECTED;')
+    cancel_at = body.find('countDownTimer.cancel();')
+    if state_at < 0:
+        raise RuntimeError('P1-36: DISCONNECTED state assignment not found')
+    if cancel_at >= 0 and cancel_at < state_at and 'countDownTimer = null;' in body[:state_at]:
+        print('OK: P1-36 cancellation already precedes DISCONNECTED publication')
+    else:
+        anchor = '    private void sendDisconnectedBroadCast() {\\n        V2RAY_STATE = AppConfigs.V2RAY_STATES.V2RAY_DISCONNECTED;'
+        patched = '''    private void sendDisconnectedBroadCast() {
         if (countDownTimer != null) {
             countDownTimer.cancel();
             countDownTimer = null;
         }
-        V2RAY_STATE = AppConfigs.V2RAY_STATES.V2RAY_DISCONNECTED;''', 'P1-36 cancel duration ticker before disconnect broadcast');
-
-exact_replace(core, '''        if (countDownTimer != null) {
+        V2RAY_STATE = AppConfigs.V2RAY_STATES.V2RAY_DISCONNECTED;'''
+        if text.count(anchor) != 1:
+            raise RuntimeError('P1-36: cannot safely locate disconnect publication anchor')
+        text = text.replace(anchor, patched, 1)
+        print('OK: P1-36 inserted cancellation before disconnect publication')
+    # Remove only the obsolete post-publication cancellation block. If a newer
+    # implementation has already removed it, leave the file untouched.
+    late = '''        if (countDownTimer != null) {
             countDownTimer.cancel();
         }
     }
 
-    private String createNotificationChannelID''', '''    }
+    private String createNotificationChannelID'''
+    if late in text:
+        text = text.replace(late, '''    }
 
-    private String createNotificationChannelID''', 'P1-36 remove late duration ticker cancellation');
+    private String createNotificationChannelID''', 1)
+        print('OK: P1-36 removed obsolete late cancellation')
+    else:
+        print('OK: P1-36 no obsolete late cancellation remains')
+    open(path, 'w', encoding='utf-8').write(text)
+
+ensure_disconnect_timer_cancellation(core);
 
 
 

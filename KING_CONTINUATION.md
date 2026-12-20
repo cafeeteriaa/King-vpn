@@ -206,3 +206,12 @@ Continue Xray Package 4 production-path audit and implementation, especially res
 - Corrective change: convert fixture separators to actual newline escapes so the tests exercise realistic Java source formatting. Keep the semantic branch matcher strict: exactly one STOP branch and a real stopCore call are required; existing promotion remains idempotent; ambiguous branches are rejected.
 - Current package status: Xray Packages 1–3 PARTIAL; Package 4 IN_PROGRESS; Packages 5–7 and CORE AUDIT PENDING. Do not start sing-box. Device/network checks remain NEEDS_DEVICE_TEST / NEEDS_NETWORK_TEST.
 - Next: collect exact-head CI for the correction; then continue production-path Package 4 resource telemetry, single-owner lifecycle, and recovery integration.
+
+
+## Session 47 — P1-36 plugin patch idempotency repair (2026-12-20)
+
+- Starting branch HEAD: `779036a89cfb145da600cfbd3bfc6ae7e18f04ce`; PR #155 remains Draft/unmerged; main unchanged.
+- Exact-head run `50540353338` Xray Plugin Import Regression: SUCCESS. Exact-head run `50540353446` Xray Native Android Build: SUCCESS.
+- Android CI `50540353344` failed at `Patch V2Ray plugin`, specifically P1-36. The plugin source already contained the newer serialized cancellation implementation under `durationTimerLock`; the patcher still expected the older exact block and failed with anchor count 0. This was patch idempotency/compatibility, not a failing runtime test.
+- Replaced the brittle P1-36 exact-text pair with a semantic method-level guard: verify timer cancellation and nulling precede DISCONNECTED publication; insert only when the legacy anchor is uniquely present; remove obsolete late cancellation only when present; reject unsafe/unrecognized layouts.
+- Next: verify branch head and exact-head CI after this change; then continue Xray Package 4 production resource-manager wiring. Xray Packages 1–3 PARTIAL, Package 4 IN_PROGRESS, Packages 5–7 and CORE AUDIT PENDING. No sing-box before Xray CORE COMPLETE.
