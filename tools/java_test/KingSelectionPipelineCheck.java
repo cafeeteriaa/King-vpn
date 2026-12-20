@@ -244,6 +244,26 @@ public final class KingSelectionPipelineCheck {
         check(elasticPipeline.maxResources() == 25,
                 "pipeline scan budget follows runtime-configured registry capacity");
 
+        // Resumable scan: bounded runs expose an opaque cursor and subsequent runs continue after it.
+        KingResourceRegistry resumable = new KingResourceRegistry();
+        for (int i = 0; i < 12; i++) {
+            String id = resumable.add("vless://" + UUID + "@resume" + i + ".example:443?security=tls#r" + i,
+                    "xray", KingResourceRegistry.Kind.ONLINE, "file", NOW).resourceIds.get(0);
+            check(resumable.markVerified(id, FULL, NOW), "resumable resource verified");
+        }
+        KingSelectionPipeline resumablePipeline = new KingSelectionPipeline(resumable, new KingEvidenceRepository(), 5);
+        KingSelectionPipeline.Result pageOne = resumablePipeline.run("xray", 5, NOW, null, null, null);
+        check(pageOne.truncated && pageOne.continuationCursor != null && pageOne.resourcesSeen == 5,
+                "first bounded scan returns continuation cursor");
+        KingSelectionPipeline.Result pageTwo = resumablePipeline.run("xray", 5, NOW, null, null, pageOne.continuationCursor);
+        check(pageTwo.truncated && pageTwo.continuationCursor != null && pageTwo.resourcesSeen == 5,
+                "second bounded scan resumes after first cursor");
+        KingSelectionPipeline.Result pageThree = resumablePipeline.run("xray", 5, NOW, null, null, pageTwo.continuationCursor);
+        check(!pageThree.truncated && pageThree.continuationCursor == null && pageThree.resourcesSeen == 2,
+                "final bounded scan reaches listing end");
+        check(pageOne.ordered.size() + pageTwo.ordered.size() + pageThree.ordered.size() == 12,
+                "resumed scan covers every verified resource exactly once");
+
         System.out.println("KingSelectionPipelineCheck OK: " + checks + " checks");
     }
 }
