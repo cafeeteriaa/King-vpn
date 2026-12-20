@@ -261,8 +261,11 @@ public final class KingSelectionPipelineCheck {
         KingSelectionPipeline.Result pageThree = resumablePipeline.run("xray", 5, NOW, null, null, pageTwo.continuationCursor, pageTwo.continuationRevision);
         check(!pageThree.truncated && pageThree.continuationCursor == null && pageThree.resourcesSeen == 2,
                 "final bounded scan reaches listing end");
-        check(pageOne.ordered.size() + pageTwo.ordered.size() + pageThree.ordered.size() == 12,
-                "resumed scan covers every verified resource exactly once");
+        check(pageOne.ordered.isEmpty() && pageTwo.ordered.isEmpty(),
+                "partial pages never expose a misleading page-local ranking");
+        check(pageThree.ordered.size() == 12 && pageThree.selectable == 12
+                        && pageThree.resourcesSeen == 12 && !pageThree.truncated,
+                "final continuation ranks the complete accumulated snapshot exactly once");
 
         // A continuation is bound to the exact registry revision that issued it.
         KingSelectionPipeline.Result staleFirst = resumablePipeline.run("xray", 5, NOW + 2, null, null, null);
