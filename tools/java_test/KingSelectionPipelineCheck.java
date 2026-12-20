@@ -276,8 +276,18 @@ public final class KingSelectionPipelineCheck {
                         && !staleResume.fromCache,
                 "registry mutation invalidates a prior continuation instead of mixing snapshots");
         KingSelectionPipeline.Result restarted = resumablePipeline.run("xray", 5, NOW + 5, null);
-        check(restarted.status.equals("OK") && restarted.resourcesSeen == 12,
-                "fresh scan after invalidation restarts from the first page");
+        int restartedSeen = restarted.resourcesSeen;
+        int restartedOrdered = restarted.ordered.size();
+        while (restarted.truncated && restarted.continuationCursor != null) {
+            restarted = resumablePipeline.run("xray", 5, NOW + 5, null, null,
+                    restarted.continuationCursor, restarted.continuationRevision);
+            check(restarted.status.equals("OK"), "fresh scan continuation remains on the stable snapshot");
+            restartedSeen += restarted.resourcesSeen;
+            restartedOrdered += restarted.ordered.size();
+        }
+        check(restarted.status.equals("OK") && restartedSeen == 13 && restartedOrdered == 13
+                        && !restarted.truncated,
+                "fresh scan after invalidation restarts at page one and covers the complete 13-resource snapshot");
 
         System.out.println("KingSelectionPipelineCheck OK: " + checks + " checks");
     }
