@@ -55,14 +55,22 @@ public final class KingSelectionPipeline {
         public final boolean truncated;
         /** Opaque registry cursor for continuing a truncated scan; null means the listing is complete. */
         public final String continuationCursor;
+        /** Registry revision bound to continuationCursor; -1 when no continuation is available. */
+        public final long continuationRevision;
 
         Result(String status, List<KingFailoverPlanner.Candidate> ordered, int resourcesSeen, int outboundsSeen,
                int selectable, Map<String, Integer> rejected, boolean fromCache, boolean truncated) {
-            this(status, ordered, resourcesSeen, outboundsSeen, selectable, rejected, fromCache, truncated, null);
+            this(status, ordered, resourcesSeen, outboundsSeen, selectable, rejected, fromCache, truncated, null, -1L);
         }
 
         Result(String status, List<KingFailoverPlanner.Candidate> ordered, int resourcesSeen, int outboundsSeen,
                int selectable, Map<String, Integer> rejected, boolean fromCache, boolean truncated, String continuationCursor) {
+            this(status, ordered, resourcesSeen, outboundsSeen, selectable, rejected, fromCache, truncated, continuationCursor, -1L);
+        }
+
+        Result(String status, List<KingFailoverPlanner.Candidate> ordered, int resourcesSeen, int outboundsSeen,
+               int selectable, Map<String, Integer> rejected, boolean fromCache, boolean truncated,
+               String continuationCursor, long continuationRevision) {
             this.status = status;
             this.ordered = Collections.unmodifiableList(ordered);
             this.resourcesSeen = resourcesSeen;
@@ -72,10 +80,11 @@ public final class KingSelectionPipeline {
             this.fromCache = fromCache;
             this.truncated = truncated;
             this.continuationCursor = continuationCursor;
+            this.continuationRevision = continuationRevision;
         }
 
         Result asCached() {
-            return new Result(status, ordered, resourcesSeen, outboundsSeen, selectable, rejected, true, truncated, continuationCursor);
+            return new Result(status, ordered, resourcesSeen, outboundsSeen, selectable, rejected, true, truncated, continuationCursor, continuationRevision);
         }
     }
 
@@ -133,17 +142,31 @@ public final class KingSelectionPipeline {
      */
     public synchronized Result run(String core, int batchSize, long nowMs, Cancellation cancel,
                                    KingStageBudget budget) {
-        return run(core, batchSize, nowMs, cancel, budget, null);
+        return run(core, batchSize, nowMs, cancel, budget, null, registry.revision());
     }
 
-    /** Resume a previous truncated scan after its opaque continuation cursor. A null cursor starts a new scan. */
+    /** Resume only against the exact registry snapshot that issued the cursor. */
     public synchronized Result run(String core, int batchSize, long nowMs, Cancellation cancel,
                                    KingStageBudget budget, String continuationCursor) {
+        return run(core, batchSize, nowMs, cancel, budget, continuationCursor,
+                continuationCursor == null ? registry.revision() : -1L);
+    }
+
+    /**
+     * Resume a truncated scan only when expectedRegistryRevision matches the current registry revision.
+     * A stale cursor fails closed with SNAPSHOT_CHANGED; callers must restart from page one.
+     */
+    public synchronized Result run(String core, int batchSize, long nowMs, Cancellation cancel,
+                                   KingStageBudget budget, String continuationCursor, long expectedRegistryRevision) {
         String want = KingCoreIds.requireCanonical(core);
         if (batchSize < 1 || batchSize > KingResourceRegistry.MAX_PAGE) {
             throw new IllegalArgumentException("resource limit 1..500");
         }
         registry.expire(nowMs);
+        long currentRevision = registry.revision();
+        if (continuationCursor != null && expectedRegistryRevision != currentRevision) {
+            return snapshotChanged(0, 0, new TreeMap<String, Integer>());
+        }
         String key = want + "|" + batchSize + "|" + registry.revision() + "|" + evidence.runCount() + "|" + continuationCursor;
         CacheEntry hit = cache.get(key);
         if (hit != null && nowMs >= hit.computedAt && nowMs - hit.computedAt < CACHE_TTL_MS) {
@@ -236,7 +259,7 @@ public final class KingSelectionPipeline {
         }
         if (planned.isEmpty()) {
             return new Result("EMPTY", new ArrayList<KingFailoverPlanner.Candidate>(), resourcesSeen, outbounds,
-                    0, rejected, false, truncated, truncated ? cursor : null);
+                    0, rejected, false, truncated, truncated ? cursor : null, truncated ? startRevision : -1L);
         }
         if (cancelled(cancel)) return cancelled();
         // EVIDENCE is charged once per planned candidate before any evidence is read. Refusal stops the run
@@ -258,7 +281,7 @@ public final class KingSelectionPipeline {
         }
         List<KingFailoverPlanner.Candidate> ordered = KingFailoverSelection.rankPlanned(wp.ordered, ev);
         return new Result("OK", new ArrayList<>(ordered), resourcesSeen, outbounds, planned.size(), rejected,
-                false, truncated, truncated ? cursor : null);
+                false, truncated, truncated ? cursor : null, truncated ? startRevision : -1L);
     }
 
     private static Result budgetExhausted(int resourcesSeen, int outbounds, Map<String, Integer> rejected) {

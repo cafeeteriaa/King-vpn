@@ -255,14 +255,29 @@ public final class KingSelectionPipelineCheck {
         KingSelectionPipeline.Result pageOne = resumablePipeline.run("xray", 5, NOW, null, null, null);
         check(pageOne.truncated && pageOne.continuationCursor != null && pageOne.resourcesSeen == 5,
                 "first bounded scan returns continuation cursor");
-        KingSelectionPipeline.Result pageTwo = resumablePipeline.run("xray", 5, NOW, null, null, pageOne.continuationCursor);
+        KingSelectionPipeline.Result pageTwo = resumablePipeline.run("xray", 5, NOW, null, null, pageOne.continuationCursor, pageOne.continuationRevision);
         check(pageTwo.truncated && pageTwo.continuationCursor != null && pageTwo.resourcesSeen == 5,
                 "second bounded scan resumes after first cursor");
-        KingSelectionPipeline.Result pageThree = resumablePipeline.run("xray", 5, NOW, null, null, pageTwo.continuationCursor);
+        KingSelectionPipeline.Result pageThree = resumablePipeline.run("xray", 5, NOW, null, null, pageTwo.continuationCursor, pageTwo.continuationRevision);
         check(!pageThree.truncated && pageThree.continuationCursor == null && pageThree.resourcesSeen == 2,
                 "final bounded scan reaches listing end");
         check(pageOne.ordered.size() + pageTwo.ordered.size() + pageThree.ordered.size() == 12,
                 "resumed scan covers every verified resource exactly once");
+
+        // A continuation is bound to the exact registry revision that issued it.
+        KingSelectionPipeline.Result staleFirst = resumablePipeline.run("xray", 5, NOW + 2, null, null, null);
+        check(staleFirst.truncated && staleFirst.continuationRevision == resumable.revision(),
+                "continuation records its registry revision");
+        resumable.add("vless://"+UUID+"@mutation.example:443?security=tls#mutation", "xray",
+                KingResourceRegistry.Kind.ONLINE, "file", NOW + 3);
+        KingSelectionPipeline.Result staleResume = resumablePipeline.run("xray", 5, NOW + 4, null, null,
+                staleFirst.continuationCursor, staleFirst.continuationRevision);
+        check(staleResume.status.equals("SNAPSHOT_CHANGED") && staleResume.ordered.isEmpty()
+                        && !staleResume.fromCache,
+                "registry mutation invalidates a prior continuation instead of mixing snapshots");
+        KingSelectionPipeline.Result restarted = resumablePipeline.run("xray", 5, NOW + 5, null);
+        check(restarted.status.equals("OK") && restarted.resourcesSeen == 12,
+                "fresh scan after invalidation restarts from the first page");
 
         System.out.println("KingSelectionPipelineCheck OK: " + checks + " checks");
     }
