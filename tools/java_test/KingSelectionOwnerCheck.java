@@ -95,9 +95,9 @@ public final class KingSelectionOwnerCheck {
         // 2b. Declared source provenance is retained; legacy payloads still default to ONLINE.
         KingSelectionOwner provenance = new KingSelectionOwner(false);
         String offline = entry(wrap(vlessOut("off", "offline.example")), "offline", "xray")
-                .replace("\\\"remark\\\":", "\\\"kind\\\":\\\"OFFLINE\\\",\\\"sourceId\\\":\\\"local-cache\\\",\\\"remark\\\":");
+                .replace("\"remark\":", "\"kind":"OFFLINE","sourceId":"local-cache","remark"");
         String personal = entry(wrap(vlessOut("personal", "personal.example")), "personal", "xray")
-                .replace("\\\"remark\\\":", "\\\"kind\\\":\\\"PERSONAL\\\",\\\"sourceId\\\":\\\"user-import\\\",\\\"remark\\\":");
+                .replace("\"remark\":", "\"kind":"PERSONAL","sourceId":"user-import","remark"");
         String online = entry(wrap(vlessOut("online", "online.example")), "online", "xray");
         KingSelectionOwner.IngestResult provenanceResult = provenance.ingest("[" + offline + "," + personal + "," + online + "]", "xray", NOW);
         check(provenanceResult.accepted == 3 && provenanceResult.rejected == 0, "all declared provenance entries accepted");
@@ -117,7 +117,7 @@ public final class KingSelectionOwnerCheck {
         }
         check(sawOfflineSource && sawPersonalSource && sawDefaultSource, "each source id is preserved exactly");
         String invalidKind = entry(wrap(vlessOut("bad-kind", "bad-kind.example")), "bad", "xray")
-                .replace("\\\"remark\\\":", "\\\"kind\\\":\\\"UNKNOWN\\\",\\\"remark\\\":");
+                .replace("\"remark\":", "\"kind":"UNKNOWN","remark"");
         long provenanceRevision = provenance.registry().revision();
         expectIae(() -> provenance.ingest("[" + invalidKind + "]", "xray", NOW), "unknown kind rejected");
         check(provenance.registry().revision() == provenanceRevision, "invalid kind leaves registry unchanged");
