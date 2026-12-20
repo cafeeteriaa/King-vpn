@@ -237,3 +237,47 @@ Continue Xray Package 4 production-path audit and implementation, especially res
 
 ### First next action
 Run exact-head Xray Plugin Import Regression, Xray Native Android Build and King VPN Android CI; inspect full logs and fix any remaining deterministic failure. Then resume Xray Package 4 production-path resource ownership/recovery work.
+
+
+## Session 070 — Patcher file-handle lifecycle cleanup (2026-12-20)
+
+- Branch: \`fix/xray-patcher-file-handles-20261220\`
+- Parent/starting HEAD: \`8c08720f9bf629f785ab15102f6cfc05bfab2d0a\`
+- Scope: convert all nine bare source reads and seven bare source writes in \`patch_plugin.py\` to \`Path.read_text()/write_text()\`. This ensures deterministic closure of file handles, including the STOP helpers that emitted ResourceWarning in the successful 541-test regression run.
+- Existing explicit context-managed reads/writes are unchanged. No protocol, engine, adapter, scanner, IP range, port, capability, routing, or runtime behavior is changed. No feature is removed or constrained.
+- Exact-head regression is PENDING until CI for this commit completes.
+- Android CI on parent commit \`8c08720\`, run #10129 (\`50607796856\`), passed source repair, AmneziaWG AAR, Leaf library, sing-box libbox, Xray libv2ray, dependency resolution, plugin patch, unit tests and Dart analysis, then reached optimized arm64 APK build. At last check the APK build step was IN_PROGRESS; no APK success is claimed.
+- Xray Plugin Import Regression push/PR runs \`50607790445\` / \`50607796849\`: SUCCESS, 541 tests, 0 failures/errors, 3 skipped.
+- Xray Native Android Build \`50607796841\`: SUCCESS; AAR SHA-256 \`fd6c58b90a2a237bb5f96a2c552f95d5bdf3196b1f16588b29339b96b085b75d\`.
+- Xray remains incomplete: Packages 1–3 PARTIAL; Package 4 IN_PROGRESS; Packages 5–7 and CORE AUDIT PENDING. No later core started.
+- First next action: run and inspect exact-head CI on this cleanup commit, then continue Package 4 live selection/resource/recovery integration while preserving legacy selection order until traffic evidence is complete and verified.
+
+
+## Session 071 — Fix isolated AST test namespace after Path I/O cleanup (2026-12-20)
+
+- Branch: \`fix/xray-patcher-file-handles-20261220\`
+- Parent: \`0a94bf7b1cbca5b07ba3f47b6c225e9eb7ca2fc3\`
+- Code commit: \`44881e5a350d2a4070e43b9e85f611a07b70849f\`
+- Failure evidence: Android CI #10130, run \`50609040393\`, failed at \`Validate source-repair guard\`. It ran 541 tests and reported 9 errors, 3 skipped. All 9 errors were \`NameError: Path is not defined\` in the AST-isolated test namespaces for the two STOP helper functions. Production \`patch_plugin.py\` already imports \`Path\`; the tests compiled only selected function bodies and omitted that dependency from their injected namespaces.
+- Correction: add the already-imported \`pathlib.Path\` class to both isolated helper namespaces. No production code change in this correction.
+- Parent Android CI #10129, run \`50607796856\`, completed **SUCCESS** on code HEAD \`8c08720f9bf629f785ab15102f6cfc05bfab2d0a\`.
+- Verified parent APK artifact: \`king-vpn-arm64-release-10129.zip\`, 82,290,344 bytes; GitHub digest and local SHA-256 \`88aec13f67619fc3b508f8c6239e54ab6105ca358ddd529f700836156f71fca1\`. Extracted APK SHA-256: \`561c396be681e070f2537497e155152a4f9d3ceadc6f36a5b09b480703f5823f\`. APK ZIP structure contains AndroidManifest.xml, classes.dex and 23 arm64-v8a native libraries. Manifest strings include package \`com.kingvpn.king_vpn\`, \`android.net.VpnService\`, \`android.permission.BIND_VPN_SERVICE\`, and \`com.kingvpn.king_vpn.KingVpnService\`. \`libgojni.so\` contains gomobile Xray \`proxylibv2ray\` bindings; \`libbox.so\`, \`libleaf.so\`, and \`libwg-go.so\` are present and ELF AArch64. This is artifact inspection only, not a device install/connectivity test.
+- Parent native AAR build #171 remains **SUCCESS**; AAR SHA-256 \`fd6c58b90a2a237bb5f96a2c552f95d5bdf3196b1f16588b29339b96b085b75d\`.
+- The corrected test commit has not yet been validated. Exact-head Android CI is PENDING after branch update; no success claim for the new head.
+- Xray Packages 1–3 PARTIAL; Package 4 IN_PROGRESS; Packages 5–7 and CORE AUDIT PENDING. No later core started. Device and Iran/global network checks remain NEEDS_DEVICE_TEST / NEEDS_NETWORK_TEST.
+- First next action: inspect the new exact-head CI source-guard result. If it passes, continue through the full Android build and artifact checks; if it fails, read the complete traceback and repair only the demonstrated cause.
+
+
+## Session 072 — Exact-method Java brace validation for Xray disconnect timer patch (2026-12-20)
+
+- Branch: `fix/xray-patcher-file-handles-20261220`
+- Parent HEAD: `cc8c17e23e3da461e91d484fccece8a59262be16`
+- CI evidence: Android CI #10131 (`50609490044`) and #10132 (`50609649252`) both completed with failure at optimized APK compilation. Native AmneziaWG AAR, Leaf, sing-box libbox, Xray libv2ray, plugin patch, unit tests and Dart analysis passed in both runs.
+- Exact compiler failure: `flutter_v2ray_client:compileReleaseJavaWithJavac`; `V2rayCoreManager.java:394`, `illegal start of expression` at `createNotificationChannelID`.
+- Patch log showed P1-38's broad idempotence check reported the disconnect-lock closure as already applied, while the generated Java still failed parsing. This demonstrates that substring presence alone is not a sufficient postcondition for the target method.
+- Correction: add P1-39 post-patch structural validation scoped to `sendDisconnectedBroadCast()`. It strips Java comments/string/character literals before counting braces, inserts exactly one missing enclosing method terminator only when the imbalance is exactly +1, and fails closed for ambiguous structures.
+- Add four focused tests: missing enclosing brace repair, balanced-method idempotence, missing lock rejection, and ambiguous multi-brace rejection. Before CI, correct the helper's Python escape literals so its newline boundary, regex and inserted Java newline are interpreted as intended.
+- No existing feature, protocol, adapter, scanner, IP range, port, or runtime capability is removed or constrained. No main-branch change. No workflow was cancelled.
+- Exact-head targeted regression and Android build are PENDING until the next CI run. Do not mark the correction TESTED or VERIFIED before those results.
+- Xray remains incomplete: Packages 1–3 PARTIAL; Package 4 IN_PROGRESS; Packages 5–7 and CORE AUDIT PENDING. No later core started.
+- First next action: run exact-head Xray Plugin Import Regression, Xray Native Android Build and King VPN Android CI; inspect the P1-39 result and confirm Java compilation proceeds beyond `V2rayCoreManager.java:394`. If a new compiler error appears, fix only the demonstrated source issue and rerun.

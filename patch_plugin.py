@@ -415,7 +415,7 @@ def show_context(src, keyword, width=400):
 
 
 def patch_regex(path, pattern, repl, label, critical, keyword_hint=''):
-    src = open(path, encoding='utf-8').read()
+    src = Path(path).read_text(encoding='utf-8')
     matches = re.findall(pattern, src, flags=re.DOTALL)
     if len(matches) != 1:
         level = 'ERROR' if critical else 'WARN'
@@ -426,7 +426,7 @@ def patch_regex(path, pattern, repl, label, critical, keyword_hint=''):
             sys.exit(1)
         return False
     new_src = re.sub(pattern, repl, src, count=1, flags=re.DOTALL)
-    open(path, 'w', encoding='utf-8').write(new_src)
+    Path(path).write_text(new_src, encoding='utf-8')
     print(f'OK: {label}')
     return True
 
@@ -436,7 +436,7 @@ def patch_regex(path, pattern, repl, label, critical, keyword_hint=''):
 #    gone (or the fix comment is present), nothing needs to change.
 shutdown_pattern = r'(stopService\(\)\s*;[\s\S]{0,300}?)v2rayServicesListener\s*=\s*null\s*;'
 shutdown_repl = r'\1/* VPNRACE: keep the reference */'
-src_core = open(core, encoding='utf-8').read()
+src_core = Path(core).read_text(encoding='utf-8')
 if re.search(r'VPNRACE|keep the reference', src_core):
     print('OK: shutdown keeps listener (already fixed in plugin)')
 elif not re.search(r'stopService\(\)\s*;[\s\S]{0,300}?v2rayServicesListener\s*=\s*null', src_core):
@@ -456,12 +456,12 @@ anchors = [
     r'(\n[ \t]*)(startCore\()',
 ]
 done = False
-src = open(vpn, encoding='utf-8').read()
+src = Path(vpn).read_text(encoding='utf-8')
 for a in anchors:
     if len(re.findall(a, src)) >= 1 and 'setUpListener(this)' not in src:
         # Insert before the first matching anchor only.
         src = re.sub(a, lambda m: m.group(1) + REG + m.group(2), src, count=1)
-        open(vpn, 'w', encoding='utf-8').write(src)
+        Path(vpn).write_text(src, encoding='utf-8')
         print('OK: re-register listener before start (anchor: ' + a[:30] + ')')
         done = True
         break
@@ -481,7 +481,7 @@ if not done:
 # 4) V3 FIXES (review items #8, #56, #86). Exact text replacements. Each one is skipped when
 #    its new text is already present; a missing anchor is reported as an ERROR and stops the build.
 def exact_replace(path, old, new, label):
-    src = open(path, encoding='utf-8').read()
+    src = Path(path).read_text(encoding='utf-8')
     if new in src:
         print(f'OK: {label} (already applied)')
         return
@@ -490,7 +490,7 @@ def exact_replace(path, old, new, label):
         print(f'ERROR: {label}: anchor found {n} times (expected 1).')
         show_context(src, old[:40])
         sys.exit(1)
-    open(path, 'w', encoding='utf-8').write(src.replace(old, new, 1))
+    Path(path).write_text(src.replace(old, new, 1), encoding='utf-8')
     print(f'OK: {label}')
 
 
@@ -523,7 +523,7 @@ exact_replace(core, '''                    .addAction(0, v2rayConfig.NOTIFICATIO
 # A previous run may already have upgraded its return type from void to boolean.
 # Treat either valid implementation as present; never inject a second field/method.
 def ensure_promote_for_stop_helper(path):
-    src = open(path, encoding='utf-8').read()
+    src = Path(path).read_text(encoding='utf-8')
     field = 'private static final String STOP_CHANNEL_ID = "king_vpn_stop";'
     signatures = (
         'public void promoteForStop(Service service)',
@@ -584,7 +584,7 @@ def ensure_promote_for_stop_helper(path):
 
 '''
     src = src.replace(anchor, helper + anchor, 1)
-    open(path, 'w', encoding='utf-8').write(src)
+    Path(path).write_text(src, encoding='utf-8')
     print('OK: V3 #86 promoteForStop helper inserted')
 
 ensure_promote_for_stop_helper(core)
@@ -612,7 +612,7 @@ exact_replace(v2_ctrl, '''        stop_intent.putExtra("COMMAND", AppConfigs.V2R
 # Upstream plugin revisions may already contain the explanatory comment or may
 # change indentation/whitespace. Match the semantic branch, not one exact block.
 def ensure_stop_promotion(path, svc_name):
-    src = open(path, encoding='utf-8').read()
+    src = Path(path).read_text(encoding='utf-8')
     branch = re.compile(
         r'(?m)^([ \t]*)} else if \(startCommand\.equals\(AppConfigs\.V2RAY_SERVICE_COMMANDS\.STOP_SERVICE\)\) \{[ \t]*$'
     )
@@ -641,7 +641,7 @@ def ensure_stop_promotion(path, svc_name):
         f'{indent}{promote}'
     )
     src = src[:match.end()] + insertion + src[match.end():]
-    open(path, 'w', encoding='utf-8').write(src)
+    Path(path).write_text(src, encoding='utf-8')
     print(f'OK: V3 #86 {svc_name} STOP promotes')
 
 
@@ -666,7 +666,7 @@ exact_replace(vpn, '''        // Keep this process outside the VPN so outbound s
 # not the retired V2RayProtector.protect(long) callback. The adapter range-checks
 # the descriptor before passing it to Android VpnService.protect(int), and fails closed
 # when the Android VPN service reference is absent.
-src_core = open(core, encoding='utf-8').read()
+src_core = Path(core).read_text(encoding='utf-8')
 if ('Libv2ray.registerDialerController(kingSocketProtector)' not in src_core or
         'public boolean protectFd(long fd)' not in src_core or
         'fd >= Integer.MIN_VALUE && fd <= Integer.MAX_VALUE' not in src_core or
@@ -852,7 +852,7 @@ exact_replace(core, '''            coreController.startLoop(config, tunFd);
 # one historical layout. Newer plugin revisions serialize cancellation in the
 # durationTimerLock block inside sendDisconnectedBroadCast().
 def ensure_disconnect_timer_cancellation(path):
-    text = open(path, encoding='utf-8').read()
+    text = Path(path).read_text(encoding='utf-8')
     method = re.search(r'(?s)private void sendDisconnectedBroadCast\s*\(\s*\)\s*\{(.*?)\n    \}', text)
     if not method:
         raise RuntimeError('P1-36: sendDisconnectedBroadCast method not found')
@@ -890,7 +890,7 @@ def ensure_disconnect_timer_cancellation(path):
         print('OK: P1-36 removed obsolete late cancellation')
     else:
         print('OK: P1-36 no obsolete late cancellation remains')
-    open(path, 'w', encoding='utf-8').write(text)
+    Path(path).write_text(text, encoding='utf-8')
 
 ensure_disconnect_timer_cancellation(core);
 
@@ -1061,7 +1061,7 @@ exact_replace(proxy_svc, '''    @Override
 
 # Do not invoke lifecycle callbacks directly; request normal service shutdown instead.
 def replace_all_service_calls(path, label):
-    src = open(path, encoding='utf-8').read()
+    src = Path(path).read_text(encoding='utf-8')
     count = src.count('this.onDestroy();')
     if count == 0:
         if 'stopAllProcess();' in src:
@@ -1069,7 +1069,7 @@ def replace_all_service_calls(path, label):
             return
         print('ERROR: ' + label + ': expected onDestroy calls not found')
         sys.exit(1)
-    open(path, 'w', encoding='utf-8').write(src.replace('this.onDestroy();', 'stopAllProcess();'))
+    Path(path).write_text(src.replace('this.onDestroy();', 'stopAllProcess();'), encoding='utf-8')
     print('OK: ' + label + ' (' + str(count) + ' call sites)')
 
 replace_all_service_calls(vpn, 'P1-29 VPN direct onDestroy calls replaced')
@@ -1219,3 +1219,38 @@ exact_replace(core, '''        }
 
     private String createNotificationChannelID''',
 'P1-38 keep disconnect lock through broadcast');
+
+
+# P1-39: validate the exact disconnect method after all text patches.
+# P1-38's broad idempotence check can match a similar brace sequence elsewhere;
+# this postcondition checks the target method itself before Java compilation.
+def ensure_disconnect_timer_method_closed(path):
+    source = Path(path).read_text(encoding='utf-8')
+    method_start = source.find('private void sendDisconnectedBroadCast()')
+    if method_start < 0:
+        raise RuntimeError('P1-39: sendDisconnectedBroadCast method not found')
+    next_method = source.find('\n    private String createNotificationChannelID', method_start)
+    if next_method < 0:
+        raise RuntimeError('P1-39: next method boundary not found')
+    method = source[method_start:next_method]
+    if 'synchronized (durationTimerLock)' not in method:
+        raise RuntimeError('P1-39: disconnect timer lock is missing')
+    structural = re.sub(
+        r'//[^\n]*|/\*[\s\S]*?\*/|"(?:\\.|[^"\\])*"',
+        '',
+        method,
+    )
+    balance = structural.count('{') - structural.count('}')
+    if balance == 0:
+        print('OK: P1-39 disconnect method braces are balanced')
+        return
+    if balance != 1:
+        raise RuntimeError(
+            f'P1-39: disconnect method brace imbalance is {balance}; refusing unsafe repair'
+        )
+    source = source[:next_method] + '\n    }' + source[next_method:]
+    Path(path).write_text(source, encoding='utf-8')
+    print('OK: P1-39 restored missing disconnect method terminator')
+
+
+ensure_disconnect_timer_method_closed(core)
