@@ -237,3 +237,58 @@ Continue Xray Package 4 production-path audit and implementation, especially res
 
 ### First next action
 Run exact-head Xray Plugin Import Regression, Xray Native Android Build and King VPN Android CI; inspect full logs and fix any remaining deterministic failure. Then resume Xray Package 4 production-path resource ownership/recovery work.
+
+
+### Session 069 — STOP patcher idempotency correction and CI revalidation (2026-12-20)
+
+**Target development branch:** \`dev/xray-completion-20261218\`  
+**Code HEAD before this continuation-only commit:** \`8c08720f9bf629f785ab15102f6cfc05bfab2d0a\`  
+**Previous parent:** \`02d9129c0e56963562bda68b14f1c6d335f66692\`  
+**No main merge. No workflow was cancelled.**
+
+#### Changes
+
+- Corrected \`patch_plugin.py\` so V3 #86 recognizes either the original \`void promoteForStop(Service)\` helper or the lifecycle-upgraded \`boolean promoteForStop(Service)\` helper.
+- The patcher now inserts the helper only when both the field and method are absent; partial or duplicate declarations fail closed instead of silently injecting duplicates.
+- Added regression fixtures for absent, existing-void, existing-boolean, and duplicate helper declarations.
+- Development branch was fast-forwarded from \`02d9129\` to \`8c08720\` after checking the expected parent SHA. The corrective code commit is present on the development branch.
+- Corrective work is isolated in \`fix/xray-stop-helper-idempotency-20261220\`; the continuation update is isolated in \`fix/xray-continuation-20261220\` pending safe fast-forward after active branch workflows finish.
+
+#### CI evidence
+
+- Commit \`02d9129\` was **REGRESSION**: Xray Plugin Import Regression run \`50607216095\` and Android CI run \`50607216087\` failed in the source-repair guard. The full suite reported 541 tests, 2 failures, 2 errors, 3 skipped. The failure was caused by over-escaped helper-detection patterns and an over-escaped test fixture. Push regression run \`50607211418\` also failed the source-contract test step.
+- Xray Native Android Build run \`50607216100\` on the prior commit completed **SUCCESS**. This does not validate the application APK.
+- Corrective commit \`8c08720\`:
+  - Xray Native Android Build run \`50607796841\`: **SUCCESS**. AAR structural/package/ABI verification passed; SHA-256 \`fd6c58b90a2a237bb5f96a2c552f95d5bdf3196b1f16588b29339b96b085b75d\`. Artifact: https://github.com/cafeeteriaa/King-vpn/actions/runs/50607796841/artifacts/17359011016
+  - Xray Plugin Import Regression push run \`50607790445\`: **IN_PROGRESS** at the full Xray source-contract test step at last inspection.
+  - Xray Plugin Import Regression PR run \`50607796849\`: **IN_PROGRESS** at the full Xray source-contract test step at last inspection.
+  - Android CI run \`50607796856\`: **IN_PROGRESS** at \`Validate source-repair guard\` at last inspection.
+  - Android CI run \`50607495615\` on the corrective PR branch: source-repair guard and AmneziaWG AAR steps passed; Leaf userspace library build was **IN_PROGRESS** at last inspection.
+- Local isolated helper behavior checks: 4/4 fixtures passed. This is not a substitute for the repository-wide CI suite; no full local Flutter/Dart analysis or APK build is claimed.
+- No APK is declared available or verified.
+
+#### Xray package status
+
+- Package 1 — CORE & RUNTIME: **PARTIAL**
+- Package 2 — ENGINES & ADAPTERS: **PARTIAL**
+- Package 3 — PROTOCOLS & CAPABILITIES: **PARTIAL**
+- Package 4 — MANAGEMENT, RESOURCES & RECOVERY: **IN_PROGRESS**
+- Package 5 — TESTING & BUG FIXING: **IN_PROGRESS**
+- Package 6 — TRIPLE REVIEW: **PENDING**
+- Package 7 — FINAL AUDIT & DELIVERY: **PENDING**
+- Xray CORE AUDIT: **PENDING**. No later core has started.
+
+#### Open engineering gaps
+
+- \`KingSelectionGate\` explicitly remains unwired from \`KingVpnService\`; \`KingSelectionPipeline\` is not yet the live selection path.
+- \`KingSelectionOwner\` is not called by \`KingVpnService\`. The live path still sorts backups with \`sortByScoreDesc\`; \`shadowFailoverCompare\` is observational and does not change the live order.
+- \`KingSelectionOwner\` currently ingests start-payload resources as \`ONLINE\`; source provenance for \`OFFLINE\` and \`PERSONAL\` resources must be preserved through the service payload and registry.
+- Startup traffic verification exists, but live per-endpoint throughput evidence, run-bound transport measurements, and complete DNS/IP leak evidence are not yet wired into live endpoint selection.
+- Device/TUN, DNS/IP leak, battery/CPU under real Android use, and live Iran/global network tests remain \`NEEDS_DEVICE_TEST\` / \`NEEDS_NETWORK_TEST\`.
+
+#### Exact first next action
+
+1. Allow all already-running workflows on commit \`8c08720\` and corrective PR #156 to finish; do not cancel them or commit to a branch with an active run.
+2. Read every result and failure log. Confirm the full 541-test suite, Flutter analyze, Android release build, and exact-commit Xray regression. Do not label the APK successful unless the exact commit's Android CI succeeds and the artifact is inspected.
+3. Continue Xray Package 4 by wiring live, run-bound traffic/evidence into the central selection path without changing legacy ordering unless evidence is complete and verified. Preserve ONLINE/OFFLINE/PERSONAL provenance and all existing resources.
+4. Continue Xray Packages 5–7 and CORE AUDIT. Do not start sing-box before Xray is CORE COMPLETE.
