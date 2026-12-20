@@ -105,9 +105,17 @@ public final class KingSelectionOwnerCheck {
         check(provenanceStats.byKind.get("OFFLINE") == 1, "OFFLINE kind retained");
         check(provenanceStats.byKind.get("PERSONAL") == 1, "PERSONAL kind retained");
         check(provenanceStats.byKind.get("ONLINE") == 1, "legacy kind defaults to ONLINE");
-        KingResourceRegistry.View offlineView = provenance.registry().view(provenance.registry().page("xray", null, 500).resourceIds.get(0));
-        check(offlineView.sources.contains("offline:local-cache") || offlineView.sources.contains("personal:user-import")
-                || offlineView.sources.contains("online:start-payload"), "source ids are recorded in registry provenance");
+        List<String> provenanceIds = provenance.registry().page("xray", null, 500).resourceIds;
+        boolean sawOfflineSource = false;
+        boolean sawPersonalSource = false;
+        boolean sawDefaultSource = false;
+        for (String id : provenanceIds) {
+            KingResourceRegistry.View view = provenance.registry().view(id);
+            sawOfflineSource |= view.sources.contains("offline:local-cache");
+            sawPersonalSource |= view.sources.contains("personal:user-import");
+            sawDefaultSource |= view.sources.contains("online:start-payload");
+        }
+        check(sawOfflineSource && sawPersonalSource && sawDefaultSource, "each source id is preserved exactly");
         String invalidKind = entry(wrap(vlessOut("bad-kind", "bad-kind.example")), "bad", "xray")
                 .replace("\\\"remark\\\":", "\\\"kind\\\":\\\"UNKNOWN\\\",\\\"remark\\\":");
         long provenanceRevision = provenance.registry().revision();
