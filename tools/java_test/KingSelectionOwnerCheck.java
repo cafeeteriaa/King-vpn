@@ -85,6 +85,18 @@ public final class KingSelectionOwnerCheck {
                 "all 96 entries are ingested; duplicate targets merge instead of being truncated");
         check(o0.registry().revision() > rev0, "expanded payload reaches the registry");
 
+        // 1b. Registry capacity failures are visible at the ingest boundary, not hidden behind ADDED.
+        KingResourceRegistry tinyRegistry = new KingResourceRegistry(1, 1024L * 1024L);
+        KingSelectionOwner tinyOwner = new KingSelectionOwner(tinyRegistry, new KingEvidenceRepository(), false);
+        String tinyPayload = "[" + entry(wrap(vlessOut("tiny-a", "tiny-a.example")), "tiny-a", "xray") + ","
+                + entry(wrap(vlessOut("tiny-b", "tiny-b.example")), "tiny-b", "xray") + "]";
+        KingSelectionOwner.IngestResult tinyResult = tinyOwner.ingest(tinyPayload, "xray", NOW);
+        check(tinyResult.accepted == 1 && tinyResult.rejected == 1 && tinyResult.incomplete == 0,
+                "ingest reports one accepted and one capacity-rejected resource");
+        check(tinyResult.reasons.contains("FULL:REGISTRY_FULL"),
+                "capacity rejection reason is preserved at ingest boundary");
+        check(tinyOwner.registry().stats().total == 1, "capacity rejection does not silently exceed registry capacity");
+
         // 2. Valid start payload registers ONLINE resources that are not yet selectable.
         KingSelectionOwner o1 = new KingSelectionOwner(true);
         String payload = "[" + entry(wrap(vlessOut("p1", "a.example")), "p1", "xray") + ","

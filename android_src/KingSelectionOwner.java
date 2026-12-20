@@ -27,13 +27,20 @@ public final class KingSelectionOwner {
         public final int accepted;
         public final int merged;
         public final int rejected;
+        /** Number of ADDED operations that could not register every compatible-core record. */
+        public final int incomplete;
         public final List<String> reasons;
+        /** Exact resource ids evicted by the registry while ingesting this payload. */
+        public final List<String> evictedResourceIds;
 
-        IngestResult(int accepted, int merged, int rejected, List<String> reasons) {
+        IngestResult(int accepted, int merged, int rejected, int incomplete,
+                     List<String> reasons, List<String> evictedResourceIds) {
             this.accepted = accepted;
             this.merged = merged;
             this.rejected = rejected;
-            this.reasons = java.util.Collections.unmodifiableList(reasons);
+            this.incomplete = incomplete;
+            this.reasons = java.util.Collections.unmodifiableList(new ArrayList<>(reasons));
+            this.evictedResourceIds = java.util.Collections.unmodifiableList(new ArrayList<>(evictedResourceIds));
         }
     }
 
@@ -79,7 +86,7 @@ public final class KingSelectionOwner {
      */
     public synchronized IngestResult ingest(String payloadJson, String defaultCore, long nowMs) {
         if (payloadJson == null || payloadJson.isEmpty()) {
-            return new IngestResult(0, 0, 0, new ArrayList<String>());
+            return new IngestResult(0, 0, 0, 0, new ArrayList<String>(), new ArrayList<String>());
         }
         Object parsed = KingJsonParser.parse(payloadJson); // throws IllegalArgumentException: nothing changed yet
         if (!(parsed instanceof List)) throw new IllegalArgumentException("payload must be a json list");
@@ -123,16 +130,29 @@ public final class KingSelectionOwner {
         int accepted = 0;
         int merged = 0;
         int rejected = 0;
+        int incomplete = 0;
         List<String> reasons = new ArrayList<>();
+        List<String> evictedResourceIds = new ArrayList<>();
         for (int i = 0; i < configs.size(); i++) {
             KingResourceRegistry.AddResult r =
                     registry.add(configs.get(i), cores.get(i), kinds.get(i), sources.get(i), nowMs);
+            evictedResourceIds.addAll(r.evictedResourceIds);
             switch (r.status) {
                 case ADDED:
                     accepted++;
+                    if (!r.complete) {
+                        incomplete++;
+                        rejected++;
+                        reasons.add("PARTIAL_ADD" + (r.issues.isEmpty() ? "" : ":" + r.issues.get(0)));
+                    }
                     break;
                 case DUPLICATE_MERGED:
                     merged++;
+                    if (!r.complete) {
+                        incomplete++;
+                        rejected++;
+                        reasons.add("PARTIAL_MERGE" + (r.issues.isEmpty() ? "" : ":" + r.issues.get(0)));
+                    }
                     break;
                 default:
                     rejected++;
@@ -140,7 +160,7 @@ public final class KingSelectionOwner {
                     break;
             }
         }
-        return new IngestResult(accepted, merged, rejected, reasons);
+        return new IngestResult(accepted, merged, rejected, incomplete, reasons, evictedResourceIds);
     }
 
     /**
