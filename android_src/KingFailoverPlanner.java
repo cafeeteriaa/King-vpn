@@ -125,8 +125,8 @@ public final class KingFailoverPlanner {
      * {@code droppedByWindow}. {@link #plan} itself stays unchanged for the live service.
      */
     public static WindowedPlan planWindow(Candidate first, List<Candidate> backups, int maxBackups) {
-        if (maxBackups < 1 || maxBackups > MAX_WINDOW) {
-            throw new IllegalArgumentException("window 1.." + MAX_WINDOW);
+        if (maxBackups < 1) {
+            throw new IllegalArgumentException("window must be positive");
         }
         List<Candidate> out = new ArrayList<>();
         if (first == null || !first.hasConfig()) return new WindowedPlan(out, 0); // fail-closed
