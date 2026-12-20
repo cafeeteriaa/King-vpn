@@ -10,7 +10,7 @@ import java.util.Map;
  * one place where a stage budget is created.
  *
  * Data path: the start payload from Dart (the same JSON list the service already receives as EXTRA_BACKUPS) is
- * parsed by {@link #ingest}, and each entry becomes an ONLINE resource that starts DISCOVERED. Only the verification
+ * parsed by {@link #ingest}, and each entry retains its declared source kind and source id while starting DISCOVERED. Only the verification
  * path (KingResourceRegistry.markVerified with real evidence) makes a resource VERIFIED, so until that path runs,
  * the pipeline returns EMPTY and the gate hands back the legacy order unchanged.
  *
@@ -86,6 +86,8 @@ public final class KingSelectionOwner {
         List<?> items = (List<?>) parsed;
         List<String> configs = new ArrayList<>(items.size());
         List<String> cores = new ArrayList<>(items.size());
+        List<KingResourceRegistry.Kind> kinds = new ArrayList<>(items.size());
+        List<String> sources = new ArrayList<>(items.size());
         for (Object o : items) {
             if (!(o instanceof Map)) throw new IllegalArgumentException("payload entry must be an object");
             Map<?, ?> m = (Map<?, ?>) o;
@@ -96,8 +98,26 @@ public final class KingSelectionOwner {
             Object core = m.get("coreId");
             String coreText = core instanceof String && !((String) core).trim().isEmpty()
                     ? (String) core : defaultCore;
+            Object kindValue = m.get("kind");
+            KingResourceRegistry.Kind kind = KingResourceRegistry.Kind.ONLINE;
+            if (kindValue != null) {
+                if (!(kindValue instanceof String)) throw new IllegalArgumentException("payload entry kind must be a string");
+                try {
+                    kind = KingResourceRegistry.Kind.valueOf(((String) kindValue).trim().toUpperCase(java.util.Locale.ROOT));
+                } catch (IllegalArgumentException ex) {
+                    throw new IllegalArgumentException("payload entry has unsupported kind", ex);
+                }
+            }
+            Object sourceValue = m.get("sourceId");
+            if (sourceValue != null && !(sourceValue instanceof String)) {
+                throw new IllegalArgumentException("payload entry sourceId must be a string");
+            }
+            String sourceText = sourceValue instanceof String && !((String) sourceValue).trim().isEmpty()
+                    ? ((String) sourceValue).trim() : "start-payload";
             configs.add((String) cfg);
             cores.add(coreText);
+            kinds.add(kind);
+            sources.add(sourceText);
         }
 
         int accepted = 0;
@@ -106,7 +126,7 @@ public final class KingSelectionOwner {
         List<String> reasons = new ArrayList<>();
         for (int i = 0; i < configs.size(); i++) {
             KingResourceRegistry.AddResult r =
-                    registry.add(configs.get(i), cores.get(i), KingResourceRegistry.Kind.ONLINE, "start-payload", nowMs);
+                    registry.add(configs.get(i), cores.get(i), kinds.get(i), sources.get(i), nowMs);
             switch (r.status) {
                 case ADDED:
                     accepted++;
