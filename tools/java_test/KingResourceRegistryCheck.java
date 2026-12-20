@@ -227,6 +227,7 @@ public final class KingResourceRegistryCheck {
         KingResourceRegistry.AddResult room = big.add(vless("extra.example"), "xray", KingResourceRegistry.Kind.ONLINE, "x", NOW);
         check(room.status == KingResourceRegistry.AddStatus.ADDED && big.view(victim) == null,
                 "rejected record makes room and is evicted");
+        check(room.evictedResourceIds.contains(victim), "evicted resource id is returned to caller");
 
         // Concurrency: many threads, one configuration, exact counts.
         final KingResourceRegistry shared = new KingResourceRegistry();
