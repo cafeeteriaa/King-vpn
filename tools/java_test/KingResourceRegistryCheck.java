@@ -59,6 +59,7 @@ public final class KingResourceRegistryCheck {
         KingResourceRegistry r = new KingResourceRegistry();
         KingResourceRegistry.AddResult add = r.add(VLESS_A, null, KingResourceRegistry.Kind.ONLINE, "src1", NOW);
         check(add.status == KingResourceRegistry.AddStatus.ADDED && add.resourceIds.size() == 2, "vless adds two core records");
+        check(add.complete && add.issues.isEmpty(), "complete add reports no partial capacity failure");
         check(r.stats().total == 2, "two resources recorded");
         KingResourceRegistry.AddResult bad = r.add("vless://nope@a.example:443", null, KingResourceRegistry.Kind.ONLINE, "x", NOW);
         check(bad.status == KingResourceRegistry.AddStatus.INVALID && bad.resourceIds.isEmpty() && !bad.issues.isEmpty(),
@@ -219,6 +220,7 @@ public final class KingResourceRegistryCheck {
         check(big.stats().total == KingResourceRegistry.MAX_RESOURCES, "registry filled to its limit");
         KingResourceRegistry.AddResult full = big.add(vless("extra.example"), null, KingResourceRegistry.Kind.ONLINE, "x", NOW);
         check(full.status == KingResourceRegistry.AddStatus.FULL, "full registry refuses without deleting good records");
+        check(!full.complete && full.issues.contains("REGISTRY_FULL"), "full result explicitly reports incomplete insertion");
         check(big.stats().total == KingResourceRegistry.MAX_RESOURCES, "nothing deleted when full");
         String victim = big.add(vless("host0.example"), "xray", KingResourceRegistry.Kind.ONLINE, "bulk", NOW).resourceIds.get(0);
         check(big.markInvalid(victim, "gone"), "mark one record invalid");
