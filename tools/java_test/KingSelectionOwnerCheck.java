@@ -92,6 +92,27 @@ public final class KingSelectionOwnerCheck {
         KingSelectionOwner.IngestResult first = o1.ingest(payload, "xray", NOW);
         check(first.accepted == 2 && first.rejected == 0, "two valid entries accepted");
         check(o1.registry().stats().verified == 0, "ingested entries are not VERIFIED");
+        // 2b. Declared source provenance is retained; legacy payloads still default to ONLINE.
+        KingSelectionOwner provenance = new KingSelectionOwner(false);
+        String offline = entry(wrap(vlessOut("off", "offline.example")), "offline", "xray")
+                .replace("\\\"remark\\\":", "\\\"kind\\\":\\\"OFFLINE\\\",\\\"sourceId\\\":\\\"local-cache\\\",\\\"remark\\\":");
+        String personal = entry(wrap(vlessOut("personal", "personal.example")), "personal", "xray")
+                .replace("\\\"remark\\\":", "\\\"kind\\\":\\\"PERSONAL\\\",\\\"sourceId\\\":\\\"user-import\\\",\\\"remark\\\":");
+        String online = entry(wrap(vlessOut("online", "online.example")), "online", "xray");
+        KingSelectionOwner.IngestResult provenanceResult = provenance.ingest("[" + offline + "," + personal + "," + online + "]", "xray", NOW);
+        check(provenanceResult.accepted == 3 && provenanceResult.rejected == 0, "all declared provenance entries accepted");
+        KingResourceRegistry.Stats provenanceStats = provenance.registry().stats();
+        check(provenanceStats.byKind.get("OFFLINE") == 1, "OFFLINE kind retained");
+        check(provenanceStats.byKind.get("PERSONAL") == 1, "PERSONAL kind retained");
+        check(provenanceStats.byKind.get("ONLINE") == 1, "legacy kind defaults to ONLINE");
+        KingResourceRegistry.View offlineView = provenance.registry().view(provenance.registry().page("xray", null, 500).resourceIds.get(0));
+        check(offlineView.sources.contains("offline:local-cache") || offlineView.sources.contains("personal:user-import")
+                || offlineView.sources.contains("online:start-payload"), "source ids are recorded in registry provenance");
+        String invalidKind = entry(wrap(vlessOut("bad-kind", "bad-kind.example")), "bad", "xray")
+                .replace("\\\"remark\\\":", "\\\"kind\\\":\\\"UNKNOWN\\\",\\\"remark\\\":");
+        long provenanceRevision = provenance.registry().revision();
+        expectIae(() -> provenance.ingest("[" + invalidKind + "]", "xray", NOW), "unknown kind rejected");
+        check(provenance.registry().revision() == provenanceRevision, "invalid kind leaves registry unchanged");
         KingSelectionOwner.IngestResult again = o1.ingest(payload, "xray", NOW);
         check(again.merged == 2 && again.accepted == 0, "identical payload merges instead of duplicating");
 
