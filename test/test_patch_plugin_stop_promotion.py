@@ -15,7 +15,7 @@ def load_helper():
         node for node in tree.body
         if isinstance(node, ast.FunctionDef) and node.name == "ensure_stop_promotion"
     )
-    namespace = {"re": re, "RuntimeError": RuntimeError}
+    namespace = {"re": re, "RuntimeError": RuntimeError, "Path": Path}
     exec(compile(ast.Module(body=[function], type_ignores=[]), str(PATCHER), "exec"), namespace)
     return namespace["ensure_stop_promotion"]
 
@@ -88,7 +88,7 @@ def load_core_helper():
         node for node in tree.body
         if isinstance(node, ast.FunctionDef) and node.name == "ensure_promote_for_stop_helper"
     )
-    namespace = {"RuntimeError": RuntimeError}
+    namespace = {"RuntimeError": RuntimeError, "Path": Path}
     exec(compile(ast.Module(body=[function], type_ignores=[]), str(PATCHER), "exec"), namespace)
     return namespace["ensure_promote_for_stop_helper"]
 
