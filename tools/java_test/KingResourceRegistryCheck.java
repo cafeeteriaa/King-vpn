@@ -256,9 +256,9 @@ public final class KingResourceRegistryCheck {
 
         KingResourceRegistry elastic = new KingResourceRegistry(3, 1024L * 1024L);
         for (int i = 0; i < 3; i++) {
-            KingResourceRegistry.AddResult added = elastic.add("vless://" + UUID + "@capacity" + i + ".example:443?security=tls#capacity" + i,
+            KingResourceRegistry.AddResult capacityAdd = elastic.add("vless://" + UUID + "@capacity" + i + ".example:443?security=tls#capacity" + i,
                     "xray", KingResourceRegistry.Kind.ONLINE, "capacity-test", NOW);
-            check(added.complete && added.status == KingResourceRegistry.AddStatus.ADDED,
+            check(capacityAdd.complete && capacityAdd.status == KingResourceRegistry.AddStatus.ADDED,
                     "runtime-configured registry accepts entry " + i);
         }
         check(elastic.stats().total == 3 && elastic.resourceCapacity() == 3,
