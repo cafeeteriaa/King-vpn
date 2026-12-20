@@ -96,6 +96,19 @@ public final class KingSelectionOwnerCheck {
         check(tinyResult.reasons.contains("FULL:REGISTRY_FULL"),
                 "capacity rejection reason is preserved at ingest boundary");
         check(tinyOwner.registry().stats().total == 1, "capacity rejection does not silently exceed registry capacity");
+        // 1c. A single config compatible with multiple cores may be only partly inserted.
+        KingResourceRegistry partialRegistry = new KingResourceRegistry(1, 1024L * 1024L);
+        KingSelectionOwner partialOwner = new KingSelectionOwner(partialRegistry, new KingEvidenceRepository(), false);
+        String multiCore = entry(wrap(vlessOut("partial", "partial.example")), "partial", "xray")
+                .replace(",\\\"coreId\\\":\\\"xray\\\"", "");
+        KingSelectionOwner.IngestResult partial = partialOwner.ingest("[" + multiCore + "]", null, NOW);
+        check(partial.accepted == 1 && partial.rejected == 1 && partial.incomplete == 1,
+                "partial multi-core add is surfaced as incomplete at ingest boundary");
+        check(partial.reasons.contains("PARTIAL_ADD:REGISTRY_FULL"),
+                "partial multi-core add retains the capacity reason");
+        check(partialRegistry.stats().total == 1,
+                "partial multi-core add stores only the entry that fits the configured capacity");
+
 
         // 2. Valid start payload registers ONLINE resources that are not yet selectable.
         KingSelectionOwner o1 = new KingSelectionOwner(true);
