@@ -815,7 +815,23 @@ public final class KingResourceRegistry {
         e.host = unhex(f[4]);
         e.port = Integer.parseInt(f[5]);
         e.raw = unhex(f[6]);
-        if (!f[7].isEmpty()) for (String s : f[7].split(",")) e.sources.add(unhex(s));
+        if (!f[7].isEmpty()) {
+            for (String encoded : f[7].split(",")) {
+                String source = unhex(encoded);
+                e.sources.add(source);
+                // Kind is already persisted in the stable source label (kind:sourceId).
+                // Rebuild the in-memory kind index on restart without changing the v1 file format.
+                int separator = source.indexOf(':');
+                if (separator > 0) {
+                    String kindName = source.substring(0, separator).toUpperCase(Locale.ROOT);
+                    try {
+                        e.kinds.add(Kind.valueOf(kindName).name());
+                    } catch (IllegalArgumentException ignored) {
+                        // Preserve unknown historical source labels; do not reinterpret them as a known kind.
+                    }
+                }
+            }
+        }
         if (!f[8].isEmpty()) for (String s : f[8].split(",")) e.events.addLast(unhex(s));
         e.createdAt = Long.parseLong(f[9]);
         e.lastValidatedAt = Long.parseLong(f[10]);
