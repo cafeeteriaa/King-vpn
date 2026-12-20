@@ -266,3 +266,18 @@ Run exact-head Xray Plugin Import Regression, Xray Native Android Build and King
 - The corrected test commit has not yet been validated. Exact-head Android CI is PENDING after branch update; no success claim for the new head.
 - Xray Packages 1–3 PARTIAL; Package 4 IN_PROGRESS; Packages 5–7 and CORE AUDIT PENDING. No later core started. Device and Iran/global network checks remain NEEDS_DEVICE_TEST / NEEDS_NETWORK_TEST.
 - First next action: inspect the new exact-head CI source-guard result. If it passes, continue through the full Android build and artifact checks; if it fails, read the complete traceback and repair only the demonstrated cause.
+
+
+## Session 072 — Exact-method Java brace validation for Xray disconnect timer patch (2026-12-20)
+
+- Branch: `fix/xray-patcher-file-handles-20261220`
+- Parent HEAD: `cc8c17e23e3da461e91d484fccece8a59262be16`
+- CI evidence: Android CI #10131 (`50609490044`) and #10132 (`50609649252`) both completed with failure at optimized APK compilation. Native AmneziaWG AAR, Leaf, sing-box libbox, Xray libv2ray, plugin patch, unit tests and Dart analysis passed in both runs.
+- Exact compiler failure: `flutter_v2ray_client:compileReleaseJavaWithJavac`; `V2rayCoreManager.java:394`, `illegal start of expression` at `createNotificationChannelID`.
+- Patch log showed P1-38's broad idempotence check reported the disconnect-lock closure as already applied, while the generated Java still failed parsing. This demonstrates that substring presence alone is not a sufficient postcondition for the target method.
+- Correction: add P1-39 post-patch structural validation scoped to `sendDisconnectedBroadCast()`. It strips Java comments/string/character literals before counting braces, inserts exactly one missing enclosing method terminator only when the imbalance is exactly +1, and fails closed for ambiguous structures.
+- Add four focused tests: missing enclosing brace repair, balanced-method idempotence, missing lock rejection, and ambiguous multi-brace rejection.
+- No existing feature, protocol, adapter, scanner, IP range, port, or runtime capability is removed or constrained. No main-branch change. No workflow was cancelled.
+- Exact-head targeted regression and Android build are PENDING until the next CI run. Do not mark the correction TESTED or VERIFIED before those results.
+- Xray remains incomplete: Packages 1–3 PARTIAL; Package 4 IN_PROGRESS; Packages 5–7 and CORE AUDIT PENDING. No later core started.
+- First next action: run exact-head Xray Plugin Import Regression, Xray Native Android Build and King VPN Android CI; inspect the P1-39 result and confirm Java compilation proceeds beyond `V2rayCoreManager.java:394`. If a new compiler error appears, fix only the demonstrated source issue and rerun.

@@ -150,3 +150,91 @@ public boolean isV2rayCoreRunning() { return false; }
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def load_disconnect_method_closure_helper():
+    tree = ast.parse(PATCHER.read_text(encoding="utf-8"), filename=str(PATCHER))
+    function = next(
+        node for node in tree.body
+        if isinstance(node, ast.FunctionDef)
+        and node.name == "ensure_disconnect_timer_method_closed"
+    )
+    namespace = {"Path": Path, "re": re, "RuntimeError": RuntimeError}
+    exec(compile(ast.Module(body=[function], type_ignores=[]), str(PATCHER), "exec"), namespace)
+    return namespace["ensure_disconnect_timer_method_closed"]
+
+
+class DisconnectMethodClosurePatchTests(unittest.TestCase):
+    def setUp(self):
+        self.patch = load_disconnect_method_closure_helper()
+        self.temp = tempfile.TemporaryDirectory()
+        self.path = Path(self.temp.name) / "V2rayCoreManager.java"
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def apply_to(self, source):
+        self.path.write_text(source, encoding="utf-8")
+        self.patch(self.path)
+        return self.path.read_text(encoding="utf-8")
+
+    def test_restores_missing_enclosing_method_brace(self):
+        source = """private void sendDisconnectedBroadCast() {
+    synchronized (durationTimerLock) {
+        if (countDownTimer != null) {
+            countDownTimer.cancel();
+        }
+        V2RAY_STATE = AppConfigs.V2RAY_STATES.V2RAY_DISCONNECTED;
+    }
+    private String createNotificationChannelID(String appName) {
+        return appName;
+    }
+}
+"""
+        result = self.apply_to(source)
+        self.assertIn(
+            "        V2RAY_STATE = AppConfigs.V2RAY_STATES.V2RAY_DISCONNECTED;\n"
+            "    }\n"
+            "    }\n"
+            "    private String createNotificationChannelID",
+            result,
+        )
+
+    def test_balanced_method_is_unchanged(self):
+        source = """private void sendDisconnectedBroadCast() {
+    synchronized (durationTimerLock) {
+        V2RAY_STATE = AppConfigs.V2RAY_STATES.V2RAY_DISCONNECTED;
+    }
+}
+    private String createNotificationChannelID(String appName) {
+        return appName;
+    }
+"""
+        self.assertEqual(self.apply_to(source), source)
+
+    def test_rejects_missing_timer_lock(self):
+        source = """private void sendDisconnectedBroadCast() {
+    V2RAY_STATE = AppConfigs.V2RAY_STATES.V2RAY_DISCONNECTED;
+}
+    private String createNotificationChannelID(String appName) {
+        return appName;
+    }
+"""
+        with self.assertRaisesRegex(RuntimeError, "timer lock is missing"):
+            self.apply_to(source)
+
+    def test_rejects_more_than_one_missing_brace(self):
+        source = """private void sendDisconnectedBroadCast() {
+    synchronized (durationTimerLock) {
+        if (countDownTimer != null) {
+            countDownTimer.cancel();
+        }
+        V2RAY_STATE = AppConfigs.V2RAY_STATES.V2RAY_DISCONNECTED;
+    private String createNotificationChannelID(String appName) {
+        return appName;
+    }
+"""
+        with self.assertRaisesRegex(RuntimeError, "brace imbalance"):
+            self.apply_to(source)
+
+

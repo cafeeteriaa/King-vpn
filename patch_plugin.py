@@ -1219,3 +1219,38 @@ exact_replace(core, '''        }
 
     private String createNotificationChannelID''',
 'P1-38 keep disconnect lock through broadcast');
+
+
+# P1-39: validate the exact disconnect method after all text patches.
+# P1-38's broad idempotence check can match a similar brace sequence elsewhere;
+# this postcondition checks the target method itself before Java compilation.
+def ensure_disconnect_timer_method_closed(path):
+    source = Path(path).read_text(encoding='utf-8')
+    method_start = source.find('private void sendDisconnectedBroadCast()')
+    if method_start < 0:
+        raise RuntimeError('P1-39: sendDisconnectedBroadCast method not found')
+    next_method = source.find('\\n    private String createNotificationChannelID', method_start)
+    if next_method < 0:
+        raise RuntimeError('P1-39: next method boundary not found')
+    method = source[method_start:next_method]
+    if 'synchronized (durationTimerLock)' not in method:
+        raise RuntimeError('P1-39: disconnect timer lock is missing')
+    structural = re.sub(
+        r'//[^\\n]*|/\\*[\\s\\S]*?\\*/|"(?:\\\\.|[^"\\\\])*"|\\'(?:\\\\.|[^\\'\\\\])*\\'',
+        '',
+        method,
+    )
+    balance = structural.count('{') - structural.count('}')
+    if balance == 0:
+        print('OK: P1-39 disconnect method braces are balanced')
+        return
+    if balance != 1:
+        raise RuntimeError(
+            f'P1-39: disconnect method brace imbalance is {balance}; refusing unsafe repair'
+        )
+    source = source[:next_method] + '\\n    }' + source[next_method:]
+    Path(path).write_text(source, encoding='utf-8')
+    print('OK: P1-39 restored missing disconnect method terminator')
+
+
+ensure_disconnect_timer_method_closed(core)
