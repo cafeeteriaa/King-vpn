@@ -169,13 +169,15 @@ public final class KingSelectionPipelineCheck {
         // Resource budget: scanning stops at the configured budget and says so; nothing is silently skipped.
         KingSelectionPipeline.Result bounded = new KingSelectionPipeline(many, new KingEvidenceRepository(), 5)
                 .run("xray", 5, NOW, null);
-        check(bounded.truncated && bounded.resourcesSeen == 5 && bounded.ordered.size() == 5,
-                "resource budget truncates and reports it");
+        check(bounded.truncated && bounded.resourcesSeen == 5 && bounded.selectable == 5
+                        && bounded.ordered.isEmpty(),
+                "resource budget reports partial candidates without publishing a partial ranking");
         // Budget is exact, not approximate: a budget of 7 with batches of 5 scans exactly 7 entries.
         KingSelectionPipeline.Result exact = new KingSelectionPipeline(many, new KingEvidenceRepository(), 7)
                 .run("xray", 5, NOW, null);
-        check(exact.truncated && exact.resourcesSeen == 7 && exact.ordered.size() == 7,
-                "budget is enforced exactly, the last batch is clamped");
+        check(exact.truncated && exact.resourcesSeen == 7 && exact.selectable == 7
+                        && exact.ordered.isEmpty(),
+                "exact budget is enforced and partial candidates remain unranked until completion");
         check(new KingSelectionPipeline(many, new KingEvidenceRepository()).maxResources()
                 == KingSelectionPipeline.MAX_RESOURCES, "default resource budget is the documented constant");
         expectIae(() -> new KingSelectionPipeline(many, new KingEvidenceRepository(), 0), "budget 0 refused");
