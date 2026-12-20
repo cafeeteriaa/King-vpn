@@ -100,7 +100,7 @@ public final class KingSelectionOwnerCheck {
         KingResourceRegistry partialRegistry = new KingResourceRegistry(1, 1024L * 1024L);
         KingSelectionOwner partialOwner = new KingSelectionOwner(partialRegistry, new KingEvidenceRepository(), false);
         String multiCore = entry(wrap(vlessOut("partial", "partial.example")), "partial", "xray")
-                .replace(",\\\"coreId\\\":\\\"xray\\\"", "");
+                .replace(",\\"coreId\\":\\"xray\\"", "");
         KingSelectionOwner.IngestResult partial = partialOwner.ingest("[" + multiCore + "]", null, NOW);
         check(partial.accepted == 1 && partial.rejected == 1 && partial.incomplete == 1,
                 "partial multi-core add is surfaced as incomplete at ingest boundary");

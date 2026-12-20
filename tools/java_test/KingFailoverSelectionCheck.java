@@ -180,10 +180,11 @@ public final class KingFailoverSelectionCheck {
         }
         check(refusedZero && !refusedHigh, "window requires a positive size but has no fixed upper ceiling");
         KingFailoverPlanner.WindowedPlan aboveLegacyWindow =
-                KingFailoverPlanner.planWindow(p, wide, KingFailoverPlanner.MAX_WINDOW + 1);
-        check(aboveLegacyWindow.ordered.size() == KingFailoverPlanner.MAX_WINDOW + 2
-                        && aboveLegacyWindow.droppedByWindow == 40 - (KingFailoverPlanner.MAX_WINDOW + 1),
-                "window above the historical ceiling retains the configured number of backups");
+                KingFailoverPlanner.planWindow(p, wide, 9);
+        check(aboveLegacyWindow.ordered.size() == 10
+                        && aboveLegacyWindow.droppedByWindow == 31
+                        && aboveLegacyWindow.ordered.get(9).config.equals("W8"),
+                "window above the former eight-backup ceiling retains the configured nine backups");
         // The ordinary selection path also retains every distinct candidate, not just an eight-item prefix.
         check(KingFailoverSelection.select(p, wide, null).size() == 41,
                 "live selection keeps all 40 distinct backups");
