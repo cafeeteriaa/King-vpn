@@ -1204,18 +1204,120 @@ exact_replace(proxy_svc, '''        } else if (startCommand.equals(AppConfigs.V2
             AppConfigs.DELAY_URL = intent.getStringExtra("DELAY_URL");
             new Thread(() -> {''', 'P1-33 ProxyOnly service receives delay URL');
 
+# P1-38: structurally verify that the DISCONNECTED broadcast remains inside
+# durationTimerLock. Text-only brace anchors can be fooled by nested blocks or
+# upstream formatting; inspect Java braces while ignoring comments and literals.
+def ensure_disconnect_sync_closed(path):
+    src = open(path, encoding='utf-8').read()
+
+    def matching_brace(source, opening):
+        depth = 0
+        quote = None
+        escaped = False
+        line_comment = False
+        block_comment = False
+        pos = opening
+        while pos < len(source):
+            char = source[pos]
+            nxt = source[pos + 1] if pos + 1 < len(source) else ''
+            if line_comment:
+                if char == '\n':
+                    line_comment = False
+                pos += 1
+                continue
+            if block_comment:
+                if char == '*' and nxt == '/':
+                    block_comment = False
+                    pos += 2
+                else:
+                    pos += 1
+                continue
+            if quote is not None:
+                if escaped:
+                    escaped = False
+                elif char == '\\':
+                    escaped = True
+                elif char == quote:
+                    quote = None
+                pos += 1
+                continue
+            if char == '/' and nxt == '/':
+                line_comment = True
+                pos += 2
+                continue
+            if char == '/' and nxt == '*':
+                block_comment = True
+                pos += 2
+                continue
+            if char in ('"', "'"):
+                quote = char
+            elif char == '{':
+                depth += 1
+            elif char == '}':
+                depth -= 1
+                if depth == 0:
+                    return pos
+                if depth < 0:
+                    return -1
+            pos += 1
+        return -1
+
+    method = re.search(
+        r'\bprivate\s+void\s+sendDisconnectedBroadCast\s*\(\s*\)\s*\{',
+        src
+    )
+    if not method:
+        raise RuntimeError('P1-38: sendDisconnectedBroadCast method not found')
+    method_open = src.find('{', method.start(), method.end())
+    next_member = src.find('\n    private String createNotificationChannelID', method.end())
+    if next_member < 0:
+        raise RuntimeError('P1-38: cannot locate the member following sendDisconnectedBroadCast')
+    method_source = src[method_open:next_member]
+    sync = re.search(
+        r'synchronized\s*\(\s*durationTimerLock\s*\)\s*\{',
+        method_source
+    )
+    if not sync:
+        raise RuntimeError('P1-38: DISCONNECTED broadcast is not protected by durationTimerLock')
+    sync_open = sync.end() - 1
+
+    method_close = matching_brace(method_source, 0)
+    sync_close = matching_brace(method_source, sync_open)
+    repaired = False
+    if method_close < 0 and sync_close >= 0:
+        # The existing final brace closes the synchronized block. Insert a
+        # separate synchronized close before it; the existing brace then closes
+        # the Java method, preserving the following method declaration.
+        insert_at = method_open + sync_close
+        src = src[:insert_at] + '        }\n' + src[insert_at:]
+        repaired = True
+        next_member = src.find('\n    private String createNotificationChannelID', method.end())
+        method_source = src[method_open:next_member]
+        method_close = matching_brace(method_source, 0)
+        sync = re.search(
+            r'synchronized\s*\(\s*durationTimerLock\s*\)\s*\{',
+            method_source
+        )
+        sync_open = sync.end() - 1
+        sync_close = matching_brace(method_source, sync_open)
+    if method_close < 0 or sync_close < 0 or sync_close >= method_close:
+        raise RuntimeError('P1-38: invalid Java brace structure around DISCONNECTED broadcast')
+
+    protected_body = method_source[sync_open + 1:sync_close]
+    cancel_at = protected_body.find('countDownTimer.cancel();')
+    null_at = protected_body.find('countDownTimer = null;')
+    disconnected_at = protected_body.find(
+        'V2RAY_STATE = AppConfigs.V2RAY_STATES.V2RAY_DISCONNECTED;'
+    )
+    if (cancel_at < 0 or null_at < cancel_at or disconnected_at < 0 or
+            null_at > disconnected_at):
+        raise RuntimeError('P1-38: timer cancellation/nulling must precede DISCONNECTED publication')
+    if repaired:
+        open(path, 'w', encoding='utf-8').write(src)
+        print('OK: P1-38 repaired missing synchronized/method closing brace')
+    else:
+        print('OK: P1-38 DISCONNECTED synchronized block is structurally closed')
+
+
+ensure_disconnect_sync_closed(core)
 print('patch_plugin.py finished OK')
-
-
-# P1-38: hold the shared lifecycle lock until the full DISCONNECTED broadcast
-# completes, and serialize CONNECTED state publication with timer creation.
-exact_replace(core, '''        }
-    }
-
-    private String createNotificationChannelID''',
-'''        }
-        }
-    }
-
-    private String createNotificationChannelID''',
-'P1-38 keep disconnect lock through broadcast');

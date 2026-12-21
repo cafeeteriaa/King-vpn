@@ -2092,7 +2092,7 @@ class KingVpnSourceGuardTests(unittest.TestCase):
 
     def test_v2ray_connection_and_disconnect_broadcast_share_one_lifecycle_lock(self):
         patch = (ROOT / 'patch_plugin.py').read_text(encoding='utf-8')
-        self.assertIn('P1-38 keep disconnect lock through broadcast', patch)
+        self.assertIn('P1-38: structurally verify', patch)
 
         connected_start = patch.index("'P1-34 verify native core running before connected'")
         connected_block_start = patch.rfind("exact_replace(core,", 0, connected_start)
@@ -2105,7 +2105,9 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertLess(connected_replacement.index('V2RAY_STATE = AppConfigs.V2RAY_STATES.V2RAY_CONNECTED;'),
                         connected_replacement.index('makeDurationTimer('))
 
-        self.assertIn("        }\n        }\n    }\n\n    private String createNotificationChannelID", patch)
+        self.assertIn("def ensure_disconnect_sync_closed(path):", patch)
+        self.assertIn("ensure_disconnect_sync_closed(core)", patch)
+        self.assertIn("method_source = src[method_open:next_member]", patch)
 
 
     def test_subscription_sheet_rechecks_context_after_async_work(self):

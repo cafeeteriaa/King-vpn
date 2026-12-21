@@ -253,3 +253,20 @@ Run exact-head Xray Plugin Import Regression, Xray Native Android Build and King
 
 ### First next action
 Inspect the exact-head plugin regression run logs and workflow definitions; obtain or trigger (without cancelling any active run) the full Android CI and Xray Native Android Build for the current branch head. Fix any reproducible failure. Then continue Xray Package 4 production-path resource ownership, recovery and network-transition integration. Do not start sing-box.
+
+
+## Session 50 — Exact-head Android Java compile failure and structural guard (2026-12-21)
+
+- Branch: `dev/xray-completion-20261218`.
+- Starting HEAD / intended parent: `94702be72019ab7bdb070a52a30270cae3acedab`.
+- Exact-head Xray Plugin Import Regression [50750749533](https://github.com/cafeeteriaa/King-vpn/actions/runs/50750749533): SUCCESS.
+- Exact-head Xray Native Android Build [50750749517](https://github.com/cafeeteriaa/King-vpn/actions/runs/50750749517): SUCCESS.
+- Exact-head King VPN Android CI [50750749498](https://github.com/cafeeteriaa/King-vpn/actions/runs/50750749498): FAILURE at optimized APK compilation. Flutter unit tests completed successfully; Dart analysis step completed with 527 reported issues under the workflow's non-fatal warning/info flags. Java compilation failed in the patched `flutter_v2ray_client-3.5.0` `V2rayCoreManager.java`: `illegal start of expression` at `createNotificationChannelID` (line 394). No APK artifact was uploaded.
+- The failed job log shows the P1-36/P1-37 disconnect timer patch sequence ran on a fresh upstream plugin source, while an earlier run on the same code commit `8c08720f9bf629f785ab15102f6cfc05bfab2d0a` built successfully using already-patched plugin content. This is evidence of a patcher/source-state inconsistency; do not assume the successful cached-source build proves fresh-source patch correctness.
+- Corrective source change in this session: replace the text-only P1-38 brace anchor with a Java-aware structural check that ignores comments and literals, verifies the disconnect method and synchronized block have distinct matching braces, inserts only a missing method close, and verifies timer cancellation/nulling precede DISCONNECTED publication. Add deterministic fixtures for missing closure, already-correct source, braces in comments/strings, missing lock and wrong operation order.
+- Validation of this corrective change is PENDING exact-head CI; no test or build success is claimed for the correction until workflows complete.
+- No existing feature, protocol, adapter, scanner range, port, IP Clean/NAT source or capability was removed or reduced. No workflow was cancelled. The queued run on `feat/king-traffic-transform-atomic-engine-20261207` is unrelated and remains untouched.
+- Xray remains NOT CORE COMPLETE: Packages 1–3 PARTIAL, Package 4 IN_PROGRESS, Packages 5–7 and CORE AUDIT PENDING. Device and live-network validation remain NEEDS_DEVICE_TEST / NEEDS_NETWORK_TEST. No later core started.
+
+### First next action
+Run the new Java-structure regression test, full Xray Plugin Import Regression, Xray Native Android Build and PR Android CI on the corrective commit. Inspect the generated plugin compile result and exact job logs. If the fresh-source APK build passes, continue Xray Package 4 resource ownership, recovery and network-transition work; otherwise preserve the failing source evidence and correct the actual generated Java before advancing.
