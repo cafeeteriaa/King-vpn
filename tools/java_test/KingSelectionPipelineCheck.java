@@ -291,6 +291,22 @@ public final class KingSelectionPipelineCheck {
                         && restarted.selectable == 12 && restarted.ordered.size() == 12 && !restarted.truncated,
                 "fresh scan after invalidation returns all 12 verified resources and excludes the unverified insertion");
 
+        KingResourceRegistry ttlRegistry = new KingResourceRegistry();
+        for (int i = 0; i < 6; i++) {
+            String id = ttlRegistry.add("vless://" + UUID + "@ttl" + i + ".example:443?security=tls#t" + i,
+                    "xray", KingResourceRegistry.Kind.ONLINE, "file", NOW).resourceIds.get(0);
+            check(ttlRegistry.markVerified(id, FULL, NOW), "TTL scan resource verified");
+        }
+        KingSelectionPipeline ttlPipeline = new KingSelectionPipeline(ttlRegistry, new KingEvidenceRepository(), 3);
+        KingSelectionPipeline.Result ttlFirst = ttlPipeline.run("xray", 3, NOW, null, null, null);
+        check(ttlFirst.truncated && ttlFirst.continuationCursor != null,
+                "TTL scan creates a bounded continuation session");
+        KingSelectionPipeline.Result expiredContinuation = ttlPipeline.run("xray", 3,
+                NOW + 60_001L, null, null, ttlFirst.continuationCursor, ttlFirst.continuationRevision);
+        check(expiredContinuation.status.equals("CONTINUATION_EXPIRED")
+                        && expiredContinuation.ordered.isEmpty(),
+                "expired continuation fails explicitly instead of ranking a partial page");
+
         System.out.println("KingSelectionPipelineCheck OK: " + checks + " checks");
     }
 }
