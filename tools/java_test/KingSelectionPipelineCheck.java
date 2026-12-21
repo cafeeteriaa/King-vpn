@@ -287,9 +287,9 @@ public final class KingSelectionPipelineCheck {
             check(restarted.status.equals("OK") || restarted.status.equals("EMPTY"),
                     "fresh scan continuation remains on the stable snapshot");
         }
-        check(restarted.status.equals("OK") && restarted.resourcesSeen == 13
-                        && restarted.ordered.size() == 13 && !restarted.truncated,
-                "fresh scan after invalidation restarts at page one and returns the complete 13-resource snapshot");
+        check(restarted.status.equals("OK") && restarted.resourcesSeen == 12
+                        && restarted.selectable == 12 && restarted.ordered.size() == 12 && !restarted.truncated,
+                "fresh scan after invalidation returns all 12 verified resources and excludes the unverified insertion");
 
         System.out.println("KingSelectionPipelineCheck OK: " + checks + " checks");
     }
