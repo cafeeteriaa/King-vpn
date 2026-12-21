@@ -8,7 +8,7 @@ import java.util.Map;
 public final class KingProcessTelemetryCheck {
     private static int checks;
     private static final String STATUS =
-            "Name:\\tking\\nVmRSS:\\t  20480 kB\\nThreads:\\t12\\n";
+            "Name:\tking\nVmRSS:\t  20480 kB\nThreads:\t12\n";
 
     private static void check(boolean ok, String name) {
         checks++;
@@ -78,7 +78,7 @@ public final class KingProcessTelemetryCheck {
         check(Math.abs(recovered.cpuPercent - 100.0) < 0.0001,
                 "clock recovery retains last monotonic baseline");
 
-        reader.status = "Name:\\tking\\nVmRSS:\\tbad kB\\nThreads:\\tnope\\n";
+        reader.status = "Name:\tking\nVmRSS:\tbad kB\nThreads:\tnope\n";
         reader.descriptors = null;
         KingProcessTelemetry.Snapshot malformed = telemetry.sample(reader, 4_000L, 100L);
         check(malformed.rssKb == KingProcStats.INVALID && malformed.threadCount == KingProcStats.INVALID,
