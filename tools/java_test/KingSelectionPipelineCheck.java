@@ -169,13 +169,15 @@ public final class KingSelectionPipelineCheck {
         // Resource budget: scanning stops at the configured budget and says so; nothing is silently skipped.
         KingSelectionPipeline.Result bounded = new KingSelectionPipeline(many, new KingEvidenceRepository(), 5)
                 .run("xray", 5, NOW, null);
-        check(bounded.truncated && bounded.resourcesSeen == 5 && bounded.ordered.size() == 5,
-                "resource budget truncates and reports it");
+        check(bounded.truncated && bounded.resourcesSeen == 5 && bounded.selectable == 5
+                        && bounded.ordered.isEmpty(),
+                "resource budget reports partial candidates without publishing a partial ranking");
         // Budget is exact, not approximate: a budget of 7 with batches of 5 scans exactly 7 entries.
         KingSelectionPipeline.Result exact = new KingSelectionPipeline(many, new KingEvidenceRepository(), 7)
                 .run("xray", 5, NOW, null);
-        check(exact.truncated && exact.resourcesSeen == 7 && exact.ordered.size() == 7,
-                "budget is enforced exactly, the last batch is clamped");
+        check(exact.truncated && exact.resourcesSeen == 7 && exact.selectable == 7
+                        && exact.ordered.isEmpty(),
+                "exact budget is enforced and partial candidates remain unranked until completion");
         check(new KingSelectionPipeline(many, new KingEvidenceRepository()).maxResources()
                 == KingSelectionPipeline.MAX_RESOURCES, "default resource budget is the documented constant");
         expectIae(() -> new KingSelectionPipeline(many, new KingEvidenceRepository(), 0), "budget 0 refused");
@@ -256,13 +258,16 @@ public final class KingSelectionPipelineCheck {
         check(pageOne.truncated && pageOne.continuationCursor != null && pageOne.resourcesSeen == 5,
                 "first bounded scan returns continuation cursor");
         KingSelectionPipeline.Result pageTwo = resumablePipeline.run("xray", 5, NOW, null, null, pageOne.continuationCursor, pageOne.continuationRevision);
-        check(pageTwo.truncated && pageTwo.continuationCursor != null && pageTwo.resourcesSeen == 5,
+        check(pageTwo.truncated && pageTwo.continuationCursor != null && pageTwo.resourcesSeen == 10,
                 "second bounded scan resumes after first cursor");
         KingSelectionPipeline.Result pageThree = resumablePipeline.run("xray", 5, NOW, null, null, pageTwo.continuationCursor, pageTwo.continuationRevision);
-        check(!pageThree.truncated && pageThree.continuationCursor == null && pageThree.resourcesSeen == 2,
+        check(!pageThree.truncated && pageThree.continuationCursor == null && pageThree.resourcesSeen == 12,
                 "final bounded scan reaches listing end");
-        check(pageOne.ordered.size() + pageTwo.ordered.size() + pageThree.ordered.size() == 12,
-                "resumed scan covers every verified resource exactly once");
+        check(pageOne.ordered.isEmpty() && pageTwo.ordered.isEmpty(),
+                "partial pages never expose a misleading page-local ranking");
+        check(pageThree.ordered.size() == 12 && pageThree.selectable == 12
+                        && pageThree.resourcesSeen == 12 && !pageThree.truncated,
+                "final continuation ranks the complete accumulated snapshot exactly once");
 
         // A continuation is bound to the exact registry revision that issued it.
         KingSelectionPipeline.Result staleFirst = resumablePipeline.run("xray", 5, NOW + 2, null, null, null);
@@ -276,18 +281,31 @@ public final class KingSelectionPipelineCheck {
                         && !staleResume.fromCache,
                 "registry mutation invalidates a prior continuation instead of mixing snapshots");
         KingSelectionPipeline.Result restarted = resumablePipeline.run("xray", 5, NOW + 5, null);
-        int restartedSeen = restarted.resourcesSeen;
-        int restartedOrdered = restarted.ordered.size();
         while (restarted.truncated && restarted.continuationCursor != null) {
             restarted = resumablePipeline.run("xray", 5, NOW + 5, null, null,
                     restarted.continuationCursor, restarted.continuationRevision);
-            check(restarted.status.equals("OK"), "fresh scan continuation remains on the stable snapshot");
-            restartedSeen += restarted.resourcesSeen;
-            restartedOrdered += restarted.ordered.size();
+            check(restarted.status.equals("OK") || restarted.status.equals("EMPTY"),
+                    "fresh scan continuation remains on the stable snapshot");
         }
-        check(restarted.status.equals("OK") && restartedSeen == 13 && restartedOrdered == 13
-                        && !restarted.truncated,
-                "fresh scan after invalidation restarts at page one and covers the complete 13-resource snapshot");
+        check(restarted.status.equals("OK") && restarted.resourcesSeen == 12
+                        && restarted.selectable == 12 && restarted.ordered.size() == 12 && !restarted.truncated,
+                "fresh scan after invalidation returns all 12 verified resources and excludes the unverified insertion");
+
+        KingResourceRegistry ttlRegistry = new KingResourceRegistry();
+        for (int i = 0; i < 6; i++) {
+            String id = ttlRegistry.add("vless://" + UUID + "@ttl" + i + ".example:443?security=tls#t" + i,
+                    "xray", KingResourceRegistry.Kind.ONLINE, "file", NOW).resourceIds.get(0);
+            check(ttlRegistry.markVerified(id, FULL, NOW), "TTL scan resource verified");
+        }
+        KingSelectionPipeline ttlPipeline = new KingSelectionPipeline(ttlRegistry, new KingEvidenceRepository(), 3);
+        KingSelectionPipeline.Result ttlFirst = ttlPipeline.run("xray", 3, NOW, null, null, null);
+        check(ttlFirst.truncated && ttlFirst.continuationCursor != null,
+                "TTL scan creates a bounded continuation session");
+        KingSelectionPipeline.Result expiredContinuation = ttlPipeline.run("xray", 3,
+                NOW + 60_001L, null, null, ttlFirst.continuationCursor, ttlFirst.continuationRevision);
+        check(expiredContinuation.status.equals("CONTINUATION_EXPIRED")
+                        && expiredContinuation.ordered.isEmpty(),
+                "expired continuation fails explicitly instead of ranking a partial page");
 
         System.out.println("KingSelectionPipelineCheck OK: " + checks + " checks");
     }

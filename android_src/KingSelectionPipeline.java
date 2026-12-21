@@ -98,9 +98,30 @@ public final class KingSelectionPipeline {
         }
     }
 
+    /** Bounded state for one complete, snapshot-consistent scan across continuation calls. */
+    private static final class ScanState {
+        final String core;
+        final int batchSize;
+        final long registryRevision;
+        final long evidenceRunCount;
+        final List<KingFailoverPlanner.Candidate> planned = new ArrayList<>();
+        final Set<String> seenIdentity = new HashSet<>();
+        final Map<String, Integer> rejected = new TreeMap<>();
+        int resourcesSeen;
+        int outboundsSeen;
+        long lastTouchedAt;
+        ScanState(String core, int batchSize, long registryRevision, long evidenceRunCount, long nowMs) {
+            this.core = core; this.batchSize = batchSize; this.registryRevision = registryRevision;
+            this.evidenceRunCount = evidenceRunCount; this.lastTouchedAt = nowMs;
+        }
+    }
+
     private final KingResourceRegistry registry;
     private final KingEvidenceRepository evidence;
     private final int maxResources;
+    static final int MAX_SCAN_SESSIONS = 16;
+    private static final long SCAN_SESSION_TTL_MS = 60_000L;
+    private final Map<String, ScanState> scanSessions = new LinkedHashMap<>();
     private final Map<String, CacheEntry> cache = new LinkedHashMap<String, CacheEntry>(16, 0.75f, true) {
         private static final long serialVersionUID = 1L;
 
@@ -167,121 +188,125 @@ public final class KingSelectionPipeline {
         if (continuationCursor != null && expectedRegistryRevision != currentRevision) {
             return snapshotChanged(0, 0, new TreeMap<String, Integer>());
         }
-        String key = want + "|" + batchSize + "|" + registry.revision() + "|" + evidence.runCount() + "|" + continuationCursor;
+        String key = want + "|" + batchSize + "|" + currentRevision + "|" + evidence.runCount() + "|" + continuationCursor;
         CacheEntry hit = cache.get(key);
-        if (hit != null && nowMs >= hit.computedAt && nowMs - hit.computedAt < CACHE_TTL_MS) {
-            return hit.result.asCached();
+        if (hit != null && nowMs >= hit.computedAt && nowMs - hit.computedAt < CACHE_TTL_MS) return hit.result.asCached();
+        expireScanSessions(nowMs);
+        ScanState state;
+        String oldSessionKey = null;
+        if (continuationCursor == null) {
+            state = new ScanState(want, batchSize, currentRevision, evidence.runCount(), nowMs);
+        } else {
+            oldSessionKey = sessionKey(want, batchSize, currentRevision, evidence.runCount(), continuationCursor);
+            state = scanSessions.remove(oldSessionKey);
+            if (state == null) return continuationExpired();
+            if (!state.core.equals(want) || state.batchSize != batchSize
+                    || state.registryRevision != currentRevision || state.evidenceRunCount != evidence.runCount()) {
+                return snapshotChanged(state.resourcesSeen, state.outboundsSeen, state.rejected);
+            }
         }
-        Result r = compute(want, batchSize, nowMs, cancel, budget, continuationCursor);
-        if (("OK".equals(r.status) || "EMPTY".equals(r.status)) && !r.truncated) {
-            cache.put(key, new CacheEntry(r, nowMs));
-        }
+        Result r = compute(want, batchSize, nowMs, cancel, budget, continuationCursor, state, oldSessionKey);
+        if (("OK".equals(r.status) || "EMPTY".equals(r.status)) && !r.truncated) cache.put(key, new CacheEntry(r, nowMs));
         return r;
     }
 
     private Result compute(String want, int batchSize, long nowMs, Cancellation cancel, KingStageBudget budget,
-                           String continuationCursor) {
-        Map<String, Integer> rejected = new TreeMap<>();
-        List<KingFailoverPlanner.Candidate> planned = new ArrayList<>();
-        Set<String> seenIdentity = new HashSet<>();
-        int outbounds = 0;
-        int resourcesSeen = 0;
+                           String continuationCursor, ScanState state, String oldSessionKey) {
         int scanned = 0;
         boolean truncated = false;
         String cursor = continuationCursor;
-        long startRevision = registry.revision();
+        long startRevision = state.registryRevision;
         while (true) {
-            if (cancelled(cancel)) return cancelled();
+            if (cancelled(cancel)) return discardAndCancel(oldSessionKey, state);
             KingResourceRegistry.SelectableBatch batch;
             try {
-                // Never read past the budget: each batch is clamped to the remaining budget, which is always >= 1 here.
                 batch = registry.selectableBatch(want, cursor, Math.min(batchSize, maxResources - scanned), nowMs);
             } catch (IllegalArgumentException e) {
-                // Cursor vanished because the listing changed between batches: fail closed, do not cache.
-                return snapshotChanged(resourcesSeen, outbounds, rejected);
+                return discardAndSnapshot(oldSessionKey, state);
             }
             scanned += batch.scanned;
             if (budget != null && batch.scanned > 0
-                    && !budget.tryCharge(KingStageBudget.Stage.SCAN, batch.scanned)) {
-                return budgetExhausted(resourcesSeen, outbounds, rejected);
-            }
+                    && !budget.tryCharge(KingStageBudget.Stage.SCAN, batch.scanned)) return discardAndBudget(oldSessionKey, state);
             for (KingResourceRegistry.Selectable s : batch.resources) {
-                if (cancelled(cancel)) return cancelled();
-                resourcesSeen++;
+                if (cancelled(cancel)) return discardAndCancel(oldSessionKey, state);
+                state.resourcesSeen++;
                 KingOutboundCandidates.Result oc;
-                try {
-                    oc = KingOutboundCandidates.build(s.resourceId, s.candidate.config);
-                } catch (IllegalArgumentException e) {
-                    bump(rejected, "PARSE_FAILED");
-                    continue;
-                }
+                try { oc = KingOutboundCandidates.build(s.resourceId, s.candidate.config); }
+                catch (IllegalArgumentException e) { bump(state.rejected, "PARSE_FAILED"); continue; }
                 for (KingOutboundCandidates.Candidate c : oc.candidates) {
-                    outbounds++;
-                    if (c.duplicate) {
-                        bump(rejected, "DUPLICATE_OUTBOUND");
-                        continue;
-                    }
-                    if (!c.valid) {
-                        bump(rejected, c.validationStatus);
-                        continue;
-                    }
+                    state.outboundsSeen++;
+                    if (c.duplicate) { bump(state.rejected, "DUPLICATE_OUTBOUND"); continue; }
+                    if (!c.valid) { bump(state.rejected, c.validationStatus); continue; }
                     KingFailoverPlanner.Candidate p = c.plannerFor(want);
-                    if (p == null) {
-                        bump(rejected, "INCOMPATIBLE_CORE");
-                        continue;
-                    }
-                    if (!seenIdentity.add(KingFailoverSelection.keyOf(p))) {
-                        bump(rejected, "DUPLICATE_CONFIG");
-                        continue;
-                    }
-                    if (planned.size() >= MAX_CANDIDATES) {
-                        bump(rejected, "CANDIDATE_CAP");
-                        continue;
-                    }
-                    if (budget != null && !budget.tryCharge(KingStageBudget.Stage.CANDIDATE, 1)) {
-                        return budgetExhausted(resourcesSeen, outbounds, rejected);
-                    }
-                    planned.add(p);
+                    if (p == null) { bump(state.rejected, "INCOMPATIBLE_CORE"); continue; }
+                    if (!state.seenIdentity.add(KingFailoverSelection.keyOf(p))) { bump(state.rejected, "DUPLICATE_CONFIG"); continue; }
+                    if (state.planned.size() >= MAX_CANDIDATES) { bump(state.rejected, "CANDIDATE_CAP"); continue; }
+                    if (budget != null && !budget.tryCharge(KingStageBudget.Stage.CANDIDATE, 1)) return discardAndBudget(oldSessionKey, state);
+                    state.planned.add(p);
                 }
             }
             if (batch.nextCursor == null) break;
-            if (scanned >= maxResources) {
-                truncated = true;
-                cursor = batch.nextCursor;
-                break;
-            }
+            if (scanned >= maxResources) { truncated = true; cursor = batch.nextCursor; break; }
             cursor = batch.nextCursor;
         }
-        // Any registry change during the scan (an added, rejected or reordered entry) makes the batches
-        // inconsistent with each other, so the run is discarded rather than ranked.
-        if (registry.revision() != startRevision) {
-            return snapshotChanged(resourcesSeen, outbounds, rejected);
+        if (registry.revision() != startRevision) return discardAndSnapshot(oldSessionKey, state);
+        if (truncated) {
+            state.lastTouchedAt = nowMs;
+            storeScanSession(sessionKey(want, batchSize, startRevision, state.evidenceRunCount, cursor), state);
+            return new Result(state.planned.isEmpty() ? "EMPTY" : "OK",
+                    new ArrayList<KingFailoverPlanner.Candidate>(), state.resourcesSeen, state.outboundsSeen,
+                    state.planned.size(), state.rejected, false, true, cursor, startRevision);
         }
-        if (planned.isEmpty()) {
-            return new Result("EMPTY", new ArrayList<KingFailoverPlanner.Candidate>(), resourcesSeen, outbounds,
-                    0, rejected, false, truncated, truncated ? cursor : null, truncated ? startRevision : -1L);
-        }
-        if (cancelled(cancel)) return cancelled();
-        // EVIDENCE is charged once per planned candidate before any evidence is read. Refusal stops the run
-        // fail-closed with BUDGET_EXHAUSTED instead of ranking candidates that were never measured.
+        if (state.planned.isEmpty()) return new Result("EMPTY", new ArrayList<KingFailoverPlanner.Candidate>(),
+                state.resourcesSeen, state.outboundsSeen, 0, state.rejected, false, false);
+        if (cancelled(cancel)) return discardAndCancel(oldSessionKey, state);
         if (budget != null) {
-            for (int i = 0; i < planned.size(); i++) {
-                if (cancelled(cancel)) return cancelled();
-                if (!budget.tryCharge(KingStageBudget.Stage.EVIDENCE, 1)) {
-                    return budgetExhausted(resourcesSeen, outbounds, rejected);
-                }
+            for (int i = 0; i < state.planned.size(); i++) {
+                if (cancelled(cancel)) return discardAndCancel(oldSessionKey, state);
+                if (!budget.tryCharge(KingStageBudget.Stage.EVIDENCE, 1)) return discardAndBudget(oldSessionKey, state);
             }
         }
-        Map<String, KingCapabilityRanking.Entry> ev = KingEvidenceEvaluator.toSelectionEvidence(evidence, nowMs, planned);
-        KingFailoverPlanner.Candidate first = planned.get(0);
-        List<KingFailoverPlanner.Candidate> backups = planned.subList(1, planned.size());
+        Map<String, KingCapabilityRanking.Entry> ev =
+                KingEvidenceEvaluator.toSelectionEvidence(evidence, nowMs, state.planned);
+        KingFailoverPlanner.Candidate first = state.planned.get(0);
+        List<KingFailoverPlanner.Candidate> backups = state.planned.subList(1, state.planned.size());
         KingFailoverPlanner.WindowedPlan wp = KingFailoverPlanner.planWindow(first, backups, MAX_CANDIDATES - 1);
-        if (wp.droppedByWindow > 0) {
-            for (int i = 0; i < wp.droppedByWindow; i++) bump(rejected, "WINDOW_CAP");
-        }
+        if (wp.droppedByWindow > 0) for (int i = 0; i < wp.droppedByWindow; i++) bump(state.rejected, "WINDOW_CAP");
         List<KingFailoverPlanner.Candidate> ordered = KingFailoverSelection.rankPlanned(wp.ordered, ev);
-        return new Result("OK", new ArrayList<>(ordered), resourcesSeen, outbounds, planned.size(), rejected,
-                false, truncated, truncated ? cursor : null, truncated ? startRevision : -1L);
+        return new Result("OK", new ArrayList<>(ordered), state.resourcesSeen, state.outboundsSeen,
+                state.planned.size(), state.rejected, false, false);
+    }
+
+    private static String sessionKey(String core, int batchSize, long revision, long evidenceRunCount, String cursor) {
+        return core + "|" + batchSize + "|" + revision + "|" + evidenceRunCount + "|" + cursor;
+    }
+    private void expireScanSessions(long nowMs) {
+        java.util.Iterator<Map.Entry<String, ScanState>> it = scanSessions.entrySet().iterator();
+        while (it.hasNext()) {
+            ScanState state = it.next().getValue();
+            if (nowMs < state.lastTouchedAt || nowMs - state.lastTouchedAt >= SCAN_SESSION_TTL_MS
+                    || state.registryRevision != registry.revision() || state.evidenceRunCount != evidence.runCount()) it.remove();
+        }
+    }
+    private void storeScanSession(String key, ScanState state) {
+        scanSessions.put(key, state);
+        while (scanSessions.size() > MAX_SCAN_SESSIONS) scanSessions.remove(scanSessions.keySet().iterator().next());
+    }
+    private Result discardAndBudget(String key, ScanState state) {
+        if (key != null) scanSessions.remove(key);
+        return budgetExhausted(state.resourcesSeen, state.outboundsSeen, state.rejected);
+    }
+    private Result discardAndSnapshot(String key, ScanState state) {
+        if (key != null) scanSessions.remove(key);
+        return snapshotChanged(state.resourcesSeen, state.outboundsSeen, state.rejected);
+    }
+    private Result discardAndCancel(String key, ScanState state) {
+        if (key != null) scanSessions.remove(key);
+        return cancelled();
+    }
+    private static Result continuationExpired() {
+        return new Result("CONTINUATION_EXPIRED", new ArrayList<KingFailoverPlanner.Candidate>(),
+                0, 0, 0, new TreeMap<String, Integer>(), false, false);
     }
 
     private static Result budgetExhausted(int resourcesSeen, int outbounds, Map<String, Integer> rejected) {
