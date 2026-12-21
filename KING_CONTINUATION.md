@@ -237,3 +237,19 @@ Continue Xray Package 4 production-path audit and implementation, especially res
 
 ### First next action
 Run exact-head Xray Plugin Import Regression, Xray Native Android Build and King VPN Android CI; inspect full logs and fix any remaining deterministic failure. Then resume Xray Package 4 production-path resource ownership/recovery work.
+
+
+## Session 49 — exact-head workflow and continuation reconciliation (2026-12-21)
+
+- Active development branch: `dev/xray-completion-20261218`.
+- Code HEAD inspected before this documentation update: `8c08720f9bf629f785ab15102f6cfc05bfab2d0a`; parent commit: `02d9129c0e56963562bda68b14f1c6d335f66692`.
+- Latest code change at this head: `patch_plugin.py` recognizes either valid `void` or `boolean` STOP-promotion helper signatures and rejects ambiguous duplicate declarations; the regression fixture now uses real newline separators and checks helper insertion without regex-only assumptions.
+- No active or queued GitHub Actions runs were present in the latest repository-wide Actions page at inspection time; no workflow was cancelled.
+- Exact-head push workflow: Xray Plugin Import Regression run `50607790445` — SUCCESS. Its only job, `xray-import-relocation`, completed successfully. This is not a full Flutter/Android CI or device test.
+- No exact-head full King VPN Android CI or Xray Native Android Build result was found for this SHA. Do not claim Flutter analyze, Android APK build, or native AAR build passed for this head.
+- `CONTINUATION.md` does not exist on this branch; this canonical file is `KING_CONTINUATION.md`.
+- Branch remains Xray-only; PR #155 remains Draft/unmerged. `main` was not changed.
+- Package status remains: Packages 1–3 PARTIAL; Package 4 IN_PROGRESS; Packages 5–7 and CORE AUDIT PENDING. Device/runtime TUN lifecycle and live DNS/IP-leak/failover checks remain NEEDS_DEVICE_TEST / NEEDS_NETWORK_TEST.
+
+### First next action
+Inspect the exact-head plugin regression run logs and workflow definitions; obtain or trigger (without cancelling any active run) the full Android CI and Xray Native Android Build for the current branch head. Fix any reproducible failure. Then continue Xray Package 4 production-path resource ownership, recovery and network-transition integration. Do not start sing-box.
