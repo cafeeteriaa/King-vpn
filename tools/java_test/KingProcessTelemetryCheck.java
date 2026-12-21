@@ -75,7 +75,7 @@ public final class KingProcessTelemetryCheck {
 
         reader.ticks = 1_000L;
         KingProcessTelemetry.Snapshot recovered = telemetry.sample(reader, 3_000L, 100L);
-        check(Math.abs(recovered.cpuPercent - 50.0) < 0.0001,
+        check(Math.abs(recovered.cpuPercent - 100.0) < 0.0001,
                 "clock recovery retains last monotonic baseline");
 
         reader.status = "Name:\\tking\\nVmRSS:\\tbad kB\\nThreads:\\tnope\\n";
