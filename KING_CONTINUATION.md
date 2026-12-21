@@ -270,3 +270,15 @@ Inspect the exact-head plugin regression run logs and workflow definitions; obta
 
 ### First next action
 Run the new Java-structure regression test, full Xray Plugin Import Regression, Xray Native Android Build and PR Android CI on the corrective commit. Inspect the generated plugin compile result and exact job logs. If the fresh-source APK build passes, continue Xray Package 4 resource ownership, recovery and network-transition work; otherwise preserve the failing source evidence and correct the actual generated Java before advancing.
+
+
+## Session 051 — Make disconnect repair regression assert Java structure, not whitespace (2026-12-21)
+
+- Branch: `dev/xray-completion-20261218`; parent HEAD: `aff193727ab0001b211e07bad50e4ce6203a17e6`; PR #155 remains Draft/unmerged; main unchanged.
+- Exact-head Android CI [50819798992](https://github.com/cafeeteriaa/King-vpn/actions/runs/50819798992) and Xray Plugin Import Regression [50819798989](https://github.com/cafeeteriaa/King-vpn/actions/runs/50819798989) both failed in the same regression assertion. The patcher logged that it repaired the missing synchronized/method closure, but the test required one exact indentation/newline string and rejected the repaired output.
+- Updated the positive repair test to assert the three required closing scopes with whitespace-tolerant matching, retain the following method boundary check, and verify repair idempotency. No production behavior or supported feature is changed.
+- Validation status for this correction: PENDING exact-head Python regression, Android CI and native Xray build. No APK success is claimed.
+- Package status unchanged: Xray Packages 1–3 PARTIAL, Package 4 IN_PROGRESS, Packages 5–7 and CORE AUDIT PENDING. Device/live-network checks remain NEEDS_DEVICE_TEST / NEEDS_NETWORK_TEST. No later core started.
+
+### First next action
+Run exact-head Xray Plugin Import Regression, Xray Native Android Build and King VPN Android CI. Inspect the Java repair output and full job logs; after they pass, continue Package 4 resource ownership/recovery work in a complete package-level cycle.

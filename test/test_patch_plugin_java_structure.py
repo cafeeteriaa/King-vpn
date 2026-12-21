@@ -55,7 +55,10 @@ class DisconnectLockStructureTests(unittest.TestCase):
 }
 """
         result = self.apply_to(source)
-        self.assertIn("            }\n        }\n    }\n\n    private String createNotificationChannelID", result)
+        self.assertRegex(result, r"listener\.publish\(\);\s*}\s*}\s*}\s*private String createNotificationChannelID")
+        self.assertEqual(result.count("private String createNotificationChannelID"), 1)
+        # Re-running the repair must preserve the now-balanced Java source.
+        self.assertEqual(self.apply_to(result), result)
         self.assertEqual(result.count("private String createNotificationChannelID"), 1)
 
     def test_accepts_already_balanced_method_without_changing_it(self):
