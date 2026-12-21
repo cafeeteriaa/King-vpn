@@ -28,7 +28,7 @@ class ProcessTelemetryJavaTest(unittest.TestCase):
                 [java, "-cp", str(out), "com.kingvpn.king_vpn.KingProcessTelemetryCheck"],
                 capture_output=True, text=True, timeout=30)
             self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
-            self.assertIn("KingProcessTelemetryCheck OK: 9 checks", run.stdout)
+            self.assertIn("KingProcessTelemetryCheck OK: 10 checks", run.stdout)
 
 
 if __name__ == "__main__":
