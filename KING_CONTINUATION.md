@@ -282,3 +282,18 @@ Run the new Java-structure regression test, full Xray Plugin Import Regression, 
 
 ### First next action
 Run exact-head Xray Plugin Import Regression, Xray Native Android Build and King VPN Android CI. Inspect the Java repair output and full job logs; after they pass, continue Package 4 resource ownership/recovery work in a complete package-level cycle.
+
+
+## Session 052 — Exact-head CI reconciliation and Package 4 continuation (2026-12-22)
+
+- Branch: `dev/xray-completion-20261218`; verified starting HEAD / parent SHA: `d4498a4a131c84c579f8b83e09b0a50c417c3b50`. No queued or in-progress Actions runs were present on this branch at the time of this update. No workflow was cancelled.
+- Exact-head Xray Plugin Import Regression [50821270607](https://github.com/cafeeteriaa/King-vpn/actions/runs/50821270607): SUCCESS. The import relocation tests, existing Xray source contract tests, source snapshot packaging and checksum upload all completed successfully.
+- Exact-head Xray Native Android Build [50821270622](https://github.com/cafeeteriaa/King-vpn/actions/runs/50821270622): SUCCESS. Pinned-source Xray libv2ray AAR build, structure/gomobile isolation/ARM64 ABI/SHA-256 verification and artifact upload all completed successfully.
+- Exact-head King VPN Android CI [50821270682](https://github.com/cafeeteriaa/King-vpn/actions/runs/50821270682): SUCCESS. The run completed native AAR builds for AmneziaWG, Leaf, sing-box and Xray; Flutter dependency resolution; V2Ray plugin patch; unit tests; Dart analysis step; optimized arm64 release APK build; and upload of APK, full-source ZIP, native runtime AARs and symbols. The workflow step is green; this record does not claim a separately executed local `flutter analyze` or physical-device validation.
+- Non-expired artifacts observed on run 50821270682: `king-vpn-arm64-release-10160`, `king-vpn-full-source-10160`, `king-native-runtime-aars-10160`, and `king-vpn-symbols-10160`. Artifact metadata was inspected; binary contents were not downloaded or independently inspected in this run.
+- Current code HEAD remains `d4498a4a131c84c579f8b83e09b0a50c417c3b50`; no source-code changes were made in this reconciliation. The successful Android CI is evidence for this exact commit only.
+- Xray remains NOT CORE COMPLETE: Packages 1–3 PARTIAL; Package 4 IN_PROGRESS; Packages 5–7 and CORE AUDIT PENDING. Device/runtime TUN lifecycle, live DNS/IP-leak and real-network failover remain NEEDS_DEVICE_TEST / NEEDS_NETWORK_TEST. No later core started.
+- Open Package 4 work: complete production-path ownership and resource/recovery review, including telemetry validity and CPU/RSS/FD/socket consumers; verify native-stop/TUN-release race paths, service-destroy cleanup, watchdog/backoff and network handover behavior. Preserve the existing opt-in `kOwnVpnService=false` gate until device evidence authorizes otherwise; do not infer service readiness from CI compilation alone.
+
+### First next action
+Continue Xray Package 4 with a targeted source/test audit of native-stop timeout, orphan-TUN release and process resource telemetry; add only a production-path fix with deterministic positive/negative tests where a concrete defect is demonstrated. Then run the focused Java/Python regression suite and exact-head Android CI. Do not start sing-box before Xray Packages 1–7 and CORE AUDIT are complete.
