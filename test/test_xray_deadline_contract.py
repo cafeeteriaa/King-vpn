@@ -17,7 +17,13 @@ class XrayDeadlineContract(unittest.TestCase):
     def test_service_treats_uncertain_as_tun_owned_in_every_release_decision(self):
         service = read("android_src/KingVpnService.java")
         self.assertEqual(service.count('stillRunning = core.isRunning() || "UNCERTAIN".equals(core.lifecycleState());'), 2)
-        self.assertIn('final boolean uncertain = "UNCERTAIN".equals(core.lifecycleState());', service)
+        # lifecycleState() is deliberately guarded: a failed query is uncertainty,
+        # not proof that the native core stopped. Keep the TUN until stop is verified.
+        self.assertIn("final boolean uncertain;", service)
+        self.assertIn('uncertain = "UNCERTAIN".equals(core.lifecycleState());', service)
+        self.assertIn("catch (Throwable lifecycleError)", service)
+        self.assertIn("uncertain = true;", service)
+        self.assertIn("retaining TUN until stop is verified", service)
         self.assertIn("if (!running && !uncertain) {", service)
 
     def test_service_watchdog_never_fails_over_on_uncertain_state(self):
