@@ -776,7 +776,20 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
         }
         // UNCERTAIN means the native outcome is unverified: the TUN stays owned until a
         // verified stop clears it, even if a single state query reports "not running".
-        final boolean uncertain = "UNCERTAIN".equals(core.lifecycleState());
+        // A lifecycle-query exception is also uncertainty, never evidence that the core stopped.
+        final boolean uncertain;
+        try {
+            uncertain = "UNCERTAIN".equals(core.lifecycleState());
+        } catch (Throwable lifecycleError) {
+            uncertain = true;
+            synchronized (tunLock) {
+                closeTunAfterCoreStop = true;
+            }
+            LEDGER.reportNative(generation, KingTunGenerationLedger.NativeState.UNCERTAIN);
+            lastError = "could not read core lifecycle before stop";
+            Log.e(TAG, lastError + "; retaining TUN until stop is verified", lifecycleError);
+            requestTunRelease(lastError);
+        }
         if (uncertain) LEDGER.reportNative(generation, KingTunGenerationLedger.NativeState.UNCERTAIN);
         else if (running) LEDGER.reportNative(generation, KingTunGenerationLedger.NativeState.RUNNING);
         synchronized (tunLock) {

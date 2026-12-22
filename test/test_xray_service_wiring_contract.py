@@ -127,6 +127,17 @@ class XrayServiceWiringContractTest(unittest.TestCase):
         self.assertIn("String[] list(String path) throws IOException", reader)
         self.assertIn("KingProcessTelemetry.SYSTEM_READER.list(path)", reader)
 
+    def test_lifecycle_state_read_failure_is_treated_as_uncertain_and_keeps_tun(self):
+        start = SERVICE.index("private boolean stopCoreNow()")
+        end = SERVICE.index("Thread t = new Thread", start)
+        stop = SERVICE[start:end]
+        self.assertIn("catch (Throwable lifecycleError)", stop)
+        self.assertIn("uncertain = true;", stop)
+        self.assertIn("KingTunGenerationLedger.NativeState.UNCERTAIN", stop)
+        self.assertIn("closeTunAfterCoreStop = true;", stop)
+        self.assertIn("requestTunRelease(lastError);", stop)
+        self.assertIn("retaining TUN until stop is verified", stop)
+
     def test_adapter_never_owns_or_closes_borrowed_tun_fd(self):
         self.assertNotIn("ParcelFileDescriptor", ADAPTER)
         self.assertNotIn("close(tunFd", ADAPTER)
