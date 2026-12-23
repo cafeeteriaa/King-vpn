@@ -251,6 +251,19 @@ public final class KingRecoveryQueueCheck {
         check(memOnly.enqueue(p1, NOW) == KingRecoveryQueue.EnqueueStatus.ENQUEUED, "enqueue works without storage");
         check(memOnly.checkpointFailed() && memOnly.size() == 1, "write failure is reported, state kept in memory");
 
+        // ---- Retry deadlines saturate at the maximum timestamp instead of wrapping ----
+        String edgeId = tempFailed(r, "edge");
+        KingRecoveryQueue edgeQueue = new KingRecoveryQueue(r, null, 3);
+        check(edgeQueue.enqueue(edgeId, NOW) == KingRecoveryQueue.EnqueueStatus.ENQUEUED,
+                "boundary retry fixture enqueued");
+        KingRecoveryQueue.DrainResult edgeResult = drain(edgeQueue, Long.MAX_VALUE,
+                always(KingRecoveryQueue.Attempt.failed("NET")), budget());
+        check(edgeResult.failed == 1 && edgeQueue.get(edgeId) != null,
+                "boundary retry remains queued after transient failure");
+        check(edgeQueue.get(edgeId).nextAttemptAt == Long.MAX_VALUE
+                        && r.view(edgeId).nextRetryAt == Long.MAX_VALUE,
+                "queue and registry retry deadlines saturate");
+
         // ---- Sanitised reasons ----
         check(KingRecoveryQueue.sanitize("NET").equals("NET"), "codes pass through");
         check(KingRecoveryQueue.sanitize("INVALID:BAD_CONFIG").equals("INVALID:BAD_CONFIG"), "prefixed codes pass");
