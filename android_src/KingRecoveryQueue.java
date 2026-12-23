@@ -304,9 +304,15 @@ public final class KingRecoveryQueue {
                 }
                 Step step = preflight(id, nowMs);
                 if (step.kind == StepKind.PROBE && !budget.tryCharge(KingStageBudget.Stage.RECOVERY, 1)) {
-                    // The registry may already be RECOVERY_PENDING; the next drain resumes from that state.
+                    // Do not move TEMPORARILY_FAILED to RECOVERY_PENDING until a probe has budget.
                     status = "BUDGET_EXHAUSTED";
                     break;
+                }
+                if (step.kind == StepKind.PROBE && step.startRecovery
+                        && !registry.startRecovery(id, nowMs)) {
+                    budget.refund(KingStageBudget.Stage.RECOVERY, 1);
+                    skipped++;
+                    continue;
                 }
                 if (step.kind == StepKind.SKIP) {
                     skipped++;
@@ -371,15 +377,21 @@ public final class KingRecoveryQueue {
         final StepKind kind;
         final String reason;
         final long dueAt;
+        final boolean startRecovery;
 
         Step(StepKind kind, String reason) {
-            this(kind, reason, 0L);
+            this(kind, reason, 0L, false);
         }
 
         Step(StepKind kind, String reason, long dueAt) {
+            this(kind, reason, dueAt, false);
+        }
+
+        Step(StepKind kind, String reason, long dueAt, boolean startRecovery) {
             this.kind = kind;
             this.reason = reason;
             this.dueAt = dueAt;
+            this.startRecovery = startRecovery;
         }
     }
 
@@ -427,11 +439,8 @@ public final class KingRecoveryQueue {
             case "RECOVERY_PENDING":
                 return new Step(StepKind.PROBE, "");
             case "TEMPORARILY_FAILED":
-                try {
-                    if (registry.startRecovery(id, nowMs)) return new Step(StepKind.PROBE, "");
-                } catch (RuntimeException ex) {
-                    return new Step(StepKind.SKIP, "REGISTRY_ERROR");
-                }
+                // Defer the state transition until the drain has reserved budget for the probe.
+                if (v.nextRetryAt <= nowMs) return new Step(StepKind.PROBE, "", 0L, true);
                 return new Step(StepKind.SKIP, "NOT_DUE_IN_REGISTRY", v.nextRetryAt);
             default:
                 // DISCOVERED, PENDING_VERIFICATION, DEGRADED: this resource needs verification, not recovery.

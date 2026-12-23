@@ -61,6 +61,14 @@ public final class KingStageBudget {
         return true;
     }
 
+    /** Rolls back a charge when the operation could not actually start. */
+    public void refund(Stage stage, int n) {
+        if (stage == null || n < 0) throw new IllegalArgumentException("stage and non-negative amount are required");
+        int current = used.get(stage);
+        if (n > current) throw new IllegalArgumentException("refund exceeds charged amount");
+        used.put(stage, current - n);
+    }
+
     public int remaining(Stage stage) {
         return limits.get(stage) - used.get(stage);
     }

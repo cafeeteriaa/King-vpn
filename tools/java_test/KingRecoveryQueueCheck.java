@@ -210,6 +210,11 @@ public final class KingRecoveryQueueCheck {
         KingRecoveryQueue.DrainResult capped = drain(qb, dueK,
                 always(KingRecoveryQueue.Attempt.failed("NET")), new KingStageBudget(10, 10, 10, 1));
         check("BUDGET_EXHAUSTED".equals(capped.status) && capped.probed == 1, "work budget stops the drain");
+        check(!"RECOVERY_PENDING".equals(r.view(k1).state)
+                        && !"RECOVERY_PENDING".equals(r.view(k2).state),
+                "budget exhaustion never strands an unprobed resource in RECOVERY_PENDING");
+        check(qb.get(k1).attempts + qb.get(k2).attempts == 1,
+                "only the resource that actually reached a probe consumes an attempt");
 
         // ---- Reentrancy: a drain inside a probe is refused, and nothing deadlocks ----
         String m = tempFailed(r, "m");
