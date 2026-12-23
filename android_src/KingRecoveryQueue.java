@@ -37,9 +37,9 @@ import java.util.regex.Pattern;
  * - Checkpoints are written atomically (temp file, sync, rename). Each attempt is written to the checkpoint before
  *   its probe runs, so the retry budget survives a hard kill. If that write fails, the probe does not run.
  *   Nothing falls back to another storage format.
- * - The checkpoint is plaintext and has no integrity tag. It holds only ids, codes, counts and times, never configs,
- *   addresses or secrets. Tampering can reset a retry budget or delay an item, but cannot make a resource selectable,
- *   since selection is decided by the registry and the evidence. Owner decision: accept, or add a MAC.
+ * - Checkpoints contain only ids, codes, counts and times, never configs, addresses or secrets. The legacy v1 format
+ *   is unauthenticated; deployments that need tamper resistance must provide a Keystore-backed MAC key, which writes
+ *   v2 HMAC-SHA256 checkpoints and refuses unsigned or unverifiable files.
  * - Known limits: EXHAUSTED items stay in the queue until a restart, so at MAX_ITEMS exhausted items the queue reports
  *   FULL. The registry's own startDueRecoveries is a separate schedule the queue does not control; it must not be
  *   called on a registry that a live queue is using.
@@ -69,7 +69,7 @@ public final class KingRecoveryQueue {
 
     public enum Status { QUEUED, EXHAUSTED, DONE, DROPPED }
 
-    public enum EnqueueStatus { ENQUEUED, ALREADY_QUEUED, EXHAUSTED, NOT_RECOVERABLE, UNKNOWN_RESOURCE, FULL, CHECKPOINT_REFUSED }
+    public enum EnqueueStatus { ENQUEUED, ALREADY_QUEUED, EXHAUSTED, NOT_RECOVERABLE, UNKNOWN_RESOURCE, FULL, CHECKPOINT_REFUSED, STORAGE_FAILED }
 
     public enum Outcome { RECOVERED, FAILED, INVALID }
 
@@ -257,7 +257,13 @@ public final class KingRecoveryQueue {
         Entry e = new Entry(resourceId);
         e.nextAttemptAt = Math.max(nowMs, view.nextRetryAt);
         items.put(resourceId, e);
-        checkpointLocked();
+        if (!checkpointLocked()) {
+            // Do not acknowledge an item that cannot survive process death. Restore the exact prior queue state;
+            // a later enqueue/drain may retry after storage becomes available.
+            items.remove(resourceId);
+            checkpointLocked();
+            return EnqueueStatus.STORAGE_FAILED;
+        }
         return EnqueueStatus.ENQUEUED;
     }
 

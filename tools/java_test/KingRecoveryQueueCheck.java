@@ -298,14 +298,10 @@ public final class KingRecoveryQueueCheck {
         File unwritable = new File(new File(dir, "missing-dir"), "q.chk");
         KingRecoveryQueue memOnly = new KingRecoveryQueue(r, unwritable, 3);
         String p1 = tempFailed(r, "p1");
-        check(memOnly.enqueue(p1, NOW) == KingRecoveryQueue.EnqueueStatus.ENQUEUED, "enqueue works without storage");
-        check(memOnly.checkpointFailed() && memOnly.size() == 1, "write failure is reported, state kept in memory");
-        KingRecoveryQueue.DrainResult storageBlocked = memOnly.drain(NOW + 100_000L, null,
-                always(KingRecoveryQueue.Attempt.failed("SHOULD_NOT_RUN")), budget());
-        check("STORAGE_FAILED".equals(storageBlocked.status) && storageBlocked.probed == 0,
-                "failed durable reservation prevents probe execution");
-        check(memOnly.get(p1).attempts == 0,
-                "failed durable reservation rolls back the in-memory retry count");
+        check(memOnly.enqueue(p1, NOW) == KingRecoveryQueue.EnqueueStatus.STORAGE_FAILED,
+                "enqueue refuses to acknowledge an item without durable storage");
+        check(memOnly.checkpointFailed() && memOnly.size() == 0,
+                "failed enqueue rolls back the in-memory item instead of creating a volatile recovery");
 
 
         // ---- Retry deadlines saturate at the maximum timestamp instead of wrapping ----
@@ -333,13 +329,14 @@ public final class KingRecoveryQueueCheck {
         // ---- Storage failure: the budget must be durable, so a probe does not run when the attempt cannot be saved ----
         String s1 = tempFailed(r, "s1");
         KingRecoveryQueue noDisk = new KingRecoveryQueue(r, unwritable, 3);
-        noDisk.enqueue(s1, NOW);
         int[] s1Probes = new int[1];
-        KingRecoveryQueue.DrainResult storage = drain(noDisk, noDisk.get(s1).nextAttemptAt,
+        check(noDisk.enqueue(s1, NOW) == KingRecoveryQueue.EnqueueStatus.STORAGE_FAILED,
+                "storage failure is surfaced at enqueue time");
+        KingRecoveryQueue.DrainResult storage = drain(noDisk, NOW + 100_000L,
                 (id, now) -> { s1Probes[0]++; return KingRecoveryQueue.Attempt.recovered(FULL); }, budget());
-        check("STORAGE_FAILED".equals(storage.status) && s1Probes[0] == 0,
-                "unrecorded attempt is not probed");
-        check(!"RECOVERED".equals(r.view(s1).state), "no recovery happens without a durable attempt");
+        check("OK".equals(storage.status) && s1Probes[0] == 0 && storage.probed == 0,
+                "a non-durable item never reaches the recovery probe");
+        check(!"RECOVERED".equals(r.view(s1).state), "no recovery happens without a durable enqueue");
 
         // ---- Resources that are not in a recovery state leave the queue, uncharged and unrejected ----
         String d1 = r.add(uri("d1"), "xray", KingResourceRegistry.Kind.ONLINE, "file", NOW).resourceIds.get(0);
