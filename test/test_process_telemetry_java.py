@@ -27,7 +27,7 @@ class ProcessTelemetryJvmTest(unittest.TestCase):
                 ["java", "-cp", str(out), "com.kingvpn.king_vpn.KingProcessTelemetryCheck"],
                 capture_output=True, text=True, timeout=120, stdin=subprocess.DEVNULL)
             self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
-            match = re.search(r"KingProcessTelemetryCheck: (\\d+) assertions passed", run.stdout)
+            match = re.search(r"KingProcessTelemetryCheck: (\d+) assertions passed", run.stdout)
             self.assertIsNotNone(match, run.stdout)
             self.assertGreaterEqual(int(match.group(1)), BASELINE_ASSERTIONS)
 
