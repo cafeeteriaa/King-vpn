@@ -263,6 +263,8 @@ public final class KingRecoveryQueueCheck {
         check(lastRestart.get(lastId) != null
                         && lastRestart.get(lastId).status == KingRecoveryQueue.Status.EXHAUSTED,
                 "crashed final attempt remains exhausted, never silently reset");
+        check("TEMPORARILY_FAILED".equals(lastRegistry.view(lastId).state),
+                "crashed final attempt returns registry from RECOVERY_PENDING to TEMPORARILY_FAILED");
 
         // ---- Corrupt checkpoint is refused, not guessed at ----
         File bad = new File(dir, "bad.chk");

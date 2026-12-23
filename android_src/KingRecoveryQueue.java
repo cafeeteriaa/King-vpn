@@ -383,6 +383,18 @@ public final class KingRecoveryQueue {
         // Never run an extra probe after restart: the durable reservation already consumed the budget.
         Item queued = get(id);
         if (queued != null && queued.attempts >= maxAttempts) {
+            // The final reservation may have been persisted immediately before a process crash,
+            // after the registry entered RECOVERY_PENDING. Close that interrupted attempt in the
+            // registry as a transient failure before marking the queue item exhausted.
+            try {
+                KingResourceRegistry.View exhaustedView = registry.view(id);
+                if (exhaustedView != null && "RECOVERY_PENDING".equals(exhaustedView.state)
+                        && !registry.recoveryFailed(id, "RETRY_BUDGET_EXHAUSTED", nowMs)) {
+                    return new Step(StepKind.SKIP, "REGISTRY_ERROR");
+                }
+            } catch (RuntimeException ex) {
+                return new Step(StepKind.SKIP, "REGISTRY_ERROR");
+            }
             return new Step(StepKind.EXHAUST, "RETRY_BUDGET_EXHAUSTED");
         }
         KingResourceRegistry.View v;
