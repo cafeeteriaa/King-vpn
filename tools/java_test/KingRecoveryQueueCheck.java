@@ -293,6 +293,13 @@ public final class KingRecoveryQueueCheck {
         String p1 = tempFailed(r, "p1");
         check(memOnly.enqueue(p1, NOW) == KingRecoveryQueue.EnqueueStatus.ENQUEUED, "enqueue works without storage");
         check(memOnly.checkpointFailed() && memOnly.size() == 1, "write failure is reported, state kept in memory");
+        KingRecoveryQueue.DrainResult storageBlocked = memOnly.drain(NOW + 100_000L, null,
+                always(KingRecoveryQueue.Attempt.failed("SHOULD_NOT_RUN")), budget());
+        check("STORAGE_FAILED".equals(storageBlocked.status) && storageBlocked.probed == 0,
+                "failed durable reservation prevents probe execution");
+        check(memOnly.get(p1).attempts == 0,
+                "failed durable reservation rolls back the in-memory retry count");
+
 
         // ---- Retry deadlines saturate at the maximum timestamp instead of wrapping ----
         String edgeId = tempFailed(r, "edge");

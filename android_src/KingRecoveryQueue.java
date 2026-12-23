@@ -436,7 +436,11 @@ public final class KingRecoveryQueue {
             Entry e = items.get(id);
             if (e == null) return false;
             e.attempts++;
-            return checkpointLocked();
+            if (checkpointLocked()) return true;
+            // The durable reservation did not land, so no probe may run and no retry budget
+            // may be consumed in memory. Keep the prior count authoritative for a later retry.
+            e.attempts--;
+            return false;
         }
     }
 
