@@ -319,3 +319,12 @@ Continue Xray Package 4 with a targeted source/test audit of native-stop timeout
 - Production Java code and runtime behavior are unchanged. The prior exact-head CI failure was caused by the negative control removing the earlier scheduling guard while leaving the retry guard intact.
 - Validation: exact-head CI queued by this commit; device/live-network validation remains `NEEDS_DEVICE_TEST` / `NEEDS_NETWORK_TEST`.
 - Next: resume Xray Package 4 production-path work after the exact-head regression result; no later core before Xray completion.
+
+
+## Session 055 — Retire idle scheduler after terminal queued TUN retry (2026-12-23)
+
+- Branch: `dev/xray-completion-20261218`; parent HEAD: `41e0639f9eb1cd00c20ecdeace33a7a3c0c3b313`.
+- Production fix: when a queued TUN retry starts after its retry cycle has already become terminal, the early-return path now invokes the centralized destroyed-service idle-scheduler shutdown check. This closes the executor leak without changing retry deadlines, native-stop decisions, TUN ownership, or live-service scheduling.
+- Added a structural guard and a negative control proving removal of the terminal-path cleanup is detected.
+- Validation: pending exact-commit CI; Android device/TUN and live-network checks remain `NEEDS_DEVICE_TEST` / `NEEDS_NETWORK_TEST`.
+- Xray Package 4 remains active; do not start a later core.

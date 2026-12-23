@@ -44,6 +44,9 @@ def _check_wiring(src):
     if run is None:
         problems.append("runTunRetry(long cycle) missing")
     else:
+        idle = _section(run, "if (!tunRetry.isPending())", "boolean locked = false;")
+        if idle is None or "if (serviceDestroyed) shutdownSchedulerIfIdleAfterDestroy();" not in idle:
+            problems.append("destroyed service does not retire scheduler when a queued retry is already terminal")
         if "if (scheduleId != tunRetryScheduleSeq || cycle != tunRetry.cycle()) return;" not in run:
             problems.append("retry does not reject a stale cycle and schedule")
         if not _before(run, "LEDGER.mayAttemptRelease(generation)", "stopCoreNow()"):
@@ -145,6 +148,21 @@ class TunGenerationWiringTest(unittest.TestCase):
         self.assertNotEqual(run, mutated_run)
         mutated = SERVICE.replace(run, mutated_run, 1)
         self.assertIn("retry does not reject a stale cycle and schedule", _check_wiring(mutated))
+
+    def test_negative_control_terminal_retry_does_not_leak_destroyed_scheduler(self):
+        run = _section(SERVICE, "private void runTunRetry(long cycle, long scheduleId)",
+                       "/** Schedule the next watchdog tick")
+        self.assertIsNotNone(run)
+        idle = _section(run, "if (!tunRetry.isPending())", "boolean locked = false;")
+        self.assertIsNotNone(idle)
+        mutated_idle = idle.replace(
+            "if (serviceDestroyed) shutdownSchedulerIfIdleAfterDestroy();", "", 1)
+        self.assertNotEqual(idle, mutated_idle)
+        mutated_run = run.replace(idle, mutated_idle, 1)
+        mutated = SERVICE.replace(run, mutated_run, 1)
+        self.assertIn(
+            "destroyed service does not retire scheduler when a queued retry is already terminal",
+            _check_wiring(mutated))
 
     def test_negative_control_release_close_bypass_is_detected(self):
         release_start = "private boolean releaseTunLocked()"

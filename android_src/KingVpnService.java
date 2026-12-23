@@ -1175,7 +1175,13 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
             // never erase the handle for a replacement task scheduled in a newer cycle.
             tunRetryTask = null;
         }
-        if (!tunRetry.isPending()) return;
+        if (!tunRetry.isPending()) {
+            // A retry can be abandoned after its task was queued. If the service was
+            // destroyed in the meantime, this callback is the final owner of the idle
+            // scheduler and must retire it instead of leaking the executor thread.
+            if (serviceDestroyed) shutdownSchedulerIfIdleAfterDestroy();
+            return;
+        }
         boolean locked = false;
         boolean released = false;
         boolean staleOwner = false;
