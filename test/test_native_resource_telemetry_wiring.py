@@ -19,6 +19,8 @@ class NativeResourceTelemetryWiring(unittest.TestCase):
         self.assertIn("cpuPercent", MAIN)
         self.assertIn('"ramRssKb"', SERVICE)
         self.assertIn('"ramRssValid"', SERVICE)
+        self.assertIn("_nativeResourceSnapshot['ramRssKb']", MAIN)
+        self.assertIn("_nativeResourceSnapshot['ramRssValid']", MAIN)
         self.assertIn("rssKb", MAIN)
         self.assertIn("threadCount", MAIN)
         self.assertIn("openFdCount", MAIN)

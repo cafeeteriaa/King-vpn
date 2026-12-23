@@ -16293,7 +16293,9 @@ ListTile( // KINGEXTRAS row
   String _dbgSummary() {
     String yn(bool b) => b ? 'روشن' : 'خاموش';
     final nativeCpu = _nativeResourceSnapshot['cpuPercent'];
-    final nativeRss = _nativeResourceSnapshot['rssKb'];
+    // Prefer the canonical RAM RSS alias; retain compatibility with older native snapshots.
+    final nativeRss = _nativeResourceSnapshot['ramRssKb'] ??
+        _nativeResourceSnapshot['rssKb'];
     final nativeThreads = _nativeResourceSnapshot['threadCount'];
     final nativeOpenFds = _nativeResourceSnapshot['openFdCount'];
     final nativeSockets = _nativeResourceSnapshot['socketFdCount'];
@@ -16303,8 +16305,10 @@ ListTile( // KINGEXTRAS row
         _nativeResourceSnapshot['cpuValid'] == true &&
         nativeCpu is num && nativeCpu.isFinite && nativeCpu >= 0;
     final nativeRssValid = _nativeResourceSnapshot['available'] == true &&
-        _nativeResourceSnapshot['rssValid'] == true &&
-        nativeRss is num && nativeRss >= 0;
+        (_nativeResourceSnapshot['ramRssValid'] == true ||
+            (_nativeResourceSnapshot['ramRssValid'] == null &&
+                _nativeResourceSnapshot['rssValid'] == true)) &&
+        nativeRss is num && nativeRss.isFinite && nativeRss >= 0;
     final nativeThreadsValid = _nativeResourceSnapshot['available'] == true &&
         _nativeResourceSnapshot['threadValid'] == true &&
         nativeThreads is num && nativeThreads >= 0;
