@@ -1257,9 +1257,13 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
 
     /** جدید: schedules one task on the single shared scheduler, replacing any pending tick. */
     private void scheduleTask(Runnable task, int delaySec) {
-        stopWatchdog();
         synchronized (schedulerLock) {
             if (serviceDestroyed) return; // no new executor after onDestroy
+            // Cancellation and replacement are atomic. Cancelling before taking this
+            // lock allowed concurrent callers to leave multiple watchdog futures queued.
+            ScheduledFuture<?> previous = watchdogTask;
+            watchdogTask = null;
+            if (previous != null) previous.cancel(false);
             ScheduledExecutorService s = scheduler;
             if (s == null || s.isShutdown() || s.isTerminated()) {
                 s = Executors.newSingleThreadScheduledExecutor();
@@ -1271,9 +1275,11 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
 
     /** جدید: cancels the pending tick. The scheduler thread is reused, never leaked. */
     private void stopWatchdog() {
-        ScheduledFuture<?> f = watchdogTask;
-        watchdogTask = null;
-        if (f != null) f.cancel(false);
+        synchronized (schedulerLock) {
+            ScheduledFuture<?> f = watchdogTask;
+            watchdogTask = null;
+            if (f != null) f.cancel(false);
+        }
     }
 
     /**

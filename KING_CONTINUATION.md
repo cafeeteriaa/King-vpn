@@ -328,3 +328,12 @@ Continue Xray Package 4 with a targeted source/test audit of native-stop timeout
 - Added a structural guard and a negative control proving removal of the terminal-path cleanup is detected.
 - Validation: pending exact-commit CI; Android device/TUN and live-network checks remain `NEEDS_DEVICE_TEST` / `NEEDS_NETWORK_TEST`.
 - Xray Package 4 remains active; do not start a later core.
+
+
+## Session 056 — Serialize watchdog replacement and cancellation (2026-12-23)
+
+- Branch: `dev/xray-completion-20261218`; parent HEAD: `90e810be2c2db43d869bdbdd7416cd0c1bf567fe`.
+- Production fix: moved watchdog future cancellation/replacement into one `schedulerLock` critical section; synchronized `stopWatchdog()` with the same lock. Concurrent scheduling can no longer race between cancellation and replacement and leave duplicate watchdog futures queued.
+- Regression guards cover serialized replacement and cancellation; stale-cycle negative control now tolerates the additional legitimate guard in the retry method.
+- Validation: queued on exact commit; device/live-network checks remain `NEEDS_DEVICE_TEST` / `NEEDS_NETWORK_TEST`.
+- Xray Package 4 remains active; later cores stay blocked until Xray completion.
