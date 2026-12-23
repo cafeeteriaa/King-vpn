@@ -94,7 +94,7 @@ class XrayServiceWiringContractTest(unittest.TestCase):
         self.assertIn("shutdownSchedulerIfIdleAfterDestroy();", retry)
         self.assertIn("shutdownSchedulerIfNoStartInFlightAfterDestroy();", retry)
         self.assertNotIn("scheduler = null;", retry)
-        self.assertNotIn("synchronized (schedulerLock)", retry)
+        # Retry entry and state mutation are fenced under schedulerLock so a stale\n        # scheduled runner cannot clear or advance a replacement retry cycle.\n        self.assertIn("synchronized (schedulerLock)", retry)
         # Both retirement paths serialize the final shutdown and re-check inFlight
         # while holding schedulerLock, instead of duplicating teardown logic in retry.
         idle_cleanup = SERVICE[SERVICE.index("private void shutdownSchedulerIfIdleAfterDestroy()"):
