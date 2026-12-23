@@ -472,7 +472,7 @@ public final class KingRecoveryQueue {
         }
         e.status = Status.QUEUED;
         // The later of the queue's backoff and the registry's schedule, so an item is never due before the registry allows.
-        e.nextAttemptAt = Math.max(nowMs + KingCapabilityState.retryDelayMs(e.attempts), registryDue);
+        e.nextAttemptAt = Math.max(KingDeadlineMath.addSaturated(nowMs, KingCapabilityState.retryDelayMs(e.attempts)), registryDue);
         return Settled.FAILED;
     }
 
