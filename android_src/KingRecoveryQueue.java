@@ -495,10 +495,46 @@ public final class KingRecoveryQueue {
 
     private Settled failLocked(Entry e, String id, String reason, long nowMs) {
         e.reason = sanitize(reason);
-        registry.recoveryFailed(id, e.reason, nowMs);
+        boolean registryTransitioned = registry.recoveryFailed(id, e.reason, nowMs);
         KingResourceRegistry.View v = registry.view(id);
-        long registryDue = v == null ? 0L : v.nextRetryAt;
         remember(new Record(id, e.attempts, Outcome.FAILED, e.reason, nowMs, null));
+
+        // Reconcile against the registry after every failed transition. It remains the authority:
+        // never leave a completed/rejected resource in the retry queue, and never exhaust an item
+        // while the registry is still RECOVERY_PENDING.
+        if (v == null) {
+            e.status = Status.DROPPED;
+            e.reason = "UNKNOWN_RESOURCE";
+            return Settled.DROPPED_UNKNOWN;
+        }
+        if ("VERIFIED".equals(v.state) || "RECOVERED".equals(v.state)) {
+            e.status = Status.DONE;
+            e.reason = "ALREADY_SELECTABLE";
+            return Settled.RECOVERED;
+        }
+        if ("REJECTED".equals(v.state)) {
+            e.status = Status.DROPPED;
+            e.reason = "REJECTED";
+            return Settled.INVALID;
+        }
+
+        if ("RECOVERY_PENDING".equals(v.state)) {
+            // The registry refused to settle the in-flight attempt. Keep the queue retryable,
+            // but defer it; preflight will reconcile again rather than silently exhausting it.
+            e.status = Status.QUEUED;
+            e.reason = registryTransitioned ? e.reason : "REGISTRY_TRANSITION_FAILED";
+            e.nextAttemptAt = KingDeadlineMath.addSaturated(
+                    nowMs, KingCapabilityState.retryDelayMs(Math.max(1, e.attempts)));
+            return Settled.FAILED;
+        }
+
+        if (!"TEMPORARILY_FAILED".equals(v.state)) {
+            e.status = Status.DROPPED;
+            e.reason = "NOT_RECOVERABLE";
+            return Settled.DROPPED_UNKNOWN;
+        }
+
+        long registryDue = v.nextRetryAt;
         if (e.attempts >= maxAttempts) {
             e.status = Status.EXHAUSTED;
             e.reason = "RETRY_BUDGET_EXHAUSTED";
